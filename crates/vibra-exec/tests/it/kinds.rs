@@ -60,11 +60,18 @@ fn name(kind: &VerifyErrorKind) -> &'static str {
         VerifyErrorKind::UnknownType(_) => "UnknownType",
         VerifyErrorKind::OpenType { .. } => "OpenType",
         VerifyErrorKind::TypeArity { .. } => "TypeArity",
+        VerifyErrorKind::ImplementationScope { .. } => "ImplementationScope",
+        VerifyErrorKind::UnfixedBinder { .. } => "UnfixedBinder",
+        VerifyErrorKind::ImplementationShape { .. } => "ImplementationShape",
+        VerifyErrorKind::MemberSignature { .. } => "MemberSignature",
+        VerifyErrorKind::UnknownInterface(_) => "UnknownInterface",
+        VerifyErrorKind::MissingMember { .. } => "MissingMember",
+        VerifyErrorKind::UnknownChoice { .. } => "UnknownChoice",
     }
 }
 
 /// Every name [`name`] can answer: one per variant.
-pub(crate) const NAMES: [&str; 40] = [
+pub(crate) const NAMES: [&str; 47] = [
     "NoFunctions",
     "MissingRoot",
     "RootTakesOperands",
@@ -105,6 +112,13 @@ pub(crate) const NAMES: [&str; 40] = [
     "UnknownType",
     "OpenType",
     "TypeArity",
+    "ImplementationScope",
+    "UnfixedBinder",
+    "ImplementationShape",
+    "MemberSignature",
+    "UnknownInterface",
+    "MissingMember",
+    "UnknownChoice",
 ];
 
 fn tail_call(callee: FuncId, args: Vec<Slot>) -> Terminator {
@@ -450,6 +464,8 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
             found: 0,
         },
     ));
+    // The implementation table and the selection of a member.
+    rejected.extend(super::inst_kinds::selection_rejections());
     rejected
 }
 

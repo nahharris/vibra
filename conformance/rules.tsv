@@ -1815,3 +1815,5 @@ V2-RUNTIME-closure-outlives-generic-creator	active	02-type-system.md#functions-a
 V2-RUNTIME-plan-awaited-twice-generic	active	03-effects.md#cold-plans-and-performed-rows
 V2-RUNTIME-plan-returned-through-closure	active	03-effects.md#cold-plans-and-performed-rows
 V2-RUNTIME-plan-stored-in-record	active	03-effects.md#cold-plans-and-performed-rows
+V2-TYPE-GENERIC-bound-open-item-impl-selected	active	02-type-system.md#bounds
+V2-TYPE-INTERFACE-expected-positional-selected	active	02-type-system.md#dispatch

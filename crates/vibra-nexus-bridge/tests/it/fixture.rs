@@ -23,7 +23,8 @@ use vibra_nexus_bridge as bridge;
 use vibra_nexus_bridge::{
     CLASS_I64, CONSTANT_STR, Generated, KIND_LIST, KIND_TUPLE, KIND_VARIANT,
     KIND_WRAPPER, OP_I64_ADD, OP_I64_EQ, OP_I64_SUB, VibraConstant, VibraFunction,
-    VibraParam, VibraProgram, VibraStep, VibraTable, VibraType, admit,
+    VibraImplementation, VibraParam, VibraProgram, VibraStep, VibraTable, VibraType,
+    admit,
 };
 
 use crate::sys::{self, Ctx, block, ok, status};
@@ -79,6 +80,9 @@ pub struct Fixture {
     /// The type table, and the component lists of its nodes end to end.
     pub types: Vec<VibraType>,
     pub type_components: Vec<u32>,
+    /// The implementation table, and the words of its rows end to end.
+    pub implementations: Vec<VibraImplementation>,
+    pub implementation_words: Vec<u32>,
     /// The entry's parameters as they were given: `params` addresses their
     /// names.
     leaves: Vec<EntryParam>,
@@ -187,6 +191,8 @@ impl Fixture {
             params: Vec::new(),
             types: Vec::new(),
             type_components: Vec::new(),
+            implementations: Vec::new(),
+            implementation_words: Vec::new(),
             leaves: Vec::new(),
         }
         .origins(&[])
@@ -264,6 +270,8 @@ impl Fixture {
             params: VibraTable::new(&self.params),
             types: VibraTable::new(&self.types),
             type_components: VibraTable::new(&self.type_components),
+            implementations: VibraTable::new(&self.implementations),
+            implementation_words: VibraTable::new(&self.implementation_words),
         }
     }
 }

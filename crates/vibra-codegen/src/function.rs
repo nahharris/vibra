@@ -19,8 +19,8 @@ use cranelift_codegen::ir::{
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{DataId, Module};
 use vibra_exec::{
-    Block, BlockId, Callee, Function, Inst, InstKind, IntOp, ObjectKind, ReplyShape,
-    ScalarClass, ScalarOp, Slot, Terminator,
+    Block, BlockId, Callee, Function, Inst, InstKind, IntOp, ObjectKind, Part,
+    ReplyShape, ScalarClass, ScalarOp, Slot, Terminator,
 };
 use vibra_ir::Trap;
 use vibra_ir::external::host::HostOp;
@@ -31,8 +31,8 @@ use vibra_nexus_bridge::{
     INT_TYPE_U64, INTRINSICS, KIND_INTERFACE, KIND_LIST, KIND_RECORD, KIND_TUPLE,
     KIND_VARIANT, KIND_WRAPPER, MAX_SWITCH_TARGETS, OP_I64_ADD, OP_I64_EQ, OP_I64_LT_S,
     OP_I64_SUB, OP_INT_ADD, OP_INT_DIV, OP_INT_EQUAL, OP_INT_LESS, OP_INT_MUL,
-    OP_INT_REM, OP_INT_SHIFT_LEFT, OP_INT_SHIFT_RIGHT, OP_INT_SUB, STATUS_PROCEED,
-    int_op_code, trap_number,
+    OP_INT_REM, OP_INT_SHIFT_LEFT, OP_INT_SHIFT_RIGHT, OP_INT_SUB, SELECT_CHOICE,
+    SELECT_MEMBER, STATUS_PROCEED, int_op_code, trap_number,
 };
 
 use crate::error::EmitError;
@@ -78,7 +78,8 @@ pub const fn op_code(op: ScalarOp) -> u32 {
 /// two routines lists both. `Jump`, which is a jump inside the step function,
 /// lists none, and so does `EntryParams`, which has no arm: the parameters of
 /// the entry are slots of its frame, and no code is emitted for them, and
-/// `Types`, whose table is two tables of the descriptor. `Await`
+/// `Types` and `Implementations`, whose tables are two tables of the
+/// descriptor each. `Await`
 /// is a Call or a TailCall whose callee is a plan, so its two routines are
 /// named in the arms of those two terminators, under the plan callee.
 ///
@@ -103,6 +104,7 @@ pub const CALLS: &[(InstKind, &[&str])] = &[
     (InstKind::Plan, &["nexus_plan"]),
     (InstKind::Type, &["nexus_type"]),
     (InstKind::Instantiate, &["nexus_instantiate"]),
+    (InstKind::Select, &["nexus_select"]),
     (InstKind::Jump, &[]),
     (InstKind::Branch, &["nexus_branch"]),
     (InstKind::Switch, &["nexus_switch"]),
@@ -118,6 +120,7 @@ pub const CALLS: &[(InstKind, &[&str])] = &[
     (InstKind::EntryParams, &[]),
     (InstKind::Await, &["nexus_await", "nexus_tail_await"]),
     (InstKind::Types, &[]),
+    (InstKind::Implementations, &[]),
 ];
 
 const fn same(left: &[u8], right: &[u8]) -> bool {
@@ -576,6 +579,28 @@ impl Translator<'_, '_, '_> {
                 self.checked(
                     routine!(Instantiate, "nexus_instantiate"),
                     &[ctx, dst, index, args, length],
+                )
+            }
+            Inst::Select {
+                dst,
+                interface,
+                part,
+                receiver,
+                arguments,
+            } => {
+                let (arguments, length) = self.list(&slots(arguments))?;
+                let (code, index) = match part {
+                    Part::Member(member) => (SELECT_MEMBER, *member),
+                    Part::Choice(choice) => (SELECT_CHOICE, *choice),
+                };
+                let (dst, interface) = (self.imm32(dst.0), self.imm32(*interface));
+                let (code, index) = (self.imm32(code), self.imm32(index));
+                let receiver = self.imm32(receiver.0);
+                self.checked(
+                    routine!(Select, "nexus_select"),
+                    &[
+                        ctx, dst, interface, code, index, receiver, arguments, length,
+                    ],
                 )
             }
             // A kind outside `GENERATED`, which emission refuses before it

@@ -43,13 +43,13 @@ use vibra_ir::external::host::HostOp;
 /// this list, so the list is part of the ABI: a row is added at its end.
 pub use vibra_nexus::INTRINSICS;
 use vibra_nexus::reply::ReplyShape;
-use vibra_nexus::{Cell, Context, Halt};
+use vibra_nexus::{Cell, Context, Halt, Part};
 
 use crate::abi::{
     CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, KIND_INTERFACE, KIND_LIST, KIND_RECORD,
-    KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER, NexusContext, STATUS_CONTINUE, STATUS_DONE,
-    STATUS_EXHAUSTED, STATUS_FAILED, STATUS_PROCEED, STATUS_TRAP, decode_scalar_op,
-    trap_of_number,
+    KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER, NexusContext, SELECT_CHOICE, SELECT_MEMBER,
+    STATUS_CONTINUE, STATUS_DONE, STATUS_EXHAUSTED, STATUS_FAILED, STATUS_PROCEED,
+    STATUS_TRAP, decode_scalar_op, trap_of_number,
 };
 use crate::admission::{ConstantData, FunctionInfo, Image};
 
@@ -227,6 +227,11 @@ pub const ROUTINES: &[Routine] = &[
         name: "nexus_switch",
         signature: "uint64_t nexus_switch(NexusContext *, uint32_t value, const uint32_t *targets, uint32_t count, uint32_t default_block)",
         methods: &["switch"],
+    },
+    Routine {
+        name: "nexus_select",
+        signature: "uint32_t nexus_select(NexusContext *, uint32_t dst, uint32_t interface, uint32_t part, uint32_t index, uint32_t receiver, const uint32_t *args, uint32_t count)",
+        methods: &["select"],
     },
 ];
 
@@ -1049,5 +1054,41 @@ pub unsafe extern "C" fn nexus_switch(
         let targets = session.list(targets, count, MAX_SWITCH_TARGETS)?;
         let block = session.ctx.switch(value, targets, default)?;
         session.block(block)
+    })
+}
+
+/// Selects the row of the implementation table of interface `interface`
+/// that the borrowed descriptors in `receiver` and `args` name, and writes
+/// to the empty slot `dst` the part of it `part` and `index` name: with
+/// [`SELECT_MEMBER`], a function value over the row's entry for member
+/// `index` that holds the descriptor of each binder; with [`SELECT_CHOICE`],
+/// the descriptor of choice `index` instantiated over the binders, interned
+/// as [`nexus_instantiate`] interns. Another `part`, an operand that is no
+/// descriptor, no row or two rows that match, and a member or choice the row
+/// does not have are defects.
+///
+/// # Safety
+///
+/// The contract of the module.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nexus_select(
+    ctx: *mut NexusContext,
+    dst: u32,
+    interface: u32,
+    part: u32,
+    index: u32,
+    receiver: u32,
+    args: *const u32,
+    count: u32,
+) -> u32 {
+    routine(ctx, |session| {
+        let part = match part {
+            SELECT_MEMBER => Part::Member(index),
+            SELECT_CHOICE => Part::Choice(index),
+            _ => return Err(session.defect()),
+        };
+        let args = session.operands(args, count)?;
+        session.ctx.select(dst, interface, part, receiver, args)?;
+        Ok(STATUS_CONTINUE)
     })
 }

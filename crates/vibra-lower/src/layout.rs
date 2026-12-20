@@ -406,6 +406,12 @@ impl Scope {
         }
     }
 
+    /// Whether the activation is a default member's, which takes the
+    /// receiver type and the associated types after its binders.
+    pub(super) const fn is_default(&self) -> bool {
+        self.associated.is_some()
+    }
+
     /// How many descriptors the activation takes.
     pub(super) fn count(&self) -> usize {
         self.binders
@@ -712,7 +718,7 @@ fn applied(callee: &Type) -> Option<Type> {
 }
 
 /// The type of a call's callee at the call's substitution.
-fn callee_type(set: &CheckedModuleSet, target: &CallTarget) -> Option<Type> {
+pub(super) fn callee_type(set: &CheckedModuleSet, target: &CallTarget) -> Option<Type> {
     match target {
         CallTarget::Direct {
             function,

@@ -21,7 +21,7 @@ use vibra_ir::arena::{class, kind};
 use vibra_ir::authority::{Entered, Entry, GrantToken, HostContext};
 use vibra_ir::{SourceOrigin, Trap};
 
-use crate::{Cell, Code, Context, Halt, Outcome, TypeTable, run};
+use crate::{Cell, Code, Context, Halt, Implementations, Outcome, TypeTable, run};
 
 /// One parameter of a program's entry: the leaf of the launch plan it is
 /// bound to, spelled as a binding spells it.
@@ -62,6 +62,9 @@ pub struct Run<'c> {
     /// The type table of the program, installed in the context before the
     /// first step.
     pub types: &'c TypeTable,
+    /// The implementation table of the program, installed after the type
+    /// table.
+    pub implementations: &'c Implementations,
 }
 
 impl std::fmt::Debug for Run<'_> {
@@ -176,6 +179,7 @@ impl Run<'_> {
         ctx.record_startup_reads(first_invocation)?;
         ctx.set_origins(self.origins)?;
         ctx.set_types(self.types)?;
+        ctx.set_implementations(self.implementations);
         ctx.enter(self.entry, self.slots)?;
         for (slot, param) in (0_u32..).zip(self.params) {
             let bound = bindings
@@ -285,6 +289,8 @@ pub struct Root<'c> {
     pub origins: &'c [SourceOrigin],
     /// The type table, as for [`Run::types`].
     pub types: &'c TypeTable,
+    /// The implementation table, as for [`Run::implementations`].
+    pub implementations: &'c Implementations,
 }
 
 impl std::fmt::Debug for Root<'_> {
@@ -349,6 +355,7 @@ impl Root<'_> {
             params: &[],
             origins: self.origins,
             types: self.types,
+            implementations: self.implementations,
         };
         let stopped = match run.complete(ctx, &[], 1) {
             Ok(()) => return Rooted::Returned(ctx.take_result()),
@@ -494,6 +501,7 @@ mod tests {
             params,
             origins: &[],
             types: TypeTable::empty(),
+            implementations: Implementations::empty(),
         }
     }
 
@@ -1366,6 +1374,7 @@ mod tests {
             globals: 0,
             origins: &[],
             types: TypeTable::empty(),
+            implementations: Implementations::empty(),
         }
     }
 

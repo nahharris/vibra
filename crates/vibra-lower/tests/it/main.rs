@@ -27,6 +27,7 @@ mod private;
 mod products;
 mod programs;
 mod projections;
+mod selection;
 mod source;
 // Checked sources and the positions of a plan, shared with `vibra-conformance`.
 #[path = "../support/plans.rs"]

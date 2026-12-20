@@ -624,6 +624,68 @@ pub enum Inst {
         /// the node.
         args: Vec<Slot>,
     },
+    /// Selects the implementation of interface `interface` that the borrowed
+    /// descriptors name, the one row of [`Program::implementations`] of the
+    /// interface whose receiver key matches the type of `receiver` and whose
+    /// positional keys match the types of `arguments`, and writes the part
+    /// of it `part` names. No row, or two, is a defect of the program, which
+    /// the runtime traps.
+    Select {
+        /// The slot written.
+        dst: Slot,
+        /// The interface, as [`Implementation::interface`] numbers it.
+        interface: u32,
+        /// What of the row is written.
+        part: Part,
+        /// The borrowed descriptor of the receiver's type.
+        receiver: Slot,
+        /// The borrowed descriptors of the interface's positional arguments.
+        arguments: Vec<Slot>,
+    },
+}
+
+/// The part of a selected implementation an [`Inst::Select`] writes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// A function value over the row's entry for the member of this number,
+    /// as [`Implementation::members`] numbers it. The value captures, in
+    /// order, the descriptor of each binder of the row as the match fixed it.
+    Member(u32),
+    /// The descriptor of the choice at this position of
+    /// [`Implementation::choices`], with the descriptor of each binder as
+    /// the match fixed it in the place of its parameter.
+    Choice(u32),
+}
+
+/// The cell of a function value at which its captures start: its header is
+/// the function, the size of its frame and its operand count. A body with an
+/// environment reads capture `i` of the value in its environment slot as
+/// [`Inst::Cell`] at `FUNCTION_CAPTURES + i`.
+pub const FUNCTION_CAPTURES: u32 = 3;
+
+/// One implementation of an interface, as [`Inst::Select`] matches it: a row
+/// of [`Program::implementations`]. Its key and its choices are nodes of
+/// [`Program::types`] open in the implementation's binders, the parameter of
+/// position `i` being binder `i`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Implementation {
+    /// The interface: a number the rows of one interface share, and the
+    /// selections of its members name.
+    pub interface: u32,
+    /// The number of binders the key is open in. A match fixes each of them.
+    pub binders: u32,
+    /// The receiver key.
+    pub receiver: TypeRef,
+    /// The keys of the interface's positional arguments, in order.
+    pub arguments: Vec<TypeRef>,
+    /// The choices, one for each associated type of the interface, in
+    /// canonical name order.
+    pub choices: Vec<TypeRef>,
+    /// The members the implementation supplies, by member number in
+    /// ascending order, each with its entry: a function with an environment
+    /// that reads the descriptors of the binders from it, then takes the
+    /// operands of a call of the member.
+    pub members: Vec<(u32, FuncId)>,
 }
 
 /// What a call invokes.
@@ -851,6 +913,9 @@ pub struct Program {
     pub types: Vec<TypeNode>,
     /// The head rows the nodes of [`Program::types`] name, in index order.
     pub type_heads: Vec<TypeHead>,
+    /// The implementation table: the rows [`Inst::Select`] matches, in
+    /// order. Rule VI1 of [`verify`] holds it to its scope and its shape.
+    pub implementations: Vec<Implementation>,
 }
 
 impl Program {
@@ -867,7 +932,18 @@ impl Program {
             origins: Vec::new(),
             types: Vec::new(),
             type_heads: Vec::new(),
+            implementations: Vec::new(),
         }
+    }
+
+    /// This program with `implementations` as its implementation table.
+    #[must_use]
+    pub fn with_implementations(
+        mut self,
+        implementations: Vec<Implementation>,
+    ) -> Self {
+        self.implementations = implementations;
+        self
     }
 
     /// This program with `params` as the parameters of its entry.
@@ -947,15 +1023,18 @@ impl Program {
 
     /// The kinds the program holds: the kind of each instruction and of each
     /// terminator, [`InstKind::Await`] for plan callees,
-    /// [`InstKind::EntryParams`] for entry parameters, and
-    /// [`InstKind::Types`] for a type table, in the order of
-    /// [`InstKind::ALL`].
+    /// [`InstKind::EntryParams`] for entry parameters,
+    /// [`InstKind::Types`] for a type table, and
+    /// [`InstKind::Implementations`] for an implementation table, in the
+    /// order of [`InstKind::ALL`].
     #[must_use]
     pub fn kinds(&self) -> BTreeSet<InstKind> {
         let entry_params =
             (!self.entry_params.is_empty()).then_some(InstKind::EntryParams);
         let types = (!self.types.is_empty() || !self.type_heads.is_empty())
             .then_some(InstKind::Types);
+        let implementations =
+            (!self.implementations.is_empty()).then_some(InstKind::Implementations);
         self.functions
             .iter()
             .flat_map(|function| &function.blocks)
@@ -969,6 +1048,7 @@ impl Program {
             })
             .chain(entry_params)
             .chain(types)
+            .chain(implementations)
             .collect()
     }
 

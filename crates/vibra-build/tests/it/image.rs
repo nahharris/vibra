@@ -7,7 +7,8 @@ use std::mem::{offset_of, size_of};
 
 use vibra_nexus_bridge::{
     ABI_VERSION, NexusContext, OwnedProgram, PROGRAM_SYMBOL, STATUS_WAIT,
-    VibraConstant, VibraFunction, VibraParam, VibraProgram, VibraTable, VibraType,
+    VibraConstant, VibraFunction, VibraImplementation, VibraParam, VibraProgram,
+    VibraTable, VibraType,
 };
 
 /// `IMAGE_REL_AMD64_ADDR64`: the 64-bit address of the symbol plus the value
@@ -161,6 +162,8 @@ pub(crate) fn descriptor(bytes: &[u8]) -> OwnedProgram {
             params: VibraTable::EMPTY,
             types: VibraTable::EMPTY,
             type_components: VibraTable::EMPTY,
+            implementations: VibraTable::EMPTY,
+            implementation_words: VibraTable::EMPTY,
         },
         functions: rows(
             offset_of!(VibraProgram, functions),
@@ -232,6 +235,32 @@ pub(crate) fn descriptor(bytes: &[u8]) -> OwnedProgram {
             .collect(),
         type_components: rows(
             offset_of!(VibraProgram, type_components),
+            size_of::<u32>(),
+        )
+        .into_iter()
+        .map(|row| image.u32(row))
+        .collect(),
+        implementations: rows(
+            offset_of!(VibraProgram, implementations),
+            size_of::<VibraImplementation>(),
+        )
+        .into_iter()
+        .map(|row| {
+            let field = |at: usize| image.u32(row + at);
+            VibraImplementation {
+                interface: field(offset_of!(VibraImplementation, interface)),
+                binders: field(offset_of!(VibraImplementation, binders)),
+                receiver: field(offset_of!(VibraImplementation, receiver)),
+                first: field(offset_of!(VibraImplementation, first)),
+                arguments: field(offset_of!(VibraImplementation, arguments)),
+                choices: field(offset_of!(VibraImplementation, choices)),
+                members: field(offset_of!(VibraImplementation, members)),
+                reserved: field(offset_of!(VibraImplementation, reserved)),
+            }
+        })
+        .collect(),
+        implementation_words: rows(
+            offset_of!(VibraProgram, implementation_words),
             size_of::<u32>(),
         )
         .into_iter()

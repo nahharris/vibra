@@ -115,7 +115,7 @@ fn audit(source: &str) -> Vec<String> {
         }
         seen_arms.extend(arms);
     }
-    // Entry parameters and the type table have no arm. Await has two nested
+    // Entry parameters and the two tables have no arm. Await has two nested
     // callee arms, checked above and against the methods of their own row
     // below.
     let stepped: Vec<&str> = STEPPED
@@ -123,7 +123,10 @@ fn audit(source: &str) -> Vec<String> {
         .filter(|kind| {
             !matches!(
                 kind,
-                InstKind::EntryParams | InstKind::Await | InstKind::Types
+                InstKind::EntryParams
+                    | InstKind::Await
+                    | InstKind::Types
+                    | InstKind::Implementations
             )
         })
         .map(|kind| kind.name())
@@ -172,7 +175,10 @@ fn the_table_has_one_row_for_each_stepped_kind() {
         // which have no arm, are no call of the context.
         let no_call = matches!(
             kind,
-            InstKind::Jump | InstKind::EntryParams | InstKind::Types
+            InstKind::Jump
+                | InstKind::EntryParams
+                | InstKind::Types
+                | InstKind::Implementations
         );
         assert_eq!(methods.is_empty(), no_call, "{kind:?}");
     }
@@ -184,6 +190,7 @@ fn the_table_has_one_row_for_each_stepped_kind() {
     assert!(METHODS.contains(&(InstKind::Plan, &["plan"][..])));
     assert!(METHODS.contains(&(InstKind::Type, &["type_descriptor"][..])));
     assert!(METHODS.contains(&(InstKind::Instantiate, &["instantiate"][..])));
+    assert!(METHODS.contains(&(InstKind::Select, &["select"][..])));
     assert!(METHODS.contains(&(InstKind::Await, &["await_plan", "tail_await"][..])));
 }
 

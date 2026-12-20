@@ -615,6 +615,7 @@ fn root_of(code: &dyn Code) -> Root<'_> {
         globals: 0,
         origins: &[],
         types: vibra_nexus::TypeTable::empty(),
+        implementations: vibra_nexus::Implementations::empty(),
     }
 }
 

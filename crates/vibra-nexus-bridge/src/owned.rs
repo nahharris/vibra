@@ -4,8 +4,8 @@
 //! a reader read and asks the one admission.
 
 use crate::abi::{
-    NexusContext, STATUS_WAIT, VibraConstant, VibraFunction, VibraParam, VibraProgram,
-    VibraTable, VibraType,
+    NexusContext, STATUS_WAIT, VibraConstant, VibraFunction, VibraImplementation,
+    VibraParam, VibraProgram, VibraTable, VibraType,
 };
 use crate::admission::{Admitted, Refusal, admit};
 
@@ -40,6 +40,10 @@ pub struct OwnedProgram {
     pub types: Vec<VibraType>,
     /// The component lists of the nodes, end to end.
     pub type_components: Vec<u32>,
+    /// The rows of the implementation table.
+    pub implementations: Vec<VibraImplementation>,
+    /// The words of the rows, end to end.
+    pub implementation_words: Vec<u32>,
 }
 
 /// The step of every function of an admitted [`OwnedProgram`]: it does
@@ -99,6 +103,8 @@ impl OwnedProgram {
             params: VibraTable::new(&params),
             types: VibraTable::new(&self.types),
             type_components: VibraTable::new(&self.type_components),
+            implementations: VibraTable::new(&self.implementations),
+            implementation_words: VibraTable::new(&self.implementation_words),
             ..self.head
         };
         // SAFETY: every table of `program`, and every string a row of one

@@ -11,6 +11,7 @@ use vibra_exec::{
     ObjectKind, OriginId, Program, ReplyShape, ScalarClass, ScalarOp, Slot, Terminator,
     TypeInterner,
 };
+use vibra_ir::ContractCall;
 use vibra_ir::{
     Arguments, Body, CallTarget, CheckedModuleSet, CheckedProgram, ClosureBody,
     Construction, ExitGuard, Expr, FunctionBody, Guard, MatchArm, Node, Pattern,
@@ -23,6 +24,7 @@ use super::{
     LowerError,
     LowerError::Malformed,
     layout::{self, Grant, Literal, Part, Piece, Scope},
+    select,
 };
 
 type Result<T> = std::result::Result<T, LowerError>;
@@ -124,6 +126,7 @@ pub(super) fn program(
     let mut functions = Vec::new();
     let mut ids = Ids::default();
     let mut initializers = Vec::new();
+    let mut table = select::Table::default();
     let mut count = 0_u32;
     for body in bodies {
         let function = FuncId(count);
@@ -153,15 +156,15 @@ pub(super) fn program(
             continue;
         }
         allocated();
-        functions.push(Frame::lower(
+        let shared = Shared {
             program,
-            &ids,
-            &mut extra,
-            *body,
-            &mut constants,
-            &mut origins,
+            ids: &ids,
+            extra: &mut extra,
+            constants: &mut constants,
             types,
-        )?);
+            table: &mut table,
+        };
+        functions.push(Frame::lower(shared, *body, &mut origins)?);
     }
     while let Some(unit) = extra.pending.pop_front() {
         allocated();
@@ -171,6 +174,7 @@ pub(super) fn program(
             extra: &mut extra,
             constants: &mut constants,
             types,
+            table: &mut table,
         };
         functions.push(match unit {
             Unit::Default(node, scope, name) => {
@@ -196,10 +200,19 @@ pub(super) fn program(
             }
         });
     }
+    // The entries of the selected members follow every other function.
+    let implementations = table.finish(
+        program.module_set(),
+        &ids.functions,
+        &mut functions,
+        &mut origins,
+        types,
+    )?;
     Ok(Program::new(functions, FuncId(0))
         .with_globals(initializers)
         .with_constants(constants)
-        .with_origins(origins))
+        .with_origins(origins)
+        .with_implementations(implementations))
 }
 
 /// Starts `lowered` in a function that takes the grant leaves of the entry,
@@ -309,6 +322,7 @@ struct Shared<'a> {
     extra: &'a mut Extra,
     constants: &'a mut Vec<Constant>,
     types: &'a mut TypeInterner,
+    table: &'a mut select::Table,
 }
 
 /// The environment of a body that is entered through a function value: the
@@ -329,6 +343,8 @@ struct Frame<'a> {
     extra: &'a mut Extra,
     constants: &'a mut Vec<Constant>,
     types: &'a mut TypeInterner,
+    /// The interfaces, members and choices the program selects.
+    table: &'a mut select::Table,
     /// The name of the body, which names the closures it creates.
     name: String,
     /// The open forms of the body's types. Without an environment the first
@@ -382,6 +398,16 @@ enum Task<'a> {
     Call(&'a Node, Slot, FuncId, Vec<Slot>, Vec<Type>, Continuation),
     /// A plan over a procedure, with the same.
     Plan(&'a Node, Slot, FuncId, Vec<Slot>, Vec<Type>),
+    /// A call of the member a selection gives, with the call, the numbers
+    /// of the interface and the member, and the operands.
+    Selected(
+        &'a Node,
+        Slot,
+        &'a ContractCall,
+        (u32, u32),
+        Vec<Slot>,
+        Continuation,
+    ),
     /// A call through the function value in the second slot, which is
     /// borrowed, or without a continuation a plan over it, which takes it.
     Apply(&'a Node, Slot, Slot, Vec<Slot>, Option<Continuation>),
@@ -489,6 +515,7 @@ impl<'a> Frame<'a> {
             extra,
             constants,
             types,
+            table,
         } = shared;
         Ok(Frame {
             program,
@@ -497,6 +524,7 @@ impl<'a> Frame<'a> {
             extra,
             constants,
             types,
+            table,
             name,
             scope,
             env,
@@ -632,16 +660,13 @@ impl<'a> Frame<'a> {
         )
     }
 
+    /// The function or the initializer `body`.
     fn lower(
-        program: &'a CheckedProgram,
-        ids: &'a Ids,
-        extra: &'a mut Extra,
+        shared: Shared<'a>,
         body: Body,
-        constants: &'a mut Vec<Constant>,
         origins: &mut Vec<SourceOrigin>,
-        types: &'a mut TypeInterner,
     ) -> Result<Function> {
-        let set = program.module_set();
+        let set = shared.program.module_set();
         let mut carrier = None;
         let (name, body, params, entry, exit, scope) = match body {
             Body::Function(id) => {
@@ -694,13 +719,6 @@ impl<'a> Frame<'a> {
             .checked_add(params)
             .filter(|taken| *taken <= vibra_exec::MAX_SLOTS)
             .ok_or(Malformed("execution frame too large"))?;
-        let shared = Shared {
-            program,
-            ids,
-            extra,
-            constants,
-            types,
-        };
         let frame = Frame::new(shared, name.clone(), scope, None, taken, carrier)?;
         frame.body(origins, body, entry, exit, descriptors..taken)
     }
@@ -1141,6 +1159,9 @@ impl<'a> Frame<'a> {
                 self.free.extend(&args);
                 self.transfer(node, dst, Callee::Direct(function), args, next)?;
             }
+            Task::Selected(node, dst, call, (interface, member), args, next) => {
+                self.selected(node, dst, call, (interface, member), args, next)?;
+            }
             Task::Plan(node, dst, function, captures, types) => {
                 let captures = self.with_descriptors(node, &types, captures)?;
                 self.free.extend(&captures);
@@ -1425,6 +1446,11 @@ impl<'a> Frame<'a> {
                         Task::Intrinsic(node, dst, row, args)
                     })?;
                     return Ok(());
+                }
+                if let CallTarget::Contract(call) = target
+                    && layout::callee(self.program, target).is_none()
+                {
+                    return self.select_call(node, dst, call, arguments, work);
                 }
                 if let CallTarget::Value(callee) = target {
                     return self.apply(node, dst, callee, arguments, work);
@@ -2082,6 +2108,90 @@ impl<'a> Frame<'a> {
         }
         all.extend(args);
         Ok(all)
+    }
+
+    /// A contract call whose member a selection gives: the operands, then
+    /// [`Task::Selected`].
+    fn select_call<'n>(
+        &mut self,
+        node: &'n Node,
+        dst: Slot,
+        call: &'n ContractCall,
+        arguments: &'n vibra_ir::Arguments,
+        work: &mut Vec<Task<'n>>,
+    ) -> Result<()>
+    where
+        'a: 'n,
+    {
+        let target = CallTarget::Contract(Box::new(call.clone()));
+        let ty = layout::callee_type(self.set, &target)
+            .ok_or(Malformed("unknown callee"))?;
+        let inputs = layout::inputs(&ty).ok_or(Malformed("expected a callable"))?;
+        let Type::Fn(signature) = &ty else {
+            return Err(Malformed("a selected member that is no function"));
+        };
+        let mut operands = arguments.positional.iter().enumerate().collect::<Vec<_>>();
+        for (name, arg) in &arguments.labelled {
+            if matches!(arg.expr, Expr::Default(_)) {
+                return Err(Malformed("a default of a selected member"));
+            }
+            let position = inputs.position(name).ok_or(Malformed("unknown label"))?;
+            operands.push((position, arg));
+        }
+        let next = self.continuation(
+            matches!(node.expr, Expr::TailCall { .. }),
+            signature.result == Type::Never,
+        );
+        let numbers = self.table.member(&call.interface, &call.member)?;
+        self.operands(operands, work, |args| {
+            Task::Selected(node, dst, call, numbers, args, next)
+        })
+    }
+
+    /// Selects the member of `call` from the descriptors of its receiver and
+    /// its interface's arguments, then calls the function value with the
+    /// descriptors of the member's own type arguments and the operands. The
+    /// value is borrowed by the call and dropped after it.
+    fn selected(
+        &mut self,
+        node: &Node,
+        dst: Slot,
+        call: &ContractCall,
+        (interface, member): (u32, u32),
+        args: Vec<Slot>,
+        next: Continuation,
+    ) -> Result<()> {
+        let receiver = self.slot()?;
+        self.descriptor(node, receiver, &call.receiver)?;
+        let mut keys = Vec::with_capacity(call.arguments.len());
+        for ty in &call.arguments {
+            let slot = self.slot()?;
+            self.descriptor(node, slot, ty)?;
+            keys.push(slot);
+        }
+        let callee = self.slot()?;
+        self.emit(
+            node,
+            Inst::Select {
+                dst: callee,
+                interface,
+                part: vibra_exec::Part::Member(member),
+                receiver,
+                arguments: keys.clone(),
+            },
+        );
+        for slot in std::iter::once(receiver).chain(keys) {
+            self.emit(node, Inst::Drop { slot });
+            self.free.push(slot);
+        }
+        let args = self.with_descriptors(node, &call.member_arguments, args)?;
+        self.free.extend(&args);
+        self.transfer(node, dst, Callee::Indirect(callee), args, next)?;
+        if self.current.is_some() {
+            self.emit(node, Inst::Drop { slot: callee });
+        }
+        self.free.push(callee);
+        Ok(())
     }
 
     // A checked tail marker alone says nothing about the result type.

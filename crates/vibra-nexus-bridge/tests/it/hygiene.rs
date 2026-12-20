@@ -8,8 +8,8 @@ use vibra_diagnostics::DiagnosticCode;
 use vibra_ir::Trap;
 use vibra_nexus::{Outcome, UNBOUNDED};
 use vibra_nexus_bridge::{
-    ROUTINES, VibraConstant, VibraFunction, VibraParam, VibraProgram, VibraTable,
-    VibraType, exit_status,
+    ROUTINES, VibraConstant, VibraFunction, VibraImplementation, VibraParam,
+    VibraProgram, VibraTable, VibraType, exit_status,
 };
 
 use crate::fixture::{self, Fixture, LIMIT, run_bridge};
@@ -237,7 +237,7 @@ fn the_descriptor_has_the_documented_layout() {
     assert_eq!(size_of::<VibraTable<u8>>(), 16);
     assert_eq!(offset_of!(VibraTable<u8>, len), 8);
 
-    assert_eq!(size_of::<VibraProgram>(), 224);
+    assert_eq!(size_of::<VibraProgram>(), 256);
     assert_eq!(offset_of!(VibraProgram, abi), 0);
     assert_eq!(offset_of!(VibraProgram, registry_major), 4);
     assert_eq!(offset_of!(VibraProgram, registry_minor), 8);
@@ -256,6 +256,19 @@ fn the_descriptor_has_the_documented_layout() {
     assert_eq!(offset_of!(VibraProgram, params), 176);
     assert_eq!(offset_of!(VibraProgram, types), 192);
     assert_eq!(offset_of!(VibraProgram, type_components), 208);
+    assert_eq!(offset_of!(VibraProgram, implementations), 224);
+    assert_eq!(offset_of!(VibraProgram, implementation_words), 240);
+
+    assert_eq!(size_of::<VibraImplementation>(), 32);
+    assert_eq!(align_of::<VibraImplementation>(), 4);
+    assert_eq!(offset_of!(VibraImplementation, interface), 0);
+    assert_eq!(offset_of!(VibraImplementation, binders), 4);
+    assert_eq!(offset_of!(VibraImplementation, receiver), 8);
+    assert_eq!(offset_of!(VibraImplementation, first), 12);
+    assert_eq!(offset_of!(VibraImplementation, arguments), 16);
+    assert_eq!(offset_of!(VibraImplementation, choices), 20);
+    assert_eq!(offset_of!(VibraImplementation, members), 24);
+    assert_eq!(offset_of!(VibraImplementation, reserved), 28);
 
     assert_eq!(size_of::<VibraType>(), 16);
     assert_eq!(align_of::<VibraType>(), 4);
@@ -567,6 +580,7 @@ fn a_host_request_is_made_in_one_place() {
             "nexus_instantiate",
             "nexus_branch",
             "nexus_switch",
+            "nexus_select",
         ]
     );
     let hosts = ROUTINES

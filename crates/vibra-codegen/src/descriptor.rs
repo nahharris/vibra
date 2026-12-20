@@ -14,8 +14,8 @@ use vibra_ir::external::host::HOST_REGISTRY_MAJOR;
 use vibra_nexus_bridge::launch_data::{MAX_LEAVES, MAX_ORIGIN_BYTES, MAX_RECORD_BYTES};
 use vibra_nexus_bridge::{
     ABI_VERSION, CONSTANT_ATOM, CONSTANT_BYTES, CONSTANT_STR, MAX_DATA_LEN,
-    MAX_TABLE_LEN, PROGRAM_SYMBOL, VibraConstant, VibraFunction, VibraParam,
-    VibraProgram, VibraTable, VibraType,
+    MAX_TABLE_LEN, PROGRAM_SYMBOL, VibraConstant, VibraFunction, VibraImplementation,
+    VibraParam, VibraProgram, VibraTable, VibraType,
 };
 
 use crate::error::EmitError;
@@ -189,6 +189,7 @@ pub(crate) fn define_program(
     limit(program.constants.len(), "the constant table")?;
     limit(inputs.symbols.len(), "the symbol table")?;
     limit(program.types.len(), "the type table")?;
+    limit(program.implementations.len(), "the implementation table")?;
     decodable(inputs.origins.len(), MAX_ORIGIN_BYTES, "the origin table")?;
     decodable(
         inputs.launch_record.len(),
@@ -214,6 +215,7 @@ pub(crate) fn define_program(
     let symbol_table = symbol_table(module, &inputs.symbols)?;
     let params = params(module, program)?;
     let (types, type_components, component_count) = types(module, program)?;
+    let (implementations, words, word_count) = implementations(module, program)?;
 
     let mut descriptor = Blob::zeroed(size_of::<VibraProgram>(), 8);
     descriptor.u32_at(offset_of!(VibraProgram, abi), ABI_VERSION)?;
@@ -292,6 +294,16 @@ pub(crate) fn define_program(
         offset_of!(VibraProgram, type_components),
         type_components,
         component_count,
+    )?;
+    descriptor.table(
+        offset_of!(VibraProgram, implementations),
+        implementations,
+        program.implementations.len(),
+    )?;
+    descriptor.table(
+        offset_of!(VibraProgram, implementation_words),
+        words,
+        word_count,
     )?;
     define(module, PROGRAM_SYMBOL, Linkage::Export, descriptor)?;
     Ok(())
@@ -439,4 +451,69 @@ fn types(
     }
     let listed = define(module, "vibra_type_components", Linkage::Local, blob)?;
     Ok((nodes, Some(listed), components.len()))
+}
+
+/// The implementation table: a row for each implementation, and the words of
+/// all rows end to end, with the number of words. A row's words are its
+/// argument keys, its choices, and the number and entry of each member.
+fn implementations(
+    module: &mut ObjectModule,
+    program: &Program,
+) -> Result<(Option<DataId>, Option<DataId>, usize), EmitError> {
+    if program.implementations.is_empty() {
+        return Ok((None, None, 0));
+    }
+    let row = size_of::<VibraImplementation>();
+    let mut rows = Blob::zeroed(row * program.implementations.len(), 4);
+    let mut words: Vec<u32> = Vec::new();
+    for (position, implementation) in program.implementations.iter().enumerate() {
+        let at = row * position;
+        let fields = [
+            (
+                offset_of!(VibraImplementation, interface),
+                implementation.interface,
+            ),
+            (
+                offset_of!(VibraImplementation, binders),
+                implementation.binders,
+            ),
+            (
+                offset_of!(VibraImplementation, receiver),
+                implementation.receiver.0,
+            ),
+            (offset_of!(VibraImplementation, first), index(words.len())?),
+            (
+                offset_of!(VibraImplementation, arguments),
+                index(implementation.arguments.len())?,
+            ),
+            (
+                offset_of!(VibraImplementation, choices),
+                index(implementation.choices.len())?,
+            ),
+            (
+                offset_of!(VibraImplementation, members),
+                index(implementation.members.len())?,
+            ),
+        ];
+        for (offset, value) in fields {
+            rows.u32_at(at + offset, value)?;
+        }
+        words.extend(implementation.arguments.iter().map(|key| key.0));
+        words.extend(implementation.choices.iter().map(|choice| choice.0));
+        for (member, entry) in &implementation.members {
+            words.extend([*member, entry.0]);
+        }
+    }
+    limit(words.len(), "the implementation words")?;
+    let rows =
+        define(module, "vibra_implementations", Linkage::Local, rows).map(Some)?;
+    if words.is_empty() {
+        return Ok((rows, None, 0));
+    }
+    let mut blob = Blob::zeroed(size_of::<u32>() * words.len(), 4);
+    for (position, word) in words.iter().enumerate() {
+        blob.u32_at(size_of::<u32>() * position, *word)?;
+    }
+    let listed = define(module, "vibra_implementation_words", Linkage::Local, blob)?;
+    Ok((rows, Some(listed), words.len()))
 }

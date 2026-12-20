@@ -237,11 +237,14 @@ selection) and records `@runtime.invalidCheckedProgram` otherwise.
 | VT2 | `Inst::Type` names a node that exists and is closed. | `Context::type_descriptor` on a verified program never traps. |
 | VT3 | `Inst::Instantiate` names a node that exists and passes exactly as many operands as its arity. | `Context::instantiate` finds an operand for every position the node mentions, so its result is closed. |
 | V4, extended | `ValueClass::Type` is a class of the data-flow analysis. An operand of `Inst::Instantiate` and the second cell of an interface build hold it on every path, and a parameter used as one is held to it at every direct call. A scalar operation, a branch, a switch and an object read refuse it. | The generator passes slots to the two routines without a class test. |
+| VI1 | Each row of the implementation table names nodes that exist and are open in no more than its binders, its keys fix every binder, it has the argument and choice count of the interface's first row, its members ascend, and each member's entry exists, takes an environment and takes the operand count every entry of that member takes. Checked from the tables alone, after VT1. | `Context::select` matches a row without a range check, and every entry of a member takes the operands its call passes. |
+| VS | `Inst::Select` names an interface that has a row, passes as many argument descriptors as its first row has keys, and names a member every row supplies or a choice the rows have. Its receiver and arguments hold `ValueClass::Type`. | A selection that matches one row writes a value the call can take. No match and two matches remain defects at run time. |
 | V6 | `dst` is empty where either instruction writes it, and each operand is full. | As for every instruction. |
 
 Admission establishes VT1 again for the object, from the bytes, because the
-object is what the process trusts. VT2 and VT3 are properties of code and
-are established once, before emission.
+object is what the process trusts, and VI1 as the implementation table fact.
+VT2, VT3 and VS are properties of code and are established once, before
+emission.
 
 ## Passing descriptors
 
@@ -362,6 +365,15 @@ Steps 30 and 31 own the instruction. This note fixes what it reads.
   member the arguments, the receiver and the instantiated choices.
 - A type that only an implementation's choice gives is the instantiated
   choice of the selected row.
+- The selection instruction writes one part of the selected row: a member
+  (a function value over the row's entry for it, which holds the descriptor
+  of each binder the match bound) or a choice (its node instantiated over
+  those binders). Step 30 lowers it for a call on a receiver open in a type
+  parameter. The entry of a row reads the binders its key fixes from its
+  environment. It fixes each other binder of the implementation, one a
+  label of a bound names, by selecting that choice from the row of the
+  bound, and then tail-calls the member's function with every binder in
+  front. A row's binders in the table are those its key fixes, in order.
 - A call through an interface value (31) reads the held value and the held
   descriptor from the object and selects with the interface of the call's
   static type. Reboxing builds each new interface value with a copy of the

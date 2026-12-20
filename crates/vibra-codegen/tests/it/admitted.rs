@@ -7,8 +7,8 @@ use vibra_codegen::{EmitError, Inputs, Target, emit};
 use vibra_exec::{EntryParam, Program, verified};
 use vibra_nexus_bridge::{
     ARCHIVE_BASELINE, ARCHIVE_TRIPLE, Admitted, Fact, NexusContext, OwnedProgram,
-    PROGRAM_SYMBOL, STATUS_WAIT, VibraConstant, VibraFunction, VibraParam,
-    VibraProgram, VibraTable, VibraType, launch_data,
+    PROGRAM_SYMBOL, STATUS_WAIT, VibraConstant, VibraFunction, VibraImplementation,
+    VibraParam, VibraProgram, VibraTable, VibraType, launch_data,
 };
 
 use crate::image::{self, Image, Place};
@@ -69,6 +69,8 @@ pub fn read_descriptor(bytes: &[u8]) -> OwnedProgram {
             params: VibraTable::EMPTY,
             types: VibraTable::EMPTY,
             type_components: VibraTable::EMPTY,
+            implementations: VibraTable::EMPTY,
+            implementation_words: VibraTable::EMPTY,
         },
         functions: table(
             offset_of!(VibraProgram, functions),
@@ -145,6 +147,32 @@ pub fn read_descriptor(bytes: &[u8]) -> OwnedProgram {
             .collect(),
         type_components: table(
             offset_of!(VibraProgram, type_components),
+            size_of::<u32>(),
+        )
+        .into_iter()
+        .map(|row| image.u32(row))
+        .collect(),
+        implementations: table(
+            offset_of!(VibraProgram, implementations),
+            size_of::<VibraImplementation>(),
+        )
+        .into_iter()
+        .map(|row| {
+            let field = |offset: usize| image.u32(on(row, offset));
+            VibraImplementation {
+                interface: field(offset_of!(VibraImplementation, interface)),
+                binders: field(offset_of!(VibraImplementation, binders)),
+                receiver: field(offset_of!(VibraImplementation, receiver)),
+                first: field(offset_of!(VibraImplementation, first)),
+                arguments: field(offset_of!(VibraImplementation, arguments)),
+                choices: field(offset_of!(VibraImplementation, choices)),
+                members: field(offset_of!(VibraImplementation, members)),
+                reserved: field(offset_of!(VibraImplementation, reserved)),
+            }
+        })
+        .collect(),
+        implementation_words: table(
+            offset_of!(VibraProgram, implementation_words),
             size_of::<u32>(),
         )
         .into_iter()

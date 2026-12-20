@@ -15,8 +15,8 @@ use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
 
 use crate::{
     Block, BlockId, Callee, ConstId, Constant, EntryParam, FuncId, Function, GlobalId,
-    Inst, ObjectKind, OriginId, Program, ReplyShape, ScalarClass, ScalarOp, Slot,
-    Terminator, TypeForm, TypeNode, TypeRef,
+    Implementation, Inst, ObjectKind, OriginId, Part, Program, ReplyShape, ScalarClass,
+    ScalarOp, Slot, Terminator, TypeForm, TypeNode, TypeRef,
 };
 
 /// A kind of instruction or terminator, or a property of a program that an
@@ -52,6 +52,8 @@ pub enum InstKind {
     Type,
     /// [`Inst::Instantiate`].
     Instantiate,
+    /// [`Inst::Select`].
+    Select,
     /// [`Terminator::Jump`].
     Jump,
     /// [`Terminator::Branch`].
@@ -77,6 +79,8 @@ pub enum InstKind {
     /// A type table: a non-empty [`Program::types`] or
     /// [`Program::type_heads`].
     Types,
+    /// An implementation table: a non-empty [`Program::implementations`].
+    Implementations,
 }
 
 impl Inst {
@@ -98,6 +102,7 @@ impl Inst {
             Self::Plan { .. } => InstKind::Plan,
             Self::Type { .. } => InstKind::Type,
             Self::Instantiate { .. } => InstKind::Instantiate,
+            Self::Select { .. } => InstKind::Select,
         }
     }
 }
@@ -180,6 +185,49 @@ fn identity() -> Function {
     Function::new("identity", 1, false, 1, vec![block(Vec::new(), ret(0))])
 }
 
+/// `main` over `insts` and `term`, the entry of an implementation of member 0
+/// of interface 0 for `I32`, which answers a scalar, and the table that holds
+/// `I32` and that implementation.
+fn with_implementation(slots: u32, insts: Vec<Inst>, term: Terminator) -> Program {
+    let member = Function::new(
+        "member",
+        0,
+        true,
+        2,
+        vec![block(
+            vec![Inst::Scalar {
+                dst: Slot(1),
+                class: ScalarClass::I64,
+                bits: 7,
+            }],
+            ret(1),
+        )],
+    );
+    Program::new(
+        vec![
+            Function::new("main", 0, false, slots, vec![block(insts, term)]),
+            member,
+        ],
+        FuncId(0),
+    )
+    .with_types(
+        vec![TypeNode {
+            form: TypeForm::I32,
+            head: 0,
+            components: Vec::new(),
+        }],
+        Vec::new(),
+    )
+    .with_implementations(vec![Implementation {
+        interface: 0,
+        binders: 0,
+        receiver: TypeRef(0),
+        arguments: Vec::new(),
+        choices: Vec::new(),
+        members: vec![(0, FuncId(1))],
+    }])
+}
+
 impl InstKind {
     /// Every kind, in declaration order: the instructions, the terminators,
     /// then the properties of a program.
@@ -198,6 +246,7 @@ impl InstKind {
         Self::Plan,
         Self::Type,
         Self::Instantiate,
+        Self::Select,
         Self::Jump,
         Self::Branch,
         Self::Switch,
@@ -210,6 +259,7 @@ impl InstKind {
         Self::EntryParams,
         Self::Await,
         Self::Types,
+        Self::Implementations,
     ];
 
     /// The kind's name, as an executor that does not support it reports it:
@@ -231,6 +281,7 @@ impl InstKind {
             Self::Plan => "Plan",
             Self::Type => "Type",
             Self::Instantiate => "Instantiate",
+            Self::Select => "Select",
             Self::Jump => "Jump",
             Self::Branch => "Branch",
             Self::Switch => "Switch",
@@ -243,6 +294,7 @@ impl InstKind {
             Self::EntryParams => "EntryParams",
             Self::Await => "Await",
             Self::Types => "Types",
+            Self::Implementations => "Implementations",
         }
     }
 
@@ -682,6 +734,30 @@ impl InstKind {
                 )
                 .with_types(types, Vec::new())
             }
+            // The member of the implementation the descriptor of `I32`
+            // selects, as a function value.
+            Self::Select => with_implementation(
+                2,
+                vec![
+                    Inst::Type {
+                        dst: Slot(0),
+                        ty: TypeRef(0),
+                    },
+                    Inst::Select {
+                        dst: Slot(1),
+                        interface: 0,
+                        part: Part::Member(0),
+                        receiver: Slot(0),
+                        arguments: Vec::new(),
+                    },
+                    Inst::Drop { slot: Slot(0) },
+                ],
+                ret(1),
+            ),
+            // A table of one implementation that nothing selects.
+            Self::Implementations => {
+                with_implementation(1, vec![scalar(0, ScalarClass::I64, 0)], ret(0))
+            }
             // An entry with one required leaf, which it returns.
             Self::EntryParams => Program::new(
                 vec![Function::new(
@@ -801,6 +877,19 @@ pub const RULES: &[(InstKind, &[&str])] = &[
             "WriteOfFull",
         ],
     ),
+    (
+        InstKind::Select,
+        &[
+            "UnknownInterface",
+            "Arity",
+            "MissingMember",
+            "UnknownChoice",
+            "UnknownSlot",
+            "ReadOfEmpty",
+            "ClassMismatch",
+            "WriteOfFull",
+        ],
+    ),
     (InstKind::Jump, &["UnknownBlock"]),
     (
         InstKind::Branch,
@@ -901,6 +990,18 @@ pub const RULES: &[(InstKind, &[&str])] = &[
             "TypeParamPosition",
             "TypeTooDeep",
             "DuplicateType",
+        ],
+    ),
+    (
+        InstKind::Implementations,
+        &[
+            "UnknownType",
+            "ImplementationScope",
+            "UnfixedBinder",
+            "ImplementationShape",
+            "UnknownFunction",
+            "FunctionValueWithoutEnvironment",
+            "MemberSignature",
         ],
     ),
 ];

@@ -22,8 +22,9 @@ use vibra_host::startup::EntryShape;
 use vibra_ir::SourceOrigin;
 use vibra_ir::external::host::{HOST_REGISTRY_MAJOR, HostOp, host_row};
 use vibra_nexus::entry::EntryParam;
+use vibra_nexus::select::{Implementation, Member};
 use vibra_nexus::{
-    AdmitError, MAX_FRAME_SLOTS, Requirements, TypeNode, TypeTable,
+    AdmitError, Implementations, MAX_FRAME_SLOTS, Requirements, TypeNode, TypeTable,
     admit as admit_requirements,
 };
 
@@ -53,6 +54,11 @@ pub enum Fact {
     /// lists tile the component table, and its nodes satisfy the canonical
     /// rules.
     Types,
+    /// The implementation table is well formed: its rows tile the word table,
+    /// their keys and choices are nodes of the type table open in at most
+    /// their binders, a key fixes each binder, and each member names a
+    /// function that takes an environment.
+    Implementations,
     /// The triple and the CPU baseline are the archive's.
     Target,
     /// The digest is that of the origin table, and the table decodes.
@@ -71,11 +77,12 @@ pub enum Fact {
 /// The order of admission: [`admit`] checks these facts, one after the other,
 /// and stops at the first that does not hold. Each needs only what the facts
 /// before it established.
-pub const ADMISSION_FACTS: [Fact; 9] = [
+pub const ADMISSION_FACTS: [Fact; 10] = [
     Fact::Abi,
     Fact::Registry,
     Fact::Counts,
     Fact::Types,
+    Fact::Implementations,
     Fact::Target,
     Fact::Origins,
     Fact::LaunchRecord,
@@ -94,6 +101,7 @@ impl fmt::Display for Fact {
             Self::Registry => "registry",
             Self::Counts => "function and block counts",
             Self::Types => "type table",
+            Self::Implementations => "implementation table",
             Self::Target => "target and CPU profile",
             Self::Origins => "source-origin mapping",
             Self::LaunchRecord => "launch record",
@@ -155,6 +163,8 @@ pub enum Refusal {
     Counts(Mismatch),
     /// [`Fact::Types`] does not hold.
     Types(Mismatch),
+    /// [`Fact::Implementations`] does not hold.
+    Implementations(Mismatch),
     /// [`Fact::Target`] does not hold.
     Target(Mismatch),
     /// [`Fact::Origins`] does not hold.
@@ -174,6 +184,7 @@ impl Refusal {
             Self::Registry(mismatch) => (Fact::Registry, mismatch),
             Self::Counts(mismatch) => (Fact::Counts, mismatch),
             Self::Types(mismatch) => (Fact::Types, mismatch),
+            Self::Implementations(mismatch) => (Fact::Implementations, mismatch),
             Self::Target(mismatch) => (Fact::Target, mismatch),
             Self::Origins(mismatch) => (Fact::Origins, mismatch),
             Self::LaunchRecord(mismatch) => (Fact::LaunchRecord, mismatch),
@@ -238,6 +249,8 @@ pub(crate) struct Image {
     pub(crate) origins: Vec<SourceOrigin>,
     /// The type table, which every run installs in its context.
     pub(crate) types: TypeTable,
+    /// The implementation table, installed after the type table.
+    pub(crate) implementations: Implementations,
     /// The operations of the required host symbols: the only ones the program
     /// may ask for.
     pub(crate) operations: BTreeSet<HostOp>,
@@ -264,6 +277,12 @@ impl Admitted {
     #[must_use]
     pub const fn types(&self) -> &TypeTable {
         &self.image.types
+    }
+
+    /// The implementation table, as owned data.
+    #[must_use]
+    pub const fn implementations(&self) -> &Implementations {
+        &self.image.implementations
     }
 
     /// The number of module values of the program.
@@ -365,6 +384,7 @@ struct Established {
     globals: Vec<u32>,
     constants: Vec<ConstantData>,
     types: TypeTable,
+    implementations: Implementations,
     origins: Vec<SourceOrigin>,
     launch: Option<(LaunchRecord, BindingPlan, EntryShape)>,
     /// The leaf whose recipe did not decode, in a record that is otherwise
@@ -398,6 +418,9 @@ impl Established {
                 Fact::Registry => self.registry(&*program).map_err(Refusal::Registry),
                 Fact::Counts => self.counts(&*program).map_err(Refusal::Counts),
                 Fact::Types => self.types(&*program).map_err(Refusal::Types),
+                Fact::Implementations => self
+                    .implementations(&*program)
+                    .map_err(Refusal::Implementations),
                 Fact::Target => target(&*program).map_err(Refusal::Target),
                 Fact::Origins => self.origins(&*program).map_err(Refusal::Origins),
                 Fact::LaunchRecord => {
@@ -522,18 +545,10 @@ impl Established {
     /// As [`admit`].
     unsafe fn types(&mut self, program: &VibraProgram) -> Result<(), Mismatch> {
         let (nodes, components) = ("the type table", "the type component table");
-        for (what, len) in [
+        lengths([
             (nodes, program.types.len),
             (components, program.type_components.len),
-        ] {
-            if len > MAX_TABLE_LEN {
-                return Err(Mismatch::new(
-                    what,
-                    format_args!("{len} elements"),
-                    format_args!("at most {MAX_TABLE_LEN}"),
-                ));
-            }
-        }
+        ])?;
         // SAFETY: the caller's contract covers every table of the descriptor.
         let rows = unsafe { read(&program.types, nodes, MAX_TABLE_LEN) }?;
         // SAFETY: the caller's contract covers every table of the descriptor.
@@ -550,6 +565,97 @@ impl Established {
             .collect();
         self.types = TypeTable::new(rows, listed.to_vec())
             .map_err(|fault| Mismatch::new(fault.what, fault.found, fault.wanted))?;
+        Ok(())
+    }
+
+    /// Both lengths are checked before either address is looked at. Each
+    /// row's words are read only within the copied word table, and the rows
+    /// are then held to [`Implementations::new`] over the admitted type
+    /// table.
+    ///
+    /// # Safety
+    ///
+    /// As [`admit`].
+    unsafe fn implementations(
+        &mut self,
+        program: &VibraProgram,
+    ) -> Result<(), Mismatch> {
+        let (table, words) = ("the implementation table", "the implementation words");
+        lengths([
+            (table, program.implementations.len),
+            (words, program.implementation_words.len),
+        ])?;
+        // SAFETY: the caller's contract covers every table of the descriptor.
+        let rows = unsafe { read(&program.implementations, table, MAX_TABLE_LEN) }?;
+        // SAFETY: the caller's contract covers every table of the descriptor.
+        let listed =
+            unsafe { read(&program.implementation_words, words, MAX_TABLE_LEN) }?;
+        let mut next = 0_u64;
+        let mut decoded = Vec::with_capacity(rows.len());
+        for (index, row) in rows.iter().enumerate() {
+            let what = |field: &str| format!("the {field} of implementation {index}");
+            same(&what("reserved field"), row.reserved, 0)?;
+            same(&what("first word"), u64::from(row.first), next)?;
+            let pairs = u64::from(row.members).saturating_mul(2);
+            let count = u64::from(row.arguments)
+                .saturating_add(u64::from(row.choices))
+                .saturating_add(pairs);
+            next = next.saturating_add(count);
+            let end = usize::try_from(next)
+                .ok()
+                .filter(|end| *end <= listed.len());
+            let Some(end) = end else {
+                return Err(Mismatch::new(
+                    what("words"),
+                    format_args!("{count} from {}", row.first),
+                    format_args!("an end within the {} words", listed.len()),
+                ));
+            };
+            let start = usize::try_from(row.first).unwrap_or(end);
+            let own = listed.get(start..end).unwrap_or_default();
+            let (arguments, rest) =
+                own.split_at(usize::try_from(row.arguments).unwrap_or(0));
+            let (choices, pairs) =
+                rest.split_at(usize::try_from(row.choices).unwrap_or(0));
+            let mut members = Vec::with_capacity(pairs.len() / 2);
+            for pair in pairs.chunks_exact(2) {
+                let [member, entry] =
+                    [pair.first(), pair.get(1)].map(|word| *word.unwrap_or(&0));
+                match self.function(entry) {
+                    Some(info) if info.env => members.push(Member {
+                        member,
+                        function: entry,
+                        slots: info.slots,
+                        params: info.params,
+                    }),
+                    Some(_) => {
+                        return Err(Mismatch::new(
+                            what("member entries"),
+                            "a function that takes no environment",
+                            "a function that takes an environment",
+                        ));
+                    }
+                    None => {
+                        return Err(Mismatch::new(
+                            what("member entries"),
+                            format_args!("function {entry}"),
+                            format_args!("a function below {}", self.functions.len()),
+                        ));
+                    }
+                }
+            }
+            decoded.push(Implementation {
+                interface: row.interface,
+                binders: row.binders,
+                receiver: row.receiver,
+                arguments: arguments.to_vec(),
+                choices: choices.to_vec(),
+                members,
+            });
+        }
+        same(words, u64::try_from(listed.len()).unwrap_or(u64::MAX), next)?;
+        self.implementations = Implementations::new(decoded, &self.types)
+            .map_err(|fault| Mismatch::new(table, fault, "a table a match can read"))?;
         Ok(())
     }
 
@@ -694,6 +800,7 @@ impl Established {
                 constants: self.constants,
                 origins: self.origins,
                 types: self.types,
+                implementations: self.implementations,
                 operations: self.operations,
             },
             params: self.params,
@@ -702,6 +809,21 @@ impl Established {
             shape,
         })
     }
+}
+
+/// Holds each table length of `tables` to [`MAX_TABLE_LEN`], before any of
+/// their addresses is read.
+fn lengths<const N: usize>(tables: [(&str, u64); N]) -> Result<(), Mismatch> {
+    for (what, len) in tables {
+        if len > MAX_TABLE_LEN {
+            return Err(Mismatch::new(
+                what,
+                format_args!("{len} elements"),
+                format_args!("at most {MAX_TABLE_LEN}"),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// What a decoder rejected.
@@ -914,11 +1036,12 @@ pub unsafe fn admit(program: *const VibraProgram) -> Result<Admitted, Refusal> {
 /// The facts a root shares with an entry, in the order of
 /// [`ADMISSION_FACTS`]: every fact before the one of the record field.
 #[cfg(feature = "harness")]
-const SHARED_FACTS: [Fact; 6] = [
+const SHARED_FACTS: [Fact; 7] = [
     Fact::Abi,
     Fact::Registry,
     Fact::Counts,
     Fact::Types,
+    Fact::Implementations,
     Fact::Target,
     Fact::Origins,
 ];
@@ -1031,6 +1154,7 @@ pub(crate) unsafe fn admit_root(
             constants: established.constants,
             origins: established.origins,
             types: established.types,
+            implementations: established.implementations,
             operations: established.operations,
         },
         record,

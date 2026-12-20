@@ -260,7 +260,7 @@ fn every_scalar_operation_the_stepper_runs_is_generated() {
 /// The kinds no routine is called for, each with the line of the generator's
 /// source that emits it: a jump inside the step function, and the parameters of
 /// the entry and the type table, which are rows of the descriptor.
-const INLINE: [(&str, &str, &str); 3] = [
+const INLINE: [(&str, &str, &str); 4] = [
     (
         "Jump",
         include_str!("../../src/function.rs"),
@@ -275,6 +275,11 @@ const INLINE: [(&str, &str, &str); 3] = [
         "Types",
         include_str!("../../src/descriptor.rs"),
         "    for (position, node) in program.types.iter().enumerate() {",
+    ),
+    (
+        "Implementations",
+        include_str!("../../src/descriptor.rs"),
+        "    for (position, implementation) in program.implementations.iter().enumerate() {",
     ),
 ];
 

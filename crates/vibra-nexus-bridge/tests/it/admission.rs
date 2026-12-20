@@ -16,8 +16,8 @@ use vibra_nexus::types::{MAX_TYPE_DEPTH, form};
 use vibra_nexus_bridge::{
     ADMISSION_FACTS, ARCHIVE_BASELINE, ARCHIVE_TRIPLE, Admitted, CONSTANT_BYTES,
     CONSTANT_STR, Exit, Fact, Generated, MAX_DATA_LEN, MAX_TABLE_LEN, Mismatch,
-    Refusal, VibraConstant, VibraProgram, VibraTable, VibraType, admit, exit_status,
-    launch_system,
+    Refusal, VibraConstant, VibraImplementation, VibraProgram, VibraTable, VibraType,
+    admit, exit_status, launch_system,
 };
 
 use crate::fixture::{
@@ -42,18 +42,19 @@ fn a_program_built_for_another_abi_is_refused_by_the_launcher() {
     program.functions = vec![];
     assert_eq!(
         refused(&program),
-        Refusal::Abi(Mismatch::new("the version", 15, 14))
+        Refusal::Abi(Mismatch::new("the version", 16, 15))
     );
 }
 
-/// The ABI before this one: its list of compiler rows has no conversion row.
-const PREVIOUS_ABI: u32 = 13;
+/// The ABI before this one: its list of routines is shorter by
+/// `nexus_select`, and its descriptor holds no implementation table.
+const PREVIOUS_ABI: u32 = 14;
 
 /// A descriptor of the previous ABI is refused before any code runs, whether
 /// or not the rest of it would pass.
 #[test]
 fn the_previous_abi_is_refused_before_any_code_runs() {
-    let refusal = Refusal::Abi(Mismatch::new("the version", 13, 14));
+    let refusal = Refusal::Abi(Mismatch::new("the version", 14, 15));
     // A whole program, which would run if it were admitted.
     let mut program = demo();
     program.abi = PREVIOUS_ABI;
@@ -354,11 +355,12 @@ fn constants_symbols_and_origins_are_validated() {
 
 /// The facts admission checks, in their order, by the names a refusal gives
 /// them.
-pub const FACTS: [(&str, Fact); 9] = [
+pub const FACTS: [(&str, Fact); 10] = [
     ("runtime ABI", Fact::Abi),
     ("registry", Fact::Registry),
     ("function and block counts", Fact::Counts),
     ("type table", Fact::Types),
+    ("implementation table", Fact::Implementations),
     ("target and CPU profile", Fact::Target),
     ("source-origin mapping", Fact::Origins),
     ("launch record", Fact::LaunchRecord),
@@ -404,6 +406,54 @@ pub fn whole() -> Fixture {
     ];
     fixture.type_components = vec![0, 0, 1];
     fixture
+}
+
+/// A row of interface 0 for the receiver key `receiver`, open in `binders`,
+/// with `members` members and no other word, whose words start at 0.
+fn implementation(receiver: u32, binders: u32, members: u32) -> VibraImplementation {
+    VibraImplementation {
+        interface: 0,
+        binders,
+        receiver,
+        first: 0,
+        arguments: 0,
+        choices: 0,
+        members,
+        reserved: 0,
+    }
+}
+
+/// A row the runtime matches is admitted: its words are copied, and each
+/// entry takes the frame and the operand count of its function.
+#[test]
+fn an_implementation_table_is_admitted_with_its_entries() {
+    let mut fixture = whole();
+    let mut entry = fixture.functions[0];
+    (entry.slots, entry.params, entry.env, entry.blocks) = (1, 0, 1, 1);
+    fixture.functions.push(entry);
+    // `Read(List(I32))` of `I32`, whose choice is `(List(I32), List(I32))`.
+    fixture.implementations = vec![VibraImplementation {
+        arguments: 1,
+        choices: 1,
+        ..implementation(0, 0, 1)
+    }];
+    fixture.implementation_words = vec![1, 2, 0, 1];
+    let admitted = admitted(&fixture);
+    let rows = admitted.implementations().rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        (rows[0].arguments.as_slice(), rows[0].choices.as_slice()),
+        (&[1][..], &[2][..])
+    );
+    assert_eq!(
+        rows[0].members,
+        [vibra_nexus::select::Member {
+            member: 0,
+            function: 1,
+            slots: 1,
+            params: 0,
+        }]
+    );
 }
 
 /// The leaf `@notes` bound by `recipe`, whose identity is the recipe's own.
@@ -530,6 +580,42 @@ pub fn breaks(fact: Fact) -> Vec<Break> {
             }),
             ("65 levels", |it| {
                 (it.types, it.type_components) = chain(MAX_TYPE_DEPTH);
+            }),
+        ],
+        Fact::Implementations => vec![
+            ("a reserved field that is not zero", |it| {
+                it.implementations = vec![implementation(0, 0, 0)];
+                it.implementations[0].reserved = 1;
+            }),
+            ("a row that does not start at its words", |it| {
+                it.implementations = vec![implementation(0, 0, 0)];
+                it.implementations[0].first = 1;
+            }),
+            ("a key past the word table", |it| {
+                it.implementations = vec![implementation(0, 0, 0)];
+                it.implementations[0].arguments = 1;
+            }),
+            ("a word no row owns", |it| {
+                it.implementations = vec![implementation(0, 0, 0)];
+                it.implementation_words = vec![0];
+            }),
+            ("a member that names no function", |it| {
+                it.implementations = vec![implementation(0, 0, 1)];
+                it.implementation_words = vec![0, 9];
+            }),
+            ("a member that takes no environment", |it| {
+                it.implementations = vec![implementation(0, 0, 1)];
+                it.implementation_words = vec![0, 0];
+            }),
+            ("a key past the type table", |it| {
+                it.implementations = vec![implementation(9, 0, 0)];
+            }),
+            ("a key open in a binder the row lacks", |it| {
+                it.types.push(node(form::PARAM, 0, 3, 0));
+                it.implementations = vec![implementation(3, 0, 0)];
+            }),
+            ("a binder no key fixes", |it| {
+                it.implementations = vec![implementation(0, 1, 0)];
             }),
         ],
         Fact::Target => vec![
@@ -1160,7 +1246,7 @@ fn a_descriptor_of_the_old_layout_is_refused_by_its_version() {
         assert_eq!(size_of_val(&old), 96);
         assert_eq!(
             refused_descriptor(std::ptr::from_ref(&old).cast()),
-            Refusal::Abi(Mismatch::new("the version", 2, 14)),
+            Refusal::Abi(Mismatch::new("the version", 2, 15)),
             "the flag {flag}"
         );
     }
@@ -1197,7 +1283,7 @@ fn a_length_is_checked_before_its_address_is_read() {
     const ORIGINS: u64 = 1 << 24;
     const RECORD: u64 = 1 << 20;
     const LEAVES: u64 = 1024;
-    let positions: [(Fact, u64, Change, Change); 12] = [
+    let positions: [(Fact, u64, Change, Change); 14] = [
         (
             Fact::Types,
             ROWS,
@@ -1209,6 +1295,18 @@ fn a_length_is_checked_before_its_address_is_read() {
             ROWS,
             |it| it.type_components = nowhere(ROWS + 1),
             |it| it.type_components = null(),
+        ),
+        (
+            Fact::Implementations,
+            ROWS,
+            |it| it.implementations = nowhere(ROWS + 1),
+            |it| it.implementations = null(),
+        ),
+        (
+            Fact::Implementations,
+            ROWS,
+            |it| it.implementation_words = nowhere(ROWS + 1),
+            |it| it.implementation_words = null(),
         ),
         (
             Fact::Registry,
@@ -1374,8 +1472,9 @@ impl Random {
 }
 
 /// An admitted program of three functions: the entry of two leaves, the
-/// initializer of a module value, and one with an environment. Its ceiling
-/// allows the operations it lists, and one of those [`mutate`] lists instead.
+/// initializer of a module value, and one with an environment, which is the
+/// entry of the one member of the one implementation. Its ceiling allows the
+/// operations it lists, and one of those [`mutate`] lists instead.
 fn fuzzed() -> Fixture {
     let mut fixture = whole();
     fixture.launch_record = whole_under(&[
@@ -1390,6 +1489,8 @@ fn fuzzed() -> Fixture {
     closure.env = 1;
     fixture.functions = vec![main, initializer, closure];
     fixture.globals = vec![1];
+    fixture.implementations = vec![implementation(0, 0, 1)];
+    fixture.implementation_words = vec![0, 2];
     fixture
 }
 
@@ -1398,7 +1499,7 @@ fn mutate(fixture: &mut Fixture, random: &mut Random) {
     const SYMBOLS: [&[u8]; 4] = [b"io.stdinText", b"fs.readText", b"io.stdin", b""];
     const LEAVES: [&[u8]; 4] = [b"@dir", b"@log", b"@di", b""];
     let word = random.word();
-    match random.below(26) {
+    match random.below(28) {
         0 => fixture.abi = word,
         1 => fixture.registry_major = word,
         2 => fixture.registry_minor = word,
@@ -1437,6 +1538,21 @@ fn mutate(fixture: &mut Fixture, random: &mut Random) {
             *fields.into_iter().nth(random.below(4)).unwrap() = word;
         }
         25 => fixture.type_components[random.below(3)] = word,
+        26 => {
+            let row = &mut fixture.implementations[0];
+            let fields = [
+                &mut row.interface,
+                &mut row.binders,
+                &mut row.receiver,
+                &mut row.first,
+                &mut row.arguments,
+                &mut row.choices,
+                &mut row.members,
+                &mut row.reserved,
+            ];
+            *fields.into_iter().nth(random.below(8)).unwrap() = word;
+        }
+        27 => fixture.implementation_words[random.below(2)] = word,
         field => {
             let row = &mut fixture.functions[random.below(3)];
             match field {
@@ -1519,6 +1635,74 @@ fn types_hold(nodes: &[VibraType], components: &[u32]) -> bool {
     next == components.len()
 }
 
+/// Whether the implementation table of `fixture` holds over its type table,
+/// which holds: the rows tile the words, each member entry takes an
+/// environment, each key and choice is a node of the table open in no more
+/// than the row's binders, the keys fix every binder, and the members ascend.
+fn implementations_hold(fixture: &Fixture) -> bool {
+    let wide = |number: u32| usize::try_from(number).unwrap_or(usize::MAX);
+    let mut params: Vec<BTreeSet<u32>> = Vec::new();
+    for row in &fixture.types {
+        let mut reached = BTreeSet::new();
+        if row.form == form::PARAM {
+            reached.insert(row.head);
+        }
+        let list = &fixture.type_components[wide(row.first)..][..wide(row.count)];
+        for component in list {
+            reached.extend(params[wide(*component)].iter().copied());
+        }
+        params.push(reached);
+    }
+    let arity = |node: u32| {
+        let reached = params.get(wide(node))?;
+        Some(reached.last().map_or(0, |head| head.saturating_add(1)))
+    };
+    let words = &fixture.implementation_words;
+    let mut next = 0_u64;
+    for row in &fixture.implementations {
+        if row.reserved != 0 || u64::from(row.first) != next {
+            return false;
+        }
+        next += u64::from(row.arguments)
+            + u64::from(row.choices)
+            + 2 * u64::from(row.members);
+        if next > u64::try_from(words.len()).unwrap() {
+            return false;
+        }
+        let own = &words[wide(row.first)..usize::try_from(next).unwrap()];
+        let (arguments, rest) = own.split_at(wide(row.arguments));
+        let (choices, pairs) = rest.split_at(wide(row.choices));
+        let entries = pairs.chunks_exact(2).all(|pair| {
+            let function = fixture.functions.get(wide(pair[1]));
+            function.is_some_and(|function| function.env == 1)
+        });
+        let keys = std::iter::once(row.receiver)
+            .chain(arguments.iter().copied())
+            .collect::<Vec<_>>();
+        let nodes = keys
+            .iter()
+            .chain(choices)
+            .all(|node| arity(*node).is_some_and(|arity| arity <= row.binders));
+        if !entries || row.binders > 65_536 || !nodes {
+            return false;
+        }
+        let fixed = keys
+            .iter()
+            .flat_map(|key| params[wide(*key)].iter().copied())
+            .collect::<BTreeSet<_>>();
+        let members = pairs
+            .chunks_exact(2)
+            .map(|pair| pair[0])
+            .collect::<Vec<_>>();
+        if (0..row.binders).any(|binder| !fixed.contains(&binder))
+            || members.windows(2).any(|pair| pair[0] >= pair[1])
+        {
+            return false;
+        }
+    }
+    next == u64::try_from(words.len()).unwrap()
+}
+
 /// Whether every fact holds of `fixture`, stated over its fields.
 fn every_fact_holds(fixture: &Fixture) -> bool {
     let row = |index: u32| {
@@ -1585,10 +1769,11 @@ fn every_fact_holds(fixture: &Fixture) -> bool {
         .iter()
         .map(|leaf| (leaf.name.as_str(), leaf.optional));
     let entry = row(fixture.entry).is_some_and(|row| row.params == 2 && row.env == 0);
-    fixture.abi == 14
+    fixture.abi == 15
         && registry
         && counts
         && types_hold(&fixture.types, &fixture.type_components)
+        && implementations_hold(fixture)
         && target
         && origins
         && performed

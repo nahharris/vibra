@@ -411,6 +411,7 @@ fn propagation_rejects_unknown_tags_and_missing_payloads() {
                 globals: 0,
                 origins: &program.origins,
                 types: vibra_nexus::TypeTable::empty(),
+                implementations: vibra_nexus::Implementations::empty(),
             };
             assert!(matches!(
                 root.enter_in(&mut ctx),
@@ -1087,8 +1088,8 @@ fn refuses_unsupported_subforms() {
         ("fn sample returns r: U8 do let [n] be [1u8] else return 3u8 endlet return n endfn", form::OTHER_PATTERN),
         ("type Good of U8 where fn takes {n: U8} returns b: Bool do return Bool.true() endfn else 'a' endtype
           fn sample returns r: Result(Good Char) do return Good(1u8) endfn", form::OTHER_LITERAL),
-        ("fn generic(T) takes {x: T} returns r: U8 given {T: Read} do return Read.get(x) endfn
-          fn sample returns r: U8 do return generic(Box(4u8)) endfn", form::DYNAMIC_CONTRACT),
+        ("fn generic(T) takes {x: T} returns r: Ordering given {T: Ordered} do return Ordered.compare(x x) endfn
+          fn sample returns r: Ordering do return generic(4u8) endfn", form::DYNAMIC_CONTRACT),
     ] {
         let (_, program) = checked(&format!("{CORE}\n{source}"));
         assert_eq!(super::refusal(&program), reason, "{source}");

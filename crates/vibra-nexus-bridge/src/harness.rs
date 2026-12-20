@@ -319,6 +319,7 @@ fn run_function(
         globals: u32::try_from(image.globals.len()).unwrap_or(u32::MAX),
         origins: &image.origins,
         types: &image.types,
+        implementations: &image.implementations,
     };
     let mut host = NoHost;
     let mut ctx = Context::new(limit, image.globals.len(), &mut host);

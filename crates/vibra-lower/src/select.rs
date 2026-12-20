@@ -1,0 +1,550 @@
+//! Contract calls whose member the descriptors select at run time
+//! (`docs/roadmap/v0.0.3/m1/design/descriptors.md`, "Selection and dynamic
+//! dispatch").
+//!
+//! A call on a receiver open in a type parameter of its activation names no
+//! member statically. It writes the descriptor of the receiver's type and
+//! those of the interface's positional arguments, and [`Inst::Select`]
+//! matches them against the implementation table: the selected row gives a
+//! function value over its entry for the member, which holds the descriptor
+//! of each binder the match bound. The call then passes the descriptors of
+//! the member's own type arguments and its operands to that value.
+//!
+//! An entry is a wrapper this module writes, one for each row and each member
+//! a call selects. It reads the binders the key fixes from its environment,
+//! fixes each other binder of the implementation as the choice a label of a
+//! bound names, by a selection of that choice, and tail-calls the member's
+//! function with every binder in front of the operands, as a static call of
+//! that function passes them.
+
+use std::collections::BTreeMap;
+
+use vibra_exec::{
+    Block, Callee, FUNCTION_CAPTURES, FuncId, Function, Implementation as Row, Inst,
+    Part, Slot, Terminator, TypeInterner,
+};
+use vibra_ir::{
+    CheckedFunction, CheckedModuleSet, ContractCall, Implementation, Library,
+    SourceOrigin, Type, TypeId,
+};
+
+use super::LowerError::{self, Malformed};
+use super::layout::{self, Scope};
+
+type Result<T> = std::result::Result<T, LowerError>;
+
+fn index(value: usize) -> Result<u32> {
+    u32::try_from(value).map_err(|_| Malformed("index exceeds the execution IR range"))
+}
+
+/// A binder of an implementation that its key leaves open, fixed by the
+/// label `label` of the bound of the binder `bounded`, whose interface is
+/// `interface` at `arguments`: the choice the implementation of that bound
+/// gives for the label.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Derived {
+    binder: usize,
+    bounded: usize,
+    interface: TypeId,
+    arguments: Vec<Type>,
+    label: String,
+}
+
+/// How an entry fixes the binders of an implementation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Plan {
+    /// The binders the key fixes, in ascending order: binder `key[j]` is the
+    /// binder `j` of the row, which the entry reads from its environment.
+    key: Vec<usize>,
+    /// The other binders, in an order in which each derives from binders
+    /// already fixed.
+    derived: Vec<Derived>,
+}
+
+/// Each binder `ty` mentions.
+fn mark(ty: &Type, fixed: &mut [bool]) {
+    ty.visit(&mut |inner| {
+        if let Type::Binder(position) = inner
+            && let Some(slot) = fixed.get_mut(*position)
+        {
+            *slot = true;
+        }
+    });
+}
+
+/// Whether every binder `ty` mentions is fixed.
+fn all_fixed(ty: &Type, fixed: &[bool]) -> bool {
+    let mut all = true;
+    ty.visit(&mut |inner| {
+        if let Type::Binder(position) = inner {
+            all &= fixed.get(*position).copied().unwrap_or(false);
+        }
+    });
+    all
+}
+
+/// Whether the descriptor of `ty` can be written once `fixed` binders are:
+/// a binder is its descriptor, and any other type is instantiated over the
+/// descriptors of the binders below its arity, each of which is then fixed.
+fn writable(ty: &Type, fixed: &[bool]) -> bool {
+    match ty {
+        Type::Binder(position) => fixed.get(*position).copied().unwrap_or(false),
+        _ => (0..layout::arity(ty)).all(|position| fixed.get(position) == Some(&true)),
+    }
+}
+
+/// How the entries of `implementation` fix its binders: `None` when a binder
+/// is fixed neither by the key nor by a label of a bound that names it bare,
+/// or when a bound's arguments cannot be written when it is read.
+pub(super) fn plan(implementation: &Implementation) -> Option<Plan> {
+    let binders = implementation.binders();
+    let mut fixed = vec![false; binders.len()];
+    mark(implementation.receiver(), &mut fixed);
+    for argument in &implementation.contract().arguments {
+        mark(argument, &mut fixed);
+    }
+    let key = (0..binders.len())
+        .filter(|position| fixed.get(*position) == Some(&true))
+        .collect::<Vec<_>>();
+    let mut derived = Vec::new();
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for (bounded, binder) in binders.iter().enumerate() {
+            let Some(bound) = binder.bound() else {
+                continue;
+            };
+            let arguments = &bound.contract.arguments;
+            if fixed.get(bounded) != Some(&true)
+                || !arguments.iter().all(|ty| all_fixed(ty, &fixed))
+            {
+                continue;
+            }
+            for (label, choice) in bound.choices.entries() {
+                if all_fixed(choice, &fixed) {
+                    continue;
+                }
+                // A label that names a binder inside another type would take
+                // the choice apart, which no instruction does.
+                let Type::Binder(position) = choice else {
+                    return None;
+                };
+                if !arguments.iter().all(|ty| writable(ty, &fixed)) {
+                    return None;
+                }
+                *fixed.get_mut(*position)? = true;
+                derived.push(Derived {
+                    binder: *position,
+                    bounded,
+                    interface: bound.contract.interface.clone(),
+                    arguments: arguments.clone(),
+                    label: label.clone(),
+                });
+                changed = true;
+            }
+        }
+    }
+    fixed
+        .iter()
+        .all(|fixed| *fixed)
+        .then_some(Plan { key, derived })
+}
+
+/// `ty`, a type of an implementation open in its binders, as a type of its
+/// row, open in the binders `key` lists: `None` when it mentions another.
+fn over_key(ty: &Type, key: &[usize], binders: usize) -> Option<Type> {
+    let mut fixed = vec![false; binders];
+    for position in key {
+        *fixed.get_mut(*position)? = true;
+    }
+    if !all_fixed(ty, &fixed) {
+        return None;
+    }
+    let mut renamed = vec![Type::Never; binders];
+    for (row, position) in key.iter().enumerate() {
+        *renamed.get_mut(*position)? = Type::Binder(row);
+    }
+    Some(ty.instantiate(&renamed))
+}
+
+/// Whether the interface `interface` is one a type may implement with no
+/// declaration, so that a receiver can have no row.
+fn structural(set: &CheckedModuleSet, interface: &TypeId) -> bool {
+    [Library::Equatable, Library::Ordered]
+        .into_iter()
+        .any(|library| set.library().get(library) == Some(interface))
+}
+
+/// The implementations of `interface`, in the order of the module set.
+fn rows<'s>(
+    set: &'s CheckedModuleSet,
+    interface: &'s TypeId,
+) -> impl Iterator<Item = &'s Implementation> + 's {
+    set.implementations()
+        .iter()
+        .filter(move |row| row.contract().interface == *interface)
+}
+
+/// The associated types of `interface`, in canonical name order: the order
+/// of the choices of its rows.
+fn associated(set: &CheckedModuleSet, interface: &TypeId) -> Option<Vec<String>> {
+    let mut names = set.interfaces().get(interface)?.associated().to_vec();
+    names.sort_by(|left, right| left.as_bytes().cmp(right.as_bytes()));
+    Some(names)
+}
+
+/// Whether the label `label` of `interface` can be selected: the interface
+/// has a row, has none without a declaration, and each row gives the label a
+/// choice open in the binders of its key alone.
+fn choice_selectable(set: &CheckedModuleSet, interface: &TypeId, label: &str) -> bool {
+    if structural(set, interface) {
+        return false;
+    }
+    let mut any = false;
+    for row in rows(set, interface) {
+        any = true;
+        let Some(plan) = plan(row) else {
+            return false;
+        };
+        let given = row.choices().get(label);
+        if given
+            .and_then(|choice| over_key(choice, &plan.key, row.binders().len()))
+            .is_none()
+        {
+            return false;
+        }
+    }
+    any
+}
+
+/// The function of `member` in `row`, and its scope, when the row supplies it
+/// with a body that takes the binders of the row and then `own` binders of
+/// its own: a default member takes other descriptors.
+fn supplied<'s>(
+    set: &'s CheckedModuleSet,
+    row: &Implementation,
+    member: &str,
+    own: usize,
+) -> Option<(usize, &'s CheckedFunction)> {
+    let id = row.member(member)?;
+    let function = set.functions().get(id)?;
+    let scope = Scope::of(function);
+    (!scope.is_default() && scope.count() == row.binders().len().checked_add(own)?)
+        .then_some((id, function))
+}
+
+/// Whether the contract call `call`, which names no member statically, is
+/// lowered as a selection: its receiver is no interface value, the interface
+/// has a row and none without a declaration, its member is a function, and
+/// every row supplies the member, fixes each of its binders and can give
+/// every choice its entry selects.
+pub(super) fn selectable(set: &CheckedModuleSet, call: &ContractCall) -> bool {
+    if call.receiver.is_interface_value() || structural(set, &call.interface) {
+        return false;
+    }
+    let declared = set
+        .interfaces()
+        .get(&call.interface)
+        .and_then(|interface| interface.member(&call.member));
+    if !declared
+        .is_some_and(|member| matches!(member.signature.type_info(), Type::Fn(_)))
+    {
+        return false;
+    }
+    let mut any = false;
+    for row in rows(set, &call.interface) {
+        any = true;
+        let Some(plan) = plan(row) else {
+            return false;
+        };
+        if supplied(set, row, &call.member, call.member_arguments.len()).is_none()
+            || !plan.derived.iter().all(|derived| {
+                choice_selectable(set, &derived.interface, &derived.label)
+            })
+        {
+            return false;
+        }
+    }
+    any
+}
+
+/// An interface the program selects from.
+#[derive(Debug)]
+struct Named {
+    interface: TypeId,
+    /// The members its calls select, by member number.
+    members: Vec<String>,
+    /// Whether an entry selects one of its choices.
+    choices: bool,
+}
+
+/// The interfaces, members and choices the selections of a program name, by
+/// the numbers [`Inst::Select`] gives them: an interface in the order first
+/// named, and a member in the order first selected. A choice is numbered by
+/// its name in canonical order.
+#[derive(Debug, Default)]
+pub(super) struct Table {
+    named: Vec<Named>,
+}
+
+impl Table {
+    fn interface(&mut self, interface: &TypeId) -> Result<usize> {
+        if let Some(position) = self
+            .named
+            .iter()
+            .position(|named| named.interface == *interface)
+        {
+            return Ok(position);
+        }
+        self.named.push(Named {
+            interface: interface.clone(),
+            members: Vec::new(),
+            choices: false,
+        });
+        Ok(self.named.len() - 1)
+    }
+
+    /// The numbers of the interface `interface` and of its member `member`.
+    pub(super) fn member(
+        &mut self,
+        interface: &TypeId,
+        member: &str,
+    ) -> Result<(u32, u32)> {
+        let at = self.interface(interface)?;
+        let members = &mut self
+            .named
+            .get_mut(at)
+            .ok_or(Malformed("unknown interface"))?
+            .members;
+        let number = match members.iter().position(|name| name == member) {
+            Some(number) => number,
+            None => {
+                members.push(member.to_owned());
+                members.len() - 1
+            }
+        };
+        Ok((index(at)?, index(number)?))
+    }
+
+    /// The numbers of the interface `interface` and of its choice `label`.
+    fn choice(
+        &mut self,
+        set: &CheckedModuleSet,
+        interface: &TypeId,
+        label: &str,
+    ) -> Result<(u32, u32)> {
+        let names = associated(set, interface).ok_or(Malformed("unknown interface"))?;
+        let number = names
+            .iter()
+            .position(|name| name == label)
+            .ok_or(Malformed("unknown associated type"))?;
+        let at = self.interface(interface)?;
+        self.named
+            .get_mut(at)
+            .ok_or(Malformed("unknown interface"))?
+            .choices = true;
+        Ok((index(at)?, index(number)?))
+    }
+
+    /// Writes an entry for each row of each interface named and each member
+    /// selected from it, after `functions`, and answers the implementation
+    /// table. `origins` gains the origin of each instruction of an entry,
+    /// the member's own, and `types` the keys and choices of the rows.
+    pub(super) fn finish(
+        mut self,
+        set: &CheckedModuleSet,
+        ids: &BTreeMap<usize, FuncId>,
+        functions: &mut Vec<Function>,
+        origins: &mut Vec<SourceOrigin>,
+        types: &mut TypeInterner,
+    ) -> Result<Vec<Row>> {
+        // The entries of each row of each interface, by member number. An
+        // entry may name another interface's choice, which adds that
+        // interface last, with no member to write an entry for.
+        let mut entries: Vec<Vec<Vec<(u32, FuncId)>>> = Vec::new();
+        let mut at = 0;
+        while let Some(named) = self.named.get(at) {
+            let interface = named.interface.clone();
+            let members = named.members.clone();
+            let mut of_rows = Vec::new();
+            for row in rows(set, &interface) {
+                let plan = plan(row).ok_or(Malformed("a binder no selection fixes"))?;
+                let mut own = Vec::new();
+                for (number, member) in members.iter().enumerate() {
+                    let entry =
+                        self.entry(set, ids, row, &plan, member, origins, types)?;
+                    functions.push(entry);
+                    own.push((index(number)?, FuncId(index(functions.len() - 1)?)));
+                }
+                of_rows.push(own);
+            }
+            entries.push(of_rows);
+            at += 1;
+        }
+        let mut table = Vec::new();
+        for (number, (named, entries)) in self.named.iter().zip(entries).enumerate() {
+            let interface = index(number)?;
+            let names = if named.choices {
+                associated(set, &named.interface)
+                    .ok_or(Malformed("unknown interface"))?
+            } else {
+                Vec::new()
+            };
+            for (row, members) in rows(set, &named.interface).zip(entries) {
+                let plan = plan(row).ok_or(Malformed("a binder no selection fixes"))?;
+                let binders = row.binders().len();
+                let mut key = |ty: &Type| {
+                    let ty = over_key(ty, &plan.key, binders)
+                        .ok_or(Malformed("a type of a row outside its key"))?;
+                    types.intern(&ty).map_err(|_| {
+                        Malformed("a type of a row is not held by the table")
+                    })
+                };
+                let receiver = key(row.receiver())?;
+                let arguments = row
+                    .contract()
+                    .arguments
+                    .iter()
+                    .map(&mut key)
+                    .collect::<Result<Vec<_>>>()?;
+                let choices = names
+                    .iter()
+                    .map(|name| {
+                        let choice = row
+                            .choices()
+                            .get(name)
+                            .ok_or(Malformed("a row without a choice"))?;
+                        key(choice)
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                table.push(Row {
+                    interface,
+                    binders: index(plan.key.len())?,
+                    receiver,
+                    arguments,
+                    choices,
+                    members,
+                });
+            }
+        }
+        Ok(table)
+    }
+
+    /// The entry of `member` for `row`, whose binders `plan` fixes.
+    #[allow(clippy::too_many_arguments)]
+    fn entry(
+        &mut self,
+        set: &CheckedModuleSet,
+        ids: &BTreeMap<usize, FuncId>,
+        row: &Implementation,
+        plan: &Plan,
+        member: &str,
+        origins: &mut Vec<SourceOrigin>,
+        types: &mut TypeInterner,
+    ) -> Result<Function> {
+        let binders = row.binders().len();
+        let id = row
+            .member(member)
+            .ok_or(Malformed("a row without the member"))?;
+        let function = set
+            .functions()
+            .get(id)
+            .ok_or(Malformed("unknown function"))?;
+        let callee = *ids.get(&id).ok_or(Malformed("unreachable member"))?;
+        let scope = Scope::of(function);
+        let own = scope
+            .count()
+            .checked_sub(binders)
+            .filter(|_| !scope.is_default())
+            .ok_or(Malformed(
+                "a member that does not take the binders of its row",
+            ))?;
+        let operands = layout::inputs(function.signature.type_info())
+            .ok_or(Malformed("expected a callable"))?
+            .count();
+        // The operands, the environment, a slot for each binder, then the
+        // temporaries.
+        let params = own + operands;
+        let env = Slot(index(params)?);
+        let first = params + 1;
+        let binder = |position: usize| Ok(Slot(index(first + position)?));
+        let mut next = first + binders;
+        let mut insts = Vec::new();
+        for (place, position) in plan.key.iter().enumerate() {
+            insts.push(Inst::Cell {
+                dst: binder(*position)?,
+                object: env,
+                index: FUNCTION_CAPTURES + index(place)?,
+            });
+        }
+        for derived in &plan.derived {
+            let mut arguments = Vec::new();
+            for ty in &derived.arguments {
+                let dst = Slot(index(next)?);
+                next += 1;
+                insts.push(descriptor(ty, dst, &binder, types)?);
+                arguments.push(dst);
+            }
+            let (interface, choice) =
+                self.choice(set, &derived.interface, &derived.label)?;
+            insts.push(Inst::Select {
+                dst: binder(derived.binder)?,
+                interface,
+                part: Part::Choice(choice),
+                receiver: binder(derived.bounded)?,
+                arguments: arguments.clone(),
+            });
+            insts.extend(arguments.into_iter().map(|slot| Inst::Drop { slot }));
+        }
+        let mut args = (0..binders).map(binder).collect::<Result<Vec<_>>>()?;
+        args.extend((0..index(params)?).map(Slot));
+        origins.extend(std::iter::repeat_n(
+            function.origin.clone(),
+            insts.len() + 1,
+        ));
+        let block = Block {
+            insts,
+            term: Terminator::TailCall {
+                callee: Callee::Direct(callee),
+                args,
+            },
+        };
+        Ok(Function::new(
+            format!("{} entry", function.name),
+            index(params)?,
+            true,
+            index(next)?,
+            vec![block],
+        ))
+    }
+}
+
+/// The instruction that writes the descriptor of `ty`, a type open in the
+/// binders of an implementation, to `dst`: a copy of the binder's
+/// descriptor, the node of a closed type, or the node instantiated over the
+/// descriptors of the binders below its arity.
+fn descriptor(
+    ty: &Type,
+    dst: Slot,
+    binder: &impl Fn(usize) -> Result<Slot>,
+    types: &mut TypeInterner,
+) -> Result<Inst> {
+    if let Type::Binder(position) = ty {
+        return Ok(Inst::Copy {
+            dst,
+            src: binder(*position)?,
+        });
+    }
+    let arity = layout::arity(ty);
+    let node = types
+        .intern(ty)
+        .map_err(|_| Malformed("a type of a bound is not held by the table"))?;
+    if arity == 0 {
+        return Ok(Inst::Type { dst, ty: node });
+    }
+    Ok(Inst::Instantiate {
+        dst,
+        ty: node,
+        args: (0..arity).map(binder).collect::<Result<Vec<_>>>()?,
+    })
+}

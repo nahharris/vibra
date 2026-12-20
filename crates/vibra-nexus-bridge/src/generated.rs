@@ -61,6 +61,7 @@ impl Generated {
             params: self.admitted.entry_params(),
             origins: self.admitted.origins(),
             types: self.admitted.types(),
+            implementations: &image.implementations,
         }
     }
 }

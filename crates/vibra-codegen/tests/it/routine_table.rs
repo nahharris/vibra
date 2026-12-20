@@ -277,7 +277,12 @@ fn the_table_has_one_row_for_each_generated_kind() {
         .collect();
     assert_eq!(
         silent,
-        [InstKind::Jump, InstKind::EntryParams, InstKind::Types]
+        [
+            InstKind::Jump,
+            InstKind::EntryParams,
+            InstKind::Types,
+            InstKind::Implementations
+        ]
     );
 }
 
@@ -442,14 +447,17 @@ fn audit(source: &str) -> Vec<String> {
         }
         seen_arms.extend(arms);
     }
-    // The parameters of the entry and the type table are no instruction: no
+    // The parameters of the entry and the two tables are no instruction: no
     // arm emits them. An `await` is the plan callee of two arms, read above.
     let generated: Vec<&str> = GENERATED
         .iter()
         .filter(|kind| {
             !matches!(
                 kind,
-                InstKind::EntryParams | InstKind::Await | InstKind::Types
+                InstKind::EntryParams
+                    | InstKind::Await
+                    | InstKind::Types
+                    | InstKind::Implementations
             )
         })
         .map(|kind| kind.name())

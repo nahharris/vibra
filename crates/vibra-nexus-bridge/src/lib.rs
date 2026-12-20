@@ -66,7 +66,7 @@
 //! refused. `T[len @ ptr]` is a [`VibraTable`]: `ptr` (8 bytes) then `len`
 //! (8 bytes, a count of elements); `ptr` may be null only when `len` is zero.
 //!
-//! `VibraProgram`, 224 bytes, alignment 8, found under the symbol
+//! `VibraProgram`, 256 bytes, alignment 8, found under the symbol
 //! `vibra_program`:
 //!
 //! | Offset | Size | Field | Meaning |
@@ -89,6 +89,8 @@
 //! | 176 | 16 | `params` | `VibraParam[len @ ptr]`: the entry's parameters, in order |
 //! | 192 | 16 | `types` | `VibraType[len @ ptr]`: the nodes of the type table, in index order, at most 2^24 |
 //! | 208 | 16 | `type_components` | `u32[len @ ptr]`: the component lists of all nodes, end to end, at most 2^24 |
+//! | 224 | 16 | `implementations` | `VibraImplementation[len @ ptr]`: the rows of the implementation table, in order, at most 2^24 |
+//! | 240 | 16 | `implementation_words` | `u32[len @ ptr]`: the words of all rows, end to end, at most 2^24 |
 //!
 //! `VibraFunction`, 24 bytes, alignment 8: offset 0, 8 bytes, `step` (a
 //! non-null [`VibraStep`]); 8, 4, `slots` (at most [`MAX_FRAME_SLOTS`], 65 536);
@@ -115,6 +117,19 @@
 //! node. A program without a type has two empty tables. The object holds no
 //! head row and no name of a type.
 //!
+//! `VibraImplementation`, 32 bytes, alignment 4: offset 0, 4, `interface`
+//! (a number the rows of one interface share); 4, 4, `binders` (the number of
+//! binders its keys are open in, at most [`MAX_FRAME_SLOTS`]); 8, 4,
+//! `receiver` (the node of the receiver key); 12, 4, `first` (the position of
+//! the row's first word in `implementation_words`); 16, 4, `arguments`, 20, 4,
+//! `choices` and 24, 4, `members` (the counts of its positional argument keys,
+//! its choices and its members); 28, 4, `reserved`. Its words are its
+//! argument keys, its choices, then for each member, by ascending number, the
+//! number and the index of its entry function, which takes an environment.
+//! Keys and choices are nodes of the type table, open in at most the row's
+//! binders, and every binder is a parameter a key reaches. A program without
+//! an implementation has two empty tables.
+//!
 //! A frame is `[parameters][environment][everything else]`; slot indices are
 //! within `slots`. Operand lists cross as a pointer to `u32` slot indices and a
 //! count that may not exceed the running function's `slots`. The targets of a
@@ -138,6 +153,7 @@
 //! | [`Fact::Registry`] | `registry_major` is the runtime's, `registry_minor` is not above it, and every symbol is a registry row |
 //! | [`Fact::Counts`] | the two counts are those of the tables, and the function, module value, and constant tables are well formed: a step and at least one block for each function, an `env` of `0` or `1`, a frame that holds the operands and at most [`MAX_FRAME_SLOTS`] slots, an entry and initializers that are functions, initializers that take no operand, and constants of a defined kind |
 //! | [`Fact::Types`] | `types` and `type_components` have at most 2^24 elements each, checked before either address is read; every `form` is a code of the table of forms; the component lists tile `type_components` (the first node starts at 0, each starts where the one before it ends, the last ends at the table's length); and the canonical rules hold: every component is below its node, a form without components has none, a list and an intent have one, a tuple's head is its count, a scalar form and a list have head 0, a parameter's position is below [`MAX_FRAME_SLOTS`], two nodes with one head row have one form and one count, no node nests more than 64 levels, and no two nodes are equal |
+//! | [`Fact::Implementations`] | `implementations` and `implementation_words` have at most 2^24 elements each, checked before either address is read; each row's `reserved` is 0 and its words tile `implementation_words` (the first row starts at 0, each starts where the one before it ends, the last ends at the table's length); each member names a function that takes an environment; every key and choice is a node of the type table open in at most the row's binders, at most [`MAX_FRAME_SLOTS`]; every binder is a parameter a key reaches; and each row's members ascend |
 //! | [`Fact::Target`] | `triple` and `baseline` are those the archive was built for |
 //! | [`Fact::Origins`] | `origins_digest` is the digest of `origins`, which decodes |
 //! | [`Fact::LaunchRecord`] | `launch_record` decodes, and each recipe identity is that of its recipe |

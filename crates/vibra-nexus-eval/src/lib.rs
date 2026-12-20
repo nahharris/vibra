@@ -24,16 +24,17 @@
 
 use vibra_exec::{
     BlockId, Callee, Constant, FuncId, Function, Inst, InstKind, IntOp as ExecInt,
-    ObjectKind, Program, ScalarClass, ScalarOp as ExecOp, Slot, Terminator, Verified,
-    VerifyError, verified,
+    ObjectKind, Part as ExecPart, Program, ScalarClass, ScalarOp as ExecOp, Slot,
+    Terminator, Verified, VerifyError, verified,
 };
 use vibra_ir::Trap;
 use vibra_ir::arena::{class, kind};
 use vibra_nexus::entry::{EntryParam, Root, Run};
 use vibra_nexus::reply::ReplyShape;
+use vibra_nexus::select::{Implementation, ImplementationFault, Member};
 use vibra_nexus::{
-    ABI_VERSION, Code, Context, Halt, INTRINSICS, IntOp, Requirements, ScalarOp, Step,
-    TypeFault, TypeNode, TypeTable,
+    ABI_VERSION, Code, Context, Halt, INTRINSICS, Implementations, IntOp, Part,
+    Requirements, ScalarOp, Step, TypeFault, TypeNode, TypeTable,
 };
 
 /// The kinds the stepper executes. [`Evaluator::new`] rejects a program that
@@ -43,7 +44,8 @@ use vibra_nexus::{
 /// no instruction: [`Evaluator::entry`] fills the parameters before the first
 /// step. `Types` is the kind of a program with a type table, which is no
 /// instruction either: the context of a run holds the table before the first
-/// step.
+/// step. So is `Implementations`, the kind of a program with an
+/// implementation table.
 pub const STEPPED: &[InstKind] = &[
     InstKind::Scalar,
     InstKind::Constant,
@@ -59,6 +61,7 @@ pub const STEPPED: &[InstKind] = &[
     InstKind::Plan,
     InstKind::Type,
     InstKind::Instantiate,
+    InstKind::Select,
     InstKind::Jump,
     InstKind::Branch,
     InstKind::Switch,
@@ -71,12 +74,13 @@ pub const STEPPED: &[InstKind] = &[
     InstKind::EntryParams,
     InstKind::Await,
     InstKind::Types,
+    InstKind::Implementations,
 ];
 
 /// The methods of [`Context`] the arm of each kind of [`STEPPED`] calls, by
 /// name, in the order of [`STEPPED`]. A kind whose arm chooses between two
 /// methods lists both. `Jump`, which only names the next block, lists none,
-/// and so do `EntryParams` and `Types`, which have no arm.
+/// and so do `EntryParams`, `Types` and `Implementations`, which have no arm.
 ///
 /// An arm reaches the context only through `via!`, which names the arm's kind
 /// and the method and compiles only when this table lists the method under
@@ -98,6 +102,7 @@ pub const METHODS: &[(InstKind, &[&str])] = &[
     (InstKind::Plan, &["plan"]),
     (InstKind::Type, &["type_descriptor"]),
     (InstKind::Instantiate, &["instantiate"]),
+    (InstKind::Select, &["select"]),
     (InstKind::Jump, &[]),
     (InstKind::Branch, &["branch"]),
     (InstKind::Switch, &["switch"]),
@@ -110,6 +115,7 @@ pub const METHODS: &[(InstKind, &[&str])] = &[
     (InstKind::EntryParams, &[]),
     (InstKind::Await, &["await_plan", "tail_await"]),
     (InstKind::Types, &[]),
+    (InstKind::Implementations, &[]),
 ];
 
 const fn same(left: &[u8], right: &[u8]) -> bool {
@@ -201,6 +207,9 @@ pub enum EvalError {
     /// and the runtime disagree about the canonical rules, which is a defect
     /// of the toolchain.
     Types(TypeFault),
+    /// The runtime refuses the implementation table of a verified program,
+    /// which is a defect of the toolchain as for [`EvalError::Types`].
+    Implementations(ImplementationFault),
 }
 
 impl From<VerifyError> for EvalError {
@@ -230,12 +239,52 @@ pub fn type_table(program: &Program) -> Result<TypeTable, TypeFault> {
     TypeTable::new(nodes, components)
 }
 
+/// The implementation table of `program` as the runtime holds it over
+/// `types`, its type table: each entry with the frame and the operand count
+/// of its function.
+///
+/// # Errors
+///
+/// The rule a row breaks. None for a verified program.
+pub fn implementation_table(
+    program: &Program,
+    types: &TypeTable,
+) -> Result<Implementations, ImplementationFault> {
+    let rows = program
+        .implementations
+        .iter()
+        .map(|row| Implementation {
+            interface: row.interface,
+            binders: row.binders,
+            receiver: row.receiver.0,
+            arguments: row.arguments.iter().map(|key| key.0).collect(),
+            choices: row.choices.iter().map(|choice| choice.0).collect(),
+            members: row
+                .members
+                .iter()
+                .map(|(member, entry)| {
+                    let function = program.function(*entry);
+                    Member {
+                        member: *member,
+                        function: entry.0,
+                        slots: function.map_or(0, |function| function.slots),
+                        params: function.map_or(0, |function| function.params),
+                    }
+                })
+                .collect(),
+        })
+        .collect();
+    Implementations::new(rows, types)
+}
+
 /// A verified program, ready to step.
 #[derive(Clone, Debug)]
 pub struct Evaluator<'p> {
     program: Verified<'p>,
     /// The program's type table, which each run installs in its context.
     types: TypeTable,
+    /// The program's implementation table, installed after the type table.
+    implementations: Implementations,
 }
 
 type Done<T> = Result<T, Halt>;
@@ -291,10 +340,16 @@ impl<'p> Evaluator<'p> {
             });
         match unsupported {
             Some(row) => Err(EvalError::UnsupportedIntrinsic(row.symbol())),
-            None => Ok(Self {
-                program,
-                types: type_table(held).map_err(EvalError::Types)?,
-            }),
+            None => {
+                let types = type_table(held).map_err(EvalError::Types)?;
+                let implementations = implementation_table(held, &types)
+                    .map_err(EvalError::Implementations)?;
+                Ok(Self {
+                    program,
+                    types,
+                    implementations,
+                })
+            }
         }
     }
 
@@ -351,6 +406,7 @@ impl<'p> Evaluator<'p> {
             params,
             origins: &program.origins,
             types: &self.types,
+            implementations: &self.implementations,
         }
     }
 
@@ -385,6 +441,7 @@ impl<'p> Evaluator<'p> {
             globals: u32::try_from(program.globals.len()).unwrap_or(u32::MAX),
             origins: &program.origins,
             types: &self.types,
+            implementations: &self.implementations,
         })
     }
 
@@ -392,6 +449,12 @@ impl<'p> Evaluator<'p> {
     #[must_use]
     pub const fn types(&self) -> &TypeTable {
         &self.types
+    }
+
+    /// The program's implementation table, as each run installs it.
+    #[must_use]
+    pub const fn implementations(&self) -> &Implementations {
+        &self.implementations
     }
 
     /// Installs the origins and the type table, pushes the entry frame and
@@ -406,6 +469,7 @@ impl<'p> Evaluator<'p> {
         let slots = program.function(entry).map_or(0, |entry| entry.slots);
         ctx.set_origins(&program.origins)?;
         ctx.set_types(&self.types)?;
+        ctx.set_implementations(&self.implementations);
         ctx.enter(entry.0, slots)
     }
 
@@ -533,6 +597,23 @@ impl<'p> Evaluator<'p> {
             Inst::Type { dst, ty } => via!(ctx, Type, type_descriptor(dst.0, ty.0)),
             Inst::Instantiate { dst, ty, args } => {
                 via!(ctx, Instantiate, instantiate(dst.0, ty.0, &slots(args)))
+            }
+            Inst::Select {
+                dst,
+                interface,
+                part,
+                receiver,
+                arguments,
+            } => {
+                let part = match part {
+                    ExecPart::Member(member) => Part::Member(*member),
+                    ExecPart::Choice(choice) => Part::Choice(*choice),
+                };
+                via!(
+                    ctx,
+                    Select,
+                    select(dst.0, *interface, part, receiver.0, &slots(arguments))
+                )
             }
             // A kind outside `STEPPED`, which `Evaluator::new` rejects.
             _ => Err(defect(ctx)),

@@ -37,6 +37,7 @@ mod context;
 pub mod entry;
 mod intrinsic;
 pub mod reply;
+pub mod select;
 pub mod store;
 pub mod tree;
 pub mod types;
@@ -46,6 +47,7 @@ use vibra_ir::external::host::{HOST_REGISTRY_MINOR, host_row};
 pub use arith::IntOp;
 pub use context::{Context, Failure, Halt, Invocation, ScalarOp, Stats, Trap};
 pub use intrinsic::INTRINSICS;
+pub use select::{Implementations, Part};
 pub use store::{Cell, Ref, Store, StoreError};
 pub use types::{TypeFault, TypeNode, TypeRule, TypeTable};
 
@@ -55,7 +57,7 @@ pub use types::{TypeFault, TypeNode, TypeRule, TypeTable};
 /// toolchain release. Before the first alpha it changes with any change to a
 /// transfer, a layout, or a status code, and a program built for another
 /// version is refused by [`admit`].
-pub const ABI_VERSION: u32 = 14;
+pub const ABI_VERSION: u32 = 15;
 
 /// The most slots a function's frame may declare. A program that declares a
 /// larger frame is refused at admission, before any of it runs. It is a

@@ -34,6 +34,7 @@ use vibra_ir::external::host::HostOp;
 
 use crate::arith::{self, IntOp};
 use crate::reply::{self, ReplyShape};
+use crate::select::{Implementations, Member, Part};
 use crate::store::{Cell, FUNCTION_HEADER, Store, StoreError};
 use crate::types::{InstantiateError, TypeTable};
 
@@ -196,6 +197,8 @@ pub struct Context<'h> {
     /// structure and are not charged to the memory limit. An interned node is
     /// charged, and is never released.
     types: TypeTable,
+    /// The implementation table of the program, which selection reads.
+    implementations: Implementations,
     #[cfg(test)]
     pub(crate) resume_probe: Option<&'h std::cell::Cell<u32>>,
     /// Quota charged by the step in progress, beyond the checkpoint itself.
@@ -234,6 +237,7 @@ impl<'h> Context<'h> {
             broker: host,
             origins: Vec::new(),
             types: TypeTable::default(),
+            implementations: Implementations::default(),
             #[cfg(test)]
             resume_probe: None,
             charge: 0,
@@ -266,6 +270,13 @@ impl<'h> Context<'h> {
     pub fn set_types(&mut self, types: &TypeTable) -> Done<()> {
         self.types = types.try_clone().ok_or(Halt::Exhausted)?;
         Ok(())
+    }
+
+    /// Installs the implementation table of a run, after its type table and
+    /// before the first step. Like the type table, it is program structure
+    /// and is not charged to the memory limit.
+    pub fn set_implementations(&mut self, implementations: &Implementations) {
+        self.implementations = implementations.clone();
     }
 
     /// The type table of the run.
@@ -871,6 +882,18 @@ impl<'h> Context<'h> {
         captures: &[u32],
     ) -> Done<Cell> {
         let cells = self.take_slots(captures)?;
+        self.function_of(function, slots, params, cells)
+    }
+
+    /// Builds a function value over `function` that holds `cells`, whose
+    /// references it takes over.
+    fn function_of(
+        &mut self,
+        function: u32,
+        slots: u32,
+        params: u32,
+        cells: Vec<Cell>,
+    ) -> Done<Cell> {
         let built = (|| {
             let len = u32::try_from(cells.len())
                 .ok()
@@ -1015,6 +1038,108 @@ impl<'h> Context<'h> {
         let store = &mut self.store;
         let mut interned = 0_u64;
         let instantiated = self.types.instantiate(index, &nodes, |bytes| {
+            let admitted = store.charge(bytes).is_ok();
+            if admitted {
+                interned = interned.saturating_add(bytes);
+            }
+            admitted
+        });
+        self.stats.type_bytes = self.stats.type_bytes.saturating_add(interned);
+        match instantiated {
+            Ok((node, walked)) => {
+                self.add_charge(walked);
+                self.set_slot(dst, Cell::descriptor(node))
+            }
+            Err(InstantiateError::Exhausted) => Err(Halt::Exhausted),
+            Err(InstantiateError::Fault) => Err(self.defect()),
+        }
+    }
+
+    /// Selects the row of interface `interface` that the borrowed
+    /// descriptors of `receiver` and `arguments` name, and writes to `dst`
+    /// the part of it `part` names: for [`Part::Member`], a function value
+    /// over the row's entry for the member that holds the descriptor of each
+    /// binder, and for [`Part::Choice`], the descriptor of the choice with
+    /// the descriptor of each binder in the place of its parameter. The walk
+    /// of the keys is charged to the quota of the step, and an instantiated
+    /// choice as [`Context::instantiate`] charges it.
+    ///
+    /// # Errors
+    ///
+    /// The host event when the limit or the host does not admit the value or
+    /// a node. A trap for a slot outside the frame, and the trap of a
+    /// toolchain defect for an operand that is no descriptor, for no row or
+    /// two rows that match, and for a member or a choice the row does not
+    /// have, which verification and the checker rule out.
+    pub fn select(
+        &mut self,
+        dst: u32,
+        interface: u32,
+        part: Part,
+        receiver: u32,
+        arguments: &[u32],
+    ) -> Done<()> {
+        self.cell_index(dst)?;
+        let Some(receiver) = self.slot(receiver)?.as_type() else {
+            return Err(self.defect());
+        };
+        let mut nodes = Vec::new();
+        nodes
+            .try_reserve_exact(arguments.len())
+            .map_err(|_| Halt::Exhausted)?;
+        for slot in arguments {
+            match self.slot(*slot)?.as_type() {
+                Some(node) => nodes.push(node),
+                None => return Err(self.defect()),
+            }
+        }
+        /// What of the selected row is written.
+        enum Target {
+            Member(Member),
+            /// The node of a choice, and its arity.
+            Choice(u32, u32),
+        }
+        let implementations = &self.implementations;
+        let found = implementations
+            .select(&self.types, interface, receiver, &nodes)
+            .map(|(row, selected)| {
+                let target = match part {
+                    Part::Member(member) => selected
+                        .row
+                        .members
+                        .iter()
+                        .find(|entry| entry.member == member)
+                        .map(|entry| Target::Member(*entry)),
+                    Part::Choice(choice) => selected
+                        .row
+                        .choices
+                        .get(usize::try_from(choice).unwrap_or(usize::MAX))
+                        .copied()
+                        .zip(implementations.choice_arity(row, choice))
+                        .map(|(node, arity)| Target::Choice(node, arity)),
+                };
+                (target, selected.binders, selected.walked)
+            });
+        let Ok((Some(target), binders, walked)) = found else {
+            return Err(self.defect());
+        };
+        self.add_charge(walked);
+        let (node, arity) = match target {
+            Target::Member(entry) => {
+                let cells =
+                    binders.iter().map(|node| Cell::descriptor(*node)).collect();
+                let value =
+                    self.function_of(entry.function, entry.slots, entry.params, cells)?;
+                return self.set_slot(dst, value);
+            }
+            Target::Choice(node, arity) => (node, arity),
+        };
+        let args = binders
+            .get(..usize::try_from(arity).unwrap_or(usize::MAX))
+            .unwrap_or_default();
+        let store = &mut self.store;
+        let mut interned = 0_u64;
+        let instantiated = self.types.instantiate(node, args, |bytes| {
             let admitted = store.charge(bytes).is_ok();
             if admitted {
                 interned = interned.saturating_add(bytes);

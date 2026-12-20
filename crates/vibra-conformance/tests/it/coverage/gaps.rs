@@ -1977,8 +1977,8 @@ fn parity_agrees_with_the_gaps() {
         "a matched cell was checked"
     );
 
-    // Its root calls a contract member through a type parameter.
-    let refused = "V2-CONTRACT-member-requires-open";
+    // Its root calls a contract member on an interface value.
+    let refused = "V2-TYPE-INTERFACE-labelled-member";
     let conflict = |id: &str, column, kind, name: &str| GapConflict {
         case_id: id.to_owned(),
         column,
@@ -1998,7 +1998,7 @@ fn parity_agrees_with_the_gaps() {
     );
     assert_eq!(
         conflicts[0].to_string(),
-        "native-parity.tsv row `V2-CONTRACT-member-requires-open` column \
+        "native-parity.tsv row `V2-TYPE-INTERFACE-labelled-member` column \
          `windows` is matched, and the case uses the form `non-static contract call`, \
          which native-gaps.tsv marks a gap there"
     );

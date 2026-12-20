@@ -97,7 +97,8 @@ pub fn emit_with_listing(
 /// descriptor and one of the first slots of the frame the entry's function
 /// declares, which the run of the entry fills before the first step. `Types`
 /// is the kind of a program with a type table, which is no instruction
-/// either: the table is two tables of the descriptor.
+/// either: the table is two tables of the descriptor. So is
+/// `Implementations`, the kind of a program with an implementation table.
 pub const GENERATED: &[InstKind] = &[
     InstKind::Scalar,
     InstKind::Constant,
@@ -113,6 +114,7 @@ pub const GENERATED: &[InstKind] = &[
     InstKind::Plan,
     InstKind::Type,
     InstKind::Instantiate,
+    InstKind::Select,
     InstKind::Jump,
     InstKind::Branch,
     InstKind::Switch,
@@ -125,6 +127,7 @@ pub const GENERATED: &[InstKind] = &[
     InstKind::EntryParams,
     InstKind::Await,
     InstKind::Types,
+    InstKind::Implementations,
 ];
 
 /// Refuses, before anything is generated, a program that holds a kind

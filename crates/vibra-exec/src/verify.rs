@@ -41,6 +41,17 @@
 //!   exists and passes exactly as many operands as the arity of the node, each
 //!   a type descriptor on every path, so an operand answers every parameter
 //!   the node mentions;
+//! - **VI1** the implementation table names nodes of the type table and
+//!   functions that exist: each key and choice is open in at most the row's
+//!   binders, a match of the keys fixes every binder, the rows of one
+//!   interface agree on their argument and choice counts, a row lists its
+//!   members in ascending order, each entry takes an environment, and the
+//!   entries of one member of one interface take one operand count. It is
+//!   checked from the tables alone, after VT1;
+//! - **VS** an [`Inst::Select`] names an interface the table has rows of,
+//!   passes one descriptor for each of its positional arguments, names a
+//!   member every row supplies or a choice the interface has, and borrows
+//!   type descriptors on every path;
 //! - **V5** no operand list that is consumed names a slot twice; and
 //! - **V6** on every path, a slot is full where it is read and empty where it
 //!   is written.
@@ -77,9 +88,9 @@ use vibra_ir::external::host::{HostOp, HostType};
 
 use crate::types::{TableFault, check_table};
 use crate::{
-    Block, BlockId, Callee, FuncId, Function, HOST_ROWS, Inst, MAX_SLOTS, ObjectKind,
-    OriginId, Program, ReplyShape, ScalarClass, Slot, Terminator, TypeRef,
-    intrinsic_rule,
+    Block, BlockId, Callee, FuncId, Function, HOST_ROWS, Implementation, Inst,
+    MAX_SLOTS, ObjectKind, OriginId, Part, Program, ReplyShape, ScalarClass, Slot,
+    Terminator, TypeRef, intrinsic_rule,
 };
 
 /// The cell class of a value in execution IR.
@@ -328,6 +339,51 @@ pub enum VerifyErrorKind {
         /// The operands passed.
         found: usize,
     },
+    /// VI1: a key or a choice open in a binder the row does not have.
+    ImplementationScope {
+        /// The row, by position in the table.
+        implementation: u32,
+        /// The node.
+        node: TypeRef,
+    },
+    /// VI1: a binder no key of the row mentions, so no match fixes it.
+    UnfixedBinder {
+        /// The row, by position in the table.
+        implementation: u32,
+        /// The binder.
+        binder: u32,
+    },
+    /// VI1: a row with more binders than [`crate::MAX_TYPE_PARAMS`], with
+    /// members out of ascending order, or with an argument or choice count
+    /// another row of its interface does not have.
+    ImplementationShape {
+        /// The row, by position in the table.
+        implementation: u32,
+    },
+    /// VI1: two entries of one member of one interface that take different
+    /// operand counts.
+    MemberSignature {
+        /// The interface.
+        interface: u32,
+        /// The member.
+        member: u32,
+    },
+    /// VS: a selection of an interface the table has no row of.
+    UnknownInterface(u32),
+    /// VS: a selection of a member a row of the interface does not supply.
+    MissingMember {
+        /// The interface.
+        interface: u32,
+        /// The member.
+        member: u32,
+    },
+    /// VS: a selection of a choice past the choices of the interface.
+    UnknownChoice {
+        /// The interface.
+        interface: u32,
+        /// The choice.
+        choice: u32,
+    },
 }
 
 impl From<TableFault> for VerifyErrorKind {
@@ -426,6 +482,13 @@ impl VerifyErrorKind {
             Self::UnknownType(_) => "UnknownType",
             Self::OpenType { .. } => "OpenType",
             Self::TypeArity { .. } => "TypeArity",
+            Self::ImplementationScope { .. } => "ImplementationScope",
+            Self::UnfixedBinder { .. } => "UnfixedBinder",
+            Self::ImplementationShape { .. } => "ImplementationShape",
+            Self::MemberSignature { .. } => "MemberSignature",
+            Self::UnknownInterface(_) => "UnknownInterface",
+            Self::MissingMember { .. } => "MissingMember",
+            Self::UnknownChoice { .. } => "UnknownChoice",
         }
     }
 }
@@ -756,7 +819,7 @@ impl FunctionSummary {
     }
 }
 
-/// Verifies `program` against V1 to V6 and VT1 to VT3.
+/// Verifies `program` against V1 to V6, VT1 to VT3, VI1 and VS.
 ///
 /// # Errors
 ///
@@ -805,6 +868,9 @@ pub fn verify(program: &Program) -> Result<(), VerifyError> {
     // VT1 reads the two tables alone, and comes before any state of a function.
     check_table(&program.types, &program.type_heads)
         .map_err(|fault| root(fault.into()))?;
+    // VI1 reads the tables alone too.
+    let arities = program.type_arities();
+    check_implementations(program, &arities).map_err(root)?;
     // Check frame bounds before allocating per-parameter summaries so V2 stays
     // bounded on untrusted inputs.
     for (index, function) in program.functions.iter().enumerate() {
@@ -835,7 +901,6 @@ pub fn verify(program: &Program) -> Result<(), VerifyError> {
     let mut summaries: Vec<FunctionSummary> =
         program.functions.iter().map(FunctionSummary::new).collect();
     // VT2 asks of a node only whether a parameter is reachable from it.
-    let arities = program.type_arities();
     loop {
         let mut changed = false;
         for (index, function) in program.functions.iter().enumerate() {
@@ -1288,6 +1353,59 @@ impl Checker<'_> {
                 }
                 write(state, *dst, self.known(ClassMask::TYPE))
             }
+            Inst::Select {
+                dst,
+                interface,
+                part,
+                receiver,
+                arguments,
+            } => {
+                let mut rows = self
+                    .program
+                    .implementations
+                    .iter()
+                    .filter(|row| row.interface == *interface)
+                    .peekable();
+                let Some(first) = rows.peek() else {
+                    return Err(VerifyErrorKind::UnknownInterface(*interface));
+                };
+                // VI1 holds every row of the interface to the count of the first.
+                if first.arguments.len() != arguments.len() {
+                    return Err(VerifyErrorKind::Arity {
+                        expected: first.arguments.len(),
+                        found: arguments.len(),
+                    });
+                }
+                let class = match *part {
+                    Part::Member(member) => {
+                        if !rows
+                            .all(|row| row.members.iter().any(|(m, _)| *m == member))
+                        {
+                            return Err(VerifyErrorKind::MissingMember {
+                                interface: *interface,
+                                member,
+                            });
+                        }
+                        ClassMask::OBJECT
+                    }
+                    Part::Choice(choice) => {
+                        if usize::try_from(choice)
+                            .map_or(true, |at| at >= first.choices.len())
+                        {
+                            return Err(VerifyErrorKind::UnknownChoice {
+                                interface: *interface,
+                                choice,
+                            });
+                        }
+                        ClassMask::TYPE
+                    }
+                };
+                for slot in std::iter::once(receiver).chain(arguments) {
+                    let info = read(state, *slot)?;
+                    self.require_class(*slot, info, ExpectedClass::Type)?;
+                }
+                write(state, *dst, self.known(class))
+            }
         }
     }
 
@@ -1429,6 +1547,93 @@ impl Checker<'_> {
             Err(VerifyErrorKind::UnknownOrigin(origin))
         }
     }
+}
+
+/// Checks VI1 of the implementation table of `program`, whose type table
+/// passed VT1 and has the arities `arities`.
+fn check_implementations(program: &Program, arities: &[u32]) -> Check {
+    // The first row of each interface, which the others agree with, and the
+    // operand count of the first entry of each member of each interface.
+    let mut firsts: HashMap<u32, &Implementation> = HashMap::new();
+    let mut signatures: HashMap<(u32, u32), u32> = HashMap::new();
+    for (index, row) in program.implementations.iter().enumerate() {
+        let implementation = u32::try_from(index).unwrap_or(u32::MAX);
+        let shape = VerifyErrorKind::ImplementationShape { implementation };
+        if row.binders > crate::MAX_TYPE_PARAMS {
+            return Err(shape);
+        }
+        let keys = std::iter::once(&row.receiver).chain(&row.arguments);
+        for node in keys.clone().chain(&row.choices) {
+            let Some(arity) = arities.get(node.index()).copied() else {
+                return Err(VerifyErrorKind::UnknownType(*node));
+            };
+            if arity > row.binders {
+                return Err(VerifyErrorKind::ImplementationScope {
+                    implementation,
+                    node: *node,
+                });
+            }
+        }
+        let fixed = binders_of(program, keys);
+        if let Some(binder) = (0..row.binders).find(|binder| !fixed.contains(binder)) {
+            return Err(VerifyErrorKind::UnfixedBinder {
+                implementation,
+                binder,
+            });
+        }
+        let first = *firsts.entry(row.interface).or_insert(row);
+        if first.arguments.len() != row.arguments.len()
+            || first.choices.len() != row.choices.len()
+            || row
+                .members
+                .windows(2)
+                .any(|pair| matches!(pair, [(left, _), (right, _)] if left >= right))
+        {
+            return Err(shape);
+        }
+        for (member, entry) in &row.members {
+            let function = program
+                .function(*entry)
+                .ok_or(VerifyErrorKind::UnknownFunction(*entry))?;
+            if !function.env {
+                return Err(VerifyErrorKind::FunctionValueWithoutEnvironment(*entry));
+            }
+            let params = *signatures
+                .entry((row.interface, *member))
+                .or_insert(function.params);
+            if params != function.params {
+                return Err(VerifyErrorKind::MemberSignature {
+                    interface: row.interface,
+                    member: *member,
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The parameter positions reachable from `nodes` of the type table of
+/// `program`, which passed VT1.
+fn binders_of<'a>(
+    program: &Program,
+    nodes: impl Iterator<Item = &'a TypeRef>,
+) -> BTreeSet<u32> {
+    let mut seen = BTreeSet::new();
+    let mut found = BTreeSet::new();
+    let mut work: Vec<TypeRef> = nodes.copied().collect();
+    while let Some(node) = work.pop() {
+        if !seen.insert(node.0) {
+            continue;
+        }
+        let Some(entry) = program.type_node(node) else {
+            continue;
+        };
+        if entry.form == crate::TypeForm::Param {
+            found.insert(entry.head);
+        }
+        work.extend(entry.components.iter().copied());
+    }
+    found
 }
 
 /// The one of two classes required of one value that permits less.

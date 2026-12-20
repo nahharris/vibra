@@ -282,7 +282,7 @@ fn the_object_is_in_the_format_of_its_target() {
 
 #[test]
 fn the_descriptor_layout_is_the_bridges() {
-    assert_eq!(size_of::<VibraProgram>(), 224);
+    assert_eq!(size_of::<VibraProgram>(), 256);
     assert_eq!(size_of::<VibraFunction>(), 24);
     assert_eq!(size_of::<VibraConstant>(), 24);
     assert_eq!(size_of::<VibraParam>(), 32);
@@ -295,7 +295,7 @@ fn the_descriptor_layout_is_the_bridges() {
         let place = image::symbol_place(&file, PROGRAM_SYMBOL).expect("placed");
         assert_eq!(place.1 % 8, 0, "the descriptor is 8-aligned");
         let image = Image::new(&file);
-        assert_eq!(image.bytes(place, size_of::<VibraProgram>()).len(), 224);
+        assert_eq!(image.bytes(place, size_of::<VibraProgram>()).len(), 256);
     }
 }
 
@@ -523,10 +523,10 @@ fn check_descriptor(label: &str, program: &Program, target: &Target, bytes: &[u8
     assert_eq!(params, stated, "{label}");
 
     // The descriptor has no reserved bytes: its four narrow and two wide
-    // scalar fields and its twelve tables account for all 224.
-    assert_eq!(4 * 4 + 2 * 8 + 12 * 16, size_of::<VibraProgram>());
+    // scalar fields and its fourteen tables account for all 256.
+    assert_eq!(4 * 4 + 2 * 8 + 14 * 16, size_of::<VibraProgram>());
     assert_eq!(
-        offset_of!(VibraProgram, type_components) + size_of::<VibraTable<u32>>(),
+        offset_of!(VibraProgram, implementation_words) + size_of::<VibraTable<u32>>(),
         size_of::<VibraProgram>()
     );
 }

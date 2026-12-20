@@ -22,6 +22,8 @@
 //!     t0 i32 0 []
 //!     t1 list 0 [t0]
 //!     t2 record h0 [t0, t1]
+//!   implementations
+//!     i0 interface=0 binders=0 receiver=t0 arguments=[] choices=[] members=[0=f1]
 //! fn f0 "main" params=2 env=false slots=5
 //!   b0:
 //!     s2 = scalar I64 7
@@ -35,7 +37,9 @@
 //! no such section. The `heads` and `types` sections list the head rows and
 //! the nodes of the type table, and a program without one prints neither. A
 //! node prints its form, its head, as `h<n>` when it names a head row, and
-//! its components.
+//! its components. The `implementations` section lists the rows of the
+//! implementation table, `i<n>` being row `n`, and a program without one
+//! prints none.
 //! Slots print as `s<n>`, blocks as `b<n>`, functions as `f<n>`, constants as
 //! `c<n>`, module values as `g<n>`, and origin ordinals as `o<n>`, where `o0`
 //! is "no origin", and type nodes as `t<n>`. An indirect callee prints as
@@ -44,7 +48,8 @@
 use std::fmt::{self, Display, Formatter};
 
 use crate::{
-    Callee, Constant, Function, Inst, OriginId, Program, Slot, Terminator, TypeHead,
+    Callee, Constant, Function, Inst, OriginId, Part, Program, Slot, Terminator,
+    TypeHead, TypeRef,
 };
 
 impl Display for Program {
@@ -101,11 +106,36 @@ impl Display for Program {
             list(f, node.components.iter().map(|id| format!("t{}", id.0)))?;
             writeln!(f)?;
         }
+        if !self.implementations.is_empty() {
+            writeln!(f, "  implementations")?;
+        }
+        for (index, row) in self.implementations.iter().enumerate() {
+            write!(
+                f,
+                "    i{index} interface={} binders={} receiver=t{} arguments=",
+                row.interface, row.binders, row.receiver.0
+            )?;
+            list(f, type_refs(&row.arguments))?;
+            write!(f, " choices=")?;
+            list(f, type_refs(&row.choices))?;
+            write!(f, " members=")?;
+            list(
+                f,
+                row.members
+                    .iter()
+                    .map(|(member, entry)| format!("{member}=f{}", entry.0)),
+            )?;
+            writeln!(f)?;
+        }
         for (index, function) in self.functions.iter().enumerate() {
             function_text(f, index, function)?;
         }
         Ok(())
     }
+}
+
+fn type_refs(refs: &[TypeRef]) -> impl Iterator<Item = String> + '_ {
+    refs.iter().map(|id| format!("t{}", id.0))
 }
 
 fn head_text(f: &mut Formatter<'_>, head: &TypeHead) -> fmt::Result {
@@ -238,6 +268,25 @@ fn inst_text(f: &mut Formatter<'_>, inst: &Inst) -> fmt::Result {
         Inst::Instantiate { dst, ty, args } => {
             write!(f, "{} = instantiate t{} ", slot(*dst), ty.0)?;
             slots(f, args)
+        }
+        Inst::Select {
+            dst,
+            interface,
+            part,
+            receiver,
+            arguments,
+        } => {
+            let part = match part {
+                Part::Member(member) => format!("member={member}"),
+                Part::Choice(choice) => format!("choice={choice}"),
+            };
+            write!(
+                f,
+                "{} = select interface={interface} {part} {} ",
+                slot(*dst),
+                slot(*receiver)
+            )?;
+            slots(f, arguments)
         }
     }
 }
