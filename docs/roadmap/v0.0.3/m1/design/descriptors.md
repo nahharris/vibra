@@ -280,16 +280,43 @@ hold descriptors because the specification says they keep them.
 Step 25. All three keep descriptors as captures, so the function object
 keeps its header `[function][slots][params][captures…]`.
 
-- **A module function as a value.** The wrapper body that exists for it
-  captures the descriptors of its closed type arguments, reads them from
-  its environment and tail-calls the function with them in front.
+Capture `i` is cell `FUNCTION_HEADER + i` of the object, and the
+environment of a body is the slot after its parameters.
+
+- **A module function as a value.** One wrapper body exists for each module
+  function used as a value. It takes the function's operands and an
+  environment, reads the descriptors from the environment and tail-calls
+  the function with them in front. The value captures the descriptor of
+  each type argument of the use: closed ones are `Inst::Type`, and ones
+  open in the activation that names the function are instantiated there.
 - **A closure.** Its body is lowered under its creator's positions. The
-  closure captures the creator's descriptors after its value captures, and
-  its body reads them from the environment where it instantiates.
+  closure captures the creator's descriptors after its value captures, so
+  the descriptor at position `p` is cell `FUNCTION_HEADER + captures + p`.
+  The body reads one from the environment where it needs it, and reads the
+  ones a node mentions before it instantiates. A closure made in a closure
+  passes on the descriptors of the first creator the same way.
 - **A plan.** `Inst::Plan` captures the operands in parameter order, and the
   descriptors are the leading parameters, so each `await` passes them
   again. A plan over a generic procedure does this from step 24, since its
   captures are the operands of a call.
+- **A plan over a procedure value.** `Inst::Plan` names a direct function,
+  so the plan is over a body that exists once for each arity: it takes the
+  value and the operands, and tail-calls the value with them. The plan
+  captures the value first, so each `await` calls it again.
+- **A call through a value.** The callee is evaluated once, before the
+  operands, into a slot the call borrows and the caller drops when the call
+  returns. In tail position the transfer takes the value with it.
+- **An omitted default that is not a literal** is evaluated in the caller's
+  frame, at the type arguments of the call: a type of the callee's
+  positions is instantiated with them. A default that names a generic
+  function, or that is an anonymous callable, so captures descriptors the
+  caller built. A call through a value that leaves a label to a default
+  the value carries is refused by name
+  (`omitted default of a callable value`) until step 28.
+
+The bodies of closures, wrappers and plans over values are numbered after
+every function and module value of the program, in the order the lowering
+first needs them.
 - **A generic anonymous callable** (26) takes its own binders as leading
   parameters of its body, as a module function does, beside the creator's
   descriptors in its captures.

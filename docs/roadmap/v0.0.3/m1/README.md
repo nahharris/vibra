@@ -252,7 +252,7 @@ The final row requires every branch of this graph.
 | 23 | X3-13 | [Descriptors](steps/23.md) | 03 | landed | [evidence](evidence/23-descriptors.md) |
 | 68 | X3-13 | [Descriptor values](steps/68.md) | 09, 23 | landed | [evidence](evidence/68-descriptor-values.md) |
 | 24 | X3-13 | [Generic activations](steps/24.md) | 68 | landed | [evidence](evidence/24-generic-activations.md) |
-| 25 | X3-13 | [Captured values](steps/25.md) | 24 | not started | — |
+| 25 | X3-13 | [Captured values](steps/25.md) | 24 | landed | [evidence](evidence/25-captured-values.md) |
 | 26 | X3-13 | [Generic callables](steps/26.md) | 25 | not started | — |
 | 27 | X3-14 | [Labels and defaults](steps/27.md) | 03 | landed | [evidence](evidence/27-labels-defaults.md) |
 | 28 | X3-14 | [Operand order](steps/28.md) | 25, 27 | not started | — |

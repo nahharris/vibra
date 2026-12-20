@@ -1,0 +1,7 @@
+{
+  format: @testRun.v2
+  result: @command.ok
+  tests: [
+    {name: @tests.run."twice" result: @test.passed auditTrace: {format: @auditTrace.v2 revision: "sha256:3bcfbc3160c2f9d69fc25025ac3886ef025db8c73eaf01c780245ea731f5be1f" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
+  ]
+}

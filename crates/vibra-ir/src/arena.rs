@@ -98,3 +98,8 @@ pub mod kind {
     /// selected implementation.
     pub const INTERFACE: u8 = 12;
 }
+
+/// The cells of a function value and of a plan before the captures: the
+/// function, its frame size and its arity. Capture `i` is cell
+/// `FUNCTION_HEADER + i`, which is where the body of a closure reads it.
+pub const FUNCTION_HEADER: u32 = 3;

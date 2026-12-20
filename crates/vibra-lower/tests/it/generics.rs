@@ -15,7 +15,7 @@ use crate::source::agrees;
 use crate::support::{LIMIT, Refusing, checked, lowered, stepped};
 
 #[track_caller]
-fn named<'a>(program: &'a Program, name: &str) -> &'a Function {
+pub(super) fn named<'a>(program: &'a Program, name: &str) -> &'a Function {
     program
         .functions
         .iter()
@@ -24,7 +24,7 @@ fn named<'a>(program: &'a Program, name: &str) -> &'a Function {
 }
 
 /// The instructions of `function` that write a descriptor, in block order.
-fn descriptors(function: &Function) -> Vec<&Inst> {
+pub(super) fn descriptors(function: &Function) -> Vec<&Inst> {
     function
         .blocks
         .iter()
@@ -34,7 +34,7 @@ fn descriptors(function: &Function) -> Vec<&Inst> {
 }
 
 /// The operands of each direct transfer of `function`, in block order.
-fn transfers(function: &Function) -> Vec<&[Slot]> {
+pub(super) fn transfers(function: &Function) -> Vec<&[Slot]> {
     function
         .blocks
         .iter()
@@ -54,13 +54,13 @@ fn transfers(function: &Function) -> Vec<&[Slot]> {
 }
 
 #[track_caller]
-fn resolved(program: &Program, ty: TypeRef) -> Type {
+pub(super) fn resolved(program: &Program, ty: TypeRef) -> Type {
     program.resolve_type(ty).unwrap()
 }
 
 /// What the stepper leaves of `program` at each quota: the bytes of the
 /// types its context interned.
-fn interned(program: &Program) -> u64 {
+pub(super) fn interned(program: &Program) -> u64 {
     let code = Evaluator::from_verified(verified(program).unwrap()).unwrap();
     let mut bytes = Vec::new();
     for quota in [1, UNBOUNDED] {

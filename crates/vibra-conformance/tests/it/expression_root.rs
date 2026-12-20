@@ -26,9 +26,9 @@ use vibra_conformance::{
 };
 use vibra_diagnostics::ByteSpan;
 use vibra_exec::{
-    Block, BlockId, ConstId, Constant, FuncId, Function, Inst, ObjectKind, OriginId,
-    Program, ScalarClass, Slot, Terminator, TypeForm, TypeNode, TypeRef, verified,
-    verify,
+    Block, BlockId, Callee, ConstId, Constant, FuncId, Function, Inst, ObjectKind,
+    OriginId, Program, ScalarClass, Slot, Terminator, TypeForm, TypeNode, TypeRef,
+    verified, verify,
 };
 use vibra_host::root_data::{
     Frame, FrameDiagnostic, FrameDispatch, RootCounters, RootEnding, RootKind,
@@ -36,7 +36,7 @@ use vibra_host::root_data::{
 };
 use vibra_interp::MemoryBudget;
 use vibra_ir::arena::tree::{Node, Tree};
-use vibra_ir::arena::{class, kind};
+use vibra_ir::arena::{FUNCTION_HEADER, class, kind};
 use vibra_ir::authority::{
     GrantToken, HostCompletion, HostContext, HostFault, HostRequest, Issued,
     NarrowRequest, Narrowed, Receipt,
@@ -1416,7 +1416,7 @@ fn native_code_refuses_a_root_as_the_stepper_does_and_builds_nothing() {
     let mut executables = Executables::new(directory.clone());
     for id in [
         "V2-CONTRACT-anonymous-requires-ok",
-        "V2-CONTRACT-anonymous-ensures-ok",
+        "V2-CONTRACT-anonymous-ensures-else",
     ] {
         let case = committed(&corpus, id);
         let stepper = refused(&case);
@@ -2432,7 +2432,66 @@ fn hand_built() -> Vec<(&'static str, Program)> {
         ("a trap without an origin", trap(0)),
         (DESCRIPTORS, descriptors_program()),
         (INTERFACES, interfaces_program()),
+        (CAPTURE, capture_program(FUNCTION_HEADER)),
+        (CAPTURE_PAST, capture_program(FUNCTION_HEADER + 1)),
     ]
+}
+
+const CAPTURE: &str = "a capture read after its creator returned";
+const CAPTURE_PAST: &str = "a capture slot past the captures";
+
+/// `docs/roadmap/v0.0.3/m1/design/descriptors.md`, "Function values, closures
+/// and plans": `main` calls a function that builds a function value over one
+/// captured scalar and returns it, then calls the value with an argument. The
+/// body reads the cell `cell` of its environment and returns it in a tuple
+/// with its argument. The value holds one capture, at [`FUNCTION_HEADER`].
+fn capture_program(cell: u32) -> Program {
+    let returns = |slot| Terminator::Return { value: Slot(slot) };
+    let call = |callee, args: &[u32], dst, resume| Terminator::Call {
+        callee,
+        args: args.iter().copied().map(Slot).collect(),
+        dst: Slot(dst),
+        resume: BlockId(resume),
+    };
+    let main = vec![
+        block(Vec::new(), call(Callee::Direct(FuncId(1)), &[], 0, 1)),
+        block(
+            vec![scalar_inst(1, ScalarClass::I32, 4)],
+            call(Callee::Indirect(Slot(0)), &[1], 2, 2),
+        ),
+        block(vec![Inst::Drop { slot: Slot(0) }], returns(2)),
+    ];
+    let creator = vec![block(
+        vec![
+            scalar_inst(0, ScalarClass::I32, 38),
+            Inst::Function {
+                dst: Slot(1),
+                function: FuncId(2),
+                captures: vec![Slot(0)],
+            },
+        ],
+        returns(1),
+    )];
+    // The frame of the body: its parameter, its environment, two temporaries.
+    let body = vec![block(
+        vec![
+            Inst::Cell {
+                dst: Slot(2),
+                object: Slot(1),
+                index: cell,
+            },
+            build_inst(3, ObjectKind::Tuple, 0, &[2, 0]),
+        ],
+        returns(3),
+    )];
+    Program::new(
+        vec![
+            Function::new("main", 0, false, 3, main),
+            Function::new("creator", 0, false, 2, creator),
+            Function::new("body", 1, true, 4, body),
+        ],
+        FuncId(0),
+    )
 }
 
 const INTERFACES: &str = "one held value at two held types";
@@ -2688,7 +2747,8 @@ fn a_leaf_of_an_unknown_index_and_a_leaf_at_a_value_fail_the_harness() {
 /// Guide 68, the third acceptance line: for every `interpret` case the
 /// lowering accepts, and for the product roots of this file, the interned
 /// result type of the root resolves to the checked result type. With one head
-/// row swapped the comparison fails, and it passes again when restored.
+/// row swapped the comparison fails when the result type reaches the row, and
+/// it passes again when restored.
 #[test]
 fn the_interned_result_type_of_every_root_is_its_checked_type() {
     let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
@@ -2718,6 +2778,7 @@ fn the_interned_result_type_of_every_root_is_its_checked_type() {
     );
 
     let (mut accepted, mut accepted_committed, mut swapped) = (0, 0, 0);
+    let mut unreached = 0;
     for (position, (id, source, entry)) in sources.iter().enumerate() {
         let (_, Some(program)) = interpret_program("main.vib", source, entry)
             .unwrap_or_else(|error| panic!("{id}: {error}"))
@@ -2754,18 +2815,25 @@ fn the_interned_result_type_of_every_root_is_its_checked_type() {
 
         if lowered.type_heads.len() >= 2 {
             lowered.type_heads.swap(0, 1);
-            let error = held_to(&lowered, index, checked).expect_err("another type");
-            assert!(matches!(error, RootError::Defect(_)), "{id}: {error:?}");
+            // A table holds rows the result type does not reach: the type a
+            // value is widened from under a result of `Any`, the type of a
+            // descriptor a function value captures. The swap of two such
+            // rows leaves the result type what it was.
+            match held_to(&lowered, index, checked) {
+                Err(RootError::Defect(_)) => swapped += 1,
+                Ok(()) => unreached += 1,
+                Err(error) => panic!("{id}: {error:?}"),
+            }
             lowered.type_heads.swap(0, 1);
             assert_eq!(held_to(&lowered, index, checked), Ok(()), "{id}");
-            swapped += 1;
         }
     }
     assert!(accepted_committed > 0, "no committed case lowers");
     assert!(swapped > 0, "no root has two head rows to swap");
     println!(
         "{accepted} roots lower ({accepted_committed} of {committed} committed interpret \
-         cases); {swapped} have two head rows and were swapped"
+         cases); {swapped} have two head rows and were swapped, and the result type of \
+         {unreached} more reaches neither row"
     );
 }
 
@@ -2850,6 +2918,30 @@ fn linked_hand_built_roots_agree_with_the_stepper() {
                 if name == INTERFACES && budget.bytes != 0 {
                     assert_two_interfaces(&linked, &format!("linked: {what}"));
                     assert_two_interfaces(&stepped, &format!("stepped: {what}"));
+                }
+                // Guide 25: the capture outlives the frame that made the
+                // value, and a slot past the captures is a defect of the
+                // program in both executors.
+                if name == CAPTURE && budget.bytes != 0 {
+                    assert_eq!(linked.ending, RootEnding::Returned, "{what}");
+                    let scalars: Vec<u64> = linked
+                        .payload
+                        .iter()
+                        .flat_map(Tree::nodes)
+                        .filter_map(|node| match node {
+                            Node::Scalar { bits, .. } => Some(*bits),
+                            _ => None,
+                        })
+                        .collect();
+                    assert_eq!(scalars, [38, 4], "{what}");
+                }
+                if name == CAPTURE_PAST && budget.bytes != 0 {
+                    assert_eq!(linked.ending, RootEnding::Trap, "{what}");
+                    assert_eq!(
+                        linked.diagnostics,
+                        [FrameDiagnostic::trap(Trap::InvalidCheckedProgram, None)],
+                        "{what}"
+                    );
                 }
                 endings.insert(linked.ending);
                 for node in linked.payload.iter().flat_map(Tree::nodes) {

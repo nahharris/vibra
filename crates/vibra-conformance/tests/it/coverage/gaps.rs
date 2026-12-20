@@ -1690,7 +1690,13 @@ const OLD_CONSTRUCTS: &[(&str, &[(GapKind, &str)])] = &[
             (GapKind::Form, "CallTarget::Direct"),
         ],
     ),
-    ("an indirect call", &[(GapKind::Form, "CallTarget::Value")]),
+    (
+        "an indirect call",
+        &[
+            (GapKind::Form, "CallTarget::Value"),
+            (GapKind::Form, "omitted default of a callable value"),
+        ],
+    ),
     (
         "a function as a value",
         &[(GapKind::Form, "Expr::Function")],

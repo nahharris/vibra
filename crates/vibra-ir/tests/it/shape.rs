@@ -134,6 +134,51 @@ fn a_slot_read_at_another_type_or_past_the_frame_is_rejected() {
     );
 }
 
+/// A closure over one `I32` whose body reads the capture `slot`, as the body
+/// of a function that takes the captured value.
+fn capturing(slot: usize) -> CheckedFunction {
+    let thunk = Type::function(FnType::new(Vec::new(), Type::I32));
+    let closure = node(Expr::Closure {
+        closure: Arc::new(ClosureBody {
+            value_type: thunk.clone(),
+            slot_count: 0,
+            captures: vec![Type::I32],
+            defaults: Vec::new(),
+            body: node(Expr::Captured {
+                slot,
+                value_type: Type::I32,
+            }),
+            entry_guard: None,
+            exit_guard: None,
+        }),
+        captures: vec![variable(0, Type::I32)],
+    });
+    function("make", signature(vec![Type::I32], thunk), closure, 1)
+}
+
+#[test]
+fn a_capture_slot_past_the_captures_is_rejected() {
+    build(Vec::new(), vec![capturing(0)]).expect("the one capture is read");
+    assert_eq!(
+        build(Vec::new(), vec![capturing(1)]).unwrap_err(),
+        IrError::SlotOutOfRange { slot: 1, count: 1 }
+    );
+    // Outside a closure there is no capture to read.
+    let outside = function(
+        "read",
+        signature(Vec::new(), Type::I32),
+        node(Expr::Captured {
+            slot: 0,
+            value_type: Type::I32,
+        }),
+        0,
+    );
+    assert_eq!(
+        build(Vec::new(), vec![outside]).unwrap_err(),
+        IrError::SlotOutOfRange { slot: 0, count: 0 }
+    );
+}
+
 #[test]
 fn a_default_outside_a_label_and_a_return_outside_a_callable_are_misplaced() {
     let default = global("value", Type::I32, node(Expr::Default(Type::I32)));

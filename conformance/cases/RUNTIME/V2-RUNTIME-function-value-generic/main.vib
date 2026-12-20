@@ -1,0 +1,3 @@
+fn wrap(T) takes {x: T} returns r: List(T) do return [x] endfn
+fn apply takes {f: Fn({U8} List(U8)) v: U8} returns r: List(U8) do return f(v) endfn
+fn main returns r: List(U8) do return apply(wrap 7u8) endfn

@@ -2,15 +2,20 @@
 //! or leaves the activation. Reading a binding copies it, so operands always
 //! own distinct slots even when two of them read the same variable.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
+use std::ops::Range;
+use std::sync::Arc;
+
 use vibra_exec::{
     Block, BlockId, Callee, ConstId, Constant, FuncId, Function, GlobalId, Inst, IntOp,
     ObjectKind, OriginId, Program, ReplyShape, ScalarClass, ScalarOp, Slot, Terminator,
     TypeInterner,
 };
 use vibra_ir::{
-    Body, CallTarget, CheckedModuleSet, CheckedProgram, Construction, Expr,
-    FunctionBody, Guard, MatchArm, Node, Pattern, SourceOrigin, Type,
+    Arguments, Body, CallTarget, CheckedModuleSet, CheckedProgram, ClosureBody,
+    Construction, ExitGuard, Expr, FunctionBody, Guard, MatchArm, Node, Pattern,
+    SourceOrigin, Type,
+    arena::FUNCTION_HEADER,
     external::{CompilerIntrinsic, IntegerType, host::HostOp},
 };
 
@@ -33,9 +38,76 @@ struct Ids {
     globals: BTreeMap<usize, GlobalId>,
 }
 
-/// The functions of `program`, one for each of `bodies`, over the type
-/// table `types`, which gains the type of every descriptor a body writes:
-/// the caller attaches the table, with whatever it interns beside.
+/// A function no body of the reachable list is: one that is entered through
+/// a function value, or that enters one.
+enum Unit {
+    /// The body a value of the module function at this index runs: it takes
+    /// the function's operands and an environment that holds the descriptor
+    /// of each of the function's type arguments, and tail-calls the function
+    /// with the descriptors in front.
+    Wrapper(usize),
+    /// The body of an anonymous callable, under the positions of its
+    /// creator, with the name of the body that creates it.
+    Closure(Arc<ClosureBody>, Scope, String),
+    /// What a plan over a procedure value of this many operands enters: it
+    /// takes the value, then the operands, and tail-calls the value. A plan
+    /// names a function without an environment, and this is that function.
+    Apply(usize, SourceOrigin),
+}
+
+/// The functions after those of the reachable bodies, in the order the
+/// emission first needs each.
+struct Extra {
+    /// The function the next unit is.
+    next: u32,
+    pending: VecDeque<Unit>,
+    wrappers: BTreeMap<usize, FuncId>,
+    applies: BTreeMap<usize, FuncId>,
+}
+
+impl Extra {
+    fn push(&mut self, unit: Unit) -> Result<FuncId> {
+        let id = FuncId(self.next);
+        self.next = self
+            .next
+            .checked_add(1)
+            .ok_or(Malformed("index exceeds the execution IR range"))?;
+        self.pending.push_back(unit);
+        Ok(id)
+    }
+
+    /// The wrapper of the module function `function`, one for the program.
+    fn wrapper(&mut self, function: usize) -> Result<FuncId> {
+        if let Some(id) = self.wrappers.get(&function) {
+            return Ok(*id);
+        }
+        let id = self.push(Unit::Wrapper(function))?;
+        self.wrappers.insert(function, id);
+        Ok(id)
+    }
+
+    /// The function a plan over a procedure value of `count` operands
+    /// enters, one for the program.
+    fn apply(&mut self, count: usize, origin: &SourceOrigin) -> Result<FuncId> {
+        if let Some(id) = self.applies.get(&count) {
+            return Ok(*id);
+        }
+        let id = self.push(Unit::Apply(count, origin.clone()))?;
+        self.applies.insert(count, id);
+        Ok(id)
+    }
+}
+
+/// The functions of `program` over the type table `types`, which gains the
+/// type of every descriptor a body writes: the caller attaches the table,
+/// with whatever it interns beside.
+///
+/// The functions and the initializers of `bodies` come first, in their
+/// order. An anonymous callable is lowered where a lowered body creates it,
+/// so its place in `bodies` gives it no function: its body, the wrapper of
+/// each module function used as a value, and the function a plan over a
+/// procedure value enters follow, in the order the emission first needs
+/// each.
 pub(super) fn program(
     program: &CheckedProgram,
     bodies: &[Body],
@@ -47,8 +119,9 @@ pub(super) fn program(
     let mut functions = Vec::new();
     let mut ids = Ids::default();
     let mut initializers = Vec::new();
-    for (position, body) in bodies.iter().enumerate() {
-        let function = FuncId(index(position)?);
+    let mut count = 0_u32;
+    for body in bodies {
+        let function = FuncId(count);
         match *body {
             Body::Function(id) => {
                 ids.functions.insert(id, function);
@@ -57,19 +130,51 @@ pub(super) fn program(
                 ids.globals.insert(id, GlobalId(index(initializers.len())?));
                 initializers.push(function);
             }
-            Body::Closure(_) => return Err(Malformed("unexpected closure")),
+            Body::Closure(_) => continue,
         }
+        count = count
+            .checked_add(1)
+            .ok_or(Malformed("index exceeds the execution IR range"))?;
     }
+    let mut extra = Extra {
+        next: count,
+        pending: VecDeque::new(),
+        wrappers: BTreeMap::new(),
+        applies: BTreeMap::new(),
+    };
     for body in bodies {
+        if matches!(body, Body::Closure(_)) {
+            continue;
+        }
         allocated();
         functions.push(Frame::lower(
             program,
             &ids,
+            &mut extra,
             *body,
             &mut constants,
             &mut origins,
             types,
         )?);
+    }
+    while let Some(unit) = extra.pending.pop_front() {
+        allocated();
+        let shared = Shared {
+            program,
+            ids: &ids,
+            extra: &mut extra,
+            constants: &mut constants,
+            types,
+        };
+        functions.push(match unit {
+            Unit::Wrapper(function) => Frame::wrapper(shared, function, &mut origins)?,
+            Unit::Closure(closure, scope, name) => {
+                Frame::closure(shared, &closure, scope, name, &mut origins)?
+            }
+            Unit::Apply(count, origin) => {
+                Frame::apply_body(shared, count, &origin, &mut origins)?
+            }
+        });
     }
     Ok(Program::new(functions, FuncId(0))
         .with_globals(initializers)
@@ -177,16 +282,48 @@ struct Open {
     origins: Vec<SourceOrigin>,
 }
 
+/// What every frame of one program writes to.
+struct Shared<'a> {
+    program: &'a CheckedProgram,
+    ids: &'a Ids,
+    extra: &'a mut Extra,
+    constants: &'a mut Vec<Constant>,
+    types: &'a mut TypeInterner,
+}
+
+/// The environment of a body that is entered through a function value: the
+/// slot after its operands, which holds the value itself.
+#[derive(Clone, Copy)]
+struct Env {
+    slot: Slot,
+    /// The value captures. The descriptors of the creator follow them.
+    captures: u32,
+}
+
 struct Frame<'a> {
     program: &'a CheckedProgram,
     set: &'a CheckedModuleSet,
     ids: &'a Ids,
+    extra: &'a mut Extra,
     constants: &'a mut Vec<Constant>,
     types: &'a mut TypeInterner,
-    /// The open forms of the body's types. The first slots of the frame, one
-    /// for each, hold the descriptors the activation was passed, which the
-    /// body never writes.
+    /// The name of the body, which names the closures it creates.
+    name: String,
+    /// The open forms of the body's types. Without an environment the first
+    /// slots of the frame, one for each, hold the descriptors the activation
+    /// was passed, which the body never writes. The body of a closure has
+    /// the scope of its creator, and reads each descriptor from its
+    /// environment where it needs one.
     scope: Scope,
+    env: Option<Env>,
+    /// The slots a caller fills: the descriptors, the operands and the
+    /// environment.
+    entry: u32,
+    /// The defaults being filled, innermost last: the scope of the callee
+    /// whose default it is, and the type of each of its descriptors in the
+    /// terms of what encloses the call. A default is written in the terms of
+    /// its callee and evaluated in the frame of the caller.
+    contexts: Vec<(Scope, Vec<Type>)>,
     blocks: Vec<Option<(Block, Vec<SourceOrigin>)>>,
     current: Option<BlockId>,
     open: Open,
@@ -222,6 +359,17 @@ enum Task<'a> {
     Call(&'a Node, Slot, FuncId, Vec<Slot>, Vec<Type>, Continuation),
     /// A plan over a procedure, with the same.
     Plan(&'a Node, Slot, FuncId, Vec<Slot>, Vec<Type>),
+    /// A call through the function value in the second slot, which is
+    /// borrowed, or without a continuation a plan over it, which takes it.
+    Apply(&'a Node, Slot, Slot, Vec<Slot>, Option<Continuation>),
+    /// Builds the value of an anonymous callable over its value captures,
+    /// then the descriptors of its creator.
+    Closure(&'a Node, Slot, &'a Arc<ClosureBody>, Vec<Slot>),
+    /// Evaluates the default of an omitted label of a callee of this scope,
+    /// called at these types.
+    Default(&'a Node, Slot, Scope, Vec<Type>),
+    /// Leaves the default being filled.
+    Leave,
     /// Awaits a plan in a temporary of the `await` itself.
     Await(&'a Node, Slot, Slot),
     Try(&'a Node, Slot, Slot),
@@ -299,13 +447,173 @@ fn returned(work: &[Task<'_>]) -> bool {
 }
 
 impl<'a> Frame<'a> {
-    fn lower(
-        program: &CheckedProgram,
-        ids: &Ids,
-        body: Body,
-        constants: &mut Vec<Constant>,
+    /// A frame of `taken` filled slots, the last of them the environment
+    /// when there is one, with nothing emitted.
+    fn new(
+        shared: Shared<'a>,
+        name: String,
+        scope: Scope,
+        env: Option<Env>,
+        taken: u32,
+        carrier: Option<(u32, u32, bool)>,
+    ) -> Result<Self> {
+        if taken > vibra_exec::MAX_SLOTS {
+            return Err(Malformed("execution frame too large"));
+        }
+        let Shared {
+            program,
+            ids,
+            extra,
+            constants,
+            types,
+        } = shared;
+        Ok(Frame {
+            program,
+            set: program.module_set(),
+            ids,
+            extra,
+            constants,
+            types,
+            name,
+            scope,
+            env,
+            entry: taken,
+            contexts: Vec::new(),
+            blocks: vec![None],
+            current: Some(BlockId(0)),
+            open: Open::default(),
+            slots: taken,
+            free: Vec::new(),
+            carrier,
+            exit: None,
+            bindings: BTreeMap::new(),
+            joins: Vec::new(),
+        })
+    }
+
+    /// The body a value of the module function `function` runs.
+    fn wrapper(
+        shared: Shared<'a>,
+        function: usize,
         origins: &mut Vec<SourceOrigin>,
-        types: &mut TypeInterner,
+    ) -> Result<Function> {
+        let callee = shared
+            .program
+            .module_set()
+            .functions()
+            .get(function)
+            .ok_or(Malformed("unknown function"))?;
+        let target = *shared
+            .ids
+            .functions
+            .get(&function)
+            .ok_or(Malformed("unreachable function value"))?;
+        let params = index(
+            layout::inputs(callee.signature.type_info())
+                .ok_or(Malformed("expected a callable"))?
+                .count(),
+        )?;
+        let descriptors = index(Scope::of(callee).count())?;
+        let env = Env {
+            slot: Slot(params),
+            captures: descriptors,
+        };
+        let taken = params
+            .checked_add(1)
+            .ok_or(Malformed("execution frame too large"))?;
+        let name = format!("{} as a value", callee.name);
+        let mut frame =
+            Frame::new(shared, name, Scope::default(), Some(env), taken, None)?;
+        let mut args = Vec::new();
+        for position in 0..descriptors {
+            let dst = frame.slot()?;
+            frame.open.origins.push(callee.origin.clone());
+            frame.open.insts.push(Inst::Cell {
+                dst,
+                object: env.slot,
+                index: FUNCTION_HEADER
+                    .checked_add(position)
+                    .ok_or(Malformed("index exceeds the execution IR range"))?,
+            });
+            args.push(dst);
+        }
+        args.extend((0..params).map(Slot));
+        frame.end(
+            &callee.origin,
+            Terminator::TailCall {
+                callee: Callee::Direct(target),
+                args,
+            },
+        )?;
+        frame.finish(origins)
+    }
+
+    /// The function a plan over a procedure value of `count` operands
+    /// enters: the value in slot 0 is borrowed for the transfer, which
+    /// replaces this frame.
+    fn apply_body(
+        shared: Shared<'a>,
+        count: usize,
+        origin: &SourceOrigin,
+        origins: &mut Vec<SourceOrigin>,
+    ) -> Result<Function> {
+        let taken = index(count)?
+            .checked_add(1)
+            .ok_or(Malformed("execution frame too large"))?;
+        let name = format!("apply a procedure value to {count}");
+        let mut frame = Frame::new(shared, name, Scope::default(), None, taken, None)?;
+        frame.end(
+            origin,
+            Terminator::TailCall {
+                callee: Callee::Indirect(Slot(0)),
+                args: (1..taken).map(Slot).collect(),
+            },
+        )?;
+        frame.finish(origins)
+    }
+
+    /// The body of the anonymous callable `closure`, created by a body of
+    /// the scope `scope`: its operands, then its environment, which holds
+    /// its value captures and then the descriptors of its creator.
+    fn closure(
+        shared: Shared<'a>,
+        closure: &'a ClosureBody,
+        scope: Scope,
+        name: String,
+        origins: &mut Vec<SourceOrigin>,
+    ) -> Result<Function> {
+        let set = shared.program.module_set();
+        let params = index(
+            layout::inputs(&closure.value_type)
+                .ok_or(Malformed("expected a callable"))?
+                .count(),
+        )?;
+        let env = Env {
+            slot: Slot(params),
+            captures: index(closure.captures.len())?,
+        };
+        let taken = params
+            .checked_add(1)
+            .ok_or(Malformed("execution frame too large"))?;
+        let carrier = layout::carrier(set, &closure.value_type);
+        let frame = Frame::new(shared, name, scope, Some(env), taken, carrier)?;
+        frame.body(
+            origins,
+            Input::Source(&closure.body),
+            closure.entry_guard.as_ref(),
+            closure.exit_guard.as_ref(),
+            0..params,
+        )
+    }
+
+    fn lower(
+        program: &'a CheckedProgram,
+        ids: &'a Ids,
+        extra: &'a mut Extra,
+        body: Body,
+        constants: &'a mut Vec<Constant>,
+        origins: &mut Vec<SourceOrigin>,
+        types: &'a mut TypeInterner,
     ) -> Result<Function> {
         let set = program.module_set();
         let mut carrier = None;
@@ -360,24 +668,30 @@ impl<'a> Frame<'a> {
             .checked_add(params)
             .filter(|taken| *taken <= vibra_exec::MAX_SLOTS)
             .ok_or(Malformed("execution frame too large"))?;
-        let operands = || (descriptors..taken).map(Slot);
-        let mut frame = Frame {
+        let shared = Shared {
             program,
-            set,
             ids,
+            extra,
             constants,
             types,
-            scope,
-            blocks: vec![None],
-            current: Some(BlockId(0)),
-            open: Open::default(),
-            slots: taken,
-            free: Vec::new(),
-            carrier,
-            exit: None,
-            bindings: operands().enumerate().collect(),
-            joins: Vec::new(),
         };
+        let frame = Frame::new(shared, name.clone(), scope, None, taken, carrier)?;
+        frame.body(origins, body, entry, exit, descriptors..taken)
+    }
+
+    /// Lowers the guards and the body of a callable whose operands are in
+    /// the slots `operands`, the checked slot `i` in the `i`-th of them.
+    fn body(
+        mut self,
+        origins: &mut Vec<SourceOrigin>,
+        body: Input<'a>,
+        entry: Option<&'a Guard>,
+        exit: Option<&'a ExitGuard>,
+        operands: Range<u32>,
+    ) -> Result<Function> {
+        let operands = || operands.clone().map(Slot);
+        self.bindings = operands().enumerate().collect();
+        let mut frame = self;
         if let Some(guard) = entry {
             frame.guard(guard)?;
         }
@@ -426,6 +740,12 @@ impl<'a> Frame<'a> {
                 Terminator::Return { value: candidate },
             )?;
         }
+        frame.finish(origins)
+    }
+
+    /// The function of the blocks emitted, whose origins follow `origins`.
+    fn finish(self, origins: &mut Vec<SourceOrigin>) -> Result<Function> {
+        let frame = self;
         let mut blocks = Vec::new();
         for pending in frame.blocks {
             let (mut block, spans) = pending.ok_or(Malformed("unterminated block"))?;
@@ -451,7 +771,9 @@ impl<'a> Frame<'a> {
             origins.extend(spans);
             blocks.push(block);
         }
-        Ok(Function::new(name, taken, false, frame.slots, blocks))
+        let env = frame.env.is_some();
+        let params = frame.entry - u32::from(env);
+        Ok(Function::new(frame.name, params, env, frame.slots, blocks))
     }
 
     fn return_value(&mut self, origin: &SourceOrigin, value: Slot) -> Result<()> {
@@ -635,7 +957,68 @@ impl<'a> Frame<'a> {
                 self.current = self.joins.get(join).copied().flatten();
                 self.free.push(subject);
             }
+            // The default is left on every path, a dead one too.
+            Task::Leave => {
+                self.contexts.pop();
+            }
             _ if self.current.is_none() => {}
+            Task::Default(node, dst, scope, types) => {
+                self.contexts.push((scope, types));
+                work.push(Task::Leave);
+                work.push(Task::Eval(node, dst));
+            }
+            Task::Apply(node, dst, held, args, next) => {
+                let Some(next) = next else {
+                    // The plan keeps the value: each `await` enters a
+                    // function that calls it with the operands.
+                    let function = self.extra.apply(args.len(), &node.origin)?;
+                    let mut captures = vec![held];
+                    captures.extend(args);
+                    self.free.extend(&captures);
+                    self.emit(
+                        node,
+                        Inst::Plan {
+                            dst,
+                            function,
+                            captures,
+                        },
+                    );
+                    return Ok(());
+                };
+                self.free.extend(&args);
+                self.transfer(node, dst, Callee::Indirect(held), args, next)?;
+                // The transfer borrowed the value. A tail transfer released
+                // it with the frame.
+                if self.current.is_some() {
+                    self.emit(node, Inst::Drop { slot: held });
+                }
+                self.free.push(held);
+            }
+            Task::Closure(node, dst, closure, mut captures) => {
+                let scope = self
+                    .contexts
+                    .last()
+                    .map_or(&self.scope, |(scope, _)| scope)
+                    .clone();
+                for position in 0..scope.count() {
+                    let slot = self.slot()?;
+                    self.descriptor(node, slot, &Type::Binder(position))?;
+                    captures.push(slot);
+                }
+                let name = format!("{} closure", self.name);
+                let function =
+                    self.extra
+                        .push(Unit::Closure(Arc::clone(closure), scope, name))?;
+                self.free.extend(&captures);
+                self.emit(
+                    node,
+                    Inst::Function {
+                        dst,
+                        function,
+                        captures,
+                    },
+                );
+            }
             Task::Arm(state, arm) => self.arm(state, arm, work)?,
             Task::Branch(node, dst, then_branch, alternative) => {
                 let then_block = self.block()?;
@@ -816,6 +1199,63 @@ impl<'a> Frame<'a> {
                 let src = self.binding(*slot)?;
                 self.emit(node, Inst::Copy { dst, src });
             }
+            Expr::Captured { slot, .. } => {
+                let env = self.env.ok_or(Malformed("a capture outside a closure"))?;
+                let position = index(*slot)?;
+                if position >= env.captures {
+                    return Err(Malformed("invalid capture slot"));
+                }
+                let index = FUNCTION_HEADER
+                    .checked_add(position)
+                    .ok_or(Malformed("invalid capture slot"))?;
+                self.emit(
+                    node,
+                    Inst::Cell {
+                        dst,
+                        object: env.slot,
+                        index,
+                    },
+                );
+            }
+            // The value of a module function holds the descriptor of each of
+            // its type arguments, which its wrapper passes at every call.
+            Expr::Function {
+                function,
+                type_arguments,
+            } => {
+                let taken = self
+                    .set
+                    .functions()
+                    .get(*function)
+                    .map(|function| Scope::of(function).count());
+                if taken != Some(type_arguments.len()) {
+                    return Err(Malformed(
+                        "the type arguments of a function value are not its function's",
+                    ));
+                }
+                let function = self.extra.wrapper(*function)?;
+                let captures =
+                    self.with_descriptors(node, type_arguments, Vec::new())?;
+                self.free.extend(&captures);
+                self.emit(
+                    node,
+                    Inst::Function {
+                        dst,
+                        function,
+                        captures,
+                    },
+                );
+            }
+            Expr::Closure { closure, captures } => {
+                if captures.len() != closure.captures.len() {
+                    return Err(Malformed(
+                        "the captures of a closure are not its environment",
+                    ));
+                }
+                self.operands(captures.iter().enumerate().collect(), work, |cells| {
+                    Task::Closure(node, dst, closure, cells)
+                })?;
+            }
             Expr::Try(value) => {
                 let operand = self.slot()?;
                 work.push(Task::Try(node, dst, operand));
@@ -914,6 +1354,9 @@ impl<'a> Frame<'a> {
                     })?;
                     return Ok(());
                 }
+                if let CallTarget::Value(callee) = target {
+                    return self.apply(node, dst, callee, arguments, work);
+                }
                 let (id, ty) = layout::callee(self.program, target)
                     .ok_or(Malformed("unknown callee"))?;
                 let types = layout::type_arguments(self.program, target).ok_or(
@@ -941,7 +1384,17 @@ impl<'a> Frame<'a> {
                     }
                 }
                 omitted.sort_by_key(|(position, _)| *position);
-                operands.extend(omitted);
+                // A default that is no literal is written in the terms of the
+                // callee: the types it names are those of this call.
+                let context = omitted
+                    .iter()
+                    .any(|(_, default)| !matches!(default.expr, Expr::Literal(_)))
+                    .then(|| {
+                        let scope = self.set.functions().get(id).map(Scope::of);
+                        scope.ok_or(Malformed("unknown callee"))
+                    })
+                    .transpose()?
+                    .map(|scope| (scope, types.clone()));
                 // Applying a procedure enters nothing, in any position.
                 let next = match &ty {
                     Type::Proc(_) => None,
@@ -951,7 +1404,7 @@ impl<'a> Frame<'a> {
                     )),
                     _ => return Err(Malformed("expected a callable")),
                 };
-                self.operands(operands, work, |args| match next {
+                self.staged(operands, omitted, context, work, |args| match next {
                     None => Task::Plan(node, dst, function, args, types),
                     Some(next) => Task::Call(node, dst, function, args, types, next),
                 })?;
@@ -1035,6 +1488,52 @@ impl<'a> Frame<'a> {
             }
             _ => return Err(Malformed("unexpected expression after preflight")),
         }
+        Ok(())
+    }
+
+    /// A call through the value `callee` gives: the value is evaluated once,
+    /// before the operands, into a slot the transfer borrows.
+    fn apply<'n>(
+        &mut self,
+        node: &'n Node,
+        dst: Slot,
+        callee: &'n Node,
+        arguments: &'n Arguments,
+        work: &mut Vec<Task<'n>>,
+    ) -> Result<()>
+    where
+        'a: 'n,
+    {
+        let ty = layout::type_of(self.set, callee)
+            .ok_or(Malformed("a callee without a type"))?;
+        let inputs = layout::inputs(&ty).ok_or(Malformed("expected a callable"))?;
+        let mut operands = arguments.positional.iter().enumerate().collect::<Vec<_>>();
+        for (name, arg) in &arguments.labelled {
+            // The value carries its defaults, and which value is called is
+            // known only at the call.
+            if matches!(arg.expr, Expr::Default(_)) {
+                return Err(Malformed("an omitted default of a callable value"));
+            }
+            let position = inputs.position(name).ok_or(Malformed("unknown label"))?;
+            operands.push((position, arg));
+        }
+        if operands.len() != inputs.count() {
+            return Err(Malformed("the operands of a call are not its callee's"));
+        }
+        // Applying a procedure enters nothing, in any position.
+        let next = match &ty {
+            Type::Proc(_) => None,
+            Type::Fn(sig) => Some(self.continuation(
+                matches!(node.expr, Expr::TailCall { .. }),
+                sig.result == Type::Never,
+            )),
+            _ => return Err(Malformed("expected a callable")),
+        };
+        let held = self.slot()?;
+        self.operands(operands, work, |args| {
+            Task::Apply(node, dst, held, args, next)
+        })?;
+        work.push(Task::Eval(callee, held));
         Ok(())
     }
 
@@ -1346,31 +1845,79 @@ impl<'a> Frame<'a> {
     /// and otherwise the node of the open type instantiated over the
     /// descriptors this activation was passed.
     fn descriptor(&mut self, node: &Node, dst: Slot, ty: &Type) -> Result<()> {
-        let ty = self
-            .scope
-            .positions(ty)
-            .ok_or(Malformed("a type argument names no type of its body"))?;
+        let unnamed = Malformed("a type argument names no type of its body");
+        // Inside a default the type is in the terms of the callee whose
+        // default it is: first the types of that call stand for them.
+        let mut ty = ty.clone();
+        for (scope, types) in self.contexts.iter().rev() {
+            let open = scope.positions(&ty).ok_or(unnamed.clone())?;
+            if layout::arity(&open) > types.len() {
+                return Err(unnamed);
+            }
+            ty = open.instantiate(types);
+        }
+        let ty = self.scope.positions(&ty).ok_or(unnamed.clone())?;
         let arity = layout::arity(&ty);
         if arity > self.scope.count() {
-            return Err(Malformed("a type argument names no type of its body"));
+            return Err(unnamed);
         }
         if let Type::Binder(position) = ty {
-            let src = Slot(index(position)?);
-            self.emit(node, Inst::Copy { dst, src });
-            return Ok(());
+            return self.passed(node, dst, index(position)?);
         }
         let ty = self
             .types
             .intern(&ty)
             .map_err(|_| Malformed("a type argument is not held by the type table"))?;
-        let inst = if arity == 0 {
-            Inst::Type { dst, ty }
-        } else {
+        if arity == 0 {
+            self.emit(node, Inst::Type { dst, ty });
+            return Ok(());
+        }
+        let arity = index(arity)?;
+        if self.env.is_none() {
+            let args = (0..arity).map(Slot).collect();
+            self.emit(node, Inst::Instantiate { dst, ty, args });
+            return Ok(());
+        }
+        // The descriptors of a closure's creator are in its environment:
+        // each is read for this instantiation and released after it.
+        let mut args = Vec::new();
+        for position in 0..arity {
+            let slot = self.slot()?;
+            self.passed(node, slot, position)?;
+            args.push(slot);
+        }
+        self.emit(
+            node,
             Inst::Instantiate {
                 dst,
                 ty,
-                args: (0..index(arity)?).map(Slot).collect(),
-            }
+                args: args.clone(),
+            },
+        );
+        for slot in args {
+            self.emit(node, Inst::Drop { slot });
+            self.free.push(slot);
+        }
+        Ok(())
+    }
+
+    /// Writes to the empty slot `dst` the descriptor at `position` of those
+    /// this activation was passed: a copy of its slot, or for the body of a
+    /// closure a read of its environment, after the value captures.
+    fn passed(&mut self, node: &Node, dst: Slot, position: u32) -> Result<()> {
+        let inst = match self.env {
+            None => Inst::Copy {
+                dst,
+                src: Slot(position),
+            },
+            Some(env) => Inst::Cell {
+                dst,
+                object: env.slot,
+                index: FUNCTION_HEADER
+                    .checked_add(env.captures)
+                    .and_then(|first| first.checked_add(position))
+                    .ok_or(Malformed("index exceeds the execution IR range"))?,
+            },
         };
         self.emit(node, inst);
         Ok(())
@@ -1491,7 +2038,25 @@ impl<'a> Frame<'a> {
     where
         'a: 'n,
     {
-        let slots = (0..operands.len())
+        self.staged(operands, Vec::new(), None, work, consume)
+    }
+
+    /// [`Frame::operands`], then the defaults of the labels `omitted`, in
+    /// their order. With a `context`, the scope of the callee and the types
+    /// of its descriptors at this call, a default that is no literal is
+    /// evaluated in the terms of the callee.
+    fn staged<'n>(
+        &mut self,
+        operands: Vec<(usize, &'n Node)>,
+        omitted: Vec<(usize, &'n Node)>,
+        context: Option<(Scope, Vec<Type>)>,
+        work: &mut Vec<Task<'n>>,
+        consume: impl FnOnce(Vec<Slot>) -> Task<'n>,
+    ) -> Result<()>
+    where
+        'a: 'n,
+    {
+        let slots = (0..operands.len() + omitted.len())
             .map(|_| self.slot())
             .collect::<Result<Vec<_>>>()?;
         let mut pending = Vec::new();
@@ -1500,6 +2065,17 @@ impl<'a> Frame<'a> {
                 .get(position)
                 .ok_or(Malformed("invalid operand position"))?;
             pending.push(Task::Eval(node, dst));
+        }
+        for (position, node) in omitted {
+            let dst = *slots
+                .get(position)
+                .ok_or(Malformed("invalid operand position"))?;
+            pending.push(match &context {
+                Some((scope, types)) if !matches!(node.expr, Expr::Literal(_)) => {
+                    Task::Default(node, dst, scope.clone(), types.clone())
+                }
+                _ => Task::Eval(node, dst),
+            });
         }
         work.push(consume(slots));
         work.extend(pending.into_iter().rev());

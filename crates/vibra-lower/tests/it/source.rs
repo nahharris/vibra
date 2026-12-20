@@ -14,7 +14,7 @@ use vibra_workspace::{
 use crate::support::{LIMIT, Refusing, checked};
 
 /// Inspect the actual cells, including the layout of every returned object.
-fn compare(ctx: &mut Context<'_>, expected: &Value) {
+pub(super) fn compare(ctx: &mut Context<'_>, expected: &Value) {
     let mut pending = vec![(ctx.result(), expected)];
     while let Some((cell, value)) = pending.pop() {
         match value {
@@ -1073,22 +1073,11 @@ fn an_omitted_list_default_is_the_checked_constant() {
 
 #[test]
 fn residual_default_shapes_keep_their_own_refusal() {
-    for (source, reason) in [
-        (
-            "fn pick labelled {xs: Dict(U8 U8) be [:]} returns r: U8 do return 1u8 endfn
-             fn sample returns r: U8 do return pick() endfn",
-            form::OTHER_LITERAL,
-        ),
-        (
-            "fn id takes {n: U8} returns r: U8 do return n endfn
-             fn pick labelled {f: Fn({U8} U8) be id} returns r: U8 do return 1u8 endfn
-             fn sample returns r: U8 do return pick() endfn",
-            form::FUNCTION,
-        ),
-    ] {
-        let (_, program) = checked(source);
-        assert_eq!(super::refusal(&program), reason, "{source}");
-    }
+    let (_, program) = checked(
+        "fn pick labelled {xs: Dict(U8 U8) be [:]} returns r: U8 do return 1u8 endfn
+         fn sample returns r: U8 do return pick() endfn",
+    );
+    assert_eq!(super::refusal(&program), form::OTHER_LITERAL);
 }
 
 #[test]

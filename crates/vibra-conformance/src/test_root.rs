@@ -23,6 +23,7 @@
 
 use std::sync::Arc;
 
+use vibra_diagnostics::DiagnosticCode;
 use vibra_exec::verified;
 use vibra_host::root_data::{Frame, RootCounters, RootKind, TestEnding, TestReport};
 use vibra_interp::MemoryBudget;
@@ -31,7 +32,7 @@ use vibra_ir::{
     CheckedModuleSet, CheckedProgram, SourceOrigin, Trap, Type, encode_value,
 };
 use vibra_lower::{LowerError, equality_types, lower_tests};
-use vibra_nexus::tree::Tree;
+use vibra_nexus::tree::{Node, Tree};
 use vibra_nexus_eval::Evaluator;
 use vibra_workspace::{
     Executed, FailureKind, Limit, Planned, Suite, TestAssertionFailure, TestOutcome,
@@ -250,6 +251,28 @@ fn outcome(
                         failure.row.symbol()
                     ));
                 };
+                // An operand that holds a function, a plan or a grant is not
+                // observed: the failure is the observation's, at the type
+                // the call compares at, and shows neither operand.
+                let sealed = |tree: &Tree| {
+                    tree.nodes()
+                        .iter()
+                        .any(|node| matches!(node, Node::Opaque { .. }))
+                };
+                if let Some((expected, actual)) = &failure.operands
+                    && (sealed(expected) || sealed(actual))
+                {
+                    return Ok(TestOutcome::AssertionFailed(TestAssertionFailure {
+                        kind: FailureKind::Observation {
+                            code: DiagnosticCode::ToolUnsupportedValue,
+                            type_info: compared(plan, &origin)?.clone(),
+                        },
+                        assertion: failure.row.symbol(),
+                        expected: None,
+                        actual: None,
+                        origin,
+                    }));
+                }
                 let (expected, actual) = match &failure.operands {
                     Some((expected, actual)) => {
                         let (expected, actual) =
@@ -295,16 +318,12 @@ fn outcome(
     )
 }
 
-/// The canonical value encodings of the two operands of the `assert.equal`
-/// called at `origin`, rendered at the type the call compares at.
-fn rendered(
-    plan: &TestTablePlan,
+/// The type the `assert.equal` called at `origin` compares at.
+fn compared<'a>(
+    plan: &'a TestTablePlan,
     origin: &SourceOrigin,
-    expected: &Tree,
-    actual: &Tree,
-) -> Result<(String, String), RootError> {
-    let ty = plan
-        .equality
+) -> Result<&'a Type, RootError> {
+    plan.equality
         .iter()
         .find(|(at, _)| at == origin)
         .map(|(_, ty)| ty)
@@ -315,7 +334,18 @@ fn rendered(
                 origin.source_id(),
                 origin.span()
             ))
-        })?;
+        })
+}
+
+/// The canonical value encodings of the two operands of the `assert.equal`
+/// called at `origin`, rendered at the type the call compares at.
+fn rendered(
+    plan: &TestTablePlan,
+    origin: &SourceOrigin,
+    expected: &Tree,
+    actual: &Tree,
+) -> Result<(String, String), RootError> {
+    let ty = compared(plan, origin)?;
     let rendering = Rendering::at(&plan.set, ty)?.over(&plan.lowered);
     let encoded = |tree: &Tree| {
         // The operands of a failed comparison are shown without the nodes

@@ -848,13 +848,14 @@ fn observe_native(
 /// The native answer for an `interpret` case: the root the stepper runs, built
 /// against the `harness` archive once and run once per quota, under the budget
 /// of every `interpret` case and with no input. What is unavailable is decided
-/// before anything is built, as the stepper decides it and in its order.
+/// before anything is built, as the stepper decides it and in its order, but
+/// for a held type that is not rendered, which only the frame names.
 ///
 /// # Errors
 ///
 /// Returns [`HandlerError`] when the case's source does not load, when the
 /// check ended the run, when the root cannot be built, and when
-/// [`run_native_root`] does.
+/// [`run_native_root`] does for any other reason.
 fn observe_native_root(
     case: &Case,
     quota: Quota,
@@ -870,14 +871,27 @@ fn observe_native_root(
     };
     let executable = executables.root_of(case, &program, RootKind::Expression)?;
     executables.runs += 1;
-    run_native_root(
+    let ran = native_root_observation(
         &executable,
         &rendering,
         diagnostics,
         quota,
         executables.deadline,
-    )
-    .map(|observation| Observed::Observation(Box::new(observation)))
+    )?;
+    match ran {
+        Ok(observation) => Ok(Observed::Observation(Box::new(observation))),
+        // A held type is known only where the value is, so a result that
+        // holds a value of a type that is not rendered is unavailable after
+        // the run, as the stepper's is.
+        Err((error, _)) if error.is_unavailable() => {
+            Ok(Observed::Unavailable(error.to_string()))
+        }
+        Err((error, process)) => Err(HandlerError::new(format!(
+            "{error}; the process ended with the status {}, and its standard \
+             error is: {}",
+            process.status, process.stderr
+        ))),
+    }
 }
 
 /// The document of the default world, in which a case that declares none runs.
@@ -1136,18 +1150,34 @@ pub fn run_native_root(
     quota: Quota,
     deadline: Duration,
 ) -> Result<Observation, HandlerError> {
-    let (frame, process) =
-        native_root_frame(executable, quota, INTERPRET_BUDGET, deadline)?;
-    let mut observation =
-        frame_observation(&frame, rendering, diagnostics).map_err(|error| {
+    native_root_observation(executable, rendering, diagnostics, quota, deadline)?
+        .map_err(|(error, process)| {
             HandlerError::new(format!(
                 "{error}; the process ended with the status {}, and its standard \
                  error is: {}",
                 process.status, process.stderr
             ))
-        })?;
-    observation.process = Some(process);
-    Ok(observation)
+        })
+}
+
+/// [`run_native_root`], with the reading of the frame apart: the error of
+/// [`frame_observation`] and the process whose frame it refused.
+fn native_root_observation(
+    executable: &Path,
+    rendering: &Rendering<'_>,
+    diagnostics: Vec<Diagnostic>,
+    quota: Quota,
+    deadline: Duration,
+) -> Result<Result<Observation, (RootError, Process)>, HandlerError> {
+    let (frame, process) =
+        native_root_frame(executable, quota, INTERPRET_BUDGET, deadline)?;
+    Ok(match frame_observation(&frame, rendering, diagnostics) {
+        Ok(mut observation) => {
+            observation.process = Some(process);
+            Ok(observation)
+        }
+        Err(error) => Err((error, process)),
+    })
 }
 
 /// Runs the harness executable of a root once, at `quota`, in a context that

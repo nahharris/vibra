@@ -13,6 +13,7 @@
 #[path = "../../../vibra-ir/tests/it/fixtures.rs"]
 mod fixtures;
 
+mod captures;
 mod closed;
 mod destructure;
 mod fallback;
@@ -142,12 +143,13 @@ fn first_forms_and_refusals() {
     );
 }
 
-const SUBFORMS: [&str; 15] = [
+const SUBFORMS: [&str; 16] = [
     form::OTHER_LITERAL,
     form::OTHER_PATTERN,
     form::INVARIANT,
     form::PRODUCT_PLAN,
     form::DYNAMIC_CONTRACT,
+    form::VALUE_DEFAULT,
     form::OPEN_WIDENING,
     form::PROCEDURE_CALL,
     form::PROCEDURE_BODY,

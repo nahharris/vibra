@@ -948,9 +948,16 @@ pub(super) fn subject_type(program: &CheckedProgram, mut node: &Node) -> Option<
                         .instantiate(set.library(), type_arguments)
                         .ok()?;
                 }
-                Expr::Match { value_type, .. } | Expr::Variable { value_type, .. } => {
+                Expr::Match { value_type, .. }
+                | Expr::Variable { value_type, .. }
+                | Expr::Captured { value_type, .. } => {
                     break value_type.clone();
                 }
+                // A call of a value gives what its callee's type says.
+                Expr::Call {
+                    target: CallTarget::Value(callee),
+                    ..
+                } => break applied(&type_of(set, callee)?)?,
                 Expr::WidenAtom(_) => break Type::Atom,
                 Expr::Global(id) => break set.globals().get(*id)?.value_type.clone(),
                 Expr::Literal(value) => break value.value_type().clone(),

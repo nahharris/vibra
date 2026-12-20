@@ -22,6 +22,9 @@
 #   that can hold a plan is the row `plan held in a product`.
 # - The form row `Expr::Closure` includes a closure over a plan, and
 #   `Expr::Function` a procedure used as a value.
+# - The form row `CallTarget::Value` says that a callable value is called with
+#   every argument its type names. A call that leaves one to a default the value
+#   carries is the row `omitted default of a callable value`.
 # - The form rows `Bytes constructor` and `Str constructor` have the owner of
 #   the intrinsics that pack them, `bytes.fromList` and `str.fromChars`.
 # - A nativeRow is a routine of the library; its intrinsic row says whether the
@@ -68,9 +71,9 @@ form	one-arm irrefutable match	supported	gap	gap	v0.0.3-m2
 form	construction with invariant	supported	gap	gap	v0.0.3-m2
 form	procedure call	supported	gap	gap	v0.0.3-m2
 form	procedure body	supported	gap	gap	v0.0.3-m2
-form	Expr::Function	gap	gap	gap	v0.0.3-m1
-form	Expr::Closure	gap	gap	gap	v0.0.3-m1
-form	Expr::Captured	gap	gap	gap	v0.0.3-m1
+form	Expr::Function	supported	gap	gap	v0.0.3-m2
+form	Expr::Closure	supported	gap	gap	v0.0.3-m2
+form	Expr::Captured	supported	gap	gap	v0.0.3-m2
 form	Expr::Match	supported	gap	gap	v0.0.3-m2
 form	Expr::If	supported	gap	gap	v0.0.3-m2
 form	Expr::Field	supported	gap	gap	v0.0.3-m2
@@ -80,12 +83,13 @@ form	Expr::WidenToInterface	supported	gap	gap	v0.0.3-m2
 form	Expr::WidenAtom	supported	gap	gap	v0.0.3-m2
 form	Expr::Default	supported	gap	gap	v0.0.3-m2
 form	Construction::Dict	gap	gap	gap	v0.0.3-m1
-form	CallTarget::Value	gap	gap	gap	v0.0.3-m1
+form	CallTarget::Value	supported	gap	gap	v0.0.3-m2
 form	other literal	gap	gap	gap	v0.0.3-m1
 form	other pattern	gap	gap	gap	v0.0.3-m1
 form	plan held in a product	gap	gap	gap	v0.0.3-m1
 form	non-static contract call	gap	gap	gap	v0.0.3-m1
 form	widening of an open held type	supported	gap	gap	v0.0.3-m2
+form	omitted default of a callable value	gap	gap	gap	v0.0.3-m1
 form	unsupported intrinsic	gap	gap	gap	v0.0.3-m1
 form	unsupported host operation	gap	gap	gap	v0.0.3-m1
 form	entry parameter that is a record	supported	gap	gap	v0.0.3-m2

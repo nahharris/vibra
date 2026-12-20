@@ -27,8 +27,7 @@ use vibra_ir::arena::{
     STRIDE_BYTES, STRIDE_CELLS, STRIDE_CHARS, cells_offset, class, header, kind,
 };
 
-/// Cells before a function or plan's captures: function, frame size, arity.
-pub(crate) const FUNCTION_HEADER: u32 = 3;
+pub(crate) use vibra_ir::arena::FUNCTION_HEADER;
 
 /// The first offset a block may have. Offset `0` is never a value.
 const BASE: u32 = 32;

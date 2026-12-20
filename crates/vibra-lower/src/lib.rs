@@ -46,9 +46,9 @@ use std::fmt;
 use vibra_exec::{EntryParam, INTRINSIC_ROWS, Program, TypeInterner, TypeRef};
 use vibra_ir::external::CompilerIntrinsic;
 use vibra_ir::{
-    Body, CallTarget, CheckedFunction, CheckedModuleSet, CheckedProgram, ClosureBody,
-    Construction, ExitGuard, Expr, FunctionBody, Guard, HostBinding, MatchArm, Node,
-    Pattern, SourceOrigin, Type,
+    Arguments, Body, CallTarget, CheckedFunction, CheckedModuleSet, CheckedProgram,
+    ClosureBody, Construction, ExitGuard, Expr, FunctionBody, Guard, HostBinding,
+    MatchArm, Node, Pattern, SourceOrigin, Type,
 };
 
 /// Each name belongs to exactly one side of the partition.
@@ -78,6 +78,14 @@ forms! {
         VARIABLE = "Expr::Variable";
         /// A read of a module value.
         GLOBAL = "Expr::Global";
+        /// A module function as a value, a procedure among them: a value over
+        /// a wrapper that holds the descriptor of each type argument.
+        FUNCTION = "Expr::Function";
+        /// An anonymous callable and the values it captures, a plan among
+        /// them, with the descriptors of its creator.
+        CLOSURE = "Expr::Closure";
+        /// A read of the environment of the closure being run.
+        CAPTURED = "Expr::Captured";
         /// A `let`.
         LET = "Expr::Let";
         /// A refutable `let … else`.
@@ -119,6 +127,9 @@ forms! {
         CONSTRUCTION_LIST = "Construction::List";
         /// A call of a module function.
         CALL_TARGET_DIRECT = "CallTarget::Direct";
+        /// A call of a callable value, which is evaluated once before the
+        /// operands.
+        CALL_TARGET_VALUE = "CallTarget::Value";
         /// A call of a member of an interface.
         CALL_TARGET_CONTRACT = "CallTarget::Contract";
         /// `requires C else V`.
@@ -155,18 +166,10 @@ forms! {
         ENTRY_RECORD = "entry parameter that is a record";
     }
     REFUSED {
-        /// A module function as a value.
-        FUNCTION = "Expr::Function";
-        /// An anonymous callable and the values it captures.
-        CLOSURE = "Expr::Closure";
-        /// A read of the environment of the closure being run.
-        CAPTURED = "Expr::Captured";
         /// A lookup by application.
         LOOKUP = "Expr::Lookup";
         /// The construction of a dict.
         CONSTRUCTION_DICT = "Construction::Dict";
-        /// A call of a callable value.
-        CALL_TARGET_VALUE = "CallTarget::Value";
         /// A constant with a value outside the supported layouts: other than a
         /// Bool, an integer, a Str, Void, or a case, list or wrapper of those.
         OTHER_LITERAL = "other literal";
@@ -178,6 +181,10 @@ forms! {
         PRODUCT_PLAN = "plan held in a product";
         /// A contract call that cannot name a single member statically.
         DYNAMIC_CONTRACT = "non-static contract call";
+        /// A call of a callable value that leaves a label to its default: the
+        /// value carries its defaults, and which value is called is known only
+        /// at the call.
+        VALUE_DEFAULT = "omitted default of a callable value";
         /// An intrinsic application or body outside the execution rows.
         OTHER_INTRINSIC = "unsupported intrinsic";
         /// A host member outside the execution rows, or whose checked error type
@@ -751,6 +758,9 @@ impl<'p> Walk<'p> {
             Expr::Function { .. } => items.push(form(form::FUNCTION)),
             Expr::Closure { closure, captures } => {
                 items.push(form(form::CLOSURE));
+                if matches!(closure.value_type, Type::Proc(_)) {
+                    items.push(form(form::PROCEDURE_BODY));
+                }
                 items.extend(captures.iter().map(Item::Node));
                 closure_items(closure, &mut items);
             }
@@ -867,6 +877,7 @@ impl<'p> Walk<'p> {
                     self.program,
                     form::CALL,
                     target,
+                    defaulted(arguments),
                     &mut items,
                     &mut self.calls,
                     &node.origin,
@@ -881,6 +892,7 @@ impl<'p> Walk<'p> {
                     self.program,
                     form::TAIL_CALL,
                     target,
+                    defaulted(arguments),
                     &mut items,
                     &mut self.calls,
                     &node.origin,
@@ -955,6 +967,14 @@ fn is_one_arm_irrefutable(arms: &[MatchArm]) -> bool {
         }
     }
     true
+}
+
+/// Whether `arguments` leaves a label to the callee's default.
+fn defaulted(arguments: &Arguments) -> bool {
+    arguments
+        .labelled
+        .iter()
+        .any(|(_, node)| matches!(node.expr, Expr::Default(_)))
 }
 
 /// Whether the callable type `ty` takes an operand.
@@ -1096,11 +1116,13 @@ fn construction_items<'p>(construction: &'p Construction, items: &mut Vec<Item<'
 }
 
 /// The items of a call's target: the target's form, the form of the call
-/// itself, `call`, and the callee of a call of a value.
+/// itself, `call`, and the callee of a call of a value. `defaulted` says that
+/// the call leaves a label to its default.
 fn call_items<'p>(
     program: &CheckedProgram,
     call: &'static str,
     target: &'p CallTarget,
+    defaulted: bool,
     items: &mut Vec<Item<'p>>,
     calls: &mut BTreeMap<usize, &'p SourceOrigin>,
     origin: &'p SourceOrigin,
@@ -1120,11 +1142,19 @@ fn call_items<'p>(
                 items.push(Item::Equality(ty, origin));
             }
         }
-        CallTarget::Value(callee) => items.extend([
-            Item::Form(form::CALL_TARGET_VALUE),
-            Item::Form(call),
-            Item::Node(callee),
-        ]),
+        CallTarget::Value(callee) => {
+            items.extend([Item::Form(form::CALL_TARGET_VALUE), Item::Form(call)]);
+            if matches!(
+                layout::type_of(program.module_set(), callee),
+                Some(Type::Proc(_))
+            ) {
+                items.push(Item::Form(form::PROCEDURE_CALL));
+            }
+            if defaulted {
+                items.push(Item::Form(form::VALUE_DEFAULT));
+            }
+            items.push(Item::Node(callee));
+        }
         CallTarget::Contract(_) => {
             items.extend([Item::Form(form::CALL_TARGET_CONTRACT), Item::Form(call)]);
         }
@@ -1537,10 +1567,12 @@ mod tests {
                 form::LITERAL,
                 form::LITERAL,
                 form::LET,
-                // The call of the closure: its target, the call, then the
-                // closure with its capture, its default, and its body.
+                // The call of the closure: its target, the call, the label
+                // it leaves to the value's default, then the closure with
+                // its capture, its default, and its body.
                 form::CALL_TARGET_VALUE,
                 form::CALL,
+                form::VALUE_DEFAULT,
                 form::CLOSURE,
                 form::LITERAL,
                 form::LITERAL,

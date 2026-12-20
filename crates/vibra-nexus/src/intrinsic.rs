@@ -68,7 +68,7 @@ use vibra_ir::names;
 use crate::arith::{self, IntOp};
 use crate::context::{Context, Failure, Halt};
 use crate::store::{Cell, Ref, Store, StoreError};
-use crate::tree::{NODE_LIMIT, walk};
+use crate::tree::{NODE_LIMIT, Node, Tree, walk};
 
 /// The rows of [`INTRINSICS`]: the two of the slice, the three assertion
 /// rows, the integer rows listed by type, then the four list rows.
@@ -195,7 +195,16 @@ impl Context<'_> {
                 let Ok((expected, actual)) = trees else {
                     return Err(self.trap(Trap::InvalidCheckedProgram, 0));
                 };
-                if expected != actual {
+                // An operand that holds a function, a plan or a grant cannot
+                // be observed: the comparison fails whatever the trees say,
+                // and the reader of the report names the observation error
+                // (`docs/spec/06-runtime.md`, "Test assertions").
+                let sealed = |tree: &Tree| {
+                    tree.nodes()
+                        .iter()
+                        .any(|node| matches!(node, Node::Opaque { .. }))
+                };
+                if expected != actual || sealed(&expected) || sealed(&actual) {
                     return Err(self.fail(Failure {
                         row,
                         origin,
@@ -1014,6 +1023,43 @@ mod tests {
                         row: ASSERT_EQUAL,
                         origin: AT,
                         operands: Some((expected, actual)),
+                    })
+                )
+            );
+        }
+    }
+
+    /// `docs/spec/06-runtime.md`, "Test assertions": an operand that holds a
+    /// function or a plan is not observed, so `assert.equal` fails with both
+    /// trees even when they are one tree, and never traps.
+    #[test]
+    fn assert_equal_fails_for_an_operand_that_cannot_be_observed() {
+        let sealed = |code| crate::tree::Tree::new(vec![Node::Opaque { kind: code }]);
+        for (code, prepare) in [
+            (
+                kind::FUNCTION,
+                Box::new(|ctx: &mut Context<'_>| {
+                    ctx.make_function(0, 1, 2, 0, &[]).unwrap();
+                    ctx.copy(1, 0).unwrap();
+                }) as Box<dyn FnOnce(&mut Context<'_>)>,
+            ),
+            (
+                kind::PLAN,
+                Box::new(|ctx: &mut Context<'_>| {
+                    ctx.plan(0, 1, 2, &[]).unwrap();
+                    ctx.copy(1, 0).unwrap();
+                }),
+            ),
+        ] {
+            let tree = sealed(code).expect("one node");
+            assert_eq!(
+                assertion(prepare, ASSERT_EQUAL, &[0, 1]),
+                (
+                    Err(Halt::Failed),
+                    Some(Failure {
+                        row: ASSERT_EQUAL,
+                        origin: AT,
+                        operands: Some((tree.clone(), tree)),
                     })
                 )
             );

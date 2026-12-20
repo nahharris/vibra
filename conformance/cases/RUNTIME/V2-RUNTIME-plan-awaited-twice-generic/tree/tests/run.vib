@@ -1,0 +1,15 @@
+use @std.assert enduse
+
+fn wrap(T) takes {x: T} returns r: List(T) do return [x] endfn
+
+proc build(T) takes {x: T} returns r: List(List(T)) do
+  return wrap(wrap(x))
+endproc
+
+test "twice" do
+  let plan be build(7u8) endlet
+  let first be await plan endlet
+  let second be await plan endlet
+  assert.equal([[7u8]] first)
+  assert.equal(first second)
+endtest
