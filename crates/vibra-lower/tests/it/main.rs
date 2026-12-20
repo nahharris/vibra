@@ -130,6 +130,15 @@ fn first_forms_and_refusals() {
             vibra_exec::verified(&code).expect("verified wrapper");
             continue;
         }
+        // The dict fixture's key is an atom, which conforms to `Ordered`
+        // structurally: no static call compares two of them.
+        if *name == form::CONSTRUCTION_DICT {
+            assert_eq!(
+                lower(program).map_err(reason),
+                Err(Refusal::NotLowered(form::OTHER_DICT_KEY))
+            );
+            continue;
+        }
         if *name == form::INTRINSIC {
             assert_eq!(
                 lower(program).map_err(reason),
@@ -168,7 +177,8 @@ fn first_forms_and_refusals() {
     );
 }
 
-const SUBFORMS: [&str; 16] = [
+const SUBFORMS: [&str; 17] = [
+    form::OTHER_DICT_KEY,
     form::OTHER_LITERAL,
     form::OTHER_PATTERN,
     form::INVARIANT,

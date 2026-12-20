@@ -44,6 +44,9 @@ const LIST: ExpectedClass = ExpectedClass::Object;
 ///
 /// `str.equal` is `Fn({Str Str} Bool)`, and a `Str` an object that is no plan.
 ///
+/// `dict.entries` is `Fn({Dict(K V)} List({K V}))` of 06 `"Character sequence
+/// and dictionary operations`", and a `Dict` an object that is no plan.
+///
 /// A row of `INTRINSIC_ROWS` this table does not name stops every test of
 /// this file, so a row cannot gain a rule without its programs.
 fn owed(row: CompilerIntrinsic) -> (Vec<ExpectedClass>, ExpectedClass) {
@@ -62,6 +65,7 @@ fn owed(row: CompilerIntrinsic) -> (Vec<ExpectedClass>, ExpectedClass) {
         "bytes.slice" | "list.slice" => {
             return (vec![LIST, W64, W64], ExpectedClass::Object);
         }
+        "dict.entries" => return (vec![ExpectedClass::Object], LIST),
         "str.equal" => {
             return (vec![ExpectedClass::Object, ExpectedClass::Object], BOOL);
         }
@@ -519,8 +523,8 @@ fn the_result_of_a_row_has_the_class_of_its_rule() {
     }
     assert_eq!(
         objects,
-        8 + 60 + 3 + 38 + 2 + 4,
-        "orderings, checked arithmetic, the three list rows that build, partial conversions, the two total orders and four byte builders"
+        8 + 60 + 3 + 38 + 2 + 4 + 1,
+        "orderings, checked arithmetic, the three list rows that build, partial conversions, the two total orders, four byte builders and `dict.entries`"
     );
     assert_eq!(
         floats,
@@ -665,7 +669,7 @@ fn the_rows_with_a_rule_are_those_of_the_slice() {
     }
     assert_eq!(symbols[185..199], floats[..]);
     assert_eq!(
-        symbols[199..],
+        symbols[199..205],
         [
             "bytes.concat",
             "bytes.equal",
@@ -675,6 +679,7 @@ fn the_rows_with_a_rule_are_those_of_the_slice() {
             "bytes.toList"
         ]
     );
+    assert_eq!(symbols[205..], ["dict.entries"]);
     for row in CompilerIntrinsic::all() {
         assert_eq!(
             intrinsic_rule(row).is_some(),

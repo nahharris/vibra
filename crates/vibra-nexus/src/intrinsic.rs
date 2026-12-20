@@ -87,7 +87,7 @@ use crate::tree::{NODE_LIMIT, Node, Tree, walk};
 
 /// The rows of [`INTRINSICS`]: the two of the slice, the three assertion
 /// rows, the integer rows listed by type, the four list rows, the integer
-/// conversions, `str.equal`, the float rows listed by type, then six byte rows.
+/// conversions, `str.equal`, the float rows listed by type, six byte rows, then `dict.entries`.
 macro_rules! integer_rows {
     ($($integer:ident: $($op:ident)*;)* | $($source:ident => $($target:ident)*;)* | $($float:ident: $($float_op:ident)*;)*) => {
         &[
@@ -110,6 +110,7 @@ macro_rules! integer_rows {
             CompilerIntrinsic::BytesLength,
             CompilerIntrinsic::BytesSlice,
             CompilerIntrinsic::BytesToList,
+            CompilerIntrinsic::DictEntries,
         ]
     };
 }
@@ -119,7 +120,8 @@ macro_rules! integer_rows {
 /// `equal` and `compare`, for every integer type, `list.length`,
 /// `list.append`, `list.concat` and `list.slice`, then the distinct integer
 /// conversions, then `add`, `sub`, `mul`, `div`, `neg`, `equal` and
-/// `compareTotal` of "Floating-point operations" for `F32` and `F64`. An executor rejects a
+/// `compareTotal` of "Floating-point operations" for `F32` and `F64`, then
+/// the six byte rows and `dict.entries`. An executor rejects a
 /// program that holds any other row, by the row's name, before it runs any of
 /// it.
 ///
@@ -310,7 +312,8 @@ impl Context<'_> {
                 | CompilerIntrinsic::BytesFromList
                 | CompilerIntrinsic::BytesLength
                 | CompilerIntrinsic::BytesSlice
-                | CompilerIntrinsic::BytesToList,
+                | CompilerIntrinsic::BytesToList
+                | CompilerIntrinsic::DictEntries,
                 operands,
             ) => {
                 // Validate the destination before allocating an owned result.
@@ -414,7 +417,7 @@ impl Context<'_> {
         }
     }
 
-    /// List and byte operations over the borrowed slots
+    /// List, dictionary and byte operations over the borrowed slots
     /// `operands`, through the native routine of `row`: measured, allocated,
     /// then filled.
     fn sequence(
@@ -566,6 +569,7 @@ impl Context<'_> {
             (CompilerIntrinsic::ListConcat, [first, second]) => {
                 Ok(vec![at(*first)?, at(*second)?])
             }
+            (CompilerIntrinsic::DictEntries, [dict]) => Ok(vec![at(*dict)?]),
             (CompilerIntrinsic::ListSlice, [list, start, end]) => {
                 Ok(vec![at(*list)?, bound(*start)?, bound(*end)?])
             }
@@ -1106,6 +1110,7 @@ mod tests {
             | CompilerIntrinsic::BytesLength
             | CompilerIntrinsic::BytesFromList
             | CompilerIntrinsic::BytesToList
+            | CompilerIntrinsic::DictEntries
             | CompilerIntrinsic::Convert(_, _) => 1,
             ASSERT_EQUAL
             | STR_EQUAL
@@ -1480,7 +1485,8 @@ mod tests {
                     .map(|slot| u32::try_from(slot).unwrap())
                     .collect();
                 // Zeros of the row's type in every slot, but an empty list in
-                // the first of `fs.validNames` and of a list row and in the
+                // the first of `fs.validNames`, of a list row and of
+                // `dict.entries` and in the
                 // second of `list.concat`, a `U32` amount in the second of a
                 // shift, `U64` bounds of `list.slice`, `1` in the first of
                 // `assert.true`, and empty `Str` in every slot of `str.equal`.
@@ -1511,6 +1517,7 @@ mod tests {
                                 | APPEND
                                 | SLICE
                                 | CompilerIntrinsic::BytesFromList
+                                | CompilerIntrinsic::DictEntries
                         ) && slot == 0)
                             || (*row == CONCAT && slot < 2);
                         if (slot == 0
@@ -1642,7 +1649,9 @@ mod tests {
                             APPEND => {
                                 assert_eq!(elements(ctx, DST), [Cell::i32(0)]);
                             }
-                            CONCAT => assert_eq!(elements(ctx, DST), []),
+                            CONCAT | CompilerIntrinsic::DictEntries => {
+                                assert_eq!(elements(ctx, DST), [])
+                            }
                             SLICE | CompilerIntrinsic::BytesSlice => {
                                 assert_eq!(some(ctx, DST).map(|_| ()), Some(()))
                             }
@@ -2034,7 +2043,7 @@ mod tests {
                 "assert.equal"
             ]
         );
-        assert_eq!(symbols.len(), 5 + 59 + 60 + 4 + 56 + 1 + 14 + 6);
+        assert_eq!(symbols.len(), 5 + 59 + 60 + 4 + 56 + 1 + 14 + 6 + 1);
         assert!(symbols.contains(&"i32.addChecked".to_owned()));
         assert_eq!(
             symbols[124..128],
@@ -2061,7 +2070,7 @@ mod tests {
                 "f64.div",
                 "f64.neg",
                 "f64.equal",
-                "f64.compareTotal"
+                "f64.compareTotal",
             ]
         );
         assert_eq!(
@@ -2072,7 +2081,8 @@ mod tests {
                 "bytes.fromList",
                 "bytes.length",
                 "bytes.slice",
-                "bytes.toList"
+                "bytes.toList",
+                "dict.entries"
             ]
         );
         assert!(!symbols.contains(&"list.next".to_owned()));

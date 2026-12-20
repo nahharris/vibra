@@ -129,12 +129,12 @@ fn every_row_is_generated_or_refused_by_name() {
         refused += 1;
     }
     // `u8.equal`, `fs.validNames`, the three assertion rows, the 59 plain and 60 checked
-    // integer rows, the four list rows, the 56 conversions, `str.equal` the 14
-    // float rows and six byte rows run.
+    // integer rows, the four list rows, the 56 conversions, `str.equal`, the 14
+    // float rows, six byte rows and `dict.entries` run.
     assert_eq!(refused, rows.len() - vibra_nexus_bridge::INTRINSICS.len());
     assert_eq!(
         vibra_nexus_bridge::INTRINSICS.len(),
-        5 + 59 + 60 + 4 + 56 + 1 + 14 + 6
+        5 + 59 + 60 + 4 + 56 + 1 + 14 + 6 + 1
     );
     let both = crate::programs::compiler_rows();
     let proof = verified(&both).expect("verified");

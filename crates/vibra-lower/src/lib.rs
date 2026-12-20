@@ -38,6 +38,7 @@
 //! and an `await` also name their own entry of it; no other instruction or
 //! terminator has an origin operand.
 
+mod dict;
 mod emit;
 mod layout;
 mod select;
@@ -126,6 +127,10 @@ forms! {
         CONSTRUCTION_CASE = "Construction::Case";
         /// The construction of a list.
         CONSTRUCTION_LIST = "Construction::List";
+        /// The construction of a dict whose key's comparison is one static
+        /// call: its pairs, in written order, then their insertion in key
+        /// order.
+        CONSTRUCTION_DICT = "Construction::Dict";
         /// A call of a module function.
         CALL_TARGET_DIRECT = "CallTarget::Direct";
         /// A call of a callable value, which is evaluated once before the
@@ -175,8 +180,11 @@ forms! {
     REFUSED {
         /// A lookup by application.
         LOOKUP = "Expr::Lookup";
-        /// The construction of a dict.
-        CONSTRUCTION_DICT = "Construction::Dict";
+        /// A dict whose key's `Ordered.compare` is no static call of a module
+        /// function without type arguments: an atom, a tuple or a record key,
+        /// which conforms structurally, a key open in a type parameter, or a
+        /// generic implementation.
+        OTHER_DICT_KEY = "other dict key";
         /// A constant with a value outside the supported layouts: other than a
         /// Bool, an integer, a Str, Void, or a case, list or wrapper of those.
         OTHER_LITERAL = "other literal";
@@ -860,6 +868,11 @@ impl<'p> Walk<'p> {
                 if product && layout::holds_plan(self.set, value_type) {
                     extra.push(form::PRODUCT_PLAN);
                 }
+                if matches!(construction, Construction::Dict(_))
+                    && layout::key_comparer(self.program, value_type).is_none()
+                {
+                    extra.push(form::OTHER_DICT_KEY);
+                }
                 for (at, name) in extra.into_iter().enumerate() {
                     items.insert(2 + at, form(name));
                 }
@@ -1296,15 +1309,31 @@ fn bytes_pack_while_str_is_refused_before_emission() {
 
 #[cfg(test)]
 #[test]
-fn bytes_and_package_wrappers_lower_while_str_and_dict_are_refused() {
-    for (body, refusal) in [
-        ("let Str(xs) be \"abc\" endlet", Some(form::OTHER_PATTERN)),
-        ("let Bytes(xs) be Bytes([]) endlet", None),
+fn str_patterns_and_structural_dict_keys_are_refused_but_bytes_and_package_wrappers_lower()
+ {
+    for (body, refusal, units) in [
         (
-            "let d: Dict(Str U8) be [\"x\": 1u8] endlet",
-            Some(form::CONSTRUCTION_DICT),
+            "let Str(xs) be \"abc\" endlet",
+            Some(form::OTHER_PATTERN),
+            0,
         ),
-        ("let Packet(xs) be Packet([65u8]) endlet", None),
+        ("let Bytes(xs) be Bytes([]) endlet", None, 1),
+        (
+            "let d: Dict(Atom U8) be [@x: 1u8] endlet",
+            Some(form::OTHER_DICT_KEY),
+            0,
+        ),
+        (
+            "let d: Dict({I32 I32} U8) be [{1i32 2i32}: 1u8] endlet",
+            Some(form::OTHER_DICT_KEY),
+            0,
+        ),
+        (
+            "let d: Dict(I32 U8) be [2i32: 1u8 1i32: 2u8] endlet",
+            None,
+            4,
+        ),
+        ("let Packet(xs) be Packet([65u8]) endlet", None, 1),
     ] {
         let target = targets::target(
             &targets::project("", "[:]"),
@@ -1316,7 +1345,7 @@ fn bytes_and_package_wrappers_lower_while_str_and_dict_are_refused() {
         );
         let mut count = 0;
         let result = lower_counted(&target.program, &[], || count += 1);
-        assert_eq!(count, usize::from(refusal.is_none()), "{body}");
+        assert_eq!(count, units, "{body}");
         assert_eq!(
             result.err().map(reason),
             refusal.map(Refusal::NotLowered),

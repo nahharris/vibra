@@ -146,6 +146,10 @@ enum Shape {
     Bool(Vec<String>),
     Variant(Vec<vibra_ir::Case>),
     List(Type),
+    /// An object of the kind `LIST` whose cells are the entries in key
+    /// order, each a `TUPLE` of the key and the value: the `List({K V})` a
+    /// `Dict(K V)` is held as.
+    Dict(Type, Type),
     Wrapper(Type),
     Atom,
     /// Text of the kind `STR`.
@@ -205,7 +209,13 @@ fn index(
             Type::Declared(id, args) => match set.library().library_of(id) {
                 Some(Library::Str) => Shape::Str,
                 Some(Library::Bytes) => Shape::Bytes,
-                Some(Library::Dict) => return Err(unsupported()),
+                Some(Library::Dict) => {
+                    let [key, value] = args.as_slice() else {
+                        return Err(unsupported());
+                    };
+                    pending.extend([key.clone(), value.clone()]);
+                    Shape::Dict(key.clone(), value.clone())
+                }
                 Some(Library::Bool) => {
                     Shape::Bool(bool_cases(set, &ty).ok_or_else(unsupported)?)
                 }
@@ -360,6 +370,7 @@ impl<'s> Rendering<'s> {
             Interface(&'a Type),
             Variant(&'a vibra_ir::Case),
             List(usize),
+            Dict(usize),
             Wrapper,
             Tuple(usize),
             Record(&'a [(String, Type)]),
@@ -415,6 +426,16 @@ impl<'s> Rendering<'s> {
                 Read::Tuple(count) => {
                     let items = values.split_off(values.len() - count);
                     values.push(Value::Tuple(items));
+                    continue;
+                }
+                Read::Dict(count) => {
+                    let mut items =
+                        values.split_off(values.len() - 2 * count).into_iter();
+                    let mut entries = Vec::with_capacity(count);
+                    while let (Some(key), Some(value)) = (items.next(), items.next()) {
+                        entries.push((key, value));
+                    }
+                    values.push(Value::Dict(entries));
                     continue;
                 }
                 Read::Record(fields) => {
@@ -524,6 +545,34 @@ impl<'s> Rendering<'s> {
                     pending.extend(
                         cells.clone().rev().map(|index| Read::At(index, element)),
                     );
+                    continue;
+                }
+                Shape::Dict(key, value) => {
+                    let Some(Node::Object {
+                        kind: kind::LIST,
+                        variant: 0,
+                        cells,
+                    }) = node
+                    else {
+                        return Err(misfit());
+                    };
+                    pending.push(Read::Dict(cells.len()));
+                    // Each entry is read as the tuple of its key and value.
+                    for entry in cells.clone().rev() {
+                        let Some(Node::Object {
+                            kind: kind::TUPLE,
+                            variant: 0,
+                            cells: pair,
+                        }) = tree.node(entry)
+                        else {
+                            return Err(misfit());
+                        };
+                        if pair.len() != 2 {
+                            return Err(misfit());
+                        }
+                        pending.push(Read::At(pair.start + 1, value));
+                        pending.push(Read::At(pair.start, key));
+                    }
                     continue;
                 }
                 Shape::Integer(integer) => match node {

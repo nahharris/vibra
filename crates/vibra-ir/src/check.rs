@@ -16,7 +16,7 @@ use crate::expr::{
     Slots, call_shape, check_field_set, expect,
 };
 use crate::external::{CompilerIntrinsic, RowType};
-use crate::module_set::{Gathered, ordered_targets};
+use crate::module_set::Gathered;
 use crate::{
     Callable, EffectFault, Facts, IrError, Library, NamedTypes, Type, effects,
 };
@@ -659,8 +659,9 @@ impl Checker<'_> {
         }
         if intrinsic == CompilerIntrinsic::DictFromList
             && let Some(facts) = sink.facts()
+            && let Some(key) = type_arguments.first()
         {
-            facts.enter(ordered_targets(&self.tables));
+            facts.compare_keys(&self.tables, key);
         }
         if sink.facts().is_some() {
             let mut callees = Vec::new();
@@ -905,8 +906,10 @@ impl Checker<'_> {
         if let Type::Declared(id, _) = value_type
             && let Some(facts) = sink.facts()
         {
-            if self.tables.library.get(Library::Dict) == Some(id) {
-                facts.enter(ordered_targets(&self.tables));
+            if let Some([key, _]) =
+                self.tables.library.arguments_of(Library::Dict, value_type)
+            {
+                facts.compare_keys(&self.tables, key);
             } else if let Some(invariant) = self.tables.definition(id)?.invariant()
                 && invariant.consequence.is_some()
             {
@@ -935,7 +938,7 @@ impl Checker<'_> {
         {
             self.check_dict_key(key_type)?;
             if let Some(facts) = sink.facts() {
-                facts.enter(ordered_targets(&self.tables));
+                facts.compare_keys(&self.tables, key_type);
             }
             (key_type.clone(), value.clone())
         } else {

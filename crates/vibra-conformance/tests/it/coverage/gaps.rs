@@ -1088,7 +1088,7 @@ fn a_record_entry_parameter_is_supported() {
 /// slice, as intrinsics and, for the three that copy, as native rows: each
 /// cell inverted is untrue. `list.next` and `list.fold` (steps 39 and 41) stay
 /// gaps, and a native routine the execution IR has no rule for proves
-/// nothing: `str.concat` and `dict.entries` stay gaps as native rows.
+/// nothing: `str.concat` stays a gap as a native row.
 #[test]
 fn the_list_and_byte_rows_are_supported_and_their_neighbours_stay_gaps() {
     let text = text();
@@ -1132,7 +1132,6 @@ fn the_list_and_byte_rows_are_supported_and_their_neighbours_stay_gaps() {
         (GapKind::Intrinsic, "list.next"),
         (GapKind::Intrinsic, "list.fold"),
         (GapKind::NativeRow, "str.concat"),
-        (GapKind::NativeRow, "dict.entries"),
     ] {
         let row = gaps.get(kind, name).expect("a row");
         assert_eq!(row.windows, Support::Gap, "{kind} {name}");
@@ -1141,6 +1140,42 @@ fn the_list_and_byte_rows_are_supported_and_their_neighbours_stay_gaps() {
         .get(GapKind::Form, "Construction::List")
         .expect("a row");
     assert_eq!(construction.windows, Support::Supported);
+}
+
+/// `dict.entries` is in the slice as an intrinsic and as a native row, and a
+/// dict literal as a form (step 35): each cell inverted is untrue. `dict.next`,
+/// `dict.fromList` and `other dict key` stay gaps: iteration is step 39, a
+/// conversion selects `Ordered.compare` of an open key, and a structural or
+/// open key is refused by that name.
+#[test]
+fn dict_entries_and_literals_are_supported_and_their_neighbours_stay_gaps() {
+    let text = text();
+    let lists = lists();
+    let truth = Truth::asking(Executor::Stepper);
+    let gaps = parse(&text);
+    for (kind, name) in [
+        (GapKind::Intrinsic, "dict.entries"),
+        (GapKind::NativeRow, "dict.entries"),
+        (GapKind::Form, "Construction::Dict"),
+    ] {
+        let row = gaps.get(kind, name).expect("a row");
+        assert_eq!(row.windows, Support::Supported, "{kind} {name}");
+        assert_eq!(row.owner, Some(NATIVE_POSIX_OWNER), "{kind} {name}");
+        let untrue = inverted(&text, kind, name, Column::Windows);
+        assert_eq!(
+            faults(&parse(&untrue), &lists, &truth),
+            [Fault::Untrue(kind, name.to_owned(), Column::Windows)],
+            "{kind} {name}"
+        );
+    }
+    for (kind, name) in [
+        (GapKind::Intrinsic, "dict.next"),
+        (GapKind::Intrinsic, "dict.fromList"),
+        (GapKind::Form, "other dict key"),
+    ] {
+        let row = gaps.get(kind, name).expect("a row");
+        assert_eq!(row.windows, Support::Gap, "{kind} {name}");
+    }
 }
 
 /// `str.equal` is in the slice as an intrinsic and as a native row (step 63:

@@ -71,7 +71,7 @@ pub use verify::{
 
 /// The rows of [`INTRINSIC_ROWS`]: the two of the slice, the three assertion
 /// rows, the integer rows listed by type, the four list rows, the integer
-/// conversions, `str.equal`, the float rows listed by type, then six byte rows.
+/// conversions, `str.equal`, the float rows listed by type, six byte rows, then `dict.entries`.
 macro_rules! integer_rows {
     ($($integer:ident: $($op:ident)*;)* | $($source:ident => $($target:ident)*;)* | $($float:ident: $($float_op:ident)*;)*) => {
         &[
@@ -94,6 +94,7 @@ macro_rules! integer_rows {
             CompilerIntrinsic::BytesLength,
             CompilerIntrinsic::BytesSlice,
             CompilerIntrinsic::BytesToList,
+            CompilerIntrinsic::DictEntries,
         ]
     };
 }
@@ -119,7 +120,8 @@ macro_rules! integer_rows {
 /// `docs/spec/02-type-system.md`, "Dict keys, equality, and order", then the
 /// distinct integer conversions of 02 "Conversion", then `add`, `sub`, `mul`,
 /// `div`, `neg`, `equal` and `compareTotal` of 06 "Floating-point operations"
-/// for `F32` and then `F64`.
+/// for `F32` and then `F64`, then `dict.entries` of 06 "Character, sequence
+/// and dictionary operations".
 pub const INTRINSIC_ROWS: &[CompilerIntrinsic] = integer_rows! {
     I8: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
     I16: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
@@ -183,6 +185,10 @@ pub struct IntrinsicRule {
 ///
 /// `str.equal` takes two text objects, two `Str` or two atoms, and answers a
 /// `Bool`.
+///
+/// `dict.entries` takes a `Dict` as an object and answers its entries, a
+/// `List`: a `Dict(K V)` is held as the `List({K V})` of its entries in key
+/// order, the representation its wrapper declaration gives it.
 #[must_use]
 pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
     const W32: ExpectedClass = ExpectedClass::Scalar(ScalarClass::I32);
@@ -210,6 +216,10 @@ pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
             };
             Some(IntrinsicRule { operands, result })
         }
+        CompilerIntrinsic::DictEntries => Some(IntrinsicRule {
+            operands: &[ExpectedClass::Object],
+            result: LIST,
+        }),
         CompilerIntrinsic::BytesLength | CompilerIntrinsic::ListLength => {
             Some(IntrinsicRule {
                 operands: &[LIST],

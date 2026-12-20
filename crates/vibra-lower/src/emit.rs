@@ -23,6 +23,7 @@ use vibra_ir::{
 use super::{
     LowerError,
     LowerError::Malformed,
+    dict,
     layout::{self, Grant, Literal, Part, Piece, Scope},
     select,
 };
@@ -65,6 +66,9 @@ enum Unit {
     /// value of the member, the descriptor of the held type, then this many
     /// operands, calls the value, and reboxes the result along this type.
     Reboxed(usize, Type, SourceOrigin),
+    /// The insertion of the pairs of a dict in key order, one for the
+    /// program, with the origin of the first dict that needs it.
+    Insertion(SourceOrigin),
 }
 
 /// The functions after those of the reachable bodies, in the order the
@@ -77,6 +81,7 @@ struct Extra {
     // Reusing a named function in its own default must not enqueue it again.
     defaults: BTreeMap<(usize, usize), FuncId>,
     applies: BTreeMap<usize, FuncId>,
+    insertion: Option<FuncId>,
 }
 
 impl Extra {
@@ -108,6 +113,17 @@ impl Extra {
         }
         let id = self.push(Unit::Apply(count, origin.clone()))?;
         self.applies.insert(count, id);
+        Ok(id)
+    }
+
+    /// The function that inserts the pairs of a dict in key order, one for
+    /// the program.
+    fn insertion(&mut self, origin: &SourceOrigin) -> Result<FuncId> {
+        if let Some(id) = self.insertion {
+            return Ok(id);
+        }
+        let id = self.push(Unit::Insertion(origin.clone()))?;
+        self.insertion = Some(id);
         Ok(id)
     }
 }
@@ -157,6 +173,7 @@ pub(super) fn program(
         wrappers: BTreeMap::new(),
         defaults: BTreeMap::new(),
         applies: BTreeMap::new(),
+        insertion: None,
     };
     for body in bodies {
         if matches!(body, Body::Closure(_)) {
@@ -217,6 +234,9 @@ pub(super) fn program(
             }
             Unit::Reboxed(count, result, origin) => {
                 Frame::reboxed_body(shared, count, &result, &origin, &mut origins)?
+            }
+            Unit::Insertion(origin) => {
+                dict::insertion(program.module_set(), &origin, &mut origins)?
             }
         });
     }
@@ -414,6 +434,9 @@ enum Task<'a> {
     Drop(&'a Node, Slot),
     Bind(&'a Node, usize, Slot, &'a Node, Slot),
     Build(&'a Node, Slot, ObjectKind, u32, Vec<Slot>),
+    /// The dict of the keys and values in the slots, alternately in written
+    /// order, whose keys the module function of this index compares.
+    Dict(&'a Node, Slot, usize, Vec<Slot>),
     /// A call of a function with the types of the descriptors it takes
     /// before its operands.
     Call(&'a Node, Slot, FuncId, Vec<Slot>, Vec<Type>, Continuation),
@@ -1235,6 +1258,9 @@ impl<'a> Frame<'a> {
                     },
                 );
             }
+            Task::Dict(node, dst, comparer, cells) => {
+                self.dict(node, dst, comparer, cells)?
+            }
             Task::Intrinsic(node, dst, intrinsic, args) => {
                 self.intrinsic(&node.origin, dst, intrinsic, args.clone());
                 for slot in args {
@@ -1535,8 +1561,22 @@ impl<'a> Frame<'a> {
                         )?;
                         (product.kind, 0, operands)
                     }
-                    Construction::Dict(_) => {
-                        return Err(Malformed("unexpected construction"));
+                    // Every key and value, in written order, before any
+                    // comparison.
+                    Construction::Dict(entries) => {
+                        let comparer = layout::key_comparer(self.program, value_type)
+                            .ok_or(Malformed(
+                            "a dict key with no static comparison",
+                        ))?;
+                        let operands = entries
+                            .iter()
+                            .flat_map(|(key, value)| [key, value])
+                            .enumerate()
+                            .collect();
+                        self.operands(operands, work, |cells| {
+                            Task::Dict(node, dst, comparer, cells)
+                        })?;
+                        return Ok(());
                     }
                 };
                 let fallible = layout::fallible(self.set, value_type).is_some();
@@ -2094,6 +2134,65 @@ impl<'a> Frame<'a> {
             values.push(slot);
         }
         Ok(())
+    }
+
+    /// The dict of the keys and values in cells, alternately in written
+    /// order, whose keys the module function comparer compares: the list of
+    /// their pairs and a function value of comparer, which the insertion of
+    /// the program takes.
+    fn dict(
+        &mut self,
+        node: &Node,
+        dst: Slot,
+        comparer: usize,
+        cells: Vec<Slot>,
+    ) -> Result<()> {
+        let mut pairs = Vec::with_capacity(cells.len() / 2);
+        for pair in cells.chunks(2) {
+            let slot = self.slot()?;
+            self.emit(
+                node,
+                Inst::Build {
+                    dst: slot,
+                    kind: ObjectKind::Tuple,
+                    variant: 0,
+                    cells: pair.to_vec(),
+                },
+            );
+            self.free.extend(pair);
+            pairs.push(slot);
+        }
+        let pending = self.slot()?;
+        self.emit(
+            node,
+            Inst::Build {
+                dst: pending,
+                kind: ObjectKind::List,
+                variant: 0,
+                cells: pairs.clone(),
+            },
+        );
+        self.free.extend(pairs);
+        let compare = self.slot()?;
+        let function = self.extra.wrapper(comparer)?;
+        self.emit(
+            node,
+            Inst::Function {
+                dst: compare,
+                function,
+                captures: Vec::new(),
+            },
+        );
+        let insertion = self.extra.insertion(&node.origin)?;
+        let args = vec![compare, pending];
+        self.free.extend(&args);
+        self.transfer(
+            node,
+            dst,
+            Callee::Direct(insertion),
+            args,
+            Continuation::Resume,
+        )
     }
 
     fn intrinsic(

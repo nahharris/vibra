@@ -172,7 +172,8 @@ The expectation shape of an `interpret` case whose value cannot be shown
 
 ### Inherited gap ownership
 
-This map partitions the 335 M1 rows after the [M4 rulings](../contracts.md#c2-continuations-and-release-lines). Use the live TSV for
+Step 56 owns `other dict key` (structural and open keys), added by step 35.
+This map partitions the 335 inherited M1 rows after the [M4 rulings](../contracts.md#c2-continuations-and-release-lines). Use the live TSV for
 status. A range owns the full family, including cases exposed by later
 combinations. Keep narrower refusal checks until the last subform works.
 
@@ -262,7 +263,7 @@ The final row requires every branch of this graph.
 | 32 | X3-15 | [Destination dispatch](steps/32.md) | 06, 30 | landed | [evidence](evidence/32-destination-dispatch.md) |
 | 33 | X3-15 | [Default members](steps/33.md) | 30 | landed | [evidence](evidence/33-default-members.md) |
 | 34 | X3-16 | [Lists](steps/34.md) | 04 | landed | [evidence](evidence/34-lists.md) |
-| 35 | X3-16 | [Dictionaries](steps/35.md) | 09, 34, 30 | not started | — |
+| 35 | X3-16 | [Dictionaries](steps/35.md) | 09, 34, 30 | landed | [evidence](evidence/35-dictionaries.md) |
 | 36 | X3-16 | [Strings](steps/36.md) | 08, 34 | not started | — |
 | 37 | X3-16 | [Bytes](steps/37.md) | 34 | landed | [evidence](evidence/37-bytes.md) |
 | 38 | X3-16 | [Lookup](steps/38.md) | 10, 35, 36, 37 | not started | — |

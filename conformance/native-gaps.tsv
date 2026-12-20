@@ -20,6 +20,10 @@
 #   tuple or a record of values is built. One whose type states an invariant,
 #   bare or with an `else`, is the row `construction with invariant` too, and one
 #   that can hold a plan is the row `plan held in a product`.
+# - The form row `Construction::Dict` says that a dict is built whose key type
+#   names one implementation of `Ordered` statically. A key that conforms
+#   structurally (an atom, a tuple, a record), a key open in a type parameter of
+#   its activation, and a generic implementation are the row `other dict key`.
 # - The form row `Expr::Closure` includes a closure over a plan, and
 #   `Expr::Function` a procedure used as a value.
 # - The form row `CallTarget::Value` says that a callable value is called with
@@ -82,9 +86,10 @@ form	Expr::Try	supported	gap	gap	v0.0.3-m2
 form	Expr::WidenToInterface	supported	gap	gap	v0.0.3-m2
 form	Expr::WidenAtom	supported	gap	gap	v0.0.3-m2
 form	Expr::Default	supported	gap	gap	v0.0.3-m2
-form	Construction::Dict	gap	gap	gap	v0.0.3-m1
+form	Construction::Dict	supported	gap	gap	v0.0.3-m2
 form	CallTarget::Value	supported	gap	gap	v0.0.3-m2
 form	other literal	gap	gap	gap	v0.0.3-m1
+form	other dict key	gap	gap	gap	v0.0.3-m1
 form	other pattern	gap	gap	gap	v0.0.3-m1
 form	plan held in a product	supported	gap	gap	v0.0.3-m2
 form	non-static contract call	gap	gap	gap	v0.0.3-m1
@@ -108,7 +113,7 @@ intrinsic	bytes.slice	supported	gap	gap	v0.0.3-m2
 intrinsic	bytes.toList	supported	gap	gap	v0.0.3-m2
 intrinsic	char.fromU32	gap	gap	gap	v0.0.3-m1
 intrinsic	char.toU32	gap	gap	gap	v0.0.3-m1
-intrinsic	dict.entries	gap	gap	gap	v0.0.3-m1
+intrinsic	dict.entries	supported	gap	gap	v0.0.3-m2
 intrinsic	dict.fromList	gap	gap	gap	v0.0.3-m1
 intrinsic	dict.next	gap	gap	gap	v0.0.3-m1
 intrinsic	f32.add	supported	gap	gap	v0.0.3-m2
@@ -373,7 +378,7 @@ nativeRow	bytes.equal	supported	gap	gap	v0.0.3-m2
 nativeRow	bytes.slice	supported	gap	gap	v0.0.3-m2
 nativeRow	bytes.toList	supported	gap	gap	v0.0.3-m2
 nativeRow	bytes.fromList	supported	gap	gap	v0.0.3-m2
-nativeRow	dict.entries	gap	gap	gap	v0.0.3-m1
+nativeRow	dict.entries	supported	gap	gap	v0.0.3-m2
 nativeRow	list.append	supported	gap	gap	v0.0.3-m2
 nativeRow	list.concat	supported	gap	gap	v0.0.3-m2
 nativeRow	list.slice	supported	gap	gap	v0.0.3-m2

@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-dict-entries-integer"
+rule = "V2-RUNTIME-dict-entries-integer"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#character-sequence-and-dictionary-operations: Dict.entries lists the entries in key order, here of U8 keys written in reverse"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

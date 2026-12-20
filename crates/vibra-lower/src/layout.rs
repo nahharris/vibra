@@ -120,6 +120,47 @@ pub(super) fn case<'a>(
     Some((u32::try_from(index).ok()?, case))
 }
 
+/// The `Ordered.compare` member that compares two keys of the dict type
+/// `dict` (`docs/spec/02-type-system.md`, "Dict keys, equality, and order"):
+/// the one member of a module function its key's implementation gives, as a
+/// static contract call selects it. `None` for a key whose comparison is not
+/// that call: an atom, a tuple or a record, which conform structurally, a key
+/// open in a type parameter, and an implementation whose member takes type
+/// arguments or labels.
+pub(super) fn key_comparer(program: &CheckedProgram, dict: &Type) -> Option<usize> {
+    let set = program.module_set();
+    let [key, _] = set.library().arguments_of(Library::Dict, dict)? else {
+        return None;
+    };
+    if key.is_open()
+        || matches!(
+            key,
+            Type::Atom | Type::AtomSingleton(_) | Type::Tuple(_) | Type::Record(_)
+        )
+    {
+        return None;
+    }
+    let call = vibra_ir::ContractCall {
+        interface: set.library().get(Library::Ordered)?.clone(),
+        member: "compare".to_owned(),
+        receiver: key.clone(),
+        arguments: Vec::new(),
+        choices: NamedTypes::empty(),
+        member_arguments: Vec::new(),
+    };
+    let id = program.static_contract_target(&call)?;
+    let function = set.functions().get(id)?;
+    (Scope::of(function).count() == 0 && function.defaults.is_empty()).then_some(id)
+}
+
+/// The variant indices of the cases `less`, `equal` and `greater` of the
+/// library's `Ordering`, in that order.
+pub(super) fn ordering_cases(set: &CheckedModuleSet) -> Option<[u32; 3]> {
+    let ordering = set.library().declared(Library::Ordering, Vec::new()).ok()?;
+    let index = |name| case(set, &ordering, name).map(|(index, _)| index);
+    Some([index("less")?, index("equal")?, index("greater")?])
+}
+
 /// A product type as the store holds it: its kind and its components in
 /// storage order. A tuple is stored by index, a structural record in the
 /// canonical order of its names, and a declared record in the order of its

@@ -1238,6 +1238,23 @@ fn float_rows_on_every_executor() {
     );
 }
 
+/// Dict literals of 06 "Character sequence and dictionary operations" on every
+/// executor: keys out of order and repeated, the empty dict, `Dict.entries`,
+/// and a user key whose `compare` is its own member. The stepper runs each at
+/// both quotas, so a comparison that suspends resumes the same insertion.
+#[test]
+fn dict_literals_on_every_executor() {
+    check_roots(
+        "dict_literals_on_every_executor",
+        &[
+            "V2-RUNTIME-dict-integer-keys",
+            "V2-RUNTIME-dict-empty-integer-key",
+            "V2-RUNTIME-dict-entries-integer",
+            "V2-TYPE-NOMINAL-dict-user-key",
+        ],
+    );
+}
+
 #[test]
 fn integer_conversions_on_every_executor() {
     check_roots(

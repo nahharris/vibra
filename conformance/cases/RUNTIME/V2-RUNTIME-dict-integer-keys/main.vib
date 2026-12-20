@@ -1,0 +1,1 @@
+fn main returns r: Dict(I32 Str) do return [3i32: "c" -5i32: "m" 1i32: "a" 3i32: "z" 1i32: "y"] endfn

@@ -225,6 +225,15 @@ impl Facts {
         }
     }
 
+    /// The comparisons of keys of `key` a dict operation makes: a run enters
+    /// only the members [`key_targets`] gives, while [`Facts::calls`] keeps
+    /// every `Ordered.compare` member, as the check of module-value cycles
+    /// has always read it.
+    pub(crate) fn compare_keys(&mut self, tables: &Tables<'_>, key: &Type) {
+        self.calls.extend(ordered_targets(tables));
+        self.unconditional.extend(key_targets(tables, key));
+    }
+
     pub(crate) fn dispatch(&mut self, tables: &Tables<'_>, call: &ContractCall) {
         let mut targets = contract_targets(tables, call);
         // A single abstract destination member has no receiver operand,
@@ -524,6 +533,49 @@ pub(crate) fn ordered_targets(tables: &Tables<'_>) -> BTreeSet<usize> {
         .get(Library::Ordered)
         .map(|ordered| all_member_targets(tables, ordered, "compare"))
         .unwrap_or_default()
+}
+
+/// The `Ordered.compare` members a comparison of two keys of `key` can
+/// enter (`docs/spec/02-type-system.md`, "Dict keys, equality, and order"):
+/// as for a contract call, the one member a closed key selects. An atom
+/// compares by its spelling and enters none, and a tuple or a record enters
+/// those of its components. A key open in a type parameter of its body, and
+/// a component no implementation selects, can enter every member.
+pub(crate) fn key_targets(tables: &Tables<'_>, key: &Type) -> BTreeSet<usize> {
+    let Some(ordered) = tables.library.get(Library::Ordered) else {
+        return BTreeSet::new();
+    };
+    if key.is_open() {
+        return ordered_targets(tables);
+    }
+    let mut targets = BTreeSet::new();
+    let mut pending = vec![key];
+    while let Some(ty) = pending.pop() {
+        match ty {
+            Type::Atom | Type::AtomSingleton(_) => {}
+            Type::Tuple(components) => pending.extend(components),
+            Type::Record(fields) => {
+                pending.extend(fields.entries().iter().map(|(_, ty)| ty));
+            }
+            _ => {
+                let call = ContractCall {
+                    interface: ordered.clone(),
+                    member: "compare".to_owned(),
+                    receiver: ty.clone(),
+                    arguments: Vec::new(),
+                    choices: crate::NamedTypes::empty(),
+                    member_arguments: Vec::new(),
+                };
+                match static_target(tables, &call) {
+                    Some(target) => {
+                        targets.insert(target);
+                    }
+                    None => return ordered_targets(tables),
+                }
+            }
+        }
+    }
+    targets
 }
 
 fn check_names_distinct<'a>(
@@ -1068,8 +1120,10 @@ impl CheckedModuleSet {
                     argument.check_depth()?;
                 }
                 checker.check_built_dict(*intrinsic, type_arguments)?;
-                if *intrinsic == CompilerIntrinsic::DictFromList {
-                    gathered.facts.enter(ordered_targets(tables));
+                if *intrinsic == CompilerIntrinsic::DictFromList
+                    && let Some(key) = type_arguments.first()
+                {
+                    gathered.facts.compare_keys(tables, key);
                 }
                 let parameters = row
                     .parameters

@@ -295,6 +295,42 @@ const TRACED: &str = "fn one returns r: U8 do return 1u8 endfn
     fn two returns r: U8 do return 2u8 endfn
     fn three returns r: U8 do return 3u8 endfn";
 
+/// A dict literal evaluates the key and then the value of each pair, in
+/// written order, before it orders anything (06 "Evaluation"). It holds one
+/// entry per key in key order, and a later pair with an equal key keeps the
+/// earlier key and the later value (02 "Dict keys, equality, and order").
+/// The dict is held as the list of its `{key value}` entries. Each run leaves
+/// nothing live once the result is dropped, so the displaced value of a
+/// repeated key is released, at both quotas.
+#[test]
+fn a_dict_runs_its_pairs_in_written_order_and_keeps_the_later_value() {
+    let list = |cells: Vec<Held>| Object(kind::LIST, cells);
+    let program = holds(
+        TRACED,
+        "Dict(U8 U8)",
+        "[three(): one() one(): two() three(): three()]",
+        &list(vec![
+            tuple(vec![Scalar(1), Scalar(2)]),
+            tuple(vec![Scalar(3), Scalar(3)]),
+        ]),
+    );
+    let mut entered = stepped(&program).1;
+    assert_eq!(entered.remove(0), "sample");
+    assert_eq!(entered.join(" "), "three one one two three three");
+    // The displaced value is an object of its own, and the empty dict is the
+    // empty list of entries.
+    holds(
+        TRACED,
+        "Dict(U8 List(U8))",
+        "[2u8: [one()] 1u8: [two()] 2u8: [three() three()]]",
+        &list(vec![
+            tuple(vec![Scalar(1), list(vec![Scalar(2)])]),
+            tuple(vec![Scalar(2), list(vec![Scalar(3), Scalar(3)])]),
+        ]),
+    );
+    holds("", "Dict(U8 U8)", "[:]", &list(Vec::new()));
+}
+
 /// The operands of a product are evaluated once each, in written order, and
 /// bound to their cells afterwards: neither the canonical order of a
 /// structural record nor the declared order of a declared one reorders them.
