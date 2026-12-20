@@ -77,6 +77,8 @@ pub const HOST_OPERATIONS: &[HostOp] = &[
     HostOp::EnvReadVar,
     HostOp::EnvReadArgs,
     HostOp::RandomGenerateBytes,
+    HostOp::TimeNowWall,
+    HostOp::TimeNowMonotonic,
 ];
 
 /// An exported routine: the code generator's import list, one entry at a time.

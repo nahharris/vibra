@@ -1,0 +1,14 @@
+id = "V2-RUNTIME-clock-random"
+rule = "V2-RUNTIME-clock-random"
+profile = "interpreterV2"
+operation = "workspaceRun"
+description = "06-runtime.md#audit-trace: interleaved clock reads and an empty random request preserve each source's progression"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+hostWorld = "world.vibon"
+
+[expect]
+verdict = "accepted"
+targetRun = "target-run.vibon"

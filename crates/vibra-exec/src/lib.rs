@@ -793,6 +793,8 @@ pub const HOST_ROWS: &[HostOp] = &[
     HostOp::EnvReadVar,
     HostOp::EnvReadArgs,
     HostOp::RandomGenerateBytes,
+    HostOp::TimeNowWall,
+    HostOp::TimeNowMonotonic,
 ];
 
 /// Variant indices as declared by the checked result and error types.

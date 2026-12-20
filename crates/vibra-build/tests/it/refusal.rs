@@ -108,11 +108,6 @@ fn unavailable_points_to_the_literal_or_call_in_the_source() {
     for (statement, form, name) in [
         ("let _ be 'a' endlet", "'a'", form::OTHER_LITERAL),
         (
-            "let _ be MonotonicClock.read(clock) endlet",
-            "MonotonicClock.read(clock)",
-            "time.nowMonotonic",
-        ),
-        (
             "let _ be DirReadText.sub(notes at) endlet",
             "DirReadText.sub(notes at)",
             "grant.sub",

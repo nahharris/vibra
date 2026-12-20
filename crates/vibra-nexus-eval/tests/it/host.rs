@@ -28,6 +28,7 @@ const TOKEN: GrantToken = GrantToken::new(3, 8, 1);
 struct Success {
     op: HostOp,
     commits: u32,
+    swap_clock: bool,
 }
 
 impl HostContext for Success {
@@ -58,6 +59,8 @@ impl HostContext for Success {
                 kind: HostFsKind::File,
                 size: 4,
             },
+            HostType::I64 if self.swap_clock => HostOk::U64(0),
+            HostType::U64 if self.swap_clock => HostOk::I64(0),
             HostType::I64 => HostOk::I64(-1),
             HostType::U64 => HostOk::U64(5),
             other => panic!("uncovered result {other:?}"),
@@ -96,6 +99,8 @@ fn check_payload(ctx: &mut Context<'_>, ty: HostType) {
     assert_eq!(store.variant(result), Ok(1));
     let payload = store.cell(result, 0).unwrap();
     match ty {
+        HostType::I64 => assert_eq!(payload, Cell::i64(u64::MAX)),
+        HostType::U64 => assert_eq!(payload, Cell::i64(5)),
         HostType::Void => assert_eq!(payload, Cell::EMPTY),
         HostType::Str => {
             assert_eq!(store.text(payload.as_ref().unwrap()).unwrap(), "hé")
@@ -119,11 +124,49 @@ fn check_payload(ctx: &mut Context<'_>, ty: HostType) {
 }
 
 #[test]
+fn swapped_clock_tags_never_commit_or_resume() {
+    for op in [HostOp::TimeNowWall, HostOp::TimeNowMonotonic] {
+        let mut driver = Success {
+            op,
+            commits: 0,
+            swap_clock: true,
+        };
+        let mut ctx = Context::new(LIMIT, 0, &mut driver);
+        ctx.enter(0, 2).unwrap();
+        let grant = ctx.install_grant(TOKEN).unwrap();
+        ctx.set_slot(0, grant).unwrap();
+        let cases = op
+            .row()
+            .error
+            .cases()
+            .into_iter()
+            .zip(0..)
+            .collect::<Vec<_>>();
+        let shape = ReplyShape {
+            ok: 1,
+            err: 0,
+            cases: &cases,
+        };
+        let live = ctx.live_size();
+        assert_eq!(ctx.host(op, 0, &[], shape, 1, 5), Err(Halt::Trap));
+        assert_eq!(ctx.trap_record().unwrap().trap, Trap::InvalidHostValue);
+        assert_eq!(ctx.resume(), Ok(0));
+        assert_eq!(ctx.slot(1), Ok(Cell::EMPTY));
+        assert_eq!(ctx.live_size(), live);
+        assert_eq!(driver.commits, 0);
+    }
+}
+
+#[test]
 fn host_rows_are_exactly_the_operations_the_argument_reader_and_reply_writer_cover() {
     let mut covered = Vec::new();
     for op in HostOp::ALL {
         let row = op.row();
-        let mut driver = Success { op, commits: 0 };
+        let mut driver = Success {
+            op,
+            commits: 0,
+            swap_clock: false,
+        };
         let mut ctx = Context::new(LIMIT, 0, &mut driver);
         ctx.enter(0, 4).unwrap();
         let grant = ctx.install_grant(TOKEN).unwrap();
@@ -169,7 +212,10 @@ fn host_rows_are_exactly_the_operations_the_argument_reader_and_reply_writer_cov
             Err(Halt::Failed) => panic!("a host transfer is no assertion: {op:?}"),
         }
     }
-    assert_eq!(covered, HOST_ROWS);
+    assert_eq!(covered.len(), HOST_ROWS.len());
+    for op in covered {
+        assert!(HOST_ROWS.contains(&op), "{op:?}");
+    }
 }
 
 #[test]

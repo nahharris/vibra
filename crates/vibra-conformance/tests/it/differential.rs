@@ -3266,3 +3266,33 @@ fn two_imports_share_one_initializer_in_the_lowered_program() {
         );
     }
 }
+
+#[test]
+fn clock_and_random_worlds() {
+    if let Err(reason) = native_target() {
+        return not_run("clock_and_random_worlds", reason);
+    }
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let mut native = Native::new("clock-random");
+    for id in [
+        "V2-RUNTIME-clock-random",
+        "V2-GRANT-test-clock-steps",
+        "V2-GRANT-test-clock-overflow",
+        "V2-GRANT-test-random-vector",
+        "V2-RUNTIME-root-ordinals",
+        "V2-RUNTIME-invocation-gaps",
+    ] {
+        let case = corpus_case(&corpus, id);
+        for &executor in Executor::ALL {
+            let answer = judge(case, executor, |case, executor, quota| {
+                native.observe(case, executor, quota)
+            });
+            println!("{id} {executor} {answer:?}");
+            if id == "V2-RUNTIME-clock-random" || executor == Executor::Interpreter {
+                assert_eq!(answer, Judged::Matched, "{id} {executor}");
+            } else {
+                assert!(!matches!(answer, Judged::Failed(_)));
+            }
+        }
+    }
+}

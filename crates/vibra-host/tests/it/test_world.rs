@@ -498,3 +498,55 @@ fn a_member_with_arguments_it_does_not_take_is_an_invalid_host_value() {
         );
     }
 }
+
+#[test]
+fn repeated_world_restarts_interleaved_clocks_and_random() {
+    let fixture = vibra_host::world::decode_world(
+        Some("world.vibon"),
+        b"{format: @hostWorld.v2 clock: {wall: -5i64 monotonic: 18446744073709551614u64 step: 1u64} random: {seed: 42u64}}",
+    ).expect("world");
+    for _ in 0..2 {
+        let mut world = WorldDriver::new(&fixture);
+        let mut cx = Context::for_world(&mut world, header());
+        let root = cx.test_root().expect("root");
+        let clocks =
+            bundle(member(&mut cx, TestWorldOp::Clocks, root, &[]).expect("clocks"));
+        let Issued::Grant(random) =
+            member(&mut cx, TestWorldOp::Random, root, &[]).expect("random")
+        else {
+            panic!("one grant");
+        };
+        let read = |cx: &mut Context<'_>| {
+            call(
+                cx,
+                HostOp::TimeNowMonotonic,
+                grant(&clocks, "monotonic"),
+                &[],
+            )
+        };
+        for (tick, count, bytes) in [
+            (u64::MAX - 1, 0, vec![]),
+            (u64::MAX, 3, vec![149, 110, 235]),
+        ] {
+            assert_eq!(read(&mut cx), HostReply::Ok(HostOk::U64(tick)));
+            assert_eq!(
+                call(&mut cx, HostOp::TimeNowWall, grant(&clocks, "wall"), &[]),
+                HostReply::Ok(HostOk::I64(-5))
+            );
+            assert_eq!(
+                call(
+                    &mut cx,
+                    HostOp::RandomGenerateBytes,
+                    random,
+                    &[HostArgument::Count(count)]
+                ),
+                HostReply::Ok(HostOk::Bytes(bytes))
+            );
+        }
+        for _ in 0..2 {
+            assert!(
+                matches!(read(&mut cx), HostReply::Err(case) if case.case() == "unavailable")
+            );
+        }
+    }
+}

@@ -48,3 +48,16 @@ endfn
 A binary target declares an entry, its admission ceiling, and grant recipes in `project.vibon`. The entry accepts bound authority and returns `ExitCode`. Recipes select resources through providers, declare acquisition dependencies in `after`, and can restrict filesystem names, depth, and actions with a policy. The runtime acquires required grants before calling the entry. Failure to acquire a required grant prevents startup. A refused optional grant reaches the entry as `Option.none()`. An entry parameter may also be a structural record of grants, and records nest: each field is its own leaf, keyed in `grants` by the parameter and the field names, such as `@logs.reader`. The entry receives the record with every leaf in place, and a native build does the same.
 
 The pre-M4 interpreter has adapters for console streams, environment, clock, and random, with the real directory adapter on Windows. Test worlds provide deterministic fixtures for the gate program. Read the scope of the operation and its error type before assuming that a particular adapter provides it in your environment. Grants limit operations through Vibra’s runtime. [Effects and policies](../spec/03-effects.md), [runtime](../spec/06-runtime.md), [M2 evidence](../roadmap/v0.0.2/m2/exit.md)
+
+## Read clocks and request bytes
+
+With the corresponding grants, await `WallClock.read(wall)` for signed
+nanoseconds since the Unix epoch or `MonotonicClock.read(timer)` for
+unsigned nanoseconds from the instance’s origin. Both return a `Result`.
+In a test world the wall reading stays fixed. The monotonic reading
+advances by the configured step and returns `unavailable` on overflow
+and every later read.
+
+Await `RandomBytes.generate(random count)` with a `U64` count. A zero
+request returns empty bytes without advancing the test generator.
+A request beyond the grant’s input budget returns `limitExceeded`.

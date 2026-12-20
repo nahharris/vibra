@@ -60,7 +60,7 @@ pub use types::{TypeFault, TypeNode, TypeRule, TypeTable};
 /// toolchain release. Before the first alpha it changes with any change to a
 /// transfer, a layout, or a status code, and a program built for another
 /// version is refused by [`admit`].
-pub const ABI_VERSION: u32 = 19;
+pub const ABI_VERSION: u32 = 20;
 
 /// The most slots a function's frame may declare. A program that declares a
 /// larger frame is refused at admission, before any of it runs. It is a

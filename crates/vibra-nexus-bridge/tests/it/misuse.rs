@@ -1569,7 +1569,7 @@ fn a_misused_host_transfer_is_a_defect_that_reaches_no_driver() {
         ("a list for the path", args(&[NAMES])),
         ("an empty slot for the path", args(&[ALSO_FREE])),
         // The operation.
-        ("the first number past the list", op(14)),
+        ("the first number past the list", op(16)),
         ("the last operation number", op(u32::MAX)),
         // The grant's slot, when there is none.
         ("a grant past the frame", grant(PROBE_SLOTS)),

@@ -1206,11 +1206,8 @@ fn host_cases() -> Vec<Case> {
             shape.err = 2;
         }
     });
-    for unsupported in [
-        HostOp::FsMetadataStat,
-        HostOp::TimeNowWall,
-        HostOp::TimeNowMonotonic,
-    ] {
+    {
+        let unsupported = HostOp::FsMetadataStat;
         let mut program = InstKind::Host.example();
         let Terminator::Host {
             op, args, shape, ..

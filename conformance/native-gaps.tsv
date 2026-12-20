@@ -391,8 +391,8 @@ hostOperation	fs.writeText	supported	gap	gap	v0.0.3-m2
 hostOperation	fs.metadataStat	gap	gap	gap	v0.0.3-m1
 hostOperation	env.readVar	supported	gap	gap	v0.0.3-m2
 hostOperation	env.readArgs	supported	gap	gap	v0.0.3-m2
-hostOperation	time.nowWall	gap	gap	gap	v0.0.3-m1
-hostOperation	time.nowMonotonic	gap	gap	gap	v0.0.3-m1
+hostOperation	time.nowWall	supported	gap	gap	v0.0.3-m2
+hostOperation	time.nowMonotonic	supported	gap	gap	v0.0.3-m2
 hostOperation	random.generateBytes	supported	gap	gap	v0.0.3-m2
 hostOperation	testWorld.directory	gap	gap	gap	v0.0.3-m1
 hostOperation	testWorld.streams	gap	gap	gap	v0.0.3-m1

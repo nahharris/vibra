@@ -710,6 +710,7 @@ fn atk_native_submit_once_quota_one() {
     // Count actual broker dispatches for the callee and each interleaved
     // operand independently of the four writes in the expected trace.
     cases.push(corpus_case(&corpus, "V2-SRC-CALLS-indirect-order"));
+    cases.push(corpus_case(&corpus, "V2-RUNTIME-clock-random"));
     for case in cases {
         let id = &case.manifest().id;
         let (target, world) = (prepared(case), world(case));

@@ -187,6 +187,7 @@ V2-RUNTIME-integer-equal	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-integer-neg-minimum	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-integer-shift-right-negative	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-integer-shift-zero	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-clock-random	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-invocation-gaps	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-bytes-equal	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-bytes-roundtrip	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2

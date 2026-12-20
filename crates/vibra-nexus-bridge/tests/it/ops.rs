@@ -98,10 +98,8 @@ fn a_row_number_is_the_position_of_the_row_the_context_executes() {
 }
 
 /// An operation of the host registry crosses to `nexus_host` as its position in
-/// the bridge's list. The list is the operations the verifier admits, in the
-/// order of 06 "Host registry"; `fs.metadataStat`, `time.nowWall`, and
-/// `time.nowMonotonic`, whose replies the runtime does not represent, have no
-/// number.
+/// the bridge's list. The list is the operations the verifier admits,
+/// in append order. Only fs.metadataStat has no number.
 #[test]
 fn an_operation_number_is_the_position_of_the_operation_the_verifier_admits() {
     assert_eq!(vibra_nexus_bridge::HOST_OPERATIONS, vibra_exec::HOST_ROWS);
@@ -126,6 +124,8 @@ fn an_operation_number_is_the_position_of_the_operation_the_verifier_admits() {
             "env.readVar",
             "env.readArgs",
             "random.generateBytes",
+            "time.nowWall",
+            "time.nowMonotonic",
         ]
     );
 }

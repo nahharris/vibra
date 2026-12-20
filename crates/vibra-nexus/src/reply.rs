@@ -78,6 +78,10 @@ fn strings(store: &mut Store, names: &[String]) -> Done<Ref> {
 
 fn success(store: &mut Store, ty: HostType, ok: HostOk) -> Done<Cell> {
     let value = match (ty, ok) {
+        (HostType::I64, HostOk::I64(time)) => {
+            return Ok(Cell::i64(time.cast_unsigned()));
+        }
+        (HostType::U64, HostOk::U64(time)) => return Ok(Cell::i64(time)),
         (HostType::Void, HostOk::Void) => return Ok(Cell::EMPTY),
         (HostType::Str, HostOk::Text(text)) => store.new_text(kind::STR, &text)?,
         (HostType::Bytes, HostOk::Bytes(bytes)) => {
@@ -140,6 +144,41 @@ mod tests {
 
     const TOKEN: GrantToken = GrantToken::new(4, 2, 1);
     const READ: HostOp = HostOp::FsReadText;
+
+    #[test]
+    fn clock_replies_preserve_bits_and_reject_swapped_tags() {
+        let shape = ReplyShape {
+            ok: 0,
+            err: 1,
+            cases: &[],
+        };
+        for (op, good, wrong, bits) in [
+            (
+                HostOp::TimeNowWall,
+                HostOk::I64(i64::MIN),
+                HostOk::U64(0),
+                1 << 63,
+            ),
+            (
+                HostOp::TimeNowMonotonic,
+                HostOk::U64(u64::MAX),
+                HostOk::I64(0),
+                u64::MAX,
+            ),
+        ] {
+            let mut store = Store::new(1024);
+            assert_eq!(
+                accept(&mut store, &op.row(), shape, HostReply::Ok(wrong)),
+                Err(StoreError::Fault)
+            );
+            assert_eq!(store.live_size(), 0);
+            let result =
+                accept(&mut store, &op.row(), shape, HostReply::Ok(good)).unwrap();
+            assert_eq!(store.cell(result.as_ref().unwrap(), 0), Ok(Cell::i64(bits)));
+            store.drop_cell(result).unwrap();
+            assert_eq!(store.live_size(), 0);
+        }
+    }
 
     struct Watch<'a> {
         resume: &'a Observed<u32>,

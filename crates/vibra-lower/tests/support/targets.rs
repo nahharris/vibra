@@ -263,31 +263,17 @@ pub(super) struct Uncovered {
 }
 
 /// One program for each registered operation the execution IR has no row for.
-pub(super) const UNCOVERED: [Uncovered; 3] = [
-    Uncovered {
-        symbol: "fs.metadataStat",
-        interface: "std.fs.DirStat",
-        recipe: r#"provider: @host.fs.directory
+pub(super) const UNCOVERED: [Uncovered; 1] = [Uncovered {
+    symbol: "fs.metadataStat",
+    interface: "std.fs.DirStat",
+    recipe: r#"provider: @host.fs.directory
             resource: {kind: @fixedPath path: "data"}
             policy: {format: @scopePolicy.v1 family: @filesystem expression:
               {kind: @directoryRule root: @leaf prefix: [] depth: @tree
                actions: [@stat]}}"#,
-        call: "let Result.ok(value: at) be RelativePath([]) endlet
+    call: "let Result.ok(value: at) be RelativePath([]) endlet
                let _ be await DirStat.stat(leaf at) endlet",
-    },
-    Uncovered {
-        symbol: "time.nowMonotonic",
-        interface: "std.time.MonotonicClock",
-        recipe: "provider: @host.time.monotonic resource: {kind: @systemClock}",
-        call: "let _ be await MonotonicClock.read(leaf) endlet",
-    },
-    Uncovered {
-        symbol: "time.nowWall",
-        interface: "std.time.WallClock",
-        recipe: "provider: @host.time.wall resource: {kind: @systemClock}",
-        call: "let _ be await WallClock.read(leaf) endlet",
-    },
-];
+}];
 
 impl Uncovered {
     pub(super) fn target(&self) -> PreparedTarget {

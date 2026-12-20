@@ -973,6 +973,18 @@ fn random_over_the_limit() {
     assert_eq!(calls, 0);
 }
 
+#[test]
+fn random_exact_budget_after_refusal() {
+    let (replies, calls) = generate(&[u64::MAX, 8, 1], limits(Some(8), None), u64::MAX);
+    let limited = Ok(err(HostOp::RandomGenerateBytes, "limitExceeded"));
+    assert_eq!(replies[0], limited);
+    assert!(
+        matches!(&replies[1], Ok(HostReply::Ok(HostOk::Bytes(bytes))) if bytes.len() == 8)
+    );
+    assert_eq!(replies[2], limited);
+    assert_eq!(calls, 1);
+}
+
 /// Row "random huge count": the generator was not called, so no buffer was
 /// allocated.
 #[test]

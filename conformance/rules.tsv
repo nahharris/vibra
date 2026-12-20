@@ -1357,6 +1357,7 @@ V2-RUNTIME-await-twice-two-events	active	03-effects.md#delivery-and-typed-outcom
 V2-RUNTIME-await-unbounded	active	05-tooling.md#tests-and-selection
 V2-RUNTIME-callback-awaited	active	03-effects.md#cold-plans-and-performed-rows
 V2-RUNTIME-ensures-else-on-await	active	06-runtime.md#callable-contract-execution
+V2-RUNTIME-clock-random	active	06-runtime.md#audit-trace
 V2-RUNTIME-invocation-gaps	active	06-runtime.md#audit-trace
 V2-RUNTIME-model-impl-interface-value	active	03-effects.md#cold-plans-and-performed-rows
 V2-RUNTIME-model-impl-runs	active	03-effects.md#tests-and-model-profiles

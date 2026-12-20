@@ -1801,11 +1801,7 @@ const OLD_CONSTRUCTS: &[(&str, &[(GapKind, &str)])] = &[
     ),
     (
         "a host answer that is a record",
-        &[
-            (GapKind::HostOperation, "fs.metadataStat"),
-            (GapKind::HostOperation, "time.nowWall"),
-            (GapKind::HostOperation, "time.nowMonotonic"),
-        ],
+        &[(GapKind::HostOperation, "fs.metadataStat")],
     ),
     (
         "a division that traps",
