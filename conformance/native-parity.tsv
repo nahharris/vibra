@@ -235,7 +235,9 @@ V2-RUNTIME-slice-required-refused	matched	matched	pending v0.0.3-m2	pending v0.0
 V2-RUNTIME-slice-tail-await	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-tail-loop	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-tail-through-closure	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-tail-through-closure-ten-thousand	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-tail-through-value	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-tail-through-value-ten-thousand	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-test-body-parent	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-trace-library-origin	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-trace-order	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2

@@ -33,8 +33,8 @@ use vibra_nexus::entry::{EntryParam, Root, Run};
 use vibra_nexus::reply::ReplyShape;
 use vibra_nexus::select::{Implementation, ImplementationFault, Member};
 use vibra_nexus::{
-    ABI_VERSION, Code, Context, Halt, INTRINSICS, Implementations, IntOp, Part,
-    Requirements, ScalarOp, Step, TypeFault, TypeNode, TypeTable,
+    ABI_VERSION, Callable, Code, Context, Halt, INTRINSICS, Implementations, IntOp,
+    Part, Requirements, ScalarOp, Step, TypeFault, TypeNode, TypeTable,
 };
 
 /// The kinds the stepper executes. [`Evaluator::new`] rejects a program that
@@ -473,6 +473,19 @@ impl<'p> Evaluator<'p> {
         ctx.enter(entry.0, slots)
     }
 
+    /// What the program has at the function a value names, as the header of a
+    /// value over it must say: a function that takes an environment.
+    fn callable(&self) -> impl Fn(u32) -> Option<Callable> + 'p {
+        let program = self.program.program();
+        move |id| {
+            let function = program.function(FuncId(id))?;
+            function.env.then_some(Callable {
+                slots: function.slots,
+                params: function.params,
+            })
+        }
+    }
+
     fn function(&self, ctx: &mut Context<'_>, id: FuncId) -> Done<&'p Function> {
         self.program
             .program()
@@ -654,7 +667,11 @@ impl<'p> Evaluator<'p> {
                         via!(ctx, Call, call(id.0, frame, &args, dst.0, resume.0))?;
                     }
                     Callee::Indirect(slot) => {
-                        via!(ctx, Call, call_value(slot.0, &args, dst.0, resume.0))?;
+                        via!(
+                            ctx,
+                            Call,
+                            call_value(slot.0, &args, dst.0, resume.0, self.callable())
+                        )?;
                     }
                     Callee::Plan { plan, origin } => {
                         via!(
@@ -675,7 +692,11 @@ impl<'p> Evaluator<'p> {
                         via!(ctx, TailCall, tail_call(id.0, frame, &args))?;
                     }
                     Callee::Indirect(slot) => {
-                        via!(ctx, TailCall, tail_call_value(slot.0, &args))?;
+                        via!(
+                            ctx,
+                            TailCall,
+                            tail_call_value(slot.0, &args, self.callable())
+                        )?;
                     }
                     Callee::Plan { plan, origin } => {
                         via!(ctx, Await, tail_await(plan.0, origin.0))?;

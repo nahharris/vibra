@@ -96,6 +96,28 @@ fn prepared_with_model(
     prepare_target(snapshot, None, &Expectations::default())
 }
 
+/// The target of `project` over `modules`, each `(name, source)` the module
+/// `app.<name>`; one of them is `main`.
+#[track_caller]
+pub(super) fn target_of(project: &str, modules: &[(&str, &str)]) -> PreparedTarget {
+    let root = &Path::new(env!("CARGO_MANIFEST_DIR"))
+        .canonicalize()
+        .unwrap();
+    let real = RealTree::new();
+    let mut staged = StagedTree::new(&real);
+    staged.write(root.join("project.vibon"), project.as_bytes().to_vec());
+    for (name, source) in modules {
+        let path = root.join(format!("src/app/{name}.vib"));
+        staged.write(path, source.as_bytes().to_vec());
+    }
+    let capture = WorkspaceCapture::capture_in(&staged, root, Discovery::Exact);
+    let snapshot = capture
+        .snapshot()
+        .unwrap_or_else(|| panic!("{:?}", capture.diagnostics()));
+    prepare_target(snapshot, None, &Expectations::default())
+        .unwrap_or_else(|ended| panic!("{modules:?}\n{:?}", ended.diagnostics))
+}
+
 /// A grant read and an imported model with an unsupported member body.
 /// Calling sample reaches the widening through its module initializer.
 pub(super) fn imported_model(extra: &str) -> PreparedTarget {

@@ -1125,9 +1125,15 @@ mod tests {
         ctx.tail_call(3, 2, &[]).unwrap();
         assert_eq!(ctx.invocation(), Ok(invocation));
         ctx.make_function(0, 4, 2, 0, &[]).unwrap();
-        ctx.call_value(0, &[], 1, 1).unwrap();
+        let shape = |function| {
+            (function == 4).then_some(crate::Callable {
+                slots: 2,
+                params: 0,
+            })
+        };
+        ctx.call_value(0, &[], 1, 1, shape).unwrap();
         assert_eq!(ctx.invocation(), Ok(invocation));
-        ctx.tail_call_value(0, &[]).unwrap();
+        ctx.tail_call_value(0, &[], shape).unwrap();
         assert_eq!(ctx.invocation(), Ok(invocation));
         ctx.scalar(1, class::I32, 7).unwrap();
         for slot in [1, 1, 0] {
@@ -1700,5 +1706,263 @@ mod tests {
         assert_eq!(empty, (Err(Halt::Trap), defect));
         let read = with_grant(|ctx| ctx.cell(3, 0, 0));
         assert_eq!(read, (Err(Halt::Trap), defect));
+    }
+
+    /// The function the value tests name: frame of three slots, one operand,
+    /// and the environment in slot 1.
+    const BODY: u32 = 1;
+    const BODY_SHAPE: crate::Callable = crate::Callable {
+        slots: 3,
+        params: 1,
+    };
+
+    /// The program of the value tests: [`BODY`] alone takes an environment.
+    fn body_only(function: u32) -> Option<crate::Callable> {
+        (function == BODY).then_some(BODY_SHAPE)
+    }
+
+    /// A transfer through the value in `callee` with `args`: a tail one or a
+    /// call that resumes at block 1 with the result in slot 7.
+    fn through(
+        ctx: &mut Context<'_>,
+        tail: bool,
+        callee: u32,
+        args: &[u32],
+        program: fn(u32) -> Option<crate::Callable>,
+    ) -> Result<(), Halt> {
+        if tail {
+            ctx.tail_call_value(callee, args, program)
+        } else {
+            ctx.call_value(callee, args, 7, 1, program)
+        }
+    }
+
+    /// 06 Tail calls: "The captures and type arguments become the callee's."
+    /// The outgoing frame holds the only reference to the value it calls, and
+    /// the capture is still the callee's after that frame is gone; a hundred
+    /// thousand such replacements keep one frame and the live size of one.
+    #[test]
+    fn a_tail_call_through_the_last_reference_keeps_the_callee_and_its_captures() {
+        let mut host = Refusing::default();
+        let mut ctx = Context::new(LIMIT, 0, &mut host);
+        ctx.enter(0, 8).unwrap();
+        let mut live = None;
+        for round in 0..100_000_u32 {
+            // A fresh value each time, which only this frame holds.
+            ctx.constant_text(0, kind::STR, "kept").unwrap();
+            ctx.make_function(1, BODY, 3, 1, &[0]).unwrap();
+            ctx.scalar(2, class::I32, u64::from(round)).unwrap();
+            ctx.tail_call_value(1, &[2], body_only).unwrap();
+            assert_eq!(ctx.depth(), 1);
+            assert_eq!(ctx.function(), Ok(BODY));
+            // The operand, then the environment, whose capture is readable.
+            assert_eq!(ctx.slot(0).unwrap(), Cell::i32(round));
+            ctx.cell(2, 1, crate::store::FUNCTION_HEADER).unwrap();
+            let captured = ctx.slot(2).unwrap();
+            let text = ctx.store().text(captured.as_ref().unwrap()).unwrap();
+            assert_eq!(text, "kept");
+            ctx.drop_slot(2).unwrap();
+            ctx.drop_slot(1).unwrap();
+            let now = ctx.live_size();
+            assert_eq!(*live.get_or_insert(now), now, "round {round}");
+            // The body tail-calls the entry's function again with nothing.
+            ctx.tail_call(0, 8, &[]).unwrap();
+        }
+        assert_eq!(ctx.stats().max_depth, 1);
+        assert_eq!(ctx.stats().tail_transfers, 200_000);
+        ctx.scalar(0, class::I32, 0).unwrap();
+        assert_eq!(ctx.ret(0), Ok(true));
+        assert_eq!(ctx.live_size(), 0);
+    }
+
+    /// Answers whether a transfer through a value, prepared by `prepare` in a
+    /// frame of eight slots, was refused as a defect without taking anything:
+    /// the frame, its slots and the store are as they were, and releasing the
+    /// frame leaves nothing live.
+    fn refused_untouched(
+        tail: bool,
+        prepare: impl FnOnce(&mut Context<'_>),
+        callee: u32,
+        args: &[u32],
+    ) {
+        let mut host = Refusing::default();
+        let mut ctx = Context::new(LIMIT, 0, &mut host);
+        ctx.enter(0, 8).unwrap();
+        prepare(&mut ctx);
+        let slots: Vec<Cell> = (0..8).map(|slot| ctx.slot(slot).unwrap()).collect();
+        let bytes = ctx.store().arena_bytes().to_vec();
+        let live = ctx.live_size();
+        assert_eq!(
+            through(&mut ctx, tail, callee, args, body_only),
+            Err(Halt::Trap)
+        );
+        assert_eq!(ctx.trap_record(), recorded(Trap::InvalidCheckedProgram));
+        assert_eq!(ctx.depth(), 1);
+        assert_eq!(ctx.function(), Ok(0));
+        let after: Vec<Cell> = (0..8).map(|slot| ctx.slot(slot).unwrap()).collect();
+        assert_eq!(after, slots);
+        assert_eq!(ctx.store().arena_bytes(), bytes);
+        assert_eq!(ctx.live_size(), live);
+        ctx.unwind().unwrap();
+        assert_eq!(ctx.live_size(), 0);
+    }
+
+    /// A function value whose cells are `cells`, written to `dst`, as no
+    /// instruction can build it.
+    fn forged(ctx: &mut Context<'_>, dst: u32, cells: &[Cell]) {
+        let store = ctx.store();
+        let len = u32::try_from(cells.len()).unwrap();
+        let value = store
+            .alloc(kind::FUNCTION, vibra_ir::arena::STRIDE_CELLS, len, 0)
+            .unwrap();
+        for (index, cell) in (0..).zip(cells) {
+            store.set_cell(value, index, *cell).unwrap();
+        }
+        ctx.set_slot(dst, Cell::reference(value)).unwrap();
+    }
+
+    /// A text in slot 4 and an operand in slot 2, which a refused transfer
+    /// must leave where they are.
+    fn operands(ctx: &mut Context<'_>) {
+        ctx.constant_text(4, kind::STR, "held").unwrap();
+        ctx.scalar(2, class::I32, 5).unwrap();
+    }
+
+    /// A callee that is no function value, or a function value of another
+    /// arity, is a defect that changes nothing, in both positions.
+    #[test]
+    fn a_bad_target_or_arity_is_refused_before_anything_is_taken() {
+        for tail in [false, true] {
+            // Empty, a scalar, an object of another kind.
+            refused_untouched(tail, operands, 0, &[2]);
+            refused_untouched(
+                tail,
+                |ctx| {
+                    operands(ctx);
+                    ctx.scalar(1, class::I32, 1).unwrap();
+                },
+                1,
+                &[2],
+            );
+            refused_untouched(
+                tail,
+                |ctx| {
+                    operands(ctx);
+                    ctx.build(1, kind::TUPLE, 0, &[4]).unwrap();
+                },
+                1,
+                &[2],
+            );
+            // One operand too few and one too many.
+            for args in [&[][..], &[2, 3]] {
+                refused_untouched(
+                    tail,
+                    |ctx| {
+                        operands(ctx);
+                        ctx.scalar(3, class::I32, 6).unwrap();
+                        ctx.make_function(1, BODY, 3, 1, &[4]).unwrap();
+                    },
+                    1,
+                    args,
+                );
+            }
+        }
+    }
+
+    /// The header of a function value is the program's: the function takes an
+    /// environment, and its frame size and arity are those the program gives
+    /// it. A header that says otherwise, is short, or holds a cell that is no
+    /// number is a defect that changes nothing.
+    #[test]
+    fn a_malformed_header_is_refused_before_anything_is_taken() {
+        let header = |function: u32, slots: u32, params: u32| {
+            [function, slots, params].map(|field| Cell::i64(u64::from(field)))
+        };
+        let malformed: Vec<Vec<Cell>> = vec![
+            // A function that takes no environment, and one the program does
+            // not have.
+            header(0, 3, 1).to_vec(),
+            header(u32::MAX, 3, 1).to_vec(),
+            // Another frame size: smaller than the operands and the
+            // environment, and larger.
+            header(BODY, 1, 1).to_vec(),
+            header(BODY, 4, 1).to_vec(),
+            // Too short to hold the header.
+            header(BODY, 3, 1)[..2].to_vec(),
+            // A number that is no `u32`, and a cell that is no number.
+            vec![Cell::i64(u64::MAX), Cell::i64(3), Cell::i64(1)],
+            vec![Cell::i64(u64::from(BODY)), Cell::i32(3), Cell::i64(1)],
+            vec![
+                Cell::i64(u64::from(BODY)),
+                Cell::descriptor(3),
+                Cell::i64(1),
+            ],
+        ];
+        for tail in [false, true] {
+            for cells in &malformed {
+                refused_untouched(
+                    tail,
+                    |ctx| {
+                        operands(ctx);
+                        forged(ctx, 1, cells);
+                    },
+                    1,
+                    &[2],
+                );
+            }
+            // The control: the same forged value with the program's header is
+            // entered.
+            let mut host = Refusing::default();
+            let mut ctx = Context::new(LIMIT, 0, &mut host);
+            ctx.enter(0, 8).unwrap();
+            operands(&mut ctx);
+            forged(&mut ctx, 1, &header(BODY, 3, 1));
+            through(&mut ctx, tail, 1, &[2], body_only).unwrap();
+            assert_eq!(ctx.function(), Ok(BODY));
+            assert_eq!(ctx.depth(), if tail { 1 } else { 2 });
+        }
+    }
+
+    /// An operand the frame does not hold, after a good callee and a good
+    /// operand, takes neither the operand nor another reference to the callee.
+    #[test]
+    fn a_bad_operand_is_refused_before_the_callee_or_any_operand_is_taken() {
+        for tail in [false, true] {
+            for bad in [8, u32::MAX] {
+                refused_untouched(
+                    tail,
+                    |ctx| {
+                        operands(ctx);
+                        ctx.make_function(1, BODY, 3, 1, &[4]).unwrap();
+                    },
+                    1,
+                    &[bad],
+                );
+            }
+            // A good operand first: it is not taken either. The value takes
+            // two operands here.
+            let two = |function: u32| {
+                (function == BODY).then_some(crate::Callable {
+                    slots: 4,
+                    params: 2,
+                })
+            };
+            let mut host = Refusing::default();
+            let mut ctx = Context::new(LIMIT, 0, &mut host);
+            ctx.enter(0, 8).unwrap();
+            operands(&mut ctx);
+            ctx.make_function(1, BODY, 4, 2, &[4]).unwrap();
+            let bytes = ctx.store().arena_bytes().to_vec();
+            let answer = if tail {
+                ctx.tail_call_value(1, &[2, 8], two)
+            } else {
+                ctx.call_value(1, &[2, 8], 7, 1, two)
+            };
+            assert_eq!(answer, Err(Halt::Trap));
+            assert_eq!(ctx.slot(2), Ok(Cell::i32(5)));
+            assert_eq!(ctx.store().arena_bytes(), bytes);
+            ctx.unwind().unwrap();
+            assert_eq!(ctx.live_size(), 0);
+        }
     }
 }

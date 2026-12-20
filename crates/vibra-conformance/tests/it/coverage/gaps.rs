@@ -67,9 +67,9 @@ use Part::{Glue, Requirement};
 
 /// Item 13 of the required coverage, requirement by requirement.
 ///
-/// The slice has no function value, closure or interface value, and the import
-/// graph of a program has no cycle, so a cross-module tail call cannot repeat
-/// without an indirect callee.
+/// The import graph of a program has no cycle, so a cross-module tail call
+/// repeats only through an indirect callee: its tests are those of indirect
+/// calls whose callees alternate between two modules.
 const ITEM_13: &[Part] = &[
     Glue("**Runtime and native.** Tail calls through"),
     Requirement(
@@ -80,9 +80,31 @@ const ITEM_13: &[Part] = &[
             "bounded_tail_transfers_keep_the_frame_count_and_the_live_size_bounded",
         ],
     ),
-    Requirement("indirect,", "tailCallIndirect", &[]),
-    Requirement("and cross-module callees,", "tailCallCrossModule", &[]),
-    Requirement("closures,", "tailCallClosure", &[]),
+    Requirement(
+        "indirect,",
+        "tailCallIndirect",
+        &[
+            "tail_recursion_through_a_value_has_the_same_peak_at_both_depths",
+            "native_tail_recursion_through_a_value_has_the_same_peak_at_both_depths",
+        ],
+    ),
+    Requirement(
+        "and cross-module callees,",
+        "tailCallCrossModule",
+        &[
+            "tail_recursion_through_a_value_has_the_same_peak_at_both_depths",
+            "native_tail_recursion_through_a_value_has_the_same_peak_at_both_depths",
+        ],
+    ),
+    Requirement(
+        "closures,",
+        "tailCallClosure",
+        &[
+            "tail_recursion_through_a_value_has_the_same_peak_at_both_depths",
+            "native_tail_recursion_through_a_value_has_the_same_peak_at_both_depths",
+            "a_tail_call_through_the_last_reference_keeps_the_callee_and_its_captures",
+        ],
+    ),
     Requirement("interface members,", "tailCallInterfaceMember", &[]),
     Requirement(
         "and `return await`",
@@ -320,6 +342,14 @@ const HOMES: &[(&str, &[&str])] = &[
     (
         "a_hundred_thousand_tail_calls_run_in_bounded_frames_and_live_size",
         &["tail_transfer_has_constant_space"],
+    ),
+    (
+        "a_hundred_thousand_tail_calls_through_a_function_value_stay_bounded",
+        &[
+            "tail_recursion_through_a_value_has_the_same_peak_at_both_depths",
+            "native_tail_recursion_through_a_value_has_the_same_peak_at_both_depths",
+            "bounded_tail_transfers_keep_the_frame_count_and_the_live_size_bounded",
+        ],
     ),
     (
         "a_form_outside_the_slice_is_not_lowered_and_names_the_form",

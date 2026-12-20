@@ -46,7 +46,9 @@ pub mod types;
 use vibra_ir::external::host::{HOST_REGISTRY_MINOR, host_row};
 
 pub use arith::IntOp;
-pub use context::{Context, Failure, Halt, Invocation, ScalarOp, Stats, Trap};
+pub use context::{
+    Callable, Context, Failure, Halt, Invocation, ScalarOp, Stats, Trap,
+};
 pub use intrinsic::INTRINSICS;
 pub use select::{Implementations, Part};
 pub use store::{Cell, Ref, Store, StoreError};

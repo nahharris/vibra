@@ -43,7 +43,7 @@ use vibra_ir::external::host::HostOp;
 /// this list, so the list is part of the ABI: a row is added at its end.
 pub use vibra_nexus::INTRINSICS;
 use vibra_nexus::reply::ReplyShape;
-use vibra_nexus::{Cell, Context, Halt, Part};
+use vibra_nexus::{Callable, Cell, Context, Halt, Part};
 
 use crate::abi::{
     CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, KIND_INTERFACE, KIND_LIST, KIND_RECORD,
@@ -250,7 +250,7 @@ const fn halt_status(halt: Halt) -> u32 {
     }
 }
 
-impl Session<'_, '_> {
+impl<'a> Session<'a, '_> {
     fn defect(&mut self) -> Halt {
         self.ctx.trap(Trap::InvalidCheckedProgram, 0)
     }
@@ -271,6 +271,19 @@ impl Session<'_, '_> {
             return Err(self.defect());
         }
         Ok(info)
+    }
+
+    /// What the image has at the function a value names, as the header of a
+    /// value over it must say: a function that takes an environment.
+    fn callable(&self) -> impl Fn(u32) -> Option<Callable> + 'a {
+        let functions = &self.code.functions;
+        move |function| {
+            let info = functions.get(usize::try_from(function).ok()?)?;
+            info.env.then_some(Callable {
+                slots: info.slots,
+                params: info.params,
+            })
+        }
     }
 
     /// The running function, whose blocks bound every block a routine names.
@@ -479,7 +492,8 @@ pub unsafe extern "C" fn nexus_call_value(
     routine(ctx, |session| {
         let args = session.operands(args, argc)?;
         let resume = session.block(resume)?;
-        session.ctx.call_value(callee, args, dst, resume)?;
+        let program = session.callable();
+        session.ctx.call_value(callee, args, dst, resume, program)?;
         Ok(STATUS_CONTINUE)
     })
 }
@@ -520,7 +534,8 @@ pub unsafe extern "C" fn nexus_tail_call_value(
 ) -> u32 {
     routine(ctx, |session| {
         let args = session.operands(args, argc)?;
-        session.ctx.tail_call_value(callee, args)?;
+        let program = session.callable();
+        session.ctx.tail_call_value(callee, args, program)?;
         Ok(STATUS_CONTINUE)
     })
 }

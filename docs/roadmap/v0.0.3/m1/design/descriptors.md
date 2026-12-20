@@ -284,7 +284,14 @@ Step 25. All three keep descriptors as captures, so the function object
 keeps its header `[function][slots][params][captures…]`.
 
 Capture `i` is cell `FUNCTION_HEADER + i` of the object, and the
-environment of a body is the slot after its parameters. From step 28 the
+environment of a body is the slot after its parameters. A call through a
+value, tail or not, holds the header to the program (step 29): the function
+takes an environment, and `slots` and `params` are the ones the stepper's
+program or the bridge's image gives it; the arity is that of the call, and
+every operand is a slot of the frame. Anything else is the trap of a
+toolchain defect that takes nothing. Only then does the callee take its
+reference to the value, so a tail transfer keeps the captures and
+descriptors of a value its outgoing frame alone held. From step 28 the
 first `labels` captures are zero-argument functions in canonical label order.
 Each holds the creator's descriptors. Ordinary value captures start at
 `FUNCTION_HEADER + labels`, followed by the body's descriptors.

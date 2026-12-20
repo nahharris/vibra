@@ -29,13 +29,22 @@ test \"sample\" do let _ be await core.sample() endlet endtest";
 pub(super) const LIMIT: u64 = 256 * 1024 * 1024;
 
 fn captured(source: &str, test: Option<&str>) -> WorkspaceCapture {
+    captured_with(&[("core", source)], test)
+}
+
+/// The project of the modules `app.<name>` of `modules`, and of the tests
+/// `test` beside them.
+fn captured_with(modules: &[(&str, &str)], test: Option<&str>) -> WorkspaceCapture {
     let root = &Path::new(env!("CARGO_MANIFEST_DIR"))
         .canonicalize()
         .unwrap();
     let real = RealTree::new();
     let mut staged = StagedTree::new(&real);
     staged.write(root.join("project.vibon"), PROJECT.as_bytes().to_vec());
-    staged.write(root.join("src/app/core.vib"), source.as_bytes().to_vec());
+    for (name, source) in modules {
+        let path = root.join(format!("src/app/{name}.vib"));
+        staged.write(path, source.as_bytes().to_vec());
+    }
     if let Some(test) = test {
         staged.write(root.join("tests/core.vib"), test.as_bytes().to_vec());
     }
@@ -44,7 +53,20 @@ fn captured(source: &str, test: Option<&str>) -> WorkspaceCapture {
 
 /// The program whose entry is `sample` of the module `source`.
 pub(super) fn checked(source: &str) -> (WorkspaceCapture, CheckedProgram) {
-    let capture = captured(source, None);
+    checked_modules(&[("core", source)])
+}
+
+/// The program whose entry is `sample` of the module `app.core`, one of
+/// `modules`, each `(name, source)` the module `app.<name>`.
+pub(super) fn checked_modules(
+    modules: &[(&str, &str)],
+) -> (WorkspaceCapture, CheckedProgram) {
+    let capture = captured_with(modules, None);
+    let source = modules
+        .iter()
+        .map(|(_, source)| *source)
+        .collect::<Vec<_>>()
+        .join("\n");
     let snapshot = capture
         .snapshot()
         .unwrap_or_else(|| panic!("{:?}", capture.diagnostics()));

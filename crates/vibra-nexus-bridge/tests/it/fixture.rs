@@ -509,6 +509,48 @@ pub fn demo_with_arity_defect() -> Fixture {
     fixture
 }
 
+// -- a held callee -------------------------------------------------------------
+
+extern "C" fn held_main(ctx: Ctx, resume: u32) -> u32 {
+    counted();
+    let body = || -> Result<u32, u32> {
+        if resume == 0 {
+            ok(sys::function(ctx, 0, 1, &[]))?;
+            ok(sys::scalar(ctx, 1, CLASS_I64, 5))?;
+            return Ok(sys::call(ctx, 2, &[], 2, 1));
+        }
+        ok(sys::drop_slot(ctx, 2))?;
+        Ok(sys::tail_call_value(ctx, 0, &[1]))
+    };
+    status(body())
+}
+
+extern "C" fn held_body(ctx: Ctx, _resume: u32) -> u32 {
+    counted();
+    sys::ret(ctx, 0)
+}
+
+extern "C" fn held_pause(ctx: Ctx, _resume: u32) -> u32 {
+    counted();
+    let body = || -> Result<u32, u32> {
+        ok(sys::scalar(ctx, 0, CLASS_I64, 0))?;
+        Ok(sys::ret(ctx, 0))
+    };
+    status(body())
+}
+
+/// The step functions of `stepper::held_callee`: `main` builds a function
+/// value of `body` and an operand, ends a step at a call of `pause`, then
+/// tail-calls the value.
+pub fn held_callee() -> Fixture {
+    Fixture::new(vec![
+        function(held_main, 4, 0, false),
+        function(held_body, 3, 1, true),
+        function(held_pause, 1, 0, false),
+        function(held_body, 3, 1, false),
+    ])
+}
+
 // -- non-tail recursion --------------------------------------------------------
 
 extern "C" fn deep_main(ctx: Ctx, resume: u32) -> u32 {

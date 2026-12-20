@@ -30,6 +30,7 @@ mod programs;
 mod projections;
 mod selection;
 mod source;
+mod tail_values;
 // Checked sources and the positions of a plan, shared with `vibra-conformance`.
 #[path = "../support/plans.rs"]
 mod support;

@@ -154,6 +154,20 @@ pub struct Stats {
     pub type_bytes: u64,
 }
 
+/// What a running program says of a function that a function value may name:
+/// one entered with an environment, whose frame has `slots` slots and which
+/// takes `params` operands. The header of every function value over it holds
+/// the same two numbers after the function. The stepper answers from its
+/// verified program and the bridge from the admitted image; a function that
+/// takes no environment, or that the program does not have, has no answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Callable {
+    /// The slots of its frame.
+    pub slots: u32,
+    /// The operands it takes, before the environment.
+    pub params: u32,
+}
+
 #[derive(Clone, Copy, Debug)]
 struct Frame {
     invocation: Invocation,
@@ -522,8 +536,19 @@ impl<'h> Context<'h> {
         Ok(cell)
     }
 
+    /// Moves the cells out of `slots`, which are all checked to be slots of
+    /// the frame before the first is taken: a bad one takes nothing.
     fn take_slots(&mut self, slots: &[u32]) -> Done<Vec<Cell>> {
+        self.held(slots)?;
         slots.iter().map(|slot| self.take_slot(*slot)).collect()
+    }
+
+    /// Checks that each of `slots` is a slot of the top frame.
+    fn held(&mut self, slots: &[u32]) -> Done<()> {
+        for slot in slots {
+            self.cell_index(*slot)?;
+        }
+        Ok(())
     }
 
     fn push_frame(
@@ -642,20 +667,24 @@ impl<'h> Context<'h> {
     }
 
     /// A non-tail call through the function value in the borrowed slot
-    /// `callee`.
+    /// `callee`. `program` says what the running program has at the function
+    /// the value names.
     ///
     /// # Errors
     ///
-    /// As [`Context::call`], and the trap of a toolchain defect for a callee
-    /// that is no function value or takes another number of operands.
+    /// As [`Context::call`], and the trap of a toolchain defect, with nothing
+    /// taken, for a callee that is no function value, whose header is not
+    /// what `program` gives its function, or that takes another number of
+    /// operands.
     pub fn call_value(
         &mut self,
         callee: u32,
         args: &[u32],
         dst: u32,
         resume: u32,
+        program: impl Fn(u32) -> Option<Callable>,
     ) -> Done<()> {
-        let (function, slots, env) = self.callee(callee, args.len())?;
+        let (function, slots, env) = self.callee(callee, args, program)?;
         let operands = self.take_slots(args)?;
         self.transfer(
             function,
@@ -679,13 +708,20 @@ impl<'h> Context<'h> {
     }
 
     /// A tail transfer through the function value in the borrowed slot
-    /// `callee`.
+    /// `callee`. The value may be held by nothing but the frame it replaces:
+    /// the callee's reference to it, and so its captures and descriptors, and
+    /// the operands are secured before that frame is released.
     ///
     /// # Errors
     ///
     /// As [`Context::call_value`].
-    pub fn tail_call_value(&mut self, callee: u32, args: &[u32]) -> Done<()> {
-        let (function, slots, env) = self.callee(callee, args.len())?;
+    pub fn tail_call_value(
+        &mut self,
+        callee: u32,
+        args: &[u32],
+        program: impl Fn(u32) -> Option<Callable>,
+    ) -> Done<()> {
+        let (function, slots, env) = self.callee(callee, args, program)?;
         let operands = self.take_slots(args)?;
         self.transfer(
             function,
@@ -843,28 +879,43 @@ impl<'h> Context<'h> {
 
     /// Reads the function value in a slot: the function, its frame size, and
     /// one more reference to the value, which becomes the callee's
-    /// environment.
-    fn callee(&mut self, slot: u32, operands: usize) -> Done<(u32, u32, Cell)> {
+    /// environment. Its header must be what `program` gives the function it
+    /// names, and its arity that of `args`, every one a slot of the frame.
+    /// Nothing is taken unless all of that holds.
+    fn callee(
+        &mut self,
+        slot: u32,
+        args: &[u32],
+        program: impl Fn(u32) -> Option<Callable>,
+    ) -> Done<(u32, u32, Cell)> {
+        self.held(args)?;
         let cell = self.slot(slot)?;
+        let store = &self.store;
         let read = (|| {
             let value = cell.as_ref().ok_or(StoreError::Fault)?;
-            if self.store.kind(value)? != kind::FUNCTION {
+            if store.kind(value)? != kind::FUNCTION
+                || store.len(value)? < FUNCTION_HEADER
+            {
                 return Err(StoreError::Fault);
             }
             let field = |index| {
-                let bits = self.store.cell(value, index)?.bits;
-                u32::try_from(bits).map_err(|_| StoreError::Fault)
+                let cell = store.cell(value, index)?;
+                if cell.class != vibra_ir::arena::class::I64 {
+                    return Err(StoreError::Fault);
+                }
+                u32::try_from(cell.bits).map_err(|_| StoreError::Fault)
             };
-            let header = (field(0)?, field(1)?, field(2)?);
-            self.store.dup(value)?;
-            Ok(header)
+            Ok((value, field(0)?, field(1)?, field(2)?))
         })();
-        let (function, slots, params) = self.check(read)?;
-        if usize::try_from(params).ok() != Some(operands) {
-            let dropped = self.store.drop_cell(cell);
-            self.check(dropped)?;
+        let (value, function, slots, params) = self.check(read)?;
+        let header = Callable { slots, params };
+        if program(function) != Some(header)
+            || usize::try_from(params).ok() != Some(args.len())
+        {
             return Err(self.defect());
         }
+        let kept = self.store.dup(value);
+        self.check(kept)?;
         Ok((function, slots, cell))
     }
 

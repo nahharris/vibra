@@ -1,0 +1,216 @@
+//! `docs/spec/06-runtime.md`, "Tail calls", on Windows: recursion through a
+//! function value in tail position, built as a harness root and run as a
+//! linked process at a quota of one and unbounded. The counters of its frame
+//! give the same peak of activations and of live storage at 10,000 and at
+//! 100,000 hops, for each callee kind; the same recursion with work pending
+//! after the call grows with its depth.
+
+use vibra_build::{ArchiveProfile, build_root};
+use vibra_host::root_data::{
+    RootCounters as Counters, RootEnding, RootKind, decode_frame,
+};
+use vibra_ir::arena::tree::Node;
+
+use crate::discovery::Tree;
+use crate::linked::{native, run};
+use crate::targets::{project, target_of};
+
+/// Mutual recursion through two functions held in record fields, across two
+/// modules: `even` and the entry in `app.main`, `odd` and the table in
+/// `app.relay`.
+const ACROSS: &[(&str, &str)] = &[
+    (
+        "relay",
+        "type Table of {even: Fn({Table I32 I32} I32) odd: Fn({Table I32 I32} I32)}
+       visibility @public endtype
+    fn odd takes {t: Table n: I32 acc: I32} returns r: I32 visibility @public do
+      if Equatable.equal(n 0i32) then return acc
+      else return t.even(t I32.sub(n 1i32) I32.add(acc 1i32)) endif endfn",
+    ),
+    (
+        "main",
+        "use @app.relay.Table enduse
+    use @app.relay.odd enduse
+    use @std.process.ExitCode enduse
+    fn even takes {t: Table n: I32 acc: I32} returns r: I32 do
+      if Equatable.equal(n 0i32) then return acc
+      else return t.odd(t I32.sub(n 1i32) I32.add(acc 1i32)) endif endfn
+    proc main returns code: ExitCode do
+      if Equatable.equal(even(Table(even: even odd: odd) DEPTH 0i32) DEPTH)
+      then return ExitCode(0u8) else return ExitCode(1u8) endif
+    endproc",
+    ),
+];
+
+/// A closure that calls itself through its parameter.
+const CLOSURE: &[(&str, &str)] = &[(
+    "main",
+    "use @std.process.ExitCode enduse
+    type Loop of {run: Fn({Loop I32 I32} I32)} endtype
+    proc main returns code: ExitCode do
+      let step be fn takes {l: Loop n: I32 acc: I32} returns r: I32 do
+        if Equatable.equal(n 0i32) then return acc
+        else return l.run(l I32.sub(n 1i32) I32.add(acc 1i32)) endif
+      endfn endlet
+      if Equatable.equal(step(Loop(run: step) DEPTH 0i32) DEPTH)
+      then return ExitCode(0u8) else return ExitCode(1u8) endif
+    endproc",
+)];
+
+/// A callee the outgoing frame alone holds: each hop makes a closure that
+/// captures `k` and tail-calls it, and the closure tail-calls `hop`.
+const OWNED: &[(&str, &str)] = &[(
+    "main",
+    "use @std.process.ExitCode enduse
+    fn hop takes {n: I32 acc: I32 k: I32} returns r: I32 do
+      if Equatable.equal(n 0i32) then return acc
+      else
+        let f be fn takes {m: I32 a: I32} returns r: I32 do
+          return hop(m I32.add(a k) k)
+        endfn endlet
+        return f(I32.sub(n 1i32) acc)
+      endif endfn
+    proc main returns code: ExitCode do
+      if Equatable.equal(hop(DEPTH 0i32 1i32) DEPTH)
+      then return ExitCode(0u8) else return ExitCode(1u8) endif
+    endproc",
+)];
+
+/// A generic function of another module as a value: its wrapper holds the
+/// descriptor of `Str`, which each hop uses to build a list of `T`.
+const GENERIC: &[(&str, &str)] = &[
+    (
+        "relay",
+        "type Spin(T) of {run: Fn({Spin(T) I32 I32 T} I32)} visibility @public endtype
+    fn spin(T) takes {s: Spin(T) n: I32 acc: I32 x: T} returns r: I32
+      visibility @public do
+      let _ be [x x] endlet
+      if Equatable.equal(n 0i32) then return acc
+      else return s.run(s I32.sub(n 1i32) I32.add(acc 1i32) x) endif endfn",
+    ),
+    (
+        "main",
+        "use @app.relay.Spin enduse
+    use @app.relay.spin enduse
+    use @std.process.ExitCode enduse
+    proc main returns code: ExitCode do
+      let s: Spin(Str) be Spin(run: spin) endlet
+      if Equatable.equal(spin(s DEPTH 0i32 \"a\") DEPTH)
+      then return ExitCode(0u8) else return ExitCode(1u8) endif
+    endproc",
+    ),
+];
+
+/// [`ACROSS`] with an addition after the call through the value.
+const PENDING: &[(&str, &str)] = &[
+    (
+        "relay",
+        "type Table of {even: Fn({Table I32 I32} I32) odd: Fn({Table I32 I32} I32)}
+       visibility @public endtype
+    fn odd takes {t: Table n: I32 acc: I32} returns r: I32 visibility @public do
+      if Equatable.equal(n 0i32) then return acc
+      else return I32.add(t.even(t I32.sub(n 1i32) acc) 1i32) endif endfn",
+    ),
+    (
+        "main",
+        "use @app.relay.Table enduse
+    use @app.relay.odd enduse
+    use @std.process.ExitCode enduse
+    fn even takes {t: Table n: I32 acc: I32} returns r: I32 do
+      if Equatable.equal(n 0i32) then return acc
+      else return I32.add(t.odd(t I32.sub(n 1i32) acc) 1i32) endif endfn
+    proc main returns code: ExitCode do
+      if Equatable.equal(even(Table(even: even odd: odd) DEPTH 0i32) DEPTH)
+      then return ExitCode(0u8) else return ExitCode(1u8) endif
+    endproc",
+    ),
+];
+
+/// The counters of the root `modules` at `depth`, built in `tree`, run at a
+/// quota of one and unbounded: the two runs return `ExitCode(0)` with the
+/// same counters but the yields, and hold no more than they retain.
+fn counters(tree: &Tree, modules: &[(&str, &str)], depth: u32) -> Option<Counters> {
+    let sources: Vec<(&str, String)> = modules
+        .iter()
+        .map(|(name, source)| (*name, source.replace("DEPTH", &format!("{depth}i32"))))
+        .collect();
+    let sources: Vec<(&str, &str)> = sources
+        .iter()
+        .map(|(name, source)| (*name, source.as_str()))
+        .collect();
+    let prepared = target_of(&project("", "[:]"), &sources);
+    let directory = tree.path(&format!("{depth}"));
+    let (_, options) = native(&directory, ArchiveProfile::Harness)?;
+    let built = build_root(&prepared.program, RootKind::Expression, "root", &options)
+        .unwrap_or_else(|error| panic!("{sources:?}: {error}"));
+    let [one, unbounded] = ["one", "unbounded"].map(|quota| {
+        let ran = run(&built.executable, &[quota], b"");
+        assert_eq!(ran.status, Some(0), "{quota}: {:?}", ran.stderr);
+        let line = ran.stdout.strip_suffix('\n').expect("an ended line");
+        let frame = decode_frame(line.as_bytes()).unwrap();
+        assert_eq!(frame.ending, RootEnding::Returned, "{quota}");
+        let payload = frame.payload.expect("the tree of the result");
+        assert!(
+            matches!(
+                payload.nodes(),
+                [Node::Object { .. }, Node::Scalar { bits: 0, .. }]
+            ),
+            "{quota}: {payload:?}"
+        );
+        assert_eq!(frame.counters.live, frame.counters.retained, "{quota}");
+        frame.counters
+    });
+    assert_eq!(
+        Counters { yields: 0, ..one },
+        Counters {
+            yields: 0,
+            ..unbounded
+        },
+        "the quota changes the yields alone"
+    );
+    Some(unbounded)
+}
+
+/// Guide 29, acceptance: indirect, cross-module, closure, owned and generic
+/// recursion through a callback at 10,000 and 100,000 hops has constant peak
+/// activations and live storage in a linked process.
+#[test]
+fn native_tail_recursion_through_a_value_has_the_same_peak_at_both_depths() {
+    for (name, modules) in [
+        ("across modules", ACROSS),
+        ("closure", CLOSURE),
+        ("owned by the outgoing frame", OWNED),
+        ("generic wrapper", GENERIC),
+    ] {
+        let tree = Tree::new(&format!("tail-{}", name.replace(' ', "-")));
+        let mut peaks = Vec::new();
+        for depth in [10_000, 100_000] {
+            let Some(counters) = counters(&tree, modules, depth) else {
+                return;
+            };
+            assert!(
+                counters.tail_transfers >= u64::from(depth),
+                "{name} at {depth}: {counters:?}"
+            );
+            peaks.push((counters.peak_frames, counters.peak_live));
+        }
+        assert_eq!(peaks[0], peaks[1], "{name}");
+        assert!(peaks[0].0 <= 3, "{name}: {peaks:?}");
+    }
+}
+
+/// The control: work pending after the call through the value keeps an
+/// activation per hop in a linked process too.
+#[test]
+fn native_pending_work_after_a_call_through_a_value_grows_with_the_depth() {
+    let tree = Tree::new("tail-pending");
+    let mut peaks = Vec::new();
+    for depth in [1_000, 10_000] {
+        let Some(counters) = counters(&tree, PENDING, depth) else {
+            return;
+        };
+        assert!(counters.peak_frames > u64::from(depth), "{counters:?}");
+        peaks.push(counters.peak_live);
+    }
+    assert!(peaks[1] > peaks[0], "{peaks:?}");
+}
