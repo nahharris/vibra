@@ -279,7 +279,7 @@ The final row requires every branch of this graph.
 | 49 | X3-19 | [Environment](steps/49.md) | 34, 36 | not started | — |
 | 50 | X3-19 | [Time and randomness](steps/50.md) | 04, 37 | landed | [evidence](evidence/50-time.md) |
 | 51 | X3-19 | [Host failure matrix](steps/51.md) | 47, 48, 49, 50 | not started | — |
-| 52 | X3-28 | [Callable guards](steps/52.md) | 25, 31 | not started | — |
+| 52 | X3-28 | [Callable guards](steps/52.md) | 25, 31 | landed | [evidence](evidence/52-callable-guards.md) |
 | 53 | X3-28 | [Conversion and proof](steps/53.md) | 52 | not started | — |
 | 54 | X3-28 | [Tail matrix](steps/54.md) | 20, 22, 29, 31, 38, 53, 56 | not started | — |
 | 55 | X3-29 | [Stored plans](steps/55.md) | 09, 25 | landed | [evidence](evidence/55-stored-plans.md) |
@@ -298,4 +298,5 @@ The final row requires every branch of this graph.
 | 73 | X3-18 | [Reduction limits](steps/73.md) | 05, 19, 46, 48 | not started | — |
 | 74 | X3-11 | [Product proofs by branch](steps/74.md) | 15 | landed | [evidence](evidence/74-product-proofs.md) |
 | 75 | X3-18 | [Named interpret root](steps/75.md) | 72 | landed | — |
-| 60 | exit | [Windows qualification](steps/60.md) | 64, 65, 66, 67, 73, 74, 75 | not started | — |
+| 76 | X3-15 | [Structural rows](steps/76.md) | 31, 56 | not started | — |
+| 60 | exit | [Windows qualification](steps/60.md) | 64, 65, 66, 67, 73, 74, 75, 76 | not started | — |

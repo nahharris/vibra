@@ -28,6 +28,7 @@ mod process;
 mod command;
 mod discovery;
 mod executable;
+mod guards;
 mod image;
 mod linked;
 mod object;

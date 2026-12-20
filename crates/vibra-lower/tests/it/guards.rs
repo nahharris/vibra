@@ -1,6 +1,7 @@
 //! Guard edges and the calls actually entered at each scheduler quota.
 
 use std::cell::RefCell;
+use vibra_diagnostics::ByteSpan;
 use vibra_exec::{Callee, Function, Program, Terminator};
 use vibra_ir::{Body, FunctionBody, Value};
 use vibra_lower::lower;
@@ -541,4 +542,245 @@ fn bare_invariant_leaves_only_the_wrapper() {
     bare.origins.clear();
     plain.origins.clear();
     assert_eq!(bare, plain);
+}
+
+/// The full names of the functions entered at `quota`, in order.
+fn entries(program: &Program, quota: u64) -> Vec<String> {
+    let code = Entries {
+        code: Evaluator::new(program).unwrap(),
+        calls: RefCell::default(),
+    };
+    let mut host = Refusing;
+    let mut ctx = Context::new(LIMIT, code.code.globals(), &mut host);
+    code.code.start(&mut ctx).unwrap();
+    loop {
+        match run(&mut ctx, &code, quota) {
+            Outcome::Completed => break,
+            Outcome::Yielded => {}
+            other => panic!("{other:?}"),
+        }
+    }
+    code.calls
+        .into_inner()
+        .into_iter()
+        .map(|index| program.functions[index as usize].name.clone())
+        .collect()
+}
+
+/// The functions of `app.core` named in `watched` are entered in the order
+/// `expected` gives, at each quota.
+fn watched(program: &Program, watched: &[&str], expected: &[&str]) {
+    for quota in [1, UNBOUNDED] {
+        let names = entries(program, quota);
+        let names = names
+            .iter()
+            .filter_map(|name| name.strip_prefix("app.core."))
+            .filter(|name| watched.contains(name))
+            .collect::<Vec<_>>();
+        assert_eq!(names, expected, "{program}");
+    }
+}
+
+/// For each call of the function named `callee`, the name of the function
+/// that makes it and the span of its origin. The origin table holds one
+/// origin for each instruction and each terminator, in program order.
+fn call_origins(program: &Program, callee: &str) -> Vec<(String, ByteSpan)> {
+    let mut position = 0;
+    let mut origins = Vec::new();
+    for function in &program.functions {
+        for block in &function.blocks {
+            position += block.insts.len();
+            if let Terminator::Call {
+                callee: Callee::Direct(id),
+                ..
+            }
+            | Terminator::TailCall {
+                callee: Callee::Direct(id),
+                ..
+            } = &block.term
+                && program.functions[id.index()].name == callee
+            {
+                origins.push((function.name.clone(), program.origins[position].span()));
+            }
+            position += 1;
+        }
+    }
+    origins
+}
+
+/// Each call of `app.core.denied` and `app.core.replace` is made outside
+/// `sample`, at an origin whose text is the consequence written inside the
+/// bytes `within` of `source`.
+fn consequences_at(program: &Program, source: &str, within: ByteSpan) {
+    for (callee, text) in [("denied", "denied()"), ("replace", "replace()")] {
+        let origins = call_origins(program, &format!("app.core.{callee}"));
+        assert!(!origins.is_empty(), "{program}");
+        for (caller, span) in origins {
+            assert_ne!(caller, "app.core.sample", "{program}");
+            assert_eq!(span.text(source), Some(text), "{program}");
+            assert!(within.contains_span(span), "{span:?} {within:?}");
+        }
+    }
+}
+
+/// The bytes of `source` from `from` to the end of `to` after it.
+fn between(source: &str, from: &str, to: &str) -> ByteSpan {
+    let start = source.find(from).unwrap();
+    let end = start + source[start..].find(to).unwrap() + to.len();
+    ByteSpan::new(start, end)
+}
+
+/// The predicates and consequences the callable tests below share. Each
+/// returns a list, so a candidate the exit guard replaces is storage the run
+/// must release.
+const CALLABLE: &str = "
+    fn allowed takes {n: U8} returns b: Bool do return Equatable.equal(n 1u8) endfn
+    fn denied returns r: List(U8) do return [7u8] endfn
+    fn never takes {r: List(U8)} returns b: Bool do return Bool.false() endfn
+    fn replace returns r: List(U8) do return [9u8] endfn
+    fn body takes {n: U8} returns r: List(U8) do return [n 2u8] endfn
+    fn other takes {n: U8} returns r: List(U8) do return [n 3u8] endfn
+    fn apply takes {f: Fn({U8} List(U8)) n: U8} returns r: List(U8) do return f(n) endfn";
+
+const WATCHED: [&str; 6] = ["allowed", "denied", "never", "replace", "body", "other"];
+
+fn list(values: &[u8]) -> Value {
+    Value::List(values.iter().map(|value| Value::U8(*value)).collect())
+}
+
+/// `docs/spec/02-type-system.md`, "Guards with `else`" and "Guards and
+/// callable types": an anonymous callable's `requires … else` runs once on
+/// entry, and when it fails its consequence is the result and neither the
+/// body nor the `ensures`, which would fail too, runs. When it holds, the
+/// candidate the body returns fails the `ensures` and is replaced once.
+/// Called by its `let` name and through a function value alike.
+#[test]
+fn anonymous_entry_failure_skips_the_body_and_a_failing_exit() {
+    let closure = "fn takes {x: U8} returns s: List(U8)
+          requires allowed(x) else denied()
+          ensures never(s) else replace()
+          do return body(x) endfn";
+    for call in ["c(ARG)", "apply(c ARG)"] {
+        for (arg, result, expected) in [
+            (0, [7], &["allowed", "denied"][..]),
+            (1, [9], &["allowed", "body", "never", "replace"][..]),
+        ] {
+            let source = format!(
+                "{CALLABLE}
+                fn sample returns r: List(U8) do
+                  let c be {closure} endlet
+                  return {}
+                endfn",
+                call.replace("ARG", &format!("{arg}u8"))
+            );
+            let program = agrees(&source, list(&result));
+            watched(&program, &WATCHED, expected);
+            consequences_at(&program, &source, between(&source, "let c be", "endlet"));
+        }
+    }
+}
+
+/// An interface whose abstract member `size` both types supply and whose
+/// default member `area` both inherit, under the same declared guards.
+const SIZED: &str = "
+    interface Sized
+      fn size
+        takes {value: Self n: U8}
+        returns r: List(U8)
+        requires allowed(n) else denied()
+        ensures never(r) else replace()
+      endfn
+      fn area
+        takes {value: Self n: U8}
+        returns r: List(U8)
+        requires allowed(n) else denied()
+        ensures never(r) else replace()
+        do
+          return body(n)
+      endfn
+    endinterface
+    type A of U8
+      impl Sized
+        fn size takes {value: Self m: U8} returns s: List(U8) do return other(m) endfn
+      endimpl
+    endtype
+    type B of U8
+      impl Sized
+        fn size takes {value: Self k: U8} returns t: List(U8) do return other(k) endfn
+      endimpl
+    endtype
+    fn measure(T) takes {t: T k: U8} returns r: List(U8) given {T: Sized} do
+      return Sized.MEMBER(t k)
+    endfn";
+
+/// `docs/spec/02-type-system.md`, "Guards and callable types": a contract
+/// guard with `else` runs on every call of every implementation, a supplied
+/// member and an inherited one alike, at a closed receiver, through an
+/// interface value and at a bounded type parameter. A failed entry check
+/// gives the declared consequence once and skips the body and the failing
+/// exit check; a passing one runs the implementation's own body and
+/// replaces its candidate once. Every copy keeps the contract's origins.
+#[test]
+fn member_guards_run_once_in_supplied_and_inherited_bodies() {
+    for (member, own) in [("size", "other"), ("area", "body")] {
+        for receiver in ["A", "B"] {
+            for call in [
+                "Sized.MEMBER(RECV(1u8) ARG)",
+                "Sized.MEMBER(held ARG)",
+                "measure(RECV(1u8) ARG)",
+            ] {
+                for (arg, result, expected) in [
+                    (0, [7], vec!["allowed", "denied"]),
+                    (1, [9], vec!["allowed", own, "never", "replace"]),
+                ] {
+                    let call = call
+                        .replace("RECV", receiver)
+                        .replace("ARG", &format!("{arg}u8"));
+                    let source = format!(
+                        "{CALLABLE}\n{SIZED}
+                        fn sample returns r: List(U8) do
+                          let held: Sized be {receiver}(1u8) endlet
+                          return {call}
+                        endfn"
+                    )
+                    .replace("MEMBER", member);
+                    let program = agrees(&source, list(&result));
+                    watched(&program, &WATCHED, &expected);
+                    let interface = between(&source, "interface Sized", "endinterface");
+                    consequences_at(&program, &source, interface);
+                }
+            }
+        }
+    }
+}
+
+/// The same declared obligation in a supplied and an inherited member: a
+/// bare contract `requires` that a dominating branch establishes leaves no
+/// code in either, and both run their bodies.
+#[test]
+fn a_bare_member_requires_leaves_no_code_in_either_implementation() {
+    let bare = SIZED
+        .replace("requires allowed(n) else denied()", "requires allowed(n)")
+        .replace("ensures never(r) else replace()\n", "")
+        .replace(
+            "return Sized.MEMBER(t k)",
+            "if allowed(k) then return Sized.MEMBER(t k) else return denied() endif",
+        );
+    for (member, own) in [("size", 3), ("area", 2)] {
+        for receiver in ["A", "B"] {
+            for (arg, result) in [(1, vec![1, own]), (0, vec![7])] {
+                let source = format!(
+                    "{CALLABLE}\n{bare}
+                    fn sample returns r: List(U8) do return measure({receiver}(1u8) {arg}u8) endfn"
+                )
+                .replace("MEMBER", member);
+                let program = agrees(&source, list(&result));
+                let callers = call_origins(&program, "app.core.allowed")
+                    .into_iter()
+                    .map(|(caller, _)| caller)
+                    .collect::<Vec<_>>();
+                assert_eq!(callers, ["app.core.measure"], "{program}");
+            }
+        }
+    }
 }
