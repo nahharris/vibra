@@ -129,9 +129,9 @@ fn every_row_is_generated_or_refused_by_name() {
         refused += 1;
     }
     // `u8.equal`, `fs.validNames`, the three assertion rows, the 59 plain and 60 checked
-    // integer rows and the four list rows run.
+    // integer rows, the four list rows and the 56 conversions run.
     assert_eq!(refused, rows.len() - vibra_nexus_bridge::INTRINSICS.len());
-    assert_eq!(vibra_nexus_bridge::INTRINSICS.len(), 5 + 59 + 60 + 4);
+    assert_eq!(vibra_nexus_bridge::INTRINSICS.len(), 5 + 59 + 60 + 4 + 56);
     let both = crate::programs::compiler_rows();
     let proof = verified(&both).expect("verified");
     for target in TARGETS {

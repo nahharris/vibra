@@ -182,6 +182,22 @@ const REMAINDER: &str = "docs/roadmap/nexus/x2-01-remainder.md";
 /// assert the same of the current code. Every other test of the list is a row.
 const HOMES: &[(&str, &[&str])] = &[
     (
+        "every_operation_of_every_integer_type_agrees_across_the_executors",
+        &[
+            "every_vector_of_every_integer_row_matches_through_the_context",
+            "integer_conversion_boundaries",
+            "integer_conversions_on_every_executor",
+        ],
+    ),
+    (
+        "each_operation_lowers_balanced_and_answers_in_both_executors",
+        &[
+            "compare_answers_less_equal_and_greater_on_every_executor",
+            "checked_arithmetic_returns_typed_results_on_every_executor",
+            "integer_conversions_on_every_executor",
+        ],
+    ),
+    (
         "division_and_remainder_test_the_divisor_and_trap_with_no_origin",
         &["checked_arithmetic_at_each_width", "atk_native_trap_origin"],
     ),

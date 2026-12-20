@@ -1,0 +1,13 @@
+id = "V2-TYPE-CONVERT-tryfrom-negative"
+rule = "V2-TYPE-CONVERT-tryfrom-negative"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#conversion: convert -1i32 to U64"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

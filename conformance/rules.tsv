@@ -631,7 +631,11 @@ V2-TYPE-GENERIC-bound-linked-conflict	active	02-type-system.md#bounds
 V2-TYPE-GENERIC-bound-undetermined	active	02-type-system.md#bounds
 V2-TYPE-GENERIC-bound-not-interface	active	02-type-system.md#bounds
 V2-TYPE-CONVERT-from-integer	active	02-type-system.md#conversion
+V2-TYPE-CONVERT-tryfrom-below	active	02-type-system.md#conversion
+V2-TYPE-CONVERT-tryfrom-high	active	02-type-system.md#conversion
 V2-TYPE-CONVERT-tryfrom-integer	active	02-type-system.md#conversion
+V2-TYPE-CONVERT-tryfrom-low	active	02-type-system.md#conversion
+V2-TYPE-CONVERT-tryfrom-negative	active	02-type-system.md#conversion
 V2-TYPE-CONVERT-no-from-narrowing	active	02-type-system.md#conversion
 V2-TYPE-CONVERT-redundant	active	02-type-system.md#conversion
 V2-TYPE-NOMINAL-dict-user-key	active	02-type-system.md#dict-keys-equality-and-order

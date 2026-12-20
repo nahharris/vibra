@@ -70,7 +70,7 @@ pub use verify::{
 /// The rows of [`INTRINSIC_ROWS`]: the two of the slice, the three assertion
 /// rows, the integer rows listed by type, then the four list rows.
 macro_rules! integer_rows {
-    ($($integer:ident: $($op:ident)*;)*) => {
+    ($($integer:ident: $($op:ident)*;)* | $($source:ident => $($target:ident)*;)*) => {
         &[
             CompilerIntrinsic::FsValidNames,
             CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Equal),
@@ -82,6 +82,7 @@ macro_rules! integer_rows {
             CompilerIntrinsic::ListAppend,
             CompilerIntrinsic::ListConcat,
             CompilerIntrinsic::ListSlice,
+            $($(CompilerIntrinsic::Convert(IntegerType::$source, IntegerType::$target),)*)*
         ]
     };
 }
@@ -104,7 +105,8 @@ macro_rules! integer_rows {
 /// type, `shiftLeft`, `shiftRight`, `equal` (but for `U8`, listed already) and
 /// `compare`, followed by the checked integer rows in ABI order. Then
 /// `list.length`, `list.append`, `list.concat` and `list.slice` of
-/// `docs/spec/02-type-system.md`, "Dict keys, equality, and order".
+/// `docs/spec/02-type-system.md`, "Dict keys, equality, and order", then the
+/// distinct integer conversions of 02 "Conversion".
 pub const INTRINSIC_ROWS: &[CompilerIntrinsic] = integer_rows! {
     I8: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
     I16: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
@@ -122,6 +124,15 @@ pub const INTRINSIC_ROWS: &[CompilerIntrinsic] = integer_rows! {
     U16: AddChecked SubChecked MulChecked DivChecked RemChecked ShiftLeftChecked ShiftRightChecked;
     U32: AddChecked SubChecked MulChecked DivChecked RemChecked ShiftLeftChecked ShiftRightChecked;
     U64: AddChecked SubChecked MulChecked DivChecked RemChecked ShiftLeftChecked ShiftRightChecked;
+    |
+    I8 => I16 I32 I64 U8 U16 U32 U64;
+    I16 => I8 I32 I64 U8 U16 U32 U64;
+    I32 => I8 I16 I64 U8 U16 U32 U64;
+    I64 => I8 I16 I32 U8 U16 U32 U64;
+    U8 => I8 I16 I32 I64 U16 U32 U64;
+    U16 => I8 I16 I32 I64 U8 U32 U64;
+    U32 => I8 I16 I32 I64 U8 U16 U64;
+    U64 => I8 I16 I32 I64 U8 U16 U32;
 };
 
 /// What [`verify`] requires of an [`Inst::Intrinsic`] over one row of
@@ -189,6 +200,18 @@ pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
             operands: &[ExpectedClass::Ref],
             result: BOOL,
         }),
+        CompilerIntrinsic::Convert(source, target) if row.is_row() => {
+            Some(IntrinsicRule {
+                operands: if source.bits() == 64 { &[W64] } else { &[W32] },
+                result: if !CompilerIntrinsic::conversion_is_total(source, target) {
+                    ExpectedClass::Object
+                } else if target.bits() == 64 {
+                    W64
+                } else {
+                    W32
+                },
+            })
+        }
         CompilerIntrinsic::Integer(integer, op) => {
             let wide = integer.bits() == 64;
             let (value, pair, amount): (_, &[ExpectedClass], &[ExpectedClass]) = if wide

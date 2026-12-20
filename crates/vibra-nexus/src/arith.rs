@@ -85,7 +85,7 @@ impl IntOp {
 
 /// The exact integer a cell holds as a value of `integer`, or `None` when the
 /// cell is not a canonical value of the type.
-fn decode(cell: Cell, integer: IntegerType) -> Option<i128> {
+pub(crate) fn decode(cell: Cell, integer: IntegerType) -> Option<i128> {
     let signed = integer.is_signed();
     let value = if integer.bits() == 64 {
         if cell.class != class::I64 {

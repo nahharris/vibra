@@ -1,0 +1,3 @@
+   Compiling vibra-nexus v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-06\crates\vibra-nexus)
+   Compiling vibra-nexus-bridge v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-06\crates\vibra-nexus-bridge)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.43s

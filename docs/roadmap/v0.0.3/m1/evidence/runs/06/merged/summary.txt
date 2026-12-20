@@ -1,0 +1,30 @@
+head 5df49138; RUSTFLAGS and RUSTDOCFLAGS = -D warnings
+[5df49138] cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
+system exit=0
+[5df49138] cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
+harness exit=0
+[5df49138] cargo test --locked --offline -p vibra-build --all-features
+build exit=0
+[5df49138] cargo test --locked --offline -p vibra-conformance --all-features differential
+differential exit=0
+[5df49138] cargo test --locked --offline -p vibra-conformance --all-features coverage
+coverage exit=0
+[5df49138] cargo test --locked --offline -p vibra-conformance --all-features --test it -- integer_conversions_on_every_executor the_checker_rejects_what_an_integer_type_has_no_operation_for
+conversions exit=0
+[5df49138] cargo test --locked --offline --workspace --all-targets --all-features --no-fail-fast
+workspace exit=0
+[5df49138] cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases
+corpus exit=0
+[5df49138] cargo fmt --all --check
+fmt exit=0
+[5df49138] cargo clippy --locked --offline --workspace --all-targets --all-features -- -D warnings
+windows exit=0
+[5df49138] cargo clippy --locked --offline --workspace --all-targets --all-features --target x86_64-unknown-linux-gnu --target-dir target/linux-lint -- -D warnings
+linux exit=0
+[5df49138] cargo doc --locked --offline --workspace --no-deps --all-features
+doc exit=0
+[5df49138] cargo test --locked --offline -p vibra-conformance --test it -- architecture_boundary:: diagnostic_registry:: evidence:: ambient_reads::
+boundary exit=0
+[5df49138] git diff --check
+diffcheck exit=0
+done

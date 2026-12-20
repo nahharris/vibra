@@ -1122,6 +1122,21 @@ fn checked_arithmetic_returns_typed_results_on_every_executor() {
     );
 }
 
+#[test]
+fn integer_conversions_on_every_executor() {
+    check_roots(
+        "integer_conversions_on_every_executor",
+        &[
+            "V2-TYPE-CONVERT-from-integer",
+            "V2-TYPE-CONVERT-tryfrom-integer",
+            "V2-TYPE-CONVERT-tryfrom-low",
+            "V2-TYPE-CONVERT-tryfrom-high",
+            "V2-TYPE-CONVERT-tryfrom-below",
+            "V2-TYPE-CONVERT-tryfrom-negative",
+        ],
+    );
+}
+
 fn check_integer_documents(cases: Vec<(Case, String)>, name: &'static str) {
     for (case, document) in &cases {
         matches_document(case, document);

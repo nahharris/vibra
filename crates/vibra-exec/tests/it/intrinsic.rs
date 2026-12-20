@@ -66,6 +66,18 @@ fn owed(row: CompilerIntrinsic) -> (Vec<ExpectedClass>, ExpectedClass) {
         "u64" => (W64, false),
         other => panic!("`{other}` has a rule and no programs in this suite"),
     };
+    if let CompilerIntrinsic::Convert(source, target) = row {
+        let (min, max) = source.range();
+        let (low, high) = target.range();
+        let result = if min < low || max > high {
+            ExpectedClass::Object
+        } else if target.bits() == 64 {
+            W64
+        } else {
+            W32
+        };
+        return (vec![t], result);
+    }
     match member {
         "add" | "sub" | "mul" => (vec![t, t], t),
         "neg" if signed => (vec![t], t),
@@ -458,8 +470,8 @@ fn the_result_of_a_row_has_the_class_of_its_rule() {
     }
     assert_eq!(
         objects,
-        8 + 60 + 3,
-        "eight orderings, sixty checked results, and the three list rows that build"
+        8 + 60 + 3 + 38,
+        "orderings, checked arithmetic, the three list rows that build and partial conversions"
     );
 }
 
@@ -575,9 +587,19 @@ fn the_rows_with_a_rule_are_those_of_the_slice() {
     assert_eq!(symbols[5..124], integers[..]);
     // The list rows of 02 "Dict keys, equality, and order" follow.
     assert_eq!(
-        symbols[124..],
+        symbols[124..128],
         ["list.length", "list.append", "list.concat", "list.slice"]
     );
+    // Then the distinct conversions of 02 "Conversion", by source and target.
+    let mut conversions = Vec::new();
+    for source in IntegerType::ALL {
+        for target in IntegerType::ALL {
+            if source != target {
+                conversions.push(format!("{}.to{}", source.owner(), target.name()));
+            }
+        }
+    }
+    assert_eq!(symbols[128..], conversions[..]);
     for row in CompilerIntrinsic::all() {
         assert_eq!(
             intrinsic_rule(row).is_some(),
