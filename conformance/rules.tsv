@@ -1791,6 +1791,11 @@ V2-CONTRACT-where-bare-record-proved	active	02-type-system.md#bare-guards
 V2-CONTRACT-where-bare-tuple-operands	active	02-type-system.md#type-invariants
 V2-CONTRACT-where-bare-tuple-refuted	active	02-type-system.md#bare-guards
 V2-CONTRACT-where-else-record-boundary	active	02-type-system.md#guards-with-else
+V2-TYPE-NOMINAL-representation-private-owner	active	02-type-system.md#representation-visibility
+V2-TYPE-NOMINAL-representation-private-owner-read	active	02-type-system.md#representation-visibility
+V2-TYPE-NOMINAL-representation-public-owner	active	02-type-system.md#representation-visibility
+V2-TYPE-NOMINAL-representation-omitted-owner	active	02-type-system.md#representation-visibility
+V2-TYPE-NOMINAL-representation-private-factory	active	02-type-system.md#representation-visibility
 V2-CONTRACT-where-bare-record-branch	active	02-type-system.md#bare-guards
 V2-CONTRACT-where-bare-record-wrong-predicate	active	02-type-system.md#bare-guards
 V2-CONTRACT-where-bare-tuple-branch	active	02-type-system.md#bare-guards

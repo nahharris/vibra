@@ -372,6 +372,23 @@ fn nested_wrappers_and_widening_match_on_both_executors() {
     );
 }
 
+/// A private representation is built and unwrapped in its owner. A public
+/// representation and an omitted section expose the constructor. Each
+/// source formats once and rechecks, and each case is judged on every
+/// executor.
+#[test]
+fn private_representation_matches_on_both_executors() {
+    check_roots(
+        "private-representation-roots",
+        &[
+            "V2-TYPE-NOMINAL-representation-private-owner",
+            "V2-TYPE-NOMINAL-representation-private-owner-read",
+            "V2-TYPE-NOMINAL-representation-public-owner",
+            "V2-TYPE-NOMINAL-representation-omitted-owner",
+        ],
+    );
+}
+
 #[test]
 fn wrappers_require_one_cell_and_the_checked_representation() {
     let tree = |kind, variant, text: &[&str]| {

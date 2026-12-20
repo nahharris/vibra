@@ -21,6 +21,7 @@ mod guards;
 mod host;
 mod matches;
 mod plans;
+mod private;
 mod products;
 mod programs;
 mod projections;

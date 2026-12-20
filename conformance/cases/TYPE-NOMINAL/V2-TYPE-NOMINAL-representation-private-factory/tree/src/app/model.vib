@@ -1,0 +1,29 @@
+type Token of U8
+  visibility @public
+  representation @private
+endtype
+
+fn make
+  takes {raw: U8}
+  returns token: Token
+  visibility @public
+  do
+    return Token(raw)
+endfn
+
+fn echo
+  takes {token: Token}
+  returns same: Token
+  visibility @public
+  do
+    return token
+endfn
+
+fn read
+  takes {token: Token}
+  returns raw: U8
+  visibility @public
+  do
+    let Token(raw) be token endlet
+    return raw
+endfn

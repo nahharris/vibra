@@ -424,6 +424,11 @@ V2-TYPE-NOMINAL-nested-atom	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-NOMINAL-record-construct	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-NOMINAL-record-distinct-fields	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-NOMINAL-recursive-list	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-NOMINAL-representation-omitted-owner	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-NOMINAL-representation-private-factory	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-NOMINAL-representation-private-owner	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-NOMINAL-representation-private-owner-read	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-NOMINAL-representation-public-owner	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-NOMINAL-structural-record-order	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-NOMINAL-variant-fields	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-NOMINAL-wrapper	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2

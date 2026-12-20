@@ -1,0 +1,7 @@
+use @std.process.ExitCode enduse
+
+use @app.model enduse
+
+proc main returns code: ExitCode do
+  return ExitCode(model.read(model.echo(model.make(7u8))))
+endproc

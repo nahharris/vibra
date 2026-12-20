@@ -239,7 +239,7 @@ The final row requires every branch of this graph.
 | 11 | X3-11 | [Wrappers](steps/11.md) | 03 | landed | [evidence](evidence/11-wrappers.md) |
 | 12 | X3-11 | [Interface packing](steps/12.md) | 11, 68, 69, 70 | landed | [evidence](evidence/12-interface-packing.md) |
 | 13 | X3-11 | [Projections](steps/13.md) | 09 | landed | [evidence](evidence/13-projections.md) |
-| 14 | X3-11 | [Private representation](steps/14.md) | 13 | not started | — |
+| 14 | X3-11 | [Private representation](steps/14.md) | 13 | landed | [evidence](evidence/14-private-representation.md) |
 | 15 | X3-11 | [Proved invariants](steps/15.md) | 09, 11 | landed | [evidence](evidence/15-proved-invariants.md) |
 | 16 | X3-11 | [Fallible invariants](steps/16.md) | 09, 10, 11 | landed | [evidence](evidence/16-fallible.md) |
 | 17 | X3-11 | [Ingress validation](steps/17.md) | 14, 15, 16 | not started | — |
