@@ -6,6 +6,7 @@ description = "02-type-system.md#declared-types: a declared tuple is built from 
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

@@ -6,6 +6,7 @@ description = "06-runtime.md#evaluation: a dict literal keeps the last value of 
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

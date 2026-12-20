@@ -2,10 +2,11 @@ id = "V2-TOOL-interpret-entry-first"
 rule = "V2-TOOL-interpret-entry"
 profile = "interpreterV2"
 operation = "interpret"
-description = "07-diagnostics-and-conformance.md#case-operations-and-inputs: the first function with no parameters is called, whatever its name: first precedes main, so the result is first's 1u8 and main is never entered"
+description = "07-diagnostics-and-conformance.md#case-operations-and-inputs: the case names its root with entry, so main is called although nine, first and second, all without parameters, are declared before it; nine is never entered, and main's second call gives second's 2u8"
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

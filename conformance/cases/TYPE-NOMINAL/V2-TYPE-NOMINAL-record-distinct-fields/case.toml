@@ -6,6 +6,7 @@ description = "02-type-system.md#structural-types: a record type and a record va
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

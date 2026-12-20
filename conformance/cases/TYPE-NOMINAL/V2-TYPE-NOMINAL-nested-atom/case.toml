@@ -6,6 +6,7 @@ description = "02-type-system.md#declared-types: nested wrappers preserve both d
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

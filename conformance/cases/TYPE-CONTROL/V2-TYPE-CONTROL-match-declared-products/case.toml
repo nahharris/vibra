@@ -6,6 +6,7 @@ description = "06-runtime.md#evaluation: a declared tuple pattern tests its comp
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

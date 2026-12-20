@@ -1245,7 +1245,6 @@ pub(crate) fn check_program(
         diagnostics,
         notes: std::mem::take(&mut program.notes),
         module_set: None,
-        entry: None,
         types: None,
         types_entries: None,
         functions: Vec::new(),
@@ -1296,7 +1295,6 @@ pub(crate) fn check_program(
     let lowered = pass.tests.keys().copied().collect::<Vec<_>>();
     match assemble(&program, &layout, &pass, &lowered, &reviewed.folds, false) {
         Ok(assembled) => {
-            result.entry = entry(&program, &layout);
             result.functions = assembled.functions;
             result.bare_requires = assembled.bare_requires;
             result.tests = checked_tests(&program, &assembled.tests, &BTreeMap::new());
@@ -2340,23 +2338,6 @@ fn implementation_record(
     )
     .map(Some)
     .map_err(|error| error.to_string())
-}
-
-/// The first function with no parameter that the first local module
-/// declares at its top level.
-fn entry(program: &Program<'_>, layout: &Layout) -> Option<usize> {
-    let module = program.modules.iter().position(|module| !module.embedded)?;
-    program
-        .functions
-        .iter()
-        .enumerate()
-        .filter(|(_, data)| data.module == module && data.owner.is_none())
-        .find(|(_, data)| {
-            data.signature
-                .as_ref()
-                .is_some_and(|signature| signature.parameters.is_empty())
-        })
-        .and_then(|(index, _)| layout.functions.get(index).copied().flatten())
 }
 
 /// One record of the `@types.v2` document: its sort key, the source and

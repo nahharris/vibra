@@ -6,6 +6,7 @@ description = "02-type-system.md#iteration: filter keeps exactly the items its c
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

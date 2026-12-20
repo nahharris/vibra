@@ -6,6 +6,7 @@ description = "02-type-system.md#conversion: a partial integer conversion is Try
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

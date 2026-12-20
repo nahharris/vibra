@@ -6,6 +6,7 @@ description = "02-type-system.md#implementations: an impl target argument that i
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

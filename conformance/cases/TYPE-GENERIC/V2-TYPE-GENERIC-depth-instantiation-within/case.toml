@@ -6,6 +6,7 @@ description = "02-type-system.md#structural-types: a chain of 63 generic functio
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

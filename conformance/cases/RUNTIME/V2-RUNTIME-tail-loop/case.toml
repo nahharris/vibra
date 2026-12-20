@@ -6,6 +6,7 @@ description = "06-runtime.md#tail-calls: a return of a call replaces the activat
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

@@ -6,6 +6,7 @@ description = "02-type-system.md#widening: an atom singleton widens to Atom at a
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

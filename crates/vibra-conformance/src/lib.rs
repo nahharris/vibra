@@ -59,10 +59,13 @@ pub use corpus::{Case, Corpus, CorpusError, corpus_root, workspace_root};
 pub use edit::EditHandler;
 pub use eval::EvalHandler;
 pub use format::FormatHandler;
-pub use interpret::{INTERPRET_BUDGET, InterpretHandler, observe_interpretation};
+pub use interpret::{
+    INTERPRET_BUDGET, InterpretHandler, case_entry, observe_interpretation,
+};
 pub use manifest::{
-    CaseExpectations, CaseInputs, CaseManifest, ExpectedDiagnostic, ExpectedFix,
-    ExpectedRelatedSpan, MANIFEST_FILE_NAME, ManifestError, Verdict,
+    CaseExpectations, CaseInputs, CaseManifest, ENTRY_MODULE, ExpectedDiagnostic,
+    ExpectedFix, ExpectedRelatedSpan, MANIFEST_FILE_NAME, ManifestError, Verdict,
+    entry_name,
 };
 pub use profile::{
     CaseObservation, ConformanceOperation, ConformanceProfile, HandlerError,

@@ -6,6 +6,7 @@ description = "06-runtime.md#evaluation: tuple and record patterns test the cell
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

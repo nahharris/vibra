@@ -521,7 +521,7 @@ this specification. They are never regenerated from an engine's output.
 | `format` | the same, plus one document | the formatted text and diagnostics |
 | `query` | a captured workspace, a subject, an offset, options | the versioned query result |
 | `edit` | a captured workspace, `operations`: one file holding the VIBON operation list | the edit plan, previewed |
-| `interpret` | one pure module, checked as a one-module workspace; its first function with no parameters is called | the canonical result or an observation failure; no host world |
+| `interpret` | one pure module, checked as a one-module workspace, and `entry`: the function it calls | the canonical result or an observation failure; no host world |
 | `eval` | one confined tree with its `project.vibon`, a subject, `arguments`: files each holding one `@value.v2` document | the canonical result document, or an observation error, or the diagnostics of a refused or limited evaluation |
 | `workspaceRun` | the same tree, one binary target | one `@targetRun.v2` document: startup, the entry's result, and the ordered audit trace in the supplied world |
 | `workspaceTest` | the same tree | one suite result with each test's trace, each test in a fresh world |
@@ -530,7 +530,13 @@ this specification. They are never regenerated from an engine's output.
 - A case names its inputs with the keys `source` (a source document),
   `project` (a project document), `data` (a list of data documents), `tree`
   (a confined tree, whose project document is `<tree>/project.vibon`), and
-  `hostWorld` (a host world document). A `query` case names `subject` (an
+  `hostWorld` (a host world document). An `interpret` case names `entry`
+  under `inputs`: a declaration reference, written as an atom as
+  `project.vibon`'s `entry` and `eval`'s `subject` are, to a function
+  without parameters, positional or labelled, that the source's module
+  `@app.main` declares at its top level, such as `entry = '@app.main.main'`.
+  A case without `entry`, or whose `entry` names no such function, is
+  malformed. A `query` case names `subject` (an
   atom, a position, or `@workspace`), `include`, and `expand` under
   `inputs`; its expectation `query` is the VIBON projection of the payload,
   and `index` an `@index.v2` document. An `edit` case names `operations`;
@@ -554,9 +560,8 @@ this specification. They are never regenerated from an engine's output.
 - Paths are relative to the case, confined, and checked by extension. The
   loader captures the tree first; a handler reads only that capture.
 - `interpret`'s entry is a fixture for observing values. It is not an
-  exception to the entry contract of a binary. A source that checks and
-  declares no function without parameters is `@tool.unavailable` at offset
-  0 of the source.
+  exception to the entry contract of a binary. A check that refutes the
+  source is observed alone, and nothing is called.
 - An `interpret` case's expectation `result` is the `@value.v2` document of
   the root's result. A result that cannot be shown, one that holds a
   function, a plan, or a grant, has no document: the root returned, so the

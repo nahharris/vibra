@@ -6,6 +6,7 @@ description = "02-type-system.md#coverage: an atom singleton type is covered by 
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

@@ -6,6 +6,7 @@ description = "06-runtime.md#integer-operations: From(T) on Str writes the short
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

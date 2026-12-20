@@ -6,6 +6,7 @@ description = "06-runtime.md#evaluation: where two arms match the subject, the f
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

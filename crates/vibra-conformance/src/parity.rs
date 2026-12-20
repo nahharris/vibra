@@ -151,8 +151,11 @@ fn interpret_check_accepts(case: &Case) -> bool {
     let Ok(source) = case.read_file(source_id) else {
         return false;
     };
+    let Some(entry) = case.manifest().inputs.entry.as_deref() else {
+        return false;
+    };
     let check = vibra_types::check_source(source_id, &source);
-    !check.has_errors() && check.module_set().is_some() && check.entry().is_some()
+    !check.has_errors() && check.root(entry).is_some()
 }
 
 fn workspace_run_check_accepts(case: &Case) -> bool {
@@ -753,7 +756,11 @@ fn root_uses(case: &Case) -> BTreeSet<(GapKind, String)> {
     let Ok(source) = case.read_file(source_id) else {
         return uses;
     };
-    let (_, Some(root)) = vibra_types::interpret_program(source_id, &source) else {
+    let Some(entry) = case.manifest().inputs.entry.as_deref() else {
+        return uses;
+    };
+    let Ok((_, Some(root))) = vibra_types::interpret_program(source_id, &source, entry)
+    else {
         return uses;
     };
     let program = vibra_lower::uses(&root);

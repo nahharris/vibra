@@ -6,6 +6,7 @@ description = "02-type-system.md#guards-with-else: a let pattern Result.ok over 
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

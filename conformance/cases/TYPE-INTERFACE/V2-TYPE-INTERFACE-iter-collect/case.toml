@@ -6,6 +6,7 @@ description = "02-type-system.md#iteration: collect is the items of successive n
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

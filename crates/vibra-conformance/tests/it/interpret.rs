@@ -12,8 +12,9 @@ use vibra_conformance::differential::{
     Executor, Observation, Quota, compare_observation,
 };
 use vibra_conformance::{
-    Case, ConformanceOperation, Corpus, INTERPRET_BUDGET, InterpretHandler,
-    ProfileHandler, Verdict, corpus_root, observe_interpretation,
+    Case, ConformanceOperation, Corpus, CorpusError, INTERPRET_BUDGET,
+    InterpretHandler, ProfileHandler, Verdict, case_entry, corpus_root,
+    observe_interpretation,
 };
 use vibra_diagnostics::Level;
 use vibra_interp::{Execution, RuntimeError};
@@ -45,7 +46,11 @@ fn execution(id: &str) -> Execution {
         .as_deref()
         .expect("one source");
     let source = case.read_file(source_id).expect("the source reads");
-    match interpret(source_id, &source, INTERPRET_BUDGET).run {
+    let entry = case_entry(case).expect("the case names its entry");
+    match interpret(source_id, &source, entry, INTERPRET_BUDGET)
+        .expect("the entry names the root")
+        .run
+    {
         Some(Ok(execution)) => execution,
         other => panic!("`{id}` did not run to a result: {other:?}"),
     }
@@ -142,7 +147,11 @@ fn a_value_through_an_interface_value_is_not_checked_again() {
     let section = "where isPositive ";
     let plain = source.replacen(section, &" ".repeat(section.len()), 1);
     assert_ne!(source, plain);
-    let run = |text: &str| match interpret("main.vib", text, INTERPRET_BUDGET).run {
+    let entry = case_entry(case).expect("the case names its entry");
+    let run = |text: &str| match interpret("main.vib", text, entry, INTERPRET_BUDGET)
+        .expect("the entry names the root")
+        .run
+    {
         Some(Ok(execution)) => execution,
         other => panic!("the source did not run to a result: {other:?}"),
     };
@@ -163,7 +172,8 @@ fn a_value_through_an_interface_value_is_not_checked_again() {
 #[test]
 fn an_interpret_run_that_traps_is_unknown_with_the_trap_diagnostic() {
     let source = "fn main returns r: U8 do return 7u8 endfn\n";
-    let outcome = interpret("main.vib", source, INTERPRET_BUDGET);
+    let outcome = interpret("main.vib", source, "@app.main.main", INTERPRET_BUDGET)
+        .expect("the source declares main");
     assert!(
         matches!(outcome.run, Some(Ok(_))),
         "the source returns: {:?}",
@@ -172,8 +182,8 @@ fn an_interpret_run_that_traps_is_unknown_with_the_trap_diagnostic() {
     let origin = outcome
         .check
         .module_set()
-        .zip(outcome.check.entry())
-        .and_then(|(set, entry)| set.functions().get(entry))
+        .zip(outcome.root)
+        .and_then(|(set, root)| set.functions().get(root))
         .map(|function| function.origin.clone())
         .expect("the root");
     for (trap, origin) in [
@@ -247,14 +257,22 @@ fn an_interpret_run_that_traps_is_unknown_with_the_trap_diagnostic() {
     assert_eq!(observed.verdict, Verdict::Accepted);
 }
 
-/// 07 "Case operations and inputs": the first function with no parameters is
-/// called. Its name has no part in the choice, so a function named `main` is
-/// entered only when no function without parameters precedes it. A function
-/// that takes a parameter is never the root, wherever it stands, and a call
-/// enters the function it names in every order.
+/// 07 "Case operations and inputs": the case names its root with `entry`, and
+/// that function is called, wherever it stands. Neither its position nor its
+/// name has a part in the choice: a function declared after other functions
+/// without parameters is entered when it is named, and a call enters the
+/// function it names in every order.
 #[test]
-fn the_root_is_the_first_function_without_parameters() {
-    let result = |text: &str| match interpret("main.vib", text, INTERPRET_BUDGET).run {
+fn the_root_is_the_function_the_entry_names() {
+    let result = |text: &str, entry: &str| match interpret(
+        "main.vib",
+        text,
+        entry,
+        INTERPRET_BUDGET,
+    )
+    .expect("the entry names the root")
+    .run
+    {
         Some(Ok(execution)) => execution.canonical,
         other => panic!("the source did not run to a result: {other:?}"),
     };
@@ -263,23 +281,48 @@ fn the_root_is_the_first_function_without_parameters() {
     let main = "fn main returns r: U8 do\n  let {_ b} be {first() second()} endlet\n  return b\nendfn\n";
     let first = "fn first returns r: U8 do return 1u8 endfn\n";
     let second = "fn second returns r: U8 do return 2u8 endfn\n";
-    // `first` is the root: `main` is never entered.
-    assert_eq!(result(&format!("{first}{second}{main}")), shown("1u8"));
-    assert_eq!(result(&format!("{first}{main}{second}")), shown("1u8"));
-    // `second` is the root.
-    assert_eq!(result(&format!("{second}{first}{main}")), shown("2u8"));
-    // `main` is the root, and its second call enters `second`.
-    assert_eq!(result(&format!("{main}{first}{second}")), shown("2u8"));
+    for order in [
+        format!("{first}{second}{main}"),
+        format!("{first}{main}{second}"),
+        format!("{second}{first}{main}"),
+        format!("{main}{first}{second}"),
+    ] {
+        // `main` is entered, and its second call enters `second`.
+        assert_eq!(result(&order, "@app.main.main"), shown("2u8"), "{order}");
+        assert_eq!(result(&order, "@app.main.first"), shown("1u8"), "{order}");
+        assert_eq!(result(&order, "@app.main.second"), shown("2u8"), "{order}");
+    }
 
-    // Callees that take a parameter precede `main` and are not roots: `main`
-    // is called, and each call enters the function it names.
+    // An accepted source whose function the entry does not name, or names
+    // with a parameter, has no root.
     let takes = "fn first takes {x: U8} returns r: U8 do return 1u8 endfn\n\
-                 fn second takes {x: U8} returns r: U8 do return 2u8 endfn\n\
-                 fn main returns r: U8 do\n  let {a b} be {first(7u8) second(7u8)} endlet\n  return ";
-    assert_eq!(result(&format!("{takes}a\nendfn\n")), shown("1u8"));
-    assert_eq!(result(&format!("{takes}b\nendfn\n")), shown("2u8"));
-}
+                 fn main returns r: U8 do return first(7u8) endfn\n";
+    assert_eq!(result(takes, "@app.main.main"), shown("1u8"));
+    for entry in [
+        "@app.main.first",
+        "@app.main.absent",
+        "@app.main",
+        "@std.bool.Bool.not",
+    ] {
+        let error = interpret("main.vib", takes, entry, INTERPRET_BUDGET)
+            .expect_err("the entry names no root");
+        assert_eq!(error.entry(), entry);
+    }
+    let labelled = "fn first labelled {x: U8 be 1u8} returns r: U8 do return x endfn\n";
+    assert!(
+        interpret("main.vib", labelled, "@app.main.first", INTERPRET_BUDGET).is_err()
+    );
 
+    // A check that refutes the source reports the check alone, whatever the
+    // entry names.
+    let refuted = "fn main returns r: U8 do return true endfn\n";
+    for entry in ["@app.main.main", "@app.main.absent"] {
+        let outcome = interpret("main.vib", refuted, entry, INTERPRET_BUDGET)
+            .expect("a refuted check is reported");
+        assert!(outcome.check.has_errors(), "{entry}");
+        assert!(outcome.run.is_none() && outcome.root.is_none(), "{entry}");
+    }
+}
 fn trap_code(trap: Trap) -> vibra_diagnostics::DiagnosticCode {
     trap.code()
 }
@@ -290,6 +333,19 @@ fn scratch_interpret(
     expect: &str,
     result: Option<&str>,
 ) -> Corpus {
+    scratch_entry(id, source, "entry = '@app.main.main'\n", expect, result)
+        .expect("the scratch corpus loads")
+}
+
+/// A corpus of one `interpret` case whose `inputs` end with `entry`, which
+/// may be empty.
+fn scratch_entry(
+    id: &str,
+    source: &str,
+    entry: &str,
+    expect: &str,
+    result: Option<&str>,
+) -> Result<Corpus, CorpusError> {
     let base = scratch_directory(id);
     write(&base, "rules.tsv", &rules(&[(id, "active")]));
     let directory = format!("cases/RUNTIME/{id}");
@@ -305,6 +361,7 @@ fn scratch_interpret(
              \n\
              [inputs]\n\
              source = \"main.vib\"\n\
+             {entry}\
              \n\
              [expect]\n\
              {expect}"
@@ -314,7 +371,7 @@ fn scratch_interpret(
     if let Some(result) = result {
         write(&base, &format!("{directory}/result.vibon"), result);
     }
-    Corpus::discover(base.join("cases")).expect("the scratch corpus loads")
+    Corpus::discover(base.join("cases"))
 }
 
 fn only_case(corpus: &Corpus) -> &Case {
@@ -322,4 +379,78 @@ fn only_case(corpus: &Corpus) -> &Case {
         panic!("the corpus has one case")
     };
     case
+}
+
+/// 07 "Case operations and inputs": the loader holds an `interpret` case's
+/// `entry` to its source. A root declared after other functions without
+/// parameters loads; a case without `entry`, or whose `entry` names no
+/// function the source declares at its top level, or one with a parameter,
+/// positional or labelled, is malformed, whatever the check of the source
+/// finds.
+#[test]
+fn the_loader_holds_the_entry_to_the_source() {
+    let source = "fn first returns r: U8 do return 1u8 endfn\n\
+                  fn taking takes {x: U8} returns r: U8 do return x endfn\n\
+                  fn labelling labelled {x: U8 be 1u8} returns r: U8 do return x endfn\n\
+                  type Box case box endtype\n\
+                  fn main returns r: U8 do return 2u8 endfn\n";
+    let expect = "verdict = \"accepted\"\n";
+    let loads = |id: &str, entry: &str| {
+        scratch_entry(id, source, &format!("entry = '{entry}'\n"), expect, None)
+    };
+    loads("V2-RUNTIME-entry-later", "@app.main.main")
+        .expect("a named later root loads");
+    loads("V2-RUNTIME-entry-earlier", "@app.main.first")
+        .expect("a named first root loads");
+    let missing = scratch_entry("V2-RUNTIME-entry-missing", source, "", expect, None)
+        .expect_err("a case without entry is malformed")
+        .to_string();
+    assert!(missing.contains("requires the `entry`"), "{missing}");
+    for (id, entry, needle) in [
+        (
+            "V2-RUNTIME-entry-unknown",
+            "@app.main.absent",
+            "names no function",
+        ),
+        (
+            "V2-RUNTIME-entry-type",
+            "@app.main.Box",
+            "names no function",
+        ),
+        (
+            "V2-RUNTIME-entry-takes",
+            "@app.main.taking",
+            "with parameters",
+        ),
+        (
+            "V2-RUNTIME-entry-labels",
+            "@app.main.labelling",
+            "with parameters",
+        ),
+    ] {
+        let error = loads(id, entry)
+            .expect_err("the entry is malformed")
+            .to_string();
+        assert!(error.contains(needle), "{entry}: {error}");
+    }
+    // A source the check refutes is held to its entry as written.
+    let refuted = "fn main returns r: U8 do return true endfn\n";
+    scratch_entry(
+        "V2-RUNTIME-entry-refuted",
+        refuted,
+        "entry = '@app.main.main'\n",
+        "verdict = \"refuted\"\n",
+        None,
+    )
+    .expect("a refuted source with its entry loads");
+    let error = scratch_entry(
+        "V2-RUNTIME-entry-refuted-unknown",
+        refuted,
+        "entry = '@app.main.absent'\n",
+        "verdict = \"refuted\"\n",
+        None,
+    )
+    .expect_err("the entry is malformed")
+    .to_string();
+    assert!(error.contains("names no function"), "{error}");
 }

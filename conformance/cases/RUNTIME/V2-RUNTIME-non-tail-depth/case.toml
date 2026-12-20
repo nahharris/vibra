@@ -6,6 +6,7 @@ description = "06-runtime.md#activations-and-memory: a deep non-tail recursion r
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

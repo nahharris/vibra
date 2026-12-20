@@ -6,6 +6,7 @@ description = "02-type-system.md#inference-and-checking: an empty dict takes its
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

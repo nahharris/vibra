@@ -6,6 +6,7 @@ description = "02-type-system.md#structural-types: {} is the empty tuple"
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

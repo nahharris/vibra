@@ -158,7 +158,7 @@ fn manifest_of_operation(operation: &str) -> String {
     let inputs = match operation {
         "reader" => "data = [\"input.vibon\"]",
         "projectDecode" => "project = \"project.vibon\"",
-        "interpret" => "source = \"main.vib\"",
+        "interpret" => "source = \"main.vib\"\nentry = '@app.main.main'",
         "format" => {
             "tree = \"workspace\"\nproject = \"workspace/project.vibon\"\n\
              source = \"workspace/src/main.vib\""
@@ -878,6 +878,13 @@ fn manifest_keys_belong_to_their_operations() {
             "",
             "`operations`",
         ),
+        ("workspaceCheck", "entry = '@app.main.main'", "", "`entry`"),
+        (
+            "eval",
+            "subject = \"@a\"\nentry = '@app.main.main'",
+            "",
+            "`entry`",
+        ),
         ("query", "", "", "requires the `subject`"),
         ("eval", "", "", "requires the `subject`"),
         ("edit", "", "", "requires the `operations`"),
@@ -1073,7 +1080,8 @@ fn every_edit_kind_is_planned_through_the_table() {
 fn interpreted(expect: &str) -> String {
     format!(
         "id = \"V2-TOOL-x\"\nrule = \"V2-TOOL-x\"\nprofile = \"interpreterV2\"\n\
-         operation = \"interpret\"\n\n[inputs]\nsource = \"main.vib\"\n\n\
+         operation = \"interpret\"\n\n[inputs]\nsource = \"main.vib\"\n\
+         entry = '@app.main.main'\n\n\
          [expect]\nverdict = \"accepted\"\n{expect}"
     )
 }
@@ -1103,4 +1111,36 @@ fn interpret_states_a_result_or_an_unshowable_value() {
         error.contains("at most one of `result` and `@tool.unsupportedValue`"),
         "{error}"
     );
+}
+
+/// 07 "Case operations and inputs": an `interpret` case names its root with
+/// `entry`, an atom of `@app.main` and one more part, the function's name. A
+/// case without it, or whose atom names no function of that module, is
+/// malformed.
+#[test]
+fn an_interpret_case_names_its_entry() {
+    let case = CaseManifest::from_str(&manifest_of_operation("interpret"))
+        .expect("an interpret case decodes");
+    assert_eq!(case.inputs.entry.as_deref(), Some("@app.main.main"));
+    let missing =
+        manifest_of_operation("interpret").replace("entry = '@app.main.main'\n", "");
+    assert!(
+        error_of(&missing).contains("requires the `entry`"),
+        "{}",
+        error_of(&missing)
+    );
+    for entry in [
+        "@app.main",
+        "@app.main.",
+        "@app.other.main",
+        "@app.main.Type.member",
+        "app.main.main",
+        "@app.main.endfn",
+        "",
+    ] {
+        let text = manifest_of_operation("interpret")
+            .replace("'@app.main.main'", &format!("'{entry}'"));
+        let error = error_of(&text);
+        assert!(error.contains("`entry`"), "{entry}: {error}");
+    }
 }

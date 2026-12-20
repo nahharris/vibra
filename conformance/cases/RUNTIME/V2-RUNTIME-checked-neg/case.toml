@@ -6,6 +6,7 @@ description = "06-runtime.md#integer-operations: I32.negChecked(-7i32) returns 7
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

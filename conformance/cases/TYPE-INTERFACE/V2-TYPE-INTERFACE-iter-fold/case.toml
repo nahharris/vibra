@@ -6,6 +6,7 @@ description = "02-type-system.md#iteration: fold applies step to the accumulator
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

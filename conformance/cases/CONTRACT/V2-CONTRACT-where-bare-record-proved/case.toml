@@ -6,6 +6,7 @@ description = "02-type-system.md#bare-guards: GUARD-1: a constant construction o
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

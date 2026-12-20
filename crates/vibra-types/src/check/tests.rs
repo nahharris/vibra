@@ -30,9 +30,19 @@ mod values;
 
 const SOURCE: &str = "main.vib";
 
+/// The root every test source here is entered at.
+const MAIN: &str = "@app.main.main";
+
+/// Checks and runs `source` from [`MAIN`]; an error when the source is
+/// accepted and declares no such root.
+fn interpret_main(source: &str) -> Result<crate::check::Interpretation, String> {
+    interpret(SOURCE, source, MAIN, MemoryBudget::DEFAULT)
+        .map_err(|error| error.to_string())
+}
+
 /// The canonical result of running `source`, or the diagnostics.
 fn run(source: &str) -> Result<String, String> {
-    let outcome = interpret(SOURCE, source, MemoryBudget::DEFAULT);
+    let outcome = interpret_main(source)?;
     match outcome.run {
         Some(Ok(execution)) => Ok(execution.canonical.clone()),
         Some(Err(error)) => Err(format!("{error:?}")),
@@ -229,7 +239,11 @@ fn tail_calls_run_in_constant_depth() {
                   if Equatable.equal(n 0i32) then return acc \
                   else return count(I32.sub(n 1i32) I32.add(acc 1i32)) endif endfn\n\
                   fn main returns r: I32 do return count(100000i32 0i32) endfn\n";
-    let outcome = interpret(SOURCE, source, MemoryBudget::DEFAULT);
+    let outcome = interpret_main(source);
+    assert!(outcome.is_ok(), "{outcome:?}");
+    let Ok(outcome) = outcome else {
+        return;
+    };
     assert!(
         matches!(outcome.run, Some(Ok(_))),
         "{:?} {:#?}",

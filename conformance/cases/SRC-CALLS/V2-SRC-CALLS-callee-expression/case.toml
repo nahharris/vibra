@@ -6,6 +6,7 @@ description = "02-type-system.md#application: the callee of an application is an
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

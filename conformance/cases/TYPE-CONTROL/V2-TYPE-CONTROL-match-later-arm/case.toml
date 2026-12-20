@@ -6,6 +6,7 @@ description = "06-runtime.md#evaluation: a later arm tests the subject as it was
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

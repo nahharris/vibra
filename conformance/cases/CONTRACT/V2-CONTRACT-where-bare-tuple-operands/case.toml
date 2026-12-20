@@ -6,6 +6,7 @@ description = "02-type-system.md#type-invariants: a construction of a declared t
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

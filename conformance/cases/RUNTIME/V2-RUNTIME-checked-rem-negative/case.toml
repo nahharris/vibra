@@ -6,6 +6,7 @@ description = "06-runtime.md#integer-operations: I16.remChecked(-7i16 3i16) retu
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

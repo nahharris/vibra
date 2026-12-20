@@ -6,6 +6,7 @@ description = "02-type-system.md#guards-and-callable-types: a callable whose req
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

@@ -6,6 +6,7 @@ description = "02-type-system.md#return-and-never: return spin(n), where spin re
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

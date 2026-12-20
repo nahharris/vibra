@@ -6,6 +6,7 @@ description = "06-runtime.md#evaluation: only the selected branch runs and the r
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

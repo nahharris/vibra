@@ -6,6 +6,7 @@ description = "02-type-system.md#bounds: a label naming another parameter takes 
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

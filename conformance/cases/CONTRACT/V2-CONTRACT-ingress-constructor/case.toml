@@ -6,6 +6,7 @@ description = "02-type-system.md#type-invariants: the constructor is an ingress 
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

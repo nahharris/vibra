@@ -6,6 +6,7 @@ description = "02-type-system.md#recursive-types: a type that holds itself throu
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

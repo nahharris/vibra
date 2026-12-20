@@ -6,6 +6,7 @@ description = "02-type-system.md#functions-as-values: the same case applied is a
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

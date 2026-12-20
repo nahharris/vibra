@@ -6,6 +6,7 @@ description = "06-runtime.md#integer-operations: U64.mulChecked(1844674407370955
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

@@ -6,6 +6,7 @@ description = "06-runtime.md#evaluation: Bool's case patterns test the subject's
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

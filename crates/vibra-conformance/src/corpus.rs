@@ -9,7 +9,9 @@
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
 
-use crate::manifest::{CaseManifest, MANIFEST_FILE_NAME, ManifestError};
+use vibra_syntax::Declaration;
+
+use crate::manifest::{CaseManifest, MANIFEST_FILE_NAME, ManifestError, entry_name};
 use crate::rules::{RuleIndex, RuleStatus, RulesError};
 
 /// The workspace root, found from this crate's manifest.
@@ -169,6 +171,7 @@ impl Corpus {
             validate_layout(&prefix_directory, &directory, &manifest)?;
             validate_rule(&rules, &directory, &manifest)?;
             validate_declared_files(&directory, &manifest)?;
+            validate_entry(&directory, &manifest)?;
             cases.push(Case {
                 directory,
                 manifest_path,
@@ -420,6 +423,60 @@ fn validate_declared_files(
         resolve_file(directory, snapshot, &manifest.id)?;
     }
     Ok(())
+}
+
+/// Holds an `interpret` case's `entry` to its source: the source declares,
+/// at its top level, a function of that name with no parameters, positional
+/// or labelled (`docs/spec/07-diagnostics-and-conformance.md`, "Case
+/// operations and inputs"). The source is read as written, so the case is
+/// malformed or not whatever its check finds.
+fn validate_entry(
+    directory: &Path,
+    manifest: &CaseManifest,
+) -> Result<(), CorpusError> {
+    let (Some(entry), Some(source)) = (
+        manifest.inputs.entry.as_deref(),
+        manifest.inputs.source.as_deref(),
+    ) else {
+        return Ok(());
+    };
+    let invalid = |message: String| CorpusError::InvalidCase {
+        path: directory.to_path_buf(),
+        message,
+    };
+    let name = entry_name(entry).ok_or_else(|| {
+        invalid(format!("the `entry` input `{entry}` names no function"))
+    })?;
+    let path = resolve_file(directory, source, &manifest.id)?;
+    let bytes = std::fs::read(&path).map_err(|error| CorpusError::Io {
+        path: path.clone(),
+        source: error,
+    })?;
+    let document = vibra_syntax::parse_source(Some(source), &bytes);
+    let declared = vibra_syntax::module(&document).and_then(|module| {
+        module
+            .declarations()
+            .into_iter()
+            .find_map(|declaration| match declaration {
+                Declaration::Fn(callable) | Declaration::Proc(callable)
+                    if callable.name().is_some_and(|text| text.text() == name) =>
+                {
+                    Some(callable.takes().is_empty() && callable.labelled().is_empty())
+                }
+                _ => None,
+            })
+    });
+    match declared {
+        Some(true) => Ok(()),
+        Some(false) => Err(invalid(format!(
+            "the `entry` input `{entry}` names a function with parameters; the \
+             root of an `interpret` case takes none"
+        ))),
+        None => Err(invalid(format!(
+            "the `entry` input `{entry}` names no function `{source}` declares at \
+             its top level"
+        ))),
+    }
 }
 
 fn is_relative_path(relative: &str, current_directory_allowed: bool) -> bool {

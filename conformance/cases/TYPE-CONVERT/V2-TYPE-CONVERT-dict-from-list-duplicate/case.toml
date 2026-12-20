@@ -6,6 +6,7 @@ description = "02-type-system.md#conversion: the converted dict holds its entrie
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

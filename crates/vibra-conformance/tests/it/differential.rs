@@ -402,6 +402,7 @@ fn executable_case_membership_is_independent_of_expected_result() {
              \n\
              [inputs]\n\
              source = \"main.vib\"\n\
+             entry = '@app.main.main'\n\
              \n\
              [expect]\n\
              verdict = \"accepted\"\n\

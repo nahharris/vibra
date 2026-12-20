@@ -6,6 +6,7 @@ description = "06-runtime.md#integer-operations: TryFrom(Str) on an integer type
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

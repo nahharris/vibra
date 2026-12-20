@@ -3,8 +3,8 @@
 //! `docs/spec/07-diagnostics-and-conformance.md`, "Case operations and
 //! inputs": an `interpret` case has one source, checked as the only module
 //! of a one-module library workspace (`docs/spec/05-tooling.md`, "One source
-//! alone"). An accepted source runs from its first function without
-//! parameters in the reference interpreter, and the case observes the
+//! alone"). An accepted source runs from the function its `entry` names
+//! in the reference interpreter, and the case observes the
 //! `@value.v2` document of the result. A run that ends with a host event
 //! establishes no result: its verdict is `unknown`, and it observes the
 //! event and its diagnostic. A run that ends in a trap is `unknown`, and
@@ -95,8 +95,8 @@ pub fn observe_interpretation(
         Some(Err(error)) if error.code() == DiagnosticCode::ToolUnsupportedValue => {
             let root = check
                 .module_set()
-                .zip(check.entry())
-                .and_then(|(set, entry)| set.functions().get(entry))
+                .zip(outcome.root)
+                .and_then(|(set, root)| set.functions().get(root))
                 .ok_or_else(|| {
                     HandlerError::new("a run that returned has a root function")
                 })?;
@@ -115,6 +115,20 @@ pub fn observe_interpretation(
     Ok(observation)
 }
 
+/// The root an `interpret` case names under `inputs`, which the loader holds
+/// to its source.
+///
+/// # Errors
+///
+/// [`HandlerError`] for a case that names none.
+pub fn case_entry(case: &Case) -> Result<&str, HandlerError> {
+    case.manifest()
+        .inputs
+        .entry
+        .as_deref()
+        .ok_or_else(|| HandlerError::new("an interpret case names its entry"))
+}
+
 /// The `interpret` handler: checks the case's source and runs it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct InterpretHandler;
@@ -129,7 +143,9 @@ impl ProfileHandler for InterpretHandler {
             HandlerError::new("an interpret case declares one source")
         })?;
         let source = case.read_file(source_id)?;
-        let outcome = interpret(source_id, &source, INTERPRET_BUDGET);
+        let outcome =
+            interpret(source_id, &source, case_entry(case)?, INTERPRET_BUDGET)
+                .map_err(|error| HandlerError::new(error.to_string()))?;
         observe_interpretation(&outcome)
     }
 }

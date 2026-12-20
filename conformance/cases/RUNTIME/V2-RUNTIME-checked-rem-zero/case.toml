@@ -6,6 +6,7 @@ description = "06-runtime.md#integer-operations: U64.remChecked(1u64 0u64) retur
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

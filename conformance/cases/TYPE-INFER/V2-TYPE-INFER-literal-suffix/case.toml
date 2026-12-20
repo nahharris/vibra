@@ -6,6 +6,7 @@ description = "02-type-system.md#scalars: a suffix fixes the literal type"
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

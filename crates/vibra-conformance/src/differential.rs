@@ -65,7 +65,7 @@ use vibra_workspace::run::{PreparedTarget, RunOutcome, prepare_target};
 use vibra_workspace::{Executed, Suite, run_tests_with};
 
 use crate::corpus::{Case, Corpus};
-use crate::interpret::{INTERPRET_BUDGET, InterpretHandler};
+use crate::interpret::{INTERPRET_BUDGET, InterpretHandler, case_entry};
 use crate::manifest::{ExpectedDiagnostic, Verdict};
 use crate::observation;
 use crate::parity::{Cell, ExecutableIndex, Inventory};
@@ -738,7 +738,9 @@ fn expression_root(
             HandlerError::new("an interpret case declares one source")
         })?;
     let source = case.read_file(source_id)?;
-    let (check, program) = vibra_types::interpret_program(source_id, &source);
+    let (check, program) =
+        vibra_types::interpret_program(source_id, &source, case_entry(case)?)
+            .map_err(|error| HandlerError::new(error.to_string()))?;
     let program = program.ok_or_else(|| check_ended(check.diagnostics()))?;
     Ok((check.diagnostics().to_vec(), program))
 }

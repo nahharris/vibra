@@ -6,6 +6,7 @@ description = "06-runtime.md#activations-and-memory: an unbounded non-tail recur
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "unknown"

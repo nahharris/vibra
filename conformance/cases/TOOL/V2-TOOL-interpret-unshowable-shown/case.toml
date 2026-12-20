@@ -6,6 +6,7 @@ description = "07-diagnostics-and-conformance.md#case-operations-and-inputs: the
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

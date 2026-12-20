@@ -3,10 +3,8 @@
 //! contract execution".
 
 use vibra_diagnostics::DiagnosticCode;
-use vibra_interp::MemoryBudget;
 
-use super::{SOURCE, at, faults, run, value};
-use crate::check::interpret;
+use super::{at, faults, interpret_main, run, value};
 
 /// A function that counts down from `n`: its cost shows whether it ran.
 const SPIN: &str = "fn spin takes {n: I32} returns r: I32 do if Equatable.equal(n 0i32) \
@@ -14,7 +12,7 @@ const SPIN: &str = "fn spin takes {n: I32} returns r: I32 do if Equatable.equal(
 
 /// The reductions a run of `source` took.
 fn reductions(source: &str) -> Result<u64, String> {
-    let outcome = interpret(SOURCE, source, MemoryBudget::DEFAULT);
+    let outcome = interpret_main(source)?;
     match outcome.run {
         Some(Ok(execution)) => Ok(execution.instrumentation.reduction_count),
         Some(Err(error)) => Err(format!("{error:?}")),

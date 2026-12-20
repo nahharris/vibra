@@ -6,6 +6,7 @@ description = "01-source-language.md#let: a record pattern binds the fields it n
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

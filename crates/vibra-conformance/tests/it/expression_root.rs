@@ -86,6 +86,7 @@ fn scratch(id: &str, source: &str, expect: &str, result: Option<&str>) -> Corpus
              \n\
              [inputs]\n\
              source = \"main.vib\"\n\
+             entry = '@app.main.main'\n\
              \n\
              [expect]\n\
              {expect}"
@@ -542,9 +543,11 @@ fn root_of(code: &dyn Code) -> Root<'_> {
     }
 }
 
-/// The checked program of `source`, which the check accepts.
+/// The checked program of `source`, which the check accepts, entered at
+/// `main`.
 fn program(source: &str) -> CheckedProgram {
-    let (check, program) = interpret_program("main.vib", source);
+    let (check, program) = interpret_program("main.vib", source, "@app.main.main")
+        .unwrap_or_else(|error| panic!("{error}"));
     program.unwrap_or_else(|| panic!("the check accepts: {:?}", check.diagnostics()))
 }
 
@@ -1109,7 +1112,8 @@ fn the_checker_rejects_what_an_integer_type_has_no_operation_for() {
         "@type.argumentMismatch",
     ));
     for (source, code) in programs {
-        let (check, program) = interpret_program("main.vib", &source);
+        let (check, program) = interpret_program("main.vib", &source, "@app.main.f")
+            .unwrap_or_else(|error| panic!("{error}"));
         assert!(program.is_none(), "{source}");
         let codes: Vec<&str> = check
             .diagnostics()
@@ -2596,7 +2600,7 @@ fn a_leaf_of_an_unknown_index_and_a_leaf_at_a_value_fail_the_harness() {
 #[test]
 fn the_interned_result_type_of_every_root_is_its_checked_type() {
     let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
-    let mut sources: Vec<(String, String)> = corpus
+    let mut sources: Vec<(String, String, String)> = corpus
         .cases()
         .iter()
         .filter(|case| {
@@ -2605,20 +2609,27 @@ fn the_interned_result_type_of_every_root_is_its_checked_type() {
         })
         .filter_map(|case| {
             let source = case.manifest().inputs.source.as_deref()?;
-            Some((case.manifest().id.clone(), case.read_file(source).ok()?))
+            let entry = case.manifest().inputs.entry.clone()?;
+            Some((
+                case.manifest().id.clone(),
+                case.read_file(source).ok()?,
+                entry,
+            ))
         })
         .collect();
     let committed = sources.len();
     assert!(committed > 0);
     sources.extend(
-        product_roots()
-            .into_iter()
-            .map(|(id, source, _)| (id.to_owned(), source)),
+        product_roots().into_iter().map(|(id, source, _)| {
+            (id.to_owned(), source, "@app.main.main".to_owned())
+        }),
     );
 
     let (mut accepted, mut accepted_committed, mut swapped) = (0, 0, 0);
-    for (position, (id, source)) in sources.iter().enumerate() {
-        let (_, Some(program)) = interpret_program("main.vib", source) else {
+    for (position, (id, source, entry)) in sources.iter().enumerate() {
+        let (_, Some(program)) = interpret_program("main.vib", source, entry)
+            .unwrap_or_else(|error| panic!("{id}: {error}"))
+        else {
             continue;
         };
         let (mut lowered, index) = match vibra_lower::lower_root(&program) {

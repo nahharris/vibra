@@ -6,6 +6,7 @@ description = "02-type-system.md#guards-with-else: an ensures with else returns 
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

@@ -6,6 +6,7 @@ description = "06-runtime.md#integer-operations: U8.shiftLeftChecked(0u8 8u32) r
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

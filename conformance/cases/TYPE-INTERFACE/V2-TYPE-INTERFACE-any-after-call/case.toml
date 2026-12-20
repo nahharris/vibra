@@ -6,6 +6,7 @@ description = "02-type-system.md#interface-values, 06-runtime.md#tail-calls: the
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

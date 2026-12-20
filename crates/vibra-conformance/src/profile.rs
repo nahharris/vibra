@@ -167,8 +167,8 @@ pub enum ConformanceOperation {
     /// A captured workspace and one file holding the VIBON operation list:
     /// the edit plan, previewed.
     Edit,
-    /// One pure module, checked as a one-module workspace, whose first
-    /// function with no parameters is called.
+    /// One pure module, checked as a one-module workspace, and the function
+    /// without parameters its `entry` names, which is called.
     Interpret,
     /// One confined tree, a subject, and its arguments, each a `@value.v2`
     /// document: the canonical result, an observation error, or the
