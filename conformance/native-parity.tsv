@@ -358,6 +358,9 @@ V2-TYPE-GENERIC-inferred-argument	pending v0.0.3-m1	pending v0.0.3-m1	pending v0
 V2-TYPE-GENERIC-one-body-two-types	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-GENERIC-argument-built-around-parameter	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-GENERIC-any-holds-instantiated-type	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-GENERIC-anonymous-creator-and-use	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-GENERIC-anonymous-parameter-named-twice	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-GENERIC-anonymous-expected-type	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-GENERIC-field-read-of-parameter	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-GENERIC-joint-inference	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-GENERIC-pair	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2

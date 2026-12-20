@@ -323,12 +323,19 @@ Each holds the creator's descriptors. Ordinary value captures start at
   and transfers the complete argument vector in parameter order. A
   procedure application fills the vector before creating the plan.
 
+- **A generic anonymous callable.** Step 26. The checked IR has no generic
+  closure: the checker replaces the callable's own type parameters by the
+  type arguments of each use, so a use is a closure written in the
+  positions of its creator alone. Each use has a body of its own, which
+  takes the operands and no descriptor. The creator's descriptors are its
+  captures, as for any closure, and a type argument of the use is a type of
+  the body: `Inst::Type` when it is closed, and the capture or an
+  instantiation over the captures when it is open in the creator. The two
+  substitutions therefore never share a position.
+
 The bodies of closures, wrappers, defaults and plans over values are numbered after
 every function and module value of the program, in the order the lowering
 first needs them.
-- **A generic anonymous callable** (26) takes its own binders as leading
-  parameters of its body, as a module function does, beside the creator's
-  descriptors in its captures.
 
 ### Interface values
 
@@ -505,6 +512,12 @@ an executor's output.
 **Captures (25).** A function value of a generic function at `U8`, a
 closure that outlives its generic creator and instantiates with the
 creator's argument, and a plan awaited twice that instantiates each time.
+
+**Generic callables (26).** One generic anonymous callable used at two
+types; one made in a generic function and used at a closed type, at the
+creator's parameter and at a type built around it, the creator run at two
+types; two callables that each declare `T`, one using the other; a type
+argument only the expected type fixes, and an application that fixes none.
 
 **Interface values (12).** The `U8` 200 widened to `Any` encodes as
 `{kind: @interface held: {format: @value.v2 typeInfo: @u8 value: 200u8}}`.

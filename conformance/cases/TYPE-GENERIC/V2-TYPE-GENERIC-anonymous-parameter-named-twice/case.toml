@@ -1,0 +1,13 @@
+id = "V2-TYPE-GENERIC-anonymous-parameter-named-twice"
+rule = "V2-TYPE-GENERIC-anonymous-parameter-named-twice"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#generics: two generic anonymous callables each declare a type parameter T, and a use of the first inside the second is instantiated at the type the use names"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

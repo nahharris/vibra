@@ -1,0 +1,13 @@
+id = "V2-TYPE-GENERIC-anonymous-expected-type"
+rule = "V2-TYPE-GENERIC-anonymous-expected-type"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#generics: a type parameter of a generic anonymous callable that no operand fixes is fixed by the expected type of each application"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

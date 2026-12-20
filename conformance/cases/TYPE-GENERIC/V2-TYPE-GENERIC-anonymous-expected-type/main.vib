@@ -1,0 +1,6 @@
+fn main returns r: {List(I32) List(Str)} do
+  let empty be fn(T) returns r: List(T) do return [] endfn endlet
+  let a: List(I32) be empty() endlet
+  let b: List(Str) be empty() endlet
+  return {a b}
+endfn

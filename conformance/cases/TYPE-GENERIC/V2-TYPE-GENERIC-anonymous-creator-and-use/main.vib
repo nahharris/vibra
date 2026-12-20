@@ -1,0 +1,5 @@
+fn make(T) takes {x: T} returns r: List(Any) do
+  let pair be fn(U) takes {y: U} returns p: Any do return {x y} endfn endlet
+  return [pair(1i32) pair(x) pair([x])]
+endfn
+fn main returns r: {List(Any) List(Any)} do return {make(200u8) make("k")} endfn

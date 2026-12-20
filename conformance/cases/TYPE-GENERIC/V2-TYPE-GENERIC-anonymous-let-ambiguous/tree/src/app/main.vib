@@ -1,0 +1,1 @@
+fn g returns r: I32 do let empty be fn(T) returns r: List(T) do return [] endfn endlet let _ be empty() endlet return 1i32 endfn
