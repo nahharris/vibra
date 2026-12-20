@@ -37,7 +37,10 @@
 //! `Ordering` is a reference to an object of kind `VARIANT` that has no cell,
 //! whose variant is the index of its case in the declaration the checked
 //! module set holds for the type, which is `less`, `equal`, `greater`
-//! (`vibra_ir`'s check of the library types), so `0`, `1` and `2`.
+//! (`vibra_ir`'s check of the library types), so `0`, `1` and `2`. An `F32` is
+//! an `F32` cell holding its IEEE bits in the low 32 bits and an `F64` an
+//! `F64` cell holding its 64 bits, as [`crate::float`] describes; every float
+//! row is computed there.
 //!
 //! # Lists
 //!
@@ -71,18 +74,22 @@
 
 use vibra_ir::Trap;
 use vibra_ir::arena::{STRIDE_CELLS, kind};
-use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
+use vibra_ir::external::{
+    CompilerIntrinsic, FloatOp, FloatType, IntegerOp, IntegerType,
+};
 use vibra_ir::names;
 
 use crate::arith::{self, IntOp};
 use crate::context::{Context, Failure, Halt};
+use crate::float;
 use crate::store::{Cell, Ref, Store, StoreError};
 use crate::tree::{NODE_LIMIT, Node, Tree, walk};
 
 /// The rows of [`INTRINSICS`]: the two of the slice, the three assertion
-/// rows, the integer rows listed by type, then the four list rows.
+/// rows, the integer rows listed by type, the four list rows, the integer
+/// conversions, `str.equal`, then the float rows listed by type.
 macro_rules! integer_rows {
-    ($($integer:ident: $($op:ident)*;)* | $($source:ident => $($target:ident)*;)*) => {
+    ($($integer:ident: $($op:ident)*;)* | $($source:ident => $($target:ident)*;)* | $($float:ident: $($float_op:ident)*;)*) => {
         &[
             CompilerIntrinsic::FsValidNames,
             CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Equal),
@@ -96,6 +103,7 @@ macro_rules! integer_rows {
             CompilerIntrinsic::ListSlice,
             $($(CompilerIntrinsic::Convert(IntegerType::$source, IntegerType::$target),)*)*
             CompilerIntrinsic::StrEqual,
+            $($(CompilerIntrinsic::Float(FloatType::$float, FloatOp::$float_op),)*)*
         ]
     };
 }
@@ -104,7 +112,8 @@ macro_rules! integer_rows {
 /// assertions, the plain and checked integer operations of `docs/spec/06-runtime.md`, "Integer operations", with
 /// `equal` and `compare`, for every integer type, `list.length`,
 /// `list.append`, `list.concat` and `list.slice`, then the distinct integer
-/// conversions. An executor rejects a
+/// conversions, then `add`, `sub`, `mul`, `div`, `neg`, `equal` and
+/// `compareTotal` of "Floating-point operations" for `F32` and `F64`. An executor rejects a
 /// program that holds any other row, by the row's name, before it runs any of
 /// it.
 ///
@@ -136,6 +145,9 @@ pub const INTRINSICS: &[CompilerIntrinsic] = integer_rows! {
     U16 => I8 I16 I32 I64 U8 U32 U64;
     U32 => I8 I16 I32 I64 U8 U16 U64;
     U64 => I8 I16 I32 I64 U8 U16 U32;
+    |
+    F32: Add Sub Mul Div Neg Equal CompareTotal;
+    F64: Add Sub Mul Div Neg Equal CompareTotal;
 };
 
 /// The index of each case of `Ordering` in its declaration.
@@ -253,6 +265,29 @@ impl Context<'_> {
                 // Validate the destination before allocating an owned result.
                 self.slot(dst)?;
                 self.integer(integer, op, operands)?
+            }
+            (CompilerIntrinsic::Float(float, op), operands) => {
+                // Validate the destination before allocating an `Ordering`.
+                self.slot(dst)?;
+                let mut cells = Vec::with_capacity(operands.len());
+                for slot in operands {
+                    cells.push(self.slot(*slot)?);
+                }
+                match float::apply(float, op, &cells) {
+                    Some(float::Answer::Value(cell)) => cell,
+                    Some(float::Answer::Bool(equal)) => Cell::i32(u32::from(equal)),
+                    Some(float::Answer::Order(order)) => {
+                        let case = match order {
+                            std::cmp::Ordering::Less => LESS,
+                            std::cmp::Ordering::Equal => EQUAL,
+                            std::cmp::Ordering::Greater => GREATER,
+                        };
+                        let built =
+                            self.store().alloc(kind::VARIANT, STRIDE_CELLS, 0, case);
+                        Cell::reference(self.check(built)?)
+                    }
+                    None => return Err(self.trap(Trap::InvalidCheckedProgram, 0)),
+                }
             }
             (CompilerIntrinsic::ListLength, [list]) => {
                 let list = self.slot(*list)?;
@@ -991,7 +1026,17 @@ mod tests {
             | CompilerIntrinsic::Convert(_, _) => 1,
             ASSERT_EQUAL | APPEND | CONCAT | STR_EQUAL => 2,
             SLICE => 3,
-            CompilerIntrinsic::Integer(_, IntegerOp::Neg | IntegerOp::NegChecked) => 1,
+            CompilerIntrinsic::Integer(_, IntegerOp::Neg | IntegerOp::NegChecked)
+            | CompilerIntrinsic::Float(_, FloatOp::Neg) => 1,
+            CompilerIntrinsic::Float(
+                _,
+                FloatOp::Add
+                | FloatOp::Sub
+                | FloatOp::Mul
+                | FloatOp::Div
+                | FloatOp::Equal
+                | FloatOp::CompareTotal,
+            ) => 2,
             CompilerIntrinsic::Integer(
                 _,
                 IntegerOp::Add
@@ -1272,6 +1317,9 @@ mod tests {
                             | CompilerIntrinsic::Convert(integer, _) => {
                                 class_of(*integer)
                             }
+                            CompilerIntrinsic::Float(float, _) => {
+                                float::class_of(*float)
+                            }
                             &SLICE => class::I64,
                             _ => class::I32,
                         };
@@ -1296,8 +1344,40 @@ mod tests {
                         match *row {
                             VALID_NAMES
                             | STR_EQUAL
-                            | CompilerIntrinsic::Integer(_, IntegerOp::Equal) => {
+                            | CompilerIntrinsic::Integer(_, IntegerOp::Equal)
+                            | CompilerIntrinsic::Float(_, FloatOp::Equal) => {
                                 assert_eq!(ctx.slot(DST).unwrap(), TRUE);
+                            }
+                            // Over positive zeros: a sum, a difference and a
+                            // product are the positive zero, the negation the
+                            // negative one, and the quotient a NaN.
+                            CompilerIntrinsic::Float(float, op) => {
+                                let got = float::canonical(ctx.slot(DST).unwrap());
+                                let class = float::class_of(float);
+                                let wide = float == FloatType::F64;
+                                let bits = match op {
+                                    FloatOp::Neg if wide => 1 << 63,
+                                    FloatOp::Neg => 1 << 31,
+                                    FloatOp::Div if wide => vibra_ir::CANONICAL_NAN_F64,
+                                    FloatOp::Div => {
+                                        u64::from(vibra_ir::CANONICAL_NAN_F32)
+                                    }
+                                    FloatOp::CompareTotal => {
+                                        assert!(
+                                            is_order(ctx, DST, EQUAL),
+                                            "{}",
+                                            row.symbol()
+                                        );
+                                        return;
+                                    }
+                                    _ => 0,
+                                };
+                                assert_eq!(
+                                    got,
+                                    Cell { class, bits },
+                                    "{}",
+                                    row.symbol()
+                                );
                             }
                             CompilerIntrinsic::Integer(_, IntegerOp::Compare) => {
                                 assert!(is_order(ctx, DST, EQUAL), "{}", row.symbol());
@@ -1723,7 +1803,8 @@ mod tests {
     fn a_row_outside_the_list_is_a_toolchain_defect() {
         let symbols: Vec<String> = INTRINSICS.iter().map(|row| row.symbol()).collect();
         // The rows held before keep their positions; 59 integer rows, 60 checked
-        // rows, the four list rows and the 56 conversions follow.
+        // rows, the four list rows, the 56 conversions, `str.equal` and the 14
+        // float rows follow.
         assert_eq!(
             symbols[..5],
             [
@@ -1734,7 +1815,7 @@ mod tests {
                 "assert.equal"
             ]
         );
-        assert_eq!(symbols.len(), 5 + 59 + 60 + 4 + 56 + 1);
+        assert_eq!(symbols.len(), 5 + 59 + 60 + 4 + 56 + 1 + 14);
         assert!(symbols.contains(&"i32.addChecked".to_owned()));
         assert_eq!(
             symbols[124..128],
@@ -1745,7 +1826,27 @@ mod tests {
             ("i8.toI16", "u64.toU32")
         );
         assert_eq!(symbols[184], "str.equal");
+        assert_eq!(
+            symbols[185..],
+            [
+                "f32.add",
+                "f32.sub",
+                "f32.mul",
+                "f32.div",
+                "f32.neg",
+                "f32.equal",
+                "f32.compareTotal",
+                "f64.add",
+                "f64.sub",
+                "f64.mul",
+                "f64.div",
+                "f64.neg",
+                "f64.equal",
+                "f64.compareTotal"
+            ]
+        );
         assert!(!symbols.contains(&"list.next".to_owned()));
+        assert!(!symbols.contains(&"f64.toStr".to_owned()));
         let mut others = CompilerIntrinsic::all();
         others.push(CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Neg));
         others.push(CompilerIntrinsic::Convert(IntegerType::U8, IntegerType::U8));
@@ -1798,6 +1899,319 @@ mod tests {
             assert_eq!(ctx.store().live_size(), before);
             assert_eq!(ctx.trap_record(), Some(DEFECT));
         });
+    }
+
+    /// The cell of a float sample of the registry.
+    fn float_sample(value: &Value) -> Cell {
+        match value {
+            Value::F32(bits) => Cell {
+                class: class::F32,
+                bits: u64::from(*bits),
+            },
+            Value::F64(bits) => Cell {
+                class: class::F64,
+                bits: *bits,
+            },
+            other => panic!("{other:?} is not a float sample"),
+        }
+    }
+
+    /// Runs the float row `row` over the cells `operands` and answers what it
+    /// wrote: a scalar, or the index of an ordering. Nothing but an
+    /// `Ordering` is allocated, and releasing it leaves the store as it was.
+    fn run_float(row: CompilerIntrinsic, operands: &[Cell]) -> Result<Cell, u32> {
+        in_frame(|ctx| {
+            let mut slots = Vec::new();
+            for (slot, cell) in (0_u32..).zip(operands) {
+                ctx.scalar(slot, cell.class, cell.bits).unwrap();
+                slots.push(slot);
+            }
+            let before = ctx.store().live_size();
+            ctx.intrinsic(row, &slots, DST, 0).unwrap();
+            for (slot, cell) in slots.iter().zip(operands) {
+                assert_eq!(ctx.slot(*slot).unwrap(), *cell, "operands are borrowed");
+            }
+            assert_eq!(ctx.take_charge(), 0, "a float row is not long work");
+            assert_eq!(ctx.trap_record(), None);
+            if matches!(row, CompilerIntrinsic::Float(_, FloatOp::CompareTotal)) {
+                let case = [LESS, EQUAL, GREATER]
+                    .into_iter()
+                    .find(|case| is_order(ctx, DST, *case))
+                    .expect("a case of `Ordering`");
+                ctx.drop_slot(DST).unwrap();
+                assert_eq!(ctx.store().live_size(), before);
+                return Err(case);
+            }
+            assert_eq!(ctx.store().live_size(), before, "a float is no object");
+            Ok(ctx.slot(DST).unwrap())
+        })
+    }
+
+    /// Every sample vector of the registry for every float row of
+    /// [`INTRINSICS`], run through [`Context::intrinsic`]. A vector states a
+    /// result as its observer sees it, so a NaN result is compared after
+    /// canonicalization. Each row has vectors, each ordering is answered at
+    /// each width, and both answers of `equal` are.
+    #[test]
+    fn every_vector_of_every_float_row_matches_through_the_context() {
+        let mut orders = std::collections::BTreeSet::new();
+        let mut equalities = std::collections::BTreeSet::new();
+        let mut rows = 0;
+        for row in INTRINSICS {
+            let CompilerIntrinsic::Float(float, op) = *row else {
+                continue;
+            };
+            rows += 1;
+            let mut ran = 0;
+            for vector in row.vectors() {
+                let operands: Vec<Cell> =
+                    vector.operands.iter().map(float_sample).collect();
+                let got = run_float(*row, &operands).map(float::canonical);
+                match (op, &vector.outcome) {
+                    (FloatOp::Equal, Outcome::Value(want)) => {
+                        let equal = *want == Value::bool(true);
+                        assert!(equal || *want == Value::bool(false), "{vector:?}");
+                        assert_eq!(got, Ok(Cell::i32(u32::from(equal))), "{vector:?}");
+                        equalities.insert((float, equal));
+                    }
+                    (FloatOp::CompareTotal, Outcome::Order(order)) => {
+                        let case = match *order {
+                            "less" => LESS,
+                            "equal" => EQUAL,
+                            "greater" => GREATER,
+                            other => panic!("{other}"),
+                        };
+                        assert_eq!(got, Err(case), "{vector:?}");
+                        orders.insert((float, case));
+                    }
+                    (_, Outcome::Value(want)) => {
+                        assert_eq!(got, Ok(float_sample(want)), "{vector:?}");
+                    }
+                    other => panic!("unaccounted vector {other:?}"),
+                }
+                ran += 1;
+            }
+            assert!(ran > 0, "`{}` has no vector", row.symbol());
+        }
+        assert_eq!(rows, 14);
+        assert_eq!(orders.len(), 2 * 3, "every ordering at each width");
+        assert_eq!(equalities.len(), 2 * 2, "both answers at each width");
+    }
+
+    /// 06 "Floating-point operations" at the exceptional values, through the
+    /// context: a NaN of either sign and of several payloads is unequal to
+    /// itself and to every other, and is one value of the total order, above
+    /// positive infinity; the two zeros are equal and ordered; and a sum that
+    /// ties in `F32` is exact in `F64`.
+    #[test]
+    fn the_exceptional_values_of_each_width_follow_the_specification() {
+        let row = |float, op| CompilerIntrinsic::Float(float, op);
+        let f32 = |bits: u32| Cell {
+            class: class::F32,
+            bits: u64::from(bits),
+        };
+        let f64 = |bits: u64| Cell {
+            class: class::F64,
+            bits,
+        };
+        let nans_32 = [0x7FC0_0000, 0xFFC0_0000, 0x7F80_0001, 0xFFFF_FFFF].map(f32);
+        let nans_64 = [
+            0x7FF8_0000_0000_0000,
+            0xFFF8_0000_0000_0000,
+            0x7FF0_0000_0000_0001,
+            u64::MAX,
+        ]
+        .map(f64);
+        for (float, nans, zero, negative_zero, infinity) in [
+            (
+                FloatType::F32,
+                nans_32,
+                f32(0),
+                f32(1 << 31),
+                f32(0x7F80_0000),
+            ),
+            (
+                FloatType::F64,
+                nans_64,
+                f64(0),
+                f64(1 << 63),
+                f64(0x7FF0_0000_0000_0000),
+            ),
+        ] {
+            let equal = row(float, FloatOp::Equal);
+            let total = row(float, FloatOp::CompareTotal);
+            for left in nans {
+                for right in nans {
+                    assert_eq!(run_float(equal, &[left, right]), Ok(FALSE));
+                    assert_eq!(run_float(total, &[left, right]), Err(EQUAL));
+                }
+                assert_eq!(run_float(total, &[infinity, left]), Err(LESS));
+                assert_eq!(run_float(total, &[left, infinity]), Err(GREATER));
+            }
+            assert_eq!(run_float(equal, &[zero, negative_zero]), Ok(TRUE));
+            assert_eq!(run_float(total, &[negative_zero, zero]), Err(LESS));
+            assert_eq!(run_float(total, &[zero, negative_zero]), Err(GREATER));
+            assert_eq!(run_float(total, &[zero, zero]), Err(EQUAL));
+            assert_eq!(
+                run_float(row(float, FloatOp::Neg), &[zero]),
+                Ok(negative_zero)
+            );
+            // `1 / 0` is positive infinity, and `0 / 0` a NaN, as values.
+            let div = row(float, FloatOp::Div);
+            let one = if float == FloatType::F32 {
+                f32(1.0_f32.to_bits())
+            } else {
+                f64(1.0_f64.to_bits())
+            };
+            assert_eq!(run_float(div, &[one, zero]), Ok(infinity));
+            assert_eq!(
+                run_float(div, &[zero, zero]).map(float::canonical),
+                Ok(nans[0])
+            );
+        }
+        // `2^24 + 1` ties in `F32` and rounds to the even `2^24`; in `F64` it
+        // is exact.
+        assert_eq!(
+            run_float(
+                row(FloatType::F32, FloatOp::Add),
+                &[f32(16_777_216.0_f32.to_bits()), f32(1.0_f32.to_bits())]
+            ),
+            Ok(f32(16_777_216.0_f32.to_bits()))
+        );
+        assert_eq!(
+            run_float(
+                row(FloatType::F64, FloatOp::Add),
+                &[f64(16_777_216.0_f64.to_bits()), f64(1.0_f64.to_bits())]
+            ),
+            Ok(f64(16_777_217.0_f64.to_bits()))
+        );
+    }
+
+    /// `assert.equal` observes its operands, so two NaNs of different signs
+    /// and payloads are equal and the two zeros are not (06 "NaN": "Negative
+    /// zero is normalized only where an operation says so").
+    #[test]
+    fn assert_equal_sees_one_nan_and_two_zeros() {
+        let floats = |class: u8, left: u64, right: u64| {
+            move |ctx: &mut Context<'_>| {
+                ctx.scalar(0, class, left).unwrap();
+                ctx.scalar(1, class, right).unwrap();
+            }
+        };
+        for (class, left, right) in [
+            (class::F64, 0xFFF8_0000_0000_0001, 0x7FF0_0000_0000_0001),
+            (class::F64, u64::MAX, 0x7FF8_0000_0000_0000),
+            (class::F32, 0xFFC0_0001, 0x7F80_0001),
+            (class::F32, 0xFFFF_FFFF, 0x7FC0_0000),
+        ] {
+            assert_eq!(
+                assertion(floats(class, left, right), ASSERT_EQUAL, &[0, 1]),
+                (Ok(VOID), None),
+                "{left:#x} and {right:#x}"
+            );
+        }
+        for (class, negative_zero) in [(class::F64, 1 << 63), (class::F32, 1 << 31)] {
+            let (answer, failure) =
+                assertion(floats(class, 0, negative_zero), ASSERT_EQUAL, &[0, 1]);
+            assert_eq!(answer, Err(Halt::Failed));
+            let scalar = |bits| {
+                crate::tree::Tree::new(vec![crate::tree::Node::Scalar { class, bits }])
+                    .unwrap()
+            };
+            assert_eq!(
+                failure.and_then(|failure| failure.operands),
+                Some((scalar(0), scalar(negative_zero)))
+            );
+        }
+    }
+
+    /// A float row over an operand that is no value of its type is a toolchain
+    /// defect: the other width, an integer cell, a reference. An `F32` cell
+    /// with a high bit set cannot be written at all.
+    #[test]
+    fn a_float_row_over_a_wrong_operand_is_a_toolchain_defect() {
+        let add_32 = CompilerIntrinsic::Float(FloatType::F32, FloatOp::Add);
+        let total_64 = CompilerIntrinsic::Float(FloatType::F64, FloatOp::CompareTotal);
+        defect(
+            "an `F64` for an `F32`",
+            |ctx| {
+                ctx.scalar(0, class::F32, 0).unwrap();
+                ctx.scalar(1, class::F64, 0).unwrap();
+            },
+            add_32,
+            &[0, 1],
+        );
+        defect(
+            "an integer for an `F32`",
+            |ctx| {
+                ctx.scalar(0, class::I32, 0).unwrap();
+                ctx.scalar(1, class::F32, 0).unwrap();
+            },
+            add_32,
+            &[0, 1],
+        );
+        defect(
+            "an `I64` for an `F64`",
+            |ctx| {
+                ctx.scalar(0, class::F64, 0).unwrap();
+                ctx.scalar(1, class::I64, 0).unwrap();
+            },
+            total_64,
+            &[0, 1],
+        );
+        defect(
+            "a reference for an `F64`",
+            |ctx| {
+                ctx.constant_text(0, kind::STR, "a").unwrap();
+                ctx.scalar(1, class::F64, 0).unwrap();
+            },
+            total_64,
+            &[0, 1],
+        );
+        in_frame(|ctx| {
+            assert_eq!(ctx.scalar(0, class::F32, 1 << 32), Err(Halt::Trap));
+            assert_eq!(ctx.trap_record(), Some(DEFECT));
+            assert_eq!(ctx.slot(0).unwrap(), Cell::EMPTY);
+        });
+        in_frame(|ctx| {
+            ctx.scalar(0, class::F32, u64::from(u32::MAX)).unwrap();
+            ctx.scalar(1, class::F64, u64::MAX).unwrap();
+            assert_eq!(ctx.trap_record(), None);
+        });
+    }
+
+    /// The object of an `Ordering` is the one allocation of a total
+    /// comparison: a store that admits nothing more ends the run with the
+    /// host event, the destination stays empty, and arithmetic still runs.
+    #[test]
+    fn a_total_comparison_that_cannot_allocate_is_the_host_event() {
+        let compare = CompilerIntrinsic::Float(FloatType::F64, FloatOp::CompareTotal);
+        let add = CompilerIntrinsic::Float(FloatType::F64, FloatOp::Add);
+        let at = |limit: u64, row: CompilerIntrinsic| {
+            let mut host = Refusing::default();
+            let mut ctx = Context::new(limit, 0, &mut host);
+            ctx.enter(0, SLOTS).ok()?;
+            ctx.scalar(0, class::F64, 1.0_f64.to_bits()).unwrap();
+            ctx.scalar(1, class::F64, 2.0_f64.to_bits()).unwrap();
+            let answer = ctx.intrinsic(row, &[0, 1], DST, 0);
+            Some((answer, ctx.slot(DST).unwrap(), ctx.trap_record()))
+        };
+        let fits = (0..1_000_000_u64)
+            .find(|limit| matches!(at(*limit, compare), Some((Ok(()), _, _))))
+            .expect("a comparison fits some limit");
+        let (answer, dst, trap) = at(fits - 1, compare).expect("the frame fits");
+        assert_eq!(answer, Err(Halt::Exhausted));
+        assert_eq!(dst, Cell::EMPTY);
+        assert_eq!(trap, None);
+        let (answer, dst, _) = at(fits - 1, add).expect("the frame fits");
+        assert_eq!(answer, Ok(()));
+        assert_eq!(
+            dst,
+            Cell {
+                class: class::F64,
+                bits: 3.0_f64.to_bits()
+            }
+        );
     }
 
     /// Builds in slot `slot` the list of the strings `texts`, through the

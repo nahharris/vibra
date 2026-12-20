@@ -984,8 +984,13 @@ impl<'h> Context<'h> {
     /// A trap for a slot outside the frame, and the trap of a toolchain
     /// defect for any other class: a reference is made by what builds its
     /// value, and a type descriptor by [`Context::type_descriptor`] alone.
+    /// The same trap for an `F32` whose bits do not fit 32 bits: the cell of
+    /// an `F32` holds its IEEE bits and nothing above them.
     pub fn scalar(&mut self, dst: u32, class: u8, bits: u64) -> Done<()> {
         if !matches!(class, class::I32 | class::I64 | class::F32 | class::F64) {
+            return Err(self.defect());
+        }
+        if class == class::F32 && bits > u64::from(u32::MAX) {
             return Err(self.defect());
         }
         self.set_slot(dst, Cell { class, bits })

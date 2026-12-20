@@ -678,6 +678,13 @@ V2-TYPE-INTERFACE-dispatch-tryfrom-str	active	02-type-system.md#dispatch
 V2-TYPE-INTERFACE-float-not-ordered	active	06-runtime.md#floating-point-operations
 V2-RUNTIME-float-ops	active	06-runtime.md#floating-point-operations
 V2-RUNTIME-float-nan-observed	active	06-runtime.md#floating-point-operations
+V2-RUNTIME-float-nan-negated	active	06-runtime.md#floating-point-operations
+V2-RUNTIME-float-zero-order	active	06-runtime.md#floating-point-operations
+V2-RUNTIME-float-total-nan	active	06-runtime.md#floating-point-operations
+V2-RUNTIME-float-round-width	active	06-runtime.md#floating-point-operations
+V2-RUNTIME-float-aggregate	active	06-runtime.md#floating-point-operations
+V2-RUNTIME-float-arithmetic	active	06-runtime.md#floating-point-operations
+V2-RUNTIME-float-assert-nan	active	06-runtime.md#floating-point-operations
 V2-RUNTIME-saturating	active	06-runtime.md#integer-operations
 V2-RUNTIME-checked	active	06-runtime.md#integer-operations
 V2-RUNTIME-checked-div-min	active	06-runtime.md#integer-operations

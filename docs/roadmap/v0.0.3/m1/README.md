@@ -232,7 +232,7 @@ The final row requires every branch of this graph.
 | 04 | X3-10 | [Integer primitives](steps/04.md) | 03 | landed | [evidence](evidence/04-integer-primitives.md) |
 | 05 | X3-10 | [Checked arithmetic](steps/05.md) | 04, 72 | landed | [evidence](evidence/05-checked-arithmetic.md) |
 | 06 | X3-10 | [Integer conversions](steps/06.md) | 05 | landed | [evidence](evidence/06-integer-conversions.md) |
-| 07 | X3-10 | [Floating point](steps/07.md) | 04 | not started | — |
+| 07 | X3-10 | [Floating point](steps/07.md) | 04 | landed | [evidence](evidence/07-floating-point.md) |
 | 08 | X3-10 | [Number and character conversion](steps/08.md) | 05, 07 | not started | — |
 | 09 | X3-11 | [Products](steps/09.md) | 03 | landed | [evidence](evidence/09-products.md) |
 | 10 | X3-11 | [Variants](steps/10.md) | 03 | landed | [evidence](evidence/10-variants.md) |

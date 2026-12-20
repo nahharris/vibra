@@ -1,0 +1,1 @@
+fn main returns r: {F64 F64 F64 F64 F64} do return {F64.add(0.1f64 0.2f64) F64.sub(1.0f64 0.25f64) F64.mul(1.5f64 -2.0f64) F64.div(1.0f64 4.0f64) F64.neg(2.5f64)} endfn

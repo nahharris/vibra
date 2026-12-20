@@ -1,0 +1,1 @@
+fn main returns r: F64 do return F64.neg(F64.div(0.0f64 0.0f64)) endfn

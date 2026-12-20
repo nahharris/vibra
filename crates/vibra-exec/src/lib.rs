@@ -55,7 +55,9 @@ mod verify;
 use std::collections::BTreeSet;
 
 use vibra_ir::external::host::HostOp;
-use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
+use vibra_ir::external::{
+    CompilerIntrinsic, FloatOp, FloatType, IntegerOp, IntegerType,
+};
 use vibra_ir::{SourceOrigin, Trap};
 
 pub use kinds::{InstKind, RULES};
@@ -69,9 +71,9 @@ pub use verify::{
 
 /// The rows of [`INTRINSIC_ROWS`]: the two of the slice, the three assertion
 /// rows, the integer rows listed by type, the four list rows, the integer
-/// conversions, then `str.equal`.
+/// conversions, `str.equal`, then the float rows listed by type.
 macro_rules! integer_rows {
-    ($($integer:ident: $($op:ident)*;)* | $($source:ident => $($target:ident)*;)*) => {
+    ($($integer:ident: $($op:ident)*;)* | $($source:ident => $($target:ident)*;)* | $($float:ident: $($float_op:ident)*;)*) => {
         &[
             CompilerIntrinsic::FsValidNames,
             CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Equal),
@@ -85,6 +87,7 @@ macro_rules! integer_rows {
             CompilerIntrinsic::ListSlice,
             $($(CompilerIntrinsic::Convert(IntegerType::$source, IntegerType::$target),)*)*
             CompilerIntrinsic::StrEqual,
+            $($(CompilerIntrinsic::Float(FloatType::$float, FloatOp::$float_op),)*)*
         ]
     };
 }
@@ -108,7 +111,9 @@ macro_rules! integer_rows {
 /// `compare`, followed by the checked integer rows in ABI order. Then
 /// `list.length`, `list.append`, `list.concat` and `list.slice` of
 /// `docs/spec/02-type-system.md`, "Dict keys, equality, and order", then the
-/// distinct integer conversions of 02 "Conversion".
+/// distinct integer conversions of 02 "Conversion", then `add`, `sub`, `mul`,
+/// `div`, `neg`, `equal` and `compareTotal` of 06 "Floating-point operations"
+/// for `F32` and then `F64`.
 pub const INTRINSIC_ROWS: &[CompilerIntrinsic] = integer_rows! {
     I8: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
     I16: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
@@ -135,6 +140,9 @@ pub const INTRINSIC_ROWS: &[CompilerIntrinsic] = integer_rows! {
     U16 => I8 I16 I32 I64 U8 U32 U64;
     U32 => I8 I16 I32 I64 U8 U16 U64;
     U64 => I8 I16 I32 I64 U8 U16 U32;
+    |
+    F32: Add Sub Mul Div Neg Equal CompareTotal;
+    F64: Add Sub Mul Div Neg Equal CompareTotal;
 };
 
 /// What [`verify`] requires of an [`Inst::Intrinsic`] over one row of
@@ -154,7 +162,9 @@ pub struct IntrinsicRule {
 /// A `Bool` is an `I32` cell holding `0` or `1`, a `Void` the `I32` zero, and a
 /// `List` a reference. An integer type of at most 32 bits is an `I32` cell and a
 /// 64-bit one an `I64` cell; the amount of a shift is a `U32`, so an `I32` cell. An
-/// `Ordering` is a reference to the object of its case, which has no cell.
+/// `Ordering` is a reference to the object of its case, which has no cell. An
+/// `F32` is an `F32` cell and an `F64` an `F64` cell, each holding the IEEE
+/// bits of the value.
 ///
 /// The three assertion rows end the running test when they do not hold, and
 /// answer `Void` when they do. `assert.equal` compares two values of one
@@ -174,7 +184,26 @@ pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
     const BOOL: ExpectedClass = W32;
     const VOID: ExpectedClass = W32;
     const LIST: ExpectedClass = ExpectedClass::Object;
+    const X32: ExpectedClass = ExpectedClass::Scalar(ScalarClass::F32);
+    const X64: ExpectedClass = ExpectedClass::Scalar(ScalarClass::F64);
     match row {
+        CompilerIntrinsic::Float(float, op) => {
+            let (value, pair, one): (_, &[ExpectedClass], &[ExpectedClass]) =
+                match float {
+                    FloatType::F32 => (X32, &[X32, X32], &[X32]),
+                    FloatType::F64 => (X64, &[X64, X64], &[X64]),
+                };
+            let (operands, result) = match op {
+                FloatOp::Add | FloatOp::Sub | FloatOp::Mul | FloatOp::Div => {
+                    (pair, value)
+                }
+                FloatOp::Neg => (one, value),
+                FloatOp::Equal => (pair, BOOL),
+                FloatOp::CompareTotal => (pair, ExpectedClass::Object),
+                FloatOp::ToStr | FloatOp::Parse => return None,
+            };
+            Some(IntrinsicRule { operands, result })
+        }
         CompilerIntrinsic::ListLength => Some(IntrinsicRule {
             operands: &[LIST],
             result: W64,

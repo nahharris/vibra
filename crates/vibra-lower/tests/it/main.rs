@@ -108,6 +108,26 @@ fn first_forms_and_refusals() {
             vibra_exec::verified(&code).expect("verified widening");
             continue;
         }
+        // The wrapper fixture holds an `F64` literal, which lowers: the cell
+        // is the bits of the checked constant in the class of its width.
+        if *name == form::CONSTRUCTION_WRAPPER {
+            let code = lower(program).expect("a wrapper of an `F64` literal lowers");
+            let scalars: Vec<_> = code
+                .functions
+                .iter()
+                .flat_map(|function| &function.blocks)
+                .flat_map(|block| &block.insts)
+                .filter_map(|inst| match inst {
+                    vibra_exec::Inst::Scalar { class, bits, .. } => {
+                        Some((*class, *bits))
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(scalars, [(vibra_exec::ScalarClass::F64, 1.5_f64.to_bits())]);
+            vibra_exec::verified(&code).expect("verified wrapper");
+            continue;
+        }
         if *name == form::INTRINSIC {
             assert_eq!(
                 lower(program).map_err(reason),

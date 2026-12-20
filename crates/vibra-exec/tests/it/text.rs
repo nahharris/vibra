@@ -669,6 +669,45 @@ fn an_entry_without_parameters_prints_no_params_section() {
     assert!(text.starts_with("program entry=f0 globals=[f0]\n  constants\n"));
 }
 
+/// A float scalar prints its class and every bit of its cell, so the sign of
+/// a zero and the sign and payload of a NaN are in the text: two programs
+/// that differ in one of them have different texts.
+#[test]
+fn a_float_scalar_prints_its_class_and_every_bit() {
+    for (class, bits, line) in [
+        (ScalarClass::F32, 1 << 31, "s0 = scalar F32 2147483648"),
+        (ScalarClass::F32, 0xFFC0_0001, "s0 = scalar F32 4290772993"),
+        (
+            ScalarClass::F64,
+            1 << 63,
+            "s0 = scalar F64 9223372036854775808",
+        ),
+        (
+            ScalarClass::F64,
+            0x7FF0_0000_0000_0001,
+            "s0 = scalar F64 9218868437227405313",
+        ),
+        (ScalarClass::F64, 0, "s0 = scalar F64 0"),
+    ] {
+        let mut program = everything();
+        let Inst::Scalar {
+            class: written,
+            bits: held,
+            ..
+        } = &mut program.functions[0].blocks[0].insts[0]
+        else {
+            panic!("the first instruction is a scalar");
+        };
+        (*written, *held) = (class, bits);
+        let text = program.to_string();
+        assert!(
+            text.lines().any(|found| found.trim() == line),
+            "{line}\n{text}"
+        );
+        assert_eq!(text, program.clone().to_string());
+    }
+}
+
 #[test]
 fn text_form_is_deterministic() {
     let program = everything();

@@ -1,0 +1,8 @@
+use @std.assert enduse
+
+test "one nan" do
+  let wide be F64.div(0.0f64 0.0f64) endlet
+  assert.equal(wide F64.neg(wide))
+  let narrow be F32.div(0.0f32 0.0f32) endlet
+  assert.equal(F32.neg(narrow) narrow)
+endtest

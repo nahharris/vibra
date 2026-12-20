@@ -64,6 +64,23 @@ fn owed(row: CompilerIntrinsic) -> (Vec<ExpectedClass>, ExpectedClass) {
         _ => {}
     }
     let (owner, member) = symbol.split_once('.').expect("a dotted symbol");
+    // 06 "Floating-point operations": `add`, `sub`, `mul` and `div` are
+    // `Fn({T T} T)`, `neg` `Fn({T} T)`, `equal` `Fn({T T} Bool)` and
+    // `compareTotal` `Fn({T T} Ordering)`. An `F32` is an `F32` cell and an
+    // `F64` an `F64` cell.
+    if let Some(t) = match owner {
+        "f32" => Some(ExpectedClass::Scalar(ScalarClass::F32)),
+        "f64" => Some(ExpectedClass::Scalar(ScalarClass::F64)),
+        _ => None,
+    } {
+        return match member {
+            "add" | "sub" | "mul" | "div" => (vec![t, t], t),
+            "neg" => (vec![t], t),
+            "equal" => (vec![t, t], BOOL),
+            "compareTotal" => (vec![t, t], ExpectedClass::Object),
+            _ => panic!("`{symbol}` has a rule and no programs in this suite"),
+        };
+    }
     let (t, signed) = match owner {
         "i8" | "i16" | "i32" => (W32, true),
         "u8" | "u16" | "u32" => (W32, false),
@@ -377,6 +394,7 @@ fn atk_native_verify_intrinsic() {
 #[test]
 fn the_result_of_a_row_has_the_class_of_its_rule() {
     let mut objects = 0;
+    let mut floats = 0;
     for row in INTRINSIC_ROWS {
         let case = Case::new(*row);
         let (_, result) = owed(*row);
@@ -409,6 +427,28 @@ fn the_result_of_a_row_has_the_class_of_its_rule() {
             entry(case.slots(), vec![block(insts, ret(case.spare()))])
         };
         match result {
+            // A float selects no branch: only an integer scalar does.
+            ExpectedClass::Scalar(class @ (ScalarClass::F32 | ScalarClass::F64)) => {
+                floats += 1;
+                assert_rejected(
+                    &branch,
+                    &VerifyErrorKind::ClassMismatch {
+                        slot: Slot(case.dst()),
+                        expected: ExpectedClass::IntScalar,
+                        found: ValueClass::Scalar(class),
+                    },
+                    &row.symbol(),
+                );
+                assert_rejected(
+                    &read,
+                    &VerifyErrorKind::ClassMismatch {
+                        slot: Slot(case.dst()),
+                        expected: ExpectedClass::Object,
+                        found: ValueClass::Scalar(class),
+                    },
+                    &row.symbol(),
+                );
+            }
             ExpectedClass::Scalar(class) => {
                 assert_accepted(&branch, &row.symbol());
                 // It is no object: a read of one of its cells is rejected.
@@ -475,8 +515,13 @@ fn the_result_of_a_row_has_the_class_of_its_rule() {
     }
     assert_eq!(
         objects,
-        8 + 60 + 3 + 38,
-        "orderings, checked arithmetic, the three list rows that build and partial conversions"
+        8 + 60 + 3 + 38 + 2,
+        "orderings, checked arithmetic, the three list rows that build, partial conversions and the two total orders"
+    );
+    assert_eq!(
+        floats,
+        2 * 5,
+        "`add`, `sub`, `mul`, `div` and `neg` of each width"
     );
 }
 
@@ -606,7 +651,15 @@ fn the_rows_with_a_rule_are_those_of_the_slice() {
     }
     assert_eq!(symbols[128..184], conversions[..]);
     // Then `str.equal`, which literal patterns of a `Str` or an atom compare with.
-    assert_eq!(symbols[184..], ["str.equal"]);
+    assert_eq!(symbols[184], "str.equal");
+    // Then the float rows of 06 "Floating-point operations", `F32` first.
+    let mut floats = Vec::new();
+    for owner in ["f32", "f64"] {
+        for member in ["add", "sub", "mul", "div", "neg", "equal", "compareTotal"] {
+            floats.push(format!("{owner}.{member}"));
+        }
+    }
+    assert_eq!(symbols[185..], floats[..]);
     for row in CompilerIntrinsic::all() {
         assert_eq!(
             intrinsic_rule(row).is_some(),

@@ -26,6 +26,22 @@ pub(super) fn compare(ctx: &mut Context<'_>, expected: &Value) {
             Value::I32(n) => assert_eq!(cell, Cell::i32(n.cast_unsigned())),
             Value::I64(n) => assert_eq!(cell, Cell::i64(n.cast_unsigned())),
             Value::U64(n) => assert_eq!(cell, Cell::i64(*n)),
+            // A float is the bits of its width in the cell of its class; a NaN
+            // is compared as its observer sees it, the one canonical NaN.
+            Value::F32(bits) => assert_eq!(
+                vibra_nexus::float::canonical(cell),
+                vibra_nexus::float::canonical(Cell {
+                    class: vibra_ir::arena::class::F32,
+                    bits: u64::from(*bits),
+                })
+            ),
+            Value::F64(bits) => assert_eq!(
+                vibra_nexus::float::canonical(cell),
+                vibra_nexus::float::canonical(Cell {
+                    class: vibra_ir::arena::class::F64,
+                    bits: *bits,
+                })
+            ),
             Value::Void => assert_eq!(cell, Cell::i32(0)),
             Value::Atom(text) => {
                 let object = cell.as_ref().unwrap();
@@ -139,6 +155,148 @@ pub(super) fn agrees(source: &str, expected: Value) -> Program {
         assert!(!origin.span().text(text).unwrap().is_empty());
     }
     program
+}
+
+/// `docs/spec/06-runtime.md`, "Floating-point operations", lowered from
+/// source and run on the stepper at a quota of one and unbounded, each held to
+/// the interpreter and to the value written here. A literal is the bits of the
+/// checked constant, so a negative zero keeps its sign and a value that is not
+/// a binary fraction keeps the rounding of its width. Arithmetic is IEEE at
+/// the width of its type, division by zero is a value, `equal` is IEEE
+/// equality and `compareTotal` the total order over canonical values.
+#[test]
+fn floats_at_their_exceptional_values_through_every_row() {
+    let ordering = |case: &str| Value::Variant {
+        case: case.into(),
+        fields: vec![],
+    };
+    let f32 = |value: f32| Value::F32(value.to_bits());
+    let f64 = |value: f64| Value::F64(value.to_bits());
+    let cases: Vec<(&str, &str, Value)> = vec![
+        // Literals: the bits of the checked constant.
+        ("F32", "0.1f32", f32(0.1)),
+        ("F64", "0.1f64", f64(0.1)),
+        ("F32", "-0.0f32", Value::F32(1 << 31)),
+        ("F64", "-0.0f64", Value::F64(1 << 63)),
+        ("F64", "1e300f64", f64(1e300)),
+        ("F32", "3.4028235e38f32", f32(f32::MAX)),
+        ("F64", "5e-324f64", Value::F64(1)),
+        // Arithmetic at the width of the type: a tie in `F32`, exact in `F64`.
+        ("F32", "F32.add(16777216.0f32 1.0f32)", f32(16_777_216.0)),
+        ("F64", "F64.add(16777216.0f64 1.0f64)", f64(16_777_217.0)),
+        ("F32", "F32.div(1.0f32 3.0f32)", Value::F32(0x3EAA_AAAB)),
+        (
+            "F64",
+            "F64.div(1.0f64 3.0f64)",
+            Value::F64(0x3FD5_5555_5555_5555),
+        ),
+        ("F64", "F64.sub(1.0f64 0.25f64)", f64(0.75)),
+        ("F32", "F32.mul(1.5f32 -2.0f32)", f32(-3.0)),
+        (
+            "F64",
+            "F64.add(0.1f64 0.2f64)",
+            f64(0.300_000_000_000_000_04),
+        ),
+        // Overflow is an infinity, and division by zero a value.
+        ("F32", "F32.mul(3.4028235e38f32 2.0f32)", f32(f32::INFINITY)),
+        ("F64", "F64.div(1.0f64 0.0f64)", f64(f64::INFINITY)),
+        ("F64", "F64.div(-1.0f64 0.0f64)", f64(f64::NEG_INFINITY)),
+        ("F64", "F64.div(1.0f64 -0.0f64)", f64(f64::NEG_INFINITY)),
+        ("F64", "F64.div(0.0f64 0.0f64)", f64(f64::NAN)),
+        ("F32", "F32.div(0.0f32 0.0f32)", f32(f32::NAN)),
+        (
+            "F32",
+            "F32.sub(F32.div(1.0f32 0.0f32) F32.div(1.0f32 0.0f32))",
+            f32(f32::NAN),
+        ),
+        // Negation flips the sign of a zero, and a negated NaN is the NaN.
+        ("F32", "F32.neg(0.0f32)", Value::F32(1 << 31)),
+        ("F64", "F64.neg(-0.0f64)", Value::F64(0)),
+        ("F64", "F64.neg(F64.div(0.0f64 0.0f64))", f64(f64::NAN)),
+        // IEEE equality.
+        ("Bool", "F64.equal(0.0f64 -0.0f64)", Value::bool(true)),
+        ("Bool", "F32.equal(1.5f32 1.5f32)", Value::bool(true)),
+        ("Bool", "F32.equal(0.1f32 0.2f32)", Value::bool(false)),
+        (
+            "Bool",
+            "F64.equal(F64.div(0.0f64 0.0f64) F64.div(0.0f64 0.0f64))",
+            Value::bool(false),
+        ),
+        (
+            "Bool",
+            "F32.equal(F32.div(0.0f32 0.0f32) 0.0f32)",
+            Value::bool(false),
+        ),
+        // The total order.
+        (
+            "Ordering",
+            "F64.compareTotal(-0.0f64 0.0f64)",
+            ordering("less"),
+        ),
+        (
+            "Ordering",
+            "F32.compareTotal(0.0f32 -0.0f32)",
+            ordering("greater"),
+        ),
+        (
+            "Ordering",
+            "F32.compareTotal(1.5f32 1.5f32)",
+            ordering("equal"),
+        ),
+        (
+            "Ordering",
+            "F64.compareTotal(-1.0f64 1.0f64)",
+            ordering("less"),
+        ),
+        (
+            "Ordering",
+            "F64.compareTotal(F64.div(0.0f64 0.0f64) F64.neg(F64.div(0.0f64 0.0f64)))",
+            ordering("equal"),
+        ),
+        (
+            "Ordering",
+            "F64.compareTotal(F64.div(1.0f64 0.0f64) F64.neg(F64.div(0.0f64 0.0f64)))",
+            ordering("less"),
+        ),
+        (
+            "Ordering",
+            "F32.compareTotal(F32.neg(F32.div(0.0f32 0.0f32)) F32.div(-1.0f32 0.0f32))",
+            ordering("greater"),
+        ),
+        // Through an aggregate.
+        (
+            "List(F64)",
+            "[F64.neg(0.0f64) F64.div(1.0f64 0.0f64) F64.div(0.0f64 0.0f64) 2.5f64]",
+            Value::List(vec![
+                Value::F64(1 << 63),
+                f64(f64::INFINITY),
+                f64(f64::NAN),
+                f64(2.5),
+            ]),
+        ),
+    ];
+    for (ty, expr, expected) in cases {
+        agrees(
+            &format!("fn sample returns r: {ty} do return {expr} endfn"),
+            expected,
+        );
+    }
+}
+
+/// `toStr` and `parse` of a float are no rows of the slice: a program that
+/// reaches one is refused whole, by the row's name.
+#[test]
+fn the_text_rows_of_a_float_stay_refused_by_name() {
+    use vibra_ir::external::{CompilerIntrinsic, FloatOp, FloatType};
+    let (_, program) = checked(
+        "fn sample returns r: Str do let text: Str be From.convert(1.5f64) endlet return text endfn",
+    );
+    assert_eq!(
+        lower(&program).map_err(super::reason),
+        Err(vibra_lower::Refusal::UnsupportedIntrinsic(
+            CompilerIntrinsic::Float(FloatType::F64, FloatOp::ToStr)
+        ))
+    );
 }
 
 /// `docs/spec/06-runtime.md`, "Integer operations", at the limits of every

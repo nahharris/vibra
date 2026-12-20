@@ -39,7 +39,7 @@ use vibra_host::root_data::{
 use vibra_interp::MemoryBudget;
 use vibra_ir::arena::tree::TypeRow;
 use vibra_ir::arena::{class, kind};
-use vibra_ir::external::IntegerType;
+use vibra_ir::external::{FloatType, IntegerType};
 use vibra_ir::{
     CheckedModuleSet, CheckedProgram, Library, ObservedValue, Trap, Type, TypeBody,
     Value,
@@ -136,6 +136,9 @@ enum Shape {
     /// A scalar of an integer type: an `I32` cell holding the value sign- or
     /// zero-extended for a type of at most 32 bits, an `I64` cell for one of 64.
     Integer(IntegerType),
+    /// A scalar of a float type: an `F32` cell holding the IEEE bits in its
+    /// low 32 bits, or an `F64` cell holding its 64 bits.
+    Float(FloatType),
     /// The scalar zero.
     Void,
     /// A scalar of the 32-bit slot: the index of the case, whose names these
@@ -189,6 +192,8 @@ fn index(
             Type::U16 => Shape::Integer(IntegerType::U16),
             Type::U32 => Shape::Integer(IntegerType::U32),
             Type::U64 => Shape::Integer(IntegerType::U64),
+            Type::F32 => Shape::Float(FloatType::F32),
+            Type::F64 => Shape::Float(FloatType::F64),
             Type::Void => Shape::Void,
             Type::Atom | Type::AtomSingleton(_) => Shape::Atom,
             Type::Any | Type::Interface(..) => Shape::Interface,
@@ -523,6 +528,19 @@ impl<'s> Rendering<'s> {
                 Shape::Integer(integer) => match node {
                     Some(Node::Scalar { class, bits }) => {
                         integer_value(*integer, *class, *bits)
+                    }
+                    _ => None,
+                },
+                Shape::Float(float) => match (float, node) {
+                    (FloatType::F32, Some(Node::Scalar { class, bits }))
+                        if *class == class::F32 =>
+                    {
+                        u32::try_from(*bits).ok().map(Value::F32)
+                    }
+                    (FloatType::F64, Some(Node::Scalar { class, bits }))
+                        if *class == class::F64 =>
+                    {
+                        Some(Value::F64(*bits))
                     }
                     _ => None,
                 },

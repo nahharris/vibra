@@ -9,6 +9,11 @@
 //! values. The walk therefore stops at a limit of nodes, [`NODE_LIMIT`] for
 //! both executors, and a value past it has no tree: that is a failure of the
 //! harness that asked, and no ending of the program.
+//!
+//! A float is read as its bits, but for a NaN, which is read as the one
+//! canonical NaN of its width (`docs/spec/06-runtime.md`, "NaN"): the trees of
+//! two NaNs are equal whatever their signs and payloads, so `assert.equal`
+//! holds for them and a rendered result shows neither.
 
 pub use vibra_ir::arena::tree::{Node, Tree};
 use vibra_ir::arena::{class, kind};
@@ -52,9 +57,15 @@ pub fn walk(store: &Store, root: Cell, limit: usize) -> Result<Tree, WalkError> 
     let mut pending = vec![(Tree::ROOT, root)];
     while let Some((place, cell)) = pending.pop() {
         let node = match cell.class {
-            class::I32 | class::I64 | class::F32 | class::F64 => Node::Scalar {
+            class::I32 | class::I64 => Node::Scalar {
                 class: cell.class,
                 bits: cell.bits,
+            },
+            // The sign and payload of a NaN are not observable (06 "NaN"):
+            // whoever compares or renders a tree sees the one canonical NaN.
+            class::F32 | class::F64 => Node::Scalar {
+                class: cell.class,
+                bits: crate::float::canonical(cell).bits,
             },
             class::REF => {
                 let value = cell.as_ref().ok_or(WalkError::Fault)?;
@@ -147,6 +158,81 @@ mod tests {
             let tree = walk(&store, scalar(class, bits)).unwrap();
             assert_eq!(tree.nodes(), [Node::Scalar { class, bits }]);
         }
+    }
+
+    /// 06 "NaN": "The sign and payload of a NaN MUST NOT be observable". A
+    /// NaN is walked as the positive quiet NaN with a zero payload of its
+    /// width, wherever it is held; a signed zero and an infinity keep their
+    /// bits.
+    #[test]
+    fn a_nan_is_walked_as_the_one_canonical_nan_of_its_width() {
+        let mut store = Store::new(LIMIT);
+        for bits in [0x7FC0_0000, 0xFFC0_0000, 0x7F80_0001, 0xFFFF_FFFF_u64] {
+            let tree = walk(&store, scalar(class::F32, bits)).unwrap();
+            assert_eq!(
+                tree.nodes(),
+                [Node::Scalar {
+                    class: class::F32,
+                    bits: 0x7FC0_0000
+                }],
+                "{bits:#x}"
+            );
+        }
+        for bits in [
+            0x7FF8_0000_0000_0000,
+            0xFFF8_0000_0000_0000,
+            0x7FF0_0000_0000_0001,
+            u64::MAX,
+        ] {
+            let tree = walk(&store, scalar(class::F64, bits)).unwrap();
+            assert_eq!(
+                tree.nodes(),
+                [Node::Scalar {
+                    class: class::F64,
+                    bits: 0x7FF8_0000_0000_0000
+                }],
+                "{bits:#x}"
+            );
+        }
+        for (class, bits) in [
+            (class::F32, 1 << 31),
+            (class::F32, 0xFF80_0000),
+            (class::F64, 1 << 63),
+            (class::F64, 0xFFF0_0000_0000_0000),
+            // An integer with the bits of a NaN is that integer.
+            (class::I64, u64::MAX),
+            (class::I32, 0xFFC0_0000),
+        ] {
+            let tree = walk(&store, scalar(class, bits)).unwrap();
+            assert_eq!(tree.nodes(), [Node::Scalar { class, bits }]);
+        }
+        // Held in an aggregate, each NaN is the one NaN and the tree of two
+        // such aggregates is one tree.
+        let pair = |store: &mut Store, nan_32: u64, nan_64: u64| {
+            object(
+                store,
+                kind::TUPLE,
+                0,
+                &[scalar(class::F32, nan_32), scalar(class::F64, nan_64)],
+            )
+        };
+        let left = pair(&mut store, 0xFFC0_0001, 0xFFF8_0000_0000_0001);
+        let right = pair(&mut store, 0x7F80_0001, 0x7FF0_0000_0000_0001);
+        let left = walk(&store, Cell::reference(left)).unwrap();
+        assert_eq!(left, walk(&store, Cell::reference(right)).unwrap());
+        assert_eq!(
+            left.nodes()[1..],
+            [
+                Node::Scalar {
+                    class: class::F32,
+                    bits: 0x7FC0_0000
+                },
+                Node::Scalar {
+                    class: class::F64,
+                    bits: 0x7FF8_0000_0000_0000
+                }
+            ]
+        );
     }
 
     #[test]

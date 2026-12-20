@@ -50,6 +50,10 @@ fn scalar_or_text<'a>(
         return Some(integer);
     }
     match value {
+        // A float is the bits the checker fixed for the literal, in the cell
+        // of its width: no numeric cast, so a signed zero keeps its sign.
+        Value::F32(bits) => Some(Literal::Scalar(ScalarClass::F32, u64::from(*bits))),
+        Value::F64(bits) => Some(Literal::Scalar(ScalarClass::F64, *bits)),
         Value::Void => Some(narrow(0)),
         Value::Atom(name) => Some(Literal::Atom(name)),
         Value::Str(text) => Some(Literal::Text(text)),
@@ -66,7 +70,8 @@ pub(super) fn is_bool(set: &CheckedModuleSet, ty: &Type) -> bool {
 
 /// Whether the process compares two values of `ty` kind by kind, as the
 /// value walk reads them, and so as their canonical encodings compare: every
-/// integer type, `Void`, the library's `Bool` and `Str`, a list of one of
+/// integer type, `F32` and `F64` (a NaN read as the one canonical NaN, so two
+/// NaNs compare equal as their encodings do), `Void`, the library's `Bool` and `Str`, a list of one of
 /// these, and an interface value type, whose values are equal when their
 /// descriptors are one index and their held values are equal.
 pub(super) fn observed(set: &CheckedModuleSet, ty: &Type) -> bool {
@@ -80,6 +85,8 @@ pub(super) fn observed(set: &CheckedModuleSet, ty: &Type) -> bool {
         | Type::U16
         | Type::U32
         | Type::U64
+        | Type::F32
+        | Type::F64
         | Type::Void
         | Type::Any
         | Type::Interface(..) => true,

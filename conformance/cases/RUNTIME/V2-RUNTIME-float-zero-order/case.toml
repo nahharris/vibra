@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-float-zero-order"
+rule = "V2-RUNTIME-float-zero-order"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#floating-point-operations: the two zeros are equal under IEEE equality and distinct under compareTotal, the negative one first"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

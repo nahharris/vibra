@@ -634,6 +634,8 @@ fn returning(ty: &str) -> CheckedProgram {
         "Void" => "void",
         "Bool" => "Bool.true()",
         "Str" => "\"warm\"",
+        "F32" => "1.5f32",
+        "F64" => "1.5f64",
         other => panic!("no value of {other}"),
     };
     program(&format!(
@@ -707,6 +709,85 @@ fn a_hand_built_root_is_rendered_at_its_checked_type() {
     assert_eq!(cases, [bool_document("false"), bool_document("true")]);
 }
 
+/// 06 "Floating-point operations": a float is observed from the bits of its
+/// cell. "The sign and payload of a NaN MUST NOT be observable": a NaN of
+/// either sign and of any payload is the one `@nan`. A finite float is "the
+/// shortest decimal digits that round-trip" with its width suffix, "so signed
+/// zero is preserved", and an infinity is a `@nonFinite` record.
+#[test]
+fn a_hand_built_float_is_rendered_from_its_bits_with_one_nan() {
+    let document = |ty: &str, class: u8, bits: u64| {
+        let end = move |ctx: &mut Context<'_>| {
+            ctx.scalar(1, class, bits)?;
+            Ok(1)
+        };
+        let observation =
+            observed_by_hand(ty, LIMIT, end).expect("the root is observed");
+        assert_eq!(observation.verdict, Verdict::Accepted);
+        observation.document.expect("a result has a document")
+    };
+    let non_finite = |ty: &str, value: &str| {
+        format!(
+            "{{format: @value.v2 typeInfo: @{ty} value: {{kind: @nonFinite value: @{value}}}}}"
+        )
+    };
+    let finite = |ty: &str, text: &str| {
+        format!("{{format: @value.v2 typeInfo: @{ty} value: {text}{ty}}}")
+    };
+    for bits in [0x7FC0_0000, 0xFFC0_0000, 0x7F80_0001, 0xFFFF_FFFF_u64] {
+        assert_eq!(
+            document("F32", class::F32, bits),
+            non_finite("f32", "nan"),
+            "{bits:#x}"
+        );
+    }
+    for bits in [
+        0x7FF8_0000_0000_0000,
+        0xFFF8_0000_0000_0000,
+        0x7FF0_0000_0000_0001,
+        u64::MAX,
+    ] {
+        assert_eq!(
+            document("F64", class::F64, bits),
+            non_finite("f64", "nan"),
+            "{bits:#x}"
+        );
+    }
+    for (ty, class, bits, text) in [
+        ("F32", class::F32, 0, "0.0"),
+        ("F32", class::F32, 1 << 31, "-0.0"),
+        ("F64", class::F64, 0, "0.0"),
+        ("F64", class::F64, 1 << 63, "-0.0"),
+        ("F32", class::F32, u64::from(1.5_f32.to_bits()), "1.5"),
+        ("F64", class::F64, 0.1_f64.to_bits(), "0.1"),
+        // One tenth at `F32` is another value than at `F64`, and is written
+        // with the digits of its own width.
+        ("F32", class::F32, u64::from(0.1_f32.to_bits()), "0.1"),
+        (
+            "F64",
+            class::F64,
+            f64::from(0.1_f32).to_bits(),
+            "0.10000000149011612",
+        ),
+    ] {
+        let ty_name = ty.to_ascii_lowercase();
+        assert_eq!(
+            document(ty, class, bits),
+            finite(&ty_name, text),
+            "{ty} {bits:#x}"
+        );
+    }
+    for (ty, class, bits, value) in [
+        ("F32", class::F32, 0x7F80_0000, "positiveInfinity"),
+        ("F32", class::F32, 0xFF80_0000, "negativeInfinity"),
+        ("F64", class::F64, 0x7FF0_0000_0000_0000, "positiveInfinity"),
+        ("F64", class::F64, 0xFFF0_0000_0000_0000, "negativeInfinity"),
+    ] {
+        let ty_name = ty.to_ascii_lowercase();
+        assert_eq!(document(ty, class, bits), non_finite(&ty_name, value));
+    }
+}
+
 #[test]
 fn a_tree_that_does_not_fit_the_checked_type_is_a_named_failure() {
     type End = fn(&mut Context<'_>) -> Result<u32, Halt>;
@@ -739,6 +820,14 @@ fn a_tree_that_does_not_fit_the_checked_type_is_a_named_failure() {
         ctx.build(2, kind::WRAPPER, 0, &[1])?;
         Ok(2)
     };
+    let single: End = |ctx| {
+        ctx.scalar(1, class::F32, 0)?;
+        Ok(1)
+    };
+    let double: End = |ctx| {
+        ctx.scalar(1, class::F64, 0)?;
+        Ok(1)
+    };
     for (ty, end, found) in [
         ("U8", text, "text of kind 1 of 5 scalars"),
         ("U8", wide, "a scalar of class 0 with the bits 0x100"),
@@ -753,6 +842,11 @@ fn a_tree_that_does_not_fit_the_checked_type_is_a_named_failure() {
         ("Bool", text, "text of kind 1 of 5 scalars"),
         ("Str", atom, "text of kind 0 of 5 scalars"),
         ("Str", one, "a scalar of class 0 with the bits 0x1"),
+        // A float is the cell of its own width, and no integer.
+        ("F32", double, "a scalar of class 3 with the bits 0x0"),
+        ("F64", single, "a scalar of class 2 with the bits 0x0"),
+        ("F64", long, "a scalar of class 1 with the bits 0x7"),
+        ("F32", one, "a scalar of class 0 with the bits 0x1"),
     ] {
         let error = observed_by_hand(ty, LIMIT, end).expect_err("no value of the type");
         let RootError::Misfit {
@@ -780,7 +874,7 @@ fn a_type_that_is_not_converted_is_refused_before_a_value_exists() {
     // A product that holds a type that is not converted is not converted
     // either, and is named whole.
     let holding = Type::Tuple(vec![Type::U8, Type::Tuple(vec![Type::Char])]);
-    for ty in [Type::F32, Type::F64, Type::Char, holding] {
+    for ty in [Type::Char, holding] {
         let error =
             Rendering::at(program.module_set(), &ty).expect_err("not converted");
         assert_eq!(error, RootError::NotObserved(ty.clone()));
@@ -1120,6 +1214,25 @@ fn checked_arithmetic_returns_typed_results_on_every_executor() {
     check_integer_documents(
         cases,
         "checked_arithmetic_returns_typed_results_on_every_executor",
+    );
+}
+
+/// The float rows of 06 "Floating-point operations" on every executor: both
+/// widths, the exceptional values, and a list that holds them.
+#[test]
+fn float_rows_on_every_executor() {
+    check_roots(
+        "float_rows_on_every_executor",
+        &[
+            "V2-RUNTIME-float-nan-observed",
+            "V2-RUNTIME-float-nan-negated",
+            "V2-RUNTIME-float-ops",
+            "V2-RUNTIME-float-zero-order",
+            "V2-RUNTIME-float-total-nan",
+            "V2-RUNTIME-float-round-width",
+            "V2-RUNTIME-float-aggregate",
+            "V2-RUNTIME-float-arithmetic",
+        ],
     );
 }
 

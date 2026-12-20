@@ -1,0 +1,1 @@
+{format: @value.v2 typeInfo: {kind: @list arguments: [@f32]} value: {kind: @list values: [-0.0f32 0.0f32 {kind: @nonFinite value: @positiveInfinity} {kind: @nonFinite value: @negativeInfinity} {kind: @nonFinite value: @nan} 3.0f32]}}

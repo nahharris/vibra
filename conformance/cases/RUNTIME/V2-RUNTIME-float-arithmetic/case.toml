@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-float-arithmetic"
+rule = "V2-RUNTIME-float-arithmetic"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#floating-point-operations: add, sub, mul, div and neg are IEEE 754 at F64"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

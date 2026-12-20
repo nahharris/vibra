@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-float-assert-nan"
+rule = "V2-RUNTIME-float-assert-nan"
+profile = "interpreterV2"
+operation = "workspaceTest"
+description = "06-runtime.md#floating-point-operations: assertion observation replaces any NaN by the canonical one, so assert.equal holds for a NaN and its negation at both widths"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"
+testRun = "test-run.vibon"
