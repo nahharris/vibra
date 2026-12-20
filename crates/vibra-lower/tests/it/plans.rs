@@ -446,3 +446,34 @@ fn divergence_selects_only_the_live_procedure() {
         1
     );
 }
+
+#[test]
+fn fallback_awaits_one_subject_and_only_the_selected_procedure() {
+    for (pass, selected, expected) in [("true", "success", 7), ("false", "failure", 3)]
+    {
+        let program = lower_source(&format!(
+            "proc subject takes {{pass: Bool}} returns r: Option(U8) do
+               if pass then return Option.some(value: 7u8) else return Option.none() endif
+             endproc
+             proc success takes {{n: U8}} returns r: U8 do return n endproc
+             proc failure returns r: U8 do return 3u8 endproc
+             proc sample returns r: List(U8) do
+               let Option.some(value: n) be await subject({pass}) else
+                 return [await failure()]
+               endlet
+               return [await success(n)]
+             endproc"
+        ));
+        for quota in [1, UNBOUNDED] {
+            let run = stepped(&program, quota);
+            assert_eq!(run.bytes, [expected]);
+            assert_eq!(
+                run.visits
+                    .iter()
+                    .map(|v| v.name.as_str())
+                    .collect::<Vec<_>>(),
+                ["sample", "subject", selected]
+            );
+        }
+    }
+}

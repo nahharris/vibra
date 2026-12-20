@@ -488,6 +488,7 @@ fn destructured_bindings_match_on_both_executors() {
     for id in [
         "V2-TYPE-CONTROL-param-record-reverse",
         "V2-TYPE-CONTROL-let-nested-discard",
+        "V2-TYPE-CONTROL-let-else-nested",
         "V2-TYPE-CONTROL-param-tuple",
         "V2-TYPE-CONTROL-let-record-pattern",
         "V2-TYPE-CONTROL-let-tuple-pattern",

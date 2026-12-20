@@ -1,0 +1,2 @@
+fn pick takes {pair: {U8 Option(U8)}} returns r: U8 do let {child Option.some(value: _)} be pair else return child endlet return child endfn
+fn following returns r: U8 do return 1u8 endfn

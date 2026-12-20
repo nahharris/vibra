@@ -246,7 +246,7 @@ The final row requires every branch of this graph.
 | 18 | X3-12 | [Match](steps/18.md) | 09, 10 | landed | [evidence](evidence/18-match.md) |
 | 63 | X3-12 | [Literal and list patterns](steps/63.md) | 18, 34 | not started | — |
 | 19 | X3-12 | [Destructuring](steps/19.md) | 13, 18 | landed | [evidence](evidence/19-destructuring.md) |
-| 20 | X3-12 | [Fallback](steps/20.md) | 19 | not started | — |
+| 20 | X3-12 | [Fallback](steps/20.md) | 19 | landed | [evidence](evidence/20-fallback.md) |
 | 21 | X3-12 | [Propagation](steps/21.md) | 10 | landed | [evidence](evidence/21-propagation.md) |
 | 22 | X3-12 | [Divergence](steps/22.md) | 10, 21 | landed | [evidence](evidence/22-divergence.md) |
 | 23 | X3-13 | [Descriptors](steps/23.md) | 03 | landed | [evidence](evidence/23-descriptors.md) |

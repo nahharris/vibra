@@ -264,6 +264,7 @@ V2-TYPE-CONTROL-match-declared-products	matched	matched	pending v0.0.3-m2	pendin
 V2-TYPE-CONTROL-match-bool-case	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-CONTROL-if-statement-void	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-CONTROL-let-else	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-CONTROL-let-else-nested	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-CONTROL-let-nested-discard	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-CONTROL-let-record-pattern	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-CONTROL-let-tuple-pattern	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2

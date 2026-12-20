@@ -1787,3 +1787,5 @@ V2-CONTRACT-where-else-record-boundary	active	02-type-system.md#guards-with-else
 V2-CONTRACT-where-bare-record-branch	active	02-type-system.md#bare-guards
 V2-CONTRACT-where-bare-record-wrong-predicate	active	02-type-system.md#bare-guards
 V2-CONTRACT-where-bare-tuple-branch	active	02-type-system.md#bare-guards
+V2-TYPE-CONTROL-let-else-escape	active	06-runtime.md#evaluation
+V2-TYPE-CONTROL-let-else-nested	active	01-source-language.md#let
