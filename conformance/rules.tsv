@@ -1802,6 +1802,9 @@ V2-TYPE-CONTROL-let-nested-discard	active	01-source-language.md#let
 V2-TYPE-NOMINAL-nested-atom	active	02-type-system.md#declared-types
 V2-TYPE-INTERFACE-atom-no-narrow	active	02-type-system.md#widening
 V2-TOOL-interpret-entry	active	07-diagnostics-and-conformance.md#case-operations-and-inputs
+V2-RUNTIME-bytes-equal	active	06-runtime.md#character-sequence-and-dictionary-operations
+V2-RUNTIME-bytes-roundtrip	active	06-runtime.md#character-sequence-and-dictionary-operations
+V2-RUNTIME-bytes-slice	active	06-runtime.md#character-sequence-and-dictionary-operations
 V2-RUNTIME-list-append	active	06-runtime.md#character-sequence-and-dictionary-operations
 V2-RUNTIME-list-concat	active	06-runtime.md#character-sequence-and-dictionary-operations
 V2-RUNTIME-list-length	active	06-runtime.md#character-sequence-and-dictionary-operations

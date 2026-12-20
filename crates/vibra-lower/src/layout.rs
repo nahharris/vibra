@@ -1047,6 +1047,9 @@ pub(super) fn carrier(
 /// A parent is the subject (cell zero) or the result of an earlier read.
 /// Tests precede reads so a missing payload is never inspected.
 pub(super) enum Part<'a> {
+    UnpackBytes {
+        parent: usize,
+    },
     Test {
         parent: usize,
         variant: u32,
@@ -1195,15 +1198,17 @@ pub(super) fn pattern_parts<'p>(
                 slot: *slot,
             }),
             Pattern::Wrapper(inner) => {
-                if set.library().arguments_of(Library::Str, &ty).is_some()
-                    || set.library().arguments_of(Library::Bytes, &ty).is_some()
-                {
+                if set.library().arguments_of(Library::Str, &ty).is_some() {
                     return None;
                 }
                 let TypeBody::Wrapper(inner_ty) = definition(set, &ty)?.body() else {
                     return None;
                 };
-                parts.push(Part::Read { parent, index: 0 });
+                if set.library().arguments_of(Library::Bytes, &ty).is_some() {
+                    parts.push(Part::UnpackBytes { parent });
+                } else {
+                    parts.push(Part::Read { parent, index: 0 });
+                }
                 reads += 1;
                 pending.push((inner, inner_ty.instantiate(args), reads));
             }

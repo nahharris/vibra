@@ -1397,6 +1397,23 @@ impl<'a> Frame<'a> {
                 construction,
             } => {
                 let (kind, variant, operands) = match construction {
+                    Construction::Wrapper(inner)
+                        if self
+                            .set
+                            .library()
+                            .arguments_of(vibra_ir::Library::Bytes, value_type)
+                            .is_some() =>
+                    {
+                        self.operands(vec![(0, inner.as_ref())], work, |args| {
+                            Task::Intrinsic(
+                                node,
+                                dst,
+                                CompilerIntrinsic::BytesFromList,
+                                args,
+                            )
+                        })?;
+                        return Ok(());
+                    }
                     Construction::Wrapper(inner) => {
                         (ObjectKind::Wrapper, 0, vec![(0, inner.as_ref())])
                     }
@@ -2500,6 +2517,16 @@ impl<'a> Frame<'a> {
             };
             match part {
                 Part::Bind { parent, slot } => bindings.push((slot, cell(parent)?)),
+                Part::UnpackBytes { parent } => {
+                    let dst = self.slot()?;
+                    self.intrinsic(
+                        &node.origin,
+                        dst,
+                        CompilerIntrinsic::BytesToList,
+                        vec![cell(parent)?],
+                    );
+                    cells.push(dst);
+                }
                 Part::Read { parent, index } => {
                     let object = cell(parent)?;
                     let dst = self.slot()?;

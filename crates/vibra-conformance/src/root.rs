@@ -150,6 +150,7 @@ enum Shape {
     Atom,
     /// Text of the kind `STR`.
     Str,
+    Bytes,
     /// An object of the kind `TUPLE` with one cell for each component, in
     /// order: a structural tuple or a declared one.
     Tuple(Vec<Type>),
@@ -203,8 +204,8 @@ fn index(
             }
             Type::Declared(id, args) => match set.library().library_of(id) {
                 Some(Library::Str) => Shape::Str,
-                // These library wrappers have dedicated storage layouts.
-                Some(Library::Bytes | Library::Dict) => return Err(unsupported()),
+                Some(Library::Bytes) => Shape::Bytes,
+                Some(Library::Dict) => return Err(unsupported()),
                 Some(Library::Bool) => {
                     Shape::Bool(bool_cases(set, &ty).ok_or_else(unsupported)?)
                 }
@@ -597,6 +598,12 @@ impl<'s> Rendering<'s> {
                         case: case.clone(),
                         fields: Vec::new(),
                     }),
+                Shape::Bytes => match node {
+                    Some(Node::Bytes { kind, bytes }) if *kind == kind::BYTES => {
+                        Some(Value::Bytes(bytes.clone()))
+                    }
+                    _ => None,
+                },
                 Shape::Str => match node {
                     Some(Node::Text { kind, text }) if *kind == kind::STR => {
                         Some(Value::Str(text.clone()))

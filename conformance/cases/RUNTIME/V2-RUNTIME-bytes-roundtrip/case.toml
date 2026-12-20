@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-bytes-roundtrip"
+rule = "V2-RUNTIME-bytes-roundtrip"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#character-sequence-and-dictionary-operations: unpacking preserves every byte in order"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

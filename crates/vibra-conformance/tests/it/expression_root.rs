@@ -633,6 +633,7 @@ fn returning(ty: &str) -> CheckedProgram {
         "U8" => "7u8",
         "Void" => "void",
         "Bool" => "Bool.true()",
+        "Bytes" => "Bytes([255u8])",
         "Str" => "\"warm\"",
         "F32" => "1.5f32",
         "F64" => "1.5f64",
@@ -840,6 +841,7 @@ fn a_tree_that_does_not_fit_the_checked_type_is_a_named_failure() {
         ("Void", one, "a scalar of class 0 with the bits 0x1"),
         ("Bool", two, "a scalar of class 0 with the bits 0x2"),
         ("Bool", text, "text of kind 1 of 5 scalars"),
+        ("Bytes", text, "text of kind 1 of 5 scalars"),
         ("Str", atom, "text of kind 0 of 5 scalars"),
         ("Str", one, "a scalar of class 0 with the bits 0x1"),
         // A float is the cell of its own width, and no integer.

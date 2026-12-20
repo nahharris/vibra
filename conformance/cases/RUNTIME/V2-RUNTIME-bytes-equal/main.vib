@@ -1,0 +1,6 @@
+fn main
+  returns r: Bool
+  do
+    let b be Bytes.concat(Bytes([255u8 0u8]) Bytes([128u8])) endlet
+    return Equatable.equal(b Bytes([255u8 0u8 128u8]))
+endfn

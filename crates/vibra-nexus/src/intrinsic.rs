@@ -73,7 +73,7 @@
 //! charges one unit for each character of the shorter text.
 
 use vibra_ir::Trap;
-use vibra_ir::arena::{STRIDE_CELLS, kind};
+use vibra_ir::arena::{STRIDE_BYTES, STRIDE_CELLS, kind};
 use vibra_ir::external::{
     CompilerIntrinsic, FloatOp, FloatType, IntegerOp, IntegerType,
 };
@@ -87,7 +87,7 @@ use crate::tree::{NODE_LIMIT, Node, Tree, walk};
 
 /// The rows of [`INTRINSICS`]: the two of the slice, the three assertion
 /// rows, the integer rows listed by type, the four list rows, the integer
-/// conversions, `str.equal`, then the float rows listed by type.
+/// conversions, `str.equal`, the float rows listed by type, then six byte rows.
 macro_rules! integer_rows {
     ($($integer:ident: $($op:ident)*;)* | $($source:ident => $($target:ident)*;)* | $($float:ident: $($float_op:ident)*;)*) => {
         &[
@@ -104,6 +104,12 @@ macro_rules! integer_rows {
             $($(CompilerIntrinsic::Convert(IntegerType::$source, IntegerType::$target),)*)*
             CompilerIntrinsic::StrEqual,
             $($(CompilerIntrinsic::Float(FloatType::$float, FloatOp::$float_op),)*)*
+            CompilerIntrinsic::BytesConcat,
+            CompilerIntrinsic::BytesEqual,
+            CompilerIntrinsic::BytesFromList,
+            CompilerIntrinsic::BytesLength,
+            CompilerIntrinsic::BytesSlice,
+            CompilerIntrinsic::BytesToList,
         ]
     };
 }
@@ -298,12 +304,18 @@ impl Context<'_> {
             (
                 CompilerIntrinsic::ListAppend
                 | CompilerIntrinsic::ListConcat
-                | CompilerIntrinsic::ListSlice,
+                | CompilerIntrinsic::ListSlice
+                | CompilerIntrinsic::BytesConcat
+                | CompilerIntrinsic::BytesEqual
+                | CompilerIntrinsic::BytesFromList
+                | CompilerIntrinsic::BytesLength
+                | CompilerIntrinsic::BytesSlice
+                | CompilerIntrinsic::BytesToList,
                 operands,
             ) => {
                 // Validate the destination before allocating an owned result.
                 self.slot(dst)?;
-                self.list(row, operands)?
+                self.sequence(row, operands)?
             }
             (CompilerIntrinsic::StrEqual, [left, right]) => {
                 let (left, right) = (self.slot(*left)?, self.slot(*right)?);
@@ -402,10 +414,14 @@ impl Context<'_> {
         }
     }
 
-    /// `list.append`, `list.concat` or `list.slice` over the borrowed slots
+    /// List and byte operations over the borrowed slots
     /// `operands`, through the native routine of `row`: measured, allocated,
     /// then filled.
-    fn list(&mut self, row: CompilerIntrinsic, operands: &[u32]) -> Result<Cell, Halt> {
+    fn sequence(
+        &mut self,
+        row: CompilerIntrinsic,
+        operands: &[u32],
+    ) -> Result<Cell, Halt> {
         let Some(native) = row.native_import() else {
             return Err(self.trap(Trap::InvalidCheckedProgram, 0));
         };
@@ -413,24 +429,57 @@ impl Context<'_> {
         for slot in operands {
             cells.push(self.slot(*slot)?);
         }
-        let parameters = self.list_parameters(row, &cells);
+        let parameters = self.sequence_parameters(row, &cells);
         let parameters = self.check(parameters)?;
+        if matches!(
+            row,
+            CompilerIntrinsic::BytesLength | CompilerIntrinsic::BytesEqual
+        ) {
+            let answer = vibra_native::arena::call(
+                &native,
+                self.store().native_memory(),
+                &parameters,
+            )
+            .map_err(|_| self.trap(Trap::InvalidCheckedProgram, 0))?;
+            if row == CompilerIntrinsic::BytesEqual {
+                let mut work = u32::MAX;
+                for cell in cells {
+                    let object = cell
+                        .as_ref()
+                        .ok_or_else(|| self.trap(Trap::InvalidCheckedProgram, 0))?;
+                    let len = self.store().len(object);
+                    work = work.min(self.check(len)?);
+                }
+                self.add_charge(u64::from(work));
+                return Ok(Cell::i32(u32::from(answer != 0)));
+            }
+            return Ok(Cell::i64(answer.cast_unsigned()));
+        }
         let measured = self.native(&native, &parameters, None)?;
-        // Only `list.slice` has no object to build, and only for bounds that
-        // name no range of its list.
+        // Only a slice has no object to build, and only for bounds that
+        // name no range of its sequence.
         let built = match (row, measured) {
-            (CompilerIntrinsic::ListSlice, -1) => {
+            (CompilerIntrinsic::ListSlice | CompilerIntrinsic::BytesSlice, -1) => {
                 let none = self.store().alloc(kind::VARIANT, STRIDE_CELLS, 0, NONE);
                 return Ok(Cell::reference(self.check(none)?));
             }
             (_, measured) => u32::try_from(measured).map_err(|_| StoreError::Exhausted),
         };
         let len = self.check(built)?;
-        let list = self.store().alloc(kind::LIST, STRIDE_CELLS, len, 0);
+        let (kind, stride) = match row {
+            CompilerIntrinsic::BytesConcat
+            | CompilerIntrinsic::BytesSlice
+            | CompilerIntrinsic::BytesFromList => (kind::BYTES, STRIDE_BYTES),
+            _ => (kind::LIST, STRIDE_CELLS),
+        };
+        let list = self.store().alloc(kind, stride, len, 0);
         let list = self.check(list)?;
         // The `some` that holds the slice is allocated before anything is
         // filled: a store that cannot hold it leaves every count as it was.
-        let some = if row == CompilerIntrinsic::ListSlice {
+        let some = if matches!(
+            row,
+            CompilerIntrinsic::ListSlice | CompilerIntrinsic::BytesSlice
+        ) {
             match self.store().alloc(kind::VARIANT, STRIDE_CELLS, 1, SOME) {
                 Ok(some) => Some(some),
                 Err(error) => {
@@ -455,16 +504,23 @@ impl Context<'_> {
         Ok(Cell::reference(some))
     }
 
-    /// The parameters of the native routine of the list row `row` over the
+    /// The parameters of the native routine of the sequence row `row` over the
     /// operand cells `cells`, each widened to an `i64`, without the
     /// destination.
-    fn list_parameters(
+    fn sequence_parameters(
         &mut self,
         row: CompilerIntrinsic,
         cells: &[Cell],
     ) -> Result<Vec<i64>, StoreError> {
         let store = self.store();
         let at = |cell: Cell| list_of(store, cell).map(|list| i64::from(list.offset()));
+        let bytes = |cell: Cell| {
+            let object = cell.as_ref().ok_or(StoreError::Fault)?;
+            if store.kind(object)? != kind::BYTES {
+                return Err(StoreError::Fault);
+            }
+            Ok(i64::from(object.offset()))
+        };
         let bound = |cell: Cell| {
             if cell.class == vibra_ir::arena::class::I64 {
                 Ok(cell.bits.cast_signed())
@@ -473,6 +529,30 @@ impl Context<'_> {
             }
         };
         match (row, cells) {
+            (CompilerIntrinsic::BytesFromList, [cell]) => {
+                let list = list_of(store, *cell)?;
+                // The native narrowing adapter assumes checked U8 cells.
+                for index in 0..store.len(list)? {
+                    let item = store.cell(list, index)?;
+                    if item.class != vibra_ir::arena::class::I32
+                        || u8::try_from(item.bits).is_err()
+                    {
+                        return Err(StoreError::Fault);
+                    }
+                }
+                Ok(vec![i64::from(list.offset())])
+            }
+            (
+                CompilerIntrinsic::BytesToList | CompilerIntrinsic::BytesLength,
+                [value],
+            ) => Ok(vec![bytes(*value)?]),
+            (
+                CompilerIntrinsic::BytesConcat | CompilerIntrinsic::BytesEqual,
+                [a, b],
+            ) => Ok(vec![bytes(*a)?, bytes(*b)?]),
+            (CompilerIntrinsic::BytesSlice, [value, start, end]) => {
+                Ok(vec![bytes(*value)?, bound(*start)?, bound(*end)?])
+            }
             (CompilerIntrinsic::ListAppend, [list, item]) => {
                 if item.class == vibra_ir::arena::class::TYPE {
                     return Err(StoreError::Fault);
@@ -1023,9 +1103,17 @@ mod tests {
             | ASSERT_TRUE
             | ASSERT_FALSE
             | LENGTH
+            | CompilerIntrinsic::BytesLength
+            | CompilerIntrinsic::BytesFromList
+            | CompilerIntrinsic::BytesToList
             | CompilerIntrinsic::Convert(_, _) => 1,
-            ASSERT_EQUAL | APPEND | CONCAT | STR_EQUAL => 2,
-            SLICE => 3,
+            ASSERT_EQUAL
+            | STR_EQUAL
+            | APPEND
+            | CONCAT
+            | CompilerIntrinsic::BytesEqual
+            | CompilerIntrinsic::BytesConcat => 2,
+            SLICE | CompilerIntrinsic::BytesSlice => 3,
             CompilerIntrinsic::Integer(_, IntegerOp::Neg | IntegerOp::NegChecked)
             | CompilerIntrinsic::Float(_, FloatOp::Neg) => 1,
             CompilerIntrinsic::Float(
@@ -1075,6 +1163,99 @@ mod tests {
         store.kind(value).unwrap() == kind::VARIANT
             && store.len(value).unwrap() == 0
             && store.variant(value).unwrap() == case
+    }
+
+    fn put_bytes(ctx: &mut Context<'_>, slot: u32, bytes: &[u8]) {
+        let object = ctx.store().new_bytes(kind::BYTES, bytes).unwrap();
+        ctx.set_slot(slot, Cell::reference(object)).unwrap();
+    }
+
+    #[test]
+    fn all_bytes_round_trip_and_concatenate_after_the_input_is_released() {
+        in_frame(|ctx| {
+            let bytes: Vec<_> = (0..=u8::MAX).collect();
+            put_bytes(ctx, 0, &bytes);
+            ctx.intrinsic(CompilerIntrinsic::BytesToList, &[0], 1, 0)
+                .unwrap();
+            let source = ctx.take_slot(0).unwrap();
+            ctx.store().drop_cell(source).unwrap();
+            assert_eq!(
+                elements(ctx, 1),
+                bytes
+                    .iter()
+                    .map(|&b| Cell::i32(u32::from(b)))
+                    .collect::<Vec<_>>()
+            );
+            ctx.intrinsic(CompilerIntrinsic::BytesFromList, &[1], 2, 0)
+                .unwrap();
+            let source = ctx.take_slot(1).unwrap();
+            ctx.store().drop_cell(source).unwrap();
+            put_bytes(ctx, 3, &bytes);
+            ctx.intrinsic(CompilerIntrinsic::BytesEqual, &[2, 3], 4, 0)
+                .unwrap();
+            assert_eq!(ctx.slot(4).unwrap(), TRUE);
+            let mut different = bytes.clone();
+            *different.last_mut().unwrap() = 0;
+            put_bytes(ctx, 5, &different);
+            ctx.intrinsic(CompilerIntrinsic::BytesEqual, &[2, 5], 6, 0)
+                .unwrap();
+            assert_eq!(ctx.slot(6).unwrap(), Cell::i32(0));
+            run_list(ctx, CompilerIntrinsic::BytesConcat, &[2, 2]);
+            let source = ctx.take_slot(2).unwrap();
+            ctx.store().drop_cell(source).unwrap();
+            let joined = ctx.slot(DST).unwrap().as_ref().unwrap();
+            assert_eq!(ctx.store().byte_values(joined).unwrap(), bytes.repeat(2));
+            assert_eq!(released(ctx), frame_only());
+        });
+    }
+
+    #[test]
+    fn bytes_slice_keeps_the_range_and_checks_full_width_bounds() {
+        for (start, end, expected) in [
+            (0, 3, Some(&[0, 195, 169][..])),
+            (1, 2, Some(&[195][..])),
+            (3, 3, Some(&[][..])),
+            (2, 1, None),
+            (0, (1_u64 << 32) + 1, None),
+            (u64::MAX, u64::MAX, None),
+        ] {
+            in_frame(|ctx| {
+                put_bytes(ctx, 0, &[0, 195, 169]);
+                bound(ctx, 1, start);
+                bound(ctx, 2, end);
+                run_list(ctx, CompilerIntrinsic::BytesSlice, &[0, 1, 2]);
+                let source = ctx.take_slot(0).unwrap();
+                ctx.store().drop_cell(source).unwrap();
+                let value = some(ctx, DST).map(|cell| {
+                    ctx.store().byte_values(cell.as_ref().unwrap()).unwrap()
+                });
+                assert_eq!(value.as_deref(), expected);
+                assert_eq!(released(ctx), frame_only());
+            });
+        }
+    }
+
+    #[test]
+    fn bytes_reject_invalid_cells_before_narrowing() {
+        for (tag, bits) in [(class::I32, 256), (class::I64, 1), (class::I32, u64::MAX)]
+        {
+            defect(
+                "bad second byte",
+                |ctx| {
+                    ctx.scalar(1, class::I32, 255).unwrap();
+                    ctx.scalar(2, tag, bits).unwrap();
+                    ctx.build(0, kind::LIST, 0, &[1, 2]).unwrap();
+                },
+                CompilerIntrinsic::BytesFromList,
+                &[0],
+            );
+        }
+        defect(
+            "list for bytes",
+            |ctx| ctx.build(0, kind::LIST, 0, &[]).unwrap(),
+            CompilerIntrinsic::BytesToList,
+            &[0],
+        );
     }
 
     const LENGTH: CompilerIntrinsic = CompilerIntrinsic::ListLength;
@@ -1320,14 +1501,34 @@ mod tests {
                             CompilerIntrinsic::Float(float, _) => {
                                 float::class_of(*float)
                             }
-                            &SLICE => class::I64,
+                            &SLICE | CompilerIntrinsic::BytesSlice => class::I64,
                             _ => class::I32,
                         };
-                        let list =
-                            (matches!(*row, VALID_NAMES | LENGTH | APPEND | SLICE)
-                                && slot == 0)
-                                || (*row == CONCAT && slot < 2);
-                        if list {
+                        let list = (matches!(
+                            *row,
+                            VALID_NAMES
+                                | LENGTH
+                                | APPEND
+                                | SLICE
+                                | CompilerIntrinsic::BytesFromList
+                        ) && slot == 0)
+                            || (*row == CONCAT && slot < 2);
+                        if (slot == 0
+                            && matches!(
+                                row,
+                                CompilerIntrinsic::BytesLength
+                                    | CompilerIntrinsic::BytesSlice
+                                    | CompilerIntrinsic::BytesToList
+                            ))
+                            || (slot < 2
+                                && matches!(
+                                    row,
+                                    CompilerIntrinsic::BytesEqual
+                                        | CompilerIntrinsic::BytesConcat
+                                ))
+                        {
+                            put_bytes(ctx, slot, &[]);
+                        } else if list {
                             ctx.build(slot, kind::LIST, 0, &[]).unwrap();
                         } else if *row == STR_EQUAL {
                             ctx.constant_text(slot, kind::STR, "").unwrap();
@@ -1421,12 +1622,30 @@ mod tests {
                             ASSERT_TRUE | ASSERT_FALSE | ASSERT_EQUAL => {
                                 assert_eq!(ctx.slot(DST).unwrap(), VOID);
                             }
-                            LENGTH => assert_eq!(ctx.slot(DST).unwrap(), Cell::i64(0)),
+                            CompilerIntrinsic::BytesEqual => {
+                                assert_eq!(ctx.slot(DST).unwrap(), TRUE)
+                            }
+                            CompilerIntrinsic::BytesToList => {
+                                assert_eq!(elements(ctx, DST), [])
+                            }
+                            CompilerIntrinsic::BytesFromList
+                            | CompilerIntrinsic::BytesConcat => {
+                                let value = ctx.slot(DST).unwrap().as_ref().unwrap();
+                                assert_eq!(
+                                    ctx.store().byte_values(value).unwrap(),
+                                    Vec::<u8>::new()
+                                );
+                            }
+                            LENGTH | CompilerIntrinsic::BytesLength => {
+                                assert_eq!(ctx.slot(DST).unwrap(), Cell::i64(0))
+                            }
                             APPEND => {
                                 assert_eq!(elements(ctx, DST), [Cell::i32(0)]);
                             }
                             CONCAT => assert_eq!(elements(ctx, DST), []),
-                            SLICE => assert_eq!(some(ctx, DST).map(|_| ()), Some(())),
+                            SLICE | CompilerIntrinsic::BytesSlice => {
+                                assert_eq!(some(ctx, DST).map(|_| ()), Some(()))
+                            }
                             other => panic!("{other:?}"),
                         }
                     });
@@ -1803,8 +2022,8 @@ mod tests {
     fn a_row_outside_the_list_is_a_toolchain_defect() {
         let symbols: Vec<String> = INTRINSICS.iter().map(|row| row.symbol()).collect();
         // The rows held before keep their positions; 59 integer rows, 60 checked
-        // rows, the four list rows, the 56 conversions, `str.equal` and the 14
-        // float rows follow.
+        // rows, the four list rows, the 56 conversions, `str.equal` the 14
+        // float rows and six byte rows follow.
         assert_eq!(
             symbols[..5],
             [
@@ -1815,7 +2034,7 @@ mod tests {
                 "assert.equal"
             ]
         );
-        assert_eq!(symbols.len(), 5 + 59 + 60 + 4 + 56 + 1 + 14);
+        assert_eq!(symbols.len(), 5 + 59 + 60 + 4 + 56 + 1 + 14 + 6);
         assert!(symbols.contains(&"i32.addChecked".to_owned()));
         assert_eq!(
             symbols[124..128],
@@ -1827,7 +2046,7 @@ mod tests {
         );
         assert_eq!(symbols[184], "str.equal");
         assert_eq!(
-            symbols[185..],
+            symbols[185..199],
             [
                 "f32.add",
                 "f32.sub",
@@ -1843,6 +2062,17 @@ mod tests {
                 "f64.neg",
                 "f64.equal",
                 "f64.compareTotal"
+            ]
+        );
+        assert_eq!(
+            symbols[199..],
+            [
+                "bytes.concat",
+                "bytes.equal",
+                "bytes.fromList",
+                "bytes.length",
+                "bytes.slice",
+                "bytes.toList"
             ]
         );
         assert!(!symbols.contains(&"list.next".to_owned()));
@@ -2430,29 +2660,45 @@ mod tests {
         });
     }
 
-    /// The memory host event at every allocation a list row makes: the
+    /// The memory host event at every allocation a sequence row makes: the
     /// destination stays empty, no quota is charged, and every count is as
     /// it was, so releasing the frame leaves nothing live.
     #[test]
-    fn a_list_row_that_cannot_allocate_is_the_host_event_and_balanced() {
+    fn sequence_allocation_failure_is_the_host_event_and_balanced() {
         let frame = frame_only();
-        // The row over a list of three strings, at the store limit `limit`,
+        // The row over a sequence, at the store limit `limit`,
         // or `None` when the operands themselves do not fit.
         let at = |limit: u64, row: CompilerIntrinsic| {
             let mut host = Refusing::default();
             let mut ctx = Context::new(limit, 0, &mut host);
             ctx.enter(0, SLOTS).ok()?;
-            let mut cells = Vec::new();
-            for (slot, text) in (10_u32..).zip(["a", "b", "c"]) {
-                ctx.constant_text(slot, kind::STR, text).ok()?;
-                cells.push(slot);
+            if matches!(
+                row,
+                CompilerIntrinsic::BytesToList
+                    | CompilerIntrinsic::BytesSlice
+                    | CompilerIntrinsic::BytesConcat
+            ) {
+                let source = ctx.store().new_bytes(kind::BYTES, &[0, 128, 255]).ok()?;
+                ctx.set_slot(0, Cell::reference(source)).ok()?;
+            } else if row == CompilerIntrinsic::BytesFromList {
+                ctx.scalar(10, class::I32, 255).ok()?;
+                ctx.build(0, kind::LIST, 0, &[10]).ok()?;
+            } else {
+                let mut cells = Vec::new();
+                for (slot, text) in (10_u32..).zip(["a", "b", "c"]) {
+                    ctx.constant_text(slot, kind::STR, text).ok()?;
+                    cells.push(slot);
+                }
+                ctx.build(0, kind::LIST, 0, &cells).ok()?;
             }
-            ctx.build(0, kind::LIST, 0, &cells).ok()?;
             ctx.scalar(1, class::I64, 0).unwrap();
             ctx.scalar(2, class::I64, 3).unwrap();
             let operands: &[u32] = match row {
                 APPEND => &[0, 1],
-                CONCAT => &[0, 0],
+                CompilerIntrinsic::BytesFromList | CompilerIntrinsic::BytesToList => {
+                    &[0]
+                }
+                CONCAT | CompilerIntrinsic::BytesConcat => &[0, 0],
                 _ => &[0, 1, 2],
             };
             let answer = ctx.intrinsic(row, operands, DST, 0);
@@ -2461,7 +2707,15 @@ mod tests {
             let trap = ctx.trap_record();
             Some((answer, dst, charge, trap, released(&mut ctx)))
         };
-        for row in [APPEND, CONCAT, SLICE] {
+        for row in [
+            APPEND,
+            CONCAT,
+            SLICE,
+            CompilerIntrinsic::BytesFromList,
+            CompilerIntrinsic::BytesToList,
+            CompilerIntrinsic::BytesSlice,
+            CompilerIntrinsic::BytesConcat,
+        ] {
             let fits = (0..1_000_000_u64)
                 .find(|limit| matches!(at(*limit, row), Some((Ok(()), ..))))
                 .expect("the row fits some limit");

@@ -54,10 +54,14 @@ fn owed(row: CompilerIntrinsic) -> (Vec<ExpectedClass>, ExpectedClass) {
         "assert.equal" => {
             return (vec![ExpectedClass::Value, ExpectedClass::Value], VOID);
         }
-        "list.length" => return (vec![LIST], W64),
+        "bytes.equal" => return (vec![LIST, LIST], BOOL),
+        "bytes.fromList" | "bytes.toList" => return (vec![LIST], LIST),
+        "bytes.length" | "list.length" => return (vec![LIST], W64),
         "list.append" => return (vec![LIST, ExpectedClass::Element], LIST),
-        "list.concat" => return (vec![LIST, LIST], LIST),
-        "list.slice" => return (vec![LIST, W64, W64], ExpectedClass::Object),
+        "bytes.concat" | "list.concat" => return (vec![LIST, LIST], LIST),
+        "bytes.slice" | "list.slice" => {
+            return (vec![LIST, W64, W64], ExpectedClass::Object);
+        }
         "str.equal" => {
             return (vec![ExpectedClass::Object, ExpectedClass::Object], BOOL);
         }
@@ -515,8 +519,8 @@ fn the_result_of_a_row_has_the_class_of_its_rule() {
     }
     assert_eq!(
         objects,
-        8 + 60 + 3 + 38 + 2,
-        "orderings, checked arithmetic, the three list rows that build, partial conversions and the two total orders"
+        8 + 60 + 3 + 38 + 2 + 4,
+        "orderings, checked arithmetic, the three list rows that build, partial conversions, the two total orders and four byte builders"
     );
     assert_eq!(
         floats,
@@ -659,7 +663,18 @@ fn the_rows_with_a_rule_are_those_of_the_slice() {
             floats.push(format!("{owner}.{member}"));
         }
     }
-    assert_eq!(symbols[185..], floats[..]);
+    assert_eq!(symbols[185..199], floats[..]);
+    assert_eq!(
+        symbols[199..],
+        [
+            "bytes.concat",
+            "bytes.equal",
+            "bytes.fromList",
+            "bytes.length",
+            "bytes.slice",
+            "bytes.toList"
+        ]
+    );
     for row in CompilerIntrinsic::all() {
         assert_eq!(
             intrinsic_rule(row).is_some(),

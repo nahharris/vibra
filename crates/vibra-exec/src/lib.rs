@@ -71,7 +71,7 @@ pub use verify::{
 
 /// The rows of [`INTRINSIC_ROWS`]: the two of the slice, the three assertion
 /// rows, the integer rows listed by type, the four list rows, the integer
-/// conversions, `str.equal`, then the float rows listed by type.
+/// conversions, `str.equal`, the float rows listed by type, then six byte rows.
 macro_rules! integer_rows {
     ($($integer:ident: $($op:ident)*;)* | $($source:ident => $($target:ident)*;)* | $($float:ident: $($float_op:ident)*;)*) => {
         &[
@@ -88,6 +88,12 @@ macro_rules! integer_rows {
             $($(CompilerIntrinsic::Convert(IntegerType::$source, IntegerType::$target),)*)*
             CompilerIntrinsic::StrEqual,
             $($(CompilerIntrinsic::Float(FloatType::$float, FloatOp::$float_op),)*)*
+            CompilerIntrinsic::BytesConcat,
+            CompilerIntrinsic::BytesEqual,
+            CompilerIntrinsic::BytesFromList,
+            CompilerIntrinsic::BytesLength,
+            CompilerIntrinsic::BytesSlice,
+            CompilerIntrinsic::BytesToList,
         ]
     };
 }
@@ -204,22 +210,38 @@ pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
             };
             Some(IntrinsicRule { operands, result })
         }
-        CompilerIntrinsic::ListLength => Some(IntrinsicRule {
-            operands: &[LIST],
-            result: W64,
-        }),
+        CompilerIntrinsic::BytesLength | CompilerIntrinsic::ListLength => {
+            Some(IntrinsicRule {
+                operands: &[LIST],
+                result: W64,
+            })
+        }
         CompilerIntrinsic::ListAppend => Some(IntrinsicRule {
             operands: &[LIST, ExpectedClass::Element],
             result: LIST,
         }),
-        CompilerIntrinsic::ListConcat => Some(IntrinsicRule {
+        CompilerIntrinsic::BytesConcat | CompilerIntrinsic::ListConcat => {
+            Some(IntrinsicRule {
+                operands: &[LIST, LIST],
+                result: LIST,
+            })
+        }
+        CompilerIntrinsic::BytesEqual => Some(IntrinsicRule {
             operands: &[LIST, LIST],
-            result: LIST,
+            result: BOOL,
         }),
-        CompilerIntrinsic::ListSlice => Some(IntrinsicRule {
-            operands: &[LIST, W64, W64],
-            result: ExpectedClass::Object,
-        }),
+        CompilerIntrinsic::BytesFromList | CompilerIntrinsic::BytesToList => {
+            Some(IntrinsicRule {
+                operands: &[LIST],
+                result: ExpectedClass::Object,
+            })
+        }
+        CompilerIntrinsic::BytesSlice | CompilerIntrinsic::ListSlice => {
+            Some(IntrinsicRule {
+                operands: &[LIST, W64, W64],
+                result: ExpectedClass::Object,
+            })
+        }
         CompilerIntrinsic::AssertTrue | CompilerIntrinsic::AssertFalse => {
             Some(IntrinsicRule {
                 operands: &[W32],

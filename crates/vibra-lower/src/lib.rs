@@ -169,6 +169,8 @@ forms! {
         /// program starts in a function the lowering adds: it takes the leaves,
         /// builds each record from them, and calls the entry in tail position.
         ENTRY_RECORD = "entry parameter that is a record";
+        /// Packs a list of bytes into the library's byte buffer.
+        BYTES_CONSTRUCTOR = "Bytes constructor";
     }
     REFUSED {
         /// A lookup by application.
@@ -180,7 +182,7 @@ forms! {
         OTHER_LITERAL = "other literal";
         /// A pattern outside the discard, binding, tuple, record, case and
         /// wrapper fragment: a literal or constant, a list, or a packed
-        /// `Str` or `Bytes` wrapper.
+        /// `Str` wrapper.
         OTHER_PATTERN = "other pattern";
         /// A contract call that cannot name a single member statically.
         DYNAMIC_CONTRACT = "non-static contract call";
@@ -194,8 +196,6 @@ forms! {
         OTHER_EQUALITY = "assert.equal of another type";
         /// A test that takes its `TestWorld`.
         TEST_WORLD = "test that takes its world";
-        /// Packs a list of bytes into the library's byte buffer.
-        BYTES_CONSTRUCTOR = "Bytes constructor";
         /// Packs a list of characters into the library's string.
         STR_CONSTRUCTOR = "Str constructor";
     }
@@ -1247,7 +1247,7 @@ fn an_uncovered_operation_is_refused_before_emission() {
 
 #[cfg(test)]
 #[test]
-fn packed_constructors_are_refused_before_emission() {
+fn bytes_pack_while_str_is_refused_before_emission() {
     let grants = "[@out: {provider: @host.io.stdout resource: {kind: @processStream} after: []}]";
     let mut results = Vec::new();
     for (interface, payload) in [
@@ -1272,7 +1272,7 @@ fn packed_constructors_are_refused_before_emission() {
     assert_eq!(
         results,
         [
-            (0, Some(Refusal::NotLowered("Bytes constructor"))),
+            (2, None),
             (0, Some(Refusal::NotLowered("Str constructor"))),
             (2, None),
         ]
@@ -1281,13 +1281,10 @@ fn packed_constructors_are_refused_before_emission() {
 
 #[cfg(test)]
 #[test]
-fn packed_patterns_and_dict_are_refused_but_package_wrappers_lower() {
+fn bytes_and_package_wrappers_lower_while_str_and_dict_are_refused() {
     for (body, refusal) in [
         ("let Str(xs) be \"abc\" endlet", Some(form::OTHER_PATTERN)),
-        (
-            "let Bytes(xs) be Bytes([]) endlet",
-            Some(form::OTHER_PATTERN),
-        ),
+        ("let Bytes(xs) be Bytes([]) endlet", None),
         (
             "let d: Dict(Str U8) be [\"x\": 1u8] endlet",
             Some(form::CONSTRUCTION_DICT),

@@ -1090,7 +1090,7 @@ fn a_record_entry_parameter_is_supported() {
 /// gaps, and a native routine the execution IR has no rule for proves
 /// nothing: `str.concat` and `dict.entries` stay gaps as native rows.
 #[test]
-fn the_list_rows_are_supported_and_their_neighbours_stay_gaps() {
+fn the_list_and_byte_rows_are_supported_and_their_neighbours_stay_gaps() {
     let text = text();
     let lists = lists();
     let truth = Truth::asking(Executor::Stepper);
@@ -1098,6 +1098,19 @@ fn the_list_rows_are_supported_and_their_neighbours_stay_gaps() {
     let supported = [
         (GapKind::Intrinsic, "list.length"),
         (GapKind::Intrinsic, "list.append"),
+        (GapKind::Form, form::BYTES_CONSTRUCTOR),
+        (GapKind::Intrinsic, "bytes.concat"),
+        (GapKind::Intrinsic, "bytes.equal"),
+        (GapKind::Intrinsic, "bytes.fromList"),
+        (GapKind::Intrinsic, "bytes.length"),
+        (GapKind::Intrinsic, "bytes.slice"),
+        (GapKind::Intrinsic, "bytes.toList"),
+        (GapKind::NativeRow, "bytes.concat"),
+        (GapKind::NativeRow, "bytes.equal"),
+        (GapKind::NativeRow, "bytes.fromList"),
+        (GapKind::NativeRow, "bytes.length"),
+        (GapKind::NativeRow, "bytes.slice"),
+        (GapKind::NativeRow, "bytes.toList"),
         (GapKind::Intrinsic, "list.concat"),
         (GapKind::Intrinsic, "list.slice"),
         (GapKind::NativeRow, "list.append"),
@@ -1155,9 +1168,9 @@ fn str_equal_is_supported_and_the_other_text_rows_stay_gaps() {
     for (kind, name) in [
         (GapKind::Intrinsic, "str.length"),
         (GapKind::Intrinsic, "str.concat"),
-        (GapKind::Intrinsic, "bytes.equal"),
+        (GapKind::Intrinsic, "str.slice"),
         (GapKind::NativeRow, "str.length"),
-        (GapKind::NativeRow, "bytes.equal"),
+        (GapKind::NativeRow, "str.slice"),
         (GapKind::Form, form::OTHER_PATTERN),
     ] {
         let row = gaps.get(kind, name).expect("a row");
@@ -1556,9 +1569,16 @@ fn every_gap_has_an_owner() {
     ] {
         let form = gaps.get(GapKind::Form, constructor).expect("a row");
         let packs = gaps.get(GapKind::Intrinsic, intrinsic).expect("a row");
-        assert_eq!((form.windows, packs.windows), (Support::Gap, Support::Gap));
+        assert_eq!(form.windows, packs.windows);
         assert_eq!(form.owner, packs.owner);
-        assert_eq!(form.owner, Some(NATIVE_WINDOWS_OWNER));
+        assert_eq!(
+            form.owner,
+            if constructor == form::BYTES_CONSTRUCTOR {
+                Some(NATIVE_POSIX_OWNER)
+            } else {
+                Some(NATIVE_WINDOWS_OWNER)
+            }
+        );
     }
 }
 

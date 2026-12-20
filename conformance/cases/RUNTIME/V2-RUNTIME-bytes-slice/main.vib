@@ -1,0 +1,6 @@
+fn main
+  returns r: {U64 Option(Bytes) Option(Bytes) Option(Bytes)}
+  do
+    let b be Bytes([195u8 169u8]) endlet
+    return {Bytes.length(b) Bytes.slice(b 0u64 1u64) Bytes.slice(b 2u64 2u64) Bytes.slice(b 2u64 1u64)}
+endfn

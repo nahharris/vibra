@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-bytes-equal"
+rule = "V2-RUNTIME-bytes-equal"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#character-sequence-and-dictionary-operations: equal byte sequences compare equal across a concatenation"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"
