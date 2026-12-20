@@ -1,0 +1,13 @@
+id = "V2-TYPE-INTERFACE-destination-alternating"
+rule = "V2-TYPE-INTERFACE-destination-alternating"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#dispatch: one From site alternates a package destination and an integer destination"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

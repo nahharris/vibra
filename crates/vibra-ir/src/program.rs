@@ -159,7 +159,12 @@ impl CheckedProgram {
                 });
             }
         }
-        let (reached, widened) = Self::resolve(&module_set, roots);
+        let mut resolved = Self::resolve(&module_set, roots, &BTreeMap::new());
+        let destinations = destination_targets(&module_set, &resolved.0);
+        if !destinations.is_empty() {
+            resolved = Self::resolve(&module_set, roots, &destinations);
+        }
+        let (reached, widened) = resolved;
         Ok(Self {
             module_set,
             entry,
@@ -263,6 +268,7 @@ impl CheckedProgram {
     fn resolve(
         set: &CheckedModuleSet,
         roots: &[usize],
+        selected: &BTreeMap<Body, BTreeSet<usize>>,
     ) -> (Vec<Body>, BTreeSet<TypeId>) {
         let mut widened = BTreeSet::new();
         let mut deferred: BTreeMap<TypeId, BTreeSet<usize>> = BTreeMap::new();
@@ -285,6 +291,9 @@ impl CheckedProgram {
                 reads,
                 calls: _,
                 unconditional,
+                direct,
+                destinations: _,
+                candidates,
                 models,
                 widenings,
                 values,
@@ -293,6 +302,8 @@ impl CheckedProgram {
             } = facts;
             pending.extend(reads.iter().map(|index| Body::Global(*index)));
             let mut calls = unconditional.clone();
+            calls.extend(direct.iter().map(|(id, _)| *id));
+            calls.extend(selected.get(&body).unwrap_or(candidates));
             for interface in widenings {
                 if widened.insert(interface.clone())
                     && let Some(waiting) = deferred.remove(interface)
@@ -317,4 +328,50 @@ impl CheckedProgram {
         }
         (reached, widened)
     }
+}
+
+/// Narrow only functions whose every possible entry supplies direct type
+/// arguments. The first walk overapproximates reachability, so a later
+/// caller, a value escape or a contract edge cannot invalidate this union.
+/// A closure or a still-open key keeps the conservative member set.
+fn destination_targets(
+    set: &CheckedModuleSet,
+    reached: &[Body],
+) -> BTreeMap<Body, BTreeSet<usize>> {
+    let mut selected = BTreeMap::<Body, BTreeSet<usize>>::new();
+    let mut unknown = BTreeSet::new();
+    for facts in reached.iter().filter_map(|body| facts_of(set, *body)) {
+        unknown.extend(facts.unconditional.iter().copied());
+        unknown.extend(&facts.candidates);
+        unknown.extend(facts.models.values().flatten());
+        for (callable, _) in &facts.values {
+            if let Callable::Function(id) = callable {
+                unknown.insert(*id);
+            }
+        }
+        for (id, arguments) in &facts.direct {
+            let body = Body::Function(*id);
+            let Some(callee) = facts_of(set, body) else {
+                continue;
+            };
+            for call in &callee.destinations {
+                let mut key = call.clone();
+                key.receiver = call.receiver.instantiate(arguments);
+                key.arguments = call
+                    .arguments
+                    .iter()
+                    .map(|ty| ty.instantiate(arguments))
+                    .collect();
+                if let Some(target) = set.static_contract_target(&key) {
+                    selected.entry(body).or_default().insert(target);
+                } else {
+                    unknown.insert(*id);
+                }
+            }
+        }
+    }
+    for id in unknown {
+        selected.remove(&Body::Function(id));
+    }
+    selected
 }

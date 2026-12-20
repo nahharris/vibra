@@ -2160,18 +2160,24 @@ impl<'a> Frame<'a> {
                 .ok_or(Malformed("invalid or repeated operand position"))
         };
         let mut member = |label| {
-            self.table.member(self.set, call, label, |function, label| {
-                let value = function
-                    .defaults
-                    .iter()
-                    .find(|(name, _)| name == label)
-                    .ok_or(Malformed("missing selected default"))?;
-                self.extra.push(Unit::SelectedDefault(
-                    Box::new(value.1.clone()),
-                    Scope::of(function),
-                    format!("{} default {label}", function.name),
-                ))
-            })
+            self.table.member(
+                self.set,
+                &self.ids.functions,
+                call,
+                label,
+                |function, label| {
+                    let value = function
+                        .defaults
+                        .iter()
+                        .find(|(name, _)| name == label)
+                        .ok_or(Malformed("missing selected default"))?;
+                    self.extra.push(Unit::SelectedDefault(
+                        Box::new(value.1.clone()),
+                        Scope::of(function),
+                        format!("{} default {label}", function.name),
+                    ))
+                },
+            )
         };
         let numbers = member(None)?;
         let mut written = Vec::new();

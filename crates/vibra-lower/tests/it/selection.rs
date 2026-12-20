@@ -166,6 +166,122 @@ fn a_structural_interface_keeps_its_refusal() {
 }
 
 #[test]
+fn destination_dispatch_uses_both_closed_keys_at_each_activation() {
+    let source = "fn widen(T) takes {n: I16} returns r: T given {T: From(I16)} do return From.convert(n) endfn
+fn sample returns r: I32 do
+  let a: I32 be widen(1i16) endlet
+  let b: I64 be widen(2i16) endlet
+  let c: I32 be widen(3i16) endlet
+  return I32.add(a c)
+endfn";
+    let program = agrees(source, Value::I32(4));
+    assert_eq!(selections(&program), [(0, Part::Member(0), 1)]);
+    assert_eq!(program.implementations.len(), 2, "{program}");
+}
+
+#[test]
+fn destination_dispatch_checks_both_examples() {
+    for source in [
+        include_str!(
+            "../../../../conformance/cases/TYPE-INTERFACE/V2-TYPE-INTERFACE-destination-alternating/main.vib"
+        ),
+        include_str!(
+            "../../../../conformance/cases/TYPE-INTERFACE/V2-TYPE-INTERFACE-destination-result/main.vib"
+        ),
+    ] {
+        let (_, program) = checked(&source.replacen("fn main", "fn sample", 1));
+        let program = vibra_lower::lower(&program).unwrap();
+        assert_eq!(selections(&program), [(0, Part::Member(0), 1)]);
+        assert_eq!(program.implementations.len(), 2);
+    }
+}
+
+#[test]
+fn destination_dispatch_in_a_dead_branch_still_reaches_its_member() {
+    let source = "
+type Hidden of Char
+  impl From(I16)
+    fn convert takes {value: I16} returns converted: Self do return Hidden('a') endfn
+  endimpl
+endtype
+fn widen(T) takes {n: I16} returns r: T given {T: From(I16)} do return From.convert(n) endfn
+fn sample returns r: I32 do
+  if Bool.false() then
+    let x: Hidden be widen(2i16) endlet
+    return 0i32
+  else
+    return widen(3i16)
+  endif
+endfn";
+    let (_, program) = checked(source);
+    assert_eq!(crate::refusal(&program), form::OTHER_LITERAL);
+}
+
+#[test]
+fn destination_dispatch_distinguishes_two_sources_for_one_destination() {
+    let source = "
+fn widen(S T) takes {n: S} returns r: T given {T: From(S)} do return From.convert(n) endfn
+fn sample returns r: I32 do
+  let a: I32 be widen(-1i8) endlet
+  let b: I32 be widen(255u8) endlet
+  return I32.add(a b)
+endfn";
+    let program = agrees(source, Value::I32(254));
+    assert_eq!(selections(&program), [(0, Part::Member(0), 1)]);
+    let [a, b] = program.implementations.as_slice() else {
+        panic!("{program}")
+    };
+    assert_eq!(a.receiver, b.receiver);
+    assert_ne!(a.arguments, b.arguments);
+}
+
+#[test]
+fn destination_dispatch_reaches_only_the_requested_parser() {
+    let source = r#"use @std.core.ConversionError enduse
+fn parse(T) takes {s: Str} returns r: Result(T ConversionError)
+  given {T: TryFrom(Str Error: ConversionError)} do return TryFrom.convert(s) endfn
+fn sample returns r: Result(U8 ConversionError) do return parse("-1") endfn"#;
+    let (_, program) = checked(source);
+    let uses = vibra_lower::uses(&program);
+    let symbols = uses
+        .intrinsics
+        .iter()
+        .map(|row| row.symbol())
+        .collect::<Vec<_>>();
+    assert_eq!(symbols, ["u8.parse"]);
+}
+
+/// Only the direct call names Box. A value of the same function can still
+/// enter the other implementation, so narrowing to Box would lose Flag.
+#[test]
+fn destination_dispatch_keeps_the_keys_of_an_escaped_function() {
+    let source = "
+interface Make
+  fn make returns r: Self endfn
+endinterface
+type Box of I32
+  impl Make
+    fn make returns r: Self do return Box(5i32) endfn
+  endimpl
+endtype
+type Flag of I32
+  impl Make
+    fn make returns r: Self do return Flag(9i32) endfn
+  endimpl
+endtype
+fn make(T) returns r: T given {T: Make} do return Make.make() endfn
+fn sample returns r: I32 do
+  let x: Box be make() endlet
+  let f: Fn({} Flag) be make endlet
+  let Box(a) be x endlet
+  let Flag(b) be f() endlet
+  return I32.add(a b)
+endfn";
+    let program = agrees(source, Value::I32(14));
+    assert_eq!(program.implementations.len(), 2);
+}
+
+#[test]
 fn inherited_member_keeps_self_and_its_own_bound_separate() {
     let source = include_str!("../../../../conformance/cases/TYPE-INTERFACE/V2-TYPE-INTERFACE-default-selected/main.vib").replace("fn main", "fn sample");
     let program = agrees(&source, Value::I32(46));

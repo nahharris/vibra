@@ -302,12 +302,10 @@ pub(super) struct Table {
 }
 
 impl Table {
-    fn interface(&mut self, interface: &TypeId) -> Result<usize> {
-        if let Some(position) = self
-            .named
-            .iter()
-            .position(|named| named.interface == *interface)
-        {
+    fn interface(&mut self, interface: &TypeId, choices_only: bool) -> Result<usize> {
+        if let Some(position) = self.named.iter().position(|named| {
+            named.interface == *interface && (!choices_only || named.members.is_empty())
+        }) {
             return Ok(position);
         }
         self.named.push(Named {
@@ -322,11 +320,12 @@ impl Table {
     pub(super) fn member(
         &mut self,
         set: &CheckedModuleSet,
+        ids: &BTreeMap<usize, FuncId>,
         call: &ContractCall,
         label: Option<&str>,
         mut constant: impl FnMut(&CheckedFunction, &str) -> Result<FuncId>,
     ) -> Result<(u32, u32)> {
-        let at = self.interface(&call.interface)?;
+        let at = self.interface(&call.interface, false)?;
         let members = &mut self
             .named
             .get_mut(at)
@@ -343,6 +342,9 @@ impl Table {
                     for row in rows(set, &call.interface) {
                         let id = target(set, row, &call.member)
                             .ok_or(Malformed("missing member"))?;
+                        if !ids.contains_key(&id) {
+                            continue;
+                        }
                         if let std::collections::btree_map::Entry::Vacant(entry) =
                             defaults.entry(id)
                         {
@@ -377,7 +379,14 @@ impl Table {
             .iter()
             .position(|name| name == label)
             .ok_or(Malformed("unknown associated type"))?;
-        let at = self.interface(interface)?;
+        // A bound can ask for a choice of a key whose conversion is
+        // never called. Keep its rows separate from the narrower set
+        // of callable entries (VS requires every row to have the member).
+        let destination = set.interfaces().get(interface).is_some_and(|definition| {
+            matches!(definition.members(), [member]
+                if member.signature.receiver().is_none() && member.default.is_none())
+        });
+        let at = self.interface(interface, destination)?;
         self.named
             .get_mut(at)
             .ok_or(Malformed("unknown interface"))?
@@ -410,6 +419,13 @@ impl Table {
                 let plan = plan(row).ok_or(Malformed("a binder no selection fixes"))?;
                 let mut own = Vec::new();
                 for (number, member) in members.iter().enumerate() {
+                    // A destination member with no reachable activation
+                    // for this key has no function in the program.
+                    if target(set, row, &member.name)
+                        .is_some_and(|id| !ids.contains_key(&id))
+                    {
+                        continue;
+                    }
                     let entry =
                         self.entry(set, ids, row, &plan, member, origins, types)?;
                     functions.push(entry);
@@ -430,6 +446,9 @@ impl Table {
                 Vec::new()
             };
             for (row, members) in rows(set, &named.interface).zip(entries) {
+                if members.is_empty() && !named.choices {
+                    continue;
+                }
                 let plan = plan(row).ok_or(Malformed("a binder no selection fixes"))?;
                 let binders = row.binders().len();
                 let mut key = |ty: &Type| {

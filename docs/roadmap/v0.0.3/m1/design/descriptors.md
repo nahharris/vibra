@@ -366,10 +366,7 @@ Steps 30 and 31 own the instruction. This note fixes what it reads.
   choices as such nodes, and its member functions. 30 adds it with its
   verification rule and its admission fact.
 - Selection takes the descriptor of the receiver and those of the
-  interface's positional arguments, matches them against the keys, and
-  yields the member's function with the descriptors it takes in front: the
-  binders the match bound and the member's own arguments, or for a default
-  member the arguments, the receiver and the instantiated choices.
+  interface's positional arguments and matches them against the keys.
 - A type that only an implementation's choice gives is the instantiated
   choice of the selected row.
 - The selection instruction writes one part of the selected row: a member
@@ -379,8 +376,18 @@ Steps 30 and 31 own the instruction. This note fixes what it reads.
   parameter. The entry of a row reads the binders its key fixes from its
   environment. It fixes each other binder of the implementation, one a
   label of a bound names, by selecting that choice from the row of the
-  bound, and then tail-calls the member's function with every binder in
-  front. A row's binders in the table are those its key fixes, in order.
+  bound. A row's binders in the table are those its key fixes, in order.
+- For a destination call (32), the receiver descriptor is the type at
+  the checked result's `Self` positions. For `TryFrom` that is the success
+  type inside `Result`. The source is the positional key. The error type
+  comes from the chosen implementation and never participates in selection.
+  For a single abstract destination member, entry reachability first walks
+  all candidates. If every entry into its caller is direct and fixes the
+  key, a second walk uses the union of those targets. Escaped functions,
+  unresolved keys and calls in closures retain the conservative set.
+  The member table omits unreachable bodies. A selection of an associated
+  choice can need other keys, so it has a separate table number in this
+  case. Every activation still executes the same selection instruction.
 - For an inherited body (33), the entry builds the interface arguments,
   receiver and choices over the completed row binders. It passes the
   interface arguments, the member's own arguments, the receiver and the

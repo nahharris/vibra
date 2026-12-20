@@ -202,3 +202,25 @@ fn missing_and_ambiguous_evidence_trap_as_a_defect() {
         Outcome::Trapped(trap) if trap.trap == vibra_ir::Trap::InvalidCheckedProgram
     ));
 }
+
+/// Only I32 from U8 exists. A different source or destination must fail
+/// before the transfer to the entry, even after a successful selection.
+#[test]
+fn destination_dispatch_rejects_either_wrong_descriptor_before_transfer() {
+    for quota in [UNBOUNDED, 1] {
+        for (destination, source) in [(2, 0), (2, 1), (1, 0), (2, 0)] {
+            let mut program = selecting(destination, source, Part::Member(0));
+            program.implementations.truncate(1);
+            let ran = execute(&program, LIMIT, quota);
+            if (destination, source) == (2, 0) {
+                assert_eq!(ran.outcome, Outcome::Completed);
+                assert_eq!(ran.stats.tail_transfers, 1);
+                assert_eq!(ran.result.bits, 8);
+            } else {
+                assert!(matches!(ran.outcome, Outcome::Trapped(trap)
+                    if trap.trap == vibra_ir::Trap::InvalidCheckedProgram));
+                assert_eq!(ran.stats.tail_transfers, 0);
+            }
+        }
+    }
+}

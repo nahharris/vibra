@@ -1,0 +1,1 @@
+{format: @value.v2 typeInfo: {kind: @tuple arguments: [@i8 @i16 @i8]} value: {kind: @tuple values: [-1i8 300i16 7i8]}}

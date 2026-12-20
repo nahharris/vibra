@@ -974,7 +974,7 @@ impl Checker<'_> {
                     let callee =
                         self.instantiated_function(*function, type_arguments)?;
                     if let Some(facts) = sink.facts() {
-                        facts.enter([*function]);
+                        facts.direct(*function, type_arguments);
                     }
                     callee
                 }

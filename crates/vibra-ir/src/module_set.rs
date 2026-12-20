@@ -192,6 +192,11 @@ pub struct Facts {
     /// Entry reachability distinguishes unconditional edges from members
     /// reachable only when a model is widened to their host interface.
     pub(crate) unconditional: BTreeSet<usize>,
+    /// Generic direct edges retain their substitution for destination dispatch.
+    pub(crate) direct: Vec<(usize, Vec<Type>)>,
+    /// Open destination calls and the conservative union of their targets.
+    pub(crate) destinations: Vec<ContractCall>,
+    pub(crate) candidates: BTreeSet<usize>,
     pub(crate) models: BTreeMap<TypeId, BTreeSet<usize>>,
     pub(crate) widenings: BTreeSet<TypeId>,
     /// The callables it creates as values, each with its type.
@@ -211,9 +216,31 @@ impl Facts {
         }
     }
 
+    pub(crate) fn direct(&mut self, function: usize, arguments: &[Type]) {
+        if arguments.is_empty() {
+            self.enter([function]);
+        } else {
+            self.calls.insert(function);
+            self.direct.push((function, arguments.to_vec()));
+        }
+    }
+
     pub(crate) fn dispatch(&mut self, tables: &Tables<'_>, call: &ContractCall) {
         let mut targets = contract_targets(tables, call);
-        if let Some(grant) = grant_target(tables, call) {
+        // A single abstract destination member has no receiver operand,
+        // structural fallback or sibling entries to keep in the same row.
+        // Keep all edges for the module checks. Entry reachability can
+        // narrow these edges once it knows the enclosing substitutions.
+        if matches!(call.receiver, Type::Binder(_))
+            && let Some(definition) = tables.interfaces.get(&call.interface)
+            && let [member] = definition.members()
+            && member.signature.receiver().is_none()
+            && member.default.is_none()
+        {
+            self.calls.extend(&targets);
+            self.candidates.extend(targets);
+            self.destinations.push(call.clone());
+        } else if let Some(grant) = grant_target(tables, call) {
             self.enter([grant]);
             targets.remove(&grant);
             if !targets.is_empty() {
