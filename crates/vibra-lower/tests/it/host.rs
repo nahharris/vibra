@@ -3,7 +3,10 @@
 use std::collections::BTreeSet;
 
 use vibra_diagnostics::{Diagnostic, DiagnosticCode};
-use vibra_exec::{EntryParam, HOST_ROWS, Program, ReplyShape, Terminator, verified};
+use vibra_exec::{
+    Callee, EntryParam, FuncId, HOST_ROWS, Inst, ObjectKind, Program, ReplyShape, Slot,
+    Terminator, verified,
+};
 use vibra_host::startup::EntryShape;
 use vibra_ir::external::CompilerIntrinsic;
 use vibra_ir::external::host::{HostOp, TestWorldOp};
@@ -507,33 +510,168 @@ fn another_number_of_leaves_is_an_error() {
 }
 
 /// 04 Targets: "every parameter type is a grant shape". A parameter that is
-/// none has no checked program. A record of leaves has one, and one parameter
-/// that two leaves fill is outside the slice.
+/// none has no checked program.
 #[test]
-fn an_entry_parameter_that_is_no_leaf_is_refused() {
-    let main = |parameters: &str| {
-        format!(
+fn an_entry_parameter_that_is_no_grant_shape_has_no_program() {
+    let ended = prepared(
+        &project("", "[:]"),
+        &format!(
             "{USES}
-            proc main takes {{{parameters}}} returns code: ExitCode
+            proc main takes {{n: U8}} returns code: ExitCode
               do return ExitCode(0u8) endproc"
-        )
-    };
-    let ended = prepared(&project("", "[:]"), &main("n: U8")).unwrap_err();
+        ),
+    )
+    .unwrap_err();
     let codes = ended
         .diagnostics
         .iter()
         .map(Diagnostic::code)
         .collect::<Vec<_>>();
     assert_eq!(codes, [DiagnosticCode::ProjectInvalidEntrySignature]);
+}
 
-    let recipes = directories(&["notes"], "").replace("@notes", "@held.notes");
-    let held = target(
-        &project("@std.env.EnvReadArgs", &recipes),
-        &main("args: EnvReadArgs held: {notes: DirReadText}"),
-    );
-    assert_eq!(leaves(&held), ["@args", "@held.notes"]);
+/// An entry with a record parameter of nested required and optional leaves:
+/// `logs` has the fields `reader` and `deep`, and `deep` the fields `list`
+/// and `write`. Canonical field order puts `deep` before `reader`.
+fn nested() -> PreparedTarget {
+    entry(
+        "args: EnvReadArgs
+         logs: {reader: DirReadText deep: {write: DirReadText list: Option(DirReadText)}}
+         out: Option(DirReadText)",
+        "@std.env.EnvReadArgs",
+        &directories(&["logs.deep.list", "logs.deep.write", "logs.reader", "out"], ""),
+    )
+}
+
+/// 04 Targets: "A parameter of a record type has one leaf for each field,
+/// named by the parameter and the field, and so on through nested records."
+/// The program starts in a function the lowering adds. It takes the leaves in
+/// the order of the shape and builds each record from them, innermost first,
+/// each in storage order. It then calls the entry in tail position with one
+/// argument for each parameter. Every leaf moves into exactly one cell or
+/// argument.
+#[test]
+fn a_record_parameter_is_built_from_its_leaves() {
+    let target = nested();
     assert_eq!(
-        lower_with_leaves(&held.program, &leaves(&held)).map_err(crate::reason),
-        Err(Refusal::NotLowered(form::ENTRY_RECORD))
+        leaves(&target),
+        [
+            "@args",
+            "@logs.deep.list",
+            "@logs.deep.write",
+            "@logs.reader",
+            "@out"
+        ]
     );
+    let program = lowered(&target);
+    assert_shape(&target.program, &program.entry_params, &target.shape);
+    let optional = program
+        .entry_params
+        .iter()
+        .map(|param| param.optional.is_some())
+        .collect::<Vec<_>>();
+    assert_eq!(optional, [false, true, false, false, true]);
+
+    assert_eq!(
+        program.functions.len(),
+        target.program.reachable().len() + 1
+    );
+    assert_eq!(program.entry.index(), program.functions.len() - 1);
+    let start = &program.functions[program.entry.index()];
+    assert_eq!((start.params, start.env, start.slots), (5, false, 7));
+    let [block] = &start.blocks[..] else {
+        panic!("one block: {start:?}")
+    };
+    assert_eq!(
+        block.insts,
+        [
+            Inst::Build {
+                dst: Slot(5),
+                kind: ObjectKind::Record,
+                variant: 0,
+                cells: vec![Slot(1), Slot(2)],
+            },
+            Inst::Build {
+                dst: Slot(6),
+                kind: ObjectKind::Record,
+                variant: 0,
+                cells: vec![Slot(5), Slot(3)],
+            },
+        ]
+    );
+    assert_eq!(
+        block.term,
+        Terminator::TailCall {
+            callee: Callee::Direct(FuncId(0)),
+            args: vec![Slot(0), Slot(6), Slot(4)],
+        }
+    );
+    // The entry itself takes one slot for each parameter.
+    assert_eq!(program.functions[0].params, 3);
+}
+
+/// An entry whose parameters are all leaves starts in itself, as before.
+#[test]
+fn an_entry_of_leaves_adds_no_function() {
+    let target = entry(
+        "args: EnvReadArgs notes: Option(DirReadText)",
+        "@std.env.EnvReadArgs",
+        &directories(&["notes"], ""),
+    );
+    let program = lowered(&target);
+    assert_eq!(program.functions.len(), target.program.reachable().len());
+    assert_eq!(program.entry, FuncId(0));
+}
+
+/// Each name is held to the leaf at its position: the checked field names of
+/// the leaf, in canonical order, after a first part that names the same
+/// parameter for each leaf of a record and another for each parameter. A name
+/// out of that order, with another field, or with a field where the
+/// parameter is a leaf is no mapping, and nothing is lowered.
+#[test]
+fn a_malformed_leaf_mapping_is_an_error() {
+    let target = nested();
+    let names = leaves(&target);
+    let with = |position: usize, name: &'static str| {
+        let mut names = names.clone();
+        names[position] = name;
+        names
+    };
+    let swapped = {
+        let mut names = names.clone();
+        names.swap(1, 3);
+        names
+    };
+    for (given, position) in [
+        (swapped, 1),
+        (with(1, "@logs.deep.lists"), 1),
+        (with(2, "@logs.write"), 2),
+        (with(3, "@other.reader"), 3),
+        (with(3, "@logs.reader.more"), 3),
+        (with(0, "@args.field"), 0),
+        (with(0, "args"), 0),
+        (with(0, "@"), 0),
+        (with(4, "@args"), 4),
+        (with(4, "@logs"), 4),
+    ] {
+        assert_eq!(
+            lower_with_leaves(&target.program, &given),
+            Err(LowerError::LeafName {
+                position,
+                leaf: given[position].to_owned(),
+            }),
+            "{given:?}"
+        );
+    }
+    for count in [0, 4, 6] {
+        let mut given = names.clone();
+        given.resize(count, "@more");
+        assert_eq!(
+            lower_with_leaves(&target.program, &given),
+            Err(LowerError::LeafCount {
+                parameters: 5,
+                leaves: count,
+            })
+        );
+    }
 }

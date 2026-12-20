@@ -3184,7 +3184,7 @@ fn two_imports_share_one_initializer_in_the_lowered_program() {
         .find(|case| case.manifest().id == "V2-RUNTIME-module-value-diamond")
         .unwrap();
     let target = prepared(case);
-    let program = vibra_lower::lower_with_leaves(&target.program, &["out"]).unwrap();
+    let program = vibra_lower::lower_with_leaves(&target.program, &["@out"]).unwrap();
     // Each reader, common.message and the forward declaration have one
     // initializer each. Only common.message has two incoming reads.
     assert_eq!(program.globals.len(), 4);

@@ -978,8 +978,8 @@ fn a_form_is_supported_exactly_when_the_slice_has_it() {
     }
 }
 
-/// A field read is in the slice. `other pattern` and `entry parameter that is
-/// a record` stay gaps: neither follows from field access.
+/// A field read is in the slice. `other pattern` stays a gap: it does not
+/// follow from field access.
 #[test]
 fn a_field_read_is_supported_and_its_neighbours_stay_gaps() {
     let text = text();
@@ -998,10 +998,34 @@ fn a_field_read_is_supported_and_its_neighbours_stay_gaps() {
             Column::Windows
         )]
     );
-    for name in [form::OTHER_PATTERN, form::ENTRY_RECORD] {
+    let row = gaps.get(GapKind::Form, form::OTHER_PATTERN).expect("a row");
+    assert_eq!(row.windows, Support::Gap);
+}
+
+/// An entry parameter that is a record of grant shapes is in the slice on
+/// Windows (step 58), and its cell is held to the slice: written as a gap, it
+/// is untrue. An entry with parameters stays supported beside it.
+#[test]
+fn a_record_entry_parameter_is_supported() {
+    let text = text();
+    let lists = lists();
+    let truth = Truth::asking(Executor::Stepper);
+    let gaps = parse(&text);
+    for name in [form::ENTRY_RECORD, form::ENTRY_WITH_PARAMETERS] {
         let row = gaps.get(GapKind::Form, name).expect("a row");
-        assert_eq!(row.windows, Support::Gap, "{name}");
+        assert_eq!(row.windows, Support::Supported, "{name}");
+        assert_eq!(row.owner, Some(NATIVE_POSIX_OWNER), "{name}");
     }
+    assert!(!form::REFUSED.contains(&form::ENTRY_RECORD));
+    let untrue = inverted(&text, GapKind::Form, form::ENTRY_RECORD, Column::Windows);
+    assert_eq!(
+        faults(&parse(&untrue), &lists, &truth),
+        [Fault::Untrue(
+            GapKind::Form,
+            form::ENTRY_RECORD.to_owned(),
+            Column::Windows
+        )]
+    );
 }
 
 /// A tuple and a record lower in part (`handoff.md`, "Partial capabilities"):

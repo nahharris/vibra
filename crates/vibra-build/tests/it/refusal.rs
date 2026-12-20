@@ -82,15 +82,7 @@ fn refused() -> Vec<(PreparedTarget, &'static str)> {
               endproc"
         ),
     );
-    let record = target(
-        &project(effects, &grants.replace("@notes", "@held.notes")),
-        &format!(
-            "{uses}
-            proc main takes {{args: EnvReadArgs held: {{notes: DirReadText}}}}
-              returns code: ExitCode do return ExitCode(0u8) endproc"
-        ),
-    );
-    let mut refused = vec![(narrowing, "grant.sub"), (record, form::ENTRY_RECORD)];
+    let mut refused = vec![(narrowing, "grant.sub")];
     refused.extend(UNCOVERED.iter().map(|case| (case.target(), case.symbol)));
     refused
 }

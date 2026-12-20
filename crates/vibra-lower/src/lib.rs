@@ -149,6 +149,10 @@ forms! {
         PROCEDURE_CALL = "procedure call";
         /// Executing a procedure.
         PROCEDURE_BODY = "procedure body";
+        /// An entry parameter that is a structural record of grant shapes. The
+        /// program starts in a function the lowering adds: it takes the leaves,
+        /// builds each record from them, and calls the entry in tail position.
+        ENTRY_RECORD = "entry parameter that is a record";
     }
     REFUSED {
         /// A module function as a value.
@@ -179,8 +183,6 @@ forms! {
         /// A host member outside the execution rows, or whose checked error type
         /// does not have the cases the registry gives the row.
         OTHER_HOST = "unsupported host operation";
-        /// An entry parameter that is a record of grant leaves.
-        ENTRY_RECORD = "entry parameter that is a record";
         /// An `assert.equal` at a type whose values the process does not
         /// compare: all but `Bool`, `U8`, `Str` and `Void`.
         OTHER_EQUALITY = "assert.equal of another type";
@@ -214,10 +216,20 @@ pub enum LowerError {
     Refused(Refusal, SourceOrigin),
     /// The caller named another number of leaves than the entry takes.
     LeafCount {
-        /// The parameters of the entry.
+        /// The grant leaves of the entry's parameters.
         parameters: usize,
         /// The names given.
         leaves: usize,
+    },
+    /// The name given at `position` is not the leaf the entry takes there: a
+    /// leaf of a record parameter is named by the parameter and the checked
+    /// names of its fields, in canonical field order, and every other leaf by
+    /// its parameter alone.
+    LeafName {
+        /// The position of the name among those given.
+        position: usize,
+        /// The name given there.
+        leaf: String,
     },
     /// The program is not what the checker produces; the text names how.
     Malformed(&'static str),
@@ -257,6 +269,10 @@ impl fmt::Display for LowerError {
             Self::LeafCount { parameters, leaves } => write!(
                 formatter,
                 "the entry takes {parameters} grant leaves and {leaves} were named"
+            ),
+            Self::LeafName { position, leaf } => write!(
+                formatter,
+                "the grant leaf named at position {position}, `{leaf}`, is not the entry's leaf there"
             ),
             Self::Malformed(what) => {
                 write!(formatter, "malformed checked program: {what}")
@@ -321,8 +337,10 @@ pub fn lower_root(program: &CheckedProgram) -> Result<(Program, TypeRef), LowerE
     Ok((lowered, index))
 }
 
-/// Lowers `program` to execution IR. `leaves` names the grant leaf of each
-/// parameter of the entry, in order, as the binding plan spells it.
+/// Lowers `program` to execution IR. `leaves` names each grant leaf of the
+/// entry, in order, as the binding plan spells it: the leaves of each
+/// parameter in parameter order, those of a record parameter in canonical
+/// field order, depth first.
 ///
 /// # Errors
 ///
@@ -330,7 +348,9 @@ pub fn lower_root(program: &CheckedProgram) -> Result<(Program, TypeRef), LowerE
 /// outside the slice: [`Refusal::UnsupportedIntrinsic`] and
 /// [`Refusal::UnsupportedHost`] for a row of a registry, and
 /// [`Refusal::NotLowered`] for every other form.
-/// [`LowerError::LeafCount`] when `leaves` does not name each parameter, and
+/// [`LowerError::LeafCount`] when `leaves` does not name each leaf,
+/// [`LowerError::LeafName`] when a name is not that of the leaf at its
+/// position, and
 /// [`LowerError::Malformed`] if an invariant of checked IR is violated.
 pub fn lower_with_leaves(
     program: &CheckedProgram,
@@ -360,8 +380,20 @@ fn lower_into(
 ) -> Result<Program, LowerError> {
     let bodies = program.reachable();
     preflight(program, &bodies, Roots::Entry)?;
-    let params = entry_params(program, leaves)?;
-    let lowered = emit::program(program, &bodies, allocated, types)?;
+    let (params, shapes) = entry_params(program, leaves)?;
+    let mut lowered = emit::program(program, &bodies, allocated, types)?;
+    if shapes
+        .iter()
+        .any(|shape| matches!(shape, layout::Grant::Record(_)))
+    {
+        let origin = &program
+            .module_set()
+            .functions()
+            .get(program.entry())
+            .ok_or(LowerError::Malformed("unknown entry"))?
+            .origin;
+        emit::record_entry(&mut lowered, &shapes, origin)?;
+    }
     Ok(lowered.with_entry_params(params))
 }
 
@@ -419,34 +451,66 @@ enum Roots {
     Tests,
 }
 
-/// The parameters of the entry, each with its leaf's name.
+/// The parameters of the entry: each grant leaf with the name `leaves` gives
+/// it, and the grant shape of each parameter. A name is held to the checked
+/// field names of its leaf; the checked program does not hold the names of
+/// the parameters, so the first part of a name is held only to name one
+/// parameter, the same for each leaf of it, and to differ from the others.
 fn entry_params(
     program: &CheckedProgram,
     leaves: &[&str],
-) -> Result<Vec<EntryParam>, LowerError> {
+) -> Result<(Vec<EntryParam>, Vec<layout::Grant>), LowerError> {
     let set = program.module_set();
     let entry = set
         .functions()
         .get(program.entry())
         .ok_or(LowerError::Malformed("unknown entry"))?;
-    let taken = layout::entry_leaves(set, entry.signature.type_info())
-        .ok_or(LowerError::Malformed("an entry parameter is no leaf"))?;
-    if taken.len() != leaves.len() {
+    let shapes = layout::entry_shapes(set, entry.signature.type_info()).ok_or(
+        LowerError::Malformed("an entry parameter has no grant shape"),
+    )?;
+    let taken = shapes.iter().map(|shape| shape.leaves().len()).sum();
+    if taken != leaves.len() {
         return Err(LowerError::LeafCount {
-            parameters: taken.len(),
+            parameters: taken,
             leaves: leaves.len(),
         });
     }
-    Ok(leaves
-        .iter()
-        .zip(taken)
-        .map(|(leaf, optional)| EntryParam {
-            leaf: (*leaf).to_owned(),
-            optional,
-        })
-        .collect())
+    let mut named = leaves.iter().enumerate();
+    let mut params = Vec::with_capacity(taken);
+    let mut parameters = BTreeSet::new();
+    for shape in &shapes {
+        let mut parameter = None;
+        for (path, optional) in shape.paths().into_iter().zip(shape.leaves()) {
+            let (position, leaf) = named
+                .next()
+                .ok_or(LowerError::Malformed("fewer names than leaves"))?;
+            let mismatch = || LowerError::LeafName {
+                position,
+                leaf: (*leaf).to_owned(),
+            };
+            let mut parts = leaf.strip_prefix('@').ok_or_else(mismatch)?.split('.');
+            let first = parts
+                .next()
+                .filter(|part| !part.is_empty())
+                .ok_or_else(mismatch)?;
+            let same = match parameter {
+                Some(named) => named == first,
+                None => {
+                    parameter = Some(first);
+                    parameters.insert(first)
+                }
+            };
+            if !same || !parts.eq(path.iter().copied()) {
+                return Err(mismatch());
+            }
+            params.push(EntryParam {
+                leaf: (*leaf).to_owned(),
+                optional,
+            });
+        }
+    }
+    Ok((params, shapes))
 }
-
 fn preflight(
     program: &CheckedProgram,
     bodies: &[Body],
@@ -926,7 +990,12 @@ fn function_items<'p>(
     } = function;
     if entry && takes_parameters(signature.type_info()) {
         items.push(Item::Form(form::ENTRY_WITH_PARAMETERS));
-        if layout::entry_leaves(set, signature.type_info()).is_none() {
+        let shapes = layout::entry_shapes(set, signature.type_info());
+        if shapes.is_some_and(|shapes| {
+            shapes
+                .iter()
+                .any(|shape| matches!(shape, layout::Grant::Record(_)))
+        }) {
             items.push(Item::Form(form::ENTRY_RECORD));
         }
     }

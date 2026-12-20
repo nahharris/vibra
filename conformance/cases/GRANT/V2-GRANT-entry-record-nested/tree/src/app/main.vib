@@ -1,0 +1,16 @@
+use @std.io.StdoutText enduse
+
+use @std.process.ExitCode enduse
+
+proc main
+  takes {io: {std: {out: StdoutText log: Option(StdoutText)}} tail: StdoutText}
+  returns code: ExitCode
+  performs {StdoutText}
+  do
+    let _ be await StdoutText.write(io.std.out "out\n") endlet
+    let {std: {out: _ log: log}} be io endlet
+    let Option.some(value: writer) be log else return ExitCode(1u8) endlet
+    let _ be await StdoutText.write(writer "log\n") endlet
+    let _ be await StdoutText.write(tail "tail\n") endlet
+    return ExitCode(0u8)
+endproc

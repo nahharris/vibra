@@ -156,14 +156,13 @@ fn a_generic_record_projects_the_instantiated_field() {
 }
 
 /// `Expr::Field` is in the slice. A missing field is refused by the checker,
-/// never by an index of the lowering. `other pattern` and `entry parameter
-/// that is a record` stay refused: neither follows from field access.
+/// never by an index of the lowering. `other pattern` stays refused: it does
+/// not follow from field access.
 #[test]
 fn field_reads_are_in_the_slice_and_the_residue_stays_refused() {
     assert!(form::SLICE.contains(&form::FIELD));
     assert!(!form::REFUSED.contains(&form::FIELD));
     assert!(form::REFUSED.contains(&form::OTHER_PATTERN));
-    assert!(form::REFUSED.contains(&form::ENTRY_RECORD));
 
     let missing = "
         type User of {name: Str} endtype

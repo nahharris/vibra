@@ -116,7 +116,11 @@ impl BuildError {
             Self::Verify(error) if error.kind == VerifyErrorKind::FrameTooLarge => {
                 DiagnosticCode::ToolLimitExceeded
             }
-            Self::Lower(LowerError::LeafCount { .. } | LowerError::Malformed(_))
+            Self::Lower(
+                LowerError::LeafCount { .. }
+                | LowerError::LeafName { .. }
+                | LowerError::Malformed(_),
+            )
             | Self::Verify(_)
             | Self::LaunchRecord(_)
             | Self::Root(_)

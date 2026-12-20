@@ -107,7 +107,9 @@ pub fn plan(suite: &Suite<'_>) -> Result<Option<TestTablePlan>, RootError> {
         })?;
     let lowered = lower_tests(&program).map_err(|error| match error {
         LowerError::Refused(refusal, _) => RootError::Refused(refusal),
-        LowerError::LeafCount { .. } | LowerError::Malformed(_) => {
+        LowerError::LeafCount { .. }
+        | LowerError::LeafName { .. }
+        | LowerError::Malformed(_) => {
             RootError::Defect(format!("the lowering failed: {error}"))
         }
     })?;

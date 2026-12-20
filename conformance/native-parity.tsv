@@ -59,6 +59,8 @@ V2-GRANT-denied-is-value	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	p
 V2-GRANT-denied-outside-policy	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-dict-key-generic-box	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-dict-key-ordered-brand	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-GRANT-entry-record-nested	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-GRANT-entry-record-optional-absent	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-env-name-denied	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-env-test-any-name	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-equatable-brand-equal	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2

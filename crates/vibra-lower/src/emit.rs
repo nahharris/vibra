@@ -17,7 +17,7 @@ use vibra_ir::{
 use super::{
     LowerError,
     LowerError::Malformed,
-    layout::{self, Literal, Part, Piece, Scope},
+    layout::{self, Grant, Literal, Part, Piece, Scope},
 };
 
 type Result<T> = std::result::Result<T, LowerError>;
@@ -77,6 +77,98 @@ pub(super) fn program(
         .with_origins(origins))
 }
 
+/// Starts `lowered` in a function that takes the grant leaves of the entry,
+/// whose parameters have the grant shapes `shapes`: it builds each record
+/// parameter from its leaves, innermost first and each in storage order,
+/// moves every leaf into exactly one cell or argument, and calls the entry
+/// in tail position. The entry keeps its own guards and its own ending, and
+/// nothing is left of the added frame. Each of its instructions and its
+/// terminator has the origin of the entry, `origin`.
+pub(super) fn record_entry(
+    lowered: &mut Program,
+    shapes: &[Grant],
+    origin: &SourceOrigin,
+) -> Result<()> {
+    let entry = lowered.entry;
+    let name = lowered
+        .functions
+        .get(entry.index())
+        .ok_or(Malformed("unknown entry"))?
+        .name
+        .clone();
+    let leaves = index(shapes.iter().map(|shape| shape.leaves().len()).sum())?;
+    let mut built = Built {
+        next: 0,
+        slots: leaves,
+        insts: Vec::new(),
+    };
+    let args = shapes
+        .iter()
+        .map(|shape| built.cell(shape))
+        .collect::<Result<Vec<_>>>()?;
+    let spans = built.insts.len() + 1;
+    let block = Block {
+        insts: built.insts,
+        term: Terminator::TailCall {
+            callee: Callee::Direct(entry),
+            args,
+        },
+    };
+    lowered.entry = FuncId(index(lowered.functions.len())?);
+    lowered.functions.push(Function::new(
+        format!("{name} (grant leaves)"),
+        leaves,
+        false,
+        built.slots,
+        vec![block],
+    ));
+    lowered
+        .origins
+        .extend(std::iter::repeat_n(origin.clone(), spans));
+    Ok(())
+}
+
+/// The frame of [`record_entry`] as it is built.
+struct Built {
+    /// The parameter that holds the next leaf.
+    next: u32,
+    /// The size of the frame so far.
+    slots: u32,
+    insts: Vec<Inst>,
+}
+
+impl Built {
+    /// The slot that holds a value of `shape`: the next leaf, or a record
+    /// built from the cells of its fields. A record nests at most as deep as
+    /// its type does.
+    fn cell(&mut self, shape: &Grant) -> Result<Slot> {
+        match shape {
+            Grant::Leaf(_) => {
+                let leaf = Slot(self.next);
+                self.next += 1;
+                Ok(leaf)
+            }
+            Grant::Record(fields) => {
+                let cells = fields
+                    .iter()
+                    .map(|(_, field)| self.cell(field))
+                    .collect::<Result<Vec<_>>>()?;
+                let dst = Slot(self.slots);
+                self.slots = self
+                    .slots
+                    .checked_add(1)
+                    .ok_or(Malformed("index exceeds the execution IR range"))?;
+                self.insts.push(Inst::Build {
+                    dst,
+                    kind: ObjectKind::Record,
+                    variant: 0,
+                    cells,
+                });
+                Ok(dst)
+            }
+        }
+    }
+}
 /// The origin of each instruction, then the terminator, in block order.
 /// Core instructions have no explicit origin operand.
 #[derive(Default)]

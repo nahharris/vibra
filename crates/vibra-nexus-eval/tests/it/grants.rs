@@ -851,3 +851,120 @@ fn a_grant_read_as_a_tuple_is_a_defect() {
         assert_eq!(left.token, Err(Halt::Trap), "quota {quota}");
     }
 }
+
+/// The function step 58 adds before an entry with a record parameter: it
+/// takes the leaves `@files.dir` (required) and `@files.log` (optional),
+/// builds the record `{dir log}` from them, and calls `main` in tail
+/// position. `main` reads the cell `index` of the record, releases the
+/// record, and returns the cell.
+fn record_entry(index: u32) -> Program {
+    let start = function(
+        "main (grant leaves)",
+        2,
+        false,
+        3,
+        vec![block(
+            vec![Inst::Build {
+                dst: Slot(2),
+                kind: ObjectKind::Record,
+                variant: 0,
+                cells: vec![Slot(0), Slot(1)],
+            }],
+            tail_call(1, &[2]),
+        )],
+    );
+    let main = function(
+        "main",
+        1,
+        false,
+        2,
+        vec![block(
+            vec![
+                Inst::Cell {
+                    dst: Slot(1),
+                    object: Slot(0),
+                    index,
+                },
+                drop(0),
+            ],
+            ret(1),
+        )],
+    );
+    Program::new(vec![start, main], FuncId(0))
+        .with_entry_params(vec![required("@files.dir"), optional("@files.log", 1, 0)])
+}
+
+/// A record built from the leaves holds the grant of each in its own cell:
+/// the required leaf's grant, and `some` of the optional leaf's grant or
+/// `none`. The entry reached through the tail call sees the record whole, at
+/// both quotas, and a run that returns an `ExitCode` after releasing the
+/// record leaves nothing live.
+#[test]
+fn a_record_of_leaves_holds_each_grant_in_its_cell() {
+    let present = [bound("@files.dir", DIR), bound("@files.log", LOG)];
+    let absent_log = [bound("@files.dir", DIR), absent("@files.log")];
+    for quota in QUOTAS {
+        for bindings in [&present[..], &absent_log[..]] {
+            let left = enter_with(&record_entry(0), bindings, quota, LIMIT);
+            assert_eq!(left.token, Ok(DIR), "quota {quota}");
+        }
+        // The optional cell is an `Option`, no grant.
+        let left = enter_with(&record_entry(1), &present, quota, LIMIT);
+        assert_eq!(left.token, Err(Halt::Trap), "quota {quota}");
+        // Its variant is `some` when the leaf is bound and `none` when it is
+        // absent: `main` answers 1 for `some` and 2 for `none`.
+        let answer = |bits: u64| block(vec![code(3, bits), wrap(4, 3)], ret(4));
+        let chooses = function(
+            "main",
+            1,
+            false,
+            5,
+            vec![
+                block(
+                    vec![
+                        Inst::Cell {
+                            dst: Slot(1),
+                            object: Slot(0),
+                            index: 1,
+                        },
+                        drop(0),
+                        Inst::Variant {
+                            dst: Slot(2),
+                            object: Slot(1),
+                        },
+                        drop(1),
+                    ],
+                    Terminator::Switch {
+                        value: Slot(2),
+                        targets: vec![BlockId(2), BlockId(1)],
+                        default: BlockId(3),
+                    },
+                ),
+                answer(1),
+                answer(2),
+                answer(3),
+            ],
+        );
+        let mut program = record_entry(0);
+        program.functions[1] = chooses;
+        for (bindings, expected) in [(&present[..], 1), (&absent_log[..], 2)] {
+            let left = enter_with(&program, bindings, quota, LIMIT);
+            assert_eq!(left.entered, Entered::Returned(expected), "quota {quota}");
+            assert_eq!(left.live, 0, "quota {quota}");
+        }
+        let released = function(
+            "main",
+            1,
+            false,
+            3,
+            vec![block(vec![drop(0), code(1, 4), wrap(2, 1)], ret(2))],
+        );
+        let mut program = record_entry(0);
+        program.functions[1] = released;
+        for bindings in [&present[..], &absent_log[..]] {
+            let left = enter_with(&program, bindings, quota, LIMIT);
+            assert_eq!(left.entered, Entered::Returned(4), "quota {quota}");
+            assert_eq!(left.live, 0, "quota {quota}");
+        }
+    }
+}

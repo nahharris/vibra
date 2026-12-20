@@ -88,7 +88,7 @@ form	non-static contract call	gap	gap	gap	v0.0.3-m1
 form	widening of an open held type	supported	gap	gap	v0.0.3-m2
 form	unsupported intrinsic	gap	gap	gap	v0.0.3-m1
 form	unsupported host operation	gap	gap	gap	v0.0.3-m1
-form	entry parameter that is a record	gap	gap	gap	v0.0.3-m1
+form	entry parameter that is a record	supported	gap	gap	v0.0.3-m2
 form	assert.equal of another type	gap	gap	gap	v0.0.3-m1
 form	test that takes its world	gap	gap	gap	v0.0.3-m1
 form	Bytes constructor	gap	gap	gap	v0.0.3-m1

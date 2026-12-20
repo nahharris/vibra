@@ -619,34 +619,85 @@ pub(super) fn host(
     (shape.cases.len() == declared.len()).then_some((op, shape))
 }
 
-/// For each parameter of the entry type `callable`, the indices of `some` and
-/// `none` when its leaf is optional. `None` when a parameter is no leaf: a
-/// record of leaves is one parameter that several of them fill.
-pub(super) fn entry_leaves(
+/// The grant shape of one entry parameter, as 04 Targets defines it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Grant {
+    /// An operation interface value: one leaf. For `Option` of one, the
+    /// indices of `some` and `none` in the checked `Option`.
+    Leaf(Option<(u32, u32)>),
+    /// A structural record whose fields are grant shapes: each field's name
+    /// and shape, in storage order, which is the canonical order of the
+    /// names.
+    Record(Vec<(String, Grant)>),
+}
+
+impl Grant {
+    /// The checked field names that lead from the parameter to each of its
+    /// leaves, in storage order, depth first: one empty path for a leaf.
+    pub(super) fn paths(&self) -> Vec<Vec<&str>> {
+        match self {
+            Self::Leaf(_) => vec![Vec::new()],
+            Self::Record(fields) => fields
+                .iter()
+                .flat_map(|(name, shape)| {
+                    shape.paths().into_iter().map(move |mut path| {
+                        path.insert(0, name.as_str());
+                        path
+                    })
+                })
+                .collect(),
+        }
+    }
+
+    /// The optional indices of each leaf, in the order of [`Self::paths`].
+    pub(super) fn leaves(&self) -> Vec<Option<(u32, u32)>> {
+        match self {
+            Self::Leaf(optional) => vec![*optional],
+            Self::Record(fields) => fields
+                .iter()
+                .flat_map(|(_, shape)| shape.leaves())
+                .collect(),
+        }
+    }
+}
+
+/// The grant shape of each parameter of the entry type `callable`. `None`
+/// when a parameter has none: the checker gives every binary entry one.
+pub(super) fn entry_shapes(
     set: &CheckedModuleSet,
     callable: &Type,
-) -> Option<Vec<Option<(u32, u32)>>> {
+) -> Option<Vec<Grant>> {
     let parameters = match callable {
         Type::Fn(signature) => &signature.parameters,
         Type::Proc(signature) => &signature.parameters,
         _ => return None,
     };
-    parameters
-        .iter()
-        .map(|ty| {
-            if matches!(ty, Type::Interface(..)) {
-                return Some(None);
-            }
+    parameters.iter().map(|ty| grant(set, ty)).collect()
+}
+
+/// The grant shape of `ty`. A record nests at most as deep as a type does.
+fn grant(set: &CheckedModuleSet, ty: &Type) -> Option<Grant> {
+    match ty {
+        Type::Interface(..) => Some(Grant::Leaf(None)),
+        Type::Record(fields) => fields
+            .entries()
+            .iter()
+            .map(|(name, field)| Some((name.clone(), grant(set, field)?)))
+            .collect::<Option<Vec<_>>>()
+            .map(Grant::Record),
+        _ => {
             let [Type::Interface(..)] =
                 set.library().arguments_of(Library::Option, ty)?
             else {
                 return None;
             };
-            Some(Some((case(set, ty, "some")?.0, case(set, ty, "none")?.0)))
-        })
-        .collect()
+            Some(Grant::Leaf(Some((
+                case(set, ty, "some")?.0,
+                case(set, ty, "none")?.0,
+            ))))
+        }
+    }
 }
-
 /// The type a callable of type `callee` gives where it is applied: its
 /// result, or the plan the application of a procedure builds.
 fn applied(callee: &Type) -> Option<Type> {

@@ -285,7 +285,7 @@ The final row requires every branch of this graph.
 | 55 | X3-29 | [Stored plans](steps/55.md) | 09, 25 | not started | — |
 | 56 | X3-29 | [Interface plans](steps/56.md) | 31, 55 | not started | — |
 | 57 | X3-29 | [Invocation guards](steps/57.md) | 53, 55 | not started | — |
-| 58 | X3-29 | [Grant shapes](steps/58.md) | 13 | not started | — |
+| 58 | X3-29 | [Grant shapes](steps/58.md) | 13 | landed (conditional on merge) | [evidence](evidence/58-grant-shapes.md) |
 | 59 | X3-29 | [Startup matrix](steps/59.md) | 51, 58 | not started | — |
 | 64 | exit | [Demo fixture](steps/64.md) | 54, 57, 59 | not started | — |
 | 65 | exit | [Admission rejections](steps/65.md) | 46, 59 | not started | — |

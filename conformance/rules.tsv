@@ -1188,6 +1188,8 @@ V2-GRANT-dict-key-grant	active	03-effects.md#capability-values
 V2-GRANT-dict-key-ordered-brand	active	03-effects.md#capability-values
 V2-GRANT-dict-key-record-of-brand	active	02-type-system.md#dict-keys-equality-and-order
 V2-GRANT-dict-key-unordered-brand	active	02-type-system.md#dict-keys-equality-and-order
+V2-GRANT-entry-record-nested	active	04-programs-and-packages.md#targets
+V2-GRANT-entry-record-optional-absent	active	04-programs-and-packages.md#startup-order
 V2-GRANT-entry-test-world-leaf	active	04-programs-and-packages.md#test-worlds-and-grants
 V2-GRANT-env-name-denied	active	06-runtime.md#closed-operation-semantics
 V2-GRANT-env-test-any-name	active	06-runtime.md#closed-operation-semantics

@@ -791,7 +791,9 @@ pub fn run_stepper<D: Driver>(
     let program =
         lower_with_leaves(&target.program, &leaves).map_err(|error| match error {
             LowerError::Refused(refusal, _) => StepperError::Refused(refusal),
-            LowerError::LeafCount { .. } | LowerError::Malformed(_) => {
+            LowerError::LeafCount { .. }
+            | LowerError::LeafName { .. }
+            | LowerError::Malformed(_) => {
                 StepperError::Defect(format!("the lowering failed: {error}"))
             }
         })?;

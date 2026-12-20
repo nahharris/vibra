@@ -1115,7 +1115,9 @@ pub fn lowered_root(
 ) -> Result<(vibra_exec::Program, Rendering<'_>), RootError> {
     let (lowered, index) = lower_root(program).map_err(|error| match error {
         LowerError::Refused(refusal, _) => RootError::Refused(refusal),
-        LowerError::LeafCount { .. } | LowerError::Malformed(_) => {
+        LowerError::LeafCount { .. }
+        | LowerError::LeafName { .. }
+        | LowerError::Malformed(_) => {
             RootError::Defect(format!("the lowering failed: {error}"))
         }
     })?;
