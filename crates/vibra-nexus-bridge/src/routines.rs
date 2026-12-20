@@ -233,6 +233,11 @@ pub const ROUTINES: &[Routine] = &[
         signature: "uint32_t nexus_select(NexusContext *, uint32_t dst, uint32_t interface, uint32_t part, uint32_t index, uint32_t receiver, const uint32_t *args, uint32_t count)",
         methods: &["select"],
     },
+    Routine {
+        name: "nexus_sealed",
+        signature: "uint32_t nexus_sealed(NexusContext *, uint32_t dst, uint32_t object)",
+        methods: &["sealed_of"],
+    },
 ];
 
 /// What a routine can reach: the context and the admitted program. It lives on
@@ -1104,6 +1109,25 @@ pub unsafe extern "C" fn nexus_select(
         };
         let args = session.operands(args, count)?;
         session.ctx.select(dst, interface, part, receiver, args)?;
+        Ok(STATUS_CONTINUE)
+    })
+}
+
+/// Writes to `dst`, as an `I32`, which value of an interface value type the
+/// borrowed object in `object` is: `1` for a sealed grant and `0` for an
+/// interface value. An object of any other kind is a defect.
+///
+/// # Safety
+///
+/// The contract of the module.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nexus_sealed(
+    ctx: *mut NexusContext,
+    dst: u32,
+    object: u32,
+) -> u32 {
+    routine(ctx, |session| {
+        session.ctx.sealed_of(dst, object)?;
         Ok(STATUS_CONTINUE)
     })
 }

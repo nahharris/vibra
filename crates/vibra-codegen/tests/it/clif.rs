@@ -33,6 +33,7 @@ pub fn inst_routine(inst: &Inst) -> &'static str {
         Inst::Type { .. } => "nexus_type",
         Inst::Instantiate { .. } => "nexus_instantiate",
         Inst::Select { .. } => "nexus_select",
+        Inst::Sealed { .. } => "nexus_sealed",
         other => panic!("{} has no routine written out", other.kind().name()),
     }
 }

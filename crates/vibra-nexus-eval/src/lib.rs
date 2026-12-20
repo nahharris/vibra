@@ -62,6 +62,7 @@ pub const STEPPED: &[InstKind] = &[
     InstKind::Type,
     InstKind::Instantiate,
     InstKind::Select,
+    InstKind::Sealed,
     InstKind::Jump,
     InstKind::Branch,
     InstKind::Switch,
@@ -103,6 +104,7 @@ pub const METHODS: &[(InstKind, &[&str])] = &[
     (InstKind::Type, &["type_descriptor"]),
     (InstKind::Instantiate, &["instantiate"]),
     (InstKind::Select, &["select"]),
+    (InstKind::Sealed, &["sealed_of"]),
     (InstKind::Jump, &[]),
     (InstKind::Branch, &["branch"]),
     (InstKind::Switch, &["switch"]),
@@ -627,6 +629,9 @@ impl<'p> Evaluator<'p> {
                     Select,
                     select(dst.0, *interface, part, receiver.0, &slots(arguments))
                 )
+            }
+            Inst::Sealed { dst, object } => {
+                via!(ctx, Sealed, sealed_of(dst.0, object.0))
             }
             // A kind outside `STEPPED`, which `Evaluator::new` rejects.
             _ => Err(defect(ctx)),

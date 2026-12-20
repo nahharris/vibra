@@ -1516,6 +1516,28 @@ impl<'h> Context<'h> {
         self.set_slot(dst, Cell::i32(variant))
     }
 
+    /// Writes to `dst`, as an `I32`, which value of an interface value type
+    /// the borrowed object in `object` is: `1` for a sealed grant and `0`
+    /// for an interface value.
+    ///
+    /// # Errors
+    ///
+    /// A trap for a slot that holds no object, and the trap of a toolchain
+    /// defect for an object of any other kind, which the checker rules out.
+    pub fn sealed_of(&mut self, dst: u32, object: u32) -> Done<()> {
+        let object = self.slot(object)?;
+        let read = object
+            .as_ref()
+            .ok_or(StoreError::Fault)
+            .and_then(|value| self.store.kind(value));
+        let sealed = match self.check(read)? {
+            kind::GRANT => 1,
+            kind::INTERFACE => 0,
+            _ => return Err(self.defect()),
+        };
+        self.set_slot(dst, Cell::i32(sealed))
+    }
+
     /// Builds a function value (see [`Context::function_value`]) and writes
     /// it to `dst`.
     ///

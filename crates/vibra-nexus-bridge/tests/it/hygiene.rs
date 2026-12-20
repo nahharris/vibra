@@ -581,6 +581,7 @@ fn a_host_request_is_made_in_one_place() {
             "nexus_branch",
             "nexus_switch",
             "nexus_select",
+            "nexus_sealed",
         ]
     );
     let hosts = ROUTINES

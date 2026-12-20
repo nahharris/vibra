@@ -14,8 +14,8 @@ use vibra_exec::{
 use vibra_ir::ContractCall;
 use vibra_ir::{
     Arguments, Body, CallTarget, CheckedModuleSet, CheckedProgram, ClosureBody,
-    Construction, ExitGuard, Expr, FunctionBody, Guard, MatchArm, Node, Pattern,
-    SourceOrigin, Type,
+    Construction, ExitGuard, Expr, FunctionBody, Guard, Library, MatchArm, Node,
+    Pattern, SourceOrigin, Substitution, Type, TypeBody,
     arena::FUNCTION_HEADER,
     external::{CompilerIntrinsic, IntegerType, host::HostOp},
 };
@@ -60,6 +60,11 @@ enum Unit {
     /// takes the value, then the operands, and tail-calls the value. A plan
     /// names a function without an environment, and this is that function.
     Apply(usize, SourceOrigin),
+    /// What a plan over a procedure member of an interface value enters
+    /// when the member's result has a `Self` position: it takes the function
+    /// value of the member, the descriptor of the held type, then this many
+    /// operands, calls the value, and reboxes the result along this type.
+    Reboxed(usize, Type, SourceOrigin),
 }
 
 /// The functions after those of the reachable bodies, in the order the
@@ -209,6 +214,9 @@ pub(super) fn program(
             }
             Unit::Apply(count, origin) => {
                 Frame::apply_body(shared, count, &origin, &mut origins)?
+            }
+            Unit::Reboxed(count, result, origin) => {
+                Frame::reboxed_body(shared, count, &result, &origin, &mut origins)?
             }
         });
     }
@@ -393,6 +401,7 @@ enum Input<'a> {
     Host(HostOp, ReplyShape, &'a SourceOrigin),
 }
 
+#[derive(Clone, Copy)]
 enum Continuation {
     Tail,
     Resume,
@@ -419,6 +428,16 @@ enum Task<'a> {
         (u32, u32),
         Vec<Slot>,
         Option<Continuation>,
+    ),
+    /// A call through the interface value among the operands, with the
+    /// call, the numbers of the interface and the member, and the operands.
+    Held(
+        &'a Node,
+        Slot,
+        &'a ContractCall,
+        (u32, u32),
+        Vec<Slot>,
+        Held,
     ),
     /// A call through the function value in the second slot, which is
     /// borrowed, or without a continuation a plan over it, which takes it.
@@ -477,6 +496,28 @@ enum Task<'a> {
     MatchEnd(usize, Slot),
     Restore(&'a Node, usize, Option<Slot>, Slot),
     Return(&'a Node, Slot),
+}
+
+/// How a call through an interface value is made.
+struct Held {
+    /// The operand that is the receiver.
+    receiver: usize,
+    /// The member's written result type, with `Self` left open, when it has
+    /// a `Self` position: the result is reboxed along it.
+    result: Option<Type>,
+    /// How a function member is entered, and nothing for a procedure member,
+    /// whose application builds a plan.
+    next: Option<Continuation>,
+    /// The member the interface binds for a sealed grant, with the types of
+    /// the descriptors it takes.
+    grant: Option<(FuncId, Vec<Type>)>,
+}
+
+/// Whether `ty` has a `Self` position.
+fn mentions_self(ty: &Type) -> bool {
+    let mut found = false;
+    ty.visit(&mut |inner| found |= *inner == Type::SelfType);
+    found
 }
 
 /// What every arm of one `match` of several arms shares.
@@ -634,6 +675,40 @@ impl<'a> Frame<'a> {
                 args: (1..taken).map(Slot).collect(),
             },
         )?;
+        frame.finish(origins)
+    }
+
+    /// The function a plan over a procedure member of an interface value
+    /// enters when the result is reboxed: the function value of the member
+    /// in slot 0 and the descriptor of the held type in slot 1 are borrowed,
+    /// and the `count` operands after them are passed. Reboxing is work
+    /// after the return, so the call is no tail call.
+    fn reboxed_body(
+        shared: Shared<'a>,
+        count: usize,
+        result: &Type,
+        origin: &SourceOrigin,
+        origins: &mut Vec<SourceOrigin>,
+    ) -> Result<Function> {
+        let taken = index(count)?
+            .checked_add(2)
+            .ok_or(Malformed("execution frame too large"))?;
+        let name = format!("rebox the result of a procedure member of {count}");
+        let mut frame = Frame::new(shared, name, Scope::default(), None, taken, None)?;
+        let dst = frame.slot()?;
+        let resume = frame.block()?;
+        frame.end(
+            origin,
+            Terminator::Call {
+                callee: Callee::Indirect(Slot(0)),
+                args: (2..taken).map(Slot).collect(),
+                dst,
+                resume,
+            },
+        )?;
+        frame.current = Some(resume);
+        frame.rebox(origin, dst, result, Slot(1))?;
+        frame.end(origin, Terminator::Return { value: dst })?;
         frame.finish(origins)
     }
 
@@ -909,8 +984,12 @@ impl<'a> Frame<'a> {
     }
 
     fn emit(&mut self, node: &Node, inst: Inst) {
+        self.emit_at(&node.origin, inst);
+    }
+
+    fn emit_at(&mut self, origin: &SourceOrigin, inst: Inst) {
         self.open.insts.push(inst);
-        self.open.origins.push(node.origin.clone());
+        self.open.origins.push(origin.clone());
     }
 
     fn end(&mut self, origin: &SourceOrigin, term: Terminator) -> Result<()> {
@@ -1175,6 +1254,9 @@ impl<'a> Frame<'a> {
                 let (held, args) =
                     self.selected(node, call, (interface, member), args)?;
                 work.push(Task::Apply(node, dst, held, args, next));
+            }
+            Task::Held(node, dst, call, numbers, args, how) => {
+                self.held(node, dst, call, numbers, args, how)?;
             }
             Task::Plan(node, dst, function, captures, types) => {
                 let captures = self.with_descriptors(node, &types, captures)?;
@@ -1481,6 +1563,9 @@ impl<'a> Frame<'a> {
                 if let CallTarget::Contract(call) = target
                     && layout::callee(self.program, target).is_none()
                 {
+                    if call.receiver.is_interface_value() {
+                        return self.held_call(node, dst, call, arguments, work);
+                    }
                     return self.select_call(node, dst, call, arguments, work);
                 }
                 if let CallTarget::Value(callee) = target {
@@ -2266,6 +2351,610 @@ impl<'a> Frame<'a> {
         }
         let args = self.with_descriptors(node, &call.member_arguments, args)?;
         Ok((callee, args))
+    }
+
+    /// A contract call through an interface value: the operands, then
+    /// [`Task::Held`].
+    fn held_call<'n>(
+        &mut self,
+        node: &'n Node,
+        dst: Slot,
+        call: &'n ContractCall,
+        arguments: &'n vibra_ir::Arguments,
+        work: &mut Vec<Task<'n>>,
+    ) -> Result<()>
+    where
+        'a: 'n,
+    {
+        let target = CallTarget::Contract(Box::new(call.clone()));
+        let ty = layout::callee_type(self.set, &target)
+            .ok_or(Malformed("unknown callee"))?;
+        let inputs = layout::inputs(&ty).ok_or(Malformed("expected a callable"))?;
+        let declared = self
+            .set
+            .interfaces()
+            .get(&call.interface)
+            .and_then(|interface| interface.member(&call.member))
+            .ok_or(Malformed("unknown member"))?;
+        let receiver = declared
+            .signature
+            .receiver()
+            .and_then(|slot| usize::try_from(slot).ok())
+            .ok_or(Malformed("a member without a receiver slot"))?;
+        // The written result, where `Self` is still the held type: the view
+        // the call is checked against has the interface value type there.
+        let mut binders = call.arguments.clone();
+        binders.extend_from_slice(&call.member_arguments);
+        let written = declared.signature.type_info().substitute(&Substitution {
+            binders: &binders,
+            self_type: None,
+            associated: Some(&call.choices),
+        });
+        let (result, next) = match (&written, &ty) {
+            (Type::Fn(written), Type::Fn(signature)) => {
+                let result =
+                    mentions_self(&written.result).then(|| written.result.clone());
+                // Reboxing is work after the return: such a call is no tail
+                // call.
+                let next = if result.is_some() {
+                    Continuation::Resume
+                } else {
+                    self.continuation(
+                        matches!(node.expr, Expr::TailCall { .. }),
+                        signature.result == Type::Never,
+                    )
+                };
+                (result, Some(next))
+            }
+            // The plan's result is reboxed when the plan is awaited.
+            (Type::Proc(written), Type::Proc(_)) => (
+                mentions_self(&written.result).then(|| written.result.clone()),
+                None,
+            ),
+            _ => return Err(Malformed("a member that is no callable")),
+        };
+        let mut operands = arguments.positional.iter().enumerate().collect::<Vec<_>>();
+        for (name, arg) in &arguments.labelled {
+            if matches!(arg.expr, Expr::Default(_)) {
+                return Err(Malformed("a default of a selected member"));
+            }
+            let position = inputs.position(name).ok_or(Malformed("unknown label"))?;
+            operands.push((position, arg));
+        }
+        let grant = match self.set.grant_contract_target(call) {
+            None => None,
+            Some(id) => {
+                let function = *self
+                    .ids
+                    .functions
+                    .get(&id)
+                    .ok_or(Malformed("unreachable callee"))?;
+                let types = self
+                    .set
+                    .functions()
+                    .get(id)
+                    .and_then(|bound| {
+                        Scope::of(bound).arguments(
+                            binders.clone(),
+                            &call.receiver,
+                            &call.choices,
+                        )
+                    })
+                    .ok_or(Malformed(
+                        "the type arguments of a call are not its callee's",
+                    ))?;
+                Some((function, types))
+            }
+        };
+        // A call that omits a labelled argument is refused before emission.
+        let numbers =
+            self.table
+                .member(self.set, &self.ids.functions, call, None, |_, _| {
+                    Err(Malformed("a held call omits no label"))
+                })?;
+        let how = Held {
+            receiver,
+            result,
+            next,
+            grant,
+        };
+        self.operands(operands, work, |args| {
+            Task::Held(node, dst, call, numbers, args, how)
+        })
+    }
+
+    /// Calls the member of `call` through the interface value among `args`.
+    /// A sealed grant, which the kind of the object tells from an interface
+    /// value, enters the member its interface binds, with no descriptor and
+    /// no reboxing. An interface value gives the held value, which takes its
+    /// place in the receiver slot, and the descriptor of its type, which
+    /// selects the member with the descriptors of the interface's arguments;
+    /// the function value is then called as [`Frame::selected`] calls it,
+    /// and each `Self` position of the result is reboxed with a copy of the
+    /// same descriptor.
+    fn held(
+        &mut self,
+        node: &Node,
+        dst: Slot,
+        call: &ContractCall,
+        (interface, member): (u32, u32),
+        args: Vec<Slot>,
+        how: Held,
+    ) -> Result<()> {
+        let object = *args
+            .get(how.receiver)
+            .ok_or(Malformed("missing receiver"))?;
+        let mut join = None;
+        if let Some((function, types)) = &how.grant {
+            let tag = self.slot()?;
+            self.emit(node, Inst::Sealed { dst: tag, object });
+            let sealed = self.block()?;
+            let package = self.block()?;
+            self.end(
+                &node.origin,
+                Terminator::Branch {
+                    cond: tag,
+                    then_block: sealed,
+                    else_block: package,
+                },
+            )?;
+            self.current = Some(sealed);
+            self.emit(node, Inst::Drop { slot: tag });
+            let operands = self.with_descriptors(node, types, args.clone())?;
+            let descriptors = operands
+                .get(..types.len())
+                .ok_or(Malformed("missing descriptors"))?
+                .to_vec();
+            match how.next {
+                None => self.emit(
+                    node,
+                    Inst::Plan {
+                        dst,
+                        function: *function,
+                        captures: operands,
+                    },
+                ),
+                Some(next) => {
+                    self.transfer(node, dst, Callee::Direct(*function), operands, next)?
+                }
+            }
+            self.free.extend(descriptors);
+            if self.current.is_some() {
+                let after = self.block()?;
+                self.end(&node.origin, Terminator::Jump(after))?;
+                join = Some(after);
+            }
+            self.current = Some(package);
+            self.emit(node, Inst::Drop { slot: tag });
+            self.free.push(tag);
+        }
+        // The held value takes the place of the interface value.
+        let held = self.slot()?;
+        let descriptor = self.slot()?;
+        self.emit(
+            node,
+            Inst::Cell {
+                dst: held,
+                object,
+                index: 0,
+            },
+        );
+        self.emit(
+            node,
+            Inst::Cell {
+                dst: descriptor,
+                object,
+                index: 1,
+            },
+        );
+        self.emit(node, Inst::Drop { slot: object });
+        self.emit(
+            node,
+            Inst::Move {
+                dst: object,
+                src: held,
+            },
+        );
+        self.free.push(held);
+        let mut keys = Vec::with_capacity(call.arguments.len());
+        for ty in &call.arguments {
+            let slot = self.slot()?;
+            self.descriptor(node, slot, ty)?;
+            keys.push(slot);
+        }
+        let callee = self.slot()?;
+        self.emit(
+            node,
+            Inst::Select {
+                dst: callee,
+                interface,
+                part: vibra_exec::Part::Member(member),
+                receiver: descriptor,
+                arguments: keys.clone(),
+            },
+        );
+        for slot in keys {
+            self.emit(node, Inst::Drop { slot });
+            self.free.push(slot);
+        }
+        if how.result.is_none() {
+            self.emit(node, Inst::Drop { slot: descriptor });
+        }
+        let operands =
+            self.with_descriptors(node, &call.member_arguments, args.clone())?;
+        let descriptors = operands
+            .get(..call.member_arguments.len())
+            .ok_or(Malformed("missing descriptors"))?
+            .to_vec();
+        match (how.next, &how.result) {
+            // The plan keeps the value: each `await` enters a function that
+            // calls it with the operands.
+            (None, None) => {
+                let function = self.extra.apply(operands.len(), &node.origin)?;
+                let mut captures = vec![callee];
+                captures.extend(operands);
+                self.emit(
+                    node,
+                    Inst::Plan {
+                        dst,
+                        function,
+                        captures,
+                    },
+                );
+            }
+            // The plan keeps the descriptor too: each `await` reboxes.
+            (None, Some(result)) => {
+                let function = self.extra.push(Unit::Reboxed(
+                    operands.len(),
+                    result.clone(),
+                    node.origin.clone(),
+                ))?;
+                let mut captures = vec![callee, descriptor];
+                captures.extend(operands);
+                self.emit(
+                    node,
+                    Inst::Plan {
+                        dst,
+                        function,
+                        captures,
+                    },
+                );
+            }
+            (Some(next), result) => {
+                self.transfer(node, dst, Callee::Indirect(callee), operands, next)?;
+                // The transfer borrowed the value. A tail transfer released
+                // it with the frame.
+                if self.current.is_some() {
+                    self.emit(node, Inst::Drop { slot: callee });
+                    if let Some(result) = result {
+                        self.rebox(&node.origin, dst, result, descriptor)?;
+                        self.emit(node, Inst::Drop { slot: descriptor });
+                    }
+                }
+            }
+        }
+        self.free.extend(descriptors);
+        self.free.extend([callee, descriptor]);
+        if let Some(after) = join {
+            if self.current.is_some() {
+                self.end(&node.origin, Terminator::Jump(after))?;
+            }
+            self.current = Some(after);
+        }
+        self.free.extend(&args);
+        Ok(())
+    }
+
+    /// Reboxes the value in `value` along `ty`, the written result type of a
+    /// member with `Self` left open: each value at a `Self` position becomes
+    /// an interface value that holds it with a copy of the descriptor in
+    /// `descriptor`, which is borrowed. The positions are those of the `Self`
+    /// map: the result itself, a component of a tuple or a record, and an
+    /// argument of `Option`, `Result` or `List`. The value is taken apart
+    /// and built again around each position; a part with no position is
+    /// moved as it is. The walk nests as deep as the type does.
+    fn rebox(
+        &mut self,
+        origin: &SourceOrigin,
+        value: Slot,
+        ty: &Type,
+        descriptor: Slot,
+    ) -> Result<()> {
+        if !mentions_self(ty) {
+            return Ok(());
+        }
+        match ty {
+            Type::SelfType => {
+                let held = self.slot()?;
+                let copy = self.slot()?;
+                self.emit_at(
+                    origin,
+                    Inst::Move {
+                        dst: held,
+                        src: value,
+                    },
+                );
+                self.emit_at(
+                    origin,
+                    Inst::Copy {
+                        dst: copy,
+                        src: descriptor,
+                    },
+                );
+                self.emit_at(
+                    origin,
+                    Inst::Build {
+                        dst: value,
+                        kind: ObjectKind::Interface,
+                        variant: 0,
+                        cells: vec![held, copy],
+                    },
+                );
+                self.free.extend([held, copy]);
+                Ok(())
+            }
+            Type::List(element) => self.rebox_list(origin, value, element, descriptor),
+            Type::Tuple(_) | Type::Record(_) => {
+                let product = layout::product(self.set, ty)
+                    .ok_or(Malformed("expected a product type"))?;
+                self.rebox_cells(
+                    origin,
+                    value,
+                    product.types(),
+                    (product.kind, 0),
+                    descriptor,
+                )
+            }
+            Type::Declared(id, arguments)
+                if matches!(
+                    self.set.library().library_of(id),
+                    Some(Library::Option | Library::Result)
+                ) =>
+            {
+                let Some(TypeBody::Variant(cases)) = layout::definition(self.set, ty)
+                    .map(|definition| definition.body())
+                else {
+                    return Err(Malformed("expected a variant type"));
+                };
+                let tag = self.slot()?;
+                self.emit_at(
+                    origin,
+                    Inst::Variant {
+                        dst: tag,
+                        object: value,
+                    },
+                );
+                let join = self.block()?;
+                let invalid = self.block()?;
+                let mut targets = Vec::with_capacity(cases.len());
+                let mut pending = Vec::new();
+                for (variant, case) in cases.iter().enumerate() {
+                    let types = case
+                        .fields
+                        .iter()
+                        .map(|(_, field)| field.instantiate(arguments))
+                        .collect::<Vec<_>>();
+                    if types.iter().any(mentions_self) {
+                        let block = self.block()?;
+                        targets.push(block);
+                        pending.push((block, index(variant)?, types));
+                    } else {
+                        targets.push(join);
+                    }
+                }
+                self.end(
+                    origin,
+                    Terminator::Switch {
+                        value: tag,
+                        targets,
+                        default: invalid,
+                    },
+                )?;
+                self.current = Some(invalid);
+                self.end(
+                    origin,
+                    Terminator::Trap {
+                        trap: vibra_ir::Trap::InvalidCheckedProgram,
+                        origin: OriginId::NONE,
+                    },
+                )?;
+                for (block, variant, types) in pending {
+                    self.current = Some(block);
+                    self.rebox_cells(
+                        origin,
+                        value,
+                        &types,
+                        (ObjectKind::Enum, variant),
+                        descriptor,
+                    )?;
+                    self.end(origin, Terminator::Jump(join))?;
+                }
+                self.current = Some(join);
+                self.emit_at(origin, Inst::Drop { slot: tag });
+                self.free.push(tag);
+                Ok(())
+            }
+            _ => Err(Malformed("a `Self` position outside the `Self` map")),
+        }
+    }
+
+    /// Reboxes the object in `value`, whose cells have the types `types` in
+    /// storage order: reads every cell, reboxes each along its type, and
+    /// builds the object of `kind` and `variant` again in the same slot.
+    fn rebox_cells(
+        &mut self,
+        origin: &SourceOrigin,
+        value: Slot,
+        types: &[Type],
+        (kind, variant): (ObjectKind, u32),
+        descriptor: Slot,
+    ) -> Result<()> {
+        let mut cells = Vec::with_capacity(types.len());
+        for position in 0..types.len() {
+            let dst = self.slot()?;
+            self.emit_at(
+                origin,
+                Inst::Cell {
+                    dst,
+                    object: value,
+                    index: index(position)?,
+                },
+            );
+            cells.push(dst);
+        }
+        self.emit_at(origin, Inst::Drop { slot: value });
+        for (cell, ty) in cells.iter().zip(types) {
+            self.rebox(origin, *cell, ty, descriptor)?;
+        }
+        self.free.extend(&cells);
+        self.emit_at(
+            origin,
+            Inst::Build {
+                dst: value,
+                kind,
+                variant,
+                cells,
+            },
+        );
+        Ok(())
+    }
+
+    /// Reboxes each element of the list in `value` along `element`, in a
+    /// loop over its length: the element at each index is read as the one
+    /// item of a slice, reboxed, and appended to the list that replaces the
+    /// value.
+    fn rebox_list(
+        &mut self,
+        origin: &SourceOrigin,
+        value: Slot,
+        element: &Type,
+        descriptor: Slot,
+    ) -> Result<()> {
+        let length = self.slot()?;
+        let position = self.slot()?;
+        let built = self.slot()?;
+        let cond = self.slot()?;
+        let one = self.slot()?;
+        let next = self.slot()?;
+        let slice = self.slot()?;
+        let single = self.slot()?;
+        let item = self.slot()?;
+        let appended = self.slot()?;
+        let scalar = |dst, bits| Inst::Scalar {
+            dst,
+            class: ScalarClass::I64,
+            bits,
+        };
+        let drop = |slot| Inst::Drop { slot };
+        self.intrinsic(origin, length, CompilerIntrinsic::ListLength, vec![value]);
+        self.emit_at(origin, scalar(position, 0));
+        self.emit_at(
+            origin,
+            Inst::Build {
+                dst: built,
+                kind: ObjectKind::List,
+                variant: 0,
+                cells: Vec::new(),
+            },
+        );
+        let head = self.block()?;
+        let body = self.block()?;
+        let done = self.block()?;
+        self.end(origin, Terminator::Jump(head))?;
+        self.current = Some(head);
+        self.emit_at(
+            origin,
+            Inst::Op {
+                dst: cond,
+                op: ScalarOp::I64Eq,
+                args: vec![position, length],
+            },
+        );
+        self.end(
+            origin,
+            Terminator::Branch {
+                cond,
+                then_block: done,
+                else_block: body,
+            },
+        )?;
+        self.current = Some(body);
+        self.emit_at(origin, drop(cond));
+        self.emit_at(origin, scalar(one, 1));
+        self.emit_at(
+            origin,
+            Inst::Op {
+                dst: next,
+                op: ScalarOp::I64Add,
+                args: vec![position, one],
+            },
+        );
+        self.emit_at(origin, drop(one));
+        // The slice of one index below the length is `some` of one item.
+        self.intrinsic(
+            origin,
+            slice,
+            CompilerIntrinsic::ListSlice,
+            vec![value, position, next],
+        );
+        self.emit_at(
+            origin,
+            Inst::Cell {
+                dst: single,
+                object: slice,
+                index: 0,
+            },
+        );
+        self.emit_at(
+            origin,
+            Inst::Cell {
+                dst: item,
+                object: single,
+                index: 0,
+            },
+        );
+        self.emit_at(origin, drop(slice));
+        self.emit_at(origin, drop(single));
+        self.rebox(origin, item, element, descriptor)?;
+        self.intrinsic(
+            origin,
+            appended,
+            CompilerIntrinsic::ListAppend,
+            vec![built, item],
+        );
+        for slot in [built, item, position] {
+            self.emit_at(origin, drop(slot));
+        }
+        self.emit_at(
+            origin,
+            Inst::Move {
+                dst: built,
+                src: appended,
+            },
+        );
+        self.emit_at(
+            origin,
+            Inst::Move {
+                dst: position,
+                src: next,
+            },
+        );
+        self.end(origin, Terminator::Jump(head))?;
+        self.current = Some(done);
+        for slot in [cond, position, length, value] {
+            self.emit_at(origin, drop(slot));
+        }
+        self.emit_at(
+            origin,
+            Inst::Move {
+                dst: value,
+                src: built,
+            },
+        );
+        self.free.extend([
+            length, position, built, cond, one, next, slice, single, item, appended,
+        ]);
+        Ok(())
     }
 
     // A checked tail marker alone says nothing about the result type.

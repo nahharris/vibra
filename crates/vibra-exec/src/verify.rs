@@ -1406,6 +1406,11 @@ impl Checker<'_> {
                 }
                 write(state, *dst, self.known(class))
             }
+            Inst::Sealed { dst, object } => {
+                let info = read(state, *object)?;
+                self.require_class(*object, info, ExpectedClass::Object)?;
+                write(state, *dst, self.known(ClassMask::I32))
+            }
         }
     }
 

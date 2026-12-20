@@ -101,7 +101,7 @@ fn names(kinds: &[InstKind]) -> Vec<String> {
 #[test]
 fn every_instruction_and_terminator_has_one_kind() {
     let mut declared = variants(IR_SOURCE, "Inst");
-    assert_eq!(declared.len(), 15, "the instructions: {declared:?}");
+    assert_eq!(declared.len(), 16, "the instructions: {declared:?}");
     let terminators = variants(IR_SOURCE, "Terminator");
     assert_eq!(terminators.len(), 9, "the terminators: {terminators:?}");
     declared.extend(terminators);
@@ -387,6 +387,10 @@ fn instruction_cases() -> Vec<Case> {
         dst: Slot(dst),
         object: Slot(object),
     };
+    let sealed = |dst: u32, object: u32| Inst::Sealed {
+        dst: Slot(dst),
+        object: Slot(object),
+    };
     let function = |dst: u32, function: u32, captures: &[u32]| Inst::Function {
         dst: Slot(dst),
         function: FuncId(function),
@@ -547,6 +551,22 @@ fn instruction_cases() -> Vec<Case> {
         inst_case_with(
             vec![build(0, &[]), scalar(1, 0)],
             variant(1, 0),
+            write_of_full(),
+        ),
+        inst_case(
+            1,
+            sealed(3, 0),
+            VerifyErrorKind::ClassMismatch {
+                slot: Slot(0),
+                expected: ExpectedClass::Object,
+                found: ValueClass::Scalar(ScalarClass::I64),
+            },
+        ),
+        inst_case(1, sealed(3, 9), unknown_slot()),
+        inst_case(1, sealed(3, 2), read_of_empty()),
+        inst_case_with(
+            vec![build(0, &[]), scalar(1, 0)],
+            sealed(1, 0),
             write_of_full(),
         ),
         inst_case(

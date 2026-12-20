@@ -1178,6 +1178,21 @@ fn call_items<'p>(
                     items.push(Item::Form(form::PROCEDURE_CALL));
                 }
             }
+            // A member the descriptor of an interface value selects, or the
+            // member its interface binds for a sealed grant.
+            None if matches!(target, CallTarget::Contract(call)
+                if select::held(program.module_set(), call) && !defaulted) =>
+            {
+                let set = program.module_set();
+                if let CallTarget::Contract(call) = target {
+                    if let Some(grant) = set.grant_contract_target(call) {
+                        calls.entry(grant).or_insert(origin);
+                    }
+                    if matches!(layout::callee_type(set, target), Some(Type::Proc(_))) {
+                        items.push(Item::Form(form::PROCEDURE_CALL));
+                    }
+                }
+            }
             None => items.push(Item::Form(form::DYNAMIC_CONTRACT)),
         }
     }
@@ -1345,15 +1360,17 @@ fn model_dispatch_depends_on_reachable_widening() {
         let mut count = 0;
         let result =
             lower_counted(&target.program, &targets::leaves(&target), || count += 1);
-        if extra.is_empty() {
-            assert!(result.is_ok(), "{result:?}");
-        } else {
-            assert_eq!(count, 0);
-            assert_eq!(
-                result.err().map(reason),
-                Some(Refusal::NotLowered(form::DYNAMIC_CONTRACT))
-            );
-        }
+        // The call lowers either way. Only where a model can reach the
+        // receiver does it test which of the two the object is.
+        assert!(result.is_ok(), "{result:?}");
+        let Some(program) = result.ok() else { continue };
+        let tests = program
+            .functions
+            .iter()
+            .flat_map(|function| &function.blocks)
+            .flat_map(|block| &block.insts)
+            .any(|inst| matches!(inst, vibra_exec::Inst::Sealed { .. }));
+        assert_eq!(tests, !extra.is_empty(), "{program}");
     }
 }
 

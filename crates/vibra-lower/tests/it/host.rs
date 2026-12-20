@@ -13,7 +13,7 @@ use vibra_ir::external::host::{HostOp, TestWorldOp};
 use vibra_ir::{
     Case, CheckedProgram, HostBinding, Library, Type, TypeBody, TypeDefinition,
 };
-use vibra_lower::{LowerError, Refusal, form, lower, lower_with_leaves};
+use vibra_lower::{LowerError, Refusal, lower, lower_with_leaves};
 use vibra_workspace::identity::build::reachable_symbols;
 use vibra_workspace::run::PreparedTarget;
 
@@ -364,9 +364,10 @@ fn constants_cannot_smuggle_a_model_through_a_wrapper() {
 
 /// 03 Operation interfaces: a type of the package implements `DirReadText`,
 /// so an interface value may hold it, and a call on one is dispatched by what
-/// it holds. Without the `impl` the same calls lower.
+/// it holds: the call tests which of the two its receiver is. Without the
+/// `impl` the receiver is a sealed grant and the call tests nothing.
 #[test]
-fn a_call_a_model_could_receive_is_refused() {
+fn a_call_a_model_could_receive_tests_its_receiver() {
     let source = |model: &str| {
         format!(
             "{USES}
@@ -381,7 +382,18 @@ fn a_call_a_model_could_receive_is_refused() {
         )
     };
     let project = project(EFFECTS, &directories(&["notes"], ""));
-    lowered(&target(&project, &source("")));
+    let sealed = |program: &vibra_exec::Program| {
+        program
+            .functions
+            .iter()
+            .flat_map(|function| &function.blocks)
+            .flat_map(|block| &block.insts)
+            .filter(|inst| matches!(inst, vibra_exec::Inst::Sealed { .. }))
+            .count()
+    };
+    let plain = target(&project, &source(""));
+    let plain = lower_with_leaves(&plain.program, &leaves(&plain)).unwrap();
+    assert_eq!(sealed(&plain), 0, "{plain}");
     let modelled = target(
         &project,
         &source(crate::targets::MODEL_IMPL)
@@ -400,10 +412,10 @@ fn a_call_a_model_could_receive_is_refused() {
                 1,
             ),
     );
-    assert_eq!(
-        lower_with_leaves(&modelled.program, &leaves(&modelled)).map_err(crate::reason),
-        Err(Refusal::NotLowered(form::DYNAMIC_CONTRACT))
-    );
+    let modelled = lower_with_leaves(&modelled.program, &leaves(&modelled))
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(sealed(&modelled), 1, "{modelled}");
+    vibra_exec::verified(&modelled).unwrap();
 }
 
 /// A target whose entry takes `parameters` and returns at once.

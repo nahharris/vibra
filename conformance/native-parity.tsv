@@ -15,7 +15,7 @@ V2-CONTRACT-folded-guard-evaluates-operands	matched	matched	pending v0.0.3-m2	pe
 V2-CONTRACT-guard-else-folds	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-ingress-constructor	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-ingress-conversion	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-CONTRACT-ingress-interface-value	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-CONTRACT-ingress-interface-value	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-ingress-reuse	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-member-else-copied	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-member-ensures-pattern	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
@@ -24,7 +24,7 @@ V2-CONTRACT-member-guard-pattern	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.
 V2-CONTRACT-member-requires-branch	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-member-requires-constant	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-member-requires-generic-impl	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
-V2-CONTRACT-member-requires-interface-value	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-CONTRACT-member-requires-interface-value	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-member-requires-open	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-member-requires-open-branch	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-member-requires-open-default	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
@@ -197,7 +197,7 @@ V2-RUNTIME-list-length	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-list-slice-bounds	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-list-slice-nested	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-memory-exhausted	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
-V2-RUNTIME-model-impl-interface-value	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-model-impl-interface-value	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-model-impl-runs	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-module-value-closure	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-module-value-diamond	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
@@ -341,7 +341,7 @@ V2-TYPE-GENERIC-bound-contract-value-satisfied	matched	matched	pending v0.0.3-m2
 V2-TYPE-GENERIC-bound-expected-only-satisfied	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-GENERIC-bound-function-value-satisfied	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-GENERIC-bound-impl-target-satisfied	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
-V2-TYPE-GENERIC-bound-interface-satisfied	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-GENERIC-bound-interface-satisfied	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-GENERIC-bound-library-label-satisfied	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-GENERIC-bound-linked	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-GENERIC-bound-open-item	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
@@ -357,7 +357,7 @@ V2-TYPE-GENERIC-bounded-type	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-
 V2-TYPE-GENERIC-bounded-type-implementation	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-GENERIC-depth-instantiation-within	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-GENERIC-depth-recursion-within	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
-V2-TYPE-GENERIC-depth-self-within	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-GENERIC-depth-self-within	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-GENERIC-depth-associated-within	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-GENERIC-depth-invariant-within	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-GENERIC-depth-abstract-default-within	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
@@ -441,7 +441,7 @@ V2-TYPE-INTERFACE-str-representation	pending v0.0.3-m1	pending v0.0.3-m1	pending
 V2-TYPE-INTERFACE-str-trim	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-INTERFACE-str-utf8	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-INTERFACE-value-self-result	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-TYPE-INTERFACE-value-widen	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-INTERFACE-value-widen	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-INTERFACE-widen-atom	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-NOMINAL-declared-tuple	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-NOMINAL-dict-key-atom	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
@@ -467,3 +467,7 @@ V2-TYPE-NOMINAL-variant-fields	matched	matched	pending v0.0.3-m2	pending v0.0.3-
 V2-TYPE-NOMINAL-wrapper	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-GENERIC-bound-open-item-impl-selected	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-INTERFACE-expected-positional-selected	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-INTERFACE-value-two-held-types	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-INTERFACE-value-self-map-reboxed	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-model-proc-self-reboxed	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-grant-and-model-one-call	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2

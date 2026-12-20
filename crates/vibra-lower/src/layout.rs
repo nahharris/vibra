@@ -156,6 +156,11 @@ pub(super) fn product(set: &CheckedModuleSet, ty: &Type) -> Option<Product> {
 }
 
 impl Product {
+    /// The instantiated type of each cell, in storage order.
+    pub(super) fn types(&self) -> &[Type] {
+        &self.types
+    }
+
     /// Storage indices in the order of the structural representation.
     pub(super) fn structural_order(&self) -> Vec<usize> {
         let mut indices: Vec<_> = (0..self.types.len()).collect();
@@ -452,7 +457,7 @@ impl Scope {
     /// The types of the descriptors of an activation whose binders are
     /// `binders`, whose receiver type is `receiver` and whose associated
     /// types are `choices`: the last two for a default member alone.
-    fn arguments(
+    pub(super) fn arguments(
         &self,
         mut binders: Vec<Type>,
         receiver: &Type,
@@ -974,7 +979,7 @@ pub(super) fn subject_type(program: &CheckedProgram, mut node: &Node) -> Option<
                 Expr::WidenAtom(_) => break Type::Atom,
                 Expr::Global(id) => break set.globals().get(*id)?.value_type.clone(),
                 Expr::Literal(value) => break value.value_type().clone(),
-                Expr::Call { target, .. } => match callee(program, target)?.1 {
+                Expr::Call { target, .. } => match callee_type(set, target)? {
                     Type::Fn(ref signature) => break signature.result.clone(),
                     Type::Proc(ref signature) => {
                         break Type::Intent(Box::new(IntentType {

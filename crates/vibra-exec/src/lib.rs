@@ -702,6 +702,17 @@ pub enum Inst {
         /// The borrowed descriptors of the interface's positional arguments.
         arguments: Vec<Slot>,
     },
+    /// Writes, as an `I32`, which of the two values of an interface value
+    /// type the borrowed object is: `1` for a sealed grant, which is its
+    /// interface's value itself, and `0` for an interface value, which
+    /// holds a value and the descriptor of its type. Any other object is a
+    /// defect of the program, which the runtime traps.
+    Sealed {
+        /// The slot written.
+        dst: Slot,
+        /// The object read.
+        object: Slot,
+    },
 }
 
 /// The part of a selected implementation an [`Inst::Select`] writes.

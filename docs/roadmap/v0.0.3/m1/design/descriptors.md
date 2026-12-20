@@ -239,11 +239,12 @@ selection) and records `@runtime.invalidCheckedProgram` otherwise.
 | V4, extended | `ValueClass::Type` is a class of the data-flow analysis. An operand of `Inst::Instantiate` and the second cell of an interface build hold it on every path, and a parameter used as one is held to it at every direct call. A scalar operation, a branch, a switch and an object read refuse it. | The generator passes slots to the two routines without a class test. |
 | VI1 | Each row of the implementation table names nodes that exist and are open in no more than its binders, its keys fix every binder, it has the argument and choice count of the interface's first row, its members ascend, and each member's entry exists, takes an environment and takes the operand count every entry of that member takes. Checked from the tables alone, after VT1. | `Context::select` matches a row without a range check, and every entry of a member takes the operands its call passes. |
 | VS | `Inst::Select` names an interface that has a row, passes as many argument descriptors as its first row has keys, and names a member every row supplies or a choice the rows have. Its receiver and arguments hold `ValueClass::Type`. | A selection that matches one row writes a value the call can take. No match and two matches remain defects at run time. |
-| V6 | `dst` is empty where either instruction writes it, and each operand is full. | As for every instruction. |
+| VK | `Inst::Sealed` reads a slot that holds an object on every path and writes an `I32`. | The generator passes the slot to the routine without a class test. An object that is neither a sealed grant nor an interface value remains a defect at run time. |
+| V6 | `dst` is empty where each of these instructions writes it, and each operand is full. | As for every instruction. |
 
 Admission establishes VT1 again for the object, from the bytes, because the
 object is what the process trusts, and VI1 as the implementation table fact.
-VT2, VT3 and VS are properties of code and are established once, before
+VT2, VT3, VS and VK are properties of code and are established once, before
 emission.
 
 ## Passing descriptors
@@ -406,10 +407,33 @@ Steps 30 and 31 own the instruction. This note fixes what it reads.
   descriptors and no value operands to the label's checked constant.
   Applying a selected procedure saves the selected function and completed
   arguments in a plan. Awaiting it again reuses those arguments.
-- A call through an interface value (31) reads the held value and the held
-  descriptor from the object and selects with the interface of the call's
-  static type. Reboxing builds each new interface value with a copy of the
-  same descriptor.
+- A call through an interface value (31) is lowered in the frame of its
+  caller. It reads the held value and the held descriptor from the object,
+  selects the member with that descriptor and the interface of the call's
+  static type, and calls the selected value with the held value in the
+  receiver slot.
+- The result is reboxed along its `Self` map: `Self` alone, and `Self` in
+  a tuple, a record, an `Option`, a `Result` and a `List`, each becomes a
+  new interface value built with a copy of the same descriptor. Reboxing is
+  work after the member returns, so a call whose result has a `Self`
+  position is never a tail transfer. A call whose result has none is one
+  where it stands in tail position.
+- A `proc` member gives a plan. The plan's body applies the selected value
+  to the captured operands, and where the result has a `Self` position it
+  also captures the descriptor and reboxes after the member's plan ran.
+- A sealed grant has an interface value type and holds no descriptor. Where
+  the interface binds a member for grants, the call first tests the kind of
+  its receiver with `Inst::Sealed`, which writes `1` for a sealed grant and
+  `0` for an interface value. A grant enters the host member of its
+  interface, with no descriptor and no reboxing. Where no widening to the
+  interface is reachable the receiver is always a grant and the call is
+  static. Where the interface binds no member for grants the receiver is
+  always an interface value and nothing is tested.
+- A default member is selected through an interface value as on an open
+  receiver: the entry of the held type's row enters the inherited body.
+- Not selected through an interface value yet: a member of the structural
+  `Equatable` and `Ordered` (56), and a call that omits a labelled
+  argument. Each is refused as `non-static contract call`.
 
 ## The value walk
 

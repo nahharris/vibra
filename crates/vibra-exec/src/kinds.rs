@@ -54,6 +54,8 @@ pub enum InstKind {
     Instantiate,
     /// [`Inst::Select`].
     Select,
+    /// [`Inst::Sealed`].
+    Sealed,
     /// [`Terminator::Jump`].
     Jump,
     /// [`Terminator::Branch`].
@@ -103,6 +105,7 @@ impl Inst {
             Self::Type { .. } => InstKind::Type,
             Self::Instantiate { .. } => InstKind::Instantiate,
             Self::Select { .. } => InstKind::Select,
+            Self::Sealed { .. } => InstKind::Sealed,
         }
     }
 }
@@ -247,6 +250,7 @@ impl InstKind {
         Self::Type,
         Self::Instantiate,
         Self::Select,
+        Self::Sealed,
         Self::Jump,
         Self::Branch,
         Self::Switch,
@@ -282,6 +286,7 @@ impl InstKind {
             Self::Type => "Type",
             Self::Instantiate => "Instantiate",
             Self::Select => "Select",
+            Self::Sealed => "Sealed",
             Self::Jump => "Jump",
             Self::Branch => "Branch",
             Self::Switch => "Switch",
@@ -754,6 +759,32 @@ impl InstKind {
                 ],
                 ret(1),
             ),
+            // An interface value that holds an `I32`, which is no grant.
+            Self::Sealed => entry(
+                3,
+                vec![block(
+                    vec![
+                        scalar(0, ScalarClass::I32, 7),
+                        Inst::Type {
+                            dst: Slot(1),
+                            ty: TypeRef(0),
+                        },
+                        Inst::Build {
+                            dst: Slot(2),
+                            kind: ObjectKind::Interface,
+                            variant: 0,
+                            cells: vec![Slot(0), Slot(1)],
+                        },
+                        Inst::Sealed {
+                            dst: Slot(0),
+                            object: Slot(2),
+                        },
+                        Inst::Drop { slot: Slot(2) },
+                    ],
+                    ret(0),
+                )],
+            )
+            .with_types(list_of_i32(), Vec::new()),
             // A table of one implementation that nothing selects.
             Self::Implementations => {
                 with_implementation(1, vec![scalar(0, ScalarClass::I64, 0)], ret(0))
@@ -889,6 +920,10 @@ pub const RULES: &[(InstKind, &[&str])] = &[
             "ClassMismatch",
             "WriteOfFull",
         ],
+    ),
+    (
+        InstKind::Sealed,
+        &["ClassMismatch", "UnknownSlot", "ReadOfEmpty", "WriteOfFull"],
     ),
     (InstKind::Jump, &["UnknownBlock"]),
     (

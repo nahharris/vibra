@@ -241,14 +241,36 @@ fn own_binders(row: &Implementation, function: &CheckedFunction) -> Option<usize
 
 /// Every possible entry must be able to construct the selected activation.
 pub(super) fn selectable(set: &CheckedModuleSet, call: &ContractCall) -> bool {
-    if call.receiver.is_interface_value() || structural(set, &call.interface) {
+    if call.receiver.is_interface_value() {
         return false;
     }
-    if set
-        .interfaces()
-        .get(&call.interface)
-        .and_then(|interface| interface.member(&call.member))
-        .is_none()
+    supplied_by_every_row(set, call)
+}
+
+/// Whether the contract call `call`, whose receiver is an interface value,
+/// is lowered as a selection on the descriptor the value holds: the member
+/// has a receiver slot, and every row of the interface can construct its
+/// activation as [`selectable`] requires.
+pub(super) fn held(set: &CheckedModuleSet, call: &ContractCall) -> bool {
+    call.receiver.is_interface_value()
+        && set
+            .interfaces()
+            .get(&call.interface)
+            .and_then(|interface| interface.member(&call.member))
+            .is_some_and(|member| member.signature.receiver().is_some())
+        && supplied_by_every_row(set, call)
+}
+
+/// Whether the interface of `call` declares the member, has a row and none
+/// without a declaration, and every row can construct the activation of the
+/// member and give every choice its entry selects.
+fn supplied_by_every_row(set: &CheckedModuleSet, call: &ContractCall) -> bool {
+    if structural(set, &call.interface)
+        || set
+            .interfaces()
+            .get(&call.interface)
+            .and_then(|interface| interface.member(&call.member))
+            .is_none()
     {
         return false;
     }

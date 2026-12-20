@@ -115,6 +115,7 @@ pub const GENERATED: &[InstKind] = &[
     InstKind::Type,
     InstKind::Instantiate,
     InstKind::Select,
+    InstKind::Sealed,
     InstKind::Jump,
     InstKind::Branch,
     InstKind::Switch,

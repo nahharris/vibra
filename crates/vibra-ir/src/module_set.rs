@@ -1168,6 +1168,16 @@ impl CheckedModuleSet {
         static_target(&self.tables(), call)
     }
 
+    /// The member of its interface a sealed grant enters at a checked
+    /// contract call on an interface value: the interface's own host-bound
+    /// or narrowing binding of the member. `None` for a call whose receiver
+    /// is no interface value, and for a member the interface does not bind
+    /// so.
+    #[must_use]
+    pub fn grant_contract_target(&self, call: &ContractCall) -> Option<usize> {
+        grant_target(&self.tables(), call)
+    }
+
     pub(crate) fn entry_target(
         &self,
         call: &ContractCall,

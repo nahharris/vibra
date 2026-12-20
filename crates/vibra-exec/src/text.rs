@@ -288,6 +288,9 @@ fn inst_text(f: &mut Formatter<'_>, inst: &Inst) -> fmt::Result {
             )?;
             slots(f, arguments)
         }
+        Inst::Sealed { dst, object } => {
+            write!(f, "{} = sealed {}", slot(*dst), slot(*object))
+        }
     }
 }
 

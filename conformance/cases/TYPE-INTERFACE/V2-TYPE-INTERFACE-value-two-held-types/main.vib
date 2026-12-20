@@ -1,0 +1,28 @@
+interface Step
+  fn next
+    takes {value: Self}
+    returns r: Self
+  endfn
+  fn width
+    takes {value: Self}
+    returns r: U16
+  endfn
+  impl U8
+    fn next takes {value: Self} returns r: Self do return U8.add(value 1u8) endfn
+    fn width takes {value: Self} returns r: U16 do return 8u16 endfn
+  endimpl
+  impl U16
+    fn next takes {value: Self} returns r: Self do return U16.add(value 100u16) endfn
+    fn width takes {value: Self} returns r: U16 do return 16u16 endfn
+  endimpl
+endinterface
+
+fn twice takes {value: Step} returns r: Step do return Step.next(Step.next(value)) endfn
+
+fn measure takes {value: Step} returns r: U16 do return Step.width(value) endfn
+
+fn main returns r: {Step Step U16 U16} do
+  let a: Step be 1u8 endlet
+  let b: Step be 1u16 endlet
+  return {twice(a) twice(b) measure(a) measure(b)}
+endfn

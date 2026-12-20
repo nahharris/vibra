@@ -258,7 +258,7 @@ The final row requires every branch of this graph.
 | 28 | X3-14 | [Operand order](steps/28.md) | 25, 27 | landed | [evidence](evidence/28-operand-order.md) |
 | 29 | X3-14 | [Callable header](steps/29.md) | 26, 28 | landed | [evidence](evidence/29-callable-header.md) |
 | 30 | X3-15 | [Static members](steps/30.md) | 24 | landed | [evidence](evidence/30-static-members.md) |
-| 31 | X3-15 | [Dynamic members](steps/31.md) | 12, 30 | not started | — |
+| 31 | X3-15 | [Dynamic members](steps/31.md) | 12, 30 | landed | [evidence](evidence/31-dynamic-members.md) |
 | 32 | X3-15 | [Destination dispatch](steps/32.md) | 06, 30 | landed | [evidence](evidence/32-destination-dispatch.md) |
 | 33 | X3-15 | [Default members](steps/33.md) | 30 | landed | [evidence](evidence/33-default-members.md) |
 | 34 | X3-16 | [Lists](steps/34.md) | 04 | landed | [evidence](evidence/34-lists.md) |

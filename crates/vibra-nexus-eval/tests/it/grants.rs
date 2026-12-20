@@ -969,3 +969,75 @@ fn a_record_of_leaves_holds_each_grant_in_its_cell() {
         }
     }
 }
+
+/// An entry that tells with `sealed` which of the two the object in slot 0
+/// is, after `before` ran, and returns `10` for an interface value, `11` for
+/// a sealed grant and `12` for any other answer.
+fn tells(params: u32, before: Vec<Inst>) -> Program {
+    let answer = |bits: u64| block(vec![code(2, bits), wrap(3, 2)], ret(3));
+    let mut insts = before;
+    insts.push(Inst::Sealed {
+        dst: Slot(1),
+        object: Slot(0),
+    });
+    let main = function(
+        "main",
+        params,
+        false,
+        5,
+        vec![
+            block(
+                insts,
+                Terminator::Switch {
+                    value: Slot(1),
+                    targets: vec![BlockId(1), BlockId(2)],
+                    default: BlockId(3),
+                },
+            ),
+            answer(10),
+            answer(11),
+            answer(12),
+        ],
+    );
+    Program::new(vec![main], FuncId(0))
+}
+
+/// `docs/roadmap/v0.0.3/m1/design/descriptors.md`, "Selection and dynamic
+/// dispatch": the kind of the object tells a sealed grant from an interface
+/// value, and an object of any other kind is a defect of the program.
+#[test]
+fn sealed_tells_a_grant_from_an_interface_value() {
+    let grant = tells(1, Vec::new()).with_entry_params(vec![required("@dir")]);
+    let held = |kind| {
+        let node = vibra_exec::TypeNode {
+            form: vibra_exec::TypeForm::U8,
+            head: 0,
+            components: Vec::new(),
+        };
+        tells(
+            0,
+            vec![
+                code(2, 7),
+                Inst::Type {
+                    dst: Slot(3),
+                    ty: vibra_exec::TypeRef(0),
+                },
+                Inst::Build {
+                    dst: Slot(0),
+                    kind,
+                    variant: 0,
+                    cells: vec![Slot(2), Slot(3)],
+                },
+            ],
+        )
+        .with_types(vec![node], Vec::new())
+    };
+    for quota in QUOTAS {
+        let left = enter_with(&grant, &[bound("@dir", DIR)], quota, LIMIT);
+        assert_eq!(ended(&left.entered), Some(Ok(11)), "quota {quota}");
+        let left = enter_with(&held(ObjectKind::Interface), &[], quota, LIMIT);
+        assert_eq!(ended(&left.entered), Some(Ok(10)), "quota {quota}");
+        let left = enter_with(&held(ObjectKind::Tuple), &[], quota, LIMIT);
+        assert_eq!(left.trap(), Some(DEFECT), "quota {quota}");
+    }
+}
