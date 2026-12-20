@@ -270,7 +270,7 @@ The final row requires every branch of this graph.
 | 40 | X3-16 | [Adapters](steps/40.md) | 20, 25, 31, 33, 39 | not started | — |
 | 41 | X3-16 | [Left fold](steps/41.md) | 18, 25, 33, 39 | not started | — |
 | 42 | X3-17 | [Lazy globals](steps/42.md) | 03 | landed | [evidence](evidence/42-lazy-globals.md) |
-| 43 | X3-17 | [Indirect initialization](steps/43.md) | 25, 42 | not started | — |
+| 43 | X3-17 | [Indirect initialization](steps/43.md) | 25, 42 | landed (conditional on merge) | [evidence](evidence/43-indirect-initialization.md) |
 | 44 | X3-18 | [Observation closure](steps/44.md) | 31, 35, 55, 71 | not started | — |
 | 45 | X3-18 | [Assertions](steps/45.md) | 44, 62 | not started | — |
 | 46 | X3-18 | [Test execution](steps/46.md) | 13, 27, 35, 62 | not started | — |

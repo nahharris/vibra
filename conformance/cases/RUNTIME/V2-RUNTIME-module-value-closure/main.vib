@@ -1,0 +1,22 @@
+let shared: U8 be U8.add(1u8 2u8) endlet
+
+fn direct
+  returns r: U8
+  do
+    return shared
+endfn
+
+fn main
+  returns r: U8
+  do
+    let reader be
+      fn
+        returns r: U8
+        do
+          return shared
+      endfn
+    endlet
+    let first be direct() endlet
+    let second be reader() endlet
+    return second
+endfn

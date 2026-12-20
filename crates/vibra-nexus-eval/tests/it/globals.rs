@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 
 use super::*;
-use vibra_exec::VerifyErrorKind;
+use vibra_exec::{Callee, ConstId, Constant, FuncId, Inst, Slot, VerifyErrorKind};
 use vibra_nexus::{Code, Step, entry::Rooted};
 
 fn read(index: u32, dst: u32, resume: u32) -> Terminator {
@@ -158,6 +158,95 @@ fn invalid_global_and_initializer_are_rejected_before_execution() {
         vibra_exec::verify(&program).unwrap_err().kind,
         VerifyErrorKind::RootTakesOperands(FuncId(1))
     );
+}
+
+// A direct reader and a closure share one initializer. The closure's body
+// reads the module value; creating the closure does not.
+fn indirect() -> Program {
+    let main = function(
+        "main",
+        0,
+        false,
+        4,
+        vec![
+            block(vec![], read(0, 0, 1)),
+            block(
+                vec![Inst::Function {
+                    dst: Slot(1),
+                    function: FuncId(2),
+                    captures: Vec::new(),
+                }],
+                Terminator::Call {
+                    callee: Callee::Indirect(Slot(1)),
+                    args: vec![],
+                    dst: Slot(2),
+                    resume: BlockId(2),
+                },
+            ),
+            block(vec![drop(0), drop(1)], ret(2)),
+        ],
+    );
+    let make = function(
+        "make",
+        0,
+        false,
+        1,
+        vec![block(
+            vec![Inst::Constant {
+                dst: Slot(0),
+                constant: ConstId(0),
+            }],
+            ret(0),
+        )],
+    );
+    let reader = function(
+        "reader",
+        0,
+        true,
+        2,
+        vec![block(vec![], read(0, 1, 1)), block(vec![], ret(1))],
+    );
+    Program::new(vec![main, make, reader], FuncId(0))
+        .with_globals(vec![FuncId(1)])
+        .with_constants(vec![Constant::Str("shared".repeat(1024))])
+}
+
+#[test]
+fn a_closure_and_a_direct_reader_share_one_initializer() -> Result<(), Rooted> {
+    let program = indirect();
+    let code = Evaluator::new(&program).unwrap();
+    for quota in [UNBOUNDED, 1] {
+        for limit in [LIMIT, 4096, LIMIT] {
+            let mut host = Refusing::default();
+            let mut ctx = Context::new(limit, code.globals(), &mut host);
+            let mut root = code.root(quota).unwrap();
+            let trace = Trace {
+                code: &code,
+                steps: RefCell::default(),
+            };
+            root.code = &trace;
+            let outcome = root.enter_in(&mut ctx);
+            let mut expected = vec![(0, 0), (1, 0)];
+            if limit == LIMIT {
+                let Rooted::Returned(value) = outcome else {
+                    return Err(outcome);
+                };
+                ctx.store().drop_cell(value).unwrap();
+                assert!(ctx.live_size() > 0);
+                // A ready read continues at its resume in the same step, so
+                // the closure's second block is not a separate dispatch.
+                expected.extend([(0, 1), (2, 0), (0, 2)]);
+            } else {
+                assert_eq!(outcome, Rooted::MemoryExhausted);
+                assert_eq!(ctx.live_size(), 0);
+            }
+            assert_eq!(*trace.steps.borrow(), expected);
+            assert_eq!(ctx.depth(), 0);
+            assert_eq!(ctx.retained(), Ok(ctx.live_size()));
+            assert_eq!(host.requests, 0);
+        }
+    }
+    Ok(())
 }
 
 #[test]

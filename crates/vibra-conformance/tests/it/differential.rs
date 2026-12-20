@@ -3176,6 +3176,63 @@ fn each_runner_removes_a_directory_of_its_own() {
 }
 
 #[test]
+fn a_model_held_in_a_module_value_stays_pending_until_its_assertion_lowers() {
+    let corpus = Corpus::discover(corpus_root()).unwrap();
+    let case = corpus
+        .cases()
+        .iter()
+        .find(|case| case.manifest().id == "V2-GRANT-module-value-holds-model")
+        .unwrap();
+    let judged = judge(case, Executor::Stepper, observe);
+    let Judged::Unavailable(reason) = judged else {
+        panic!("{judged:?}")
+    };
+    assert!(
+        reason.contains("assert.equal of another type `Result(Str FsError)`"),
+        "{reason}"
+    );
+}
+
+#[test]
+fn a_closure_and_a_direct_caller_share_one_initializer_in_the_lowered_program() {
+    let corpus = Corpus::discover(corpus_root()).unwrap();
+    let case = corpus
+        .cases()
+        .iter()
+        .find(|case| case.manifest().id == "V2-RUNTIME-module-value-closure")
+        .unwrap();
+    let source = case.read_file("main.vib").unwrap();
+    let format = |text: &str| {
+        let parsed = vibra_syntax::parse(
+            vibra_syntax::DocumentMode::Source,
+            None,
+            text.as_bytes(),
+        );
+        vibra_fmt::format_document(&parsed).expect("source formats")
+    };
+    let once = format(&source);
+    assert_eq!(format(&once), once);
+    assert_eq!(once, source, "the closure case is in canonical format");
+    let (_, Some(checked)) =
+        vibra_types::interpret_program("main.vib", &source, "@app.main.main").unwrap()
+    else {
+        panic!("the closure case checks")
+    };
+    let program = vibra_lower::lower(&checked).unwrap();
+    assert_eq!(program.globals.len(), 1);
+    let mut reads = 0;
+    for function in &program.functions {
+        for block in &function.blocks {
+            if let vibra_exec::Terminator::Global { global, .. } = block.term {
+                assert_eq!(global, vibra_exec::GlobalId(0));
+                reads += 1;
+            }
+        }
+    }
+    assert_eq!(reads, 2, "{program}");
+}
+
+#[test]
 fn two_imports_share_one_initializer_in_the_lowered_program() {
     let corpus = Corpus::discover(corpus_root()).unwrap();
     let case = corpus

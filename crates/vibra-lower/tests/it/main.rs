@@ -18,6 +18,7 @@ mod closed;
 mod destructure;
 mod fallback;
 mod generics;
+mod globals;
 mod guards;
 mod host;
 mod matches;
