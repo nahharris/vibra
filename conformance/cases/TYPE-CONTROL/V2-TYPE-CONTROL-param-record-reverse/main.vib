@@ -1,0 +1,12 @@
+fn main
+  returns r: U8
+  do
+    return pick({a: 3u8 b: 9u8})
+endfn
+
+fn pick
+  takes {{b: y a: x}: {a: U8 b: U8}}
+  returns r: U8
+  do
+    return x
+endfn

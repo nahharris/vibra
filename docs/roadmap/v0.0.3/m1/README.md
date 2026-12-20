@@ -245,7 +245,7 @@ The final row requires every branch of this graph.
 | 17 | X3-11 | [Ingress validation](steps/17.md) | 14, 15, 16 | not started | — |
 | 18 | X3-12 | [Match](steps/18.md) | 09, 10 | landed | [evidence](evidence/18-match.md) |
 | 63 | X3-12 | [Literal and list patterns](steps/63.md) | 18, 34 | not started | — |
-| 19 | X3-12 | [Destructuring](steps/19.md) | 13, 18 | not started | — |
+| 19 | X3-12 | [Destructuring](steps/19.md) | 13, 18 | landed | [evidence](evidence/19-destructuring.md) |
 | 20 | X3-12 | [Fallback](steps/20.md) | 19 | not started | — |
 | 21 | X3-12 | [Propagation](steps/21.md) | 10 | landed | [evidence](evidence/21-propagation.md) |
 | 22 | X3-12 | [Divergence](steps/22.md) | 10, 21 | landed | [evidence](evidence/22-divergence.md) |

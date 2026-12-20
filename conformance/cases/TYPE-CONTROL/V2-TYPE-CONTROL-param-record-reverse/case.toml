@@ -1,0 +1,13 @@
+id = "V2-TYPE-CONTROL-param-record-reverse"
+rule = "V2-TYPE-CONTROL-param-record-reverse"
+profile = "interpreterV2"
+operation = "interpret"
+description = "01-source-language.md#fn-and-proc: a reverse-written record parameter binds each named field of the declaration"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

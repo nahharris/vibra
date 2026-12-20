@@ -466,6 +466,52 @@ fn check_roots(label: &str, ids: &[&str]) {
     std::fs::remove_dir_all(directory).expect("clean up");
 }
 
+/// A reverse-written record parameter and a nested product `let` with a
+/// discard bind the named cells. Each source formats once and rechecks, and
+/// each case is judged on every executor.
+#[test]
+fn destructured_bindings_match_on_both_executors() {
+    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let directory = scratch_directory("destructure-roots");
+    let mut executables = Executables::new(directory.clone());
+    for id in [
+        "V2-TYPE-CONTROL-param-record-reverse",
+        "V2-TYPE-CONTROL-let-nested-discard",
+        "V2-TYPE-CONTROL-param-tuple",
+        "V2-TYPE-CONTROL-let-record-pattern",
+        "V2-TYPE-CONTROL-let-tuple-pattern",
+        "V2-TYPE-CONTROL-match-record-omitted",
+        "V2-TYPE-NOMINAL-record-distinct-fields",
+    ] {
+        let case = committed(&corpus, id);
+        let format = |source: &str| {
+            let parsed = vibra_syntax::parse(
+                vibra_syntax::DocumentMode::Source,
+                None,
+                source.as_bytes(),
+            );
+            vibra_fmt::format_document(&parsed).expect("source formats")
+        };
+        let once = format(&case.read_file("main.vib").expect("source reads"));
+        assert_eq!(format(&once), once);
+        program(&once);
+        for executor in [Executor::Interpreter, Executor::Stepper] {
+            let judged = judge(&case, executor, observe);
+            assert!(
+                matches!(judged, Judged::Matched),
+                "{id}: {executor}: {judged:?}"
+            );
+        }
+        if native_target().is_ok() {
+            let judged =
+                judge(&case, Executor::Native, observe_native(&mut executables));
+            assert!(matches!(judged, Judged::Matched), "{id}: {judged:?}");
+        }
+    }
+    drop(executables);
+    std::fs::remove_dir_all(directory).expect("clean up");
+}
+
 /// A `match` takes its first matching arm on the subject as it was, through
 /// case, tuple, record and `Bool` patterns; each unselected body recurses
 /// without end, so running one cannot match. Each source formats once and

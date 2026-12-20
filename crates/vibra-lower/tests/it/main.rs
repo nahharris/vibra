@@ -14,6 +14,7 @@
 mod fixtures;
 
 mod closed;
+mod destructure;
 mod guards;
 mod host;
 mod matches;
