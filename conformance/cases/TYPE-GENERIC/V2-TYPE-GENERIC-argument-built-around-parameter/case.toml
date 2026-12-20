@@ -1,0 +1,13 @@
+id = "V2-TYPE-GENERIC-argument-built-around-parameter"
+rule = "V2-TYPE-GENERIC-argument-built-around-parameter"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#generics: a generic function calls another at a type built around its own parameter, and the value has the type of each call"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

@@ -14,7 +14,7 @@
 //! closed schema, the decoded value is written again and compared.
 
 use vibra_diagnostics::{ByteSpan, DiagnosticCode, Level};
-use vibra_ir::arena::tree::{Node, Tree};
+use vibra_ir::arena::tree::{Node, Tree, TypeRow};
 use vibra_ir::authority::{
     GrantToken, HostCompletion, HostContext, HostFault, HostRequest, Issued,
     NarrowRequest, Narrowed, Receipt,
@@ -264,8 +264,9 @@ pub struct RootCounters {
     pub peak_live: u64,
     /// The bytes the context holds after the run.
     pub live: u64,
-    /// The bytes the module values keep after the run, which is all a run
-    /// may leave.
+    /// The bytes the module values keep after the run and the bytes of the
+    /// type nodes the context interned, which it holds until it ends: all a
+    /// run may leave.
     pub retained: u64,
 }
 
@@ -300,6 +301,11 @@ pub struct Frame {
     /// of its result. A root that did not return has none, and neither has a
     /// test table.
     pub payload: Option<Tree>,
+    /// The type nodes the context interned that the descriptor leaves of the
+    /// payload reach, in index order, each after its components: what a
+    /// reader that holds the type table of the program needs beside it to
+    /// name the type of every leaf. None without a payload.
+    pub types: Vec<TypeRow>,
     /// The reports of a test table, which an expression root has not.
     pub tests: Option<TestTable>,
 }
@@ -529,6 +535,17 @@ fn tree_text(tree: &Tree) -> String {
     list_of(tree.nodes(), write_node)
 }
 
+fn types_text(rows: &[TypeRow]) -> String {
+    list_of(rows, |out, row| {
+        out.push_str("{index: ");
+        out.push_str(&number(row.index, "u32"));
+        field(out, "form", &number(row.form, "u32"));
+        field(out, "head", &number(row.head, "u32"));
+        field(out, "components", &u32_list(&row.components));
+        out.push('}');
+    })
+}
+
 fn failure_text(failure: &FrameFailure) -> String {
     let mut out = String::from("{row: ");
     out.push_str(&canonical_string(&failure.row.symbol()));
@@ -574,6 +591,9 @@ pub fn encode_frame(frame: &Frame) -> String {
     field(&mut out, "dispatches", &dispatches_text(&frame.dispatches));
     if let Some(tree) = &frame.payload {
         field(&mut out, "payload", &tree_text(tree));
+    }
+    if !frame.types.is_empty() {
+        field(&mut out, "types", &types_text(&frame.types));
     }
     if let Some(tests) = &frame.tests {
         field(&mut out, "table", &u32_list(&tests.table));
@@ -685,6 +705,18 @@ fn frame_schema() -> Schema {
             required("counters", counters()),
             required("dispatches", dispatches()),
             optional("payload", tree()),
+            optional(
+                "types",
+                Slot::list(record(vec![
+                    required("index", Slot::Integer(IntegerSuffix::U32)),
+                    required("form", Slot::Integer(IntegerSuffix::U32)),
+                    required("head", Slot::Integer(IntegerSuffix::U32)),
+                    required(
+                        "components",
+                        Slot::list(Slot::Integer(IntegerSuffix::U32)),
+                    ),
+                ])),
+            ),
             optional("table", Slot::list(Slot::Integer(IntegerSuffix::U32))),
             optional("reports", Slot::list(report)),
         ],
@@ -768,6 +800,41 @@ fn read_tree(node: &TypedNode, name: &'static str) -> Result<Option<Tree>, Frame
         .map(read_node)
         .collect::<Result<Vec<_>, _>>()?;
     Tree::new(nodes).ok_or(FrameError(name)).map(Some)
+}
+
+/// The rows of the list `types` of `node`, and none without the field: in
+/// index order, each naming no node at or after itself.
+fn read_types(node: &TypedNode) -> Result<Vec<TypeRow>, FrameError> {
+    let Some(rows) = node.get("types") else {
+        return Ok(Vec::new());
+    };
+    let rows = rows
+        .as_list()
+        .ok_or(FrameError("types"))?
+        .iter()
+        .map(|row| {
+            let components = row.get("components").ok_or(FrameError("components"))?;
+            Ok(TypeRow {
+                index: integer(row, "index")?,
+                form: integer(row, "form")?,
+                head: integer(row, "head")?,
+                components: read_u32_list(components, "components")
+                    .map_err(FrameError)?,
+            })
+        })
+        .collect::<Result<Vec<_>, FrameError>>()?;
+    let ordered = rows.windows(2).all(|pair| match pair {
+        [before, after] => before.index < after.index,
+        _ => true,
+    });
+    let grounded = rows
+        .iter()
+        .all(|row| row.components.iter().all(|below| *below < row.index));
+    if ordered && grounded {
+        Ok(rows)
+    } else {
+        Err(FrameError("types"))
+    }
 }
 
 fn read_origin(node: &TypedNode) -> Result<Option<SourceOrigin>, FrameError> {
@@ -919,6 +986,8 @@ fn read_report(node: &TypedNode) -> Result<TestReport, FrameError> {
 /// its line end, of this version, with no unknown field, whose trees are
 /// trees, and whose parts agree.
 ///
+/// - The type nodes stand only beside a payload, in index order, and each
+///   names only nodes before it.
 /// - An expression root that returned has its payload and no diagnostic. One
 ///   that did not has no payload and the one diagnostic of its ending: one of
 ///   the defect traps, or memory exhaustion, which has no origin. It has no
@@ -954,6 +1023,10 @@ pub fn decode_frame(bytes: &[u8]) -> Result<Frame, FrameError> {
     let counters = read_counters(root)?;
     let dispatches = read_dispatches(root)?;
     let payload = read_tree(root, "payload")?;
+    let types = read_types(root)?;
+    if payload.is_none() && !types.is_empty() {
+        return Err(FrameError("types"));
+    }
     let tests = match (root.get("table"), root.get("reports")) {
         (None, None) => None,
         (Some(table), Some(reports)) => {
@@ -1009,6 +1082,7 @@ pub fn decode_frame(bytes: &[u8]) -> Result<Frame, FrameError> {
         counters,
         dispatches,
         payload,
+        types,
         tests,
     };
     if encode_frame(&frame).as_bytes() != bytes {

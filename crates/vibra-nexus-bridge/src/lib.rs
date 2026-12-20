@@ -194,9 +194,10 @@
 //! | `root` | the `root` of the record |
 //! | `ending` | `@returned`, status 0; `@trap`, 1001; `@memoryExhausted`, 1002 |
 //! | `diagnostics` | a list of `{code level origin}`: the code and its level, and the origin `{sourceId start end}` when the ending has one. Empty for `@returned`; the one of the trap for `@trap`; the one of the host event, without origin, for `@memoryExhausted` |
-//! | `counters` | `{yields peakFrames tailTransfers peakLive live retained}`, each a `u64`: of the context when the run ended and its result was released; `retained` is what the module values keep |
+//! | `counters` | `{yields peakFrames tailTransfers peakLive live retained}`, each a `u64`: of the context when the run ended and its result was released; `retained` is what the module values keep and the bytes of the type nodes the context interned, which it never frees |
 //! | `dispatches` | a list of `{op invocation room}`: the host operations the run submitted. A root has no host, so the list is empty |
 //! | `payload` | present exactly for `@returned` of an expression root: the structural tree of the result, a list of nodes whose first is the result |
+//! | `types` | present exactly when the payload reaches a type node the context interned at run time: a list of `{index form head components}`, those nodes in index order, each after its components. `form` and `head` are as in the type table of the descriptor, and `components` are indices of that table or of earlier rows |
 //! | `table` | present exactly for a test table: its `tests`, as the record lists them |
 //! | `reports` | present exactly for a test table: one report for each test of `table`, in its order |
 //!
@@ -216,7 +217,8 @@
 //! text}`, `{node: @bytes kind bytes}` (lowercase hexadecimal), `{node:
 //! @opaque kind}` or `{node: @type index}`, the leaf of a type descriptor:
 //! the index of a node of the program's type table, which the reader holds to
-//! the table of the program it built. Every node but the first is a cell of
+//! the table of the program it built, or of a row of `types`. Every node but
+//! the first is a cell of
 //! exactly one object, and a value that several cells hold is written once
 //! for each.
 //!

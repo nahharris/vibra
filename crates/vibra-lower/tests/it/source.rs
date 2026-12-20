@@ -119,7 +119,8 @@ pub(super) fn agrees(source: &str, expected: Value) -> Program {
         compare(&mut ctx, &expected);
         let result = ctx.result();
         ctx.store().drop_cell(result).unwrap();
-        assert_eq!(ctx.live_size(), 0, "{source}");
+        // All a run leaves live is the type nodes its context interned.
+        assert_eq!(ctx.live_size(), ctx.stats().type_bytes, "{source}");
     }
     let count = program
         .functions
@@ -1145,13 +1146,59 @@ fn a_widening_of_a_closed_type_is_the_operand_its_descriptor_and_the_build() {
 }
 
 /// A widening of a value whose type is open in a type parameter of its
-/// activation is refused by name before anything is emitted, though the
-/// widening of a closed type beside it is in the slice.
+/// activation holds the type the activation was passed: the descriptor is a
+/// copy of the activation's own, or the open type instantiated over it
+/// (guide 24, the first acceptance line).
 #[test]
-fn a_widening_of_an_open_held_type_is_refused_by_name() {
-    let (_, program) = checked(
+fn a_widening_of_an_open_held_type_holds_the_instantiated_type() {
+    use vibra_exec::{Inst, ObjectKind, Slot};
+    let held = |held_type: Type, held: Value| Value::Interface {
+        held_type,
+        held: Box::new(held),
+    };
+    let program = agrees(
         "fn wrap(T) takes {x: T} returns r: Any do return x endfn
-         fn sample returns r: Any do return wrap(1u8) endfn",
+         fn sample returns r: List(Any) do return [wrap(1u8) wrap(void)] endfn",
+        Value::List(vec![
+            held(Type::U8, Value::U8(1)),
+            held(Type::Void, Value::Void),
+        ]),
     );
-    assert_eq!(super::refusal(&program), form::OPEN_WIDENING);
+    let wrap = program
+        .functions
+        .iter()
+        .find(|function| function.name.ends_with(".wrap"))
+        .unwrap();
+    assert_eq!(wrap.params, 2, "{program}");
+    let insts = &wrap.blocks[0].insts;
+    let [
+        ..,
+        Inst::Copy {
+            dst: descriptor,
+            src: Slot(0),
+        },
+        Inst::Build { kind, cells, .. },
+    ] = insts.as_slice()
+    else {
+        panic!("{insts:?}")
+    };
+    assert_eq!(*kind, ObjectKind::Interface);
+    assert_eq!(cells[1], *descriptor);
+
+    // A type built around the argument is interned when the program does
+    // not hold it, and the value names it.
+    agrees(
+        "fn pack(T) takes {x: T} returns r: Any do return [x] endfn
+         fn sample returns r: List(Any) do return [pack(1u8) pack(2u8)] endfn",
+        Value::List(vec![
+            held(
+                Type::List(Box::new(Type::U8)),
+                Value::List(vec![Value::U8(1)]),
+            ),
+            held(
+                Type::List(Box::new(Type::U8)),
+                Value::List(vec![Value::U8(2)]),
+            ),
+        ]),
+    );
 }

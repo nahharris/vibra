@@ -1,0 +1,13 @@
+id = "V2-TYPE-GENERIC-any-holds-instantiated-type"
+rule = "V2-TYPE-GENERIC-any-holds-instantiated-type"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#generic-instantiation: a generic function that widens its operand to Any gives a value that holds the type of each call, a type built around the argument included"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

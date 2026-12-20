@@ -214,6 +214,11 @@ pub const ROUTINES: &[Routine] = &[
         methods: &["type_descriptor"],
     },
     Routine {
+        name: "nexus_instantiate",
+        signature: "uint32_t nexus_instantiate(NexusContext *, uint32_t dst, uint32_t index, const uint32_t *args, uint32_t count)",
+        methods: &["instantiate"],
+    },
+    Routine {
         name: "nexus_branch",
         signature: "uint64_t nexus_branch(NexusContext *, uint32_t cond, uint32_t then_block, uint32_t else_block)",
         methods: &["branch"],
@@ -972,6 +977,33 @@ pub unsafe extern "C" fn nexus_type(
 ) -> u32 {
     routine(ctx, |session| {
         session.ctx.type_descriptor(dst, index)?;
+        Ok(STATUS_CONTINUE)
+    })
+}
+
+/// Writes to the empty slot `dst` the descriptor of node `index` of the
+/// program's type table with each of its type parameters replaced: parameter
+/// `i` by the node the descriptor in slot `args[i]` holds. The operands are
+/// borrowed. The result is the node the context's table already holds for
+/// that type, or one interned now, which is charged to the limit and lives as
+/// long as the context: a limit that does not cover it is exhaustion. An
+/// `index` the table does not hold, a `count` other than the number of
+/// parameters of the node, and an operand that is no descriptor are defects.
+///
+/// # Safety
+///
+/// The contract of the module.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nexus_instantiate(
+    ctx: *mut NexusContext,
+    dst: u32,
+    index: u32,
+    args: *const u32,
+    count: u32,
+) -> u32 {
+    routine(ctx, |session| {
+        let args = session.operands(args, count)?;
+        session.ctx.instantiate(dst, index, args)?;
         Ok(STATUS_CONTINUE)
     })
 }

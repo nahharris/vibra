@@ -203,6 +203,15 @@ Its work is charged with `Context::add_charge`. A result that is already a
 node of the table, the program's part included, is that node, which is what
 gives one type one index. Running out of memory is the host event.
 
+A node interned at run time is charged to the memory limit, 16 bytes and 4
+for each component, and is never freed: a descriptor is a scalar, so nothing
+counts the cells that name a node. `Stats::type_bytes` is the sum, and it is
+part of the live size. The `retained` counter of a frame is what the module
+values keep and that sum, so a run still leaks nothing when its live size is
+its `retained`. An operand count other than the node's arity, an operand
+that is no descriptor and an index past the table are
+`@runtime.invalidCheckedProgram`.
+
 The 64-level rule is checked on the program's table, whose types the
 checker bounded. A node interned at run time may nest deeper: the table
 stores each node's depth, nothing recurses over a node, and an observation
@@ -246,9 +255,14 @@ for each associated type in canonical name order: the three maps of the
 order of the interpreter's `TypeEnv`. Those positions are the positions of
 `param` in every node the body uses.
 
-- A closed type a body needs lowers to `Inst::Type`. A type open in the
-  activation's arguments lowers to `Inst::Instantiate` over the frame's
-  descriptor slots.
+- A closed type a body needs lowers to `Inst::Type`. A type that is one of
+  the activation's arguments is a copy of its descriptor slot. Any other
+  type open in them lowers to `Inst::Instantiate` over the frame's
+  descriptor slots: the first `arity` of them in order, where the arity of
+  a node is one more than the highest position it mentions.
+- The operand at checked position `i` is in slot `i` after the descriptors.
+- A call of an invariant's predicate passes the arguments of the type that
+  is built.
 - A direct call evaluates its operands, then the descriptor of each type
   argument, and passes the descriptors first. A missing one is the arity
   violation of V4, and a value in its place is the class violation.
@@ -274,7 +288,8 @@ keeps its header `[function][slots][params][captures…]`.
   its body reads them from the environment where it instantiates.
 - **A plan.** `Inst::Plan` captures the operands in parameter order, and the
   descriptors are the leading parameters, so each `await` passes them
-  again.
+  again. A plan over a generic procedure does this from step 24, since its
+  captures are the operands of a call.
 - **A generic anonymous callable** (26) takes its own binders as leading
   parameters of its body, as a module function does, beside the creator's
   descriptors in its captures.

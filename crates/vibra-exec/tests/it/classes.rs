@@ -983,6 +983,108 @@ fn a_descriptor_passed_to_a_function_is_held_to_the_use_of_its_parameter() {
     }
 }
 
+/// `I32` (0), the first type parameter (1) and a list of it (2).
+fn open(program: Program) -> Program {
+    let node = |form, components: &[u32]| TypeNode {
+        form,
+        head: 0,
+        components: components.iter().copied().map(TypeRef).collect(),
+    };
+    program.with_types(
+        vec![
+            node(TypeForm::I32, &[]),
+            node(TypeForm::Param, &[]),
+            node(TypeForm::List, &[1]),
+        ],
+        Vec::new(),
+    )
+}
+
+/// A function of one leading descriptor and one value: it builds the list of
+/// its type argument and answers that descriptor.
+fn generic() -> vibra_exec::Function {
+    function(
+        2,
+        false,
+        3,
+        vec![block(
+            vec![
+                Inst::Instantiate {
+                    dst: Slot(2),
+                    ty: TypeRef(2),
+                    args: vec![Slot(0)],
+                },
+                Inst::Drop { slot: Slot(0) },
+                Inst::Drop { slot: Slot(1) },
+            ],
+            ret(2),
+        )],
+    )
+}
+
+/// `docs/roadmap/v0.0.3/m1/design/descriptors.md`, "Generic activations": a
+/// type argument is a leading parameter, so the class rule holds a caller to
+/// the descriptor and the arity rule to its presence.
+#[test]
+fn a_generic_call_passes_a_descriptor_for_each_type_argument() {
+    let caller = |insts: Vec<Inst>, args: &[u32]| {
+        open(program(vec![
+            function(0, false, 2, vec![block(insts, tail(direct(1), args))]),
+            generic(),
+        ]))
+    };
+    let i32_descriptor = Inst::Type {
+        dst: Slot(0),
+        ty: TypeRef(0),
+    };
+    assert_eq!(
+        verify(&caller(vec![i32_descriptor.clone(), scalar(1, 7)], &[0, 1])),
+        Ok(())
+    );
+    // A value in the descriptor's place.
+    assert_eq!(
+        verify(&caller(vec![scalar(0, 7), scalar(1, 7)], &[0, 1])),
+        Err(VerifyError {
+            function: Some(FuncId(0)),
+            block: Some(BlockId(0)),
+            kind: VerifyErrorKind::ClassMismatch {
+                slot: Slot(0),
+                expected: ExpectedClass::Type,
+                found: ValueClass::Scalar(ScalarClass::I64),
+            },
+        })
+    );
+    // The descriptor missing.
+    assert_eq!(
+        verify(&caller(vec![scalar(1, 7)], &[1])),
+        Err(VerifyError {
+            function: Some(FuncId(0)),
+            block: Some(BlockId(0)),
+            kind: VerifyErrorKind::Arity {
+                expected: 2,
+                found: 1,
+            },
+        })
+    );
+    // An instantiation of the wrong operand count.
+    let mut short = caller(vec![i32_descriptor, scalar(1, 7)], &[0, 1]);
+    if let Inst::Instantiate { args, .. } = &mut short.functions[1].blocks[0].insts[0] {
+        args.clear();
+    }
+    assert_eq!(
+        verify(&short),
+        Err(VerifyError {
+            function: Some(FuncId(1)),
+            block: Some(BlockId(0)),
+            kind: VerifyErrorKind::TypeArity {
+                node: TypeRef(2),
+                expected: 1,
+                found: 0,
+            },
+        })
+    );
+}
+
 fn interface(dst: u32, cells: &[u32]) -> Inst {
     Inst::Build {
         dst: Slot(dst),

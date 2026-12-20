@@ -124,6 +124,11 @@ fn everything() -> Program {
                         dst: Slot(5),
                         ty: TypeRef(1),
                     },
+                    Inst::Instantiate {
+                        dst: Slot(4),
+                        ty: TypeRef(4),
+                        args: vec![Slot(5), Slot(5)],
+                    },
                 ],
                 term: Terminator::Branch {
                     cond: Slot(0),
@@ -255,6 +260,7 @@ fn f0 "main" params=0 env=false slots=6
     s3 = variant s4
     s1 = function f1 [s0]
     s5 = type t1
+    s4 = instantiate t4 [s5, s5]
     branch s0 then b1 else b2
   b1:
     switch s0 [b2, b3] default b3
@@ -462,6 +468,21 @@ fn changes() -> Vec<(&'static str, Change)> {
         ("descriptor node", |p| {
             if let Inst::Type { ty, .. } = first_inst(p, 11) {
                 *ty = TypeRef(0);
+            }
+        }),
+        ("instantiation destination", |p| {
+            if let Inst::Instantiate { dst, .. } = first_inst(p, 12) {
+                *dst = Slot(3);
+            }
+        }),
+        ("instantiation node", |p| {
+            if let Inst::Instantiate { ty, .. } = first_inst(p, 12) {
+                *ty = TypeRef(3);
+            }
+        }),
+        ("instantiation operands", |p| {
+            if let Inst::Instantiate { args, .. } = first_inst(p, 12) {
+                args.pop();
             }
         }),
         ("branch else", |p| {

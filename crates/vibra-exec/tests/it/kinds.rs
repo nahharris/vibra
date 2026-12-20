@@ -59,11 +59,12 @@ fn name(kind: &VerifyErrorKind) -> &'static str {
         VerifyErrorKind::DuplicateType { .. } => "DuplicateType",
         VerifyErrorKind::UnknownType(_) => "UnknownType",
         VerifyErrorKind::OpenType { .. } => "OpenType",
+        VerifyErrorKind::TypeArity { .. } => "TypeArity",
     }
 }
 
 /// Every name [`name`] can answer: one per variant.
-pub(crate) const NAMES: [&str; 39] = [
+pub(crate) const NAMES: [&str; 40] = [
     "NoFunctions",
     "MissingRoot",
     "RootTakesOperands",
@@ -103,6 +104,7 @@ pub(crate) const NAMES: [&str; 39] = [
     "DuplicateType",
     "UnknownType",
     "OpenType",
+    "TypeArity",
 ];
 
 fn tail_call(callee: FuncId, args: Vec<Slot>) -> Terminator {
@@ -430,6 +432,22 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
         VerifyErrorKind::OpenType {
             node: TypeRef(1),
             arity: 2,
+        },
+    ));
+    // An instantiation that passes no descriptor to a node of two
+    // parameters.
+    let mut short = descriptor(1);
+    short.functions[0].blocks[0].insts = vec![Inst::Instantiate {
+        dst: Slot(0),
+        ty: TypeRef(1),
+        args: Vec::new(),
+    }];
+    rejected.push((
+        short,
+        VerifyErrorKind::TypeArity {
+            node: TypeRef(1),
+            expected: 2,
+            found: 0,
         },
     ));
     rejected

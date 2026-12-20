@@ -68,7 +68,7 @@ use vibra_host::root_data::{
     RootRecord, TestEnding, TestReport, TestTable, encode_frame,
 };
 use vibra_host::world::{HostWorld, Output, WorldDriver, decode_world};
-use vibra_ir::arena::tree::Tree;
+use vibra_ir::arena::tree::{Node, Tree, TypeRow};
 use vibra_ir::authority::HostContext;
 use vibra_ir::authority::{Entered, Entry, GrantToken};
 use vibra_ir::{SourceOrigin, Trap};
@@ -282,7 +282,7 @@ fn no_input(input: &mut dyn Read) -> Result<(), String> {
 /// How the run of one root function ended, as a frame reports it.
 enum Ending {
     /// It returned this tree.
-    Returned(Tree),
+    Returned(Tree, Vec<TypeRow>),
     /// An assertion did not hold.
     Failed(FrameFailure),
     /// A defect trap.
@@ -333,7 +333,14 @@ fn run_function(
             let tree = walk(ctx.store(), cell, NODE_LIMIT);
             let dropped = ctx.store().drop_cell(cell);
             match (tree, dropped) {
-                (Ok(tree), Ok(())) => Ending::Returned(tree),
+                (Ok(tree), Ok(())) => {
+                    let leaves = tree.nodes().iter().filter_map(|node| match node {
+                        Node::Type { index } => Some(*index),
+                        _ => None,
+                    });
+                    let rows = ctx.types().reached(leaves);
+                    Ending::Returned(tree, rows)
+                }
                 (Err(WalkError::Limit), _) => {
                     return Err(format!(
                         "the result of {name} has more than {NODE_LIMIT} nodes"
@@ -397,7 +404,7 @@ fn run_function(
         tail_transfers: stats.tail_transfers,
         peak_live: ctx.peak_size(),
         live: ctx.live_size(),
-        retained,
+        retained: retained.saturating_add(stats.type_bytes),
     };
     Ok((ending, counters))
 }
@@ -423,9 +430,9 @@ fn run_root(
         RootKind::Expression => {
             let (ending, counters) =
                 run_function(image, image.entry, controls, None, stderr)?;
-            let (ending, diagnostics, payload) = match ending {
-                Ending::Returned(tree) => {
-                    (RootEnding::Returned, Vec::new(), Some(tree))
+            let (ending, diagnostics, payload, types) = match ending {
+                Ending::Returned(tree, rows) => {
+                    (RootEnding::Returned, Vec::new(), Some(tree), rows)
                 }
                 // An assertion runs only in the body of a test, as the
                 // interpreter decides: elsewhere it is a defect.
@@ -433,12 +440,16 @@ fn run_root(
                     RootEnding::Trap,
                     vec![FrameDiagnostic::trap(Trap::InvalidCheckedProgram, origin)],
                     None,
+                    Vec::new(),
                 ),
-                Ending::Trap(diagnostic) => (RootEnding::Trap, vec![diagnostic], None),
+                Ending::Trap(diagnostic) => {
+                    (RootEnding::Trap, vec![diagnostic], None, Vec::new())
+                }
                 Ending::MemoryExhausted => (
                     RootEnding::MemoryExhausted,
                     vec![FrameDiagnostic::memory_exhausted()],
                     None,
+                    Vec::new(),
                 ),
             };
             Frame {
@@ -448,6 +459,7 @@ fn run_root(
                 counters,
                 dispatches: Vec::new(),
                 payload,
+                types,
                 tests: None,
             }
         }
@@ -457,7 +469,7 @@ fn run_root(
                 let (ending, counters) =
                     run_function(image, *function, controls, Some(index), stderr)?;
                 let (ending, diagnostics, failure) = match ending {
-                    Ending::Returned(_) => (TestEnding::Passed, Vec::new(), None),
+                    Ending::Returned(..) => (TestEnding::Passed, Vec::new(), None),
                     Ending::Failed(failure) => {
                         (TestEnding::Failed, Vec::new(), Some(failure))
                     }
@@ -485,6 +497,7 @@ fn run_root(
                 counters: RootCounters::default(),
                 dispatches: Vec::new(),
                 payload: None,
+                types: Vec::new(),
                 tests: Some(TestTable {
                     table: record.tests.clone(),
                     reports,

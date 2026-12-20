@@ -1,0 +1,3 @@
+fn wrap(T) takes {x: T} returns r: Any do return x endfn
+fn pack(T) takes {x: T} returns r: Any do return [x] endfn
+fn main returns r: List(Any) do return [wrap(200u8) wrap("warm") pack(7u8) pack("a")] endfn

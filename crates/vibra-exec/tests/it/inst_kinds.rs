@@ -101,7 +101,7 @@ fn names(kinds: &[InstKind]) -> Vec<String> {
 #[test]
 fn every_instruction_and_terminator_has_one_kind() {
     let mut declared = variants(IR_SOURCE, "Inst");
-    assert_eq!(declared.len(), 13, "the instructions: {declared:?}");
+    assert_eq!(declared.len(), 14, "the instructions: {declared:?}");
     let terminators = variants(IR_SOURCE, "Terminator");
     assert_eq!(terminators.len(), 9, "the terminators: {terminators:?}");
     declared.extend(terminators);
@@ -589,7 +589,59 @@ fn instruction_cases() -> Vec<Case> {
         )),
         typed(inst_case(0, descriptor(9, 1), unknown_slot())),
         typed(inst_case(2, descriptor(1, 1), write_of_full())),
+        typed(inst_case(
+            0,
+            instantiate(0, 4, &[]),
+            VerifyErrorKind::UnknownType(TypeRef(4)),
+        )),
+        typed(inst_case(
+            0,
+            instantiate(0, 3, &[]),
+            VerifyErrorKind::TypeArity {
+                node: TypeRef(3),
+                expected: 1,
+                found: 0,
+            },
+        )),
+        typed(inst_case_with(
+            vec![descriptor(0, 0), descriptor(1, 0)],
+            instantiate(3, 3, &[0, 1]),
+            VerifyErrorKind::TypeArity {
+                node: TypeRef(3),
+                expected: 1,
+                found: 2,
+            },
+        )),
+        typed(inst_case(0, instantiate(0, 3, &[9]), unknown_slot())),
+        typed(inst_case(0, instantiate(0, 3, &[2]), read_of_empty())),
+        typed(inst_case(
+            1,
+            instantiate(3, 3, &[0]),
+            VerifyErrorKind::ClassMismatch {
+                slot: Slot(0),
+                expected: ExpectedClass::Type,
+                found: ValueClass::Scalar(ScalarClass::I64),
+            },
+        )),
+        typed(inst_case_with(
+            vec![descriptor(0, 0)],
+            instantiate(9, 3, &[0]),
+            unknown_slot(),
+        )),
+        typed(inst_case_with(
+            vec![descriptor(0, 0), descriptor(1, 0)],
+            instantiate(1, 3, &[0]),
+            write_of_full(),
+        )),
     ]
+}
+
+fn instantiate(dst: u32, ty: u32, args: &[u32]) -> Inst {
+    Inst::Instantiate {
+        dst: Slot(dst),
+        ty: TypeRef(ty),
+        args: args.iter().copied().map(Slot).collect(),
+    }
 }
 
 fn descriptor(dst: u32, ty: u32) -> Inst {

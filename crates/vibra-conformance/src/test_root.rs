@@ -156,8 +156,8 @@ pub fn run_stepper_tests(
 ///
 /// [`RootError::Frame`] for a frame of another root or of another table, one
 /// with a report too few or too many, a report that holds a dispatch, whose
-/// run left more live than its module values keep, or that yielded in a run
-/// without a quota, and a failure with no origin or whose call compares at no
+/// run left more live than its module values and interned types keep, or
+/// that yielded in a run without a quota, and a failure with no origin or whose call compares at no
 /// type the plan knows; [`RootError::Misfit`] for a tree that is no value of
 /// that type.
 pub fn executed(
@@ -226,7 +226,7 @@ fn outcome(
     // that passed is held to releasing all but its module values.
     if report.ending == TestEnding::Passed && live != retained {
         return fault(format!(
-            "a test left {live} bytes live, and its module values keep {retained}"
+            "a test left {live} bytes live, and its module values and interned types keep {retained}"
         ));
     }
     if quota == vibra_nexus::UNBOUNDED && yields != 0 {
@@ -316,7 +316,9 @@ fn rendered(
         })?;
     let rendering = Rendering::at(&plan.set, ty)?.over(&plan.lowered);
     let encoded = |tree: &Tree| {
-        let value = rendering.value(tree)?;
+        // The operands of a failed comparison are shown without the nodes
+        // their context interned.
+        let value = rendering.value(tree, &[])?;
         encode_value(&value, ty, plan.set.types()).map_err(|error| RootError::Misfit {
             expected: ty.clone(),
             found: error.to_string(),

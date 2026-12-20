@@ -448,6 +448,10 @@ V2-TYPE-GENERIC-pair	active	02-type-system.md#generics
 V2-TYPE-GENERIC-argument-count	active	02-type-system.md#generics
 V2-TYPE-GENERIC-invariant	active	02-type-system.md#generics
 V2-TYPE-GENERIC-inferred-argument	active	02-type-system.md#generics
+V2-TYPE-GENERIC-one-body-two-types	active	02-type-system.md#generics
+V2-TYPE-GENERIC-argument-built-around-parameter	active	02-type-system.md#generics
+V2-TYPE-GENERIC-any-holds-instantiated-type	active	06-runtime.md#generic-instantiation
+V2-TYPE-GENERIC-field-read-of-parameter	active	02-type-system.md#generics
 V2-TYPE-GENERIC-uninferable	active	02-type-system.md#generics
 V2-TYPE-GENERIC-expanding-direct	active	02-type-system.md#generics
 V2-TYPE-GENERIC-expanding-mutual	active	02-type-system.md#generics

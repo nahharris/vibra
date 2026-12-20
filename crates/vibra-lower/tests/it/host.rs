@@ -150,7 +150,9 @@ fn a_host_member_is_one_transfer_on_its_receiver() {
             panic!("{program}")
         };
         assert_eq!(member.name, "std.fs.DirReadText.read");
-        assert_eq!(member.params, 2);
+        // A default member of an interface takes the descriptor of its
+        // receiver type first, then the receiver and the path.
+        assert_eq!(member.params, 3);
         let [call, resumed] = member.blocks.as_slice() else {
             panic!("{program}")
         };
@@ -167,7 +169,7 @@ fn a_host_member_is_one_transfer_on_its_receiver() {
             panic!("{program}")
         };
         assert_eq!(*op, HostOp::FsReadText);
-        assert_eq!((grant.0, args.as_slice()), (0, &[vibra_exec::Slot(1)][..]));
+        assert_eq!((grant.0, args.as_slice()), (1, &[vibra_exec::Slot(2)][..]));
         assert_eq!(resume.0, 1);
         assert_eq!(resumed.term, Terminator::Return { value: *dst });
     }

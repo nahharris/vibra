@@ -1,0 +1,2 @@
+fn id(T) takes {x: T} returns r: T do return x endfn
+fn main returns r: {Str U8} do return {id("warm") id(7u8)} endfn

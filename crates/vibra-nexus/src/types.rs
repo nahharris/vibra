@@ -22,6 +22,8 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
+use vibra_ir::arena::tree::TypeRow;
+
 use crate::MAX_FRAME_SLOTS;
 
 /// The codes of the forms of a node, those of the design's table: the form
@@ -203,13 +205,43 @@ pub struct TypeTable {
     /// For each node, whether no parameter is reachable from it. It follows
     /// from the two lists above.
     closed: Vec<bool>,
+    /// For each node, how many levels it nests. It follows from the two
+    /// lists above, and no bound holds it for a node interned at run time.
+    depths: Vec<u32>,
+    /// The indices of the nodes, ordered by form, head and components: where
+    /// an instantiation finds the node equal to the one it built.
+    order: Vec<u32>,
+    /// The number of nodes of the program: those [`TypeTable::new`] took.
+    /// The nodes after them were interned by [`TypeTable::instantiate`].
+    program: usize,
 }
 
 static EMPTY: TypeTable = TypeTable {
     nodes: Vec::new(),
     components: Vec::new(),
     closed: Vec::new(),
+    depths: Vec::new(),
+    order: Vec::new(),
+    program: 0,
 };
+
+/// The bytes a node interned at run time counts against the memory limit: its
+/// row and its components, as the object lays out a node of the program.
+#[must_use]
+pub const fn interned_bytes(components: usize) -> u64 {
+    (std::mem::size_of::<TypeNode>() as u64)
+        .saturating_add((components as u64).saturating_mul(4))
+}
+
+/// Why an instantiation answered no node.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InstantiateError {
+    /// The node, an argument, or a position the node mentions is not held:
+    /// what verification rules out.
+    Fault,
+    /// The limit or the host does not admit a node the result needs.
+    Exhausted,
+}
 
 fn wide(number: u32) -> usize {
     usize::try_from(number).unwrap_or(usize::MAX)
@@ -281,11 +313,21 @@ impl TypeTable {
             ));
         }
         let mut table = Self {
+            program: nodes.len(),
             nodes,
             components,
             closed: Vec::new(),
+            depths: Vec::new(),
+            order: Vec::new(),
         };
-        table.canonical()?;
+        table.depths = table.canonical()?;
+        let mut order: Vec<u32> = Vec::new();
+        order
+            .try_reserve_exact(table.nodes.len())
+            .map_err(|_| table.too_large())?;
+        order.extend((0_u32..).take(table.nodes.len()));
+        order.sort_unstable_by(|left, right| table.key(*left).cmp(&table.key(*right)));
+        table.order = order;
         // In index order every component is decided before its node.
         let mut closed: Vec<bool> = Vec::new();
         closed
@@ -303,8 +345,9 @@ impl TypeTable {
         Ok(table)
     }
 
-    /// Holds each node, in index order, to the canonical rules.
-    fn canonical(&self) -> Result<(), TypeFault> {
+    /// Holds each node, in index order, to the canonical rules, and answers
+    /// how many levels each nests.
+    fn canonical(&self) -> Result<Vec<u32>, TypeFault> {
         let mut rows: HashMap<u32, (usize, u32, u32)> = HashMap::new();
         let mut seen: HashSet<(u32, u32, &[u32])> = HashSet::new();
         let mut depths: Vec<u32> = Vec::new();
@@ -390,7 +433,232 @@ impl TypeTable {
             }
             depths.push(depth);
         }
-        Ok(())
+        Ok(depths)
+    }
+
+    /// What orders the node at `index` among the nodes: its form, its head
+    /// and its components. No two nodes have one key.
+    fn key(&self, index: u32) -> (u32, u32, &[u32]) {
+        let (form, head) = self
+            .node(index)
+            .map_or((u32::MAX, u32::MAX), |node| (node.form, node.head));
+        (form, head, self.components(index))
+    }
+
+    /// The node of `form`, `head` and `components`: where it is in
+    /// [`Self::order`], or where it would be.
+    fn find(&self, form: u32, head: u32, components: &[u32]) -> Result<usize, usize> {
+        self.order
+            .binary_search_by(|index| self.key(*index).cmp(&(form, head, components)))
+    }
+
+    /// The number of nodes of the program. A node at or past it was interned
+    /// at run time.
+    #[must_use]
+    pub const fn program_len(&self) -> usize {
+        self.program
+    }
+
+    /// How many levels the node at `index` nests, and `None` past the table.
+    #[must_use]
+    pub fn depth(&self, index: u32) -> Option<u32> {
+        self.depths.get(wide(index)).copied()
+    }
+
+    /// The index of the node `ty` with the node `args[i]` in the place of
+    /// each parameter of position `i`: substitution over the term graph.
+    ///
+    /// The nodes below `ty` are walked once, in index order, with no host
+    /// stack: a closed node is itself, a parameter is its argument, and any
+    /// other node is the node of its mapped components, which is the node the
+    /// table already holds when it holds an equal one, the program's part
+    /// included, and a new node otherwise. `charge` is asked for the
+    /// [`interned_bytes`] of each new node before it is added. A node that
+    /// was added stays, whatever comes after it.
+    ///
+    /// Answers the index and the number of nodes walked.
+    ///
+    /// # Errors
+    ///
+    /// [`InstantiateError::Fault`] for a `ty` the table does not hold, an
+    /// argument that is no closed node of the table, and a count of `args`
+    /// other than one more than the highest position of a parameter `ty`
+    /// reaches (none for a closed node). [`InstantiateError::Exhausted`] when
+    /// `charge` refuses a node or the host cannot hold it.
+    pub fn instantiate(
+        &mut self,
+        ty: u32,
+        args: &[u32],
+        mut charge: impl FnMut(u64) -> bool,
+    ) -> Result<(u32, u64), InstantiateError> {
+        let top = wide(ty);
+        if top >= self.nodes.len() || args.iter().any(|arg| !self.is_closed(*arg)) {
+            return Err(InstantiateError::Fault);
+        }
+        if self.is_closed(ty) {
+            return if args.is_empty() {
+                Ok((ty, 1))
+            } else {
+                Err(InstantiateError::Fault)
+            };
+        }
+        let exhausted = |_| InstantiateError::Exhausted;
+        let count = top.saturating_add(1);
+        // The open nodes `ty` reaches, itself included.
+        let mut needed: Vec<bool> = Vec::new();
+        needed.try_reserve_exact(count).map_err(exhausted)?;
+        needed.resize(count, false);
+        if let Some(last) = needed.last_mut() {
+            *last = true;
+        }
+        // One more than the highest position of a parameter `ty` reaches.
+        let mut arity = 0_usize;
+        for index in (0..count).rev() {
+            if needed.get(index) != Some(&true) {
+                continue;
+            }
+            if let Some(node) = self.nodes.get(index)
+                && node.form == form::PARAM
+            {
+                arity = arity.max(wide(node.head).saturating_add(1));
+            }
+            for component in self.components_at(index) {
+                if !self.is_closed(*component)
+                    && let Some(below) = needed.get_mut(wide(*component))
+                {
+                    *below = true;
+                }
+            }
+        }
+        if args.len() != arity {
+            return Err(InstantiateError::Fault);
+        }
+        // What each node is under the substitution. A closed node is itself.
+        let mut mapped: Vec<u32> = Vec::new();
+        mapped.try_reserve_exact(count).map_err(exhausted)?;
+        mapped.extend((0_u32..).take(count));
+        let mut built: Vec<u32> = Vec::new();
+        for index in 0..count {
+            if needed.get(index) != Some(&true) {
+                continue;
+            }
+            let Some(node) = self.nodes.get(index).copied() else {
+                return Err(InstantiateError::Fault);
+            };
+            let image = if node.form == form::PARAM {
+                *args.get(wide(node.head)).ok_or(InstantiateError::Fault)?
+            } else {
+                built.clear();
+                built.try_reserve(wide(node.count)).map_err(exhausted)?;
+                for component in self.components_at(index) {
+                    built.push(
+                        *mapped
+                            .get(wide(*component))
+                            .ok_or(InstantiateError::Fault)?,
+                    );
+                }
+                self.intern(node.form, node.head, &built, &mut charge)?
+            };
+            if let Some(place) = mapped.get_mut(index) {
+                *place = image;
+            }
+        }
+        let result = mapped.get(top).copied().ok_or(InstantiateError::Fault)?;
+        Ok((result, u64::try_from(count).unwrap_or(u64::MAX)))
+    }
+
+    /// The closed node of `form`, `head` and the closed `components`: the one
+    /// the table holds, or a new one, charged before it is added.
+    fn intern(
+        &mut self,
+        form: u32,
+        head: u32,
+        components: &[u32],
+        charge: &mut impl FnMut(u64) -> bool,
+    ) -> Result<u32, InstantiateError> {
+        let place = match self.find(form, head, components) {
+            Ok(place) => {
+                return self
+                    .order
+                    .get(place)
+                    .copied()
+                    .ok_or(InstantiateError::Fault);
+            }
+            Err(place) => place,
+        };
+        let exhausted = InstantiateError::Exhausted;
+        let index = u32::try_from(self.nodes.len()).map_err(|_| exhausted)?;
+        let first = u32::try_from(self.components.len()).map_err(|_| exhausted)?;
+        let count = u32::try_from(components.len()).map_err(|_| exhausted)?;
+        first.checked_add(count).ok_or(exhausted)?;
+        let depth = components
+            .iter()
+            .filter_map(|component| self.depth(*component))
+            .fold(1_u32, |depth, below| depth.max(below.saturating_add(1)));
+        if self.nodes.try_reserve(1).is_err()
+            || self.components.try_reserve(components.len()).is_err()
+            || self.closed.try_reserve(1).is_err()
+            || self.depths.try_reserve(1).is_err()
+            || self.order.try_reserve(1).is_err()
+            || !charge(interned_bytes(components.len()))
+        {
+            return Err(exhausted);
+        }
+        self.nodes.push(TypeNode {
+            form,
+            head,
+            first,
+            count,
+        });
+        self.components.extend_from_slice(components);
+        self.closed.push(true);
+        self.depths.push(depth);
+        self.order.insert(place, index);
+        Ok(index)
+    }
+
+    /// The nodes the context interned that the descriptors `leaves` name
+    /// reach, in index order: what a reader that holds the program's nodes
+    /// needs beside them. A leaf the table does not hold gives no row.
+    #[must_use]
+    pub fn reached(&self, leaves: impl IntoIterator<Item = u32>) -> Vec<TypeRow> {
+        let interned = self.nodes.len().saturating_sub(self.program);
+        let mut marked = vec![false; interned];
+        let place = |index: u32| wide(index).checked_sub(self.program);
+        for leaf in leaves {
+            if let Some(mark) = place(leaf).and_then(|place| marked.get_mut(place)) {
+                *mark = true;
+            }
+        }
+        // A component precedes its node, so one pass from the last reaches
+        // every row.
+        for at in (0..interned).rev() {
+            if marked.get(at) != Some(&true) {
+                continue;
+            }
+            for component in self.components_at(at.saturating_add(self.program)) {
+                if let Some(mark) =
+                    place(*component).and_then(|place| marked.get_mut(place))
+                {
+                    *mark = true;
+                }
+            }
+        }
+        let mut rows = Vec::new();
+        for (at, _) in marked.iter().enumerate().filter(|(_, marked)| **marked) {
+            let index = at.saturating_add(self.program);
+            if let (Some(node), Ok(number)) =
+                (self.nodes.get(index), u32::try_from(index))
+            {
+                rows.push(TypeRow {
+                    index: number,
+                    form: node.form,
+                    head: node.head,
+                    components: self.components_at(index).to_vec(),
+                });
+            }
+        }
+        rows
     }
 
     fn too_large(&self) -> TypeFault {
@@ -468,10 +736,19 @@ impl TypeTable {
         let mut closed = Vec::new();
         closed.try_reserve_exact(self.closed.len()).ok()?;
         closed.extend_from_slice(&self.closed);
+        let mut depths = Vec::new();
+        depths.try_reserve_exact(self.depths.len()).ok()?;
+        depths.extend_from_slice(&self.depths);
+        let mut order = Vec::new();
+        order.try_reserve_exact(self.order.len()).ok()?;
+        order.extend_from_slice(&self.order);
         Some(Self {
             nodes,
             components,
             closed,
+            depths,
+            order,
+            program: self.program,
         })
     }
 }

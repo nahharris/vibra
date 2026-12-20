@@ -1,0 +1,3 @@
+fn wrap(T) takes {x: T} returns r: List(T) do return [x] endfn
+fn nest(T) takes {x: T} returns r: List(List(T)) do return wrap(wrap(x)) endfn
+fn main returns r: {List(List(U8)) List(List(Str))} do return {nest(7u8) nest("warm")} endfn

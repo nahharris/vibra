@@ -559,6 +559,20 @@ pub enum Inst {
         /// reachable.
         ty: TypeRef,
     },
+    /// Writes the descriptor of a node with the descriptor of the borrowed
+    /// `args[i]` in the place of each parameter of position `i`: the type the
+    /// node describes at the type arguments of the activation. The result is
+    /// one index for one type, whether the program's table holds the type or
+    /// the context interns it.
+    Instantiate {
+        /// The slot written.
+        dst: Slot,
+        /// The node of [`Program::types`].
+        ty: TypeRef,
+        /// Borrowed descriptors, one for each position below the arity of
+        /// the node.
+        args: Vec<Slot>,
+    },
 }
 
 /// What a call invokes.

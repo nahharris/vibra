@@ -4,9 +4,9 @@
 use vibra_exec::{HOST_ROWS, ObjectKind, ReplyShape, ScalarClass};
 use vibra_ir::external::host::HostOp;
 use vibra_ir::{
-    CallTarget, Case, CheckedModuleSet, CheckedProgram, Constant, Construction, Expr,
-    HostBinding, IntentType, Library, NamedTypes, Node, Pattern, Substitution, Type,
-    TypeBody, TypeDefinition, Value,
+    CallTarget, Case, CheckedFunction, CheckedModuleSet, CheckedProgram, Constant,
+    Construction, Expr, HostBinding, IntentType, Library, NamedTypes, Node, Pattern,
+    Substitution, Type, TypeBody, TypeDefinition, Value, select_implementation,
 };
 
 /// A constant the lowering writes: a scalar cell of a class and its bits, or
@@ -377,6 +377,152 @@ pub(super) fn callee(
         }
         CallTarget::Value(_) => None,
     }
+}
+
+/// The open forms of the types a function is written with, as the positions
+/// of the descriptors its activation takes before its operands: each binder
+/// of its signature, in order, and for a default member of an interface the
+/// receiver type and then each associated type, in canonical name order
+/// (`docs/roadmap/v0.0.3/m1/design/descriptors.md`, "Generic
+/// activations").
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct Scope {
+    binders: usize,
+    associated: Option<Vec<String>>,
+}
+
+impl Scope {
+    pub(super) fn of(function: &CheckedFunction) -> Self {
+        let signature = &function.signature;
+        // Canonical name order: the UTF-8 bytes of the names.
+        let associated = signature.associated().map(|names| {
+            let mut names = names.to_vec();
+            names.sort_by(|left, right| left.as_bytes().cmp(right.as_bytes()));
+            names
+        });
+        Self {
+            binders: signature.binders().len(),
+            associated,
+        }
+    }
+
+    /// How many descriptors the activation takes.
+    pub(super) fn count(&self) -> usize {
+        self.binders
+            + self
+                .associated
+                .as_ref()
+                .map_or(0, |names| names.len().saturating_add(1))
+    }
+
+    /// `ty` with every open form as the binder of its descriptor's position.
+    /// `None` for an associated type the signature does not name.
+    pub(super) fn positions(&self, ty: &Type) -> Option<Type> {
+        let Some(names) = &self.associated else {
+            return Some(ty.clone());
+        };
+        let receiver = Type::Binder(self.binders);
+        let choices = NamedTypes::new(names.iter().enumerate().map(|(place, name)| {
+            (
+                name.clone(),
+                Type::Binder(self.binders.saturating_add(1).saturating_add(place)),
+            )
+        }))
+        .ok()?;
+        Some(ty.substitute(&Substitution {
+            binders: &[],
+            self_type: Some(&receiver),
+            associated: Some(&choices),
+        }))
+    }
+
+    /// The types of the descriptors of an activation whose binders are
+    /// `binders`, whose receiver type is `receiver` and whose associated
+    /// types are `choices`: the last two for a default member alone.
+    fn arguments(
+        &self,
+        mut binders: Vec<Type>,
+        receiver: &Type,
+        choices: &NamedTypes,
+    ) -> Option<Vec<Type>> {
+        if let Some(names) = &self.associated {
+            binders.push(receiver.clone());
+            for name in names {
+                binders.push(choices.get(name)?.clone());
+            }
+        }
+        (binders.len() == self.count()).then_some(binders)
+    }
+}
+
+/// The type of each descriptor the callee of `target` takes, in the terms
+/// of the caller, in the order of the callee's [`Scope`]: the type
+/// arguments of a direct call, and for a contract call the binders of the
+/// implementation it selects and then the member's own, or, for a default
+/// member, the interface's arguments and the member's own, the receiver, and
+/// the choices.
+pub(super) fn type_arguments(
+    program: &CheckedProgram,
+    target: &CallTarget,
+) -> Option<Vec<Type>> {
+    let set = program.module_set();
+    match target {
+        CallTarget::Direct {
+            function,
+            type_arguments,
+        } => {
+            let scope = Scope::of(set.functions().get(*function)?);
+            (type_arguments.len() == scope.count()).then(|| type_arguments.clone())
+        }
+        CallTarget::Contract(call) => {
+            let index = program.static_contract_target(call)?;
+            let scope = Scope::of(set.functions().get(index)?);
+            let of_interface = || {
+                let mut binders = call.arguments.clone();
+                binders.extend_from_slice(&call.member_arguments);
+                binders
+            };
+            // A grant is its interface's value itself: the interface binds
+            // the member, at the choices the call names.
+            if call.receiver.is_interface_value() {
+                return scope.arguments(of_interface(), &call.receiver, &call.choices);
+            }
+            let (implementation, mut binders) = select_implementation(
+                set.implementations(),
+                &call.receiver,
+                &call.interface,
+                &call.arguments,
+                |_, _, _| None,
+            )
+            .ok()??;
+            if implementation.member(&call.member) == Some(index) {
+                binders.extend_from_slice(&call.member_arguments);
+                return (binders.len() == scope.count()).then_some(binders);
+            }
+            let choices = NamedTypes::new(
+                implementation
+                    .choices()
+                    .entries()
+                    .iter()
+                    .map(|(name, ty)| (name.clone(), ty.instantiate(&binders))),
+            )
+            .ok()?;
+            scope.arguments(of_interface(), &call.receiver, &choices)
+        }
+        CallTarget::Value(_) => None,
+    }
+}
+
+/// One more than the highest position of a binder in `ty`, and zero for a
+/// type without one.
+pub(super) fn arity(ty: &Type) -> usize {
+    let mut count = 0_usize;
+    ty.visit(&mut |inner| {
+        if let Type::Binder(position) = inner {
+            count = count.max(position.saturating_add(1));
+        }
+    });
+    count
 }
 
 /// The checked default of `label` on the function a direct or static

@@ -126,7 +126,7 @@ extern "C" fn fuzz_step(ctx: Ctx, _resume: u32) -> u32 {
     };
     for _ in 0..8 {
         let count = below(12);
-        match below(26) {
+        match below(27) {
             0 => note(sys::call(ctx, below(6), list(count), slot(), block())),
             1 => note(sys::call_value(ctx, slot(), list(count), slot(), block())),
             2 => note(sys::tail_call(ctx, below(6), list(count))),
@@ -152,6 +152,7 @@ extern "C" fn fuzz_step(ctx: Ctx, _resume: u32) -> u32 {
             22 => note(sys::tail_await(ctx, slot(), below(4))),
             23 => note(fuzz_host(ctx, list(count), &operands)),
             24 => note(sys::type_descriptor(ctx, slot(), below(6))),
+            25 => note(sys::instantiate(ctx, slot(), below(6), list(count))),
             _ => note(sys::ret(std::ptr::null_mut(), 0)),
         }
     }
@@ -310,6 +311,95 @@ fn a_descriptor_is_written_by_nexus_type_alone_and_of_a_closed_node() {
     }
     assert_eq!(
         sys::type_descriptor(std::ptr::null_mut(), 0, 0),
+        STATUS_TRAP
+    );
+}
+
+thread_local! {
+    /// What the next `instantiate_step` does.
+    static INSTANTIATE_CASE: Counter<u32> = const { Counter::new(0) };
+    /// What `nexus_instantiate` answered the last `instantiate_step`.
+    static INSTANTIATE_STATUS: Counter<u32> = const { Counter::new(u32::MAX) };
+}
+
+/// One instantiation over `descriptor_table`, selected by
+/// `INSTANTIATE_CASE`, then the return of a descriptor.
+extern "C" fn instantiate_step(ctx: Ctx, _resume: u32) -> u32 {
+    let tried = |status: u32| {
+        INSTANTIATE_STATUS.with(|cell| cell.set(status));
+        sys::ok(status)
+    };
+    sys::status((|| {
+        sys::ok(sys::type_descriptor(ctx, 4, 0))?;
+        sys::ok(sys::type_descriptor(ctx, 5, 1))?;
+        sys::ok(sys::scalar(ctx, 7, CLASS_I32, 0))?;
+        match INSTANTIATE_CASE.with(Counter::get) {
+            // The list of `I32`, which the program holds: nothing new.
+            0 => tried(sys::instantiate(ctx, 6, 3, &[4]))?,
+            // The list of the list of `I32`: one node, interned once.
+            1 => {
+                sys::ok(sys::instantiate(ctx, 6, 3, &[5]))?;
+                sys::ok(sys::drop_slot(ctx, 6))?;
+                tried(sys::instantiate(ctx, 6, 3, &[5]))?;
+            }
+            // A closed node takes no operand and is itself.
+            2 => tried(sys::instantiate(ctx, 6, 1, &[]))?,
+            // A node past the table.
+            3 => tried(sys::instantiate(ctx, 6, 4, &[4]))?,
+            // No operand, and two, for a node of one parameter.
+            4 => tried(sys::instantiate(ctx, 6, 3, &[]))?,
+            5 => tried(sys::instantiate(ctx, 6, 3, &[4, 5]))?,
+            // An operand for a closed node.
+            6 => tried(sys::instantiate(ctx, 6, 1, &[4]))?,
+            // A value, and an empty slot, in a descriptor's place.
+            7 => tried(sys::instantiate(ctx, 6, 3, &[7]))?,
+            8 => tried(sys::instantiate(ctx, 6, 3, &[3]))?,
+            // An operand and a destination outside the frame.
+            9 => tried(sys::instantiate(ctx, 6, 3, &[99]))?,
+            _ => tried(sys::instantiate(ctx, 99, 3, &[4]))?,
+        }
+        Ok(sys::ret(ctx, 6))
+    })())
+}
+
+/// `docs/roadmap/v0.0.3/m1/design/descriptors.md`, "Generic activations":
+/// `nexus_instantiate` answers the node the table holds, or interns one and
+/// charges it once; what no verified program does records the defect trap,
+/// and a limit one byte short of the node is the host event.
+#[test]
+fn an_instantiation_is_a_held_node_a_charged_node_a_defect_or_the_host_event() {
+    let run = |case: u32, limit: u64| {
+        INSTANTIATE_CASE.with(|cell| cell.set(case));
+        INSTANTIATE_STATUS.with(|cell| cell.set(u32::MAX));
+        let mut fixture = Fixture::new(vec![function(instantiate_step, 8, 0, false)]);
+        (fixture.types, fixture.type_components) = descriptor_table();
+        let ran = crate::fixture::run_bridge(&fixture, limit, UNBOUNDED);
+        (ran, INSTANTIATE_STATUS.with(Counter::get))
+    };
+    let node = vibra_nexus::types::interned_bytes(1);
+    for (case, charged) in [(0, 0), (1, node), (2, 0)] {
+        let (ran, status) = run(case, LIMIT);
+        assert_eq!(status, STATUS_CONTINUE, "case {case}");
+        assert_eq!(ran.outcome, Outcome::Completed, "case {case}");
+        assert_eq!(ran.stats.type_bytes, charged, "case {case}");
+        assert_eq!(ran.live, charged, "an interned node is never freed");
+    }
+    for case in 3..11 {
+        let (ran, status) = run(case, LIMIT);
+        assert_eq!(status, STATUS_TRAP, "case {case}");
+        assert_eq!(ran.outcome, DEFECT, "case {case}");
+        assert_eq!(ran.stats.type_bytes, 0, "case {case}");
+    }
+    // The most the run holds is its frame and the node: one byte less is
+    // the host event, at the instantiation.
+    let (whole, _) = run(1, LIMIT);
+    let (ran, status) = run(1, whole.peak);
+    assert_eq!((status, ran.outcome), (STATUS_CONTINUE, Outcome::Completed));
+    let (ran, status) = run(1, whole.peak - 1);
+    assert_eq!(status, u32::MAX, "the second instantiation is not reached");
+    assert_eq!(ran.outcome, Outcome::MemoryExhausted);
+    assert_eq!(
+        sys::instantiate(std::ptr::null_mut(), 0, 0, &[]),
         STATUS_TRAP
     );
 }

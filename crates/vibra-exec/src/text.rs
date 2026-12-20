@@ -235,6 +235,10 @@ fn inst_text(f: &mut Formatter<'_>, inst: &Inst) -> fmt::Result {
             slots(f, captures)
         }
         Inst::Type { dst, ty } => write!(f, "{} = type t{}", slot(*dst), ty.0),
+        Inst::Instantiate { dst, ty, args } => {
+            write!(f, "{} = instantiate t{} ", slot(*dst), ty.0)?;
+            slots(f, args)
+        }
     }
 }
 

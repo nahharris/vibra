@@ -35,7 +35,7 @@ use vibra_ir::external::host::HostOp;
 use crate::arith::{self, IntOp};
 use crate::reply::{self, ReplyShape};
 use crate::store::{Cell, FUNCTION_HEADER, Store, StoreError};
-use crate::types::TypeTable;
+use crate::types::{InstantiateError, TypeTable};
 
 /// The bytes one frame and one of its slots count against the memory limit.
 const FRAME_BYTES: u64 = std::mem::size_of::<Frame>() as u64;
@@ -147,6 +147,10 @@ pub struct Stats {
     pub tail_transfers: u64,
     /// Times the dispatcher yielded.
     pub yields: u64,
+    /// The bytes of the type nodes interned at run time. They are charged to
+    /// the memory limit and live until the context ends, so a context that
+    /// holds nothing else has them live.
+    pub type_bytes: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -187,8 +191,10 @@ pub struct Context<'h> {
     broker: &'h mut dyn HostContext,
     /// An await's ordinal names the source span sent to the broker.
     origins: Vec<SourceOrigin>,
-    /// The type descriptions of the program. Like the origin table, they are
-    /// program structure and are not charged to the memory limit.
+    /// The type descriptions of the program, followed by the nodes the
+    /// context interned. Like the origin table, the program's are program
+    /// structure and are not charged to the memory limit. An interned node is
+    /// charged, and is never released.
     types: TypeTable,
     #[cfg(test)]
     pub(crate) resume_probe: Option<&'h std::cell::Cell<u32>>,
@@ -976,6 +982,54 @@ impl<'h> Context<'h> {
             return Err(self.defect());
         }
         self.set_slot(dst, Cell::descriptor(index))
+    }
+
+    /// Writes to `dst` the descriptor of node `index` of the type table with
+    /// the descriptor of the borrowed slot `args[i]` in the place of each
+    /// parameter of position `i`. The result is the node the table holds
+    /// when it holds an equal one, the program's part included, so one type
+    /// has one index in a context. A node the table did not hold is interned:
+    /// it is charged to the memory limit, counted in [`Stats::type_bytes`],
+    /// and lives until the context ends. The walk of the nodes is charged to
+    /// the quota of the step.
+    ///
+    /// # Errors
+    ///
+    /// The host event when the limit or the host does not admit a node, with
+    /// the frame as it was. A trap for a slot outside the frame, and the trap
+    /// of a toolchain defect for an index the table does not hold, an operand
+    /// that is no descriptor, and a parameter no operand answers, which
+    /// verification rules out.
+    pub fn instantiate(&mut self, dst: u32, index: u32, args: &[u32]) -> Done<()> {
+        self.cell_index(dst)?;
+        let mut nodes = Vec::new();
+        nodes
+            .try_reserve_exact(args.len())
+            .map_err(|_| Halt::Exhausted)?;
+        for slot in args {
+            match self.slot(*slot)?.as_type() {
+                Some(node) => nodes.push(node),
+                None => return Err(self.defect()),
+            }
+        }
+        let store = &mut self.store;
+        let mut interned = 0_u64;
+        let instantiated = self.types.instantiate(index, &nodes, |bytes| {
+            let admitted = store.charge(bytes).is_ok();
+            if admitted {
+                interned = interned.saturating_add(bytes);
+            }
+            admitted
+        });
+        self.stats.type_bytes = self.stats.type_bytes.saturating_add(interned);
+        match instantiated {
+            Ok((node, walked)) => {
+                self.add_charge(walked);
+                self.set_slot(dst, Cell::descriptor(node))
+            }
+            Err(InstantiateError::Exhausted) => Err(Halt::Exhausted),
+            Err(InstantiateError::Fault) => Err(self.defect()),
+        }
     }
 
     /// Builds a text object of arena kind `kind` (`STR` or `ATOM`) and writes a

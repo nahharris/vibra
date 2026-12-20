@@ -294,7 +294,7 @@ fn variant_tags_and_fields_follow_the_checked_declaration() {
     };
     for (tag, case) in [(0, "left"), (1, "right")] {
         assert_eq!(
-            rendering.value(&tree(tag, kind::VARIANT)),
+            rendering.value(&tree(tag, kind::VARIANT), &[]),
             Ok(Value::Variant {
                 case: case.into(),
                 fields: vec![("z".into(), Value::U8(2)), ("a".into(), Value::U8(1))],
@@ -312,7 +312,7 @@ fn variant_tags_and_fields_follow_the_checked_declaration() {
         .expect("tree"),
     ] {
         assert!(matches!(
-            rendering.value(&bad),
+            rendering.value(&bad, &[]),
             Err(RootError::Misfit { .. })
         ));
     }
@@ -392,7 +392,7 @@ fn wrappers_require_one_cell_and_the_checked_representation() {
             "type {name} of @ok endtype fn main returns r: {name} do return {name}(@ok) endfn"
         ));
         let rendering = Rendering::of_entry(&checked).expect("wrapper");
-        let document = rendering.document(&good).expect("encoded");
+        let document = rendering.document(&good, &[]).expect("encoded");
         assert_eq!(
             document
                 .matches(&format!("path: @app.main.{name} "))
@@ -407,7 +407,7 @@ fn wrappers_require_one_cell_and_the_checked_representation() {
             tree(kind::WRAPPER, 0, &["other"]),
         ] {
             assert!(matches!(
-                rendering.value(&bad),
+                rendering.value(&bad, &[]),
                 Err(RootError::Misfit { .. })
             ));
         }
@@ -431,14 +431,14 @@ fn wrappers_require_one_cell_and_the_checked_representation() {
     .expect("tree");
     let document = Rendering::of_entry(&bare)
         .expect("a bare invariant is converted")
-        .document(&one)
+        .document(&one, &[])
         .expect("encoded");
     assert!(document.contains("path: @app.main.Good "), "{document}");
     let fallible = program("type Good of U8 where fn takes {n: U8} returns b: Bool do return Bool.true() endfn else 0u8 endtype
         fn main returns r: Good do let Result.ok(value: good) be Good(1u8) endlet return good endfn");
     let document = Rendering::of_entry(&fallible)
         .expect("a fallible invariant is converted")
-        .document(&one)
+        .document(&one, &[])
         .expect("encoded");
     assert!(document.contains("path: @app.main.Good "), "{document}");
 }
@@ -881,7 +881,7 @@ fn a_frame_that_is_not_the_roots_is_a_named_failure() {
         (dispatched, "it holds a dispatch of `fs.readText`"),
         (
             leaked,
-            "the run left 16 bytes live, and its module values keep 0",
+            "the run left 16 bytes live, and its module values and interned types keep 0",
         ),
     ] {
         let error = frame_observation(&frame, &rendering, Vec::new())
@@ -1438,6 +1438,7 @@ fn frame_of(
         counters: COUNTERS,
         dispatches: Vec::new(),
         payload,
+        types: Vec::new(),
         tests: None,
     }
 }
@@ -1683,7 +1684,7 @@ fn an_injected_frame_is_read_under_its_closed_schema() {
             "a run that left a value live",
             with(&|frame| frame.counters.live = 16),
             0,
-            "the run left 16 bytes live, and its module values keep 0",
+            "the run left 16 bytes live, and its module values and interned types keep 0",
         ),
     ];
     for (what, output, status, reason) in cases {
@@ -2537,7 +2538,7 @@ fn assert_three_leaves(frame: &Frame, what: &str) {
     let program = descriptors_program();
     let list = Type::List(Box::new(Type::I32));
     assert_eq!(
-        leaves(tree, &program.types, &program.type_heads),
+        leaves(tree, &program.types, &program.type_heads, &frame.types),
         Ok(vec![(0, Type::I32), (1, list.clone()), (1, list)]),
         "{what}"
     );
@@ -2570,7 +2571,8 @@ fn a_root_of_three_descriptors_shows_three_leaves_on_the_stepper() {
 fn a_leaf_of_an_unknown_index_and_a_leaf_at_a_value_fail_the_harness() {
     let program = returning("U8");
     let (lowered, rendering) = lowered_root(&program).expect("the root lowers");
-    // The table of the root holds its result type and no other.
+    // No call of this root passes a type argument: its table holds its result
+    // type and no other.
     assert_eq!(lowered.types.len(), 1);
     let framed = |nodes: Vec<Node>| {
         let tree = Tree::new(nodes).expect("a tree");
@@ -2633,21 +2635,21 @@ fn a_leaf_of_an_unknown_index_and_a_leaf_at_a_value_fail_the_harness() {
     let program = self::program(&source);
     let (_, rendering) = lowered_root(&program).expect("the root lowers");
     let tree = Tree::new(pair(seven.clone())).expect("a tree");
-    assert!(rendering.value(&tree).is_ok());
+    assert!(rendering.value(&tree, &[]).is_ok());
     let tree = Tree::new(pair(Node::Type { index: 0 })).expect("a tree");
-    assert_eq!(rendering.leaves(&tree), Ok(vec![(0, Type::U8)]));
+    assert_eq!(rendering.leaves(&tree, &[]), Ok(vec![(0, Type::U8)]));
     assert!(
         matches!(
-            rendering.value(&tree),
+            rendering.value(&tree, &[]),
             Err(RootError::Misfit { ref found, .. }) if found == "the descriptor of the type 0"
         ),
         "{:?}",
-        rendering.value(&tree)
+        rendering.value(&tree, &[])
     );
 
     // A conversion over no program holds no type, so any leaf fails it.
     let bare = Rendering::of_entry(&program).expect("the type is converted");
-    assert!(matches!(bare.leaves(&tree), Err(RootError::Frame(_))));
+    assert!(matches!(bare.leaves(&tree, &[]), Err(RootError::Frame(_))));
 }
 
 /// Guide 68, the third acceptance line: for every `interpret` case the
@@ -2701,8 +2703,21 @@ fn the_interned_result_type_of_every_root_is_its_checked_type() {
         assert_eq!(verify(&lowered), Ok(()), "{id}");
         assert_eq!(held_to(&lowered, index, checked), Ok(()), "{id}");
         assert_eq!(lowered.resolve_type(index).as_ref(), Ok(checked), "{id}");
-        // The table is the result type and what it is made of, and no more.
-        assert_eq!(index.index() + 1, lowered.types.len(), "{id}");
+        // The result type is interned after each type a descriptor is
+        // written from: the table is the one `lower` gives, then what the
+        // result type adds to it, which is nothing when a descriptor's type
+        // already holds it.
+        let plain = vibra_lower::lower(&program)
+            .unwrap_or_else(|error| panic!("{id}: {error}"));
+        assert_eq!(
+            lowered.types.get(..plain.types.len()),
+            Some(plain.types.as_slice()),
+            "{id}"
+        );
+        assert!(index.index() < lowered.types.len(), "{id}");
+        if lowered.types.len() > plain.types.len() {
+            assert_eq!(index.index() + 1, lowered.types.len(), "{id}");
+        }
 
         if lowered.type_heads.len() >= 2 {
             lowered.type_heads.swap(0, 1);
@@ -2783,6 +2798,7 @@ fn linked_hand_built_roots_agree_with_the_stepper() {
                 assert_eq!(linked.ending, stepped.ending, "{what}");
                 assert_eq!(linked.diagnostics, stepped.diagnostics, "{what}");
                 assert_eq!(linked.payload, stepped.payload, "{what}");
+                assert_eq!(linked.types, stepped.types, "{what}");
                 assert_eq!(linked.dispatches, stepped.dispatches, "{what}");
                 for frame in [&linked, &stepped] {
                     assert_eq!(frame.counters.live, frame.counters.retained, "{what}");
@@ -3025,7 +3041,7 @@ fn an_interface_node_is_converted_at_the_type_its_leaf_names() {
     // The control: the runtime chapter's example.
     let good = flat(kind::INTERFACE, 0, &[byte.clone(), leaf(byte_type)]);
     assert_eq!(
-        rendering.value(&good),
+        rendering.value(&good, &[]),
         Ok(Value::Interface {
             held_type: Type::U8,
             held: Box::new(Value::U8(200)),
@@ -3137,7 +3153,9 @@ fn an_interface_node_is_converted_at_the_type_its_leaf_names() {
         .expect("`Any` is converted")
         .over(&other);
     let held_char = flat(kind::INTERFACE, 0, &[byte, leaf(0)]);
-    let error = over_other.value(&held_char).expect_err("not converted");
+    let error = over_other
+        .value(&held_char, &[])
+        .expect_err("not converted");
     assert_eq!(error, RootError::NotObserved(Type::Char));
     assert!(error.is_unavailable());
 }

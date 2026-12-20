@@ -64,6 +64,23 @@ pub enum Node {
     },
 }
 
+/// A node of the type table of a context that its program does not hold: one
+/// the context interned when it instantiated an open node. A walk gives the
+/// rows the descriptor leaves of a tree reach, in index order, beside the
+/// tree.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TypeRow {
+    /// The index of the node in the table of its context, which is at or
+    /// past the number of nodes of the program.
+    pub index: u32,
+    /// The code of its form.
+    pub form: u32,
+    /// Its head.
+    pub head: u32,
+    /// Its components, each an index below its own.
+    pub components: Vec<u32>,
+}
+
 /// The structural tree of one value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tree {

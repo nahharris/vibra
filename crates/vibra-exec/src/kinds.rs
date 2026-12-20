@@ -50,6 +50,8 @@ pub enum InstKind {
     Plan,
     /// [`Inst::Type`].
     Type,
+    /// [`Inst::Instantiate`].
+    Instantiate,
     /// [`Terminator::Jump`].
     Jump,
     /// [`Terminator::Branch`].
@@ -95,6 +97,7 @@ impl Inst {
             Self::Function { .. } => InstKind::Function,
             Self::Plan { .. } => InstKind::Plan,
             Self::Type { .. } => InstKind::Type,
+            Self::Instantiate { .. } => InstKind::Instantiate,
         }
     }
 }
@@ -194,6 +197,7 @@ impl InstKind {
         Self::Function,
         Self::Plan,
         Self::Type,
+        Self::Instantiate,
         Self::Jump,
         Self::Branch,
         Self::Switch,
@@ -226,6 +230,7 @@ impl InstKind {
             Self::Function => "Function",
             Self::Plan => "Plan",
             Self::Type => "Type",
+            Self::Instantiate => "Instantiate",
             Self::Jump => "Jump",
             Self::Branch => "Branch",
             Self::Switch => "Switch",
@@ -644,6 +649,39 @@ impl InstKind {
                 )],
             )
             .with_types(list_of_i32(), Vec::new()),
+            // `List` of parameter 0 at `I32`, which is the node `List(I32)`.
+            Self::Instantiate => {
+                let mut types = list_of_i32();
+                types.push(TypeNode {
+                    form: TypeForm::Param,
+                    head: 0,
+                    components: Vec::new(),
+                });
+                types.push(TypeNode {
+                    form: TypeForm::List,
+                    head: 0,
+                    components: vec![TypeRef(2)],
+                });
+                entry(
+                    2,
+                    vec![block(
+                        vec![
+                            Inst::Type {
+                                dst: Slot(0),
+                                ty: TypeRef(0),
+                            },
+                            Inst::Instantiate {
+                                dst: Slot(1),
+                                ty: TypeRef(3),
+                                args: vec![Slot(0)],
+                            },
+                            Inst::Drop { slot: Slot(0) },
+                        ],
+                        ret(1),
+                    )],
+                )
+                .with_types(types, Vec::new())
+            }
             // An entry with one required leaf, which it returns.
             Self::EntryParams => Program::new(
                 vec![Function::new(
@@ -751,6 +789,17 @@ pub const RULES: &[(InstKind, &[&str])] = &[
     (
         InstKind::Type,
         &["UnknownType", "OpenType", "UnknownSlot", "WriteOfFull"],
+    ),
+    (
+        InstKind::Instantiate,
+        &[
+            "UnknownType",
+            "TypeArity",
+            "UnknownSlot",
+            "ReadOfEmpty",
+            "ClassMismatch",
+            "WriteOfFull",
+        ],
     ),
     (InstKind::Jump, &["UnknownBlock"]),
     (

@@ -781,6 +781,193 @@ mod tests {
         }
     }
 
+    /// The table of `I32` (0), `List(I32)` (1), parameter 0 (2), a list of it
+    /// (3), a list of that (4), parameter 1 (5) and the pair of the two
+    /// parameters (6).
+    fn open_table() -> TypeTable {
+        use crate::types::form;
+        let node = |form, head, first, count| crate::TypeNode {
+            form,
+            head,
+            first,
+            count,
+        };
+        TypeTable::new(
+            vec![
+                node(form::I32, 0, 0, 0),
+                node(form::LIST, 0, 0, 1),
+                node(form::PARAM, 0, 1, 0),
+                node(form::LIST, 0, 1, 1),
+                node(form::LIST, 0, 2, 1),
+                node(form::PARAM, 1, 3, 0),
+                node(form::TUPLE, 2, 3, 2),
+            ],
+            vec![0, 2, 3, 2, 5],
+        )
+        .unwrap()
+    }
+
+    /// The design's vectors for instantiation: `List` of parameter 0 at
+    /// `I32` is the program's `List(I32)`; at a type the program does not
+    /// hold it is a new index, and the same index the second time; a closed
+    /// node is itself with no operand.
+    #[test]
+    fn an_instantiation_is_the_node_the_table_holds_or_one_new_index() {
+        use crate::types::{form, interned_bytes};
+        let table = open_table();
+        assert_eq!(table.program_len(), 7);
+        let mut host = Refusing::default();
+        let mut ctx = Context::new(LIMIT, 0, &mut host);
+        ctx.set_types(&table).unwrap();
+        ctx.enter(0, 6).unwrap();
+        let frames = ctx.live_size();
+        ctx.type_descriptor(0, 0).unwrap();
+        ctx.type_descriptor(1, 1).unwrap();
+
+        // `List(param 0)` at `I32`: the program's node, and nothing interned.
+        ctx.instantiate(2, 3, &[0]).unwrap();
+        assert_eq!(ctx.slot(2).unwrap().as_type(), Some(1));
+        assert_eq!(ctx.take_charge(), 4, "the four nodes up to the list");
+        assert_eq!(ctx.stats().type_bytes, 0);
+        assert_eq!(ctx.types(), &table);
+        ctx.drop_slot(2).unwrap();
+
+        // At `List(I32)`, which the program holds no list of: a new index.
+        ctx.instantiate(2, 3, &[1]).unwrap();
+        assert_eq!(ctx.slot(2).unwrap().as_type(), Some(7));
+        let one = interned_bytes(1);
+        assert_eq!(one, 20);
+        assert_eq!(ctx.stats().type_bytes, one);
+        assert_eq!(ctx.live_size(), frames + one);
+        assert_eq!(ctx.types().len(), 8);
+        assert_eq!(ctx.types().program_len(), 7);
+        assert!(ctx.types().is_closed(7));
+        assert_eq!(ctx.types().node(7).map(|node| node.form), Some(form::LIST));
+        assert_eq!(ctx.types().components(7), [1]);
+        assert_eq!(ctx.types().depth(7), Some(3));
+
+        // The second time, and through the node that holds it: one index.
+        ctx.instantiate(3, 3, &[1]).unwrap();
+        assert_eq!(ctx.slot(3), ctx.slot(2));
+        ctx.instantiate(4, 4, &[0]).unwrap();
+        assert_eq!(ctx.slot(4), ctx.slot(2), "`List(List(param 0))` at `I32`");
+        assert_eq!(ctx.stats().type_bytes, one);
+        assert_eq!(ctx.types().len(), 8);
+
+        // A descriptor of an interned node is an operand as any other.
+        ctx.drop_slot(4).unwrap();
+        ctx.instantiate(4, 6, &[2, 0]).unwrap();
+        assert_eq!(ctx.slot(4).unwrap().as_type(), Some(8));
+        assert_eq!(ctx.types().components(8), [7, 0]);
+        assert_eq!(ctx.stats().type_bytes, one + interned_bytes(2));
+
+        // A closed node is itself with no operand, and a parameter is its
+        // argument.
+        ctx.instantiate(5, 1, &[]).unwrap();
+        assert_eq!(ctx.slot(5).unwrap().as_type(), Some(1));
+        ctx.drop_slot(5).unwrap();
+        ctx.instantiate(5, 5, &[0, 4]).unwrap();
+        assert_eq!(ctx.slot(5), ctx.slot(4));
+        assert_eq!(ctx.types().len(), 9);
+
+        // The operands were borrowed, and the nodes outlive every slot.
+        assert_eq!(ctx.slot(0).unwrap().as_type(), Some(0));
+        assert_eq!(ctx.slot(1).unwrap().as_type(), Some(1));
+        let rows = ctx.types().reached([8]);
+        assert_eq!(rows.iter().map(|row| row.index).collect::<Vec<_>>(), [7, 8]);
+        assert_eq!(rows[1].components, [7, 0]);
+        assert_eq!((rows[1].form, rows[1].head), (form::TUPLE, 2));
+        assert_eq!(ctx.types().reached([7])[0].index, 7);
+        assert!(ctx.types().reached([0, 1, 99]).is_empty());
+        for slot in 0..5 {
+            ctx.drop_slot(slot).unwrap();
+        }
+        assert_eq!(ctx.ret(5), Ok(true));
+        assert_eq!(ctx.live_size(), ctx.stats().type_bytes);
+        assert_eq!(ctx.retained(), Ok(0));
+        assert_eq!(ctx.trap_record(), None);
+    }
+
+    /// A limit one node short gives the host event, and the frame is intact.
+    #[test]
+    fn an_instantiation_one_node_short_of_the_limit_is_the_host_event() {
+        use crate::types::interned_bytes;
+        let table = open_table();
+        let frame = {
+            let mut host = Refusing::default();
+            let mut ctx = Context::new(LIMIT, 0, &mut host);
+            ctx.enter(0, 3).unwrap();
+            ctx.live_size()
+        };
+        let node = interned_bytes(1);
+        // `List(List(param 0))` at `List(I32)` interns two nodes.
+        for (limit, admitted) in [
+            (frame + 2 * node, true),
+            (frame + 2 * node - 1, false),
+            (frame + node, false),
+            (frame + node - 1, false),
+            (frame, false),
+        ] {
+            let mut host = Refusing::default();
+            let mut ctx = Context::new(limit, 0, &mut host);
+            ctx.set_types(&table).unwrap();
+            ctx.enter(0, 3).unwrap();
+            ctx.type_descriptor(0, 1).unwrap();
+            let done = ctx.instantiate(1, 4, &[0]);
+            if admitted {
+                assert_eq!(done, Ok(()));
+                assert_eq!(ctx.slot(1).unwrap().as_type(), Some(8));
+                assert_eq!(ctx.stats().type_bytes, 2 * node);
+                continue;
+            }
+            assert_eq!(done, Err(Halt::Exhausted), "limit {limit}");
+            assert_eq!(ctx.trap_record(), None);
+            assert_eq!(ctx.slot(1), Ok(Cell::EMPTY), "nothing was written");
+            assert_eq!(ctx.slot(0).unwrap().as_type(), Some(1));
+            // What was interned before the limit stays, and is counted.
+            let kept = ctx.stats().type_bytes;
+            assert_eq!(ctx.live_size(), frame + kept, "limit {limit}");
+            assert!(kept == 0 || kept == node, "limit {limit}");
+            assert_eq!(kept == node, limit >= frame + node, "limit {limit}");
+        }
+    }
+
+    #[test]
+    fn an_instantiation_no_verified_program_has_is_the_defect_trap() {
+        let defect = recorded(Trap::InvalidCheckedProgram);
+        type Attempt = fn(&mut Context<'_>) -> Result<(), Halt>;
+        let attempts: [(&str, Attempt); 7] = [
+            ("a node past the table", |ctx| ctx.instantiate(2, 7, &[0])),
+            ("no operand for position 0", |ctx| {
+                ctx.instantiate(2, 3, &[])
+            }),
+            ("no operand for position 1", |ctx| {
+                ctx.instantiate(2, 6, &[0])
+            }),
+            ("a scalar operand", |ctx| ctx.instantiate(2, 3, &[1])),
+            ("an empty operand", |ctx| ctx.instantiate(2, 3, &[3])),
+            ("an operand outside the frame", |ctx| {
+                ctx.instantiate(2, 3, &[9])
+            }),
+            ("a destination outside the frame", |ctx| {
+                ctx.instantiate(9, 3, &[0])
+            }),
+        ];
+        for (name, attempt) in attempts {
+            let mut host = Refusing::default();
+            let mut ctx = Context::new(LIMIT, 0, &mut host);
+            ctx.set_types(&open_table()).unwrap();
+            ctx.enter(0, 4).unwrap();
+            ctx.type_descriptor(0, 0).unwrap();
+            ctx.scalar(1, class::I32, 0).unwrap();
+            assert_eq!(attempt(&mut ctx), Err(Halt::Trap), "{name}");
+            assert_eq!(ctx.trap_record(), defect, "{name}");
+            assert_eq!(ctx.slot(2), Ok(Cell::EMPTY), "{name}");
+            assert_eq!(ctx.stats().type_bytes, 0, "{name}");
+            assert_eq!(ctx.types().len(), 7, "{name}");
+        }
+    }
+
     #[test]
     fn atk_native_plan_immutable() {
         use crate::StoreError;

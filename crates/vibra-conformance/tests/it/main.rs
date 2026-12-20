@@ -26,6 +26,7 @@ mod engine_reads;
 mod engine_writes;
 mod expression_root;
 mod facts_cost;
+mod generic_roots;
 mod host_testing_feature;
 mod host_transfer;
 mod index_integrity;

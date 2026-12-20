@@ -141,6 +141,10 @@ forms! {
         /// checker and leaves no code; the operands are evaluated once, in
         /// written order, as for a type without one.
         INVARIANT = "construction with invariant";
+        /// A widening to an interface value type of a value whose type is open
+        /// in a type parameter of its activation: the descriptor it holds is
+        /// instantiated over the descriptors of the activation.
+        OPEN_WIDENING = "widening of an open held type";
         /// Building a plan by application.
         PROCEDURE_CALL = "procedure call";
         /// Executing a procedure.
@@ -170,9 +174,6 @@ forms! {
         PRODUCT_PLAN = "plan held in a product";
         /// A contract call that cannot name a single member statically.
         DYNAMIC_CONTRACT = "non-static contract call";
-        /// A widening to an interface value type of a value whose type is open
-        /// in a type parameter of its activation.
-        OPEN_WIDENING = "widening of an open held type";
         /// An intrinsic application or body outside the execution rows.
         OTHER_INTRINSIC = "unsupported intrinsic";
         /// A host member outside the execution rows, or whose checked error type
@@ -276,16 +277,17 @@ pub fn lower(program: &CheckedProgram) -> Result<Program, LowerError> {
 }
 
 /// Lowers `program`, the checked program of an expression root, to execution
-/// IR whose type table holds the checked result type of the root, and answers
-/// the index of that type beside it. The functions, constants and origins are
-/// those of [`lower`]: only the table differs.
+/// IR whose type table also holds the checked result type of the root, and
+/// answers the index of that type beside it. The functions, constants and
+/// origins are those of [`lower`]: only the table differs, by that type.
 ///
 /// The table is a function of the program. A type is interned with
 /// [`TypeInterner`], which gives a component an index before the type that
-/// holds it, and the types are interned in a fixed order: the held type of
-/// each widening to an interface value type, in the order the functions are
-/// emitted, then the result type of the root. Only a closed type is interned,
-/// one that mentions no type parameter.
+/// holds it, and the types are interned in a fixed order: each type a
+/// descriptor is written or instantiated from, the held type of a widening
+/// to an interface value type among them, in the order the functions are
+/// emitted, then the result type of the root. The result type is closed: it
+/// mentions no type parameter.
 ///
 /// # Errors
 ///
@@ -838,8 +840,8 @@ impl<'p> Walk<'p> {
                 value_type: _,
             } => {
                 items.push(form(form::WIDEN_TO_INTERFACE));
-                // The descriptor of the held type is a node of the program's
-                // table, which holds closed types alone.
+                // The descriptor of an open held type is instantiated over
+                // the descriptors the activation was passed.
                 if layout::type_of(self.set, value)
                     .is_some_and(|held| !held.is_closed())
                 {

@@ -37,6 +37,10 @@
 //!   function;
 //! - **VT2** an [`Inst::Type`] names a node of the type table that exists and
 //!   is closed: no parameter is reachable from it;
+//! - **VT3** an [`Inst::Instantiate`] names a node of the type table that
+//!   exists and passes exactly as many operands as the arity of the node, each
+//!   a type descriptor on every path, so an operand answers every parameter
+//!   the node mentions;
 //! - **V5** no operand list that is consumed names a slot twice; and
 //! - **V6** on every path, a slot is full where it is read and empty where it
 //!   is written.
@@ -309,6 +313,16 @@ pub enum VerifyErrorKind {
         /// from it.
         arity: u32,
     },
+    /// VT3: an instantiation that does not pass one operand for each position
+    /// below the arity of its node.
+    TypeArity {
+        /// The node.
+        node: TypeRef,
+        /// Its arity.
+        expected: u32,
+        /// The operands passed.
+        found: usize,
+    },
 }
 
 impl From<TableFault> for VerifyErrorKind {
@@ -406,6 +420,7 @@ impl VerifyErrorKind {
             Self::DuplicateType { .. } => "DuplicateType",
             Self::UnknownType(_) => "UnknownType",
             Self::OpenType { .. } => "OpenType",
+            Self::TypeArity { .. } => "TypeArity",
         }
     }
 }
@@ -735,7 +750,7 @@ impl FunctionSummary {
     }
 }
 
-/// Verifies `program` against V1 to V6, VT1 and VT2.
+/// Verifies `program` against V1 to V6 and VT1 to VT3.
 ///
 /// # Errors
 ///
@@ -1247,6 +1262,23 @@ impl Checker<'_> {
                     Some(arity) => {
                         return Err(VerifyErrorKind::OpenType { node: *ty, arity });
                     }
+                }
+                write(state, *dst, self.known(ClassMask::TYPE))
+            }
+            Inst::Instantiate { dst, ty, args } => {
+                let Some(arity) = self.arities.get(ty.index()).copied() else {
+                    return Err(VerifyErrorKind::UnknownType(*ty));
+                };
+                if usize::try_from(arity).ok() != Some(args.len()) {
+                    return Err(VerifyErrorKind::TypeArity {
+                        node: *ty,
+                        expected: arity,
+                        found: args.len(),
+                    });
+                }
+                for arg in args {
+                    let info = read(state, *arg)?;
+                    self.require_class(*arg, info, ExpectedClass::Type)?;
                 }
                 write(state, *dst, self.known(ClassMask::TYPE))
             }

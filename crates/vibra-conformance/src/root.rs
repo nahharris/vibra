@@ -27,16 +27,17 @@
 //!
 //! The root has no host: it is given one that refuses every request.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
-use vibra_exec::{FuncId, TypeHead, TypeNode, TypeRef, verified};
+use vibra_exec::{FuncId, TypeForm, TypeHead, TypeNode, TypeRef, verified};
 use vibra_host::root_data::{
     Frame, FrameDiagnostic, FrameFailure, NoHost, RootCounters, RootEnding, RootKind,
     TestEnding, TestReport, TestTable,
 };
 use vibra_interp::MemoryBudget;
+use vibra_ir::arena::tree::TypeRow;
 use vibra_ir::arena::{class, kind};
 use vibra_ir::external::IntegerType;
 use vibra_ir::{
@@ -304,13 +305,17 @@ impl<'s> Rendering<'s> {
 
     /// The type each descriptor leaf of `tree` names, in the order of the
     /// nodes of `tree`, by the table of the program this conversion is
-    /// [over](Rendering::over).
+    /// [over](Rendering::over) and the nodes `rows` its frame carries.
     ///
     /// # Errors
     ///
     /// As [`leaves`].
-    pub fn leaves(&self, tree: &Tree) -> Result<Vec<(u32, Type)>, RootError> {
-        leaves(tree, &self.types, &self.heads)
+    pub fn leaves(
+        &self,
+        tree: &Tree,
+        rows: &[TypeRow],
+    ) -> Result<Vec<(u32, Type)>, RootError> {
+        leaves(tree, &self.types, &self.heads, rows)
     }
 
     /// The conversion at the result type of the entry of `program`.
@@ -340,8 +345,9 @@ impl<'s> Rendering<'s> {
     /// table this conversion is [over](Rendering::over), and
     /// [`RootError::NotObserved`], of the held type, for an interface value
     /// that holds a value of a type that is not converted: the held type is
-    /// known only where the value is.
-    pub fn value(&self, tree: &Tree) -> Result<Value, RootError> {
+    /// known only where the value is. `rows` are the nodes the frame of
+    /// `tree` carries: the types its context interned.
+    pub fn value(&self, tree: &Tree, rows: &[TypeRow]) -> Result<Value, RootError> {
         enum Read<'a> {
             At(usize, &'a Type),
             /// The held value is read: the interface value of this held type.
@@ -354,7 +360,7 @@ impl<'s> Rendering<'s> {
         }
         // The type each leaf names, and how a tree is read at it: a held
         // type is a type of the table and of no declaration of the result.
-        let held: HashMap<u32, Type> = self.leaves(tree)?.into_iter().collect();
+        let held: HashMap<u32, Type> = self.leaves(tree, rows)?.into_iter().collect();
         let mut held_shapes = HashMap::new();
         for ty in held.values() {
             index(self.set, ty, &mut held_shapes)?;
@@ -588,13 +594,14 @@ impl<'s> Rendering<'s> {
     }
 
     /// The canonical bytes of the `@value.v2` document of `tree` at the type
-    /// of this conversion, written by the encoder the interpreter uses.
+    /// of this conversion, written by the encoder the interpreter uses, with
+    /// the nodes `rows` the frame of `tree` carries.
     ///
     /// # Errors
     ///
     /// As [`Rendering::value`].
-    pub fn document(&self, tree: &Tree) -> Result<String, RootError> {
-        let value = self.value(tree)?;
+    pub fn document(&self, tree: &Tree, rows: &[TypeRow]) -> Result<String, RootError> {
+        let value = self.value(tree, rows)?;
         ObservedValue::new(self.value_type.clone(), value)
             .encode(self.set.types())
             .map_err(|error| RootError::Misfit {
@@ -692,47 +699,114 @@ fn described(node: &Node) -> String {
 }
 
 /// The type each descriptor leaf of `tree` names, in the order of the nodes
-/// of `tree`: the node of its index in `types`, the type table of the program
-/// that ran, resolved with the head rows `heads`.
+/// of `tree`. The node of an index is the one `types` holds there, the type
+/// table of the program that ran, or the one of `rows` with that index: a
+/// node the context of the run interned, which the frame carries. Every node
+/// resolves with the head rows `heads`: an instantiation makes no head.
 ///
 /// # Errors
 ///
-/// [`RootError::Frame`] for a leaf whose index `types` does not hold, whose
-/// node is open, or whose node does not resolve: the frame of another
-/// program, or of a runtime that wrote a descriptor it never checked.
+/// [`RootError::Frame`] for rows that are not what a run over `types`
+/// leaves: a row at an index of the program, out of index order, of no form,
+/// that names a node neither the program nor an earlier row holds, that is
+/// a node the program or an earlier row already holds, or that no leaf
+/// reaches. And for a leaf whose index neither holds, whose node is open, or
+/// whose node does not resolve: the frame of another program, or of a
+/// runtime that wrote a descriptor it never checked.
 pub fn leaves(
     tree: &Tree,
     types: &[TypeNode],
     heads: &[TypeHead],
+    rows: &[TypeRow],
 ) -> Result<Vec<(u32, Type)>, RootError> {
+    let refused = |row: &TypeRow, why: &str| {
+        RootError::Frame(format!("the type node {} of the frame {why}", row.index))
+    };
+    let mut held: HashSet<&TypeNode> = types.iter().collect();
+    let mut interned: Vec<(TypeRef, TypeNode)> = Vec::with_capacity(rows.len());
+    for row in rows {
+        let id = TypeRef(row.index);
+        if id.index() < types.len() {
+            return Err(refused(row, "has an index of the program"));
+        }
+        if interned.last().is_some_and(|(last, _)| *last >= id) {
+            return Err(refused(row, "is out of index order"));
+        }
+        let Some(form) = TypeForm::from_code(row.form) else {
+            return Err(refused(row, "has no form"));
+        };
+        let known = |below: &u32| {
+            let below = TypeRef(*below);
+            below.index() < types.len()
+                || interned.binary_search_by_key(&below, |(at, _)| *at).is_ok()
+        };
+        if !row.components.iter().all(known) {
+            return Err(refused(
+                row,
+                "names a node neither it nor the program holds",
+            ));
+        }
+        let node = TypeNode {
+            form,
+            head: row.head,
+            components: row.components.iter().copied().map(TypeRef).collect(),
+        };
+        if held.contains(&node) || interned.iter().any(|(_, other)| *other == node) {
+            return Err(refused(row, "is a node already held"));
+        }
+        interned.push((id, node));
+    }
+    held.clear();
+    let lookup = |id: TypeRef| {
+        types.get(id.index()).or_else(|| {
+            interned
+                .binary_search_by_key(&id, |(at, _)| *at)
+                .ok()
+                .and_then(|place| interned.get(place))
+                .map(|(_, node)| node)
+        })
+    };
     let mut found = Vec::new();
+    let mut reached: BTreeSet<TypeRef> = BTreeSet::new();
     for node in tree.nodes() {
         let Node::Type { index } = node else {
             continue;
         };
         let id = TypeRef(*index);
-        if types.get(id.index()).is_none() {
+        if lookup(id).is_none() {
             return Err(RootError::Frame(format!(
-                "a leaf names the type {index}, and the program holds {} types",
-                types.len()
+                "a leaf names the type {index}, and the program holds {} types and the frame {} more",
+                types.len(),
+                rows.len()
             )));
         }
-        let ty = vibra_exec::resolve_type(id, |node| types.get(node.index()), heads)
-            .map_err(|error| {
-                RootError::Frame(format!(
-                    "a leaf names the type {index}, which does not resolve: {error:?}"
-                ))
-            })?;
+        let ty = vibra_exec::resolve_type(id, lookup, heads).map_err(|error| {
+            RootError::Frame(format!(
+                "a leaf names the type {index}, which does not resolve: {error:?}"
+            ))
+        })?;
         if !ty.is_closed() {
             return Err(RootError::Frame(format!(
                 "a leaf names the type {index}, which is open"
             )));
         }
+        let mut pending = vec![id];
+        while let Some(next) = pending.pop() {
+            if next.index() >= types.len() && reached.insert(next) {
+                pending
+                    .extend(lookup(next).into_iter().flat_map(|node| &node.components));
+            }
+        }
         found.push((*index, ty));
+    }
+    if let Some(row) = rows
+        .iter()
+        .find(|row| !reached.contains(&TypeRef(row.index)))
+    {
+        return Err(refused(row, "is reached by no leaf"));
     }
     Ok(found)
 }
-
 /// Holds node `index` of the type table of `lowered` to `expected`, the
 /// checked result type of the root `lowered` was lowered from: the node
 /// resolves, and to that type.
@@ -758,7 +832,7 @@ pub fn held_to(
 
 /// How the run of one root function ended, as a frame reports it.
 enum Ending {
-    Returned(Tree),
+    Returned(Tree, Vec<TypeRow>),
     Failed(FrameFailure),
     Trap(FrameDiagnostic),
     MemoryExhausted,
@@ -779,7 +853,14 @@ fn run_root(
             let tree = walk(ctx.store(), cell, NODE_LIMIT);
             let dropped = ctx.store().drop_cell(cell);
             match (tree, dropped) {
-                (Ok(tree), Ok(())) => Ending::Returned(tree),
+                (Ok(tree), Ok(())) => {
+                    let leaves = tree.nodes().iter().filter_map(|node| match node {
+                        Node::Type { index } => Some(*index),
+                        _ => None,
+                    });
+                    let rows = ctx.types().reached(leaves);
+                    Ending::Returned(tree, rows)
+                }
                 (Err(WalkError::Limit), _) => return Err(RootError::Limit),
                 _ => {
                     return Err(RootError::Defect(
@@ -812,7 +893,7 @@ fn run_root(
         tail_transfers: stats.tail_transfers,
         peak_live: ctx.peak_size(),
         live: ctx.live_size(),
-        retained,
+        retained: retained.saturating_add(stats.type_bytes),
     };
     Ok((ending, counters))
 }
@@ -834,18 +915,24 @@ pub fn stepper_frame(
     budget: MemoryBudget,
 ) -> Result<Frame, RootError> {
     let (ending, counters) = run_root(root, budget)?;
-    let (ending, diagnostics, payload) = match ending {
-        Ending::Returned(tree) => (RootEnding::Returned, Vec::new(), Some(tree)),
+    let (ending, diagnostics, payload, types) = match ending {
+        Ending::Returned(tree, rows) => {
+            (RootEnding::Returned, Vec::new(), Some(tree), rows)
+        }
         Ending::Failed(FrameFailure { origin, .. }) => (
             RootEnding::Trap,
             vec![FrameDiagnostic::trap(Trap::InvalidCheckedProgram, origin)],
             None,
+            Vec::new(),
         ),
-        Ending::Trap(diagnostic) => (RootEnding::Trap, vec![diagnostic], None),
+        Ending::Trap(diagnostic) => {
+            (RootEnding::Trap, vec![diagnostic], None, Vec::new())
+        }
         Ending::MemoryExhausted => (
             RootEnding::MemoryExhausted,
             vec![FrameDiagnostic::memory_exhausted()],
             None,
+            Vec::new(),
         ),
     };
     Ok(Frame {
@@ -855,6 +942,7 @@ pub fn stepper_frame(
         counters,
         dispatches: Vec::new(),
         payload,
+        types,
         tests: None,
     })
 }
@@ -882,7 +970,7 @@ pub fn stepper_test_frame(
         })?;
         let (ending, counters) = run_root(&root, budget)?;
         let (ending, diagnostics, failure) = match ending {
-            Ending::Returned(_) => (TestEnding::Passed, Vec::new(), None),
+            Ending::Returned(..) => (TestEnding::Passed, Vec::new(), None),
             Ending::Failed(failure) => (TestEnding::Failed, Vec::new(), Some(failure)),
             Ending::Trap(diagnostic) => (TestEnding::Trap, vec![diagnostic], None),
             Ending::MemoryExhausted => (
@@ -906,6 +994,7 @@ pub fn stepper_test_frame(
         counters: RootCounters::default(),
         dispatches: Vec::new(),
         payload: None,
+        types: Vec::new(),
         tests: Some(TestTable {
             table: table.to_vec(),
             reports,
@@ -939,7 +1028,8 @@ fn frame_diagnostic(diagnostic: &FrameDiagnostic) -> Diagnostic {
 /// # Errors
 ///
 /// [`RootError::Frame`] for a frame of another root, one that holds a
-/// dispatch, and one whose run left more live than its module values keep;
+/// dispatch, and one whose run left more live than its module values and the
+/// types it interned keep;
 /// [`RootError::Misfit`] for a tree that is no value of the type of
 /// `rendering`.
 pub fn frame_observation(
@@ -964,14 +1054,14 @@ pub fn frame_observation(
     let RootCounters { live, retained, .. } = frame.counters;
     if frame.ending == RootEnding::Returned && live != retained {
         return Err(RootError::Frame(format!(
-            "the run left {live} bytes live, and its module values keep {retained}"
+            "the run left {live} bytes live, and its module values and interned types keep {retained}"
         )));
     }
     let document = match (&frame.ending, &frame.payload) {
         (RootEnding::Returned, Some(tree)) => {
             // The index of a leaf is checked before the tree is converted.
-            rendering.leaves(tree)?;
-            Some(rendering.document(tree)?)
+            rendering.leaves(tree, &frame.types)?;
+            Some(rendering.document(tree, &frame.types)?)
         }
         _ => None,
     };

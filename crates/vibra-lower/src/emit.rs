@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use vibra_exec::{
     Block, BlockId, Callee, ConstId, Constant, FuncId, Function, GlobalId, Inst, IntOp,
     ObjectKind, OriginId, Program, ReplyShape, ScalarClass, ScalarOp, Slot, Terminator,
-    TypeInterner, TypeRef,
+    TypeInterner,
 };
 use vibra_ir::{
     Body, CallTarget, CheckedModuleSet, CheckedProgram, Construction, Expr,
@@ -17,7 +17,7 @@ use vibra_ir::{
 use super::{
     LowerError,
     LowerError::Malformed,
-    layout::{self, Literal, Part, Piece},
+    layout::{self, Literal, Part, Piece, Scope},
 };
 
 type Result<T> = std::result::Result<T, LowerError>;
@@ -33,6 +33,9 @@ struct Ids {
     globals: BTreeMap<usize, GlobalId>,
 }
 
+/// The functions of `program`, one for each of `bodies`, over the type
+/// table `types`, which gains the type of every descriptor a body writes:
+/// the caller attaches the table, with whatever it interns beside.
 pub(super) fn program(
     program: &CheckedProgram,
     bodies: &[Body],
@@ -87,8 +90,11 @@ struct Frame<'a> {
     set: &'a CheckedModuleSet,
     ids: &'a Ids,
     constants: &'a mut Vec<Constant>,
-    /// The type table of the program: a type a body names is a node of it.
     types: &'a mut TypeInterner,
+    /// The open forms of the body's types. The first slots of the frame, one
+    /// for each, hold the descriptors the activation was passed, which the
+    /// body never writes.
+    scope: Scope,
     blocks: Vec<Option<(Block, Vec<SourceOrigin>)>>,
     current: Option<BlockId>,
     open: Open,
@@ -119,8 +125,11 @@ enum Task<'a> {
     Drop(&'a Node, Slot),
     Bind(&'a Node, usize, Slot, &'a Node, Slot),
     Build(&'a Node, Slot, ObjectKind, u32, Vec<Slot>),
-    Call(&'a Node, Slot, FuncId, Vec<Slot>, Continuation),
-    Plan(&'a Node, Slot, FuncId, Vec<Slot>),
+    /// A call of a function with the types of the descriptors it takes
+    /// before its operands.
+    Call(&'a Node, Slot, FuncId, Vec<Slot>, Vec<Type>, Continuation),
+    /// A plan over a procedure, with the same.
+    Plan(&'a Node, Slot, FuncId, Vec<Slot>, Vec<Type>),
     /// Awaits a plan in a temporary of the `await` itself.
     Await(&'a Node, Slot, Slot),
     Try(&'a Node, Slot, Slot),
@@ -128,8 +137,9 @@ enum Task<'a> {
     /// drops the temporary. The projected value keeps its own reference.
     Project(&'a Node, Slot, Slot, u32),
     /// Packs the held value in the second slot with the descriptor of its
-    /// closed type into an interface value.
-    Widen(&'a Node, Slot, Slot, TypeRef),
+    /// type, which may be open in the activation's type arguments, into an
+    /// interface value.
+    Widen(&'a Node, Slot, Slot, Type),
     Validate(&'a Node, Slot, Vec<Slot>, &'a Type),
     Intrinsic(&'a Node, Slot, CompilerIntrinsic, Vec<Slot>),
     Pattern(
@@ -207,7 +217,7 @@ impl<'a> Frame<'a> {
     ) -> Result<Function> {
         let set = program.module_set();
         let mut carrier = None;
-        let (name, body, params, entry, exit) = match body {
+        let (name, body, params, entry, exit, scope) = match body {
             Body::Function(id) => {
                 let function = set
                     .functions()
@@ -234,6 +244,7 @@ impl<'a> Frame<'a> {
                     index(params.count())?,
                     function.entry_guard.as_ref(),
                     function.exit_guard.as_ref(),
+                    Scope::of(function),
                 )
             }
             Body::Global(id) => {
@@ -245,24 +256,34 @@ impl<'a> Frame<'a> {
                     0,
                     None,
                     None,
+                    Scope::default(),
                 )
             }
             Body::Closure(_) => return Err(Malformed("unexpected closure")),
         };
+        // The descriptors come first, then the operands: the checked slot
+        // `i` of a parameter is the frame's slot `descriptors + i`.
+        let descriptors = index(scope.count())?;
+        let taken = descriptors
+            .checked_add(params)
+            .filter(|taken| *taken <= vibra_exec::MAX_SLOTS)
+            .ok_or(Malformed("execution frame too large"))?;
+        let operands = || (descriptors..taken).map(Slot);
         let mut frame = Frame {
             program,
             set,
             ids,
             constants,
             types,
+            scope,
             blocks: vec![None],
             current: Some(BlockId(0)),
             open: Open::default(),
-            slots: params,
+            slots: taken,
             free: Vec::new(),
             carrier,
             exit: None,
-            bindings: (0..params).map(|i| (Slot(i).index(), Slot(i))).collect(),
+            bindings: operands().enumerate().collect(),
             joins: Vec::new(),
         };
         if let Some(guard) = entry {
@@ -278,11 +299,11 @@ impl<'a> Frame<'a> {
                 frame.run(vec![Task::Return(node, dst), Task::Eval(node, dst)])?;
             }
             Input::Registry(row, origin) => {
-                frame.intrinsic(origin, dst, row, (0..params).map(Slot).collect());
+                frame.intrinsic(origin, dst, row, operands().collect());
                 frame.return_value(origin, dst)?;
             }
             Input::Host(op, shape, origin) => {
-                let mut operands = (0..params).map(Slot);
+                let mut operands = operands();
                 let grant = operands.next().ok_or(Malformed("missing receiver"))?;
                 let resume = frame.block()?;
                 frame.end(
@@ -338,7 +359,7 @@ impl<'a> Frame<'a> {
             origins.extend(spans);
             blocks.push(block);
         }
-        Ok(Function::new(name, params, false, frame.slots, blocks))
+        Ok(Function::new(name, taken, false, frame.slots, blocks))
     }
 
     fn return_value(&mut self, origin: &SourceOrigin, value: Slot) -> Result<()> {
@@ -583,11 +604,13 @@ impl<'a> Frame<'a> {
             Task::Validate(node, dst, cells, ty) => {
                 self.validate(node, dst, cells, ty)?
             }
-            Task::Call(node, dst, function, args, next) => {
+            Task::Call(node, dst, function, args, types, next) => {
+                let args = self.with_descriptors(node, &types, args)?;
                 self.free.extend(&args);
                 self.transfer(node, dst, Callee::Direct(function), args, next)?;
             }
-            Task::Plan(node, dst, function, captures) => {
+            Task::Plan(node, dst, function, captures, types) => {
+                let captures = self.with_descriptors(node, &types, captures)?;
                 self.free.extend(&captures);
                 self.emit(
                     node,
@@ -623,13 +646,7 @@ impl<'a> Frame<'a> {
             }
             Task::Widen(node, dst, held, ty) => {
                 let descriptor = self.slot()?;
-                self.emit(
-                    node,
-                    Inst::Type {
-                        dst: descriptor,
-                        ty,
-                    },
-                );
+                self.descriptor(node, descriptor, &ty)?;
                 self.emit(
                     node,
                     Inst::Build {
@@ -671,14 +688,8 @@ impl<'a> Frame<'a> {
             Expr::WidenToInterface { value, .. } => {
                 let held = layout::type_of(self.set, value)
                     .ok_or(Malformed("a widening of a value without a type"))?;
-                if !held.is_closed() {
-                    return Err(Malformed("a widening of an open held type"));
-                }
-                let ty = self.types.intern(&held).map_err(|_| {
-                    Malformed("the held type of a widening is not held")
-                })?;
                 let operand = self.slot()?;
-                work.push(Task::Widen(node, dst, operand, ty));
+                work.push(Task::Widen(node, dst, operand, held));
                 work.push(Task::Eval(value, operand));
             }
             // Widening changes only the checked view of the same atom.
@@ -813,6 +824,9 @@ impl<'a> Frame<'a> {
                 }
                 let (id, ty) = layout::callee(self.program, target)
                     .ok_or(Malformed("unknown callee"))?;
+                let types = layout::type_arguments(self.program, target).ok_or(
+                    Malformed("the type arguments of a call are not its callee's"),
+                )?;
                 let inputs =
                     layout::inputs(&ty).ok_or(Malformed("expected a callable"))?;
                 let function = *self
@@ -846,8 +860,8 @@ impl<'a> Frame<'a> {
                     _ => return Err(Malformed("expected a callable")),
                 };
                 self.operands(operands, work, |args| match next {
-                    None => Task::Plan(node, dst, function, args),
-                    Some(next) => Task::Call(node, dst, function, args, next),
+                    None => Task::Plan(node, dst, function, args, types),
+                    Some(next) => Task::Call(node, dst, function, args, types, next),
                 })?;
             }
             Expr::Await { plan } => {
@@ -1082,12 +1096,30 @@ impl<'a> Frame<'a> {
             );
             ObjectKind::Wrapper
         };
+        // The predicate runs at the arguments of the type it guards.
+        let arguments = match ty {
+            Type::Declared(_, arguments) => arguments.as_slice(),
+            _ => &[],
+        };
+        let taken = self
+            .set
+            .functions()
+            .get(predicate)
+            .map(|function| Scope::of(function).count());
+        if taken != Some(arguments.len()) {
+            return Err(Malformed(
+                "the type arguments of an invariant are not its predicate's",
+            ));
+        }
+        let args = self.with_descriptors(node, arguments, vec![arg])?;
+        self.free
+            .extend(args.iter().copied().filter(|slot| *slot != arg));
         let resume = self.block()?;
         self.end(
             &node.origin,
             Terminator::Call {
                 callee: Callee::Direct(function),
-                args: vec![arg],
+                args,
                 dst: cond,
                 resume,
             },
@@ -1214,6 +1246,59 @@ impl<'a> Frame<'a> {
                 bits: u64::from(bits),
             },
         );
+    }
+
+    /// Writes the descriptor of `ty`, a type in the terms of this body, to
+    /// the empty slot `dst`: the descriptor this activation was passed when
+    /// `ty` is one of its own type arguments, the node of a closed type,
+    /// and otherwise the node of the open type instantiated over the
+    /// descriptors this activation was passed.
+    fn descriptor(&mut self, node: &Node, dst: Slot, ty: &Type) -> Result<()> {
+        let ty = self
+            .scope
+            .positions(ty)
+            .ok_or(Malformed("a type argument names no type of its body"))?;
+        let arity = layout::arity(&ty);
+        if arity > self.scope.count() {
+            return Err(Malformed("a type argument names no type of its body"));
+        }
+        if let Type::Binder(position) = ty {
+            let src = Slot(index(position)?);
+            self.emit(node, Inst::Copy { dst, src });
+            return Ok(());
+        }
+        let ty = self
+            .types
+            .intern(&ty)
+            .map_err(|_| Malformed("a type argument is not held by the type table"))?;
+        let inst = if arity == 0 {
+            Inst::Type { dst, ty }
+        } else {
+            Inst::Instantiate {
+                dst,
+                ty,
+                args: (0..index(arity)?).map(Slot).collect(),
+            }
+        };
+        self.emit(node, inst);
+        Ok(())
+    }
+
+    /// `args` after one new slot for the descriptor of each of `types`.
+    fn with_descriptors(
+        &mut self,
+        node: &Node,
+        types: &[Type],
+        args: Vec<Slot>,
+    ) -> Result<Vec<Slot>> {
+        let mut all = Vec::with_capacity(types.len() + args.len());
+        for ty in types {
+            let dst = self.slot()?;
+            self.descriptor(node, dst, ty)?;
+            all.push(dst);
+        }
+        all.extend(args);
+        Ok(all)
     }
 
     // A checked tail marker alone says nothing about the result type.

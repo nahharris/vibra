@@ -162,6 +162,11 @@ pub fn type_descriptor(ctx: Ctx, dst: u32, index: u32) -> u32 {
     unsafe { bridge::nexus_type(ctx, dst, index) }
 }
 
+pub fn instantiate(ctx: Ctx, dst: u32, index: u32, args: &[u32]) -> u32 {
+    // SAFETY: `ctx` is the running step's handle; `args` outlives the call.
+    unsafe { bridge::nexus_instantiate(ctx, dst, index, ptr(args), count(args)) }
+}
+
 /// `nexus_plan` with a null capture pointer beside `count`.
 pub fn plan_of_null(ctx: Ctx, dst: u32, function: u32, count: u32) -> u32 {
     // SAFETY: `ctx` is the running step's handle. The routine refuses a null

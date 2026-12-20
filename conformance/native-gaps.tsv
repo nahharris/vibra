@@ -13,8 +13,9 @@
 #   type (X3-15), and the plans built from one (X3-29).
 # - The form row `Expr::WidenToInterface` says that a value of a closed type
 #   becomes an interface value. One whose type is open in a type parameter of
-#   its activation is the row `widening of an open held type`, and a call
-#   through the value is the row `non-static contract call`.
+#   its activation is the row `widening of an open held type`: the value holds
+#   the type its activation was passed. A call through the value is the row
+#   `non-static contract call`.
 # - The form rows `Construction::Tuple` and `Construction::Record` say that a
 #   tuple or a record of values is built. One whose type states an invariant,
 #   bare or with an `else`, is the row `construction with invariant` too, and one
@@ -84,7 +85,7 @@ form	other literal	gap	gap	gap	v0.0.3-m1
 form	other pattern	gap	gap	gap	v0.0.3-m1
 form	plan held in a product	gap	gap	gap	v0.0.3-m1
 form	non-static contract call	gap	gap	gap	v0.0.3-m1
-form	widening of an open held type	gap	gap	gap	v0.0.3-m1
+form	widening of an open held type	supported	gap	gap	v0.0.3-m2
 form	unsupported intrinsic	gap	gap	gap	v0.0.3-m1
 form	unsupported host operation	gap	gap	gap	v0.0.3-m1
 form	entry parameter that is a record	gap	gap	gap	v0.0.3-m1

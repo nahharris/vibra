@@ -9,7 +9,7 @@ use vibra_host::root_data::{
     RootRecord, TestEnding, TestReport, TestTable, decode_frame, decode_record,
     encode_frame, encode_record, is_root_record,
 };
-use vibra_ir::arena::tree::{Node, Tree};
+use vibra_ir::arena::tree::{Node, Tree, TypeRow};
 use vibra_ir::authority::{HostContext, HostFault, Receipt};
 use vibra_ir::external::CompilerIntrinsic;
 use vibra_ir::{SourceOrigin, Trap};
@@ -89,6 +89,7 @@ fn returned(nodes: Vec<Node>) -> Frame {
         counters: COUNTERS,
         dispatches: Vec::new(),
         payload: Some(Tree::new(nodes).unwrap()),
+        types: Vec::new(),
         tests: None,
     }
 }
@@ -101,6 +102,7 @@ fn stopped(ending: RootEnding, diagnostic: FrameDiagnostic) -> Frame {
         counters: COUNTERS,
         dispatches: Vec::new(),
         payload: None,
+        types: Vec::new(),
         tests: None,
     }
 }
@@ -191,6 +193,91 @@ fn a_frame_is_read_as_written_on_one_line() {
             DiagnosticCode::RuntimeMemoryExhausted.as_atom()
         )
     );
+}
+
+/// A frame whose payload is the descriptor of node 5, which the context
+/// interned over the nodes 1 and 4.
+fn interned() -> Frame {
+    let mut frame = returned(vec![Node::Type { index: 5 }]);
+    frame.types = vec![
+        TypeRow {
+            index: 4,
+            form: 14,
+            head: 0,
+            components: vec![1],
+        },
+        TypeRow {
+            index: 5,
+            form: 15,
+            head: 2,
+            components: vec![4, 1],
+        },
+    ];
+    frame
+}
+
+/// `docs/roadmap/v0.0.3/m1/design/descriptors.md`, "Generic activations":
+/// a frame carries the nodes the context interned beside its payload, in
+/// index order, and no list when there is none.
+#[test]
+fn the_interned_nodes_of_a_frame_are_read_as_written() {
+    let frame = interned();
+    let line = encode_frame(&frame);
+    assert!(
+        line.ends_with(
+            " payload: [{node: @type index: 5u32}] types: [{index: 4u32 form: 14u32 \
+             head: 0u32 components: [1u32]} {index: 5u32 form: 15u32 head: 2u32 \
+             components: [4u32 1u32]}]}"
+        ),
+        "{line}"
+    );
+    assert_eq!(decode_frame(line.as_bytes()), Ok(frame));
+    assert!(!encode_frame(&returned(vec![Node::Type { index: 1 }])).contains("types"));
+
+    let altered = |from: &str, to: &str| {
+        assert!(line.contains(from), "`{from}` is not in {line}");
+        line.replacen(from, to, 1)
+    };
+    let trapped = encode_frame(&stopped(
+        RootEnding::Trap,
+        FrameDiagnostic::trap(Trap::InvalidCheckedProgram, None),
+    ));
+    let cases = [
+        // An empty list, which is written as no list.
+        (
+            line.split(" types: ").next().unwrap().to_owned() + " types: []}",
+            "canonical spelling",
+        ),
+        // A row without a field, with an unknown one, and of another width.
+        (altered(" head: 0u32", ""), "record"),
+        (altered(" head: 0u32", " head: 0u32 depth: 2u32"), "record"),
+        (altered("form: 14u32", "form: 14u8"), "record"),
+        // Rows out of index order, and one twice.
+        (altered("{index: 4u32", "{index: 6u32"), "types"),
+        (altered("{index: 4u32", "{index: 5u32"), "types"),
+        // A row that names itself, and one that names a later row.
+        (
+            altered("components: [4u32 1u32]", "components: [5u32 1u32]"),
+            "types",
+        ),
+        (
+            altered("components: [1u32]}", "components: [5u32]}"),
+            "types",
+        ),
+        // Rows beside no payload.
+        (
+            trapped.trim_end_matches('}').to_owned()
+                + " types: [{index: 4u32 form: 14u32 head: 0u32 components: []}]}",
+            "types",
+        ),
+    ];
+    for (bytes, field) in cases {
+        assert_eq!(
+            decode_frame(bytes.as_bytes()),
+            Err(FrameError(field)),
+            "{bytes}"
+        );
+    }
 }
 
 #[test]
@@ -510,6 +597,7 @@ fn table(reports: Vec<TestReport>) -> Frame {
         counters: RootCounters::default(),
         dispatches: Vec::new(),
         payload: None,
+        types: Vec::new(),
         tests: Some(TestTable {
             table: (0..u32::try_from(reports.len()).unwrap())
                 .map(|test| test * 2)
