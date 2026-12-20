@@ -418,6 +418,87 @@ fn a_call_a_model_could_receive_tests_its_receiver() {
     vibra_exec::verified(&modelled).unwrap();
 }
 
+/// 03 Cold plans and performed rows: a plan built through an interface value
+/// that a model could hold keeps whichever receiver it was given. On the
+/// sealed edge the plan is over the host member itself, so its await submits
+/// to the broker with the grant; on the other edge it is over the member the
+/// held descriptor selects, which runs as package code. Building either
+/// enters nothing.
+#[test]
+fn a_held_plan_keeps_a_grant_on_the_sealed_edge_only() {
+    let main = format!(
+        "{USES}
+        use @std.fs.FsPolicy enduse
+        use @std.policy.GrantLimits enduse
+        use @std.policy.ScopeError enduse
+        type Model of U8 {} endtype
+        proc main takes {{args: EnvReadArgs notes: DirReadText}}
+          returns code: ExitCode performs {{DirReadText}}
+          do
+            let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
+            let plan be DirReadText.read(notes at) endlet
+            let _ be await plan endlet
+            let _ be await plan endlet
+            // A model is widened, so the call could receive one.
+            let held: DirReadText be Model(1u8) endlet
+            return ExitCode(0u8)
+          endproc",
+        crate::targets::MODEL_IMPL
+    );
+    let prepared = target(&project(EFFECTS, &directories(&["notes"], "")), &main);
+    let program = lowered(&prepared);
+    let main = program
+        .functions
+        .iter()
+        .find(|function| function.name == "app.main.main")
+        .unwrap();
+    let insts = main.blocks.iter().flat_map(|block| &block.insts);
+    assert_eq!(
+        insts
+            .clone()
+            .filter(|inst| matches!(inst, Inst::Sealed { .. }))
+            .count(),
+        1,
+        "{program}"
+    );
+    let planned = insts
+        .filter_map(|inst| match inst {
+            Inst::Plan { function, .. } => Some(&program.functions[function.index()]),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    let [sealed, held] = planned.as_slice() else {
+        panic!("two plans, one on each edge\n{program}")
+    };
+    let hosts = |function: &vibra_exec::Function| {
+        function
+            .blocks
+            .iter()
+            .any(|block| matches!(block.term, Terminator::Host { .. }))
+    };
+    assert!(hosts(sealed), "{program}");
+    assert!(!hosts(held), "{program}");
+    assert!(
+        held.name.starts_with("apply a procedure value"),
+        "{program}"
+    );
+    // Building is no transfer: the two awaits are the only calls of a plan,
+    // and both borrow the one slot.
+    let awaited = main
+        .blocks
+        .iter()
+        .filter_map(|block| match block.term {
+            Terminator::Call {
+                callee: Callee::Plan { plan, .. },
+                ..
+            } => Some(plan),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(awaited.len(), 2, "{program}");
+    assert_eq!(awaited[0], awaited[1], "{program}");
+}
+
 /// A target whose entry takes `parameters` and returns at once.
 fn entry(parameters: &str, effects: &str, grants: &str) -> PreparedTarget {
     let takes = if parameters.is_empty() {

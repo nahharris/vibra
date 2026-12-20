@@ -10,7 +10,14 @@
 #
 # - The form rows `Expr::WidenToInterface` and `non-static contract call`
 #   include a receiver that holds either a grant or a value of a package's own
-#   type (X3-15), and the plans built from one (X3-29).
+#   type (X3-15), and the plans built from one (X3-29). A plan through either
+#   keeps its receiver and row; one over a held value keeps its descriptor
+#   and reboxes each `Self` position of its result at each await.
+# - The form row `non-static contract call` stays a gap for what it still
+#   refuses: a call of an interface whose rows are structural (`Equatable`,
+#   `Ordered` of a structural type), or with no row, or a row whose bound
+#   label is not a single binder, and a call through an interface value that
+#   leaves a labelled argument to its default.
 # - The form row `Expr::WidenToInterface` says that a value of a closed type
 #   becomes an interface value. One whose type is open in a type parameter of
 #   its activation is the row `widening of an open held type`: the value holds

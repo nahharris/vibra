@@ -1,0 +1,14 @@
+id = "V2-RUNTIME-held-grant-plan-awaited-twice"
+rule = "V2-RUNTIME-held-grant-plan-awaited-twice"
+profile = "interpreterV2"
+operation = "workspaceRun"
+description = "03-effects.md#cold-plans-and-performed-rows: a plan built through an interface value that holds a sealed grant keeps the grant; awaited twice around a model's plan, each await is a new invocation, 3 and 5 under the entry 2, and only those submit a read, at the origin of each await"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+hostWorld = "world.vibon"
+
+[expect]
+verdict = "accepted"
+targetRun = "target-run.vibon"

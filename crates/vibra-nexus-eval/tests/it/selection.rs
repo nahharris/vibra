@@ -203,6 +203,101 @@ fn missing_and_ambiguous_evidence_trap_as_a_defect() {
     ));
 }
 
+/// `main` selects member 0 of interface 0 with the descriptors of `receiver`
+/// and `argument`, builds a plan over the selected value, as a plan through
+/// an interface value is built, and awaits it.
+fn planning(receiver: u32, argument: u32) -> Program {
+    let insts = vec![
+        Inst::Type {
+            dst: Slot(0),
+            ty: TypeRef(receiver),
+        },
+        Inst::Type {
+            dst: Slot(1),
+            ty: TypeRef(argument),
+        },
+        Inst::Select {
+            dst: Slot(2),
+            interface: 0,
+            part: Part::Member(0),
+            receiver: Slot(0),
+            arguments: vec![Slot(1)],
+        },
+        Inst::Drop { slot: Slot(0) },
+        Inst::Drop { slot: Slot(1) },
+        Inst::Plan {
+            dst: Slot(0),
+            function: FuncId(4),
+            captures: vec![Slot(2)],
+        },
+    ];
+    let await_plan = Terminator::Call {
+        callee: Callee::Plan {
+            plan: Slot(0),
+            origin: vibra_exec::OriginId(1),
+        },
+        args: Vec::new(),
+        dst: Slot(1),
+        resume: vibra_exec::BlockId(1),
+    };
+    // The plan's body passes nothing more to the selected value.
+    let apply = function(
+        "apply",
+        1,
+        false,
+        1,
+        vec![block(
+            Vec::new(),
+            Terminator::TailCall {
+                callee: Callee::Indirect(Slot(0)),
+                args: Vec::new(),
+            },
+        )],
+    );
+    Program::new(
+        vec![
+            function(
+                "main",
+                0,
+                false,
+                3,
+                vec![
+                    block(insts, await_plan),
+                    block(vec![Inst::Drop { slot: Slot(0) }], ret(1)),
+                ],
+            ),
+            answer(8),
+            answer(16),
+            first_binder(),
+            apply,
+        ],
+        FuncId(0),
+    )
+    .with_types(nodes(), Vec::new())
+    .with_implementations(rows())
+    .with_origins(vec![super::origin(10)])
+}
+
+/// A plan through an interface value selects where it is built. Evidence
+/// that matches no row traps there, before any await, so no frame of a
+/// member, or of the plan's body, is entered; evidence that matches enters
+/// the plan's body and then the member in its place.
+#[test]
+fn a_plan_over_a_mismatched_row_traps_before_any_invocation() {
+    for quota in [UNBOUNDED, 1] {
+        let ran = execute(&planning(2, 0), LIMIT, quota);
+        assert_eq!(ran.outcome, Outcome::Completed);
+        assert_eq!(ran.result.bits, 8);
+        assert_eq!(ran.stats.tail_transfers, 1);
+        assert_eq!(ran.stats.max_depth, 2);
+        let ran = execute(&planning(2, 2), LIMIT, quota);
+        assert!(matches!(ran.outcome, Outcome::Trapped(trap)
+            if trap.trap == vibra_ir::Trap::InvalidCheckedProgram));
+        assert_eq!(ran.stats.tail_transfers, 0);
+        assert_eq!(ran.stats.max_depth, 1);
+    }
+}
+
 /// Only I32 from U8 exists. A different source or destination must fail
 /// before the transfer to the entry, even after a successful selection.
 #[test]

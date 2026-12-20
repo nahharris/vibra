@@ -418,9 +418,20 @@ Steps 30 and 31 own the instruction. This note fixes what it reads.
   work after the member returns, so a call whose result has a `Self`
   position is never a tail transfer. A call whose result has none is one
   where it stands in tail position.
-- A `proc` member gives a plan. The plan's body applies the selected value
-  to the captured operands, and where the result has a `Self` position it
-  also captures the descriptor and reboxes after the member's plan ran.
+- A `proc` member gives a plan (56). The member is selected where the plan
+  is built, so evidence that matches no row traps there, before any
+  invocation, and the plan keeps the selected value, the held value in the
+  receiver slot and the other operands. Each `await` is a new invocation
+  of that member over the same receiver. The plan's body applies the
+  selected value to them: in tail position where the result has no `Self`
+  position, so an `await` of the plan in tail position replaces its
+  activation with the member's. Where the result has one, the plan also
+  captures the descriptor, and its body calls the value, which is no tail
+  call, and reboxes the result after it returns; the `await` itself may
+  still be in tail position, since the reboxing belongs to the plan's body.
+- On the sealed edge the plan is built over the host member itself, with
+  the grant as its receiver, so only its await submits to the broker. A
+  plan over a model runs package code and performs no host event.
 - A sealed grant has an interface value type and holds no descriptor. Where
   the interface binds a member for grants, the call first tests the kind of
   its receiver with `Inst::Sealed`, which writes `1` for a sealed grant and

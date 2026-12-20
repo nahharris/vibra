@@ -23,6 +23,7 @@ mod globals;
 mod guards;
 mod held;
 mod host;
+mod interface_plans;
 mod matches;
 mod plans;
 mod private;

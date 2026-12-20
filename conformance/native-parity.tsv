@@ -475,3 +475,6 @@ V2-RUNTIME-grant-and-model-one-call	matched	matched	pending v0.0.3-m2	pending v0
 V2-RUNTIME-dict-integer-keys	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-dict-empty-integer-key	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-dict-entries-integer	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-held-grant-plan-awaited-twice	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-held-grant-plan-stored-inert	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-model-proc-self-deferred	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
