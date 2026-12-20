@@ -43,6 +43,7 @@ type Shape\n  case circle {radius: F64}\n  case square {side: F64}\nendtype\n\
 fn idOf takes {user: User} returns r: U64 do let UserId(raw) be user.id endlet return raw endfn\n\
 fn rawId takes {id: UserId} returns r: U64 do let UserId(raw) be id endlet return raw endfn\n\
 fn echo takes {text: Str} returns r: Str do return text endfn\n\
+fn ignore takes {xs: List(Any)} returns r: I32 do return 42i32 endfn\n\
 fn positive takes {p: Positive} returns r: Positive do return p endfn\n\
 fn radius takes {s: Shape} returns r: F64 do match s case Shape.circle(radius: r) return r case Shape.square(side: x) return x endmatch endfn\n\
 fn count takes {xs: List(I32)} returns r: U64 do return List.length(xs) endfn\n\
@@ -825,4 +826,50 @@ fn atk_eval_no_host_context() {
     let tree = project("eval-io");
     let result = run(&captured(&tree), "@app.io.quiet", &[], EVAL_LIMITS);
     assert_eq!(value(&result), document("@i32", "7i32"));
+}
+
+#[test]
+fn ingress_checks_each_interface_payload_before_calling_the_body() {
+    let tree = project("eval-ingress");
+    let capture = captured(&tree);
+    let (list, info) = parameter(&capture, "app.model.ignore", 0);
+    let (_, positive) = parameter(&capture, "app.model.positive", 0);
+    let held = |raw: &str| {
+        let wrapper = format!("{{kind: @wrapper typeInfo: {positive} value: {raw}}}");
+        format!(
+            "{{kind: @interface held: {}}}",
+            document(&positive, &wrapper)
+        )
+    };
+    let input = |last: &str| {
+        document(
+            &info,
+            &format!("{{kind: @list values: [{} {}]}}", held("1i32"), held(last)),
+        )
+    };
+    let check =
+        check_snapshot(capture.snapshot().unwrap(), None, &Expectations::default());
+    let set = check.check().unwrap().module_set().unwrap();
+    let call = |arg: &str| run(&capture, "@app.model.ignore", &[arg], EVAL_LIMITS);
+    let good = input("2i32");
+    for bad in [
+        input("0i32"),
+        input("2i64"),
+        good.replace("@app.model.Positive", "@app.model.UserId"),
+    ] {
+        assert!(invalid(&call(&bad)), "{bad}");
+    }
+    assert!(matches!(
+        decode_argument(
+            set,
+            &good,
+            &list,
+            Limits {
+                reductions: 1,
+                ..EVAL_LIMITS
+            }
+        ),
+        Err(ArgumentRefusal::Limit(vibra_interp::Limit::Reductions))
+    ));
+    assert_eq!(value(&call(&good)), document("@i32", "42i32"));
 }

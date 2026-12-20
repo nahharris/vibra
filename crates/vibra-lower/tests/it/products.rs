@@ -696,3 +696,26 @@ fn product_branch_proofs_leave_only_the_written_test() {
     let swapped = source.replace("low: lo high: hi", "low: hi high: lo");
     assert!(crate::support::refused_by_checker(&swapped).contains("ContractUnproved"));
 }
+
+/// Extracting and passing the original record carries its evidence. Only
+/// new candidates enter valid, even with a yield after every block.
+#[test]
+fn ingress_rechecks_only_fresh_candidates() {
+    let source = "type Item of {data: U8 active: Bool} where valid else 9u8 endtype
+        fn valid takes {raw: {active: Bool data: U8}} returns ok: Bool do
+          return raw.active endfn
+        fn copy takes {item: Item} returns r: Item do return item endfn
+        fn sample returns r: U8 do
+          match Item(data: 4u8 active: Bool.true())
+            case Result.ok(value: original)
+              let Item(data: part active: flag) be copy(original) endlet
+              let _ be Item(data: part active: flag) endlet
+              let _ be Item(data: part active: Bool.false()) endlet
+              return part
+            case Result.err(error: e) return e
+          endmatch endfn";
+    let program = lower(&checked(source).1).unwrap();
+    let (result, calls) = stepped(&program);
+    assert_eq!(result, Scalar(4));
+    assert_eq!(calls, ["sample", "valid", "copy", "valid", "valid"]);
+}

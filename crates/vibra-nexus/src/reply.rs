@@ -278,6 +278,9 @@ mod tests {
             };
             read(&mut watch, false, Err(halt));
             assert_eq!(watch.calls, [("host", 0)]);
+            watch.reply = HostReply::Ok(HostOk::Text("next".into()));
+            read(&mut watch, false, Ok(()));
+            assert_eq!(watch.calls, [("host", 0), ("host", 0), ("commit", 7)]);
         }
     }
 

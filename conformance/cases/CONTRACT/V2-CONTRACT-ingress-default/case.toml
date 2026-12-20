@@ -1,0 +1,18 @@
+id = "V2-CONTRACT-ingress-default"
+rule = "V2-CONTRACT-ingress-default"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "02-type-system.md#constant-expressions-and-constant-patterns: even a successful fallible construction cannot be a labelled default"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@type.notConstant"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 168, end = 188 }

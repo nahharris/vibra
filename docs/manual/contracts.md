@@ -75,4 +75,6 @@ endfn
 
 The inventory function `level` takes a threshold. It returns `StockError.noThreshold()` through its `Result` when the threshold is zero. Tests can assert the returned error as well as the valid cases. For a bare guard, use `vibra check` to see the rejected obligation and, when scripting, `vibra --format json check` to inspect its structured output.
 
+Copying a value or taking it apart in a pattern preserves the guarantee. Calling the constructor again checks the new arguments, even inside a conversion. A constructor with an `else` still returns a `Result` when you know it will succeed, so you cannot use it as a labelled default. See [rebuilding a record](../../conformance/cases/CONTRACT/V2-CONTRACT-ingress-reuse/main.vib).
+
 Guard predicates use a restricted pure expression fragment. A callable with a bare `requires` can be used as a function value only where the parameter types prove that condition. Check the exact guard and conversion rules before making a guarded callable part of an interface. [Type system](../spec/02-type-system.md), [contract evidence](../roadmap/v0.0.2/m1/exit.md#contract-evidence)

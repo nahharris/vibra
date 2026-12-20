@@ -1022,6 +1022,8 @@ V2-CONTRACT-ingress-constructor	active	02-type-system.md#type-invariants
 V2-CONTRACT-ingress-conversion	active	02-type-system.md#type-invariants
 V2-CONTRACT-ingress-constant	active	02-type-system.md#bare-guards
 V2-CONTRACT-ingress-interface-value	active	02-type-system.md#bare-guards
+V2-CONTRACT-ingress-default	active	02-type-system.md#constant-expressions-and-constant-patterns
+V2-CONTRACT-ingress-reuse	active	02-type-system.md#type-invariants
 V2-CONTRACT-ingress-pattern-rebuild	active	02-type-system.md#bare-guards
 V2-CONTRACT-no-runtime-check	active	02-type-system.md#bare-guards
 V2-RUNTIME-tail-loop-long	retired	06-runtime.md#tail-calls

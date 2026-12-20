@@ -1,0 +1,13 @@
+id = "V2-CONTRACT-ingress-reuse"
+rule = "V2-CONTRACT-ingress-reuse"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#type-invariants: copying preserves evidence and rebuilding extracted parts checks the new representation"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

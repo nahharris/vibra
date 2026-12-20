@@ -543,3 +543,33 @@ fn lowering_emits_no_visibility_instruction() {
     assert!(!text.to_lowercase().contains("visib"), "{text}");
     let _ = checked(source);
 }
+
+#[test]
+fn ingress_private_factory_checks_the_instantiated_representation() {
+    let model = "
+        type Token(T) of {T Bool}
+          visibility @public
+          representation @private
+          where fn takes {raw: {T Bool}} returns ok: Bool do
+            let {_ flag} be raw endlet return flag
+          endfn else 9u8
+        endtype
+        fn make takes {flag: Bool} returns r: Result(Token(U8) U8)
+          visibility @public
+          do return Token(4u8 flag) endfn
+        fn read takes {token: Token(U8)} returns r: U8
+          visibility @public
+          do let Token(n _) be token endlet return n endfn";
+    for (flag, expected) in [("true", 4), ("false", 9)] {
+        let main = format!(
+            "use @app.model enduse
+             fn sample returns r: U8 do
+               match model.make(Bool.{flag}())
+                 case Result.ok(value: t) return model.read(t)
+                 case Result.err(error: e) return e
+               endmatch
+             endfn"
+        );
+        agrees_pair(model, &main, Value::U8(expected));
+    }
+}

@@ -242,7 +242,7 @@ The final row requires every branch of this graph.
 | 14 | X3-11 | [Private representation](steps/14.md) | 13 | landed | [evidence](evidence/14-private-representation.md) |
 | 15 | X3-11 | [Proved invariants](steps/15.md) | 09, 11 | landed | [evidence](evidence/15-proved-invariants.md) |
 | 16 | X3-11 | [Fallible invariants](steps/16.md) | 09, 10, 11 | landed | [evidence](evidence/16-fallible.md) |
-| 17 | X3-11 | [Ingress validation](steps/17.md) | 14, 15, 16 | not started | — |
+| 17 | X3-11 | [Ingress validation](steps/17.md) | 14, 15, 16 | landed | [evidence](evidence/17-ingress.md) |
 | 18 | X3-12 | [Match](steps/18.md) | 09, 10 | landed | [evidence](evidence/18-match.md) |
 | 63 | X3-12 | [Literal and list patterns](steps/63.md) | 18, 34 | not started | — |
 | 19 | X3-12 | [Destructuring](steps/19.md) | 13, 18 | landed | [evidence](evidence/19-destructuring.md) |

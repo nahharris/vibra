@@ -3341,3 +3341,8 @@ fn a_widening_after_a_call_keeps_the_call_out_of_tail_position() {
         assert_eq!(counted(&nested(links), UNBOUNDED), (expected, 0), "{links}");
     }
 }
+
+#[test]
+fn ingress_reuse_matches_on_both_executors() {
+    check_roots("ingress-roots", &["V2-CONTRACT-ingress-reuse"]);
+}
