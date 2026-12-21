@@ -128,6 +128,7 @@ V2-GRANT-test-random-vector	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-test-reads-note	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-test-stat-file	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-test-stdin-twice	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-GRANT-test-stream-binary	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-test-stream-bytes	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-test-variables	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-test-worlds-isolated	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2

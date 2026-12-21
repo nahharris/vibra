@@ -1136,3 +1136,46 @@ fn a_generic_comparison_is_rendered_at_its_type_at_run_time() {
     });
     assert!(matches!(ran, Ok(Err(()))));
 }
+
+#[test]
+fn binary_stream_trace_rejects_a_replayed_write() {
+    let corpus = Corpus::discover(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../conformance/cases"),
+    )
+    .unwrap();
+    let case = corpus
+        .cases()
+        .iter()
+        .find(|case| case.manifest().id == "V2-GRANT-test-stream-binary")
+        .unwrap();
+    matched_everywhere(case, "stream-binary");
+    let snapshot = snapshot(case);
+    let ran = run_tests_with(&snapshot, None, &Expectations::default(), |suite| {
+        let plan = plan(suite).unwrap().unwrap();
+        let code = Evaluator::from_verified(verified(plan.lowered()).unwrap()).unwrap();
+        for quota in [UNBOUNDED, 1] {
+            let mut frame =
+                stepper_test_frame(&code, &plan.table(), quota, INTERPRET_BUDGET)
+                    .unwrap();
+            assert!(executed(&frame, &plan, suite, quota).is_ok());
+            let report = &mut frame.tests.as_mut().unwrap().reports[0];
+            assert_eq!(report.counters.live, report.counters.retained);
+            let calls = &mut report.dispatches;
+            assert_eq!(
+                calls
+                    .iter()
+                    .map(|d| (d.symbol.as_str(), d.invocation))
+                    .collect::<Vec<_>>(),
+                [("io.stdinBytes", 3), ("io.stderrBytes", 4)]
+            );
+            // Keep the completed trace intact. A second submission alone must fail.
+            calls.push(calls[1].clone());
+            assert!(matches!(
+                executed(&frame, &plan, suite, quota),
+                Err(RootError::Frame(_))
+            ));
+        }
+        Err(())
+    });
+    assert!(matches!(ran, Ok(Err(()))));
+}

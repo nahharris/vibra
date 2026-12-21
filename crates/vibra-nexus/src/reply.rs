@@ -245,6 +245,7 @@ mod tests {
     struct Watch<'a> {
         resume: &'a Observed<u32>,
         calls: Vec<(&'static str, u32)>,
+        op: HostOp,
         reply: HostReply,
     }
 
@@ -255,8 +256,21 @@ mod tests {
         ) -> Result<HostCompletion, HostFault> {
             self.calls.push(("host", self.resume.get()));
             assert_eq!(request.grant, TOKEN);
-            assert_eq!(request.op, READ);
-            assert_eq!(request.arguments, &[HostArgument::Path(&["a.txt".into()])]);
+            assert_eq!(request.op, self.op);
+            match self.op {
+                READ => assert_eq!(
+                    request.arguments,
+                    &[HostArgument::Path(&["a.txt".into()])]
+                ),
+                HostOp::IoStdinBytes => {
+                    assert_eq!(request.arguments, &[HostArgument::Count(3)])
+                }
+                HostOp::IoStderrBytes => assert_eq!(
+                    request.arguments,
+                    &[HostArgument::Bytes(&[0, 128, 255])]
+                ),
+                _ => panic!("unexpected operation"),
+            }
             Ok(HostCompletion {
                 reply: self.reply.clone(),
                 receipt: Some(Receipt::new(4, 9)),
@@ -282,6 +296,57 @@ mod tests {
         ) -> Result<Issued, HostFault> {
             panic!("unexpected test world")
         }
+    }
+
+    #[test]
+    fn stream_receipt_requires_the_whole_result_and_resume() {
+        let bytes = [0, 128, 255];
+        let mut measure = Store::new(1024);
+        measure.new_bytes(kind::BYTES, &bytes).unwrap();
+        let payload_size = measure.live_size();
+        let shape = ReplyShape {
+            ok: 0,
+            err: 1,
+            cases: &[],
+        };
+        let resume = Observed::new(0);
+        let mut watch = Watch {
+            op: HostOp::IoStdinBytes,
+            resume: &resume,
+            calls: vec![],
+            reply: HostReply::Ok(HostOk::Bytes(bytes.to_vec())),
+        };
+        // Measure the frame and sealed receiver without assuming a layout.
+        let prepare = |ctx: &mut Context<'_>| {
+            ctx.enter(0, 3).unwrap();
+            let grant = ctx.install_grant(TOKEN).unwrap();
+            ctx.set_slot(0, grant).unwrap();
+            ctx.set_slot(1, Cell::i64(3)).unwrap();
+            ctx.live_size()
+        };
+        let base = prepare(&mut Context::new(1024, 0, &mut watch));
+        let mut ctx = Context::new(base + payload_size, 0, &mut watch);
+        prepare(&mut ctx);
+        ctx.resume_probe = Some(&resume);
+        assert_eq!(
+            Context::host(&mut ctx, HostOp::IoStdinBytes, 0, &[1], shape, 2, 7),
+            Err(Halt::Exhausted)
+        );
+        assert_eq!(ctx.peak_size(), base + payload_size);
+        assert_eq!(ctx.live_size(), base);
+        assert_eq!(ctx.slot(2), Ok(Cell::EMPTY));
+        assert_eq!(ctx.resume(), Ok(0));
+        assert_eq!(watch.calls, [("host", 0)]);
+
+        watch.op = HostOp::IoStderrBytes;
+        watch.reply = HostReply::Ok(HostOk::Void);
+        let mut ctx = Context::new(1024, 0, &mut watch);
+        prepare(&mut ctx);
+        ctx.constant_bytes(1, &bytes).unwrap();
+        ctx.resume_probe = Some(&resume);
+        Context::host(&mut ctx, HostOp::IoStderrBytes, 0, &[1], shape, 2, 7).unwrap();
+        assert_eq!(ctx.resume(), Ok(7));
+        assert_eq!(watch.calls, [("host", 0), ("host", 0), ("commit", 7)]);
     }
 
     fn read(watch: &mut Watch<'_>, stale: bool, expected: Result<(), Halt>) {
@@ -338,6 +403,7 @@ mod tests {
     #[test]
     fn atk_native_commit_after_advance() {
         let mut watch = Watch {
+            op: READ,
             resume: &Observed::new(0),
             calls: vec![],
             reply: HostReply::Ok(HostOk::Text("hello".into())),
@@ -349,6 +415,7 @@ mod tests {
     #[test]
     fn atk_native_grant_stale_index() {
         let mut watch = Watch {
+            op: READ,
             resume: &Observed::new(0),
             calls: vec![],
             reply: HostReply::Ok(HostOk::Text("hello".into())),
@@ -373,6 +440,7 @@ mod tests {
             ),
         ] {
             let mut watch = Watch {
+                op: READ,
                 resume: &Observed::new(0),
                 calls: vec![],
                 reply,

@@ -550,3 +550,47 @@ fn repeated_world_restarts_interleaved_clocks_and_random() {
         }
     }
 }
+
+#[test]
+fn stream_sets_have_independent_cursors_but_share_one_input_per_set() {
+    let mut world = WorldDriver::new(&HostWorld::default());
+    let mut cx = Context::for_world(&mut world, header());
+    let root = cx.test_root().unwrap();
+    let mut streams = || {
+        bundle(
+            member(
+                &mut cx,
+                TestWorldOp::Streams,
+                root,
+                &[Value::Str("éabc".into())],
+            )
+            .unwrap(),
+        )
+    };
+    let first = streams();
+    let second = streams();
+    let bytes = grant(&first, "stdinBytes");
+    let text = grant(&first, "stdinText");
+    let mut read =
+        |op, token, count| call(&mut cx, op, token, &[HostArgument::Count(count)]);
+    assert_eq!(
+        read(HostOp::IoStdinBytes, bytes, 0),
+        HostReply::Ok(HostOk::Bytes(vec![]))
+    );
+    assert_eq!(
+        read(HostOp::IoStdinBytes, bytes, 1),
+        HostReply::Ok(HostOk::Bytes(vec![0xc3]))
+    );
+    // The continuation byte is invalid at the start of the next window.
+    assert!(
+        matches!(read(HostOp::IoStdinText, text, 4), HostReply::Err(case) if case.case() == "invalidText")
+    );
+    assert_eq!(
+        read(HostOp::IoStdinText, text, 4),
+        HostReply::Ok(HostOk::Text(String::new()))
+    );
+    assert_eq!(
+        read(HostOp::IoStdinText, grant(&second, "stdinText"), 5),
+        HostReply::Ok(HostOk::Text("éabc".into()))
+    );
+}

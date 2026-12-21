@@ -1300,6 +1300,7 @@ V2-GRANT-test-random-vector	active	07-diagnostics-and-conformance.md#required-co
 V2-GRANT-test-reads-note	active	04-programs-and-packages.md#tests
 V2-GRANT-test-stat-file	active	04-programs-and-packages.md#test-worlds-and-grants
 V2-GRANT-test-stdin-twice	active	07-diagnostics-and-conformance.md#required-coverage
+V2-GRANT-test-stream-binary	active	07-diagnostics-and-conformance.md#required-coverage
 V2-GRANT-test-stream-bytes	active	07-diagnostics-and-conformance.md#required-coverage
 V2-GRANT-test-variables	active	07-diagnostics-and-conformance.md#required-coverage
 V2-GRANT-test-without-world	active	04-programs-and-packages.md#test-worlds-and-grants
