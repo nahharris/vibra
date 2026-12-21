@@ -28,7 +28,7 @@ use vibra_syntax::{
 };
 
 const RECORD_FORMAT: &str = "@rootRecord.v1";
-const FRAME_FORMAT: &str = "@rootFrame.v2";
+const FRAME_FORMAT: &str = "@rootFrame.v3";
 
 /// What every root record starts with, of whatever version: the bytes that
 /// tell it from a launch record.
@@ -370,6 +370,11 @@ pub struct FrameFailure {
     /// first, which the reader renders at the checked operand type. The two
     /// other rows have none.
     pub operands: Option<(Tree, Tree)>,
+    /// The type nodes the context of the test interned that the descriptor
+    /// leaves of the operands reach, in index order, each after its
+    /// components: what the reader needs beside the program's table to name
+    /// the type of every leaf. None without operands.
+    pub types: Vec<TypeRow>,
 }
 
 /// The assertion rows, the only ones whose failure ends a test.
@@ -641,6 +646,9 @@ fn failure_text(failure: &FrameFailure) -> String {
         field(&mut out, "expected", &tree_text(expected));
         field(&mut out, "actual", &tree_text(actual));
     }
+    if !failure.types.is_empty() {
+        field(&mut out, "types", &types_text(&failure.types));
+    }
     out.push('}');
     out
 }
@@ -771,11 +779,20 @@ fn frame_schema() -> Schema {
             ],
         )))
     };
+    let types = || {
+        Slot::list(record(vec![
+            required("index", Slot::Integer(IntegerSuffix::U32)),
+            required("form", Slot::Integer(IntegerSuffix::U32)),
+            required("head", Slot::Integer(IntegerSuffix::U32)),
+            required("components", Slot::list(Slot::Integer(IntegerSuffix::U32))),
+        ]))
+    };
     let failure = record(vec![
         required("row", Slot::Str(None)),
         optional("origin", origin()),
         optional("expected", tree()),
         optional("actual", tree()),
+        optional("types", types()),
     ]);
     let report = record(vec![
         required("ending", Slot::Atom(None)),
@@ -794,18 +811,7 @@ fn frame_schema() -> Schema {
             required("counters", counters()),
             required("dispatches", dispatches()),
             optional("payload", tree()),
-            optional(
-                "types",
-                Slot::list(record(vec![
-                    required("index", Slot::Integer(IntegerSuffix::U32)),
-                    required("form", Slot::Integer(IntegerSuffix::U32)),
-                    required("head", Slot::Integer(IntegerSuffix::U32)),
-                    required(
-                        "components",
-                        Slot::list(Slot::Integer(IntegerSuffix::U32)),
-                    ),
-                ])),
-            ),
+            optional("types", types()),
             optional("table", Slot::list(Slot::Integer(IntegerSuffix::U32))),
             optional("reports", Slot::list(report)),
         ],
@@ -1034,10 +1040,15 @@ fn read_failure(node: &TypedNode) -> Result<FrameFailure, FrameError> {
         (None, None) if row != CompilerIntrinsic::AssertEqual => None,
         _ => return Err(FrameError("operands")),
     };
+    let types = read_types(node)?;
+    if operands.is_none() && !types.is_empty() {
+        return Err(FrameError("types"));
+    }
     Ok(FrameFailure {
         row,
         origin: read_origin(node)?,
         operands,
+        types,
     })
 }
 
@@ -1087,8 +1098,8 @@ fn read_report(node: &TypedNode) -> Result<TestReport, FrameError> {
 /// its line end, of this version, with no unknown field, whose trees are
 /// trees, and whose parts agree.
 ///
-/// - The type nodes stand only beside a payload, in index order, and each
-///   names only nodes before it.
+/// - The type nodes stand only beside a payload or the operands of a failure,
+///   in index order, and each names only nodes before it.
 /// - An expression root that returned has its payload and no diagnostic. One
 ///   that did not has no payload and the one diagnostic of its ending: one of
 ///   the defect traps, or memory exhaustion, which has no origin. It has no

@@ -2029,14 +2029,9 @@ fn stale_cells(
 }
 
 /// The name the lowering's list gives a refusal, without the registry row
-/// that the two kinds of unsupported row add or the type an unobserved
-/// equality adds.
+/// that the two kinds of unsupported row add.
 fn refused_form(reason: &str) -> Option<&'static str> {
-    const NAMED: [&str; 3] = [
-        form::OTHER_INTRINSIC,
-        form::OTHER_HOST,
-        form::OTHER_EQUALITY,
-    ];
+    const NAMED: [&str; 2] = [form::OTHER_INTRINSIC, form::OTHER_HOST];
     let reason = reason.strip_prefix("not lowered: ")?;
     form::REFUSED
         .iter()
@@ -3189,21 +3184,16 @@ fn each_runner_removes_a_directory_of_its_own() {
 }
 
 #[test]
-fn a_model_held_in_a_module_value_stays_pending_until_its_assertion_lowers() {
+fn a_model_held_in_a_module_value_matches_once_its_assertion_lowers() {
     let corpus = Corpus::discover(corpus_root()).unwrap();
     let case = corpus
         .cases()
         .iter()
         .find(|case| case.manifest().id == "V2-GRANT-module-value-holds-model")
         .unwrap();
+    // Step 45 lowers its `assert.equal` over `Result(Str FsError)`.
     let judged = judge(case, Executor::Stepper, observe);
-    let Judged::Unavailable(reason) = judged else {
-        panic!("{judged:?}")
-    };
-    assert!(
-        reason.contains("assert.equal of another type `Result(Str FsError)`"),
-        "{reason}"
-    );
+    assert!(matches!(judged, Judged::Matched), "{judged:?}");
 }
 
 #[test]

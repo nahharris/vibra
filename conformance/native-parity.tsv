@@ -63,7 +63,7 @@ V2-GRANT-dict-key-ordered-brand	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0
 V2-GRANT-entry-record-nested	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-entry-record-optional-absent	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-env-name-denied	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
-V2-GRANT-env-test-any-name	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-GRANT-env-test-any-name	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-equatable-brand-equal	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-file-rule-no-listing	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-forward-model-reads	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
@@ -82,7 +82,7 @@ V2-GRANT-limit-stdin-zero	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	
 V2-GRANT-model-is-not-grant	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-model-restrict-keeps-itself	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-model-restrict-swaps-grant	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-GRANT-module-value-holds-model	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-GRANT-module-value-holds-model	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-narrow-forward-limit	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-narrow-forward-parent-stays	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-narrow-forward-restrict	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
@@ -108,36 +108,36 @@ V2-GRANT-sub-projection	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pe
 V2-GRANT-sub-rebases	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-sub-then-restrict	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-suffix-exact-scalars	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-GRANT-test-arguments	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-GRANT-test-clock-overflow	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-GRANT-test-clock-steps	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-GRANT-test-create-and-replace	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-GRANT-test-default-world	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-GRANT-test-arguments	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-GRANT-test-clock-overflow	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-GRANT-test-clock-steps	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-GRANT-test-create-and-replace	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-GRANT-test-default-world	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-test-directory-conflict	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-test-directory-conflict-computed	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-GRANT-test-directory-default	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-GRANT-test-directory-fresh	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-GRANT-test-directory-default	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-GRANT-test-directory-fresh	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-test-directory-two-files	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-test-each-fs-operation	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-GRANT-test-entries-sorted	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-GRANT-test-environment-shared	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-GRANT-test-entries-sorted	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-GRANT-test-environment-shared	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-test-fs-errors	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-GRANT-test-output-captured	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-GRANT-test-output-two-stream-sets	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-GRANT-test-random-vector	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-GRANT-test-output-captured	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-GRANT-test-output-two-stream-sets	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-GRANT-test-random-vector	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-test-reads-note	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-test-stat-file	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-GRANT-test-stdin-twice	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-GRANT-test-stream-bytes	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-GRANT-test-variables	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-GRANT-test-worlds-isolated	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-GRANT-test-stdin-twice	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-GRANT-test-stream-bytes	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-GRANT-test-variables	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-GRANT-test-worlds-isolated	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-own-library-run	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-path-dependency-from-test	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
-V2-PROJECT-test-assert-equal-generic	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-PROJECT-test-assert-equal-recursive	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-PROJECT-test-assert-equal-generic	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-PROJECT-test-assert-equal-recursive	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-assert-renamed	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-empty-suite	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
-V2-PROJECT-test-equal-typed-from-actual	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-PROJECT-test-equal-typed-from-actual	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-exhausted-after-failed	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-exhaustion-isolated	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-fails	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
@@ -152,6 +152,7 @@ V2-PROJECT-test-takes-renamed	matched	matched	pending v0.0.3-m2	pending v0.0.3-m
 V2-PROJECT-test-unobservable	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-world-operations-charged	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-anon-proc-captures	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-assert-equal-kinds	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-await-twice-two-events	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-await-unbounded	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-callback-awaited	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
@@ -212,7 +213,7 @@ V2-RUNTIME-relative-path-invalid-path	matched	matched	pending v0.0.3-m2	pending 
 V2-RUNTIME-relative-path-names	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-requires-else-on-await	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-return-await-tail	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
-V2-RUNTIME-root-ordinals	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-root-ordinals	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-run-code-255	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-run-denied-by-recipe-policy	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-run-entry-requires-else	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
@@ -242,12 +243,12 @@ V2-RUNTIME-tail-through-closure	matched	matched	pending v0.0.3-m2	pending v0.0.3
 V2-RUNTIME-tail-through-closure-ten-thousand	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-tail-through-value	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-tail-through-value-ten-thousand	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
-V2-RUNTIME-test-body-parent	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-test-body-parent	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-trace-library-origin	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-RUNTIME-trace-order	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-trace-order	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-test-world-fixtures	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
-V2-RUNTIME-trace-test-world-no-event	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-RUNTIME-trace-trap-no-event	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-trace-test-world-no-event	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-trace-trap-no-event	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-callee-expression	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-default-dict	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-default-fn-anonymous	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2

@@ -20,7 +20,7 @@ use vibra_conformance::differential::{
 use vibra_conformance::process::DEFAULT_DEADLINE;
 use vibra_conformance::root::{Rendering, RootError, stepper_test_frame};
 use vibra_conformance::test_root::{executed, plan};
-use vibra_conformance::{Case, Corpus, HandlerError, INTERPRET_BUDGET};
+use vibra_conformance::{Case, Corpus, HandlerError, INTERPRET_BUDGET, corpus_root};
 use vibra_diagnostics::ByteSpan;
 use vibra_exec::{
     Block, FuncId, Function, Inst, ObjectKind, OriginId, Program, ScalarClass, Slot,
@@ -30,9 +30,10 @@ use vibra_host::root_data::{
     Frame, RootKind, RootRecord, TestEnding, decode_frame, encode_frame,
 };
 use vibra_interp::MemoryBudget;
+use vibra_ir::arena::tree::{Node, Tree};
 use vibra_ir::external::CompilerIntrinsic;
-use vibra_ir::{CheckedProgram, SourceOrigin, Trap};
-use vibra_lower::{equality_observes, equality_types};
+use vibra_ir::{SourceOrigin, Trap};
+use vibra_lower::{equality_observes, equality_types, form, test_uses};
 use vibra_nexus::UNBOUNDED;
 use vibra_nexus_eval::Evaluator;
 use vibra_workspace::{
@@ -450,11 +451,11 @@ fn module_values_are_initialized_again_in_each_test() {
     assert!(matches!(ran, Ok(Err(()))));
 }
 
-/// An `assert.equal` at a type the process does not compare refuses the whole
-/// case by the name of its form and the type, though its other test is one
-/// the process runs.
+/// Step 45: no operand type of `assert.equal` refuses a case. A case that
+/// compares two `Char` values is refused whole for its character literal,
+/// which the lowering does not take yet, and not for the comparison.
 #[test]
-fn an_equality_of_another_type_refuses_the_case_by_name() {
+fn an_equality_is_refused_for_no_operand_type() {
     let source = "use @std.assert enduse\n\
                   \n\
                   test \"bool\" do assert.true(true) endtest\n\
@@ -472,8 +473,8 @@ fn an_equality_of_another_type_refuses_the_case_by_name() {
         Judged::Matched
     ));
     assert_eq!(
-        refused_whole(case, "an_equality_of_another_type_refuses_the_case_by_name"),
-        "not lowered: assert.equal of another type `Char`"
+        refused_whole(case, "an_equality_is_refused_for_no_operand_type"),
+        "not lowered: other literal"
     );
 }
 
@@ -855,22 +856,32 @@ fn a_frame_that_is_not_the_tables_fails_the_harness() {
     assert!(matches!(ran, Ok(Err(()))));
 }
 
-/// The lowering compares in the process exactly the types the harness
-/// renders: an `assert.equal` the lowering takes has operands whose trees
-/// [`Rendering::at`] converts, and one it refuses has a type it does not.
+/// Step 45: the lowering compares every encodable type, and the harness
+/// renders every one of them, so no `workspaceTest` case is refused for an
+/// assertion. A type other than the first comparisons is the form
+/// `assert.equal of another type`, which the walk names and lowers.
 #[test]
-fn the_types_the_process_compares_are_the_types_it_renders() {
+fn every_type_the_process_compares_is_one_it_renders() {
     let source = "use @std.assert enduse\n\
+                  \n\
+                  type Point of {x: I32 y: I32} endtype\n\
+                  \n\
+                  type Shape case circle {radius: F64} case empty endtype\n\
+                  \n\
+                  type Celsius of F64 endtype\n\
                   \n\
                   test \"types\" do\n  \
                     assert.equal(7u8 7u8)\n  \
                     assert.equal(void void)\n  \
                     assert.equal(true true)\n  \
                     assert.equal(\"warm\" \"warm\")\n  \
-                    assert.equal(1i32 1i32)\n  \
-                    assert.equal(1u64 1u64)\n  \
                     assert.equal([1u8] [1u8])\n  \
-                    assert.equal('a' 'a')\n\
+                    assert.equal(Point(x: 1i32 y: 2i32) Point(x: 1i32 y: 2i32))\n  \
+                    assert.equal(Shape.empty() Shape.empty())\n  \
+                    assert.equal(Celsius(1.5f64) Celsius(1.5f64))\n  \
+                    assert.equal({a: 1i32 b: \"b\"} {a: 1i32 b: \"b\"})\n  \
+                    assert.equal({1i32 @red} {1i32 @red})\n  \
+                    assert.equal(Option.some(value: 1u8) Option.some(value: 1u8))\n\
                   endtest\n";
     let corpus = scratch(
         "V2-PROJECT-test-root-compared-types",
@@ -878,31 +889,235 @@ fn the_types_the_process_compares_are_the_types_it_renders() {
         &[("types", Item::Passed)],
         "@command.ok",
     );
-    let snapshot = snapshot(only(&corpus));
+    let case = only(&corpus);
+    matched_everywhere(case, "every_type_the_process_compares_is_one_it_renders");
+    let snapshot = snapshot(case);
     let ran = run_tests_with(&snapshot, None, &Expectations::default(), |suite| {
         let set = suite.set.expect("a checked set");
-        let functions: Vec<usize> = suite
-            .tests
-            .iter()
-            .map(|test| match test.planned {
-                vibra_workspace::Planned::Run(function) => function,
-                vibra_workspace::Planned::Unavailable(_) => panic!("{}", test.selector),
-            })
-            .collect();
-        let program = CheckedProgram::for_roots(std::sync::Arc::clone(set), &functions)
-            .expect("the tests are roots");
-        let types = equality_types(&program);
-        assert_eq!(types.len(), 8, "{types:?}");
-        let mut observed = 0;
+        let plan = plan(suite).expect("the tests lower").expect("one test");
+        let types = equality_types(plan.program());
+        assert_eq!(types.len(), 11, "{types:?}");
+        let mut first = 0;
         for (_, ty) in &types {
-            let compares = equality_observes(set, ty);
-            // Every type the process compares is one the runner renders; the
-            // walk may render more (step 10 added variants and lists) until
-            // step 45 lifts the equality to every kind it renders.
-            assert!(!compares || Rendering::at(set, ty).is_ok(), "{ty:?}");
-            observed += usize::from(compares);
+            assert!(Rendering::at(set, ty).is_ok(), "{ty:?}");
+            first += usize::from(equality_observes(set, ty));
         }
-        assert_eq!(observed, 7);
+        assert_eq!(first, 5);
+        let uses = test_uses(plan.program());
+        assert!(uses.forms.contains(form::OTHER_EQUALITY), "{uses:?}");
+        assert!(!uses.forms.contains(form::OPEN_WIDENING), "{uses:?}");
+        assert!(form::SLICE.contains(&form::OTHER_EQUALITY));
+        assert!(!form::REFUSED.contains(&form::OTHER_EQUALITY));
+        Err(())
+    });
+    assert!(matches!(ran, Ok(Err(()))));
+}
+
+/// The corpus case of step 45, on every executor of this host at both
+/// quotas: every value kind compares as its canonical encoding does, every
+/// failing kind is rendered as the hand-written run says, a generic operand is
+/// rendered at its type at run time, and an operand that cannot be shown is
+/// `@tool.unsupportedValue`. The one field of the run not derived by hand is
+/// the revision, which is the snapshot's.
+#[test]
+fn every_value_kind_compares_and_renders_on_every_executor() {
+    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let case = corpus
+        .cases()
+        .iter()
+        .find(|case| case.manifest().id == "V2-RUNTIME-assert-equal-kinds")
+        .expect("the case");
+    let document = case.read_file("test-run.vibon").expect("the run reads");
+    let revision = format!("revision: \"{}\"", revision(case));
+    assert_eq!(document.matches("revision: ").count(), 9);
+    assert_eq!(document.matches(&revision).count(), 9, "{revision}");
+    matched_everywhere(
+        case,
+        "every_value_kind_compares_and_renders_on_every_executor",
+    );
+
+    // The held type of the last test is built at run time by a generic
+    // function: its report carries the node its context interned, without
+    // which the failure cannot be rendered.
+    let snapshot = snapshot(case);
+    let ran = run_tests_with(&snapshot, None, &Expectations::default(), |suite| {
+        let plan = plan(suite).expect("the tests lower").expect("nine tests");
+        let code = Evaluator::from_verified(verified(plan.lowered()).unwrap()).unwrap();
+        let frame =
+            stepper_test_frame(&code, &plan.table(), UNBOUNDED, INTERPRET_BUDGET)
+                .unwrap();
+        assert!(executed(&frame, &plan, suite, UNBOUNDED).is_ok());
+        let mut bare = frame.clone();
+        let last = bare.tests.as_mut().unwrap().reports.last_mut().unwrap();
+        let failure = last.failure.as_mut().expect("the last test fails");
+        assert!(!failure.types.is_empty(), "{failure:?}");
+        failure.types.clear();
+        assert!(executed(&bare, &plan, suite, UNBOUNDED).is_err());
+        Err(())
+    });
+    assert!(matches!(ran, Ok(Err(()))));
+}
+
+/// The source of a generic comparison: `same` compares at its own parameter.
+const GENERIC: &str = "use @std.assert enduse\n\
+                       \n\
+                       type Point of {x: I32 y: I32} endtype\n\
+                       \n\
+                       fn same(T)\n  \
+                         takes {expected: T actual: T}\n  \
+                         returns done: Void\n  \
+                         given {T: Encodable}\n  \
+                         do\n    \
+                           assert.equal(expected actual)\n    \
+                           return void\n\
+                       endfn\n\
+                       \n\
+                       test \"points\" do same(Point(x: 1i32 y: 2i32) Point(x: 2i32 y: 2i32)) endtest\n\
+                       \n\
+                       test \"held\" do\n  \
+                         let held: Any be fn takes {v: I32} returns r: I32 do return v endfn endlet\n  \
+                         same(held held)\n\
+                       endtest\n\
+                       \n\
+                       test \"numbers\" do same(1u8 1u8) endtest\n";
+
+/// The text of a declared `Point` of the generic source.
+fn point(x: u8, y: u8) -> String {
+    format!(
+        "{{kind: @record typeInfo: {{kind: @declared path: @tests.t.Point seed: \
+         \"sha256:{POINT_SEED}\" arguments: []}} fields: {{x: {x}i32 y: {y}i32}}}}"
+    )
+}
+
+/// The identity of `@tests.t.Point` in package `hello` 0.1.0, by the hash
+/// of `docs/spec/02-type-system.md`, "Declared types".
+const POINT_SEED: &str =
+    "0d8e6e93e476d03c115fbd5232dc307b63a5e056b71bc02d720b3f620014de77";
+
+/// Step 45: at a type open in its activation, `assert.equal` packs each
+/// operand with the descriptor of the type it has at run time, and compares
+/// the two interface values; a failure is rendered at that type, and an
+/// operand that cannot be shown is observed at it. The packed operands are
+/// built before the row, from two widenings the walk names.
+#[test]
+fn a_generic_comparison_is_rendered_at_its_type_at_run_time() {
+    let corpus = scratch(
+        "V2-PROJECT-test-root-generic-equality",
+        GENERIC,
+        &[
+            (
+                "points",
+                Item::Unequal(
+                    "assert.equal(expected actual)",
+                    point(1, 2),
+                    point(2, 2),
+                ),
+            ),
+            ("held", Item::Unobservable("assert.equal(expected actual)")),
+            ("numbers", Item::Passed),
+        ],
+        "@command.testFailed",
+    );
+    let case = only(&corpus);
+    matched_everywhere(
+        case,
+        "a_generic_comparison_is_rendered_at_its_type_at_run_time",
+    );
+    let snapshot = snapshot(case);
+    let ran = run_tests_with(&snapshot, None, &Expectations::default(), |suite| {
+        let plan = plan(suite).expect("the tests lower").expect("three tests");
+        let uses = test_uses(plan.program());
+        for name in [
+            form::OTHER_EQUALITY,
+            form::OPEN_WIDENING,
+            form::WIDEN_TO_INTERFACE,
+        ] {
+            assert!(uses.forms.contains(name), "{name}: {uses:?}");
+        }
+        // In `same`, each operand of the row is an interface value built
+        // before it. The registry body of `std.assert.equal` is lowered as
+        // well; its operands are its parameters.
+        let packed = plan
+            .lowered()
+            .functions
+            .iter()
+            .filter(|function| function.name == "tests.t.same")
+            .flat_map(|function| &function.blocks)
+            .filter_map(|block| {
+                let row = block.insts.iter().position(|inst| {
+                    matches!(
+                        inst,
+                        Inst::Intrinsic {
+                            intrinsic: CompilerIntrinsic::AssertEqual,
+                            ..
+                        }
+                    )
+                })?;
+                let Some(Inst::Intrinsic { args, .. }) = block.insts.get(row) else {
+                    return None;
+                };
+                Some(args.iter().all(|arg| {
+                    block.insts[..row].iter().any(|inst| {
+                        matches!(
+                            inst,
+                            Inst::Build { dst, kind: ObjectKind::Interface, .. } if dst == arg
+                        )
+                    })
+                }))
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(packed, [true]);
+
+        // A failure whose operands are not packed, or are packed with two
+        // descriptors, is no failure of the program: the harness fails.
+        let code = Evaluator::from_verified(verified(plan.lowered()).unwrap()).unwrap();
+        let frame =
+            stepper_test_frame(&code, &plan.table(), UNBOUNDED, INTERPRET_BUDGET)
+                .unwrap();
+        assert!(executed(&frame, &plan, suite, UNBOUNDED).is_ok());
+        let operands = |frame: &mut Frame, test: usize| {
+            frame.tests.as_mut().unwrap().reports[test]
+                .failure
+                .as_mut()
+                .unwrap()
+                .operands
+                .take()
+                .unwrap()
+        };
+        let mut unpacked = frame.clone();
+        let unpacked_tree = Tree::new(vec![Node::Scalar {
+            class: vibra_ir::arena::class::I32,
+            bits: 1,
+        }])
+        .unwrap();
+        unpacked.tests.as_mut().unwrap().reports[0]
+            .failure
+            .as_mut()
+            .unwrap()
+            .operands = Some((unpacked_tree.clone(), unpacked_tree));
+        let error = executed(&unpacked, &plan, suite, UNBOUNDED).expect_err("unpacked");
+        assert!(matches!(error, RootError::Misfit { .. }), "{error}");
+
+        let mut two = frame.clone();
+        let (expected, actual) = operands(&mut two, 1);
+        let mut nodes = actual.nodes().to_vec();
+        let descriptor = nodes
+            .iter_mut()
+            .find_map(|node| match node {
+                Node::Type { index } => Some(index),
+                _ => None,
+            })
+            .expect("a descriptor");
+        *descriptor = descriptor.checked_add(1).unwrap();
+        let actual = Tree::new(nodes).unwrap();
+        two.tests.as_mut().unwrap().reports[1]
+            .failure
+            .as_mut()
+            .unwrap()
+            .operands = Some((expected, actual));
+        let error =
+            executed(&two, &plan, suite, UNBOUNDED).expect_err("two descriptors");
+        assert!(matches!(error, RootError::Frame(_)), "{error}");
         Err(())
     });
     assert!(matches!(ran, Ok(Err(()))));

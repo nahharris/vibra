@@ -66,7 +66,7 @@ fn bytes_that_are_no_root_record_are_rejected_by_their_field() {
     for other in [
         &b"{format: @launchRecord.v1 target: @app}"[..],
         b"",
-        b"{format: @rootFrame.v2}",
+        b"{format: @rootFrame.v3}",
     ] {
         assert!(!is_root_record(other));
     }
@@ -169,7 +169,7 @@ fn a_frame_is_read_as_written_on_one_line() {
     }
     assert_eq!(
         encode_frame(&returned(vec![Node::Scalar { class: 0, bits: 7 }])),
-        "{format: @rootFrame.v2 root: @expression ending: @returned diagnostics: [] \
+        "{format: @rootFrame.v3 root: @expression ending: @returned diagnostics: [] \
          counters: {yields: 3u64 peakFrames: 2u64 tailTransfers: 1u64 peakLive: \
          4096u64 live: 64u64 retained: 64u64} dispatches: [] payload: [{node: \
          @scalar class: 0u8 bits: 7u64}]}"
@@ -186,7 +186,7 @@ fn a_frame_is_read_as_written_on_one_line() {
             FrameDiagnostic::memory_exhausted()
         )),
         format!(
-            "{{format: @rootFrame.v2 root: @expression ending: @memoryExhausted \
+            "{{format: @rootFrame.v3 root: @expression ending: @memoryExhausted \
              diagnostics: [{{code: {} level: @error}}] counters: {{yields: 3u64 \
              peakFrames: 2u64 tailTransfers: 1u64 peakLive: 4096u64 live: 64u64 \
              retained: 64u64}} dispatches: []}}",
@@ -316,8 +316,8 @@ fn bytes_that_are_no_frame_are_rejected_by_their_field() {
     };
     let cases = [
         // Another version, and another format.
-        (altered(&good, "@rootFrame.v2", "@rootFrame.v3"), "record"),
-        (altered(&good, "@rootFrame.v2", "@targetRun.v2"), "record"),
+        (altered(&good, "@rootFrame.v3", "@rootFrame.v2"), "record"),
+        (altered(&good, "@rootFrame.v3", "@targetRun.v2"), "record"),
         // An unknown field, at the root, in the counters and in a node.
         (altered(&good, " ending:", " extra: 1u8 ending:"), "record"),
         (altered(&good, " live:", " spare: 0u64 live:"), "record"),
@@ -568,6 +568,7 @@ fn report(ending: TestEnding) -> TestReport {
                 row: CompilerIntrinsic::AssertEqual,
                 origin: Some(origin()),
                 operands: Some((scalar(4), scalar(3))),
+                types: Vec::new(),
             }),
         ),
         TestEnding::Trap => (
@@ -616,6 +617,7 @@ fn a_test_frame_has_one_report_for_each_test_of_its_table() {
         row: CompilerIntrinsic::AssertTrue,
         origin: None,
         operands: None,
+        types: Vec::new(),
     });
     let frame = table(vec![
         report(TestEnding::Passed),
@@ -630,7 +632,7 @@ fn a_test_frame_has_one_report_for_each_test_of_its_table() {
     assert_eq!(decode_frame(line.as_bytes()), Ok(frame));
     assert_eq!(
         encode_frame(&table(vec![report(TestEnding::Failed)])),
-        "{format: @rootFrame.v2 root: @test ending: @returned diagnostics: [] counters: \
+        "{format: @rootFrame.v3 root: @test ending: @returned diagnostics: [] counters: \
          {yields: 0u64 peakFrames: 0u64 tailTransfers: 0u64 peakLive: 0u64 live: 0u64 \
          retained: 0u64} dispatches: [] table: [0u32] reports: [{ending: @failed \
          diagnostics: [] counters: {yields: 3u64 peakFrames: 2u64 tailTransfers: 1u64 \
@@ -641,6 +643,73 @@ fn a_test_frame_has_one_report_for_each_test_of_its_table() {
     );
 }
 
+/// Step 45: the failure of `assert.equal` carries the type nodes its
+/// context interned that the descriptors of its operands name, as a payload
+/// does; a failure without operands carries none, and rows out of index
+/// order or naming a later node are rejected.
+#[test]
+fn a_failure_carries_the_types_its_operands_name() {
+    let held = Tree::new(vec![
+        Node::Object {
+            kind: 11,
+            variant: 0,
+            cells: 1..3,
+        },
+        Node::Scalar { class: 0, bits: 1 },
+        Node::Type { index: 41 },
+    ])
+    .unwrap();
+    let mut failed = report(TestEnding::Failed);
+    failed.failure = Some(FrameFailure {
+        row: CompilerIntrinsic::AssertEqual,
+        origin: Some(origin()),
+        operands: Some((held.clone(), held)),
+        types: vec![
+            TypeRow {
+                index: 40,
+                form: 2,
+                head: 0,
+                components: Vec::new(),
+            },
+            TypeRow {
+                index: 41,
+                form: 16,
+                head: 0,
+                components: vec![40],
+            },
+        ],
+    });
+    let frame = table(vec![failed]);
+    let line = encode_frame(&frame);
+    assert!(line.contains(" types: [{index: 40u32"), "{line}");
+    assert_eq!(decode_frame(line.as_bytes()), Ok(frame));
+    let altered = |from: &str, to: &str| {
+        assert!(line.contains(from), "`{from}` is not in {line}");
+        line.replacen(from, to, 1)
+    };
+    let swapped = altered("index: 40u32", "index: 42u32");
+    let later = altered("components: [40u32]", "components: [41u32]");
+    let bare = encode_frame(&table(vec![report(TestEnding::Failed)]));
+    let without = bare.replacen("row: \"assert.equal\"", "row: \"assert.true\"", 1);
+    let without = without
+        .replacen(" expected: [{node: @scalar class: 0u8 bits: 4u64}]", "", 1)
+        .replacen(
+            " actual: [{node: @scalar class: 0u8 bits: 3u64}]",
+            " types: [{index: 0u32 form: 2u32 head: 0u32 components: []}]",
+            1,
+        );
+    for (bytes, what) in [
+        (swapped, "order"),
+        (later, "a later node"),
+        (without, "no operands"),
+    ] {
+        assert_eq!(
+            decode_frame(bytes.as_bytes()),
+            Err(FrameError("types")),
+            "{what}: {bytes}"
+        );
+    }
+}
 /// A cut report, a report missing, a report that does not agree with its
 /// ending, and a table that is no table are each rejected by their field.
 #[test]

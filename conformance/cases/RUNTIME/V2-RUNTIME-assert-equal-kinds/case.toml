@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-assert-equal-kinds"
+rule = "V2-RUNTIME-assert-equal-kinds"
+profile = "interpreterV2"
+operation = "workspaceTest"
+description = "06-runtime.md#assertion-operations: assert.equal holds over every encodable value kind, keeps two zeros apart and two NaNs together, renders a failing declared record, variant, Result, interface value, dict, bytes, wrapper and atom by their canonical encodings, renders a generic operand at its type at run time, reports an operand that cannot be shown as @tool.unsupportedValue, and leaves the next test unaffected"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+testRun = "test-run.vibon"

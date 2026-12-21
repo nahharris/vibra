@@ -194,9 +194,9 @@ const SUBFORMS: [&str; 17] = [
     form::OTHER_INTRINSIC,
     form::OTHER_HOST,
     form::ENTRY_RECORD,
-    form::OTHER_EQUALITY,
     form::TEST_WORLD,
     form::BYTES_CONSTRUCTOR,
+    form::OTHER_EQUALITY,
     form::STR_CONSTRUCTOR,
 ];
 

@@ -1000,11 +1000,23 @@ fn run_with_host(
             row,
             origin,
             operands,
-        } => Ending::Failed(FrameFailure {
-            row,
-            origin,
-            operands,
-        }),
+        } => {
+            let leaves = operands
+                .iter()
+                .flat_map(|(expected, actual)| [expected, actual])
+                .flat_map(Tree::nodes)
+                .filter_map(|node| match node {
+                    Node::Type { index } => Some(*index),
+                    _ => None,
+                });
+            let types = ctx.types().reached(leaves);
+            Ending::Failed(FrameFailure {
+                row,
+                origin,
+                operands,
+                types,
+            })
+        }
         Rooted::Trap { trap, origin, .. } => {
             Ending::Trap(FrameDiagnostic::trap(trap, origin))
         }

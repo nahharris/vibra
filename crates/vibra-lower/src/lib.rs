@@ -179,6 +179,12 @@ forms! {
         TEST_WORLD = "test that takes its world";
         /// Packs a list of bytes into the library's byte buffer.
         BYTES_CONSTRUCTOR = "Bytes constructor";
+        /// An `assert.equal` at an encodable type other than `Bool`, `U8`,
+        /// `Str`, `Void`, an integer, a float, a list of those or an
+        /// interface value type: its operands compare by their walks, which
+        /// are equal exactly when their canonical encodings are. At a type
+        /// open in the activation each operand is first widened to `Any`.
+        OTHER_EQUALITY = "assert.equal of another type";
     }
     REFUSED {
         /// A lookup by application.
@@ -202,9 +208,6 @@ forms! {
         /// A host member outside the execution rows, or whose checked error type
         /// does not have the cases the registry gives the row.
         OTHER_HOST = "unsupported host operation";
-        /// An `assert.equal` at a type whose values the process does not
-        /// compare: all but `Bool`, `U8`, `Str` and `Void`.
-        OTHER_EQUALITY = "assert.equal of another type";
         /// Packs a list of characters into the library's string.
         STR_CONSTRUCTOR = "Str constructor";
     }
@@ -220,8 +223,6 @@ pub enum Refusal {
     UnsupportedIntrinsic(CompilerIntrinsic),
     /// The specific registry row refused as [`form::OTHER_HOST`].
     UnsupportedHost(HostBinding),
-    /// The type of an `assert.equal` refused as [`form::OTHER_EQUALITY`].
-    UnobservedEquality(Box<Type>),
 }
 
 /// Why a checked program was not lowered.
@@ -269,9 +270,6 @@ impl fmt::Display for Refusal {
                     form::OTHER_HOST,
                     row.symbol()
                 )
-            }
-            Self::UnobservedEquality(ty) => {
-                write!(formatter, "not lowered: {} `{ty}`", form::OTHER_EQUALITY)
             }
         }
     }
@@ -431,10 +429,10 @@ pub fn lower_tests(program: &CheckedProgram) -> Result<Program, LowerError> {
     Ok(lowered.with_types(nodes, heads))
 }
 
-/// Whether `assert.equal` at `ty` is lowered: whether the process compares two
-/// values of `ty` kind by kind, as the value walk reads them, which is
-/// comparing their canonical encodings. It is so for `Bool`, `U8`, `Str` and
-/// `Void`.
+/// Whether `assert.equal` at `ty` is one of the comparisons the lowering
+/// took first, before [`form::OTHER_EQUALITY`]: `Bool`, `Str`, `Void`, an
+/// integer, a float, a list of those, or an interface value type. Every other
+/// encodable type is lowered too, as that form.
 #[must_use]
 pub fn equality_observes(set: &CheckedModuleSet, ty: &Type) -> bool {
     layout::observed(set, ty)
@@ -606,9 +604,6 @@ fn uses_of(program: &CheckedProgram, roots: Roots) -> Uses {
             Some(Err(Refusal::UnsupportedHost(_))) => {
                 uses.forms.insert(form::OTHER_HOST);
             }
-            Some(Err(Refusal::UnobservedEquality(_))) => {
-                uses.forms.insert(form::OTHER_EQUALITY);
-            }
             None => {}
         }
     }
@@ -726,8 +721,9 @@ impl<'p> Walk<'p> {
             Item::Host(row, member) => layout::host(self.set, row, member)
                 .is_none()
                 .then_some(Err(Refusal::UnsupportedHost(row))),
-            Item::Equality(ty, _) => (!layout::observed(self.set, ty))
-                .then(|| Err(Refusal::UnobservedEquality(Box::new(ty.clone())))),
+            Item::Equality(ty, _) => {
+                (!layout::observed(self.set, ty)).then_some(Ok(form::OTHER_EQUALITY))
+            }
             Item::Node(node) => {
                 self.open(node);
                 None
@@ -1334,7 +1330,7 @@ fn call_items<'p>(
     items: &mut Vec<Item<'p>>,
     origin: &'p SourceOrigin,
 ) {
-    let (program, atoms, calls) = (walk.program, walk.atoms, &mut walk.calls);
+    let program = walk.program;
     match target {
         CallTarget::Direct {
             function,
@@ -1342,12 +1338,20 @@ fn call_items<'p>(
         } => {
             items.extend([Item::Form(form::CALL_TARGET_DIRECT), Item::Form(call)]);
             // An assertion is applied at the call, which compares at the type
-            // the call names.
+            // the call names. At a type open in the activation each operand
+            // is widened with the descriptor of that type first.
             if assertion(program.module_set(), *function)
                 == Some(CompilerIntrinsic::AssertEqual)
                 && let Some(ty) = type_arguments.first()
             {
                 items.push(Item::Equality(ty, origin));
+                if !ty.is_closed() {
+                    items.extend([
+                        Item::Form(form::WIDEN_TO_INTERFACE),
+                        Item::Form(form::OPEN_WIDENING),
+                    ]);
+                    walk.descriptors.push(ty.clone());
+                }
             }
         }
         CallTarget::Value(callee) => {
@@ -1370,7 +1374,7 @@ fn call_items<'p>(
     if !matches!(target, CallTarget::Value(_)) {
         match layout::callee(program, target) {
             Some((id, ty)) => {
-                calls.entry(id).or_insert(origin);
+                walk.calls.entry(id).or_insert(origin);
                 if matches!(ty, Type::Proc(_)) {
                     items.push(Item::Form(form::PROCEDURE_CALL));
                 }
@@ -1379,7 +1383,7 @@ fn call_items<'p>(
             // The checked reachability walk includes every possible body.
             None if matches!(target, CallTarget::Contract(call)
                 if select::selectable(program.module_set(), call)
-                    && !(atoms && select::orders(program.module_set(), call))) =>
+                    && !(walk.atoms && select::orders(program.module_set(), call))) =>
             {
                 if matches!(
                     layout::callee_type(program.module_set(), target),
@@ -1393,12 +1397,12 @@ fn call_items<'p>(
             None if matches!(target, CallTarget::Contract(call)
                 if select::held(program.module_set(), call)
                     && (!defaulted || program.module_set().grant_contract_target(call).is_none())
-                    && !(atoms && select::orders(program.module_set(), call))) =>
+                    && !(walk.atoms && select::orders(program.module_set(), call))) =>
             {
                 let set = program.module_set();
                 if let CallTarget::Contract(call) = target {
                     if let Some(grant) = set.grant_contract_target(call) {
-                        calls.entry(grant).or_insert(origin);
+                        walk.calls.entry(grant).or_insert(origin);
                     }
                     if matches!(layout::callee_type(set, target), Some(Type::Proc(_))) {
                         items.push(Item::Form(form::PROCEDURE_CALL));

@@ -410,10 +410,22 @@ fn run_function(
                     located(&origin)
                 ),
             );
+            // The rows of the types the context interned that the operands'
+            // descriptors name, so that the reader names every held type.
+            let leaves = operands
+                .iter()
+                .flat_map(|(expected, actual)| [expected, actual])
+                .flat_map(Tree::nodes)
+                .filter_map(|node| match node {
+                    Node::Type { index } => Some(*index),
+                    _ => None,
+                });
+            let types = ctx.types().reached(leaves);
             Ending::Failed(FrameFailure {
                 row,
                 origin,
                 operands,
+                types,
             })
         }
         Rooted::Trap {

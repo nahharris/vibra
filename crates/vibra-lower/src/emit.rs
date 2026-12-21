@@ -1640,9 +1640,23 @@ impl<'a> Frame<'a> {
             Expr::Call { target, arguments } | Expr::TailCall { target, arguments } => {
                 // An assertion is applied at its call, as the interpreter
                 // applies it, so that its failure has the origin of the call.
-                if let CallTarget::Direct { function, .. } = target
+                if let CallTarget::Direct {
+                    function,
+                    type_arguments,
+                } = target
                     && let Some(row) = super::assertion(self.set, *function)
                 {
+                    // At a type open in this body each operand is packed with
+                    // the descriptor of the type it has at run time, so that
+                    // the reader of a failure renders it at that type; the
+                    // two operands share one descriptor, so the packed values
+                    // are equal exactly when the operands are.
+                    if row == CompilerIntrinsic::AssertEqual
+                        && let Some(ty) = type_arguments.first()
+                        && !ty.is_closed()
+                    {
+                        return self.open_equality(node, dst, ty, arguments, work);
+                    }
                     let operands = arguments.positional.iter().enumerate().collect();
                     self.operands(operands, work, |args| {
                         Task::Intrinsic(node, dst, row, args)
@@ -3298,6 +3312,40 @@ impl<'a> Frame<'a> {
     ) {
         let previous = self.bindings.insert(index, slot);
         work.push(Task::Restore(node, index, previous, slot));
+    }
+
+    /// `assert.equal` at `ty`, a type open in this body: each operand, in
+    /// written order, packed as an interface value with the descriptor of
+    /// `ty`, then the row over the two packed values.
+    fn open_equality<'n>(
+        &mut self,
+        node: &'n Node,
+        dst: Slot,
+        ty: &Type,
+        arguments: &'n Arguments,
+        work: &mut Vec<Task<'n>>,
+    ) -> Result<()>
+    where
+        'a: 'n,
+    {
+        let [expected, actual] = arguments.positional.as_slice() else {
+            return Err(Malformed("`assert.equal` takes two operands"));
+        };
+        let packed = [self.slot()?, self.slot()?];
+        let held = [self.slot()?, self.slot()?];
+        work.push(Task::Intrinsic(
+            node,
+            dst,
+            CompilerIntrinsic::AssertEqual,
+            packed.to_vec(),
+        ));
+        for ((operand, packed), held) in
+            [expected, actual].into_iter().zip(packed).zip(held).rev()
+        {
+            work.push(Task::Widen(node, packed, held, ty.clone()));
+            work.push(Task::Eval(operand, held));
+        }
+        Ok(())
     }
 
     /// Schedule in written order. Only the consumer sees layout order.

@@ -10,16 +10,18 @@
 //! stepper makes the frame in process, and the linked harness writes it.
 //! [`executed`] is the one reading of such a frame, whoever made it.
 //!
-//! A case is run whole or not at all: a test the check made unavailable, a
-//! test whose closure reaches a form the lowering refuses, and an
-//! `assert.equal` at a type the process does not compare make the whole case
-//! unavailable, by name, and nothing of it runs.
+//! A case is run whole or not at all: a test the check made unavailable and a
+//! test whose closure reaches a form the lowering refuses make the whole case
+//! unavailable, by name, and nothing of it runs. No operand type of
+//! `assert.equal` is refused.
 //!
 //! An assertion that does not hold reports its row and the origin of its
 //! call, and for `assert.equal` the structural trees of both operands. They
 //! are rendered here at the type the call compares at, which the lowering
-//! reads off the checked call ([`vibra_lower::equality_types`]), and written
-//! with the encoder the interpreter uses for the failure record.
+//! reads off the checked call ([`vibra_lower::equality_types`]), or at a type
+//! open in the activation of the call at the type the descriptor each operand
+//! was packed with names, with the type nodes the context of the test interned,
+//! and written with the encoder the interpreter uses for the failure record.
 
 use std::sync::Arc;
 
@@ -27,9 +29,11 @@ use vibra_diagnostics::DiagnosticCode;
 use vibra_exec::verified;
 use vibra_host::root_data::{Frame, RootCounters, RootKind, TestEnding, TestReport};
 use vibra_interp::MemoryBudget;
+use vibra_ir::arena::kind;
+use vibra_ir::arena::tree::TypeRow;
 use vibra_ir::external::CompilerIntrinsic;
 use vibra_ir::{
-    CheckedModuleSet, CheckedProgram, SourceOrigin, Trap, Type, encode_value,
+    CheckedModuleSet, CheckedProgram, SourceOrigin, Trap, Type, Value, encode_value,
 };
 use vibra_lower::{LowerError, equality_types, lower_tests};
 use vibra_nexus::tree::{Node, Tree};
@@ -291,13 +295,19 @@ fn outcome(
                         .iter()
                         .any(|node| matches!(node, Node::Opaque { .. }))
                 };
+                let rows = failure.types.as_slice();
                 if let Some((expected, actual)) = &failure.operands
                     && (sealed(expected) || sealed(actual))
                 {
                     return Ok(TestOutcome::AssertionFailed(TestAssertionFailure {
                         kind: FailureKind::Observation {
                             code: DiagnosticCode::ToolUnsupportedValue,
-                            type_info: compared(plan, &origin)?.clone(),
+                            type_info: unshown(
+                                plan,
+                                &origin,
+                                (expected, actual),
+                                rows,
+                            )?,
                         },
                         assertion: failure.row.symbol(),
                         expected: None,
@@ -308,7 +318,7 @@ fn outcome(
                 let (expected, actual) = match &failure.operands {
                     Some((expected, actual)) => {
                         let (expected, actual) =
-                            rendered(plan, &origin, expected, actual)?;
+                            rendered(plan, &origin, (expected, actual), rows)?;
                         (Some(expected), Some(actual))
                     }
                     None => (None, None),
@@ -370,23 +380,96 @@ fn compared<'a>(
 }
 
 /// The canonical value encodings of the two operands of the `assert.equal`
-/// called at `origin`, rendered at the type the call compares at.
+/// called at `origin`, rendered at the type the call compares at, with the
+/// type nodes `rows` the context of the test interned. At a type open in the
+/// activation of the call each operand is an interface value, packed with the
+/// descriptor of the type it has at run time, and is rendered at that type.
 fn rendered(
     plan: &TestTablePlan,
     origin: &SourceOrigin,
-    expected: &Tree,
-    actual: &Tree,
+    (expected, actual): (&Tree, &Tree),
+    rows: &[TypeRow],
 ) -> Result<(String, String), RootError> {
-    let ty = compared(plan, origin)?;
-    let rendering = Rendering::at(&plan.set, ty)?.over(&plan.lowered);
     let encoded = |tree: &Tree| {
-        // The operands of a failed comparison are shown without the nodes
-        // their context interned.
-        let value = rendering.value(tree, &[])?;
-        encode_value(&value, ty, plan.set.types()).map_err(|error| RootError::Misfit {
+        let (value, ty) = operand(plan, origin, tree, rows)?;
+        encode_value(&value, &ty, plan.set.types()).map_err(|error| RootError::Misfit {
             expected: ty.clone(),
             found: error.to_string(),
         })
     };
     Ok((encoded(expected)?, encoded(actual)?))
+}
+
+/// The value of one operand of the `assert.equal` called at `origin`, and
+/// the type it is rendered at: the type the call compares at, or at a type
+/// open in its activation the held type of the interface value the operand
+/// was packed as.
+fn operand(
+    plan: &TestTablePlan,
+    origin: &SourceOrigin,
+    tree: &Tree,
+    rows: &[TypeRow],
+) -> Result<(Value, Type), RootError> {
+    let ty = compared(plan, origin)?;
+    if ty.is_closed() {
+        let rendering = Rendering::at(&plan.set, ty)?.over(&plan.lowered);
+        return Ok((rendering.value(tree, rows)?, ty.clone()));
+    }
+    let rendering = Rendering::at(&plan.set, &Type::Any)?.over(&plan.lowered);
+    match &rendering.value(tree, rows)? {
+        Value::Interface { held_type, held } => {
+            Ok((held.as_ref().clone(), held_type.clone()))
+        }
+        other => Err(RootError::Misfit {
+            expected: Type::Any,
+            found: format!("{other:?}"),
+        }),
+    }
+}
+
+/// The type an operand of the `assert.equal` called at `origin` is observed
+/// at when it cannot be shown: the type the call compares at, or at a type
+/// open in its activation the type the descriptor the operand was packed
+/// with names.
+fn unshown(
+    plan: &TestTablePlan,
+    origin: &SourceOrigin,
+    (expected, actual): (&Tree, &Tree),
+    rows: &[TypeRow],
+) -> Result<Type, RootError> {
+    let ty = compared(plan, origin)?;
+    if ty.is_closed() {
+        return Ok(ty.clone());
+    }
+    let rendering = Rendering::at(&plan.set, &Type::Any)?.over(&plan.lowered);
+    // The two operands were packed with one descriptor.
+    let held = |tree: &Tree| -> Result<Option<Type>, RootError> {
+        let Some(Node::Object {
+            kind: kind::INTERFACE,
+            cells,
+            ..
+        }) = tree.node(Tree::ROOT)
+        else {
+            return Ok(None);
+        };
+        let Some(Node::Type { index }) = tree.node(cells.start.saturating_add(1))
+        else {
+            return Ok(None);
+        };
+        Ok(rendering
+            .leaves(tree, rows)?
+            .into_iter()
+            .find(|(leaf, _)| leaf == index)
+            .map(|(_, ty)| ty))
+    };
+    let (left, right) = (held(expected)?, held(actual)?);
+    match (left, right) {
+        (Some(left), Some(right)) if left == right => Ok(left),
+        _ => Err(RootError::Frame(format!(
+            "the operands of `{}` at {}:{:?} are not packed with one descriptor",
+            CompilerIntrinsic::AssertEqual.symbol(),
+            origin.source_id(),
+            origin.span()
+        ))),
+    }
 }

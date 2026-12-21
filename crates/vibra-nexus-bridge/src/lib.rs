@@ -208,7 +208,7 @@
 //!
 //! | Field | Value |
 //! | --- | --- |
-//! | `format` | `@rootFrame.v2` |
+//! | `format` | `@rootFrame.v3` |
 //! | `root` | the `root` of the record |
 //! | `ending` | `@returned`, status 0; `@trap`, 1001; `@memoryExhausted`, 1002 |
 //! | `diagnostics` | a list of `{code level origin}`: the code and its level, and the origin `{sourceId start end}` when the ending has one. Empty for `@returned`; the one of the trap for `@trap`; the one of the host event, without origin, for `@memoryExhausted` |
@@ -228,9 +228,10 @@
 //! assertion did not hold), `@trap` or `@memoryExhausted`; `diagnostics`,
 //! `counters` and `dispatches` are those of the test, as for an expression
 //! root. `failure` is present exactly for `@failed`: `{row origin expected
-//! actual}`, the assertion row's symbol, the origin of its call when it has
-//! one, and for `assert.equal` alone the trees of both operands, expected
-//! first.
+//! actual types}`, the assertion row's symbol, the origin of its call when it
+//! has one, and for `assert.equal` alone the trees of both operands, expected
+//! first, and `types`, present exactly when they reach a type node the context
+//! interned at run time, as for a payload.
 //!
 //! A node is `{node: @scalar class bits}`, `{node: @object kind variant first
 //! count}` (its cells are the `count` nodes from `first`), `{node: @text kind

@@ -1,0 +1,120 @@
+use @std.assert enduse
+
+type Point of {x: I32 y: I32} endtype
+
+type Pair of {I32 Str} endtype
+
+type Shape
+  case circle {radius: F64}
+  case empty
+endtype
+
+type Celsius of F64 endtype
+
+fn n takes {v: I32} returns r: I32 do return v endfn
+
+fn b takes {v: U8} returns r: U8 do return v endfn
+
+fn same(T)
+  takes {expected: T actual: T}
+  returns done: Void
+  given {T: Encodable}
+  do
+    assert.equal(expected actual)
+    return void
+endfn
+
+fn parsed
+  takes {good: Bool}
+  returns r: Result(I32 Shape)
+  do
+    if good then return Result.ok(value: n(1i32)) endif
+    return Result.err(error: Shape.empty())
+endfn
+
+test "a declared record" do
+  assert.equal(Point(x: 1i32 y: 2i32) Point(x: 1i32 y: n(3i32)))
+endtest
+
+test "a result" do
+  assert.equal(Result.err(error: Shape.circle(radius: 1.5f64)) parsed(false))
+endtest
+
+test "two zeros and two nans" do
+  let nan be F64.div(0.0f64 0.0f64) endlet
+  assert.equal({ratio: 0.0f32 nan: nan} {ratio: F32.neg(0.0f32) nan: F64.neg(nan)})
+endtest
+
+test "two held types" do
+  let expected: Any be b(200u8) endlet
+  let actual: Any be 200u16 endlet
+  assert.equal(expected actual)
+endtest
+
+test "a generic record" do
+  same(Point(x: n(1i32) y: 2i32) Point(x: 2i32 y: 2i32))
+endtest
+
+test "a dict, bytes, a wrapper and an atom" do
+  assert.equal(
+    {
+      entries: [n(2i32): "b" n(1i32): "a"]
+      bytes: Bytes([b(1u8)])
+      degrees: Celsius(21.5f64)
+      color: @red
+    }
+    {
+      entries: [n(1i32): "a"]
+      bytes: Bytes([b(1u8) b(2u8)])
+      degrees: Celsius(21.5f64)
+      color: @red
+    }
+  )
+endtest
+
+test "a generic operand that cannot be shown" do
+  let held: Any be
+    fn
+      takes {v: I32}
+      returns r: I32
+      do
+        return v
+    endfn
+  endlet
+  same(held held)
+endtest
+
+test "every kind" do
+  assert.equal(Point(x: n(1i32) y: 2i32) Point(x: 1i32 y: n(2i32)))
+  assert.equal(Pair(n(1i32) "a") Pair(1i32 "a"))
+  assert.equal(Shape.circle(radius: 1.5f64) Shape.circle(radius: 1.5f64))
+  assert.equal(Shape.empty() Shape.empty())
+  assert.equal(Celsius(21.5f64) Celsius(21.5f64))
+  assert.equal({b: n(1i32) a: "x"} {a: "x" b: 1i32})
+  assert.equal({n(1i32) "x"} {1i32 "x"})
+  assert.equal([n(2i32): "b" n(1i32): "a"] [n(1i32): "a" n(2i32): "b"])
+  assert.equal(Bytes([b(1u8) b(2u8)]) Bytes([b(1u8) b(2u8)]))
+  assert.equal(@red @red)
+  assert.equal(Option.some(value: n(1i32)) Option.some(value: 1i32))
+  assert.equal(parsed(true) parsed(true))
+  assert.equal(Result.err(error: Shape.empty()) parsed(false))
+  assert.equal([[n(1i32)] []] [[1i32] []])
+  let nan be F64.div(0.0f64 0.0f64) endlet
+  assert.equal([nan 1.0f64] [F64.neg(nan) 1.0f64])
+  let point: Any be Point(x: n(1i32) y: 2i32) endlet
+  let again: Any be Point(x: 1i32 y: 2i32) endlet
+  assert.equal(point again)
+  same({n(1i32) Shape.empty()} {1i32 Shape.empty()})
+endtest
+
+fn boxed(T)
+  takes {item: T}
+  returns held: Any
+  do
+    let held: Any be [item] endlet
+    return held
+endfn
+
+test "a held type built at run time" do
+  assert.equal(boxed(1u8) boxed(2u8))
+endtest

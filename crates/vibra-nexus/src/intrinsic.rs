@@ -17,15 +17,19 @@
 //! failure of `assert.equal` keeps the trees of both operands, which whoever
 //! reads it renders at the checked type of the operands.
 //!
-//! Two values of a type the walk renders have the same canonical encoding
-//! exactly when they have the same tree: a `Bool`, a `U8` or a `Void` is one
-//! scalar, and a `Str` one text node. An interface value is an object of two
-//! cells, the held value and the descriptor of its type, and a descriptor is
-//! a leaf of its index: two interface values have one tree when their
-//! descriptors are one index and their held values have one tree, so equal
-//! values of different types are unequal. The lowering refuses `assert.equal`
-//! at every other type, so no other kind is compared here yet: a later kind
-//! comes with its comparison.
+//! Two values of one encodable type have the same canonical encoding exactly
+//! when they have the same tree. A scalar is one node of its bits, a NaN read
+//! as the one canonical NaN and the two zeros kept apart, as the encoding
+//! does; a `Str`, an atom and a `Bytes` are their content. Every other value
+//! is an object whose kind, variant and cells its type fixes: a product keeps
+//! its fields in one order for its type, a variant names its case by index,
+//! and a dict holds its entries in key order. An interface value is an object
+//! of two cells, the held value and the descriptor of its type, and one type
+//! is one index of the type table: two interface values have one tree when
+//! their held types are one type and their held values have one tree, so
+//! equal values of different types are unequal. At a type open in its
+//! activation the lowering widens both operands with the one descriptor of
+//! their type at run time, which changes neither answer.
 //!
 //! # Representation
 //!
