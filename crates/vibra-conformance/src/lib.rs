@@ -30,6 +30,7 @@
 //! expectations are compared through. Every other case is unavailable until
 //! the step that makes its observations exist registers a handler.
 
+pub mod cache;
 mod corpus;
 pub mod differential;
 pub mod edit;

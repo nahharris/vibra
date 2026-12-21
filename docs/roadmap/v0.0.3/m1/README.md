@@ -300,5 +300,5 @@ The final row requires every branch of this graph.
 | 74 | X3-11 | [Product proofs by branch](steps/74.md) | 15 | landed | [evidence](evidence/74-product-proofs.md) |
 | 75 | X3-18 | [Named interpret root](steps/75.md) | 72 | landed | evidence in the step commit |
 | 76 | X3-15 | [Structural rows](steps/76.md) | 31, 56 | landed | [evidence](evidence/76-structural-rows.md) |
-| 77 | tooling | [Corpus cache](steps/77.md) | — | not started | — |
+| 77 | tooling | [Corpus cache](steps/77.md) | — | landed | [evidence](evidence/77-corpus-cache.md) |
 | 60 | exit | [Windows qualification](steps/60.md) | 64, 65, 66, 67, 73, 74, 75, 76, 77 | not started | — |

@@ -85,7 +85,9 @@ fn as_edit_case(root: &Path) {
 fn a_case_with_no_handler_is_unavailable_and_fails_the_run() {
     let root = one_reader_case("");
     let corpus = Corpus::discover(&root).expect("the corpus loads");
-    let report = ConformanceRunner::new(ProfileDispatcher::new()).run(&corpus);
+    let report = ConformanceRunner::new(ProfileDispatcher::new())
+        .without_cache()
+        .run(&corpus);
     assert!(
         matches!(&report.cases()[0].status, CaseStatus::Unavailable { reason }
             if reason.contains("no handler runs operation `reader`")),
@@ -217,13 +219,23 @@ fn the_runner_says_what_is_not_compared_on_native() {
     assert_eq!(output.status.code(), Some(0));
     let stdout = text(&output.stdout);
     let lines: Vec<&str> = stdout.lines().collect();
-    let [.., native, total, note] = lines.as_slice() else {
-        panic!("{stdout}");
-    };
-    assert!(native.starts_with("native: "), "{stdout}");
-    assert!(total.starts_with("conformance total: "), "{stdout}");
+    let note = lines.last().copied().unwrap_or("");
+    assert!(
+        lines.iter().any(|line| line.starts_with("native: ")),
+        "{stdout}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("conformance total: ")),
+        "{stdout}"
+    );
+    assert!(
+        lines.iter().any(|line| line.starts_with("cache ")),
+        "{stdout}"
+    );
     assert_eq!(
-        *note,
+        note,
         "not compared on native for a workspaceRun case: the diagnostics of a run, \
          each with its code, level, source and span"
     );
@@ -326,7 +338,9 @@ fn status_under(
 ) -> CaseStatus {
     let corpus = Corpus::discover(root).expect("the corpus loads");
     let dispatcher = ProfileDispatcher::new().with_handler(profile, Fixed(observation));
-    let report = ConformanceRunner::new(dispatcher).run(&corpus);
+    let report = ConformanceRunner::new(dispatcher)
+        .without_cache()
+        .run(&corpus);
     report.cases()[0].status.clone()
 }
 
@@ -338,7 +352,9 @@ fn a_matching_observation_passes_and_counts_as_passed() {
         ConformanceProfile::StaticV2,
         Fixed(CaseObservation::new(Verdict::Accepted)),
     );
-    let report = ConformanceRunner::new(dispatcher).run(&corpus);
+    let report = ConformanceRunner::new(dispatcher)
+        .without_cache()
+        .run(&corpus);
     assert_eq!(report.cases()[0].status, CaseStatus::Passed);
     assert_eq!(
         report.cases()[0].provided_profile,
@@ -488,7 +504,9 @@ fn two_closest_handlers_are_a_failure_not_a_choice() {
             ConformanceProfile::ReaderV2,
             Fixed(CaseObservation::new(Verdict::Accepted)),
         );
-    let report = ConformanceRunner::new(dispatcher).run(&corpus);
+    let report = ConformanceRunner::new(dispatcher)
+        .without_cache()
+        .run(&corpus);
     assert!(
         matches!(&report.cases()[0].status, CaseStatus::Failed { reason } if reason.contains("several handlers")),
         "{:?}",

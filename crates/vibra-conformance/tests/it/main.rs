@@ -16,6 +16,7 @@ mod targets;
 
 mod ambient_reads;
 mod architecture_boundary;
+mod cache;
 mod coverage;
 mod deep_nesting;
 mod diagnostic_registry;

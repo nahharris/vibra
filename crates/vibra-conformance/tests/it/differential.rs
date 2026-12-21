@@ -1273,7 +1273,9 @@ fn one_comparison_agrees_between_runner_and_differential_compare() {
             ConformanceProfile::InterpreterV2,
             FixedTargetRun(observed.to_owned()),
         );
-        let report = ConformanceRunner::new(dispatcher).run(&corpus);
+        let report = ConformanceRunner::new(dispatcher)
+            .without_cache()
+            .run(&corpus);
         let runner_passed = report.cases()[0].status == CaseStatus::Passed;
 
         assert_eq!(same, should_match, "{label}: same_observation");
@@ -1297,7 +1299,9 @@ fn one_comparison_agrees_between_runner_and_differential_compare() {
             ConformanceProfile::InterpreterV2,
             FixedTargetRun(invalid.to_owned()),
         );
-        let report = ConformanceRunner::new(dispatcher).run(&corpus);
+        let report = ConformanceRunner::new(dispatcher)
+            .without_cache()
+            .run(&corpus);
         assert!(
             matches!(report.cases()[0].status, CaseStatus::Failed { .. }),
             "{label}: runner arm must fail on invalid schema: {:?}",

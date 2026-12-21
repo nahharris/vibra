@@ -1,5 +1,5 @@
 //! The conformance runner's command line:
-//! `vibra-conformance [--root <dir>] [--deadline <seconds>]`.
+//! `vibra-conformance [--root <dir>] [--deadline <seconds>] [--no-cache]`.
 //!
 //! It runs every case of the corpus, prints one line per case, one count line
 //! per profile, one per executor of the differential harness, the total, and one
@@ -43,7 +43,14 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), String> {
-    let Options { root, deadline } = parse_options(std::env::args_os().skip(1))?;
+    let Options {
+        root,
+        deadline,
+        no_cache,
+    } = parse_options(std::env::args_os().skip(1))?;
+    if no_cache {
+        vibra_conformance::cache::disable_cache();
+    }
     let corpus = Corpus::discover(&root).map_err(|error| error.to_string())?;
     if corpus.is_empty() {
         return Err("corpus is empty".to_owned());
@@ -82,6 +89,9 @@ fn run() -> Result<(), String> {
         println!("{executor}");
     }
     println!("conformance total: {}", report.total());
+    for line in vibra_conformance::cache::cache_report().lines() {
+        println!("{line}");
+    }
     println!("{NOT_COMPARED_ON_NATIVE}");
     let executor_failed = executors.iter().any(ExecutorReport::has_failures);
     if report.is_success() && !executor_failed {
@@ -157,6 +167,8 @@ struct Options {
     /// How long one linked executable may run: the one `--deadline <seconds>`
     /// option, or [`process::DEFAULT_DEADLINE`].
     deadline: Duration,
+    /// Whether `--no-cache` was given.
+    no_cache: bool,
 }
 
 /// The options of the command line.
@@ -166,8 +178,14 @@ where
 {
     let mut root = None;
     let mut deadline = None;
+    let mut no_cache = false;
     while let Some(argument) = arguments.next() {
-        if argument == "--deadline" {
+        if argument == "--no-cache" {
+            if no_cache {
+                return Err("--no-cache is given more than once".to_owned());
+            }
+            no_cache = true;
+        } else if argument == "--deadline" {
             let seconds = arguments
                 .next()
                 .and_then(|seconds| seconds.to_str()?.parse::<u64>().ok())
@@ -197,5 +215,6 @@ where
     Ok(Options {
         root: root.unwrap_or_else(vibra_conformance::corpus_root),
         deadline: deadline.unwrap_or(process::DEFAULT_DEADLINE),
+        no_cache,
     })
 }

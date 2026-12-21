@@ -21,6 +21,9 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
+  # The corpus cache is a local speed-up. CI observes every case on every
+  # push, so the full corpus stays the gate.
+  VIBRA_CONFORMANCE_NO_CACHE: "1"
   # No CI step opens a debugger and no test reads debuginfo, so skipping it
   # shortens every compile and link, Cranelift included. Local builds keep the
   # default profile.

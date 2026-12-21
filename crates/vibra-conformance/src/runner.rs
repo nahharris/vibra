@@ -139,13 +139,26 @@ impl RunReport {
 #[derive(Debug)]
 pub struct ConformanceRunner {
     dispatcher: ProfileDispatcher,
+    use_cache: bool,
 }
 
 impl ConformanceRunner {
     /// A runner over `dispatcher`.
     #[must_use]
     pub const fn new(dispatcher: ProfileDispatcher) -> Self {
-        Self { dispatcher }
+        Self {
+            dispatcher,
+            use_cache: true,
+        }
+    }
+
+    /// This runner, observing every case without reading or writing the cache.
+    /// Tests whose handlers are not the standard set use this so a stored
+    /// observation of the same files cannot stand in for a different handler.
+    #[must_use]
+    pub const fn without_cache(mut self) -> Self {
+        self.use_cache = false;
+        self
     }
 
     /// Runs every case, on as many threads as the machine has, and reports
@@ -202,10 +215,30 @@ impl ConformanceRunner {
     }
 
     /// Runs one case.
+    ///
+    /// A cache hit replays the stored observation through the same comparison
+    /// as a miss, so a stale expectation still fails.
     #[must_use]
     pub fn run_case(&self, case: &Case) -> CaseReport {
         let case_id = case.manifest().id.clone();
-        match self.dispatcher.dispatch(case) {
+        let dispatched = if self.use_cache
+            && let Some(hit) = crate::cache::lookup_runner(case)
+        {
+            crate::cache::note_runner(true);
+            crate::cache::remember_interpreter(case, &hit, true);
+            hit
+        } else {
+            if self.use_cache {
+                crate::cache::note_runner(false);
+            }
+            let result = self.dispatcher.dispatch(case);
+            if self.use_cache {
+                crate::cache::store_runner(case, &result);
+                crate::cache::remember_interpreter(case, &result, false);
+            }
+            result
+        };
+        match dispatched {
             DispatchResult::Executed {
                 required,
                 provided,

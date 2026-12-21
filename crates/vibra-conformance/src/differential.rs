@@ -462,6 +462,18 @@ pub fn observe(
     quota: Quota,
     executables: &mut Executables,
 ) -> Result<Observed, HandlerError> {
+    crate::cache::observe_cached(case, executor.as_str(), quota, || {
+        observe_uncached(case, executor, quota, executables)
+    })
+}
+
+/// [`observe`] without the cache: the observation itself.
+fn observe_uncached(
+    case: &Case,
+    executor: Executor,
+    quota: Quota,
+    executables: &mut Executables,
+) -> Result<Observed, HandlerError> {
     if let Some(reason) = missing_reason(executor) {
         return Ok(Observed::Missing(reason.to_owned()));
     }
