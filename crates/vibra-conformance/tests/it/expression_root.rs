@@ -1548,8 +1548,8 @@ fn native_code_refuses_a_root_as_the_stepper_does_and_builds_nothing() {
     let directory = scratch_directory("native-refused");
     let mut executables = Executables::new(directory.clone());
     for id in [
-        "V2-CONTRACT-anonymous-requires-ok",
-        "V2-CONTRACT-anonymous-ensures-else",
+        "V2-TYPE-NOMINAL-dict-key-atom",
+        "V2-TYPE-CONVERT-dict-from-list",
     ] {
         let case = committed(&corpus, id);
         let stepper = refused(&case);

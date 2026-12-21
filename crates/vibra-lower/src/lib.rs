@@ -38,6 +38,7 @@
 //! and an `await` also name their own entry of it; no other instruction or
 //! terminator has an origin operand.
 
+mod compare;
 mod dict;
 mod emit;
 mod layout;
@@ -392,8 +393,8 @@ fn lower_into(
     allocated: impl FnMut(),
     types: &mut TypeInterner,
 ) -> Result<Program, LowerError> {
-    let bodies = program.reachable();
-    preflight(program, &bodies, Roots::Entry)?;
+    let (bodies, atoms) = bodies(program);
+    preflight(program, &bodies, Roots::Entry, atoms)?;
     let (params, shapes) = entry_params(program, leaves)?;
     let mut lowered = emit::program(program, &bodies, allocated, types)?;
     if shapes
@@ -425,8 +426,8 @@ fn lower_into(
 /// refused first. [`LowerError::Malformed`] if an invariant of checked IR is
 /// violated.
 pub fn lower_tests(program: &CheckedProgram) -> Result<Program, LowerError> {
-    let bodies = program.reachable();
-    preflight(program, &bodies, Roots::Tests)?;
+    let (bodies, atoms) = bodies(program);
+    preflight(program, &bodies, Roots::Tests, atoms)?;
     let set = program.module_set();
     for root in program.roots() {
         let function = set
@@ -529,8 +530,10 @@ fn preflight(
     program: &CheckedProgram,
     bodies: &[Body],
     roots: Roots,
+    atoms: bool,
 ) -> Result<(), LowerError> {
     let mut walk = Walk::new(program, bodies, roots);
+    walk.atoms = atoms;
     while let Some(item) = walk.next() {
         let reason = match item {
             Ok(name) if form::REFUSED.contains(&name) => Refusal::NotLowered(name),
@@ -584,8 +587,9 @@ pub fn test_uses(program: &CheckedProgram) -> Uses {
 /// the operands of a failure at that origin are rendered.
 #[must_use]
 pub fn equality_types(program: &CheckedProgram) -> Vec<(SourceOrigin, Type)> {
-    let bodies = program.reachable();
+    let (bodies, atoms) = bodies(program);
     let mut walk = Walk::new(program, &bodies, Roots::Tests);
+    walk.atoms = atoms;
     let mut types = Vec::new();
     while let Some(item) = walk.step() {
         if let Item::Equality(ty, origin) = item {
@@ -597,8 +601,9 @@ pub fn equality_types(program: &CheckedProgram) -> Vec<(SourceOrigin, Type)> {
 }
 
 fn uses_of(program: &CheckedProgram, roots: Roots) -> Uses {
-    let bodies = program.reachable();
+    let (bodies, atoms) = bodies(program);
     let mut walk = Walk::new(program, &bodies, roots);
+    walk.atoms = atoms;
     let mut uses = Uses::default();
     while let Some(item) = walk.step() {
         if let Item::Row(row) = item {
@@ -653,6 +658,12 @@ struct Walk<'p> {
     /// A registry body has no source expression. Attribute its refusal to
     /// the first call that reached it, even when that body is walked later.
     calls: BTreeMap<usize, &'p SourceOrigin>,
+    /// The types the lowering writes a descriptor of in the nodes opened so
+    /// far, open ones among them.
+    descriptors: Vec<Type>,
+    /// Whether a descriptor of an atom type can exist, which no row of
+    /// `Ordered` matches.
+    atoms: bool,
 }
 
 impl<'p> Walk<'p> {
@@ -665,6 +676,8 @@ impl<'p> Walk<'p> {
             origin: None,
             calls: BTreeMap::new(),
             items: Vec::new(),
+            descriptors: Vec::new(),
+            atoms: false,
         }
     }
 
@@ -762,7 +775,10 @@ impl<'p> Walk<'p> {
             }
             Expr::Variable { .. } => items.push(form(form::VARIABLE)),
             Expr::Global(_) => items.push(form(form::GLOBAL)),
-            Expr::Function { .. } => items.push(form(form::FUNCTION)),
+            Expr::Function { type_arguments, .. } => {
+                items.push(form(form::FUNCTION));
+                self.descriptors.extend(type_arguments.iter().cloned());
+            }
             Expr::Closure { closure, captures } => {
                 items.push(form(form::CLOSURE));
                 if matches!(closure.value_type, Type::Proc(_)) {
@@ -868,10 +884,28 @@ impl<'p> Walk<'p> {
                 if product && layout::holds_plan(self.set, value_type) {
                     extra.push(form::PRODUCT_PLAN);
                 }
+                // A predicate runs at the arguments of the type it guards.
+                if extra.first() == Some(&form::INVARIANT)
+                    && let Type::Declared(_, arguments) = value_type
+                {
+                    self.descriptors.extend(arguments.iter().cloned());
+                }
+                // A key with no static comparison is compared by the member a
+                // selection at its descriptor gives, but for an atom, which
+                // `Ordered` has no row for.
                 if matches!(construction, Construction::Dict(_))
                     && layout::key_comparer(self.program, value_type).is_none()
                 {
-                    extra.push(form::OTHER_DICT_KEY);
+                    match layout::key_compare(self.set, value_type) {
+                        Some(call)
+                            if select::selectable(self.set, &call)
+                                && !self.atoms
+                                && !layout::mentions_atom(&call.receiver) =>
+                        {
+                            self.descriptors.push(call.receiver);
+                        }
+                        _ => extra.push(form::OTHER_DICT_KEY),
+                    }
                 }
                 for (at, name) in extra.into_iter().enumerate() {
                     items.insert(2 + at, form(name));
@@ -885,13 +919,14 @@ impl<'p> Walk<'p> {
                 items.extend([Item::Node(collection), Item::Node(key)]);
             }
             Expr::Call { target, arguments } => {
+                self.descriptors
+                    .extend(call_descriptors(self.program, target));
                 call_items(
-                    self.program,
+                    self,
                     form::CALL,
                     target,
                     defaulted(arguments),
                     &mut items,
-                    &mut self.calls,
                     &node.origin,
                 );
                 items.extend(arguments.positional.iter().map(Item::Node));
@@ -900,13 +935,14 @@ impl<'p> Walk<'p> {
                 );
             }
             Expr::TailCall { target, arguments } => {
+                self.descriptors
+                    .extend(call_descriptors(self.program, target));
                 call_items(
-                    self.program,
+                    self,
                     form::TAIL_CALL,
                     target,
                     defaulted(arguments),
                     &mut items,
-                    &mut self.calls,
                     &node.origin,
                 );
                 items.extend(arguments.positional.iter().map(Item::Node));
@@ -930,10 +966,11 @@ impl<'p> Walk<'p> {
                 items.push(form(form::WIDEN_TO_INTERFACE));
                 // The descriptor of an open held type is instantiated over
                 // the descriptors the activation was passed.
-                if layout::type_of(self.set, value)
-                    .is_some_and(|held| !held.is_closed())
-                {
-                    items.push(form(form::OPEN_WIDENING));
+                if let Some(held) = layout::type_of(self.set, value) {
+                    if !held.is_closed() {
+                        items.push(form(form::OPEN_WIDENING));
+                    }
+                    self.descriptors.push(held);
                 }
                 items.push(Item::Node(value));
             }
@@ -1127,18 +1164,190 @@ fn construction_items<'p>(construction: &'p Construction, items: &mut Vec<Item<'
     }
 }
 
+/// The types a call of `target` writes a descriptor of: the type arguments
+/// of its callee, and for a selected call those of the receiver, the
+/// interface's arguments and the member's own.
+fn call_descriptors(program: &CheckedProgram, target: &CallTarget) -> Vec<Type> {
+    let mut types = match target {
+        CallTarget::Value(_) => return Vec::new(),
+        _ => layout::type_arguments(program, target).unwrap_or_default(),
+    };
+    if let CallTarget::Contract(call) = target {
+        types.push(call.receiver.clone());
+        types.extend(call.arguments.iter().cloned());
+        types.extend(call.member_arguments.iter().cloned());
+    }
+    types
+}
+
+/// The bodies the lowering walks and writes: those
+/// [`CheckedProgram::reachable_admitting`] lists when it admits a member of
+/// a declared implementation of `Equatable` or `Ordered` only if the
+/// program can select that implementation.
+///
+/// A call that selects at run time enters a row only if a descriptor matches
+/// its receiver key. Every descriptor a run holds is a type the lowering
+/// writes, or one instantiated from such types over others, so each node of
+/// it has the head of a node of a type the lowering writes: one a call, a
+/// function value, a widening or an invariant of a body names, or the
+/// receiver, an argument or a choice of a row a run can select, which an
+/// entry or a selection of a choice writes. So a row can be selected only if
+/// the head of its receiver is among those heads. Admitting a row can reach
+/// more bodies and more rows, so the admitted rows are found as a least fixed
+/// point.
+pub(crate) fn bodies(program: &CheckedProgram) -> (Vec<Body>, bool) {
+    let set = program.module_set();
+    let structural = [vibra_ir::Library::Equatable, vibra_ir::Library::Ordered]
+        .into_iter()
+        .filter_map(|library| set.library().get(library))
+        .collect::<Vec<_>>();
+    // The declared row of each member of the two interfaces, by function.
+    let mut gated = BTreeMap::new();
+    for (position, row) in set.implementations().iter().enumerate() {
+        if structural.contains(&&row.contract().interface) {
+            for (_, function) in row.members() {
+                gated.insert(*function, position);
+            }
+        }
+    }
+    if gated.is_empty() {
+        return (program.reachable(), false);
+    }
+    let mut selectable = BTreeSet::new();
+    loop {
+        let bodies = program.reachable_admitting(&|function| {
+            gated
+                .get(&function)
+                .is_none_or(|row| selectable.contains(row))
+        });
+        let mut walk = Walk::new(program, &bodies, Roots::Entry);
+        while let Some(item) = walk.step() {
+            walk.answer(item);
+        }
+        let mut heads = Heads::default();
+        for ty in &walk.descriptors {
+            heads.add(ty);
+        }
+        // The rows a run can select, and the types their entries write.
+        let mut rows = BTreeSet::new();
+        loop {
+            let mut grown = false;
+            for (position, row) in set.implementations().iter().enumerate() {
+                // A selection matches the receiver and the positional arguments.
+                if !rows.contains(&position)
+                    && heads.has(row.receiver())
+                    && row.contract().arguments.iter().all(|ty| heads.has(ty))
+                {
+                    rows.insert(position);
+                    let choices = row.choices().entries().iter().map(|(_, ty)| ty);
+                    for ty in std::iter::once(row.receiver())
+                        .chain(&row.contract().arguments)
+                        .chain(choices)
+                    {
+                        heads.add(ty);
+                    }
+                    grown = true;
+                }
+            }
+            if !grown {
+                break;
+            }
+        }
+        let wanted = gated
+            .values()
+            .copied()
+            .filter(|row| rows.contains(row))
+            .collect::<BTreeSet<_>>();
+        if wanted.is_subset(&selectable) {
+            return (bodies, heads.atoms());
+        }
+        selectable.extend(wanted);
+    }
+}
+
+/// The heads of the nodes of the types a program writes descriptors of: the
+/// form of each node with its head row, or its component count or position.
+#[derive(Default)]
+struct Heads {
+    types: TypeInterner,
+    seen: std::collections::HashSet<(
+        vibra_exec::TypeForm,
+        Option<vibra_exec::TypeHead>,
+        u32,
+    )>,
+    visited: BTreeSet<u32>,
+}
+
+impl Heads {
+    fn head(
+        &self,
+        node: TypeRef,
+    ) -> Option<(vibra_exec::TypeForm, Option<vibra_exec::TypeHead>, u32)> {
+        let node = self.types.nodes().get(node.index())?;
+        Some(if node.form.has_head_row() {
+            let row = usize::try_from(node.head).ok()?;
+            (node.form, Some(self.types.heads().get(row)?.clone()), 0)
+        } else {
+            (node.form, None, node.head)
+        })
+    }
+
+    /// Adds the head of each node of `ty` but a binder. A type the table
+    /// cannot hold is no descriptor a program writes.
+    fn add(&mut self, ty: &Type) {
+        let Ok(node) = self.types.intern(ty) else {
+            return;
+        };
+        let mut pending = vec![node];
+        while let Some(node) = pending.pop() {
+            if !self.visited.insert(node.0) {
+                continue;
+            }
+            if let Some(head) = self.head(node)
+                && head.0 != vibra_exec::TypeForm::Param
+            {
+                self.seen.insert(head);
+            }
+            if let Some(found) = self.types.nodes().get(node.index()) {
+                pending.extend(found.components.iter().copied());
+            }
+        }
+    }
+
+    /// Whether an atom or an atom singleton type is among those added.
+    fn atoms(&self) -> bool {
+        self.seen.iter().any(|(form, ..)| {
+            matches!(
+                form,
+                vibra_exec::TypeForm::Atom | vibra_exec::TypeForm::AtomSingleton
+            )
+        })
+    }
+
+    /// Whether the head of `ty` is among those added.
+    fn has(&mut self, ty: &Type) -> bool {
+        let Ok(node) = self.types.intern(ty) else {
+            return false;
+        };
+        // A binder of the key matches any type.
+        self.head(node).is_some_and(|head| {
+            head.0 == vibra_exec::TypeForm::Param || self.seen.contains(&head)
+        })
+    }
+}
+
 /// The items of a call's target: the target's form, the form of the call
 /// itself, `call`, and the callee of a call of a value. `defaulted` says that
 /// the call leaves a label to its default.
 fn call_items<'p>(
-    program: &CheckedProgram,
+    walk: &mut Walk<'p>,
     call: &'static str,
     target: &'p CallTarget,
     defaulted: bool,
     items: &mut Vec<Item<'p>>,
-    calls: &mut BTreeMap<usize, &'p SourceOrigin>,
     origin: &'p SourceOrigin,
 ) {
+    let (program, atoms, calls) = (walk.program, walk.atoms, &mut walk.calls);
     match target {
         CallTarget::Direct {
             function,
@@ -1182,7 +1391,8 @@ fn call_items<'p>(
             // Selected labels and the body use the same implementation key.
             // The checked reachability walk includes every possible body.
             None if matches!(target, CallTarget::Contract(call)
-                if select::selectable(program.module_set(), call)) =>
+                if select::selectable(program.module_set(), call)
+                    && !(atoms && select::orders(program.module_set(), call))) =>
             {
                 if matches!(
                     layout::callee_type(program.module_set(), target),
@@ -1194,7 +1404,9 @@ fn call_items<'p>(
             // A member the descriptor of an interface value selects, or the
             // member its interface binds for a sealed grant.
             None if matches!(target, CallTarget::Contract(call)
-                if select::held(program.module_set(), call) && !defaulted) =>
+                if select::held(program.module_set(), call)
+                    && (!defaulted || program.module_set().grant_contract_target(call).is_none())
+                    && !(atoms && select::orders(program.module_set(), call))) =>
             {
                 let set = program.module_set();
                 if let CallTarget::Contract(call) = target {
@@ -1309,7 +1521,7 @@ fn bytes_pack_while_str_is_refused_before_emission() {
 
 #[cfg(test)]
 #[test]
-fn str_patterns_and_structural_dict_keys_are_refused_but_bytes_and_package_wrappers_lower()
+fn str_patterns_and_atom_dict_keys_are_refused_but_bytes_tuple_keys_and_package_wrappers_lower()
  {
     for (body, refusal, units) in [
         (
@@ -1325,8 +1537,8 @@ fn str_patterns_and_structural_dict_keys_are_refused_but_bytes_and_package_wrapp
         ),
         (
             "let d: Dict({I32 I32} U8) be [{1i32 2i32}: 1u8] endlet",
-            Some(form::OTHER_DICT_KEY),
-            0,
+            None,
+            3,
         ),
         (
             "let d: Dict(I32 U8) be [2i32: 1u8 1i32: 2u8] endlet",

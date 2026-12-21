@@ -442,9 +442,38 @@ Steps 30 and 31 own the instruction. This note fixes what it reads.
   always an interface value and nothing is tested.
 - A default member is selected through an interface value as on an open
   receiver: the entry of the held type's row enters the inherited body.
-- Not selected through an interface value yet: a member of the structural
-  `Equatable` and `Ordered` (56), and a call that omits a labelled
-  argument. Each is refused as `non-static contract call`.
+- A call through an interface value that omits a labelled argument fills
+  it from the held row (76): the selection of the label's entry reads the
+  held descriptor, as the member's does. A row of a grant has no descriptor
+  to select from, so a defaulted call that can reach a grant is refused as
+  `non-static contract call`.
+- `Equatable` and `Ordered` have a **structural row** for each closed
+  type the program instantiates them at structurally (76): an atom, an atom
+  singleton, a tuple and a record, each a node of the type table. Its key
+  is the shape over one binder per component. Its `equal` or `compare`
+  entry reads each component's descriptor from its environment and selects
+  the member at it, then compares the components left to right, in
+  canonical field order for a record, and answers at the first that is not
+  equal; the last is a tail transfer. The default members of the interface
+  are inherited bodies, lowered once, as for a declared row. `Atom`'s
+  `equal` compares the spellings with `str.equal`. No row orders atoms
+  (their order is by the UTF-8 bytes of the spelling, which no intrinsic
+  gives), so an `Ordered` call in a program where an atom descriptor can
+  reach it, and a dict whose key mentions an atom, are refused. `List`,
+  `Option` and `Dict` implement neither interface
+  ([spec](../../../../spec/02-type-system.md#dict-keys-equality-and-order)),
+  so they have no row.
+- The stdlib declares rows of both interfaces for types whose members the
+  slice cannot lower (`Char`, `Str`). A declared row of either is lowered
+  only where a descriptor of its receiver, and of each of its interface's
+  arguments, can reach a selection: the lowering walks the reachable bodies
+  for the types they write as descriptors, takes the rows whose key those
+  types match, adds the types those rows mention, and repeats until no
+  row is added. The checker's reachability admits such a row's members on
+  the same condition (`CheckedProgram::reachable_admitting`).
+- A dict whose key type names no `Ordered` function statically compares
+  its keys with the member a selection of `Ordered.compare` at the key's
+  descriptor gives.
 
 ## The value walk
 

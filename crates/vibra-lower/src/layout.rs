@@ -153,6 +153,35 @@ pub(super) fn key_comparer(program: &CheckedProgram, dict: &Type) -> Option<usiz
     (Scope::of(function).count() == 0 && function.defaults.is_empty()).then_some(id)
 }
 
+/// The `Ordered.compare` call that compares two keys of the dict type `dict`,
+/// with the key as its receiver: where [`key_comparer`] names no function, a
+/// selection at the key's descriptor gives the member.
+pub(super) fn key_compare(
+    set: &CheckedModuleSet,
+    dict: &Type,
+) -> Option<vibra_ir::ContractCall> {
+    let [key, _] = set.library().arguments_of(Library::Dict, dict)? else {
+        return None;
+    };
+    Some(vibra_ir::ContractCall {
+        interface: set.library().get(Library::Ordered)?.clone(),
+        member: "compare".to_owned(),
+        receiver: key.clone(),
+        arguments: Vec::new(),
+        choices: NamedTypes::empty(),
+        member_arguments: Vec::new(),
+    })
+}
+
+/// Whether `ty` mentions `Atom` or an atom singleton type.
+pub(super) fn mentions_atom(ty: &Type) -> bool {
+    let mut found = false;
+    ty.visit(&mut |inner| {
+        found |= matches!(inner, Type::Atom | Type::AtomSingleton(_));
+    });
+    found
+}
+
 /// The variant indices of the cases `less`, `equal` and `greater` of the
 /// library's `Ordering`, in that order.
 pub(super) fn ordering_cases(set: &CheckedModuleSet) -> Option<[u32; 3]> {

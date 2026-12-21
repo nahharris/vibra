@@ -208,3 +208,34 @@ endfn";
     // `8 + 8` for the `U8`, and twice `5 + 100 + 100` for the `U16`.
     agrees(source, Value::U16(426));
 }
+
+/// A call through an interface value that leaves a labelled argument to its
+/// default takes the default the held value's row gives it: the descriptor
+/// the value holds selects the entry of the label as it selects the member.
+#[test]
+fn an_omitted_label_takes_the_default_of_the_held_row() {
+    let source = "
+interface Weigh
+  type Unit endtype
+  fn weigh takes {value: Self} labelled {extra: List(Unit) be []} returns r: U64 endfn
+  impl U8
+    type Unit of U8 endtype
+    fn weigh takes {value: Self} labelled {extra: List(U8) be []} returns r: U64 do return U64.add(List.length(extra) 10u64) endfn
+  endimpl
+endinterface
+fn measure takes {value: Weigh(Unit: U8)} returns r: U64 do return U64.add(Weigh.weigh(value) Weigh.weigh(value extra: [1u8 2u8])) endfn
+fn sample returns r: U64 do
+  let a: Weigh(Unit: U8) be 5u8 endlet
+  return measure(a)
+endfn";
+    // `10 + 0` with the default, and `10 + 2` with the written list.
+    let program = agrees(source, Value::U64(22));
+    let selected = program
+        .functions
+        .iter()
+        .flat_map(|function| &function.blocks)
+        .flat_map(|block| &block.insts)
+        .filter(|inst| matches!(inst, Inst::Select { .. }))
+        .count();
+    assert!(selected >= 3, "{program}");
+}

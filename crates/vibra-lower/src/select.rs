@@ -17,11 +17,11 @@
 //! function with every binder in front of the operands, as a static call of
 //! that function passes them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use vibra_exec::{
     Block, Callee, FUNCTION_CAPTURES, FuncId, Function, Implementation as Row, Inst,
-    Part, Slot, Terminator, TypeInterner,
+    Part, Slot, Terminator, TypeForm, TypeHead, TypeInterner,
 };
 use vibra_ir::{
     CheckedFunction, CheckedModuleSet, ContractCall, Implementation, Library,
@@ -29,6 +29,7 @@ use vibra_ir::{
 };
 
 use super::LowerError::{self, Malformed};
+use super::compare::{self, Comparison, Shape};
 use super::layout::{self, Scope};
 
 type Result<T> = std::result::Result<T, LowerError>;
@@ -168,11 +169,155 @@ fn over_key(ty: &Type, key: &[usize], binders: usize) -> Option<Type> {
 }
 
 /// Whether the interface `interface` is one a type may implement with no
-/// declaration, so that a receiver can have no row.
+/// declaration.
 fn structural(set: &CheckedModuleSet, interface: &TypeId) -> bool {
-    [Library::Equatable, Library::Ordered]
-        .into_iter()
-        .any(|library| set.library().get(library) == Some(interface))
+    compared(set, interface).is_some()
+}
+
+/// For `Equatable` and `Ordered`, whose structural rows the lowering writes,
+/// the member those rows compare by and whether it orders.
+fn compared(
+    set: &CheckedModuleSet,
+    interface: &TypeId,
+) -> Option<(&'static str, bool)> {
+    if set.library().get(Library::Equatable) == Some(interface) {
+        Some(("equal", false))
+    } else if set.library().get(Library::Ordered) == Some(interface) {
+        Some(("compare", true))
+    } else {
+        None
+    }
+}
+
+/// Whether `call` is a call of `Ordered`, which has no row for an atom: a
+/// selected one is refused where the program can hold the descriptor of an
+/// atom type (`crate::bodies`).
+pub(super) fn orders(set: &CheckedModuleSet, call: &ContractCall) -> bool {
+    compared(set, &call.interface).is_some_and(|(_, order)| order)
+}
+
+/// The shapes of the structural rows a program can select: each atom,
+/// tuple and record shape of a type in `types`, the table of every
+/// descriptor the program writes. A descriptor at run time is one of those
+/// nodes or one instantiated from them, so its shape is among them.
+fn shapes(types: &TypeInterner) -> Result<Vec<Shape>> {
+    let heads = types.heads();
+    let head = |at: u32| {
+        heads
+            .get(usize::try_from(at).unwrap_or(usize::MAX))
+            .ok_or(Malformed("a type node without its head row"))
+    };
+    let mut found = BTreeSet::new();
+    for node in types.nodes() {
+        let shape = match node.form {
+            TypeForm::Atom => Shape::Atom,
+            TypeForm::AtomSingleton => match head(node.head)? {
+                TypeHead::AtomSingleton(text) => Shape::Singleton(text.clone()),
+                _ => return Err(Malformed("an atom node without its text")),
+            },
+            TypeForm::Tuple => Shape::Tuple(node.components.len()),
+            TypeForm::Record => match head(node.head)? {
+                TypeHead::Record(names) => Shape::Record(names.clone()),
+                _ => return Err(Malformed("a record node without its names")),
+            },
+            _ => continue,
+        };
+        found.insert(shape);
+    }
+    Ok(found.into_iter().collect())
+}
+
+/// A row of the table: a declared implementation, or the structural one of
+/// a shape.
+enum Key<'s> {
+    Declared(&'s Implementation),
+    Structural(Shape),
+}
+
+/// What an entry reads of its row.
+struct View {
+    binders: usize,
+    plan: Plan,
+    receiver: Type,
+    arguments: Vec<Type>,
+    choices: Vec<(String, Type)>,
+}
+
+impl Key<'_> {
+    fn view(&self) -> Result<View> {
+        Ok(match self {
+            Self::Declared(row) => View {
+                binders: row.binders().len(),
+                plan: plan(row).ok_or(Malformed("a binder no selection fixes"))?,
+                receiver: row.receiver().clone(),
+                arguments: row.contract().arguments.clone(),
+                choices: row
+                    .choices()
+                    .entries()
+                    .iter()
+                    .map(|(name, ty)| (name.clone(), ty.clone()))
+                    .collect(),
+            },
+            Self::Structural(shape) => View {
+                binders: shape.binders(),
+                plan: Plan {
+                    key: (0..shape.binders()).collect(),
+                    derived: Vec::new(),
+                },
+                receiver: shape.receiver()?,
+                arguments: Vec::new(),
+                choices: Vec::new(),
+            },
+        })
+    }
+
+    /// The function of the member `member` of `interface` this row enters:
+    /// for a structural row, a default of the interface.
+    fn target(
+        &self,
+        set: &CheckedModuleSet,
+        interface: &TypeId,
+        member: &str,
+    ) -> Option<usize> {
+        match self {
+            Self::Declared(row) => target(set, row, member),
+            Self::Structural(_) => {
+                set.interfaces().get(interface)?.member(member)?.default
+            }
+        }
+    }
+}
+
+/// The rows of `interface` in the table: its implementations in the order of
+/// the module set, then, for `Equatable` and `Ordered`, the structural row of
+/// each shape of `shapes` that has one. An atom has no `Ordered` row. A
+/// declared row of the two whose members the program leaves out is left out
+/// too: no descriptor the program writes matches its key (`crate::bodies`).
+fn keys<'s>(
+    set: &'s CheckedModuleSet,
+    interface: &'s TypeId,
+    shapes: &[Shape],
+    ids: &BTreeMap<usize, FuncId>,
+) -> Vec<Key<'s>> {
+    let structural = structural(set, interface);
+    let mut keys = rows(set, interface)
+        .filter(|row| {
+            !structural
+                || row.members().is_empty()
+                || row.members().iter().any(|(_, id)| ids.contains_key(id))
+        })
+        .map(Key::Declared)
+        .collect::<Vec<_>>();
+    if let Some((_, order)) = compared(set, interface) {
+        keys.extend(
+            shapes
+                .iter()
+                .filter(|shape| !(order && shape.is_atom()))
+                .cloned()
+                .map(Key::Structural),
+        );
+    }
+    keys
 }
 
 /// The implementations of `interface`, in the order of the module set.
@@ -231,10 +376,20 @@ fn target(set: &CheckedModuleSet, row: &Implementation, member: &str) -> Option<
 /// The prefix of the signature belongs to the interface for an inherited
 /// body and to the implementation otherwise. The rest belongs to the member.
 fn own_binders(row: &Implementation, function: &CheckedFunction) -> Option<usize> {
+    own(
+        row.contract().arguments.len(),
+        row.binders().len(),
+        function,
+    )
+}
+
+/// [`own_binders`] of a row with `arguments` positional arguments and
+/// `binders` binders.
+fn own(arguments: usize, binders: usize, function: &CheckedFunction) -> Option<usize> {
     let prefix = if Scope::of(function).is_default() {
-        row.contract().arguments.len()
+        arguments
     } else {
-        row.binders().len()
+        binders
     };
     function.signature.binders().len().checked_sub(prefix)
 }
@@ -261,20 +416,21 @@ pub(super) fn held(set: &CheckedModuleSet, call: &ContractCall) -> bool {
         && supplied_by_every_row(set, call)
 }
 
-/// Whether the interface of `call` declares the member, has a row and none
-/// without a declaration, and every row can construct the activation of the
-/// member and give every choice its entry selects.
+/// Whether the interface of `call` declares the member, has a row, and every
+/// row can construct the activation of the member and give every choice its
+/// entry selects. A structural row of `Equatable` or `Ordered` always can:
+/// its `equal` or `compare` is written for it, and every other member is a
+/// default of `Ordered`, which takes no binder of the row.
 fn supplied_by_every_row(set: &CheckedModuleSet, call: &ContractCall) -> bool {
-    if structural(set, &call.interface)
-        || set
-            .interfaces()
-            .get(&call.interface)
-            .and_then(|interface| interface.member(&call.member))
-            .is_none()
+    if set
+        .interfaces()
+        .get(&call.interface)
+        .and_then(|interface| interface.member(&call.member))
+        .is_none()
     {
         return false;
     }
-    let mut any = false;
+    let mut any = structural(set, &call.interface);
     for row in rows(set, &call.interface) {
         any = true;
         let Some(plan) = plan(row) else {
@@ -428,6 +584,26 @@ impl Table {
         origins: &mut Vec<SourceOrigin>,
         types: &mut TypeInterner,
     ) -> Result<Vec<Row>> {
+        let shapes = shapes(types)?;
+        // The entry of a tuple or a record row selects the comparison of
+        // each component, so the member it compares by is selected too.
+        if shapes.iter().any(|shape| !shape.is_atom()) {
+            for named in &mut self.named {
+                if let Some((name, _)) = compared(set, &named.interface)
+                    && !named.members.is_empty()
+                    && !named
+                        .members
+                        .iter()
+                        .any(|member| member.name == name && member.label.is_none())
+                {
+                    named.members.push(Member {
+                        name: name.to_owned(),
+                        label: None,
+                        defaults: BTreeMap::new(),
+                    });
+                }
+            }
+        }
         // The entries of each row of each interface, by member number. An
         // entry may name another interface's choice, which adds that
         // interface last, with no member to write an entry for.
@@ -437,19 +613,50 @@ impl Table {
             let interface = named.interface.clone();
             let members = named.members.clone();
             let mut of_rows = Vec::new();
-            for row in rows(set, &interface) {
-                let plan = plan(row).ok_or(Malformed("a binder no selection fixes"))?;
+            for key in keys(set, &interface, &shapes, ids) {
+                let view = key.view()?;
                 let mut own = Vec::new();
                 for (number, member) in members.iter().enumerate() {
-                    // A destination member with no reachable activation
-                    // for this key has no function in the program.
-                    if target(set, row, &member.name)
-                        .is_some_and(|id| !ids.contains_key(&id))
-                    {
-                        continue;
-                    }
-                    let entry =
-                        self.entry(set, ids, row, &plan, member, origins, types)?;
+                    let entry = match (&key, compared(set, &interface)) {
+                        (Key::Structural(shape), Some((name, order)))
+                            if member.name == name && member.label.is_none() =>
+                        {
+                            let comparison = if order {
+                                Comparison::Order(
+                                    layout::ordering_cases(set)
+                                        .ok_or(Malformed("no Ordering"))?,
+                                )
+                            } else {
+                                Comparison::Equal
+                            };
+                            let origin = rows(set, &interface)
+                                .find_map(|row| row.member(name))
+                                .and_then(|id| set.functions().get(id))
+                                .map(|function| function.origin.clone())
+                                .ok_or(Malformed(
+                                    "a structural interface without a row",
+                                ))?;
+                            compare::entry(
+                                shape,
+                                comparison,
+                                (index(at)?, index(number)?),
+                                &origin,
+                                origins,
+                            )?
+                        }
+                        _ => {
+                            let id = key
+                                .target(set, &interface, &member.name)
+                                .ok_or(Malformed("a row without the member"))?;
+                            // A destination member with no reachable
+                            // activation for this key has no function in the
+                            // program.
+                            if !ids.contains_key(&id) {
+                                continue;
+                            }
+                            self.entry(set, ids, id, &view, member, origins, types)?
+                        }
+                    };
                     functions.push(entry);
                     own.push((index(number)?, FuncId(index(functions.len() - 1)?)));
                 }
@@ -467,22 +674,23 @@ impl Table {
             } else {
                 Vec::new()
             };
-            for (row, members) in rows(set, &named.interface).zip(entries) {
+            for (row, members) in keys(set, &named.interface, &shapes, ids)
+                .iter()
+                .zip(entries)
+            {
                 if members.is_empty() && !named.choices {
                     continue;
                 }
-                let plan = plan(row).ok_or(Malformed("a binder no selection fixes"))?;
-                let binders = row.binders().len();
+                let view = row.view()?;
                 let mut key = |ty: &Type| {
-                    let ty = over_key(ty, &plan.key, binders)
+                    let ty = over_key(ty, &view.plan.key, view.binders)
                         .ok_or(Malformed("a type of a row outside its key"))?;
                     types.intern(&ty).map_err(|_| {
                         Malformed("a type of a row is not held by the table")
                     })
                 };
-                let receiver = key(row.receiver())?;
-                let arguments = row
-                    .contract()
+                let receiver = key(&view.receiver)?;
+                let arguments = view
                     .arguments
                     .iter()
                     .map(&mut key)
@@ -490,16 +698,17 @@ impl Table {
                 let choices = names
                     .iter()
                     .map(|name| {
-                        let choice = row
-                            .choices()
-                            .get(name)
+                        let choice = view
+                            .choices
+                            .iter()
+                            .find_map(|(given, ty)| (given == name).then_some(ty))
                             .ok_or(Malformed("a row without a choice"))?;
                         key(choice)
                     })
                     .collect::<Result<Vec<_>>>()?;
                 table.push(Row {
                     interface,
-                    binders: index(plan.key.len())?,
+                    binders: index(view.plan.key.len())?,
                     receiver,
                     arguments,
                     choices,
@@ -510,27 +719,27 @@ impl Table {
         Ok(table)
     }
 
-    /// The entry of `member` for `row`, whose binders `plan` fixes.
+    /// The entry of `member` for the row `view` gives, which enters the
+    /// function `id`.
     #[allow(clippy::too_many_arguments)]
     fn entry(
         &mut self,
         set: &CheckedModuleSet,
         ids: &BTreeMap<usize, FuncId>,
-        row: &Implementation,
-        plan: &Plan,
+        id: usize,
+        view: &View,
         member: &Member,
         origins: &mut Vec<SourceOrigin>,
         types: &mut TypeInterner,
     ) -> Result<Function> {
-        let binders = row.binders().len();
-        let id = target(set, row, &member.name)
-            .ok_or(Malformed("a row without the member"))?;
+        let binders = view.binders;
+        let plan = &view.plan;
         let function = set
             .functions()
             .get(id)
             .ok_or(Malformed("unknown function"))?;
-        let own =
-            own_binders(row, function).ok_or(Malformed("wrong member binders"))?;
+        let own = own(view.arguments.len(), binders, function)
+            .ok_or(Malformed("wrong member binders"))?;
         let (callee, operands) = if member.label.is_some() {
             (
                 *member
@@ -592,12 +801,12 @@ impl Table {
                 args.push(dst);
                 Ok(())
             };
-            for ty in &row.contract().arguments {
+            for ty in &view.arguments {
                 append(&mut args, ty)?;
             }
             args.extend((0..index(own)?).map(Slot));
-            append(&mut args, row.receiver())?;
-            for (_, ty) in row.choices().entries() {
+            append(&mut args, &view.receiver)?;
+            for (_, ty) in &view.choices {
                 append(&mut args, ty)?;
             }
         } else {

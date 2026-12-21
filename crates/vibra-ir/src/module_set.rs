@@ -192,6 +192,11 @@ pub struct Facts {
     /// Entry reachability distinguishes unconditional edges from members
     /// reachable only when a model is widened to their host interface.
     pub(crate) unconditional: BTreeSet<usize>,
+    /// The members a call of `Equatable` or `Ordered` that selects no
+    /// implementation statically may enter, and those a comparison of dict
+    /// keys open in a type parameter may enter: entered unless the caller of
+    /// [`crate::CheckedProgram::reachable_admitting`] leaves one out.
+    pub(crate) structural: BTreeSet<usize>,
     /// Generic direct edges retain their substitution for destination dispatch.
     pub(crate) direct: Vec<(usize, Vec<Type>)>,
     /// Open destination calls and the conservative union of their targets.
@@ -231,7 +236,11 @@ impl Facts {
     /// has always read it.
     pub(crate) fn compare_keys(&mut self, tables: &Tables<'_>, key: &Type) {
         self.calls.extend(ordered_targets(tables));
-        self.unconditional.extend(key_targets(tables, key));
+        if key.is_open() {
+            self.structural.extend(key_targets(tables, key));
+        } else {
+            self.unconditional.extend(key_targets(tables, key));
+        }
     }
 
     pub(crate) fn dispatch(&mut self, tables: &Tables<'_>, call: &ContractCall) {
@@ -259,6 +268,13 @@ impl Facts {
                     .or_default()
                     .extend(targets);
             }
+        } else if static_target(tables, call).is_none()
+            && [Library::Equatable, Library::Ordered]
+                .into_iter()
+                .any(|library| tables.library.get(library) == Some(&call.interface))
+        {
+            self.calls.extend(&targets);
+            self.structural.extend(targets);
         } else {
             self.enter(targets);
         }

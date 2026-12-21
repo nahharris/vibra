@@ -19,6 +19,8 @@ pub struct CheckedProgram {
     roots: Vec<usize>,
     reached: Vec<Body>,
     widened: BTreeSet<TypeId>,
+    /// The narrowed targets of open destination calls, by body.
+    destinations: BTreeMap<Body, BTreeSet<usize>>,
 }
 
 /// A body of a module set, whose facts its flow holds.
@@ -159,10 +161,12 @@ impl CheckedProgram {
                 });
             }
         }
-        let mut resolved = Self::resolve(&module_set, roots, &BTreeMap::new());
+        let mut resolved =
+            Self::resolve(&module_set, roots, &BTreeMap::new(), &|_: usize| true);
         let destinations = destination_targets(&module_set, &resolved.0);
         if !destinations.is_empty() {
-            resolved = Self::resolve(&module_set, roots, &destinations);
+            resolved =
+                Self::resolve(&module_set, roots, &destinations, &|_: usize| true);
         }
         let (reached, widened) = resolved;
         Ok(Self {
@@ -171,6 +175,7 @@ impl CheckedProgram {
             roots: roots.to_vec(),
             reached,
             widened,
+            destinations,
         })
     }
 
@@ -255,6 +260,20 @@ impl CheckedProgram {
         self.reached.clone()
     }
 
+    /// [`CheckedProgram::reachable`], where a body enters a function that a
+    /// call of `Equatable` or `Ordered` selecting no implementation
+    /// statically may select, or that a comparison of dict keys open in a
+    /// type parameter may enter, only if `admitted` holds for it. Every other
+    /// edge is the same, so with an `admitted` that always holds the list is
+    /// [`CheckedProgram::reachable`]'s.
+    ///
+    /// A caller that knows which closed types a run can select at uses this
+    /// to leave out the implementations of other types.
+    #[must_use]
+    pub fn reachable_admitting(&self, admitted: &dyn Fn(usize) -> bool) -> Vec<Body> {
+        Self::resolve(&self.module_set, &self.roots, &self.destinations, admitted).0
+    }
+
     /// The static target of a call in a body reachable from this entry.
     #[must_use]
     pub fn static_contract_target(&self, call: &ContractCall) -> Option<usize> {
@@ -269,6 +288,7 @@ impl CheckedProgram {
         set: &CheckedModuleSet,
         roots: &[usize],
         selected: &BTreeMap<Body, BTreeSet<usize>>,
+        admitted: &dyn Fn(usize) -> bool,
     ) -> (Vec<Body>, BTreeSet<TypeId>) {
         let mut widened = BTreeSet::new();
         let mut deferred: BTreeMap<TypeId, BTreeSet<usize>> = BTreeMap::new();
@@ -291,6 +311,7 @@ impl CheckedProgram {
                 reads,
                 calls: _,
                 unconditional,
+                structural,
                 direct,
                 destinations: _,
                 candidates,
@@ -302,6 +323,12 @@ impl CheckedProgram {
             } = facts;
             pending.extend(reads.iter().map(|index| Body::Global(*index)));
             let mut calls = unconditional.clone();
+            calls.extend(
+                structural
+                    .iter()
+                    .copied()
+                    .filter(|target| admitted(*target)),
+            );
             calls.extend(direct.iter().map(|(id, _)| *id));
             calls.extend(selected.get(&body).unwrap_or(candidates));
             for interface in widenings {
@@ -342,6 +369,7 @@ fn destination_targets(
     let mut unknown = BTreeSet::new();
     for facts in reached.iter().filter_map(|body| facts_of(set, *body)) {
         unknown.extend(facts.unconditional.iter().copied());
+        unknown.extend(facts.structural.iter().copied());
         unknown.extend(&facts.candidates);
         unknown.extend(facts.models.values().flatten());
         for (callable, _) in &facts.values {

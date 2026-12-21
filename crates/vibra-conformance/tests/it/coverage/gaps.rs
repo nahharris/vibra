@@ -51,8 +51,8 @@ const TEST_CASE: &str = "V2-PROJECT-test-order";
 /// The operation whose root the stepper and the linked process both run.
 const ROOT_OPERATION: &str = "interpret";
 /// An `interpret` case whose root reaches a form the slice does not have: its
-/// entry passes an anonymous function.
-const REFUSED_ROOT_CASE: &str = "V2-CONTRACT-anonymous-requires-ok";
+/// entry builds a dict whose key is an atom, which no row orders.
+const REFUSED_ROOT_CASE: &str = "V2-TYPE-NOMINAL-dict-key-atom";
 
 /// A piece of item 13.
 enum Part {
@@ -1145,8 +1145,8 @@ fn the_list_and_byte_rows_are_supported_and_their_neighbours_stay_gaps() {
 /// `dict.entries` is in the slice as an intrinsic and as a native row, and a
 /// dict literal as a form (step 35): each cell inverted is untrue. `dict.next`,
 /// `dict.fromList` and `other dict key` stay gaps: iteration is step 39, a
-/// conversion selects `Ordered.compare` of an open key, and a structural or
-/// open key is refused by that name.
+/// conversion selects `Ordered.compare` of an open key, and a key that
+/// mentions an atom is refused by that name: no row orders atoms.
 #[test]
 fn dict_entries_and_literals_are_supported_and_their_neighbours_stay_gaps() {
     let text = text();
@@ -2092,8 +2092,8 @@ fn parity_agrees_with_the_gaps() {
         "a matched cell was checked"
     );
 
-    // Its root calls a contract member on an interface value.
-    let refused = "V2-TYPE-INTERFACE-labelled-member";
+    // Its root builds a dict whose key is an atom.
+    let refused = REFUSED_ROOT_CASE;
     let conflict = |id: &str, column, kind, name: &str| GapConflict {
         case_id: id.to_owned(),
         column,
@@ -2108,13 +2108,13 @@ fn parity_agrees_with_the_gaps() {
             refused,
             Column::Windows,
             GapKind::Form,
-            form::DYNAMIC_CONTRACT
+            form::OTHER_DICT_KEY
         )]
     );
     assert_eq!(
         conflicts[0].to_string(),
-        "native-parity.tsv row `V2-TYPE-INTERFACE-labelled-member` column \
-         `windows` is matched, and the case uses the form `non-static contract call`, \
+        "native-parity.tsv row `V2-TYPE-NOMINAL-dict-key-atom` column \
+         `windows` is matched, and the case uses the form `other dict key`, \
          which native-gaps.tsv marks a gap there"
     );
     // Every refused form is named, not the first alone: the case calls

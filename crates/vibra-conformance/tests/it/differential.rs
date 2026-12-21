@@ -2667,7 +2667,7 @@ fn one_build_per_case() {
     };
     assert_eq!(built(&native), (9, 18, 9));
 
-    for id in ["V2-RUNTIME-run-stdin", "V2-CONTRACT-anonymous-requires-ok"] {
+    for id in ["V2-RUNTIME-run-stdin", "V2-TYPE-NOMINAL-dict-key-atom"] {
         for &quota in Quota::ALL {
             let observed =
                 native.observe(corpus_case(&corpus, id), Executor::Native, quota);

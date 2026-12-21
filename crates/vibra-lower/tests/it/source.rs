@@ -1247,7 +1247,7 @@ fn refuses_unsupported_subforms() {
         ("type Good of U8 where fn takes {n: U8} returns b: Bool do return Bool.true() endfn else 'a' endtype
           fn sample returns r: Result(Good Char) do return Good(1u8) endfn", form::OTHER_LITERAL),
         ("fn generic(T) takes {x: T} returns r: Ordering given {T: Ordered} do return Ordered.compare(x x) endfn
-          fn sample returns r: Ordering do return generic(4u8) endfn", form::DYNAMIC_CONTRACT),
+          fn sample returns r: Ordering do return generic(@a) endfn", form::DYNAMIC_CONTRACT),
     ] {
         let (_, program) = checked(&format!("{CORE}\n{source}"));
         assert_eq!(super::refusal(&program), reason, "{source}");

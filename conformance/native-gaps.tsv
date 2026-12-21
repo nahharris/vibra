@@ -14,10 +14,12 @@
 #   keeps its receiver and row; one over a held value keeps its descriptor
 #   and reboxes each `Self` position of its result at each await.
 # - The form row `non-static contract call` stays a gap for what it still
-#   refuses: a call of an interface whose rows are structural (`Equatable`,
-#   `Ordered` of a structural type), or with no row, or a row whose bound
-#   label is not a single binder, and a call through an interface value that
-#   leaves a labelled argument to its default.
+#   refuses: a call of an interface with no row, or a row whose bound label is
+#   not a single binder, an `Ordered` call in a program where an atom can be
+#   the receiver (no row orders atoms), and a call through an interface value
+#   that leaves a labelled argument to the default of a grant's row. A call of
+#   `Equatable` or `Ordered` at a structural type selects the row the
+#   lowering builds for each closed type the program instantiates it at.
 # - The form row `Expr::WidenToInterface` says that a value of a closed type
 #   becomes an interface value. One whose type is open in a type parameter of
 #   its activation is the row `widening of an open held type`: the value holds
@@ -28,9 +30,11 @@
 #   bare or with an `else`, is the row `construction with invariant` too, and one
 #   that can hold a plan is the row `plan held in a product`.
 # - The form row `Construction::Dict` says that a dict is built whose key type
-#   names one implementation of `Ordered` statically. A key that conforms
-#   structurally (an atom, a tuple, a record), a key open in a type parameter of
-#   its activation, and a generic implementation are the row `other dict key`.
+#   names one implementation of `Ordered` statically; any other key but one
+#   that mentions an atom is compared by the member a selection of
+#   `Ordered.compare` at its descriptor gives. A key that mentions an atom, or
+#   one in a program where an atom can reach an `Ordered` call, is the row
+#   `other dict key`.
 # - The form row `Expr::Closure` includes a closure over a plan, and
 #   `Expr::Function` a procedure used as a value.
 # - The form row `CallTarget::Value` says that a callable value is called with

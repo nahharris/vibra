@@ -155,16 +155,131 @@ fn sample returns r: I32 do return I32.add(total(Bag(Box(4i32))) total(Bag(Flag(
     assert_eq!(holder, 2, "{program}");
 }
 
-/// A member of an interface a type may implement with no declaration keeps
-/// its refusal: a receiver may have no row.
+fn ordering(case: &str) -> Value {
+    Value::Variant {
+        case: case.into(),
+        fields: Vec::new(),
+    }
+}
+
+/// The function of `program` whose name ends with `name`.
+fn named<'p>(program: &'p Program, name: &str) -> &'p vibra_exec::Function {
+    program
+        .functions
+        .iter()
+        .find(|function| function.name.ends_with(name))
+        .unwrap_or_else(|| panic!("no {name} in\n{program}"))
+}
+
+/// `Ordered` at a type parameter selects the declared row of the type it
+/// runs at, as a declared interface does (`docs/spec/02-type-system.md`,
+/// "Dict keys, equality, and order").
 #[test]
-fn a_structural_interface_keeps_its_refusal() {
+fn a_structural_interface_selects_the_row_of_the_closed_type() {
     let source = "fn least(T) takes {a: T b: T} returns r: Ordering given {T: Ordered} do return Ordered.compare(a b) endfn
         fn sample returns r: Ordering do return least(1u8 2u8) endfn";
+    let program = agrees(source, ordering("less"));
+    assert_eq!(selections(&program), [(0, Part::Member(0), 0)], "{program}");
+    // Only the row of `U8` is held: no descriptor of another type exists.
+    assert_eq!(program.implementations.len(), 1, "{program}");
+}
+
+/// The inherited `Ordered.greater` at `I32` keeps one body: it calls
+/// `compare` at its open `Self`, which selects the row of `I32`, and the
+/// body is entered again at `U8` from the same function.
+#[test]
+fn an_inherited_default_of_ordered_selects_compare_at_each_receiver() {
+    let source = "fn sample returns r: Bool do
+          return Bool.and(Ordered.greater(3i32 2i32) Ordered.lessOrEqual(4u8 4u8))
+        endfn";
+    let program = agrees(
+        source,
+        Value::Variant {
+            case: "true".into(),
+            fields: Vec::new(),
+        },
+    );
+    let greater = program
+        .functions
+        .iter()
+        .filter(|function| function.name.ends_with("Ordered.greater"))
+        .count();
+    assert_eq!(greater, 1, "{program}");
+    assert!(
+        selections(&program)
+            .iter()
+            .any(|(_, part, _)| *part == Part::Member(0)),
+        "{program}"
+    );
+}
+
+/// A tuple and a record compare component by component in storage order,
+/// each by the row its component's descriptor selects; the first component
+/// that is not `equal` decides, and the last is a tail call.
+#[test]
+fn a_tuple_and_a_record_compare_by_their_components_rows() {
+    let source = "fn order(T) takes {a: T b: T} returns r: Ordering given {T: Ordered} do return Ordered.compare(a b) endfn
+        fn same(T) takes {a: T b: T} returns r: Bool given {T: Equatable} do return Equatable.equal(a b) endfn
+        fn isLess takes {o: Ordering} returns r: Bool do match o case Ordering.less() return true case _ return false endmatch endfn
+        fn isGreater takes {o: Ordering} returns r: Bool do match o case Ordering.greater() return true case _ return false endmatch endfn
+        fn isEqual takes {o: Ordering} returns r: Bool do match o case Ordering.equal() return true case _ return false endmatch endfn
+        fn sample returns r: Bool do
+          return Bool.and(
+            Bool.and(isLess(order({1u8 9u16} {1u8 10u16})) isGreater(order({x: 2u8 y: 1u16} {x: 1u8 y: 5u16})))
+            Bool.and(isEqual(Ordered.compare({4u8 5u8} {4u8 5u8})) Bool.not(same({x: 3u8 y: 4u16} {x: 3u8 y: 5u16})))
+          )
+        endfn";
+    let program = agrees(
+        source,
+        Value::Variant {
+            case: "true".into(),
+            fields: Vec::new(),
+        },
+    );
+    let tuple = named(&program, "the structural compare of a tuple of 2");
+    let tail = tuple.blocks.iter().any(|block| {
+        matches!(
+            block.term,
+            Terminator::TailCall {
+                callee: Callee::Indirect(_),
+                ..
+            }
+        )
+    });
+    assert!(tail, "{program}");
+    named(&program, "the structural equal of {x y}");
+}
+
+/// An atom equals by its text. `Equatable` has a row for `Atom` and for each
+/// atom singleton type a descriptor names.
+#[test]
+fn an_atom_equals_by_its_text() {
+    let source = "fn same(T) takes {a: T b: T} returns r: Bool given {T: Equatable} do return Equatable.equal(a b) endfn
+        fn sample returns r: Bool do
+          let x: Atom be @red endlet
+          let y: Atom be @blue endlet
+          return Bool.and(same(x x) Bool.not(same(x y)))
+        endfn";
+    let program = agrees(
+        source,
+        Value::Variant {
+            case: "true".into(),
+            fields: Vec::new(),
+        },
+    );
+    named(&program, "the structural equal of Atom");
+}
+
+/// No row of the execution IR orders two atoms' texts, so `Ordered` has no
+/// row for an atom, and a call of it that selects is refused where the
+/// program can hold the descriptor of an atom type.
+#[test]
+fn ordered_at_an_atom_keeps_its_refusal() {
+    let source = "fn least(T) takes {a: T b: T} returns r: Ordering given {T: Ordered} do return Ordered.compare(a b) endfn
+        fn sample returns r: Ordering do let x: Atom be @a endlet return least(x x) endfn";
     let (_, program) = checked(source);
     assert_eq!(crate::refusal(&program), form::DYNAMIC_CONTRACT);
 }
-
 #[test]
 fn destination_dispatch_uses_both_closed_keys_at_each_activation() {
     let source = "fn widen(T) takes {n: I16} returns r: T given {T: From(I16)} do return From.convert(n) endfn
@@ -367,4 +482,24 @@ type Box(T) of T impl Feed(T) endimpl endtype
 fn check(T S) takes {x: T item: S ok: Bool} returns r: I32 given {T: Feed(S)} do return Feed.feed(x item ok) endfn
 fn sample returns r: I32 do return I32.add(check(Box(1u8) 2u8 Bool.false()) check(Box(1i32) 2i32 Bool.true())) endfn";
     agrees(source, Value::I32(12));
+}
+
+#[test]
+fn a_dict_key_with_no_static_comparison_is_compared_by_its_selected_row() {
+    let source = "
+fn count(K) takes {a: K b: K} returns n: U64 given {K: Ordered} do
+  let d: Dict(K U8) be [a: 1u8 b: 2u8] endlet
+  return List.length(Dict.entries(d))
+endfn
+fn sample returns n: U64 do
+  let d: Dict({I32 I32} U8) be [{2i32 1i32}: 1u8 {1i32 5i32}: 2u8 {1i32 3i32}: 3u8] endlet
+  return U64.add(List.length(Dict.entries(d)) count(1u8 2u8))
+endfn";
+    let program = agrees(source, Value::U64(5));
+    assert!(
+        program
+            .functions
+            .iter()
+            .any(|function| function.name == "the structural compare of a tuple of 2"),
+    );
 }

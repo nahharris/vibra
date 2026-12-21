@@ -436,14 +436,15 @@ enum Task<'a> {
     Build(&'a Node, Slot, ObjectKind, u32, Vec<Slot>),
     /// The dict of the keys and values in the slots, alternately in written
     /// order, whose keys the module function of this index compares.
-    Dict(&'a Node, Slot, usize, Vec<Slot>),
+    Dict(&'a Node, Slot, Option<usize>, Vec<Slot>, &'a Type),
     /// A call of a function with the types of the descriptors it takes
     /// before its operands.
     Call(&'a Node, Slot, FuncId, Vec<Slot>, Vec<Type>, Continuation),
     /// A plan over a procedure, with the same.
     Plan(&'a Node, Slot, FuncId, Vec<Slot>, Vec<Type>),
     /// A call of the member a selection gives, with the call, the numbers
-    /// of the interface and the member, and the operands.
+    /// of the interface and the member, and the operands; with a slot, the
+    /// interface value in it gives the descriptor of the receiver.
     Selected(
         &'a Node,
         Slot,
@@ -451,6 +452,7 @@ enum Task<'a> {
         (u32, u32),
         Vec<Slot>,
         Option<Continuation>,
+        Option<Slot>,
     ),
     /// A call through the interface value among the operands, with the
     /// call, the numbers of the interface and the member, and the operands.
@@ -1258,8 +1260,8 @@ impl<'a> Frame<'a> {
                     },
                 );
             }
-            Task::Dict(node, dst, comparer, cells) => {
-                self.dict(node, dst, comparer, cells)?
+            Task::Dict(node, dst, comparer, cells, ty) => {
+                self.dict(node, dst, comparer, cells, ty)?
             }
             Task::Intrinsic(node, dst, intrinsic, args) => {
                 self.intrinsic(&node.origin, dst, intrinsic, args.clone());
@@ -1276,9 +1278,17 @@ impl<'a> Frame<'a> {
                 self.free.extend(&args);
                 self.transfer(node, dst, Callee::Direct(function), args, next)?;
             }
-            Task::Selected(node, dst, call, (interface, member), args, next) => {
+            Task::Selected(
+                node,
+                dst,
+                call,
+                (interface, member),
+                args,
+                next,
+                object,
+            ) => {
                 let (held, args) =
-                    self.selected(node, call, (interface, member), args)?;
+                    self.selected(node, call, (interface, member), args, object)?;
                 work.push(Task::Apply(node, dst, held, args, next));
             }
             Task::Held(node, dst, call, numbers, args, how) => {
@@ -1564,17 +1574,14 @@ impl<'a> Frame<'a> {
                     // Every key and value, in written order, before any
                     // comparison.
                     Construction::Dict(entries) => {
-                        let comparer = layout::key_comparer(self.program, value_type)
-                            .ok_or(Malformed(
-                            "a dict key with no static comparison",
-                        ))?;
+                        let comparer = layout::key_comparer(self.program, value_type);
                         let operands = entries
                             .iter()
                             .flat_map(|(key, value)| [key, value])
                             .enumerate()
                             .collect();
                         self.operands(operands, work, |cells| {
-                            Task::Dict(node, dst, comparer, cells)
+                            Task::Dict(node, dst, comparer, cells, value_type)
                         })?;
                         return Ok(());
                     }
@@ -2144,8 +2151,9 @@ impl<'a> Frame<'a> {
         &mut self,
         node: &Node,
         dst: Slot,
-        comparer: usize,
+        comparer: Option<usize>,
         cells: Vec<Slot>,
+        ty: &Type,
     ) -> Result<()> {
         let mut pairs = Vec::with_capacity(cells.len() / 2);
         for pair in cells.chunks(2) {
@@ -2173,16 +2181,34 @@ impl<'a> Frame<'a> {
             },
         );
         self.free.extend(pairs);
-        let compare = self.slot()?;
-        let function = self.extra.wrapper(comparer)?;
-        self.emit(
-            node,
-            Inst::Function {
-                dst: compare,
-                function,
-                captures: Vec::new(),
-            },
-        );
+        let compare = match comparer {
+            Some(comparer) => {
+                let compare = self.slot()?;
+                let function = self.extra.wrapper(comparer)?;
+                self.emit(
+                    node,
+                    Inst::Function {
+                        dst: compare,
+                        function,
+                        captures: Vec::new(),
+                    },
+                );
+                compare
+            }
+            // The key's `Ordered.compare`, selected at its descriptor.
+            None => {
+                let call = layout::key_compare(self.set, ty)
+                    .ok_or(Malformed("a dict key with no comparison"))?;
+                let numbers = self.table.member(
+                    self.set,
+                    &self.ids.functions,
+                    &call,
+                    None,
+                    |_, _| Err(Malformed("a defaulted key comparison")),
+                )?;
+                self.selected(node, &call, numbers, Vec::new(), None)?.0
+            }
+        };
         let insertion = self.extra.insertion(&node.origin)?;
         let args = vec![compare, pending];
         self.free.extend(&args);
@@ -2398,7 +2424,7 @@ impl<'a> Frame<'a> {
         if destinations.iter().any(Option::is_some) {
             return Err(Malformed("missing selected operand"));
         }
-        work.push(Task::Selected(node, dst, call, numbers, slots, next));
+        work.push(Task::Selected(node, dst, call, numbers, slots, next, None));
         omitted.sort_by_key(|(position, ..)| *position);
         for (_, name, arg, slot) in omitted.into_iter().rev() {
             work.push(Task::Selected(
@@ -2408,6 +2434,7 @@ impl<'a> Frame<'a> {
                 member(Some(name))?,
                 Vec::new(),
                 Some(Continuation::Resume),
+                None,
             ));
         }
         work.extend(written.into_iter().rev());
@@ -2417,16 +2444,29 @@ impl<'a> Frame<'a> {
     /// Selects the member of `call` from the descriptors of its receiver and
     /// its interface's arguments, then calls the function value with the
     /// descriptors of the member's own type arguments and the operands. The
-    /// value is borrowed by the call and dropped after it.
+    /// value is borrowed by the call and dropped after it. With `object`, the
+    /// receiver is the value an interface value in that slot holds, and the
+    /// descriptor it holds is the receiver's.
     fn selected(
         &mut self,
         node: &Node,
         call: &ContractCall,
         (interface, member): (u32, u32),
         args: Vec<Slot>,
+        object: Option<Slot>,
     ) -> Result<(Slot, Vec<Slot>)> {
         let receiver = self.slot()?;
-        self.descriptor(node, receiver, &call.receiver)?;
+        match object {
+            None => self.descriptor(node, receiver, &call.receiver)?,
+            Some(object) => self.emit(
+                node,
+                Inst::Cell {
+                    dst: receiver,
+                    object,
+                    index: 1,
+                },
+            ),
+        }
         let mut keys = Vec::with_capacity(call.arguments.len());
         for ty in &call.arguments {
             let slot = self.slot()?;
@@ -2513,12 +2553,14 @@ impl<'a> Frame<'a> {
             _ => return Err(Malformed("a member that is no callable")),
         };
         let mut operands = arguments.positional.iter().enumerate().collect::<Vec<_>>();
+        let mut omitted = Vec::new();
         for (name, arg) in &arguments.labelled {
-            if matches!(arg.expr, Expr::Default(_)) {
-                return Err(Malformed("a default of a selected member"));
-            }
             let position = inputs.position(name).ok_or(Malformed("unknown label"))?;
-            operands.push((position, arg));
+            if matches!(arg.expr, Expr::Default(_)) {
+                omitted.push((position, name, arg));
+            } else {
+                operands.push((position, arg));
+            }
         }
         let grant = match self.set.grant_contract_target(call) {
             None => None,
@@ -2545,21 +2587,78 @@ impl<'a> Frame<'a> {
                 Some((function, types))
             }
         };
-        // A call that omits a labelled argument is refused before emission.
-        let numbers =
-            self.table
-                .member(self.set, &self.ids.functions, call, None, |_, _| {
-                    Err(Malformed("a held call omits no label"))
-                })?;
+        // A sealed grant holds no descriptor to select a default by: such a
+        // call is refused before emission.
+        if grant.is_some() && !omitted.is_empty() {
+            return Err(Malformed("a default of a member a grant enters"));
+        }
+        let mut member = |label| {
+            self.table.member(
+                self.set,
+                &self.ids.functions,
+                call,
+                label,
+                |function, label| {
+                    let value = function
+                        .defaults
+                        .iter()
+                        .find(|(name, _)| name == label)
+                        .ok_or(Malformed("missing selected default"))?;
+                    self.extra.push(Unit::SelectedDefault(
+                        Box::new(value.1.clone()),
+                        Scope::of(function),
+                        format!("{} default {label}", function.name),
+                    ))
+                },
+            )
+        };
+        let numbers = member(None)?;
+        let mut defaults = Vec::with_capacity(omitted.len());
+        for (position, name, arg) in omitted {
+            defaults.push((position, arg, member(Some(name))?));
+        }
         let how = Held {
             receiver,
             result,
             next,
             grant,
         };
-        self.operands(operands, work, |args| {
-            Task::Held(node, dst, call, numbers, args, how)
-        })
+        if defaults.is_empty() {
+            return self.operands(operands, work, |args| {
+                Task::Held(node, dst, call, numbers, args, how)
+            });
+        }
+        // The written operands in written order, then each omitted label in
+        // parameter order, by the default the held value's row gives it.
+        let slots = (0..inputs.count())
+            .map(|_| self.slot())
+            .collect::<Result<Vec<_>>>()?;
+        let slot = |position: usize| {
+            slots
+                .get(position)
+                .copied()
+                .ok_or(Malformed("invalid operand position"))
+        };
+        let object = slot(receiver)?;
+        let mut pending = Vec::new();
+        for (position, arg) in operands {
+            pending.push(Task::Eval(arg, slot(position)?));
+        }
+        defaults.sort_by_key(|(position, ..)| *position);
+        for (position, arg, numbers) in defaults {
+            pending.push(Task::Selected(
+                arg,
+                slot(position)?,
+                call,
+                numbers,
+                Vec::new(),
+                Some(Continuation::Resume),
+                Some(object),
+            ));
+        }
+        work.push(Task::Held(node, dst, call, numbers, slots.clone(), how));
+        work.extend(pending.into_iter().rev());
+        Ok(())
     }
 
     /// Calls the member of `call` through the interface value among `args`.
