@@ -16,6 +16,7 @@ mod fixtures;
 mod callables;
 mod captures;
 mod closed;
+mod conversion;
 mod destructure;
 mod fallback;
 mod generics;

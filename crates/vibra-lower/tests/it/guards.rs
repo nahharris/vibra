@@ -55,7 +55,7 @@ fn calls(program: &Program, expected: &[&str]) {
     }
 }
 
-fn guarded(program: &Program) -> &Function {
+pub(super) fn guarded(program: &Program) -> &Function {
     for function in &program.functions {
         for block in &function.blocks {
             assert!(!matches!(block.term, Terminator::Trap { .. }), "{program}");
@@ -569,7 +569,7 @@ fn entries(program: &Program, quota: u64) -> Vec<String> {
 
 /// The functions of `app.core` named in `watched` are entered in the order
 /// `expected` gives, at each quota.
-fn watched(program: &Program, watched: &[&str], expected: &[&str]) {
+pub(super) fn watched(program: &Program, watched: &[&str], expected: &[&str]) {
     for quota in [1, UNBOUNDED] {
         let names = entries(program, quota);
         let names = names
@@ -584,7 +584,7 @@ fn watched(program: &Program, watched: &[&str], expected: &[&str]) {
 /// For each call of the function named `callee`, the name of the function
 /// that makes it and the span of its origin. The origin table holds one
 /// origin for each instruction and each terminator, in program order.
-fn call_origins(program: &Program, callee: &str) -> Vec<(String, ByteSpan)> {
+pub(super) fn call_origins(program: &Program, callee: &str) -> Vec<(String, ByteSpan)> {
     let mut position = 0;
     let mut origins = Vec::new();
     for function in &program.functions {
@@ -611,7 +611,7 @@ fn call_origins(program: &Program, callee: &str) -> Vec<(String, ByteSpan)> {
 /// Each call of `app.core.denied` and `app.core.replace` is made outside
 /// `sample`, at an origin whose text is the consequence written inside the
 /// bytes `within` of `source`.
-fn consequences_at(program: &Program, source: &str, within: ByteSpan) {
+pub(super) fn consequences_at(program: &Program, source: &str, within: ByteSpan) {
     for (callee, text) in [("denied", "denied()"), ("replace", "replace()")] {
         let origins = call_origins(program, &format!("app.core.{callee}"));
         assert!(!origins.is_empty(), "{program}");
@@ -624,7 +624,7 @@ fn consequences_at(program: &Program, source: &str, within: ByteSpan) {
 }
 
 /// The bytes of `source` from `from` to the end of `to` after it.
-fn between(source: &str, from: &str, to: &str) -> ByteSpan {
+pub(super) fn between(source: &str, from: &str, to: &str) -> ByteSpan {
     let start = source.find(from).unwrap();
     let end = start + source[start..].find(to).unwrap() + to.len();
     ByteSpan::new(start, end)
@@ -633,7 +633,7 @@ fn between(source: &str, from: &str, to: &str) -> ByteSpan {
 /// The predicates and consequences the callable tests below share. Each
 /// returns a list, so a candidate the exit guard replaces is storage the run
 /// must release.
-const CALLABLE: &str = "
+pub(super) const CALLABLE: &str = "
     fn allowed takes {n: U8} returns b: Bool do return Equatable.equal(n 1u8) endfn
     fn denied returns r: List(U8) do return [7u8] endfn
     fn never takes {r: List(U8)} returns b: Bool do return Bool.false() endfn
@@ -642,9 +642,10 @@ const CALLABLE: &str = "
     fn other takes {n: U8} returns r: List(U8) do return [n 3u8] endfn
     fn apply takes {f: Fn({U8} List(U8)) n: U8} returns r: List(U8) do return f(n) endfn";
 
-const WATCHED: [&str; 6] = ["allowed", "denied", "never", "replace", "body", "other"];
+pub(super) const WATCHED: [&str; 6] =
+    ["allowed", "denied", "never", "replace", "body", "other"];
 
-fn list(values: &[u8]) -> Value {
+pub(super) fn list(values: &[u8]) -> Value {
     Value::List(values.iter().map(|value| Value::U8(*value)).collect())
 }
 
