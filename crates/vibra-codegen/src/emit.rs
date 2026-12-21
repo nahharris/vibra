@@ -121,6 +121,7 @@ pub const GENERATED: &[InstKind] = &[
     InstKind::Switch,
     InstKind::Call,
     InstKind::TailCall,
+    InstKind::TestWorld,
     InstKind::Host,
     InstKind::Global,
     InstKind::Return,

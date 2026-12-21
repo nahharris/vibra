@@ -466,7 +466,9 @@ impl Checker<'_> {
                 }
                 match frame.next_operand(input)? {
                     Some(operand) => Next::Operand(operand),
-                    None => Next::Done(self.constructed(value_type, sink)?),
+                    None => {
+                        Next::Done(self.constructed(value_type, construction, sink)?)
+                    }
                 }
             }
             Expr::Field { record, field } => match stage {
@@ -891,6 +893,7 @@ impl Checker<'_> {
     fn constructed(
         &self,
         value_type: &Type,
+        construction: &Construction,
         sink: &mut Sink<'_>,
     ) -> Result<Type, IrError> {
         let mut ty = value_type.clone();
@@ -909,7 +912,16 @@ impl Checker<'_> {
             if let Some([key, _]) =
                 self.tables.library.arguments_of(Library::Dict, value_type)
             {
-                facts.compare_keys(&self.tables, key);
+                if matches!(construction,Construction::Dict(entries) if entries.len()<2)
+                {
+                    // No pair of keys can be compared. Keep the conservative
+                    // module-cycle edges, but do not enter a comparison at run time.
+                    facts
+                        .calls
+                        .extend(crate::module_set::ordered_targets(&self.tables));
+                } else {
+                    facts.compare_keys(&self.tables, key);
+                }
             } else if let Some(invariant) = self.tables.definition(id)?.invariant()
                 && invariant.consequence.is_some()
             {

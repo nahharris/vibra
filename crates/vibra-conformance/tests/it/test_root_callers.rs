@@ -13,7 +13,8 @@ use crate::support::{rust_sources, workspace_root};
 
 /// The sources that may call `test_root`, by their paths below the
 /// workspace root: one file, or every file below a directory ending in `/`.
-const ALLOWED: [&str; 2] = [
+const ALLOWED: [&str; 3] = [
+    "crates/vibra-nexus-bridge/src/harness.rs",
     "crates/vibra-workspace/src/test_runner.rs",
     "crates/vibra-conformance/src/",
 ];

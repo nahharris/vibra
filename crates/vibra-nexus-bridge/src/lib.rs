@@ -196,8 +196,10 @@
 //! `root` is the kind of the root. An `@expression` root runs the entry. A
 //! `@test` root is a table of tests: `tests`, present exactly for it, lists the
 //! function of each test in discovery order, at least one, at most 65536, and
-//! none twice. Each root takes no operand and no environment, `params` and
-//! `symbols` are empty, and every other field of the descriptor is as for a
+//! none twice. Each root takes no operand and no environment. Only tests can
+//! require ordinary host symbols. The harness-only `nexus_world` routine binds
+//! the root at row zero and runs the six registry members at rows one to six.
+//! The parameter table is empty and other fields of the descriptor are as for a
 //! binary. No argument and no input selects a root or a test. To [`admit`], and
 //! so to the `system` profile, the record is no launch record: the object is
 //! refused at [`Fact::LaunchRecord`], before any step.
@@ -206,7 +208,7 @@
 //!
 //! | Field | Value |
 //! | --- | --- |
-//! | `format` | `@rootFrame.v1` |
+//! | `format` | `@rootFrame.v2` |
 //! | `root` | the `root` of the record |
 //! | `ending` | `@returned`, status 0; `@trap`, 1001; `@memoryExhausted`, 1002 |
 //! | `diagnostics` | a list of `{code level origin}`: the code and its level, and the origin `{sourceId start end}` when the ending has one. Empty for `@returned`; the one of the trap for `@trap`; the one of the host event, without origin, for `@memoryExhausted` |
@@ -220,7 +222,9 @@
 //! The frame of a test table ends `@returned`, status 0, whatever its tests
 //! did, with no diagnostic, zero counters and no dispatch: each test runs in a
 //! context of its own, and what it did is in its report, `{ending diagnostics
-//! counters dispatches failure}`. `ending` is `@passed`, `@failed` (an
+//! counters dispatches trace failure}`. A nonempty audit trace is carried as
+//! canonical text alongside the independently counted submissions. A fixture
+//! conflict ends `@invalid` at the await. Other endings are `@passed`, `@failed` (an
 //! assertion did not hold), `@trap` or `@memoryExhausted`; `diagnostics`,
 //! `counters` and `dispatches` are those of the test, as for an expression
 //! root. `failure` is present exactly for `@failed`: `{row origin expected

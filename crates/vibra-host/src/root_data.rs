@@ -28,7 +28,7 @@ use vibra_syntax::{
 };
 
 const RECORD_FORMAT: &str = "@rootRecord.v1";
-const FRAME_FORMAT: &str = "@rootFrame.v1";
+const FRAME_FORMAT: &str = "@rootFrame.v2";
 
 /// What every root record starts with, of whatever version: the bytes that
 /// tell it from a launch record.
@@ -227,6 +227,17 @@ pub struct FrameDiagnostic {
 }
 
 impl FrameDiagnostic {
+    /// A conflicting directory fixture at its await.
+    #[must_use]
+    pub const fn conflict(origin: SourceOrigin) -> Self {
+        let code = DiagnosticCode::TestConflictingFixture;
+        Self {
+            code,
+            level: code.level(),
+            origin: Some(origin),
+        }
+    }
+
     /// The diagnostic of the defect trap `trap` at `origin`.
     #[must_use]
     pub const fn trap(trap: Trap, origin: Option<SourceOrigin>) -> Self {
@@ -313,6 +324,8 @@ pub struct Frame {
 /// How one test of a test table ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TestEnding {
+    /// The directory fixture conflicts at the reported await.
+    Invalid,
     /// The body returned: no diagnostic and no failure.
     Passed,
     /// An assertion did not hold: its failure, and no diagnostic.
@@ -325,7 +338,8 @@ pub enum TestEnding {
 
 impl TestEnding {
     /// Every ending, in the order of the layout.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
+        Self::Invalid,
         Self::Passed,
         Self::Failed,
         Self::Trap,
@@ -336,6 +350,7 @@ impl TestEnding {
     #[must_use]
     pub const fn as_atom(self) -> &'static str {
         match self {
+            Self::Invalid => "@invalid",
             Self::Passed => "@passed",
             Self::Failed => "@failed",
             Self::Trap => "@trap",
@@ -364,6 +379,70 @@ const ASSERTIONS: [CompilerIntrinsic; 3] = [
     CompilerIntrinsic::AssertEqual,
 ];
 
+/// Inputs shared by value across a table. The driver and broker are always fresh.
+#[derive(Clone, Debug, Default)]
+pub struct TestInput {
+    /// The case's initial resources.
+    pub world: crate::world::HostWorld,
+    /// The runner's identity for audit values. Absent for standalone probes.
+    pub header: Option<crate::trace::TraceHeader>,
+}
+
+impl TestInput {
+    /// Run one test, recording submissions independently of completed events.
+    ///
+    /// # Errors
+    /// Failure to issue the sealed root, or the executor's error.
+    pub fn run<E>(
+        &self,
+        issue: impl FnOnce(&mut crate::broker::Context<'_>) -> Result<GrantToken, HostFault>,
+        error: impl FnOnce(String) -> E,
+        execute: impl FnOnce(&mut dyn HostContext, GrantToken) -> Result<TestReport, E>,
+    ) -> Result<TestReport, E> {
+        use crate::world::{DRIVER_VERSION, WORLD_FORMAT, WorldDriver};
+        let mut driver = WorldDriver::new(&self.world);
+        let header = self
+            .header
+            .clone()
+            .unwrap_or_else(|| crate::trace::TraceHeader {
+                revision: String::new(),
+                target: None,
+                library: crate::trace::StdlibIdentity {
+                    package: "std".into(),
+                    version: DRIVER_VERSION.into(),
+                },
+            });
+        let mut broker = crate::broker::Context::for_world(&mut driver, header);
+        let token = issue(&mut broker)
+            .map_err(|fault| error(format!("cannot issue the test root: {fault:?}")))?;
+        let mut submissions = Vec::new();
+        let mut report = execute(
+            &mut crate::launch::Recording {
+                host: &mut broker,
+                dispatches: &mut submissions,
+            },
+            token,
+        )?;
+        report.dispatches = submissions
+            .into_iter()
+            .map(|d| FrameDispatch {
+                symbol: d.op.symbol().into(),
+                invocation: d.invocation,
+                room: d.room,
+            })
+            .collect();
+        if !broker.trace().events.is_empty() {
+            let mut trace = broker.trace().clone();
+            trace.bind_driver(crate::driver::DriverIdentity {
+                provider: WORLD_FORMAT.into(),
+                version: DRIVER_VERSION.into(),
+            });
+            report.trace = Some(trace);
+        }
+        Ok(report)
+    }
+}
+
 /// The report of one test of a test table.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TestReport {
@@ -373,6 +452,8 @@ pub struct TestReport {
     pub diagnostics: Vec<FrameDiagnostic>,
     /// What the context of the test counted.
     pub counters: RootCounters,
+    /// The broker trace when the test reached the host.
+    pub trace: Option<crate::trace::AuditTrace>,
     /// The host dispatches of the test, in order.
     pub dispatches: Vec<FrameDispatch>,
     /// The failure of a test that failed, and none otherwise.
@@ -570,6 +651,13 @@ fn report_text(out: &mut String, report: &TestReport) {
     field(out, "diagnostics", &diagnostics_text(&report.diagnostics));
     field(out, "counters", &counters_text(&report.counters));
     field(out, "dispatches", &dispatches_text(&report.dispatches));
+    if let Some(trace) = &report.trace {
+        field(
+            out,
+            "trace",
+            &canonical_string(&crate::trace::encode(trace)),
+        );
+    }
     if let Some(failure) = &report.failure {
         field(out, "failure", &failure_text(failure));
     }
@@ -694,6 +782,7 @@ fn frame_schema() -> Schema {
         required("diagnostics", diagnostics()),
         required("counters", counters()),
         required("dispatches", dispatches()),
+        optional("trace", Slot::Str(None)),
         optional("failure", failure),
     ]);
     Schema::new(
@@ -965,6 +1054,10 @@ fn read_report(node: &TypedNode) -> Result<TestReport, FrameError> {
     let diagnostics = read_diagnostics(node)?;
     let failure = node.get("failure").map(read_failure).transpose()?;
     let agrees = match ending {
+        TestEnding::Invalid => {
+            matches!(diagnostics.as_slice(),[d] if d.code==DiagnosticCode::TestConflictingFixture && d.origin.is_some())
+                && failure.is_none()
+        }
         TestEnding::Passed => diagnostics.is_empty() && failure.is_none(),
         TestEnding::Failed => diagnostics.is_empty() && failure.is_some(),
         TestEnding::Trap => is_trap(&diagnostics) && failure.is_none(),
@@ -973,7 +1066,15 @@ fn read_report(node: &TypedNode) -> Result<TestReport, FrameError> {
     if !agrees {
         return Err(FrameError("report"));
     }
+    let trace = node
+        .get("trace")
+        .map(|value| {
+            let text = value.as_str().ok_or(FrameError("trace"))?;
+            crate::trace::decode(None, text.as_bytes()).map_err(|_| FrameError("trace"))
+        })
+        .transpose()?;
     Ok(TestReport {
+        trace,
         ending,
         diagnostics,
         counters: read_counters(node)?,

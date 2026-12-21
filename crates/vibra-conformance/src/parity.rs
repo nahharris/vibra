@@ -703,7 +703,16 @@ fn uses(case: &Case) -> BTreeSet<(GapKind, String)> {
         return uses;
     }
     if operation == ConformanceOperation::WorkspaceTest {
-        uses.extend(test_uses(case));
+        if let Some(evidence) = test_uses(case) {
+            uses.extend(evidence);
+        } else {
+            // An executable, matched case must have supplied a checked table.
+            // No capability row can discharge missing preparation evidence.
+            uses.insert((
+                GapKind::Operation,
+                "workspaceTest (missing checked table)".into(),
+            ));
+        }
         return uses;
     }
     if operation != ConformanceOperation::WorkspaceRun {
@@ -791,33 +800,37 @@ fn root_uses(case: &Case) -> BTreeSet<(GapKind, String)> {
 /// forms and the `@compiler` rows the lowering of a table walks, the host
 /// operations and the operations of the test world. A test the check makes
 /// unavailable adds nothing: it makes the case unavailable whole.
-fn test_uses(case: &Case) -> BTreeSet<(GapKind, String)> {
+fn test_uses(case: &Case) -> Option<BTreeSet<(GapKind, String)>> {
     let mut uses = BTreeSet::new();
-    let Ok(Ok(snapshot)) = case.snapshot() else {
-        return uses;
-    };
-    let mut program = None;
-    let _ = vibra_workspace::run_tests_with(
+    let snapshot = case.snapshot().ok()?.ok()?;
+    let selection = vibra_workspace::run_tests_with(
         &snapshot,
         None,
         &vibra_workspace::Expectations::default(),
         |suite| {
-            let functions: Vec<_> = suite
+            let functions = suite
                 .tests
                 .iter()
-                .filter_map(|test| match test.planned {
+                .map(|test| match test.planned {
                     vibra_workspace::Planned::Run(function) => Some(function),
                     vibra_workspace::Planned::Unavailable(_) => None,
                 })
-                .collect();
-            program = suite.set.and_then(|set| {
-                CheckedProgram::for_roots(Arc::clone(set), &functions).ok()
+                .collect::<Option<Vec<_>>>();
+            let evidence = functions.and_then(|roots| {
+                if roots.is_empty() {
+                    return Some(None);
+                }
+                CheckedProgram::for_roots(Arc::clone(suite.set?), &roots)
+                    .ok()
+                    .map(Some)
             });
-            Err::<Vec<vibra_workspace::Executed>, ()>(())
+            Err::<Vec<vibra_workspace::Executed>, _>(evidence)
         },
-    );
-    let Some(program) = program else {
-        return uses;
+    )
+    .ok()?
+    .err()??;
+    let Some(program) = selection else {
+        return Some(uses);
     };
     let reached = vibra_lower::test_uses(&program);
     uses.extend(
@@ -838,7 +851,7 @@ fn test_uses(case: &Case) -> BTreeSet<(GapKind, String)> {
             .chain(world_symbols(&program))
             .map(|symbol| (GapKind::HostOperation, symbol.to_owned())),
     );
-    uses
+    Some(uses)
 }
 
 /// The operations of the test world that `program` reaches.

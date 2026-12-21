@@ -77,7 +77,7 @@ use crate::root::{
     Rendering, RootError, frame_observation, lowered_root, run_stepper_root,
 };
 use crate::runner::{CaseStatus, RunReport, same_document, same_observation};
-use crate::test_root::{self, run_stepper_tests};
+use crate::test_root::{self, run_stepper_tests_in};
 use crate::workspace_run::{WorkspaceRunHandler, verdict};
 use crate::workspace_test::{WorkspaceTestHandler, test_run_observation};
 
@@ -562,9 +562,15 @@ fn observe_stepper(case: &Case, quota: Quota) -> Result<Observed, HandlerError> 
     match case.manifest().operation {
         ConformanceOperation::Interpret => return observe_stepper_root(case, quota),
         ConformanceOperation::WorkspaceTest => {
+            let world = case.host_world()?;
             return observe_tests(case, |suite| {
-                run_stepper_tests(suite, quota.checkpoints(), MemoryBudget::DEFAULT)
-                    .map(|executed| (executed, None))
+                run_stepper_tests_in(
+                    suite,
+                    quota.checkpoints(),
+                    MemoryBudget::DEFAULT,
+                    world,
+                )
+                .map(|executed| (executed, None))
             });
         }
         _ => {}
@@ -674,8 +680,8 @@ fn observe_tests(
 
 /// The native answer for a `workspaceTest` case: the tests the stepper runs,
 /// as one test table built against the `harness` archive once and run once
-/// per quota, each test under the memory budget of one item and with no
-/// input. What is unavailable is decided before anything is built, as the
+/// per quota, each test under the memory budget of one item in a fresh
+/// copy of the case world. What is unavailable is decided before anything is built, as the
 /// stepper decides it and in its order.
 fn observe_native_tests(
     case: &Case,
@@ -691,7 +697,21 @@ fn observe_native_tests(
             .root_of(case, plan.program(), RootKind::Test)
             .map_err(failed)?;
         executables.runs += 1;
-        let (frame, process) = native_root_frame(
+        let mut input = format!(
+            "@testInput.v1\n{}\n{}\n{}\n",
+            suite.header.revision,
+            suite.header.library.package,
+            suite.header.library.version
+        )
+        .into_bytes();
+        match case.manifest().inputs.host_world.as_deref() {
+            Some(path) => {
+                input.extend(case.read_bytes(path).map_err(|e| failed(e.into()))?)
+            }
+            None => input.extend(DEFAULT_WORLD),
+        }
+        let (frame, process) = native_frame_in(
+            &input,
             &executable,
             quota,
             MemoryBudget::DEFAULT,
@@ -1194,8 +1214,18 @@ pub fn native_root_frame(
     budget: MemoryBudget,
     deadline: Duration,
 ) -> Result<(Frame, Process), HandlerError> {
+    native_frame_in(b"", executable, quota, budget, deadline)
+}
+
+fn native_frame_in(
+    input: &[u8],
+    executable: &Path,
+    quota: Quota,
+    budget: MemoryBudget,
+    deadline: Duration,
+) -> Result<(Frame, Process), HandlerError> {
     let limit = budget.bytes.to_string();
-    let ran = bounded(executable, &[quota.as_str(), &limit], b"", deadline)?;
+    let ran = bounded(executable, &[quota.as_str(), &limit], input, deadline)?;
     let (frame, status) =
         root_frame(&ran, quota).map_err(|reason| left(&ran, &reason))?;
     let process = Process {

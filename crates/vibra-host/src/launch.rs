@@ -764,9 +764,9 @@ impl<E: Entry> Entry for Watched<'_, E> {
     }
 }
 
-struct Recording<'a> {
-    host: &'a mut dyn HostContext,
-    dispatches: &'a mut Vec<Dispatch>,
+pub(crate) struct Recording<'a> {
+    pub(crate) host: &'a mut dyn HostContext,
+    pub(crate) dispatches: &'a mut Vec<Dispatch>,
 }
 
 impl HostContext for Recording<'_> {

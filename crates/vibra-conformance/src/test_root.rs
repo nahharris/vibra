@@ -5,7 +5,7 @@
 //! observation". Discovery, selection, the check and the document are the
 //! runner's ([`vibra_workspace::run_tests_with`]); an executor here runs the
 //! checked tests of the selection as one table of roots, each in a fresh
-//! context of its own on a host that refuses every request, and says what
+//! fresh broker context over its own copy of the case world, and says what
 //! each test did in one frame ([`vibra_host::root_data::TestTable`]). The
 //! stepper makes the frame in process, and the linked harness writes it.
 //! [`executed`] is the one reading of such a frame, whoever made it.
@@ -38,7 +38,7 @@ use vibra_workspace::{
     Executed, FailureKind, Limit, Planned, Suite, TestAssertionFailure, TestOutcome,
 };
 
-use crate::root::{Rendering, RootError, stepper_test_frame};
+use crate::root::{Rendering, RootError, stepper_tests_in};
 
 /// The tests of a suite as one table of roots, lowered: what every executor
 /// other than the interpreter runs.
@@ -136,6 +136,20 @@ pub fn run_stepper_tests(
     quota: u64,
     budget: MemoryBudget,
 ) -> Result<Vec<Executed>, RootError> {
+    run_stepper_tests_in(
+        suite,
+        quota,
+        budget,
+        vibra_host::world::HostWorld::default(),
+    )
+}
+
+pub(crate) fn run_stepper_tests_in(
+    suite: &Suite<'_>,
+    quota: u64,
+    budget: MemoryBudget,
+    world: vibra_host::world::HostWorld,
+) -> Result<Vec<Executed>, RootError> {
     let Some(plan) = plan(suite)? else {
         return Ok(Vec::new());
     };
@@ -145,7 +159,11 @@ pub fn run_stepper_tests(
     let code = Evaluator::from_verified(lowered).map_err(|error| {
         RootError::Defect(format!("the stepper rejects the program: {error:?}"))
     })?;
-    let frame = stepper_test_frame(&code, &plan.table(), quota, budget)?;
+    let input = vibra_host::root_data::TestInput {
+        world,
+        header: Some(suite.header.clone()),
+    };
+    let frame = stepper_tests_in(&code, &plan.table(), quota, budget, &input)?;
     executed(&frame, &plan, suite, quota)
 }
 
@@ -153,12 +171,12 @@ pub fn run_stepper_tests(
 /// interpreter's runs of the same tests, for every executor that has a frame:
 /// a test that passed, an assertion that did not hold with its failure, a
 /// trap with its trap and origin, and memory exhaustion, each with the trace
-/// of a test that reached no host.
+/// of its completed host operations.
 ///
 /// # Errors
 ///
 /// [`RootError::Frame`] for a frame of another root or of another table, one
-/// with a report too few or too many, a report that holds a dispatch, whose
+/// with a report too few or too many, a report with inconsistent dispatches, whose
 /// run left more live than its module values and interned types keep, or
 /// that yielded in a run without a quota, and a failure with no origin or whose call compares at no
 /// type the plan knows; [`RootError::Misfit`] for a tree that is no value of
@@ -200,7 +218,7 @@ pub fn executed(
             Ok(Executed {
                 outcome: outcome(report, plan, quota)?,
                 instrumentation: None,
-                trace: suite.empty_trace(),
+                trace: report.trace.clone().unwrap_or_else(|| suite.empty_trace()),
             })
         })
         .collect()
@@ -213,11 +231,19 @@ fn outcome(
     quota: u64,
 ) -> Result<TestOutcome, RootError> {
     let fault = |reason: String| Err(RootError::Frame(reason));
-    if let Some(dispatch) = report.dispatches.first() {
-        return fault(format!(
-            "a test holds a dispatch of `{}`, and a test root has no host",
-            dispatch.symbol
-        ));
+    let events = report
+        .trace
+        .as_ref()
+        .map_or(&[][..], |trace| trace.events.as_slice());
+    let agree = events
+        .iter()
+        .zip(&report.dispatches)
+        .all(|(event, dispatch)| {
+            matches!(event, vibra_host::trace::Event::Host(e)
+            if e.op.symbol() == dispatch.symbol && e.invocation == dispatch.invocation)
+        });
+    if events.len() != report.dispatches.len() || !agree {
+        return fault("test dispatches and completed events differ".into());
     }
     let RootCounters {
         live,
@@ -243,6 +269,12 @@ fn outcome(
             &report.failure,
             report.diagnostics.as_slice(),
         ) {
+            (TestEnding::Invalid, None, [d])
+                if d.code == DiagnosticCode::TestConflictingFixture
+                    && d.origin.is_some() =>
+            {
+                TestOutcome::Invalid(Some(crate::root::frame_diagnostic(d)))
+            }
             (TestEnding::Passed, None, []) => TestOutcome::Passed,
             (TestEnding::Failed, Some(failure), []) => {
                 let Some(origin) = failure.origin.clone() else {

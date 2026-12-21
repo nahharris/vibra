@@ -582,6 +582,7 @@ fn a_host_request_is_made_in_one_place() {
             "nexus_switch",
             "nexus_select",
             "nexus_sealed",
+            "nexus_world",
         ]
     );
     let hosts = ROUTINES
@@ -634,8 +635,10 @@ fn a_host_request_is_made_in_one_place() {
             let context = name == "vibra-nexus" && path.ends_with("context.rs");
             let mut inside = false;
             for (number, code) in code_lines(&source) {
-                if context && code.contains("fn host(") {
-                    assert!(code.starts_with("    pub fn host("));
+                if context
+                    && (code.contains("fn host(") || code.contains("fn world_member("))
+                {
+                    assert!(code.starts_with("    pub fn "));
                     definitions += 1;
                     inside = true;
                 }
@@ -670,8 +673,8 @@ fn a_host_request_is_made_in_one_place() {
             assert!(!inside, "no end of Context::host");
         }
     }
-    assert_eq!(definitions, 1);
-    assert_eq!(calls, [".host(", ".commit("]);
+    assert_eq!(definitions, 2);
+    assert_eq!(calls, [".test_world(", ".host(", ".commit("]);
     assert_eq!(
         transfers,
         ["session.ctx.host(op, grant, args, shape, dst, resume)?;"]

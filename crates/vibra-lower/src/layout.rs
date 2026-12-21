@@ -395,6 +395,12 @@ pub(super) fn constant_pieces<'a>(
                 pieces.push(Piece::Object(product.kind, 0, cells.len()));
                 pending.extend(cells.into_iter().rev());
             }
+            (_, Value::Dict(entries))
+                if entries.is_empty()
+                    && set.library().arguments_of(Library::Dict, &ty).is_some() =>
+            {
+                pieces.push(Piece::Object(ObjectKind::List, 0, 0));
+            }
             (Type::List(element), Value::List(values)) => {
                 pieces.push(Piece::Object(ObjectKind::List, 0, values.len()));
                 pending

@@ -68,6 +68,7 @@ pub const STEPPED: &[InstKind] = &[
     InstKind::Switch,
     InstKind::Call,
     InstKind::TailCall,
+    InstKind::TestWorld,
     InstKind::Host,
     InstKind::Global,
     InstKind::Return,
@@ -110,6 +111,7 @@ pub const METHODS: &[(InstKind, &[&str])] = &[
     (InstKind::Switch, &["switch"]),
     (InstKind::Call, &["call", "call_value"]),
     (InstKind::TailCall, &["tail_call", "tail_call_value"]),
+    (InstKind::TestWorld, &["world_member"]),
     (InstKind::Host, &["host"]),
     (InstKind::Global, &["global"]),
     (InstKind::Return, &["ret"]),
@@ -708,6 +710,19 @@ impl<'p> Evaluator<'p> {
                     }
                     _ => return Err(defect(ctx)),
                 }
+                Next::Checkpoint(Step::Continue)
+            }
+            Terminator::TestWorld {
+                op,
+                args,
+                dst,
+                resume,
+            } => {
+                via!(
+                    ctx,
+                    TestWorld,
+                    world_member(*op, &slots(args), dst.0, resume.0)
+                )?;
                 Next::Checkpoint(Step::Continue)
             }
             Terminator::Host {

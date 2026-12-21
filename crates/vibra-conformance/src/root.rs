@@ -34,7 +34,7 @@ use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 use vibra_exec::{FuncId, TypeForm, TypeHead, TypeNode, TypeRef, verified};
 use vibra_host::root_data::{
     Frame, FrameDiagnostic, FrameFailure, NoHost, RootCounters, RootEnding, RootKind,
-    TestEnding, TestReport, TestTable,
+    TestEnding, TestInput, TestReport, TestTable,
 };
 use vibra_interp::MemoryBudget;
 use vibra_ir::arena::tree::TypeRow;
@@ -946,6 +946,7 @@ pub fn held_to(
 
 /// How the run of one root function ended, as a frame reports it.
 enum Ending {
+    Invalid(FrameDiagnostic),
     Returned(Tree, Vec<TypeRow>),
     Failed(FrameFailure),
     Trap(FrameDiagnostic),
@@ -959,9 +960,20 @@ fn run_root(
     root: &Root<'_>,
     budget: MemoryBudget,
 ) -> Result<(Ending, RootCounters), RootError> {
-    let mut host = NoHost;
+    run_with_host(root, budget, &mut NoHost, None)
+}
+
+fn run_with_host(
+    root: &Root<'_>,
+    budget: MemoryBudget,
+    host: &mut dyn vibra_ir::authority::HostContext,
+    token: Option<vibra_ir::authority::GrantToken>,
+) -> Result<(Ending, RootCounters), RootError> {
     let globals = usize::try_from(root.globals).unwrap_or(usize::MAX);
-    let mut ctx = Context::new(budget.bytes, globals, &mut host);
+    let mut ctx = Context::new(budget.bytes, globals, host);
+    if let Some(token) = token {
+        ctx.bind_world(token);
+    }
     let ending = match root.enter_in(&mut ctx) {
         Rooted::Returned(cell) => {
             let tree = walk(ctx.store(), cell, NODE_LIMIT);
@@ -983,6 +995,7 @@ fn run_root(
                 }
             }
         }
+        Rooted::Invalid(origin) => Ending::Invalid(FrameDiagnostic::conflict(origin)),
         Rooted::Failed {
             row,
             origin,
@@ -1033,6 +1046,9 @@ pub fn stepper_frame(
         Ending::Returned(tree, rows) => {
             (RootEnding::Returned, Vec::new(), Some(tree), rows)
         }
+        Ending::Invalid(_) => {
+            return Err(RootError::Defect("fixture outside test".into()));
+        }
         Ending::Failed(FrameFailure { origin, .. }) => (
             RootEnding::Trap,
             vec![FrameDiagnostic::trap(Trap::InvalidCheckedProgram, origin)],
@@ -1077,29 +1093,54 @@ pub fn stepper_test_frame(
     quota: u64,
     budget: MemoryBudget,
 ) -> Result<Frame, RootError> {
+    stepper_tests_in(code, table, quota, budget, &TestInput::default())
+}
+
+pub(crate) fn stepper_tests_in(
+    code: &Evaluator,
+    table: &[u32],
+    quota: u64,
+    budget: MemoryBudget,
+    input: &TestInput,
+) -> Result<Frame, RootError> {
     let mut reports = Vec::with_capacity(table.len());
     for test in table {
         let root = code.root_at(FuncId(*test), quota).ok_or_else(|| {
             RootError::Defect(format!("the test function {test} is no root"))
         })?;
-        let (ending, counters) = run_root(&root, budget)?;
-        let (ending, diagnostics, failure) = match ending {
-            Ending::Returned(..) => (TestEnding::Passed, Vec::new(), None),
-            Ending::Failed(failure) => (TestEnding::Failed, Vec::new(), Some(failure)),
-            Ending::Trap(diagnostic) => (TestEnding::Trap, vec![diagnostic], None),
-            Ending::MemoryExhausted => (
-                TestEnding::MemoryExhausted,
-                vec![FrameDiagnostic::memory_exhausted()],
-                None,
-            ),
-        };
-        reports.push(TestReport {
-            ending,
-            diagnostics,
-            counters,
-            dispatches: Vec::new(),
-            failure,
-        });
+        reports.push(input.run(
+            |broker| broker.test_root(),
+            RootError::Defect,
+            |host, token| {
+                let (ending, counters) =
+                    run_with_host(&root, budget, host, Some(token))?;
+                let (ending, diagnostics, failure) = match ending {
+                    Ending::Invalid(diagnostic) => {
+                        (TestEnding::Invalid, vec![diagnostic], None)
+                    }
+                    Ending::Returned(..) => (TestEnding::Passed, Vec::new(), None),
+                    Ending::Failed(failure) => {
+                        (TestEnding::Failed, Vec::new(), Some(failure))
+                    }
+                    Ending::Trap(diagnostic) => {
+                        (TestEnding::Trap, vec![diagnostic], None)
+                    }
+                    Ending::MemoryExhausted => (
+                        TestEnding::MemoryExhausted,
+                        vec![FrameDiagnostic::memory_exhausted()],
+                        None,
+                    ),
+                };
+                Ok(TestReport {
+                    trace: None,
+                    ending,
+                    diagnostics,
+                    counters,
+                    dispatches: Vec::new(),
+                    failure,
+                })
+            },
+        )?);
     }
     Ok(Frame {
         root: RootKind::Test,
@@ -1118,7 +1159,7 @@ pub fn stepper_test_frame(
 /// The diagnostic of the conformance harness for one of a frame: its code at
 /// its origin, or at no location for one without. A frame carries no message,
 /// and no comparison reads one.
-fn frame_diagnostic(diagnostic: &FrameDiagnostic) -> Diagnostic {
+pub(crate) fn frame_diagnostic(diagnostic: &FrameDiagnostic) -> Diagnostic {
     let message = "the run of the root ended here";
     match &diagnostic.origin {
         Some(origin) => Diagnostic::new(diagnostic.code, origin.span(), message)

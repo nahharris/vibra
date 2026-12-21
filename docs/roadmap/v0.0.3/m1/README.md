@@ -274,7 +274,7 @@ The final row requires every branch of this graph.
 | 43 | X3-17 | [Indirect initialization](steps/43.md) | 25, 42 | landed | [evidence](evidence/43-indirect-initialization.md) |
 | 44 | X3-18 | [Observation closure](steps/44.md) | 31, 35, 55, 71 | landed | [evidence](evidence/44-observation-closure.md) |
 | 45 | X3-18 | [Assertions](steps/45.md) | 44, 62 | not started | — |
-| 46 | X3-18 | [Test execution](steps/46.md) | 13, 27, 35, 62 | not started | — |
+| 46 | X3-18 | [Test execution](steps/46.md) | 13, 27, 35, 62 | landed | [evidence](evidence/46-test-execution.md) |
 | 47 | X3-19 | [Streams](steps/47.md) | 36, 37 | not started | — |
 | 48 | X3-19 | [Directories](steps/48.md) | 13, 36, 37 | not started | — |
 | 49 | X3-19 | [Environment](steps/49.md) | 34, 36 | not started | — |

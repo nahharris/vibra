@@ -68,6 +68,7 @@ pub fn terminator_routine(term: &Terminator) -> Option<&'static str> {
             callee: Callee::Plan { .. },
             ..
         } => "nexus_tail_await",
+        Terminator::TestWorld { .. } => "nexus_world",
         Terminator::Host { .. } => "nexus_host",
         Terminator::Global { .. } => "nexus_global",
         Terminator::Return { .. } => "nexus_ret",

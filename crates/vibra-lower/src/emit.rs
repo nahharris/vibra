@@ -143,6 +143,7 @@ pub(super) fn program(
     bodies: &[Body],
     mut allocated: impl FnMut(),
     types: &mut TypeInterner,
+    tests: bool,
 ) -> Result<Program> {
     let mut constants = Vec::new();
     let mut origins = Vec::new();
@@ -188,7 +189,7 @@ pub(super) fn program(
             types,
             table: &mut table,
         };
-        functions.push(Frame::lower(shared, *body, &mut origins)?);
+        functions.push(Frame::lower(shared, *body, &mut origins, tests)?);
     }
     while let Some(unit) = extra.pending.pop_front() {
         allocated();
@@ -418,6 +419,7 @@ struct Frame<'a> {
 enum Input<'a> {
     Source(&'a Node),
     Registry(CompilerIntrinsic, &'a SourceOrigin),
+    World(vibra_ir::external::host::TestWorldOp, &'a SourceOrigin),
     Host(HostOp, ReplyShape, &'a SourceOrigin),
 }
 
@@ -777,8 +779,10 @@ impl<'a> Frame<'a> {
         shared: Shared<'a>,
         body: Body,
         origins: &mut Vec<SourceOrigin>,
+        tests: bool,
     ) -> Result<Function> {
         let set = shared.program.module_set();
+        let mut world = None;
         let mut carrier = None;
         let (name, body, params, entry, exit, scope) = match body {
             Body::Function(id) => {
@@ -789,7 +793,17 @@ impl<'a> Frame<'a> {
                 carrier = layout::carrier(set, function.signature.type_info());
                 let params = layout::inputs(function.signature.type_info())
                     .ok_or(Malformed("expected a callable"))?;
+                if tests && shared.program.roots().contains(&id) && params.count() != 0
+                {
+                    if params.count() != 1 {
+                        return Err(Malformed("invalid test parameters"));
+                    }
+                    world = Some(&function.origin);
+                }
                 let body = match &function.body {
+                    FunctionBody::Host(vibra_ir::HostBinding::TestWorld(op)) => {
+                        Input::World(*op, &function.origin)
+                    }
                     FunctionBody::Expr(body) => Input::Source(body),
                     FunctionBody::Intrinsic { intrinsic, .. } => {
                         Input::Registry(*intrinsic, &function.origin)
@@ -831,7 +845,21 @@ impl<'a> Frame<'a> {
             .checked_add(params)
             .filter(|taken| *taken <= vibra_exec::MAX_SLOTS)
             .ok_or(Malformed("execution frame too large"))?;
-        let frame = Frame::new(shared, name.clone(), scope, None, taken, carrier)?;
+        let mut frame = Frame::new(shared, name.clone(), scope, None, taken, carrier)?;
+        if let Some(origin) = world {
+            frame.entry = 0;
+            let resume = frame.block()?;
+            frame.end(
+                origin,
+                Terminator::TestWorld {
+                    op: None,
+                    args: vec![],
+                    dst: Slot(0),
+                    resume,
+                },
+            )?;
+            frame.current = Some(resume);
+        }
         frame.body(origins, body, entry, exit, descriptors..taken)
     }
 
@@ -862,6 +890,20 @@ impl<'a> Frame<'a> {
             }
             Input::Registry(row, origin) => {
                 frame.intrinsic(origin, dst, row, operands().collect());
+                frame.return_value(origin, dst)?;
+            }
+            Input::World(op, origin) => {
+                let resume = frame.block()?;
+                frame.end(
+                    origin,
+                    Terminator::TestWorld {
+                        op: Some(op),
+                        args: operands().collect(),
+                        dst,
+                        resume,
+                    },
+                )?;
+                frame.current = Some(resume);
                 frame.return_value(origin, dst)?;
             }
             Input::Host(op, shape, origin) => {
@@ -2169,6 +2211,21 @@ impl<'a> Frame<'a> {
             );
             self.free.extend(pair);
             pairs.push(slot);
+        }
+        // Zero or one pair is already normalized. The checked reachability
+        // graph has no edge to a comparator for this construction.
+        if pairs.len() < 2 {
+            self.free.extend(&pairs);
+            self.emit(
+                node,
+                Inst::Build {
+                    dst,
+                    kind: ObjectKind::List,
+                    variant: 0,
+                    cells: pairs,
+                },
+            );
+            return Ok(());
         }
         let pending = self.slot()?;
         self.emit(

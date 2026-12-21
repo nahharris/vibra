@@ -175,6 +175,8 @@ forms! {
         /// program starts in a function the lowering adds: it takes the leaves,
         /// builds each record from them, and calls the entry in tail position.
         ENTRY_RECORD = "entry parameter that is a record";
+        /// A test that takes its `TestWorld`.
+        TEST_WORLD = "test that takes its world";
         /// Packs a list of bytes into the library's byte buffer.
         BYTES_CONSTRUCTOR = "Bytes constructor";
     }
@@ -203,8 +205,6 @@ forms! {
         /// An `assert.equal` at a type whose values the process does not
         /// compare: all but `Bool`, `U8`, `Str` and `Void`.
         OTHER_EQUALITY = "assert.equal of another type";
-        /// A test that takes its `TestWorld`.
-        TEST_WORLD = "test that takes its world";
         /// Packs a list of characters into the library's string.
         STR_CONSTRUCTOR = "Str constructor";
     }
@@ -396,7 +396,7 @@ fn lower_into(
     let (bodies, atoms) = bodies(program);
     preflight(program, &bodies, Roots::Entry, atoms)?;
     let (params, shapes) = entry_params(program, leaves)?;
-    let mut lowered = emit::program(program, &bodies, allocated, types)?;
+    let mut lowered = emit::program(program, &bodies, allocated, types, false)?;
     if shapes
         .iter()
         .any(|shape| matches!(shape, layout::Grant::Record(_)))
@@ -421,28 +421,12 @@ fn lower_into(
 /// # Errors
 ///
 /// A refusal, for the first form the walk meets outside the slice in any test
-/// or what one reaches, as for [`lower`]; then [`form::TEST_WORLD`] for the
-/// first test that takes its `TestWorld` and calls no member of it the walk
-/// refused first. [`LowerError::Malformed`] if an invariant of checked IR is
-/// violated.
+/// or what one reaches, as for [`lower`].
 pub fn lower_tests(program: &CheckedProgram) -> Result<Program, LowerError> {
     let (bodies, atoms) = bodies(program);
     preflight(program, &bodies, Roots::Tests, atoms)?;
-    let set = program.module_set();
-    for root in program.roots() {
-        let function = set
-            .functions()
-            .get(*root)
-            .ok_or(LowerError::Malformed("unknown test"))?;
-        if takes_parameters(function.signature.type_info()) {
-            return Err(LowerError::Refused(
-                Refusal::NotLowered(form::TEST_WORLD),
-                function.origin.clone(),
-            ));
-        }
-    }
     let mut types = TypeInterner::new();
-    let lowered = emit::program(program, &bodies, || {}, &mut types)?;
+    let lowered = emit::program(program, &bodies, || {}, &mut types, true)?;
     let (nodes, heads) = types.finish();
     Ok(lowered.with_types(nodes, heads))
 }
@@ -736,6 +720,9 @@ impl<'p> Walk<'p> {
             Item::Form(form) => Some(Ok(form)),
             Item::Row(row) => (!INTRINSIC_ROWS.contains(&row))
                 .then_some(Err(Refusal::UnsupportedIntrinsic(row))),
+            Item::Host(HostBinding::TestWorld(_), _) if self.roots == Roots::Tests => {
+                None
+            }
             Item::Host(row, member) => layout::host(self.set, row, member)
                 .is_none()
                 .then_some(Err(Refusal::UnsupportedHost(row))),
@@ -1536,9 +1523,10 @@ fn str_patterns_and_atom_dict_keys_are_refused_but_bytes_tuple_keys_and_package_
             0,
         ),
         (
+            // The sole pair cannot invoke either comparator.
             "let d: Dict({I32 I32} U8) be [{1i32 2i32}: 1u8] endlet",
             None,
-            3,
+            1,
         ),
         (
             "let d: Dict(I32 U8) be [2i32: 1u8 1i32: 2u8] endlet",

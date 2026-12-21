@@ -1231,9 +1231,18 @@ fn an_omitted_list_default_is_the_checked_constant() {
 }
 
 #[test]
+fn empty_dictionary_default_is_an_empty_collection() {
+    agrees(
+        "fn pick labelled {xs: Dict(U8 U8) be [:]} returns r: U8 do return 1u8 endfn
+         fn sample returns r: U8 do return pick() endfn",
+        Value::U8(1),
+    );
+}
+
+#[test]
 fn residual_default_shapes_keep_their_own_refusal() {
     let (_, program) = checked(
-        "fn pick labelled {xs: Dict(U8 U8) be [:]} returns r: U8 do return 1u8 endfn
+        "fn pick labelled {xs: Char be 'a'} returns r: U8 do return 1u8 endfn
          fn sample returns r: U8 do return pick() endfn",
     );
     assert_eq!(super::refusal(&program), form::OTHER_LITERAL);

@@ -1098,7 +1098,9 @@ pub(crate) unsafe fn admit_root(
             "a canonical root record",
         ))
     })?;
-    if let Some(op) = established.operations.iter().next() {
+    if record.root == RootKind::Expression
+        && let Some(op) = established.operations.iter().next()
+    {
         return Err(Refusal::Policy(Mismatch::new(
             "the required host symbols",
             format_args!("`{}`", op.symbol()),

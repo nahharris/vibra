@@ -103,7 +103,7 @@ fn every_instruction_and_terminator_has_one_kind() {
     let mut declared = variants(IR_SOURCE, "Inst");
     assert_eq!(declared.len(), 16, "the instructions: {declared:?}");
     let terminators = variants(IR_SOURCE, "Terminator");
-    assert_eq!(terminators.len(), 9, "the terminators: {terminators:?}");
+    assert_eq!(terminators.len(), 10, "the terminators: {terminators:?}");
     declared.extend(terminators);
     // One kind per variant, under the variant's own name, in declaration
     // order, then the entry parameters, a plan callee under either call, the
@@ -1129,6 +1129,70 @@ fn atk_native_verify_plan() {
     assert!(tail.kinds().contains(&InstKind::Await));
 }
 
+fn world_cases() -> Vec<Case> {
+    use VerifyErrorKind as Error;
+    let mut cases = Vec::new();
+    let mut reject = |rejection, insts, args, dst, resume| {
+        let mut program = InstKind::TestWorld.example();
+        let b = &mut program.functions[0].blocks[0];
+        b.insts = insts;
+        b.term = Terminator::TestWorld {
+            op: Some(vibra_ir::external::host::TestWorldOp::Random),
+            args,
+            dst: Slot(dst),
+            resume: BlockId(resume),
+        };
+        cases.push(Case {
+            kind: InstKind::TestWorld,
+            rejection,
+            program,
+            at: FIRST_BLOCK,
+        });
+    };
+    reject(
+        Error::Arity {
+            expected: 1,
+            found: 0,
+        },
+        vec![],
+        vec![],
+        0,
+        1,
+    );
+    reject(unknown_slot(), vec![], vec![Slot(9)], 0, 1);
+    reject(Error::ReadOfEmpty(Slot(0)), vec![], vec![Slot(0)], 0, 1);
+    reject(
+        Error::ClassMismatch {
+            slot: Slot(0),
+            expected: ExpectedClass::Ref,
+            found: ValueClass::Scalar(ScalarClass::I64),
+        },
+        vec![scalar(0, 0)],
+        vec![Slot(0)],
+        0,
+        1,
+    );
+    for (error, full) in [
+        (unknown_block(), false),
+        (Error::WriteOfFull(Slot(0)), true),
+    ] {
+        let mut program = InstKind::TestWorld.example();
+        let block = &mut program.functions[0].blocks[0];
+        if full {
+            block.insts.push(scalar(0, 0));
+        } else if let Terminator::TestWorld { resume, .. } = &mut block.term {
+            *resume = BlockId(9);
+        }
+        cases.push(Case {
+            kind: InstKind::TestWorld,
+            rejection: error,
+            program,
+            at: FIRST_BLOCK,
+        });
+    }
+    cases
+}
+
 fn host_cases() -> Vec<Case> {
     use VerifyErrorKind as Error;
     let mut cases = Vec::new();
@@ -1563,6 +1627,7 @@ fn the_verifier_suite_has_a_rejected_program_for_every_rejection_of_every_rule()
         .chain(terminator_cases())
         .chain(entry_param_cases())
         .chain(plan_cases())
+        .chain(world_cases())
         .chain(host_cases())
         .chain(type_cases())
         .chain(select_cases())

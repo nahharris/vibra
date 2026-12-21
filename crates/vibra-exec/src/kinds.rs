@@ -66,6 +66,8 @@ pub enum InstKind {
     Call,
     /// [`Terminator::TailCall`].
     TailCall,
+    /// [`Terminator::TestWorld`].
+    TestWorld,
     /// [`Terminator::Host`].
     Host,
     /// [`Terminator::Global`].
@@ -135,6 +137,7 @@ impl Terminator {
             Self::Switch { .. } => InstKind::Switch,
             Self::Call { .. } => InstKind::Call,
             Self::TailCall { .. } => InstKind::TailCall,
+            Self::TestWorld { .. } => InstKind::TestWorld,
             Self::Host { .. } => InstKind::Host,
             Self::Global { .. } => InstKind::Global,
             Self::Return { .. } => InstKind::Return,
@@ -256,6 +259,7 @@ impl InstKind {
         Self::Switch,
         Self::Call,
         Self::TailCall,
+        Self::TestWorld,
         Self::Host,
         Self::Global,
         Self::Return,
@@ -292,6 +296,7 @@ impl InstKind {
             Self::Switch => "Switch",
             Self::Call => "Call",
             Self::TailCall => "TailCall",
+            Self::TestWorld => "TestWorld",
             Self::Host => "Host",
             Self::Global => "Global",
             Self::Return => "Return",
@@ -601,6 +606,27 @@ impl InstKind {
                     ),
                     identity(),
                 ],
+                FuncId(0),
+            ),
+            Self::TestWorld => Program::new(
+                vec![Function::new(
+                    "main",
+                    0,
+                    false,
+                    1,
+                    vec![
+                        block(
+                            Vec::new(),
+                            Terminator::TestWorld {
+                                op: None,
+                                args: vec![],
+                                dst: Slot(0),
+                                resume: BlockId(1),
+                            },
+                        ),
+                        block(Vec::new(), ret(0)),
+                    ],
+                )],
                 FuncId(0),
             ),
             Self::Host => {
@@ -968,6 +994,17 @@ pub const RULES: &[(InstKind, &[&str])] = &[
             "ConsumedTwice",
             "UnknownSlot",
             "ReadOfEmpty",
+        ],
+    ),
+    (
+        InstKind::TestWorld,
+        &[
+            "Arity",
+            "ClassMismatch",
+            "UnknownSlot",
+            "ReadOfEmpty",
+            "WriteOfFull",
+            "UnknownBlock",
         ],
     ),
     (

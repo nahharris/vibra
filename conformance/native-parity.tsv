@@ -64,7 +64,7 @@ V2-GRANT-entry-record-nested	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-entry-record-optional-absent	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-env-name-denied	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-env-test-any-name	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-GRANT-equatable-brand-equal	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-GRANT-equatable-brand-equal	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-file-rule-no-listing	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-forward-model-reads	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-GRANT-generic-identity	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
@@ -148,7 +148,7 @@ V2-PROJECT-test-reductions-limit	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.
 V2-PROJECT-test-reductions-other-items-run	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-reductions-within	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-stops-at-failure	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
-V2-PROJECT-test-takes-renamed	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-PROJECT-test-takes-renamed	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-unobservable	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-world-operations-charged	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-anon-proc-captures	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
@@ -245,6 +245,7 @@ V2-RUNTIME-tail-through-value-ten-thousand	matched	matched	pending v0.0.3-m2	pen
 V2-RUNTIME-test-body-parent	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-trace-library-origin	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-trace-order	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-test-world-fixtures	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-trace-test-world-no-event	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-trace-trap-no-event	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-callee-expression	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
@@ -388,7 +389,7 @@ V2-TYPE-INFER-default-open-assoc	matched	matched	pending v0.0.3-m2	pending v0.0.
 V2-TYPE-INFER-default-open-assoc-abstract	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-INFER-default-open-self	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-INFER-default-open-self-abstract	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
-V2-TYPE-INFER-empty-dict-expected	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-INFER-empty-dict-expected	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-INFER-literal-expected	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-INFER-literal-suffix	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-INFER-member-value	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
@@ -449,7 +450,7 @@ V2-TYPE-INTERFACE-value-widen	matched	matched	pending v0.0.3-m2	pending v0.0.3-m
 V2-TYPE-INTERFACE-widen-atom	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-NOMINAL-declared-tuple	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-NOMINAL-dict-key-atom	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-TYPE-NOMINAL-dict-key-tuple	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-NOMINAL-dict-key-tuple	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-NOMINAL-dict-order-and-duplicate	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-NOMINAL-dict-user-key	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-NOMINAL-empty-tuple	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2

@@ -1101,6 +1101,25 @@ impl Checker<'_> {
                 let answer = self.callee(state, *callee, args)?;
                 self.own_summary.returned.unite(&answer);
             }
+            Terminator::TestWorld {
+                op,
+                args,
+                dst,
+                resume,
+            } => {
+                let expected = op.map_or(0, |member| member.row().labelled.len() + 1);
+                if args.len() != expected {
+                    return Err(VerifyErrorKind::Arity {
+                        expected,
+                        found: args.len(),
+                    });
+                }
+                for &arg in args {
+                    self.require_class(arg, read(state, arg)?, ExpectedClass::Ref)?;
+                }
+                write(state, *dst, self.known(ClassMask::OBJECT))?;
+                out.push((*resume, state.to_vec()));
+            }
             Terminator::Host {
                 op,
                 grant,

@@ -8,7 +8,7 @@ use vibra_nexus_bridge as bridge;
 /// of one table and an archive built with those of another disagree without an
 /// error, so the two must not have one version.
 const NUMBERS: &[(&str, u32)] = &[
-    ("ABI_VERSION", 21),
+    ("ABI_VERSION", 22),
     // The statuses.
     ("STATUS_CONTINUE", 0),
     ("STATUS_DONE", 1),
@@ -289,6 +289,13 @@ const NUMBERS: &[(&str, u32)] = &[
     ("random.generateBytes", 13),
     ("time.nowWall", 14),
     ("time.nowMonotonic", 15),
+    // Separate harness-only nexus_world table, zero binds the test root.
+    ("testWorld.directory", 1),
+    ("testWorld.streams", 2),
+    ("testWorld.environment", 3),
+    ("testWorld.clocks", 4),
+    ("testWorld.random", 5),
+    ("testWorld.output", 6),
 ];
 
 /// The named constants of the bridge, each with the name it has there.
@@ -328,6 +335,11 @@ fn numbers() -> Vec<(String, u32)> {
     numbers.extend(positions(rows.collect()));
     let operations = bridge::HOST_OPERATIONS.iter().map(|op| op.symbol());
     numbers.extend(positions(operations.map(str::to_owned).collect()));
+    numbers.extend(
+        vibra_ir::external::host::TestWorldOp::ALL
+            .into_iter()
+            .map(|op| (op.symbol().to_owned(), op as u32 + 1)),
+    );
     numbers
 }
 

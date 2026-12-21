@@ -331,6 +331,21 @@ fn term_text(f: &mut Formatter<'_>, term: &Terminator) -> fmt::Result {
             write!(f, "tailcall {} ", callee_text(*callee))?;
             slots(f, args)
         }
+        Terminator::TestWorld {
+            op,
+            args,
+            dst,
+            resume,
+        } => {
+            write!(
+                f,
+                "{} = world {:?} ",
+                slot(*dst),
+                op.map_or("root", |member| member.symbol())
+            )?;
+            slots(f, args)?;
+            write!(f, " -> b{}", resume.0)
+        }
         Terminator::Host {
             op,
             grant,

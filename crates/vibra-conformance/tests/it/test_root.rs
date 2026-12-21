@@ -44,6 +44,86 @@ use crate::support::{rules, scratch_directory, write};
 
 const PROJECT: &str = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}";
 const BOOL_TYPE: &str = "{kind: @declared path: @std.bool.Bool seed: \"sha256:4268661a9b49c6b0bb8e217b87210f192a927e613ae076c3286270365f3334c7\" arguments: []}";
+#[test]
+fn world_fixtures_and_conflict_are_isolated() {
+    let corpus = Corpus::discover(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../conformance/cases"),
+    )
+    .unwrap();
+    let case = corpus
+        .cases()
+        .iter()
+        .find(|c| c.manifest().id == "V2-RUNTIME-test-world-fixtures")
+        .unwrap();
+    matched_everywhere(case, "world_fixtures");
+}
+
+#[test]
+fn world_output_is_local_and_the_write_is_submitted_once() {
+    let source = r#"use @std.assert enduse
+
+use @std.test.TestWorld enduse
+
+use @std.io.StdoutText enduse
+
+test "writes"
+  takes {world: TestWorld}
+  performs {TestWorld StdoutText}
+  do
+    let {stdoutText: out} be await TestWorld.streams(world stdin: "a") endlet
+    let _ be await StdoutText.write(out "x") endlet
+    let {stdout: bytes} be await TestWorld.output(world) endlet
+    assert.equal(1u64 Bytes.length(bytes))
+endtest
+
+test "fresh"
+  takes {world: TestWorld}
+  performs {TestWorld}
+  do
+    let {stdout: bytes} be await TestWorld.output(world) endlet
+    assert.equal(0u64 Bytes.length(bytes))
+endtest
+"#;
+    let corpus = scratch(
+        "V2-PROJECT-test-world-output",
+        source,
+        &[("writes", Item::Passed), ("fresh", Item::Passed)],
+        "@command.ok",
+    );
+    let case = only(&corpus);
+    let directory = scratch_directory("world-output");
+    let mut executables = Executables::new(directory.clone());
+    for executor in [Executor::Stepper, Executor::Native] {
+        if executor == Executor::Native && native_target().is_err() {
+            continue;
+        }
+        for &quota in Quota::ALL {
+            let observed =
+                differential::observe(case, executor, quota, &mut executables).unwrap();
+            let Observed::Observation(result) = observed else {
+                panic!("{observed:?}")
+            };
+            let document = result.document.unwrap();
+            assert_eq!(document.matches("@test.passed").count(), 2, "{document}");
+            assert_eq!(
+                document.matches("op: \"io.stdoutText\"").count(),
+                1,
+                "{document}"
+            );
+            assert!(
+                document.contains("invocation: 3u64 parent: 1u64"),
+                "{document}"
+            );
+            assert!(
+                document.contains("issuedBy: {kind: @testWorld}"),
+                "{document}"
+            );
+        }
+    }
+    drop(executables);
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
 /// The one test file of a scratch case.
 const TESTS: &str = "tests/t.vib";
 
@@ -476,11 +556,9 @@ fn a_world_grant_hidden_in_a_collection_has_no_encoding() {
     assert!(matches!(judgment, Judged::Matched), "{judgment:?}");
 }
 
-/// A test that takes its world and a test over a refused form each make the
-/// whole case unavailable, by name, though the case's other test is one the
-/// process runs.
+/// A world is available only to its test. Other refusals remain whole-suite.
 #[test]
-fn a_test_that_takes_its_world_or_a_refused_form_refuses_the_case_by_name() {
+fn a_world_is_available_but_a_refused_form_still_refuses_the_case() {
     let world = "use @std.assert enduse\n\
                  \n\
                  use @std.test.TestWorld enduse\n\
@@ -499,10 +577,7 @@ fn a_test_that_takes_its_world_or_a_refused_form_refuses_the_case_by_name() {
         judge(case, Executor::Interpreter, observe),
         Judged::Matched
     ));
-    assert_eq!(
-        refused_whole(case, "a_test_that_takes_its_world"),
-        "not lowered: test that takes its world"
-    );
+    matched_everywhere(case, "a_test_that_takes_its_world");
 
     let form = "use @std.assert enduse\n\
                 \n\

@@ -216,7 +216,7 @@ pub fn root_program_object(
         return Err(BuildError::Root("a root takes an operand"));
     }
     let symbols = program.host_symbols().into_iter().collect::<Vec<_>>();
-    if !symbols.is_empty() {
+    if record.root == RootKind::Expression && !symbols.is_empty() {
         return Err(BuildError::Symbols {
             list: "the root",
             found: symbols,

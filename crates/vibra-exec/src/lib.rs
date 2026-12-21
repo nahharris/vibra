@@ -861,6 +861,17 @@ pub enum Terminator {
         /// The consumed operands, in parameter order.
         args: Vec<Slot>,
     },
+    /// A harness-only grant transfer. None takes the sealed test root once.
+    TestWorld {
+        /// The registered member, or the initial world binding.
+        op: Option<vibra_ir::external::host::TestWorldOp>,
+        /// World first, then labelled arguments in canonical order.
+        args: Vec<Slot>,
+        /// Empty result slot.
+        dst: Slot,
+        /// Continuation after the transfer.
+        resume: BlockId,
+    },
     /// Borrows a grant and the other operands for one synchronous host
     /// operation. A checkpoint after the reply and its event are accepted.
     Host {

@@ -429,6 +429,29 @@ mod harness {
         fixture
     }
 
+    #[test]
+    fn test_input_rejects_wrong_versions_and_truncation_before_any_test() {
+        let table = tested(fixture::entry_code(7), vec![0]);
+        for bytes in [
+            b"@testInput.v2\nr\nstd\n0.0.2\n{format: @hostWorld.v2}".as_slice(),
+            b"@testInput.v1\nr\nstd\n",
+            b"@testInput.v1\nr\nstd\n0.0.2\n{",
+        ] {
+            let before = steps();
+            let (status, out, _) = process(&table, &["one"], bytes);
+            assert_eq!(status, HARNESS_FAILURE);
+            assert!(out.is_empty());
+            assert_eq!(steps(), before);
+        }
+        let (status, out, _) = process(
+            &table,
+            &["one"],
+            b"@testInput.v1\nr\nstd\n0.0.2\n{format: @hostWorld.v2}",
+        );
+        assert_eq!(status, 0);
+        assert_eq!(frame(&out).root, RootKind::Test);
+    }
+
     /// The M1 README, "Harness roots and private observation": a test table
     /// runs each test in a context of its own, and its frame ends `@returned`
     /// with status 0 whatever the test did; what the test did is its report,

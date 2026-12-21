@@ -758,6 +758,7 @@ fn performed() -> BTreeSet<&'static str> {
             }
         }
         if performed.len() == before {
+            performed.extend(TestWorldOp::ALL.into_iter().map(TestWorldOp::symbol));
             return performed;
         }
     }
@@ -2180,6 +2181,23 @@ fn parity_agrees_with_the_gaps() {
     ] {
         let expected = conflict(TEST_CASE, Column::Linux, kind, name);
         assert!(conflicts.contains(&expected), "{expected}: {conflicts:?}");
+    }
+
+    let fixtures = "V2-RUNTIME-test-world-fixtures";
+    for member in TestWorldOp::ALL {
+        let name = member.symbol();
+        let missing = inverted(&text(), GapKind::HostOperation, name, Column::Windows);
+        let conflicts = marked(fixtures, &[Column::Windows])
+            .conflicts_with(&parse(&missing), &index);
+        assert!(
+            conflicts.contains(&conflict(
+                fixtures,
+                Column::Windows,
+                GapKind::HostOperation,
+                name
+            )),
+            "{name}: {conflicts:?}"
+        );
     }
 
     // An `interpret` case uses its operation and what its root reaches. Its

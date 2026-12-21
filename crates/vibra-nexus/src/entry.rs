@@ -308,6 +308,8 @@ impl std::fmt::Debug for Root<'_> {
 /// The four endings of a [`Root`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Rooted {
+    /// A directory fixture conflicted at this await.
+    Invalid(SourceOrigin),
     /// The root returned this cell, which its caller now owns: it reads the
     /// value in the store of the context and then drops the cell there.
     Returned(Cell),
@@ -362,6 +364,11 @@ impl Root<'_> {
             Err(stopped) => stopped,
         };
         let unwound = ctx.unwind();
+        if let Some(origin) = ctx.fixture_conflict().and_then(|id| run.origin(id))
+            && unwound.is_ok()
+        {
+            return Rooted::Invalid(origin);
+        }
         // A failure halts at once, so a recorded one is what stopped the root.
         if let (Some(failure), Ok(())) = (ctx.failure().cloned(), &unwound) {
             return Rooted::Failed {

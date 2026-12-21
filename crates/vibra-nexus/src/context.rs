@@ -201,6 +201,8 @@ pub struct Context<'h> {
     grants: Vec<GrantToken>,
     result: Cell,
     trap: Option<Trap>,
+    world: Option<GrantToken>,
+    fixture: Option<u32>,
     failure: Option<Failure>,
     /// The authority a host operation of this context passes.
     broker: &'h mut dyn HostContext,
@@ -247,6 +249,8 @@ impl<'h> Context<'h> {
             grants: Vec::new(),
             result: Cell::EMPTY,
             trap: None,
+            world: None,
+            fixture: None,
             failure: None,
             broker: host,
             origins: Vec::new(),
@@ -1357,6 +1361,101 @@ impl<'h> Context<'h> {
                 Err(self.trap(vibra_ir::Trap::InvalidHostValue, origin))
             }
         }
+    }
+
+    /// Give this test its broker's single-use root binding.
+    pub fn bind_world(&mut self, token: GrantToken) {
+        self.world = Some(token);
+    }
+
+    /// The await at which the test supplied a conflicting fixture.
+    #[must_use]
+    pub const fn fixture_conflict(&self) -> Option<u32> {
+        self.fixture
+    }
+
+    /// Transfer a test root or run a member in the current invocation.
+    ///
+    /// # Errors
+    /// A malformed operand, exhaustion, or a conflicting fixture.
+    pub fn world_member(
+        &mut self,
+        op: Option<vibra_ir::external::host::TestWorldOp>,
+        args: &[u32],
+        dst: u32,
+        resume: u32,
+    ) -> Done<()> {
+        use vibra_ir::authority::Issued;
+        self.cell_index(dst)?;
+        let issued = if let Some(op) = op {
+            let invocation = self.invocation()?;
+            let Some((&world, fixtures)) = args.split_first() else {
+                return Err(self.defect());
+            };
+            let receiver = self.slot(world)?;
+            let token = self.token_of(receiver)?;
+            let cells = fixtures
+                .iter()
+                .map(|&s| self.slot(s))
+                .collect::<Done<Vec<_>>>()?;
+            let values = self.check(reply::fixtures(&self.store, op, &cells))?;
+            match self
+                .broker
+                .test_world(op, token, &values, invocation.ordinal)
+            {
+                Ok(issued) => issued,
+                Err(HostFault::ConflictingFixture(_)) => {
+                    self.fixture = Some(invocation.origin);
+                    return Err(Halt::Failed);
+                }
+                Err(fault) => return Err(self.host_fault(fault, invocation.origin)),
+            }
+        } else {
+            if !args.is_empty() {
+                return Err(self.defect());
+            }
+            Issued::Grant(self.world.take().ok_or_else(|| self.defect())?)
+        };
+        match issued {
+            Issued::Grant(token) => {
+                let cell = self.install_grant(token)?;
+                self.set_slot(dst, cell)?;
+            }
+            Issued::Bundle(mut fields) => {
+                fields.sort_unstable_by_key(|(name, _)| *name);
+                self.world_record(
+                    dst,
+                    fields.into_iter().map(|(_, token)| token),
+                    Self::install_grant,
+                )?;
+            }
+            Issued::Output { stdout, stderr } => {
+                self.world_record(dst, [stderr, stdout].into_iter(), |ctx, bytes| {
+                    let value = ctx.store.new_bytes(kind::BYTES, &bytes);
+                    ctx.check(value).map(Cell::reference)
+                })?;
+            }
+        }
+        self.set_resume(resume)
+    }
+
+    // Install the parent first so unwind owns even a partially filled reply.
+    fn world_record<T>(
+        &mut self,
+        dst: u32,
+        fields: impl ExactSizeIterator<Item = T>,
+        mut make: impl FnMut(&mut Self, T) -> Done<Cell>,
+    ) -> Done<()> {
+        let count = u32::try_from(fields.len()).map_err(|_| Halt::Exhausted)?;
+        let record = self.store.alloc(kind::RECORD, STRIDE_CELLS, count, 0);
+        let record = self.check(record)?;
+        self.set_slot(dst, Cell::reference(record))?;
+        for (index, field) in (0..).zip(fields) {
+            let cell = make(self, field)?;
+            let wrote = self.store.set_cell(record, index, cell);
+            self.check(wrote)?;
+        }
+        Ok(())
     }
 
     /// Performs one synchronous operation on borrowed slots. The complete

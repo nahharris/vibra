@@ -114,6 +114,7 @@ pub const CALLS: &[(InstKind, &[&str])] = &[
         InstKind::TailCall,
         &["nexus_tail_call", "nexus_tail_call_value"],
     ),
+    (InstKind::TestWorld, &["nexus_world"]),
     (InstKind::Host, &["nexus_host"]),
     (InstKind::Global, &["nexus_global"]),
     (InstKind::Return, &["nexus_ret"]),
@@ -743,6 +744,22 @@ impl Translator<'_, '_, '_> {
             // The routine saves the resume block in the frame, and the step
             // gives its status to the dispatcher: nothing of the step is left
             // to run after the request.
+            Terminator::TestWorld {
+                op,
+                args,
+                dst,
+                resume,
+            } => {
+                // Zero binds the root. Member ordinals follow the test registry.
+                let row = op.map_or(0, |member| member as u32 + 1);
+                let number = self.imm32(row);
+                let (list, length) = self.list(&slots(args))?;
+                let (dst, resume) = (self.imm32(dst.0), self.imm32(resume.0));
+                self.finishing(
+                    routine!(TestWorld, "nexus_world"),
+                    &[ctx, number, list, length, dst, resume],
+                )
+            }
             Terminator::Host {
                 op,
                 grant,

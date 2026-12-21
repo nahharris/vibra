@@ -1,0 +1,40 @@
+use @std.assert enduse
+
+use @std.test.TestWorld enduse
+
+use @std.fs.RelativePath enduse
+
+test "defaults"
+  takes {world: TestWorld}
+  performs {TestWorld}
+  do
+    let _ be await TestWorld.directory(world) endlet
+    let _ be await TestWorld.streams(world) endlet
+    let _ be await TestWorld.environment(world) endlet
+    let _ be await TestWorld.clocks(world) endlet
+    let _ be await TestWorld.random(world) endlet
+    let _ be await TestWorld.output(world) endlet
+    assert.true(true)
+endtest
+
+test "conflict"
+  takes {world: TestWorld}
+  performs {TestWorld}
+  do
+    let Result.ok(value: root) be RelativePath([]) endlet
+    let _ be await TestWorld.directory(world files: [root: "x"]) endlet
+endtest
+
+test "after"
+  takes {world: TestWorld}
+  performs {TestWorld}
+  do
+    let Result.ok(value: path) be RelativePath(["a" "b"]) endlet
+    let _ be await TestWorld.directory(world files: [path: "ok"]) endlet
+    let _ be await TestWorld.streams(world stdin: "hello") endlet
+    let _ be await TestWorld.environment(world variables: ["x": "y"] arguments: ["arg"]) endlet
+    let _ be await TestWorld.clocks(world) endlet
+    let _ be await TestWorld.random(world) endlet
+    let _ be await TestWorld.output(world) endlet
+    assert.true(true)
+endtest

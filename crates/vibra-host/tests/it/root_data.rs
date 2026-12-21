@@ -66,7 +66,7 @@ fn bytes_that_are_no_root_record_are_rejected_by_their_field() {
     for other in [
         &b"{format: @launchRecord.v1 target: @app}"[..],
         b"",
-        b"{format: @rootFrame.v1}",
+        b"{format: @rootFrame.v2}",
     ] {
         assert!(!is_root_record(other));
     }
@@ -169,7 +169,7 @@ fn a_frame_is_read_as_written_on_one_line() {
     }
     assert_eq!(
         encode_frame(&returned(vec![Node::Scalar { class: 0, bits: 7 }])),
-        "{format: @rootFrame.v1 root: @expression ending: @returned diagnostics: [] \
+        "{format: @rootFrame.v2 root: @expression ending: @returned diagnostics: [] \
          counters: {yields: 3u64 peakFrames: 2u64 tailTransfers: 1u64 peakLive: \
          4096u64 live: 64u64 retained: 64u64} dispatches: [] payload: [{node: \
          @scalar class: 0u8 bits: 7u64}]}"
@@ -186,7 +186,7 @@ fn a_frame_is_read_as_written_on_one_line() {
             FrameDiagnostic::memory_exhausted()
         )),
         format!(
-            "{{format: @rootFrame.v1 root: @expression ending: @memoryExhausted \
+            "{{format: @rootFrame.v2 root: @expression ending: @memoryExhausted \
              diagnostics: [{{code: {} level: @error}}] counters: {{yields: 3u64 \
              peakFrames: 2u64 tailTransfers: 1u64 peakLive: 4096u64 live: 64u64 \
              retained: 64u64}} dispatches: []}}",
@@ -316,8 +316,8 @@ fn bytes_that_are_no_frame_are_rejected_by_their_field() {
     };
     let cases = [
         // Another version, and another format.
-        (altered(&good, "@rootFrame.v1", "@rootFrame.v2"), "record"),
-        (altered(&good, "@rootFrame.v1", "@targetRun.v2"), "record"),
+        (altered(&good, "@rootFrame.v2", "@rootFrame.v3"), "record"),
+        (altered(&good, "@rootFrame.v2", "@targetRun.v2"), "record"),
         // An unknown field, at the root, in the counters and in a node.
         (altered(&good, " ending:", " extra: 1u8 ending:"), "record"),
         (altered(&good, " live:", " spare: 0u64 live:"), "record"),
@@ -560,6 +560,7 @@ fn scalar(bits: u64) -> Tree {
 
 fn report(ending: TestEnding) -> TestReport {
     let (diagnostics, failure) = match ending {
+        TestEnding::Invalid => (vec![FrameDiagnostic::conflict(origin())], None),
         TestEnding::Passed => (Vec::new(), None),
         TestEnding::Failed => (
             Vec::new(),
@@ -581,6 +582,7 @@ fn report(ending: TestEnding) -> TestReport {
         }
     };
     TestReport {
+        trace: None,
         ending,
         diagnostics,
         counters: COUNTERS,
@@ -620,6 +622,7 @@ fn a_test_frame_has_one_report_for_each_test_of_its_table() {
         report(TestEnding::Failed),
         report(TestEnding::Trap),
         report(TestEnding::MemoryExhausted),
+        report(TestEnding::Invalid),
         bool_failure,
     ]);
     let line = encode_frame(&frame);
@@ -627,7 +630,7 @@ fn a_test_frame_has_one_report_for_each_test_of_its_table() {
     assert_eq!(decode_frame(line.as_bytes()), Ok(frame));
     assert_eq!(
         encode_frame(&table(vec![report(TestEnding::Failed)])),
-        "{format: @rootFrame.v1 root: @test ending: @returned diagnostics: [] counters: \
+        "{format: @rootFrame.v2 root: @test ending: @returned diagnostics: [] counters: \
          {yields: 0u64 peakFrames: 0u64 tailTransfers: 0u64 peakLive: 0u64 live: 0u64 \
          retained: 0u64} dispatches: [] table: [0u32] reports: [{ending: @failed \
          diagnostics: [] counters: {yields: 3u64 peakFrames: 2u64 tailTransfers: 1u64 \

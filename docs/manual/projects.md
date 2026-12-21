@@ -97,7 +97,11 @@ Tests run on the interpreter. Selected tests are checked before execution
 and each test runs in a fresh fake world. When testing operations, receive
 a `TestWorld` parameter and declare the effects the test uses. Populate
 its fixtures, pass the resulting grants to the unit under test, and assert
-on observations such as output, file contents, or typed errors. The gate
+on observations such as output, file contents, or typed errors. An empty
+file path or a file that would also be a parent directory ends that test
+with `@test.conflictingFixture` at the `await`. The next test still runs in
+its own world. See the [fixture example](../../conformance/cases/RUNTIME/V2-RUNTIME-test-world-fixtures/tree/tests/run.vib).
+The gate
 tests cover the metrics grant present and absent, reader denial, shared
 limits, and the usage error. [Hello tests](../../examples/hello/tests/greeting.vib),
 [gate tests](../../examples/gate/tests/main.vib)

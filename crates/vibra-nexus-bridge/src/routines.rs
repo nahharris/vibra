@@ -240,6 +240,11 @@ pub const ROUTINES: &[Routine] = &[
         signature: "uint32_t nexus_sealed(NexusContext *, uint32_t dst, uint32_t object)",
         methods: &["sealed_of"],
     },
+    Routine {
+        name: "nexus_world",
+        signature: "uint32_t nexus_world(NexusContext *, uint32_t row, const uint32_t *args, uint32_t count, uint32_t dst, uint32_t resume)",
+        methods: &["world_member"],
+    },
 ];
 
 /// What a routine can reach: the context and the admitted program. It lives on
@@ -1130,6 +1135,42 @@ pub unsafe extern "C" fn nexus_sealed(
 ) -> u32 {
     routine(ctx, |session| {
         session.ctx.sealed_of(dst, object)?;
+        Ok(STATUS_CONTINUE)
+    })
+}
+/// Bind the test root (zero) or call a test-world member (one-based).
+/// Only the harness archive defines this symbol.
+///
+/// # Safety
+/// The contract of the module.
+#[cfg(feature = "harness")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nexus_world(
+    ctx: *mut NexusContext,
+    row: u32,
+    args: *const u32,
+    count: u32,
+    dst: u32,
+    resume: u32,
+) -> u32 {
+    routine(ctx, |session| {
+        let member = match row.checked_sub(1) {
+            None => None,
+            Some(i) => Some(
+                *vibra_ir::external::host::TestWorldOp::ALL
+                    .get(usize::try_from(i).map_err(|_| session.defect())?)
+                    .ok_or_else(|| session.defect())?,
+            ),
+        };
+        if usize::try_from(count).ok()
+            != Some(member.map_or(0, |op| op.row().labelled.len() + 1))
+        {
+            return Err(session.defect());
+        }
+        let args = session.operands(args, count)?;
+        let dst = session.empty(dst)?;
+        let resume = session.block(resume)?;
+        session.ctx.world_member(member, args, dst, resume)?;
         Ok(STATUS_CONTINUE)
     })
 }

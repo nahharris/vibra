@@ -59,6 +59,68 @@ impl Operand {
     }
 }
 
+/// Fixture values are bounded-depth lists, dictionaries (lists of pairs)
+/// and strings. A directory key is the checked RelativePath wrapper.
+pub(crate) fn fixtures(
+    store: &Store,
+    op: vibra_ir::external::host::TestWorldOp,
+    cells: &[Cell],
+) -> Done<Vec<vibra_ir::Value>> {
+    use vibra_ir::{Value, external::host::TestWorldOp};
+    let object = |cell: Cell, kind| {
+        let value = cell.as_ref().ok_or(StoreError::Fault)?;
+        if store.kind(value)? != kind {
+            return Err(StoreError::Fault);
+        }
+        Ok(value)
+    };
+    let text = |cell| store.text(object(cell, kind::STR)?).map(Value::Str);
+    let list = |cell| {
+        let list = object(cell, kind::LIST)?;
+        (0..store.len(list)?)
+            .map(|i| store.cell(list, i))
+            .collect::<Done<Vec<_>>>()
+    };
+    let dict = |cell, path| {
+        list(cell)?
+            .into_iter()
+            .map(|pair| {
+                let pair = object(pair, kind::TUPLE)?;
+                if store.len(pair)? != 2 {
+                    return Err(StoreError::Fault);
+                }
+                let key = store.cell(pair, 0)?;
+                let key = if path {
+                    let Operand::Path(names) =
+                        Operand::read(store, HostType::RelativePath, key)?
+                    else {
+                        return Err(StoreError::Fault);
+                    };
+                    Value::Wrapper(Box::new(Value::List(
+                        names.into_iter().map(Value::Str).collect(),
+                    )))
+                } else {
+                    text(key)?
+                };
+                Ok((key, text(store.cell(pair, 1)?)?))
+            })
+            .collect::<Done<Vec<_>>>()
+            .map(Value::Dict)
+    };
+    match (op, cells) {
+        (TestWorldOp::Directory, [files]) => Ok(vec![dict(*files, true)?]),
+        (TestWorldOp::Streams, [input]) => Ok(vec![text(*input)?]),
+        (TestWorldOp::Environment, [args, vars]) => Ok(vec![
+            Value::List(list(*args)?.into_iter().map(text).collect::<Done<_>>()?),
+            dict(*vars, false)?,
+        ]),
+        (TestWorldOp::Clocks | TestWorldOp::Random | TestWorldOp::Output, []) => {
+            Ok(vec![])
+        }
+        _ => Err(StoreError::Fault),
+    }
+}
+
 /// A partially filled list owns every string already installed in it.
 fn strings(store: &mut Store, names: &[String]) -> Done<Ref> {
     let len = u32::try_from(names.len()).map_err(|_| StoreError::Exhausted)?;
