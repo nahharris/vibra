@@ -1,0 +1,12 @@
+fn main
+  returns r: {Option(Char) Option(Char) Option(Char) Option(Char) Option(Char) Option(Char)}
+  do
+    return {
+      Char.fromU32(55295u32)
+      Char.fromU32(55296u32)
+      Char.fromU32(57343u32)
+      Char.fromU32(57344u32)
+      Char.fromU32(1114111u32)
+      Char.fromU32(1114112u32)
+    }
+endfn

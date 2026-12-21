@@ -290,7 +290,7 @@ fn unruled(rng: &mut Rng) -> CompilerIntrinsic {
     match rng.below(4) {
         0 => CompilerIntrinsic::StrLength,
         1 => CompilerIntrinsic::StrConcat,
-        2 => CompilerIntrinsic::CharToU32,
+        2 => CompilerIntrinsic::StrToChars,
         _ => CompilerIntrinsic::StrConcat,
     }
 }

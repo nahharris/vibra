@@ -452,19 +452,32 @@ fn module_values_are_initialized_again_in_each_test() {
 }
 
 /// Step 45: no operand type of `assert.equal` refuses a case. A case that
-/// compares two `Char` values is refused whole for its character literal,
-/// which the lowering does not take yet, and not for the comparison.
+/// compares two `Option(U8)` values and takes a `Str` apart is refused whole
+/// for its packed `Str` pattern, which the lowering does not take yet, and not
+/// for the comparison.
 #[test]
 fn an_equality_is_refused_for_no_operand_type() {
     let source = "use @std.assert enduse\n\
                   \n\
                   test \"bool\" do assert.true(true) endtest\n\
                   \n\
-                  test \"letter\" do assert.equal('a' 'a') endtest\n";
+                  test \"option\" do\n  \
+                    let none: Option(U8) be Option.none() endlet\n  \
+                    assert.equal(none none)\n\
+                  endtest\n\
+                  \n\
+                  test \"pattern\" do\n  \
+                    let Str(_) be \"a\" endlet\n  \
+                    assert.true(true)\n\
+                  endtest\n";
     let corpus = scratch(
         "V2-PROJECT-test-root-other-equality",
         source,
-        &[("bool", Item::Passed), ("letter", Item::Passed)],
+        &[
+            ("bool", Item::Passed),
+            ("option", Item::Passed),
+            ("pattern", Item::Passed),
+        ],
         "@command.ok",
     );
     let case = only(&corpus);
@@ -474,7 +487,7 @@ fn an_equality_is_refused_for_no_operand_type() {
     ));
     assert_eq!(
         refused_whole(case, "an_equality_is_refused_for_no_operand_type"),
-        "not lowered: other literal"
+        "not lowered: other pattern"
     );
 }
 
@@ -584,14 +597,14 @@ fn a_world_is_available_but_a_refused_form_still_refuses_the_case() {
                 \n\
                 test \"plain\" do assert.true(true) endtest\n\
                 \n\
-                test \"lettered\" do\n  \
-                  let letter: Char be 'a' endlet\n  \
+                test \"packed\" do\n  \
+                  let Str(_) be \"a\" endlet\n  \
                   assert.true(true)\n\
                 endtest\n";
     let corpus = scratch(
         "V2-PROJECT-test-root-refused-form",
         form,
-        &[("plain", Item::Passed), ("lettered", Item::Passed)],
+        &[("plain", Item::Passed), ("packed", Item::Passed)],
         "@command.ok",
     );
     let case = only(&corpus);
@@ -601,7 +614,7 @@ fn a_world_is_available_but_a_refused_form_still_refuses_the_case() {
     ));
     assert_eq!(
         refused_whole(case, "a_test_over_a_refused_form"),
-        "not lowered: other literal"
+        "not lowered: other pattern"
     );
 }
 
@@ -876,6 +889,7 @@ fn every_type_the_process_compares_is_one_it_renders() {
                     assert.equal(true true)\n  \
                     assert.equal(\"warm\" \"warm\")\n  \
                     assert.equal([1u8] [1u8])\n  \
+                    assert.equal('a' 'a')\n  \
                     assert.equal(Point(x: 1i32 y: 2i32) Point(x: 1i32 y: 2i32))\n  \
                     assert.equal(Shape.empty() Shape.empty())\n  \
                     assert.equal(Celsius(1.5f64) Celsius(1.5f64))\n  \
@@ -896,13 +910,13 @@ fn every_type_the_process_compares_is_one_it_renders() {
         let set = suite.set.expect("a checked set");
         let plan = plan(suite).expect("the tests lower").expect("one test");
         let types = equality_types(plan.program());
-        assert_eq!(types.len(), 11, "{types:?}");
+        assert_eq!(types.len(), 12, "{types:?}");
         let mut first = 0;
         for (_, ty) in &types {
             assert!(Rendering::at(set, ty).is_ok(), "{ty:?}");
             first += usize::from(equality_observes(set, ty));
         }
-        assert_eq!(first, 5);
+        assert_eq!(first, 6);
         let uses = test_uses(plan.program());
         assert!(uses.forms.contains(form::OTHER_EQUALITY), "{uses:?}");
         assert!(!uses.forms.contains(form::OPEN_WIDENING), "{uses:?}");

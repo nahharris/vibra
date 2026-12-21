@@ -130,11 +130,12 @@ fn every_row_is_generated_or_refused_by_name() {
     }
     // `u8.equal`, `fs.validNames`, the three assertion rows, the 59 plain and 60 checked
     // integer rows, the four list rows, the 56 conversions, `str.equal`, the 14
-    // float rows, six byte rows and `dict.entries` run.
+    // float rows, six byte rows, `dict.entries`, the two character rows and the
+    // 20 text rows run.
     assert_eq!(refused, rows.len() - vibra_nexus_bridge::INTRINSICS.len());
     assert_eq!(
         vibra_nexus_bridge::INTRINSICS.len(),
-        5 + 59 + 60 + 4 + 56 + 1 + 14 + 6 + 1
+        5 + 59 + 60 + 4 + 56 + 1 + 14 + 6 + 1 + 2 + 20
     );
     let both = crate::programs::compiler_rows();
     let proof = verified(&both).expect("verified");
@@ -142,9 +143,9 @@ fn every_row_is_generated_or_refused_by_name() {
         let result = emit(proof, &target, &inputs(&both));
         assert!(result.is_ok(), "{:?}", result.err());
     }
-    // Every integer and list row the bridge runs, each over operands of the
-    // classes its rule owes (a scalar, or an empty list for an object), in
-    // one program.
+    // Every integer and list row the bridge runs, `toStr` and `parse` of an
+    // integer included, each over operands of the classes its rule owes (a
+    // scalar, or an empty list for an object), in one program.
     let mut functions = vec![function(
         "main",
         0,
@@ -184,7 +185,9 @@ fn every_row_is_generated_or_refused_by_name() {
                     class: ScalarClass::I32,
                     bits: 1,
                 },
-                ExpectedClass::Object if list => Inst::Build {
+                // Emission reads the class alone: an empty list stands for
+                // the text of a `parse` row too.
+                ExpectedClass::Object => Inst::Build {
                     dst: Slot(slot),
                     kind: vibra_exec::ObjectKind::List,
                     variant: 0,

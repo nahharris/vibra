@@ -342,22 +342,27 @@ pub(crate) struct MatchState<'a> {
 enum Piece {
     Expr(Node),
     Let(Option<usize>, Node),
-    /// An irrefutable `let` whose pattern takes the value apart.
-    Destructure(Box<(IrPattern, Node)>),
-    /// A `let … else`: the pattern, the initializer, and the fallback.
-    LetElse(Box<(IrPattern, Node, Node)>),
+    /// An irrefutable `let` whose pattern takes the value apart, and where
+    /// the pattern is written: the node's origin, so that a refusal of the
+    /// pattern points at it.
+    Destructure(Box<(IrPattern, Node, ByteSpan)>),
+    /// A `let … else`: the pattern, the initializer, the fallback, and where
+    /// the pattern is written.
+    LetElse(Box<(IrPattern, Node, Node, ByteSpan)>),
     /// A `let` that binds a generic anonymous callable, which leaves no
     /// node: each use is a closure of its own.
     Skip,
 }
 
 /// What a `let … else` keeps while its fallback is checked: the pattern's
-/// binders, the span of the name of each, the pattern, and the initializer.
+/// binders, the span of the name of each, the pattern, the initializer, and
+/// where the pattern is written.
 type Waiting = (
     Vec<Local>,
     Vec<Option<ByteSpan>>,
     Option<IrPattern>,
     Option<Node>,
+    ByteSpan,
 );
 
 #[derive(Debug)]
@@ -5038,6 +5043,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                         binders,
                         typed.lowered,
                         node,
+                        pattern_span,
                     )));
                     return Some(Task::Body(Box::new(
                         self.body_state(fallback, BodyMode::Fallback),
@@ -5066,9 +5072,9 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     (Some(IrPattern::Bind(slot)), Some(node)) => {
                         Some(Piece::Let(Some(slot), node))
                     }
-                    (Some(pattern), Some(node)) => {
-                        Some(Piece::Destructure(Box::new((pattern, node))))
-                    }
+                    (Some(pattern), Some(node)) => Some(Piece::Destructure(Box::new(
+                        (pattern, node, pattern_span),
+                    ))),
                     _ => None,
                 };
                 if piece.is_none() {
@@ -5077,11 +5083,16 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 state.pieces.push(piece);
             }
             Pending::Fallback(waiting) => {
-                let (bindings, binders, pattern, value) = *waiting;
+                let (bindings, binders, pattern, value, pattern_span) = *waiting;
                 self.locals.extend_bound(bindings, binders);
                 let piece = match (pattern, value, out.node) {
                     (Some(pattern), Some(value), Some(fallback)) => {
-                        Some(Piece::LetElse(Box::new((pattern, value, fallback))))
+                        Some(Piece::LetElse(Box::new((
+                            pattern,
+                            value,
+                            fallback,
+                            pattern_span,
+                        ))))
                     }
                     _ => None,
                 };
@@ -5278,8 +5289,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     (IrExpr::Let { slot, value, body }, let_span)
                 }
                 Piece::Destructure(destructure) => {
-                    let (pattern, value) = *destructure;
-                    let let_span = value.origin.span();
+                    let (pattern, value, let_span) = *destructure;
                     let expr = IrExpr::Match {
                         subject: Box::new(value),
                         arms: vec![MatchArm {
@@ -5291,8 +5301,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     (expr, let_span)
                 }
                 Piece::LetElse(let_else) => {
-                    let (pattern, value, fallback) = *let_else;
-                    let let_span = value.origin.span();
+                    let (pattern, value, fallback, let_span) = *let_else;
                     let expr = IrExpr::LetElse {
                         pattern,
                         value: Box::new(value),

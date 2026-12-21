@@ -487,18 +487,40 @@ fn no_element_is_read_before_the_length() {
     assert!(tested, "{program}");
 }
 
-/// A literal of a kind with no comparison yet, a `Char`, stays refused by
-/// name, in any arm.
+/// A `Char` literal pattern compares the scalar of its subject, in any arm
+/// and nested in a product; a packed `Str` pattern stays refused by name.
 #[test]
-fn a_char_literal_pattern_is_refused_by_name() {
-    for source in [
-        "fn sample returns r: U8 do
+fn a_char_literal_pattern_compares_its_scalar() {
+    for (source, expected, path) in [
+        (
+            "fn sample returns r: U8 do
           return match 'a' case 'a' first(1u8) case _ third(0u8) endmatch endfn",
-        "fn sample returns r: U8 do
-          return match {'a' 1u8} case {_ 2u8} first(1u8) case {'b' _} second(2u8) case _ third(0u8) endmatch endfn",
+            1,
+            "first",
+        ),
+        (
+            "fn sample returns r: U8 do
+          return match 'b' case 'a' first(1u8) case _ third(0u8) endmatch endfn",
+            0,
+            "third",
+        ),
+        (
+            "fn sample returns r: U8 do
+          return match {'b' 1u8} case {_ 2u8} first(1u8) case {'b' _} second(2u8) case _ third(0u8) endmatch endfn",
+            2,
+            "second",
+        ),
     ] {
-        assert_eq!(refused(source), form::OTHER_PATTERN, "{source}");
+        let visits = selects(source, expected);
+        assert!(visits.iter().any(|name| name.ends_with(path)), "{visits:?}");
     }
+    assert_eq!(
+        refused(
+            "fn sample returns r: U8 do
+          return match \"a\" case Str(_) first(1u8) endmatch endfn"
+        ),
+        form::OTHER_PATTERN
+    );
 }
 
 /// A float has no pattern form: the checker refuses it, and nothing reaches

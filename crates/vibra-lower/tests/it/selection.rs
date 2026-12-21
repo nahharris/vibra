@@ -314,9 +314,12 @@ fn destination_dispatch_checks_both_examples() {
 #[test]
 fn destination_dispatch_in_a_dead_branch_still_reaches_its_member() {
     let source = "
-type Hidden of Char
+type Hidden of U8
   impl From(I16)
-    fn convert takes {value: I16} returns converted: Self do return Hidden('a') endfn
+    fn convert takes {value: I16} returns converted: Self do
+      let Str(_) be \"a\" endlet
+      return Hidden(1u8)
+    endfn
   endimpl
 endtype
 fn widen(T) takes {n: I16} returns r: T given {T: From(I16)} do return From.convert(n) endfn
@@ -329,7 +332,7 @@ fn sample returns r: I32 do
   endif
 endfn";
     let (_, program) = checked(source);
-    assert_eq!(crate::refusal(&program), form::OTHER_LITERAL);
+    assert_eq!(crate::refusal(&program), form::OTHER_PATTERN);
 }
 
 #[test]
@@ -407,13 +410,13 @@ fn inherited_member_keeps_self_and_its_own_bound_separate() {
 fn preflight_visits_an_inherited_body_even_in_a_dead_branch() {
     let source = "
 interface Read
-  fn get takes {x: Self} returns r: Char do return 'a' endfn
+  fn get takes {x: Self} returns r: U8 do return match \"a\" case Str(_) 1u8 endmatch endfn
 endinterface
 type Box of U8 impl Read endimpl endtype
-fn read(T) takes {x: T} returns r: Char given {T: Read} do return Read.get(x) endfn
+fn read(T) takes {x: T} returns r: U8 given {T: Read} do return Read.get(x) endfn
 fn sample returns r: U8 do if Bool.false() then let c be read(Box(1u8)) endlet return 2u8 else return 1u8 endif endfn";
     let (_, program) = checked(source);
-    assert_eq!(crate::refusal(&program), form::OTHER_LITERAL);
+    assert_eq!(crate::refusal(&program), form::OTHER_PATTERN);
 }
 
 #[test]

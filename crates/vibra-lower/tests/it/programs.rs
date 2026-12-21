@@ -63,11 +63,16 @@ fn of(result: Type, body: Node) -> CheckedProgram {
     program(parts(), main_function(result, body, 0))
 }
 
-/// The character of the digit `digit`: a literal the slice of the lowering
-/// refuses, `other literal`, whose type is no integer.
+/// The type of [`lit`]: `Bytes`, whose constants the lowering refuses.
+pub(crate) fn refused_type() -> Type {
+    library_type(Library::Bytes, Vec::new())
+}
+
+/// The one-byte `Bytes` of the digit `digit`: a literal the slice of the
+/// lowering refuses, `other literal`, whose type is no integer.
 pub(crate) fn lit(digit: u32) -> Node {
-    let value = char::from_digit(digit, 10).expect("a digit");
-    literal(Type::Char, Value::Char(value))
+    let value = u8::try_from(digit).expect("a digit");
+    literal(refused_type(), Value::Bytes(vec![value]))
 }
 
 fn literal(value_type: Type, value: Value) -> Node {
@@ -85,9 +90,12 @@ fn truth() -> Node {
     )
 }
 
-/// `['1']`.
+/// A list of one `Bytes`.
 fn list() -> Node {
-    literal(Type::list(Type::Char), Value::List(vec![Value::Char('1')]))
+    literal(
+        Type::list(refused_type()),
+        Value::List(vec![Value::Bytes(vec![1])]),
+    )
 }
 
 /// `some(value)`, as a value.
@@ -107,7 +115,7 @@ fn construct(value_type: Type, construction: Construction) -> Node {
 
 /// `fn one() -> Char`, whose body is a literal.
 fn one() -> CheckedFunction {
-    function("one", signature(Vec::new(), Type::Char), lit(1), 0)
+    function("one", signature(Vec::new(), refused_type()), lit(1), 0)
 }
 
 /// [`parts`] with `function` as function `0`.
@@ -152,12 +160,15 @@ fn iter_interface() -> InterfaceDefinition {
 
 /// `Iter(Item: Char)`, the interface value type.
 fn iter_of_char() -> Type {
-    Type::Interface(iter_id(), Vec::new(), named(vec![("Item", Type::Char)]))
+    Type::Interface(iter_id(), Vec::new(), named(vec![("Item", refused_type())]))
 }
 
 /// `Option({Char List(Char)})`, what `Iter.next` of a `List(Char)` returns.
 fn next_result() -> Type {
-    option(Type::Tuple(vec![Type::Char, Type::list(Type::Char)]))
+    option(Type::Tuple(vec![
+        refused_type(),
+        Type::list(refused_type()),
+    ]))
 }
 
 /// [`parts`] with `impl Iter for List(Char)`, whose `next` is function `0`,
@@ -165,9 +176,9 @@ fn next_result() -> Type {
 fn with_list_iter() -> ModuleSetParts {
     let mut parts = with_function(CheckedFunction::external(
         "next",
-        signature(vec![Type::list(Type::Char)], next_result()),
+        signature(vec![Type::list(refused_type())], next_result()),
         CompilerIntrinsic::ListNext,
-        vec![Type::Char],
+        vec![refused_type()],
         origin(),
     ));
     parts.implementations.push(
@@ -175,8 +186,8 @@ fn with_list_iter() -> ModuleSetParts {
             ImplementationRecord::new(
                 Vec::new(),
                 InterfaceKey::new(iter_id(), Vec::new()),
-                Type::list(Type::Char),
-                named(vec![("Item", Type::Char)]),
+                Type::list(refused_type()),
+                named(vec![("Item", refused_type())]),
             )
             .unwrap(),
             vec![("next".to_owned(), 0)],
@@ -239,7 +250,7 @@ fn grant_interface() -> InterfaceDefinition {
 /// `fn main() -> Char` with the guards given, whose body is a literal. The
 /// candidate of an exit guard is slot `0`.
 fn guarded(entry_guard: Option<Guard>, exit_guard: Option<Guard>) -> CheckedProgram {
-    let mut entry = main_function(Type::Char, lit(1), 1);
+    let mut entry = main_function(refused_type(), lit(1), 1);
     entry.entry_guard = entry_guard;
     entry.exit_guard = exit_guard.map(|guard| ExitGuard {
         candidate: 0,
@@ -267,8 +278,8 @@ fn call_of(target: CallTarget) -> Node {
 /// One program for each name a program can reach first, whose first form is
 /// that one.
 pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
-    let no_arguments = || fn_type(Vec::new(), Type::Char);
-    let record = || Type::Record(named(vec![("a", Type::Char)]));
+    let no_arguments = || fn_type(Vec::new(), refused_type());
+    let record = || Type::Record(named(vec![("a", refused_type())]));
     let a_record = || {
         construct(
             record(),
@@ -277,26 +288,32 @@ pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
     };
     let bound = |entry: CheckedFunction| program(parts(), entry);
     vec![
-        (form::LITERAL, of(Type::Char, lit(1))),
+        (form::LITERAL, of(refused_type(), lit(1))),
         (
             form::INTRINSIC,
             of(
-                Type::U32,
+                Type::U64,
                 node(Expr::Intrinsic {
-                    intrinsic: CompilerIntrinsic::CharToU32,
+                    intrinsic: CompilerIntrinsic::StrLength,
                     type_arguments: Vec::new(),
-                    arguments: vec![lit(0)],
+                    arguments: vec![literal(
+                        crate::fixtures::str_type(),
+                        Value::Str("0".to_owned()),
+                    )],
                 }),
             ),
         ),
         (
             form::SEQUENCE,
-            of(Type::Char, node(Expr::Sequence(vec![lit(1), lit(2)]))),
+            of(refused_type(), node(Expr::Sequence(vec![lit(1), lit(2)]))),
         ),
         (form::GLOBAL, {
             let mut parts = parts();
-            parts.globals.push(global("value", Type::Char, lit(7)));
-            program(parts, main_function(Type::Char, node(Expr::Global(0)), 0))
+            parts.globals.push(global("value", refused_type(), lit(7)));
+            program(
+                parts,
+                main_function(refused_type(), node(Expr::Global(0)), 0),
+            )
         }),
         (
             form::FUNCTION,
@@ -333,11 +350,11 @@ pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
         (
             form::LET,
             bound(main_function(
-                Type::Char,
+                refused_type(),
                 node(Expr::Let {
                     slot: Some(0),
                     value: Box::new(lit(1)),
-                    body: Box::new(variable(0, Type::Char)),
+                    body: Box::new(variable(0, refused_type())),
                 }),
                 1,
             )),
@@ -345,12 +362,12 @@ pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
         (
             form::LET_ELSE,
             bound(main_function(
-                Type::Char,
+                refused_type(),
                 node(Expr::LetElse {
                     pattern: Pattern::Bind(0),
                     value: Box::new(lit(1)),
                     fallback: Box::new(node(Expr::Return(Box::new(lit(0))))),
-                    body: Box::new(variable(0, Type::Char)),
+                    body: Box::new(variable(0, refused_type())),
                 }),
                 1,
             )),
@@ -358,7 +375,7 @@ pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
         (
             form::MATCH,
             of(
-                Type::Char,
+                refused_type(),
                 node(Expr::Match {
                     subject: Box::new(lit(0)),
                     arms: vec![
@@ -371,14 +388,14 @@ pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
                             body: lit(2),
                         },
                     ],
-                    value_type: Type::Char,
+                    value_type: refused_type(),
                 }),
             ),
         ),
         (
             form::IF,
             of(
-                Type::Char,
+                refused_type(),
                 node(Expr::If {
                     condition: Box::new(truth()),
                     then_branch: Box::new(lit(1)),
@@ -391,12 +408,12 @@ pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
                 record: Box::new(a_record()),
                 field: "a".to_owned(),
             });
-            of(Type::Char, read)
+            of(refused_type(), read)
         }),
         (
             form::LOOKUP,
             of(
-                option(Type::Char),
+                option(refused_type()),
                 node(Expr::Lookup {
                     collection: Box::new(list()),
                     key: Box::new(literal(Type::U64, Value::U64(0))),
@@ -405,26 +422,26 @@ pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
         ),
         (form::AWAIT, {
             let mut entry = main_function(
-                Type::Char,
+                refused_type(),
                 node(Expr::Await {
                     plan: Box::new(call(0, Vec::new())),
                 }),
                 0,
             );
             entry.context = BodyContext::Procedure(Row::empty());
-            program(with_plan(Type::Char, lit(1)), entry)
+            program(with_plan(refused_type(), lit(1)), entry)
         }),
         (
             form::RETURN,
-            of(Type::Char, node(Expr::Return(Box::new(lit(1))))),
+            of(refused_type(), node(Expr::Return(Box::new(lit(1))))),
         ),
         (
             form::TRY,
             of(
-                option(Type::Char),
+                option(refused_type()),
                 node(Expr::Try(Box::new(literal(
-                    option(option(Type::Char)),
-                    some(some(Value::Char('1'))),
+                    option(option(refused_type())),
+                    some(some(Value::Bytes(vec![1]))),
                 )))),
             ),
         ),
@@ -455,9 +472,9 @@ pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
         (
             form::CONSTRUCTION_TUPLE,
             of(
-                Type::Tuple(vec![Type::Char, Type::Char]),
+                Type::Tuple(vec![refused_type(), refused_type()]),
                 construct(
-                    Type::Tuple(vec![Type::Char, Type::Char]),
+                    Type::Tuple(vec![refused_type(), refused_type()]),
                     Construction::Tuple(vec![lit(1), lit(2)]),
                 ),
             ),
@@ -485,9 +502,9 @@ pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
         (
             form::CONSTRUCTION_CASE,
             of(
-                option(Type::Char),
+                option(refused_type()),
                 construct(
-                    option(Type::Char),
+                    option(refused_type()),
                     Construction::Case {
                         case: "some".to_owned(),
                         fields: vec![("value".to_owned(), lit(1))],
@@ -498,12 +515,12 @@ pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
         (
             form::CONSTRUCTION_LIST,
             of(
-                Type::list(Type::Char),
-                construct(Type::list(Type::Char), Construction::List(vec![lit(1)])),
+                Type::list(refused_type()),
+                construct(Type::list(refused_type()), Construction::List(vec![lit(1)])),
             ),
         ),
         (form::CONSTRUCTION_DICT, {
-            let dict = library_type(Library::Dict, vec![Type::Atom, Type::Char]);
+            let dict = library_type(Library::Dict, vec![Type::Atom, refused_type()]);
             of(
                 dict.clone(),
                 construct(dict, Construction::Dict(Vec::new())),
@@ -513,7 +530,7 @@ pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
             form::CALL_TARGET_DIRECT,
             program(
                 with_function(one()),
-                main_function(Type::Char, call(0, Vec::new()), 0),
+                main_function(refused_type(), call(0, Vec::new()), 0),
             ),
         ),
         (
@@ -521,7 +538,7 @@ pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
             program(
                 with_function(one()),
                 main_function(
-                    Type::Char,
+                    refused_type(),
                     call_of(CallTarget::Value(Box::new(node(Expr::Function {
                         function: 0,
                         type_arguments: Vec::new(),
@@ -540,9 +557,9 @@ pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
                         target: CallTarget::Contract(Box::new(ContractCall {
                             interface: iter_id(),
                             member: "next".to_owned(),
-                            receiver: Type::list(Type::Char),
+                            receiver: Type::list(refused_type()),
                             arguments: Vec::new(),
-                            choices: named(vec![("Item", Type::Char)]),
+                            choices: named(vec![("Item", refused_type())]),
                             member_arguments: Vec::new(),
                         })),
                         arguments: positional(vec![list()]),
@@ -559,20 +576,20 @@ pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
             parts.interfaces.push(grant_interface());
             program(
                 parts,
-                function("main", signature(vec![grant], Type::Char), lit(1), 1),
+                function("main", signature(vec![grant], refused_type()), lit(1), 1),
             )
         }),
         (
             form::MATCH_ONE_ARM,
             of(
-                Type::Char,
+                refused_type(),
                 node(Expr::Match {
                     subject: Box::new(lit(0)),
                     arms: vec![MatchArm {
                         pattern: Pattern::Discard,
                         body: lit(1),
                     }],
-                    value_type: Type::Char,
+                    value_type: refused_type(),
                 }),
             ),
         ),

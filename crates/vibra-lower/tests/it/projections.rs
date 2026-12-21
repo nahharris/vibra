@@ -178,9 +178,8 @@ fn field_reads_are_in_the_slice_and_the_residue_stays_refused() {
 
     let pattern = "
         fn sample returns r: U8 do
-          return match 'a'
-            case 'b' 1u8
-            case _ 0u8
+          return match \"a\"
+            case Str(_) 1u8
           endmatch
         endfn";
     assert_eq!(crate::refusal(&checked(pattern).1), form::OTHER_PATTERN);

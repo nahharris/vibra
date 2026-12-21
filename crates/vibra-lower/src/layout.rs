@@ -55,6 +55,8 @@ fn scalar_or_text<'a>(
         Value::F32(bits) => Some(Literal::Scalar(ScalarClass::F32, u64::from(*bits))),
         Value::F64(bits) => Some(Literal::Scalar(ScalarClass::F64, *bits)),
         Value::Void => Some(narrow(0)),
+        // A `Char` is the `I32` cell of its Unicode scalar value.
+        Value::Char(character) => Some(narrow(u32::from(*character))),
         Value::Atom(name) => Some(Literal::Atom(name)),
         Value::Str(text) => Some(Literal::Text(text)),
         Value::Variant { case, .. } if is_bool(set, ty) => {
@@ -71,9 +73,10 @@ pub(super) fn is_bool(set: &CheckedModuleSet, ty: &Type) -> bool {
 /// Whether the process compares two values of `ty` kind by kind, as the
 /// value walk reads them, and so as their canonical encodings compare: every
 /// integer type, `F32` and `F64` (a NaN read as the one canonical NaN, so two
-/// NaNs compare equal as their encodings do), `Void`, the library's `Bool` and `Str`, a list of one of
-/// these, and an interface value type, whose values are equal when their
-/// descriptors are one index and their held values are equal.
+/// NaNs compare equal as their encodings do), `Char`, `Void`, the library's
+/// `Bool` and `Str`, a list of one of these, and an interface value type,
+/// whose values are equal when their descriptors are one index and their held
+/// values are equal.
 pub(super) fn observed(set: &CheckedModuleSet, ty: &Type) -> bool {
     match ty {
         Type::List(element) => observed(set, element),
@@ -87,6 +90,7 @@ pub(super) fn observed(set: &CheckedModuleSet, ty: &Type) -> bool {
         | Type::U64
         | Type::F32
         | Type::F64
+        | Type::Char
         | Type::Void
         | Type::Any
         | Type::Interface(..) => true,
@@ -1158,9 +1162,10 @@ pub(super) enum Part<'a> {
     },
 }
 
-/// The leaf of a constant pattern: the value of an integer type, a `Bool`, a
-/// `Str` or an atom. Any other leaf (a `Char`, `Bytes`, a float, `void`) has
-/// no comparison here and is refused.
+/// The leaf of a constant pattern: the value of an integer type, a `Char`
+/// (compared as the `I32` cell of its scalar), a `Bool`, a `Str` or an atom.
+/// Any other leaf (`Bytes`, `void`) has no comparison here and is refused; the
+/// checker admits no float pattern.
 fn pattern_leaf<'a>(
     set: &CheckedModuleSet,
     ty: &Type,

@@ -244,25 +244,25 @@ fn a_root_of_another_value_differs_inside_the_document() {
 /// refused before anything runs: each by its own name.
 #[test]
 fn a_refused_form_and_an_unsupported_result_type_are_named() {
-    let literal = with_result(
+    let pattern = with_result(
         "V2-RUNTIME-root-refused",
-        "fn main returns r: U8 do let c be 'a' endlet return 7u8 endfn\n",
+        "fn main returns r: U8 do let Str(_) be \"a\" endlet return 7u8 endfn\n",
         U8_SEVEN,
     );
-    let reason = refused(only(&literal));
+    let reason = refused(only(&pattern));
     assert!(reason.starts_with("not lowered: "), "{reason}");
 
-    // A `Char` is not converted, so neither is a result that can hold one,
-    // though the program lowers.
+    // `Never` is not converted, so neither is a result that holds it, though
+    // the program lowers.
     let unconverted = with_result(
         "V2-RUNTIME-root-not-observed",
-        "fn main returns r: Option(Char) do return Option.none() endfn\n",
+        "fn main returns r: List(Never) do return [] endfn\n",
         U8_SEVEN,
     );
     let reason = refused(only(&unconverted));
     assert!(
         reason.starts_with("not observed: a result of type ")
-            && reason.contains("Char"),
+            && reason.contains("Never"),
         "{reason}"
     );
 }
@@ -875,8 +875,8 @@ fn a_type_that_is_not_converted_is_refused_before_a_value_exists() {
     let program = returning("U8");
     // A product that holds a type that is not converted is not converted
     // either, and is named whole.
-    let holding = Type::Tuple(vec![Type::U8, Type::Tuple(vec![Type::Char])]);
-    for ty in [Type::Char, holding] {
+    let holding = Type::Tuple(vec![Type::U8, Type::Tuple(vec![Type::Never])]);
+    for ty in [Type::Never, holding] {
         let error =
             Rendering::at(program.module_set(), &ty).expect_err("not converted");
         assert_eq!(error, RootError::NotObserved(ty.clone()));
@@ -3527,7 +3527,7 @@ fn an_interface_node_is_converted_at_the_type_its_leaf_names() {
     )
     .with_types(
         vec![TypeNode {
-            form: TypeForm::Char,
+            form: TypeForm::Never,
             head: 0,
             components: Vec::new(),
         }],
@@ -3536,11 +3536,11 @@ fn an_interface_node_is_converted_at_the_type_its_leaf_names() {
     let over_other = Rendering::of_entry(&program)
         .expect("`Any` is converted")
         .over(&other);
-    let held_char = flat(kind::INTERFACE, 0, &[byte, leaf(0)]);
+    let held_never = flat(kind::INTERFACE, 0, &[byte, leaf(0)]);
     let error = over_other
-        .value(&held_char, &[])
+        .value(&held_never, &[])
         .expect_err("not converted");
-    assert_eq!(error, RootError::NotObserved(Type::Char));
+    assert_eq!(error, RootError::NotObserved(Type::Never));
     assert!(error.is_unavailable());
 }
 

@@ -253,8 +253,12 @@ fn every_row_is_stepped_or_refused_by_name() {
     }
     // `fs.validNames`, `u8.equal`, the three assertion rows, the 59 plain and 60 checked
     // integer rows, the four list rows, the 56 conversions, `str.equal`, the 14
-    // float rows, six byte rows and `dict.entries` are stepped.
-    assert_eq!(INTRINSICS.len(), 5 + 59 + 60 + 4 + 56 + 1 + 14 + 6 + 1);
+    // float rows, six byte rows, `dict.entries`, the two character rows and the
+    // 20 text rows are stepped.
+    assert_eq!(
+        INTRINSICS.len(),
+        5 + 59 + 60 + 4 + 56 + 1 + 14 + 6 + 1 + 2 + 20
+    );
     assert_eq!(refused, CompilerIntrinsic::all().len() - INTRINSICS.len());
     assert!(Evaluator::new(&valid_names(&["a"])).is_ok());
     assert!(Evaluator::new(&u8_equal(1, 1)).is_ok());

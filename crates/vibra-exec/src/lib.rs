@@ -71,7 +71,9 @@ pub use verify::{
 
 /// The rows of [`INTRINSIC_ROWS`]: the two of the slice, the three assertion
 /// rows, the integer rows listed by type, the four list rows, the integer
-/// conversions, `str.equal`, the float rows listed by type, six byte rows, then `dict.entries`.
+/// conversions, `str.equal`, the float rows listed by type, six byte rows,
+/// `dict.entries`, then the two character rows and `toStr` and `parse` of each
+/// number type.
 macro_rules! integer_rows {
     ($($integer:ident: $($op:ident)*;)* | $($source:ident => $($target:ident)*;)* | $($float:ident: $($float_op:ident)*;)*) => {
         &[
@@ -95,6 +97,28 @@ macro_rules! integer_rows {
             CompilerIntrinsic::BytesSlice,
             CompilerIntrinsic::BytesToList,
             CompilerIntrinsic::DictEntries,
+            CompilerIntrinsic::CharToU32,
+            CompilerIntrinsic::CharFromU32,
+            CompilerIntrinsic::Integer(IntegerType::I8, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::I8, IntegerOp::Parse),
+            CompilerIntrinsic::Integer(IntegerType::I16, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::I16, IntegerOp::Parse),
+            CompilerIntrinsic::Integer(IntegerType::I32, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::I32, IntegerOp::Parse),
+            CompilerIntrinsic::Integer(IntegerType::I64, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::I64, IntegerOp::Parse),
+            CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Parse),
+            CompilerIntrinsic::Integer(IntegerType::U16, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::U16, IntegerOp::Parse),
+            CompilerIntrinsic::Integer(IntegerType::U32, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::U32, IntegerOp::Parse),
+            CompilerIntrinsic::Integer(IntegerType::U64, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::U64, IntegerOp::Parse),
+            CompilerIntrinsic::Float(FloatType::F32, FloatOp::ToStr),
+            CompilerIntrinsic::Float(FloatType::F32, FloatOp::Parse),
+            CompilerIntrinsic::Float(FloatType::F64, FloatOp::ToStr),
+            CompilerIntrinsic::Float(FloatType::F64, FloatOp::Parse),
         ]
     };
 }
@@ -120,8 +144,11 @@ macro_rules! integer_rows {
 /// `docs/spec/02-type-system.md`, "Dict keys, equality, and order", then the
 /// distinct integer conversions of 02 "Conversion", then `add`, `sub`, `mul`,
 /// `div`, `neg`, `equal` and `compareTotal` of 06 "Floating-point operations"
-/// for `F32` and then `F64`, then `dict.entries` of 06 "Character, sequence
-/// and dictionary operations".
+/// for `F32` and then `F64`, the six `bytes` rows, and `dict.entries` of 06
+/// "Character, sequence and dictionary operations". Last come `char.toU32` and
+/// `char.fromU32` of the same section, and `toStr` then `parse` of every
+/// integer type of [`IntegerType::ALL`] and of `F32` and `F64`, the bodies of
+/// `From(T)` on `Str` and `TryFrom(Str)` on `T`.
 pub const INTRINSIC_ROWS: &[CompilerIntrinsic] = integer_rows! {
     I8: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
     I16: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
@@ -189,6 +216,11 @@ pub struct IntrinsicRule {
 /// `dict.entries` takes a `Dict` as an object and answers its entries, a
 /// `List`: a `Dict(K V)` is held as the `List({K V})` of its entries in key
 /// order, the representation its wrapper declaration gives it.
+///
+/// A `Char` is an `I32` cell holding its Unicode scalar value. `char.toU32`
+/// answers that value, and `char.fromU32` an `Option(Char)`, an object. A
+/// `toStr` row takes a number and answers a `Str`, and a `parse` row takes a
+/// `Str` and answers a `Result`: both are objects.
 #[must_use]
 pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
     const W32: ExpectedClass = ExpectedClass::Scalar(ScalarClass::I32);
@@ -198,21 +230,31 @@ pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
     const LIST: ExpectedClass = ExpectedClass::Object;
     const X32: ExpectedClass = ExpectedClass::Scalar(ScalarClass::F32);
     const X64: ExpectedClass = ExpectedClass::Scalar(ScalarClass::F64);
+    const TEXT: ExpectedClass = ExpectedClass::Object;
     match row {
+        CompilerIntrinsic::CharToU32 => Some(IntrinsicRule {
+            operands: &[W32],
+            result: W32,
+        }),
+        CompilerIntrinsic::CharFromU32 => Some(IntrinsicRule {
+            operands: &[W32],
+            result: ExpectedClass::Object,
+        }),
         CompilerIntrinsic::Float(float, op) => {
             let (value, pair, one): (_, &[ExpectedClass], &[ExpectedClass]) =
                 match float {
                     FloatType::F32 => (X32, &[X32, X32], &[X32]),
                     FloatType::F64 => (X64, &[X64, X64], &[X64]),
                 };
-            let (operands, result) = match op {
+            let (operands, result): (&[ExpectedClass], _) = match op {
                 FloatOp::Add | FloatOp::Sub | FloatOp::Mul | FloatOp::Div => {
                     (pair, value)
                 }
                 FloatOp::Neg => (one, value),
                 FloatOp::Equal => (pair, BOOL),
                 FloatOp::CompareTotal => (pair, ExpectedClass::Object),
-                FloatOp::ToStr | FloatOp::Parse => return None,
+                FloatOp::ToStr => (one, ExpectedClass::Object),
+                FloatOp::Parse => (&[TEXT], ExpectedClass::Object),
             };
             Some(IntrinsicRule { operands, result })
         }
@@ -309,6 +351,10 @@ pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
                 | IntegerOp::DivChecked
                 | IntegerOp::RemChecked
                 | IntegerOp::Compare => (pair, ExpectedClass::Object),
+                IntegerOp::ToStr => {
+                    (if wide { &[W64] } else { &[W32] }, ExpectedClass::Object)
+                }
+                IntegerOp::Parse => (&[TEXT], ExpectedClass::Object),
                 _ => return None,
             };
             Some(IntrinsicRule { operands, result })

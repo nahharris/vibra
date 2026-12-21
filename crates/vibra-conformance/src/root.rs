@@ -144,6 +144,8 @@ enum Shape {
     /// A scalar of a float type: an `F32` cell holding the IEEE bits in its
     /// low 32 bits, or an `F64` cell holding its 64 bits.
     Float(FloatType),
+    /// A `Char`: an `I32` cell holding its Unicode scalar value.
+    Char,
     /// The scalar zero.
     Void,
     /// A scalar of the 32-bit slot: the index of the case, whose names these
@@ -204,6 +206,7 @@ fn index(
             Type::U64 => Shape::Integer(IntegerType::U64),
             Type::F32 => Shape::Float(FloatType::F32),
             Type::F64 => Shape::Float(FloatType::F64),
+            Type::Char => Shape::Char,
             Type::Void => Shape::Void,
             Type::Atom | Type::AtomSingleton(_) => Shape::Atom,
             Type::Fn(_) | Type::Proc(_) => Shape::Opaque(kind::FUNCTION),
@@ -678,6 +681,9 @@ impl<'s> Rendering<'s> {
                     continue;
                 }
                 Shape::Void => small(0).map(|_| Value::Void),
+                Shape::Char => small(u64::from(u32::MAX))
+                    .and_then(|bits| char::from_u32(u32::try_from(bits).ok()?))
+                    .map(Value::Char),
                 Shape::Bool(cases) => small(u64::from(u32::MAX))
                     .and_then(|index| cases.get(usize::try_from(index).ok()?))
                     .map(|case| Value::Variant {

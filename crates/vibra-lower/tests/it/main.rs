@@ -146,7 +146,7 @@ fn first_forms_and_refusals() {
             assert_eq!(
                 lower(program).map_err(reason),
                 Err(Refusal::UnsupportedIntrinsic(
-                    vibra_ir::external::CompilerIntrinsic::CharToU32
+                    vibra_ir::external::CompilerIntrinsic::StrLength
                 ))
             );
             continue;
@@ -206,7 +206,10 @@ const SUBFORMS: [&str; 17] = [
 fn the_refusal_is_the_first_form() {
     let literal_then_match = node(Expr::Sequence(vec![lit(1), a_match()]));
     assert_eq!(
-        refusal(&program(parts(), main_function(Type::Char, lit(1), 0))),
+        refusal(&program(
+            parts(),
+            main_function(programs::refused_type(), lit(1), 0)
+        )),
         form::OTHER_LITERAL
     );
     // The sequence is met before the literal it holds, and the literal
@@ -214,7 +217,7 @@ fn the_refusal_is_the_first_form() {
     assert_eq!(
         refusal(&program(
             parts(),
-            main_function(Type::Char, literal_then_match, 0)
+            main_function(programs::refused_type(), literal_then_match, 0)
         )),
         form::OTHER_LITERAL
     );
@@ -227,8 +230,11 @@ fn a_match() -> vibra_ir::Node {
         arms: vec![
             MatchArm {
                 pattern: Pattern::Literal(
-                    vibra_ir::Constant::new(Type::Char, vibra_ir::Value::Char('0'))
-                        .unwrap(),
+                    vibra_ir::Constant::new(
+                        programs::refused_type(),
+                        vibra_ir::Value::Bytes(vec![0]),
+                    )
+                    .unwrap(),
                 ),
                 body: lit(1),
             },
@@ -237,7 +243,7 @@ fn a_match() -> vibra_ir::Node {
                 body: lit(2),
             },
         ],
-        value_type: Type::Char,
+        value_type: programs::refused_type(),
     })
 }
 
@@ -249,7 +255,7 @@ fn a_one_arm_match() -> vibra_ir::Node {
             pattern: Pattern::Discard,
             body: lit(1),
         }],
-        value_type: Type::Char,
+        value_type: programs::refused_type(),
     })
 }
 
@@ -263,13 +269,14 @@ fn unreachable_forms_do_not_refuse() {
         let mut parts = parts();
         parts.functions.push(function(
             "unreachable",
-            signature(Vec::new(), Type::Char),
+            signature(Vec::new(), programs::refused_type()),
             a_match(),
             0,
         ));
         parts
     };
-    let literal_entry = program(beside(), main_function(Type::Char, lit(1), 0));
+    let literal_entry =
+        program(beside(), main_function(programs::refused_type(), lit(1), 0));
     assert_eq!(refusal(&literal_entry), form::OTHER_LITERAL);
 
     let set = literal_entry.module_set().clone();
@@ -310,22 +317,31 @@ fn slice_irrefutable_let_is_a_one_arm_match_distinguished_from_multi_arm_match()
         arms[0].pattern
     );
 
-    let one_arm = program(parts(), main_function(Type::Char, a_one_arm_match(), 0));
-    let two_arm = program(parts(), main_function(Type::Char, a_match(), 0));
+    let one_arm = program(
+        parts(),
+        main_function(programs::refused_type(), a_one_arm_match(), 0),
+    );
+    let two_arm = program(
+        parts(),
+        main_function(programs::refused_type(), a_match(), 0),
+    );
     let refutable_one_arm = program(
         parts(),
         main_function(
-            Type::Char,
+            programs::refused_type(),
             node(Expr::Match {
                 subject: Box::new(lit(0)),
                 arms: vec![MatchArm {
                     pattern: Pattern::Literal(
-                        vibra_ir::Constant::new(Type::Char, vibra_ir::Value::Char('0'))
-                            .unwrap(),
+                        vibra_ir::Constant::new(
+                            programs::refused_type(),
+                            vibra_ir::Value::Bytes(vec![0]),
+                        )
+                        .unwrap(),
                     ),
                     body: lit(1),
                 }],
-                value_type: Type::Char,
+                value_type: programs::refused_type(),
             }),
             0,
         ),

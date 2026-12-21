@@ -106,7 +106,14 @@ fn a_refused_form_is_unavailable_and_emits_nothing() {
 #[test]
 fn unavailable_points_to_the_literal_or_call_in_the_source() {
     for (statement, form, name) in [
-        ("let _ be 'a' endlet", "'a'", form::OTHER_LITERAL),
+        (
+            "let _: Dict(Atom U8) be [@x: 1u8] endlet",
+            "[@x: 1u8]",
+            form::OTHER_DICT_KEY,
+        ),
+        // A refused pattern points at the pattern, not at the value it
+        // takes apart.
+        ("let Str(_) be \"a\" endlet", "Str(_)", form::OTHER_PATTERN),
         (
             "let _ be DirReadText.sub(notes at) endlet",
             "DirReadText.sub(notes at)",

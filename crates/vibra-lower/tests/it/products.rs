@@ -532,12 +532,16 @@ fn a_constant_product_is_built_in_storage_order() {
     assert_eq!(stepped(&empty).0, tuple(Vec::new()));
     assert_eq!(builds(&empty), [(ObjectKind::Tuple, 0)]);
 
-    // A `Char` is no constant of the slice, alone or held.
-    let held = of(
+    // A `Char` is the scalar cell of its value, alone or held.
+    let held = lower(&of(
         Type::Tuple(vec![Type::U8, Type::Char]),
         Value::Tuple(vec![Value::U8(1), Value::Char('a')]),
+    ))
+    .unwrap();
+    assert_eq!(
+        stepped(&held).0,
+        tuple(vec![Scalar(1), Scalar(u64::from('a'))])
     );
-    assert_eq!(super::refusal(&held), form::OTHER_LITERAL);
 }
 
 /// The lowered program of `sample` in `source`, what its run holds and the

@@ -43,6 +43,9 @@ pub(super) fn compare(ctx: &mut Context<'_>, expected: &Value) {
                 })
             ),
             Value::Void => assert_eq!(cell, Cell::i32(0)),
+            Value::Char(character) => {
+                assert_eq!(cell, Cell::i32(u32::from(*character)))
+            }
             Value::Atom(text) => {
                 let object = cell.as_ref().unwrap();
                 assert_eq!(ctx.store().kind(object).unwrap(), kind::ATOM);
@@ -283,19 +286,26 @@ fn floats_at_their_exceptional_values_through_every_row() {
     }
 }
 
-/// `toStr` and `parse` of a float are no rows of the slice: a program that
-/// reaches one is refused whole, by the row's name.
+/// `toStr` and `parse` of a number and the two character rows lower and run
+/// (06 "Integer operations", "Floating-point operations" and "Character,
+/// sequence and dictionary operations"), and so does a `Char` literal.
 #[test]
-fn the_text_rows_of_a_float_stay_refused_by_name() {
-    use vibra_ir::external::{CompilerIntrinsic, FloatOp, FloatType};
-    let (_, program) = checked(
+fn the_text_and_character_rows_lower_and_run() {
+    agrees(
         "fn sample returns r: Str do let text: Str be From.convert(1.5f64) endlet return text endfn",
+        Value::Str("1.5".to_owned()),
     );
-    assert_eq!(
-        lower(&program).map_err(super::reason),
-        Err(vibra_lower::Refusal::UnsupportedIntrinsic(
-            CompilerIntrinsic::Float(FloatType::F64, FloatOp::ToStr)
-        ))
+    agrees(
+        "fn sample returns r: Str do let text: Str be From.convert(-128i8) endlet return text endfn",
+        Value::Str("-128".to_owned()),
+    );
+    agrees(
+        "fn sample returns r: Char do return 'a' endfn",
+        Value::Char('a'),
+    );
+    agrees(
+        "fn sample returns r: U32 do return Char.toU32('\\u{10FFFF}') endfn",
+        Value::U32(0x10_FFFF),
     );
 }
 
@@ -506,7 +516,7 @@ fn divergence_skips_the_never_arm_when_projecting_a_pattern() {
 fn divergence_preflight_visits_a_cold_callee() {
     let (_, program) = checked(
         "fn spin returns r: Never do
-           let 'a' be 'b' else return spin() endlet
+           let Str(_) be \"a\" endlet
            return spin()
          endfn
          fn sample returns r: U8 do if true then return 2u8 else spin() endif endfn",
@@ -668,7 +678,7 @@ fn values_alone_and_nested() {
         agrees(&source, Value::List(vec![expected.clone(), expected]));
         let negative = source.replace(
             "do return [x x]",
-            "do if Bool.false() then match 'a' case 'a' void case _ void endmatch endif return [x x]",
+            "do if Bool.false() then match \"a\" case Str(_) void endmatch endif return [x x]",
         );
         assert_eq!(super::refusal(&checked(&negative).1), form::OTHER_PATTERN);
     }
@@ -688,7 +698,7 @@ fn an_if_checks_both_edges_but_runs_only_one() {
         Value::U8(2),
     );
     let source = "fn sample returns r: U8 do return if true then 1u8 else
-        match 'a' case 'b' 2u8 case _ 3u8 endmatch endif endfn";
+        match \"a\" case Str(_) 3u8 endmatch endif endfn";
     assert_eq!(super::refusal(&checked(source).1), form::OTHER_PATTERN);
 }
 
@@ -755,7 +765,7 @@ fn both(source: &str, expected: Value) -> Program {
     let program = agrees(&positive, expected);
     let negative = positive.replacen(
         "return 19u8",
-        "return if true then 19u8 else match 'a' case 'b' 20u8 case _ 21u8 endmatch endif",
+        "return if true then 19u8 else match \"a\" case Str(_) 21u8 endmatch endif",
         1,
     );
     assert_eq!(
@@ -1242,7 +1252,7 @@ fn empty_dictionary_default_is_an_empty_collection() {
 #[test]
 fn residual_default_shapes_keep_their_own_refusal() {
     let (_, program) = checked(
-        "fn pick labelled {xs: Char be 'a'} returns r: U8 do return 1u8 endfn
+        "fn pick labelled {xs: Dict(U8 U8) be [1u8: 2u8]} returns r: U8 do return 1u8 endfn
          fn sample returns r: U8 do return pick() endfn",
     );
     assert_eq!(super::refusal(&program), form::OTHER_LITERAL);
@@ -1251,16 +1261,25 @@ fn residual_default_shapes_keep_their_own_refusal() {
 #[test]
 fn refuses_unsupported_subforms() {
     for (source, reason) in [
-        ("fn sample returns r: Char do return 'a' endfn", form::OTHER_LITERAL),
-        ("fn sample returns r: U8 do let 'a' be 'b' else return 3u8 endlet return 4u8 endfn", form::OTHER_PATTERN),
-        ("type Good of U8 where fn takes {n: U8} returns b: Bool do return Bool.true() endfn else 'a' endtype
-          fn sample returns r: Result(Good Char) do return Good(1u8) endfn", form::OTHER_LITERAL),
+        ("fn sample returns r: U8 do let Str(_) be \"a\" endlet return 4u8 endfn", form::OTHER_PATTERN),
+
         ("fn generic(T) takes {x: T} returns r: Ordering given {T: Ordered} do return Ordered.compare(x x) endfn
           fn sample returns r: Ordering do return generic(@a) endfn", form::DYNAMIC_CONTRACT),
     ] {
         let (_, program) = checked(&format!("{CORE}\n{source}"));
         assert_eq!(super::refusal(&program), reason, "{source}");
     }
+    // A `Char` consequence of an invariant is a constant of the slice now.
+    agrees(
+        &format!(
+            "{CORE}\ntype Good of U8 where fn takes {{n: U8}} returns b: Bool do return Bool.true() endfn else 'a' endtype
+          fn sample returns r: Result(Good Char) do return Good(1u8) endfn"
+        ),
+        Value::Variant {
+            case: "ok".to_owned(),
+            fields: vec![("value".to_owned(), Value::Wrapper(Box::new(Value::U8(1))))],
+        },
+    );
 }
 
 /// A widening of a value whose type is closed is the operand, then the

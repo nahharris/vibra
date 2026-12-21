@@ -75,13 +75,32 @@
 //! canonical text (01, "Atoms"), so two atoms are one atom exactly when their
 //! texts are equal. Two objects of different kinds are a toolchain defect. It
 //! charges one unit for each character of the shorter text.
+//!
+//! # Characters and number text
+//!
+//! A `Char` is an `I32` cell holding its Unicode scalar value. `char.toU32`
+//! answers that value. `char.fromU32` answers `Option(Char)`: `none` for a
+//! surrogate (U+D800 to U+DFFF) or a value above U+10FFFF, decided before any
+//! scalar is made, and `some` holding the scalar otherwise.
+//!
+//! `toStr` and `parse` of every integer type and of `F32` and `F64` are the
+//! algorithms of [`vibra_native::number`], written once. `toStr` runs the
+//! native routine of its row by the protocol of a building row: measured, a
+//! `Str` of that length allocated, then filled; every NaN is written `nan`.
+//! `parse` reads the scalars of its `Str` through a [`vibra_native::Source`]
+//! and answers `Result(T ConversionError)`: `invalidFormat` for text outside
+//! the grammar of its type, and `outOfRange` for a well-formed value outside
+//! the type. Each charges one unit for each character of the text it wrote or
+//! read, once it completed; a store that cannot hold the result is the memory
+//! host event, with nothing left allocated.
 
 use vibra_ir::Trap;
-use vibra_ir::arena::{STRIDE_BYTES, STRIDE_CELLS, kind};
+use vibra_ir::arena::{STRIDE_BYTES, STRIDE_CELLS, STRIDE_CHARS, kind};
 use vibra_ir::external::{
     CompilerIntrinsic, FloatOp, FloatType, IntegerOp, IntegerType,
 };
 use vibra_ir::names;
+use vibra_native::number::Parsed;
 
 use crate::arith::{self, IntOp};
 use crate::context::{Context, Failure, Halt};
@@ -91,7 +110,9 @@ use crate::tree::{NODE_LIMIT, Node, Tree, walk};
 
 /// The rows of [`INTRINSICS`]: the two of the slice, the three assertion
 /// rows, the integer rows listed by type, the four list rows, the integer
-/// conversions, `str.equal`, the float rows listed by type, six byte rows, then `dict.entries`.
+/// conversions, `str.equal`, the float rows listed by type, six byte rows,
+/// `dict.entries`, then the two character rows and `toStr` and `parse` of each
+/// number type.
 macro_rules! integer_rows {
     ($($integer:ident: $($op:ident)*;)* | $($source:ident => $($target:ident)*;)* | $($float:ident: $($float_op:ident)*;)*) => {
         &[
@@ -115,6 +136,28 @@ macro_rules! integer_rows {
             CompilerIntrinsic::BytesSlice,
             CompilerIntrinsic::BytesToList,
             CompilerIntrinsic::DictEntries,
+            CompilerIntrinsic::CharToU32,
+            CompilerIntrinsic::CharFromU32,
+            CompilerIntrinsic::Integer(IntegerType::I8, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::I8, IntegerOp::Parse),
+            CompilerIntrinsic::Integer(IntegerType::I16, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::I16, IntegerOp::Parse),
+            CompilerIntrinsic::Integer(IntegerType::I32, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::I32, IntegerOp::Parse),
+            CompilerIntrinsic::Integer(IntegerType::I64, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::I64, IntegerOp::Parse),
+            CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Parse),
+            CompilerIntrinsic::Integer(IntegerType::U16, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::U16, IntegerOp::Parse),
+            CompilerIntrinsic::Integer(IntegerType::U32, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::U32, IntegerOp::Parse),
+            CompilerIntrinsic::Integer(IntegerType::U64, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::U64, IntegerOp::Parse),
+            CompilerIntrinsic::Float(FloatType::F32, FloatOp::ToStr),
+            CompilerIntrinsic::Float(FloatType::F32, FloatOp::Parse),
+            CompilerIntrinsic::Float(FloatType::F64, FloatOp::ToStr),
+            CompilerIntrinsic::Float(FloatType::F64, FloatOp::Parse),
         ]
     };
 }
@@ -125,7 +168,9 @@ macro_rules! integer_rows {
 /// `list.append`, `list.concat` and `list.slice`, then the distinct integer
 /// conversions, then `add`, `sub`, `mul`, `div`, `neg`, `equal` and
 /// `compareTotal` of "Floating-point operations" for `F32` and `F64`, then
-/// the six byte rows and `dict.entries`. An executor rejects a
+/// the six byte rows and `dict.entries`, then `char.toU32` and `char.fromU32`,
+/// then `toStr` and `parse` of every integer type and of `F32` and `F64`. An
+/// executor rejects a
 /// program that holds any other row, by the row's name, before it runs any of
 /// it.
 ///
@@ -170,6 +215,11 @@ const GREATER: u32 = 2;
 /// The index of each case of `Option` in its declaration.
 const NONE: u32 = 0;
 const SOME: u32 = 1;
+
+/// The index of each case of `ConversionError` a `parse` row answers, in its
+/// declaration: `outOfRange`, `invalidFormat`, `unrepresentable`.
+const OUT_OF_RANGE: u32 = 0;
+const INVALID_FORMAT: u32 = 1;
 
 impl Context<'_> {
     /// Runs the compiler row `row` over the borrowed slots `operands` of the
@@ -272,6 +322,46 @@ impl Context<'_> {
                     let built = integer_result(self.store(), converted);
                     self.check(built)?
                 }
+            }
+            (CompilerIntrinsic::CharToU32, [value]) => {
+                let value = self.slot(*value)?;
+                Cell::i32(
+                    scalar_of(value)
+                        .ok_or_else(|| self.trap(Trap::InvalidCheckedProgram, 0))?,
+                )
+            }
+            (CompilerIntrinsic::CharFromU32, [scalar]) => {
+                // Validate the destination before allocating an `Option`.
+                self.slot(dst)?;
+                let scalar = self.slot(*scalar)?;
+                let value = arith::decode(scalar, IntegerType::U32)
+                    .and_then(|value| u32::try_from(value).ok())
+                    .ok_or_else(|| self.trap(Trap::InvalidCheckedProgram, 0))?;
+                // `char::from_u32` refuses exactly a surrogate and a value
+                // above U+10FFFF, before any scalar is made.
+                let character = char::from_u32(value).map(|c| Cell::i32(u32::from(c)));
+                let built = option_of(self.store(), character);
+                self.check(built)?
+            }
+            (
+                CompilerIntrinsic::Integer(_, IntegerOp::ToStr)
+                | CompilerIntrinsic::Float(_, FloatOp::ToStr),
+                [value],
+            ) => {
+                // Validate the destination before allocating the text.
+                self.slot(dst)?;
+                let value = self.slot(*value)?;
+                self.render(row, value)?
+            }
+            (
+                CompilerIntrinsic::Integer(_, IntegerOp::Parse)
+                | CompilerIntrinsic::Float(_, FloatOp::Parse),
+                [text],
+            ) => {
+                // Validate the destination before allocating a `Result`.
+                self.slot(dst)?;
+                let text = self.slot(*text)?;
+                self.parse(row, text)?
             }
             (CompilerIntrinsic::Integer(integer, op), operands) => {
                 // Validate the destination before allocating an owned result.
@@ -581,6 +671,91 @@ impl Context<'_> {
         }
     }
 
+    /// `toStr` of an integer or float `row` over the number in `value`,
+    /// through the native routine of the row: measured, allocated as a `Str`
+    /// of that length, then filled. A store that cannot hold the text is the
+    /// memory host event, with nothing allocated. The text's length is
+    /// charged once it is built.
+    fn render(&mut self, row: CompilerIntrinsic, value: Cell) -> Result<Cell, Halt> {
+        let fits = match row {
+            CompilerIntrinsic::Integer(integer, _) => {
+                arith::decode(value, integer).is_some()
+            }
+            CompilerIntrinsic::Float(FloatType::F32, _) => {
+                value.class == float::class_of(FloatType::F32)
+                    && u32::try_from(value.bits).is_ok()
+            }
+            CompilerIntrinsic::Float(FloatType::F64, _) => {
+                value.class == float::class_of(FloatType::F64)
+            }
+            _ => false,
+        };
+        let native = row.native_import().filter(|_| fits);
+        let Some(native) = native else {
+            return Err(self.trap(Trap::InvalidCheckedProgram, 0));
+        };
+        let parameters = [value.bits.cast_signed()];
+        let measured = self.native(&native, &parameters, None)?;
+        let len = u32::try_from(measured).map_err(|_| StoreError::Exhausted);
+        let len = self.check(len)?;
+        let text = self.store().alloc(kind::STR, STRIDE_CHARS, len, 0);
+        let text = self.check(text)?;
+        let filled = self.native(&native, &parameters, Some(text))?;
+        if filled != measured {
+            let released = self.store().release(text);
+            self.check(released)?;
+            return Err(self.trap(Trap::InvalidCheckedProgram, 0));
+        }
+        self.add_charge(u64::from(len));
+        Ok(Cell::reference(text))
+    }
+
+    /// `parse` of an integer or float `row` over the `Str` in `text`: the
+    /// `Result` of the row, `ok` with the number or `err` with
+    /// `invalidFormat` for text outside the grammar and `outOfRange` for a
+    /// well-formed value outside the type. The text's length is charged once
+    /// the row completed; a store that cannot hold the `Result` is the memory
+    /// host event and leaves every count as it was.
+    fn parse(&mut self, row: CompilerIntrinsic, text: Cell) -> Result<Cell, Halt> {
+        let read = text_of(self.store(), text);
+        let scalars = self.check(read)?;
+        let source = Scalars(&scalars);
+        let parsed = match row {
+            CompilerIntrinsic::Integer(integer, _) => {
+                match vibra_native::number::parse_integer(integer, &source) {
+                    Parsed::Value(value) => {
+                        Parsed::Value(arith::encode(integer, value))
+                    }
+                    Parsed::InvalidFormat => Parsed::InvalidFormat,
+                    Parsed::OutOfRange => Parsed::OutOfRange,
+                }
+            }
+            CompilerIntrinsic::Float(float, _) => {
+                match vibra_native::number::parse_float(float, &source) {
+                    Parsed::Value(bits) => Parsed::Value(Some(Cell {
+                        class: float::class_of(float),
+                        bits,
+                    })),
+                    Parsed::InvalidFormat => Parsed::InvalidFormat,
+                    Parsed::OutOfRange => Parsed::OutOfRange,
+                }
+            }
+            _ => return Err(self.trap(Trap::InvalidCheckedProgram, 0)),
+        };
+        let outcome = match parsed {
+            Parsed::Value(Some(cell)) => Ok(cell),
+            Parsed::Value(None) => {
+                return Err(self.trap(Trap::InvalidCheckedProgram, 0));
+            }
+            Parsed::InvalidFormat => Err(INVALID_FORMAT),
+            Parsed::OutOfRange => Err(OUT_OF_RANGE),
+        };
+        let built = integer_result(self.store(), outcome);
+        let result = self.check(built)?;
+        self.add_charge(u64::try_from(scalars.len()).unwrap_or(u64::MAX));
+        Ok(result)
+    }
+
     /// Runs the native routine `row` over the store's bytes with
     /// `parameters`, and `into` as its destination, or none to measure.
     fn native(
@@ -617,6 +792,65 @@ fn text_pair(
         vec![i64::from(left.offset()), i64::from(right.offset())],
         units,
     ))
+}
+
+/// The Unicode scalar value a `Char` cell holds: an `I32` cell whose bits are
+/// a scalar, neither a surrogate nor above U+10FFFF.
+fn scalar_of(cell: Cell) -> Option<u32> {
+    if cell.class != vibra_ir::arena::class::I32 {
+        return None;
+    }
+    let value = u32::try_from(cell.bits).ok()?;
+    char::from_u32(value).map(u32::from)
+}
+
+/// `Option.some(value)` or `Option.none()`, in library declaration order.
+fn option_of(store: &mut Store, value: Option<Cell>) -> Result<Cell, StoreError> {
+    let Some(value) = value else {
+        return Ok(Cell::reference(store.alloc(
+            kind::VARIANT,
+            STRIDE_CELLS,
+            0,
+            NONE,
+        )?));
+    };
+    let some = store.alloc(kind::VARIANT, STRIDE_CELLS, 1, SOME)?;
+    if let Err(failure) = store.set_cell(some, 0, value) {
+        store.release(some)?;
+        return Err(failure);
+    }
+    Ok(Cell::reference(some))
+}
+
+/// The scalars of the `Str` a cell refers to.
+fn text_of(store: &Store, text: Cell) -> Result<Vec<u32>, StoreError> {
+    let text = text.as_ref().ok_or(StoreError::Fault)?;
+    if store.kind(text)? != kind::STR {
+        return Err(StoreError::Fault);
+    }
+    Ok(store.text(text)?.chars().map(u32::from).collect())
+}
+
+/// The scalars of a stored `Str`, read as the [`vibra_native::Source`] the
+/// number rows take.
+struct Scalars<'a>(&'a [u32]);
+
+impl vibra_native::Source for Scalars<'_> {
+    type Unit = u32;
+    type Iter<'a>
+        = std::iter::Copied<std::slice::Iter<'a, u32>>
+    where
+        Self: 'a;
+
+    fn len(&self) -> u64 {
+        u64::try_from(self.0.len()).unwrap_or(u64::MAX)
+    }
+
+    fn range(&self, from: u64, to: u64) -> Self::Iter<'_> {
+        let from = usize::try_from(from).unwrap_or(usize::MAX);
+        let to = usize::try_from(to).unwrap_or(usize::MAX);
+        self.0.get(from..to).unwrap_or(&[]).iter().copied()
+    }
 }
 
 /// The list a cell refers to.
@@ -1111,6 +1345,10 @@ mod tests {
             | ASSERT_TRUE
             | ASSERT_FALSE
             | LENGTH
+            | CompilerIntrinsic::CharToU32
+            | CompilerIntrinsic::CharFromU32
+            | CompilerIntrinsic::Integer(_, IntegerOp::ToStr | IntegerOp::Parse)
+            | CompilerIntrinsic::Float(_, FloatOp::ToStr | FloatOp::Parse)
             | CompilerIntrinsic::BytesLength
             | CompilerIntrinsic::BytesFromList
             | CompilerIntrinsic::BytesToList
@@ -1280,6 +1518,14 @@ mod tests {
         (0..store.len(list).unwrap())
             .map(|index| store.cell(list, index).unwrap())
             .collect()
+    }
+
+    /// The text of the `Str` in slot `slot`.
+    fn text_in(ctx: &mut Context<'_>, slot: u32) -> String {
+        let text = ctx.slot(slot).unwrap().as_ref().expect("a reference");
+        let store = ctx.store();
+        assert_eq!(store.kind(text).unwrap(), kind::STR);
+        store.text(text).unwrap()
     }
 
     /// The `Option` in slot `slot`: `None` for `none`, and the cell `some`
@@ -1524,6 +1770,11 @@ mod tests {
                                 | CompilerIntrinsic::DictEntries
                         ) && slot == 0)
                             || (*row == CONCAT && slot < 2);
+                        let parse = matches!(
+                            row,
+                            CompilerIntrinsic::Integer(_, IntegerOp::Parse)
+                                | CompilerIntrinsic::Float(_, FloatOp::Parse)
+                        );
                         if (slot == 0
                             && matches!(
                                 row,
@@ -1541,6 +1792,12 @@ mod tests {
                             put_bytes(ctx, slot, &[]);
                         } else if list {
                             ctx.build(slot, kind::LIST, 0, &[]).unwrap();
+                        } else if parse {
+                            let zero = match row {
+                                CompilerIntrinsic::Float(..) => "0.0",
+                                _ => "0",
+                            };
+                            ctx.constant_text(slot, kind::STR, zero).unwrap();
                         } else if *row == STR_EQUAL {
                             ctx.constant_text(slot, kind::STR, "").unwrap();
                         } else {
@@ -1559,6 +1816,50 @@ mod tests {
                             | CompilerIntrinsic::Integer(_, IntegerOp::Equal)
                             | CompilerIntrinsic::Float(_, FloatOp::Equal) => {
                                 assert_eq!(ctx.slot(DST).unwrap(), TRUE);
+                            }
+                            // Over a zero: `toStr` writes `0` or `0.0`,
+                            // `parse` of that text reads the zero back, and
+                            // U+0000 is a scalar.
+                            CompilerIntrinsic::Integer(_, IntegerOp::ToStr) => {
+                                assert_eq!(text_in(ctx, DST), "0", "{}", row.symbol());
+                            }
+                            CompilerIntrinsic::Float(_, FloatOp::ToStr) => {
+                                assert_eq!(
+                                    text_in(ctx, DST),
+                                    "0.0",
+                                    "{}",
+                                    row.symbol()
+                                );
+                            }
+                            CompilerIntrinsic::Integer(integer, IntegerOp::Parse) => {
+                                let zero = Cell {
+                                    class: class_of(integer),
+                                    bits: 0,
+                                };
+                                assert_eq!(
+                                    read_checked(ctx),
+                                    Ok(zero),
+                                    "{}",
+                                    row.symbol()
+                                );
+                            }
+                            CompilerIntrinsic::Float(float, FloatOp::Parse) => {
+                                let zero = Cell {
+                                    class: float::class_of(float),
+                                    bits: 0,
+                                };
+                                assert_eq!(
+                                    read_checked(ctx),
+                                    Ok(zero),
+                                    "{}",
+                                    row.symbol()
+                                );
+                            }
+                            CompilerIntrinsic::CharToU32 => {
+                                assert_eq!(ctx.slot(DST).unwrap(), Cell::i32(0));
+                            }
+                            CompilerIntrinsic::CharFromU32 => {
+                                assert_eq!(some(ctx, DST), Some(Cell::i32(0)));
                             }
                             // Over positive zeros: a sum, a difference and a
                             // product are the positive zero, the negation the
@@ -1751,6 +2052,10 @@ mod tests {
             let CompilerIntrinsic::Integer(integer, op) = *row else {
                 continue;
             };
+            // Text rows are long work over objects: their own test runs them.
+            if matches!(op, IntegerOp::ToStr | IntegerOp::Parse) {
+                continue;
+            }
             let mut ran = 0;
             for vector in row.vectors() {
                 let operands: Vec<Cell> = vector.operands.iter().map(sample).collect();
@@ -2035,8 +2340,9 @@ mod tests {
     fn a_row_outside_the_list_is_a_toolchain_defect() {
         let symbols: Vec<String> = INTRINSICS.iter().map(|row| row.symbol()).collect();
         // The rows held before keep their positions; 59 integer rows, 60 checked
-        // rows, the four list rows, the 56 conversions, `str.equal` the 14
-        // float rows and six byte rows follow.
+        // rows, the four list rows, the 56 conversions, `str.equal`, the 14
+        // float rows, six byte rows, `dict.entries`, the two character rows and the 20 text rows
+        // follow.
         assert_eq!(
             symbols[..5],
             [
@@ -2047,7 +2353,10 @@ mod tests {
                 "assert.equal"
             ]
         );
-        assert_eq!(symbols.len(), 5 + 59 + 60 + 4 + 56 + 1 + 14 + 6 + 1);
+        assert_eq!(
+            symbols.len(),
+            5 + 59 + 60 + 4 + 56 + 1 + 14 + 6 + 1 + 2 + 20
+        );
         assert!(symbols.contains(&"i32.addChecked".to_owned()));
         assert_eq!(
             symbols[124..128],
@@ -2078,7 +2387,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            symbols[199..],
+            symbols[199..206],
             [
                 "bytes.concat",
                 "bytes.equal",
@@ -2090,7 +2399,16 @@ mod tests {
             ]
         );
         assert!(!symbols.contains(&"list.next".to_owned()));
-        assert!(!symbols.contains(&"f64.toStr".to_owned()));
+        assert_eq!(symbols[206..208], ["char.toU32", "char.fromU32"]);
+        assert_eq!(
+            (symbols[208].as_str(), symbols[209].as_str()),
+            ("i8.toStr", "i8.parse")
+        );
+        assert_eq!(
+            (symbols[226].as_str(), symbols[227].as_str()),
+            ("f64.toStr", "f64.parse")
+        );
+        assert!(!symbols.contains(&"str.toChars".to_owned()));
         let mut others = CompilerIntrinsic::all();
         others.push(CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Neg));
         others.push(CompilerIntrinsic::Convert(IntegerType::U8, IntegerType::U8));
@@ -2205,6 +2523,10 @@ mod tests {
             let CompilerIntrinsic::Float(float, op) = *row else {
                 continue;
             };
+            // Text rows are long work over objects: their own test runs them.
+            if matches!(op, FloatOp::ToStr | FloatOp::Parse) {
+                continue;
+            }
             rows += 1;
             let mut ran = 0;
             for vector in row.vectors() {
@@ -2240,6 +2562,352 @@ mod tests {
         assert_eq!(rows, 14);
         assert_eq!(orders.len(), 2 * 3, "every ordering at each width");
         assert_eq!(equalities.len(), 2 * 2, "both answers at each width");
+    }
+
+    /// The cell of a number or `Char` operand of a vector.
+    fn any_sample(value: &Value) -> Cell {
+        match value {
+            Value::F32(_) | Value::F64(_) => float_sample(value),
+            Value::Char(character) => Cell::i32(u32::from(*character)),
+            other => sample(other),
+        }
+    }
+
+    /// What a character or text row wrote, as the test compares it.
+    #[derive(Debug, PartialEq, Eq)]
+    enum Got {
+        Cell(Cell),
+        Text(String),
+        Ok(Cell),
+        Err(u32),
+        Some(Cell),
+        None,
+    }
+
+    const fn is_text_row(row: CompilerIntrinsic) -> bool {
+        matches!(
+            row,
+            CompilerIntrinsic::Integer(_, IntegerOp::ToStr | IntegerOp::Parse)
+                | CompilerIntrinsic::Float(_, FloatOp::ToStr | FloatOp::Parse)
+        )
+    }
+
+    /// Fills slot `0..` with `operands`, a `Str` as a text object and any
+    /// other value as its cell.
+    fn fill(ctx: &mut Context<'_>, operands: &[Value]) -> Vec<u32> {
+        let mut slots = Vec::new();
+        for (slot, value) in (0_u32..).zip(operands) {
+            if let Value::Str(text) = value {
+                ctx.constant_text(slot, kind::STR, text).unwrap();
+            } else {
+                let cell = any_sample(value);
+                ctx.scalar(slot, cell.class, cell.bits).unwrap();
+            }
+            slots.push(slot);
+        }
+        slots
+    }
+
+    /// Runs the character or text row `row` over `operands` and answers what
+    /// it wrote and the quota it charged. The operands stay borrowed, and
+    /// dropping the result leaves the store as it was: the result is all the
+    /// row allocated.
+    fn run_text(row: CompilerIntrinsic, operands: &[Value]) -> (Got, u64) {
+        in_frame(|ctx| {
+            let slots = fill(ctx, operands);
+            let cells: Vec<Cell> =
+                slots.iter().map(|slot| ctx.slot(*slot).unwrap()).collect();
+            let before = ctx.store().live_size();
+            ctx.intrinsic(row, &slots, DST, 0).unwrap();
+            let after: Vec<Cell> =
+                slots.iter().map(|slot| ctx.slot(*slot).unwrap()).collect();
+            assert_eq!(cells, after, "operands are borrowed");
+            assert_eq!(ctx.trap_record(), None);
+            let charge = ctx.take_charge();
+            let got = match row {
+                CompilerIntrinsic::Integer(_, IntegerOp::ToStr)
+                | CompilerIntrinsic::Float(_, FloatOp::ToStr) => {
+                    Got::Text(text_in(ctx, DST))
+                }
+                CompilerIntrinsic::Integer(_, IntegerOp::Parse)
+                | CompilerIntrinsic::Float(_, FloatOp::Parse) => {
+                    match read_checked(ctx) {
+                        Ok(cell) => Got::Ok(cell),
+                        Err(error) => Got::Err(error),
+                    }
+                }
+                CompilerIntrinsic::CharFromU32 => {
+                    some(ctx, DST).map_or(Got::None, Got::Some)
+                }
+                _ => Got::Cell(ctx.slot(DST).unwrap()),
+            };
+            ctx.drop_slot(DST).unwrap();
+            assert_eq!(ctx.store().live_size(), before, "{}", row.symbol());
+            (got, charge)
+        })
+    }
+
+    /// Every sample vector of the registry for `char.toU32`, `char.fromU32`
+    /// and every `toStr` and `parse` row, run through [`Context::intrinsic`]:
+    /// the code the stepper and generated code both reach. The vectors are
+    /// written independently of `vibra_native::number`. A text row charges one
+    /// unit for each character it wrote or read; a character row charges
+    /// nothing. Both errors of `parse` are answered.
+    #[test]
+    fn every_vector_of_every_character_and_text_row_matches_through_the_context() {
+        let mut rows = 0;
+        let mut errors = std::collections::BTreeSet::new();
+        for row in INTRINSICS {
+            let text = is_text_row(*row);
+            if !text
+                && !matches!(
+                    row,
+                    CompilerIntrinsic::CharToU32 | CompilerIntrinsic::CharFromU32
+                )
+            {
+                continue;
+            }
+            rows += 1;
+            let mut ran = 0;
+            for vector in row.vectors() {
+                let (got, charge) = run_text(*row, &vector.operands);
+                let want = match &vector.outcome {
+                    Outcome::Value(Value::Str(text)) => Got::Text(text.clone()),
+                    Outcome::Value(value) => Got::Cell(any_sample(value)),
+                    Outcome::Ok(value) => Got::Ok(any_sample(value)),
+                    Outcome::Err(error) => {
+                        let tag = match *error {
+                            "outOfRange" => OUT_OF_RANGE,
+                            "invalidFormat" => INVALID_FORMAT,
+                            other => panic!("{other}"),
+                        };
+                        errors.insert(tag);
+                        Got::Err(tag)
+                    }
+                    Outcome::Some(value) => Got::Some(any_sample(value)),
+                    Outcome::None => Got::None,
+                    other => panic!("unaccounted vector {other:?}"),
+                };
+                assert_eq!(got, want, "{} {vector:?}", row.symbol());
+                let units = match (&want, vector.operands.first()) {
+                    (Got::Text(text), _) | (_, Some(Value::Str(text))) => {
+                        u64::try_from(text.chars().count()).unwrap()
+                    }
+                    _ => 0,
+                };
+                assert_eq!(charge, units, "{} {vector:?}", row.symbol());
+                ran += 1;
+            }
+            assert!(ran > 0, "`{}` has no vector", row.symbol());
+        }
+        assert_eq!(rows, 22);
+        assert_eq!(errors.len(), 2, "both errors of `parse`");
+    }
+
+    /// 06 "Character, sequence and dictionary operations": `char.fromU32` is
+    /// `none` for every surrogate and every value above U+10FFFF, and `some`
+    /// on either side of the surrogates and at the largest scalar; `toU32`
+    /// reads the scalar back.
+    #[test]
+    fn from_u32_checks_the_surrogates_and_the_upper_bound() {
+        let from = CompilerIntrinsic::CharFromU32;
+        let to = CompilerIntrinsic::CharToU32;
+        for (scalar, valid) in [
+            (0xD7FF, true),
+            (0xD800, false),
+            (0xDBFF, false),
+            (0xDC00, false),
+            (0xDFFF, false),
+            (0xE000, true),
+            (0x10_FFFF, true),
+            (0x11_0000, false),
+            (u32::MAX, false),
+        ] {
+            let (got, charge) = run_text(from, &[Value::U32(scalar)]);
+            assert_eq!(charge, 0);
+            if valid {
+                assert_eq!(got, Got::Some(Cell::i32(scalar)), "{scalar:#x}");
+                let character = char::from_u32(scalar).unwrap();
+                let (back, _) = run_text(to, &[Value::Char(character)]);
+                assert_eq!(back, Got::Cell(Cell::i32(scalar)), "{scalar:#x}");
+            } else {
+                assert_eq!(got, Got::None, "{scalar:#x}");
+            }
+        }
+    }
+
+    /// 06 "Integer operations": text outside the grammar is `invalidFormat`
+    /// whatever its digits, and well-formed digits outside the type are
+    /// `outOfRange`, at each bound of each type; `toStr` and `parse` round
+    /// trip at both bounds.
+    #[test]
+    fn parse_tells_a_malformed_text_from_a_well_formed_overflow() {
+        for integer in IntegerType::ALL {
+            let (low, high) = integer.range();
+            let parse = CompilerIntrinsic::Integer(integer, IntegerOp::Parse);
+            let to_str = CompilerIntrinsic::Integer(integer, IntegerOp::ToStr);
+            for bound in [low, high] {
+                let cell = arith::encode(integer, bound).unwrap();
+                let (text, _) = in_frame(|ctx| {
+                    ctx.scalar(0, cell.class, cell.bits).unwrap();
+                    ctx.intrinsic(to_str, &[0], DST, 0).unwrap();
+                    (text_in(ctx, DST), ())
+                });
+                assert_eq!(text, bound.to_string());
+                let (back, _) = run_text(parse, &[Value::Str(text)]);
+                assert_eq!(back, Got::Ok(cell), "{integer:?}");
+            }
+            let above = (high + 1).to_string();
+            let (got, _) = run_text(parse, &[Value::Str(above.clone())]);
+            assert_eq!(got, Got::Err(OUT_OF_RANGE), "{above}");
+            for malformed in [
+                format!("{above}x"),
+                format!(" {high}"),
+                "+1".to_owned(),
+                String::new(),
+                "1_0".to_owned(),
+            ] {
+                let (got, _) = run_text(parse, &[Value::Str(malformed.clone())]);
+                assert_eq!(got, Got::Err(INVALID_FORMAT), "{malformed:?}");
+            }
+            if integer.is_signed() {
+                let below = (low - 1).to_string();
+                let (got, _) = run_text(parse, &[Value::Str(below.clone())]);
+                assert_eq!(got, Got::Err(OUT_OF_RANGE), "{below}");
+            } else {
+                let (got, _) = run_text(parse, &[Value::Str("-0".to_owned())]);
+                assert_eq!(got, Got::Err(INVALID_FORMAT), "a minus for {integer:?}");
+            }
+        }
+    }
+
+    /// A value that is no value of the row's operand type is a toolchain
+    /// defect: a surrogate or a 64-bit cell as a `Char`, a `U32` beyond 32
+    /// bits, an atom or a scalar for the text of `parse`, and a cell of
+    /// another class for `toStr`.
+    #[test]
+    fn a_character_or_text_operand_of_another_type_is_a_toolchain_defect() {
+        let to_u32 = CompilerIntrinsic::CharToU32;
+        defect(
+            "a surrogate",
+            |ctx| ctx.scalar(0, class::I32, 0xD800).unwrap(),
+            to_u32,
+            &[0],
+        );
+        defect(
+            "past U+10FFFF",
+            |ctx| ctx.scalar(0, class::I32, 0x11_0000).unwrap(),
+            to_u32,
+            &[0],
+        );
+        defect(
+            "a 64-bit `Char`",
+            |ctx| ctx.scalar(0, class::I64, 65).unwrap(),
+            to_u32,
+            &[0],
+        );
+        defect(
+            "a 64-bit `U32`",
+            |ctx| ctx.scalar(0, class::I64, 65).unwrap(),
+            CompilerIntrinsic::CharFromU32,
+            &[0],
+        );
+        let parse = CompilerIntrinsic::Integer(IntegerType::I32, IntegerOp::Parse);
+        defect(
+            "an atom",
+            |ctx| ctx.constant_text(0, kind::ATOM, "1").unwrap(),
+            parse,
+            &[0],
+        );
+        defect(
+            "a scalar",
+            |ctx| ctx.scalar(0, class::I32, 1).unwrap(),
+            parse,
+            &[0],
+        );
+        let f32_text = CompilerIntrinsic::Float(FloatType::F32, FloatOp::ToStr);
+        defect(
+            "an `I32` for `F32`",
+            |ctx| ctx.scalar(0, class::I32, 0).unwrap(),
+            f32_text,
+            &[0],
+        );
+        defect(
+            "an `F64` for `F32`",
+            |ctx| ctx.scalar(0, class::F64, 0).unwrap(),
+            f32_text,
+            &[0],
+        );
+        defect(
+            "a byte past 255",
+            |ctx| ctx.scalar(0, class::I32, 256).unwrap(),
+            CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::ToStr),
+            &[0],
+        );
+    }
+
+    /// The text of `toStr` and the `Result` of `parse` are the allocations of
+    /// their rows: a store that cannot hold them ends the run with the host
+    /// event, leaves every count as it was and the destination empty, and the
+    /// same call succeeds once the memory is back. For `invalidFormat` the
+    /// second allocation fails after the first succeeded.
+    #[test]
+    fn a_text_row_that_cannot_allocate_is_the_memory_host_event() {
+        let to_str = CompilerIntrinsic::Integer(IntegerType::I64, IntegerOp::ToStr);
+        let parse = CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Parse);
+        let cases: [(CompilerIntrinsic, Value, Got); 3] = [
+            (
+                to_str,
+                Value::I64(i64::MIN),
+                Got::Text(i64::MIN.to_string()),
+            ),
+            (parse, Value::Str("x".to_owned()), Got::Err(INVALID_FORMAT)),
+            (parse, Value::Str("7".to_owned()), Got::Ok(Cell::i32(7))),
+        ];
+        for (row, operand, want) in cases {
+            let mut host = Refusing::default();
+            let mut ctx = Context::new(LIMIT, 0, &mut host);
+            ctx.enter(0, SLOTS).unwrap();
+            let slots = fill(&mut ctx, std::slice::from_ref(&operand));
+            let baseline = ctx.store().live_size();
+            ctx.intrinsic(row, &slots, DST, 0).unwrap();
+            let fits = ctx.store().live_size();
+            ctx.drop_slot(DST).unwrap();
+            assert_eq!(ctx.store().live_size(), baseline);
+            let mut host = Refusing::default();
+            let mut ctx = Context::new(fits, 0, &mut host);
+            ctx.enter(0, SLOTS).unwrap();
+            let slots = fill(&mut ctx, std::slice::from_ref(&operand));
+            let held = ctx
+                .store()
+                .alloc(kind::VARIANT, STRIDE_CELLS, 0, 0)
+                .unwrap();
+            let before = ctx.store().live_size();
+            assert_eq!(
+                ctx.intrinsic(row, &slots, DST, 0),
+                Err(Halt::Exhausted),
+                "{}",
+                row.symbol()
+            );
+            assert_eq!(ctx.store().live_size(), before);
+            assert_eq!(ctx.slot(DST).unwrap(), Cell::EMPTY);
+            assert_eq!(ctx.trap_record(), None);
+            assert_eq!(
+                ctx.take_charge(),
+                0,
+                "a row that did not complete charges nothing"
+            );
+            ctx.store().release(held).unwrap();
+            ctx.intrinsic(row, &slots, DST, 0).unwrap();
+            let got = match want {
+                Got::Text(_) => Got::Text(text_in(&mut ctx, DST)),
+                _ => match read_checked(&mut ctx) {
+                    Ok(cell) => Got::Ok(cell),
+                    Err(error) => Got::Err(error),
+                },
+            };
+            assert_eq!(got, want);
+        }
     }
 
     /// 06 "Floating-point operations" at the exceptional values, through the

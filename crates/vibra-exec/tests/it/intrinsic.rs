@@ -47,6 +47,11 @@ const LIST: ExpectedClass = ExpectedClass::Object;
 /// `dict.entries` is `Fn({Dict(K V)} List({K V}))` of 06 `"Character sequence
 /// and dictionary operations`", and a `Dict` an object that is no plan.
 ///
+/// 06 "Character, sequence and dictionary operations": `char.toU32` is
+/// `Fn({Char} U32)` and `char.fromU32` `Fn({U32} Option(Char))`; a `Char` is an
+/// `I32` cell. `toStr` of a number type `T` is `Fn({T} Str)` and `parse`
+/// `Fn({Str} Result(T ConversionError))`.
+///
 /// A row of `INTRINSIC_ROWS` this table does not name stops every test of
 /// this file, so a row cannot gain a rule without its programs.
 fn owed(row: CompilerIntrinsic) -> (Vec<ExpectedClass>, ExpectedClass) {
@@ -69,6 +74,8 @@ fn owed(row: CompilerIntrinsic) -> (Vec<ExpectedClass>, ExpectedClass) {
         "str.equal" => {
             return (vec![ExpectedClass::Object, ExpectedClass::Object], BOOL);
         }
+        "char.toU32" => return (vec![W32], W32),
+        "char.fromU32" => return (vec![W32], ExpectedClass::Object),
         _ => {}
     }
     let (owner, member) = symbol.split_once('.').expect("a dotted symbol");
@@ -86,6 +93,8 @@ fn owed(row: CompilerIntrinsic) -> (Vec<ExpectedClass>, ExpectedClass) {
             "neg" => (vec![t], t),
             "equal" => (vec![t, t], BOOL),
             "compareTotal" => (vec![t, t], ExpectedClass::Object),
+            "toStr" => (vec![t], ExpectedClass::Object),
+            "parse" => (vec![ExpectedClass::Object], ExpectedClass::Object),
             _ => panic!("`{symbol}` has a rule and no programs in this suite"),
         };
     }
@@ -119,6 +128,8 @@ fn owed(row: CompilerIntrinsic) -> (Vec<ExpectedClass>, ExpectedClass) {
         }
         "addChecked" | "subChecked" | "mulChecked" | "divChecked" | "remChecked"
         | "compare" => (vec![t, t], ExpectedClass::Object),
+        "toStr" => (vec![t], ExpectedClass::Object),
+        "parse" => (vec![ExpectedClass::Object], ExpectedClass::Object),
         _ => panic!("`{symbol}` has a rule and no programs in this suite"),
     }
 }
@@ -523,8 +534,8 @@ fn the_result_of_a_row_has_the_class_of_its_rule() {
     }
     assert_eq!(
         objects,
-        8 + 60 + 3 + 38 + 2 + 4 + 1,
-        "orderings, checked arithmetic, the three list rows that build, partial conversions, the two total orders, four byte builders and `dict.entries`"
+        8 + 60 + 3 + 38 + 2 + 4 + 1 + 1 + 20,
+        "orderings, checked arithmetic, the three list rows that build, partial conversions, the two total orders, four byte builders, `dict.entries`, `char.fromU32` and the text rows"
     );
     assert_eq!(
         floats,
@@ -679,7 +690,18 @@ fn the_rows_with_a_rule_are_those_of_the_slice() {
             "bytes.toList"
         ]
     );
-    assert_eq!(symbols[205..], ["dict.entries"]);
+    assert_eq!(symbols[205], "dict.entries");
+    // Then the character rows of 06 "Character, sequence and dictionary
+    // operations", and `toStr` then `parse` of every number type.
+    let mut text = vec!["char.toU32".to_owned(), "char.fromU32".to_owned()];
+    for owner in [
+        "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64",
+    ] {
+        for member in ["toStr", "parse"] {
+            text.push(format!("{owner}.{member}"));
+        }
+    }
+    assert_eq!(symbols[206..], text[..]);
     for row in CompilerIntrinsic::all() {
         assert_eq!(
             intrinsic_rule(row).is_some(),

@@ -1,0 +1,12 @@
+fn main
+  returns r: {Str Str Str Str Str Str}
+  do
+    let zero: F64 be 0.0f64 endlet
+    let a: Str be From.convert(F64.div(zero zero)) endlet
+    let b: Str be From.convert(F64.div(1.0f64 zero)) endlet
+    let c: Str be From.convert(F64.div(-1.0f64 zero)) endlet
+    let d: Str be From.convert(-0.0f64) endlet
+    let e: Str be From.convert(1.5e-7f32) endlet
+    let f: Str be From.convert(F32.neg(F32.div(0.0f32 0.0f32))) endlet
+    return {a b c d e f}
+endfn
