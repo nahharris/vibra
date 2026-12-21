@@ -17,7 +17,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use vibra_ir::{Body, CheckedProgram, FunctionBody, HostBinding};
 
@@ -396,10 +396,18 @@ impl fmt::Display for CompletenessGap {
     }
 }
 
+/// What one executable case uses of the lists of the gap inventory.
+type Uses = BTreeSet<(GapKind, String)>;
+
 /// Precomputed check-based executability for every case of a [`Corpus`].
+///
+/// It also keeps what each case it was asked about uses, which
+/// depends on the case alone: an inventory is checked against many gap
+/// inventories, and each case is lowered once for all of them.
 #[derive(Debug)]
 pub struct ExecutableIndex<'c> {
     by_id: BTreeMap<&'c str, (&'c Case, bool)>,
+    uses: Mutex<BTreeMap<&'c str, Arc<Uses>>>,
 }
 
 impl<'c> ExecutableIndex<'c> {
@@ -407,48 +415,46 @@ impl<'c> ExecutableIndex<'c> {
     /// case's executability.
     #[must_use]
     pub fn from_corpus(corpus: &'c Corpus) -> Self {
-        const WORKER_STACK_BYTES: usize = 64 * 1024 * 1024;
         let cases = corpus.cases();
-        let workers = std::thread::available_parallelism()
-            .map_or(1, std::num::NonZero::get)
-            .min(cases.len().max(1));
-        let next = std::sync::atomic::AtomicUsize::new(0);
-        let flags: Vec<std::sync::atomic::AtomicBool> = cases
-            .iter()
-            .map(|_| std::sync::atomic::AtomicBool::new(false))
-            .collect();
-        std::thread::scope(|scope| {
-            for _ in 0..workers {
-                let work = || {
-                    loop {
-                        let position =
-                            next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        let (Some(case), Some(slot)) =
-                            (cases.get(position), flags.get(position))
-                        else {
-                            break;
-                        };
-                        if is_executable_case(case) {
-                            slot.store(true, std::sync::atomic::Ordering::Relaxed);
-                        }
-                    }
-                };
-                let _ = std::thread::Builder::new()
-                    .stack_size(WORKER_STACK_BYTES)
-                    .spawn_scoped(scope, work);
-            }
-        });
+        let flags = crate::parallel::in_order(cases, is_executable_case);
         let by_id = cases
             .iter()
             .zip(flags)
-            .map(|(case, flag)| {
-                (
-                    case.manifest().id.as_str(),
-                    (case, flag.load(std::sync::atomic::Ordering::Relaxed)),
-                )
-            })
+            .map(|(case, flag)| (case.manifest().id.as_str(), (case, flag)))
             .collect();
-        Self { by_id }
+        Self {
+            by_id,
+            uses: Mutex::new(BTreeMap::new()),
+        }
+    }
+
+    /// What each of `cases` uses, in their order. A case not asked about
+    /// before is lowered now, all of them in parallel.
+    fn uses_of(&self, cases: &[&'c Case]) -> Vec<Arc<Uses>> {
+        let missing: Vec<&'c Case> = {
+            let known = self.uses.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut missing: Vec<&'c Case> = cases
+                .iter()
+                .copied()
+                .filter(|case| !known.contains_key(case.manifest().id.as_str()))
+                .collect();
+            missing.sort_by_key(|case| case.manifest().id.as_str());
+            missing.dedup_by_key(|case| case.manifest().id.as_str());
+            missing
+        };
+        let found = crate::parallel::in_order(&missing, |case| Arc::new(uses(case)));
+        let mut all = self.uses.lock().unwrap_or_else(PoisonError::into_inner);
+        for (case, uses) in missing.iter().zip(found) {
+            all.entry(case.manifest().id.as_str()).or_insert(uses);
+        }
+        cases
+            .iter()
+            .map(|case| {
+                all.get(case.manifest().id.as_str())
+                    .cloned()
+                    .unwrap_or_else(|| Arc::new(uses(case)))
+            })
+            .collect()
     }
 
     /// Whether `case_id` is executable in the indexed corpus.
@@ -650,7 +656,7 @@ impl Inventory {
         gaps: &Gaps,
         index: &ExecutableIndex<'_>,
     ) -> Vec<GapConflict> {
-        let mut conflicts = Vec::new();
+        let mut checked = Vec::new();
         for (case_id, row) in &self.rows {
             let matched: Vec<Column> = Column::ALL
                 .iter()
@@ -665,7 +671,14 @@ impl Inventory {
             if matched.is_empty() {
                 continue;
             }
-            for (kind, name) in uses(case) {
+            checked.push((case_id, case, matched));
+        }
+        let cases: Vec<&Case> = checked.iter().map(|&(_, case, _)| case).collect();
+        let mut conflicts = Vec::new();
+        for ((case_id, _, matched), uses) in
+            checked.into_iter().zip(index.uses_of(&cases))
+        {
+            for (kind, name) in uses.iter().cloned() {
                 let used = gaps.get(kind, &name);
                 for &column in &matched {
                     let support = used.and_then(|row| row.cell(column));
@@ -694,7 +707,7 @@ impl Inventory {
 /// forms, the `@compiler` rows and the host operations of the program the
 /// operation runs. A root has no grant leaf. A `workspaceTest` case uses its
 /// operation and what its table of tests reaches, as [`test_uses`] says.
-fn uses(case: &Case) -> BTreeSet<(GapKind, String)> {
+fn uses(case: &Case) -> Uses {
     let operation = case.manifest().operation;
     let mut uses =
         BTreeSet::from([(GapKind::Operation, operation.as_str().to_owned())]);

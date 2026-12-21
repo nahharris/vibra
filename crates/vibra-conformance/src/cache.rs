@@ -771,10 +771,12 @@ fn write_entry(
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
+    // Unique within the process: two threads may store one entry at a time.
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     let tmp = path.with_extension(format!(
         "tmp-{}-{}",
         std::process::id(),
-        std::thread::current().name().unwrap_or("worker")
+        NEXT.fetch_add(1, Ordering::Relaxed)
     ));
     if std::fs::write(&tmp, bytes).is_err() {
         return;

@@ -93,14 +93,14 @@ endtest
     );
     let case = only(&corpus);
     let directory = scratch_directory("world-output");
-    let mut executables = Executables::new(directory.clone());
+    let executables = Executables::new(directory.clone()).without_cache();
     for executor in [Executor::Stepper, Executor::Native] {
         if executor == Executor::Native && native_target().is_err() {
             continue;
         }
         for &quota in Quota::ALL {
             let observed =
-                differential::observe(case, executor, quota, &mut executables).unwrap();
+                differential::observe(case, executor, quota, &executables).unwrap();
             let Observed::Observation(result) = observed else {
                 panic!("{observed:?}")
             };
@@ -280,8 +280,8 @@ fn observe(
     executor: Executor,
     quota: Quota,
 ) -> Result<Observed, HandlerError> {
-    let mut none = Executables::new(PathBuf::new());
-    differential::observe(case, executor, quota, &mut none)
+    let none = Executables::new(PathBuf::new());
+    differential::observe(case, executor, quota, &none)
 }
 
 /// Every executor this host has matches `case`: the interpreter, the stepper
@@ -295,9 +295,9 @@ fn matched_everywhere(case: &Case, name: &str) {
         return crate::differential::not_run(name, reason);
     }
     let directory = scratch_directory(&format!("{name}-native"));
-    let mut executables = Executables::new(directory.clone());
+    let executables = Executables::new(directory.clone()).without_cache();
     let judged = judge(case, Executor::Native, |case, executor, quota| {
-        differential::observe(case, executor, quota, &mut executables)
+        differential::observe(case, executor, quota, &executables)
     });
     assert!(matches!(judged, Judged::Matched), "native: {judged:?}");
     // One executable, run once at each quota.
@@ -319,10 +319,10 @@ fn refused_whole(case: &Case, name: &str) -> String {
     assert_eq!(reasons[0], reasons[1]);
     if native_target().is_ok() {
         let directory = scratch_directory(&format!("{name}-native"));
-        let mut executables = Executables::new(directory.clone());
+        let executables = Executables::new(directory.clone()).without_cache();
         for &quota in Quota::ALL {
             let observed =
-                differential::observe(case, Executor::Native, quota, &mut executables);
+                differential::observe(case, Executor::Native, quota, &executables);
             let Ok(Observed::Unavailable(reason)) = observed else {
                 panic!("native code at {quota}: {observed:?}")
             };

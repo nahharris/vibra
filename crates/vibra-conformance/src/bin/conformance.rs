@@ -62,7 +62,7 @@ fn run() -> Result<(), String> {
         &corpus,
         &report,
         &inventory,
-        &mut Executables::new(work.0.clone()).with_deadline(deadline),
+        &Executables::new(work.0.clone()).with_deadline(deadline),
     );
     drop(work);
     for case in report.cases() {

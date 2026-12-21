@@ -670,11 +670,11 @@ impl Truth {
     /// at the case.
     fn asking(executor: Executor) -> Self {
         let directory = scratch_directory("operations");
-        let mut executables = Executables::new(directory.clone());
+        let executables = Executables::new(directory.clone()).without_cache();
         let operations = executable_operations()
             .into_iter()
             .map(|(name, case)| {
-                let answer = runs(case, executor, &mut executables);
+                let answer = runs(case, executor, &executables);
                 (name, answer.unwrap_or_else(|reason| panic!("{reason}")))
             })
             .collect();
@@ -811,7 +811,7 @@ fn launched(chosen: impl Fn(Provider) -> bool) -> Option<bool> {
 fn runs(
     case: &Case,
     executor: Executor,
-    executables: &mut Executables,
+    executables: &Executables,
 ) -> Result<bool, String> {
     let manifest = case.manifest();
     let refusal = format!("does not run operation `{}`", manifest.operation);
@@ -1464,11 +1464,12 @@ fn what_is_no_answer_for_an_operation_is_an_error() {
             || Toolchain::discover(&vibra_build::Sources::default()),
             || Err(String::new()),
         )
+        .without_cache()
     };
     // Its entry reads standard input through `io.readAllText`, which calls
     // `Str.concat`.
     let refused = case("V2-RUNTIME-run-stdin");
-    let error = runs(refused, Executor::Stepper, &mut no_tools())
+    let error = runs(refused, Executor::Stepper, &no_tools())
         .expect_err("a refused form is no answer");
     assert!(
         error.contains("not lowered: unsupported intrinsic str.concat"),
@@ -1476,7 +1477,7 @@ fn what_is_no_answer_for_an_operation_is_an_error() {
     );
 
     let reason = native_target().err().unwrap_or("@tool.missingLinkTool");
-    let error = runs(case(RUN_CASE), Executor::Native, &mut no_tools())
+    let error = runs(case(RUN_CASE), Executor::Native, &no_tools())
         .expect_err("a missing tool is no answer");
     assert!(error.contains(reason), "{error}");
 
@@ -1484,18 +1485,18 @@ fn what_is_no_answer_for_an_operation_is_an_error() {
     // nothing of `interpret`, on either executor, and builds nothing; the
     // control case decides the row, and needs the tools on native code.
     let refused = case(REFUSED_ROOT_CASE);
-    let error = runs(refused, Executor::Stepper, &mut no_tools())
+    let error = runs(refused, Executor::Stepper, &no_tools())
         .expect_err("a refused form is no answer");
     assert!(error.contains("not lowered: "), "{error}");
     assert_eq!(
-        runs(case(ROOT_CASE), Executor::Stepper, &mut no_tools()),
+        runs(case(ROOT_CASE), Executor::Stepper, &no_tools()),
         Ok(true)
     );
-    let error = runs(case(ROOT_CASE), Executor::Native, &mut no_tools())
+    let error = runs(case(ROOT_CASE), Executor::Native, &no_tools())
         .expect_err("a missing tool is no answer");
     assert!(error.contains(reason), "{error}");
     if native_target().is_ok() {
-        let error = runs(refused, Executor::Native, &mut no_tools())
+        let error = runs(refused, Executor::Native, &no_tools())
             .expect_err("a refused form is no answer");
         assert!(error.contains("not lowered: "), "{error}");
     }

@@ -176,7 +176,7 @@ fn stepped(
 // --- The harness executable ------------------------------------------------
 
 /// The executable built of `case`, which is built if it was not yet.
-fn executable(native: &mut Native, case: &Case) -> PathBuf {
+fn executable(native: &Native, case: &Case) -> PathBuf {
     native.ran(case, Quota::Unbounded);
     let suffix = format!("-{}", case.manifest().id);
     let built: Vec<PathBuf> = std::fs::read_dir(&native.directory)
@@ -310,8 +310,8 @@ fn a_native_run_is_held_to_its_quota() {
         assert!(failure.reason.contains(reason), "{reason}: {failure}");
     };
 
-    let mut native = Native::new("held-to-quota");
-    let executable = executable(&mut native, case);
+    let native = Native::new("held-to-quota");
+    let executable = executable(&native, case);
     let directory = scratch_directory("held-to-quota-stand-in");
     let given = |argument: &str| {
         let program = directory.join("given.cmd");
@@ -700,7 +700,7 @@ fn stepwise(
 #[test]
 fn atk_native_submit_once_quota_one() {
     let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
-    let mut native = native_target()
+    let native = native_target()
         .map_err(|reason| not_run("atk_native_submit_once_quota_one", reason))
         .is_ok()
         .then(|| Native::new("submit-once"));
@@ -718,7 +718,7 @@ fn atk_native_submit_once_quota_one() {
         for &quota in Quota::ALL {
             runs.push(stepped(id, &target, &world, quota, limit));
         }
-        if let Some(native) = &mut native {
+        if let Some(native) = &native {
             let executable = executable(native, case);
             let path = case.manifest().inputs.host_world.as_deref();
             let world = case.directory().join(path.expect("a world"));
@@ -923,8 +923,8 @@ fn the_exact_limit_on_the_executable() {
     let case = corpus_case(&corpus, LIMIT_EXACT);
     let expected = expected_target_run(case);
     assert!(expected.contains("limits: {invocations: 2u64}"));
-    let mut native = Native::new("exact-limit");
-    let executable = executable(&mut native, case);
+    let native = Native::new("exact-limit");
+    let executable = executable(&native, case);
     let world = case.directory().join("world.vibon");
     for &quota in Quota::ALL {
         let (ran, status) = process(LIMIT_EXACT, &executable, &world, quota, None);
@@ -980,11 +980,11 @@ fn atk_native_exhaustion_kind() {
     let large = small.replace("\"hello\"", &format!("\"{contents}\""));
     assert_eq!(large.len(), small.len() - "hello".len() + contents.len());
 
-    let mut native = native_target()
+    let native = native_target()
         .map_err(|reason| not_run("atk_native_exhaustion_kind", reason))
         .is_ok()
         .then(|| Native::new("exhaustion"));
-    let executable = native.as_mut().map(|native| executable(native, case));
+    let executable = native.as_ref().map(|native| executable(native, case));
     let directory = scratch_directory("exhaustion-worlds");
     // Every executor at its quotas, each ending with the status of its process.
     let runs = |what: &str, text: &str, limit: u64| {
@@ -1207,8 +1207,8 @@ endproc
         }
         if native {
             // Each module is built afresh: an executable is kept by the case.
-            let mut native = Native::new(&format!("invocation-guards-{label}"));
-            let executable = executable(&mut native, case);
+            let native = Native::new(&format!("invocation-guards-{label}"));
+            let executable = executable(&native, case);
             let world = case.directory().join("world.vibon");
             for &quota in Quota::ALL {
                 let (ran, status) = process(id, &executable, &world, quota, None);

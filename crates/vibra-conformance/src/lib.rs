@@ -39,6 +39,7 @@ mod format;
 mod interpret;
 mod manifest;
 mod observation;
+pub mod parallel;
 pub mod parity;
 pub mod process;
 mod profile;

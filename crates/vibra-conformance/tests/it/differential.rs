@@ -13,6 +13,7 @@ use vibra_conformance::differential::{
     ExecutorStatus, Judged, Observation, Observed, Quota, compare, compare_for,
     compare_observation, executor_reports_with, judge, run_native, run_stepper,
 };
+use vibra_conformance::parallel;
 use vibra_conformance::parity::{
     self, Cell, Column, CompletenessGap, ExecutableIndex, Inventory, PARITY_HEADER,
     SLICE_CASE_PREFIX, is_executable_case, parity_path, pending_owner,
@@ -39,7 +40,9 @@ use vibra_workspace::{
     Discovery, Expectations, HostWorld, Mode, RealTree, SourceSnapshot, decode_world,
 };
 
-use crate::support::{rules, scratch_directory, workspace_root, write};
+use crate::support::{
+    rules, scratch_directory, shared_executables, workspace_root, write,
+};
 
 mod submission;
 
@@ -65,22 +68,22 @@ impl Native {
     fn new(label: &str) -> Self {
         let directory = scratch_directory(label);
         Self {
-            executables: Executables::new(directory.clone()),
+            executables: Executables::new(directory.clone()).without_cache(),
             directory,
         }
     }
 
     fn observe(
-        &mut self,
+        &self,
         case: &Case,
         executor: Executor,
         quota: Quota,
     ) -> Result<Observed, HandlerError> {
-        differential::observe(case, executor, quota, &mut self.executables)
+        differential::observe(case, executor, quota, &self.executables)
     }
 
     /// What native code observes of a case it runs.
-    fn ran(&mut self, case: &Case, quota: Quota) -> Observation {
+    fn ran(&self, case: &Case, quota: Quota) -> Observation {
         match self.observe(case, Executor::Native, quota) {
             Ok(Observed::Observation(observation)) => *observation,
             other => panic!("{} at {quota}: {other:?}", case.manifest().id),
@@ -97,6 +100,29 @@ impl Drop for Native {
     }
 }
 
+/// The executables of the process ([`shared_executables`]), for a test that
+/// only observes cases of the committed corpus.
+struct Shared;
+
+impl Shared {
+    fn observe(
+        &self,
+        case: &Case,
+        executor: Executor,
+        quota: Quota,
+    ) -> Result<Observed, HandlerError> {
+        differential::observe(case, executor, quota, shared_executables())
+    }
+
+    /// What native code observes of a case it runs.
+    fn ran(&self, case: &Case, quota: Quota) -> Observation {
+        match self.observe(case, Executor::Native, quota) {
+            Ok(Observed::Observation(observation)) => *observation,
+            other => panic!("{} at {quota}: {other:?}", case.manifest().id),
+        }
+    }
+}
+
 /// [`differential::observe`] for an executor that runs in this process, which
 /// builds nothing.
 fn observe(
@@ -105,8 +131,8 @@ fn observe(
     quota: Quota,
 ) -> Result<Observed, HandlerError> {
     assert_ne!(executor, Executor::Native, "native code needs a directory");
-    let mut none = Executables::new(PathBuf::new());
-    differential::observe(case, executor, quota, &mut none)
+    let none = Executables::new(PathBuf::new());
+    differential::observe(case, executor, quota, &none)
 }
 
 /// [`differential::executor_reports`], building in a directory of its own.
@@ -115,8 +141,8 @@ fn executor_reports(
     report: &RunReport,
     inventory: &Inventory,
 ) -> Vec<ExecutorReport> {
-    let mut native = Native::new("reports");
-    differential::executor_reports(corpus, report, inventory, &mut native.executables)
+    let native = Native::new("reports");
+    differential::executor_reports(corpus, report, inventory, &native.executables)
 }
 
 /// `ATK-parity-inventory-complete`: `conformance/native-parity.tsv` lists
@@ -722,99 +748,136 @@ impl Drop for ReadOnlyGuard {
     }
 }
 
-fn copy_dir(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).expect("create dir");
-    for entry in std::fs::read_dir(from).expect("read dir") {
-        let entry = entry.expect("entry");
-        let dst = to.join(entry.file_name());
-        if entry.file_type().expect("type").is_dir() {
-            copy_dir(&entry.path(), &dst);
-        } else {
-            std::fs::copy(entry.path(), dst).expect("copy file");
+/// The directories below `root`, `root` first and each before what it holds,
+/// and the files, each list in the order of the walk. `enter` is called on each
+/// directory before it is listed.
+fn tree_with(
+    root: &Path,
+    mut enter: impl FnMut(&Path) -> Result<(), String>,
+) -> Result<(Vec<PathBuf>, Vec<PathBuf>), String> {
+    let mut directories = vec![root.to_path_buf()];
+    let mut files = Vec::new();
+    let mut next = 0;
+    while let Some(directory) = directories.get(next).cloned() {
+        next += 1;
+        enter(&directory)?;
+        let entries = std::fs::read_dir(&directory)
+            .map_err(|err| format!("read_dir {}: {err}", directory.display()))?;
+        for entry in entries {
+            let entry = entry.map_err(|err| {
+                format!("dir entry under {}: {err}", directory.display())
+            })?;
+            let path = entry.path();
+            if path.is_dir() {
+                directories.push(path);
+            } else {
+                files.push(path);
+            }
         }
     }
+    Ok((directories, files))
+}
+
+/// [`tree_with`], entering each directory as it is.
+fn tree(root: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    tree_with(root, |_| Ok(())).expect("the tree reads")
+}
+
+/// A copy of the tree `from` at `to`, its files copied in parallel.
+fn copy_dir(from: &Path, to: &Path) {
+    let (directories, files) = tree(from);
+    for directory in &directories {
+        let relative = directory.strip_prefix(from).expect("under the root");
+        std::fs::create_dir_all(to.join(relative)).expect("create dir");
+    }
+    parallel::in_order(&files, |file| {
+        let relative = file.strip_prefix(from).expect("under the root");
+        std::fs::copy(file, to.join(relative)).expect("copy file");
+    });
 }
 
 /// Recursively sets or clears the read-only permission bit on every file (and,
 /// on Unix, every directory) under `root`, failing on any I/O or permission
-/// error and verifying the resulting state of each file.
+/// error and verifying the resulting state of each file. The files are set in
+/// parallel; on Unix a directory is made writable before it is listed, and
+/// read-only after everything below it.
 fn set_readonly_recursive(root: &Path, readonly: bool) -> Result<usize, String> {
     if !root.exists() {
         return Err(format!("path does not exist: {}", root.display()));
     }
     #[cfg(unix)]
-    if !readonly && root.is_dir() {
-        let mut perms = std::fs::metadata(root)
-            .map_err(|err| format!("metadata {}: {err}", root.display()))?
+    let set_directory = |directory: &Path| -> Result<(), String> {
+        let mut perms = std::fs::metadata(directory)
+            .map_err(|err| format!("metadata {}: {err}", directory.display()))?
             .permissions();
-        let mode = std::os::unix::fs::PermissionsExt::mode(&perms) | 0o700;
-        std::os::unix::fs::PermissionsExt::set_mode(&mut perms, mode);
-        std::fs::set_permissions(root, perms)
-            .map_err(|err| format!("set_permissions {}: {err}", root.display()))?;
-    }
-
-    let entries = std::fs::read_dir(root)
-        .map_err(|err| format!("read_dir {}: {err}", root.display()))?;
-    let mut files = 0usize;
-    for entry in entries {
-        let entry = entry
-            .map_err(|err| format!("dir entry under {}: {err}", root.display()))?;
-        let path = entry.path();
-        if path.is_dir() {
-            files += set_readonly_recursive(&path, readonly)?;
+        if readonly {
+            perms.set_readonly(true);
         } else {
-            let metadata = std::fs::metadata(&path)
-                .map_err(|err| format!("metadata {}: {err}", path.display()))?;
-            let mut perms = metadata.permissions();
-            perms.set_readonly(readonly);
-            std::fs::set_permissions(&path, perms)
-                .map_err(|err| format!("set_permissions {}: {err}", path.display()))?;
-            let verified = std::fs::metadata(&path)
-                .map_err(|err| format!("verify metadata {}: {err}", path.display()))?
-                .permissions()
-                .readonly();
-            if verified != readonly {
-                return Err(format!(
-                    "permission change did not take effect on {}: expected readonly={readonly}, got {verified}",
-                    path.display()
-                ));
-            }
-            files += 1;
+            let mode = std::os::unix::fs::PermissionsExt::mode(&perms) | 0o700;
+            std::os::unix::fs::PermissionsExt::set_mode(&mut perms, mode);
         }
+        std::fs::set_permissions(directory, perms)
+            .map_err(|err| format!("set_permissions {}: {err}", directory.display()))
+    };
+    let (directories, files) = tree_with(root, |directory| {
+        #[cfg(unix)]
+        if !readonly {
+            return set_directory(directory);
+        }
+        let _ = directory;
+        Ok(())
+    })?;
+
+    let set = |path: &PathBuf| -> Result<(), String> {
+        let metadata = std::fs::metadata(path)
+            .map_err(|err| format!("metadata {}: {err}", path.display()))?;
+        let mut perms = metadata.permissions();
+        perms.set_readonly(readonly);
+        std::fs::set_permissions(path, perms)
+            .map_err(|err| format!("set_permissions {}: {err}", path.display()))?;
+        let verified = std::fs::metadata(path)
+            .map_err(|err| format!("verify metadata {}: {err}", path.display()))?
+            .permissions()
+            .readonly();
+        if verified != readonly {
+            return Err(format!(
+                "permission change did not take effect on {}: expected readonly={readonly}, got {verified}",
+                path.display()
+            ));
+        }
+        Ok(())
+    };
+    for result in parallel::in_order(&files, set) {
+        result?;
     }
 
     #[cfg(unix)]
-    if readonly && root.is_dir() {
-        let mut perms = std::fs::metadata(root)
-            .map_err(|err| format!("metadata {}: {err}", root.display()))?
-            .permissions();
-        perms.set_readonly(true);
-        std::fs::set_permissions(root, perms)
-            .map_err(|err| format!("set_permissions {}: {err}", root.display()))?;
-    }
-
-    Ok(files)
-}
-
-fn snapshot_tree(root: &Path) -> BTreeMap<String, Vec<u8>> {
-    let mut files = BTreeMap::new();
-    let mut pending = vec![root.to_path_buf()];
-    while let Some(dir) = pending.pop() {
-        for entry in std::fs::read_dir(&dir).expect("read dir") {
-            let path = entry.expect("entry").path();
-            if path.is_dir() {
-                pending.push(path);
-            } else {
-                let rel = path
-                    .strip_prefix(root)
-                    .expect("under root")
-                    .to_string_lossy()
-                    .replace('\\', "/");
-                files.insert(rel, std::fs::read(&path).expect("read bytes"));
-            }
+    if readonly {
+        for directory in directories.iter().rev() {
+            set_directory(directory)?;
         }
     }
+    #[cfg(not(unix))]
+    let _ = directories;
+
+    Ok(files.len())
+}
+/// Every file below `root` by its path relative to `root`, with its bytes,
+/// read in parallel.
+fn snapshot_tree(root: &Path) -> BTreeMap<String, Vec<u8>> {
+    let (_, files) = tree(root);
+    let contents =
+        parallel::in_order(&files, |path| std::fs::read(path).expect("read bytes"));
     files
+        .iter()
+        .map(|path| {
+            path.strip_prefix(root)
+                .expect("under root")
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
+        .zip(contents)
+        .collect()
 }
 
 /// `ATK-differential-no-regeneration`: running the parity inventory check and
@@ -898,65 +961,32 @@ fn atk_differential_no_regeneration() {
         );
     }
 
-    const WORKER_STACK_BYTES: usize = 64 * 1024 * 1024;
-    let workers = std::thread::available_parallelism()
-        .map_or(1, std::num::NonZero::get)
-        .min(executable_cases.len().max(1));
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let errors: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
-    std::thread::scope(|scope| {
-        for _ in 0..workers {
-            let cases = &executable_cases;
-            let next = &next;
-            let errors = &errors;
-            let _ = std::thread::Builder::new()
-                .stack_size(WORKER_STACK_BYTES)
-                .spawn_scoped(scope, move || {
-                    loop {
-                        let position =
-                            next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        let Some(&case) = cases.get(position) else {
-                            break;
-                        };
-                        let id = &case.manifest().id;
-                        if let Judged::Failed(failure) =
-                            judge(case, Executor::Stepper, observe)
-                        {
-                            errors.lock().expect("lock").push(failure.to_string());
-                        }
-                        match observe(case, Executor::Interpreter, Quota::Unbounded) {
-                            Ok(Observed::Observation(observation)) => {
-                                match compare_observation(
-                                    case,
-                                    Executor::Interpreter,
-                                    Quota::Unbounded,
-                                    &observation,
-                                ) {
-                                    Ok(None) => {}
-                                    Ok(Some(mismatch)) => {
-                                        errors
-                                            .lock()
-                                            .expect("lock")
-                                            .push(format!("{id}: {mismatch}"));
-                                    }
-                                    Err(err) => {
-                                        errors.lock().expect("lock").push(format!(
-                                            "{id}: compare error: {err}"
-                                        ));
-                                    }
-                                }
-                            }
-                            other => {
-                                errors.lock().expect("lock").push(format!(
-                                    "{id}: unexpected observe: {other:?}"
-                                ));
-                            }
-                        }
-                    }
-                });
+    let errors: Vec<String> = parallel::in_order(&executable_cases, |&case| {
+        let id = &case.manifest().id;
+        let mut errors = Vec::new();
+        if let Judged::Failed(failure) = judge(case, Executor::Stepper, observe) {
+            errors.push(failure.to_string());
         }
-    });
-    let errors = errors.into_inner().expect("errors");
+        match observe(case, Executor::Interpreter, Quota::Unbounded) {
+            Ok(Observed::Observation(observation)) => {
+                match compare_observation(
+                    case,
+                    Executor::Interpreter,
+                    Quota::Unbounded,
+                    &observation,
+                ) {
+                    Ok(None) => {}
+                    Ok(Some(mismatch)) => errors.push(format!("{id}: {mismatch}")),
+                    Err(err) => errors.push(format!("{id}: compare error: {err}")),
+                }
+            }
+            other => errors.push(format!("{id}: unexpected observe: {other:?}")),
+        }
+        errors
+    })
+    .into_iter()
+    .flatten()
+    .collect();
     assert!(
         errors.is_empty(),
         "read-only differential run had {} failures:\n{}",
@@ -966,7 +996,7 @@ fn atk_differential_no_regeneration() {
 
     // Native code on one case of every operation shape. The one it runs is
     // built outside the copy.
-    let mut native = Native::new("ro-corpus-native");
+    let native = Native::new("ro-corpus-native");
     for operation in [
         ConformanceOperation::Interpret,
         ConformanceOperation::WorkspaceRun,
@@ -1365,7 +1395,7 @@ fn a_missing_executor_is_reported() {
     let case = &corpus.cases()[0];
     assert!(is_executable_case(case));
 
-    let mut native = Native::new("missing-executor-native");
+    let native = Native::new("missing-executor-native");
     for &quota in Executor::Native.quotas() {
         let observed = native
             .observe(case, Executor::Native, quota)
@@ -1970,39 +2000,20 @@ fn atk_native_trap_origin() {
     }
 }
 
-/// Judges every row of `inventory` on the stepper, in parallel.
+/// Judges every row of `inventory` on the stepper, in parallel, in the order
+/// of the rows.
 fn judged_on_stepper(corpus: &Corpus, inventory: &Inventory) -> Vec<(String, Judged)> {
-    const WORKER_STACK_BYTES: usize = 64 * 1024 * 1024;
     let rows: Vec<&Case> = inventory
         .rows()
         .map(|row| corpus_case(corpus, &row.case))
         .collect();
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let judged = std::sync::Mutex::new(Vec::new());
-    let work = || {
-        while let Some(case) =
-            rows.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
-        {
-            let answer = judge(case, Executor::Stepper, observe);
-            judged
-                .lock()
-                .expect("lock")
-                .push((case.manifest().id.clone(), answer));
-        }
-    };
-    let workers =
-        std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    std::thread::scope(|scope| {
-        for _ in 0..workers {
-            std::thread::Builder::new()
-                .stack_size(WORKER_STACK_BYTES)
-                .spawn_scoped(scope, work)
-                .expect("a worker starts");
-        }
-    });
-    let mut judged = judged.into_inner().expect("lock");
-    judged.sort_by(|left, right| left.0.cmp(&right.0));
-    judged
+    let answers =
+        parallel::in_order(&rows, |case| judge(case, Executor::Stepper, observe));
+    inventory
+        .rows()
+        .map(|row| row.case.clone())
+        .zip(answers)
+        .collect()
 }
 
 /// The cases whose cell in `column` does not say what its executor did: a match
@@ -2454,7 +2465,7 @@ fn a_row_of_a_case_that_is_not_executable_fails_the_runner() {
         }
 
         let case = corpus_case(&corpus, id);
-        let mut native = Native::new("not-executable-judged");
+        let native = Native::new("not-executable-judged");
         for executor in executors_to_compare() {
             let judged = judge(case, executor, |case, executor, quota| {
                 native.observe(case, executor, quota)
@@ -2555,7 +2566,7 @@ fn atk_native_quota_invariance() {
         return not_run("atk_native_quota_invariance", reason);
     }
     let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
-    let mut native = Native::new("native-quota");
+    let native = Shared;
     for case in slice_cases(&corpus) {
         let id = &case.manifest().id;
         let expected = expected_target_run(case);
@@ -2595,7 +2606,7 @@ fn atk_native_quota_invariance() {
 #[test]
 fn slice_agrees() {
     let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
-    let mut native = Native::new("slice-agrees");
+    let native = Shared;
     let mut lines = BTreeMap::<Executor, usize>::new();
     let mut not_run = 0;
     let mut failures = Vec::new();
@@ -2649,7 +2660,7 @@ fn one_build_per_case() {
         return not_run("one_build_per_case", reason);
     }
     let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
-    let mut native = Native::new("one-build");
+    let native = Native::new("one-build");
     for case in slice_cases(&corpus) {
         let judged = judge(case, Executor::Native, |case, executor, quota| {
             native.observe(case, executor, quota)
@@ -2687,7 +2698,7 @@ fn one_build_per_case() {
 fn a_case_a_limit_decides_is_not_started() {
     let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
     let case = corpus_case(&corpus, "V2-PROJECT-test-exhausted-after-failed");
-    let mut native = Native::new("limit-decided");
+    let native = Native::new("limit-decided");
     for executor in [Executor::Stepper, Executor::Native] {
         for &quota in Quota::ALL {
             let observed = native.observe(case, executor, quota);
@@ -2724,7 +2735,7 @@ fn the_status_of_a_native_run_is_the_one_of_its_ending() {
         );
     }
     let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
-    let mut native = Native::new("native-status");
+    let native = Shared;
     let mut statuses = std::collections::BTreeSet::new();
     let mut yielded = 0;
     for case in slice_cases(&corpus) {
@@ -3064,16 +3075,20 @@ fn every_windows_cell_says_what_native_code_did() {
     let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
     let text = std::fs::read_to_string(parity_path()).expect("the inventory reads");
     let inventory = Inventory::parse(&text).expect("the inventory parses");
-    let mut native = Native::new("windows-cells");
+    let native = Shared;
+    let rows: Vec<&Case> = inventory
+        .rows()
+        .map(|row| corpus_case(&corpus, &row.case))
+        .collect();
+    let answers = parallel::in_order(&rows, |case| {
+        judge(case, Executor::Native, |case, executor, quota| {
+            native.observe(case, executor, quota)
+        })
+    });
     let judged: Vec<(String, Judged)> = inventory
         .rows()
-        .map(|row| {
-            let case = corpus_case(&corpus, &row.case);
-            let answer = judge(case, Executor::Native, |case, executor, quota| {
-                native.observe(case, executor, quota)
-            });
-            (row.case.clone(), answer)
-        })
+        .map(|row| row.case.clone())
+        .zip(answers)
         .collect();
     let failures: Vec<String> = judged
         .iter()
@@ -3125,22 +3140,25 @@ fn a_build_without_its_tools_is_a_failure() {
         directory.clone(),
         || Toolchain::discover(&Sources::default()),
         harness,
-    );
+    )
+    .without_cache();
     let no_archive =
         Executables::with_tools(directory.clone(), Toolchain::from_machine, || {
             Err(ArchiveProfile::Harness.build_command())
-        });
+        })
+        .without_cache();
     let gone =
         Executables::with_tools(directory.clone(), Toolchain::from_machine, || {
             Ok(PathBuf::from("no-such.lib"))
-        });
-    for (mut executables, named) in [
+        })
+        .without_cache();
+    for (executables, named) in [
         (no_linker, "@tool.missingLinkTool"),
         (no_archive, "-p vibra-nexus-bridge --features harness"),
         (gone, "@tool.linkFailed"),
     ] {
         let judged = judge(case, Executor::Native, |case, executor, quota| {
-            differential::observe(case, executor, quota, &mut executables)
+            differential::observe(case, executor, quota, &executables)
         });
         let Judged::Failed(failure) = judged else {
             panic!("no failure for {named}: {judged:?}")
@@ -3276,7 +3294,7 @@ fn clock_and_random_worlds() {
         return not_run("clock_and_random_worlds", reason);
     }
     let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
-    let mut native = Native::new("clock-random");
+    let native = Shared;
     for id in [
         "V2-RUNTIME-clock-random",
         "V2-GRANT-test-clock-steps",

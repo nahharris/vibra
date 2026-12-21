@@ -49,7 +49,7 @@ use vibra_nexus::{Code, Context, Halt, Step, UNBOUNDED};
 use vibra_nexus_eval::Evaluator;
 use vibra_types::interpret_program;
 
-use crate::support::{rules, scratch_directory, write};
+use crate::support::{rules, scratch_directory, shared_executables, write};
 
 const U8_SEVEN: &str = "{format: @value.v2 typeInfo: @u8 value: 7u8}";
 const VOID: &str = "{format: @value.v2 typeInfo: @void value: void}";
@@ -127,8 +127,8 @@ fn observe(
     executor: Executor,
     quota: Quota,
 ) -> Result<Observed, HandlerError> {
-    let mut none = Executables::new(PathBuf::new());
-    differential::observe(case, executor, quota, &mut none)
+    let none = Executables::new(PathBuf::new());
+    differential::observe(case, executor, quota, &none)
 }
 
 /// The observation of the stepper, which ran `case`.
@@ -320,56 +320,44 @@ fn variant_tags_and_fields_follow_the_checked_declaration() {
 
 #[test]
 fn selected_variants_match_on_both_executors() {
-    check_roots(
-        "variant-roots",
-        &[
-            "V2-TYPE-CONTROL-if-selected-variant",
-            "V2-TYPE-NOMINAL-recursive-list",
-        ],
-    );
+    check_roots(&[
+        "V2-TYPE-CONTROL-if-selected-variant",
+        "V2-TYPE-NOMINAL-recursive-list",
+    ]);
 }
 
 #[test]
 fn divergence_matches_on_both_executors() {
-    check_roots("never-roots", &["V2-TYPE-CONTROL-never-join"]);
+    check_roots(&["V2-TYPE-CONTROL-never-join"]);
 }
 
 #[test]
 fn product_branch_proofs_match_on_both_executors() {
-    check_roots(
-        "product-branch-roots",
-        &[
-            "V2-CONTRACT-where-bare-record-branch",
-            "V2-CONTRACT-where-bare-tuple-branch",
-        ],
-    );
+    check_roots(&[
+        "V2-CONTRACT-where-bare-record-branch",
+        "V2-CONTRACT-where-bare-tuple-branch",
+    ]);
 }
 
 #[test]
 fn fallible_invariants_match_on_both_executors() {
-    check_roots(
-        "fallible-roots",
-        &[
-            "V2-CONTRACT-where-else-products",
-            "V2-CONTRACT-where-else-record-boundary",
-        ],
-    );
+    check_roots(&[
+        "V2-CONTRACT-where-else-products",
+        "V2-CONTRACT-where-else-record-boundary",
+    ]);
 }
 
 #[test]
 fn propagation_matches_on_both_executors() {
-    check_roots("try-roots", &["V2-TYPE-CONTROL-try-call"]);
+    check_roots(&["V2-TYPE-CONTROL-try-call"]);
 }
 
 #[test]
 fn nested_wrappers_and_widening_match_on_both_executors() {
-    check_roots(
-        "wrapper-roots",
-        &[
-            "V2-TYPE-NOMINAL-nested-atom",
-            "V2-TYPE-INTERFACE-widen-atom",
-        ],
-    );
+    check_roots(&[
+        "V2-TYPE-NOMINAL-nested-atom",
+        "V2-TYPE-INTERFACE-widen-atom",
+    ]);
 }
 
 /// A private representation is built and unwrapped in its owner. A public
@@ -378,15 +366,12 @@ fn nested_wrappers_and_widening_match_on_both_executors() {
 /// executor.
 #[test]
 fn private_representation_matches_on_both_executors() {
-    check_roots(
-        "private-representation-roots",
-        &[
-            "V2-TYPE-NOMINAL-representation-private-owner",
-            "V2-TYPE-NOMINAL-representation-private-owner-read",
-            "V2-TYPE-NOMINAL-representation-public-owner",
-            "V2-TYPE-NOMINAL-representation-omitted-owner",
-        ],
-    );
+    check_roots(&[
+        "V2-TYPE-NOMINAL-representation-private-owner",
+        "V2-TYPE-NOMINAL-representation-private-owner-read",
+        "V2-TYPE-NOMINAL-representation-public-owner",
+        "V2-TYPE-NOMINAL-representation-omitted-owner",
+    ]);
 }
 
 #[test]
@@ -460,10 +445,9 @@ fn wrappers_require_one_cell_and_the_checked_representation() {
     assert!(document.contains("path: @app.main.Good "), "{document}");
 }
 
-fn check_roots(label: &str, ids: &[&str]) {
+fn check_roots(ids: &[&str]) {
     let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
-    let directory = scratch_directory(label);
-    let mut executables = Executables::new(directory.clone());
+    let executables = shared_executables();
     for &id in ids {
         let case = committed(&corpus, id);
         let format = |source: &str| {
@@ -485,13 +469,10 @@ fn check_roots(label: &str, ids: &[&str]) {
             );
         }
         if native_target().is_ok() {
-            let judged =
-                judge(&case, Executor::Native, observe_native(&mut executables));
+            let judged = judge(&case, Executor::Native, observe_native(executables));
             assert!(matches!(judged, Judged::Matched), "{id}: {judged:?}");
         }
     }
-    drop(executables);
-    std::fs::remove_dir_all(directory).expect("clean up");
 }
 
 /// A reverse-written record parameter and a nested product `let` with a
@@ -500,8 +481,7 @@ fn check_roots(label: &str, ids: &[&str]) {
 #[test]
 fn destructured_bindings_match_on_both_executors() {
     let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
-    let directory = scratch_directory("destructure-roots");
-    let mut executables = Executables::new(directory.clone());
+    let executables = shared_executables();
     for id in [
         "V2-TYPE-CONTROL-param-record-reverse",
         "V2-TYPE-CONTROL-let-nested-discard",
@@ -532,13 +512,10 @@ fn destructured_bindings_match_on_both_executors() {
             );
         }
         if native_target().is_ok() {
-            let judged =
-                judge(&case, Executor::Native, observe_native(&mut executables));
+            let judged = judge(&case, Executor::Native, observe_native(executables));
             assert!(matches!(judged, Judged::Matched), "{id}: {judged:?}");
         }
     }
-    drop(executables);
-    std::fs::remove_dir_all(directory).expect("clean up");
 }
 
 /// A `match` takes its first matching arm on the subject as it was, through
@@ -548,8 +525,7 @@ fn destructured_bindings_match_on_both_executors() {
 #[test]
 fn selected_arms_match_on_both_executors() {
     let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
-    let directory = scratch_directory("match-roots");
-    let mut executables = Executables::new(directory.clone());
+    let executables = shared_executables();
     for id in [
         "V2-TYPE-CONTROL-match-later-arm",
         "V2-TYPE-CONTROL-match-first-arm",
@@ -577,13 +553,10 @@ fn selected_arms_match_on_both_executors() {
             );
         }
         if native_target().is_ok() {
-            let judged =
-                judge(&case, Executor::Native, observe_native(&mut executables));
+            let judged = judge(&case, Executor::Native, observe_native(executables));
             assert!(matches!(judged, Judged::Matched), "{id}: {judged:?}");
         }
     }
-    drop(executables);
-    std::fs::remove_dir_all(directory).expect("clean up");
 }
 
 // --- Roots written by hand ---------------------------------------------------
@@ -1130,20 +1103,17 @@ fn the_committed_exhaustion_case_is_the_host_event_on_every_path() {
             reason,
         );
     }
-    let directory = scratch_directory("native-exhausted");
-    let mut executables = Executables::new(directory.clone());
+    let executables = shared_executables();
     for &quota in Quota::ALL {
         let observed =
-            differential::observe(&case, Executor::Native, quota, &mut executables);
+            differential::observe(&case, Executor::Native, quota, executables);
         let Ok(Observed::Observation(observation)) = observed else {
             panic!("native code at {quota}: {observed:?}")
         };
         exhausted(&observation, &format!("native code at {quota}"));
     }
-    let judged = judge(&case, Executor::Native, observe_native(&mut executables));
+    let judged = judge(&case, Executor::Native, observe_native(executables));
     assert!(matches!(judged, Judged::Matched), "{judged:?}");
-    drop(executables);
-    std::fs::remove_dir_all(&directory).expect("the executables are removed");
 }
 
 /// The committed integer cases of step 04, with the document each declares:
@@ -1223,19 +1193,16 @@ fn checked_arithmetic_returns_typed_results_on_every_executor() {
 /// widths, the exceptional values, and a list that holds them.
 #[test]
 fn float_rows_on_every_executor() {
-    check_roots(
-        "float_rows_on_every_executor",
-        &[
-            "V2-RUNTIME-float-nan-observed",
-            "V2-RUNTIME-float-nan-negated",
-            "V2-RUNTIME-float-ops",
-            "V2-RUNTIME-float-zero-order",
-            "V2-RUNTIME-float-total-nan",
-            "V2-RUNTIME-float-round-width",
-            "V2-RUNTIME-float-aggregate",
-            "V2-RUNTIME-float-arithmetic",
-        ],
-    );
+    check_roots(&[
+        "V2-RUNTIME-float-nan-observed",
+        "V2-RUNTIME-float-nan-negated",
+        "V2-RUNTIME-float-ops",
+        "V2-RUNTIME-float-zero-order",
+        "V2-RUNTIME-float-total-nan",
+        "V2-RUNTIME-float-round-width",
+        "V2-RUNTIME-float-aggregate",
+        "V2-RUNTIME-float-arithmetic",
+    ]);
 }
 
 /// Dict literals of 06 "Character sequence and dictionary operations" on every
@@ -1244,30 +1211,24 @@ fn float_rows_on_every_executor() {
 /// both quotas, so a comparison that suspends resumes the same insertion.
 #[test]
 fn dict_literals_on_every_executor() {
-    check_roots(
-        "dict_literals_on_every_executor",
-        &[
-            "V2-RUNTIME-dict-integer-keys",
-            "V2-RUNTIME-dict-empty-integer-key",
-            "V2-RUNTIME-dict-entries-integer",
-            "V2-TYPE-NOMINAL-dict-user-key",
-        ],
-    );
+    check_roots(&[
+        "V2-RUNTIME-dict-integer-keys",
+        "V2-RUNTIME-dict-empty-integer-key",
+        "V2-RUNTIME-dict-entries-integer",
+        "V2-TYPE-NOMINAL-dict-user-key",
+    ]);
 }
 
 #[test]
 fn integer_conversions_on_every_executor() {
-    check_roots(
-        "integer_conversions_on_every_executor",
-        &[
-            "V2-TYPE-CONVERT-from-integer",
-            "V2-TYPE-CONVERT-tryfrom-integer",
-            "V2-TYPE-CONVERT-tryfrom-low",
-            "V2-TYPE-CONVERT-tryfrom-high",
-            "V2-TYPE-CONVERT-tryfrom-below",
-            "V2-TYPE-CONVERT-tryfrom-negative",
-        ],
-    );
+    check_roots(&[
+        "V2-TYPE-CONVERT-from-integer",
+        "V2-TYPE-CONVERT-tryfrom-integer",
+        "V2-TYPE-CONVERT-tryfrom-low",
+        "V2-TYPE-CONVERT-tryfrom-high",
+        "V2-TYPE-CONVERT-tryfrom-below",
+        "V2-TYPE-CONVERT-tryfrom-negative",
+    ]);
 }
 
 fn check_integer_documents(cases: Vec<(Case, String)>, name: &'static str) {
@@ -1277,13 +1238,12 @@ fn check_integer_documents(cases: Vec<(Case, String)>, name: &'static str) {
     if let Err(reason) = native_target() {
         return crate::differential::not_run(name, reason);
     }
-    let directory = scratch_directory(name);
-    let mut executables = Executables::new(directory.clone());
+    let executables = shared_executables();
     for (case, document) in &cases {
         let id = &case.manifest().id;
         for &quota in Quota::ALL {
             let observed =
-                differential::observe(case, Executor::Native, quota, &mut executables);
+                differential::observe(case, Executor::Native, quota, executables);
             let Ok(Observed::Observation(observation)) = observed else {
                 panic!("{id} at {quota}: {observed:?}")
             };
@@ -1294,11 +1254,9 @@ fn check_integer_documents(cases: Vec<(Case, String)>, name: &'static str) {
                 "{id} at {quota}"
             );
         }
-        let judged = judge(case, Executor::Native, observe_native(&mut executables));
+        let judged = judge(case, Executor::Native, observe_native(executables));
         assert!(matches!(judged, Judged::Matched), "{id}: {judged:?}");
     }
-    drop(executables);
-    std::fs::remove_dir_all(&directory).expect("the executables are removed");
 }
 
 /// The successor of `the_checker_still_rejects_what_has_no_such_operation`:
@@ -1449,7 +1407,7 @@ fn the_trap_of_a_root_names_its_origin() {
 
 /// What native code answers for `case`, with executables of its own.
 fn observe_native(
-    executables: &mut Executables,
+    executables: &Executables,
 ) -> impl FnMut(&Case, Executor, Quota) -> Result<Observed, HandlerError> + '_ {
     |case, executor, quota| differential::observe(case, executor, quota, executables)
 }
@@ -1500,12 +1458,12 @@ fn the_scalar_roots_match_on_native_code_at_both_quotas() {
     );
 
     let directory = scratch_directory("native-roots");
-    let mut executables = Executables::new(directory.clone());
+    let executables = Executables::new(directory.clone()).without_cache();
     for (case, document) in &cases {
         let id = &case.manifest().id;
         for &quota in Quota::ALL {
             let observed =
-                differential::observe(case, Executor::Native, quota, &mut executables);
+                differential::observe(case, Executor::Native, quota, &executables);
             let Ok(Observed::Observation(observation)) = observed else {
                 panic!("{id} at {quota}: {observed:?}")
             };
@@ -1523,7 +1481,7 @@ fn the_scalar_roots_match_on_native_code_at_both_quotas() {
             // The same value on the stepper.
             assert_eq!(ran(case, quota).document, observation.document, "{id}");
         }
-        let judged = judge(case, Executor::Native, observe_native(&mut executables));
+        let judged = judge(case, Executor::Native, observe_native(&executables));
         assert!(matches!(judged, Judged::Matched), "{id}: {judged:?}");
     }
     // One executable for each case, and one process for each quota of each
@@ -1546,7 +1504,7 @@ fn native_code_refuses_a_root_as_the_stepper_does_and_builds_nothing() {
     }
     let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
     let directory = scratch_directory("native-refused");
-    let mut executables = Executables::new(directory.clone());
+    let executables = Executables::new(directory.clone()).without_cache();
     for id in [
         "V2-TYPE-NOMINAL-dict-key-atom",
         "V2-TYPE-CONVERT-dict-from-list",
@@ -1555,7 +1513,7 @@ fn native_code_refuses_a_root_as_the_stepper_does_and_builds_nothing() {
         let stepper = refused(&case);
         for &quota in Quota::ALL {
             let observed =
-                differential::observe(&case, Executor::Native, quota, &mut executables);
+                differential::observe(&case, Executor::Native, quota, &executables);
             let Ok(Observed::Unavailable(reason)) = observed else {
                 panic!("{id} at {quota}: {observed:?}")
             };
@@ -2123,13 +2081,12 @@ fn field_roots_match_on_native_code_at_both_quotas() {
             .iter()
             .map(|(corpus, document)| (only(corpus).clone(), document.clone())),
     );
-    let directory = scratch_directory("native-field-roots");
-    let mut executables = Executables::new(directory.clone());
+    let executables = shared_executables();
     for (case, document) in &cases {
         let id = &case.manifest().id;
         for &quota in Quota::ALL {
             let observed =
-                differential::observe(case, Executor::Native, quota, &mut executables);
+                differential::observe(case, Executor::Native, quota, executables);
             let Ok(Observed::Observation(observation)) = observed else {
                 panic!("{id} at {quota}: {observed:?}")
             };
@@ -2145,11 +2102,9 @@ fn field_roots_match_on_native_code_at_both_quotas() {
             assert_eq!(process.status, 0, "{id} at {quota}");
             assert_eq!(process.stderr, "", "{id} at {quota}");
         }
-        let judged = judge(case, Executor::Native, observe_native(&mut executables));
+        let judged = judge(case, Executor::Native, observe_native(executables));
         assert!(matches!(judged, Judged::Matched), "{id}: {judged:?}");
     }
-    drop(executables);
-    std::fs::remove_dir_all(&directory).expect("the executables are removed");
 }
 
 /// The acceptance of step 09 on the stepper: `V2-TYPE-NOMINAL-empty-tuple` and
@@ -2224,12 +2179,12 @@ fn product_roots_match_on_native_code_at_both_quotas() {
             .map(|(corpus, document)| (only(corpus).clone(), document.clone())),
     );
     let directory = scratch_directory("native-product-roots");
-    let mut executables = Executables::new(directory.clone());
+    let executables = Executables::new(directory.clone()).without_cache();
     for (case, document) in &cases {
         let id = &case.manifest().id;
         for &quota in Quota::ALL {
             let observed =
-                differential::observe(case, Executor::Native, quota, &mut executables);
+                differential::observe(case, Executor::Native, quota, &executables);
             let Ok(Observed::Observation(observation)) = observed else {
                 panic!("{id} at {quota}: {observed:?}")
             };
@@ -2246,7 +2201,7 @@ fn product_roots_match_on_native_code_at_both_quotas() {
             assert_eq!(process.stderr, "", "{id} at {quota}");
             assert_eq!(ran(case, quota).document, observation.document, "{id}");
         }
-        let judged = judge(case, Executor::Native, observe_native(&mut executables));
+        let judged = judge(case, Executor::Native, observe_native(&executables));
         assert!(matches!(judged, Judged::Matched), "{id}: {judged:?}");
     }
     assert_eq!(executables.builds(), cases.len());
@@ -3242,27 +3197,21 @@ const ANY_BYTE: &str = "{format: @value.v2 typeInfo: @any value: {kind: @interfa
 /// both quotas. Each source formats once and rechecks.
 #[test]
 fn interface_values_match_on_both_executors() {
-    check_roots(
-        "interface-roots",
-        &[
-            "V2-TYPE-INTERFACE-any-holds-u8",
-            "V2-TYPE-INTERFACE-any-list-held-types",
-            "V2-TYPE-INTERFACE-any-after-call",
-        ],
-    );
+    check_roots(&[
+        "V2-TYPE-INTERFACE-any-holds-u8",
+        "V2-TYPE-INTERFACE-any-list-held-types",
+        "V2-TYPE-INTERFACE-any-after-call",
+    ]);
 }
 
 #[test]
 fn hidden_values_fail_observation_on_both_executors() {
-    check_roots(
-        "hidden-values",
-        &[
-            "V2-TOOL-interpret-unshowable",
-            "V2-TOOL-interpret-hidden-plan",
-            "V2-TOOL-interpret-hidden-functions",
-            "V2-TOOL-interpret-unshowable-shown",
-        ],
-    );
+    check_roots(&[
+        "V2-TOOL-interpret-unshowable",
+        "V2-TOOL-interpret-hidden-plan",
+        "V2-TOOL-interpret-hidden-functions",
+        "V2-TOOL-interpret-unshowable-shown",
+    ]);
 }
 
 #[test]
@@ -3603,5 +3552,5 @@ fn a_widening_after_a_call_keeps_the_call_out_of_tail_position() {
 
 #[test]
 fn ingress_reuse_matches_on_both_executors() {
-    check_roots("ingress-roots", &["V2-CONTRACT-ingress-reuse"]);
+    check_roots(&["V2-CONTRACT-ingress-reuse"]);
 }

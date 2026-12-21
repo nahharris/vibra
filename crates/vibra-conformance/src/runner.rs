@@ -165,52 +165,8 @@ impl ConformanceRunner {
     /// them in corpus order.
     #[must_use]
     pub fn run(&self, corpus: &Corpus) -> RunReport {
-        /// A worker's stack: readers and checkers recurse on the nesting of a
-        /// source, and some cases nest deeply on purpose.
-        const WORKER_STACK_BYTES: usize = 64 * 1024 * 1024;
-        let cases = corpus.cases();
-        let workers = std::thread::available_parallelism()
-            .map_or(1, std::num::NonZero::get)
-            .min(cases.len());
-        let next = std::sync::atomic::AtomicUsize::new(0);
-        let slots = cases
-            .iter()
-            .map(|_| std::sync::Mutex::new(None))
-            .collect::<Vec<_>>();
-        std::thread::scope(|scope| {
-            for _ in 0..workers {
-                let work = || {
-                    loop {
-                        let position =
-                            next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        let (Some(case), Some(slot)) =
-                            (cases.get(position), slots.get(position))
-                        else {
-                            break;
-                        };
-                        let report = self.run_case(case);
-                        if let Ok(mut slot) = slot.lock() {
-                            *slot = Some(report);
-                        }
-                    }
-                };
-                // A thread that cannot start leaves its cases to the others,
-                // or to the sequential pass below.
-                let _ = std::thread::Builder::new()
-                    .stack_size(WORKER_STACK_BYTES)
-                    .spawn_scoped(scope, work);
-            }
-        });
-        let reports = cases
-            .iter()
-            .zip(slots)
-            .map(|(case, slot)| {
-                slot.into_inner()
-                    .ok()
-                    .flatten()
-                    .unwrap_or_else(|| self.run_case(case))
-            })
-            .collect();
+        let reports =
+            crate::parallel::in_order(corpus.cases(), |case| self.run_case(case));
         RunReport { reports }
     }
 

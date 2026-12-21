@@ -41,6 +41,8 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use vibra_build::{
@@ -68,7 +70,7 @@ use crate::corpus::{Case, Corpus};
 use crate::interpret::{INTERPRET_BUDGET, InterpretHandler, case_entry};
 use crate::manifest::{ExpectedDiagnostic, Verdict};
 use crate::observation;
-use crate::parity::{Cell, ExecutableIndex, Inventory};
+use crate::parity::{Cell, ExecutableIndex, Inventory, Row};
 use crate::process::{self, Ended, Limits, RunError, SHOWN_TAIL};
 use crate::profile::{
     CaseObservation, ConformanceOperation, HandlerError, ProfileHandler,
@@ -447,7 +449,8 @@ fn missing_reason(executor: Executor) -> Option<&'static str> {
 /// [`Observed::Unavailable`] for the other operations. Each call reads the
 /// world from the case's files again, so no two runs share one. Native code alone uses `executables`, which holds what it
 /// built of the case at an earlier call. This function never modifies any file
-/// under the corpus root.
+/// under the corpus root. It reads and stores the observation cache when the
+/// cache is enabled, unless `executables` are [`Executables::without_cache`].
 ///
 /// # Errors
 ///
@@ -460,8 +463,11 @@ pub fn observe(
     case: &Case,
     executor: Executor,
     quota: Quota,
-    executables: &mut Executables,
+    executables: &Executables,
 ) -> Result<Observed, HandlerError> {
+    if !executables.cached {
+        return observe_uncached(case, executor, quota, executables);
+    }
     crate::cache::observe_cached(case, executor.as_str(), quota, || {
         observe_uncached(case, executor, quota, executables)
     })
@@ -472,7 +478,7 @@ fn observe_uncached(
     case: &Case,
     executor: Executor,
     quota: Quota,
-    executables: &mut Executables,
+    executables: &Executables,
 ) -> Result<Observed, HandlerError> {
     if let Some(reason) = missing_reason(executor) {
         return Ok(Observed::Missing(reason.to_owned()));
@@ -483,7 +489,10 @@ fn observe_uncached(
             return Ok(Observed::Unavailable(LIMIT_DECIDED.to_owned()));
         }
         Executor::Stepper => return observe_stepper(case, quota),
-        Executor::Native => return observe_native(case, quota, executables),
+        Executor::Native => {
+            let _slot = NativeSlot::take();
+            return observe_native(case, quota, executables);
+        }
     }
     match case.manifest().operation {
         ConformanceOperation::WorkspaceRun => {
@@ -698,7 +707,7 @@ fn observe_tests(
 fn observe_native_tests(
     case: &Case,
     quota: Quota,
-    executables: &mut Executables,
+    executables: &Executables,
 ) -> Result<Observed, HandlerError> {
     observe_tests(case, |suite| {
         let Some(plan) = test_root::plan(suite)? else {
@@ -708,7 +717,7 @@ fn observe_native_tests(
         let executable = executables
             .root_of(case, plan.program(), RootKind::Test)
             .map_err(failed)?;
-        executables.runs += 1;
+        executables.ran();
         let mut input = format!(
             "@testInput.v1\n{}\n{}\n{}\n",
             suite.header.revision,
@@ -848,7 +857,7 @@ pub fn run_stepper<D: Driver>(
 fn observe_native(
     case: &Case,
     quota: Quota,
-    executables: &mut Executables,
+    executables: &Executables,
 ) -> Result<Observed, HandlerError> {
     match case.manifest().operation {
         ConformanceOperation::Interpret => {
@@ -863,7 +872,7 @@ fn observe_native(
         return Ok(unavailable);
     }
     let executable = match executables.of(case)? {
-        Built::Executable(executable) => executable.clone(),
+        Built::Executable(executable) => executable,
         Built::Refused(refusal) => {
             return Ok(Observed::Unavailable(refusal.to_string()));
         }
@@ -872,7 +881,7 @@ fn observe_native(
         Some(path) => case.read_bytes(path)?,
         None => DEFAULT_WORLD.to_vec(),
     };
-    executables.runs += 1;
+    executables.ran();
     run_native(&executable, &world, quota, executables.deadline)
         .map(|observation| Observed::Observation(Box::new(observation)))
 }
@@ -891,7 +900,7 @@ fn observe_native(
 fn observe_native_root(
     case: &Case,
     quota: Quota,
-    executables: &mut Executables,
+    executables: &Executables,
 ) -> Result<Observed, HandlerError> {
     let (diagnostics, program) = expression_root(case)?;
     let rendering = match lowered_root(&program) {
@@ -902,7 +911,7 @@ fn observe_native_root(
         Err(error) => return Err(HandlerError::new(error.to_string())),
     };
     let executable = executables.root_of(case, &program, RootKind::Expression)?;
-    executables.runs += 1;
+    executables.ran();
     let ran = native_root_observation(
         &executable,
         &rendering,
@@ -930,7 +939,7 @@ fn observe_native_root(
 const DEFAULT_WORLD: &[u8] = b"{format: @hostWorld.v2}";
 
 /// What the build of one case gave.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 enum Built {
     /// The executable, linked against the `harness` archive.
     Executable(PathBuf),
@@ -938,8 +947,15 @@ enum Built {
     Refused(Refusal),
 }
 
+/// The build of one case: empty until a build succeeds or is refused. Its lock
+/// is held while the case builds, so two runs of one case build it once.
+type Slot = Arc<Mutex<Option<Built>>>;
+
 /// The executables of one run of the harness, each built at the first run of
 /// its case and kept for the others.
+///
+/// Several threads may observe through one value at a time: each case is built
+/// once, in a directory of its own, whichever thread asks first.
 ///
 /// The directory is the caller's, who removes it: every file of a build lies
 /// below it, and no other run may use it at the same time.
@@ -949,13 +965,17 @@ pub struct Executables {
     toolchain: fn() -> Result<Toolchain, BuildError>,
     archive: fn() -> Result<PathBuf, String>,
     /// What the two functions found.
-    tools: Option<(Toolchain, PathBuf)>,
+    tools: Mutex<Option<(Toolchain, PathBuf)>>,
     /// By the directory of the case.
-    built: BTreeMap<PathBuf, Built>,
-    builds: usize,
-    runs: usize,
+    built: Mutex<BTreeMap<PathBuf, Slot>>,
+    /// The number of the next build directory.
+    next: AtomicUsize,
+    builds: AtomicUsize,
+    runs: AtomicUsize,
     /// How long one process of them may run before it is killed.
     deadline: Duration,
+    /// Whether [`observe`] reads and stores the observation cache.
+    cached: bool,
 }
 
 impl Executables {
@@ -981,12 +1001,24 @@ impl Executables {
             directory,
             toolchain,
             archive,
-            tools: None,
-            built: BTreeMap::new(),
-            builds: 0,
-            runs: 0,
+            tools: Mutex::new(None),
+            built: Mutex::new(BTreeMap::new()),
+            next: AtomicUsize::new(0),
+            builds: AtomicUsize::new(0),
+            runs: AtomicUsize::new(0),
             deadline: process::DEFAULT_DEADLINE,
+            cached: true,
         }
+    }
+
+    /// These executables, which [`observe`] always runs: it neither reads nor
+    /// stores the observation cache through them, whether or not the cache is
+    /// enabled. A caller that counts builds or runs, reads a build, or gives
+    /// its own tools observes through these.
+    #[must_use]
+    pub const fn without_cache(mut self) -> Self {
+        self.cached = false;
+        self
     }
 
     /// These executables, each process of which is killed when it runs longer
@@ -1006,31 +1038,43 @@ impl Executables {
 
     /// How many executables were built.
     #[must_use]
-    pub const fn builds(&self) -> usize {
-        self.builds
+    pub fn builds(&self) -> usize {
+        self.builds.load(Ordering::Relaxed)
     }
 
     /// How many processes of them were started.
     #[must_use]
-    pub const fn runs(&self) -> usize {
-        self.runs
+    pub fn runs(&self) -> usize {
+        self.runs.load(Ordering::Relaxed)
+    }
+
+    /// Counts one process started.
+    fn ran(&self) {
+        self.runs.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// The slot of `case`, made empty at its first use.
+    fn slot(&self, case: &Case) -> Slot {
+        let mut built = lock(&self.built);
+        Arc::clone(built.entry(case.directory().to_path_buf()).or_default())
     }
 
     /// What the build of `case` gave, which is built if it was not yet. A build
     /// that fails is an error and is not kept.
-    fn of(&mut self, case: &Case) -> Result<&Built, HandlerError> {
-        if !self.built.contains_key(case.directory()) {
-            let built = self.build(case)?;
-            self.built.insert(case.directory().to_path_buf(), built);
+    fn of(&self, case: &Case) -> Result<Built, HandlerError> {
+        let slot = self.slot(case);
+        let mut kept = lock(&slot);
+        if let Some(built) = kept.as_ref() {
+            return Ok(built.clone());
         }
-        self.built
-            .get(case.directory())
-            .ok_or_else(|| HandlerError::new("the build of the case was not kept"))
+        let built = self.build(case)?;
+        Ok(kept.insert(built).clone())
     }
 
     /// The linker and the archive, looked for until both were found once.
-    fn tools(&mut self) -> Result<(Toolchain, PathBuf), HandlerError> {
-        if let Some(tools) = &self.tools {
+    fn tools(&self) -> Result<(Toolchain, PathBuf), HandlerError> {
+        let mut tools = lock(&self.tools);
+        if let Some(tools) = tools.as_ref() {
             return Ok(tools.clone());
         }
         let toolchain = (self.toolchain)()
@@ -1040,40 +1084,41 @@ impl Executables {
                 "the harness archive is absent; build it with `{command}`"
             ))
         })?;
-        Ok(self.tools.insert((toolchain, archive)).clone())
+        Ok(tools.insert((toolchain, archive)).clone())
     }
 
     /// The executable of the root `program` of `case`, an expression root or a
     /// test table, which is built if it was not yet. A build that fails is an
     /// error and is not kept.
     fn root_of(
-        &mut self,
+        &self,
         case: &Case,
         program: &CheckedProgram,
         root: RootKind,
     ) -> Result<PathBuf, HandlerError> {
-        if let Some(Built::Executable(executable)) = self.built.get(case.directory()) {
+        let slot = self.slot(case);
+        let mut kept = lock(&slot);
+        if let Some(Built::Executable(executable)) = kept.as_ref() {
             return Ok(executable.clone());
         }
         let options = self.options(case)?;
         let name = &case.manifest().id;
         let built = build_root(program, root, name, &options)
             .map_err(|error| HandlerError::new(build_failure(&error)))?;
-        self.builds += 1;
-        self.built.insert(
-            case.directory().to_path_buf(),
-            Built::Executable(built.executable.clone()),
-        );
+        self.builds.fetch_add(1, Ordering::Relaxed);
+        *kept = Some(Built::Executable(built.executable.clone()));
         Ok(built.executable)
     }
 
-    /// The options of the next build, which is that of `case`.
-    fn options(&mut self, case: &Case) -> Result<BuildOptions, HandlerError> {
+    /// The options of the next build, which is that of `case`, in a directory
+    /// no other build of these executables uses.
+    fn options(&self, case: &Case) -> Result<BuildOptions, HandlerError> {
         let target = native_target().map_err(HandlerError::new)?;
         let (toolchain, archive) = self.tools()?;
-        let directory =
-            self.directory
-                .join(format!("{}-{}", self.builds, case.manifest().id));
+        let number = self.next.fetch_add(1, Ordering::Relaxed);
+        let directory = self
+            .directory
+            .join(format!("{number}-{}", case.manifest().id));
         Ok(BuildOptions {
             triple: target.triple().to_owned(),
             toolchain,
@@ -1083,12 +1128,12 @@ impl Executables {
         })
     }
 
-    fn build(&mut self, case: &Case) -> Result<Built, HandlerError> {
+    fn build(&self, case: &Case) -> Result<Built, HandlerError> {
         let prepared = prepare(case)?;
         let options = self.options(case)?;
         match build_target(&prepared, &options) {
             Ok(built) => {
-                self.builds += 1;
+                self.builds.fetch_add(1, Ordering::Relaxed);
                 Ok(Built::Executable(built.executable))
             }
             Err(BuildError::Lower(LowerError::Refused(refusal, _))) => {
@@ -1097,6 +1142,55 @@ impl Executables {
             Err(error) => Err(HandlerError::new(build_failure(&error))),
         }
     }
+}
+
+/// One of the native observations that may run at once in this process: the
+/// build of a case and the processes of its runs. The machine starts processes
+/// at a rate that more threads do not raise, so more of them at once only make
+/// every process, these and any other, wait longer to start.
+#[derive(Debug)]
+struct NativeSlot;
+
+impl NativeSlot {
+    /// Half the threads of the machine, and at least two.
+    fn limit() -> usize {
+        std::thread::available_parallelism()
+            .map_or(1, std::num::NonZero::get)
+            .div_ceil(2)
+            .max(2)
+    }
+
+    /// The taken slots, and the signal that one was given back.
+    fn slots() -> &'static (Mutex<usize>, Condvar) {
+        static SLOTS: OnceLock<(Mutex<usize>, Condvar)> = OnceLock::new();
+        SLOTS.get_or_init(|| (Mutex::new(0), Condvar::new()))
+    }
+
+    /// Waits for a free slot and takes it until the value is dropped.
+    fn take() -> Self {
+        let (taken, freed) = Self::slots();
+        let limit = Self::limit();
+        let mut taken = freed
+            .wait_while(lock(taken), |taken| *taken >= limit)
+            .unwrap_or_else(PoisonError::into_inner);
+        *taken += 1;
+        Self
+    }
+}
+
+impl Drop for NativeSlot {
+    fn drop(&mut self) {
+        let (taken, freed) = Self::slots();
+        let mut taken = lock(taken);
+        *taken = taken.saturating_sub(1);
+        freed.notify_one();
+    }
+}
+
+/// The value `mutex` guards. A thread that panicked while holding it left the
+/// value whole, because no update of it is left half done.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The text of a build that failed, which starts with the failure's code.
@@ -1759,20 +1853,97 @@ fn first_diagnostic_difference(
 
 /// Produces one [`ExecutorReport`] per element of [`Executor::ALL`], in order.
 /// What native code runs is built in `executables`.
+///
+/// The cases are judged on every thread of the machine, each case on one
+/// executor at all its quotas by one thread, and the reports are made from the
+/// answers in the order of the inventory: they are those of
+/// [`executor_reports_with`] given [`observe`].
 #[must_use]
 pub fn executor_reports(
     corpus: &Corpus,
     report: &RunReport,
     inventory: &Inventory,
-    executables: &mut Executables,
+    executables: &Executables,
 ) -> Vec<ExecutorReport> {
-    executor_reports_with(
-        corpus,
+    let case_by_id = cases_by_id(corpus);
+    let executable = ExecutableIndex::from_corpus(corpus);
+    let mut runs = Vec::new();
+    for &executor in Executor::ALL {
+        if executor == Executor::Interpreter || missing_reason(executor).is_some() {
+            continue;
+        }
+        for row in inventory.rows() {
+            if let Some(case) = judged_case(executor, row, &executable, &case_by_id) {
+                runs.push((executor, case));
+            }
+        }
+    }
+    let answers = crate::parallel::in_order(&runs, |&(executor, case)| {
+        judge(case, executor, |case, executor, quota| {
+            observe(case, executor, quota, executables)
+        })
+    });
+    let mut answers: BTreeMap<(Executor, String), Judged> = runs
+        .iter()
+        .map(|&(executor, case)| (executor, case.manifest().id.clone()))
+        .zip(answers)
+        .collect();
+    executor_reports_judged(
         report,
         inventory,
+        &executable,
+        &case_by_id,
         missing_reason,
-        |case, executor, quota| observe(case, executor, quota, executables),
+        |case, executor| {
+            answers
+                .remove(&(executor, case.manifest().id.clone()))
+                .unwrap_or_else(|| {
+                    Judged::Failed(ExecutorFailure::from_error(
+                        case.manifest().id.clone(),
+                        executor,
+                        executor
+                            .quotas()
+                            .first()
+                            .copied()
+                            .unwrap_or(Quota::Unbounded),
+                        "the case was not judged".to_owned(),
+                    ))
+                })
+        },
     )
+}
+
+/// The cases of `corpus` by their identity.
+fn cases_by_id(corpus: &Corpus) -> BTreeMap<&str, &Case> {
+    corpus
+        .cases()
+        .iter()
+        .map(|case| (case.manifest().id.as_str(), case))
+        .collect()
+}
+
+/// The case of `row` that `executor` is judged on, if it is: a case of the
+/// corpus that is executable, whose cell for `executor` is on this host.
+fn judged_case<'c>(
+    executor: Executor,
+    row: &Row,
+    executable: &ExecutableIndex<'_>,
+    case_by_id: &BTreeMap<&str, &'c Case>,
+) -> Option<&'c Case> {
+    let case = case_by_id.get(row.case.as_str()).copied()?;
+    if !executable.is_executable(&row.case) {
+        return None;
+    }
+    row_cell(executor, row).map(|_| case)
+}
+
+/// The cell of `row` that holds `executor` on this host, if one does.
+fn row_cell(executor: Executor, row: &Row) -> Option<&Cell> {
+    match executor {
+        Executor::Stepper => Some(&row.stepper),
+        Executor::Native => row.host_native_cell(),
+        Executor::Interpreter => None,
+    }
 }
 
 /// Produces one [`ExecutorReport`] per element of [`Executor::ALL`], using
@@ -1791,17 +1962,37 @@ where
     M: Fn(Executor) -> Option<&'static str>,
     F: FnMut(&Case, Executor, Quota) -> Result<Observed, HandlerError>,
 {
+    let executable = ExecutableIndex::from_corpus(corpus);
+    executor_reports_judged(
+        report,
+        inventory,
+        &executable,
+        &cases_by_id(corpus),
+        missing,
+        |case, executor| judge(case, executor, &mut observer),
+    )
+}
+
+/// [`executor_reports_with`], where `judged` answers how one case went on one
+/// executor at all its quotas. It is asked for each case in the order of the
+/// inventory, one executor after the other.
+fn executor_reports_judged<M, J>(
+    report: &RunReport,
+    inventory: &Inventory,
+    executable: &ExecutableIndex<'_>,
+    case_by_id: &BTreeMap<&str, &Case>,
+    missing: M,
+    mut judged: J,
+) -> Vec<ExecutorReport>
+where
+    M: Fn(Executor) -> Option<&'static str>,
+    J: FnMut(&Case, Executor) -> Judged,
+{
     let status_by_id: BTreeMap<&str, &CaseStatus> = report
         .cases()
         .iter()
         .map(|case| (case.case_id.as_str(), &case.status))
         .collect();
-    let case_by_id: BTreeMap<&str, &Case> = corpus
-        .cases()
-        .iter()
-        .map(|case| (case.manifest().id.as_str(), case))
-        .collect();
-    let executable = ExecutableIndex::from_corpus(corpus);
 
     Executor::ALL
         .iter()
@@ -1816,26 +2007,26 @@ where
             },
             None => summarize_executor(
                 executor,
-                &executable,
+                executable,
                 &status_by_id,
-                &case_by_id,
+                case_by_id,
                 inventory,
-                &mut observer,
+                &mut judged,
             ),
         })
         .collect()
 }
 
-fn summarize_executor<F>(
+fn summarize_executor<J>(
     executor: Executor,
     executable: &ExecutableIndex<'_>,
     status_by_id: &BTreeMap<&str, &CaseStatus>,
     case_by_id: &BTreeMap<&str, &Case>,
     inventory: &Inventory,
-    observer: &mut F,
+    judged: &mut J,
 ) -> ExecutorReport
 where
-    F: FnMut(&Case, Executor, Quota) -> Result<Observed, HandlerError>,
+    J: FnMut(&Case, Executor) -> Judged,
 {
     if executor == Executor::Interpreter {
         let mut counts = ExecutorCounts::default();
@@ -1901,16 +2092,11 @@ where
                 continue;
             }
         };
-        let cell = match executor {
-            Executor::Stepper => Some(&row.stepper),
-            Executor::Native => row.host_native_cell(),
-            Executor::Interpreter => None,
-        };
-        let Some(cell) = cell else {
+        let Some(cell) = row_cell(executor, row) else {
             counts.pending += 1;
             continue;
         };
-        match (cell, judge(case, executor, &mut *observer)) {
+        match (cell, judged(case, executor)) {
             (Cell::Matched, Judged::Matched) => counts.matched += 1,
             (Cell::Pending { .. }, Judged::Matched) => counts.pending += 1,
             (Cell::Pending { .. }, Judged::Unavailable(_)) => counts.unavailable += 1,
