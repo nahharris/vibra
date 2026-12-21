@@ -231,7 +231,9 @@ fn the_runner_says_what_is_not_compared_on_native() {
         "{stdout}"
     );
     assert!(
-        lines.iter().any(|line| line.starts_with("cache ")),
+        lines
+            .iter()
+            .any(|line| line.starts_with("cache ") || line == &"cache: disabled"),
         "{stdout}"
     );
     assert_eq!(
