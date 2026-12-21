@@ -1850,3 +1850,4 @@ V2-RUNTIME-grant-and-model-one-call	active	02-type-system.md#interface-values
 V2-RUNTIME-held-grant-plan-awaited-twice	active	03-effects.md#cold-plans-and-performed-rows
 V2-RUNTIME-held-grant-plan-stored-inert	active	03-effects.md#cold-plans-and-performed-rows
 V2-RUNTIME-model-proc-self-deferred	active	06-runtime.md#tail-calls
+V2-RUNTIME-guarded-plan-awaited-repeatedly	active	06-runtime.md#callable-contract-execution

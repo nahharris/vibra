@@ -1099,3 +1099,153 @@ fn a_long_primitive_charges_after_it_completes() {
         uncaptured(&format!("long primitive: {id}: {} steps", one.steps));
     }
 }
+
+// --- Invocation guards ------------------------------------------------------
+
+/// The module of [`READS_TWICE`] with its `main` replaced by `statements` and
+/// its `readOnce` given an `ensures` that every candidate of its body fails,
+/// whose consequence is 9. A refused invocation gives 7: if the `ensures` ran on
+/// it, it would be 9.
+fn guarded_main(source: &str, statements: &str) -> String {
+    let exit = "  requires wanted else ExitCode(7u8)\n";
+    assert!(source.contains(exit));
+    let source = source.replace(
+        exit,
+        &format!("{exit}  ensures isCode(code 1u8) else ExitCode(9u8)\n"),
+    );
+    let start = source.find("proc main").expect("a main");
+    let body = source[start..]
+        .find("    let Result.ok(value: at)")
+        .expect("a body");
+    format!(
+        "{}{}
+fn verdict
+  takes {{first: ExitCode second: ExitCode third: ExitCode want: U8}}
+  returns code: ExitCode
+  do
+    if isCode(first 7u8) then
+      if isCode(second want) then
+        if isCode(third 9u8) then return ExitCode(0u8) else return ExitCode(3u8) endif
+      else
+        return ExitCode(2u8)
+      endif
+    else
+      return ExitCode(1u8)
+    endif
+endfn
+",
+        &source[..start + body],
+        statements
+    )
+}
+
+/// `docs/spec/06-runtime.md`, "Callable contract execution" and "Cold plans and
+/// invocation identity", step 57 of v0.0.3 M1: each await of one saved plan is
+/// an invocation that answers the plan's guards itself, on the interpreter, the
+/// stepper and the harness executable, at both quotas.
+///
+/// - Refused twice: two awaits of a plan whose `requires … else` fails take
+///   invocations 3 and 4 and give 7 each, with no dispatch and no event; the
+///   `ensures` never replaces the consequence. A passing await afterwards is
+///   invocation 5, and its read, the one dispatch, 6 under 5: the refused
+///   invocations are taken and not missing, though the trace shows neither.
+/// - Passing twice: two awaits of a passing plan each dispatch their read once,
+///   4 under 3 and 6 under 5, and each candidate is replaced by 9 once.
+///
+/// Every event names the origin of the `await` in `readOnce`.
+#[test]
+fn each_await_of_a_guarded_plan_answers_its_guards() {
+    const READ: &str = "await DirReadText.read(notes at)";
+    let id = READS_TWICE;
+    let cases = corpus_of("invocation-guards", id, "matched");
+    let path = cases.join("RUNTIME").join(id).join("tree").join(MAIN);
+    let original = std::fs::read_to_string(&path).expect("the module reads");
+    let native = native_target()
+        .map_err(|reason| {
+            not_run("each_await_of_a_guarded_plan_answers_its_guards", reason);
+        })
+        .is_ok();
+    for (label, statements, submissions, parents) in [
+        (
+            "refused-twice",
+            "    let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
+    let refused be readOnce(notes at false) endlet
+    let copy be refused endlet
+    let first be await refused endlet
+    let second be await copy endlet
+    let third be await readOnce(notes at true) endlet
+    return verdict(first second third 7u8)
+endproc
+",
+            vec![(HostOp::FsReadText, 6)],
+            vec![Some(5)],
+        ),
+        (
+            "passing-twice",
+            "    let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
+    let plan be readOnce(notes at true) endlet
+    let first be await readOnce(notes at false) endlet
+    let second be await plan endlet
+    let third be await plan endlet
+    return verdict(first second third 9u8)
+endproc
+",
+            vec![(HostOp::FsReadText, 5), (HostOp::FsReadText, 7)],
+            vec![Some(4), Some(6)],
+        ),
+    ] {
+        let source = guarded_main(&original, statements);
+        std::fs::write(&path, &source).expect("the module is written");
+        let corpus = Corpus::discover(&cases).expect("the copy loads");
+        let case = corpus_case(&corpus, id);
+        let (target, world) = (prepared(case), world(case));
+        let limit = MemoryBudget::DEFAULT.bytes;
+        let reference = interpreted(id, &target, &world, limit);
+        let mut runs = vec![];
+        for &quota in Quota::ALL {
+            runs.push(stepped(id, &target, &world, quota, limit));
+        }
+        if native {
+            // Each module is built afresh: an executable is kept by the case.
+            let mut native = Native::new(&format!("invocation-guards-{label}"));
+            let executable = executable(&mut native, case);
+            let world = case.directory().join("world.vibon");
+            for &quota in Quota::ALL {
+                let (ran, status) = process(id, &executable, &world, quota, None);
+                assert_eq!(status, 0, "{}", ran.name);
+                runs.push(ran);
+            }
+        }
+        let run =
+            decode_target_run(None, reference.document.as_bytes()).expect("a run");
+        assert_eq!(run.application_code, Some(0), "{statements}");
+        let reads: Vec<_> = run
+            .audit_trace
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                Event::Host(host) if host.phase == Phase::Entry => Some(host),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            reads.iter().map(|host| host.parent).collect::<Vec<_>>(),
+            parents
+        );
+        for host in &reads {
+            let origin = host.origin.as_ref().expect("an origin");
+            assert_eq!(origin.source_id(), MAIN);
+            assert_eq!(origin.span().text(&source), Some(READ));
+        }
+        assert_eq!(reference.submissions(), submissions);
+        assert_eq!(submitted_once(&reference, &[]), Ok(()));
+        for ran in &runs {
+            uncaptured(&format!("guards: {}: {:?}", ran.name, ran.dispatches));
+            let difference = compare(&reference.document, &ran.document);
+            assert_eq!(difference, Ok(None), "{}", ran.name);
+            assert_eq!(submitted_once(ran, &[]), Ok(()));
+            assert_eq!(same_submissions(&reference, ran), Ok(()));
+        }
+        assert_eq!(runs.len(), if native { 4 } else { 2 });
+    }
+}

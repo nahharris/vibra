@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-guarded-plan-awaited-repeatedly"
+rule = "V2-RUNTIME-guarded-plan-awaited-repeatedly"
+profile = "interpreterV2"
+operation = "workspaceTest"
+description = "06-runtime.md#callable-contract-execution: each await of one saved plan answers its guards again; a refused plan gives its consequence twice and its ensures never replaces it, a passing one runs its body twice, and a failing candidate is replaced at each await"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"
+testRun = "test-run.vibon"

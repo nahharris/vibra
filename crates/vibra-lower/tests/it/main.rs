@@ -25,6 +25,7 @@ mod guards;
 mod held;
 mod host;
 mod interface_plans;
+mod invocation_guards;
 mod matches;
 mod plans;
 mod private;

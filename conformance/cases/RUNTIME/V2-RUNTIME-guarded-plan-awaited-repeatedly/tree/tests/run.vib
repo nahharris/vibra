@@ -1,0 +1,5 @@
+use @std.assert enduse
+
+use @app.main enduse
+
+test "repeated" do let refused be main.step(0i32) endlet let passing be main.step(5i32) endlet let replaced be main.step(1i32) endlet assert.equal(0i32 await refused) assert.equal(0i32 await refused) assert.equal(3i32 await passing) assert.equal(3i32 await passing) assert.equal(9i32 await replaced) assert.equal(9i32 await replaced) endtest
