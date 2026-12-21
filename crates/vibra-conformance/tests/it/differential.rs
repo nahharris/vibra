@@ -2692,6 +2692,15 @@ fn a_case_a_limit_decides_is_not_started() {
     for executor in [Executor::Stepper, Executor::Native] {
         for &quota in Quota::ALL {
             let observed = native.observe(case, executor, quota);
+            // A host with no native target reports the executor missing
+            // before it reads any case.
+            if let (Executor::Native, Err(reason)) = (executor, native_target()) {
+                assert!(
+                    matches!(&observed, Ok(Observed::Missing(missing)) if missing == reason),
+                    "{executor} at {quota}: {observed:?}"
+                );
+                continue;
+            }
             assert!(
                 matches!(&observed, Ok(Observed::Unavailable(reason))
                     if reason == differential::LIMIT_DECIDED),

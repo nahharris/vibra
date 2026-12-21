@@ -298,6 +298,7 @@ The final row requires every branch of this graph.
 | 72 | X3-18 | [Interpret endings](steps/72.md) | 03, 71 | landed | [evidence](evidence/runs/72/summary.txt) |
 | 73 | X3-18 | [Reduction limits](steps/73.md) | 05, 19, 46, 48 | not started | — |
 | 74 | X3-11 | [Product proofs by branch](steps/74.md) | 15 | landed | [evidence](evidence/74-product-proofs.md) |
-| 75 | X3-18 | [Named interpret root](steps/75.md) | 72 | landed | — |
+| 75 | X3-18 | [Named interpret root](steps/75.md) | 72 | landed | evidence in the step commit |
 | 76 | X3-15 | [Structural rows](steps/76.md) | 31, 56 | not started | — |
-| 60 | exit | [Windows qualification](steps/60.md) | 64, 65, 66, 67, 73, 74, 75, 76 | not started | — |
+| 77 | tooling | [Corpus cache](steps/77.md) | — | not started | — |
+| 60 | exit | [Windows qualification](steps/60.md) | 64, 65, 66, 67, 73, 74, 75, 76, 77 | not started | — |
