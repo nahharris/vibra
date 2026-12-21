@@ -1475,14 +1475,14 @@ pub fn compare_for(
 /// `Ok(Some(mismatch))` naming `executor`, `quota`, and the first differing
 /// field when any declared expectation disagrees. For the stepper and native
 /// code `Ok(None)` also says that a document was compared, or that the run
-/// ended in the host event the case expects, or in a trap, and so has no
+/// ended in the expected observation failure or host event, or in a trap, and so has no
 /// value to compare: the interpreter alone is held to no more than what a
 /// case declares.
 ///
 /// # Errors
 ///
 /// Returns an error message when `case` declares no document and `executor` is
-/// not the interpreter, unless the case expects a host event, or the
+/// not the interpreter, unless the case expects a host event or observation failure, or the
 /// observation is a trap, and the observation has no document; when reading
 /// a declared snapshot file fails, and when a compared document is invalid
 /// under its schema or VIBON grammar. The error comes before any field is
@@ -1519,6 +1519,27 @@ pub fn compare_observation(
     // without the document its case declares differs at the document.
     let declared = match expected_document_spec(case) {
         Some((key, Some(path))) => Some((key, path)),
+        // The diagnostic is itself the observation. Require its comparison
+        // even on executors that can otherwise omit diagnostics.
+        Some((key, None))
+            if case.manifest().operation == ConformanceOperation::Interpret
+                && expected
+                    .diagnostics
+                    .iter()
+                    .any(|d| d.code == DiagnosticCode::ToolUnsupportedValue) =>
+        {
+            if observation.document.is_some() {
+                return mismatch(Difference {
+                    path: key.to_owned(),
+                    expected: None,
+                    observed: Some(format!("<{key} document>")),
+                });
+            }
+            if observation.diagnostics.is_none() {
+                return Err("missing diagnostics for an observation failure".to_owned());
+            }
+            None
+        }
         _ if executor == Executor::Interpreter => None,
         // The ending is explicit: the host event the case expects, or a
         // trap, compared below, and neither establishes a value.

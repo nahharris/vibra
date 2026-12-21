@@ -829,6 +829,13 @@ impl CheckedModuleSet {
         Ok(ty)
     }
 
+    /// Whether a closed result type admits canonical observation. A held
+    /// value behind an interface still needs a run-time check.
+    #[must_use]
+    pub fn is_encodable(&self, ty: &Type) -> bool {
+        self.tables().supports_encoding(ty, true)
+    }
+
     fn tables(&self) -> Tables<'_> {
         Tables {
             library: self.table.library(),

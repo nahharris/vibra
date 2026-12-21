@@ -562,6 +562,10 @@ this specification. They are never regenerated from an engine's output.
 - `interpret`'s entry is a fixture for observing values. It is not an
   exception to the entry contract of a binary. A check that refutes the
   source is observed alone, and nothing is called.
+  When the source checks but the selected function's result type is not
+  `Encodable`, the request is refused with `@command.invalidInput`. As for
+  an invalid `eval` input, the case expects `refuted`, no additional
+  diagnostic and no result. No executor runs.
 - An `interpret` case's expectation `result` is the `@value.v2` document of
   the root's result. A result that cannot be shown, one that holds a
   function, a plan, or a grant, has no document: the root returned, so the

@@ -467,8 +467,8 @@ coverage	exitStatuses	supported	gap	gap	v0.0.3-m2
 coverage	applicationCodes	supported	gap	gap	v0.0.3-m2
 coverage	invocationOrdinals	supported	gap	gap	v0.0.3-m2
 coverage	sourceOrigins	supported	gap	gap	v0.0.3-m2
-coverage	interfaceValueRoundTrip	gap	gap	gap	v0.0.3-m1
-coverage	callableObservationError	gap	gap	gap	v0.0.3-m1
+coverage	interfaceValueRoundTrip	supported	gap	gap	v0.0.3-m2
+coverage	callableObservationError	supported	gap	gap	v0.0.3-m2
 operation	interpret	supported	gap	gap	v0.0.3-m2
 operation	workspaceRun	supported	gap	gap	v0.0.3-m2
 operation	workspaceTest	supported	gap	gap	v0.0.3-m2

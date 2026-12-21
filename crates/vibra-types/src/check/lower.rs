@@ -1242,6 +1242,7 @@ pub(crate) fn check_program(
         order(left).cmp(&order(right))
     });
     let mut result = CheckResult {
+        interpret_invalid_input: false,
         diagnostics,
         notes: std::mem::take(&mut program.notes),
         module_set: None,

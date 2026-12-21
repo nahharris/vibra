@@ -84,6 +84,7 @@ pub const PROOF_DERIVATIONS: &str = "proofDerivations";
 /// when nothing was rejected, the checked module set.
 #[derive(Clone, Debug)]
 pub struct CheckResult {
+    interpret_invalid_input: bool,
     diagnostics: Vec<Diagnostic>,
     notes: Vec<String>,
     module_set: Option<Arc<CheckedModuleSet>>,
@@ -191,8 +192,17 @@ pub(crate) fn recovers(diagnostic: &Diagnostic, exact: &[Diagnostic]) -> bool {
     diagnostic.level() == Level::Error && !exact.contains(diagnostic)
 }
 impl CheckResult {
+    /// The command result of a refused observation request. This is separate
+    /// from source diagnostics because the module itself remains valid.
+    #[must_use]
+    pub fn interpret_refusal(&self) -> Option<&'static str> {
+        self.interpret_invalid_input
+            .then_some("@command.invalidInput")
+    }
+
     fn rejected(diagnostics: Vec<Diagnostic>) -> Self {
         Self {
+            interpret_invalid_input: false,
             diagnostics,
             notes: Vec::new(),
             module_set: None,
@@ -612,7 +622,9 @@ pub fn interpret(
 /// (`docs/spec/07-diagnostics-and-conformance.md`, "Case operations and
 /// inputs"). `None` when the source is not accepted, or has no valid program,
 /// which the check's diagnostics then say, as they do for [`interpret`]: a
-/// check that refutes the source reports the check alone. Nothing is run.
+/// check that refutes the source reports the check alone. A valid source
+/// with an unencodable result gives [`CheckResult::interpret_refusal`] and
+/// no program. Nothing is run in either case.
 ///
 /// # Errors
 ///
@@ -630,6 +642,13 @@ pub fn interpret_program(
     let root = check.root(entry).ok_or_else(|| RootError {
         entry: entry.to_owned(),
     })?;
+    if let Some(function) = set.functions().get(root)
+        && let vibra_ir::Type::Fn(signature) = function.signature.type_info()
+        && !set.is_encodable(&signature.result)
+    {
+        check.interpret_invalid_input = true;
+        return Ok((check, None));
+    }
     match CheckedProgram::for_entry(set, root) {
         Ok(program) => Ok((check, Some(program))),
         Err(error) => {

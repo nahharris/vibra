@@ -1,0 +1,4 @@
+fn main returns r: {run: Fn({} I32) label: I32} do
+  return {run: one label: 1i32}
+endfn
+fn one returns r: I32 do return 1i32 endfn

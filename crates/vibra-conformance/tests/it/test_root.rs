@@ -61,6 +61,7 @@ fn bool_text(case: &str) -> String {
 /// What one test of a hand-written run says.
 enum Item<'a> {
     Passed,
+    Unobservable(&'a str),
     /// A false `assert.true` or `assert.false`: the row and its call.
     Failed(&'a str, &'a str),
     /// A false `assert.equal`: its call, expected then actual.
@@ -129,6 +130,12 @@ fn scratch(id: &str, source: &str, items: &[(&str, Item<'_>)], result: &str) -> 
         .map(|(name, item)| {
             let name = format!("@tests.t.{}", quoted(name));
             match item {
+                Item::Unobservable(call) => format!(
+                    "    {{name: {name} result: @test.assertionFailed failure: {{kind: \
+                     @observation assertion: \"assert.equal\" {} observationError: \
+                     {{code: @tool.unsupportedValue typeInfo: @any}}}} auditTrace: {trace}}}",
+                    span(call)
+                ),
                 Item::Passed => {
                     format!("    {{name: {name} result: @test.passed auditTrace: {trace}}}")
                 }
@@ -451,6 +458,22 @@ fn interface_values_are_equal_by_held_type_and_held_value() {
         only(&corpus),
         "interface_values_are_equal_by_held_type_and_held_value",
     );
+}
+
+#[test]
+fn a_world_grant_hidden_in_a_collection_has_no_encoding() {
+    let source = "use @std.assert enduse\nuse @std.test.TestWorld enduse\n\
+        test \"sealed\" takes {world: TestWorld} do\n\
+          let hidden: Any be [world] endlet\n\
+          assert.equal(hidden hidden)\nendtest\n";
+    let corpus = scratch(
+        "V2-PROJECT-test-hidden-grant",
+        source,
+        &[("sealed", Item::Unobservable("assert.equal(hidden hidden)"))],
+        "@command.testFailed",
+    );
+    let judgment = judge(only(&corpus), Executor::Interpreter, observe);
+    assert!(matches!(judgment, Judged::Matched), "{judgment:?}");
 }
 
 /// A test that takes its world and a test over a refused form each make the

@@ -101,3 +101,10 @@ on observations such as output, file contents, or typed errors. The gate
 tests cover the metrics grant present and absent, reader denial, shared
 limits, and the usage error. [Hello tests](../../examples/hello/tests/greeting.vib),
 [gate tests](../../examples/gate/tests/main.vib)
+
+An `interpret` conformance case needs a result type that satisfies
+`Encodable`. A record containing a function makes the request invalid
+before the function runs. If an interface such as `Any` hides a callable,
+plan or grant, even inside a collection, observation fails at run time
+with `@tool.unsupportedValue`. An `assert.equal` that encounters such a
+value reports an observation failure without showing either operand.

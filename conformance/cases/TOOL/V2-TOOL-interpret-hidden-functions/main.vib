@@ -1,0 +1,5 @@
+fn main returns r: Any do
+  let functions: List(Fn({} I32)) be [one] endlet
+  return functions
+endfn
+fn one returns r: I32 do return 1i32 endfn

@@ -3252,6 +3252,118 @@ fn interface_values_match_on_both_executors() {
     );
 }
 
+#[test]
+fn hidden_values_fail_observation_on_both_executors() {
+    check_roots(
+        "hidden-values",
+        &[
+            "V2-TOOL-interpret-unshowable",
+            "V2-TOOL-interpret-hidden-plan",
+            "V2-TOOL-interpret-hidden-functions",
+            "V2-TOOL-interpret-unshowable-shown",
+        ],
+    );
+}
+
+#[test]
+fn a_dynamic_held_type_requires_the_observation_diagnostic_alone() {
+    let corpus = scratch(
+        "V2-RUNTIME-interpret-dynamic-sealed",
+        "fn main returns r: Any do return hide(one) endfn\nfn hide(T) takes {x: T} returns r: Any do return [x] endfn\nfn one returns r: I32 do return 1i32 endfn\n",
+        "verdict = \"accepted\"\n[[expect.diagnostics]]\ncode = \"@tool.unsupportedValue\"\nlevel = \"@error\"\nsource = \"main.vib\"\nspan = { start = 0, end = 48 }\n",
+        None,
+    );
+    let case = only(&corpus);
+    let mut observed = ran(case, Quota::Unbounded);
+    let compare = |observation: &Observation| {
+        compare_observation(case, Executor::Stepper, Quota::Unbounded, observation)
+    };
+    assert_eq!(compare(&observed), Ok(None));
+    observed.document = Some(U8_SEVEN.into());
+    assert_eq!(
+        compare(&observed).unwrap().unwrap().difference.path,
+        "result"
+    );
+    observed.document = None;
+    observed.diagnostics = Some(Vec::new());
+    assert_eq!(
+        compare(&observed).unwrap().unwrap().difference.path,
+        "diagnostics.len"
+    );
+    observed.diagnostics = None;
+    assert!(compare(&observed).is_err());
+}
+
+#[test]
+fn a_visible_callable_refutes_only_the_selected_root_before_execution() {
+    let source = include_str!(
+        "../../../../conformance/cases/TOOL/V2-TOOL-interpret-record-refused/main.vib"
+    );
+    let outcome =
+        vibra_types::interpret("main.vib", source, "@app.main.main", INTERPRET_BUDGET)
+            .unwrap();
+    assert!(outcome.root.is_none() && outcome.run.is_none());
+    assert!(outcome.check.diagnostics().is_empty());
+    assert_eq!(
+        outcome.check.interpret_refusal(),
+        Some("@command.invalidInput")
+    );
+    assert!(
+        interpret_program("main.vib", source, "@app.main.one")
+            .unwrap()
+            .1
+            .is_some()
+    );
+}
+
+/// A pure root has no grant source. Use its checked descriptor for an
+/// empty list, then supply the sealed leaves a host would have installed.
+#[test]
+fn a_grant_in_a_held_list_is_sealed_and_siblings_are_still_checked() {
+    let program = program(
+        "use @std.fs.DirReadText enduse\nfn main returns r: Any do let grants: List(DirReadText) be [] endlet return grants endfn\n",
+    );
+    let (lowered, rendering) = lowered_root(&program).unwrap();
+    let index = lowered
+        .types
+        .iter()
+        .position(|ty| ty.form == TypeForm::List)
+        .unwrap();
+    let observe = |last| {
+        let tree = Tree::new(vec![
+            Node::Object {
+                kind: kind::INTERFACE,
+                variant: 0,
+                cells: 1..3,
+            },
+            Node::Object {
+                kind: kind::LIST,
+                variant: 0,
+                cells: 3..5,
+            },
+            Node::Type {
+                index: u32::try_from(index).unwrap(),
+            },
+            Node::Opaque { kind: kind::GRANT },
+            last,
+        ])
+        .unwrap();
+        let frame = frame_of(RootEnding::Returned, Vec::new(), Some(tree));
+        let read = decode_frame(encode_frame(&frame).as_bytes()).unwrap();
+        frame_observation(&read, &rendering, Vec::new())
+    };
+    let observed = observe(Node::Opaque { kind: kind::GRANT }).unwrap();
+    assert_eq!(observed.verdict, Verdict::Accepted);
+    assert!(observed.document.is_none());
+    let diagnostics = observed.diagnostics.unwrap();
+    assert_eq!(diagnostics.len(), 1);
+    assert_eq!(diagnostics[0].code().as_atom(), "@tool.unsupportedValue");
+    assert!(matches!(
+        observe(Node::Opaque { kind: kind::PLAN }),
+        Err(RootError::Misfit { .. })
+    ));
+}
+
 /// The index of the node of `lowered` that is `ty`.
 fn node_of(lowered: &Program, ty: &Type) -> u32 {
     (0..u32::try_from(lowered.types.len()).expect("a table"))
@@ -3306,6 +3418,20 @@ fn an_interface_node_is_converted_at_the_type_its_leaf_names() {
         })
     );
     let observed = framed(good).expect("observed");
+    let decoded = vibra_workspace::eval::decode_argument(
+        program.module_set(),
+        observed.document.as_deref().unwrap(),
+        &Type::Any,
+        vibra_workspace::eval::EVAL_LIMITS,
+    )
+    .expect("the held type and value survive the document round trip");
+    assert_eq!(
+        decoded,
+        Value::Interface {
+            held_type: Type::U8,
+            held: Box::new(Value::U8(200))
+        }
+    );
     assert_eq!(
         observed.document.as_deref().map(str::trim_end),
         Some(ANY_BYTE)

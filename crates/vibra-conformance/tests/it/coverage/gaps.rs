@@ -180,12 +180,15 @@ const ITEM_13: &[Part] = &[
     Requirement(
         "an interface value round trips through `@value.v2` with its held type,",
         "interfaceValueRoundTrip",
-        &[],
+        &[
+            "interface_values_match_on_both_executors",
+            "an_interface_node_is_converted_at_the_type_its_leaf_names",
+        ],
     ),
     Requirement(
         "and one holding a callable gives the observation error.",
         "callableObservationError",
-        &[],
+        &["hidden_values_fail_observation_on_both_executors"],
     ),
 ];
 

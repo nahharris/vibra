@@ -65,6 +65,8 @@ pub enum RootError {
     /// value of the result holds, it is found when the result is converted,
     /// since only the value names it. Either way the root is unavailable.
     NotObserved(Type),
+    /// A well-typed tree holds a sealed value with no canonical encoding.
+    UnsupportedValue,
     /// A test of a test table is unavailable by the check of its selection,
     /// which the text names: the case is unavailable whole, and nothing of it
     /// ran.
@@ -107,6 +109,7 @@ impl fmt::Display for RootError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Refused(refusal) => refusal.fmt(formatter),
+            Self::UnsupportedValue => formatter.write_str("the value has no encoding"),
             Self::NotObserved(ty) => {
                 write!(formatter, "not observed: a result of type {ty}")
             }
@@ -133,6 +136,8 @@ impl std::error::Error for RootError {}
 /// How a tree is read at one checked type.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Shape {
+    /// Only the kind crosses the harness boundary.
+    Opaque(u8),
     /// A scalar of an integer type: an `I32` cell holding the value sign- or
     /// zero-extended for a type of at most 32 bits, an `I64` cell for one of 64.
     Integer(IntegerType),
@@ -201,6 +206,17 @@ fn index(
             Type::F64 => Shape::Float(FloatType::F64),
             Type::Void => Shape::Void,
             Type::Atom | Type::AtomSingleton(_) => Shape::Atom,
+            Type::Fn(_) | Type::Proc(_) => Shape::Opaque(kind::FUNCTION),
+            Type::Intent(_) => Shape::Opaque(kind::PLAN),
+            Type::Interface(id, ..)
+                if set.interfaces().get(id).is_some_and(|interface| {
+                    interface.members().iter().any(|member| {
+                        matches!(member.signature.type_info(), Type::Proc(_))
+                    })
+                }) =>
+            {
+                Shape::Opaque(kind::GRANT)
+            }
             Type::Any | Type::Interface(..) => Shape::Interface,
             Type::List(element) => {
                 pending.push(element.as_ref().clone());
@@ -282,6 +298,7 @@ fn index(
 #[derive(Clone, Debug)]
 pub struct Rendering<'s> {
     set: &'s CheckedModuleSet,
+    origin: Option<&'s vibra_ir::SourceOrigin>,
     value_type: Type,
     shapes: HashMap<Type, Shape>,
     /// The type table of the lowered program whose results are converted,
@@ -303,6 +320,7 @@ impl<'s> Rendering<'s> {
         index(set, value_type, &mut shapes)?;
         Ok(Self {
             set,
+            origin: None,
             value_type: value_type.clone(),
             shapes,
             types: Vec::new(),
@@ -341,7 +359,13 @@ impl<'s> Rendering<'s> {
     /// As [`Rendering::at`], and [`RootError::Defect`] for an entry that is no
     /// function with a result.
     pub fn of_entry(program: &'s CheckedProgram) -> Result<Self, RootError> {
-        Self::at(program.module_set(), result_type(program)?)
+        let mut rendering = Self::at(program.module_set(), result_type(program)?)?;
+        rendering.origin = program
+            .module_set()
+            .functions()
+            .get(program.entry())
+            .map(|root| &root.origin);
+        Ok(rendering)
     }
 
     /// The type the conversion is at.
@@ -354,6 +378,7 @@ impl<'s> Rendering<'s> {
     ///
     /// # Errors
     ///
+    /// [`RootError::UnsupportedValue`] for a sealed leaf of the right kind,
     /// [`RootError::Misfit`] for a tree that is no value of the type. A
     /// descriptor leaf is a value of no type: only an interface node holds
     /// one, as its second cell, and the node is converted at the type the
@@ -384,9 +409,13 @@ impl<'s> Rendering<'s> {
         }
         let mut pending = vec![Read::At(Tree::ROOT, &self.value_type)];
         let mut values = Vec::new();
+        let mut sealed = false;
         while let Some(task) = pending.pop() {
             let (place, ty) = match task {
                 Read::At(place, ty) => (place, ty),
+                // Still check every sibling against its descriptor. Once a
+                // sealed leaf is found no enclosing value can be built.
+                _ if sealed => continue,
                 Read::Variant(case) => {
                     let start = values.len() - case.fields.len();
                     let fields = case
@@ -464,6 +493,14 @@ impl<'s> Rendering<'s> {
             };
             let shape = self.shapes.get(ty).or_else(|| held_shapes.get(ty));
             let value = match shape.ok_or_else(misfit)? {
+                Shape::Opaque(expected) => {
+                    if !matches!(node, Some(Node::Opaque { kind }) if kind == expected)
+                    {
+                        return Err(misfit());
+                    }
+                    sealed = true;
+                    continue;
+                }
                 Shape::Interface => {
                     let Some(Node::Object {
                         kind: kind::INTERFACE,
@@ -661,6 +698,9 @@ impl<'s> Rendering<'s> {
                 },
             };
             values.push(value.ok_or_else(misfit)?);
+        }
+        if sealed {
+            return Err(RootError::UnsupportedValue);
         }
         values
             .pop()
@@ -1131,16 +1171,28 @@ pub fn frame_observation(
             "the run left {live} bytes live, and its module values and interned types keep {retained}"
         )));
     }
+    let checked = check_verdict(&diagnostics);
     let document = match (&frame.ending, &frame.payload) {
         (RootEnding::Returned, Some(tree)) => {
-            // The index of a leaf is checked before the tree is converted.
-            rendering.leaves(tree, &frame.types)?;
-            Some(rendering.document(tree, &frame.types)?)
+            match rendering.document(tree, &frame.types) {
+                Ok(document) => Some(document),
+                Err(RootError::UnsupportedValue) => {
+                    let origin = rendering.origin.ok_or_else(|| {
+                        RootError::Defect("missing root declaration".into())
+                    })?;
+                    let error = vibra_interp::RuntimeError::UnsupportedValue {
+                        value_type: rendering.value_type.clone(),
+                    };
+                    diagnostics.push(crate::interpret::unshowable(&error, origin));
+                    None
+                }
+                Err(error) => return Err(error),
+            }
         }
         _ => None,
     };
     let (verdict, host_event) = match frame.ending {
-        RootEnding::Returned => (check_verdict(&diagnostics), None),
+        RootEnding::Returned => (checked, None),
         RootEnding::Trap => (Verdict::Unknown, None),
         RootEnding::MemoryExhausted => (
             Verdict::Unknown,

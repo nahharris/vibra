@@ -279,7 +279,9 @@ V2-TOOL-atom-escape-equal	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TOOL-atom-singleton-inferred	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TOOL-interpret-entry-calls-later	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TOOL-interpret-entry-first	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
-V2-TOOL-interpret-unshowable	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TOOL-interpret-hidden-functions	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TOOL-interpret-hidden-plan	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TOOL-interpret-unshowable	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TOOL-interpret-unshowable-shown	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TOOL-selector-atom-accepted	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TOOL-sequence-lets	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2

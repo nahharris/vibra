@@ -921,6 +921,8 @@ encoding, and nothing decodes into one.
 - [`Encodable`](02-type-system.md#interfaces) is the bound that states
   which types have an encoding as far as their static type shows: a type
   that is not `Encodable` is rejected wherever an encoding is required.
+  An `interpret` root whose declared result type fails this bound MUST
+  be refused with `@command.invalidInput` before any executor runs.
 - An interface value whose held value is one of these gives an explicit
   encoding error, because its static type did not show it. It never gives a
   trap, a fake null, or a truncated value.

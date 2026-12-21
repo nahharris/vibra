@@ -65,7 +65,7 @@ pub(crate) fn unobserved_ending(code: DiagnosticCode) -> String {
 /// inputs"): `@tool.unsupportedValue` at `origin`, where the root function
 /// was declared. The run returned, so the case keeps the verdict of its check
 /// and observes no document.
-fn unshowable(error: &RuntimeError, origin: &SourceOrigin) -> Diagnostic {
+pub(crate) fn unshowable(error: &RuntimeError, origin: &SourceOrigin) -> Diagnostic {
     let message = error.diagnostic().message().to_owned();
     Diagnostic::new(error.code(), origin.span(), message)
         .with_source_id(origin.source_id())
@@ -85,6 +85,9 @@ pub fn observe_interpretation(
     let mut observation = CaseObservation::new(check_verdict(check.diagnostics()));
     observation.diagnostics = check.diagnostics().to_vec();
     match &outcome.run {
+        None if check.interpret_refusal().is_some() => {
+            observation.verdict = Verdict::Refuted
+        }
         None => {}
         Some(Ok(execution)) => observation.result = Some(execution.canonical.clone()),
         Some(Err(error)) if error.is_host_event() => {

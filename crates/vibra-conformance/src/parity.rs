@@ -154,8 +154,10 @@ fn interpret_check_accepts(case: &Case) -> bool {
     let Some(entry) = case.manifest().inputs.entry.as_deref() else {
         return false;
     };
-    let check = vibra_types::check_source(source_id, &source);
-    !check.has_errors() && check.root(entry).is_some()
+    matches!(
+        vibra_types::interpret_program(source_id, &source, entry),
+        Ok((_, Some(_)))
+    )
 }
 
 fn workspace_run_check_accepts(case: &Case) -> bool {

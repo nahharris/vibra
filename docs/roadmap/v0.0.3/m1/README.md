@@ -272,7 +272,7 @@ The final row requires every branch of this graph.
 | 41 | X3-16 | [Left fold](steps/41.md) | 18, 25, 33, 39 | not started | — |
 | 42 | X3-17 | [Lazy globals](steps/42.md) | 03 | landed | [evidence](evidence/42-lazy-globals.md) |
 | 43 | X3-17 | [Indirect initialization](steps/43.md) | 25, 42 | landed | [evidence](evidence/43-indirect-initialization.md) |
-| 44 | X3-18 | [Observation closure](steps/44.md) | 31, 35, 55, 71 | not started | — |
+| 44 | X3-18 | [Observation closure](steps/44.md) | 31, 35, 55, 71 | landed | [evidence](evidence/44-observation-closure.md) |
 | 45 | X3-18 | [Assertions](steps/45.md) | 44, 62 | not started | — |
 | 46 | X3-18 | [Test execution](steps/46.md) | 13, 27, 35, 62 | not started | — |
 | 47 | X3-19 | [Streams](steps/47.md) | 36, 37 | not started | — |
