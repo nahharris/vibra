@@ -60,7 +60,7 @@ fn diagnosed(error: &BuildError, triple: &str, code: DiagnosticCode) -> String {
     message.to_owned()
 }
 
-/// A still unsupported pattern after all host operations gained rows.
+/// A still unsupported lookup after all host operations gained rows.
 fn refused() -> Vec<(PreparedTarget, &'static str)> {
     let uses = "use @std.env.EnvReadArgs enduse
         use @std.fs.DirReadText enduse
@@ -76,12 +76,12 @@ fn refused() -> Vec<(PreparedTarget, &'static str)> {
               returns code: ExitCode performs {{DirReadText}}
               do
                 let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
-                let Str(_) be \"a\" endlet
+                let _ be [1u8](0u64) endlet
                 return ExitCode(0u8)
               endproc"
         ),
     );
-    vec![(refused, form::OTHER_PATTERN)]
+    vec![(refused, form::LOOKUP)]
 }
 
 /// 06 Native execution: "It MUST reject an unsupported instruction and MUST NOT
@@ -102,50 +102,42 @@ fn a_refused_form_is_unavailable_and_emits_nothing() {
 
 #[test]
 fn unavailable_points_to_the_literal_or_call_in_the_source() {
-    for (statement, form, name) in [
-        (
-            "let _: Dict(Atom U8) be [@x: 1u8] endlet",
-            "[@x: 1u8]",
-            form::OTHER_DICT_KEY,
+    // A lookup points at the application, not at the `let` that binds it.
+    let (statement, form, name) =
+        ("let _ be [1u8](0u64) endlet", "[1u8](0u64)", form::LOOKUP);
+    let grants = directories(&["notes"], "").replace("after: []}", "after: []} @clock: {provider: @host.time.monotonic resource: {kind: @systemClock} after: []}");
+    let source = format!(
+        r#"use @std.env.EnvReadArgs enduse
+        use @std.fs.DirReadText enduse
+        use @std.fs.RelativePath enduse
+        use @std.process.ExitCode enduse
+        use @std.time.MonotonicClock enduse
+        proc main takes {{args: EnvReadArgs notes: DirReadText clock: MonotonicClock}}
+          returns code: ExitCode performs {{DirReadText MonotonicClock}}
+          do
+            let Result.ok(value: at) be RelativePath(["é.txt"]) endlet
+            {statement}
+            return ExitCode(0u8)
+          endproc"#
+    );
+    let prepared = target(
+        &project(
+            "@std.env.EnvReadArgs @std.fs.DirReadText @std.time.MonotonicClock",
+            &grants,
         ),
-        // A refused pattern points at the pattern, not at the value it
-        // takes apart.
-        ("let Str(_) be \"a\" endlet", "Str(_)", form::OTHER_PATTERN),
-    ] {
-        let grants = directories(&["notes"], "").replace("after: []}", "after: []} @clock: {provider: @host.time.monotonic resource: {kind: @systemClock} after: []}");
-        let source = format!(
-            r#"use @std.env.EnvReadArgs enduse
-            use @std.fs.DirReadText enduse
-            use @std.fs.RelativePath enduse
-            use @std.process.ExitCode enduse
-            use @std.time.MonotonicClock enduse
-            proc main takes {{args: EnvReadArgs notes: DirReadText clock: MonotonicClock}}
-              returns code: ExitCode performs {{DirReadText MonotonicClock}}
-              do
-                let Result.ok(value: at) be RelativePath(["é.txt"]) endlet
-                {statement}
-                return ExitCode(0u8)
-              endproc"#
-        );
-        let prepared = target(
-            &project(
-                "@std.env.EnvReadArgs @std.fs.DirReadText @std.time.MonotonicClock",
-                &grants,
-            ),
-            &source,
-        );
-        let error = build_object(&prepared, WINDOWS).expect_err(form);
-        let diagnostic = error.diagnostic("@app", WINDOWS);
-        assert_eq!(diagnostic.code(), DiagnosticCode::ToolUnavailable);
-        assert!(diagnostic.message().contains(name), "{diagnostic:?}");
-        let start = source.find(form).unwrap();
-        assert_eq!(diagnostic.source_id(), Some("src/app/main.vib"), "{form}");
-        assert_eq!(
-            diagnostic.primary_span(),
-            ByteSpan::new(start, start + form.len()),
-            "{form}"
-        );
-    }
+        &source,
+    );
+    let error = build_object(&prepared, WINDOWS).expect_err(form);
+    let diagnostic = error.diagnostic("@app", WINDOWS);
+    assert_eq!(diagnostic.code(), DiagnosticCode::ToolUnavailable);
+    assert!(diagnostic.message().contains(name), "{diagnostic:?}");
+    let start = source.find(form).unwrap();
+    assert_eq!(diagnostic.source_id(), Some("src/app/main.vib"), "{form}");
+    assert_eq!(
+        diagnostic.primary_span(),
+        ByteSpan::new(start, start + form.len()),
+        "{form}"
+    );
 }
 
 fn file_failure(error: &BuildError, action: &str) {

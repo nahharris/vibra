@@ -432,7 +432,8 @@ or iterated: `false` before `true`; numeric order for integers; scalar value
 for `Char`; lexicographic by scalar for `Str` and by byte for `Bytes`;
 lexicographic by the UTF-8 bytes of the spelling for atoms; component-wise
 for tuples and, in canonical field order, for records; and a declared type's
-own `Ordered` implementation.
+own `Ordered` implementation. The spelling that orders an atom is its canonical
+text, with the quotes of a string part included.
 
 ## Application
 

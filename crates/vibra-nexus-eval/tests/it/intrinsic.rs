@@ -219,10 +219,10 @@ fn asks(row: CompilerIntrinsic, called: bool) -> Program {
 /// refused by the row's name, and no evaluator exists to step any of it.
 #[test]
 fn a_row_the_context_has_no_method_for_is_refused_whole() {
-    let row = CompilerIntrinsic::StrLength;
+    let row = CompilerIntrinsic::ListNext;
     assert!(row.is_row());
     assert!(!INTRINSICS.contains(&row));
-    let refusal = Some(EvalError::UnsupportedIntrinsic("str.length".to_owned()));
+    let refusal = Some(EvalError::UnsupportedIntrinsic("list.next".to_owned()));
     for called in [true, false] {
         let program = asks(row, called);
         assert_eq!(verify(&program), Ok(()));
@@ -254,10 +254,10 @@ fn every_row_is_stepped_or_refused_by_name() {
     // `fs.validNames`, `u8.equal`, the three assertion rows, the 59 plain and 60 checked
     // integer rows, the four list rows, the 56 conversions, `str.equal`, the 14
     // float rows, six byte rows, `dict.entries`, the two character rows and the
-    // 20 text rows are stepped.
+    // 20 number text rows, the three grant narrowings and the seven other text rows are stepped.
     assert_eq!(
         INTRINSICS.len(),
-        5 + 59 + 60 + 4 + 56 + 1 + 14 + 6 + 1 + 2 + 20 + 3
+        5 + 59 + 60 + 4 + 56 + 1 + 14 + 6 + 1 + 2 + 20 + 3 + 7
     );
     assert_eq!(refused, CompilerIntrinsic::all().len() - INTRINSICS.len());
     assert!(Evaluator::new(&valid_names(&["a"])).is_ok());
@@ -620,7 +620,7 @@ fn mutate(program: &mut Program, rng: &mut Rng) {
                     VALID_NAMES
                 };
             }
-            1 => *intrinsic = CompilerIntrinsic::StrLength,
+            1 => *intrinsic = CompilerIntrinsic::ListNext,
             2 => {
                 *intrinsic =
                     CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Neg);
@@ -685,7 +685,7 @@ fn random_programs_over_the_rows_step_to_their_results() {
         match Evaluator::new(&mutant) {
             Err(EvalError::Invalid(_)) => invalid += 1,
             Err(EvalError::UnsupportedIntrinsic(row)) => {
-                assert_eq!(row, "str.length", "seed {seed:#x}");
+                assert_eq!(row, "list.next", "seed {seed:#x}");
                 refused += 1;
             }
             Err(EvalError::Unsupported(kind)) => {

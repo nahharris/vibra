@@ -270,15 +270,42 @@ fn an_atom_equals_by_its_text() {
     named(&program, "the structural equal of Atom");
 }
 
-/// No row of the execution IR orders two atoms' texts, so `Ordered` has no
-/// row for an atom, and a call of it that selects is refused where the
-/// program can hold the descriptor of an atom type.
+/// 02 "Dict keys, equality, and order": atoms are ordered lexicographically
+/// by the UTF-8 bytes of their spelling. `Ordered` has a row for `Atom`, and a
+/// call of it that selects at an atom's descriptor answers that order: a
+/// prefix is `less`, the first differing scalar decides whatever follows, a
+/// multibyte scalar comes after every ASCII one, and equal spellings are
+/// `equal`. Every answer is the reference interpreter's too.
 #[test]
-fn ordered_at_an_atom_keeps_its_refusal() {
-    let source = "fn least(T) takes {a: T b: T} returns r: Ordering given {T: Ordered} do return Ordered.compare(a b) endfn
-        fn sample returns r: Ordering do let x: Atom be @a endlet return least(x x) endfn";
-    let (_, program) = checked(source);
-    assert_eq!(crate::refusal(&program), form::DYNAMIC_CONTRACT);
+fn an_atom_is_ordered_by_its_spelling() {
+    let order = |case: &str| Value::Variant {
+        case: case.into(),
+        fields: Vec::new(),
+    };
+    for (left, right, expected) in [
+        ("@a", "@a", "equal"),
+        ("@a", "@ab", "less"),
+        ("@ab", "@a", "greater"),
+        ("@b", "@ab", "greater"),
+        ("@az", "@b", "less"),
+        // The spelling keeps the quotes of a string part, so a quoted atom
+        // comes before a bare word; two quoted parts compare their scalars.
+        ("@\"\u{e9}\"", "@z", "less"),
+        ("@a.\"\u{e9}\"", "@a.\"z\"", "greater"),
+        ("@\"\u{e9}\"", "@\"\u{1f600}\"", "less"),
+        ("@k.(1)", "@k.(2)", "less"),
+    ] {
+        let source = format!(
+            "fn least(T) takes {{a: T b: T}} returns r: Ordering given {{T: Ordered}} do return Ordered.compare(a b) endfn
+        fn sample returns r: Ordering do
+          let x: Atom be {left} endlet
+          let y: Atom be {right} endlet
+          return least(x y)
+        endfn"
+        );
+        let program = agrees(&source, order(expected));
+        named(&program, "the structural compare of Atom");
+    }
 }
 #[test]
 fn destination_dispatch_uses_both_closed_keys_at_each_activation() {
@@ -317,7 +344,7 @@ fn destination_dispatch_in_a_dead_branch_still_reaches_its_member() {
 type Hidden of U8
   impl From(I16)
     fn convert takes {value: I16} returns converted: Self do
-      let Str(_) be \"a\" endlet
+      let _ be [1u8](0u64) endlet
       return Hidden(1u8)
     endfn
   endimpl
@@ -332,7 +359,7 @@ fn sample returns r: I32 do
   endif
 endfn";
     let (_, program) = checked(source);
-    assert_eq!(crate::refusal(&program), form::OTHER_PATTERN);
+    assert_eq!(crate::refusal(&program), form::LOOKUP);
 }
 
 #[test]
@@ -410,13 +437,13 @@ fn inherited_member_keeps_self_and_its_own_bound_separate() {
 fn preflight_visits_an_inherited_body_even_in_a_dead_branch() {
     let source = "
 interface Read
-  fn get takes {x: Self} returns r: U8 do return match \"a\" case Str(_) 1u8 endmatch endfn
+  fn get takes {x: Self} returns r: U8 do return match [1u8](0u64) case _ 1u8 endmatch endfn
 endinterface
 type Box of U8 impl Read endimpl endtype
 fn read(T) takes {x: T} returns r: U8 given {T: Read} do return Read.get(x) endfn
 fn sample returns r: U8 do if Bool.false() then let c be read(Box(1u8)) endlet return 2u8 else return 1u8 endif endfn";
     let (_, program) = checked(source);
-    assert_eq!(crate::refusal(&program), form::OTHER_PATTERN);
+    assert_eq!(crate::refusal(&program), form::LOOKUP);
 }
 
 #[test]

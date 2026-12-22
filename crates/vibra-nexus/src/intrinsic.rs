@@ -93,6 +93,24 @@
 //! the type. Each charges one unit for each character of the text it wrote or
 //! read, once it completed; a store that cannot hold the result is the memory
 //! host event, with nothing left allocated.
+//!
+//! # Text
+//!
+//! A `Str` is an object of kind `STR` whose components are its Unicode scalar
+//! values. `str.length` counts them, and `str.concat`, `str.slice`,
+//! `str.toChars`, `str.fromChars`, `str.toUtf8` and `str.fromUtf8` are the
+//! native routines of `vibra-native` by the protocol of a building row, as the
+//! list rows are. A slice's bounds count scalars, so a non-BMP scalar or a
+//! combining mark is one component, and are decided as a list slice's are.
+//! `str.toChars` also reads an atom, which is its one canonical text, for the
+//! structural order of atoms the lowering writes.
+//! `str.fromChars` checks that every element of its list is a scalar before it
+//! makes any text. `str.fromUtf8` answers `Result(Str ConversionError)`: bytes
+//! that are no well-formed UTF-8 (an overlong form, a truncated sequence, an
+//! encoded surrogate, a value past U+10FFFF) are `invalidFormat`, decided by
+//! the measuring pass before anything is allocated, so no partial text
+//! exists. A building row charges one unit for each component it built, and a
+//! decoding at least one for each byte it read, once it completed.
 
 use vibra_ir::Trap;
 use vibra_ir::arena::{STRIDE_BYTES, STRIDE_CELLS, STRIDE_CHARS, kind};
@@ -161,6 +179,13 @@ macro_rules! integer_rows {
             CompilerIntrinsic::GrantLimit,
             CompilerIntrinsic::GrantRestrict,
             CompilerIntrinsic::GrantSub,
+            CompilerIntrinsic::StrConcat,
+            CompilerIntrinsic::StrLength,
+            CompilerIntrinsic::StrSlice,
+            CompilerIntrinsic::StrToChars,
+            CompilerIntrinsic::StrFromChars,
+            CompilerIntrinsic::StrToUtf8,
+            CompilerIntrinsic::StrFromUtf8,
         ]
     };
 }
@@ -172,10 +197,10 @@ macro_rules! integer_rows {
 /// conversions, then `add`, `sub`, `mul`, `div`, `neg`, `equal` and
 /// `compareTotal` of "Floating-point operations" for `F32` and `F64`, then
 /// the six byte rows and `dict.entries`, then `char.toU32` and `char.fromU32`,
-/// then `toStr` and `parse` of every integer type and of `F32` and `F64`, then the three grant narrowings. An
-/// executor rejects a
-/// program that holds any other row, by the row's name, before it runs any of
-/// it.
+/// then `toStr` and `parse` of every integer type and of `F32` and `F64`,
+/// then the three grant narrowings, then the seven `str` rows other than
+/// `str.equal`. An executor rejects a program that holds any other row, by the
+/// row's name, before it runs any of it.
 ///
 /// A row's position is the number generated code passes for it, so a row is
 /// added at the end and never moves.
@@ -218,6 +243,9 @@ const GREATER: u32 = 2;
 /// The index of each case of `Option` in its declaration.
 const NONE: u32 = 0;
 const SOME: u32 = 1;
+
+/// The index of the `ok` case of `Result` in its declaration.
+const OK: u32 = 0;
 
 /// The index of each case of `ConversionError` a `parse` row answers, in its
 /// declaration: `outOfRange`, `invalidFormat`, `unrepresentable`.
@@ -421,7 +449,14 @@ impl Context<'_> {
                 | CompilerIntrinsic::BytesLength
                 | CompilerIntrinsic::BytesSlice
                 | CompilerIntrinsic::BytesToList
-                | CompilerIntrinsic::DictEntries,
+                | CompilerIntrinsic::DictEntries
+                | CompilerIntrinsic::StrConcat
+                | CompilerIntrinsic::StrLength
+                | CompilerIntrinsic::StrSlice
+                | CompilerIntrinsic::StrToChars
+                | CompilerIntrinsic::StrFromChars
+                | CompilerIntrinsic::StrToUtf8
+                | CompilerIntrinsic::StrFromUtf8,
                 operands,
             ) => {
                 // Validate the destination before allocating an owned result.
@@ -542,9 +577,23 @@ impl Context<'_> {
         }
         let parameters = self.sequence_parameters(row, &cells);
         let parameters = self.check(parameters)?;
+        // A decoding reads every byte of its operand, whether or not they are
+        // UTF-8; every other row's work is what it builds.
+        let read = match (row, cells.first()) {
+            (CompilerIntrinsic::StrFromUtf8, Some(bytes)) => {
+                let object = bytes
+                    .as_ref()
+                    .ok_or_else(|| self.trap(Trap::InvalidCheckedProgram, 0))?;
+                let len = self.store().len(object);
+                self.check(len)?
+            }
+            _ => 0,
+        };
         if matches!(
             row,
-            CompilerIntrinsic::BytesLength | CompilerIntrinsic::BytesEqual
+            CompilerIntrinsic::BytesLength
+                | CompilerIntrinsic::BytesEqual
+                | CompilerIntrinsic::StrLength
         ) {
             let answer = vibra_native::arena::call(
                 &native,
@@ -567,12 +616,24 @@ impl Context<'_> {
             return Ok(Cell::i64(answer.cast_unsigned()));
         }
         let measured = self.native(&native, &parameters, None)?;
-        // Only a slice has no object to build, and only for bounds that
-        // name no range of its sequence.
+        // Only a slice and a decoding have no object to build: a slice for
+        // bounds that name no range of its sequence, and a decoding for bytes
+        // that are no UTF-8, which nothing was written for.
         let built = match (row, measured) {
-            (CompilerIntrinsic::ListSlice | CompilerIntrinsic::BytesSlice, -1) => {
+            (
+                CompilerIntrinsic::ListSlice
+                | CompilerIntrinsic::BytesSlice
+                | CompilerIntrinsic::StrSlice,
+                -1,
+            ) => {
                 let none = self.store().alloc(kind::VARIANT, STRIDE_CELLS, 0, NONE);
                 return Ok(Cell::reference(self.check(none)?));
+            }
+            (CompilerIntrinsic::StrFromUtf8, -1) => {
+                let failed = owned_result(self.store(), Err(INVALID_FORMAT));
+                let failed = self.check(failed)?;
+                self.add_charge(u64::from(read));
+                return Ok(failed);
             }
             (_, measured) => u32::try_from(measured).map_err(|_| StoreError::Exhausted),
         };
@@ -580,18 +641,28 @@ impl Context<'_> {
         let (kind, stride) = match row {
             CompilerIntrinsic::BytesConcat
             | CompilerIntrinsic::BytesSlice
-            | CompilerIntrinsic::BytesFromList => (kind::BYTES, STRIDE_BYTES),
+            | CompilerIntrinsic::BytesFromList
+            | CompilerIntrinsic::StrToUtf8 => (kind::BYTES, STRIDE_BYTES),
+            CompilerIntrinsic::StrConcat
+            | CompilerIntrinsic::StrSlice
+            | CompilerIntrinsic::StrFromChars
+            | CompilerIntrinsic::StrFromUtf8 => (kind::STR, STRIDE_CHARS),
             _ => (kind::LIST, STRIDE_CELLS),
         };
         let list = self.store().alloc(kind, stride, len, 0);
         let list = self.check(list)?;
-        // The `some` that holds the slice is allocated before anything is
-        // filled: a store that cannot hold it leaves every count as it was.
-        let some = if matches!(
-            row,
-            CompilerIntrinsic::ListSlice | CompilerIntrinsic::BytesSlice
-        ) {
-            match self.store().alloc(kind::VARIANT, STRIDE_CELLS, 1, SOME) {
+        // The `some` that holds a slice, and the `ok` that holds a decoded
+        // text, is allocated before anything is filled: a store that cannot
+        // hold it leaves every count as it was.
+        let holder = match row {
+            CompilerIntrinsic::ListSlice
+            | CompilerIntrinsic::BytesSlice
+            | CompilerIntrinsic::StrSlice => Some(SOME),
+            CompilerIntrinsic::StrFromUtf8 => Some(OK),
+            _ => None,
+        };
+        let some = if let Some(case) = holder {
+            match self.store().alloc(kind::VARIANT, STRIDE_CELLS, 1, case) {
                 Ok(some) => Some(some),
                 Err(error) => {
                     let released = self.store().release(list);
@@ -606,7 +677,7 @@ impl Context<'_> {
         if filled != measured {
             return Err(self.trap(Trap::InvalidCheckedProgram, 0));
         }
-        self.add_charge(u64::from(len));
+        self.add_charge(u64::from(len.max(read)));
         let Some(some) = some else {
             return Ok(Cell::reference(list));
         };
@@ -628,6 +699,13 @@ impl Context<'_> {
         let bytes = |cell: Cell| {
             let object = cell.as_ref().ok_or(StoreError::Fault)?;
             if store.kind(object)? != kind::BYTES {
+                return Err(StoreError::Fault);
+            }
+            Ok(i64::from(object.offset()))
+        };
+        let text = |cell: Cell| {
+            let object = cell.as_ref().ok_or(StoreError::Fault)?;
+            if store.kind(object)? != kind::STR {
                 return Err(StoreError::Fault);
             }
             Ok(i64::from(object.offset()))
@@ -678,6 +756,34 @@ impl Context<'_> {
                 Ok(vec![at(*first)?, at(*second)?])
             }
             (CompilerIntrinsic::DictEntries, [dict]) => Ok(vec![at(*dict)?]),
+            (CompilerIntrinsic::StrFromChars, [cell]) => {
+                let list = list_of(store, *cell)?;
+                // A `Str` holds Unicode scalar values only: each element is
+                // checked before any text is made.
+                for index in 0..store.len(list)? {
+                    if scalar_of(store.cell(list, index)?).is_none() {
+                        return Err(StoreError::Fault);
+                    }
+                }
+                Ok(vec![i64::from(list.offset())])
+            }
+            (CompilerIntrinsic::StrLength | CompilerIntrinsic::StrToUtf8, [value]) => {
+                Ok(vec![text(*value)?])
+            }
+            // An atom is its one canonical text: the structural order of
+            // atoms reads it as its scalars.
+            (CompilerIntrinsic::StrToChars, [value]) => {
+                let object = value.as_ref().ok_or(StoreError::Fault)?;
+                if !matches!(store.kind(object)?, kind::STR | kind::ATOM) {
+                    return Err(StoreError::Fault);
+                }
+                Ok(vec![i64::from(object.offset())])
+            }
+            (CompilerIntrinsic::StrFromUtf8, [value]) => Ok(vec![bytes(*value)?]),
+            (CompilerIntrinsic::StrConcat, [a, b]) => Ok(vec![text(*a)?, text(*b)?]),
+            (CompilerIntrinsic::StrSlice, [value, start, end]) => {
+                Ok(vec![text(*value)?, bound(*start)?, bound(*end)?])
+            }
             (CompilerIntrinsic::ListSlice, [list, start, end]) => {
                 Ok(vec![at(*list)?, bound(*start)?, bound(*end)?])
             }
@@ -1379,6 +1485,11 @@ mod tests {
             | CompilerIntrinsic::BytesFromList
             | CompilerIntrinsic::BytesToList
             | CompilerIntrinsic::DictEntries
+            | CompilerIntrinsic::StrLength
+            | CompilerIntrinsic::StrToChars
+            | CompilerIntrinsic::StrFromChars
+            | CompilerIntrinsic::StrToUtf8
+            | CompilerIntrinsic::StrFromUtf8
             | CompilerIntrinsic::Convert(_, _) => 1,
             ASSERT_EQUAL
             | STR_EQUAL
@@ -1388,8 +1499,9 @@ mod tests {
             | CompilerIntrinsic::GrantLimit
             | CompilerIntrinsic::GrantRestrict
             | CompilerIntrinsic::GrantSub
-            | CompilerIntrinsic::BytesConcat => 2,
-            SLICE | CompilerIntrinsic::BytesSlice => 3,
+            | CompilerIntrinsic::BytesConcat
+            | CompilerIntrinsic::StrConcat => 2,
+            SLICE | CompilerIntrinsic::BytesSlice | CompilerIntrinsic::StrSlice => 3,
             CompilerIntrinsic::Integer(_, IntegerOp::Neg | IntegerOp::NegChecked)
             | CompilerIntrinsic::Float(_, FloatOp::Neg) => 1,
             CompilerIntrinsic::Float(
@@ -1531,6 +1643,368 @@ mod tests {
             |ctx| ctx.build(0, kind::LIST, 0, &[]).unwrap(),
             CompilerIntrinsic::BytesToList,
             &[0],
+        );
+    }
+
+    /// What a text row wrote, read back from the store.
+    #[derive(Debug, PartialEq, Eq)]
+    enum Read {
+        Count(u64),
+        Text(String),
+        Bytes(Vec<u8>),
+        Some(String),
+        None,
+        Ok(String),
+        Err(u32),
+    }
+
+    /// The text of the `Str` a cell refers to.
+    fn text_at(ctx: &mut Context<'_>, cell: Cell) -> String {
+        let text = cell.as_ref().expect("a reference");
+        assert_eq!(ctx.store().kind(text).unwrap(), kind::STR);
+        ctx.store().text(text).unwrap()
+    }
+
+    /// Fills slot `0..` with `operands`: a `Str` as text, a `Bytes` as bytes
+    /// and a `U64` as its cell.
+    fn put_values(ctx: &mut Context<'_>, operands: &[Value]) -> Vec<u32> {
+        let mut slots = Vec::new();
+        for (slot, value) in (0_u32..).zip(operands) {
+            match value {
+                Value::Str(text) => ctx.constant_text(slot, kind::STR, text).unwrap(),
+                Value::Bytes(bytes) => put_bytes(ctx, slot, bytes),
+                Value::U64(bound) => ctx.scalar(slot, class::I64, *bound).unwrap(),
+                other => panic!("no text operand {other:?}"),
+            }
+            slots.push(slot);
+        }
+        slots
+    }
+
+    /// Reads the result of the text row `row` in [`DST`].
+    fn read_text_row(ctx: &mut Context<'_>, row: CompilerIntrinsic) -> Read {
+        let cell = ctx.slot(DST).unwrap();
+        match row {
+            CompilerIntrinsic::StrLength => {
+                assert_eq!(cell.class, class::I64);
+                Read::Count(cell.bits)
+            }
+            CompilerIntrinsic::StrConcat | CompilerIntrinsic::StrFromChars => {
+                Read::Text(text_at(ctx, cell))
+            }
+            CompilerIntrinsic::StrToUtf8 => {
+                let object = cell.as_ref().unwrap();
+                assert_eq!(ctx.store().kind(object).unwrap(), kind::BYTES);
+                Read::Bytes(ctx.store().byte_values(object).unwrap())
+            }
+            CompilerIntrinsic::StrSlice => match some(ctx, DST) {
+                Some(text) => Read::Some(text_at(ctx, text)),
+                None => Read::None,
+            },
+            CompilerIntrinsic::StrFromUtf8 => match read_checked(ctx) {
+                Ok(text) => Read::Ok(text_at(ctx, text)),
+                Err(error) => Read::Err(error),
+            },
+            other => panic!("no text row {}", other.symbol()),
+        }
+    }
+
+    /// Runs the text row `row` over `operands`, which stay borrowed, and
+    /// answers what it wrote and the quota it charged. Dropping the result
+    /// leaves the store as it was: the result is all the row allocated.
+    fn run_text_row(row: CompilerIntrinsic, operands: &[Value]) -> (Read, u64) {
+        in_frame(|ctx| {
+            let slots = put_values(ctx, operands);
+            let cells: Vec<Cell> =
+                slots.iter().map(|slot| ctx.slot(*slot).unwrap()).collect();
+            let before = ctx.store().live_size();
+            ctx.intrinsic(row, &slots, DST, 0).unwrap();
+            let after: Vec<Cell> =
+                slots.iter().map(|slot| ctx.slot(*slot).unwrap()).collect();
+            assert_eq!(cells, after, "operands are borrowed");
+            assert_eq!(ctx.trap_record(), None);
+            let charge = ctx.take_charge();
+            let read = read_text_row(ctx, row);
+            ctx.drop_slot(DST).unwrap();
+            assert_eq!(ctx.store().live_size(), before, "{}", row.symbol());
+            (read, charge)
+        })
+    }
+
+    /// Every sample vector of the registry for `str.length`, `str.concat`,
+    /// `str.slice`, `str.toUtf8` and `str.fromUtf8`, run through
+    /// [`Context::intrinsic`], the code the stepper and generated code both
+    /// reach. The vectors hold multibyte and non-BMP text, empty text, and
+    /// malformed UTF-8. A building row charges one unit for each component it
+    /// built, and a decoding at least one for each byte it read; a length
+    /// charges nothing.
+    #[test]
+    fn every_vector_of_every_text_row_matches_through_the_context() {
+        let rows = [
+            CompilerIntrinsic::StrLength,
+            CompilerIntrinsic::StrConcat,
+            CompilerIntrinsic::StrSlice,
+            CompilerIntrinsic::StrToUtf8,
+            CompilerIntrinsic::StrFromUtf8,
+        ];
+        let mut errors = 0;
+        for row in rows {
+            assert!(INTRINSICS.contains(&row), "{}", row.symbol());
+            let mut ran = 0;
+            for vector in row.vectors() {
+                let (got, charge) = run_text_row(row, &vector.operands);
+                let want = match &vector.outcome {
+                    Outcome::Value(Value::U64(count)) => Read::Count(*count),
+                    Outcome::Value(Value::Str(text)) => Read::Text(text.clone()),
+                    Outcome::Value(Value::Bytes(bytes)) => Read::Bytes(bytes.clone()),
+                    Outcome::Some(Value::Str(text)) => Read::Some(text.clone()),
+                    Outcome::None => Read::None,
+                    Outcome::Ok(Value::Str(text)) => Read::Ok(text.clone()),
+                    Outcome::Err("invalidFormat") => {
+                        errors += 1;
+                        Read::Err(INVALID_FORMAT)
+                    }
+                    other => panic!("unaccounted vector {other:?}"),
+                };
+                assert_eq!(got, want, "{} {vector:?}", row.symbol());
+                let built = match &want {
+                    Read::Text(text) | Read::Some(text) | Read::Ok(text) => {
+                        text.chars().count()
+                    }
+                    Read::Bytes(bytes) => bytes.len(),
+                    Read::Count(_) | Read::None | Read::Err(_) => 0,
+                };
+                let read = match vector.operands.first() {
+                    Some(Value::Bytes(bytes)) => bytes.len(),
+                    _ => 0,
+                };
+                let units = u64::try_from(built.max(read)).unwrap();
+                assert_eq!(charge, units, "{} {vector:?}", row.symbol());
+                ran += 1;
+            }
+            assert!(ran > 0, "`{}` has no vector", row.symbol());
+        }
+        assert!(errors > 0, "a vector decodes malformed UTF-8");
+    }
+
+    /// 06 "Character, sequence and dictionary operations": a `Str` is a
+    /// sequence of Unicode scalar values. Length and slices count scalars, so
+    /// a non-BMP scalar and a combining mark are one each, and text survives
+    /// unpacking to its characters and packing back after the source is
+    /// released.
+    #[test]
+    fn text_counts_and_slices_scalars_and_survives_its_characters() {
+        let text = "a\u{e9}e\u{301}\u{1f600}z";
+        let scalars: Vec<char> = text.chars().collect();
+        assert_eq!(scalars.len(), 6);
+        let (count, _) =
+            run_text_row(CompilerIntrinsic::StrLength, &[Value::Str(text.to_owned())]);
+        assert_eq!(count, Read::Count(6));
+        for (start, end, want) in [
+            (1, 2, Some("\u{e9}")),
+            (2, 4, Some("e\u{301}")),
+            (3, 4, Some("\u{301}")),
+            (4, 5, Some("\u{1f600}")),
+            (6, 6, Some("")),
+            (0, 7, None),
+            (5, 4, None),
+        ] {
+            let (got, _) = run_text_row(
+                CompilerIntrinsic::StrSlice,
+                &[
+                    Value::Str(text.to_owned()),
+                    Value::U64(start),
+                    Value::U64(end),
+                ],
+            );
+            let want = want.map_or(Read::None, |piece| Read::Some(piece.to_owned()));
+            assert_eq!(got, want, "{start}..{end}");
+        }
+        in_frame(|ctx| {
+            ctx.constant_text(0, kind::STR, text).unwrap();
+            ctx.intrinsic(CompilerIntrinsic::StrToChars, &[0], 1, 0)
+                .unwrap();
+            assert_eq!(ctx.take_charge(), 6);
+            let source = ctx.take_slot(0).unwrap();
+            ctx.store().drop_cell(source).unwrap();
+            assert_eq!(
+                elements(ctx, 1),
+                scalars
+                    .iter()
+                    .map(|&c| Cell::i32(u32::from(c)))
+                    .collect::<Vec<_>>()
+            );
+            ctx.intrinsic(CompilerIntrinsic::StrFromChars, &[1], 2, 0)
+                .unwrap();
+            let source = ctx.take_slot(1).unwrap();
+            ctx.store().drop_cell(source).unwrap();
+            assert_eq!(text_in(ctx, 2), text);
+            run_list(ctx, CompilerIntrinsic::StrConcat, &[2, 2]);
+            let source = ctx.take_slot(2).unwrap();
+            ctx.store().drop_cell(source).unwrap();
+            assert_eq!(text_in(ctx, DST), text.repeat(2));
+            assert_eq!(released(ctx), frame_only());
+        });
+        // The empty text packs and unpacks too.
+        in_frame(|ctx| {
+            ctx.constant_text(0, kind::STR, "").unwrap();
+            ctx.intrinsic(CompilerIntrinsic::StrToChars, &[0], 1, 0)
+                .unwrap();
+            assert_eq!(elements(ctx, 1), []);
+            ctx.intrinsic(CompilerIntrinsic::StrFromChars, &[1], 2, 0)
+                .unwrap();
+            assert_eq!(text_in(ctx, 2), "");
+        });
+    }
+
+    /// UTF-8 encodes each scalar in its shortest form and decodes only well
+    /// formed sequences: an overlong form, a truncated sequence, an encoded
+    /// surrogate and a value past U+10FFFF are `invalidFormat`, and nothing of
+    /// the text they began is left allocated.
+    #[test]
+    fn utf8_round_trips_and_malformed_sequences_are_typed_errors() {
+        let text = "\u{0}\u{7f}\u{80}\u{7ff}\u{800}\u{ffff}\u{10000}\u{10ffff}";
+        let (encoded, _) =
+            run_text_row(CompilerIntrinsic::StrToUtf8, &[Value::Str(text.to_owned())]);
+        assert_eq!(encoded, Read::Bytes(text.as_bytes().to_vec()));
+        let (decoded, _) = run_text_row(
+            CompilerIntrinsic::StrFromUtf8,
+            &[Value::Bytes(text.as_bytes().to_vec())],
+        );
+        assert_eq!(decoded, Read::Ok(text.to_owned()));
+        for malformed in [
+            &[0xC0, 0xAF][..],
+            &[0xE0, 0x80, 0xAF],
+            &[0xF0, 0x80, 0x80, 0xAF],
+            &[0x61, 0xC3],
+            &[0xE2, 0x82],
+            &[0xF0, 0x9F, 0x98],
+            &[0xED, 0xA0, 0x80],
+            &[0xF4, 0x90, 0x80, 0x80],
+            &[0x80],
+            &[0xFF],
+        ] {
+            let (got, charge) = run_text_row(
+                CompilerIntrinsic::StrFromUtf8,
+                &[Value::Bytes(malformed.to_vec())],
+            );
+            assert_eq!(got, Read::Err(INVALID_FORMAT), "{malformed:x?}");
+            assert_eq!(charge, u64::try_from(malformed.len()).unwrap());
+        }
+    }
+
+    /// A text row builds its result, and the `some` or `ok` that holds it, before
+    /// anything is filled: a store that cannot hold them ends the run with
+    /// the host event, leaves every count as it was and the destination
+    /// empty, and the same call succeeds once the memory is back.
+    #[test]
+    fn a_text_building_row_that_cannot_allocate_is_the_memory_host_event() {
+        let text = || Value::Str("\u{e9}\u{1f600}".to_owned());
+        let cases: [(CompilerIntrinsic, Vec<Value>); 6] = [
+            (CompilerIntrinsic::StrConcat, vec![text(), text()]),
+            (
+                CompilerIntrinsic::StrSlice,
+                vec![text(), Value::U64(0), Value::U64(1)],
+            ),
+            (CompilerIntrinsic::StrToUtf8, vec![text()]),
+            (
+                CompilerIntrinsic::StrFromUtf8,
+                vec![Value::Bytes("\u{e9}".as_bytes().to_vec())],
+            ),
+            (
+                CompilerIntrinsic::StrFromUtf8,
+                vec![Value::Bytes(vec![0xC3])],
+            ),
+            (CompilerIntrinsic::StrToChars, vec![text()]),
+        ];
+        for (row, operands) in cases {
+            let mut host = Refusing::default();
+            let mut ctx = Context::new(LIMIT, 0, &mut host);
+            ctx.enter(0, SLOTS).unwrap();
+            let slots = put_values(&mut ctx, &operands);
+            let baseline = ctx.store().live_size();
+            ctx.intrinsic(row, &slots, DST, 0).unwrap();
+            let fits = ctx.store().live_size();
+            ctx.drop_slot(DST).unwrap();
+            assert_eq!(ctx.store().live_size(), baseline);
+            let mut host = Refusing::default();
+            let mut ctx = Context::new(fits, 0, &mut host);
+            ctx.enter(0, SLOTS).unwrap();
+            let slots = put_values(&mut ctx, &operands);
+            let held = ctx
+                .store()
+                .alloc(kind::VARIANT, STRIDE_CELLS, 0, 0)
+                .unwrap();
+            let before = ctx.store().live_size();
+            assert_eq!(
+                ctx.intrinsic(row, &slots, DST, 0),
+                Err(Halt::Exhausted),
+                "{}",
+                row.symbol()
+            );
+            assert_eq!(ctx.store().live_size(), before, "{}", row.symbol());
+            assert_eq!(ctx.slot(DST).unwrap(), Cell::EMPTY);
+            assert_eq!(ctx.trap_record(), None);
+            assert_eq!(
+                ctx.take_charge(),
+                0,
+                "a row that did not complete charges nothing"
+            );
+            ctx.store().release(held).unwrap();
+            ctx.intrinsic(row, &slots, DST, 0).unwrap();
+        }
+    }
+
+    /// A text row's operands are what the checker gives it: a list that holds
+    /// a surrogate, a value past U+10FFFF or a 64-bit cell is no `List(Char)`,
+    /// and an atom, a `Bytes` or a list is no `Str`. Each is a toolchain
+    /// defect, found before any text is made.
+    #[test]
+    fn a_text_row_over_a_wrong_operand_is_a_toolchain_defect() {
+        for (tag, bits) in [
+            (class::I32, 0xD800),
+            (class::I32, 0x11_0000),
+            (class::I64, 65),
+        ] {
+            defect(
+                "a list that holds no scalar",
+                |ctx| {
+                    ctx.scalar(1, class::I32, 65).unwrap();
+                    ctx.scalar(2, tag, bits).unwrap();
+                    ctx.build(0, kind::LIST, 0, &[1, 2]).unwrap();
+                },
+                CompilerIntrinsic::StrFromChars,
+                &[0],
+            );
+        }
+        for row in [CompilerIntrinsic::StrLength, CompilerIntrinsic::StrToUtf8] {
+            defect(
+                "an atom",
+                |ctx| ctx.constant_text(0, kind::ATOM, "a").unwrap(),
+                row,
+                &[0],
+            );
+            defect(
+                "a list",
+                |ctx| ctx.build(0, kind::LIST, 0, &[]).unwrap(),
+                row,
+                &[0],
+            );
+        }
+        defect(
+            "a `Str` to decode",
+            |ctx| ctx.constant_text(0, kind::STR, "a").unwrap(),
+            CompilerIntrinsic::StrFromUtf8,
+            &[0],
+        );
+        defect(
+            "a `Bytes` to join",
+            |ctx| {
+                ctx.constant_text(0, kind::STR, "a").unwrap();
+                put_bytes(ctx, 1, b"a");
+            },
+            CompilerIntrinsic::StrConcat,
+            &[0, 1],
         );
     }
 
@@ -1786,7 +2260,9 @@ mod tests {
                             CompilerIntrinsic::Float(float, _) => {
                                 float::class_of(*float)
                             }
-                            &SLICE | CompilerIntrinsic::BytesSlice => class::I64,
+                            &SLICE
+                            | CompilerIntrinsic::BytesSlice
+                            | CompilerIntrinsic::StrSlice => class::I64,
                             _ => class::I32,
                         };
                         let list = (matches!(
@@ -1797,6 +2273,7 @@ mod tests {
                                 | SLICE
                                 | CompilerIntrinsic::BytesFromList
                                 | CompilerIntrinsic::DictEntries
+                                | CompilerIntrinsic::StrFromChars
                         ) && slot == 0)
                             || (*row == CONCAT && slot < 2);
                         let parse = matches!(
@@ -1810,6 +2287,7 @@ mod tests {
                                 CompilerIntrinsic::BytesLength
                                     | CompilerIntrinsic::BytesSlice
                                     | CompilerIntrinsic::BytesToList
+                                    | CompilerIntrinsic::StrFromUtf8
                             ))
                             || (slot < 2
                                 && matches!(
@@ -1827,7 +2305,17 @@ mod tests {
                                 _ => "0",
                             };
                             ctx.constant_text(slot, kind::STR, zero).unwrap();
-                        } else if *row == STR_EQUAL {
+                        } else if *row == STR_EQUAL
+                            || (*row == CompilerIntrinsic::StrConcat && slot < 2)
+                            || (slot == 0
+                                && matches!(
+                                    row,
+                                    CompilerIntrinsic::StrLength
+                                        | CompilerIntrinsic::StrSlice
+                                        | CompilerIntrinsic::StrToChars
+                                        | CompilerIntrinsic::StrToUtf8
+                                ))
+                        {
                             ctx.constant_text(slot, kind::STR, "").unwrap();
                         } else {
                             let bits = u64::from(*row == ASSERT_TRUE && slot == 0);
@@ -2017,8 +2505,33 @@ mod tests {
                             CONCAT | CompilerIntrinsic::DictEntries => {
                                 assert_eq!(elements(ctx, DST), [])
                             }
-                            SLICE | CompilerIntrinsic::BytesSlice => {
+                            SLICE
+                            | CompilerIntrinsic::BytesSlice
+                            | CompilerIntrinsic::StrSlice => {
                                 assert_eq!(some(ctx, DST).map(|_| ()), Some(()))
+                            }
+                            // Over empty text, an empty list and empty bytes.
+                            CompilerIntrinsic::StrLength => {
+                                assert_eq!(ctx.slot(DST).unwrap(), Cell::i64(0))
+                            }
+                            CompilerIntrinsic::StrConcat
+                            | CompilerIntrinsic::StrFromChars => {
+                                assert_eq!(text_in(ctx, DST), "")
+                            }
+                            CompilerIntrinsic::StrToChars => {
+                                assert_eq!(elements(ctx, DST), [])
+                            }
+                            CompilerIntrinsic::StrToUtf8 => {
+                                let value = ctx.slot(DST).unwrap().as_ref().unwrap();
+                                assert_eq!(
+                                    ctx.store().byte_values(value).unwrap(),
+                                    Vec::<u8>::new()
+                                );
+                            }
+                            CompilerIntrinsic::StrFromUtf8 => {
+                                let text =
+                                    read_checked(ctx).expect("empty bytes decode");
+                                assert_eq!(text_at(ctx, text), "");
                             }
                             other => panic!("{other:?}"),
                         }
@@ -2401,8 +2914,8 @@ mod tests {
         let symbols: Vec<String> = INTRINSICS.iter().map(|row| row.symbol()).collect();
         // The rows held before keep their positions; 59 integer rows, 60 checked
         // rows, the four list rows, the 56 conversions, `str.equal`, the 14
-        // float rows, six byte rows, `dict.entries`, the two character rows and the 20 text rows
-        // follow.
+        // float rows, six byte rows, `dict.entries`, the two character rows, the
+        // 20 number text rows and the seven other text rows follow.
         assert_eq!(
             symbols[..5],
             [
@@ -2415,7 +2928,7 @@ mod tests {
         );
         assert_eq!(
             symbols.len(),
-            5 + 59 + 60 + 4 + 56 + 1 + 14 + 6 + 1 + 2 + 20 + 3
+            5 + 59 + 60 + 4 + 56 + 1 + 14 + 6 + 1 + 2 + 20 + 3 + 7
         );
         assert!(symbols.contains(&"i32.addChecked".to_owned()));
         assert_eq!(
@@ -2468,7 +2981,21 @@ mod tests {
             (symbols[226].as_str(), symbols[227].as_str()),
             ("f64.toStr", "f64.parse")
         );
-        assert!(!symbols.contains(&"str.toChars".to_owned()));
+        assert_eq!(
+            symbols[228..],
+            [
+                "grant.limit",
+                "grant.restrict",
+                "grant.sub",
+                "str.concat",
+                "str.length",
+                "str.slice",
+                "str.toChars",
+                "str.fromChars",
+                "str.toUtf8",
+                "str.fromUtf8"
+            ]
+        );
         let mut others = CompilerIntrinsic::all();
         others.push(CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Neg));
         others.push(CompilerIntrinsic::Convert(IntegerType::U8, IntegerType::U8));

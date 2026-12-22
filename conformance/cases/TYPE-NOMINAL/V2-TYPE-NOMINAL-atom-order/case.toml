@@ -1,0 +1,13 @@
+id = "V2-TYPE-NOMINAL-atom-order"
+rule = "V2-TYPE-NOMINAL-atom-order"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#character-sequence-and-dictionary-operations: atoms are ordered lexicographically by the UTF-8 bytes of the spelling: a prefix is less, the first differing byte decides, a multibyte scalar follows every ASCII one"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

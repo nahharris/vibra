@@ -437,6 +437,7 @@ V2-TYPE-NOMINAL-dict-key-float	active	02-type-system.md#dict-keys-equality-and-o
 V2-TYPE-NOMINAL-dict-key-function	active	02-type-system.md#dict-keys-equality-and-order
 V2-TYPE-NOMINAL-dict-key-tuple	active	02-type-system.md#dict-keys-equality-and-order
 V2-TYPE-NOMINAL-dict-key-atom	active	02-type-system.md#dict-keys-equality-and-order
+V2-TYPE-NOMINAL-atom-order	active	06-runtime.md#character-sequence-and-dictionary-operations
 V2-SRC-CALLS-lookup-list	active	01-source-language.md#application
 V2-SRC-CALLS-lookup-dict	active	01-source-language.md#application
 V2-SRC-CALLS-lookup-arity	active	02-type-system.md#application
@@ -660,6 +661,9 @@ V2-TYPE-GENERIC-expanding-bound	active	02-type-system.md#generics
 V2-TYPE-GENERIC-bound-same-instance	active	02-type-system.md#generics
 V2-TYPE-INTERFACE-str-members	active	06-runtime.md#character-sequence-and-dictionary-operations
 V2-TYPE-INTERFACE-str-utf8	active	06-runtime.md#character-sequence-and-dictionary-operations
+V2-TYPE-INTERFACE-str-scalar-boundaries	active	06-runtime.md#character-sequence-and-dictionary-operations
+V2-TYPE-INTERFACE-str-empty	active	06-runtime.md#character-sequence-and-dictionary-operations
+V2-TYPE-INTERFACE-str-utf8-ill-formed	active	06-runtime.md#character-sequence-and-dictionary-operations
 V2-TYPE-INTERFACE-str-trim	active	06-runtime.md#character-sequence-and-dictionary-operations
 V2-TYPE-INTERFACE-char-classifiers	active	06-runtime.md#character-sequence-and-dictionary-operations
 V2-TYPE-INTERFACE-str-order	active	06-runtime.md#character-sequence-and-dictionary-operations

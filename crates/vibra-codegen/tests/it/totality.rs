@@ -81,17 +81,17 @@ fn a_row_the_bridge_lacks_anywhere_refuses_the_whole_program() {
     }
     assert!(mixed.kinds().contains(&InstKind::Intrinsic));
     assert!(GENERATED.contains(&InstKind::Intrinsic));
-    assert!(!vibra_nexus_bridge::INTRINSICS.contains(&CompilerIntrinsic::StrLength));
+    assert!(!vibra_nexus_bridge::INTRINSICS.contains(&CompilerIntrinsic::ListNext));
     let proof = verified(&mixed).expect("verified");
     for target in TARGETS {
         assert_eq!(
             emit(proof, &target, &inputs(&mixed)).err(),
-            Some(EmitError::UnsupportedIntrinsic("str.length".to_owned()))
+            Some(EmitError::UnsupportedIntrinsic("list.next".to_owned()))
         );
     }
     assert_eq!(
-        EmitError::UnsupportedIntrinsic("str.length".to_owned()).to_string(),
-        "the code generator does not support the compiler row `str.length`"
+        EmitError::UnsupportedIntrinsic("list.next".to_owned()).to_string(),
+        "the code generator does not support the compiler row `list.next`"
     );
 }
 
@@ -131,11 +131,11 @@ fn every_row_is_generated_or_refused_by_name() {
     // `u8.equal`, `fs.validNames`, the three assertion rows, the 59 plain and 60 checked
     // integer rows, the four list rows, the 56 conversions, `str.equal`, the 14
     // float rows, six byte rows, `dict.entries`, the two character rows and the
-    // 20 text rows run.
+    // 20 number text rows, the three grant narrowings and the seven other text rows run.
     assert_eq!(refused, rows.len() - vibra_nexus_bridge::INTRINSICS.len());
     assert_eq!(
         vibra_nexus_bridge::INTRINSICS.len(),
-        5 + 59 + 60 + 4 + 56 + 1 + 14 + 6 + 1 + 2 + 20 + 3
+        5 + 59 + 60 + 4 + 56 + 1 + 14 + 6 + 1 + 2 + 20 + 3 + 7
     );
     let both = crate::programs::compiler_rows();
     let proof = verified(&both).expect("verified");

@@ -113,9 +113,9 @@ fn a_nested_product_and_a_discarded_child_bind_only_the_named_cells() {
 }
 
 /// A refutable parameter pattern never reaches the lowering: the checker
-/// refuses it. A packed `Str` wrapper pattern stays `other pattern`.
+/// refuses it. A packed `Str` wrapper pattern unpacks the scalars of the text.
 #[test]
-fn a_refutable_parameter_is_refused_and_a_packed_wrapper_stays_other_pattern() {
+fn a_refutable_parameter_is_refused_and_a_packed_wrapper_unpacks() {
     let diagnostics = refused_by_checker(
         "fn sample takes {Option.some(value: x): Option(U8)} returns r: U8 do
           return x
@@ -132,11 +132,11 @@ fn a_refutable_parameter_is_refused_and_a_packed_wrapper_stays_other_pattern() {
     assert!(form::REFUSED.contains(&form::OTHER_PATTERN));
 
     let packed = "
-        fn sample returns r: U8 do
-          let Str(chars) be \"hi\" endlet
-          return 1u8
+        fn sample returns r: Char do
+          let Str([_ second _]) be \"h\u{e9}\u{1f600}\" else return 'x' endlet
+          return second
         endfn";
-    assert_eq!(crate::refusal(&checked(packed).1), form::OTHER_PATTERN);
+    binds(packed, Value::Char('\u{e9}'));
 }
 
 /// The initializer of a destructuring `let` is evaluated once.

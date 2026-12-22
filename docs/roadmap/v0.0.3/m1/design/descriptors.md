@@ -456,10 +456,11 @@ Steps 30 and 31 own the instruction. This note fixes what it reads.
   canonical field order for a record, and answers at the first that is not
   equal; the last is a tail transfer. The default members of the interface
   are inherited bodies, lowered once, as for a declared row. `Atom`'s
-  `equal` compares the spellings with `str.equal`. No row orders atoms
-  (their order is by the UTF-8 bytes of the spelling, which no intrinsic
-  gives), so an `Ordered` call in a program where an atom descriptor can
-  reach it, and a dict whose key mentions an atom, are refused. `List`,
+  `equal` compares the spellings with `str.equal`. Its `compare` (36)
+  reads both spellings as lists of scalars with `str.toChars` and walks
+  them in a loop: the first differing scalar decides, else the shorter is
+  `less`. Scalar order is the order of their UTF-8 encodings, so this is
+  the spec's order by the UTF-8 bytes of the spelling. `List`,
   `Option` and `Dict` implement neither interface
   ([spec](../../../../spec/02-type-system.md#dict-keys-equality-and-order)),
   so they have no row.

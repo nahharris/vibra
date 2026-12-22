@@ -264,7 +264,7 @@ The final row requires every branch of this graph.
 | 33 | X3-15 | [Default members](steps/33.md) | 30 | landed | [evidence](evidence/33-default-members.md) |
 | 34 | X3-16 | [Lists](steps/34.md) | 04 | landed | [evidence](evidence/34-lists.md) |
 | 35 | X3-16 | [Dictionaries](steps/35.md) | 09, 34, 30 | landed | [evidence](evidence/35-dictionaries.md) |
-| 36 | X3-16 | [Strings](steps/36.md) | 08, 34 | not started | — |
+| 36 | X3-16 | [Strings](steps/36.md) | 08, 34 | landed | [evidence](evidence/36-strings.md) |
 | 37 | X3-16 | [Bytes](steps/37.md) | 34 | landed | [evidence](evidence/37-bytes.md) |
 | 38 | X3-16 | [Lookup](steps/38.md) | 10, 35, 36, 37 | not started | — |
 | 39 | X3-16 | [Iteration](steps/39.md) | 30, 38 | not started | — |

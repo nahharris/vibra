@@ -362,7 +362,7 @@ fn instruction_cases() -> Vec<Case> {
     };
     let intrinsic = |dst: u32, arg: u32, origin: u32| Inst::Intrinsic {
         dst: Slot(dst),
-        intrinsic: CompilerIntrinsic::StrLength,
+        intrinsic: CompilerIntrinsic::ListNext,
         args: vec![Slot(arg)],
         origin: OriginId(origin),
     };

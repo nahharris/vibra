@@ -2132,13 +2132,13 @@ fn the_whole_corpus_is_classified() {
         1,
     );
     let matched = text.replacen(
-        "V2-RUNTIME-run-stdin\tpending v0.0.3-m1",
-        "V2-RUNTIME-run-stdin\tmatched",
+        "V2-RUNTIME-run-stale-approval-reported\tpending v0.0.3-m1",
+        "V2-RUNTIME-run-stale-approval-reported\tmatched",
         1,
     );
     for (altered, id) in [
         (pending, "V2-RUNTIME-slice-reads-twice"),
-        (matched, "V2-RUNTIME-run-stdin"),
+        (matched, "V2-RUNTIME-run-stale-approval-reported"),
     ] {
         assert_ne!(altered, text);
         let altered = Inventory::parse(&altered).expect("the copy parses");
@@ -2237,7 +2237,7 @@ fn runner(cases: &Path) -> (Option<i32>, String) {
 /// case and the form. The same corpus with the row pending passes.
 #[test]
 fn a_failed_match_fails_the_runner() {
-    let id = "V2-RUNTIME-run-stdin";
+    let id = "V2-RUNTIME-run-stale-approval-reported";
     let (status, stdout) =
         runner(&corpus_of("refused-pending", id, "pending v0.0.3-m1"));
     assert_eq!(status, Some(0), "{stdout}");
@@ -2677,7 +2677,10 @@ fn one_build_per_case() {
     };
     assert_eq!(built(&native), (9, 18, 9));
 
-    for id in ["V2-RUNTIME-run-stdin", "V2-TYPE-NOMINAL-dict-key-atom"] {
+    for id in [
+        "V2-RUNTIME-run-stale-approval-reported",
+        "V2-SRC-CALLS-lookup-list",
+    ] {
         for &quota in Quota::ALL {
             let observed =
                 native.observe(corpus_case(&corpus, id), Executor::Native, quota);
@@ -3015,7 +3018,7 @@ fn atk_parity_matched_must_match() {
     if let Err(reason) = native_target() {
         return not_run("atk_parity_matched_must_match", reason);
     }
-    let refused = "V2-RUNTIME-run-stdin";
+    let refused = "V2-RUNTIME-run-stale-approval-reported";
     let cases = corpus_with_cells(
         "native-refused-matched",
         refused,
@@ -3110,13 +3113,13 @@ fn every_windows_cell_says_what_native_code_did() {
         1,
     );
     let matched = text.replacen(
-        "V2-RUNTIME-run-stdin\tpending v0.0.3-m1\tpending v0.0.3-m1",
-        "V2-RUNTIME-run-stdin\tpending v0.0.3-m1\tmatched",
+        "V2-RUNTIME-run-stale-approval-reported\tpending v0.0.3-m1\tpending v0.0.3-m1",
+        "V2-RUNTIME-run-stale-approval-reported\tpending v0.0.3-m1\tmatched",
         1,
     );
     for (altered, id) in [
         (pending, "V2-RUNTIME-slice-reads-twice"),
-        (matched, "V2-RUNTIME-run-stdin"),
+        (matched, "V2-RUNTIME-run-stale-approval-reported"),
     ] {
         assert_ne!(altered, text);
         let altered = Inventory::parse(&altered).expect("the copy parses");
@@ -3175,7 +3178,11 @@ fn a_build_without_its_tools_is_a_failure() {
 fn each_runner_removes_a_directory_of_its_own() {
     let id = "V2-RUNTIME-slice-reads-twice";
     let passes = corpus_of("runner-directory", id, "matched");
-    let fails = corpus_of("runner-directory-failed", "V2-RUNTIME-run-stdin", "matched");
+    let fails = corpus_of(
+        "runner-directory-failed",
+        "V2-RUNTIME-run-stale-approval-reported",
+        "matched",
+    );
     let temporary = scratch_directory("runner-temporary");
     let runs = [&passes, &passes, &fails].map(|cases| {
         Command::new(env!("CARGO_BIN_EXE_vibra-conformance"))

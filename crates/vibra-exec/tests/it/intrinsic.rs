@@ -50,7 +50,11 @@ const LIST: ExpectedClass = ExpectedClass::Object;
 /// 06 "Character, sequence and dictionary operations": `char.toU32` is
 /// `Fn({Char} U32)` and `char.fromU32` `Fn({U32} Option(Char))`; a `Char` is an
 /// `I32` cell. `toStr` of a number type `T` is `Fn({T} Str)` and `parse`
-/// `Fn({Str} Result(T ConversionError))`.
+/// `Fn({Str} Result(T ConversionError))`. `str.length` is `Fn({Str} U64)`,
+/// `str.concat` `Fn({Str Str} Str)`, `str.slice` `Fn({Str U64 U64}
+/// Option(Str))`, `str.toChars` `Fn({Str} List(Char))`, `str.fromChars`
+/// `Fn({List(Char)} Str)`, `str.toUtf8` `Fn({Str} Bytes)` and
+/// `str.fromUtf8` `Fn({Bytes} Result(Str ConversionError))`.
 ///
 /// A row of `INTRINSIC_ROWS` this table does not name stops every test of
 /// this file, so a row cannot gain a rule without its programs.
@@ -79,6 +83,19 @@ fn owed(row: CompilerIntrinsic) -> (Vec<ExpectedClass>, ExpectedClass) {
         }
         "char.toU32" => return (vec![W32], W32),
         "char.fromU32" => return (vec![W32], ExpectedClass::Object),
+        "str.length" => return (vec![ExpectedClass::Object], W64),
+        "str.concat" => {
+            return (
+                vec![ExpectedClass::Object, ExpectedClass::Object],
+                ExpectedClass::Object,
+            );
+        }
+        "str.slice" => {
+            return (vec![ExpectedClass::Object, W64, W64], ExpectedClass::Object);
+        }
+        "str.toChars" | "str.fromChars" | "str.toUtf8" | "str.fromUtf8" => {
+            return (vec![ExpectedClass::Object], ExpectedClass::Object);
+        }
         _ => {}
     }
     let (owner, member) = symbol.split_once('.').expect("a dotted symbol");
@@ -537,8 +554,8 @@ fn the_result_of_a_row_has_the_class_of_its_rule() {
     }
     assert_eq!(
         objects,
-        8 + 60 + 3 + 38 + 2 + 4 + 1 + 1 + 20 + 3,
-        "orderings, checked arithmetic, the three list rows that build, partial conversions, the two total orders, four byte builders, `dict.entries`, `char.fromU32` and the text rows"
+        8 + 60 + 3 + 38 + 2 + 4 + 1 + 1 + 20 + 3 + 6,
+        "orderings, checked arithmetic, the three list rows that build, partial conversions, the two total orders, four byte builders, `dict.entries`, `char.fromU32`, the number text rows, the three grant narrowings and the six text rows that build"
     );
     assert_eq!(
         floats,
@@ -706,8 +723,21 @@ fn the_rows_with_a_rule_are_those_of_the_slice() {
     }
     assert_eq!(symbols[206..228], text[..]);
     assert_eq!(
-        symbols[228..],
+        symbols[228..231],
         ["grant.limit", "grant.restrict", "grant.sub"]
+    );
+    // Then the other text rows of the same section.
+    assert_eq!(
+        symbols[231..],
+        [
+            "str.concat",
+            "str.length",
+            "str.slice",
+            "str.toChars",
+            "str.fromChars",
+            "str.toUtf8",
+            "str.fromUtf8"
+        ]
     );
     for row in CompilerIntrinsic::all() {
         assert_eq!(
@@ -803,7 +833,7 @@ fn a_value_that_names_no_row_is_rejected() {
 /// or its count. An executor rejects the program by the row's name.
 #[test]
 fn a_registered_row_without_a_rule_is_checked_for_occupancy_only() {
-    let row = CompilerIntrinsic::StrLength;
+    let row = CompilerIntrinsic::ListNext;
     assert!(row.is_row());
     assert!(!INTRINSIC_ROWS.contains(&row));
     let over = |setup: Vec<Inst>, args: &[u32], dst: u32| {

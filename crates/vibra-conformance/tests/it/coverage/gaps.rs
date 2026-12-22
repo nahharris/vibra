@@ -51,8 +51,8 @@ const TEST_CASE: &str = "V2-PROJECT-test-order";
 /// The operation whose root the stepper and the linked process both run.
 const ROOT_OPERATION: &str = "interpret";
 /// An `interpret` case whose root reaches a form the slice does not have: its
-/// entry builds a dict whose key is an atom, which no row orders.
-const REFUSED_ROOT_CASE: &str = "V2-TYPE-NOMINAL-dict-key-atom";
+/// entry looks a list up by application (step 38).
+const REFUSED_ROOT_CASE: &str = "V2-SRC-CALLS-lookup-list";
 
 /// A piece of item 13.
 enum Part {
@@ -1091,8 +1091,7 @@ fn a_record_entry_parameter_is_supported() {
 /// `list.length`, `list.append`, `list.concat` and `list.slice` are in the
 /// slice, as intrinsics and, for the three that copy, as native rows: each
 /// cell inverted is untrue. `list.next` and `list.fold` (steps 39 and 41) stay
-/// gaps, and a native routine the execution IR has no rule for proves
-/// nothing: `str.concat` stays a gap as a native row.
+/// gaps.
 #[test]
 fn the_list_and_byte_rows_are_supported_and_their_neighbours_stay_gaps() {
     let text = text();
@@ -1135,7 +1134,6 @@ fn the_list_and_byte_rows_are_supported_and_their_neighbours_stay_gaps() {
     for (kind, name) in [
         (GapKind::Intrinsic, "list.next"),
         (GapKind::Intrinsic, "list.fold"),
-        (GapKind::NativeRow, "str.concat"),
     ] {
         let row = gaps.get(kind, name).expect("a row");
         assert_eq!(row.windows, Support::Gap, "{kind} {name}");
@@ -1149,8 +1147,8 @@ fn the_list_and_byte_rows_are_supported_and_their_neighbours_stay_gaps() {
 /// `dict.entries` is in the slice as an intrinsic and as a native row, and a
 /// dict literal as a form (step 35): each cell inverted is untrue. `dict.next`,
 /// `dict.fromList` and `other dict key` stay gaps: iteration is step 39, a
-/// conversion selects `Ordered.compare` of an open key, and a key that
-/// mentions an atom is refused by that name: no row orders atoms.
+/// conversion selects `Ordered.compare` of an open key, and a key whose
+/// comparison can be neither named nor selected is refused by that name.
 #[test]
 fn dict_entries_and_literals_are_supported_and_their_neighbours_stay_gaps() {
     let text = text();
@@ -1182,39 +1180,42 @@ fn dict_entries_and_literals_are_supported_and_their_neighbours_stay_gaps() {
     }
 }
 
-/// `str.equal` is in the slice as an intrinsic and as a native row (step 63:
-/// literal patterns of a `Str` or an atom compare with it): each cell
-/// inverted is untrue. The other text rows stay gaps for step 36, and
-/// `other pattern` stays a gap: a `Char` literal and a `Str` or `Bytes`
-/// wrapper pattern are still refused by that name.
+/// Every text row is in the slice as an intrinsic and as a native row, and
+/// the `Str` constructor as a form (step 63 for `str.equal`, step 36 for the
+/// rest): each cell inverted is untrue. `other pattern` keeps its row.
 #[test]
-fn str_equal_is_supported_and_the_other_text_rows_stay_gaps() {
+fn the_text_rows_are_supported() {
     let text = text();
     let lists = lists();
     let truth = Truth::asking(Executor::Stepper);
     let gaps = parse(&text);
-    for kind in [GapKind::Intrinsic, GapKind::NativeRow] {
-        let row = gaps.get(kind, "str.equal").expect("a row");
-        assert_eq!(row.windows, Support::Supported, "{kind}");
-        assert_eq!(row.owner, Some(NATIVE_POSIX_OWNER), "{kind}");
-        let untrue = inverted(&text, kind, "str.equal", Column::Windows);
+    let rows = [
+        "str.concat",
+        "str.equal",
+        "str.length",
+        "str.slice",
+        "str.toChars",
+        "str.fromChars",
+        "str.toUtf8",
+        "str.fromUtf8",
+    ];
+    let cells = rows
+        .iter()
+        .flat_map(|name| [(GapKind::Intrinsic, *name), (GapKind::NativeRow, *name)])
+        .chain([(GapKind::Form, form::STR_CONSTRUCTOR)]);
+    for (kind, name) in cells {
+        let row = gaps.get(kind, name).expect("a row");
+        assert_eq!(row.windows, Support::Supported, "{kind} {name}");
+        assert_eq!(row.owner, Some(NATIVE_POSIX_OWNER), "{kind} {name}");
+        let untrue = inverted(&text, kind, name, Column::Windows);
         assert_eq!(
             faults(&parse(&untrue), &lists, &truth),
-            [Fault::Untrue(kind, "str.equal".to_owned(), Column::Windows)],
-            "{kind}"
+            [Fault::Untrue(kind, name.to_owned(), Column::Windows)],
+            "{kind} {name}"
         );
     }
-    for (kind, name) in [
-        (GapKind::Intrinsic, "str.length"),
-        (GapKind::Intrinsic, "str.concat"),
-        (GapKind::Intrinsic, "str.slice"),
-        (GapKind::NativeRow, "str.length"),
-        (GapKind::NativeRow, "str.slice"),
-        (GapKind::Form, form::OTHER_PATTERN),
-    ] {
-        let row = gaps.get(kind, name).expect("a row");
-        assert_eq!(row.windows, Support::Gap, "{kind} {name}");
-    }
+    let row = gaps.get(GapKind::Form, form::OTHER_PATTERN).expect("a row");
+    assert_eq!(row.windows, Support::Gap);
 }
 /// Probe each product capability independently, including indirect plan storage.
 #[test]
@@ -1468,13 +1469,13 @@ fn what_is_no_answer_for_an_operation_is_an_error() {
         )
         .without_cache()
     };
-    // Its entry reads standard input through `io.readAllText`, which calls
-    // `Str.concat`.
-    let refused = case("V2-RUNTIME-run-stdin");
+    // Its program walks a list and a dict through `Iter`, which calls
+    // `list.next` and `dict.next` (step 39).
+    let refused = case("V2-GRANT-release-optional-absent");
     let error = runs(refused, Executor::Stepper, &no_tools())
         .expect_err("a refused form is no answer");
     assert!(
-        error.contains("not lowered: unsupported intrinsic str.concat"),
+        error.contains("not lowered: unsupported intrinsic list."),
         "{error}"
     );
 
@@ -1613,14 +1614,7 @@ fn every_gap_has_an_owner() {
         let packs = gaps.get(GapKind::Intrinsic, intrinsic).expect("a row");
         assert_eq!(form.windows, packs.windows);
         assert_eq!(form.owner, packs.owner);
-        assert_eq!(
-            form.owner,
-            if constructor == form::BYTES_CONSTRUCTOR {
-                Some(NATIVE_POSIX_OWNER)
-            } else {
-                Some(NATIVE_WINDOWS_OWNER)
-            }
-        );
+        assert_eq!(form.owner, Some(NATIVE_POSIX_OWNER));
     }
 }
 
@@ -2099,7 +2093,7 @@ fn parity_agrees_with_the_gaps() {
         "a matched cell was checked"
     );
 
-    // Its root builds a dict whose key is an atom.
+    // Its root looks a list up by application.
     let refused = REFUSED_ROOT_CASE;
     let conflict = |id: &str, column, kind, name: &str| GapConflict {
         case_id: id.to_owned(),
@@ -2115,33 +2109,28 @@ fn parity_agrees_with_the_gaps() {
             refused,
             Column::Windows,
             GapKind::Form,
-            form::OTHER_DICT_KEY
+            form::LOOKUP
         )]
     );
     assert_eq!(
         conflicts[0].to_string(),
-        "native-parity.tsv row `V2-TYPE-NOMINAL-dict-key-atom` column \
-         `windows` is matched, and the case uses the form `other dict key`, \
+        "native-parity.tsv row `V2-SRC-CALLS-lookup-list` column \
+         `windows` is matched, and the case uses the form `Expr::Lookup`, \
          which native-gaps.tsv marks a gap there"
     );
-    // Every refused form is named, not the first alone: the case calls
-    // `io.readAllText`, whose body reads standard input and has a `try`, a
-    // literal pattern, which lowers, and `Str.concat`.
-    let several = "V2-RUNTIME-run-stdin";
+    // Every refused form is named, not the first alone, and a refused
+    // intrinsic does not end the search: the program walks a list and a dict
+    // through `Iter`, whose members call `list.next` and `dict.next`.
+    let several = "V2-GRANT-release-optional-absent";
     assert_eq!(
         marked(several, &[Column::Windows]).conflicts_with(&gaps, &index),
         [
             (GapKind::Form, form::OTHER_INTRINSIC),
-            (GapKind::Intrinsic, "str.concat"),
+            (GapKind::Intrinsic, "dict.next"),
+            (GapKind::Intrinsic, "list.next"),
         ]
         .map(|(kind, name)| conflict(several, Column::Windows, kind, name))
     );
-    // A refused intrinsic does not end the search: the entry calls
-    // `List.length`, which is refused too, before its first `Str.concat`.
-    let later = "V2-GRANT-release-optional-absent";
-    let conflicts = marked(later, &[Column::Windows]).conflicts_with(&gaps, &index);
-    let expected = conflict(later, Column::Windows, GapKind::Intrinsic, "str.concat");
-    assert!(conflicts.contains(&expected), "{expected}: {conflicts:?}");
 
     // The stepper is no platform, so its column is not read.
     let stepper = marked(refused, &[Column::Stepper]);

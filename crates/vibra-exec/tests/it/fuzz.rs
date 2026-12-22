@@ -288,10 +288,10 @@ fn scalar_op(rng: &mut Rng) -> ScalarOp {
 /// A row of the registry that has no rule: it verifies over any operands.
 fn unruled(rng: &mut Rng) -> CompilerIntrinsic {
     match rng.below(4) {
-        0 => CompilerIntrinsic::StrLength,
-        1 => CompilerIntrinsic::StrConcat,
-        2 => CompilerIntrinsic::StrToChars,
-        _ => CompilerIntrinsic::StrConcat,
+        0 => CompilerIntrinsic::ListNext,
+        1 => CompilerIntrinsic::ListFold,
+        2 => CompilerIntrinsic::DictNext,
+        _ => CompilerIntrinsic::DictFromList,
     }
 }
 

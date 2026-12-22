@@ -72,8 +72,9 @@ pub use verify::{
 /// The rows of [`INTRINSIC_ROWS`]: the two of the slice, the three assertion
 /// rows, the integer rows listed by type, the four list rows, the integer
 /// conversions, `str.equal`, the float rows listed by type, six byte rows,
-/// `dict.entries`, then the two character rows and `toStr` and `parse` of each
-/// number type.
+/// `dict.entries`, the two character rows, `toStr` and `parse` of each number
+/// type, the three grant narrowings, then the seven text rows other than
+/// `str.equal`.
 macro_rules! integer_rows {
     ($($integer:ident: $($op:ident)*;)* | $($source:ident => $($target:ident)*;)* | $($float:ident: $($float_op:ident)*;)*) => {
         &[
@@ -122,6 +123,13 @@ macro_rules! integer_rows {
             CompilerIntrinsic::GrantLimit,
             CompilerIntrinsic::GrantRestrict,
             CompilerIntrinsic::GrantSub,
+            CompilerIntrinsic::StrConcat,
+            CompilerIntrinsic::StrLength,
+            CompilerIntrinsic::StrSlice,
+            CompilerIntrinsic::StrToChars,
+            CompilerIntrinsic::StrFromChars,
+            CompilerIntrinsic::StrToUtf8,
+            CompilerIntrinsic::StrFromUtf8,
         ]
     };
 }
@@ -151,7 +159,9 @@ macro_rules! integer_rows {
 /// "Character, sequence and dictionary operations". Then come `char.toU32` and
 /// `char.fromU32` of the same section, and `toStr` then `parse` of every
 /// integer type of [`IntegerType::ALL`] and of `F32` and `F64`, the bodies of
-/// `From(T)` on `Str` and `TryFrom(Str)` on `T`. The three grant narrowings follow.
+/// `From(T)` on `Str` and `TryFrom(Str)` on `T`. The three grant narrowings
+/// follow, then `str.concat`, `str.length`, `str.slice`, `str.toChars`,
+/// `str.fromChars`, `str.toUtf8` and `str.fromUtf8` of the same section.
 pub const INTRINSIC_ROWS: &[CompilerIntrinsic] = integer_rows! {
     I8: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
     I16: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
@@ -224,6 +234,13 @@ pub struct IntrinsicRule {
 /// answers that value, and `char.fromU32` an `Option(Char)`, an object. A
 /// `toStr` row takes a number and answers a `Str`, and a `parse` row takes a
 /// `Str` and answers a `Result`: both are objects.
+///
+/// The other text rows take a `Str`, an object, and answer an object but
+/// `str.length`, whose count of scalars is a `U64`: `str.slice` takes two
+/// `U64` bounds and answers an `Option(Str)`, `str.toChars` a
+/// `List(Char)`, `str.fromChars` takes one and answers a `Str`,
+/// `str.toUtf8` answers a `Bytes`, and `str.fromUtf8` takes one and
+/// answers a `Result(Str ConversionError)`.
 #[must_use]
 pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
     const W32: ExpectedClass = ExpectedClass::Scalar(ScalarClass::I32);
@@ -320,6 +337,25 @@ pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
         CompilerIntrinsic::StrEqual => Some(IntrinsicRule {
             operands: &[ExpectedClass::Object, ExpectedClass::Object],
             result: BOOL,
+        }),
+        CompilerIntrinsic::StrLength => Some(IntrinsicRule {
+            operands: &[TEXT],
+            result: W64,
+        }),
+        CompilerIntrinsic::StrConcat => Some(IntrinsicRule {
+            operands: &[TEXT, TEXT],
+            result: TEXT,
+        }),
+        CompilerIntrinsic::StrSlice => Some(IntrinsicRule {
+            operands: &[TEXT, W64, W64],
+            result: ExpectedClass::Object,
+        }),
+        CompilerIntrinsic::StrToChars
+        | CompilerIntrinsic::StrFromChars
+        | CompilerIntrinsic::StrToUtf8
+        | CompilerIntrinsic::StrFromUtf8 => Some(IntrinsicRule {
+            operands: &[ExpectedClass::Object],
+            result: ExpectedClass::Object,
         }),
         CompilerIntrinsic::Convert(source, target) if row.is_row() => {
             Some(IntrinsicRule {

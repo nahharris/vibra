@@ -13,9 +13,17 @@
 //! A component of a tuple or a record is compared by the member a selection
 //! gives for the descriptor of its binder, in storage order, which is the
 //! order of the key: the first component that is not equal decides, and the
-//! last is compared in tail position. An atom compares its text by
-//! `str.equal`; no row of the execution IR orders two texts, so an atom has
-//! no `Ordered` row.
+//! last is compared in tail position.
+//!
+//! An atom is its one canonical text (01, "Atoms"). Its `equal` is
+//! `str.equal` of the two texts. Its `compare` is the canonical order of
+//! atoms, lexicographic by the UTF-8 bytes of the spelling: `str.toChars`
+//! reads both texts as their scalars, and a loop compares them from the
+//! front, each step a `U32` comparison of the first scalars and a
+//! `list.slice` of the rest. UTF-8 keeps the order of scalar values (a
+//! smaller scalar has a smaller first byte, or the same first byte and a
+//! smaller continuation), so the order of the scalars is the order of the
+//! bytes. A text that is a prefix of the other is `less`.
 
 use vibra_exec::{
     Block, BlockId, Callee, FUNCTION_CAPTURES, Function, Inst, ObjectKind, OriginId,
@@ -73,8 +81,7 @@ impl Shape {
         })
     }
 
-    /// Whether the shape is an atom, whose text no row of the execution IR
-    /// orders.
+    /// Whether the shape is an atom, which has no component.
     pub(super) const fn is_atom(&self) -> bool {
         matches!(self, Self::Atom | Self::Singleton(_))
     }
@@ -130,9 +137,10 @@ pub(super) fn entry(
     let slots = component + 5;
     let mut blocks: Vec<Block> = Vec::new();
     if shape.is_atom() {
-        let Comparison::Equal = comparison else {
-            return Err(Malformed("an atom has no Ordered row"));
-        };
+        if let Comparison::Order(cases) = comparison {
+            let (blocks, slots) = atom_order(cases);
+            return finish(shape, comparison, slots, blocks, origin, origins);
+        }
         blocks.push(Block {
             insts: vec![Inst::Intrinsic {
                 dst: answer,
@@ -326,4 +334,189 @@ fn finish(
         slots,
         blocks,
     ))
+}
+
+/// The blocks of the `compare` of two atoms, `LEFT` and `RIGHT`, and the
+/// number of slots they use: the order of their scalars, lexicographic, as
+/// the module documentation says. `cases` are the variant indices of
+/// `less`, `equal` and `greater`.
+///
+/// Block 1 is the head of the loop: the scalars of each text not yet
+/// compared are full in two slots, and nothing else is. Each way out drops
+/// what it holds before it builds its answer.
+fn atom_order([less, equal, greater]: [u32; 3]) -> (Vec<Block>, u32) {
+    use vibra_exec::{IntOp, ScalarOp};
+    use vibra_ir::external::IntegerType;
+    let first = FIRST_BINDER;
+    let (a, b, la, lb, zero, test, x, y, one, sa, sb, na, nb, answer) = (
+        Slot(first),
+        Slot(first + 1),
+        Slot(first + 2),
+        Slot(first + 3),
+        Slot(first + 4),
+        Slot(first + 5),
+        Slot(first + 6),
+        Slot(first + 7),
+        Slot(first + 8),
+        Slot(first + 9),
+        Slot(first + 10),
+        Slot(first + 11),
+        Slot(first + 12),
+        Slot(first + 13),
+    );
+    let row =
+        |dst: Slot, intrinsic: CompilerIntrinsic, args: Vec<Slot>| Inst::Intrinsic {
+            dst,
+            intrinsic,
+            args,
+            origin: OriginId::NONE,
+        };
+    let op = |dst: Slot, op: ScalarOp, args: [Slot; 2]| Inst::Op {
+        dst,
+        op,
+        args: args.to_vec(),
+    };
+    let drop = |slot: Slot| Inst::Drop { slot };
+    let before = IntOp::Less;
+    // A way out: drops `held` and answers the case `variant`.
+    let answer_with = |variant: u32, held: &[Slot]| Block {
+        insts: held
+            .iter()
+            .copied()
+            .map(drop)
+            .chain([Inst::Build {
+                dst: answer,
+                kind: ObjectKind::Enum,
+                variant,
+                cells: Vec::new(),
+            }])
+            .collect(),
+        term: Terminator::Return { value: answer },
+    };
+    let lengths = [test, la, lb, zero, a, b];
+    let scalars = [test, x, y, la, lb, zero, a, b];
+    let blocks = vec![
+        // 0: the scalars of both texts.
+        Block {
+            insts: vec![
+                row(a, CompilerIntrinsic::StrToChars, vec![LEFT]),
+                row(b, CompilerIntrinsic::StrToChars, vec![RIGHT]),
+            ],
+            term: Terminator::Jump(BlockId(1)),
+        },
+        // 1: the head: is the left text used up?
+        Block {
+            insts: vec![
+                row(la, CompilerIntrinsic::ListLength, vec![a]),
+                row(lb, CompilerIntrinsic::ListLength, vec![b]),
+                Inst::Scalar {
+                    dst: zero,
+                    class: ScalarClass::I64,
+                    bits: 0,
+                },
+                op(test, ScalarOp::I64Eq, [la, zero]),
+            ],
+            term: Terminator::Branch {
+                cond: test,
+                then_block: BlockId(2),
+                else_block: BlockId(3),
+            },
+        },
+        // 2: the left text is used up: `equal` if the right one is too,
+        // else `less`.
+        Block {
+            insts: vec![drop(test), op(test, ScalarOp::I64Eq, [lb, zero])],
+            term: Terminator::Branch {
+                cond: test,
+                then_block: BlockId(7),
+                else_block: BlockId(8),
+            },
+        },
+        // 3: only the right text is used up: `greater`.
+        Block {
+            insts: vec![drop(test), op(test, ScalarOp::I64Eq, [lb, zero])],
+            term: Terminator::Branch {
+                cond: test,
+                then_block: BlockId(9),
+                else_block: BlockId(4),
+            },
+        },
+        // 4: the first scalars: a smaller left one is `less`.
+        Block {
+            insts: vec![
+                drop(test),
+                Inst::Cell {
+                    dst: x,
+                    object: a,
+                    index: 0,
+                },
+                Inst::Cell {
+                    dst: y,
+                    object: b,
+                    index: 0,
+                },
+                op(test, ScalarOp::Int(before, IntegerType::U32), [x, y]),
+            ],
+            term: Terminator::Branch {
+                cond: test,
+                then_block: BlockId(10),
+                else_block: BlockId(5),
+            },
+        },
+        // 5: a smaller right one is `greater`.
+        Block {
+            insts: vec![
+                drop(test),
+                op(test, ScalarOp::Int(before, IntegerType::U32), [y, x]),
+            ],
+            term: Terminator::Branch {
+                cond: test,
+                then_block: BlockId(11),
+                else_block: BlockId(6),
+            },
+        },
+        // 6: equal scalars: on with the rest of each text.
+        Block {
+            insts: vec![
+                drop(test),
+                drop(x),
+                drop(y),
+                Inst::Scalar {
+                    dst: one,
+                    class: ScalarClass::I64,
+                    bits: 1,
+                },
+                row(sa, CompilerIntrinsic::ListSlice, vec![a, one, la]),
+                row(sb, CompilerIntrinsic::ListSlice, vec![b, one, lb]),
+                Inst::Cell {
+                    dst: na,
+                    object: sa,
+                    index: 0,
+                },
+                Inst::Cell {
+                    dst: nb,
+                    object: sb,
+                    index: 0,
+                },
+                drop(sa),
+                drop(sb),
+                drop(a),
+                drop(b),
+                drop(one),
+                drop(la),
+                drop(lb),
+                drop(zero),
+                Inst::Move { dst: a, src: na },
+                Inst::Move { dst: b, src: nb },
+            ],
+            term: Terminator::Jump(BlockId(1)),
+        },
+        // 7 to 11: the answers.
+        answer_with(equal, &lengths),
+        answer_with(less, &lengths),
+        answer_with(greater, &lengths),
+        answer_with(less, &scalars),
+        answer_with(greater, &scalars),
+    ];
+    (blocks, first + 14)
 }

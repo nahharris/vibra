@@ -8,7 +8,7 @@ use vibra_nexus_bridge as bridge;
 /// of one table and an archive built with those of another disagree without an
 /// error, so the two must not have one version.
 const NUMBERS: &[(&str, u32)] = &[
-    ("ABI_VERSION", 24),
+    ("ABI_VERSION", 25),
     // The statuses.
     ("STATUS_CONTINUE", 0),
     ("STATUS_DONE", 1),
@@ -299,6 +299,14 @@ const NUMBERS: &[(&str, u32)] = &[
     ("grant.limit", 228),
     ("grant.restrict", 229),
     ("grant.sub", 230),
+    // The text rows, added at 25.
+    ("str.concat", 231),
+    ("str.length", 232),
+    ("str.slice", 233),
+    ("str.toChars", 234),
+    ("str.fromChars", 235),
+    ("str.toUtf8", 236),
+    ("str.fromUtf8", 237),
     // The operations of `nexus_host`, by position.
     ("io.stdinText", 0),
     ("io.stdinBytes", 1),

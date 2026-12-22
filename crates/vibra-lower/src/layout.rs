@@ -2,6 +2,7 @@
 //! from the checked module set, including those of the standard library.
 
 use vibra_exec::{HOST_ROWS, ObjectKind, ReplyShape, ScalarClass};
+use vibra_ir::external::CompilerIntrinsic;
 use vibra_ir::external::host::HostOp;
 use vibra_ir::{
     CallTarget, Case, CheckedFunction, CheckedModuleSet, CheckedProgram, Constant,
@@ -175,15 +176,6 @@ pub(super) fn key_compare(
         choices: NamedTypes::empty(),
         member_arguments: Vec::new(),
     })
-}
-
-/// Whether `ty` mentions `Atom` or an atom singleton type.
-pub(super) fn mentions_atom(ty: &Type) -> bool {
-    let mut found = false;
-    ty.visit(&mut |inner| {
-        found |= matches!(inner, Type::Atom | Type::AtomSingleton(_));
-    });
-    found
 }
 
 /// The variant indices of the cases `less`, `equal` and `greater` of the
@@ -1132,8 +1124,12 @@ pub(super) fn carrier(
 /// A parent is the subject (cell zero) or the result of an earlier read.
 /// Tests precede reads so a missing payload is never inspected.
 pub(super) enum Part<'a> {
-    UnpackBytes {
+    /// The list a library wrapper packs: the parent is a `Str` or a
+    /// `Bytes`, and `row` (`str.toChars` or `bytes.toList`) builds the
+    /// `List(Char)` or `List(U8)` it holds.
+    Unpack {
         parent: usize,
+        row: CompilerIntrinsic,
     },
     Test {
         parent: usize,
@@ -1284,14 +1280,19 @@ pub(super) fn pattern_parts<'p>(
                 slot: *slot,
             }),
             Pattern::Wrapper(inner) => {
-                if set.library().arguments_of(Library::Str, &ty).is_some() {
-                    return None;
-                }
                 let TypeBody::Wrapper(inner_ty) = definition(set, &ty)?.body() else {
                     return None;
                 };
-                if set.library().arguments_of(Library::Bytes, &ty).is_some() {
-                    parts.push(Part::UnpackBytes { parent });
+                if set.library().arguments_of(Library::Str, &ty).is_some() {
+                    parts.push(Part::Unpack {
+                        parent,
+                        row: CompilerIntrinsic::StrToChars,
+                    });
+                } else if set.library().arguments_of(Library::Bytes, &ty).is_some() {
+                    parts.push(Part::Unpack {
+                        parent,
+                        row: CompilerIntrinsic::BytesToList,
+                    });
                 } else {
                     parts.push(Part::Read { parent, index: 0 });
                 }

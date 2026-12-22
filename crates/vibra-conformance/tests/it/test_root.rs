@@ -453,8 +453,8 @@ fn module_values_are_initialized_again_in_each_test() {
 
 /// Step 45: no operand type of `assert.equal` refuses a case. A case that
 /// compares two `Option(U8)` values and takes a `Str` apart is refused whole
-/// for its packed `Str` pattern, which the lowering does not take yet, and not
-/// for the comparison.
+/// for its list lookup, which the lowering does not take yet, and not for the
+/// comparison.
 #[test]
 fn an_equality_is_refused_for_no_operand_type() {
     let source = "use @std.assert enduse\n\
@@ -466,8 +466,8 @@ fn an_equality_is_refused_for_no_operand_type() {
                     assert.equal(none none)\n\
                   endtest\n\
                   \n\
-                  test \"pattern\" do\n  \
-                    let Str(_) be \"a\" endlet\n  \
+                  test \"lookup\" do\n  \
+                    let _ be [1u8](0u64) endlet\n  \
                     assert.true(true)\n\
                   endtest\n";
     let corpus = scratch(
@@ -476,7 +476,7 @@ fn an_equality_is_refused_for_no_operand_type() {
         &[
             ("bool", Item::Passed),
             ("option", Item::Passed),
-            ("pattern", Item::Passed),
+            ("lookup", Item::Passed),
         ],
         "@command.ok",
     );
@@ -487,7 +487,7 @@ fn an_equality_is_refused_for_no_operand_type() {
     ));
     assert_eq!(
         refused_whole(case, "an_equality_is_refused_for_no_operand_type"),
-        "not lowered: other pattern"
+        "not lowered: Expr::Lookup"
     );
 }
 
@@ -597,14 +597,14 @@ fn a_world_is_available_but_a_refused_form_still_refuses_the_case() {
                 \n\
                 test \"plain\" do assert.true(true) endtest\n\
                 \n\
-                test \"packed\" do\n  \
-                  let Str(_) be \"a\" endlet\n  \
+                test \"lookup\" do\n  \
+                  let _ be [1u8](0u64) endlet\n  \
                   assert.true(true)\n\
                 endtest\n";
     let corpus = scratch(
         "V2-PROJECT-test-root-refused-form",
         form,
-        &[("plain", Item::Passed), ("packed", Item::Passed)],
+        &[("plain", Item::Passed), ("lookup", Item::Passed)],
         "@command.ok",
     );
     let case = only(&corpus);
@@ -614,7 +614,7 @@ fn a_world_is_available_but_a_refused_form_still_refuses_the_case() {
     ));
     assert_eq!(
         refused_whole(case, "a_test_over_a_refused_form"),
-        "not lowered: other pattern"
+        "not lowered: Expr::Lookup"
     );
 }
 

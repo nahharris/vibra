@@ -1,0 +1,13 @@
+id = "V2-TYPE-INTERFACE-str-empty"
+rule = "V2-TYPE-INTERFACE-str-empty"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#character-sequence-and-dictionary-operations: the empty string has no scalars and no bytes, and every operation keeps it whole"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

@@ -185,22 +185,22 @@ forms! {
         /// are equal exactly when their canonical encodings are. At a type
         /// open in the activation each operand is first widened to `Any`.
         OTHER_EQUALITY = "assert.equal of another type";
+        /// Packs a list of characters into the library's string.
+        STR_CONSTRUCTOR = "Str constructor";
     }
     REFUSED {
         /// A lookup by application.
         LOOKUP = "Expr::Lookup";
         /// A dict whose key's `Ordered.compare` is no static call of a module
-        /// function without type arguments: an atom, a tuple or a record key,
-        /// which conforms structurally, a key open in a type parameter, or a
-        /// generic implementation.
+        /// function without type arguments and cannot be selected at the key's
+        /// descriptor either.
         OTHER_DICT_KEY = "other dict key";
         /// A constant with a value outside the supported layouts: other than a
         /// Bool, an integer, a float, a Char, a Str, Void, or a case, list or
         /// wrapper of those: a `Bytes` or a `Dict` constant.
         OTHER_LITERAL = "other literal";
         /// A pattern outside the discard, binding, tuple, record, case and
-        /// wrapper fragment: a literal or constant, a list, or a packed
-        /// `Str` wrapper.
+        /// wrapper fragment: a literal or constant, or a list.
         OTHER_PATTERN = "other pattern";
         /// A contract call that cannot name a single member statically.
         DYNAMIC_CONTRACT = "non-static contract call";
@@ -209,8 +209,6 @@ forms! {
         /// A host member outside the execution rows, or whose checked error type
         /// does not have the cases the registry gives the row.
         OTHER_HOST = "unsupported host operation";
-        /// Packs a list of characters into the library's string.
-        STR_CONSTRUCTOR = "Str constructor";
     }
 }
 
@@ -392,8 +390,8 @@ fn lower_into(
     allocated: impl FnMut(),
     types: &mut TypeInterner,
 ) -> Result<Program, LowerError> {
-    let (bodies, atoms) = bodies(program);
-    preflight(program, &bodies, Roots::Entry, atoms)?;
+    let bodies = bodies(program);
+    preflight(program, &bodies, Roots::Entry)?;
     let (params, shapes) = entry_params(program, leaves)?;
     let mut lowered = emit::program(program, &bodies, allocated, types, false)?;
     if shapes
@@ -422,8 +420,8 @@ fn lower_into(
 /// A refusal, for the first form the walk meets outside the slice in any test
 /// or what one reaches, as for [`lower`].
 pub fn lower_tests(program: &CheckedProgram) -> Result<Program, LowerError> {
-    let (bodies, atoms) = bodies(program);
-    preflight(program, &bodies, Roots::Tests, atoms)?;
+    let bodies = bodies(program);
+    preflight(program, &bodies, Roots::Tests)?;
     let mut types = TypeInterner::new();
     let lowered = emit::program(program, &bodies, || {}, &mut types, true)?;
     let (nodes, heads) = types.finish();
@@ -513,10 +511,8 @@ fn preflight(
     program: &CheckedProgram,
     bodies: &[Body],
     roots: Roots,
-    atoms: bool,
 ) -> Result<(), LowerError> {
     let mut walk = Walk::new(program, bodies, roots);
-    walk.atoms = atoms;
     while let Some(item) = walk.next() {
         let reason = match item {
             Ok(name) if form::REFUSED.contains(&name) => Refusal::NotLowered(name),
@@ -570,9 +566,8 @@ pub fn test_uses(program: &CheckedProgram) -> Uses {
 /// the operands of a failure at that origin are rendered.
 #[must_use]
 pub fn equality_types(program: &CheckedProgram) -> Vec<(SourceOrigin, Type)> {
-    let (bodies, atoms) = bodies(program);
+    let bodies = bodies(program);
     let mut walk = Walk::new(program, &bodies, Roots::Tests);
-    walk.atoms = atoms;
     let mut types = Vec::new();
     while let Some(item) = walk.step() {
         if let Item::Equality(ty, origin) = item {
@@ -584,9 +579,8 @@ pub fn equality_types(program: &CheckedProgram) -> Vec<(SourceOrigin, Type)> {
 }
 
 fn uses_of(program: &CheckedProgram, roots: Roots) -> Uses {
-    let (bodies, atoms) = bodies(program);
+    let bodies = bodies(program);
     let mut walk = Walk::new(program, &bodies, roots);
-    walk.atoms = atoms;
     let mut uses = Uses::default();
     while let Some(item) = walk.step() {
         if let Item::Row(row) = item {
@@ -641,9 +635,6 @@ struct Walk<'p> {
     /// The types the lowering writes a descriptor of in the nodes opened so
     /// far, open ones among them.
     descriptors: Vec<Type>,
-    /// Whether a descriptor of an atom type can exist, which no row of
-    /// `Ordered` matches.
-    atoms: bool,
 }
 
 impl<'p> Walk<'p> {
@@ -657,7 +648,6 @@ impl<'p> Walk<'p> {
             calls: BTreeMap::new(),
             items: Vec::new(),
             descriptors: Vec::new(),
-            atoms: false,
         }
     }
 
@@ -875,17 +865,13 @@ impl<'p> Walk<'p> {
                     self.descriptors.extend(arguments.iter().cloned());
                 }
                 // A key with no static comparison is compared by the member a
-                // selection at its descriptor gives, but for an atom, which
-                // `Ordered` has no row for.
+                // selection at its descriptor gives: an atom, a tuple or a
+                // record by its structural row.
                 if matches!(construction, Construction::Dict(_))
                     && layout::key_comparer(self.program, value_type).is_none()
                 {
                     match layout::key_compare(self.set, value_type) {
-                        Some(call)
-                            if select::selectable(self.set, &call)
-                                && !self.atoms
-                                && !layout::mentions_atom(&call.receiver) =>
-                        {
+                        Some(call) if select::selectable(self.set, &call) => {
                             self.descriptors.push(call.receiver);
                         }
                         _ => extra.push(form::OTHER_DICT_KEY),
@@ -1179,7 +1165,7 @@ fn call_descriptors(program: &CheckedProgram, target: &CallTarget) -> Vec<Type> 
 /// the head of its receiver is among those heads. Admitting a row can reach
 /// more bodies and more rows, so the admitted rows are found as a least fixed
 /// point.
-pub(crate) fn bodies(program: &CheckedProgram) -> (Vec<Body>, bool) {
+pub(crate) fn bodies(program: &CheckedProgram) -> Vec<Body> {
     let set = program.module_set();
     let structural = [vibra_ir::Library::Equatable, vibra_ir::Library::Ordered]
         .into_iter()
@@ -1195,7 +1181,7 @@ pub(crate) fn bodies(program: &CheckedProgram) -> (Vec<Body>, bool) {
         }
     }
     if gated.is_empty() {
-        return (program.reachable(), false);
+        return program.reachable();
     }
     let mut selectable = BTreeSet::new();
     loop {
@@ -1243,7 +1229,7 @@ pub(crate) fn bodies(program: &CheckedProgram) -> (Vec<Body>, bool) {
             .filter(|row| rows.contains(row))
             .collect::<BTreeSet<_>>();
         if wanted.is_subset(&selectable) {
-            return (bodies, heads.atoms());
+            return bodies;
         }
         selectable.extend(wanted);
     }
@@ -1296,16 +1282,6 @@ impl Heads {
                 pending.extend(found.components.iter().copied());
             }
         }
-    }
-
-    /// Whether an atom or an atom singleton type is among those added.
-    fn atoms(&self) -> bool {
-        self.seen.iter().any(|(form, ..)| {
-            matches!(
-                form,
-                vibra_exec::TypeForm::Atom | vibra_exec::TypeForm::AtomSingleton
-            )
-        })
     }
 
     /// Whether the head of `ty` is among those added.
@@ -1383,8 +1359,7 @@ fn call_items<'p>(
             // Selected labels and the body use the same implementation key.
             // The checked reachability walk includes every possible body.
             None if matches!(target, CallTarget::Contract(call)
-                if select::selectable(program.module_set(), call)
-                    && !(walk.atoms && select::orders(program.module_set(), call))) =>
+                if select::selectable(program.module_set(), call)) =>
             {
                 if matches!(
                     layout::callee_type(program.module_set(), target),
@@ -1397,8 +1372,7 @@ fn call_items<'p>(
             // member its interface binds for a sealed grant.
             None if matches!(target, CallTarget::Contract(call)
                 if select::held(program.module_set(), call)
-                    && (!defaulted || program.module_set().grant_contract_target(call).is_none())
-                    && !(walk.atoms && select::orders(program.module_set(), call))) =>
+                    && (!defaulted || program.module_set().grant_contract_target(call).is_none())) =>
             {
                 let set = program.module_set();
                 if let CallTarget::Contract(call) = target {
@@ -1470,12 +1444,12 @@ fn metadata_reaches_emission() {
 
 #[cfg(test)]
 #[test]
-fn bytes_pack_while_str_is_refused_before_emission() {
+fn bytes_and_str_pack_before_emission() {
     let grants = "[@out: {provider: @host.io.stdout resource: {kind: @processStream} after: []}]";
     let mut results = Vec::new();
     for (interface, payload) in [
         ("StdoutBytes", "Bytes([65u8])"),
-        ("StdoutText", "Str([])"),
+        ("StdoutText", "Str(['a' '\u{e9}'])"),
         ("StdoutText", "\"é\""),
     ] {
         let target = targets::target(
@@ -1492,32 +1466,18 @@ fn bytes_pack_while_str_is_refused_before_emission() {
             lower_counted(&target.program, &targets::leaves(&target), || count += 1);
         results.push((count, result.err().map(reason)));
     }
-    assert_eq!(
-        results,
-        [
-            (2, None),
-            (0, Some(Refusal::NotLowered("Str constructor"))),
-            (2, None),
-        ]
-    );
+    assert_eq!(results, [(2, None), (2, None), (2, None),]);
 }
 
 #[cfg(test)]
 #[test]
-fn str_patterns_and_atom_dict_keys_are_refused_but_bytes_tuple_keys_and_package_wrappers_lower()
- {
+fn packed_patterns_atom_and_tuple_keys_and_package_wrappers_lower() {
     for (body, refusal, units) in [
-        (
-            "let Str(xs) be \"abc\" endlet",
-            Some(form::OTHER_PATTERN),
-            0,
-        ),
+        ("let Str(xs) be \"abc\" endlet", None, 1),
+        ("let Str(xs) be Str(['a']) endlet", None, 1),
         ("let Bytes(xs) be Bytes([]) endlet", None, 1),
-        (
-            "let d: Dict(Atom U8) be [@x: 1u8] endlet",
-            Some(form::OTHER_DICT_KEY),
-            0,
-        ),
+        // Two atom keys are compared by the structural order of atoms.
+        ("let d: Dict(Atom U8) be [@y: 1u8 @x: 2u8] endlet", None, 2),
         (
             // The sole pair cannot invoke either comparator.
             "let d: Dict({I32 I32} U8) be [{1i32 2i32}: 1u8] endlet",
@@ -1713,6 +1673,18 @@ mod tests {
         assert!(!forms.contains(&form::MATCH_ONE_ARM));
     }
 
+    /// The parameter and result types of `list.next` at `U64`, a registered
+    /// row outside the execution rows: `List(U64)` and
+    /// `Option({U64 List(U64)})`.
+    fn next_types() -> (Type, Type) {
+        let items = Type::list(Type::U64);
+        let step = fixtures::library_type(
+            vibra_ir::Library::Option,
+            vec![Type::Tuple(vec![Type::U64, items.clone()])],
+        );
+        (items, step)
+    }
+
     /// The forms no program has first are met where the module documentation
     /// puts them: a construction and a call after what they hold, a capture
     /// inside its closure, a default among a call's arguments, and a body
@@ -1747,21 +1719,21 @@ mod tests {
                 labelled: vec![("step".to_owned(), node(Expr::Default(Type::I32)))],
             },
         });
-        let text = fixtures::library_type(vibra_ir::Library::Str, vec![]);
-        let length = node(Expr::TailCall {
+        let (items, step) = next_types();
+        let next = node(Expr::TailCall {
             target: CallTarget::Direct {
                 function: 0,
                 type_arguments: Vec::new(),
             },
             arguments: fixtures::positional(vec![node(Expr::Literal(
-                Constant::new(text.clone(), Value::Str("a".into())).unwrap(),
+                Constant::new(items.clone(), Value::List(Vec::new())).unwrap(),
             ))]),
         });
-        // 0: `length`, bound to the row `str.length`; 1: the entry, which
+        // 0: `next`, bound to the row `list.next`; 1: the entry, which
         // builds a pair, calls the closure, and ends in a tail call of 0.
         let entry = function(
             "main",
-            signature(Vec::new(), Type::U64),
+            signature(Vec::new(), step.clone()),
             node(Expr::Let {
                 slot: Some(0),
                 value: Box::new(node(Expr::Construct {
@@ -1771,7 +1743,7 @@ mod tests {
                 body: Box::new(node(Expr::Let {
                     slot: None,
                     value: Box::new(stepped),
-                    body: Box::new(length),
+                    body: Box::new(next),
                 })),
             }),
             1,
@@ -1786,10 +1758,10 @@ mod tests {
             types: library_definitions(),
             functions: vec![
                 CheckedFunction::external(
-                    "length",
-                    signature(vec![text], Type::U64),
-                    CompilerIntrinsic::StrLength,
-                    Vec::new(),
+                    "next",
+                    signature(vec![items], step),
+                    CompilerIntrinsic::ListNext,
+                    vec![Type::U64],
                     fixtures::origin(),
                 ),
                 entry,
@@ -1804,7 +1776,7 @@ mod tests {
         assert_eq!(
             walk.pop(),
             Some(Err(super::Refusal::UnsupportedIntrinsic(
-                CompilerIntrinsic::StrLength
+                CompilerIntrinsic::ListNext
             )))
         );
         let forms: Vec<&str> = walk.into_iter().map(Result::unwrap).collect();
@@ -1926,24 +1898,26 @@ mod tests {
 
     #[test]
     fn unsupported_intrinsic_refused_before_emission() {
-        let row = CompilerIntrinsic::StrLength;
-        let string = fixtures::library_type(vibra_ir::Library::Str, vec![]);
+        // A registered row outside the execution rows; the signature is the
+        // fixture's own.
+        let row = CompilerIntrinsic::ListNext;
+        let (items, step) = next_types();
         let literal = || {
             node(Expr::Literal(
-                Constant::new(string.clone(), Value::Str("a".into())).unwrap(),
+                Constant::new(items.clone(), Value::List(Vec::new())).unwrap(),
             ))
         };
         let entry = function(
             "main",
-            signature(vec![], Type::U64),
+            signature(vec![], step.clone()),
             call(1, vec![literal()]),
             0,
         );
         let member = CheckedFunction::external(
-            "length",
-            signature(vec![string], Type::U64),
+            "next",
+            signature(vec![items], step),
             row,
-            vec![],
+            vec![Type::U64],
             fixtures::origin(),
         );
         let set = CheckedModuleSet::try_new(vibra_ir::ModuleSetParts {

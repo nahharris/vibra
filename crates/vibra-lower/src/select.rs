@@ -189,13 +189,6 @@ fn compared(
     }
 }
 
-/// Whether `call` is a call of `Ordered`, which has no row for an atom: a
-/// selected one is refused where the program can hold the descriptor of an
-/// atom type (`crate::bodies`).
-pub(super) fn orders(set: &CheckedModuleSet, call: &ContractCall) -> bool {
-    compared(set, &call.interface).is_some_and(|(_, order)| order)
-}
-
 /// The shapes of the structural rows a program can select: each atom,
 /// tuple and record shape of a type in `types`, the table of every
 /// descriptor the program writes. A descriptor at run time is one of those
@@ -290,7 +283,7 @@ impl Key<'_> {
 
 /// The rows of `interface` in the table: its implementations in the order of
 /// the module set, then, for `Equatable` and `Ordered`, the structural row of
-/// each shape of `shapes` that has one. An atom has no `Ordered` row. A
+/// each shape of `shapes`. A
 /// declared row of the two whose members the program leaves out is left out
 /// too: no descriptor the program writes matches its key (`crate::bodies`).
 fn keys<'s>(
@@ -308,14 +301,8 @@ fn keys<'s>(
         })
         .map(Key::Declared)
         .collect::<Vec<_>>();
-    if let Some((_, order)) = compared(set, interface) {
-        keys.extend(
-            shapes
-                .iter()
-                .filter(|shape| !(order && shape.is_atom()))
-                .cloned()
-                .map(Key::Structural),
-        );
+    if compared(set, interface).is_some() {
+        keys.extend(shapes.iter().cloned().map(Key::Structural));
     }
     keys
 }

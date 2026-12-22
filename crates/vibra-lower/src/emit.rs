@@ -1558,19 +1558,10 @@ impl<'a> Frame<'a> {
             } => {
                 let (kind, variant, operands) = match construction {
                     Construction::Wrapper(inner)
-                        if self
-                            .set
-                            .library()
-                            .arguments_of(vibra_ir::Library::Bytes, value_type)
-                            .is_some() =>
+                        if let Some(row) = packing(self.set, value_type) =>
                     {
                         self.operands(vec![(0, inner.as_ref())], work, |args| {
-                            Task::Intrinsic(
-                                node,
-                                dst,
-                                CompilerIntrinsic::BytesFromList,
-                                args,
-                            )
+                            Task::Intrinsic(node, dst, row, args)
                         })?;
                         return Ok(());
                     }
@@ -3509,14 +3500,9 @@ impl<'a> Frame<'a> {
             };
             match part {
                 Part::Bind { parent, slot } => bindings.push((slot, cell(parent)?)),
-                Part::UnpackBytes { parent } => {
+                Part::Unpack { parent, row } => {
                     let dst = self.slot()?;
-                    self.intrinsic(
-                        &node.origin,
-                        dst,
-                        CompilerIntrinsic::BytesToList,
-                        vec![cell(parent)?],
-                    );
+                    self.intrinsic(&node.origin, dst, row, vec![cell(parent)?]);
                     cells.push(dst);
                 }
                 Part::Read { parent, index } => {
@@ -3668,4 +3654,18 @@ struct Projection {
     bindings: Vec<(usize, Slot)>,
     failure: Option<BlockId>,
     scratch: Vec<Slot>,
+}
+
+/// The row that packs the list a library wrapper holds into its own storage:
+/// `str.fromChars` for a `Str` and `bytes.fromList` for a `Bytes`. Any
+/// other wrapper is an object of one cell.
+fn packing(set: &CheckedModuleSet, ty: &Type) -> Option<CompilerIntrinsic> {
+    let library = set.library();
+    if library.arguments_of(vibra_ir::Library::Str, ty).is_some() {
+        Some(CompilerIntrinsic::StrFromChars)
+    } else if library.arguments_of(vibra_ir::Library::Bytes, ty).is_some() {
+        Some(CompilerIntrinsic::BytesFromList)
+    } else {
+        None
+    }
 }

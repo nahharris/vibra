@@ -142,13 +142,22 @@ fn first_forms_and_refusals() {
             );
             continue;
         }
+        // The intrinsic fixture is `str.length` over a `Str` constant, an
+        // execution row: it lowers to the one instruction of the row.
         if *name == form::INTRINSIC {
-            assert_eq!(
-                lower(program).map_err(reason),
-                Err(Refusal::UnsupportedIntrinsic(
-                    vibra_ir::external::CompilerIntrinsic::StrLength
-                ))
-            );
+            let code = lower(program).expect("`str.length` lowers");
+            let rows: Vec<_> = code
+                .functions
+                .iter()
+                .flat_map(|function| &function.blocks)
+                .flat_map(|block| &block.insts)
+                .filter_map(|inst| match inst {
+                    vibra_exec::Inst::Intrinsic { intrinsic, .. } => Some(*intrinsic),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(rows, [vibra_ir::external::CompilerIntrinsic::StrLength]);
+            vibra_exec::verified(&code).expect("verified text length");
             continue;
         }
         assert_eq!(

@@ -516,12 +516,12 @@ fn divergence_skips_the_never_arm_when_projecting_a_pattern() {
 fn divergence_preflight_visits_a_cold_callee() {
     let (_, program) = checked(
         "fn spin returns r: Never do
-           let Str(_) be \"a\" endlet
+           let _ be [1u8](0u64) endlet
            return spin()
          endfn
          fn sample returns r: U8 do if true then return 2u8 else spin() endif endfn",
     );
-    assert_eq!(super::refusal(&program), form::OTHER_PATTERN);
+    assert_eq!(super::refusal(&program), form::LOOKUP);
 }
 
 #[test]
@@ -678,9 +678,9 @@ fn values_alone_and_nested() {
         agrees(&source, Value::List(vec![expected.clone(), expected]));
         let negative = source.replace(
             "do return [x x]",
-            "do if Bool.false() then match \"a\" case Str(_) void endmatch endif return [x x]",
+            "do if Bool.false() then match [1u8](0u64) case _ void endmatch endif return [x x]",
         );
-        assert_eq!(super::refusal(&checked(&negative).1), form::OTHER_PATTERN);
+        assert_eq!(super::refusal(&checked(&negative).1), form::LOOKUP);
     }
 }
 
@@ -698,8 +698,8 @@ fn an_if_checks_both_edges_but_runs_only_one() {
         Value::U8(2),
     );
     let source = "fn sample returns r: U8 do return if true then 1u8 else
-        match \"a\" case Str(_) 3u8 endmatch endif endfn";
-    assert_eq!(super::refusal(&checked(source).1), form::OTHER_PATTERN);
+        match [1u8](0u64) case _ 3u8 endmatch endif endfn";
+    assert_eq!(super::refusal(&checked(source).1), form::LOOKUP);
 }
 
 #[test]
@@ -736,10 +736,12 @@ fn tail_transfer_has_constant_space() {
 }
 
 #[test]
-fn a_packed_wrapper_pattern_in_a_callee_is_refused() {
-    let (_, checked) = checked("fn select takes {x: Str} returns r: U8 do return match x case Str(_) 1u8 endmatch endfn
-        fn sample returns r: U8 do return select(\"a\") endfn");
-    assert_eq!(super::refusal(&checked), form::OTHER_PATTERN);
+fn a_packed_wrapper_pattern_in_a_callee_unpacks_the_text() {
+    agrees(
+        "fn select takes {x: Str} returns r: U8 do return match x case Str([]) 0u8 case Str(['a' _]) 1u8 case _ 2u8 endmatch endfn
+        fn sample returns r: U8 do return U8.add(select(\"ab\") U8.add(select(\"\") select(\"b\"))) endfn",
+        Value::U8(3),
+    );
 }
 
 const CORE: &str = "
@@ -765,12 +767,12 @@ fn both(source: &str, expected: Value) -> Program {
     let program = agrees(&positive, expected);
     let negative = positive.replacen(
         "return 19u8",
-        "return if true then 19u8 else match \"a\" case Str(_) 21u8 endmatch endif",
+        "return if true then 19u8 else match [1u8](0u64) case _ 21u8 endmatch endif",
         1,
     );
     assert_eq!(
         super::refusal(&checked(&negative).1),
-        form::OTHER_PATTERN,
+        form::LOOKUP,
         "{negative}"
     );
     program
@@ -1260,15 +1262,21 @@ fn residual_default_shapes_keep_their_own_refusal() {
 
 #[test]
 fn refuses_unsupported_subforms() {
-    for (source, reason) in [
-        ("fn sample returns r: U8 do let Str(_) be \"a\" endlet return 4u8 endfn", form::OTHER_PATTERN),
-
-        ("fn generic(T) takes {x: T} returns r: Ordering given {T: Ordered} do return Ordered.compare(x x) endfn
-          fn sample returns r: Ordering do return generic(@a) endfn", form::DYNAMIC_CONTRACT),
-    ] {
-        let (_, program) = checked(&format!("{CORE}\n{source}"));
-        assert_eq!(super::refusal(&program), reason, "{source}");
-    }
+    let source =
+        "fn sample returns r: U8 do let _ be [1u8](0u64) endlet return 4u8 endfn";
+    let (_, program) = checked(&format!("{CORE}\n{source}"));
+    assert_eq!(super::refusal(&program), form::LOOKUP, "{source}");
+    // An `Ordered` call an atom can reach selects the atom's structural row.
+    agrees(
+        &format!(
+            "{CORE}\nfn generic(T) takes {{x: T}} returns r: Ordering given {{T: Ordered}} do return Ordered.compare(x x) endfn
+            fn sample returns r: Ordering do return generic(@a) endfn"
+        ),
+        Value::Variant {
+            case: "equal".into(),
+            fields: Vec::new(),
+        },
+    );
     // A `Char` consequence of an invariant is a constant of the slice now.
     agrees(
         &format!(

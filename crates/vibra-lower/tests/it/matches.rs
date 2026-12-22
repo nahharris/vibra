@@ -9,7 +9,7 @@
 use vibra_exec::{Inst, Program, Terminator};
 use vibra_ir::external::CompilerIntrinsic;
 use vibra_ir::{Trap, Value};
-use vibra_lower::{form, lower};
+use vibra_lower::lower;
 use vibra_nexus::UNBOUNDED;
 
 use crate::source::agrees;
@@ -41,12 +41,6 @@ fn selects(source: &str, expected: u8) -> Vec<String> {
     let [one, unbounded] = runs;
     assert_eq!(one, unbounded, "the quota changes nothing");
     one
-}
-
-/// The name `source` is refused by.
-#[track_caller]
-fn refused(source: &str) -> &'static str {
-    super::refusal(&checked(&format!("{MARKS}\n{source}")).1)
 }
 
 const SHAPE: &str = "
@@ -510,17 +504,18 @@ fn a_char_literal_pattern_compares_its_scalar() {
             2,
             "second",
         ),
+        // A packed `Str` pattern unpacks the text's scalars, then compares
+        // each against its literal.
+        (
+            "fn sample returns r: U8 do
+          return match \"\u{e9}b\" case Str(['\u{e9}' 'a']) first(1u8) case Str([_ 'b']) second(2u8) case _ third(0u8) endmatch endfn",
+            2,
+            "second",
+        ),
     ] {
         let visits = selects(source, expected);
         assert!(visits.iter().any(|name| name.ends_with(path)), "{visits:?}");
     }
-    assert_eq!(
-        refused(
-            "fn sample returns r: U8 do
-          return match \"a\" case Str(_) first(1u8) endmatch endfn"
-        ),
-        form::OTHER_PATTERN
-    );
 }
 
 /// A float has no pattern form: the checker refuses it, and nothing reaches

@@ -15,10 +15,9 @@
 #   and reboxes each `Self` position of its result at each await.
 # - The form row `non-static contract call` stays a gap for what it still
 #   refuses: a call of an interface with no row, or a row whose bound label is
-#   not a single binder, an `Ordered` call in a program where an atom can be
-#   the receiver (no row orders atoms), and a call through an interface value
-#   that leaves a labelled argument to the default of a grant's row. A call of
-#   `Equatable` or `Ordered` at a structural type selects the row the
+#   not a single binder, and a call through an interface value that leaves a
+#   labelled argument to the default of a grant's row. A call of `Equatable`
+#   or `Ordered` at a structural type, an atom included, selects the row the
 #   lowering builds for each closed type the program instantiates it at.
 # - The form row `Expr::WidenToInterface` says that a value of a closed type
 #   becomes an interface value. One whose type is open in a type parameter of
@@ -30,10 +29,9 @@
 #   bare or with an `else`, is the row `construction with invariant` too, and one
 #   that can hold a plan is the row `plan held in a product`.
 # - The form row `Construction::Dict` says that a dict is built whose key type
-#   names one implementation of `Ordered` statically; any other key but one
-#   that mentions an atom is compared by the member a selection of
-#   `Ordered.compare` at its descriptor gives. A key that mentions an atom, or
-#   one in a program where an atom can reach an `Ordered` call, is the row
+#   names one implementation of `Ordered` statically; any other key is
+#   compared by the member a selection of `Ordered.compare` at its descriptor
+#   gives. A key whose `Ordered.compare` can be neither is the row
 #   `other dict key`.
 # - The form row `Expr::Closure` includes a closure over a plan, and
 #   `Expr::Function` a procedure used as a value.
@@ -41,7 +39,8 @@
 #   every argument its type names. A call that leaves one to a default the value
 #   carries is the row `omitted default of a callable value`.
 # - The form rows `Bytes constructor` and `Str constructor` have the owner of
-#   the intrinsics that pack them, `bytes.fromList` and `str.fromChars`.
+#   the intrinsics that pack them, `bytes.fromList` and `str.fromChars`; a
+#   pattern of either unpacks with `bytes.toList` or `str.toChars`.
 # - A nativeRow is a routine of the library; its intrinsic row says whether the
 #   execution IR may call it.
 # - An interface or provider row says the launcher binds a grant leaf of it.
@@ -112,7 +111,7 @@ form	entry parameter that is a record	supported	gap	gap	v0.0.3-m2
 form	assert.equal of another type	supported	gap	gap	v0.0.3-m2
 form	test that takes its world	supported	gap	gap	v0.0.3-m2
 form	Bytes constructor	supported	gap	gap	v0.0.3-m2
-form	Str constructor	gap	gap	gap	v0.0.3-m1
+form	Str constructor	supported	gap	gap	v0.0.3-m2
 intrinsic	assert.equal	supported	gap	gap	v0.0.3-m2
 intrinsic	assert.false	supported	gap	gap	v0.0.3-m2
 intrinsic	assert.true	supported	gap	gap	v0.0.3-m2
@@ -255,14 +254,14 @@ intrinsic	list.fold	gap	gap	gap	v0.0.3-m1
 intrinsic	list.length	supported	gap	gap	v0.0.3-m2
 intrinsic	list.next	gap	gap	gap	v0.0.3-m1
 intrinsic	list.slice	supported	gap	gap	v0.0.3-m2
-intrinsic	str.concat	gap	gap	gap	v0.0.3-m1
+intrinsic	str.concat	supported	gap	gap	v0.0.3-m2
 intrinsic	str.equal	supported	gap	gap	v0.0.3-m2
-intrinsic	str.fromChars	gap	gap	gap	v0.0.3-m1
-intrinsic	str.fromUtf8	gap	gap	gap	v0.0.3-m1
-intrinsic	str.length	gap	gap	gap	v0.0.3-m1
-intrinsic	str.slice	gap	gap	gap	v0.0.3-m1
-intrinsic	str.toChars	gap	gap	gap	v0.0.3-m1
-intrinsic	str.toUtf8	gap	gap	gap	v0.0.3-m1
+intrinsic	str.fromChars	supported	gap	gap	v0.0.3-m2
+intrinsic	str.fromUtf8	supported	gap	gap	v0.0.3-m2
+intrinsic	str.length	supported	gap	gap	v0.0.3-m2
+intrinsic	str.slice	supported	gap	gap	v0.0.3-m2
+intrinsic	str.toChars	supported	gap	gap	v0.0.3-m2
+intrinsic	str.toUtf8	supported	gap	gap	v0.0.3-m2
 intrinsic	u16.add	supported	gap	gap	v0.0.3-m2
 intrinsic	u16.addChecked	supported	gap	gap	v0.0.3-m2
 intrinsic	u16.compare	supported	gap	gap	v0.0.3-m2
@@ -375,14 +374,14 @@ nativeRow	f32.toStr	supported	gap	gap	v0.0.3-m2
 nativeRow	f32.parse	supported	gap	gap	v0.0.3-m2
 nativeRow	f64.toStr	supported	gap	gap	v0.0.3-m2
 nativeRow	f64.parse	supported	gap	gap	v0.0.3-m2
-nativeRow	str.concat	gap	gap	gap	v0.0.3-m1
-nativeRow	str.length	gap	gap	gap	v0.0.3-m1
+nativeRow	str.concat	supported	gap	gap	v0.0.3-m2
+nativeRow	str.length	supported	gap	gap	v0.0.3-m2
 nativeRow	str.equal	supported	gap	gap	v0.0.3-m2
-nativeRow	str.slice	gap	gap	gap	v0.0.3-m1
-nativeRow	str.toChars	gap	gap	gap	v0.0.3-m1
-nativeRow	str.fromChars	gap	gap	gap	v0.0.3-m1
-nativeRow	str.toUtf8	gap	gap	gap	v0.0.3-m1
-nativeRow	str.fromUtf8	gap	gap	gap	v0.0.3-m1
+nativeRow	str.slice	supported	gap	gap	v0.0.3-m2
+nativeRow	str.toChars	supported	gap	gap	v0.0.3-m2
+nativeRow	str.fromChars	supported	gap	gap	v0.0.3-m2
+nativeRow	str.toUtf8	supported	gap	gap	v0.0.3-m2
+nativeRow	str.fromUtf8	supported	gap	gap	v0.0.3-m2
 nativeRow	bytes.concat	supported	gap	gap	v0.0.3-m2
 nativeRow	bytes.length	supported	gap	gap	v0.0.3-m2
 nativeRow	bytes.equal	supported	gap	gap	v0.0.3-m2
