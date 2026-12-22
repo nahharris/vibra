@@ -279,7 +279,7 @@ The final row requires every branch of this graph.
 | 48 | X3-19 | [Directories](steps/48.md) | 13, 37 | landed | [evidence](evidence/48-directories.md) |
 | 49 | X3-19 | [Environment](steps/49.md) | 34 | landed | [evidence](evidence/49-environment.md) |
 | 50 | X3-19 | [Time and randomness](steps/50.md) | 04, 37 | landed | [evidence](evidence/50-time.md) |
-| 51 | X3-19 | [Host failure matrix](steps/51.md) | 47, 48, 49, 50 | not started | — |
+| 51 | X3-19 | [Host failure matrix](steps/51.md) | 47, 48, 49, 50 | landed | [evidence](evidence/51-host-failures.md) |
 | 52 | X3-28 | [Callable guards](steps/52.md) | 25, 31 | landed | [evidence](evidence/52-callable-guards.md) |
 | 53 | X3-28 | [Conversion and proof](steps/53.md) | 52 | landed | [evidence](evidence/53-conversion-proof.md) |
 | 54 | X3-28 | [Tail matrix](steps/54.md) | 20, 22, 29, 31, 38, 53, 56 | not started | — |

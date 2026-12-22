@@ -207,9 +207,6 @@ forms! {
         DYNAMIC_CONTRACT = "non-static contract call";
         /// An intrinsic application or body outside the execution rows.
         OTHER_INTRINSIC = "unsupported intrinsic";
-        /// A host member outside the execution rows, or whose checked error type
-        /// does not have the cases the registry gives the row.
-        OTHER_HOST = "unsupported host operation";
     }
 }
 
@@ -221,7 +218,7 @@ pub enum Refusal {
     NotLowered(&'static str),
     /// The specific registry row refused as [`form::OTHER_INTRINSIC`].
     UnsupportedIntrinsic(CompilerIntrinsic),
-    /// The specific registry row refused as [`form::OTHER_HOST`].
+    /// A malformed host signature or a test-world member outside a test root.
     UnsupportedHost(HostBinding),
 }
 
@@ -266,8 +263,7 @@ impl fmt::Display for Refusal {
             Self::UnsupportedHost(row) => {
                 write!(
                     formatter,
-                    "not lowered: {} {}",
-                    form::OTHER_HOST,
+                    "not lowered: unsupported host operation {}",
                     row.symbol()
                 )
             }
@@ -531,7 +527,7 @@ fn preflight(
 /// What a program uses of the lists a form or a row is on.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Uses {
-    /// The names of [`form`], the two that stand for a refused row among them.
+    /// The names of [`form`], including the unsupported intrinsic subform.
     pub forms: BTreeSet<&'static str>,
     /// The rows of the `@compiler` registry, refused ones among them.
     pub intrinsics: BTreeSet<CompilerIntrinsic>,
@@ -597,10 +593,9 @@ fn uses_of(program: &CheckedProgram, roots: Roots) -> Uses {
             Some(Err(Refusal::UnsupportedIntrinsic(_))) => {
                 uses.forms.insert(form::OTHER_INTRINSIC);
             }
-            Some(Err(Refusal::UnsupportedHost(_))) => {
-                uses.forms.insert(form::OTHER_HOST);
-            }
-            None => {}
+            // A host binding already contributes BODY_HOST. Malformed IR
+            // and the wrong root are not additional language capabilities.
+            Some(Err(Refusal::UnsupportedHost(_))) | None => {}
         }
     }
     uses

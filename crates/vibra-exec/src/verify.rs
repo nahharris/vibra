@@ -10,7 +10,7 @@
 //!   variant indices of an `Option`, `0` and `1` in either order;
 //! - **V2** every function has a block, every block is reachable from block
 //!   `0`, and the frame holds the function's entry slots and at most
-//!   [`MAX_SLOTS`] slots;
+//!   [`MAX_SLOTS`] slots. Host operand lists fit the frame even with repeats;
 //! - **V3** every block, slot, function, constant, module value, origin, and
 //!   registry row an instruction or terminator names exists;
 //! - **V4** a direct call names a function without an environment and passes
@@ -184,7 +184,7 @@ pub enum VerifyErrorKind {
     },
     /// V2: the function has no block.
     NoBlocks,
-    /// V2: the frame is smaller than the parameters and the environment.
+    /// V2: the frame cannot hold the entry slots or a host operand list.
     FrameTooSmall,
     /// V2: the frame is larger than [`MAX_SLOTS`].
     FrameTooLarge,
@@ -1167,6 +1167,11 @@ impl Checker<'_> {
         shape: &ReplyShape,
     ) -> Check {
         let row = op.row();
+        // The bridge bounds the list before reading it. Borrowed slots can
+        // repeat, so checking each index alone would not enforce that bound.
+        if args.len() > state.len() {
+            return Err(VerifyErrorKind::FrameTooSmall);
+        }
         self.require_class(grant, read(state, grant)?, ExpectedClass::Ref)?;
         if args.len() != row.parameters.len() {
             return Err(VerifyErrorKind::Arity {

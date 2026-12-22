@@ -1829,13 +1829,7 @@ const OLD_CONSTRUCTS: &[(&str, &[(GapKind, &str)])] = &[
     ),
     ("a module value", &[(GapKind::Form, "Expr::Global")]),
     ("a return", &[(GapKind::Form, "Expr::Return")]),
-    (
-        "a host call",
-        &[
-            (GapKind::Form, "FunctionBody::Host"),
-            (GapKind::Form, "unsupported host operation"),
-        ],
-    ),
+    ("a host call", &[(GapKind::Form, "FunctionBody::Host")]),
     (
         "a host answer that is a record",
         &[(GapKind::HostOperation, "fs.metadataStat")],

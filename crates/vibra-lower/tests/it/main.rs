@@ -192,7 +192,7 @@ fn first_forms_and_refusals() {
     );
 }
 
-const SUBFORMS: [&str; 17] = [
+const SUBFORMS: [&str; 16] = [
     form::OTHER_DICT_KEY,
     form::OTHER_LITERAL,
     form::OTHER_PATTERN,
@@ -204,7 +204,6 @@ const SUBFORMS: [&str; 17] = [
     form::PROCEDURE_CALL,
     form::PROCEDURE_BODY,
     form::OTHER_INTRINSIC,
-    form::OTHER_HOST,
     form::ENTRY_RECORD,
     form::TEST_WORLD,
     form::BYTES_CONSTRUCTOR,

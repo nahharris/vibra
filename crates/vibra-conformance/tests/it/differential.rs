@@ -2055,17 +2055,16 @@ fn stale_cells(
 }
 
 /// The name the lowering's list gives a refusal, without the registry row
-/// that the two kinds of unsupported row add.
+/// that an unsupported intrinsic adds.
 fn refused_form(reason: &str) -> Option<&'static str> {
-    const NAMED: [&str; 2] = [form::OTHER_INTRINSIC, form::OTHER_HOST];
     let reason = reason.strip_prefix("not lowered: ")?;
     form::REFUSED
         .iter()
         .copied()
         .find(|&name| match reason.strip_prefix(name) {
-            Some("") => !NAMED.contains(&name),
+            Some("") => name != form::OTHER_INTRINSIC,
             Some(row) => {
-                NAMED.contains(&name)
+                name == form::OTHER_INTRINSIC
                     && row.strip_prefix(' ').is_some_and(|row| !row.is_empty())
             }
             None => false,

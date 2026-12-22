@@ -1139,6 +1139,25 @@ fn a_generic_comparison_is_rendered_at_its_type_at_run_time() {
 
 #[test]
 fn binary_stream_trace_rejects_a_replayed_write() {
+    rejects_replay(
+        "V2-GRANT-test-stream-binary",
+        "stream-binary",
+        &[("io.stdinBytes", 3), ("io.stderrBytes", 4)],
+    );
+}
+
+#[test]
+fn refused_read_has_a_dispatch_but_only_the_retry_on_the_parent_has_an_event() {
+    // The fixture checks limitExceeded followed by the intact abc and
+    // exactly one completed event (invocation 4) in all five observations.
+    rejects_replay(
+        "V2-GRANT-limit-stdin-over",
+        "stdin-over",
+        &[("io.stdinBytes", 3), ("io.stdinBytes", 4)],
+    );
+}
+
+fn rejects_replay(id: &str, label: &str, expected: &[(&str, u64)]) {
     let corpus = Corpus::discover(
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../conformance/cases"),
     )
@@ -1146,9 +1165,9 @@ fn binary_stream_trace_rejects_a_replayed_write() {
     let case = corpus
         .cases()
         .iter()
-        .find(|case| case.manifest().id == "V2-GRANT-test-stream-binary")
+        .find(|case| case.manifest().id == id)
         .unwrap();
-    matched_everywhere(case, "stream-binary");
+    matched_everywhere(case, label);
     let snapshot = snapshot(case);
     let ran = run_tests_with(&snapshot, None, &Expectations::default(), |suite| {
         let plan = plan(suite).unwrap().unwrap();
@@ -1166,10 +1185,11 @@ fn binary_stream_trace_rejects_a_replayed_write() {
                     .iter()
                     .map(|d| (d.symbol.as_str(), d.invocation))
                     .collect::<Vec<_>>(),
-                [("io.stdinBytes", 3), ("io.stderrBytes", 4)]
+                expected
             );
             // Keep the completed trace intact. A second submission alone must fail.
-            calls.push(calls[1].clone());
+            let replay = calls.last().unwrap().clone();
+            calls.push(replay);
             assert!(matches!(
                 executed(&frame, &plan, suite, quota),
                 Err(RootError::Frame(_))

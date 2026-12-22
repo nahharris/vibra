@@ -1193,6 +1193,38 @@ fn world_cases() -> Vec<Case> {
     cases
 }
 
+#[test]
+fn borrowed_host_operands_are_bounded_by_the_frame() {
+    // V4 checks classes, not object kinds. Borrow the same reference twice
+    // to reach the frame bound without consuming either argument.
+    let mut program = InstKind::Host.example();
+    let f = &mut program.functions[0];
+    f.slots = 2;
+    f.blocks[0].insts.clear();
+    if let Terminator::Host { op, args, dst, .. } = &mut f.blocks[0].term {
+        *op = HostOp::FsWriteText;
+        *args = vec![Slot(0); 2];
+        *dst = Slot(1);
+    }
+    f.blocks[1].term = ret(1);
+    assert_eq!(verify(&program), Ok(()));
+    if let Terminator::Host { args, .. } = &mut program.functions[0].blocks[0].term {
+        args.push(Slot(0));
+    }
+    assert_eq!(
+        verify(&program).unwrap_err().kind,
+        VerifyErrorKind::FrameTooSmall
+    );
+    program.functions[0].slots = 3;
+    assert_eq!(
+        verify(&program).unwrap_err().kind,
+        VerifyErrorKind::Arity {
+            expected: 2,
+            found: 3
+        }
+    );
+}
+
 fn host_cases() -> Vec<Case> {
     use VerifyErrorKind as Error;
     let mut cases = Vec::new();
