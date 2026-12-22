@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-lookup-dict-reversed-key"
+rule = "V2-RUNTIME-lookup-dict-reversed-key"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#evaluation: a dict is searched by the Ordered.compare of its key type, here one that reverses the order: the first and last keys are found and keys outside and between them are none"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

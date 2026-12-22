@@ -26,6 +26,7 @@ mod held;
 mod host;
 mod interface_plans;
 mod invocation_guards;
+mod lookup;
 mod matches;
 mod plans;
 mod private;
@@ -58,11 +59,13 @@ fn reason(error: LowerError) -> Refusal {
     reason
 }
 
-/// The name `program` is refused by.
+/// The name `program` is refused by, that of a row outside the execution rows
+/// for a registry row. `list.next` is such a row (step 39 lifts it).
 #[track_caller]
 fn refusal(program: &CheckedProgram) -> &'static str {
     match lower(program).map_err(reason) {
         Err(Refusal::NotLowered(name)) => name,
+        Err(Refusal::UnsupportedIntrinsic(_)) => form::OTHER_INTRINSIC,
         other => panic!("expected a refusal by a form's name, got {other:?}"),
     }
 }

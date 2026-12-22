@@ -69,6 +69,9 @@ enum Unit {
     /// The insertion of the pairs of a dict in key order, one for the
     /// program, with the origin of the first dict that needs it.
     Insertion(SourceOrigin),
+    /// The search of a dict for a key, one for the program, with the origin
+    /// of the first lookup that needs it.
+    Find(SourceOrigin),
 }
 
 /// The functions after those of the reachable bodies, in the order the
@@ -82,6 +85,7 @@ struct Extra {
     defaults: BTreeMap<(usize, usize), FuncId>,
     applies: BTreeMap<usize, FuncId>,
     insertion: Option<FuncId>,
+    find: Option<FuncId>,
 }
 
 impl Extra {
@@ -124,6 +128,16 @@ impl Extra {
         }
         let id = self.push(Unit::Insertion(origin.clone()))?;
         self.insertion = Some(id);
+        Ok(id)
+    }
+
+    /// The function that looks a key up in a dict, one for the program.
+    fn find(&mut self, origin: &SourceOrigin) -> Result<FuncId> {
+        if let Some(id) = self.find {
+            return Ok(id);
+        }
+        let id = self.push(Unit::Find(origin.clone()))?;
+        self.find = Some(id);
         Ok(id)
     }
 }
@@ -175,6 +189,7 @@ pub(super) fn program(
         defaults: BTreeMap::new(),
         applies: BTreeMap::new(),
         insertion: None,
+        find: None,
     };
     for body in bodies {
         if matches!(body, Body::Closure(_)) {
@@ -238,6 +253,9 @@ pub(super) fn program(
             }
             Unit::Insertion(origin) => {
                 dict::insertion(program.module_set(), &origin, &mut origins)?
+            }
+            Unit::Find(origin) => {
+                dict::find(program.module_set(), &origin, &mut origins)?
             }
         });
     }
@@ -439,6 +457,9 @@ enum Task<'a> {
     /// The dict of the keys and values in the slots, alternately in written
     /// order, whose keys the module function of this index compares.
     Dict(&'a Node, Slot, Option<usize>, Vec<Slot>, &'a Type),
+    /// A lookup in the collection of this type in the first slot, by the
+    /// index or the key in the second.
+    Lookup(&'a Node, Slot, Type, Vec<Slot>),
     /// A call of a function with the types of the descriptors it takes
     /// before its operands.
     Call(&'a Node, Slot, FuncId, Vec<Slot>, Vec<Type>, Continuation),
@@ -1305,6 +1326,9 @@ impl<'a> Frame<'a> {
             Task::Dict(node, dst, comparer, cells, ty) => {
                 self.dict(node, dst, comparer, cells, ty)?
             }
+            Task::Lookup(node, dst, ty, cells) => {
+                self.lookup(node, dst, &ty, &cells)?;
+            }
             Task::Intrinsic(node, dst, intrinsic, args) => {
                 self.intrinsic(&node.origin, dst, intrinsic, args.clone());
                 for slot in args {
@@ -1418,6 +1442,18 @@ impl<'a> Frame<'a> {
                 let operand = self.slot()?;
                 work.push(Task::Widen(node, dst, operand, held));
                 work.push(Task::Eval(value, operand));
+            }
+            // The collection, then the index or the key, before any
+            // comparison.
+            Expr::Lookup { collection, key } => {
+                let ty = layout::type_of(self.set, collection)
+                    .ok_or(Malformed("a lookup in a value without a type"))?;
+                let operands = [collection.as_ref(), key.as_ref()];
+                self.operands(
+                    operands.into_iter().enumerate().collect(),
+                    work,
+                    |cells| Task::Lookup(node, dst, ty, cells),
+                )?;
             }
             // Widening changes only the checked view of the same atom.
             Expr::WidenAtom(value) => work.push(Task::Eval(value, dst)),
@@ -1794,7 +1830,6 @@ impl<'a> Frame<'a> {
             Expr::Default(_) => {
                 return Err(Malformed("a default outside a labelled argument"));
             }
-            _ => return Err(Malformed("unexpected expression after preflight")),
         }
         Ok(())
     }
@@ -2243,34 +2278,7 @@ impl<'a> Frame<'a> {
             },
         );
         self.free.extend(pairs);
-        let compare = match comparer {
-            Some(comparer) => {
-                let compare = self.slot()?;
-                let function = self.extra.wrapper(comparer)?;
-                self.emit(
-                    node,
-                    Inst::Function {
-                        dst: compare,
-                        function,
-                        captures: Vec::new(),
-                    },
-                );
-                compare
-            }
-            // The key's `Ordered.compare`, selected at its descriptor.
-            None => {
-                let call = layout::key_compare(self.set, ty)
-                    .ok_or(Malformed("a dict key with no comparison"))?;
-                let numbers = self.table.member(
-                    self.set,
-                    &self.ids.functions,
-                    &call,
-                    None,
-                    |_, _| Err(Malformed("a defaulted key comparison")),
-                )?;
-                self.selected(node, &call, numbers, Vec::new(), None)?.0
-            }
-        };
+        let compare = self.key_compare(node, comparer, ty)?;
         let insertion = self.extra.insertion(&node.origin)?;
         let args = vec![compare, pending];
         self.free.extend(&args);
@@ -2281,6 +2289,200 @@ impl<'a> Frame<'a> {
             args,
             Continuation::Resume,
         )
+    }
+
+    /// A new slot with the function value that compares two keys of the dict
+    /// type `ty`: the module function `comparer`, or the key's
+    /// `Ordered.compare` selected at its descriptor.
+    fn key_compare(
+        &mut self,
+        node: &Node,
+        comparer: Option<usize>,
+        ty: &Type,
+    ) -> Result<Slot> {
+        if let Some(comparer) = comparer {
+            let compare = self.slot()?;
+            let function = self.extra.wrapper(comparer)?;
+            self.emit(
+                node,
+                Inst::Function {
+                    dst: compare,
+                    function,
+                    captures: Vec::new(),
+                },
+            );
+            return Ok(compare);
+        }
+        let call = layout::key_compare(self.set, ty)
+            .ok_or(Malformed("a dict key with no comparison"))?;
+        let numbers =
+            self.table
+                .member(self.set, &self.ids.functions, &call, None, |_, _| {
+                    Err(Malformed("a defaulted key comparison"))
+                })?;
+        Ok(self.selected(node, &call, numbers, Vec::new(), None)?.0)
+    }
+
+    /// The `Option` of a lookup in the collection of type `ty` in the first
+    /// of `cells` by the index or the key in the second, both of which it
+    /// releases.
+    ///
+    /// A dict is searched by the one function of the program for it. An index
+    /// is compared with the length as a `U64` first, so nothing is added to an
+    /// index outside the collection and nothing is read for it. The item is
+    /// the one element of the slice at the index: a scalar of a text, a byte
+    /// of a buffer. It holds its own reference before the collection is
+    /// released.
+    fn lookup(
+        &mut self,
+        node: &Node,
+        dst: Slot,
+        ty: &Type,
+        cells: &[Slot],
+    ) -> Result<()> {
+        let &[collection, key] = cells else {
+            return Err(Malformed("a lookup without its operands"));
+        };
+        let library = self.set.library();
+        if library.arguments_of(Library::Dict, ty).is_some() {
+            let comparer = layout::key_comparer(self.program, ty);
+            let compare = self.key_compare(node, comparer, ty)?;
+            let find = self.extra.find(&node.origin)?;
+            let args = vec![compare, collection, key];
+            self.free.extend(&args);
+            return self.transfer(
+                node,
+                dst,
+                Callee::Direct(find),
+                args,
+                Continuation::Resume,
+            );
+        }
+        let (length, slice, unpack) = if matches!(ty, Type::List(_)) {
+            (
+                CompilerIntrinsic::ListLength,
+                CompilerIntrinsic::ListSlice,
+                None,
+            )
+        } else if library.arguments_of(Library::Str, ty).is_some() {
+            (
+                CompilerIntrinsic::StrLength,
+                CompilerIntrinsic::StrSlice,
+                Some(CompilerIntrinsic::StrToChars),
+            )
+        } else if library.arguments_of(Library::Bytes, ty).is_some() {
+            (
+                CompilerIntrinsic::BytesLength,
+                CompilerIntrinsic::BytesSlice,
+                Some(CompilerIntrinsic::BytesToList),
+            )
+        } else {
+            return Err(Malformed("a lookup in a value that has none"));
+        };
+        let [some, none] =
+            layout::option_cases(self.set).ok_or(Malformed("no Option"))?;
+        let u64_op = |op| ScalarOp::Int(op, IntegerType::U64);
+        let origin = &node.origin;
+
+        let count = self.slot()?;
+        let within = self.slot()?;
+        self.intrinsic(origin, count, length, vec![collection]);
+        self.emit(
+            node,
+            Inst::Op {
+                dst: within,
+                op: u64_op(IntOp::Less),
+                args: vec![key, count],
+            },
+        );
+        self.emit(node, Inst::Drop { slot: count });
+        let present = self.block()?;
+        let absent = self.block()?;
+        let join = self.block()?;
+        self.end(
+            origin,
+            Terminator::Branch {
+                cond: within,
+                then_block: present,
+                else_block: absent,
+            },
+        )?;
+
+        self.current = Some(absent);
+        for slot in [within, key, collection] {
+            self.emit(node, Inst::Drop { slot });
+        }
+        self.emit(
+            node,
+            Inst::Build {
+                dst,
+                kind: ObjectKind::Enum,
+                variant: none,
+                cells: Vec::new(),
+            },
+        );
+        self.end(origin, Terminator::Jump(join))?;
+
+        self.current = Some(present);
+        self.emit(node, Inst::Drop { slot: within });
+        // Below a length, so the successor of the index is no overflow.
+        let (one, end) = (within, count);
+        self.emit(
+            node,
+            Inst::Scalar {
+                dst: one,
+                class: ScalarClass::I64,
+                bits: 1,
+            },
+        );
+        self.emit(
+            node,
+            Inst::Op {
+                dst: end,
+                op: u64_op(IntOp::Add),
+                args: vec![key, one],
+            },
+        );
+        self.emit(node, Inst::Drop { slot: one });
+        let option = self.slot()?;
+        let single = self.slot()?;
+        self.intrinsic(origin, option, slice, vec![collection, key, end]);
+        for slot in [end, key, collection] {
+            self.emit(node, Inst::Drop { slot });
+        }
+        let first = |dst, object| Inst::Cell {
+            dst,
+            object,
+            index: 0,
+        };
+        self.emit(node, first(single, option));
+        self.emit(node, Inst::Drop { slot: option });
+        // `option` holds the list of the one item from here on.
+        let (list, item) = match unpack {
+            Some(row) => {
+                self.intrinsic(origin, option, row, vec![single]);
+                self.emit(node, Inst::Drop { slot: single });
+                (option, single)
+            }
+            None => (single, option),
+        };
+        self.emit(node, first(item, list));
+        self.emit(node, Inst::Drop { slot: list });
+        self.emit(
+            node,
+            Inst::Build {
+                dst,
+                kind: ObjectKind::Enum,
+                variant: some,
+                cells: vec![item],
+            },
+        );
+        self.end(origin, Terminator::Jump(join))?;
+
+        self.current = Some(join);
+        self.free
+            .extend([collection, key, count, within, option, single]);
+        Ok(())
     }
 
     fn intrinsic(

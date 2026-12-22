@@ -23,6 +23,12 @@
 //! entry at an index is the one item of a slice of length one, and a placed
 //! pair makes a new list of the prefix, the pair and the suffix. Each rebuilt
 //! list releases the one before it, and with it a replaced entry.
+//!
+//! A lookup is one more function of the program, [`find`]: the same search of
+//! the entries of a dict for one key, with the key looked up on the left. It
+//! answers `some` of the value of the entry whose key compares `equal`, and
+//! `none` when the bounds meet. It reads nothing of an entry but its key
+//! until the comparison has answered `equal`.
 
 use vibra_exec::{
     Block, BlockId, Callee, Function, Inst, IntOp, ObjectKind, OriginId, ScalarClass,
@@ -74,6 +80,14 @@ const SPAN: Slot = Slot(26);
 const AMOUNT: Slot = Slot(27);
 const HALF: Slot = Slot(28);
 const SLOTS: u32 = 29;
+
+/// What [`find`] takes in place of [`PENDING`] and [`BUILT`]: the entries in
+/// key order, and the key looked up.
+const ENTRIES: Slot = PENDING;
+const KEY: Slot = BUILT;
+/// What [`find`] answers with, and the value it holds.
+const VALUE: Slot = PAIR;
+const ANSWER: Slot = REBUILT;
 
 /// The blocks, in order.
 const START: BlockId = BlockId(0);
@@ -157,6 +171,41 @@ impl Insts {
         self.drop(SINGLE);
     }
 
+    /// [`MIDDLE`] is the middle of the bounds, `low + (high - low) / 2`,
+    /// which never overflows.
+    fn middle(&mut self) {
+        let u64_op = |op| ScalarOp::Int(op, IntegerType::U64);
+        self.op(SPAN, u64_op(IntOp::Sub), [HIGH, LOW]);
+        self.push(Inst::Scalar {
+            dst: AMOUNT,
+            class: ScalarClass::I32,
+            bits: 1,
+        });
+        self.op(HALF, u64_op(IntOp::ShiftRight), [SPAN, AMOUNT]);
+        self.drop(SPAN);
+        self.drop(AMOUNT);
+        self.op(MIDDLE, u64_op(IntOp::Add), [LOW, HALF]);
+        self.drop(HALF);
+    }
+
+    /// The search goes on in the half below [`MIDDLE`].
+    fn lower_half(&mut self) {
+        self.drop(CASE);
+        self.drop(HIGH);
+        self.push(Inst::Move {
+            dst: HIGH,
+            src: MIDDLE,
+        });
+    }
+
+    /// The search goes on in the half above [`MIDDLE`].
+    fn upper_half(&mut self) {
+        self.drop(CASE);
+        self.drop(LOW);
+        self.successor(LOW, MIDDLE);
+        self.drop(MIDDLE);
+    }
+
     /// Replaces the entries of [`BUILT`] from `start` to `end` by the pair
     /// `pair`, which stays borrowed.
     fn splice(&mut self, start: Slot, end: Slot, pair: Slot) {
@@ -179,6 +228,89 @@ impl Insts {
     }
 }
 
+/// Calls the comparison on [`LEFT`] and [`RIGHT`].
+fn compare(resume: BlockId) -> Terminator {
+    Terminator::Call {
+        callee: Callee::Indirect(COMPARE),
+        args: vec![LEFT, RIGHT],
+        dst: ORDER,
+        resume,
+    }
+}
+
+/// The block that reads the answer of the comparison and goes on at the block
+/// of its case, those of `less`, `equal` and `greater` in `ways`.
+fn answered(
+    set: &CheckedModuleSet,
+    ways: [BlockId; 3],
+    defect: BlockId,
+) -> Result<(Insts, Terminator)> {
+    let cases = layout::ordering_cases(set).ok_or(Malformed("no Ordering"))?;
+    let mut insts = Insts::default();
+    insts.push(Inst::Variant {
+        dst: CASE,
+        object: ORDER,
+    });
+    insts.drop(ORDER);
+    let mut targets = vec![defect; 3];
+    for (case, block) in cases.into_iter().zip(ways) {
+        *targets
+            .get_mut(usize::try_from(case).map_err(|_| Malformed("Ordering"))?)
+            .ok_or(Malformed("an Ordering of more than three cases"))? = block;
+    }
+    let switch = Terminator::Switch {
+        value: CASE,
+        targets,
+        default: defect,
+    };
+    Ok((insts, switch))
+}
+
+/// The block an answer that is no `Ordering` reaches: the comparison of a
+/// verified program answers one.
+fn defect() -> (Insts, Terminator) {
+    let mut insts = Insts::default();
+    insts.drop(CASE);
+    let trap = Terminator::Trap {
+        trap: Trap::InvalidCheckedProgram,
+        origin: OriginId::NONE,
+    };
+    (insts, trap)
+}
+
+/// `blocks` with the origin `origin` on every instruction and terminator,
+/// which `origins` gains.
+fn stamp(
+    blocks: Vec<Option<Block>>,
+    origin: &SourceOrigin,
+    origins: &mut Vec<SourceOrigin>,
+) -> Result<Vec<Block>> {
+    let mut finished = Vec::with_capacity(blocks.len());
+    for block in blocks {
+        let mut block = block.ok_or(Malformed("unwritten block"))?;
+        let first = origins.len();
+        for (offset, inst) in block.insts.iter_mut().enumerate() {
+            if let Inst::Intrinsic { origin, .. } = inst {
+                *origin =
+                    OriginId(u32::try_from(first + offset + 1).map_err(|_| {
+                        Malformed("index exceeds the execution IR range")
+                    })?);
+            }
+        }
+        // The span of the terminator is the last of the block.
+        let spans = block.insts.len() + 1;
+        if let Terminator::Trap { origin, .. } = &mut block.term {
+            *origin = OriginId(
+                u32::try_from(first + spans)
+                    .map_err(|_| Malformed("index exceeds the execution IR range"))?,
+            );
+        }
+        origins.extend(std::iter::repeat_n(origin.clone(), spans));
+        finished.push(block);
+    }
+    Ok(finished)
+}
+
 /// The function that inserts the pairs of a dict in key order: it takes the
 /// comparison of the key type, a function value, and the list of pairs in
 /// written order, and returns the entries. Every instruction and terminator
@@ -188,8 +320,6 @@ pub(super) fn insertion(
     origin: &SourceOrigin,
     origins: &mut Vec<SourceOrigin>,
 ) -> Result<Function> {
-    let cases = layout::ordering_cases(set).ok_or(Malformed("no Ordering"))?;
-    let u64_op = |op| ScalarOp::Int(op, IntegerType::U64);
     let mut blocks: Vec<Option<Block>> = vec![None; BLOCKS];
     let mut put = |id: BlockId, insts: Insts, term: Terminator| -> Result<()> {
         *blocks
@@ -237,65 +367,24 @@ pub(super) fn insertion(
     };
     put(SEARCH, search, branch)?;
 
-    // The middle is `low + (high - low) / 2`, which never overflows.
     let mut probe = Insts::default();
     probe.drop(COND);
-    probe.op(SPAN, u64_op(IntOp::Sub), [HIGH, LOW]);
-    probe.push(Inst::Scalar {
-        dst: AMOUNT,
-        class: ScalarClass::I32,
-        bits: 1,
-    });
-    probe.op(HALF, u64_op(IntOp::ShiftRight), [SPAN, AMOUNT]);
-    probe.drop(SPAN);
-    probe.drop(AMOUNT);
-    probe.op(MIDDLE, u64_op(IntOp::Add), [LOW, HALF]);
-    probe.drop(HALF);
+    probe.middle();
     probe.item(FOUND, BUILT, MIDDLE);
     probe.cell(LEFT, ENTRY, 0);
     probe.cell(RIGHT, FOUND, 0);
     probe.drop(FOUND);
-    let call = Terminator::Call {
-        callee: Callee::Indirect(COMPARE),
-        args: vec![LEFT, RIGHT],
-        dst: ORDER,
-        resume: ANSWERED,
-    };
-    put(PROBE, probe, call)?;
+    put(PROBE, probe, compare(ANSWERED))?;
 
-    let mut answered = Insts::default();
-    answered.push(Inst::Variant {
-        dst: CASE,
-        object: ORDER,
-    });
-    answered.drop(ORDER);
-    let mut targets = vec![DEFECT; 3];
-    for (case, block) in cases.into_iter().zip([LESS, EQUAL, GREATER]) {
-        *targets
-            .get_mut(usize::try_from(case).map_err(|_| Malformed("Ordering"))?)
-            .ok_or(Malformed("an Ordering of more than three cases"))? = block;
-    }
-    let switch = Terminator::Switch {
-        value: CASE,
-        targets,
-        default: DEFECT,
-    };
-    put(ANSWERED, answered, switch)?;
+    let (insts, switch) = answered(set, [LESS, EQUAL, GREATER], DEFECT)?;
+    put(ANSWERED, insts, switch)?;
 
     let mut less = Insts::default();
-    less.drop(CASE);
-    less.drop(HIGH);
-    less.push(Inst::Move {
-        dst: HIGH,
-        src: MIDDLE,
-    });
+    less.lower_half();
     put(LESS, less, Terminator::Jump(SEARCH))?;
 
     let mut greater = Insts::default();
-    greater.drop(CASE);
-    greater.drop(LOW);
-    greater.successor(LOW, MIDDLE);
-    greater.drop(MIDDLE);
+    greater.upper_half();
     put(GREATER, greater, Terminator::Jump(SEARCH))?;
 
     // The earlier key stays, with the later value.
@@ -343,43 +432,107 @@ pub(super) fn insertion(
     }
     put(DONE, done, Terminator::Return { value: BUILT })?;
 
-    // The comparison of a verified program answers an `Ordering`.
-    let mut defect = Insts::default();
-    defect.drop(CASE);
-    let trap = Terminator::Trap {
-        trap: Trap::InvalidCheckedProgram,
-        origin: OriginId::NONE,
-    };
-    put(DEFECT, defect, trap)?;
+    let (insts, trap) = defect();
+    put(DEFECT, insts, trap)?;
 
-    let mut finished = Vec::with_capacity(BLOCKS);
-    for block in blocks {
-        let mut block = block.ok_or(Malformed("unwritten block"))?;
-        let first = origins.len();
-        for (offset, inst) in block.insts.iter_mut().enumerate() {
-            if let Inst::Intrinsic { origin, .. } = inst {
-                *origin =
-                    OriginId(u32::try_from(first + offset + 1).map_err(|_| {
-                        Malformed("index exceeds the execution IR range")
-                    })?);
-            }
-        }
-        // The span of the terminator is the last of the block.
-        let spans = block.insts.len() + 1;
-        if let Terminator::Trap { origin, .. } = &mut block.term {
-            *origin = OriginId(
-                u32::try_from(first + spans)
-                    .map_err(|_| Malformed("index exceeds the execution IR range"))?,
-            );
-        }
-        origins.extend(std::iter::repeat_n(origin.clone(), spans));
-        finished.push(block);
-    }
     Ok(Function::new(
         "insert the pairs of a dict in key order",
         2,
         false,
         SLOTS,
-        finished,
+        stamp(blocks, origin, origins)?,
+    ))
+}
+
+/// The function that looks a key up in a dict: it takes the comparison of the
+/// key type, a function value, the entries in key order, and the key, and
+/// returns the `Option` of the lookup. Every instruction and terminator has
+/// the origin `origin`, which `origins` gains.
+pub(super) fn find(
+    set: &CheckedModuleSet,
+    origin: &SourceOrigin,
+    origins: &mut Vec<SourceOrigin>,
+) -> Result<Function> {
+    const SEARCH: BlockId = BlockId(1);
+    const PROBE: BlockId = BlockId(2);
+    const ANSWERED: BlockId = BlockId(3);
+    const LESS: BlockId = BlockId(4);
+    const GREATER: BlockId = BlockId(5);
+    const EQUAL: BlockId = BlockId(6);
+    const ABSENT: BlockId = BlockId(7);
+    const DEFECT: BlockId = BlockId(8);
+    let [some, none] = layout::option_cases(set).ok_or(Malformed("no Option"))?;
+    let option = |variant, cells| Inst::Build {
+        dst: ANSWER,
+        kind: ObjectKind::Enum,
+        variant,
+        cells,
+    };
+
+    let mut start = Insts::default();
+    start.wide(LOW, 0);
+    start.row(HIGH, CompilerIntrinsic::ListLength, &[ENTRIES]);
+
+    let mut search = Insts::default();
+    search.op(COND, ScalarOp::I64LtS, [LOW, HIGH]);
+    let branch = Terminator::Branch {
+        cond: COND,
+        then_block: PROBE,
+        else_block: ABSENT,
+    };
+
+    let mut probe = Insts::default();
+    probe.drop(COND);
+    probe.middle();
+    probe.item(FOUND, ENTRIES, MIDDLE);
+    probe.push(Inst::Copy {
+        dst: LEFT,
+        src: KEY,
+    });
+    probe.cell(RIGHT, FOUND, 0);
+    probe.drop(FOUND);
+
+    let decided = answered(set, [LESS, EQUAL, GREATER], DEFECT)?;
+
+    let mut less = Insts::default();
+    less.lower_half();
+
+    let mut greater = Insts::default();
+    greater.upper_half();
+
+    let mut equal = Insts::default();
+    equal.item(FOUND, ENTRIES, MIDDLE);
+    equal.cell(VALUE, FOUND, 1);
+    equal.push(option(some, vec![VALUE]));
+
+    let mut absent = Insts::default();
+    absent.push(option(none, Vec::new()));
+
+    // In the order of the block numbers above.
+    let blocks = [
+        (start, Terminator::Jump(SEARCH)),
+        (search, branch),
+        (probe, compare(ANSWERED)),
+        decided,
+        (less, Terminator::Jump(SEARCH)),
+        (greater, Terminator::Jump(SEARCH)),
+        (equal, Terminator::Return { value: ANSWER }),
+        (absent, Terminator::Return { value: ANSWER }),
+        defect(),
+    ]
+    .into_iter()
+    .map(|(insts, term)| {
+        Some(Block {
+            insts: insts.0,
+            term,
+        })
+    })
+    .collect();
+    Ok(Function::new(
+        "look a key up in a dict",
+        3,
+        false,
+        SLOTS,
+        stamp(blocks, origin, origins)?,
     ))
 }

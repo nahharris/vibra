@@ -51,7 +51,7 @@ use vibra_ir::external::CompilerIntrinsic;
 use vibra_ir::{
     Arguments, Body, CallTarget, CheckedFunction, CheckedModuleSet, CheckedProgram,
     ClosureBody, Construction, ExitGuard, Expr, FunctionBody, Guard, HostBinding,
-    MatchArm, Node, Pattern, SourceOrigin, Type,
+    Library, MatchArm, Node, Pattern, SourceOrigin, Type,
 };
 
 /// Each name belongs to exactly one side of the partition.
@@ -102,6 +102,9 @@ forms! {
         CONSTRUCT = "Expr::Construct";
         /// A field read of a record.
         FIELD = "Expr::Field";
+        /// A lookup by application: an index of a list, a text or a byte
+        /// buffer, or a key of a dict, by the comparison of its key type.
+        LOOKUP = "Expr::Lookup";
         /// A call that is not in tail position.
         CALL = "Expr::Call";
         /// A call in tail position.
@@ -189,9 +192,7 @@ forms! {
         STR_CONSTRUCTOR = "Str constructor";
     }
     REFUSED {
-        /// A lookup by application.
-        LOOKUP = "Expr::Lookup";
-        /// A dict whose key's `Ordered.compare` is no static call of a module
+        /// A dict built from pairs, or looked a key up in, whose key's `Ordered.compare` is no static call of a module
         /// function without type arguments and cannot be selected at the key's
         /// descriptor either.
         OTHER_DICT_KEY = "other dict key";
@@ -722,6 +723,22 @@ impl<'p> Walk<'p> {
         }
     }
 
+    /// What the comparison of two keys of the dict type `dict` needs: nothing
+    /// for a static one, the descriptor of the key for one a selection gives,
+    /// and otherwise it is refused.
+    fn key_items(&mut self, dict: &Type) -> Option<&'static str> {
+        if layout::key_comparer(self.program, dict).is_some() {
+            return None;
+        }
+        match layout::key_compare(self.set, dict) {
+            Some(call) if select::selectable(self.set, &call) => {
+                self.descriptors.push(call.receiver);
+                None
+            }
+            _ => Some(form::OTHER_DICT_KEY),
+        }
+    }
+
     /// Replaces `node` by its forms and its operands.
     fn open(&mut self, node: &'p Node) {
         self.origin = Some(&node.origin);
@@ -867,15 +884,8 @@ impl<'p> Walk<'p> {
                 // A key with no static comparison is compared by the member a
                 // selection at its descriptor gives: an atom, a tuple or a
                 // record by its structural row.
-                if matches!(construction, Construction::Dict(_))
-                    && layout::key_comparer(self.program, value_type).is_none()
-                {
-                    match layout::key_compare(self.set, value_type) {
-                        Some(call) if select::selectable(self.set, &call) => {
-                            self.descriptors.push(call.receiver);
-                        }
-                        _ => extra.push(form::OTHER_DICT_KEY),
-                    }
+                if matches!(construction, Construction::Dict(_)) {
+                    extra.extend(self.key_items(value_type));
                 }
                 for (at, name) in extra.into_iter().enumerate() {
                     items.insert(2 + at, form(name));
@@ -886,6 +896,17 @@ impl<'p> Walk<'p> {
             }
             Expr::Lookup { collection, key } => {
                 items.push(form(form::LOOKUP));
+                // Every checked collection has a type. A dict alone has a key
+                // type of its own.
+                if let Some(ty) = layout::type_of(self.set, collection)
+                    && self
+                        .set
+                        .library()
+                        .arguments_of(Library::Dict, &ty)
+                        .is_some()
+                {
+                    items.extend(self.key_items(&ty).map(form));
+                }
                 items.extend([Item::Node(collection), Item::Node(key)]);
             }
             Expr::Call { target, arguments } => {

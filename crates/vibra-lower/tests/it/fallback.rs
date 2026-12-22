@@ -74,6 +74,9 @@ fn fallback_cannot_read_a_partial_binding_or_shadow_an_outer_name() {
 fn fallback_preflight_checks_even_a_dead_nested_pattern() {
     let source = SOURCE
         .replace("Option.none()", "Option.some(value: 1u8)")
-        .replace("return outer", "let _ be [outer](0u64) endlet return outer");
-    assert_eq!(crate::refusal(&checked(&source).1), form::LOOKUP);
+        .replace(
+            "return outer",
+            "let _ be Iter.next([outer]) endlet return outer",
+        );
+    assert_eq!(crate::refusal(&checked(&source).1), form::OTHER_INTRINSIC);
 }

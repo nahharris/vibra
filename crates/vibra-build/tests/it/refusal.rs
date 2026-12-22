@@ -60,7 +60,8 @@ fn diagnosed(error: &BuildError, triple: &str, code: DiagnosticCode) -> String {
     message.to_owned()
 }
 
-/// A still unsupported lookup after all host operations gained rows.
+/// A program that takes the first element of a list, whose row `list.next`
+/// has no native code (step 39 lifts it).
 fn refused() -> Vec<(PreparedTarget, &'static str)> {
     let uses = "use @std.env.EnvReadArgs enduse
         use @std.fs.DirReadText enduse
@@ -76,12 +77,12 @@ fn refused() -> Vec<(PreparedTarget, &'static str)> {
               returns code: ExitCode performs {{DirReadText}}
               do
                 let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
-                let _ be [1u8](0u64) endlet
+                let _ be Iter.next([1u8]) endlet
                 return ExitCode(0u8)
               endproc"
         ),
     );
-    vec![(refused, form::LOOKUP)]
+    vec![(refused, form::OTHER_INTRINSIC)]
 }
 
 /// 06 Native execution: "It MUST reject an unsupported instruction and MUST NOT
@@ -102,9 +103,12 @@ fn a_refused_form_is_unavailable_and_emits_nothing() {
 
 #[test]
 fn unavailable_points_to_the_literal_or_call_in_the_source() {
-    // A lookup points at the application, not at the `let` that binds it.
-    let (statement, form, name) =
-        ("let _ be [1u8](0u64) endlet", "[1u8](0u64)", form::LOOKUP);
+    // A row points at the call that reaches it, not at the `let` that binds it.
+    let (statement, form, name) = (
+        "let _ be Iter.next([1u8]) endlet",
+        "Iter.next([1u8])",
+        form::OTHER_INTRINSIC,
+    );
     let grants = directories(&["notes"], "").replace("after: []}", "after: []} @clock: {provider: @host.time.monotonic resource: {kind: @systemClock} after: []}");
     let source = format!(
         r#"use @std.env.EnvReadArgs enduse

@@ -186,6 +186,17 @@ pub(super) fn ordering_cases(set: &CheckedModuleSet) -> Option<[u32; 3]> {
     Some([index("less")?, index("equal")?, index("greater")?])
 }
 
+/// The variant indices of the cases `some` and `none` of the library's
+/// `Option`, in that order.
+pub(super) fn option_cases(set: &CheckedModuleSet) -> Option<[u32; 2]> {
+    let option = set
+        .library()
+        .declared(Library::Option, vec![Type::Void])
+        .ok()?;
+    let index = |name| case(set, &option, name).map(|(index, _)| index);
+    Some([index("some")?, index("none")?])
+}
+
 /// A product type as the store holds it: its kind and its components in
 /// storage order. A tuple is stored by index, a structural record in the
 /// canonical order of its names, and a declared record in the order of its
@@ -1048,6 +1059,8 @@ pub(super) fn subject_type(program: &CheckedProgram, mut node: &Node) -> Option<
                     target: CallTarget::Value(callee),
                     ..
                 } => break applied(&type_of(set, callee)?)?,
+                // The `Option` of what the collection holds.
+                Expr::Lookup { .. } => break type_of(set, node)?,
                 Expr::WidenAtom(_) => break Type::Atom,
                 Expr::Global(id) => break set.globals().get(*id)?.value_type.clone(),
                 Expr::Literal(value) => break value.value_type().clone(),

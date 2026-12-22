@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-lookup-str-scalars"
+rule = "V2-RUNTIME-lookup-str-scalars"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#evaluation: a Str position counts Unicode scalars, whatever bytes each takes, and one at the length is out of range"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

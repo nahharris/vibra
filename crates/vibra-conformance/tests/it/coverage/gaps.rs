@@ -50,9 +50,9 @@ const PRODUCT_CASE: &str = "V2-TYPE-NOMINAL-empty-tuple";
 const TEST_CASE: &str = "V2-PROJECT-test-order";
 /// The operation whose root the stepper and the linked process both run.
 const ROOT_OPERATION: &str = "interpret";
-/// An `interpret` case whose root reaches a form the slice does not have: its
-/// entry looks a list up by application (step 38).
-const REFUSED_ROOT_CASE: &str = "V2-SRC-CALLS-lookup-list";
+/// An `interpret` case whose root reaches a row the slice does not have: its
+/// entry steps a list with `Iter.next`, bound to `list.next` (step 39).
+const REFUSED_ROOT_CASE: &str = "V2-TYPE-INTERFACE-iter-next-pure";
 
 /// A piece of item 13.
 enum Part {
@@ -1020,7 +1020,8 @@ fn a_form_is_supported_exactly_when_the_slice_has_it() {
         (form::LITERAL, Support::Supported),
         (form::IF, Support::Supported),
         (form::MATCH, Support::Supported),
-        (form::LOOKUP, Support::Gap),
+        (form::LOOKUP, Support::Supported),
+        (form::OTHER_LITERAL, Support::Gap),
     ] {
         assert_eq!(
             gaps.get(GapKind::Form, name).map(|row| row.windows),
@@ -1568,13 +1569,13 @@ fn misowned(gaps: &Gaps) -> Vec<(GapKind, String)> {
 #[test]
 fn every_gap_has_an_owner() {
     let text = text();
-    let (kind, name) = (GapKind::Form, form::LOOKUP);
+    let (kind, name) = (GapKind::Form, form::OTHER_LITERAL);
     let line = line_of(&text, kind, name);
     for (owner, message) in [
-        ("", "the gap of form `Expr::Lookup` has no owner"),
+        ("", "the gap of form `other literal` has no owner"),
         (
             "v0.0.3-m4",
-            "form `Expr::Lookup`: the owner `v0.0.3-m4` is no milestone of v0.0.3",
+            "form `other literal`: the owner `v0.0.3-m4` is no milestone of v0.0.3",
         ),
     ] {
         let mut row = fields(&text, kind, name);
@@ -1755,7 +1756,7 @@ fn the_owner_moves_to_m2_with_the_windows_cell() {
     assert_eq!(misowned(&parse(&text)), []);
     let (gap, supported) = (Support::Gap.as_str(), Support::Supported.as_str());
 
-    let (kind, name) = (GapKind::Form, form::LOOKUP);
+    let (kind, name) = (GapKind::Form, form::OTHER_LITERAL);
     let old = fields(&text, kind, name);
     assert_eq!(old[2..], [gap, gap, gap, NATIVE_WINDOWS_OWNER]);
     for (windows, owner, reported) in [
@@ -2093,7 +2094,8 @@ fn parity_agrees_with_the_gaps() {
         "a matched cell was checked"
     );
 
-    // Its root looks a list up by application.
+    // Its root steps a list, whose row is refused: the form of a refused row
+    // and the row itself are named.
     let refused = REFUSED_ROOT_CASE;
     let conflict = |id: &str, column, kind, name: &str| GapConflict {
         case_id: id.to_owned(),
@@ -2105,17 +2107,16 @@ fn parity_agrees_with_the_gaps() {
     let conflicts = marked(refused, &[Column::Windows]).conflicts_with(&gaps, &index);
     assert_eq!(
         conflicts,
-        [conflict(
-            refused,
-            Column::Windows,
-            GapKind::Form,
-            form::LOOKUP
-        )]
+        [
+            (GapKind::Form, form::OTHER_INTRINSIC),
+            (GapKind::Intrinsic, "list.next"),
+        ]
+        .map(|(kind, name)| conflict(refused, Column::Windows, kind, name))
     );
     assert_eq!(
         conflicts[0].to_string(),
-        "native-parity.tsv row `V2-SRC-CALLS-lookup-list` column \
-         `windows` is matched, and the case uses the form `Expr::Lookup`, \
+        "native-parity.tsv row `V2-TYPE-INTERFACE-iter-next-pure` column \
+         `windows` is matched, and the case uses the form `unsupported intrinsic`, \
          which native-gaps.tsv marks a gap there"
     );
     // Every refused form is named, not the first alone, and a refused

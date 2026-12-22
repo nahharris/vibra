@@ -516,12 +516,12 @@ fn divergence_skips_the_never_arm_when_projecting_a_pattern() {
 fn divergence_preflight_visits_a_cold_callee() {
     let (_, program) = checked(
         "fn spin returns r: Never do
-           let _ be [1u8](0u64) endlet
+           let _ be Iter.next([1u8]) endlet
            return spin()
          endfn
          fn sample returns r: U8 do if true then return 2u8 else spin() endif endfn",
     );
-    assert_eq!(super::refusal(&program), form::LOOKUP);
+    assert_eq!(super::refusal(&program), form::OTHER_INTRINSIC);
 }
 
 #[test]
@@ -678,9 +678,9 @@ fn values_alone_and_nested() {
         agrees(&source, Value::List(vec![expected.clone(), expected]));
         let negative = source.replace(
             "do return [x x]",
-            "do if Bool.false() then match [1u8](0u64) case _ void endmatch endif return [x x]",
+            "do if Bool.false() then match Iter.next([1u8]) case _ void endmatch endif return [x x]",
         );
-        assert_eq!(super::refusal(&checked(&negative).1), form::LOOKUP);
+        assert_eq!(super::refusal(&checked(&negative).1), form::OTHER_INTRINSIC);
     }
 }
 
@@ -698,8 +698,8 @@ fn an_if_checks_both_edges_but_runs_only_one() {
         Value::U8(2),
     );
     let source = "fn sample returns r: U8 do return if true then 1u8 else
-        match [1u8](0u64) case _ 3u8 endmatch endif endfn";
-    assert_eq!(super::refusal(&checked(source).1), form::LOOKUP);
+        match Iter.next([1u8]) case _ 3u8 endmatch endif endfn";
+    assert_eq!(super::refusal(&checked(source).1), form::OTHER_INTRINSIC);
 }
 
 #[test]
@@ -767,12 +767,12 @@ fn both(source: &str, expected: Value) -> Program {
     let program = agrees(&positive, expected);
     let negative = positive.replacen(
         "return 19u8",
-        "return if true then 19u8 else match [1u8](0u64) case _ 21u8 endmatch endif",
+        "return if true then 19u8 else match Iter.next([1u8]) case _ 21u8 endmatch endif",
         1,
     );
     assert_eq!(
         super::refusal(&checked(&negative).1),
-        form::LOOKUP,
+        form::OTHER_INTRINSIC,
         "{negative}"
     );
     program
@@ -1263,9 +1263,9 @@ fn residual_default_shapes_keep_their_own_refusal() {
 #[test]
 fn refuses_unsupported_subforms() {
     let source =
-        "fn sample returns r: U8 do let _ be [1u8](0u64) endlet return 4u8 endfn";
+        "fn sample returns r: U8 do let _ be Iter.next([1u8]) endlet return 4u8 endfn";
     let (_, program) = checked(&format!("{CORE}\n{source}"));
-    assert_eq!(super::refusal(&program), form::LOOKUP, "{source}");
+    assert_eq!(super::refusal(&program), form::OTHER_INTRINSIC, "{source}");
     // An `Ordered` call an atom can reach selects the atom's structural row.
     agrees(
         &format!(

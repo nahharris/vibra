@@ -1868,3 +1868,8 @@ V2-RUNTIME-held-grant-plan-awaited-twice	active	03-effects.md#cold-plans-and-per
 V2-RUNTIME-held-grant-plan-stored-inert	active	03-effects.md#cold-plans-and-performed-rows
 V2-RUNTIME-model-proc-self-deferred	active	06-runtime.md#tail-calls
 V2-RUNTIME-guarded-plan-awaited-repeatedly	active	06-runtime.md#callable-contract-execution
+V2-RUNTIME-lookup-list-bounds	active	06-runtime.md#evaluation
+V2-RUNTIME-lookup-present-none	active	06-runtime.md#evaluation
+V2-RUNTIME-lookup-bytes	active	06-runtime.md#evaluation
+V2-RUNTIME-lookup-str-scalars	active	06-runtime.md#evaluation
+V2-RUNTIME-lookup-dict-reversed-key	active	06-runtime.md#evaluation

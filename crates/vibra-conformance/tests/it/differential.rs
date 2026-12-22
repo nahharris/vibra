@@ -2679,7 +2679,7 @@ fn one_build_per_case() {
 
     for id in [
         "V2-RUNTIME-run-stale-approval-reported",
-        "V2-SRC-CALLS-lookup-list",
+        "V2-TYPE-INTERFACE-iter-next-pure",
     ] {
         for &quota in Quota::ALL {
             let observed =

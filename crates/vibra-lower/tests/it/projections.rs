@@ -176,13 +176,13 @@ fn field_reads_are_in_the_slice_and_the_residue_stays_refused() {
         "{diagnostics}"
     );
 
-    let lookup = "
+    let next = "
         fn sample returns r: U8 do
-          return match [1u8](0u64)
+          return match Iter.next([1u8])
             case _ 1u8
           endmatch
         endfn";
-    assert_eq!(crate::refusal(&checked(lookup).1), form::LOOKUP);
+    assert_eq!(crate::refusal(&checked(next).1), form::OTHER_INTRINSIC);
 }
 
 /// The receiver of a field read is evaluated once.

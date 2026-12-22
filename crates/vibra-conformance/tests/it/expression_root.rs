@@ -246,7 +246,7 @@ fn a_root_of_another_value_differs_inside_the_document() {
 fn a_refused_form_and_an_unsupported_result_type_are_named() {
     let pattern = with_result(
         "V2-RUNTIME-root-refused",
-        "fn main returns r: U8 do let _ be [1u8](0u64) endlet return 7u8 endfn\n",
+        "fn main returns r: U8 do let _ be Iter.next([1u8]) endlet return 7u8 endfn\n",
         U8_SEVEN,
     );
     let reason = refused(only(&pattern));
@@ -1505,7 +1505,10 @@ fn native_code_refuses_a_root_as_the_stepper_does_and_builds_nothing() {
     let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
     let directory = scratch_directory("native-refused");
     let executables = Executables::new(directory.clone()).without_cache();
-    for id in ["V2-SRC-CALLS-lookup-list", "V2-TYPE-CONVERT-dict-from-list"] {
+    for id in [
+        "V2-TYPE-INTERFACE-iter-next-pure",
+        "V2-TYPE-CONVERT-dict-from-list",
+    ] {
         let case = committed(&corpus, id);
         let stepper = refused(&case);
         for &quota in Quota::ALL {
