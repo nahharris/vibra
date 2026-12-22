@@ -1499,6 +1499,29 @@ fn env_name_inside_the_set() {
 }
 
 #[test]
+fn env_name_authorization_precedes_lookup_even_for_empty_values() {
+    let script = Scripted::new();
+    script.state().env.insert("HOME".to_owned(), String::new());
+    let mut driver = script.clone();
+    let mut cx = Context::new(&mut driver, header());
+    let env = variables(&mut cx, &["HOME", "MISSING"]);
+    let op = HostOp::EnvReadVar;
+    for (name, reply, submitted) in [
+        ("Home", err(op, "denied"), false),
+        ("MISSING", err(op, "notPresent"), true),
+        ("HOME", text(""), true),
+    ] {
+        let before = script.calls().len();
+        assert_eq!(
+            run(&mut cx, op, env, &[HostArgument::Text(name)]),
+            Ok((reply, submitted))
+        );
+        assert_eq!(script.calls().len() - before, usize::from(submitted));
+    }
+    assert_eq!(used(&cx, env), [2, 0, 0]);
+}
+
+#[test]
 fn env_name_outside_the_set() {
     let script = Scripted::new();
     script

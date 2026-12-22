@@ -277,7 +277,7 @@ The final row requires every branch of this graph.
 | 46 | X3-18 | [Test execution](steps/46.md) | 13, 27, 35, 62 | landed | [evidence](evidence/46-test-execution.md) |
 | 47 | X3-19 | [Streams](steps/47.md) | 37 | landed | [evidence](evidence/47-streams.md) |
 | 48 | X3-19 | [Directories](steps/48.md) | 13, 37 | landed | [evidence](evidence/48-directories.md) |
-| 49 | X3-19 | [Environment](steps/49.md) | 34, 36 | not started | — |
+| 49 | X3-19 | [Environment](steps/49.md) | 34 | landed | [evidence](evidence/49-environment.md) |
 | 50 | X3-19 | [Time and randomness](steps/50.md) | 04, 37 | landed | [evidence](evidence/50-time.md) |
 | 51 | X3-19 | [Host failure matrix](steps/51.md) | 47, 48, 49, 50 | not started | — |
 | 52 | X3-28 | [Callable guards](steps/52.md) | 25, 31 | landed | [evidence](evidence/52-callable-guards.md) |

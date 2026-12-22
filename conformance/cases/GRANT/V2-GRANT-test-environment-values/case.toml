@@ -1,0 +1,13 @@
+id = "V2-GRANT-test-environment-values"
+rule = "V2-GRANT-test-environment-values"
+profile = "interpreterV2"
+operation = "workspaceTest"
+description = "06-runtime.md#closed-operation-semantics: arguments preserve empty and repeated Unicode values and an empty variable is absent in the next test"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"
+testRun = "test-run.vibon"

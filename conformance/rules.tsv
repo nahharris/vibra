@@ -1298,6 +1298,7 @@ V2-GRANT-test-directory-two-files	active	04-programs-and-packages.md#test-worlds
 V2-GRANT-test-each-fs-operation	active	07-diagnostics-and-conformance.md#required-coverage
 V2-GRANT-test-entries-sorted	active	06-runtime.md#closed-operation-semantics
 V2-GRANT-test-environment-shared	active	04-programs-and-packages.md#test-worlds-and-grants
+V2-GRANT-test-environment-values	active	06-runtime.md#closed-operation-semantics
 V2-GRANT-test-fs-errors	active	07-diagnostics-and-conformance.md#required-coverage
 V2-GRANT-test-output-captured	active	04-programs-and-packages.md#test-worlds-and-grants
 V2-GRANT-test-output-two-stream-sets	active	04-programs-and-packages.md#test-worlds-and-grants

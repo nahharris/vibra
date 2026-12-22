@@ -496,6 +496,7 @@ mod tests {
                     request.arguments,
                     &[HostArgument::Bytes(&[0, 128, 255])]
                 ),
+                HostOp::EnvReadArgs => assert!(request.arguments.is_empty()),
                 _ => panic!("unexpected operation"),
             }
             Ok(HostCompletion {
@@ -523,6 +524,67 @@ mod tests {
         ) -> Result<Issued, HostFault> {
             panic!("unexpected test world")
         }
+    }
+
+    #[test]
+    fn environment_arguments_publish_once_only_after_the_result_fits() {
+        let args = vec!["é".into(), "".into(), "é".into(), "終".into()];
+        let shape = ReplyShape {
+            ok: 0,
+            err: 1,
+            cases: &[],
+        };
+        let resume = Observed::new(0);
+        let mut watch = Watch {
+            op: HostOp::EnvReadArgs,
+            resume: &resume,
+            calls: vec![],
+            reply: HostReply::Ok(HostOk::Names(args.clone())),
+        };
+        let prepare = |ctx: &mut Context<'_>| {
+            ctx.enter(0, 2).unwrap();
+            let grant = ctx.install_grant(TOKEN).unwrap();
+            ctx.set_slot(0, grant).unwrap();
+            ctx.live_size()
+        };
+        let base = prepare(&mut Context::new(1024, 0, &mut watch));
+        // Fit the list and two children, then all children without the Result.
+        let mut measure = Store::new(1024);
+        measure.alloc(kind::LIST, STRIDE_CELLS, 4, 0).unwrap();
+        for arg in args.iter().take(2) {
+            measure.new_text(kind::STR, arg).unwrap();
+        }
+        let partial = measure.live_size();
+        let mut measure = Store::new(1024);
+        strings(&mut measure, &args).unwrap();
+        for budget in [partial, measure.live_size()] {
+            watch.calls.clear();
+            let mut ctx = Context::new(base + budget, 0, &mut watch);
+            prepare(&mut ctx);
+            ctx.resume_probe = Some(&resume);
+            assert_eq!(
+                Context::host(&mut ctx, HostOp::EnvReadArgs, 0, &[], shape, 1, 7),
+                Err(Halt::Exhausted)
+            );
+            assert_eq!(ctx.peak_size(), base + budget);
+            assert_eq!(ctx.live_size(), base);
+            assert_eq!(ctx.slot(1), Ok(Cell::EMPTY));
+            assert_eq!(ctx.resume(), Ok(0));
+            assert_eq!(watch.calls, [("host", 0)]);
+        }
+
+        watch.calls.clear();
+        let mut ctx = Context::new(1024, 0, &mut watch);
+        prepare(&mut ctx);
+        ctx.resume_probe = Some(&resume);
+        Context::host(&mut ctx, HostOp::EnvReadArgs, 0, &[], shape, 1, 7).unwrap();
+        let grant = ctx.take_slot(0).unwrap();
+        ctx.store().drop_cell(grant).unwrap();
+        let result = ctx.take_slot(1).unwrap();
+        let list = ctx.store().cell(result.as_ref().unwrap(), 0).unwrap();
+        assert_eq!(names_of(ctx.store(), list).unwrap(), args);
+        ctx.store().drop_cell(result).unwrap();
+        assert_eq!(watch.calls, [("host", 0), ("commit", 7)]);
     }
 
     #[test]
