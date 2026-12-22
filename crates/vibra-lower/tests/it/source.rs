@@ -77,6 +77,27 @@ pub(super) fn compare(ctx: &mut Context<'_>, expected: &Value) {
                     pending.push((ctx.store().cell(object, i as u32).unwrap(), item));
                 }
             }
+            Value::Tuple(items) => {
+                let object = cell.as_ref().unwrap();
+                assert_eq!(ctx.store().kind(object).unwrap(), kind::TUPLE);
+                assert_eq!(ctx.store().len(object).unwrap() as usize, items.len());
+                for (i, item) in items.iter().enumerate() {
+                    pending.push((ctx.store().cell(object, i as u32).unwrap(), item));
+                }
+            }
+            // A dict is the list of its entries in key order.
+            Value::Dict(entries) => {
+                let object = cell.as_ref().unwrap();
+                assert_eq!(ctx.store().kind(object).unwrap(), kind::LIST);
+                assert_eq!(ctx.store().len(object).unwrap() as usize, entries.len());
+                for (i, (key, value)) in entries.iter().enumerate() {
+                    let entry = ctx.store().cell(object, i as u32).unwrap();
+                    let entry = entry.as_ref().unwrap();
+                    assert_eq!(ctx.store().kind(entry).unwrap(), kind::TUPLE);
+                    pending.push((ctx.store().cell(entry, 0).unwrap(), key));
+                    pending.push((ctx.store().cell(entry, 1).unwrap(), value));
+                }
+            }
             Value::Variant { case, fields } => {
                 let object = cell.as_ref().unwrap();
                 assert_eq!(ctx.store().kind(object).unwrap(), kind::VARIANT);
@@ -516,7 +537,7 @@ fn divergence_skips_the_never_arm_when_projecting_a_pattern() {
 fn divergence_preflight_visits_a_cold_callee() {
     let (_, program) = checked(
         "fn spin returns r: Never do
-           let _ be Iter.next([1u8]) endlet
+           let _: Dict(U8 U8) be From.convert([{1u8 2u8}]) endlet
            return spin()
          endfn
          fn sample returns r: U8 do if true then return 2u8 else spin() endif endfn",
@@ -678,7 +699,7 @@ fn values_alone_and_nested() {
         agrees(&source, Value::List(vec![expected.clone(), expected]));
         let negative = source.replace(
             "do return [x x]",
-            "do if Bool.false() then match Iter.next([1u8]) case _ void endmatch endif return [x x]",
+            "do if Bool.false() then let _: Dict(U8 U8) be From.convert([{1u8 2u8}]) endlet endif return [x x]",
         );
         assert_eq!(super::refusal(&checked(&negative).1), form::OTHER_INTRINSIC);
     }
@@ -698,7 +719,7 @@ fn an_if_checks_both_edges_but_runs_only_one() {
         Value::U8(2),
     );
     let source = "fn sample returns r: U8 do return if true then 1u8 else
-        match Iter.next([1u8]) case _ 3u8 endmatch endif endfn";
+        do let _: Dict(U8 U8) be From.convert([{1u8 2u8}]) endlet 3u8 enddo endif endfn";
     assert_eq!(super::refusal(&checked(source).1), form::OTHER_INTRINSIC);
 }
 
@@ -767,7 +788,7 @@ fn both(source: &str, expected: Value) -> Program {
     let program = agrees(&positive, expected);
     let negative = positive.replacen(
         "return 19u8",
-        "return if true then 19u8 else match Iter.next([1u8]) case _ 21u8 endmatch endif",
+        "return if true then 19u8 else do let _: Dict(U8 U8) be From.convert([{1u8 2u8}]) endlet 21u8 enddo endif",
         1,
     );
     assert_eq!(
@@ -1324,8 +1345,7 @@ fn residual_default_shapes_keep_their_own_refusal() {
 
 #[test]
 fn refuses_unsupported_subforms() {
-    let source =
-        "fn sample returns r: U8 do let _ be Iter.next([1u8]) endlet return 4u8 endfn";
+    let source = "fn sample returns r: U8 do let _: Dict(U8 U8) be From.convert([{1u8 2u8}]) endlet return 4u8 endfn";
     let (_, program) = checked(&format!("{CORE}\n{source}"));
     assert_eq!(super::refusal(&program), form::OTHER_INTRINSIC, "{source}");
     // An `Ordered` call an atom can reach selects the atom's structural row.

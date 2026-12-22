@@ -2143,13 +2143,13 @@ fn the_whole_corpus_is_classified() {
         1,
     );
     let matched = text.replacen(
-        "V2-RUNTIME-run-stale-approval-reported\tpending v0.0.3-m1",
-        "V2-RUNTIME-run-stale-approval-reported\tmatched",
+        "V2-TYPE-CONVERT-dict-from-list\tpending v0.0.3-m1",
+        "V2-TYPE-CONVERT-dict-from-list\tmatched",
         1,
     );
     for (altered, id) in [
         (pending, "V2-RUNTIME-slice-reads-twice"),
-        (matched, "V2-RUNTIME-run-stale-approval-reported"),
+        (matched, "V2-TYPE-CONVERT-dict-from-list"),
     ] {
         assert_ne!(altered, text);
         let altered = Inventory::parse(&altered).expect("the copy parses");
@@ -2225,10 +2225,14 @@ fn corpus_with_cells(label: &str, id: &str, stepper: &str, windows: &str) -> Pat
             "{PARITY_HEADER}\n{id}\t{stepper}\t{windows}\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
         ),
     );
-    copy_dir(
-        &corpus_root().join("RUNTIME").join(id),
-        &base.join("cases/RUNTIME").join(id),
-    );
+    // A case lies in the directory of its family.
+    let committed = Corpus::discover(corpus_root()).expect("corpus loads");
+    let directory = corpus_case(&committed, id).directory();
+    let family = directory
+        .parent()
+        .and_then(Path::file_name)
+        .expect("a family");
+    copy_dir(directory, &base.join("cases").join(family).join(id));
     base.join("cases")
 }
 
@@ -2248,7 +2252,7 @@ fn runner(cases: &Path) -> (Option<i32>, String) {
 /// case and the form. The same corpus with the row pending passes.
 #[test]
 fn a_failed_match_fails_the_runner() {
-    let id = "V2-RUNTIME-run-stale-approval-reported";
+    let id = "V2-TYPE-CONVERT-dict-from-list";
     let (status, stdout) =
         runner(&corpus_of("refused-pending", id, "pending v0.0.3-m1"));
     assert_eq!(status, Some(0), "{stdout}");
@@ -2688,13 +2692,14 @@ fn one_build_per_case() {
     };
     assert_eq!(built(&native), (9, 18, 9));
 
-    for id in [
-        "V2-RUNTIME-run-stale-approval-reported",
-        "V2-TYPE-INTERFACE-iter-next-pure",
+    let refused = crate::support::refused_run();
+    for case in [
+        &refused.cases()[0],
+        corpus_case(&corpus, "V2-TYPE-CONVERT-dict-from-list"),
     ] {
+        let id = &case.manifest().id;
         for &quota in Quota::ALL {
-            let observed =
-                native.observe(corpus_case(&corpus, id), Executor::Native, quota);
+            let observed = native.observe(case, Executor::Native, quota);
             assert!(
                 matches!(observed, Ok(Observed::Unavailable(_))),
                 "{id} at {quota}: {observed:?}"
@@ -3068,7 +3073,7 @@ fn atk_parity_matched_must_match() {
     if let Err(reason) = native_target() {
         return not_run("atk_parity_matched_must_match", reason);
     }
-    let refused = "V2-RUNTIME-run-stale-approval-reported";
+    let refused = "V2-TYPE-CONVERT-dict-from-list";
     let cases = corpus_with_cells(
         "native-refused-matched",
         refused,
@@ -3163,13 +3168,13 @@ fn every_windows_cell_says_what_native_code_did() {
         1,
     );
     let matched = text.replacen(
-        "V2-RUNTIME-run-stale-approval-reported\tpending v0.0.3-m1\tpending v0.0.3-m1",
-        "V2-RUNTIME-run-stale-approval-reported\tpending v0.0.3-m1\tmatched",
+        "V2-TYPE-CONVERT-dict-from-list\tpending v0.0.3-m1\tpending v0.0.3-m1",
+        "V2-TYPE-CONVERT-dict-from-list\tpending v0.0.3-m1\tmatched",
         1,
     );
     for (altered, id) in [
         (pending, "V2-RUNTIME-slice-reads-twice"),
-        (matched, "V2-RUNTIME-run-stale-approval-reported"),
+        (matched, "V2-TYPE-CONVERT-dict-from-list"),
     ] {
         assert_ne!(altered, text);
         let altered = Inventory::parse(&altered).expect("the copy parses");
@@ -3230,7 +3235,7 @@ fn each_runner_removes_a_directory_of_its_own() {
     let passes = corpus_of("runner-directory", id, "matched");
     let fails = corpus_of(
         "runner-directory-failed",
-        "V2-RUNTIME-run-stale-approval-reported",
+        "V2-TYPE-CONVERT-dict-from-list",
         "matched",
     );
     let temporary = scratch_directory("runner-temporary");

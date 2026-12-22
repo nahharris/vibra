@@ -841,7 +841,7 @@ pub fn with_intrinsic() -> Program {
         vec![block(
             vec![
                 constant(0, 0),
-                intrinsic(1, CompilerIntrinsic::ListNext, &[0]),
+                intrinsic(1, CompilerIntrinsic::DictFromList, &[0]),
             ],
             ret(1),
         )],

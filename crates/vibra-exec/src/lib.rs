@@ -73,8 +73,8 @@ pub use verify::{
 /// rows, the integer rows listed by type, the four list rows, the integer
 /// conversions, `str.equal`, the float rows listed by type, six byte rows,
 /// `dict.entries`, the two character rows, `toStr` and `parse` of each number
-/// type, the three grant narrowings, then the seven text rows other than
-/// `str.equal`.
+/// type, the three grant narrowings, the seven text rows other than
+/// `str.equal`, then `list.next` and `dict.next`.
 macro_rules! integer_rows {
     ($($integer:ident: $($op:ident)*;)* | $($source:ident => $($target:ident)*;)* | $($float:ident: $($float_op:ident)*;)*) => {
         &[
@@ -130,6 +130,8 @@ macro_rules! integer_rows {
             CompilerIntrinsic::StrFromChars,
             CompilerIntrinsic::StrToUtf8,
             CompilerIntrinsic::StrFromUtf8,
+            CompilerIntrinsic::ListNext,
+            CompilerIntrinsic::DictNext,
         ]
     };
 }
@@ -161,7 +163,8 @@ macro_rules! integer_rows {
 /// integer type of [`IntegerType::ALL`] and of `F32` and `F64`, the bodies of
 /// `From(T)` on `Str` and `TryFrom(Str)` on `T`. The three grant narrowings
 /// follow, then `str.concat`, `str.length`, `str.slice`, `str.toChars`,
-/// `str.fromChars`, `str.toUtf8` and `str.fromUtf8` of the same section.
+/// `str.fromChars`, `str.toUtf8` and `str.fromUtf8` of the same section, and
+/// last `list.next` and `dict.next`, the bodies of `Iter.next` on `List` and `Dict`.
 pub const INTRINSIC_ROWS: &[CompilerIntrinsic] = integer_rows! {
     I8: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
     I16: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
@@ -241,6 +244,9 @@ pub struct IntrinsicRule {
 /// `List(Char)`, `str.fromChars` takes one and answers a `Str`,
 /// `str.toUtf8` answers a `Bytes`, and `str.fromUtf8` takes one and
 /// answers a `Result(Str ConversionError)`.
+///
+/// `list.next` and `dict.next` take a `List` or a `Dict` and answer an
+/// `Option({Item Self})`, an object.
 #[must_use]
 pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
     const W32: ExpectedClass = ExpectedClass::Scalar(ScalarClass::I32);
@@ -282,6 +288,12 @@ pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
             operands: &[ExpectedClass::Object],
             result: LIST,
         }),
+        CompilerIntrinsic::ListNext | CompilerIntrinsic::DictNext => {
+            Some(IntrinsicRule {
+                operands: &[LIST],
+                result: ExpectedClass::Object,
+            })
+        }
         CompilerIntrinsic::BytesLength | CompilerIntrinsic::ListLength => {
             Some(IntrinsicRule {
                 operands: &[LIST],

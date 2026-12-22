@@ -1689,16 +1689,16 @@ mod tests {
         assert!(!forms.contains(&form::MATCH_ONE_ARM));
     }
 
-    /// The parameter and result types of `list.next` at `U64`, a registered
-    /// row outside the execution rows: `List(U64)` and
-    /// `Option({U64 List(U64)})`.
-    fn next_types() -> (Type, Type) {
-        let items = Type::list(Type::U64);
-        let step = fixtures::library_type(
-            vibra_ir::Library::Option,
-            vec![Type::Tuple(vec![Type::U64, items.clone()])],
+    /// The parameter and result types of `dict.fromList` from `Atom` to
+    /// `U64`, a registered row outside the execution rows: `List({Atom U64})`
+    /// and `Dict(Atom U64)`.
+    fn unruled_types() -> (Type, Type) {
+        let entry = Type::Tuple(vec![Type::Atom, Type::U64]);
+        let dict = fixtures::library_type(
+            vibra_ir::Library::Dict,
+            vec![Type::Atom, Type::U64],
         );
-        (items, step)
+        (Type::list(entry), dict)
     }
 
     /// The forms no program has first are met where the module documentation
@@ -1735,7 +1735,7 @@ mod tests {
                 labelled: vec![("step".to_owned(), node(Expr::Default(Type::I32)))],
             },
         });
-        let (items, step) = next_types();
+        let (items, step) = unruled_types();
         let next = node(Expr::TailCall {
             target: CallTarget::Direct {
                 function: 0,
@@ -1745,7 +1745,7 @@ mod tests {
                 Constant::new(items.clone(), Value::List(Vec::new())).unwrap(),
             ))]),
         });
-        // 0: `next`, bound to the row `list.next`; 1: the entry, which
+        // 0: `next`, bound to the row `dict.fromList`; 1: the entry, which
         // builds a pair, calls the closure, and ends in a tail call of 0.
         let entry = function(
             "main",
@@ -1776,8 +1776,8 @@ mod tests {
                 CheckedFunction::external(
                     "next",
                     signature(vec![items], step),
-                    CompilerIntrinsic::ListNext,
-                    vec![Type::U64],
+                    CompilerIntrinsic::DictFromList,
+                    vec![Type::Atom, Type::U64],
                     fixtures::origin(),
                 ),
                 entry,
@@ -1792,7 +1792,7 @@ mod tests {
         assert_eq!(
             walk.pop(),
             Some(Err(super::Refusal::UnsupportedIntrinsic(
-                CompilerIntrinsic::ListNext
+                CompilerIntrinsic::DictFromList
             )))
         );
         let forms: Vec<&str> = walk.into_iter().map(Result::unwrap).collect();
@@ -1916,8 +1916,8 @@ mod tests {
     fn unsupported_intrinsic_refused_before_emission() {
         // A registered row outside the execution rows; the signature is the
         // fixture's own.
-        let row = CompilerIntrinsic::ListNext;
-        let (items, step) = next_types();
+        let row = CompilerIntrinsic::DictFromList;
+        let (items, step) = unruled_types();
         let literal = || {
             node(Expr::Literal(
                 Constant::new(items.clone(), Value::List(Vec::new())).unwrap(),
@@ -1933,7 +1933,7 @@ mod tests {
             "next",
             signature(vec![items], step),
             row,
-            vec![Type::U64],
+            vec![Type::Atom, Type::U64],
             fixtures::origin(),
         );
         let set = CheckedModuleSet::try_new(vibra_ir::ModuleSetParts {

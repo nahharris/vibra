@@ -727,6 +727,10 @@ V2-TYPE-INTERFACE-iter-take-skip-split	active	02-type-system.md#iteration
 V2-TYPE-INTERFACE-iter-lazy	active	02-type-system.md#iteration
 V2-TYPE-INTERFACE-iter-lazy-adapters	active	02-type-system.md#iteration
 V2-TYPE-INTERFACE-iter-next-pure	active	02-type-system.md#iteration
+V2-TYPE-INTERFACE-iter-next-exhausted	active	02-type-system.md#iteration
+V2-TYPE-INTERFACE-iter-next-dict-entries	active	02-type-system.md#iteration
+V2-TYPE-INTERFACE-iter-next-independent	active	02-type-system.md#iteration
+V2-TYPE-INTERFACE-iter-next-library	active	02-type-system.md#iteration
 V2-TYPE-INTERFACE-iter-dict	active	02-type-system.md#iteration
 V2-TYPE-INTERFACE-iter-str-option	active	02-type-system.md#iteration
 V2-TYPE-INTERFACE-iter-bytes	active	02-type-system.md#iteration

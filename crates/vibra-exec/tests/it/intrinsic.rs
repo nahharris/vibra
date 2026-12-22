@@ -45,7 +45,9 @@ const LIST: ExpectedClass = ExpectedClass::Object;
 /// `str.equal` is `Fn({Str Str} Bool)`, and a `Str` an object that is no plan.
 ///
 /// `dict.entries` is `Fn({Dict(K V)} List({K V}))` of 06 `"Character sequence
-/// and dictionary operations`", and a `Dict` an object that is no plan.
+/// and dictionary operations`", and a `Dict` an object that is no plan. `list.next`
+/// is `Fn({List(T)} Option({T List(T)}))` and `dict.next`
+/// `Fn({Dict(K V)} Option({{K V} Dict(K V)}))`.
 ///
 /// 06 "Character, sequence and dictionary operations": `char.toU32` is
 /// `Fn({Char} U32)` and `char.fromU32` `Fn({U32} Option(Char))`; a `Char` is an
@@ -78,6 +80,7 @@ fn owed(row: CompilerIntrinsic) -> (Vec<ExpectedClass>, ExpectedClass) {
             return (vec![LIST, W64, W64], ExpectedClass::Object);
         }
         "dict.entries" => return (vec![ExpectedClass::Object], LIST),
+        "list.next" | "dict.next" => return (vec![LIST], ExpectedClass::Object),
         "str.equal" => {
             return (vec![ExpectedClass::Object, ExpectedClass::Object], BOOL);
         }
@@ -554,8 +557,8 @@ fn the_result_of_a_row_has_the_class_of_its_rule() {
     }
     assert_eq!(
         objects,
-        8 + 60 + 3 + 38 + 2 + 4 + 1 + 1 + 20 + 3 + 6,
-        "orderings, checked arithmetic, the three list rows that build, partial conversions, the two total orders, four byte builders, `dict.entries`, `char.fromU32`, the number text rows, the three grant narrowings and the six text rows that build"
+        8 + 60 + 3 + 38 + 2 + 4 + 1 + 1 + 20 + 3 + 6 + 2,
+        "orderings, checked arithmetic, the three list rows that build, partial conversions, the two total orders, four byte builders, `dict.entries`, `char.fromU32`, the number text rows, the three grant narrowings, the six text rows that build and the two steps of `Iter`"
     );
     assert_eq!(
         floats,
@@ -728,7 +731,7 @@ fn the_rows_with_a_rule_are_those_of_the_slice() {
     );
     // Then the other text rows of the same section.
     assert_eq!(
-        symbols[231..],
+        symbols[231..238],
         [
             "str.concat",
             "str.length",
@@ -739,6 +742,8 @@ fn the_rows_with_a_rule_are_those_of_the_slice() {
             "str.fromUtf8"
         ]
     );
+    // Then the two steps of `Iter` over a builtin sequence.
+    assert_eq!(symbols[238..], ["list.next", "dict.next"]);
     for row in CompilerIntrinsic::all() {
         assert_eq!(
             intrinsic_rule(row).is_some(),
@@ -833,7 +838,7 @@ fn a_value_that_names_no_row_is_rejected() {
 /// or its count. An executor rejects the program by the row's name.
 #[test]
 fn a_registered_row_without_a_rule_is_checked_for_occupancy_only() {
-    let row = CompilerIntrinsic::ListNext;
+    let row = CompilerIntrinsic::DictFromList;
     assert!(row.is_row());
     assert!(!INTRINSIC_ROWS.contains(&row));
     let over = |setup: Vec<Inst>, args: &[u32], dst: u32| {

@@ -26,6 +26,7 @@ mod held;
 mod host;
 mod interface_plans;
 mod invocation_guards;
+mod iteration;
 mod lookup;
 mod matches;
 mod plans;
@@ -60,7 +61,7 @@ fn reason(error: LowerError) -> Refusal {
 }
 
 /// The name `program` is refused by, that of a row outside the execution rows
-/// for a registry row. `list.next` is such a row (step 39 lifts it).
+/// for a registry row. `dict.fromList` is such a row.
 #[track_caller]
 fn refusal(program: &CheckedProgram) -> &'static str {
     match lower(program).map_err(reason) {

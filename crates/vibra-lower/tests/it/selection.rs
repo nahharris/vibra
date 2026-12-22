@@ -344,7 +344,7 @@ fn destination_dispatch_in_a_dead_branch_still_reaches_its_member() {
 type Hidden of U8
   impl From(I16)
     fn convert takes {value: I16} returns converted: Self do
-      let _ be Iter.next([1u8]) endlet
+      let _: Dict(U8 U8) be From.convert([{1u8 2u8}]) endlet
       return Hidden(1u8)
     endfn
   endimpl
@@ -437,7 +437,7 @@ fn inherited_member_keeps_self_and_its_own_bound_separate() {
 fn preflight_visits_an_inherited_body_even_in_a_dead_branch() {
     let source = "
 interface Read
-  fn get takes {x: Self} returns r: U8 do return match Iter.next([1u8]) case _ 1u8 endmatch endfn
+  fn get takes {x: Self} returns r: U8 do let _: Dict(U8 U8) be From.convert([{1u8 2u8}]) endlet return 1u8 endfn
 endinterface
 type Box of U8 impl Read endimpl endtype
 fn read(T) takes {x: T} returns r: U8 given {T: Read} do return Read.get(x) endfn

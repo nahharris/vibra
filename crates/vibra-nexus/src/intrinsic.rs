@@ -67,6 +67,17 @@
 //! that copies charges each copied element as quota once it completed, as a
 //! long primitive does (06, "Scheduling").
 //!
+//! # Iteration
+//!
+//! `list.next` and `dict.next` answer `Option({Item Self})`: `none` for an empty
+//! sequence, decided on its length before any element is read, and otherwise
+//! `some` of a tuple of two cells, the first element and the remainder. The
+//! remainder is a list of its own that holds its own references, so the source
+//! never changes and every consumer of it takes the same steps. A dict is the
+//! list of its `{K V}` entries in key order, so its item is an entry, itself a
+//! tuple. Every object of a step is allocated before any reference is taken.
+//! A step charges one unit for each element of the remainder.
+//!
 //! # Text equality
 //!
 //! `str.equal` answers whether two text objects of one kind hold the same
@@ -129,8 +140,9 @@ use crate::tree::{NODE_LIMIT, Node, Tree, walk};
 /// The rows of [`INTRINSICS`]: the two of the slice, the three assertion
 /// rows, the integer rows listed by type, the four list rows, the integer
 /// conversions, `str.equal`, the float rows listed by type, six byte rows,
-/// `dict.entries`, then the two character rows and `toStr` and `parse` of each
-/// number type.
+/// `dict.entries`, the two character rows and `toStr` and `parse` of each
+/// number type, the three grant narrowings, the seven other text rows, then
+/// `list.next` and `dict.next`.
 macro_rules! integer_rows {
     ($($integer:ident: $($op:ident)*;)* | $($source:ident => $($target:ident)*;)* | $($float:ident: $($float_op:ident)*;)*) => {
         &[
@@ -186,6 +198,8 @@ macro_rules! integer_rows {
             CompilerIntrinsic::StrFromChars,
             CompilerIntrinsic::StrToUtf8,
             CompilerIntrinsic::StrFromUtf8,
+            CompilerIntrinsic::ListNext,
+            CompilerIntrinsic::DictNext,
         ]
     };
 }
@@ -199,8 +213,8 @@ macro_rules! integer_rows {
 /// the six byte rows and `dict.entries`, then `char.toU32` and `char.fromU32`,
 /// then `toStr` and `parse` of every integer type and of `F32` and `F64`,
 /// then the three grant narrowings, then the seven `str` rows other than
-/// `str.equal`. An executor rejects a program that holds any other row, by the
-/// row's name, before it runs any of it.
+/// `str.equal`, then `list.next` and `dict.next`. An executor rejects a program
+/// that holds any other row, by the row's name, before it runs any of it.
 ///
 /// A row's position is the number generated code passes for it, so a row is
 /// added at the end and never moves.
@@ -462,6 +476,12 @@ impl Context<'_> {
                 // Validate the destination before allocating an owned result.
                 self.slot(dst)?;
                 self.sequence(row, operands)?
+            }
+            (CompilerIntrinsic::ListNext | CompilerIntrinsic::DictNext, [source]) => {
+                // Validate the destination before allocating a step.
+                self.slot(dst)?;
+                let source = self.slot(*source)?;
+                self.step(row, source)?
             }
             (CompilerIntrinsic::StrEqual, [left, right]) => {
                 let (left, right) = (self.slot(*left)?, self.slot(*right)?);
@@ -791,6 +811,42 @@ impl Context<'_> {
         }
     }
 
+    /// `list.next` and `dict.next` over the sequence in `source`, which stays
+    /// borrowed: `none` when it is empty, or `some` of its first element and
+    /// the list of the others. A store that cannot hold every object of the
+    /// step is the memory host event and leaves every count as it was.
+    fn step(&mut self, row: CompilerIntrinsic, source: Cell) -> Result<Cell, Halt> {
+        let read = list_of(self.store(), source)
+            .and_then(|list| Ok((list, self.store().len(list)?)));
+        let (list, len) = self.check(read)?;
+        let Some(rest) = len.checked_sub(1) else {
+            let none = option_of(self.store(), None);
+            return self.check(none);
+        };
+        let read = first_of(self.store(), row, list);
+        let item = self.check(read)?;
+        // The remainder is the slice from the second element to the end.
+        let Some(native) = CompilerIntrinsic::ListSlice.native_import() else {
+            return Err(self.trap(Trap::InvalidCheckedProgram, 0));
+        };
+        let parameters = [i64::from(list.offset()), 1, i64::from(len)];
+        let objects = step_objects(self.store(), rest);
+        let (some, pair, remainder) = self.check(objects)?;
+        let filled = self.native(&native, &parameters, Some(remainder))?;
+        if filled != i64::from(rest) {
+            return Err(self.trap(Trap::InvalidCheckedProgram, 0));
+        }
+        let store = self.store();
+        let held = store
+            .dup_cell(item)
+            .and_then(|()| store.set_cell(pair, 0, item))
+            .and_then(|()| store.set_cell(pair, 1, Cell::reference(remainder)))
+            .and_then(|()| store.set_cell(some, 0, Cell::reference(pair)));
+        self.check(held)?;
+        self.add_charge(u64::from(rest));
+        Ok(Cell::reference(some))
+    }
+
     /// `toStr` of an integer or float `row` over the number in `value`,
     /// through the native routine of the row: measured, allocated as a `Str`
     /// of that length, then filled. A store that cannot hold the text is the
@@ -940,6 +996,45 @@ fn option_of(store: &mut Store, value: Option<Cell>) -> Result<Cell, StoreError>
         return Err(failure);
     }
     Ok(Cell::reference(some))
+}
+
+/// The first element of the nonempty `list`, which for `dict.next` is an
+/// entry: a tuple of a key and a value.
+fn first_of(
+    store: &Store,
+    row: CompilerIntrinsic,
+    list: Ref,
+) -> Result<Cell, StoreError> {
+    let item = store.cell(list, 0)?;
+    if row == CompilerIntrinsic::DictNext {
+        let entry = item.as_ref().ok_or(StoreError::Fault)?;
+        if store.kind(entry)? != kind::TUPLE || store.len(entry)? != 2 {
+            return Err(StoreError::Fault);
+        }
+    }
+    Ok(item)
+}
+
+/// The three empty objects of a step whose remainder has `rest` elements: the
+/// `some`, its pair and the remainder. When one cannot be allocated, the ones
+/// before it are released.
+fn step_objects(store: &mut Store, rest: u32) -> Result<(Ref, Ref, Ref), StoreError> {
+    let some = store.alloc(kind::VARIANT, STRIDE_CELLS, 1, SOME)?;
+    let pair = match store.alloc(kind::TUPLE, STRIDE_CELLS, 2, 0) {
+        Ok(pair) => pair,
+        Err(failure) => {
+            store.release(some)?;
+            return Err(failure);
+        }
+    };
+    match store.alloc(kind::LIST, STRIDE_CELLS, rest, 0) {
+        Ok(remainder) => Ok((some, pair, remainder)),
+        Err(failure) => {
+            store.release(pair)?;
+            store.release(some)?;
+            Err(failure)
+        }
+    }
 }
 
 /// The scalars of the `Str` a cell refers to.
@@ -1485,6 +1580,8 @@ mod tests {
             | CompilerIntrinsic::BytesFromList
             | CompilerIntrinsic::BytesToList
             | CompilerIntrinsic::DictEntries
+            | CompilerIntrinsic::ListNext
+            | CompilerIntrinsic::DictNext
             | CompilerIntrinsic::StrLength
             | CompilerIntrinsic::StrToChars
             | CompilerIntrinsic::StrFromChars
@@ -2273,6 +2370,8 @@ mod tests {
                                 | SLICE
                                 | CompilerIntrinsic::BytesFromList
                                 | CompilerIntrinsic::DictEntries
+                                | CompilerIntrinsic::ListNext
+                                | CompilerIntrinsic::DictNext
                                 | CompilerIntrinsic::StrFromChars
                         ) && slot == 0)
                             || (*row == CONCAT && slot < 2);
@@ -2509,6 +2608,11 @@ mod tests {
                             | CompilerIntrinsic::BytesSlice
                             | CompilerIntrinsic::StrSlice => {
                                 assert_eq!(some(ctx, DST).map(|_| ()), Some(()))
+                            }
+                            // An empty sequence has no first element.
+                            CompilerIntrinsic::ListNext
+                            | CompilerIntrinsic::DictNext => {
+                                assert_eq!(some(ctx, DST), None)
                             }
                             // Over empty text, an empty list and empty bytes.
                             CompilerIntrinsic::StrLength => {
@@ -2915,7 +3019,8 @@ mod tests {
         // The rows held before keep their positions; 59 integer rows, 60 checked
         // rows, the four list rows, the 56 conversions, `str.equal`, the 14
         // float rows, six byte rows, `dict.entries`, the two character rows, the
-        // 20 number text rows and the seven other text rows follow.
+        // 20 number text rows, the grant rows, the seven other text rows and the
+        // two steps of `Iter` follow.
         assert_eq!(
             symbols[..5],
             [
@@ -2928,7 +3033,7 @@ mod tests {
         );
         assert_eq!(
             symbols.len(),
-            5 + 59 + 60 + 4 + 56 + 1 + 14 + 6 + 1 + 2 + 20 + 3 + 7
+            5 + 59 + 60 + 4 + 56 + 1 + 14 + 6 + 1 + 2 + 20 + 3 + 7 + 2
         );
         assert!(symbols.contains(&"i32.addChecked".to_owned()));
         assert_eq!(
@@ -2971,7 +3076,6 @@ mod tests {
                 "dict.entries"
             ]
         );
-        assert!(!symbols.contains(&"list.next".to_owned()));
         assert_eq!(symbols[206..208], ["char.toU32", "char.fromU32"]);
         assert_eq!(
             (symbols[208].as_str(), symbols[209].as_str()),
@@ -2982,7 +3086,7 @@ mod tests {
             ("f64.toStr", "f64.parse")
         );
         assert_eq!(
-            symbols[228..],
+            symbols[228..238],
             [
                 "grant.limit",
                 "grant.restrict",
@@ -2996,6 +3100,7 @@ mod tests {
                 "str.fromUtf8"
             ]
         );
+        assert_eq!(symbols[238..], ["list.next", "dict.next"]);
         let mut others = CompilerIntrinsic::all();
         others.push(CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Neg));
         others.push(CompilerIntrinsic::Convert(IntegerType::U8, IntegerType::U8));
@@ -3929,8 +4034,170 @@ mod tests {
         });
     }
 
-    /// The memory host event at every allocation a sequence row makes: the
-    /// destination stays empty, no quota is charged, and every count is as
+    const NEXT: CompilerIntrinsic = CompilerIntrinsic::ListNext;
+    const DICT_NEXT: CompilerIntrinsic = CompilerIntrinsic::DictNext;
+
+    /// Builds in slot `slot` the dict of `entries`, a list of tuples in key
+    /// order, through the slots from `scratch`.
+    fn dict(ctx: &mut Context<'_>, slot: u32, scratch: u32, entries: &[(u32, &str)]) {
+        let mut cells = Vec::new();
+        for (at, (key, value)) in (scratch..).step_by(3).zip(entries) {
+            ctx.scalar(at + 1, class::I32, u64::from(*key)).unwrap();
+            ctx.constant_text(at + 2, kind::STR, value).unwrap();
+            ctx.build(at, kind::TUPLE, 0, &[at + 1, at + 2]).unwrap();
+            cells.push(at);
+        }
+        ctx.build(slot, kind::LIST, 0, &cells).unwrap();
+    }
+
+    /// The item and the elements of the remainder of the step in slot `slot`,
+    /// or `None` when it is `none`.
+    fn stepped(ctx: &mut Context<'_>, slot: u32) -> Option<(Cell, Vec<Cell>)> {
+        let pair = some(ctx, slot)?.as_ref().expect("a pair");
+        let store = ctx.store();
+        assert_eq!(store.kind(pair).unwrap(), kind::TUPLE);
+        assert_eq!(store.len(pair).unwrap(), 2);
+        let item = store.cell(pair, 0).unwrap();
+        let rest = store.cell(pair, 1).unwrap().as_ref().expect("a remainder");
+        assert_eq!(store.kind(rest).unwrap(), kind::LIST);
+        let rest = (0..store.len(rest).unwrap())
+            .map(|index| store.cell(rest, index).unwrap())
+            .collect();
+        Some((item, rest))
+    }
+
+    /// 02 "Iteration": a step is the first element and the remaining
+    /// iterator, or `none` when there is none; the same input takes the same
+    /// step again.
+    #[test]
+    fn next_answers_the_first_element_and_the_remainder() {
+        for names in [&[][..], &["a"], &["a", "b", "c"]] {
+            in_frame(|ctx| {
+                texts(ctx, 0, 10, names);
+                for _ in 0..2 {
+                    run_list(ctx, NEXT, &[0]);
+                    let copied = names.len().saturating_sub(1);
+                    assert_eq!(ctx.take_charge(), copied as u64, "{names:?}");
+                    let read = stepped(ctx, DST).map(|(item, rest)| {
+                        (strings(ctx, &[item]).remove(0), strings(ctx, &rest))
+                    });
+                    let expected = names.split_first().map(|(first, rest)| {
+                        (
+                            (*first).to_owned(),
+                            rest.iter().map(|s| (*s).to_owned()).collect(),
+                        )
+                    });
+                    assert_eq!(read, expected, "{names:?}");
+                    let step = ctx.take_slot(DST).unwrap();
+                    ctx.store().drop_cell(step).unwrap();
+                }
+                let source = elements(ctx, 0);
+                assert_eq!(strings(ctx, &source), names, "the source is unchanged");
+            });
+        }
+        // An element of a scalar class keeps its class.
+        in_frame(|ctx| {
+            ctx.scalar(1, class::F64, 1 << 62).unwrap();
+            ctx.build(0, kind::LIST, 0, &[1]).unwrap();
+            run_list(ctx, NEXT, &[0]);
+            let item = Cell {
+                class: class::F64,
+                bits: 1 << 62,
+            };
+            assert_eq!(stepped(ctx, DST), Some((item, Vec::new())));
+        });
+    }
+
+    /// The item of a dict is its first entry, a pair inside the pair of the
+    /// step, and the remainder holds the later entries.
+    #[test]
+    fn dict_next_answers_the_first_entry_and_the_later_ones() {
+        in_frame(|ctx| {
+            dict(ctx, 0, 10, &[(1, "one"), (2, "two")]);
+            run_list(ctx, DICT_NEXT, &[0]);
+            let (item, rest) = stepped(ctx, DST).expect("an entry");
+            assert_eq!(rest.len(), 1);
+            for (entry, key, value) in [(item, 1, "one"), (rest[0], 2, "two")] {
+                let entry = entry.as_ref().expect("an entry");
+                assert_eq!(ctx.store().kind(entry).unwrap(), kind::TUPLE);
+                assert_eq!(ctx.store().cell(entry, 0).unwrap(), Cell::i32(key));
+                let text = ctx.store().cell(entry, 1).unwrap();
+                assert_eq!(strings(ctx, &[text]), [value]);
+            }
+        });
+        in_frame(|ctx| {
+            dict(ctx, 0, 10, &[]);
+            run_list(ctx, DICT_NEXT, &[0]);
+            assert_eq!(stepped(ctx, DST), None);
+        });
+    }
+
+    /// Two steps of one input are independent: each reads its elements after
+    /// the input and the other step are released, and once every slot is
+    /// empty nothing but the frame is live.
+    #[test]
+    fn a_step_outlives_its_input_and_the_other_consumers() {
+        let frame = frame_only();
+        in_frame(|ctx| {
+            texts(ctx, 0, 10, &["a", "b", "c"]);
+            ctx.intrinsic(NEXT, &[0], 1, 0).unwrap();
+            ctx.intrinsic(NEXT, &[0], 2, 0).unwrap();
+            for slot in [0, 1] {
+                let cell = ctx.take_slot(slot).unwrap();
+                ctx.store().drop_cell(cell).unwrap();
+            }
+            let (item, rest) = stepped(ctx, 2).expect("a step");
+            assert_eq!(strings(ctx, &[item]), ["a"]);
+            assert_eq!(strings(ctx, &rest), ["b", "c"]);
+            assert_eq!(released(ctx), frame);
+        });
+        in_frame(|ctx| {
+            dict(ctx, 0, 10, &[(1, "one"), (2, "two")]);
+            run_list(ctx, DICT_NEXT, &[0]);
+            assert_eq!(released(ctx), frame);
+        });
+    }
+
+    /// A step over an operand that is no sequence, or `dict.next` over a list
+    /// whose first element is no entry, is a toolchain defect.
+    #[test]
+    fn a_step_over_a_wrong_operand_is_a_toolchain_defect() {
+        for row in [NEXT, DICT_NEXT] {
+            defect(
+                "a scalar for the sequence",
+                |ctx| ctx.scalar(0, class::I32, 0).unwrap(),
+                row,
+                &[0],
+            );
+            defect(
+                "a string for the sequence",
+                |ctx| ctx.constant_text(0, kind::STR, "a").unwrap(),
+                row,
+                &[0],
+            );
+        }
+        defect(
+            "a scalar for an entry",
+            |ctx| {
+                ctx.scalar(1, class::I32, 0).unwrap();
+                ctx.build(0, kind::LIST, 0, &[1]).unwrap();
+            },
+            DICT_NEXT,
+            &[0],
+        );
+        defect(
+            "a tuple of one cell for an entry",
+            |ctx| {
+                ctx.scalar(2, class::I32, 0).unwrap();
+                ctx.build(1, kind::TUPLE, 0, &[2]).unwrap();
+                ctx.build(0, kind::LIST, 0, &[1]).unwrap();
+            },
+            DICT_NEXT,
+            &[0],
+        );
+    }
+
+    /// The memory host event at every allocation a sequence row makes: the    /// destination stays empty, no quota is charged, and every count is as
     /// it was, so releasing the frame leaves nothing live.
     #[test]
     fn sequence_allocation_failure_is_the_host_event_and_balanced() {
@@ -3964,9 +4231,9 @@ mod tests {
             ctx.scalar(2, class::I64, 3).unwrap();
             let operands: &[u32] = match row {
                 APPEND => &[0, 1],
-                CompilerIntrinsic::BytesFromList | CompilerIntrinsic::BytesToList => {
-                    &[0]
-                }
+                NEXT
+                | CompilerIntrinsic::BytesFromList
+                | CompilerIntrinsic::BytesToList => &[0],
                 CONCAT | CompilerIntrinsic::BytesConcat => &[0, 0],
                 _ => &[0, 1, 2],
             };
@@ -3980,6 +4247,7 @@ mod tests {
             APPEND,
             CONCAT,
             SLICE,
+            NEXT,
             CompilerIntrinsic::BytesFromList,
             CompilerIntrinsic::BytesToList,
             CompilerIntrinsic::BytesSlice,

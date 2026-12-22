@@ -76,7 +76,7 @@ fn fallback_preflight_checks_even_a_dead_nested_pattern() {
         .replace("Option.none()", "Option.some(value: 1u8)")
         .replace(
             "return outer",
-            "let _ be Iter.next([outer]) endlet return outer",
+            "let _: Dict(Str Str) be From.convert([{outer outer}]) endlet return outer",
         );
     assert_eq!(crate::refusal(&checked(&source).1), form::OTHER_INTRINSIC);
 }

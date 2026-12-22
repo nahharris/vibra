@@ -1,0 +1,1 @@
+{format: @value.v2 typeInfo: {kind: @tuple arguments: [{kind: @list arguments: [@char]} {kind: @list arguments: [@u8]} {kind: @list arguments: [@i32]}]} value: {kind: @tuple values: [{kind: @list values: ['a' 'é' '😀']} {kind: @list values: [255u8 0u8]} {kind: @list values: [7i32]}]}}

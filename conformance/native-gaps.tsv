@@ -124,7 +124,7 @@ intrinsic	char.fromU32	supported	gap	gap	v0.0.3-m2
 intrinsic	char.toU32	supported	gap	gap	v0.0.3-m2
 intrinsic	dict.entries	supported	gap	gap	v0.0.3-m2
 intrinsic	dict.fromList	gap	gap	gap	v0.0.3-m1
-intrinsic	dict.next	gap	gap	gap	v0.0.3-m1
+intrinsic	dict.next	supported	gap	gap	v0.0.3-m2
 intrinsic	f32.add	supported	gap	gap	v0.0.3-m2
 intrinsic	f32.compareTotal	supported	gap	gap	v0.0.3-m2
 intrinsic	f32.div	supported	gap	gap	v0.0.3-m2
@@ -251,7 +251,7 @@ intrinsic	list.append	supported	gap	gap	v0.0.3-m2
 intrinsic	list.concat	supported	gap	gap	v0.0.3-m2
 intrinsic	list.fold	gap	gap	gap	v0.0.3-m1
 intrinsic	list.length	supported	gap	gap	v0.0.3-m2
-intrinsic	list.next	gap	gap	gap	v0.0.3-m1
+intrinsic	list.next	supported	gap	gap	v0.0.3-m2
 intrinsic	list.slice	supported	gap	gap	v0.0.3-m2
 intrinsic	str.concat	supported	gap	gap	v0.0.3-m2
 intrinsic	str.equal	supported	gap	gap	v0.0.3-m2

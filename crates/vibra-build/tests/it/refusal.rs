@@ -60,8 +60,8 @@ fn diagnosed(error: &BuildError, triple: &str, code: DiagnosticCode) -> String {
     message.to_owned()
 }
 
-/// A program that takes the first element of a list, whose row `list.next`
-/// has no native code (step 39 lifts it).
+/// A program that converts a list of pairs to a dict, whose row
+/// `dict.fromList` has no native code.
 fn refused() -> Vec<(PreparedTarget, &'static str)> {
     let uses = "use @std.env.EnvReadArgs enduse
         use @std.fs.DirReadText enduse
@@ -77,7 +77,7 @@ fn refused() -> Vec<(PreparedTarget, &'static str)> {
               returns code: ExitCode performs {{DirReadText}}
               do
                 let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
-                let _ be Iter.next([1u8]) endlet
+                let _: Dict(U8 U8) be From.convert([{{1u8 2u8}}]) endlet
                 return ExitCode(0u8)
               endproc"
         ),
@@ -105,8 +105,8 @@ fn a_refused_form_is_unavailable_and_emits_nothing() {
 fn unavailable_points_to_the_literal_or_call_in_the_source() {
     // A row points at the call that reaches it, not at the `let` that binds it.
     let (statement, form, name) = (
-        "let _ be Iter.next([1u8]) endlet",
-        "Iter.next([1u8])",
+        "let _: Dict(U8 U8) be From.convert([{1u8 2u8}]) endlet",
+        "From.convert([{1u8 2u8}])",
         form::OTHER_INTRINSIC,
     );
     let grants = directories(&["notes"], "").replace("after: []}", "after: []} @clock: {provider: @host.time.monotonic resource: {kind: @systemClock} after: []}");
