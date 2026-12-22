@@ -8,7 +8,7 @@ use vibra_nexus_bridge as bridge;
 /// of one table and an archive built with those of another disagree without an
 /// error, so the two must not have one version.
 const NUMBERS: &[(&str, u32)] = &[
-    ("ABI_VERSION", 25),
+    ("ABI_VERSION", 26),
     // The statuses.
     ("STATUS_CONTINUE", 0),
     ("STATUS_DONE", 1),
@@ -17,6 +17,7 @@ const NUMBERS: &[(&str, u32)] = &[
     ("STATUS_WAIT", 4),
     ("STATUS_PROCEED", 5),
     ("STATUS_FAILED", 6),
+    ("STATUS_REDUCTIONS", 7),
     // The traps.
     ("@runtime.invalidCheckedProgram", 1),
     ("@runtime.invalidHostValue", 2),
@@ -350,7 +351,7 @@ fn numbers() -> Vec<(String, u32)> {
     let positions = |symbols: Vec<String>| symbols.into_iter().zip(0..);
     let mut numbers = constants(&named!(
         ABI_VERSION STATUS_CONTINUE STATUS_DONE STATUS_TRAP STATUS_EXHAUSTED
-        STATUS_WAIT STATUS_PROCEED STATUS_FAILED
+        STATUS_WAIT STATUS_PROCEED STATUS_FAILED STATUS_REDUCTIONS
     ));
     numbers.extend(
         vibra_ir::Trap::ALL

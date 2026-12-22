@@ -20,6 +20,7 @@ pub fn inst_routine(inst: &Inst) -> &'static str {
     match inst {
         Inst::Scalar { .. } => "nexus_scalar",
         Inst::Constant { .. } => "nexus_constant",
+        Inst::Reduce => "nexus_reduce",
         Inst::Copy { .. } => "nexus_copy",
         Inst::Move { .. } => "nexus_move",
         Inst::Drop { .. } => "nexus_drop",

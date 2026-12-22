@@ -2116,6 +2116,53 @@ fn directory_fields() -> Vec<(&'static str, HostInterface)> {
         .collect()
 }
 
+#[test]
+fn a_denied_write_costs_only_the_call_even_when_its_payload_would_not_fit() {
+    let op = HostOp::IoStdoutText;
+    let receiver = interface_type(op.interface());
+    let body = CheckedFunction {
+        context: BodyContext::Procedure(row_of(&[interface_id(op.interface())])),
+        ..function(
+            "test",
+            signature(vec![receiver.clone()], Type::Void),
+            seq(vec![sampled(op, var(0, receiver)), void()]),
+            1,
+        )
+    };
+    let test = program(set_of(vec![body], Vec::new(), Vec::new()), OWN);
+    // Sequence, await, call, receiver, "hi", void. Only a success delivers "hi".
+    for (reply, bytes) in [
+        (
+            HostReply::Err(HostErrorCase::new(HostErrorType::Io, "denied").unwrap()),
+            0,
+        ),
+        (
+            HostReply::Err(
+                HostErrorCase::new(HostErrorType::Io, "limitExceeded").unwrap(),
+            ),
+            0,
+        ),
+        (HostReply::Ok(HostOk::Void), 2),
+    ] {
+        let mut host = Recording::default();
+        host.replies.push_back(Ok(reply));
+        let reductions = 6 + 1024 + bytes;
+        let execution = run_test(
+            &test,
+            Some(token(1)),
+            Some(&mut host),
+            vibra_interp::Limits {
+                memory: MemoryBudget::DEFAULT,
+                reductions,
+            },
+        )
+        .unwrap();
+        assert_eq!(execution.instrumentation.reduction_count, reductions);
+        assert_eq!(host.requests().len(), 1);
+        assert_eq!(host.commits(), 1);
+    }
+}
+
 /// Row "test-world row": `TestWorld.directory` in a test body, whose world
 /// `run_test` hands in, issues a bundle of six grants, and the body's
 /// record holds each under its name.

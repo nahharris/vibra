@@ -246,6 +246,11 @@ pub const ROUTINES: &[Routine] = &[
         signature: "uint32_t nexus_world(NexusContext *, uint32_t row, const uint32_t *args, uint32_t count, uint32_t dst, uint32_t resume)",
         methods: &["world_member"],
     },
+    Routine {
+        name: "nexus_reduce",
+        signature: "uint32_t nexus_reduce(NexusContext *)",
+        methods: &["reduce"],
+    },
 ];
 
 /// What a routine can reach: the context and the admitted program. It lives on
@@ -258,6 +263,7 @@ pub(crate) struct Session<'a, 'h> {
 const fn halt_status(halt: Halt) -> u32 {
     match halt {
         Halt::Trap => STATUS_TRAP,
+        Halt::Reductions => crate::STATUS_REDUCTIONS,
         Halt::Exhausted => STATUS_EXHAUSTED,
         Halt::Failed => STATUS_FAILED,
     }
@@ -1172,6 +1178,18 @@ pub unsafe extern "C" fn nexus_world(
         let dst = session.empty(dst)?;
         let resume = session.block(resume)?;
         session.ctx.world_member(member, args, dst, resume)?;
+        Ok(STATUS_CONTINUE)
+    })
+}
+
+/// Enters a checked node without advancing the resume point.
+///
+/// # Safety
+/// The contract of the module.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nexus_reduce(ctx: *mut NexusContext) -> u32 {
+    routine(ctx, |session| {
+        session.ctx.reduce()?;
         Ok(STATUS_CONTINUE)
     })
 }

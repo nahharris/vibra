@@ -93,6 +93,66 @@ fn rule(text: &str) -> Policy {
 }
 
 #[test]
+fn only_a_successful_write_needs_the_bytes_before_publication() {
+    let mut world = WorldDriver::new(&HostWorld::default());
+    let mut cx = Context::for_world(&mut world, header());
+    let root = cx.test_root().unwrap();
+    let grants = bundle(
+        member(
+            &mut cx,
+            TestWorldOp::Directory,
+            root,
+            &[files(&[(&["d", "a"], "old")])],
+        )
+        .unwrap(),
+    );
+    let write = |cx: &mut Context<'_>, path: &[String], text: &str, left| {
+        let answer = cx.host_with_budget(
+            HostRequest {
+                op: HostOp::FsWriteText,
+                grant: grant(&grants, "writeText"),
+                arguments: &[HostArgument::Path(path), HostArgument::Text(text)],
+                invocation: 2,
+                parent: Some(1),
+                origin: None,
+                room: u64::MAX,
+            },
+            left,
+        )?;
+        if let Some(receipt) = answer.receipt {
+            cx.commit(receipt)?;
+        }
+        Ok::<_, HostFault>(answer.reply)
+    };
+    let file = ["d".to_owned(), "a".to_owned()];
+    assert!(matches!(
+        write(&mut cx, &file[..1], "é", 0),
+        Ok(HostReply::Err(_))
+    ));
+    let before = cx.trace().events.len();
+    assert_eq!(write(&mut cx, &file, "é", 1), Err(HostFault::Reductions));
+    assert_eq!(cx.trace().events.len(), before);
+    let read = |cx: &mut Context<'_>| {
+        call(
+            cx,
+            HostOp::FsReadText,
+            grant(&grants, "readText"),
+            &[HostArgument::Path(&file)],
+        )
+    };
+    assert_eq!(read(&mut cx), HostReply::Ok(HostOk::Text("old".into())));
+    assert_eq!(
+        write(&mut cx, &file, "é", 2),
+        Ok(HostReply::Ok(HostOk::Void))
+    );
+    assert_eq!(read(&mut cx), HostReply::Ok(HostOk::Text("é".into())));
+    assert_eq!(
+        write(&mut cx, &file, "", 0),
+        Ok(HostReply::Ok(HostOk::Void))
+    );
+}
+
+#[test]
 fn directory_issues_six_roots_in_field_name_order() {
     let mut world = WorldDriver::new(&HostWorld::default());
     let mut cx = Context::for_world(&mut world, header());

@@ -676,6 +676,13 @@ pub enum Inst {
         /// The constant.
         constant: ConstId,
     },
+    /// Enter one checked node, without touching slots or yielding.
+    /// Operands are unrepresentable in the execution IR.
+    ///
+    /// ```compile_fail
+    /// let _ = vibra_exec::Inst::Reduce { src: vibra_exec::Slot(0) };
+    /// ```
+    Reduce,
     /// Writes another reference to the value of `src`, which stays full.
     Copy {
         /// The slot written.

@@ -116,22 +116,24 @@ impl Run<'_> {
         bindings: &[(String, Option<GrantToken>)],
         first_invocation: u64,
     ) -> Entered {
-        match self.complete(ctx, bindings, first_invocation) {
+        match self
+            .execute(ctx, bindings, first_invocation)
+            .and_then(|end| self.finish(ctx, end))
+        {
             Ok(()) => returned(ctx),
             Err(stopped) => stopped,
         }
     }
 
-    /// Fills the frame and steps the code to its end, which leaves the result
-    /// in the context. The error is the ending of a run that did not complete:
-    /// a trap or memory exhaustion.
-    fn complete(
+    /// Return the dispatch outcome intact so a test root can distinguish
+    /// its work limit without adding a process exit code.
+    fn execute(
         &self,
         ctx: &mut Context<'_>,
         bindings: &[(String, Option<GrantToken>)],
         first_invocation: u64,
-    ) -> Result<(), Entered> {
-        let outcome = match self.fill(ctx, bindings, first_invocation) {
+    ) -> Result<Outcome, Entered> {
+        Ok(match self.fill(ctx, bindings, first_invocation) {
             Ok(()) => self.dispatch(ctx),
             Err(Unfilled::Unbound(leaf)) => {
                 return Err(Entered::Trap {
@@ -140,20 +142,25 @@ impl Run<'_> {
                     message: format!("startup bound no grant for the leaf `{leaf}`"),
                 });
             }
+            Err(Unfilled::Halt(Halt::Reductions)) => Outcome::Reductions,
             Err(Unfilled::Halt(Halt::Exhausted)) => Outcome::MemoryExhausted,
             Err(Unfilled::Halt(Halt::Trap)) => Outcome::Trapped(recorded(ctx)),
             Err(Unfilled::Halt(Halt::Failed)) => Outcome::Failed,
-        };
+        })
+    }
+
+    fn finish(&self, ctx: &Context<'_>, outcome: Outcome) -> Result<(), Entered> {
         match outcome {
             Outcome::Completed => Ok(()),
             // Only a test holds an assertion, and the checker admits no test
             // as the entry of a program. A [`Root`] reads the failure itself.
-            Outcome::Failed => Err(Entered::Trap {
+            Outcome::Reductions | Outcome::Failed => Err(Entered::Trap {
                 trap: Trap::InvalidCheckedProgram,
                 origin: ctx
                     .failure()
                     .and_then(|failure| self.origin(failure.origin)),
-                message: "an assertion ran outside the body of a test".to_owned(),
+                message: "a test-only halt occurred outside the body of a test"
+                    .to_owned(),
             }),
             Outcome::Trapped(trap) => Err(Entered::Trap {
                 trap: trap.trap,
@@ -335,6 +342,8 @@ pub enum Rooted {
     },
     /// Memory exhaustion, a host event.
     MemoryExhausted,
+    /// This test reached the reduction limit.
+    Reductions,
 }
 
 impl Root<'_> {
@@ -359,7 +368,14 @@ impl Root<'_> {
             types: self.types,
             implementations: self.implementations,
         };
-        let stopped = match run.complete(ctx, &[], 1) {
+        let outcome = run.execute(ctx, &[], 1);
+        if matches!(outcome, Ok(Outcome::Reductions)) {
+            return match ctx.unwind() {
+                Ok(()) => Rooted::Reductions,
+                Err(_) => unwind_defect(),
+            };
+        }
+        let stopped = match outcome.and_then(|end| run.finish(ctx, end)) {
             Ok(()) => return Rooted::Returned(ctx.take_result()),
             Err(stopped) => stopped,
         };
@@ -393,13 +409,16 @@ impl Root<'_> {
             (Entered::MemoryExhausted, Ok(())) => Rooted::MemoryExhausted,
             // A run that did not complete answers no code, and releasing a
             // frame reserves nothing.
-            (Entered::MemoryExhausted | Entered::Returned(_), _) => Rooted::Trap {
-                trap: Trap::InvalidCheckedProgram,
-                origin: None,
-                message: "the frames of a root that stopped were not released"
-                    .to_owned(),
-            },
+            (Entered::MemoryExhausted | Entered::Returned(_), _) => unwind_defect(),
         }
+    }
+}
+
+fn unwind_defect() -> Rooted {
+    Rooted::Trap {
+        trap: Trap::InvalidCheckedProgram,
+        origin: None,
+        message: "the frames of a root that stopped were not released".to_owned(),
     }
 }
 
@@ -492,6 +511,7 @@ mod tests {
                 Ok(false) => Step::Continue,
                 Err(Halt::Trap) => Step::Trap,
                 Err(Halt::Exhausted) => Step::Exhausted,
+                Err(Halt::Reductions) => Step::Reductions,
                 Err(Halt::Failed) => Step::Failed,
             }
         }
@@ -1517,6 +1537,53 @@ mod tests {
     }
 
     #[test]
+    fn reductions_cross_checkpoints_and_stop_before_the_next_node() {
+        use std::cell::Cell as Counter;
+        struct Nodes(Counter<u32>);
+        impl Code for Nodes {
+            fn step(&self, ctx: &mut Context<'_>) -> Step {
+                if ctx.reduce() == Err(Halt::Reductions) {
+                    return Step::Reductions;
+                }
+                self.0.set(self.0.get() + 1);
+                if self.0.get() < 3 {
+                    return Step::Continue;
+                }
+                ctx.scalar(0, class::I32, 9).unwrap();
+                assert_eq!(ctx.ret(0), Ok(true));
+                Step::Done
+            }
+        }
+        for quota in [1, UNBOUNDED] {
+            for left in [2, 3] {
+                let code = Nodes(Counter::new(0));
+                let mut host = Refusing::default();
+                let mut ctx = Context::new(LIMIT, 0, &mut host);
+                ctx.bind_world(GrantToken::new(1, 1, 0));
+                ctx.debit(100_000_000 - left).unwrap();
+                assert_eq!(ctx.debit(u64::MAX), Err(Halt::Reductions));
+                let root = Root {
+                    quota,
+                    ..root_of(&code)
+                };
+                let end = root.enter_in(&mut ctx);
+                assert_eq!(
+                    end,
+                    if left == 3 {
+                        Rooted::Returned(Cell::i32(9))
+                    } else {
+                        Rooted::Reductions
+                    }
+                );
+                assert_eq!(u64::from(code.0.get()), left);
+                assert_eq!(ctx.remaining_reductions(), Some(0));
+                assert_eq!(ctx.depth(), 0);
+                assert_eq!(ctx.live_size(), 0);
+            }
+        }
+    }
+
+    #[test]
     fn a_root_steps_at_any_quota_to_the_same_ending() {
         use std::cell::Cell as Counter;
 
@@ -1610,6 +1677,7 @@ mod tests {
                     Ok(false) => Step::Continue,
                     Err(Halt::Trap) => Step::Trap,
                     Err(Halt::Exhausted) => Step::Exhausted,
+                    Err(Halt::Reductions) => Step::Reductions,
                     Err(Halt::Failed) => Step::Failed,
                 }
             }

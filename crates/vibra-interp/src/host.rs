@@ -106,6 +106,7 @@ fn fault(fault: HostFault) -> Halt {
     match fault {
         HostFault::MemoryExhausted => Halt::Memory,
         HostFault::InvalidHostValue(message) => Halt::HostValue(message),
+        HostFault::Reductions => Halt::Reductions,
         HostFault::ConflictingFixture(names) => Halt::HostValue(format!(
             "a host operation answered a conflicting fixture [{}]",
             names.join(" ")
@@ -385,7 +386,8 @@ impl<'a> Machine<'a> {
             .map(|(parameter, value)| owned(parameter.ty, value))
             .collect::<Result<Vec<_>, _>>()?;
         let arguments = held.iter().map(Owned::argument).collect::<Vec<_>>();
-        self.charge(crate::evaluate::request_charge(op, &arguments))?;
+        self.charge(vibra_ir::reductions::CALL_CHARGE)?;
+        let remaining = self.write_budget();
         let room = self.room();
         let invocation = self.invocation;
         let request = HostRequest {
@@ -402,8 +404,13 @@ impl<'a> Machine<'a> {
             .context
             .as_deref_mut()
             .ok_or_else(|| Halt::Unavailable("no host context".to_owned()))?;
-        let completion = context.host(request).map_err(fault)?;
-        self.charge(crate::evaluate::reply_charge(op, &completion.reply))?;
+        let completion = context
+            .host_with_budget(request, remaining)
+            .map_err(fault)?;
+        if matches!(completion.reply, vibra_ir::authority::HostReply::Ok(_)) {
+            self.charge(vibra_ir::reductions::write_bytes(op, &arguments))?;
+        }
+        self.charge(vibra_ir::reductions::reply_charge(op, &completion.reply))?;
         let value = reply_value(&row, completion.reply)?;
         // 06 "Memory": the bytes a call hands the program are compared with
         // what the budget can still account, which is the room measured
@@ -443,7 +450,7 @@ impl<'a> Machine<'a> {
             .map(|((_, ty), value)| to_neutral(self.set, value, &env.apply(ty)))
             .collect::<Result<Vec<_>, _>>()?;
         let invocation = self.invocation.ordinal;
-        self.charge(crate::evaluate::world_charge(op, &values))?;
+        self.charge(vibra_ir::reductions::world_charge(op, &values))?;
         let context = self
             .host
             .context
@@ -461,7 +468,7 @@ impl<'a> Machine<'a> {
                     }
                     other => fault(other),
                 })?;
-        self.charge(crate::evaluate::issued_charge(&issued))?;
+        self.charge(vibra_ir::reductions::issued_charge(&issued))?;
         let value = issued_value(op, issued)?;
         self.allocated_whole(&value)?;
         Ok(Step::Ret(value))

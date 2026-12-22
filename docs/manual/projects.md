@@ -69,6 +69,17 @@ startup, and completed host calls separately. [Tooling](tooling.md)
 
 ## Write and select tests
 
+Each test starts with 100,000,000 reductions. Evaluating a checked expression
+costs one, including each visit in a loop. A test-world operation costs 1,024
+more, plus one per byte delivered or returned. For example, writing `"é"`
+costs 1,026 beyond evaluating the expressions. A typed error costs only
+1,024. Resource names do not count.
+
+If the next charge would exceed the budget, the item ends as
+`@test.exhausted` with `@tool.limitExceeded`. The command lists
+`testReductions` in `limits.reached` and reports an incomplete run.
+Later tests still run with their own budgets.
+
 Place test modules under `tests/`. A declaration opens with
 `test "name"`, includes a `do` body, and ends with `endtest`. Import
 `@std.assert` and pass expected before actual to `assert.equal`. Use

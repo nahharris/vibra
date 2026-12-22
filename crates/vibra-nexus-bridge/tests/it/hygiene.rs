@@ -583,6 +583,7 @@ fn a_host_request_is_made_in_one_place() {
             "nexus_select",
             "nexus_sealed",
             "nexus_world",
+            "nexus_reduce",
         ]
     );
     let hosts = ROUTINES
@@ -626,7 +627,13 @@ fn a_host_request_is_made_in_one_place() {
     let mut transfers = Vec::new();
     let mut sessions = Vec::new();
 
-    const METHODS: [&str; 4] = [".host(", ".commit(", ".narrow(", ".test_world("];
+    const METHODS: [&str; 5] = [
+        ".host(",
+        ".host_with_budget(",
+        ".commit(",
+        ".narrow(",
+        ".test_world(",
+    ];
     let mut calls = Vec::new();
     let mut held = Vec::new();
     let mut definitions = 0;
@@ -679,7 +686,10 @@ fn a_host_request_is_made_in_one_place() {
         }
     }
     assert_eq!(definitions, 3);
-    assert_eq!(calls, [".narrow(", ".test_world(", ".host(", ".commit("]);
+    assert_eq!(
+        calls,
+        [".narrow(", ".test_world(", ".host_with_budget(", ".commit("]
+    );
     assert_eq!(
         transfers,
         ["session.ctx.host(op, grant, args, shape, dst, resume)?;"]

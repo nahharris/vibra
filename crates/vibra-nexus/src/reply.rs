@@ -690,6 +690,45 @@ mod tests {
     }
 
     #[test]
+    fn reduction_boundary_controls_dispatch_and_receipt() {
+        for (left, calls) in [(1023, 0), (1024, 1), (1025, 1), (1026, 2)] {
+            let resume = Observed::new(0);
+            let mut watch = Watch {
+                op: HostOp::IoStdinBytes,
+                resume: &resume,
+                calls: vec![],
+                reply: HostReply::Ok(HostOk::Bytes(vec![0, 255])),
+            };
+            let mut ctx = Context::new(1024, 0, &mut watch);
+            ctx.bind_world(TOKEN);
+            ctx.debit(100_000_000 - left).unwrap();
+            ctx.enter(0, 3).unwrap();
+            let grant = ctx.install_grant(TOKEN).unwrap();
+            ctx.set_slot(0, grant).unwrap();
+            ctx.set_slot(1, Cell::i64(3)).unwrap();
+            ctx.resume_probe = Some(&resume);
+            let shape = ReplyShape {
+                ok: 0,
+                err: 1,
+                cases: &[],
+            };
+            let answer =
+                Context::host(&mut ctx, HostOp::IoStdinBytes, 0, &[1], shape, 2, 7);
+            if left == 1026 {
+                assert_eq!(answer, Ok(()));
+                assert_eq!(ctx.remaining_reductions(), Some(0));
+            } else {
+                assert_eq!(answer, Err(Halt::Reductions));
+                assert_eq!(ctx.slot(2), Ok(Cell::EMPTY));
+            }
+            assert_eq!(
+                Some(watch.calls.as_slice()),
+                [("host", 0), ("commit", 7)].get(..calls)
+            );
+        }
+    }
+
+    #[test]
     fn atk_native_commit_after_advance() {
         let mut watch = Watch {
             op: READ,

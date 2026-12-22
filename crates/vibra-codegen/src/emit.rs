@@ -102,6 +102,7 @@ pub fn emit_with_listing(
 pub const GENERATED: &[InstKind] = &[
     InstKind::Scalar,
     InstKind::Constant,
+    InstKind::Reduce,
     InstKind::Copy,
     InstKind::Move,
     InstKind::Drop,

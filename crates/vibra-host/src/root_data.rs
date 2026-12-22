@@ -28,7 +28,7 @@ use vibra_syntax::{
 };
 
 const RECORD_FORMAT: &str = "@rootRecord.v1";
-const FRAME_FORMAT: &str = "@rootFrame.v3";
+const FRAME_FORMAT: &str = "@rootFrame.v4";
 
 /// What every root record starts with, of whatever version: the bytes that
 /// tell it from a launch record.
@@ -249,6 +249,17 @@ impl FrameDiagnostic {
         }
     }
 
+    /// The originless diagnostic of a test's work limit.
+    #[must_use]
+    pub const fn reductions() -> Self {
+        let code = DiagnosticCode::ToolLimitExceeded;
+        Self {
+            code,
+            level: code.level(),
+            origin: None,
+        }
+    }
+
     /// The diagnostic of memory exhaustion, which has no location.
     #[must_use]
     pub const fn memory_exhausted() -> Self {
@@ -334,22 +345,26 @@ pub enum TestEnding {
     Trap,
     /// Memory exhaustion, the host event: its diagnostic.
     MemoryExhausted,
+    /// This item reached testReductions.
+    Reductions,
 }
 
 impl TestEnding {
     /// Every ending, in the order of the layout.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Invalid,
         Self::Passed,
         Self::Failed,
         Self::Trap,
         Self::MemoryExhausted,
+        Self::Reductions,
     ];
 
     /// The atom of the ending in a report.
     #[must_use]
     pub const fn as_atom(self) -> &'static str {
         match self {
+            Self::Reductions => "@reductions",
             Self::Invalid => "@invalid",
             Self::Passed => "@passed",
             Self::Failed => "@failed",
@@ -1086,6 +1101,9 @@ fn read_report(node: &TypedNode) -> Result<TestReport, FrameError> {
         TestEnding::Passed => diagnostics.is_empty() && failure.is_none(),
         TestEnding::Failed => diagnostics.is_empty() && failure.is_some(),
         TestEnding::Trap => is_trap(&diagnostics) && failure.is_none(),
+        TestEnding::Reductions => {
+            diagnostics == [FrameDiagnostic::reductions()] && failure.is_none()
+        }
         TestEnding::MemoryExhausted => is_exhaustion(&diagnostics) && failure.is_none(),
     };
     if !agrees {

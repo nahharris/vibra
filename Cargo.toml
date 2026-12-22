@@ -79,7 +79,17 @@ opt-level = 2
 [profile.test]
 opt-level = 1
 
-# A test item may run 100,000,000 reductions: the interpreter is optimized.
+# A test item may run 100,000,000 reductions. The differential runner
+# links the dev archives and must finish within the same process deadline.
+[profile.dev.package.vibra-nexus]
+opt-level = 2
+
+[profile.dev.package.vibra-nexus-bridge]
+opt-level = 2
+
+[profile.dev.package.vibra-nexus-eval]
+opt-level = 2
+
 [profile.dev.package.vibra-interp]
 opt-level = 2
 

@@ -45,7 +45,7 @@
 //! context has a frame to continue), [`STATUS_DONE`] `1` (the entry returned),
 //! [`STATUS_TRAP`] `2` (a trap is recorded), [`STATUS_EXHAUSTED`] `3` (the host
 //! event), [`STATUS_FAILED`] `6` (an assertion did not hold and its failure is
-//! recorded), and `4`, [`STATUS_WAIT`], reserved for v0.0.4 and never answered
+//! recorded), [`STATUS_REDUCTIONS`] `7` (the test reached its work limit), and `4`, [`STATUS_WAIT`], reserved for v0.0.4 and never answered
 //! today. An `await` is a call or a tail call whose callee is a plan, through
 //! [`nexus_await`] or [`nexus_tail_await`]. A step keeps nothing outside the context. Quota is a runtime control
 //! that generated code never sees.
@@ -208,7 +208,7 @@
 //!
 //! | Field | Value |
 //! | --- | --- |
-//! | `format` | `@rootFrame.v3` |
+//! | `format` | `@rootFrame.v4` |
 //! | `root` | the `root` of the record |
 //! | `ending` | `@returned`, status 0; `@trap`, 1001; `@memoryExhausted`, 1002 |
 //! | `diagnostics` | a list of `{code level origin}`: the code and its level, and the origin `{sourceId start end}` when the ending has one. Empty for `@returned`; the one of the trap for `@trap`; the one of the host event, without origin, for `@memoryExhausted` |
@@ -225,7 +225,8 @@
 //! counters dispatches trace failure}`. A nonempty audit trace is carried as
 //! canonical text alongside the independently counted submissions. A fixture
 //! conflict ends `@invalid` at the await. Other endings are `@passed`, `@failed` (an
-//! assertion did not hold), `@trap` or `@memoryExhausted`; `diagnostics`,
+//! assertion did not hold), `@trap`, `@reductions` (one originless
+//! `@tool.limitExceeded`) or `@memoryExhausted`; `diagnostics`,
 //! `counters` and `dispatches` are those of the test, as for an expression
 //! root. `failure` is present exactly for `@failed`: `{row origin expected
 //! actual types}`, the assertion row's symbol, the origin of its call when it

@@ -60,7 +60,7 @@ pub use types::{TypeFault, TypeNode, TypeRule, TypeTable};
 /// toolchain release. Before the first alpha it changes with any change to a
 /// transfer, a layout, or a status code, and a program built for another
 /// version is refused by [`admit`].
-pub const ABI_VERSION: u32 = 25;
+pub const ABI_VERSION: u32 = 26;
 
 /// The most slots a function's frame may declare. A program that declares a
 /// larger frame is refused at admission, before any of it runs. It is a
@@ -85,6 +85,8 @@ pub enum Step {
     Exhausted,
     /// An assertion did not hold; the context recorded the failure.
     Failed,
+    /// The current test item exhausted its work budget.
+    Reductions,
 }
 
 /// What executes a program, one step at a time.
@@ -111,6 +113,8 @@ pub enum Outcome {
     MemoryExhausted,
     /// An assertion did not hold: [`Context::failure`] says which.
     Failed,
+    /// The current test item exhausted its work budget.
+    Reductions,
 }
 
 /// The dispatcher: steps `code` until the program ends or `quota` checkpoints
@@ -140,6 +144,7 @@ pub fn run(ctx: &mut Context<'_>, code: &dyn Code, quota: u64) -> Outcome {
                     origin: 0,
                 }));
             }
+            Step::Reductions => return Outcome::Reductions,
             Step::Exhausted => return Outcome::MemoryExhausted,
             Step::Failed => return Outcome::Failed,
         }

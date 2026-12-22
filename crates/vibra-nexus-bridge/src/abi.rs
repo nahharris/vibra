@@ -39,6 +39,8 @@ pub const STATUS_PROCEED: u32 = 5;
 /// Status: an assertion did not hold and its failure is recorded in the
 /// context. Only [`crate::nexus_intrinsic`] answers it, for an assertion row.
 pub const STATUS_FAILED: u32 = 6;
+/// The test item exhausted its reduction budget.
+pub const STATUS_REDUCTIONS: u32 = 7;
 
 /// `nexus_scalar` class: `char`, `void`, and integers up to 32 bits.
 pub const CLASS_I32: u32 = 0;

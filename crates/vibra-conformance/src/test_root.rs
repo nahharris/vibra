@@ -354,6 +354,11 @@ fn outcome(
                     origin: diagnostic.origin.clone(),
                 }
             }
+            (TestEnding::Reductions, None, [d])
+                if *d == vibra_host::root_data::FrameDiagnostic::reductions() =>
+            {
+                TestOutcome::Exhausted(Limit::Reductions)
+            }
             (TestEnding::MemoryExhausted, None, [_]) => {
                 TestOutcome::Exhausted(Limit::Memory)
             }

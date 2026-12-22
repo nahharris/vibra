@@ -1574,6 +1574,21 @@ fn observe_handles_executable_cases_without_document() {
         .expect("comparison succeeds")
         .expect("diagnostic count mismatch reported");
         assert_eq!(mismatch.difference.path, "diagnostics.len");
+        if case.manifest().operation == ConformanceOperation::WorkspaceTest {
+            for executor in [Executor::Stepper, Executor::Native] {
+                no_diags.diagnostics = None;
+                assert!(
+                    compare_observation(case, executor, Quota::Unbounded, &no_diags)
+                        .is_err()
+                );
+                no_diags.diagnostics = Some(Vec::new());
+                let mismatch =
+                    compare_observation(case, executor, Quota::Unbounded, &no_diags)
+                        .unwrap()
+                        .unwrap();
+                assert_eq!(mismatch.difference.path, "diagnostics.len");
+            }
+        }
     }
 
     // Negative on V2-RUNTIME-memory-exhausted: dropping `host_event` is
@@ -2084,9 +2099,6 @@ fn the_whole_corpus_is_classified() {
             Judged::Unavailable(reason) => {
                 let operation = corpus_case(&corpus, id).manifest().operation;
                 match operation {
-                    // A case the reference ends at a reduction limit is not
-                    // started, whatever its operation.
-                    _ if reason == differential::LIMIT_DECIDED => {}
                     ConformanceOperation::WorkspaceRun => {
                         assert!(refused_form(reason).is_some(), "{id}: {reason}");
                     }
@@ -2693,39 +2705,78 @@ fn one_build_per_case() {
     assert_eq!(built(&native), (9, 18, 9));
 }
 
-/// A case the reference ends at a reduction limit is not started on the
-/// stepper or on native code, which count no reductions: the test that awaits
-/// itself without end would never return there. It is unavailable at both
-/// quotas, for the one reason, and nothing is built for it.
 #[test]
-fn a_case_a_limit_decides_is_not_started() {
+fn a_wrong_limit_expectation_still_runs_native_code() {
+    if let Err(reason) = native_target() {
+        return not_run("a_wrong_limit_expectation_still_runs_native_code", reason);
+    }
+    let id = "V2-PROJECT-test-reductions-within";
+    let native = Native::new("wrong-limit");
+    let base = &native.directory;
+    write(base, "rules.tsv", &rules(&[(id, "active")]));
+    let dest = base.join("cases/PROJECT").join(id);
+    copy_dir(&corpus_root().join("PROJECT").join(id), &dest);
+    let manifest = std::fs::read_to_string(dest.join("case.toml")).unwrap();
+    let wrong = format!(
+        r#"{manifest}
+[[expect.diagnostics]]
+code = "@tool.limitExceeded"
+level = "@error"
+span = {{ start = 0, end = 0 }}
+"#
+    );
+    write(&dest, "case.toml", &wrong);
+    let corpus = Corpus::discover(base.join("cases")).unwrap();
+    let result = judge(
+        corpus_case(&corpus, id),
+        Executor::Native,
+        |case, executor, quota| native.observe(case, executor, quota),
+    );
+    assert!(
+        matches!(&result,Judged::Failed(failure) if failure.difference.is_some()),
+        "{result:?}"
+    );
+    assert_eq!(native.executables.runs(), 1);
+}
+
+#[test]
+fn reduction_limits_are_observed_at_both_quotas() {
+    check_reductions(&[
+        "V2-PROJECT-test-exhausted-after-failed",
+        "V2-PROJECT-test-reductions-limit",
+        "V2-PROJECT-test-reductions-other-items-run",
+    ]);
+}
+
+#[test]
+fn world_reduction_limit_and_within_budget_control() {
+    check_reductions(&[
+        "V2-PROJECT-test-world-operations-charged",
+        "V2-PROJECT-test-reductions-within",
+    ]);
+}
+
+fn check_reductions(ids: &[&str]) {
     let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
-    let case = corpus_case(&corpus, "V2-PROJECT-test-exhausted-after-failed");
-    let native = Native::new("limit-decided");
-    for executor in [Executor::Stepper, Executor::Native] {
-        for &quota in Quota::ALL {
-            let observed = native.observe(case, executor, quota);
-            // A host with no native target reports the executor missing
-            // before it reads any case.
-            if let (Executor::Native, Err(reason)) = (executor, native_target()) {
-                assert!(
-                    matches!(&observed, Ok(Observed::Missing(missing)) if missing == reason),
-                    "{executor} at {quota}: {observed:?}"
-                );
+    let native = Shared;
+    for &id in ids {
+        for executor in [Executor::Stepper, Executor::Native] {
+            if executor == Executor::Native && native_target().is_err() {
                 continue;
             }
+            let answer = judge(
+                corpus_case(&corpus, id),
+                executor,
+                |case, executor, quota| native.observe(case, executor, quota),
+            );
             assert!(
-                matches!(&observed, Ok(Observed::Unavailable(reason))
-                    if reason == differential::LIMIT_DECIDED),
-                "{executor} at {quota}: {observed:?}"
+                matches!(answer, Judged::Matched),
+                "{id} {executor} {answer:?}"
             );
         }
     }
-    assert_eq!(
-        (native.executables.builds(), native.executables.runs()),
-        (0, 0)
-    );
 }
+
 /// 06 Entry outcome: an executable "passes application codes 0 to 255 unchanged
 /// and exits with one of four fixed values for its own endings", 1003 for a
 /// startup that a leaf stopped. No case of the slice ends otherwise.

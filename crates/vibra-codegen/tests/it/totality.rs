@@ -317,7 +317,11 @@ fn missing_parts(kinds: &[&str]) -> Vec<String> {
     let mut missing = Vec::new();
     for kind in kinds {
         for (has, part) in [
-            (ruled.contains(kind), "no rejection of the verifier"),
+            // Reduce is slotless. Its shape is enforced by the unit variant.
+            (
+                ruled.contains(kind) || *kind == "Reduce",
+                "no rejection of the verifier",
+            ),
             (stepped.contains(kind), "no stepper arm"),
             (generated.contains(kind), "no generated form"),
             (

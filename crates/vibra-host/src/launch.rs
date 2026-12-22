@@ -180,7 +180,9 @@ pub fn observed(
             (CommandResult::OperationalFailure, None, None)
         }
         Ending::StartupFault(
-            HostFault::InvalidHostValue(_) | HostFault::ConflictingFixture(_),
+            HostFault::Reductions
+            | HostFault::InvalidHostValue(_)
+            | HostFault::ConflictingFixture(_),
         ) => (
             CommandResult::Trap,
             None,
@@ -773,12 +775,19 @@ pub(crate) struct Recording<'a> {
 
 impl HostContext for Recording<'_> {
     fn host(&mut self, request: HostRequest<'_>) -> Result<HostCompletion, HostFault> {
+        self.host_with_budget(request, u64::MAX)
+    }
+    fn host_with_budget(
+        &mut self,
+        request: HostRequest<'_>,
+        bytes: u64,
+    ) -> Result<HostCompletion, HostFault> {
         self.dispatches.push(Dispatch {
             op: request.op,
             invocation: request.invocation,
             room: request.room,
         });
-        self.host.host(request)
+        self.host.host_with_budget(request, bytes)
     }
 
     fn commit(&mut self, receipt: Receipt) -> Result<(), HostFault> {

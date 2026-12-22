@@ -116,6 +116,7 @@ impl Code for Image {
             STATUS_CONTINUE => Step::Continue,
             STATUS_DONE => Step::Done,
             STATUS_TRAP => Step::Trap,
+            crate::STATUS_REDUCTIONS => Step::Reductions,
             STATUS_EXHAUSTED => Step::Exhausted,
             STATUS_FAILED => Step::Failed,
             // `STATUS_WAIT` is reserved for v0.0.4, and no other value is a

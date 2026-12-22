@@ -66,7 +66,9 @@ pub fn exit_status(exit: &Exit) -> i32 {
         Exit::Launched(
             Ending::Entered(Entered::Trap { .. })
             | Ending::StartupFault(
-                HostFault::InvalidHostValue(_) | HostFault::ConflictingFixture(_),
+                HostFault::Reductions
+                | HostFault::InvalidHostValue(_)
+                | HostFault::ConflictingFixture(_),
             ),
         ) => 1001,
         Exit::Launched(

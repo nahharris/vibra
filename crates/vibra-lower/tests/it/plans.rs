@@ -84,6 +84,20 @@ fn built_once_awaited_twice() {
     let program = lower_source(source);
     let sample = named(&program, "sample");
     assert_eq!(transfers(sample), "AA");
+    for block in &sample.blocks {
+        if matches!(
+            block.term,
+            Terminator::Call {
+                callee: Callee::Plan { .. },
+                ..
+            }
+        ) {
+            assert!(
+                block.insts.ends_with(&[Inst::Reduce, Inst::Reduce]),
+                "await and the borrowed variable each enter one node"
+            );
+        }
+    }
     // One plan, and both awaits borrow the slot that owns it.
     let plans = sample
         .blocks

@@ -66,7 +66,7 @@ fn bytes_that_are_no_root_record_are_rejected_by_their_field() {
     for other in [
         &b"{format: @launchRecord.v1 target: @app}"[..],
         b"",
-        b"{format: @rootFrame.v3}",
+        b"{format: @rootFrame.v4}",
     ] {
         assert!(!is_root_record(other));
     }
@@ -169,7 +169,7 @@ fn a_frame_is_read_as_written_on_one_line() {
     }
     assert_eq!(
         encode_frame(&returned(vec![Node::Scalar { class: 0, bits: 7 }])),
-        "{format: @rootFrame.v3 root: @expression ending: @returned diagnostics: [] \
+        "{format: @rootFrame.v4 root: @expression ending: @returned diagnostics: [] \
          counters: {yields: 3u64 peakFrames: 2u64 tailTransfers: 1u64 peakLive: \
          4096u64 live: 64u64 retained: 64u64} dispatches: [] payload: [{node: \
          @scalar class: 0u8 bits: 7u64}]}"
@@ -186,7 +186,7 @@ fn a_frame_is_read_as_written_on_one_line() {
             FrameDiagnostic::memory_exhausted()
         )),
         format!(
-            "{{format: @rootFrame.v3 root: @expression ending: @memoryExhausted \
+            "{{format: @rootFrame.v4 root: @expression ending: @memoryExhausted \
              diagnostics: [{{code: {} level: @error}}] counters: {{yields: 3u64 \
              peakFrames: 2u64 tailTransfers: 1u64 peakLive: 4096u64 live: 64u64 \
              retained: 64u64}} dispatches: []}}",
@@ -316,8 +316,8 @@ fn bytes_that_are_no_frame_are_rejected_by_their_field() {
     };
     let cases = [
         // Another version, and another format.
-        (altered(&good, "@rootFrame.v3", "@rootFrame.v2"), "record"),
-        (altered(&good, "@rootFrame.v3", "@targetRun.v2"), "record"),
+        (altered(&good, "@rootFrame.v4", "@rootFrame.v2"), "record"),
+        (altered(&good, "@rootFrame.v4", "@targetRun.v2"), "record"),
         // An unknown field, at the root, in the counters and in a node.
         (altered(&good, " ending:", " extra: 1u8 ending:"), "record"),
         (altered(&good, " live:", " spare: 0u64 live:"), "record"),
@@ -578,6 +578,7 @@ fn report(ending: TestEnding) -> TestReport {
             )],
             None,
         ),
+        TestEnding::Reductions => (vec![FrameDiagnostic::reductions()], None),
         TestEnding::MemoryExhausted => {
             (vec![FrameDiagnostic::memory_exhausted()], None)
         }
@@ -624,6 +625,7 @@ fn a_test_frame_has_one_report_for_each_test_of_its_table() {
         report(TestEnding::Failed),
         report(TestEnding::Trap),
         report(TestEnding::MemoryExhausted),
+        report(TestEnding::Reductions),
         report(TestEnding::Invalid),
         bool_failure,
     ]);
@@ -632,7 +634,7 @@ fn a_test_frame_has_one_report_for_each_test_of_its_table() {
     assert_eq!(decode_frame(line.as_bytes()), Ok(frame));
     assert_eq!(
         encode_frame(&table(vec![report(TestEnding::Failed)])),
-        "{format: @rootFrame.v3 root: @test ending: @returned diagnostics: [] counters: \
+        "{format: @rootFrame.v4 root: @test ending: @returned diagnostics: [] counters: \
          {yields: 0u64 peakFrames: 0u64 tailTransfers: 0u64 peakLive: 0u64 live: 0u64 \
          retained: 0u64} dispatches: [] table: [0u32] reports: [{ending: @failed \
          diagnostics: [] counters: {yields: 3u64 peakFrames: 2u64 tailTransfers: 1u64 \
@@ -712,6 +714,38 @@ fn a_failure_carries_the_types_its_operands_name() {
 }
 /// A cut report, a report missing, a report that does not agree with its
 /// ending, and a table that is no table are each rejected by their field.
+#[test]
+fn reduction_reports_require_one_originless_limit_and_no_failure() {
+    let item = report(TestEnding::Reductions);
+    let valid = encode_frame(&table(vec![item.clone()]));
+    assert!(decode_frame(valid.as_bytes()).is_ok());
+    assert!(
+        decode_frame(valid.replace("@rootFrame.v4", "@rootFrame.v3").as_bytes())
+            .is_err()
+    );
+    assert!(decode_frame(&valid.as_bytes()[..valid.len() - 1]).is_err());
+    for diagnostics in [
+        vec![],
+        vec![FrameDiagnostic::memory_exhausted()],
+        vec![FrameDiagnostic::reductions(); 2],
+        vec![FrameDiagnostic {
+            origin: Some(origin()),
+            ..FrameDiagnostic::reductions()
+        }],
+    ] {
+        let bad = TestReport {
+            diagnostics,
+            ..item.clone()
+        };
+        assert!(decode_frame(encode_frame(&table(vec![bad])).as_bytes()).is_err());
+    }
+    let bad = TestReport {
+        failure: report(TestEnding::Failed).failure,
+        ..item
+    };
+    assert!(decode_frame(encode_frame(&table(vec![bad])).as_bytes()).is_err());
+}
+
 #[test]
 fn a_test_frame_whose_reports_do_not_fit_its_table_is_rejected() {
     let good = encode_frame(&table(vec![

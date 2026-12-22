@@ -485,9 +485,6 @@ fn observe_uncached(
     }
     match executor {
         Executor::Interpreter => {}
-        Executor::Stepper | Executor::Native if reaches_a_limit(case) => {
-            return Ok(Observed::Unavailable(LIMIT_DECIDED.to_owned()));
-        }
         Executor::Stepper => return observe_stepper(case, quota),
         Executor::Native => {
             let _slot = NativeSlot::take();
@@ -520,21 +517,6 @@ fn observe_uncached(
             "operation `{operation}` is not executable"
         ))),
     }
-}
-
-/// Why the stepper and native code do not run a case a limit decides.
-pub const LIMIT_DECIDED: &str = "its outcome is decided by a reduction limit of the profile \
-     `m1Default`, which neither the stepper nor native code counts";
-
-/// Whether the reference ends `case` at a limit of the published profile: its
-/// expectations hold `@tool.limitExceeded`. Such a run may never end on an
-/// executor that does not count reductions, so it is not started there.
-fn reaches_a_limit(case: &Case) -> bool {
-    case.manifest()
-        .expectations
-        .diagnostics
-        .iter()
-        .any(|diagnostic| diagnostic.code == DiagnosticCode::ToolLimitExceeded)
 }
 
 /// The target of `case` checked and prepared as `vibra run` does.
@@ -1217,7 +1199,12 @@ pub fn run_native(
     quota: Quota,
     deadline: Duration,
 ) -> Result<Observation, HandlerError> {
-    let ran = bounded(executable, &[quota.as_str()], world, deadline)?;
+    let ran = bounded(
+        executable,
+        &[quota.as_str()],
+        world,
+        Limits::within(deadline),
+    )?;
     process_observation(&ran, quota).map_err(|reason| left(&ran, &reason))
 }
 
@@ -1227,11 +1214,11 @@ fn bounded(
     executable: &Path,
     arguments: &[&str],
     input: &[u8],
-    deadline: Duration,
+    limits: Limits,
 ) -> Result<Ended, HandlerError> {
     let mut command = Command::new(executable);
     let command = command.args(arguments);
-    process::run(command, input, Limits::within(deadline)).map_err(|error| {
+    process::run(command, input, limits).map_err(|error| {
         HandlerError::new(match error {
             RunError::Start(error) => format!(
                 "the executable `{}` did not run: {error}",
@@ -1331,7 +1318,14 @@ fn native_frame_in(
     deadline: Duration,
 ) -> Result<(Frame, Process), HandlerError> {
     let limit = budget.bytes.to_string();
-    let ran = bounded(executable, &[quota.as_str(), &limit], input, deadline)?;
+    let mut limits = Limits::within(deadline);
+    if input.starts_with(b"@testInput.v1\n") {
+        // A test can deliver almost 100 MB before exhausting its budget.
+        // Its private frame includes all completed writes, even when the
+        // case compares only the diagnostic. Keep capture bounded.
+        limits.capture = 128 << 20;
+    }
+    let ran = bounded(executable, &[quota.as_str(), &limit], input, limits)?;
     let (frame, status) =
         root_frame(&ran, quota).map_err(|reason| left(&ran, &reason))?;
     let process = Process {
@@ -1610,16 +1604,14 @@ pub fn compare_for(
 /// Returns `Ok(None)` when every declared expectation matches, and
 /// `Ok(Some(mismatch))` naming `executor`, `quota`, and the first differing
 /// field when any declared expectation disagrees. For the stepper and native
-/// code `Ok(None)` also says that a document was compared, or that the run
-/// ended in the expected observation failure or host event, or in a trap, and so has no
-/// value to compare: the interpreter alone is held to no more than what a
-/// case declares.
+/// code a workspace test can declare just its verdict and diagnostics.
+/// In that case the executor must supply diagnostics for comparison.
 ///
 /// # Errors
 ///
-/// Returns an error message when `case` declares no document and `executor` is
-/// not the interpreter, unless the case expects a host event or observation failure, or the
-/// observation is a trap, and the observation has no document; when reading
+/// Returns an error when a diagnostic-only workspace test lacks diagnostics,
+/// or another non-interpreter run lacks a snapshot contract except for a
+/// trap, host event or observation failure. Also returns an error when reading
 /// a declared snapshot file fails, and when a compared document is invalid
 /// under its schema or VIBON grammar. The error comes before any field is
 /// compared, except that a trap whose verdict differs from the case's is
@@ -1673,6 +1665,19 @@ pub fn compare_observation(
             }
             if observation.diagnostics.is_none() {
                 return Err("missing diagnostics for an observation failure".to_owned());
+            }
+            None
+        }
+        // A workspace test may declare its diagnostic and verdict alone.
+        // The executor still runs the table and validates the full private frame.
+        Some((_, None))
+            if case.manifest().operation == ConformanceOperation::WorkspaceTest
+                && !expected.diagnostics.is_empty() =>
+        {
+            if observation.diagnostics.is_none() {
+                return Err(
+                    "missing diagnostics for a test without a snapshot".to_owned()
+                );
             }
             None
         }

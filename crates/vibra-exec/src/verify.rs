@@ -1209,6 +1209,7 @@ impl Checker<'_> {
                 }
                 write(state, *dst, self.known(ClassMask::OBJECT))
             }
+            Inst::Reduce => Ok(()),
             Inst::Copy { dst, src } => {
                 let info = read(state, *src)?;
                 write(state, *dst, info)

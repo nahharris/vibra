@@ -574,6 +574,7 @@ impl<F: Fn(&mut Context<'_>) -> Result<u32, Halt>> Code for Hand<F> {
             Ok(false) => Step::Continue,
             Err(Halt::Trap) => Step::Trap,
             Err(Halt::Exhausted) => Step::Exhausted,
+            Err(Halt::Reductions) => Step::Reductions,
             Err(Halt::Failed) => Step::Failed,
         }
     }
@@ -1535,7 +1536,7 @@ fn stand_in(directory: &std::path::Path, output: &str, status: i32) -> PathBuf {
 }
 
 /// The frame of the literal-suffix root, written by hand in the one layout.
-const SEVEN_FRAME: &str = "{format: @rootFrame.v3 root: @expression ending: @returned \
+const SEVEN_FRAME: &str = "{format: @rootFrame.v4 root: @expression ending: @returned \
     diagnostics: [] counters: {yields: 0u64 peakFrames: 1u64 tailTransfers: 0u64 \
     peakLive: 64u64 live: 0u64 retained: 0u64} dispatches: [] payload: [{node: @scalar \
     class: 0u8 bits: 7u64}]}";
@@ -1685,7 +1686,7 @@ fn an_injected_frame_is_read_under_its_closed_schema() {
             "another version",
             format!(
                 "{}\n",
-                SEVEN_FRAME.replace("@rootFrame.v3", "@rootFrame.v4")
+                SEVEN_FRAME.replace("@rootFrame.v4", "@rootFrame.v3")
             ),
             0,
             rejected_record,

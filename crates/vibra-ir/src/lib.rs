@@ -32,6 +32,7 @@ mod nominal;
 mod origin;
 mod pattern;
 mod program;
+pub mod reductions;
 mod signature;
 mod trap;
 mod types;

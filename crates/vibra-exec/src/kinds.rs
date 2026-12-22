@@ -28,6 +28,8 @@ pub enum InstKind {
     Scalar,
     /// [`Inst::Constant`].
     Constant,
+    /// [`Inst::Reduce`].
+    Reduce,
     /// [`Inst::Copy`].
     Copy,
     /// [`Inst::Move`].
@@ -94,6 +96,7 @@ impl Inst {
         match self {
             Self::Scalar { .. } => InstKind::Scalar,
             Self::Constant { .. } => InstKind::Constant,
+            Self::Reduce => InstKind::Reduce,
             Self::Copy { .. } => InstKind::Copy,
             Self::Move { .. } => InstKind::Move,
             Self::Drop { .. } => InstKind::Drop,
@@ -240,6 +243,7 @@ impl InstKind {
     pub const ALL: &'static [Self] = &[
         Self::Scalar,
         Self::Constant,
+        Self::Reduce,
         Self::Copy,
         Self::Move,
         Self::Drop,
@@ -277,6 +281,7 @@ impl InstKind {
         match self {
             Self::Scalar => "Scalar",
             Self::Constant => "Constant",
+            Self::Reduce => "Reduce",
             Self::Copy => "Copy",
             Self::Move => "Move",
             Self::Drop => "Drop",
@@ -328,6 +333,9 @@ impl InstKind {
                 )],
             )
             .with_constants(text()),
+            Self::Reduce => {
+                entry(1, vec![block(vec![Inst::Reduce, i64_scalar(0)], ret(0))])
+            }
             Self::Copy => entry(
                 2,
                 vec![block(
@@ -845,6 +853,8 @@ pub const RULES: &[(InstKind, &[&str])] = &[
         InstKind::Constant,
         &["UnknownConstant", "UnknownSlot", "WriteOfFull"],
     ),
+    // Reduce is a unit variant. It has no operands to reject.
+    (InstKind::Reduce, &[]),
     (
         InstKind::Copy,
         &["UnknownSlot", "ReadOfEmpty", "WriteOfFull"],

@@ -221,7 +221,7 @@ pub(super) fn program(
                 let taken = index(scope.count())?;
                 Frame::new(shared, name, scope, None, taken, None)?.body(
                     &mut origins,
-                    Input::Source(&node),
+                    Input::Default(&node),
                     None,
                     None,
                     0..0,
@@ -235,7 +235,7 @@ pub(super) fn program(
                 };
                 Frame::new(shared, name, scope, Some(env), 1, None)?.body(
                     &mut origins,
-                    Input::Source(&node),
+                    Input::Default(&node),
                     None,
                     None,
                     0..0,
@@ -435,6 +435,7 @@ struct Frame<'a> {
 }
 
 enum Input<'a> {
+    Default(&'a Node),
     Source(&'a Node),
     Registry(CompilerIntrinsic, &'a SourceOrigin),
     World(vibra_ir::external::host::TestWorldOp, &'a SourceOrigin),
@@ -449,6 +450,7 @@ enum Continuation {
 }
 
 enum Task<'a> {
+    InstallLiteral(&'a Node, Slot),
     Eval(&'a Node, Slot),
     Fill(&'a Node, Slot, Slot, u32),
     Drop(&'a Node, Slot),
@@ -906,7 +908,13 @@ impl<'a> Frame<'a> {
             frame.exit = Some((None, dst));
         }
         match body {
-            Input::Source(node) => {
+            Input::Default(node) if matches!(node.expr, Expr::Literal(_)) => {
+                frame.run(vec![
+                    Task::Return(node, dst),
+                    Task::InstallLiteral(node, dst),
+                ])?;
+            }
+            Input::Default(node) | Input::Source(node) => {
                 frame.run(vec![Task::Return(node, dst), Task::Eval(node, dst)])?;
             }
             Input::Registry(row, origin) => {
@@ -1305,7 +1313,12 @@ impl<'a> Frame<'a> {
                 }
                 work.push(Task::Eval(body, dst));
             }
-            Task::Eval(node, dst) => self.eval(node, dst, work)?,
+            // The interpreter installs literal defaults directly in the argument list.
+            Task::InstallLiteral(node, dst) => self.eval(node, dst, work)?,
+            Task::Eval(node, dst) => {
+                self.emit(node, Inst::Reduce);
+                self.eval(node, dst, work)?;
+            }
             Task::Drop(node, slot) => self.emit(node, Inst::Drop { slot }),
             Task::Bind(node, index, slot, body, dst) => {
                 self.bind(node, index, slot, work);
@@ -1756,6 +1769,7 @@ impl<'a> Frame<'a> {
             Expr::Await { plan } => {
                 if let Expr::Variable { slot, .. } = &plan.expr {
                     // The binding keeps its plan, whatever awaits it again.
+                    self.emit(plan, Inst::Reduce);
                     let bound = self.binding(*slot)?;
                     self.await_plan(node, dst, bound, returned(work))?;
                 } else {
@@ -3587,7 +3601,7 @@ impl<'a> Frame<'a> {
                 Some((scope, types)) if !matches!(node.expr, Expr::Literal(_)) => {
                     Task::Default(node, dst, scope.clone(), types.clone())
                 }
-                _ => Task::Eval(node, dst),
+                _ => Task::InstallLiteral(node, dst),
             });
         }
         work.push(consume(slots));

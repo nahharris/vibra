@@ -745,6 +745,7 @@ impl Code for Forger {
             Ok(false) => Step::Continue,
             Err(Halt::Trap) => Step::Trap,
             Err(Halt::Exhausted) => Step::Exhausted,
+            Err(Halt::Reductions) => Step::Reductions,
             Err(Halt::Failed) => Step::Failed,
         }
     }

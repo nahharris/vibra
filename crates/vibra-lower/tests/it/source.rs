@@ -985,8 +985,14 @@ endfn";
     let program = both(source, Value::U8(19));
     let entry = &program.functions[0];
     assert!(matches!(
-        entry.blocks[0].insts[0],
-        Inst::Scalar { bits: 7, .. }
+        entry.blocks[0].insts.as_slice(),
+        [
+            Inst::Reduce,
+            Inst::Reduce,
+            Inst::Reduce,
+            Inst::Scalar { bits: 7, .. },
+            Inst::Reduce
+        ]
     ));
     assert!(matches!(entry.blocks[0].term, Terminator::Call { .. }));
     assert!(matches!(
@@ -1014,10 +1020,14 @@ endfn";
     else {
         panic!()
     };
-    assert_eq!(program.origins[0], fields[0].1.origin);
-    assert_eq!(program.origins[1], fields[1].1.origin);
-    assert_eq!(program.origins[2], subject.origin);
-    assert_eq!(program.origins[3], root.origin);
+    assert_eq!(program.origins[0], root.origin);
+    assert_eq!(program.origins[1], subject.origin);
+    assert_eq!(program.origins[2], fields[0].1.origin);
+    assert_eq!(program.origins[3], fields[0].1.origin);
+    assert_eq!(program.origins[4], fields[1].1.origin);
+    assert_eq!(program.origins[5], fields[1].1.origin);
+    assert_eq!(program.origins[6], subject.origin);
+    assert_eq!(program.origins[7], root.origin);
 }
 
 #[test]
@@ -1128,6 +1138,58 @@ fn dynamic_contract_reaches_implementations_and_default() {
     );
     let program = agrees(&source, Value::U8(0));
     assert_eq!(program.functions.len(), 2);
+}
+
+#[test]
+fn reductions_follow_only_the_selected_checked_nodes() {
+    use vibra_ir::authority::GrantToken;
+    for (source, count) in [
+        // Return, If, condition, selected literal.
+        (
+            "fn sample returns r: U8 do return if Bool.true() then 1u8 else 2u8 endif endfn",
+            4,
+        ),
+        // Two reads of the same global enter its initializer only once.
+        (
+            "fn sample returns r: U8 do return if true then if true then 1u8 else 2u8 endif else 3u8 endif endfn",
+            7,
+        ),
+        // Return, call, callee Return and Variable. The literal default is installed.
+        (
+            "fn pick labelled {n: U8 be 7u8} returns r: U8 do return n endfn
+          fn sample returns r: U8 do return pick() endfn",
+            4,
+        ),
+        // The explicit operand costs one more.
+        (
+            "fn pick labelled {n: U8 be 7u8} returns r: U8 do return n endfn
+          fn sample returns r: U8 do return pick(n: 3u8) endfn",
+            5,
+        ),
+        // Let, literal, Return, WidenAtom and the variable it widens.
+        (
+            "fn sample returns r: Atom do let x be @a endlet return x endfn",
+            5,
+        ),
+    ] {
+        let program = lower(&checked(source).1).unwrap();
+        let code = Evaluator::from_verified(verified(&program).unwrap()).unwrap();
+        for quota in [1, UNBOUNDED] {
+            let mut host = Refusing;
+            let mut ctx = Context::new(LIMIT, code.globals(), &mut host);
+            ctx.bind_world(GrantToken::new(1, 1, 0));
+            let Rooted::Returned(value) = code.root(quota).unwrap().enter_in(&mut ctx)
+            else {
+                panic!("{source}")
+            };
+            ctx.store().drop_cell(value).unwrap();
+            assert_eq!(
+                ctx.remaining_reductions(),
+                Some(vibra_workspace::WORK_BUDGET - count),
+                "{source}\n{program}"
+            );
+        }
+    }
 }
 
 #[test]

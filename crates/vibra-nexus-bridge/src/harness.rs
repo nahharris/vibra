@@ -328,6 +328,7 @@ enum Ending {
     Trap(FrameDiagnostic),
     /// Memory exhaustion.
     MemoryExhausted,
+    Reductions,
 }
 
 /// Runs the root function `function` of `image` in a context of its own that
@@ -439,6 +440,7 @@ fn run_function(
             );
             Ending::Trap(FrameDiagnostic::trap(trap, origin))
         }
+        Rooted::Reductions => Ending::Reductions,
         Rooted::MemoryExhausted => {
             write_line(
                 stderr,
@@ -493,7 +495,9 @@ fn run_root(
                 }
                 // An assertion runs only in the body of a test, as the
                 // interpreter decides: elsewhere it is a defect.
-                Ending::Invalid(_) => return Err("fixture outside test".into()),
+                Ending::Reductions | Ending::Invalid(_) => {
+                    return Err("test-only ending outside test".into());
+                }
                 Ending::Failed(FrameFailure { origin, .. }) => (
                     RootEnding::Trap,
                     vec![FrameDiagnostic::trap(Trap::InvalidCheckedProgram, origin)],
@@ -547,6 +551,11 @@ fn run_root(
                             Ending::Trap(diagnostic) => {
                                 (TestEnding::Trap, vec![diagnostic], None)
                             }
+                            Ending::Reductions => (
+                                TestEnding::Reductions,
+                                vec![FrameDiagnostic::reductions()],
+                                None,
+                            ),
                             Ending::MemoryExhausted => (
                                 TestEnding::MemoryExhausted,
                                 vec![FrameDiagnostic::memory_exhausted()],

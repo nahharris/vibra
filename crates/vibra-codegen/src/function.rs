@@ -92,6 +92,7 @@ pub const fn op_code(op: ScalarOp) -> u32 {
 pub const CALLS: &[(InstKind, &[&str])] = &[
     (InstKind::Scalar, &["nexus_scalar"]),
     (InstKind::Constant, &["nexus_constant"]),
+    (InstKind::Reduce, &["nexus_reduce"]),
     (InstKind::Copy, &["nexus_copy"]),
     (InstKind::Move, &["nexus_move"]),
     (InstKind::Drop, &["nexus_drop"]),
@@ -471,6 +472,7 @@ impl Translator<'_, '_, '_> {
                     &[ctx, dst, constant],
                 )
             }
+            Inst::Reduce => self.checked(routine!(Reduce, "nexus_reduce"), &[ctx]),
             Inst::Copy { dst, src } => {
                 let (dst, src) = (self.imm32(dst.0), self.imm32(src.0));
                 self.checked(routine!(Copy, "nexus_copy"), &[ctx, dst, src])

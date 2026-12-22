@@ -957,6 +957,7 @@ enum Ending {
     Failed(FrameFailure),
     Trap(FrameDiagnostic),
     MemoryExhausted,
+    Reductions,
 }
 
 /// Runs `root` in a fresh context that admits the bytes of `budget`, on a host
@@ -1026,6 +1027,7 @@ fn run_with_host(
         Rooted::Trap { trap, origin, .. } => {
             Ending::Trap(FrameDiagnostic::trap(trap, origin))
         }
+        Rooted::Reductions => Ending::Reductions,
         Rooted::MemoryExhausted => Ending::MemoryExhausted,
     };
     let stats = ctx.stats();
@@ -1064,8 +1066,8 @@ pub fn stepper_frame(
         Ending::Returned(tree, rows) => {
             (RootEnding::Returned, Vec::new(), Some(tree), rows)
         }
-        Ending::Invalid(_) => {
-            return Err(RootError::Defect("fixture outside test".into()));
+        Ending::Reductions | Ending::Invalid(_) => {
+            return Err(RootError::Defect("test-only ending outside test".into()));
         }
         Ending::Failed(FrameFailure { origin, .. }) => (
             RootEnding::Trap,
@@ -1143,6 +1145,11 @@ pub(crate) fn stepper_tests_in(
                     Ending::Trap(diagnostic) => {
                         (TestEnding::Trap, vec![diagnostic], None)
                     }
+                    Ending::Reductions => (
+                        TestEnding::Reductions,
+                        vec![FrameDiagnostic::reductions()],
+                        None,
+                    ),
                     Ending::MemoryExhausted => (
                         TestEnding::MemoryExhausted,
                         vec![FrameDiagnostic::memory_exhausted()],

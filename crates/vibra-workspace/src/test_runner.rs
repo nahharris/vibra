@@ -32,8 +32,8 @@ use vibra_host::driver::DriverIdentity;
 use vibra_host::trace::{self, AuditTrace, StdlibIdentity, TraceHeader};
 use vibra_host::world::{DRIVER_VERSION, HostWorld, WORLD_FORMAT, WorldDriver};
 use vibra_interp::{
-    FailureKind, Instrumentation, Limit, LimitProfile, Limits, MemoryBudget,
-    RuntimeError, TestAssertionFailure, run_test,
+    FailureKind, Instrumentation, Limit, Limits, MemoryBudget, RuntimeError,
+    TestAssertionFailure, run_test,
 };
 use vibra_ir::{
     CheckedModuleSet, CheckedProgram, SourceOrigin, Trap, Type, encode_type,
@@ -61,10 +61,7 @@ pub use crate::selector::{InvalidSelection, TestSelector};
 /// The reductions one test item may perform under `m1Default`: 100,000,000,
 /// ten compile-time evaluations (`docs/spec/05-tooling.md`, "Limits"). Each
 /// operation of the test world is charged on the same count.
-pub const WORK_BUDGET: u64 = LimitProfile::M1_DEFAULT
-    .compile_time
-    .reductions
-    .saturating_mul(10);
+pub const WORK_BUDGET: u64 = vibra_ir::reductions::TEST_REDUCTIONS;
 
 /// How one test ended.
 #[derive(Clone, Debug, PartialEq, Eq)]

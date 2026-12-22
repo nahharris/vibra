@@ -49,6 +49,7 @@ use vibra_nexus::{
 pub const STEPPED: &[InstKind] = &[
     InstKind::Scalar,
     InstKind::Constant,
+    InstKind::Reduce,
     InstKind::Copy,
     InstKind::Move,
     InstKind::Drop,
@@ -92,6 +93,7 @@ pub const STEPPED: &[InstKind] = &[
 pub const METHODS: &[(InstKind, &[&str])] = &[
     (InstKind::Scalar, &["scalar"]),
     (InstKind::Constant, &["constant_text", "constant_bytes"]),
+    (InstKind::Reduce, &["reduce"]),
     (InstKind::Copy, &["copy"]),
     (InstKind::Move, &["move_slot"]),
     (InstKind::Drop, &["drop_slot"]),
@@ -540,6 +542,7 @@ impl<'p> Evaluator<'p> {
                     None => Err(defect(ctx)),
                 }
             }
+            Inst::Reduce => via!(ctx, Reduce, reduce()),
             Inst::Copy { dst, src } => via!(ctx, Copy, copy(dst.0, src.0)),
             Inst::Move { dst, src } => via!(ctx, Move, move_slot(dst.0, src.0)),
             Inst::Drop { slot } => via!(ctx, Drop, drop_slot(slot.0)),
@@ -793,6 +796,7 @@ impl Code for Evaluator<'_> {
         match self.run(ctx) {
             Ok(step) => step,
             Err(Halt::Trap) => Step::Trap,
+            Err(Halt::Reductions) => Step::Reductions,
             Err(Halt::Exhausted) => Step::Exhausted,
             Err(Halt::Failed) => Step::Failed,
         }

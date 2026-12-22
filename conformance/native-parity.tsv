@@ -142,19 +142,19 @@ V2-PROJECT-test-assert-equal-recursive	matched	matched	pending v0.0.3-m2	pending
 V2-PROJECT-test-assert-renamed	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-empty-suite	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-equal-typed-from-actual	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
-V2-PROJECT-test-exhausted-after-failed	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-PROJECT-test-exhausted-after-failed	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-exhaustion-isolated	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-fails	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-fresh-state	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-order	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-passes	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
-V2-PROJECT-test-reductions-limit	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
-V2-PROJECT-test-reductions-other-items-run	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-PROJECT-test-reductions-limit	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-PROJECT-test-reductions-other-items-run	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-reductions-within	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-stops-at-failure	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-takes-renamed	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-PROJECT-test-unobservable	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
-V2-PROJECT-test-world-operations-charged	pending v0.0.3-m1	pending v0.0.3-m1	pending v0.0.3-m2	pending v0.0.3-m2
+V2-PROJECT-test-world-operations-charged	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-anon-proc-captures	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-assert-equal-kinds	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-await-twice-two-events	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2

@@ -130,6 +130,8 @@ pub struct Failure {
 /// Why a transfer did not complete. The detail is recorded in the context.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Halt {
+    /// The current test item ran out of reductions.
+    Reductions,
     /// A trap was recorded.
     Trap,
     /// The memory limit was reached: the host event.
@@ -201,6 +203,7 @@ pub struct Context<'h> {
     grants: Vec<GrantToken>,
     result: Cell,
     trap: Option<Trap>,
+    reductions: Option<u64>,
     world: Option<GrantToken>,
     fixture: Option<u32>,
     failure: Option<Failure>,
@@ -249,6 +252,7 @@ impl<'h> Context<'h> {
             grants: Vec::new(),
             result: Cell::EMPTY,
             trap: None,
+            reductions: None,
             world: None,
             fixture: None,
             failure: None,
@@ -1419,6 +1423,28 @@ impl<'h> Context<'h> {
     /// Give this test its broker's single-use root binding.
     pub fn bind_world(&mut self, token: GrantToken) {
         self.world = Some(token);
+        self.reductions = Some(vibra_ir::reductions::TEST_REDUCTIONS);
+    }
+
+    /// Remaining work, if this context runs a test item.
+    #[must_use]
+    pub const fn remaining_reductions(&self) -> Option<u64> {
+        self.reductions
+    }
+
+    /// Enter one checked expression. Only a test has a work budget.
+    ///
+    /// # Errors
+    /// Returns [`Halt::Reductions`] before entering an unaffordable node.
+    pub fn reduce(&mut self) -> Done<()> {
+        self.debit(1)
+    }
+
+    pub(crate) fn debit(&mut self, units: u64) -> Done<()> {
+        if let Some(left) = &mut self.reductions {
+            *left = left.checked_sub(units).ok_or(Halt::Reductions)?;
+        }
+        Ok(())
     }
 
     /// The await at which the test supplied a conflicting fixture.
@@ -1452,6 +1478,7 @@ impl<'h> Context<'h> {
                 .map(|&s| self.slot(s))
                 .collect::<Done<Vec<_>>>()?;
             let values = self.check(reply::fixtures(&self.store, op, &cells))?;
+            self.debit(vibra_ir::reductions::world_charge(op, &values))?;
             match self
                 .broker
                 .test_world(op, token, &values, invocation.ordinal)
@@ -1469,6 +1496,7 @@ impl<'h> Context<'h> {
             }
             Issued::Grant(self.world.take().ok_or_else(|| self.defect())?)
         };
+        self.debit(vibra_ir::reductions::issued_charge(&issued))?;
         match issued {
             Issued::Grant(token) => {
                 let cell = self.install_grant(token)?;
@@ -1543,6 +1571,7 @@ impl<'h> Context<'h> {
             held.push(self.check(operand)?);
         }
         let arguments: Vec<_> = held.iter().map(reply::Operand::borrow).collect();
+        self.debit(vibra_ir::reductions::CALL_CHARGE)?;
         let origin = if invocation.origin == 0 {
             None
         } else {
@@ -1564,8 +1593,12 @@ impl<'h> Context<'h> {
         };
         let completion = self
             .broker
-            .host(request)
+            .host_with_budget(request, self.reductions.unwrap_or(u64::MAX))
             .map_err(|fault| self.host_fault(fault, invocation.origin))?;
+        if matches!(completion.reply, vibra_ir::authority::HostReply::Ok(_)) {
+            self.debit(vibra_ir::reductions::write_bytes(op, &arguments))?;
+        }
+        self.debit(vibra_ir::reductions::reply_charge(op, &completion.reply))?;
         let result = reply::accept(&mut self.store, &row, shape, completion.reply)
             .map_err(|error| match error {
                 StoreError::Exhausted => Halt::Exhausted,
@@ -1585,6 +1618,7 @@ impl<'h> Context<'h> {
 
     fn host_fault(&mut self, fault: HostFault, origin: u32) -> Halt {
         match fault {
+            HostFault::Reductions => Halt::Reductions,
             HostFault::MemoryExhausted => Halt::Exhausted,
             HostFault::InvalidHostValue(_) | HostFault::ConflictingFixture(_) => {
                 self.trap(vibra_ir::Trap::InvalidHostValue, origin)

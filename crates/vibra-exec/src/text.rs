@@ -216,6 +216,7 @@ fn inst_text(f: &mut Formatter<'_>, inst: &Inst) -> fmt::Result {
         Inst::Constant { dst, constant } => {
             write!(f, "{} = const c{}", slot(*dst), constant.0)
         }
+        Inst::Reduce => f.write_str("reduce"),
         Inst::Copy { dst, src } => write!(f, "{} = copy {}", slot(*dst), slot(*src)),
         Inst::Move { dst, src } => write!(f, "{} = move {}", slot(*dst), slot(*src)),
         Inst::Drop { slot: dropped } => write!(f, "drop {}", slot(*dropped)),

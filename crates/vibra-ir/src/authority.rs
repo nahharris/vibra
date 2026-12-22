@@ -297,6 +297,8 @@ pub enum HostFault {
     /// `@test.invalid` with `@test.conflictingFixture`, and nothing is
     /// issued.
     ConflictingFixture(Vec<String>),
+    /// A successful test-world write would exceed the item's work budget.
+    Reductions,
 }
 
 /// The dispatch boundary every host operation passes, in the interpreter
@@ -310,6 +312,19 @@ pub trait HostContext {
     /// A token the broker cannot accept, or a result the caller's budget
     /// cannot hold.
     fn host(&mut self, request: HostRequest<'_>) -> Result<HostCompletion, HostFault>;
+
+    /// Dispatch with the bytes remaining after the test-world call charge.
+    /// A world must check successful writes before publishing their data.
+    ///
+    /// # Errors
+    /// As for [`Self::host`], plus [`HostFault::Reductions`] on a short write budget.
+    fn host_with_budget(
+        &mut self,
+        request: HostRequest<'_>,
+        _bytes: u64,
+    ) -> Result<HostCompletion, HostFault> {
+        self.host(request)
+    }
 
     /// Appends the event of `receipt`. The caller calls it exactly once,
     /// after it has accepted the reply and advanced its continuation.
