@@ -61,3 +61,13 @@ and every later read.
 Await `RandomBytes.generate(random count)` with a `U64` count. A zero
 request returns empty bytes without advancing the test generator.
 A request beyond the grant’s input budget returns `limitExceeded`.
+## Narrowing directory grants
+
+Use `sub` to work below a relative path and `restrict` to add a policy.
+Both return a result. Creating a child with `sub` does not check whether
+the directory exists. Use `limit` to cap invocations or bytes. Children
+share their ancestors’ remaining budgets, so spending through one child
+can leave a sibling with `limitExceeded`. The original grant keeps its
+policy. `DirStat.stat` returns a kind and byte size on success and a typed
+filesystem error for a missing entry. See the [shared budget case](../../conformance/cases/GRANT/V2-GRANT-limit-siblings-share)
+and [metadata case](../../conformance/cases/GRANT/V2-GRANT-test-stat-file).

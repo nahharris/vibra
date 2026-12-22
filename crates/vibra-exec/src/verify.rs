@@ -88,9 +88,9 @@ use vibra_ir::external::host::{HostOp, HostType};
 
 use crate::types::{TableFault, check_table};
 use crate::{
-    Block, BlockId, Callee, FuncId, Function, HOST_ROWS, Implementation, Inst,
-    MAX_SLOTS, ObjectKind, OriginId, Part, Program, ReplyShape, ScalarClass, Slot,
-    Terminator, TypeRef, intrinsic_rule,
+    Block, BlockId, Callee, FuncId, Function, Implementation, Inst, MAX_SLOTS,
+    ObjectKind, OriginId, Part, Program, ReplyShape, ScalarClass, Slot, Terminator,
+    TypeRef, intrinsic_rule,
 };
 
 /// The cell class of a value in execution IR.
@@ -205,8 +205,6 @@ pub enum VerifyErrorKind {
     /// V3: a value that names no row of the `@compiler` registry: a negation
     /// of an unsigned type, or a conversion of a type to itself.
     UnknownIntrinsic(CompilerIntrinsic),
-    /// V3: an operation outside [`HOST_ROWS`].
-    UnsupportedHostRow(HostOp),
     /// V4: the result or its error cases do not have a one-to-one
     /// assignment of declared indices.
     InvalidReplyShape(HostOp),
@@ -456,7 +454,6 @@ impl VerifyErrorKind {
             Self::UnknownGlobal(_) => "UnknownGlobal",
             Self::UnknownOrigin(_) => "UnknownOrigin",
             Self::UnknownIntrinsic(_) => "UnknownIntrinsic",
-            Self::UnsupportedHostRow(_) => "UnsupportedHostRow",
             Self::InvalidReplyShape(_) => "InvalidReplyShape",
             Self::Arity { .. } => "Arity",
             Self::ClassMismatch { .. } => "ClassMismatch",
@@ -1169,9 +1166,6 @@ impl Checker<'_> {
         args: &[Slot],
         shape: &ReplyShape,
     ) -> Check {
-        if !HOST_ROWS.contains(&op) {
-            return Err(VerifyErrorKind::UnsupportedHostRow(op));
-        }
         let row = op.row();
         self.require_class(grant, read(state, grant)?, ExpectedClass::Ref)?;
         if args.len() != row.parameters.len() {
@@ -1186,7 +1180,7 @@ impl Checker<'_> {
                 HostType::Str | HostType::Bytes | HostType::RelativePath => {
                     ExpectedClass::Ref
                 }
-                _ => return Err(VerifyErrorKind::UnsupportedHostRow(op)),
+                _ => return Err(VerifyErrorKind::InvalidReplyShape(op)),
             };
             self.require_class(arg, read(state, arg)?, class)?;
         }

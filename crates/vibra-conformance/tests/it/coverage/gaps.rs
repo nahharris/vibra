@@ -1432,9 +1432,11 @@ fn a_host_operation_is_supported_exactly_when_a_program_can_perform_it() {
         assert!(truth.performed.contains(operation), "{operation}");
     }
 
+    assert!(truth.performed.contains("fs.metadataStat"));
     let counted = HostOp::ALL.into_iter().filter(|operation| {
         let mut parameters = operation.row().parameters.iter();
-        parameters.any(|parameter| parameter.ty == HostType::U64)
+        *operation == HostOp::FsMetadataStat
+            || parameters.any(|parameter| parameter.ty == HostType::U64)
     });
     for operation in counted {
         let untrue = inverted(

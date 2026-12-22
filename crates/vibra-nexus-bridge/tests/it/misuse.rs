@@ -970,7 +970,7 @@ fn each_row_answers_over_valid_operands() {
 fn a_misused_row_is_a_defect_that_leaves_the_store_unchanged() {
     let (valid_names, u8_equal) = (row("fs.validNames"), row("u8.equal"));
     let rows = u32::try_from(vibra_nexus_bridge::INTRINSICS.len()).unwrap();
-    assert_eq!((valid_names, u8_equal, rows), (0, 1, 228));
+    assert_eq!((valid_names, u8_equal, rows), (0, 1, 231));
     let null = |row: u32, count: u32| Probe {
         row,
         operands: None,
@@ -1384,7 +1384,7 @@ fn fuzz_host(ctx: Ctx, args: &[u32], words: &[u32; 16]) -> u32 {
         1 => words,
         _ => &FILE_SHAPE,
     };
-    sys::host(ctx, below(16), slot(), args, shape, slot(), block())
+    sys::host(ctx, below(17), slot(), args, shape, slot(), block())
 }
 
 /// The slots of the frame of `host_call_step` beside those of [`held`]: the
@@ -1569,7 +1569,7 @@ fn a_misused_host_transfer_is_a_defect_that_reaches_no_driver() {
         ("a list for the path", args(&[NAMES])),
         ("an empty slot for the path", args(&[ALSO_FREE])),
         // The operation.
-        ("the first number past the list", op(16)),
+        ("the first number past the list", op(17)),
         ("the last operation number", op(u32::MAX)),
         // The grant's slot, when there is none.
         ("a grant past the frame", grant(PROBE_SLOTS)),

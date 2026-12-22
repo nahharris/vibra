@@ -62,6 +62,9 @@ fn owed(row: CompilerIntrinsic) -> (Vec<ExpectedClass>, ExpectedClass) {
         "assert.equal" => {
             return (vec![ExpectedClass::Value, ExpectedClass::Value], VOID);
         }
+        "grant.limit" | "grant.restrict" | "grant.sub" => {
+            return (vec![LIST, LIST], LIST);
+        }
         "bytes.equal" => return (vec![LIST, LIST], BOOL),
         "bytes.fromList" | "bytes.toList" => return (vec![LIST], LIST),
         "bytes.length" | "list.length" => return (vec![LIST], W64),
@@ -534,7 +537,7 @@ fn the_result_of_a_row_has_the_class_of_its_rule() {
     }
     assert_eq!(
         objects,
-        8 + 60 + 3 + 38 + 2 + 4 + 1 + 1 + 20,
+        8 + 60 + 3 + 38 + 2 + 4 + 1 + 1 + 20 + 3,
         "orderings, checked arithmetic, the three list rows that build, partial conversions, the two total orders, four byte builders, `dict.entries`, `char.fromU32` and the text rows"
     );
     assert_eq!(
@@ -701,7 +704,11 @@ fn the_rows_with_a_rule_are_those_of_the_slice() {
             text.push(format!("{owner}.{member}"));
         }
     }
-    assert_eq!(symbols[206..], text[..]);
+    assert_eq!(symbols[206..228], text[..]);
+    assert_eq!(
+        symbols[228..],
+        ["grant.limit", "grant.restrict", "grant.sub"]
+    );
     for row in CompilerIntrinsic::all() {
         assert_eq!(
             intrinsic_rule(row).is_some(),

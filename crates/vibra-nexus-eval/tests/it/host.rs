@@ -119,6 +119,13 @@ fn check_payload(ctx: &mut Context<'_>, ty: HostType) {
                 assert_eq!(store.text(text).unwrap(), expected);
             }
         }
+        HostType::FsMetadata => {
+            let record = payload.as_ref().unwrap();
+            assert_eq!(store.kind(record), Ok(kind::RECORD));
+            let tag = store.cell(record, 0).unwrap().as_ref().unwrap();
+            assert_eq!(store.variant(tag), Ok(0));
+            assert_eq!(store.cell(record, 1), Ok(Cell::i64(4)));
+        }
         other => panic!("unexpected success for {other:?}"),
     }
 }

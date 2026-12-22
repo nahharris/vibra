@@ -636,9 +636,14 @@ fn a_host_request_is_made_in_one_place() {
             let mut inside = false;
             for (number, code) in code_lines(&source) {
                 if context
-                    && (code.contains("fn host(") || code.contains("fn world_member("))
+                    && (code.contains("fn host(")
+                        || code.contains("fn world_member(")
+                        || code.contains("fn narrow_grant("))
                 {
-                    assert!(code.starts_with("    pub fn "));
+                    assert!(
+                        code.starts_with("    pub fn ")
+                            || code.starts_with("    pub(crate) fn narrow_grant(")
+                    );
                     definitions += 1;
                     inside = true;
                 }
@@ -673,8 +678,8 @@ fn a_host_request_is_made_in_one_place() {
             assert!(!inside, "no end of Context::host");
         }
     }
-    assert_eq!(definitions, 2);
-    assert_eq!(calls, [".test_world(", ".host(", ".commit("]);
+    assert_eq!(definitions, 3);
+    assert_eq!(calls, [".narrow(", ".test_world(", ".host(", ".commit("]);
     assert_eq!(
         transfers,
         ["session.ctx.host(op, grant, args, shape, dst, resume)?;"]

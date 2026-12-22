@@ -239,14 +239,21 @@ fn outcome(
         .trace
         .as_ref()
         .map_or(&[][..], |trace| trace.events.as_slice());
-    let agree = events
+    // The producer checks receipts against the trace. A pre-delivery
+    // refusal still counts as a submission, but has no completed event.
+    let mut calls = report.dispatches.iter();
+    let unique = report
+        .dispatches
         .iter()
-        .zip(&report.dispatches)
-        .all(|(event, dispatch)| {
+        .map(|dispatch| dispatch.invocation)
+        .is_sorted_by(|left, right| left < right);
+    let agree = events.iter().all(|event| {
+        calls.any(|dispatch| {
             matches!(event, vibra_host::trace::Event::Host(e)
             if e.op.symbol() == dispatch.symbol && e.invocation == dispatch.invocation)
-        });
-    if events.len() != report.dispatches.len() || !agree {
+        })
+    });
+    if !unique || !agree {
         return fault("test dispatches and completed events differ".into());
     }
     let RootCounters {

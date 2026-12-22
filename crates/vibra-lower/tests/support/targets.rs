@@ -255,15 +255,15 @@ pub(super) fn with_cases(
 }
 
 /// A program whose entry awaits `call` on its one leaf.
-pub(super) struct Uncovered {
+pub(super) struct StatTarget {
     pub(super) symbol: &'static str,
     interface: &'static str,
     recipe: &'static str,
     call: &'static str,
 }
 
-/// One program for each registered operation the execution IR has no row for.
-pub(super) const UNCOVERED: [Uncovered; 1] = [Uncovered {
+/// The last registered filesystem operation.
+pub(super) const STAT: StatTarget = StatTarget {
     symbol: "fs.metadataStat",
     interface: "std.fs.DirStat",
     recipe: r#"provider: @host.fs.directory
@@ -273,9 +273,9 @@ pub(super) const UNCOVERED: [Uncovered; 1] = [Uncovered {
                actions: [@stat]}}"#,
     call: "let Result.ok(value: at) be RelativePath([]) endlet
                let _ be await DirStat.stat(leaf at) endlet",
-}];
+};
 
-impl Uncovered {
+impl StatTarget {
     pub(super) fn target(&self) -> PreparedTarget {
         let Self {
             interface,

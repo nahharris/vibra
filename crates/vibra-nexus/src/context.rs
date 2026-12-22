@@ -1363,6 +1363,59 @@ impl<'h> Context<'h> {
         }
     }
 
+    pub(crate) fn narrow_grant(
+        &mut self,
+        row: vibra_ir::external::CompilerIntrinsic,
+        receiver: Cell,
+        operand: Cell,
+        origin: u32,
+    ) -> Done<Cell> {
+        use vibra_ir::authority::{NarrowRequest, Narrowed, ScopeErrorCase};
+        use vibra_ir::external::CompilerIntrinsic::{
+            GrantLimit, GrantRestrict, GrantSub,
+        };
+        let grant = self.token_of(receiver)?;
+        let policy;
+        let prefix;
+        let request = match row {
+            GrantLimit => NarrowRequest::Limit {
+                grant,
+                limits: self.check(reply::limits(&self.store, operand))?,
+            },
+            GrantSub => {
+                prefix = self.check(reply::path(&self.store, operand))?;
+                NarrowRequest::Sub {
+                    grant,
+                    prefix: &prefix,
+                }
+            }
+            GrantRestrict => {
+                policy = self.check(reply::policy(&self.store, operand))?;
+                NarrowRequest::Restrict {
+                    grant,
+                    policy: &policy,
+                }
+            }
+            _ => return Err(self.defect()),
+        };
+        let reply = self
+            .broker
+            .narrow(request)
+            .map_err(|fault| self.host_fault(fault, origin))?;
+        let outcome = match (row, reply) {
+            (GrantLimit, Narrowed::Grant(token)) => return self.install_grant(token),
+            (_, Narrowed::Grant(token)) => Ok(self.install_grant(token)?),
+            (GrantRestrict, Narrowed::Refused(ScopeErrorCase::InvalidPolicy)) => Err(0),
+            (
+                GrantRestrict | GrantSub,
+                Narrowed::Refused(ScopeErrorCase::PolicyTooComplex),
+            ) => Err(2),
+            _ => return Err(self.trap(vibra_ir::Trap::InvalidHostValue, origin)),
+        };
+        let built = crate::intrinsic::owned_result(&mut self.store, outcome);
+        self.check(built)
+    }
+
     /// Give this test its broker's single-use root binding.
     pub fn bind_world(&mut self, token: GrantToken) {
         self.world = Some(token);

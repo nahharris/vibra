@@ -759,6 +759,7 @@ impl<E: Entry> Entry for Watched<'_, E> {
             &mut Recording {
                 host,
                 dispatches: &mut self.dispatches,
+                commits: None,
             },
         )
     }
@@ -767,6 +768,7 @@ impl<E: Entry> Entry for Watched<'_, E> {
 pub(crate) struct Recording<'a> {
     pub(crate) host: &'a mut dyn HostContext,
     pub(crate) dispatches: &'a mut Vec<Dispatch>,
+    pub(crate) commits: Option<&'a mut Vec<Dispatch>>,
 }
 
 impl HostContext for Recording<'_> {
@@ -780,7 +782,13 @@ impl HostContext for Recording<'_> {
     }
 
     fn commit(&mut self, receipt: Receipt) -> Result<(), HostFault> {
-        self.host.commit(receipt)
+        self.host.commit(receipt)?;
+        if let (Some(commits), Some(dispatch)) =
+            (&mut self.commits, self.dispatches.last())
+        {
+            commits.push(*dispatch);
+        }
+        Ok(())
     }
 
     fn narrow(&mut self, request: NarrowRequest<'_>) -> Result<Narrowed, HostFault> {

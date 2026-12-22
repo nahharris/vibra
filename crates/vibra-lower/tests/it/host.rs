@@ -8,7 +8,7 @@ use vibra_exec::{
     Terminator, verified,
 };
 use vibra_host::startup::EntryShape;
-use vibra_ir::external::CompilerIntrinsic;
+
 use vibra_ir::external::host::{HostOp, TestWorldOp};
 use vibra_ir::{
     Case, CheckedProgram, HostBinding, Library, Type, TypeBody, TypeDefinition,
@@ -19,7 +19,7 @@ use vibra_workspace::run::PreparedTarget;
 
 use crate::support::checked_test_with;
 use crate::targets::{
-    SLICE_CASES, UNCOVERED, directories, leaves, prepared, project, slice_case, target,
+    SLICE_CASES, STAT, directories, leaves, prepared, project, slice_case, target,
     with_cases,
 };
 
@@ -231,31 +231,14 @@ fn an_error_type_without_the_registered_cases_is_refused() {
 }
 
 #[test]
-fn an_uncovered_operation_is_refused_under_its_symbol() {
-    let missing = HostOp::ALL
-        .into_iter()
-        .filter(|op| !HOST_ROWS.contains(op))
-        .map(HostOp::symbol)
-        .collect::<BTreeSet<_>>();
-    assert_eq!(missing, UNCOVERED.iter().map(|case| case.symbol).collect());
-    for case in &UNCOVERED {
-        let target = case.target();
-        let error = lower_with_leaves(&target.program, &leaves(&target)).unwrap_err();
-        let LowerError::Refused(
-            Refusal::UnsupportedHost(HostBinding::Operation(op)),
-            _,
-        ) = error
-        else {
-            panic!("{}: {error}", case.symbol)
-        };
-        assert_eq!(op.symbol(), case.symbol);
-    }
+fn all_registered_operations_have_rows() {
+    assert_eq!(HOST_ROWS.len(), HostOp::ALL.len());
+    assert!(HostOp::ALL.into_iter().all(|op| HOST_ROWS.contains(&op)));
+    assert_eq!(HostOp::FsMetadataStat.symbol(), STAT.symbol);
 }
 
-/// A member of `TestWorld` and a narrowing are the implementation of a grant
-/// too, so each is refused for its own row.
 #[test]
-fn a_test_world_member_and_a_narrowing_are_refused_under_their_symbols() {
+fn a_test_world_member_needs_a_test_root_but_sub_lowers() {
     let test = checked_test_with(
         "fn unused returns r: Void do return void endfn",
         "use @std.assert enduse
@@ -270,10 +253,7 @@ fn a_test_world_member_and_a_narrowing_are_refused_under_their_symbols() {
         )))
     );
     let narrowed = reading("let _ be DirReadText.sub(notes at) endlet");
-    assert_eq!(
-        lower_with_leaves(&narrowed.program, &leaves(&narrowed)).map_err(crate::reason),
-        Err(Refusal::UnsupportedIntrinsic(CompilerIntrinsic::GrantSub))
-    );
+    assert!(lower_with_leaves(&narrowed.program, &leaves(&narrowed)).is_ok());
 }
 
 #[test]

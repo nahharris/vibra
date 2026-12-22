@@ -418,16 +418,30 @@ impl TestInput {
                 },
             });
         let mut broker = crate::broker::Context::for_world(&mut driver, header);
-        let token = issue(&mut broker)
-            .map_err(|fault| error(format!("cannot issue the test root: {fault:?}")))?;
+        let token = match issue(&mut broker) {
+            Ok(token) => token,
+            Err(fault) => {
+                return Err(error(format!("cannot issue the test root: {fault:?}")));
+            }
+        };
         let mut submissions = Vec::new();
+        let mut commits = Vec::new();
         let mut report = execute(
             &mut crate::launch::Recording {
                 host: &mut broker,
                 dispatches: &mut submissions,
+                commits: Some(&mut commits),
             },
             token,
         )?;
+        // Refusals before delivery have no receipt. Check committed calls
+        // independently, retaining every submission in the frame.
+        let events = &broker.trace().events;
+        if events.len() != commits.len() || !events.iter().zip(commits).all(|(event, call)| {
+            matches!(event, crate::trace::Event::Host(e) if e.op == call.op && e.invocation == call.invocation)
+        }) {
+            return Err(error("test commits and completed events differ".into()));
+        }
         report.dispatches = submissions
             .into_iter()
             .map(|d| FrameDispatch {

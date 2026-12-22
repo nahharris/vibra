@@ -13,7 +13,7 @@ use vibra_workspace::run::PreparedTarget;
 
 use crate::discovery::Tree;
 use crate::linked::not_run;
-use crate::targets::{UNCOVERED, directories, project, slice_case, target};
+use crate::targets::{directories, project, slice_case, target};
 use crate::unsupported::options;
 
 const WINDOWS: &str = Target::WINDOWS_X64.triple();
@@ -60,8 +60,7 @@ fn diagnosed(error: &BuildError, triple: &str, code: DiagnosticCode) -> String {
     message.to_owned()
 }
 
-/// A program for each way the lowering names what it refuses: an operation, a
-/// narrowing, and a form.
+/// A still unsupported pattern after all host operations gained rows.
 fn refused() -> Vec<(PreparedTarget, &'static str)> {
     let uses = "use @std.env.EnvReadArgs enduse
         use @std.fs.DirReadText enduse
@@ -69,7 +68,7 @@ fn refused() -> Vec<(PreparedTarget, &'static str)> {
         use @std.process.ExitCode enduse";
     let effects = "@std.env.EnvReadArgs @std.fs.DirReadText";
     let grants = directories(&["notes"], "");
-    let narrowing = target(
+    let refused = target(
         &project(effects, &grants),
         &format!(
             "{uses}
@@ -77,14 +76,12 @@ fn refused() -> Vec<(PreparedTarget, &'static str)> {
               returns code: ExitCode performs {{DirReadText}}
               do
                 let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
-                let _ be DirReadText.sub(notes at) endlet
+                let Str(_) be \"a\" endlet
                 return ExitCode(0u8)
               endproc"
         ),
     );
-    let mut refused = vec![(narrowing, "grant.sub")];
-    refused.extend(UNCOVERED.iter().map(|case| (case.target(), case.symbol)));
-    refused
+    vec![(refused, form::OTHER_PATTERN)]
 }
 
 /// 06 Native execution: "It MUST reject an unsupported instruction and MUST NOT
@@ -114,11 +111,6 @@ fn unavailable_points_to_the_literal_or_call_in_the_source() {
         // A refused pattern points at the pattern, not at the value it
         // takes apart.
         ("let Str(_) be \"a\" endlet", "Str(_)", form::OTHER_PATTERN),
-        (
-            "let _ be DirReadText.sub(notes at) endlet",
-            "DirReadText.sub(notes at)",
-            "grant.sub",
-        ),
     ] {
         let grants = directories(&["notes"], "").replace("after: []}", "after: []} @clock: {provider: @host.time.monotonic resource: {kind: @systemClock} after: []}");
         let source = format!(

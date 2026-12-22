@@ -135,7 +135,7 @@ fn every_row_is_generated_or_refused_by_name() {
     assert_eq!(refused, rows.len() - vibra_nexus_bridge::INTRINSICS.len());
     assert_eq!(
         vibra_nexus_bridge::INTRINSICS.len(),
-        5 + 59 + 60 + 4 + 56 + 1 + 14 + 6 + 1 + 2 + 20
+        5 + 59 + 60 + 4 + 56 + 1 + 14 + 6 + 1 + 2 + 20 + 3
     );
     let both = crate::programs::compiler_rows();
     let proof = verified(&both).expect("verified");

@@ -119,6 +119,9 @@ macro_rules! integer_rows {
             CompilerIntrinsic::Float(FloatType::F32, FloatOp::Parse),
             CompilerIntrinsic::Float(FloatType::F64, FloatOp::ToStr),
             CompilerIntrinsic::Float(FloatType::F64, FloatOp::Parse),
+            CompilerIntrinsic::GrantLimit,
+            CompilerIntrinsic::GrantRestrict,
+            CompilerIntrinsic::GrantSub,
         ]
     };
 }
@@ -145,10 +148,10 @@ macro_rules! integer_rows {
 /// distinct integer conversions of 02 "Conversion", then `add`, `sub`, `mul`,
 /// `div`, `neg`, `equal` and `compareTotal` of 06 "Floating-point operations"
 /// for `F32` and then `F64`, the six `bytes` rows, and `dict.entries` of 06
-/// "Character, sequence and dictionary operations". Last come `char.toU32` and
+/// "Character, sequence and dictionary operations". Then come `char.toU32` and
 /// `char.fromU32` of the same section, and `toStr` then `parse` of every
 /// integer type of [`IntegerType::ALL`] and of `F32` and `F64`, the bodies of
-/// `From(T)` on `Str` and `TryFrom(Str)` on `T`.
+/// `From(T)` on `Str` and `TryFrom(Str)` on `T`. The three grant narrowings follow.
 pub const INTRINSIC_ROWS: &[CompilerIntrinsic] = integer_rows! {
     I8: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
     I16: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
@@ -303,6 +306,12 @@ pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
         CompilerIntrinsic::AssertEqual => Some(IntrinsicRule {
             operands: &[ExpectedClass::Value, ExpectedClass::Value],
             result: VOID,
+        }),
+        CompilerIntrinsic::GrantLimit
+        | CompilerIntrinsic::GrantRestrict
+        | CompilerIntrinsic::GrantSub => Some(IntrinsicRule {
+            operands: &[ExpectedClass::Object, ExpectedClass::Object],
+            result: ExpectedClass::Object,
         }),
         CompilerIntrinsic::FsValidNames => Some(IntrinsicRule {
             operands: &[ExpectedClass::Ref],
@@ -851,6 +860,7 @@ pub const HOST_ROWS: &[HostOp] = &[
     HostOp::RandomGenerateBytes,
     HostOp::TimeNowWall,
     HostOp::TimeNowMonotonic,
+    HostOp::FsMetadataStat,
 ];
 
 /// Variant indices as declared by the checked result and error types.

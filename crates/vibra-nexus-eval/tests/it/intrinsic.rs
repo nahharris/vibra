@@ -257,7 +257,7 @@ fn every_row_is_stepped_or_refused_by_name() {
     // 20 text rows are stepped.
     assert_eq!(
         INTRINSICS.len(),
-        5 + 59 + 60 + 4 + 56 + 1 + 14 + 6 + 1 + 2 + 20
+        5 + 59 + 60 + 4 + 56 + 1 + 14 + 6 + 1 + 2 + 20 + 3
     );
     assert_eq!(refused, CompilerIntrinsic::all().len() - INTRINSICS.len());
     assert!(Evaluator::new(&valid_names(&["a"])).is_ok());

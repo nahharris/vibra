@@ -1270,31 +1270,6 @@ fn host_cases() -> Vec<Case> {
             shape.err = 2;
         }
     });
-    {
-        let unsupported = HostOp::FsMetadataStat;
-        let mut program = InstKind::Host.example();
-        let Terminator::Host {
-            op, args, shape, ..
-        } = &mut program.functions[0].blocks[0].term
-        else {
-            panic!("the example reads a file")
-        };
-        *op = unsupported;
-        args.truncate(unsupported.row().parameters.len());
-        shape.cases = unsupported
-            .row()
-            .error
-            .cases()
-            .into_iter()
-            .zip(0..)
-            .collect();
-        cases.push(Case {
-            kind: InstKind::Host,
-            rejection: Error::UnsupportedHostRow(unsupported),
-            program,
-            at: FIRST_BLOCK,
-        });
-    }
     for slot in [0, 1] {
         let mut program = InstKind::Host.example();
         let b = &mut program.functions[0].blocks[0];

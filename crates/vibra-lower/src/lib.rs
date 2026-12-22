@@ -1456,25 +1456,16 @@ mod fixtures;
 #[path = "../tests/support/targets.rs"]
 mod targets;
 
-/// No registered operation outside the execution rows leaves a function
-/// behind, and a covered one does.
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 #[test]
-fn an_uncovered_operation_is_refused_before_emission() {
-    for case in &targets::UNCOVERED {
-        let target = case.target();
-        let mut count = 0;
-        let error =
-            lower_counted(&target.program, &targets::leaves(&target), || count += 1)
-                .unwrap_err();
-        assert_eq!(count, 0);
-        assert!(
-            matches!(error, LowerError::Refused(Refusal::UnsupportedHost(_), _)),
-            "{error}"
-        );
-        assert!(error.to_string().ends_with(case.symbol), "{error}");
-    }
+fn metadata_reaches_emission() {
+    let target = targets::STAT.target();
+    let mut count = 0;
+    assert!(
+        lower_counted(&target.program, &targets::leaves(&target), || count += 1)
+            .is_ok()
+    );
+    assert!(count > 0);
 }
 
 #[cfg(test)]

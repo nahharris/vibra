@@ -1010,7 +1010,6 @@ pub const RULES: &[(InstKind, &[&str])] = &[
     (
         InstKind::Host,
         &[
-            "UnsupportedHostRow",
             "InvalidReplyShape",
             "Arity",
             "ClassMismatch",

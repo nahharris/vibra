@@ -158,6 +158,9 @@ macro_rules! integer_rows {
             CompilerIntrinsic::Float(FloatType::F32, FloatOp::Parse),
             CompilerIntrinsic::Float(FloatType::F64, FloatOp::ToStr),
             CompilerIntrinsic::Float(FloatType::F64, FloatOp::Parse),
+            CompilerIntrinsic::GrantLimit,
+            CompilerIntrinsic::GrantRestrict,
+            CompilerIntrinsic::GrantSub,
         ]
     };
 }
@@ -169,7 +172,7 @@ macro_rules! integer_rows {
 /// conversions, then `add`, `sub`, `mul`, `div`, `neg`, `equal` and
 /// `compareTotal` of "Floating-point operations" for `F32` and `F64`, then
 /// the six byte rows and `dict.entries`, then `char.toU32` and `char.fromU32`,
-/// then `toStr` and `parse` of every integer type and of `F32` and `F64`. An
+/// then `toStr` and `parse` of every integer type and of `F32` and `F64`, then the three grant narrowings. An
 /// executor rejects a
 /// program that holds any other row, by the row's name, before it runs any of
 /// it.
@@ -297,6 +300,17 @@ impl Context<'_> {
                 }
                 Cell::i32(0)
             }
+            (
+                CompilerIntrinsic::GrantLimit
+                | CompilerIntrinsic::GrantRestrict
+                | CompilerIntrinsic::GrantSub,
+                [grant, operand],
+            ) => {
+                self.slot(dst)?;
+                let receiver = self.slot(*grant)?;
+                let operand = self.slot(*operand)?;
+                self.narrow_grant(row, receiver, operand, origin)?
+            }
             (CompilerIntrinsic::FsValidNames, [list]) => {
                 let list = self.slot(*list)?;
                 let read = names_of(self.store(), list);
@@ -319,7 +333,7 @@ impl Context<'_> {
                 if CompilerIntrinsic::conversion_is_total(source, target) {
                     converted.map_err(|_| self.trap(Trap::InvalidCheckedProgram, 0))?
                 } else {
-                    let built = integer_result(self.store(), converted);
+                    let built = owned_result(self.store(), converted);
                     self.check(built)?
                 }
             }
@@ -495,7 +509,7 @@ impl Context<'_> {
                 let left = self.slot(*left)?;
                 let right = rest.first().map(|slot| self.slot(*slot)).transpose()?;
                 if let Some(outcome) = arith::checked(op, integer, left, right) {
-                    let built = integer_result(
+                    let built = owned_result(
                         self.store(),
                         outcome.map_err(|error| error as u32),
                     );
@@ -750,7 +764,7 @@ impl Context<'_> {
             Parsed::InvalidFormat => Err(INVALID_FORMAT),
             Parsed::OutOfRange => Err(OUT_OF_RANGE),
         };
-        let built = integer_result(self.store(), outcome);
+        let built = owned_result(self.store(), outcome);
         let result = self.check(built)?;
         self.add_charge(u64::try_from(scalars.len()).unwrap_or(u64::MAX));
         Ok(result)
@@ -864,12 +878,24 @@ fn list_of(store: &Store, list: Cell) -> Result<Ref, StoreError> {
 
 /// Result.ok(value) or Result.err(error), in library declaration order.
 /// Until set_cell transfers ownership, each allocation belongs to this call.
-fn integer_result(
+pub(crate) fn owned_result(
     store: &mut Store,
     outcome: Result<Cell, u32>,
 ) -> Result<Cell, StoreError> {
-    let outer =
-        store.alloc(kind::VARIANT, STRIDE_CELLS, 1, u32::from(outcome.is_err()))?;
+    let outer = match store.alloc(
+        kind::VARIANT,
+        STRIDE_CELLS,
+        1,
+        u32::from(outcome.is_err()),
+    ) {
+        Ok(value) => value,
+        Err(error) => {
+            if let Ok(value) = outcome {
+                store.drop_cell(value)?;
+            }
+            return Err(error);
+        }
+    };
     let payload = match outcome {
         Ok(value) => value,
         Err(error) => match store.alloc(kind::VARIANT, STRIDE_CELLS, 0, error) {
@@ -1359,6 +1385,9 @@ mod tests {
             | APPEND
             | CONCAT
             | CompilerIntrinsic::BytesEqual
+            | CompilerIntrinsic::GrantLimit
+            | CompilerIntrinsic::GrantRestrict
+            | CompilerIntrinsic::GrantSub
             | CompilerIntrinsic::BytesConcat => 2,
             SLICE | CompilerIntrinsic::BytesSlice => 3,
             CompilerIntrinsic::Integer(_, IntegerOp::Neg | IntegerOp::NegChecked)
@@ -1806,6 +1835,37 @@ mod tests {
                         }
                     }
                 };
+                if count == operand_count(*row)
+                    && matches!(
+                        row,
+                        CompilerIntrinsic::GrantLimit
+                            | CompilerIntrinsic::GrantRestrict
+                            | CompilerIntrinsic::GrantSub
+                    )
+                {
+                    let mut host = Refusing::default();
+                    let mut ctx = Context::new(LIMIT, 0, &mut host);
+                    ctx.enter(0, SLOTS).unwrap();
+                    let grant = ctx.install_grant(GrantToken::new(1, 2, 3)).unwrap();
+                    ctx.set_slot(0, grant).unwrap();
+                    match row {
+                        CompilerIntrinsic::GrantLimit => {
+                            for index in 2..5 {
+                                ctx.build(index, kind::VARIANT, 0, &[]).unwrap();
+                            }
+                            ctx.build(1, kind::RECORD, 0, &[2, 3, 4]).unwrap();
+                        }
+                        CompilerIntrinsic::GrantSub => {
+                            ctx.build(2, kind::LIST, 0, &[]).unwrap();
+                            ctx.build(1, kind::WRAPPER, 0, &[2]).unwrap();
+                        }
+                        _ => ctx.build(1, kind::VARIANT, 0, &[]).unwrap(),
+                    }
+                    assert_eq!(ctx.intrinsic(*row, &operands, DST, 0), Err(Halt::Trap));
+                    assert_eq!(ctx.trap_record().unwrap().trap, Trap::InvalidHostValue);
+                    assert_eq!(host.requests, 1);
+                    continue;
+                }
                 if count == operand_count(*row) {
                     in_frame(|ctx| {
                         prepare(ctx);
@@ -2355,7 +2415,7 @@ mod tests {
         );
         assert_eq!(
             symbols.len(),
-            5 + 59 + 60 + 4 + 56 + 1 + 14 + 6 + 1 + 2 + 20
+            5 + 59 + 60 + 4 + 56 + 1 + 14 + 6 + 1 + 2 + 20 + 3
         );
         assert!(symbols.contains(&"i32.addChecked".to_owned()));
         assert_eq!(

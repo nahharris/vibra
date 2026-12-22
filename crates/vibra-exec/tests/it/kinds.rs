@@ -34,7 +34,6 @@ fn name(kind: &VerifyErrorKind) -> &'static str {
         VerifyErrorKind::UnknownGlobal(_) => "UnknownGlobal",
         VerifyErrorKind::UnknownOrigin(_) => "UnknownOrigin",
         VerifyErrorKind::UnknownIntrinsic(_) => "UnknownIntrinsic",
-        VerifyErrorKind::UnsupportedHostRow(_) => "UnsupportedHostRow",
         VerifyErrorKind::InvalidReplyShape(_) => "InvalidReplyShape",
         VerifyErrorKind::Arity { .. } => "Arity",
         VerifyErrorKind::ClassMismatch { .. } => "ClassMismatch",
@@ -71,7 +70,7 @@ fn name(kind: &VerifyErrorKind) -> &'static str {
 }
 
 /// Every name [`name`] can answer: one per variant.
-pub(crate) const NAMES: [&str; 47] = [
+pub(crate) const NAMES: [&str; 46] = [
     "NoFunctions",
     "MissingRoot",
     "RootTakesOperands",
@@ -88,7 +87,6 @@ pub(crate) const NAMES: [&str; 47] = [
     "UnknownGlobal",
     "UnknownOrigin",
     "UnknownIntrinsic",
-    "UnsupportedHostRow",
     "InvalidReplyShape",
     "Arity",
     "ClassMismatch",
@@ -232,10 +230,6 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
         )],
     );
 
-    let mut unsupported = vibra_exec::InstKind::Host.example();
-    if let Terminator::Host { op, .. } = &mut unsupported.functions[0].blocks[0].term {
-        *op = HostOp::FsMetadataStat;
-    }
     let mut invalid_shape = vibra_exec::InstKind::Host.example();
     if let Terminator::Host { shape, .. } =
         &mut invalid_shape.functions[0].blocks[0].term
@@ -348,10 +342,6 @@ fn rejected_programs() -> Vec<(Program, VerifyErrorKind)> {
         (unknown_global, VerifyErrorKind::UnknownGlobal(0)),
         (unknown_origin, VerifyErrorKind::UnknownOrigin(OriginId(1))),
         (unknown_intrinsic, VerifyErrorKind::UnknownIntrinsic(no_row)),
-        (
-            unsupported,
-            VerifyErrorKind::UnsupportedHostRow(HostOp::FsMetadataStat),
-        ),
         (
             invalid_shape,
             VerifyErrorKind::InvalidReplyShape(HostOp::FsReadText),

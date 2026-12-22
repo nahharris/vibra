@@ -1212,6 +1212,7 @@ V2-GRANT-dict-key-grant	active	03-effects.md#capability-values
 V2-GRANT-dict-key-ordered-brand	active	03-effects.md#capability-values
 V2-GRANT-dict-key-record-of-brand	active	02-type-system.md#dict-keys-equality-and-order
 V2-GRANT-dict-key-unordered-brand	active	02-type-system.md#dict-keys-equality-and-order
+V2-GRANT-directory-refusals	active	03-effects.md#scope-policies
 V2-GRANT-entry-record-nested	active	04-programs-and-packages.md#targets
 V2-GRANT-entry-record-optional-absent	active	04-programs-and-packages.md#startup-order
 V2-GRANT-entry-test-world-leaf	active	04-programs-and-packages.md#test-worlds-and-grants
@@ -1299,6 +1300,7 @@ V2-GRANT-test-output-two-stream-sets	active	04-programs-and-packages.md#test-wor
 V2-GRANT-test-random-vector	active	07-diagnostics-and-conformance.md#required-coverage
 V2-GRANT-test-reads-note	active	04-programs-and-packages.md#tests
 V2-GRANT-test-stat-file	active	04-programs-and-packages.md#test-worlds-and-grants
+V2-GRANT-test-stat-projections	active	04-programs-and-packages.md#test-worlds-and-grants
 V2-GRANT-test-stdin-twice	active	07-diagnostics-and-conformance.md#required-coverage
 V2-GRANT-test-stream-binary	active	07-diagnostics-and-conformance.md#required-coverage
 V2-GRANT-test-stream-bytes	active	07-diagnostics-and-conformance.md#required-coverage

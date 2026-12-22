@@ -59,6 +59,163 @@ impl Operand {
     }
 }
 
+fn object(store: &Store, cell: Cell, expected: u8) -> Done<Ref> {
+    let value = cell.as_ref().ok_or(StoreError::Fault)?;
+    if store.kind(value)? != expected {
+        return Err(StoreError::Fault);
+    }
+    Ok(value)
+}
+
+pub(crate) fn path(store: &Store, cell: Cell) -> Done<Vec<String>> {
+    match Operand::read(store, HostType::RelativePath, cell)? {
+        Operand::Path(names) => Ok(names),
+        _ => Err(StoreError::Fault),
+    }
+}
+
+pub(crate) fn limits(
+    store: &Store,
+    cell: Cell,
+) -> Done<vibra_ir::authority::GrantLimits> {
+    let record = object(store, cell, kind::RECORD)?;
+    if store.len(record)? != 3 {
+        return Err(StoreError::Fault);
+    }
+    let bound = |index| {
+        let option = object(store, store.cell(record, index)?, kind::VARIANT)?;
+        match (store.variant(option)?, store.len(option)?) {
+            (0, 0) => Ok(None),
+            (1, 1) => {
+                let count = store.cell(option, 0)?;
+                if count.class != class::I64 {
+                    return Err(StoreError::Fault);
+                }
+                Ok(Some(count.bits))
+            }
+            _ => Err(StoreError::Fault),
+        }
+    };
+    Ok(vibra_ir::authority::GrantLimits {
+        invocations: bound(0)?,
+        input_bytes: bound(1)?,
+        output_bytes: bound(2)?,
+    })
+}
+
+// Decode in declaration order. Only the broker normalizes a policy and
+// decides its complexity, so even deeply nested input uses a work list.
+pub(crate) fn policy(store: &Store, cell: Cell) -> Done<vibra_ir::Value> {
+    use Shape::{List, Names, Path, Policy, Tag, Text};
+    use vibra_ir::Value;
+    #[derive(Clone, Copy)]
+    enum Shape {
+        Policy,
+        Names,
+        Tag(&'static [&'static str]),
+        Path,
+        Text,
+        List(&'static Shape),
+    }
+    enum Task {
+        Read(Shape, Cell),
+        FinishList(usize),
+        FinishCase(&'static str, &'static [(&'static str, Shape)]),
+    }
+    let mut tasks = vec![Task::Read(Policy, cell)];
+    let mut values = Vec::new();
+    while let Some(task) = tasks.pop() {
+        match task {
+            Task::Read(Path, value) => values.push(Value::Wrapper(Box::new(
+                Value::List(path(store, value)?.into_iter().map(Value::Str).collect()),
+            ))),
+            Task::Read(Text, value) => {
+                values.push(Value::Str(store.text(object(store, value, kind::STR)?)?))
+            }
+            Task::Read(List(element), value) => {
+                let list = object(store, value, kind::LIST)?;
+                tasks.push(Task::FinishList(values.len()));
+                for i in (0..store.len(list)?).rev() {
+                    tasks.push(Task::Read(*element, store.cell(list, i)?));
+                }
+            }
+            Task::Read(shape, value) => {
+                let node = object(store, value, kind::VARIANT)?;
+                let (case, fields): (&str, &'static [(&str, Shape)]) =
+                    match (shape, store.variant(node)?) {
+                        (Policy, 0) => ("none", &[]),
+                        (Policy, 1) => ("allOf", &[("items", List(&Policy))]),
+                        (Policy, 2) => ("anyOf", &[("items", List(&Policy))]),
+                        (Policy, 3) => (
+                            "files",
+                            &[
+                                ("prefix", Path),
+                                ("depth", Tag(&["children", "tree"])),
+                                (
+                                    "actions",
+                                    List(&Tag(&["read", "replace", "create", "stat"])),
+                                ),
+                                ("names", Names),
+                            ],
+                        ),
+                        (Policy, 4) => (
+                            "directories",
+                            &[
+                                ("prefix", Path),
+                                ("depth", Tag(&["self", "children", "tree"])),
+                                ("actions", List(&Tag(&["list", "stat"]))),
+                            ],
+                        ),
+                        (Names, 0) => ("anyName", &[]),
+                        (Names, 1) => ("exact", &[("names", List(&Text))]),
+                        (Names, 2) => ("suffix", &[("value", Text)]),
+                        (Names, 3) => ("allOf", &[("items", List(&Names))]),
+                        (Names, 4) => ("anyOf", &[("items", List(&Names))]),
+                        (Tag(tags), index) => (
+                            *tags
+                                .get(
+                                    usize::try_from(index)
+                                        .map_err(|_| StoreError::Fault)?,
+                                )
+                                .ok_or(StoreError::Fault)?,
+                            &[],
+                        ),
+                        _ => return Err(StoreError::Fault),
+                    };
+                let len = store.len(node)?;
+                if usize::try_from(len).ok() != Some(fields.len()) {
+                    return Err(StoreError::Fault);
+                }
+                tasks.push(Task::FinishCase(case, fields));
+                for (i, (_, child)) in (0..len).zip(fields).rev() {
+                    tasks.push(Task::Read(*child, store.cell(node, i)?));
+                }
+            }
+            Task::FinishList(start) => {
+                let list = values.split_off(start);
+                values.push(Value::List(list));
+            }
+            Task::FinishCase(case, fields) => {
+                let children = values.split_off(
+                    values
+                        .len()
+                        .checked_sub(fields.len())
+                        .ok_or(StoreError::Fault)?,
+                );
+                values.push(Value::Variant {
+                    case: case.into(),
+                    fields: fields
+                        .iter()
+                        .zip(children)
+                        .map(|((name, _), child)| ((*name).into(), child))
+                        .collect(),
+                });
+            }
+        }
+    }
+    values.pop().ok_or(StoreError::Fault)
+}
+
 /// Fixture values are bounded-depth lists, dictionaries (lists of pairs)
 /// and strings. A directory key is the checked RelativePath wrapper.
 pub(crate) fn fixtures(
@@ -67,13 +224,7 @@ pub(crate) fn fixtures(
     cells: &[Cell],
 ) -> Done<Vec<vibra_ir::Value>> {
     use vibra_ir::{Value, external::host::TestWorldOp};
-    let object = |cell: Cell, kind| {
-        let value = cell.as_ref().ok_or(StoreError::Fault)?;
-        if store.kind(value)? != kind {
-            return Err(StoreError::Fault);
-        }
-        Ok(value)
-    };
+    let object = |cell, kind| object(store, cell, kind);
     let text = |cell| store.text(object(cell, kind::STR)?).map(Value::Str);
     let list = |cell| {
         let list = object(cell, kind::LIST)?;
@@ -140,6 +291,26 @@ fn strings(store: &mut Store, names: &[String]) -> Done<Ref> {
 
 fn success(store: &mut Store, ty: HostType, ok: HostOk) -> Done<Cell> {
     let value = match (ty, ok) {
+        (HostType::FsMetadata, HostOk::Metadata { kind, size }) => {
+            use vibra_ir::authority::HostFsKind;
+            // FsKind declaration order and canonical FsMetadata field order.
+            let index = match kind {
+                HostFsKind::File => 0,
+                HostFsKind::Directory => 1,
+                HostFsKind::Other => 2,
+            };
+            let record = store.alloc(kind::RECORD, STRIDE_CELLS, 2, 0)?;
+            let tag = match store.alloc(kind::VARIANT, STRIDE_CELLS, 0, index) {
+                Ok(tag) => tag,
+                Err(error) => {
+                    store.release(record)?;
+                    return Err(error);
+                }
+            };
+            store.set_cell(record, 0, Cell::reference(tag))?;
+            store.set_cell(record, 1, Cell::i64(size))?;
+            record
+        }
         (HostType::I64, HostOk::I64(time)) => {
             return Ok(Cell::i64(time.cast_unsigned()));
         }
@@ -206,6 +377,62 @@ mod tests {
 
     const TOKEN: GrantToken = GrantToken::new(4, 2, 1);
     const READ: HostOp = HostOp::FsReadText;
+
+    #[test]
+    fn metadata_releases_partial_records_and_preserves_all_kinds() {
+        use vibra_ir::authority::HostFsKind;
+        let shape = ReplyShape {
+            ok: 0,
+            err: 1,
+            cases: &[],
+        };
+        let row = HostOp::FsMetadataStat.row();
+        for (index, kind) in
+            [HostFsKind::File, HostFsKind::Directory, HostFsKind::Other]
+                .into_iter()
+                .enumerate()
+        {
+            let mut completed = false;
+            for limit in (0..=512).step_by(8) {
+                let mut store = Store::new(limit);
+                let reply = HostReply::Ok(HostOk::Metadata {
+                    kind,
+                    size: u64::MAX,
+                });
+                match accept(&mut store, &row, shape, reply) {
+                    Err(StoreError::Exhausted) => (),
+                    Ok(result) => {
+                        let record = store
+                            .cell(result.as_ref().unwrap(), 0)
+                            .unwrap()
+                            .as_ref()
+                            .unwrap();
+                        assert_eq!(store.kind(record), Ok(kind::RECORD));
+                        assert_eq!(store.cell(record, 1), Ok(Cell::i64(u64::MAX)));
+                        let tag = store.cell(record, 0).unwrap().as_ref().unwrap();
+                        assert_eq!(
+                            store.variant(tag),
+                            Ok(u32::try_from(index).unwrap())
+                        );
+                        store.drop_cell(result).unwrap();
+                        completed = true;
+                    }
+                    Err(error) => panic!("{error:?}"),
+                }
+                assert_eq!(store.live_size(), 0);
+                if completed {
+                    break;
+                }
+            }
+            assert!(completed);
+        }
+        let mut store = Store::new(1024);
+        assert_eq!(
+            accept(&mut store, &row, shape, HostReply::Ok(HostOk::U64(0))),
+            Err(StoreError::Fault)
+        );
+        assert_eq!(store.live_size(), 0);
+    }
 
     #[test]
     fn clock_replies_preserve_bits_and_reject_swapped_tags() {

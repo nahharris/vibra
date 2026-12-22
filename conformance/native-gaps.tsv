@@ -146,9 +146,9 @@ intrinsic	f64.parse	supported	gap	gap	v0.0.3-m2
 intrinsic	f64.sub	supported	gap	gap	v0.0.3-m2
 intrinsic	f64.toStr	supported	gap	gap	v0.0.3-m2
 intrinsic	fs.validNames	supported	gap	gap	v0.0.3-m2
-intrinsic	grant.limit	gap	gap	gap	v0.0.3-m1
-intrinsic	grant.restrict	gap	gap	gap	v0.0.3-m1
-intrinsic	grant.sub	gap	gap	gap	v0.0.3-m1
+intrinsic	grant.limit	supported	gap	gap	v0.0.3-m2
+intrinsic	grant.restrict	supported	gap	gap	v0.0.3-m2
+intrinsic	grant.sub	supported	gap	gap	v0.0.3-m2
 intrinsic	i16.add	supported	gap	gap	v0.0.3-m2
 intrinsic	i16.addChecked	supported	gap	gap	v0.0.3-m2
 intrinsic	i16.compare	supported	gap	gap	v0.0.3-m2
@@ -404,7 +404,7 @@ hostOperation	fs.readText	supported	gap	gap	v0.0.3-m2
 hostOperation	fs.readEntries	supported	gap	gap	v0.0.3-m2
 hostOperation	fs.writeFile	supported	gap	gap	v0.0.3-m2
 hostOperation	fs.writeText	supported	gap	gap	v0.0.3-m2
-hostOperation	fs.metadataStat	gap	gap	gap	v0.0.3-m1
+hostOperation	fs.metadataStat	supported	gap	gap	v0.0.3-m2
 hostOperation	env.readVar	supported	gap	gap	v0.0.3-m2
 hostOperation	env.readArgs	supported	gap	gap	v0.0.3-m2
 hostOperation	time.nowWall	supported	gap	gap	v0.0.3-m2

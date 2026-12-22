@@ -79,6 +79,7 @@ pub const HOST_OPERATIONS: &[HostOp] = &[
     HostOp::RandomGenerateBytes,
     HostOp::TimeNowWall,
     HostOp::TimeNowMonotonic,
+    HostOp::FsMetadataStat,
 ];
 
 /// An exported routine: the code generator's import list, one entry at a time.
