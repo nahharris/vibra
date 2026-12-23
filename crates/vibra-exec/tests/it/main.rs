@@ -97,6 +97,25 @@ fn a_well_formed_program_verifies() {
     assert_eq!(verify(&program(vec![main, callee])), Ok(()));
 }
 
+/// The root record is supplied after verification. Check the entry slot
+/// used by binary and expression roots and a second function selectable
+/// by a test table even when no direct call reaches it.
+#[test]
+fn admission_checks_every_root_before_emission() {
+    let root = || function(0, false, 1, vec![block(vec![scalar(0, 7)], ret(0))]);
+    for index in 0..2 {
+        let mut ir = program(vec![root(), root()]);
+        vibra_exec::verified(&ir).expect("both functions verify");
+        ir.functions[index].blocks[0].insts.clear();
+        assert_eq!(
+            vibra_exec::verified(&ir)
+                .expect_err("return without a value")
+                .kind,
+            VerifyErrorKind::ReadOfEmpty(Slot(0))
+        );
+    }
+}
+
 #[test]
 fn verified_wraps_exactly_the_programs_that_verify() {
     let good = entry(1, vec![block(vec![scalar(0, 0)], ret(0))]);

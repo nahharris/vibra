@@ -289,7 +289,7 @@ The final row requires every branch of this graph.
 | 58 | X3-29 | [Grant shapes](steps/58.md) | 13 | landed | [evidence](evidence/58-grant-shapes.md) |
 | 59 | X3-29 | [Startup matrix](steps/59.md) | 51, 58 | landed | [evidence](evidence/59-startup.md) |
 | 64 | exit | [Demo fixture](steps/64.md) | 54, 57, 59 | not started | — |
-| 65 | exit | [Admission rejections](steps/65.md) | 46, 59 | not started | — |
+| 65 | exit | [Admission rejections](steps/65.md) | 46, 59 | landed | [matrix and finding](admission.md) |
 | 66 | exit | [Verifier audit](steps/66.md) | 17, 32, 33, 40, 41, 43, 45, 46, 54, 57, 59, 63 | not started | — |
 | 67 | exit | [Bridge audit](steps/67.md) | 17, 32, 33, 40, 41, 43, 45, 46, 54, 57, 59, 63 | not started | — |
 | 69 | X3-13 | [Descriptor rulings](steps/69.md) | 01 | landed | [evidence](evidence/runs/69/summary.txt) |

@@ -19,6 +19,16 @@ fn rooted(mut fixture: Fixture) -> Fixture {
     fixture
 }
 
+/// `fixture` as the object of a table of tests: the functions `tests`.
+fn tested(mut fixture: Fixture, tests: Vec<u32>) -> Fixture {
+    fixture.launch_record = encode_record(&RootRecord {
+        root: RootKind::Test,
+        tests,
+    })
+    .into_bytes();
+    fixture
+}
+
 /// 06 Native execution, and the M1 README: "The system archive therefore
 /// refuses it at the launch record fact, before startup, with code it already
 /// has."
@@ -27,6 +37,7 @@ fn the_system_profile_refuses_the_object_of_a_root_at_its_launch_record() {
     for fixture in [
         rooted(fixture::entry_code(7)),
         rooted(fixture::entry_enum(1)),
+        tested(fixture::entry_code(7), vec![0]),
         rooted(fixture::entry_trap(vibra_ir::Trap::InvalidHostValue)),
     ] {
         let before = steps();
@@ -34,6 +45,8 @@ fn the_system_profile_refuses_the_object_of_a_root_at_its_launch_record() {
         let Exit::Refused(refusal) = &seen.exit else {
             panic!("{:?}", seen.exit);
         };
+        assert_eq!((seen.log.built, seen.log.calls), (0, 0));
+        assert!(seen.counters.is_none());
         assert_eq!(refusal.fact(), Fact::LaunchRecord);
         assert!(matches!(refusal, Refusal::LaunchRecord(_)));
         assert_eq!(exit_status(&seen.exit), 1004);
@@ -96,6 +109,101 @@ mod harness {
             String::from_utf8(stdout).unwrap(),
             stderr.lines().map(str::to_owned).collect(),
         )
+    }
+
+    /// Exercise the same descriptor mutations as the entry launcher. A shared
+    /// fact can fail before the launcher can safely inspect the root tag. In
+    /// that case the entry path reads a world before reporting the refusal.
+    fn refused_before_execution(fixture: &Fixture, fact: Fact, how: &str) {
+        for quota in QUOTAS {
+            let before = steps();
+            let input: &[u8] = match fact {
+                Fact::LaunchRecord | Fact::Policy | Fact::EntryShape => b"",
+                _ => b"{format: @hostWorld.v2}",
+            };
+            let (status, out, lines) = process(fixture, &[quota], input);
+            assert_eq!(status, 1004, "{how}: {lines:?}");
+            assert_eq!(steps(), before, "{how}");
+            assert!(out.is_empty(), "{how}: {out}");
+            let [line] = lines.as_slice() else {
+                panic!("{how}: {lines:?}");
+            };
+            assert!(
+                line.starts_with(&format!("@tool.incompatibleArtifact {fact}: ")),
+                "{how}: {line}"
+            );
+        }
+    }
+
+    fn object(kind: RootKind) -> Fixture {
+        let mut fixture = fixture::entry_code(0);
+        let tables = crate::admission::whole();
+        fixture.types = tables.types;
+        fixture.type_components = tables.type_components;
+        match kind {
+            RootKind::Expression => rooted(fixture),
+            RootKind::Test => tested(fixture, vec![0]),
+        }
+    }
+
+    #[test]
+    fn admission_matrix() {
+        use crate::admission::{FACTS, breaks};
+
+        for kind in [RootKind::Expression, RootKind::Test] {
+            let control = object(kind);
+            let (status, out, lines) = process(&control, &["one"], b"");
+            assert_eq!(status, 0, "{lines:?}");
+            assert_eq!(frame(&out).root, kind);
+
+            for (_, fact) in FACTS {
+                match fact {
+                    Fact::Registry => {
+                        let mut stale = object(kind);
+                        stale.registry_major -= 1;
+                        refused_before_execution(&stale, fact, "previous major");
+                        let mut minor = object(kind);
+                        minor.registry_minor += 1;
+                        refused_before_execution(&minor, fact, "later minor");
+                        let unknown = object(kind).symbols(&["net.connect"]);
+                        refused_before_execution(&unknown, fact, "unknown symbol");
+                    }
+                    Fact::LaunchRecord => {
+                        // Flip only the tag. The test table is now missing
+                        // or is present where an expression forbids it.
+                        let mut wrong = object(kind);
+                        let (from, to) = match kind {
+                            RootKind::Expression => ("@expression", "@test"),
+                            RootKind::Test => ("@test", "@expression"),
+                        };
+                        wrong.launch_record = String::from_utf8(wrong.launch_record)
+                            .unwrap()
+                            .replacen(from, to, 1)
+                            .into_bytes();
+                        refused_before_execution(&wrong, fact, "wrong root");
+                    }
+                    Fact::Policy => {
+                        // Tests have a world and no launch policy ceiling.
+                        if kind == RootKind::Expression {
+                            let host = object(kind).symbols(&["fs.readText"]);
+                            refused_before_execution(&host, fact, "host requirement");
+                        }
+                    }
+                    Fact::EntryShape => {
+                        let mut operand = object(kind);
+                        operand.functions[0].params = 1;
+                        refused_before_execution(&operand, fact, "root operand");
+                    }
+                    _ => {
+                        for (how, change) in breaks(fact) {
+                            let mut fixture = object(kind);
+                            change(&mut fixture);
+                            refused_before_execution(&fixture, fact, how);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// The one frame of a standard output: one line, ended.
@@ -417,16 +525,6 @@ mod harness {
                 "{line}"
             );
         }
-    }
-
-    /// `fixture` as the object of a table of tests: the functions `tests`.
-    fn tested(mut fixture: Fixture, tests: Vec<u32>) -> Fixture {
-        fixture.launch_record = encode_record(&RootRecord {
-            root: RootKind::Test,
-            tests,
-        })
-        .into_bytes();
-        fixture
     }
 
     #[test]
