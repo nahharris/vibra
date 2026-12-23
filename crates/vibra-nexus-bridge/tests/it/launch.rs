@@ -88,6 +88,8 @@ pub enum Script {
     FillsTheTable,
     /// It fails every release.
     FailsRelease,
+    /// Stop at stderr, then report both releases as failed.
+    StopAndFailRelease { refused: bool },
 }
 
 /// What a launch did with its driver.
@@ -99,6 +101,8 @@ pub struct Log {
     pub calls: u32,
     /// The resources acquired, in order.
     pub acquired: Vec<ResourceId>,
+    pub attempts: Vec<Provider>,
+    pub actions: Vec<&'static str>,
     /// The resources released, in order.
     pub released: Vec<ResourceId>,
 }
@@ -146,10 +150,17 @@ impl Driver for Recorded {
 
     fn acquire(&mut self, provider: Provider, resource: &Resolved) -> Acquire {
         self.log.borrow_mut().calls += 1;
-        if self.script == Script::Refuses(provider) {
+        self.log.borrow_mut().attempts.push(provider);
+        if self.script == Script::Refuses(provider)
+            || (provider == Provider::IoStderr
+                && self.script == (Script::StopAndFailRelease { refused: true }))
+        {
             return Acquire::Refused;
         }
-        if self.script == Script::Fails(provider) {
+        if self.script == Script::Fails(provider)
+            || (provider == Provider::IoStderr
+                && self.script == (Script::StopAndFailRelease { refused: false }))
+        {
             return Acquire::Failed("the device\r\nis gone".to_owned());
         }
         let outcome = self.world.acquire(provider, resource);
@@ -164,7 +175,10 @@ impl Driver for Recorded {
         let mut log = self.log.borrow_mut();
         log.calls += 1;
         log.released.push(resource);
-        if self.script == Script::FailsRelease {
+        if matches!(
+            self.script,
+            Script::FailsRelease | Script::StopAndFailRelease { .. }
+        ) {
             return Err("the handle\nis stuck".to_owned());
         }
         self.world.release(resource)
@@ -177,6 +191,7 @@ impl Driver for Recorded {
         gate: &mut dyn Gate,
     ) -> Completion {
         self.log.borrow_mut().calls += 1;
+        self.log.borrow_mut().actions.push(action.op.symbol());
         self.world.call(resource, action, gate)
     }
 }
@@ -557,6 +572,83 @@ fn a_failed_release_is_a_line_after_the_endings_and_changes_no_status() {
                     !line.starts_with('@'),
                     "a failed release has no code: {line}"
                 );
+            }
+        }
+    }
+}
+
+/// A later ready leaf must never be attempted after the stop. The two
+/// resources already held must both be released, even if the first fails.
+#[test]
+fn failed_releases_preserve_the_startup_failure() {
+    let mut fixture = Fixture::new(vec![function(bound_main, 4, 4, false)]).params(&[
+        required("@args"),
+        required("@out"),
+        required("@stop"),
+        required("@z"),
+    ]);
+    fixture.launch_record = launch_data::encode(&record(vec![
+        bound(
+            "@args",
+            HostInterface::EnvReadArgs,
+            Provider::EnvArgs,
+            &Resource::ProcessArguments,
+        ),
+        bound(
+            "@out",
+            HostInterface::StdoutText,
+            Provider::IoStdout,
+            &Resource::ProcessStream,
+        ),
+        bound(
+            "@stop",
+            HostInterface::StderrText,
+            Provider::IoStderr,
+            &Resource::ProcessStream,
+        ),
+        bound(
+            "@z",
+            HostInterface::StdinText,
+            Provider::IoStdin,
+            &Resource::ProcessStream,
+        ),
+    ]))
+    .into_bytes();
+    for profile in profiles() {
+        for (refused, script, code) in [
+            (
+                true,
+                Script::Refuses(Provider::IoStderr),
+                DiagnosticCode::GrantRequiredUnavailable,
+            ),
+            (
+                false,
+                Script::Fails(Provider::IoStderr),
+                DiagnosticCode::GrantAcquisitionFailed,
+            ),
+        ] {
+            let clean = launched(profile, &fixture, script);
+            let failed =
+                launched(profile, &fixture, Script::StopAndFailRelease { refused });
+            for seen in [&clean, &failed] {
+                assert_eq!(seen.exit, Exit::Launched(Ending::StartupFailed));
+                assert_eq!(exit_status(&seen.exit), 1003);
+                assert_eq!(seen.steps, 0);
+                assert_eq!(
+                    seen.log.attempts,
+                    [Provider::EnvArgs, Provider::IoStdout, Provider::IoStderr]
+                );
+                assert_eq!(seen.log.acquired.len(), 2);
+                assert!(seen.log.released.iter().eq(seen.log.acquired.iter().rev()));
+            }
+            assert_eq!(clean.stdout, failed.stdout);
+            assert_eq!(clean.lines.len(), 1);
+            assert!(clean.lines[0].starts_with(code.as_atom()));
+            assert_eq!(failed.lines.len(), 3);
+            assert_eq!(failed.lines[0], clean.lines[0]);
+            for (line, leaf) in failed.lines[1..].iter().zip(["@out", "@args"]) {
+                assert!(!line.starts_with('@') && line.contains(leaf));
+                assert!(line.ends_with("the handle is stuck"));
             }
         }
     }
@@ -1118,6 +1210,35 @@ mod harness {
             vec![fixture::text(vibra_nexus_bridge::CONSTANT_STR, "a.txt")];
         fixture.launch_record = launch_data::encode(&record).into_bytes();
         fixture
+    }
+
+    /// The entry deliberately reads arguments a second time. Count actual
+    /// driver calls, including startup, independently of the audit trace.
+    #[test]
+    fn startup_read_is_never_replayed() {
+        let fixture = two_requests();
+        for profile in profiles() {
+            let clean = launched(profile, &fixture, Script::Faithful);
+            let failed = launched(profile, &fixture, Script::FailsRelease);
+            for seen in [&clean, &failed] {
+                assert_eq!(exit_status(&seen.exit), 5);
+                assert_eq!(
+                    seen.log.actions,
+                    ["env.readArgs", "env.readArgs", "fs.readText"]
+                );
+                assert!(seen.log.released.iter().eq(seen.log.acquired.iter().rev()));
+            }
+            assert_eq!(clean.stdout, failed.stdout);
+            assert!(clean.lines.is_empty());
+            assert_eq!(failed.lines.len(), 2);
+            let stopped =
+                launched(profile, &fixture, Script::Refuses(Provider::FsDirectory));
+            assert_eq!(exit_status(&stopped.exit), 1003);
+            assert_eq!(stopped.steps, 0);
+            assert_eq!(stopped.log.actions, ["env.readArgs"]);
+            assert_eq!(stopped.log.acquired.len(), 1);
+            assert_eq!(stopped.log.released, stopped.log.acquired);
+        }
     }
 
     /// 06 Native execution: "Before startup or any program action, the runtime

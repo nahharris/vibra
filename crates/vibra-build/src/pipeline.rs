@@ -486,6 +486,26 @@ mod tests {
         }
     }
 
+    /// Neither selector has an entry call site. Both still belong to
+    /// the descriptor, even when the entry ignores every grant.
+    #[test]
+    fn both_path_reads_are_startup_only_symbols() {
+        let prepared = target(
+            include_str!(
+                "../../../conformance/cases/GRANT/V2-GRANT-binding-each-provider/tree/project.vibon"
+            ),
+            include_str!(
+                "../../../conformance/cases/GRANT/V2-GRANT-binding-each-provider/tree/src/app/main.vib"
+            ),
+        );
+        let symbols = ["env.readArgs", "env.readVar"];
+        check_symbols(&prepared, &[], &symbols).expect("only startup reads");
+        for symbol in symbols {
+            rejected_by_build(&prepared, &[], &[symbol], "the descriptor");
+            rejected_by_build(&prepared, &[symbol], &symbols, "the lowered program");
+        }
+    }
+
     /// The fixture reads a file, and its startup the arguments.
     #[test]
     fn the_descriptors_list_adds_what_startup_performs() {

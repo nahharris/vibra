@@ -3379,3 +3379,104 @@ fn clock_and_random_worlds() {
         }
     }
 }
+
+/// Execute the static provider table unchanged. Both directory selectors
+/// make an earlier name ready ahead of the remaining independent leaves.
+#[test]
+fn startup_matrix() {
+    let corpus = Corpus::discover(corpus_root()).unwrap();
+    let target = prepared(corpus_case(&corpus, "V2-GRANT-binding-each-provider"));
+    let input = br#"{format: @hostWorld.v2 directories: ["/data" "/arg" "/home"] args: ["/arg"] env: ["HOME": "/home"]}"#;
+    let world = decode_world(None, input).unwrap();
+    let check = |document: &str| {
+        let run = decode_target_run(None, document.as_bytes()).unwrap();
+        assert_eq!(run.application_code, Some(0), "{:?}", run.startup);
+        assert!(run.stdout.is_empty() && run.stderr.is_empty());
+        let names = run
+            .startup
+            .iter()
+            .map(|leaf| {
+                assert_eq!(leaf.status, "@released");
+                leaf.binding.as_str()
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            names,
+            [
+                "@dirReadBytes",
+                "@dirStat",
+                "@dirWriteBytes",
+                "@dirWriteText",
+                "@envReadArgs",
+                "@dirReadText",
+                "@envReadVar",
+                "@dirList",
+                "@monotonicClock",
+                "@randomBytes",
+                "@stderrBytes",
+                "@stderrText",
+                "@stdinBytes",
+                "@stdinText",
+                "@stdoutBytes",
+                "@stdoutText",
+                "@wallClock",
+            ]
+        );
+        let events = &run.audit_trace.events;
+        assert_eq!(events.len(), 19);
+        let mut reads = Vec::new();
+        for (index, event) in events.iter().enumerate() {
+            if let Event::Host(read) = event {
+                assert_eq!(read.phase, trace::Phase::Startup);
+                assert!(read.parent.is_none() && read.origin.is_none());
+                reads.push((index, read.invocation, read.op.symbol()));
+            }
+        }
+        assert_eq!(reads, [(5, 1, "env.readArgs"), (8, 2, "env.readVar")]);
+    };
+    let reference = target
+        .run_with(
+            &mut WorldDriver::new(&world),
+            &mut target.interpreter(MemoryBudget::DEFAULT),
+            streams,
+        )
+        .document();
+    check(&reference);
+    for &quota in Quota::ALL {
+        let (outcome, dispatches) = run_stepper(
+            &target,
+            &mut WorldDriver::new(&world),
+            quota,
+            MemoryBudget::DEFAULT,
+            streams,
+        )
+        .unwrap();
+        assert!(dispatches.is_empty());
+        check(&outcome.document());
+        assert_eq!(compare(&reference, &outcome.document()), Ok(None));
+    }
+    let triple = match native_target() {
+        Ok(native) => native.triple().to_owned(),
+        Err(reason) => return not_run("startup_matrix", reason),
+    };
+    let native = Native::new("startup-matrix");
+    let options = vibra_build::BuildOptions {
+        triple,
+        toolchain: Toolchain::from_machine().unwrap(),
+        archive: archive(ArchiveProfile::Harness).unwrap(),
+        work_dir: native.directory.join("work"),
+        output: native.directory.join("program.exe"),
+    };
+    let built = vibra_build::build_target(&target, &options).unwrap();
+    for &quota in Quota::ALL {
+        let seen =
+            run_native(&built.executable, input, quota, DEFAULT_DEADLINE).unwrap();
+        let process = seen.process.unwrap();
+        let (yields, dispatches) = differential::counters(&process.stderr).unwrap();
+        assert!(yields.is_some(), "the entry must run");
+        assert!(dispatches.is_empty());
+        let document = seen.document.unwrap();
+        check(&document);
+        assert_eq!(compare(&reference, &document), Ok(None));
+    }
+}
