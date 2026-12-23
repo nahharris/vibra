@@ -65,31 +65,38 @@ concurrency. [M3](../m3/README.md) packages what is qualified here.
 
 ## Design decisions and gate map
 
-- **01–04** qualify the [three named triples](../README.md#supported-targets).
+- **01–04, 14 and 15** qualify the [three named triples](../README.md#supported-targets).
   X3-08 feasibility probes may overlap M1 on disposable branches. Integrate
   from the exited M1 tree and rerun the complete inventory. Bind each
   profile to object format, architecture, baseline CPU, ABI, runtime archive
   flavor, SDK or sysroot, driver and ordered inputs. Reject a mismatched
   tuple before linking. Record the actual resolved versions on the runner.
   Reuse the same profile for codegen, admission and M3 pinning so these
-  cannot silently select different hosts.
-- **05–07** prove real process and driver behavior separately from the
+  cannot silently select different hosts. 14 emits the arm64 object without a
+  Mac. 15 makes the inventory checks follow the host. 02 and 03 each move the
+  cells their own runner measured, and 04 closes the rest.
+- **05–07 and 16** prove real process and driver behavior separately from the
   harness. Keep foreign filesystem operations inside `vibra-fs-scope`.
   Resolve relative to acquired directory handles, validate each component
   and fail closed if containment cannot be guaranteed. Include substitution
   during traversal. Compare deterministic fixtures exactly. For clocks
   and random sources assert the specified properties on real drivers and
   exact values in scripted worlds. Never substitute a fake for process proof.
+  16 holds both drivers to one table, and 05 to 07 launch the shipped archive.
 - **08–12** separate language memory exhaustion, tool limits, process
   deadlines and injected defects. Vary one bound at a time. A larger
   budget can complete a finite computation, never a recursion without a
   base case. Keep the test-only build adapter behind C3.
-- **13** repeats the M1 demo on all hosts, then injects a bad host reply
-  at a known site to check trap and origin. Record each platform's
-  baseline metrics above using the same fixture, iterations and profile.
-  Refresh verifier, bridge, filesystem and driver audits with tested versus
-  trusted assumptions. Attach source maps, approval/repair regression logs,
-  both suites and the full parity inventory. No speed threshold.
+  08, 09 and 10 are written and pass on Windows first. Their tests follow the
+  host, so a new target runs them without a change.
+- **13 and 17–19** close the milestone. 19 repeats the M1 demo on all
+  hosts, then injects a bad host reply at a known site to check trap and
+  origin. 17 builds the tool for each platform's baseline metrics above,
+  using the same fixture, iterations and profile. 18 refreshes the verifier,
+  bridge, filesystem and driver audits with tested versus trusted
+  assumptions. 13 publishes the numbers and attaches source maps,
+  approval/repair regression logs, both suites and the full parity
+  inventory. No speed threshold.
 
 ## Step table
 
@@ -101,15 +108,21 @@ The final row requires every branch of this graph.
 | Step | Package | Guide | Blocked by | Status | PR and merge |
 | --- | --- | --- | --- | --- | --- |
 | 01 | X3-08 | [Exit status contract](steps/01.md) | — | in progress | — |
-| 02 | X3-08 | [Linux process](steps/02.md) | 01 | in progress | — |
-| 03 | X3-08 | [macOS process](steps/03.md) | 01 | not started | — |
-| 04 | X3-08 | [Platform inventory](steps/04.md) | 02, 03 | not started | — |
+| 02 | X3-08 | [Linux process](steps/02.md) | 01, 15 | in progress | — |
+| 03 | X3-08 | [macOS process](steps/03.md) | 01, 02, 14 | not started | — |
+| 04 | X3-08 | [Platform inventory](steps/04.md) | 02, 03, 15 | not started | — |
 | 05 | X3-20 | [Process I/O](steps/05.md) | 02, 03 | not started | — |
 | 06 | X3-20 | [Directory authority](steps/06.md) | 02, 03 | not started | — |
-| 07 | X3-20 | [Startup and broker](steps/07.md) | 02, 03 | not started | — |
-| 08 | X3-21 | [Activation bounds](steps/08.md) | 02, 03 | not started | — |
-| 09 | X3-21 | [Memory events](steps/09.md) | 02, 03 | not started | — |
-| 10 | X3-21 | [Yield and work](steps/10.md) | 04 | not started | — |
+| 07 | X3-20 | [Startup and broker](steps/07.md) | 02, 03, 08 | not started | — |
+| 08 | X3-21 | [Activation bounds](steps/08.md) | 01 | not started | — |
+| 09 | X3-21 | [Memory events](steps/09.md) | 01 | not started | — |
+| 10 | X3-21 | [Yield and work](steps/10.md) | 15 | not started | — |
 | 11 | X3-21 | [Driver case contract](steps/11.md) | — | in progress | — |
 | 12 | X3-21 | [Driver diagnostics](steps/12.md) | 02, 03, 11 | not started | — |
-| 13 | X3-22 | [Three-target qualification](steps/13.md) | 05, 06, 07, 08, 09, 10, 12 | not started | — |
+| 14 | X3-08 | [Mach-O objects](steps/14.md) | 02 | not started | — |
+| 15 | X3-08 | [Host column checks](steps/15.md) | 01 | in progress | — |
+| 16 | X3-20 | [Driver vectors](steps/16.md) | — | not started | — |
+| 17 | X3-22 | [Baseline tool](steps/17.md) | 10 | not started | — |
+| 18 | X3-22 | [Audits](steps/18.md) | 05, 06, 07, 10, 12, 16 | not started | — |
+| 19 | X3-22 | [Combined demo](steps/19.md) | 04, 07 | not started | — |
+| 13 | X3-22 | [Three-target qualification](steps/13.md) | 08, 09, 17, 18, 19 | not started | — |
