@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-tail-await-at-the-end-of-a-branch"
+rule = "V2-RUNTIME-tail-await-at-the-end-of-a-branch"
+profile = "interpreterV2"
+operation = "workspaceTest"
+description = "06-runtime.md#tail-calls: an await that is the final value of an arm or a branch in tail position, one through a procedure member used as a value, and a call whose result is a plan each replace the activation ten thousand times"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"
+testRun = "test-run.vibon"

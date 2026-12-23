@@ -1878,3 +1878,5 @@ V2-RUNTIME-lookup-present-none	active	06-runtime.md#evaluation
 V2-RUNTIME-lookup-bytes	active	06-runtime.md#evaluation
 V2-RUNTIME-lookup-str-scalars	active	06-runtime.md#evaluation
 V2-RUNTIME-lookup-dict-reversed-key	active	06-runtime.md#evaluation
+V2-RUNTIME-tail-through-interface-member-ten-thousand	active	06-runtime.md#tail-calls
+V2-RUNTIME-tail-await-at-the-end-of-a-branch	active	06-runtime.md#tail-calls

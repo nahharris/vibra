@@ -1,0 +1,10 @@
+{
+  format: @testRun.v2
+  result: @command.ok
+  tests: [
+    {name: @tests.run."arm" result: @test.passed auditTrace: {format: @auditTrace.v2 revision: "sha256:1008bfb026270f69be1ac707ae0e16c7d7b4b49478d845aeaca5bfbd8e932097" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
+    {name: @tests.run."branch" result: @test.passed auditTrace: {format: @auditTrace.v2 revision: "sha256:1008bfb026270f69be1ac707ae0e16c7d7b4b49478d845aeaca5bfbd8e932097" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
+    {name: @tests.run."memberValue" result: @test.passed auditTrace: {format: @auditTrace.v2 revision: "sha256:1008bfb026270f69be1ac707ae0e16c7d7b4b49478d845aeaca5bfbd8e932097" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
+    {name: @tests.run."plan" result: @test.passed auditTrace: {format: @auditTrace.v2 revision: "sha256:1008bfb026270f69be1ac707ae0e16c7d7b4b49478d845aeaca5bfbd8e932097" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
+  ]
+}

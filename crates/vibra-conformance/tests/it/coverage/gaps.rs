@@ -104,7 +104,16 @@ const ITEM_13: &[Part] = &[
             "a_tail_call_through_the_last_reference_keeps_the_callee_and_its_captures",
         ],
     ),
-    Requirement("interface members,", "tailCallInterfaceMember", &[]),
+    Requirement(
+        "interface members,",
+        "tailCallInterfaceMember",
+        &[
+            "a_tail_call_replaces_the_activation_whatever_its_callee",
+            "a_tail_await_replaces_the_activation_whatever_its_callee",
+            "native_calls_in_tail_position_reuse_their_activation_whatever_the_callee",
+            "native_awaits_in_tail_position_reuse_their_activation_whatever_the_callee",
+        ],
+    ),
     Requirement(
         "and `return await`",
         "tailCallReturnAwait",
@@ -150,7 +159,14 @@ const ITEM_13: &[Part] = &[
         "pendingEnsuresElse",
         &["a_pending_exit_guard_prevents_the_tail_transfer"],
     ),
-    Requirement("or widening", "pendingWidening", &[]),
+    Requirement(
+        "or widening",
+        "pendingWidening",
+        &[
+            "reboxing_and_widening_keep_one_activation_and_no_other_ending_does",
+            "native_reboxing_and_widening_keep_one_activation",
+        ],
+    ),
     Glue("prevents a tail transfer. A built executable on Windows"),
     Requirement(
         "exits with the four fixed statuses for its own endings",
@@ -351,6 +367,13 @@ const HOMES: &[(&str, &[&str])] = &[
             "tail_recursion_through_a_value_has_the_same_peak_at_both_depths",
             "native_tail_recursion_through_a_value_has_the_same_peak_at_both_depths",
             "bounded_tail_transfers_keep_the_frame_count_and_the_live_size_bounded",
+        ],
+    ),
+    (
+        "a_tail_call_lowers_to_a_tail_transfer_for_every_kind_of_callee",
+        &[
+            "a_tail_call_replaces_the_activation_whatever_its_callee",
+            "a_tail_await_replaces_the_activation_whatever_its_callee",
         ],
     ),
     (

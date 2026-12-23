@@ -37,5 +37,10 @@ mod linked;
 mod object;
 mod refusal;
 mod root;
+mod tail_matrix;
 mod tail_values;
+// The programs of the tail matrix, stepped by the tests of `vibra-lower`.
+#[allow(dead_code)]
+#[path = "../../../vibra-lower/tests/support/tails.rs"]
+mod tails;
 mod unsupported;

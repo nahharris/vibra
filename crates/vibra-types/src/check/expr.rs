@@ -1768,7 +1768,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         let operand_span =
             ByteSpan::new(span.start().saturating_add("return".len()), span.end());
         let operand_span = trim_start(self.text, operand_span);
-        let tail = out.ty.as_ref().is_none_or(effects::procs::marks_tail);
+
         let node = match out.ty {
             // `return spin(n)`, where `spin` returns `Never`, is a tail call.
             Some(Type::Never) if out.node.as_ref().is_some_and(ends_in_call) => {
@@ -1792,9 +1792,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             None => None,
         };
         let node = node.map(|mut operand| {
-            if tail {
-                mark_tail(&mut operand);
-            }
+            mark_tail(&mut operand);
             self.node(IrExpr::Return(Box::new(operand)), span)
         });
         Step::Done(Out {

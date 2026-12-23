@@ -22,18 +22,18 @@ type Modules = &'static [(&'static str, &'static str)];
 
 /// What a run to its end measured.
 #[derive(Debug, PartialEq, Eq)]
-struct Measured {
-    result: Cell,
+pub(super) struct Measured {
+    pub(super) result: Cell,
     /// The most activations held at once.
-    peak_frames: usize,
+    pub(super) peak_frames: usize,
     /// The most bytes held at once.
-    peak_live: u64,
-    tail_transfers: u64,
+    pub(super) peak_live: u64,
+    pub(super) tail_transfers: u64,
 }
 
 /// Runs `program` to its end at `quota`; the run must leave only the type
 /// nodes it interned once its result is dropped.
-fn measured(program: &Program, quota: u64) -> Measured {
+pub(super) fn measured(program: &Program, quota: u64) -> Measured {
     let code = Evaluator::new(program).unwrap();
     let mut host = Refusing;
     let mut ctx = Context::new(LIMIT, code.globals(), &mut host);
@@ -57,17 +57,17 @@ fn measured(program: &Program, quota: u64) -> Measured {
 }
 
 /// The modules of a program at `depth`: each source with `DEPTH` replaced.
-fn at_depth(
-    modules: &[(&'static str, &'static str)],
+pub(super) fn at_depth<'a>(
+    modules: &[(&'a str, &str)],
     depth: u32,
-) -> Vec<(&'static str, String)> {
+) -> Vec<(&'a str, String)> {
     modules
         .iter()
         .map(|(name, source)| (*name, source.replace("DEPTH", &format!("{depth}i32"))))
         .collect()
 }
 
-fn lowered(modules: &[(&str, String)]) -> Program {
+pub(super) fn lowered(modules: &[(&str, String)]) -> Program {
     let modules: Vec<(&str, &str)> = modules
         .iter()
         .map(|(name, source)| (*name, source.as_str()))

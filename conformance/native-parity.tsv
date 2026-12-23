@@ -506,3 +506,5 @@ V2-TYPE-INTERFACE-iter-next-exhausted	matched	matched	pending v0.0.3-m2	pending 
 V2-TYPE-INTERFACE-iter-next-dict-entries	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-INTERFACE-iter-next-independent	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-INTERFACE-iter-next-library	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-tail-through-interface-member-ten-thousand	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-tail-await-at-the-end-of-a-branch	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2

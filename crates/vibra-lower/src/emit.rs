@@ -590,11 +590,22 @@ struct MatchState<'a> {
 
 /// Whether the value about to be written is the operand of a `return` with
 /// nothing left to do. The checked IR marks a call in that position, and an
-/// `await` by its place alone. Leaving the scope of a binding is no work.
+/// `await` by its place alone. Leaving the scope of a binding is no work, and
+/// neither is leaving a branch of an `if` or an arm of a `match` for its join.
 fn returned(work: &[Task<'_>]) -> bool {
     work.iter()
         .rev()
-        .find(|task| !matches!(task, Task::Restore(..)))
+        .find(|task| {
+            !matches!(
+                task,
+                Task::Restore(..)
+                    | Task::Else(..)
+                    | Task::Join(..)
+                    | Task::ArmEnd(..)
+                    | Task::ArmFailed(..)
+                    | Task::MatchEnd(..)
+            )
+        })
         .is_some_and(|task| {
             matches!(task, Task::Return(node, _) if matches!(node.expr, Expr::Return(_)))
         })

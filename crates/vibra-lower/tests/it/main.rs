@@ -36,7 +36,13 @@ mod programs;
 mod projections;
 mod selection;
 mod source;
+mod tail_matrix;
 mod tail_values;
+// The programs of the tail matrix, shared with `vibra-build` and
+// `vibra-conformance`.
+#[allow(dead_code)]
+#[path = "../support/tails.rs"]
+mod tails;
 // Checked sources and the positions of a plan, shared with `vibra-conformance`.
 #[path = "../support/plans.rs"]
 mod support;

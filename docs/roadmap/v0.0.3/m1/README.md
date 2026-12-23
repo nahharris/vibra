@@ -282,7 +282,7 @@ The final row requires every branch of this graph.
 | 51 | X3-19 | [Host failure matrix](steps/51.md) | 47, 48, 49, 50 | landed | [evidence](evidence/51-host-failures.md) |
 | 52 | X3-28 | [Callable guards](steps/52.md) | 25, 31 | landed | [evidence](evidence/52-callable-guards.md) |
 | 53 | X3-28 | [Conversion and proof](steps/53.md) | 52 | landed | [evidence](evidence/53-conversion-proof.md) |
-| 54 | X3-28 | [Tail matrix](steps/54.md) | 20, 22, 29, 31, 38, 53, 56 | not started | — |
+| 54 | X3-28 | [Tail matrix](steps/54.md) | 20, 22, 29, 31, 38, 53, 56 | landed | [evidence](evidence/54-tail-matrix.md) |
 | 55 | X3-29 | [Stored plans](steps/55.md) | 09, 25 | landed | [evidence](evidence/55-stored-plans.md) |
 | 56 | X3-29 | [Interface plans](steps/56.md) | 31, 55 | landed | [evidence](evidence/56-interface-plans.md) |
 | 57 | X3-29 | [Invocation guards](steps/57.md) | 53, 55 | landed | [evidence](evidence/57-invocation-guards.md) |

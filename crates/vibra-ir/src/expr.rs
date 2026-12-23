@@ -809,7 +809,9 @@ pub enum Expr {
         /// The arguments.
         arguments: Arguments,
     },
-    /// A call in tail position, which replaces the activation.
+    /// A call in tail position, which replaces the activation. Applying a
+    /// procedure enters nothing: there it builds the plan the activation
+    /// returns.
     TailCall {
         /// The callee.
         target: CallTarget,

@@ -246,13 +246,6 @@ pub(crate) fn named_as_value(
     callable_type(program, data, signature)
 }
 
-/// Whether a call in tail position of a callable whose result is `result`
-/// becomes a tail call: never when the call builds a plan, an `Intent`,
-/// since a tail call of a procedure would return a plan nothing runs.
-pub(crate) fn marks_tail(result: &Type) -> bool {
-    !matches!(result, Type::Intent(_))
-}
-
 /// The step of `await operand`, written at `span` where `ctx` uses its
 /// value.
 ///

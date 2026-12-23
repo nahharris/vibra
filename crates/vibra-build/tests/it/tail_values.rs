@@ -126,10 +126,15 @@ const PENDING: &[(&str, &str)] = &[
     ),
 ];
 
-/// The counters of the root `modules` at `depth`, built in `tree`, run at a
+/// The counters of the root `modules`, which performs `effects`, at `depth`, built in `tree`, run at a
 /// quota of one and unbounded: the two runs return `ExitCode(0)` with the
 /// same counters but the yields, and hold no more than they retain.
-fn counters(tree: &Tree, modules: &[(&str, &str)], depth: u32) -> Option<Counters> {
+pub(crate) fn counters(
+    tree: &Tree,
+    effects: &str,
+    modules: &[(&str, &str)],
+    depth: u32,
+) -> Option<Counters> {
     let sources: Vec<(&str, String)> = modules
         .iter()
         .map(|(name, source)| (*name, source.replace("DEPTH", &format!("{depth}i32"))))
@@ -138,7 +143,7 @@ fn counters(tree: &Tree, modules: &[(&str, &str)], depth: u32) -> Option<Counter
         .iter()
         .map(|(name, source)| (*name, source.as_str()))
         .collect();
-    let prepared = target_of(&project("", "[:]"), &sources);
+    let prepared = target_of(&project(effects, "[:]"), &sources);
     let directory = tree.path(&format!("{depth}"));
     let (_, options) = native(&directory, ArchiveProfile::Harness)?;
     let built = build_root(&prepared.program, RootKind::Expression, "root", &options)
@@ -185,7 +190,7 @@ fn native_tail_recursion_through_a_value_has_the_same_peak_at_both_depths() {
         let tree = Tree::new(&format!("tail-{}", name.replace(' ', "-")));
         let mut peaks = Vec::new();
         for depth in [10_000, 100_000] {
-            let Some(counters) = counters(&tree, modules, depth) else {
+            let Some(counters) = counters(&tree, "", modules, depth) else {
                 return;
             };
             assert!(
@@ -206,7 +211,7 @@ fn native_pending_work_after_a_call_through_a_value_grows_with_the_depth() {
     let tree = Tree::new("tail-pending");
     let mut peaks = Vec::new();
     for depth in [1_000, 10_000] {
-        let Some(counters) = counters(&tree, PENDING, depth) else {
+        let Some(counters) = counters(&tree, "", PENDING, depth) else {
             return;
         };
         assert!(counters.peak_frames > u64::from(depth), "{counters:?}");

@@ -1094,11 +1094,6 @@ impl Checker<'_> {
         }
         let result = arrived(frame.kept.pop())?;
         if tail {
-            if matches!(result, Type::Intent(_)) {
-                return Err(IrError::InvalidExpression(
-                    "a tail call of a procedure builds a plan".to_owned(),
-                ));
-            }
             expect(
                 &self.enclosing_result("a tail call outside a callable")?,
                 &result,
