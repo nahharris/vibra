@@ -1,6 +1,6 @@
 # v0.0.3 M2: three platforms
 
-**Planned.** [M1](../m1/README.md) supplies the whole language on native
+**In progress** on the integration branch `v0.0.3/m2`. [M1](../m1/README.md) supplies the whole language on native
 code, qualified on Windows. This milestone qualifies real processes on all
 three platforms. It changes no language semantics.
 
@@ -100,8 +100,8 @@ The final row requires every branch of this graph.
 
 | Step | Package | Guide | Blocked by | Status | PR and merge |
 | --- | --- | --- | --- | --- | --- |
-| 01 | X3-08 | [Exit status contract](steps/01.md) | — | not started | — |
-| 02 | X3-08 | [Linux process](steps/02.md) | 01 | not started | — |
+| 01 | X3-08 | [Exit status contract](steps/01.md) | — | in progress | — |
+| 02 | X3-08 | [Linux process](steps/02.md) | 01 | in progress | — |
 | 03 | X3-08 | [macOS process](steps/03.md) | 01 | not started | — |
 | 04 | X3-08 | [Platform inventory](steps/04.md) | 02, 03 | not started | — |
 | 05 | X3-20 | [Process I/O](steps/05.md) | 02, 03 | not started | — |
@@ -110,6 +110,6 @@ The final row requires every branch of this graph.
 | 08 | X3-21 | [Activation bounds](steps/08.md) | 02, 03 | not started | — |
 | 09 | X3-21 | [Memory events](steps/09.md) | 02, 03 | not started | — |
 | 10 | X3-21 | [Yield and work](steps/10.md) | 04 | not started | — |
-| 11 | X3-21 | [Driver case contract](steps/11.md) | — | not started | — |
+| 11 | X3-21 | [Driver case contract](steps/11.md) | — | in progress | — |
 | 12 | X3-21 | [Driver diagnostics](steps/12.md) | 02, 03, 11 | not started | — |
 | 13 | X3-22 | [Three-target qualification](steps/13.md) | 05, 06, 07, 08, 09, 10, 12 | not started | — |

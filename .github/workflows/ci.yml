@@ -16,7 +16,10 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A push to a standing milestone branch (`v0.0.3/m2`) lets the run in progress
+  # finish and queues only the newest push, so its validation is not lost. Any
+  # other branch cancels the run its new push makes stale.
+  cancel-in-progress: ${{ !startsWith(github.head_ref, 'v0.0.') }}
 
 env:
   CARGO_TERM_COLOR: always
