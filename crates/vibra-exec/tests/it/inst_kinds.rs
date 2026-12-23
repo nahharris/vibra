@@ -492,6 +492,20 @@ fn instruction_cases() -> Vec<Case> {
             2,
             Inst::Build {
                 dst: Slot(3),
+                kind: ObjectKind::Interface,
+                variant: 0,
+                cells: vec![Slot(0), Slot(1)],
+            },
+            VerifyErrorKind::ClassMismatch {
+                slot: Slot(1),
+                expected: ExpectedClass::Type,
+                found: ValueClass::Scalar(ScalarClass::I64),
+            },
+        ),
+        inst_case(
+            2,
+            Inst::Build {
+                dst: Slot(3),
                 kind: ObjectKind::Wrapper,
                 variant: 0,
                 cells: vec![Slot(0), Slot(1)],
@@ -1238,6 +1252,11 @@ fn host_cases() -> Vec<Case> {
             at: FIRST_BLOCK,
         });
     };
+    reject(Error::FrameTooSmall, |b| {
+        if let Terminator::Host { args, .. } = &mut b.term {
+            *args = vec![Slot(1); 4];
+        }
+    });
     reject(Error::ReadOfEmpty(Slot(0)), |b| {
         b.insts.push(Inst::Drop { slot: Slot(0) })
     });
@@ -1667,4 +1686,92 @@ fn the_verifier_suite_has_a_rejected_program_for_every_rejection_of_every_rule()
         covered, listed,
         "a rejection of RULES has no rejected program in the suite"
     );
+}
+
+#[test]
+fn every_host_row_requires_its_reply_shape_and_arity() {
+    use vibra_ir::external::host::HostType;
+    for op in HostOp::ALL {
+        let row = op.row();
+        let mut program = InstKind::Host.example();
+        let f = &mut program.functions[0];
+        // Slot 0 holds the grant, 1 a reference and 2 a U64.
+        f.slots = 4;
+        f.blocks[0].insts.push(scalar(2, 0));
+        f.blocks[1].term = ret(3);
+        let args: Vec<_> = row
+            .parameters
+            .iter()
+            .map(|p| match p.ty {
+                HostType::U64 => Slot(2),
+                HostType::Str | HostType::Bytes | HostType::RelativePath => Slot(1),
+                _ => panic!("unclassified host parameter of {op:?}"),
+            })
+            .collect();
+        let expected = args.len();
+        f.blocks[0].term = Terminator::Host {
+            op,
+            grant: Slot(0),
+            args,
+            dst: Slot(3),
+            resume: BlockId(1),
+            shape: vibra_exec::ReplyShape {
+                ok: 0,
+                err: 1,
+                cases: row.error.cases().into_iter().zip(0..).collect(),
+            },
+        };
+        assert_eq!(verify(&program), Ok(()), "{op:?}");
+        let mut bad = program.clone();
+        if let Terminator::Host { shape, .. } = &mut bad.functions[0].blocks[0].term {
+            shape.cases.pop().expect("each host error has cases");
+        }
+        assert_eq!(
+            verify(&bad).unwrap_err().kind,
+            VerifyErrorKind::InvalidReplyShape(op)
+        );
+        if let Terminator::Host { args, .. } = &mut program.functions[0].blocks[0].term
+        {
+            args.push(Slot(1));
+        }
+        assert_eq!(
+            verify(&program).unwrap_err().kind,
+            VerifyErrorKind::Arity {
+                expected,
+                found: expected + 1
+            },
+            "{op:?}"
+        );
+    }
+}
+
+#[test]
+fn every_world_row_requires_the_receiver_and_labelled_arguments() {
+    use vibra_ir::external::host::TestWorldOp;
+    for op in TestWorldOp::ALL {
+        let expected = 1 + op.row().labelled.len();
+        let mut program = InstKind::Host.example();
+        let f = &mut program.functions[0];
+        f.blocks[0].insts.clear();
+        f.blocks[0].term = Terminator::TestWorld {
+            op: Some(op),
+            args: vec![Slot(0); expected],
+            dst: Slot(2),
+            resume: BlockId(1),
+        };
+        assert_eq!(verify(&program), Ok(()), "{op:?}");
+        if let Terminator::TestWorld { args, .. } =
+            &mut program.functions[0].blocks[0].term
+        {
+            args.pop();
+        }
+        assert_eq!(
+            verify(&program).unwrap_err().kind,
+            VerifyErrorKind::Arity {
+                expected,
+                found: expected - 1
+            },
+            "{op:?}"
+        );
+    }
 }

@@ -890,6 +890,7 @@ pub const RULES: &[(InstKind, &[&str])] = &[
         InstKind::Build,
         &[
             "SealedKindBuilt",
+            "ClassMismatch",
             "Arity",
             "ConsumedTwice",
             "UnknownSlot",
@@ -1021,6 +1022,7 @@ pub const RULES: &[(InstKind, &[&str])] = &[
         InstKind::Host,
         &[
             "InvalidReplyShape",
+            "FrameTooSmall",
             "Arity",
             "ClassMismatch",
             "UnknownSlot",
