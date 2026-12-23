@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-list-append"
+rule = "V2-RUNTIME-list-append"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#character-sequence-and-dictionary-operations: List.append is a new list with one more element at the end; the list it extended is unchanged, and a list whose source was released keeps its elements"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

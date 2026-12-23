@@ -1,0 +1,26 @@
+type ByteValue of U8
+  where fn takes {raw: U8} returns ok: Bool do return Bool.true() endfn
+  impl From(U8)
+    fn convert takes {value: U8} returns converted: Self do return ByteValue(value) endfn
+  endimpl
+endtype
+type Item of {data: ByteValue active: Bool} where valid else 9u8 endtype
+fn valid takes {raw: {active: Bool data: ByteValue}} returns ok: Bool do
+  return raw.active
+endfn
+fn copy takes {item: Item} returns r: Item do return item endfn
+fn read takes {result: Result(Item U8)} returns n: U8 do
+  match result
+    case Result.ok(value: Item(data: ByteValue(n))) return n
+    case Result.err(error: e) return e
+  endmatch
+endfn
+fn main returns r: {U8 U8} do
+  let data: ByteValue be From.convert(4u8) endlet
+  match Item(data: data active: Bool.true())
+    case Result.ok(value: original)
+      let Item(data: part active: flag) be copy(original) endlet
+      return {read(Item(data: part active: flag)) read(Item(data: part active: Bool.false()))}
+    case Result.err(error: e) return {e e}
+  endmatch
+endfn

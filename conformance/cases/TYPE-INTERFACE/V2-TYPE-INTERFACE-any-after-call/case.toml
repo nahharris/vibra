@@ -1,0 +1,13 @@
+id = "V2-TYPE-INTERFACE-any-after-call"
+rule = "V2-TYPE-INTERFACE-any-after-call"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#interface-values, 06-runtime.md#tail-calls: the result of a call is widened after the call returns"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

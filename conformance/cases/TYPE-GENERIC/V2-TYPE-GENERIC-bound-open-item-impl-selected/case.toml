@@ -1,0 +1,13 @@
+id = "V2-TYPE-GENERIC-bound-open-item-impl-selected"
+rule = "V2-TYPE-GENERIC-bound-open-item-impl-selected"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#bounds: a call on a type parameter selects an implementation in a generic type whose bound leaves an associated type open, and that type is the choice of the implementation the bound selects, for each of two"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

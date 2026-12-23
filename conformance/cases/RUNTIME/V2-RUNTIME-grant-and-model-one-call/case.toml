@@ -1,0 +1,14 @@
+id = "V2-RUNTIME-grant-and-model-one-call"
+rule = "V2-RUNTIME-grant-and-model-one-call"
+profile = "interpreterV2"
+operation = "workspaceRun"
+description = "02-type-system.md#interface-values: one call through an interface value type receives a sealed grant and a model; the grant's read is a host event, invocation 4 under the plan 3, and the model's member runs as package code with no event"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+hostWorld = "world.vibon"
+
+[expect]
+verdict = "accepted"
+targetRun = "target-run.vibon"

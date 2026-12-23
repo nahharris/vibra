@@ -1,0 +1,15 @@
+1-system-archive exit=0 (in 3-build.txt)
+2-harness-archive exit=0 (in 3-build.txt)
+3-build exit=0 (48 passed)
+4-differential exit=0 (41 passed, 0 failed)
+5-coverage exit=0 (27 passed, 0 failed)
+6-workspace exit=0, run with --no-fail-fast (3801 passed, 0 failed, 6 ignored)
+7-corpus exit=0 (1777 passed, 0 failed, 0 unknown, 0 unavailable; interpreter 383 matched; stepper and native 64 matched, 0 pending, 319 unavailable, 0 failed)
+8-fmt exit=0
+9-clippy exit=0
+10-clippy-linux exit=0
+11-doc exit=0 (RUSTDOCFLAGS=-D warnings)
+12-boundary exit=0 (46 passed)
+git-diff-check exit=0
+tested SHA 9ebb4233 for all (the commit after it adds this evidence and the README row only)
+origin/v0.0.3/m1 was 5acb4be0, the base of the branch, when fetched before the verification: the merge was a no-op

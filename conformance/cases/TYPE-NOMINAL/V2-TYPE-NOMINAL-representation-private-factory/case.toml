@@ -1,0 +1,13 @@
+id = "V2-TYPE-NOMINAL-representation-private-factory"
+rule = "V2-TYPE-NOMINAL-representation-private-factory"
+profile = "interpreterV2"
+operation = "workspaceRun"
+description = "02-type-system.md#representation-visibility: a public factory builds a private representation; the importer passes the value back unchanged and reads it through the owner"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "unknown"
+targetRun = "target-run.vibon"

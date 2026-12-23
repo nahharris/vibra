@@ -18,7 +18,48 @@ use vibra_ir::Type;
 use super::declare::Program;
 
 /// One type parameter: a function and the parameter's position.
-type Param = (usize, usize);
+pub(crate) type Param = (usize, usize);
+
+/// A body the checker checks with type parameters open, which an
+/// instantiation gives closed types: the slots of its depth bound are its
+/// type parameters, then, where `Self` is open, `Self` and each associated
+/// type of its interface in declaration order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Body {
+    /// A function, by program index: its body, the guards and defaults it
+    /// holds, and the contract guards checked under its substitution.
+    Function(usize),
+    /// A type, by program index: its invariant and the written bounds in its
+    /// declaration.
+    Type(usize),
+    /// An interface, by program index: the written bounds in its header.
+    Interface(usize),
+    /// An abstract member of an interface, by the interface's program index
+    /// and the member's position: its guards and labelled defaults.
+    Member(usize, usize),
+}
+
+/// What one record of a body's instantiation list notes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Noted {
+    /// A call of, or a reference to, the generic function: an instantiation
+    /// as "Generics" counts them. Its arguments may go on past the
+    /// function's type parameters to `Self` and the associated types of a
+    /// default member, which only the depth bound reads.
+    Instantiation(usize),
+    /// A widening that selects an implementation and so instantiates this
+    /// body of it.
+    Widening(Body),
+    /// A call that selects an implementation and so instantiates this body
+    /// of its interface.
+    Selection(Body),
+    /// A construction of this type, by program index, which instantiates its
+    /// invariant.
+    Construction(usize),
+    /// A type that mentions a type parameter and that the body holds: the
+    /// record's one type argument.
+    Held,
+}
 
 /// One instantiation inside a generic body: the function whose body holds
 /// it, the function it instantiates, its type arguments, and where.
@@ -70,12 +111,8 @@ fn path(start: Param, goal: Param, edges: &[Edge]) -> Option<Vec<usize>> {
     None
 }
 
-/// The diagnostics of every cycle of instantiations that expands a type
-/// parameter.
-pub(crate) fn expanding_instantiations(
-    program: &Program<'_>,
-    sites: &[Instantiation],
-) -> Vec<Diagnostic> {
+/// The edges `(caller, i)` to `(callee, j)` of `sites`.
+fn edges(program: &Program<'_>, sites: &[Instantiation]) -> Vec<Edge> {
     let generic = |function: usize| {
         program
             .functions
@@ -97,6 +134,38 @@ pub(crate) fn expanding_instantiations(
             }
         }
     }
+    edges
+}
+
+/// The type parameters on a cycle of instantiations that expands one of
+/// them: the cycles [`expanding_instantiations`] reports.
+pub(crate) fn expanding_params(
+    program: &Program<'_>,
+    sites: &[Instantiation],
+) -> BTreeSet<Param> {
+    let edges = edges(program, sites);
+    let mut params = BTreeSet::new();
+    for edge in edges.iter().filter(|edge| edge.expanding) {
+        if let Some(back) = path(edge.to, edge.from, &edges) {
+            params.insert(edge.from);
+            params.insert(edge.to);
+            params.extend(
+                back.iter()
+                    .filter_map(|step| edges.get(*step))
+                    .map(|step| step.to),
+            );
+        }
+    }
+    params
+}
+
+/// The diagnostics of every cycle of instantiations that expands a type
+/// parameter.
+pub(crate) fn expanding_instantiations(
+    program: &Program<'_>,
+    sites: &[Instantiation],
+) -> Vec<Diagnostic> {
+    let edges = edges(program, sites);
     let module_of = |site: usize| {
         sites
             .get(site)

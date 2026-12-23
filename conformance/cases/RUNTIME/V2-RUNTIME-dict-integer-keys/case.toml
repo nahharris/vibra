@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-dict-integer-keys"
+rule = "V2-RUNTIME-dict-integer-keys"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#character-sequence-and-dictionary-operations: a dict literal of unsorted integer keys holds them in numeric order, and a later duplicate key keeps the place of the earlier one with the later value"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

@@ -1,0 +1,26 @@
+[5ad004a7] cargo clippy --locked --offline --workspace --all-targets --all-features --target x86_64-unknown-linux-gnu --target-dir target/linux-lint -- -D warnings
+[5ad004a7] cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
+system exit=0
+[5ad004a7] cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
+harness exit=0
+[5ad004a7] cargo test --locked --offline -p vibra-build --all-features
+linux exit=0
+[1c9e756a] cargo fmt --all --check
+fmt exit=0
+[1c9e756a] cargo clippy --locked --offline --workspace --all-targets --all-features -- -D warnings
+build exit=0
+windows exit=0
+[1c9e756a] cargo doc --locked --offline --workspace --no-deps --all-features
+doc exit=0
+[1c9e756a] cargo test --locked --offline -p vibra-conformance --all-features --test it -- integer_conversions_on_every_executor the_checker_rejects_what_an_integer_type_has_no_operation_for
+[1c9e756a] cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
+system2 exit=0
+[1c9e756a] cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
+harness2 exit=0
+[1c9e756a] cargo test --locked --offline -p vibra-nexus -p vibra-exec --all-features intrinsic
+intrinsic exit=0
+[4aec7b73] cargo test --locked --offline -p vibra-conformance --all-features coverage
+coverage-first exit=101
+conversions exit=0
+[4aec7b73] cargo test --locked --offline -p vibra-conformance --all-features differential
+audit exit=101

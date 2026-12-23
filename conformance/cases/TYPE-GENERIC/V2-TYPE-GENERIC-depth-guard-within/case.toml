@@ -1,0 +1,13 @@
+id = "V2-TYPE-GENERIC-depth-guard-within"
+rule = "V2-TYPE-GENERIC-depth-guard-within"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#structural-types: a contract guard instantiates a function that wraps Self twice and passes it on; a call on a Box of a type 60 levels deep makes one 64 deep, within the limit"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

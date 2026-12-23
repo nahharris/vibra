@@ -70,7 +70,9 @@ fn every_code_that_decodes_is_the_code_of_its_operation() {
 
 /// A compiler row crosses to `nexus_intrinsic` as its position in the bridge's
 /// list, which is the list of the rows the context executes: `fs.validNames`
-/// is row 0 and `u8.equal` row 1, and a later row takes the next number.
+/// is row 0, `u8.equal` row 1, and the three assertions rows 2 to 4, and a
+/// later row takes the next number: the plain integer rows follow, the last
+/// `u64.compare` at 63.
 #[test]
 fn a_row_number_is_the_position_of_the_row_the_context_executes() {
     assert_eq!(vibra_nexus_bridge::INTRINSICS, vibra_nexus::INTRINSICS);
@@ -78,16 +80,26 @@ fn a_row_number_is_the_position_of_the_row_the_context_executes() {
         .iter()
         .map(|row| row.symbol())
         .collect::<Vec<_>>();
-    assert_eq!(symbols, ["fs.validNames", "u8.equal"]);
+    assert_eq!(
+        symbols[..5],
+        [
+            "fs.validNames",
+            "u8.equal",
+            "assert.true",
+            "assert.false",
+            "assert.equal"
+        ]
+    );
     assert_eq!(crate::fixture::row("fs.validNames"), 0);
     assert_eq!(crate::fixture::row("u8.equal"), 1);
+    assert_eq!(crate::fixture::row("assert.equal"), 4);
+    assert_eq!(crate::fixture::row("i8.add"), 5);
+    assert_eq!(crate::fixture::row("u64.compare"), 63);
 }
 
 /// An operation of the host registry crosses to `nexus_host` as its position in
-/// the bridge's list. The list is the operations the verifier admits, in the
-/// order of 06 "Host registry"; `fs.metadataStat`, `time.nowWall`, and
-/// `time.nowMonotonic`, whose replies the runtime does not represent, have no
-/// number.
+/// the bridge's list. The list is the operations the verifier admits,
+/// in append order.
 #[test]
 fn an_operation_number_is_the_position_of_the_operation_the_verifier_admits() {
     assert_eq!(vibra_nexus_bridge::HOST_OPERATIONS, vibra_exec::HOST_ROWS);
@@ -112,6 +124,9 @@ fn an_operation_number_is_the_position_of_the_operation_the_verifier_admits() {
             "env.readVar",
             "env.readArgs",
             "random.generateBytes",
+            "time.nowWall",
+            "time.nowMonotonic",
+            "fs.metadataStat",
         ]
     );
 }

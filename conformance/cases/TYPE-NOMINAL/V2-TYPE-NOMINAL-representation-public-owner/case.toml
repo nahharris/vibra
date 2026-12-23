@@ -1,0 +1,13 @@
+id = "V2-TYPE-NOMINAL-representation-public-owner"
+rule = "V2-TYPE-NOMINAL-representation-public-owner"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#representation-visibility: representation @public exposes the constructor wherever the type is visible"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

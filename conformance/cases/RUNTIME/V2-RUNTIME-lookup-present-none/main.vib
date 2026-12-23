@@ -1,0 +1,7 @@
+fn main
+  returns r: {Option(Option(I32)) Option(Option(I32)) Option(Option(I32)) Option(Option(I32))}
+  do
+    let xs: List(Option(I32)) be [Option.none()] endlet
+    let d: Dict(I32 Option(I32)) be [1i32: Option.none() 2i32: Option.some(value: 5i32)] endlet
+    return {xs(0u64) xs(1u64) d(1i32) d(3i32)}
+endfn

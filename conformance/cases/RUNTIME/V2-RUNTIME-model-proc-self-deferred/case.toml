@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-model-proc-self-deferred"
+rule = "V2-RUNTIME-model-proc-self-deferred"
+profile = "interpreterV2"
+operation = "workspaceTest"
+description = "06-runtime.md#tail-calls: a plan built through an interface value by a function and stored in a record defers the reboxing of its Self position to each await; the remainder holds the type it started from, and awaiting the stored plan again starts from the original receiver"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"
+testRun = "test-run.vibon"

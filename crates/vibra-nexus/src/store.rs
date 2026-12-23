@@ -27,8 +27,7 @@ use vibra_ir::arena::{
     STRIDE_BYTES, STRIDE_CELLS, STRIDE_CHARS, cells_offset, class, header, kind,
 };
 
-/// Cells before a function or plan's captures: function, frame size, arity.
-pub(crate) const FUNCTION_HEADER: u32 = 3;
+pub(crate) use vibra_ir::arena::FUNCTION_HEADER;
 
 /// The first offset a block may have. Offset `0` is never a value.
 const BASE: u32 = 32;
@@ -105,6 +104,26 @@ impl Cell {
         Self {
             class: class::REF,
             bits: value.0 as u64,
+        }
+    }
+
+    /// A type descriptor: the node `index` of the type table of the context.
+    /// Only [`crate::Context::type_descriptor`] makes one for a program, of
+    /// an index it checked.
+    pub(crate) const fn descriptor(index: u32) -> Self {
+        Self {
+            class: class::TYPE,
+            bits: index as u64,
+        }
+    }
+
+    /// The index of the node the cell names, when it holds a type descriptor.
+    #[must_use]
+    pub fn as_type(self) -> Option<u32> {
+        if self.class == class::TYPE {
+            u32::try_from(self.bits).ok()
+        } else {
+            None
         }
     }
 
@@ -604,6 +623,36 @@ impl Store {
             Self::field(value, cells_offset(len)) + u64::from(index) * 8,
             cell.bits,
         )
+    }
+
+    /// The bytes of the blocks `roots` reach, each block once at its block
+    /// size: what [`Store::live_size`] is when nothing but `roots` holds a
+    /// value and no frame is charged. A sealed value is counted as any other.
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Fault`] for a handle that names no live value.
+    pub fn reachable_size(&self, roots: impl IntoIterator<Item = Cell>) -> Done<u64> {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut pending: Vec<Ref> =
+            roots.into_iter().filter_map(Cell::as_ref).collect();
+        let mut size = 0_u64;
+        while let Some(block) = pending.pop() {
+            if !seen.insert(block.0) {
+                continue;
+            }
+            self.live_count(block)?;
+            size += u64::from(self.load32(Self::field(block, header::BLOCK_SIZE))?);
+            if u32::from(self.load8(Self::field(block, header::STRIDE))?)
+                == STRIDE_CELLS
+            {
+                let len = self.load32(Self::field(block, header::LEN))?;
+                for index in 0..len {
+                    pending.extend(self.read_cell(block, len, index)?.as_ref());
+                }
+            }
+        }
+        Ok(size)
     }
 
     /// A new chars-layout value of `kind` (a `Str` or an atom) holding `text`.

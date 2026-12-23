@@ -219,6 +219,16 @@ actual type arguments.
 
 The first native profile passes type descriptors at run time. A later
 optimization MAY specialize instead, only if no observation changes.
+
+The **type table** of a program is the list of the type descriptions its
+descriptors refer to. An entry is a form of the
+[type chapter](02-type-system.md#structural-types), what distinguishes two
+types of that form (an atom, the field or label names, an effect row, or the
+identity of a declaration), and its component types, each an earlier entry.
+No two entries are equal, so one type is one entry. An executable artifact
+carries the type table of its program, and the table is well formed when it
+satisfies those rules and nests no deeper than the type chapter allows.
+
 Dispatch through an interface value MUST keep the concrete implementation,
 within the restrictions of the
 [type chapter](02-type-system.md#interface-values): the call unboxes the
@@ -580,8 +590,8 @@ arena.
   reviewed runtime routines; it holds no arbitrary pointer into storage.
 
 The value kinds are closed: scalar, `Atom`, `Str`, `Bytes`, tuple, `List`,
-`Dict`, record, variant, wrapper, `Fn`, `Proc`, `Intent`, and sealed
-authority.
+`Dict`, record, variant, wrapper, `Fn`, `Proc`, `Intent`, interface value,
+and sealed authority.
 
 - `Bool` has the meaning of its variant declaration. Unboxing it is a
   choice of representation, not a second meaning.
@@ -591,6 +601,8 @@ authority.
   defaults, and type descriptors. A plan also keeps its operands and its
   own execution kind. The three checked types MUST NOT be erased into one
   pure callable that could run latent effects.
+- An interface value keeps the value it holds and the closed type of that
+  value.
 - A sealed authority envelope has a target kind, which is `HostResource` or
   `ActorEndpoint`; the identity of its provider and world; its scope and
   rights; its accounting lineage; and its lifetime and generation. Neither
@@ -909,6 +921,8 @@ encoding, and nothing decodes into one.
 - [`Encodable`](02-type-system.md#interfaces) is the bound that states
   which types have an encoding as far as their static type shows: a type
   that is not `Encodable` is rejected wherever an encoding is required.
+  An `interpret` root whose declared result type fails this bound MUST
+  be refused with `@command.invalidInput` before any executor runs.
 - An interface value whose held value is one of these gives an explicit
   encoding error, because its static type did not show it. It never gives a
   trap, a fake null, or a truncated value.
@@ -1853,8 +1867,8 @@ transfers: Call, TailCall, Return, Host, and Global.
 **Admission.** Before startup or any program action, the runtime MUST check
 the runtime ABI; the registry major, minor, and required symbols; the
 function and block counts; the entry's shape; the identity of the
-source-origin mapping; the target and CPU profile; and the driver and
-binding policy requirements.
+source-origin mapping; the well-formedness of the type table; the target
+and CPU profile; and the driver and binding policy requirements.
 
 - An old descriptor's guessed error-variant flag MUST NOT decide how
   `ExitCode` behaves.

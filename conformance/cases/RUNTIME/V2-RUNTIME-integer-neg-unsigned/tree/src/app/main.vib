@@ -1,0 +1,1 @@
+fn f returns r: U8 do return U8.neg(1u8) endfn

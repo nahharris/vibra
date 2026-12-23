@@ -1,0 +1,13 @@
+id = "V2-TYPE-INTERFACE-ordered-structural"
+rule = "V2-TYPE-INTERFACE-ordered-structural"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#dict-keys-equality-and-order: a tuple orders component-wise through its structural Ordered, a record is equal through its structural Equatable, and the default members of Ordered dispatch to the structural compare"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

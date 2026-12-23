@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-float-aggregate"
+rule = "V2-RUNTIME-float-aggregate"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#floating-point-operations: signed zeros, both infinities and a NaN keep their observation through a list"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

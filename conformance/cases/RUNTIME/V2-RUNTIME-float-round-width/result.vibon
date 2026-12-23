@@ -1,0 +1,1 @@
+{format: @value.v2 typeInfo: {kind: @tuple arguments: [@f32 @f64]} value: {kind: @tuple values: [16777216.0f32 16777217.0f64]}}

@@ -1,0 +1,14 @@
+fn main returns r: U8 do
+  let v: List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(I32)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) be [] endlet
+  let w be Flagged(flag: Bool.true() item: v) endlet
+  return 0u8
+endfn
+type Flagged(T) of {flag: Bool item: T}
+  where fn takes {f: {flag: Bool item: T}} returns ok: Bool do return keep(Wrap(inner: f)) endfn
+endtype
+
+type Wrap(U) of {inner: U} endtype
+
+fn keep(K) takes {x: K} returns ok: Bool do
+  return true
+endfn

@@ -288,7 +288,7 @@ Resolution reads only the captured source graph.
 | a literal that does not fit its type | `@type.numericOutOfRange`, the literal |
 | a module value whose initializer reaches itself | `@type.initializerCycle`, the `let`, related along the cycle |
 | a declared type whose expansion repeats | `@type.infiniteSize`, the whole declaration whose expansion first repeats, `type` to `endtype` |
-| a type nested more than 64 levels, a declared callable's own type included | `@type.depthExceeded`, the written type, the expression whose type it is, or a callable's deepest written parameter or result type |
+| a type nested more than 64 levels, a declared callable's own type and a closed type an instantiation makes included | `@type.depthExceeded`, the written type, the expression whose type it is, a callable's deepest written parameter or result type, or the call, reference, widening, construction, or written type that gives the closed type argument |
 | a generic callable that reaches itself at a type built around one of its own type parameters | `@type.expandingInstantiation`, the call or callable reference with the expanding type argument, related along the cycle |
 | an inadmissible dict key type | `@type.invalidDictKey`, the key type, or the first key when none is written |
 | `try` on a wrong carrier, in a callable with another carrier, or directly in a test | `@type.invalidTry`, the `try` |
@@ -446,7 +446,7 @@ change to this table, with a positive case and a nearest negative case.
 | a plan that is ambiguous or overlapping: two operations whose slots nest or overlap, or a subject one of whose parts selects several candidates and no ordinal settles which | `@tool.invalidPlan`, no location; for an ambiguous subject, one related span per candidate in source order |
 | an MCP or tool action the server's permissions, or an approval the caller pinned, deny | `@tool.actionDenied`, no location; for a pinned approval, related to every voiding cause in the order of the approval's `causes` list |
 | a tool limit reached, with an unknown, incomplete status | `@tool.limitExceeded`; the predicate when the limit stopped an obligation, whose status is then `unknown` and which gets no `@contract.unproved`; for [source nesting](05-tooling.md#program-arguments-execution-and-evaluation), the first token in source order nested more than the limit, the document's only diagnostic; for a test item that exhausts its work, attributed to the item; otherwise no location |
-| a value that cannot be shown: a function, a plan, or a grant, including one an interface value holds | `@tool.unsupportedValue`, the observed expression when one exists |
+| a value that cannot be shown: a function, a plan, or a grant, including one an interface value holds | `@tool.unsupportedValue`, the observed expression when one exists; for the root of an [`interpret` case](#case-operations-and-inputs), its whole declaration |
 | a build for a platform the toolchain does not emit | `@tool.unsupportedTarget`, no location |
 | a missing platform linker | `@tool.missingLinkTool`, no location |
 | a failed link step | `@tool.linkFailed`, no location |
@@ -521,7 +521,7 @@ this specification. They are never regenerated from an engine's output.
 | `format` | the same, plus one document | the formatted text and diagnostics |
 | `query` | a captured workspace, a subject, an offset, options | the versioned query result |
 | `edit` | a captured workspace, `operations`: one file holding the VIBON operation list | the edit plan, previewed |
-| `interpret` | one pure module, checked as a one-module workspace; its first function with no parameters is called | the canonical result or an observation failure; no host world |
+| `interpret` | one pure module, checked as a one-module workspace, and `entry`: the function it calls | the canonical result or an observation failure; no host world |
 | `eval` | one confined tree with its `project.vibon`, a subject, `arguments`: files each holding one `@value.v2` document | the canonical result document, or an observation error, or the diagnostics of a refused or limited evaluation |
 | `workspaceRun` | the same tree, one binary target | one `@targetRun.v2` document: startup, the entry's result, and the ordered audit trace in the supplied world |
 | `workspaceTest` | the same tree | one suite result with each test's trace, each test in a fresh world |
@@ -530,7 +530,13 @@ this specification. They are never regenerated from an engine's output.
 - A case names its inputs with the keys `source` (a source document),
   `project` (a project document), `data` (a list of data documents), `tree`
   (a confined tree, whose project document is `<tree>/project.vibon`), and
-  `hostWorld` (a host world document). A `query` case names `subject` (an
+  `hostWorld` (a host world document). An `interpret` case names `entry`
+  under `inputs`: a declaration reference, written as an atom as
+  `project.vibon`'s `entry` and `eval`'s `subject` are, to a function
+  without parameters, positional or labelled, that the source's module
+  `@app.main` declares at its top level, such as `entry = '@app.main.main'`.
+  A case without `entry`, or whose `entry` names no such function, is
+  malformed. A `query` case names `subject` (an
   atom, a position, or `@workspace`), `include`, and `expand` under
   `inputs`; its expectation `query` is the VIBON projection of the payload,
   and `index` an `@index.v2` document. An `edit` case names `operations`;
@@ -554,16 +560,29 @@ this specification. They are never regenerated from an engine's output.
 - Paths are relative to the case, confined, and checked by extension. The
   loader captures the tree first; a handler reads only that capture.
 - `interpret`'s entry is a fixture for observing values. It is not an
-  exception to the entry contract of a binary. A source that checks and
-  declares no function without parameters is `@tool.unavailable` at offset
-  0 of the source.
+  exception to the entry contract of a binary. A check that refutes the
+  source is observed alone, and nothing is called.
+  When the source checks but the selected function's result type is not
+  `Encodable`, the request is refused with `@command.invalidInput`. As for
+  an invalid `eval` input, the case expects `refuted`, no additional
+  diagnostic and no result. No executor runs.
+- An `interpret` case's expectation `result` is the `@value.v2` document of
+  the root's result. A result that cannot be shown, one that holds a
+  function, a plan, or a grant, has no document: the root returned, so the
+  verdict is the check's, and the run adds one diagnostic,
+  `@tool.unsupportedValue` at the whole declaration of the root, after the
+  check's. Such a case expects that diagnostic with its level and span and
+  states no `result`; a case that states both is malformed. Every executor
+  of the case is compared with that expectation.
 - The observed verdict of a check is `accepted` with no error;
   `unsupported` when every error is `@tool.unavailable`; otherwise
   `unknown` when an error is `@contract.unproved` or `@tool.limitExceeded`,
   as for the [command status](05-tooling.md#versioned-envelope-and-results);
   and `refuted` otherwise. An `interpret` run that ends in a host event is
   `unknown`, and the case observes the event and its diagnostic, which has
-  no location.
+  no location. An `interpret` run that ends in a trap is `unknown`, and the
+  case observes the trap's diagnostic by its code, its level and its origin,
+  and no result.
 - `workspaceRun` and `workspaceTest` may name one `@hostWorld.v2`
   document, inside the case directory and outside the source tree. Without
   it the default deterministic world applies. Every test and every executor

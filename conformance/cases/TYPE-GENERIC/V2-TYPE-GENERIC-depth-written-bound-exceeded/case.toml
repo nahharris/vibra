@@ -1,0 +1,18 @@
+id = "V2-TYPE-GENERIC-depth-written-bound-exceeded"
+rule = "V2-TYPE-GENERIC-depth-written-bound-exceeded"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "02-type-system.md#structural-types: a written bound instantiates the implementation it selects: a member that builds three lists around Self makes, from an argument 61 levels deep, a type 65 deep; the written type is rejected, and the following one within the limit is still checked"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@type.depthExceeded"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 39, end = 415 }

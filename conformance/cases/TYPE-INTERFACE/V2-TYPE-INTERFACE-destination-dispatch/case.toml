@@ -6,6 +6,7 @@ description = "02-type-system.md#dispatch: a member with no receiver slot is dis
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

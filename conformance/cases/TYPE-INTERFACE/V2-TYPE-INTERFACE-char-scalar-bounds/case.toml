@@ -1,0 +1,13 @@
+id = "V2-TYPE-INTERFACE-char-scalar-bounds"
+rule = "V2-TYPE-INTERFACE-char-scalar-bounds"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#character-sequence-and-dictionary-operations: Char.fromU32 is some up to U+D7FF and from U+E000 to U+10FFFF, and none for a surrogate or a value above U+10FFFF"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

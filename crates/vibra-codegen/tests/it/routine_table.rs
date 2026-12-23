@@ -137,6 +137,8 @@ fn atk_native_routine_table() {
     );
     assert_eq!(through(InstKind::Host), ["host"]);
     assert_eq!(through(InstKind::Plan), ["plan"]);
+    assert_eq!(through(InstKind::Type), ["type_descriptor"]);
+    assert_eq!(through(InstKind::Instantiate), ["instantiate"]);
     assert_eq!(through(InstKind::Await), ["await_plan", "tail_await"]);
     assert_eq!(through(InstKind::Jump), [""; 0]);
     assert_eq!(through(InstKind::EntryParams), [""; 0]);
@@ -265,14 +267,23 @@ fn the_table_has_one_row_for_each_generated_kind() {
     let routines: BTreeSet<&str> =
         ROUTINES.iter().map(|routine| routine.name).collect();
     assert_eq!(distinct, routines);
-    // The two kinds that are no call: a jump inside the step function, and
-    // the parameters of the entry, which the run of the entry fills.
+    // The three kinds that are no call: a jump inside the step function, the
+    // parameters of the entry, which the run of the entry fills, and the
+    // type table, which the context holds before the first step.
     let silent: Vec<InstKind> = CALLS
         .iter()
         .filter(|(_, names)| names.is_empty())
         .map(|(kind, _)| *kind)
         .collect();
-    assert_eq!(silent, [InstKind::Jump, InstKind::EntryParams]);
+    assert_eq!(
+        silent,
+        [
+            InstKind::Jump,
+            InstKind::EntryParams,
+            InstKind::Types,
+            InstKind::Implementations
+        ]
+    );
 }
 
 /// The generator's source names the parameters of the entry in its table and
@@ -436,11 +447,19 @@ fn audit(source: &str) -> Vec<String> {
         }
         seen_arms.extend(arms);
     }
-    // The parameters of the entry are no instruction: no arm emits them. An
-    // `await` is the plan callee of two arms, read above.
+    // The parameters of the entry and the two tables are no instruction: no
+    // arm emits them. An `await` is the plan callee of two arms, read above.
     let generated: Vec<&str> = GENERATED
         .iter()
-        .filter(|kind| !matches!(kind, InstKind::EntryParams | InstKind::Await))
+        .filter(|kind| {
+            !matches!(
+                kind,
+                InstKind::EntryParams
+                    | InstKind::Await
+                    | InstKind::Types
+                    | InstKind::Implementations
+            )
+        })
         .map(|kind| kind.name())
         .collect();
     if seen_arms != generated {

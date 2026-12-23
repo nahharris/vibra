@@ -233,8 +233,8 @@ pub(crate) fn named_as_value(
 
 /// The body of the closure of type `ty` a contract member named as a value
 /// becomes, given `call`, the member's application to the closure's own
-/// arguments: a procedure value awaits the plan `call` builds when it runs,
-/// and a function value calls the member in tail position.
+/// arguments: a procedure value returns the `await` of the plan `call` builds
+/// when it runs, and a function value calls the member, both in tail position.
 pub(crate) fn closure_body(
     ty: &Type,
     call: Node,
@@ -242,12 +242,13 @@ pub(crate) fn closure_body(
 ) -> Node {
     if let Type::Proc(_) = ty {
         let origin = call.origin.clone();
-        return Node::new(
+        let awaited = Node::new(
             IrExpr::Await {
                 plan: Box::new(call),
             },
-            origin,
+            origin.clone(),
         );
+        return Node::new(IrExpr::Return(Box::new(awaited)), origin);
     }
     let mut call = call;
     tail(&mut call);

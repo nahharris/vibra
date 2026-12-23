@@ -1,0 +1,10 @@
+interface Lonely
+  fn weigh takes {x: Self} labelled {extra: I32 be 1i32} returns r: I32 endfn
+endinterface
+fn heaviest takes {x: Option(Lonely)} returns r: I32 do
+  return match x
+    case Option.some(value: held) I32.add(Lonely.weigh(held) Lonely.weigh(held extra: 2i32))
+    case Option.none() 7i32
+  endmatch
+endfn
+fn main returns r: I32 do return heaviest(Option.none()) endfn

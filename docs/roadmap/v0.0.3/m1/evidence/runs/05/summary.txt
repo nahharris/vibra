@@ -1,0 +1,36 @@
+[6809f225] cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
+1-system-archive exit=0
+[6809f225] cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
+2-harness-archive exit=0
+[6809f225] cargo test --locked --offline -p vibra-conformance --all-features --test it -- checked_arithmetic the_checker_rejects_what_an_integer_type_has_no_operation_for atk_native_trap_origin
+13-focused exit=0
+[6809f225] cargo test --locked --offline -p vibra-build --all-features
+3-build exit=0
+[6809f225] cargo test --locked --offline -p vibra-conformance --all-features differential
+4-differential exit=101
+[6809f225] cargo test --locked --offline -p vibra-conformance --all-features coverage
+[474d3302] cargo test --locked --offline -p vibra-conformance --all-features differential
+5-coverage exit=0
+[474d3302] cargo test --locked --offline --workspace --all-targets --all-features
+4-differential exit=0
+[474d3302] cargo test --locked --offline -p vibra-conformance --all-features coverage
+5-coverage exit=0
+6-workspace exit=101
+[474d3302] cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases
+[599853b7] cargo test --locked --offline -p vibra-nexus-bridge --all-features --test it
+14-bridge exit=0
+[599853b7] cargo test --locked --offline --workspace --all-targets --all-features
+6-workspace exit=101
+7-corpus exit=0
+[599853b7] cargo fmt --all --check
+[599853b7] cargo test --locked --offline --workspace --all-targets --all-features
+8-fmt exit=0
+[599853b7] cargo clippy --locked --offline --workspace --all-targets --all-features -- -D warnings
+9-clippy exit=0
+[599853b7] cargo clippy --locked --offline --workspace --all-targets --all-features --target x86_64-unknown-linux-gnu --target-dir target/linux-lint -- -D warnings
+10-clippy-linux exit=0
+[599853b7] cargo doc --locked --offline --workspace --no-deps --all-features
+11-doc exit=0
+[599853b7] cargo test --locked --offline -p vibra-conformance --test it -- architecture_boundary:: diagnostic_registry:: evidence:: ambient_reads::
+12-boundary exit=0
+6-workspace exit=0

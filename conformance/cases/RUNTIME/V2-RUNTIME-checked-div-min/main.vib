@@ -1,0 +1,5 @@
+use @std.core.ArithmeticError enduse
+
+fn main returns r: Result(I64 ArithmeticError) do
+  return I64.divChecked(-9223372036854775808i64 -1i64)
+endfn

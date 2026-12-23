@@ -6,6 +6,7 @@ description = "02-type-system.md#callable-types: a Fn type with two distinct lab
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

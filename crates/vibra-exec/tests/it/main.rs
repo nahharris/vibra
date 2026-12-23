@@ -27,6 +27,7 @@ mod inst_kinds;
 mod intrinsic;
 mod kinds;
 mod text;
+mod types;
 
 fn scalar(dst: u32, bits: u64) -> Inst {
     Inst::Scalar {
@@ -94,6 +95,25 @@ fn a_well_formed_program_verifies() {
         ],
     );
     assert_eq!(verify(&program(vec![main, callee])), Ok(()));
+}
+
+/// The root record is supplied after verification. Check the entry slot
+/// used by binary and expression roots and a second function selectable
+/// by a test table even when no direct call reaches it.
+#[test]
+fn admission_checks_every_root_before_emission() {
+    let root = || function(0, false, 1, vec![block(vec![scalar(0, 7)], ret(0))]);
+    for index in 0..2 {
+        let mut ir = program(vec![root(), root()]);
+        vibra_exec::verified(&ir).expect("both functions verify");
+        ir.functions[index].blocks[0].insts.clear();
+        assert_eq!(
+            vibra_exec::verified(&ir)
+                .expect_err("return without a value")
+                .kind,
+            VerifyErrorKind::ReadOfEmpty(Slot(0))
+        );
+    }
 }
 
 #[test]
@@ -886,4 +906,15 @@ fn v4_scalar_classes_are_checked_through_transfers_and_joins() {
         function(1, false, 1, vec![block(Vec::new(), ret(0))]),
     ]);
     assert_eq!(verify(&polymorphic_identity), Ok(()));
+}
+
+#[test]
+fn divergence_dead_definition_cannot_supply_a_live_read() {
+    let mut program = join(Vec::new());
+    let blocks = &mut program.functions[0].blocks;
+    blocks[1].term = ret(1);
+    blocks[3].term = ret(1);
+    assert_eq!(rejected(&program), VerifyErrorKind::ReadOfEmpty(Slot(1)));
+    program.functions[0].blocks[3].term = ret(0);
+    assert_eq!(verify(&program), Ok(()));
 }

@@ -7,8 +7,8 @@ use vibra_codegen::{EmitError, Inputs, Target, emit};
 use vibra_exec::{EntryParam, Program, verified};
 use vibra_nexus_bridge::{
     ARCHIVE_BASELINE, ARCHIVE_TRIPLE, Admitted, Fact, NexusContext, OwnedProgram,
-    PROGRAM_SYMBOL, STATUS_WAIT, VibraConstant, VibraFunction, VibraParam,
-    VibraProgram, VibraTable, launch_data,
+    PROGRAM_SYMBOL, STATUS_WAIT, VibraConstant, VibraFunction, VibraImplementation,
+    VibraParam, VibraProgram, VibraTable, VibraType, launch_data,
 };
 
 use crate::image::{self, Image, Place};
@@ -67,6 +67,10 @@ pub fn read_descriptor(bytes: &[u8]) -> OwnedProgram {
             origins: VibraTable::EMPTY,
             launch_record: VibraTable::EMPTY,
             params: VibraTable::EMPTY,
+            types: VibraTable::EMPTY,
+            type_components: VibraTable::EMPTY,
+            implementations: VibraTable::EMPTY,
+            implementation_words: VibraTable::EMPTY,
         },
         functions: table(
             offset_of!(VibraProgram, functions),
@@ -132,6 +136,48 @@ pub fn read_descriptor(bytes: &[u8]) -> OwnedProgram {
                 )
             })
             .collect(),
+        types: table(offset_of!(VibraProgram, types), size_of::<VibraType>())
+            .into_iter()
+            .map(|row| VibraType {
+                form: image.u32(on(row, offset_of!(VibraType, form))),
+                head: image.u32(on(row, offset_of!(VibraType, head))),
+                first: image.u32(on(row, offset_of!(VibraType, first))),
+                count: image.u32(on(row, offset_of!(VibraType, count))),
+            })
+            .collect(),
+        type_components: table(
+            offset_of!(VibraProgram, type_components),
+            size_of::<u32>(),
+        )
+        .into_iter()
+        .map(|row| image.u32(row))
+        .collect(),
+        implementations: table(
+            offset_of!(VibraProgram, implementations),
+            size_of::<VibraImplementation>(),
+        )
+        .into_iter()
+        .map(|row| {
+            let field = |offset: usize| image.u32(on(row, offset));
+            VibraImplementation {
+                interface: field(offset_of!(VibraImplementation, interface)),
+                binders: field(offset_of!(VibraImplementation, binders)),
+                receiver: field(offset_of!(VibraImplementation, receiver)),
+                first: field(offset_of!(VibraImplementation, first)),
+                arguments: field(offset_of!(VibraImplementation, arguments)),
+                choices: field(offset_of!(VibraImplementation, choices)),
+                members: field(offset_of!(VibraImplementation, members)),
+                reserved: field(offset_of!(VibraImplementation, reserved)),
+            }
+        })
+        .collect(),
+        implementation_words: table(
+            offset_of!(VibraProgram, implementation_words),
+            size_of::<u32>(),
+        )
+        .into_iter()
+        .map(|row| image.u32(row))
+        .collect(),
     }
 }
 
@@ -162,6 +208,10 @@ fn check(label: &str, program: &Program, given: &Inputs, admitted: &Admitted) {
     assert_eq!(admitted.launch_record(), &saved, "{label}");
     assert_eq!(admitted.origins(), program.origins, "{label}");
     assert_eq!(admitted.globals(), program.globals.len(), "{label}");
+    // The type table admission keeps is the one the stepper installs.
+    let stepped = vibra_nexus_eval::type_table(program).expect("a canonical table");
+    assert_eq!(admitted.types(), &stepped, "{label}");
+    assert_eq!(admitted.types().len(), program.types.len(), "{label}");
 
     let leaves = program
         .entry_params
@@ -233,6 +283,98 @@ fn the_emitted_descriptor_is_admitted() {
         }
     }
     assert!(without_leaves > 0 && with_leaves > 0);
+}
+
+/// The type table of a built object is what `Fact::Types` holds to the
+/// canonical rules: the tables of an emitted object, read back from its
+/// bytes and changed in one row, are refused as the type table, with the
+/// node, the value found and the value wanted.
+#[test]
+fn a_changed_type_table_of_a_built_object_is_refused() {
+    type Change = fn(&mut OwnedProgram);
+    let program = programs::typed();
+    let changes: [(Change, &str); 12] = [
+        (
+            |it| it.types[0].form = 25,
+            "the form of type 0: found 25, wanted a code below 25",
+        ),
+        (
+            |it| it.types[1].first += 1,
+            "the first component of type 1: found 1, which leaves a gap, wanted 0",
+        ),
+        (
+            |it| it.types[2].first -= 1,
+            "the first component of type 2: found 0, which overlaps the type \
+             before it, wanted 1",
+        ),
+        (
+            |it| it.types[1].count = 9_999,
+            "the component count of type 1: found 9999 from 0, wanted an end \
+             within the 12 components",
+        ),
+        (
+            |it| it.type_components.push(0),
+            "the component table: found 13 components, wanted the 12 of its types",
+        ),
+        (
+            |it| it.type_components[0] = 1,
+            "a component of type 1: found type 1, wanted a type below 1",
+        ),
+        (
+            |it| it.type_components[0] = 2,
+            "a component of type 1: found type 2, wanted a type below 1",
+        ),
+        (
+            |it| it.type_components[0] = 9_999,
+            "a component of type 1: found type 9999, wanted a type below 1",
+        ),
+        (
+            |it| it.types[2].head = 3,
+            "the head of type 2: found 3, wanted 2",
+        ),
+        (
+            |it| it.types[0].head = 1,
+            "the head of type 0: found 1, wanted 0",
+        ),
+        (
+            |it| {
+                let last = it.types.len() - 1;
+                it.types[last] = VibraType {
+                    first: it.types[last].first,
+                    ..it.types[0]
+                };
+            },
+            "type 16: found a type equal to an earlier one, wanted a type of its own",
+        ),
+        (
+            |it| {
+                // The list takes the tuple's first component, which becomes the
+                // element again.
+                it.type_components[1] = 0;
+                it.types[1].count = 2;
+                it.types[2].first += 1;
+                it.types[2].count -= 1;
+                it.types[2].head -= 1;
+            },
+            "the component count of type 1: found 2, wanted 1",
+        ),
+    ];
+    for target in TARGETS {
+        let object = emitted(&program, &target);
+        let whole = for_this_host(object.as_bytes(), &target);
+        // `{List(I32) List(I32)}` is the first type interned.
+        let forms = whole.types.iter().map(|row| row.form).collect::<Vec<_>>();
+        assert_eq!(forms[..3], [2, 16, 17], "{}", target.triple());
+        assert_eq!((whole.types.len(), whole.type_components.len()), (17, 12));
+        whole.admit().expect("the object as it was emitted");
+        for (change, line) in changes {
+            let mut changed = for_this_host(object.as_bytes(), &target);
+            change(&mut changed);
+            let refusal = changed.admit().expect_err(line);
+            assert_eq!(refusal.fact(), Fact::Types, "{refusal}");
+            assert_eq!(refusal.to_string(), format!("type table: {line}"));
+        }
+    }
 }
 
 /// The two leaves of the slice, whose second recipe has a policy and is bound

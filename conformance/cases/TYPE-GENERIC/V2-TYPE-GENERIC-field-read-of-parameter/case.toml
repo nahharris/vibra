@@ -1,0 +1,13 @@
+id = "V2-TYPE-GENERIC-field-read-of-parameter"
+rule = "V2-TYPE-GENERIC-field-read-of-parameter"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#generics: a generic function reads a field of its parameter, of a declared and of a structural record, at each type it is called at"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

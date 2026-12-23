@@ -13,7 +13,9 @@ use vibra_workspace::run::PreparedTarget;
 
 use crate::discovery::Tree;
 use crate::linked::not_run;
-use crate::targets::{UNCOVERED, directories, project, slice_case, target};
+use crate::targets::{
+    REFUSED, REFUSED_TYPE, directories, project, refusing, slice_case, target,
+};
 use crate::unsupported::options;
 
 const WINDOWS: &str = Target::WINDOWS_X64.triple();
@@ -60,8 +62,7 @@ fn diagnosed(error: &BuildError, triple: &str, code: DiagnosticCode) -> String {
     message.to_owned()
 }
 
-/// A program for each way the lowering names what it refuses: an operation, a
-/// narrowing, and a form.
+/// A closure whose default is a constant only constructed IR has.
 fn refused() -> Vec<(PreparedTarget, &'static str)> {
     let uses = "use @std.env.EnvReadArgs enduse
         use @std.fs.DirReadText enduse
@@ -69,7 +70,7 @@ fn refused() -> Vec<(PreparedTarget, &'static str)> {
         use @std.process.ExitCode enduse";
     let effects = "@std.env.EnvReadArgs @std.fs.DirReadText";
     let grants = directories(&["notes"], "");
-    let narrowing = target(
+    let mut refused = target(
         &project(effects, &grants),
         &format!(
             "{uses}
@@ -77,22 +78,13 @@ fn refused() -> Vec<(PreparedTarget, &'static str)> {
               returns code: ExitCode performs {{DirReadText}}
               do
                 let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
-                let _ be DirReadText.sub(notes at) endlet
+                {REFUSED}
                 return ExitCode(0u8)
-              endproc"
+              endproc{REFUSED_TYPE}"
         ),
     );
-    let record = target(
-        &project(effects, &grants.replace("@notes", "@held.notes")),
-        &format!(
-            "{uses}
-            proc main takes {{args: EnvReadArgs held: {{notes: DirReadText}}}}
-              returns code: ExitCode do return ExitCode(0u8) endproc"
-        ),
-    );
-    let mut refused = vec![(narrowing, "grant.sub"), (record, form::ENTRY_RECORD)];
-    refused.extend(UNCOVERED.iter().map(|case| (case.target(), case.symbol)));
-    refused
+    refused.program = refusing(&refused.program);
+    vec![(refused, form::OTHER_LITERAL)]
 }
 
 /// 06 Native execution: "It MUST reject an unsupported instruction and MUST NOT
@@ -113,53 +105,42 @@ fn a_refused_form_is_unavailable_and_emits_nothing() {
 
 #[test]
 fn unavailable_points_to_the_literal_or_call_in_the_source() {
-    for (statement, form, name) in [
-        ("let _ be 1i32 endlet", "1i32", form::OTHER_LITERAL),
-        (
-            "let _ be MonotonicClock.read(clock) endlet",
-            "MonotonicClock.read(clock)",
-            "time.nowMonotonic",
+    // The diagnostic points to the default literal inside the closure.
+    let (form, name) = ("Refused(1u8 2u8)", form::OTHER_LITERAL);
+    let grants = directories(&["notes"], "").replace("after: []}", "after: []} @clock: {provider: @host.time.monotonic resource: {kind: @systemClock} after: []}");
+    let source = format!(
+        r#"use @std.env.EnvReadArgs enduse
+        use @std.fs.DirReadText enduse
+        use @std.fs.RelativePath enduse
+        use @std.process.ExitCode enduse
+        use @std.time.MonotonicClock enduse
+        proc main takes {{args: EnvReadArgs notes: DirReadText clock: MonotonicClock}}
+          returns code: ExitCode performs {{DirReadText MonotonicClock}}
+          do
+            let Result.ok(value: at) be RelativePath(["é.txt"]) endlet
+            {REFUSED}
+            return ExitCode(0u8)
+          endproc{REFUSED_TYPE}"#
+    );
+    let mut prepared = target(
+        &project(
+            "@std.env.EnvReadArgs @std.fs.DirReadText @std.time.MonotonicClock",
+            &grants,
         ),
-        (
-            "let _ be DirReadText.sub(notes at) endlet",
-            "DirReadText.sub(notes at)",
-            "grant.sub",
-        ),
-    ] {
-        let grants = directories(&["notes"], "").replace("after: []}", "after: []} @clock: {provider: @host.time.monotonic resource: {kind: @systemClock} after: []}");
-        let source = format!(
-            r#"use @std.env.EnvReadArgs enduse
-            use @std.fs.DirReadText enduse
-            use @std.fs.RelativePath enduse
-            use @std.process.ExitCode enduse
-            use @std.time.MonotonicClock enduse
-            proc main takes {{args: EnvReadArgs notes: DirReadText clock: MonotonicClock}}
-              returns code: ExitCode performs {{DirReadText MonotonicClock}}
-              do
-                let Result.ok(value: at) be RelativePath(["é.txt"]) endlet
-                {statement}
-                return ExitCode(0u8)
-              endproc"#
-        );
-        let prepared = target(
-            &project(
-                "@std.env.EnvReadArgs @std.fs.DirReadText @std.time.MonotonicClock",
-                &grants,
-            ),
-            &source,
-        );
-        let error = build_object(&prepared, WINDOWS).expect_err(form);
-        let diagnostic = error.diagnostic("@app", WINDOWS);
-        assert_eq!(diagnostic.code(), DiagnosticCode::ToolUnavailable);
-        assert!(diagnostic.message().contains(name), "{diagnostic:?}");
-        let start = source.find(form).unwrap();
-        assert_eq!(diagnostic.source_id(), Some("src/app/main.vib"), "{form}");
-        assert_eq!(
-            diagnostic.primary_span(),
-            ByteSpan::new(start, start + form.len()),
-            "{form}"
-        );
-    }
+        &source,
+    );
+    prepared.program = refusing(&prepared.program);
+    let error = build_object(&prepared, WINDOWS).expect_err(form);
+    let diagnostic = error.diagnostic("@app", WINDOWS);
+    assert_eq!(diagnostic.code(), DiagnosticCode::ToolUnavailable);
+    assert!(diagnostic.message().contains(name), "{diagnostic:?}");
+    let start = source.find(form).unwrap();
+    assert_eq!(diagnostic.source_id(), Some("src/app/main.vib"), "{form}");
+    assert_eq!(
+        diagnostic.primary_span(),
+        ByteSpan::new(start, start + form.len()),
+        "{form}"
+    );
 }
 
 fn file_failure(error: &BuildError, action: &str) {

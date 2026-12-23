@@ -1,0 +1,7 @@
+fn main
+  returns r: {U64 Option(Str) Option(Str) Bytes List(Char) Str}
+  do
+    let s be "a😀é" endlet
+    let Str(scalars) be s endlet
+    return {Str.length(s) Str.slice(s 1u64 2u64) Str.slice(s 2u64 4u64) Str.toUtf8(s) scalars s}
+endfn

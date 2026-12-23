@@ -1,0 +1,13 @@
+id = "V2-TYPE-CONTROL-match-bool-case"
+rule = "V2-TYPE-CONTROL-match-bool-case"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#evaluation: Bool's case patterns test the subject's case, and only the matching body runs"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

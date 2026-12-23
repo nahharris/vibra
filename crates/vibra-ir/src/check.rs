@@ -16,7 +16,7 @@ use crate::expr::{
     Slots, call_shape, check_field_set, expect,
 };
 use crate::external::{CompilerIntrinsic, RowType};
-use crate::module_set::{Gathered, ordered_targets};
+use crate::module_set::Gathered;
 use crate::{
     Callable, EffectFault, Facts, IrError, Library, NamedTypes, Type, effects,
 };
@@ -466,7 +466,9 @@ impl Checker<'_> {
                 }
                 match frame.next_operand(input)? {
                     Some(operand) => Next::Operand(operand),
-                    None => Next::Done(self.constructed(value_type, sink)?),
+                    None => {
+                        Next::Done(self.constructed(value_type, construction, sink)?)
+                    }
                 }
             }
             Expr::Field { record, field } => match stage {
@@ -659,8 +661,9 @@ impl Checker<'_> {
         }
         if intrinsic == CompilerIntrinsic::DictFromList
             && let Some(facts) = sink.facts()
+            && let Some(key) = type_arguments.first()
         {
-            facts.enter(ordered_targets(&self.tables));
+            facts.compare_keys(&self.tables, key);
         }
         if sink.facts().is_some() {
             let mut callees = Vec::new();
@@ -890,6 +893,7 @@ impl Checker<'_> {
     fn constructed(
         &self,
         value_type: &Type,
+        construction: &Construction,
         sink: &mut Sink<'_>,
     ) -> Result<Type, IrError> {
         let mut ty = value_type.clone();
@@ -905,8 +909,19 @@ impl Checker<'_> {
         if let Type::Declared(id, _) = value_type
             && let Some(facts) = sink.facts()
         {
-            if self.tables.library.get(Library::Dict) == Some(id) {
-                facts.enter(ordered_targets(&self.tables));
+            if let Some([key, _]) =
+                self.tables.library.arguments_of(Library::Dict, value_type)
+            {
+                if matches!(construction,Construction::Dict(entries) if entries.len()<2)
+                {
+                    // No pair of keys can be compared. Keep the conservative
+                    // module-cycle edges, but do not enter a comparison at run time.
+                    facts
+                        .calls
+                        .extend(crate::module_set::ordered_targets(&self.tables));
+                } else {
+                    facts.compare_keys(&self.tables, key);
+                }
             } else if let Some(invariant) = self.tables.definition(id)?.invariant()
                 && invariant.consequence.is_some()
             {
@@ -935,7 +950,7 @@ impl Checker<'_> {
         {
             self.check_dict_key(key_type)?;
             if let Some(facts) = sink.facts() {
-                facts.enter(ordered_targets(&self.tables));
+                facts.compare_keys(&self.tables, key_type);
             }
             (key_type.clone(), value.clone())
         } else {
@@ -974,7 +989,7 @@ impl Checker<'_> {
                     let callee =
                         self.instantiated_function(*function, type_arguments)?;
                     if let Some(facts) = sink.facts() {
-                        facts.enter([*function]);
+                        facts.direct(*function, type_arguments);
                     }
                     callee
                 }
@@ -1079,11 +1094,6 @@ impl Checker<'_> {
         }
         let result = arrived(frame.kept.pop())?;
         if tail {
-            if matches!(result, Type::Intent(_)) {
-                return Err(IrError::InvalidExpression(
-                    "a tail call of a procedure builds a plan".to_owned(),
-                ));
-            }
             expect(
                 &self.enclosing_result("a tail call outside a callable")?,
                 &result,

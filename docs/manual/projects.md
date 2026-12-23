@@ -69,6 +69,17 @@ startup, and completed host calls separately. [Tooling](tooling.md)
 
 ## Write and select tests
 
+Each test starts with 100,000,000 reductions. Evaluating a checked expression
+costs one, including each visit in a loop. A test-world operation costs 1,024
+more, plus one per byte delivered or returned. For example, writing `"é"`
+costs 1,026 beyond evaluating the expressions. A typed error costs only
+1,024. Resource names do not count.
+
+If the next charge would exceed the budget, the item ends as
+`@test.exhausted` with `@tool.limitExceeded`. The command lists
+`testReductions` in `limits.reached` and reports an incomplete run.
+Later tests still run with their own budgets.
+
 Place test modules under `tests/`. A declaration opens with
 `test "name"`, includes a `do` body, and ends with `endtest`. Import
 `@std.assert` and pass expected before actual to `assert.equal`. Use
@@ -93,11 +104,26 @@ test "greets by name"
 endtest
 ```
 
+You can store an assertion in a local or pass it to a helper. For example,
+after `let check: Fn({Bool} Void) be assert.true endlet`, a failing
+`check(false)` points to that call and names `assert.true`.
+
 Tests run on the interpreter. Selected tests are checked before execution
 and each test runs in a fresh fake world. When testing operations, receive
 a `TestWorld` parameter and declare the effects the test uses. Populate
 its fixtures, pass the resulting grants to the unit under test, and assert
-on observations such as output, file contents, or typed errors. The gate
+on observations such as output, file contents, or typed errors. An empty
+file path or a file that would also be a parent directory ends that test
+with `@test.conflictingFixture` at the `await`. The next test still runs in
+its own world. See the [fixture example](../../conformance/cases/RUNTIME/V2-RUNTIME-test-world-fixtures/tree/tests/run.vib).
+The gate
 tests cover the metrics grant present and absent, reader denial, shared
 limits, and the usage error. [Hello tests](../../examples/hello/tests/greeting.vib),
 [gate tests](../../examples/gate/tests/main.vib)
+
+An `interpret` conformance case needs a result type that satisfies
+`Encodable`. A record containing a function makes the request invalid
+before the function runs. If an interface such as `Any` hides a callable,
+plan or grant, even inside a collection, observation fails at run time
+with `@tool.unsupportedValue`. An `assert.equal` that encounters such a
+value reports an observation failure without showing either operand.

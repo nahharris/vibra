@@ -23,6 +23,7 @@ mod contract;
 mod ctfe;
 mod cycle;
 mod declare;
+mod depth;
 mod effects;
 mod expr;
 mod facts;
@@ -83,10 +84,10 @@ pub const PROOF_DERIVATIONS: &str = "proofDerivations";
 /// when nothing was rejected, the checked module set.
 #[derive(Clone, Debug)]
 pub struct CheckResult {
+    interpret_invalid_input: bool,
     diagnostics: Vec<Diagnostic>,
     notes: Vec<String>,
     module_set: Option<Arc<CheckedModuleSet>>,
-    entry: Option<usize>,
     types: Option<String>,
     /// The records of the `@types.v2` document, until the facts are final.
     types_entries: Option<lower::TypesEntries>,
@@ -185,19 +186,26 @@ impl CheckedTest {
 /// ([`CheckResult::decided`]), each finding of the review of checked
 /// guards and constant constructions (a proof that fails or reaches a
 /// limit, a guard outside the certified fragment, a pattern a construction
-/// may not match, a lost obligation), and an entry the source does not
-/// declare. Every other error, `@tool.unavailable` at a form this checker
+/// may not match, a lost obligation). Every other error, `@tool.unavailable` at a form this checker
 /// does not support among them, leaves what rests on it not exact.
 pub(crate) fn recovers(diagnostic: &Diagnostic, exact: &[Diagnostic]) -> bool {
     diagnostic.level() == Level::Error && !exact.contains(diagnostic)
 }
 impl CheckResult {
+    /// The command result of a refused observation request. This is separate
+    /// from source diagnostics because the module itself remains valid.
+    #[must_use]
+    pub fn interpret_refusal(&self) -> Option<&'static str> {
+        self.interpret_invalid_input
+            .then_some("@command.invalidInput")
+    }
+
     fn rejected(diagnostics: Vec<Diagnostic>) -> Self {
         Self {
+            interpret_invalid_input: false,
             diagnostics,
             notes: Vec::new(),
             module_set: None,
-            entry: None,
             types: None,
             types_entries: None,
             functions: Vec::new(),
@@ -369,11 +377,27 @@ impl CheckResult {
         self.bare_requires.get(&function)
     }
 
-    /// The module-set index of the first function with no parameter that
-    /// the first local module declares.
+    /// The module-set index of the function the reference `entry` names,
+    /// written as an atom (`@app.main.main`): a module-level function of a
+    /// checked module with no parameters, positional or labelled. `None`
+    /// when no module set was built, when `entry` names no lowered
+    /// module-level function, and when the function has a parameter.
     #[must_use]
-    pub const fn entry(&self) -> Option<usize> {
-        self.entry
+    pub fn root(&self, entry: &str) -> Option<usize> {
+        let set = self.module_set.as_ref()?;
+        let qualified = entry.strip_prefix('@')?;
+        let (_, index) = self.functions.iter().find(|(name, _)| name == qualified)?;
+        let function = set.functions().get(*index)?;
+        let parameterless = match function.signature.type_info() {
+            vibra_ir::Type::Fn(signature) => {
+                signature.parameters.is_empty() && signature.labels.entries().is_empty()
+            }
+            vibra_ir::Type::Proc(signature) => {
+                signature.parameters.is_empty() && signature.labels.entries().is_empty()
+            }
+            _ => false,
+        };
+        parameterless.then_some(*index)
     }
 }
 
@@ -498,7 +522,6 @@ fn check_with(
             result.tests.clear();
             result.test_set = None;
         }
-        result.entry = None;
         result.functions.clear();
         result.bare_requires.clear();
     }
@@ -509,8 +532,8 @@ fn check_with(
 /// workspace with the embedded standard library.
 ///
 /// The source keeps `source_id` as its identity, so its diagnostics and
-/// spans are those the workspace check reports for the same module. The
-/// entry is the first function with no parameter it declares.
+/// spans are those the workspace check reports for the same module, whose
+/// path is `@app.main`.
 #[must_use]
 pub fn check_source(source_id: &str, source: &str) -> CheckResult {
     let stdlib = match load_stdlib() {
@@ -538,39 +561,96 @@ pub fn check_source(source_id: &str, source: &str) -> CheckResult {
 pub struct Interpretation {
     /// The check of the source.
     pub check: CheckResult,
-    /// The run, when the source was accepted and has an entry.
+    /// The module-set index of the root, when the source was accepted.
+    pub root: Option<usize>,
+    /// The run, when the source was accepted.
     pub run: Option<Result<Execution, RuntimeError>>,
 }
 
+/// A root that names no function an accepted source can be entered at: the
+/// reference written, and why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RootError {
+    entry: String,
+}
+
+impl RootError {
+    /// The reference the root was named by.
+    #[must_use]
+    pub fn entry(&self) -> &str {
+        &self.entry
+    }
+}
+
+impl std::fmt::Display for RootError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "`{}` names no module-level function of the source without parameters",
+            self.entry
+        )
+    }
+}
+
+impl std::error::Error for RootError {}
+
 /// Checks one source as [`check_source`] does and, when it is accepted, runs
-/// its entry in the reference interpreter under `budget`.
-#[must_use]
+/// the function `entry` names, as [`interpret_program`] finds it, in the
+/// reference interpreter under `budget`.
+///
+/// # Errors
+///
+/// As [`interpret_program`].
 pub fn interpret(
     source_id: &str,
     source: &str,
+    entry: &str,
     budget: MemoryBudget,
-) -> Interpretation {
+) -> Result<Interpretation, RootError> {
+    let (check, program) = interpret_program(source_id, source, entry)?;
+    Ok(Interpretation {
+        check,
+        root: program.as_ref().map(CheckedProgram::entry),
+        run: program.map(|program| vibra_interp::run(&program, budget)),
+    })
+}
+
+/// Checks one source as [`check_source`] does and answers, with the check, the
+/// program [`interpret`] runs: the one that starts in the function `entry`
+/// names, a reference written as an atom (`@app.main.main`) to a module-level
+/// function of the source, whose module is `@app.main`, with no parameters
+/// (`docs/spec/07-diagnostics-and-conformance.md`, "Case operations and
+/// inputs"). `None` when the source is not accepted, or has no valid program,
+/// which the check's diagnostics then say, as they do for [`interpret`]: a
+/// check that refutes the source reports the check alone. A valid source
+/// with an unencodable result gives [`CheckResult::interpret_refusal`] and
+/// no program. Nothing is run in either case.
+///
+/// # Errors
+///
+/// [`RootError`] when the source is accepted and `entry` names no such
+/// function ([`CheckResult::root`]).
+pub fn interpret_program(
+    source_id: &str,
+    source: &str,
+    entry: &str,
+) -> Result<(CheckResult, Option<CheckedProgram>), RootError> {
     let mut check = check_source(source_id, source);
-    let (Some(set), Some(entry)) = (check.module_set.clone(), check.entry) else {
-        if !check.has_errors() {
-            // The check is complete and every fact as written: only the run
-            // has nothing to enter.
-            let diagnostic = Diagnostic::new(
-                DiagnosticCode::ToolUnavailable,
-                ByteSpan::empty_at(0),
-                "the source declares no function without parameters to enter",
-            )
-            .with_source_id(source_id);
-            check.exact.push(diagnostic.clone());
-            check.diagnostics.push(diagnostic);
-        }
-        return Interpretation { check, run: None };
+    let Some(set) = check.module_set.clone() else {
+        return Ok((check, None));
     };
-    match CheckedProgram::for_entry(set, entry) {
-        Ok(program) => Interpretation {
-            check,
-            run: Some(vibra_interp::run(&program, budget)),
-        },
+    let root = check.root(entry).ok_or_else(|| RootError {
+        entry: entry.to_owned(),
+    })?;
+    if let Some(function) = set.functions().get(root)
+        && let vibra_ir::Type::Fn(signature) = function.signature.type_info()
+        && !set.is_encodable(&signature.result)
+    {
+        check.interpret_invalid_input = true;
+        return Ok((check, None));
+    }
+    match CheckedProgram::for_entry(set, root) {
+        Ok(program) => Ok((check, Some(program))),
         Err(error) => {
             check.diagnostics.push(
                 Diagnostic::new(
@@ -580,7 +660,7 @@ pub fn interpret(
                 )
                 .with_source_id(source_id),
             );
-            Interpretation { check, run: None }
+            Ok((check, None))
         }
     }
 }

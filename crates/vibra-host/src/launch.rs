@@ -180,7 +180,9 @@ pub fn observed(
             (CommandResult::OperationalFailure, None, None)
         }
         Ending::StartupFault(
-            HostFault::InvalidHostValue(_) | HostFault::ConflictingFixture(_),
+            HostFault::Reductions
+            | HostFault::InvalidHostValue(_)
+            | HostFault::ConflictingFixture(_),
         ) => (
             CommandResult::Trap,
             None,
@@ -759,28 +761,43 @@ impl<E: Entry> Entry for Watched<'_, E> {
             &mut Recording {
                 host,
                 dispatches: &mut self.dispatches,
+                commits: None,
             },
         )
     }
 }
 
-struct Recording<'a> {
-    host: &'a mut dyn HostContext,
-    dispatches: &'a mut Vec<Dispatch>,
+pub(crate) struct Recording<'a> {
+    pub(crate) host: &'a mut dyn HostContext,
+    pub(crate) dispatches: &'a mut Vec<Dispatch>,
+    pub(crate) commits: Option<&'a mut Vec<Dispatch>>,
 }
 
 impl HostContext for Recording<'_> {
     fn host(&mut self, request: HostRequest<'_>) -> Result<HostCompletion, HostFault> {
+        self.host_with_budget(request, u64::MAX)
+    }
+    fn host_with_budget(
+        &mut self,
+        request: HostRequest<'_>,
+        bytes: u64,
+    ) -> Result<HostCompletion, HostFault> {
         self.dispatches.push(Dispatch {
             op: request.op,
             invocation: request.invocation,
             room: request.room,
         });
-        self.host.host(request)
+        self.host.host_with_budget(request, bytes)
     }
 
     fn commit(&mut self, receipt: Receipt) -> Result<(), HostFault> {
-        self.host.commit(receipt)
+        self.host.commit(receipt)?;
+        if let (Some(commits), Some(dispatch)) =
+            (&mut self.commits, self.dispatches.last())
+        {
+            commits.push(*dispatch);
+        }
+        Ok(())
     }
 
     fn narrow(&mut self, request: NarrowRequest<'_>) -> Result<Narrowed, HostFault> {

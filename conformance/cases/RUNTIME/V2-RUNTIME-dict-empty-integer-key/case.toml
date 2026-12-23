@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-dict-empty-integer-key"
+rule = "V2-RUNTIME-dict-empty-integer-key"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#character-sequence-and-dictionary-operations: the empty literal [:] is the dict of no entry"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

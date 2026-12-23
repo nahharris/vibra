@@ -23,7 +23,8 @@ use vibra_nexus_bridge as bridge;
 use vibra_nexus_bridge::{
     CLASS_I64, CONSTANT_STR, Generated, KIND_LIST, KIND_TUPLE, KIND_VARIANT,
     KIND_WRAPPER, OP_I64_ADD, OP_I64_EQ, OP_I64_SUB, VibraConstant, VibraFunction,
-    VibraParam, VibraProgram, VibraStep, VibraTable, admit,
+    VibraImplementation, VibraParam, VibraProgram, VibraStep, VibraTable, VibraType,
+    admit,
 };
 
 use crate::sys::{self, Ctx, block, ok, status};
@@ -76,6 +77,12 @@ pub struct Fixture {
     pub origins: Vec<u8>,
     pub launch_record: Vec<u8>,
     pub params: Vec<VibraParam>,
+    /// The type table, and the component lists of its nodes end to end.
+    pub types: Vec<VibraType>,
+    pub type_components: Vec<u32>,
+    /// The implementation table, and the words of its rows end to end.
+    pub implementations: Vec<VibraImplementation>,
+    pub implementation_words: Vec<u32>,
     /// The entry's parameters as they were given: `params` addresses their
     /// names.
     leaves: Vec<EntryParam>,
@@ -88,6 +95,16 @@ pub fn function(step: VibraStep, slots: u32, params: u32, env: bool) -> VibraFun
         params,
         env: u32::from(env),
         blocks: 8,
+    }
+}
+
+/// A node of a type table.
+pub const fn node(form: u32, head: u32, first: u32, count: u32) -> VibraType {
+    VibraType {
+        form,
+        head,
+        first,
+        count,
     }
 }
 
@@ -172,6 +189,10 @@ impl Fixture {
             origins: Vec::new(),
             launch_record: launch_data::encode(&record(Vec::new())).into_bytes(),
             params: Vec::new(),
+            types: Vec::new(),
+            type_components: Vec::new(),
+            implementations: Vec::new(),
+            implementation_words: Vec::new(),
             leaves: Vec::new(),
         }
         .origins(&[])
@@ -247,6 +268,10 @@ impl Fixture {
             origins: VibraTable::new(&self.origins),
             launch_record: VibraTable::new(&self.launch_record),
             params: VibraTable::new(&self.params),
+            types: VibraTable::new(&self.types),
+            type_components: VibraTable::new(&self.type_components),
+            implementations: VibraTable::new(&self.implementations),
+            implementation_words: VibraTable::new(&self.implementation_words),
         }
     }
 }
@@ -482,6 +507,48 @@ pub fn demo_with_arity_defect() -> Fixture {
     fixture.functions.truncate(2);
     fixture.functions[1] = function(returns_first, 8, 2, true);
     fixture
+}
+
+// -- a held callee -------------------------------------------------------------
+
+extern "C" fn held_main(ctx: Ctx, resume: u32) -> u32 {
+    counted();
+    let body = || -> Result<u32, u32> {
+        if resume == 0 {
+            ok(sys::function(ctx, 0, 1, &[]))?;
+            ok(sys::scalar(ctx, 1, CLASS_I64, 5))?;
+            return Ok(sys::call(ctx, 2, &[], 2, 1));
+        }
+        ok(sys::drop_slot(ctx, 2))?;
+        Ok(sys::tail_call_value(ctx, 0, &[1]))
+    };
+    status(body())
+}
+
+extern "C" fn held_body(ctx: Ctx, _resume: u32) -> u32 {
+    counted();
+    sys::ret(ctx, 0)
+}
+
+extern "C" fn held_pause(ctx: Ctx, _resume: u32) -> u32 {
+    counted();
+    let body = || -> Result<u32, u32> {
+        ok(sys::scalar(ctx, 0, CLASS_I64, 0))?;
+        Ok(sys::ret(ctx, 0))
+    };
+    status(body())
+}
+
+/// The step functions of `stepper::held_callee`: `main` builds a function
+/// value of `body` and an operand, ends a step at a call of `pause`, then
+/// tail-calls the value.
+pub fn held_callee() -> Fixture {
+    Fixture::new(vec![
+        function(held_main, 4, 0, false),
+        function(held_body, 3, 1, true),
+        function(held_pause, 1, 0, false),
+        function(held_body, 3, 1, false),
+    ])
 }
 
 // -- non-tail recursion --------------------------------------------------------

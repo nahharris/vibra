@@ -1,0 +1,13 @@
+id = "V2-PROJECT-assert-value-open-pass"
+rule = "V2-PROJECT-assert-value-open-pass"
+profile = "interpreterV2"
+operation = "workspaceTest"
+description = "04-programs-and-packages.md#assertions: call assert.equal through a local function value (open-pass), observing the result at the call"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"
+testRun = "test-run.vibon"

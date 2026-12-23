@@ -6,6 +6,7 @@ description = "06-runtime.md#character-sequence-and-dictionary-operations: Bool.
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

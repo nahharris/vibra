@@ -1,0 +1,13 @@
+id = "V2-TYPE-GENERIC-depth-instantiation-within"
+rule = "V2-TYPE-GENERIC-depth-instantiation-within"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#structural-types: a chain of 63 generic functions that each call the next with their parameter wrapped in a list gives the last a type 63 levels deep and its own type 64, within the limit"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

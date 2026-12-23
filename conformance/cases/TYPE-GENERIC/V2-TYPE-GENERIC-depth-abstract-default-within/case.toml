@@ -1,0 +1,13 @@
+id = "V2-TYPE-GENERIC-depth-abstract-default-within"
+rule = "V2-TYPE-GENERIC-depth-abstract-default-within"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#structural-types: a labelled default instantiates a function that builds a list of lists at Self; a call on a Box of a type 61 levels deep makes one 64 deep, within the limit"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

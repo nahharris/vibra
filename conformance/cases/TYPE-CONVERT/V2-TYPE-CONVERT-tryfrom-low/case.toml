@@ -1,0 +1,13 @@
+id = "V2-TYPE-CONVERT-tryfrom-low"
+rule = "V2-TYPE-CONVERT-tryfrom-low"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#conversion: convert -128i32 to I8"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

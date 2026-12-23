@@ -92,7 +92,7 @@ accepted and a rejected program for each:
 | Rule | Holds of every program |
 | --- | --- |
 | V1 | It has a function; the entry and every initializer exist and take no operand and no environment |
-| V2 | Every function has a block, every block is reachable from block 0, and the frame holds the entry slots |
+| V2 | Every function has a block, every block is reachable from block 0, and the frame holds the entry slots and every borrowed operand list, repeats included |
 | V3 | Every block, slot, function, constant, module value, and origin named exists |
 | V4 | A direct call passes exactly the callee's parameters and names a function without an environment; a function value names one with an environment; scalar operations and host calls pass exactly their operands |
 | V5 | No consumed operand list names a slot twice, and an indirect callee is not also one of its operands |
@@ -129,7 +129,7 @@ with the checker of the redesigned language.
 | Construction under `where … else` | The predicate call, then `Build` of the value inside `Result.ok`, or of the constant error inside `Result.err` | X3-11 |
 | `Project` | `Cell`, then `Drop` of the aggregate | X3-11 |
 | `Match`, `Try`, `let … else` | `Variant`, `Switch` or `Branch`, `Cell` for binders | X3-12 |
-| Generic activations | Type descriptors in slots after the environment (M4 D9.5) | X3-13 |
+| Generic activations | Type descriptors as leading parameters of a function and as captures of a function value, a closure and a plan ([descriptor design](../v0.0.3/m1/design/descriptors.md)) | X3-13 |
 | `Default` and labelled operands | Defaults in the function value (M4 D2.14) | X3-14 |
 | `Call` contract | A new resolve instruction that yields a function value, then `Indirect` | X3-15 |
 | `Dict`, `Lookup` | Intrinsic and runtime rows | X3-16 |
@@ -179,7 +179,7 @@ context per process; v0.0.4 has one per actor (N20).
 ### Frames
 
 ```text
-frame   = [parameters][environment][type arguments][bindings][temporaries]
+frame   = [parameters][environment][bindings][temporaries]
 header  = function, resume, base, slots, dst, global
 ```
 
@@ -227,7 +227,8 @@ of `vibra_ir::arena`: the layout the M4 arena proved and the
 toolchain-owned native code already reads (N7). A `Ref` is a 32-bit offset
 into its own store: a context-local handle, never a pointer. Blocks are
 power-of-two size classes from 32 bytes to 1 GiB with a free list per class.
-A cell is 8 bytes plus a class byte (`I32`, `I64`, `F32`, `F64`, `REF`).
+A cell is 8 bytes plus a class byte (`I32`, `I64`, `F32`, `F64`, `REF`,
+and `TYPE` for a type descriptor).
 
 Reclamation is precise reference counting with no cycle collector; the runtime
 chapter's "Reclamation" gives the argument that values cannot form cycles.
@@ -244,13 +245,16 @@ and they reach values through `vibra_host::HostValues` over cells.
 - A function value is a `FUNCTION` object `[function][slots][params]
   [captures…]`. A call through it checks the operand count (a mismatch is the
   toolchain-defect trap `@runtime.invalidCheckedProgram`) and passes the
-  value itself as the callee's environment (N9). Defaults and type arguments
-  join the header in X3-13 and X3-14.
+  value itself as the callee's environment (N9). Type arguments are captures
+  (X3-13, N56). Defaults join the header in X3-14.
 - A module value has three states: unread, evaluating, ready. The first read
   pushes its initializer as a frame; the return stores the value and gives the
   reader its own reference. Each execution starts fresh.
 - Generic code receives type descriptors as ordinary values in slots, as the
-  interpreter passes type arguments at run time (N15).
+  interpreter passes type arguments at run time (N15). A descriptor is a
+  cell of class `TYPE` that holds an index into the type table of its
+  context: the program's table, then the nodes an instantiation interns
+  (N56).
 - A plan is a function value of a distinct kind (N45).
 - A grant is a sealed value: a reference to a broker entry, with the world
   and generation that issued it (N42). The store holds the reference; the
@@ -325,8 +329,8 @@ is the contract (N10, N32):
   descriptor. It carries the ABI version, the registry major and minor with
   the required host symbols, the entry's contract (N46), the driver and
   policy requirements of the target's bindings, the functions with their
-  block and frame-slot counts, the module-value initializers, and the origin
-  table. It carries no identity field.
+  block and frame-slot counts, the module-value initializers, the origin
+  table, and the type table (N56). It carries no identity field.
 - There is one runtime routine per transfer and per instruction. Each takes
   the context and scalars, and returns a scalar.
 

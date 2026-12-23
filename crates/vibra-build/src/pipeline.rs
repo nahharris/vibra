@@ -3,14 +3,15 @@
 use std::path::PathBuf;
 
 use vibra_codegen::{EmitError, Inputs, Object, Target, emit};
-use vibra_exec::verified;
+use vibra_exec::{FuncId, verified};
 use vibra_host::launch::LaunchInputs;
 use vibra_host::launch_data::{
     LaunchRecord, MAX_ORIGINS, encode, encode_origins, origins_digest,
 };
-use vibra_ir::SourceOrigin;
+use vibra_host::root_data::{RootKind, RootRecord, decode_record, encode_record};
 use vibra_ir::external::host::{HostOp, host_row};
-use vibra_lower::lower_with_leaves;
+use vibra_ir::{CheckedProgram, SourceOrigin};
+use vibra_lower::{lower_root, lower_tests, lower_with_leaves};
 use vibra_workspace::identity::build::{reachable_symbols, required_symbols};
 use vibra_workspace::run::PreparedTarget;
 
@@ -134,6 +135,154 @@ pub fn build_object(
         origins,
     };
     emit(proof, &target, &inputs).map_err(BuildError::Emit)
+}
+
+/// The object of a harness root for `triple`: `program`, the checked program
+/// whose entry is the root, or whose roots are the tests of a test table,
+/// lowered without a leaf ([`lower_root`] for an expression, whose type table
+/// holds its checked result type), verified, and emitted with the record of `root`
+/// where the object of a target holds its launch record, and with the lowered
+/// program's origin table. The record of a test table names the function of
+/// each test, in the order of the roots. No target is prepared, since a root
+/// has no bindings and no startup. It is a function of the three arguments,
+/// and writes nothing.
+///
+/// The record is private to the toolchain's own tests
+/// ([`vibra_host::root_data`]): the `system` archive refuses such an object at
+/// its launch record, and only the `harness` archive runs it.
+///
+/// # Errors
+///
+/// [`BuildError::Unsupported`] for a triple the generator does not emit for;
+/// the refusal of the lowering, the verifier, or the generator;
+/// [`BuildError::Root`] for a root that takes an operand; and
+/// [`BuildError::Symbols`] for a program that reaches a host operation, since a
+/// root has no host.
+pub fn build_root_object(
+    program: &CheckedProgram,
+    root: RootKind,
+    triple: &str,
+) -> Result<Object, BuildError> {
+    Target::new(triple).map_err(|_| unsupported(triple))?;
+    let (lowered, tests) = match root {
+        RootKind::Expression => {
+            (lower_root(program).map(|(lowered, _)| lowered), Vec::new())
+        }
+        RootKind::Test => {
+            let tests = (0..program.roots().len())
+                .map(u32::try_from)
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| BuildError::Root("its table has too many tests"))?;
+            (lower_tests(program), tests)
+        }
+    };
+    let lowered = lowered.map_err(BuildError::Lower)?;
+    root_program_object(&lowered, &RootRecord { root, tests }, triple)
+}
+
+/// [`build_root_object`] of a program that is lowered already, or written in
+/// the execution IR by hand: verified, held to the shape of a root, and
+/// emitted with `record` and its own origin table. The root of an expression
+/// is the entry of `program`, and the roots of a test table the functions its
+/// record names.
+///
+/// # Errors
+///
+/// As [`build_root_object`], without the refusal of the lowering.
+pub fn root_program_object(
+    program: &vibra_exec::Program,
+    record: &RootRecord,
+    triple: &str,
+) -> Result<Object, BuildError> {
+    let target = Target::new(triple).map_err(|_| unsupported(triple))?;
+    let proof = verified(program).map_err(BuildError::Verify)?;
+    let launch_record = encode_record(record);
+    if decode_record(launch_record.as_bytes()).as_ref() != Ok(record) {
+        return Err(BuildError::Root("the record names no table of tests"));
+    }
+    let roots = match record.root {
+        RootKind::Expression => vec![program.entry],
+        RootKind::Test => record.tests.iter().map(|test| FuncId(*test)).collect(),
+    };
+    if roots.iter().any(|root| program.function(*root).is_none()) {
+        return Err(BuildError::Root("a root is no function of the program"));
+    }
+    let takes_nothing = roots.iter().all(|root| {
+        program
+            .function(*root)
+            .is_some_and(|root| root.params == 0 && !root.env)
+    }) && program.entry_params.is_empty();
+    if !takes_nothing {
+        return Err(BuildError::Root("a root takes an operand"));
+    }
+    let symbols = program.host_symbols().into_iter().collect::<Vec<_>>();
+    if record.root == RootKind::Expression && !symbols.is_empty() {
+        return Err(BuildError::Symbols {
+            list: "the root",
+            found: symbols,
+            expected: Vec::new(),
+        });
+    }
+    let origins = origin_table(&program.origins)?;
+    let inputs = Inputs {
+        registry_minor: registry_minor(&symbols),
+        symbols,
+        launch_record: launch_record.into_bytes(),
+        origins_digest: origins_digest(&origins),
+        origins,
+    };
+    emit(proof, &target, &inputs).map_err(BuildError::Emit)
+}
+
+/// Builds the executable of a harness root: [`build_root_object`], then
+/// [`link_object`] under the name `name`, which the diagnostics of the build
+/// carry where those of a target carry its name. Removes a stale output before
+/// lowering.
+///
+/// # Errors
+///
+/// As [`build_target`], with the errors of [`build_root_object`] for those of
+/// [`build_object`].
+pub fn build_root(
+    program: &CheckedProgram,
+    root: RootKind,
+    name: &str,
+    options: &BuildOptions,
+) -> Result<Built, BuildError> {
+    system::BuildFiles {
+        target: name,
+        triple: &options.triple,
+    }
+    .remove_file(&options.output)?;
+    let object = build_root_object(program, root, &options.triple)?;
+    if native_target().map(|target| target.triple()) != Ok(options.triple.as_str()) {
+        return Err(unsupported(&options.triple));
+    }
+    link_object(name, &object, options)
+}
+
+/// [`build_root`] of a program of the execution IR: [`root_program_object`],
+/// then [`link_object`].
+///
+/// # Errors
+///
+/// As [`build_root`], without the refusal of the lowering.
+pub fn build_root_program(
+    program: &vibra_exec::Program,
+    record: &RootRecord,
+    name: &str,
+    options: &BuildOptions,
+) -> Result<Built, BuildError> {
+    system::BuildFiles {
+        target: name,
+        triple: &options.triple,
+    }
+    .remove_file(&options.output)?;
+    let object = root_program_object(program, record, &options.triple)?;
+    if native_target().map(|target| target.triple()) != Ok(options.triple.as_str()) {
+        return Err(unsupported(&options.triple));
+    }
+    link_object(name, &object, options)
 }
 
 /// Holds the host symbols of the lowered program to the operations the checked
@@ -334,6 +483,26 @@ mod tests {
                 matches!(error, BuildError::Symbols { list, .. } if list == at_fault),
                 "{error}"
             );
+        }
+    }
+
+    /// Neither selector has an entry call site. Both still belong to
+    /// the descriptor, even when the entry ignores every grant.
+    #[test]
+    fn both_path_reads_are_startup_only_symbols() {
+        let prepared = target(
+            include_str!(
+                "../../../conformance/cases/GRANT/V2-GRANT-binding-each-provider/tree/project.vibon"
+            ),
+            include_str!(
+                "../../../conformance/cases/GRANT/V2-GRANT-binding-each-provider/tree/src/app/main.vib"
+            ),
+        );
+        let symbols = ["env.readArgs", "env.readVar"];
+        check_symbols(&prepared, &[], &symbols).expect("only startup reads");
+        for symbol in symbols {
+            rejected_by_build(&prepared, &[], &[symbol], "the descriptor");
+            rejected_by_build(&prepared, &[symbol], &symbols, "the lowered program");
         }
     }
 

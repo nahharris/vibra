@@ -1,0 +1,13 @@
+id = "V2-GRANT-test-modelled-world"
+rule = "V2-GRANT-test-modelled-world"
+profile = "interpreterV2"
+operation = "workspaceTest"
+description = "04-programs-and-packages.md#test-worlds-and-grants: a call of `TestWorld.environment` that writes no label takes the defaults shown, on the runner's world and on a package's model of one, which adds its own argument"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"
+testRun = "test-run.vibon"

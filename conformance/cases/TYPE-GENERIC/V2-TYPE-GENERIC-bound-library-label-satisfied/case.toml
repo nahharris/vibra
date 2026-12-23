@@ -6,6 +6,7 @@ description = "02-type-system.md#bounds: a library bound whose labelled paramete
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

@@ -1,0 +1,22 @@
+   Compiling vibra-build v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-build)
+   Compiling vibra-conformance v0.0.1 (C:\Users\<user>\Documents\dev\vibra\.worktrees\m1-62\crates\vibra-conformance)
+    Finished `test` profile [optimized + debuginfo] target(s) in 51.21s
+     Running tests\it\main.rs (target\debug\deps\it-afd413e1cad971b1.exe)
+
+running 13 tests
+test projection::atk_projection_out_of_domain_refused ... ok
+test test_root::the_types_the_process_compares_are_the_types_it_renders ... ok
+test test_root::a_frame_that_is_not_the_tables_fails_the_harness ... ok
+test expression_root::a_type_that_is_not_converted_is_refused_before_a_value_exists ... ok
+test test_root::an_equality_of_another_type_refuses_the_case_by_name ... ok
+test test_root::a_trap_and_a_memory_event_end_only_their_own_test ... ok
+test test_root::a_test_that_takes_its_world_or_a_refused_form_refuses_the_case_by_name ... ok
+test test_root::module_values_are_initialized_again_in_each_test ... ok
+test test_root::every_assertion_passes_and_fails_as_the_hand_written_run_says ... ok
+test differential::submission::a_refused_dispatch_is_in_the_list ... ok
+test expression_root::the_committed_exhaustion_case_is_refused_by_its_form ... ok
+test expression_root::a_refused_form_and_an_unsupported_result_type_are_named ... ok
+test differential::the_whole_corpus_is_classified ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 242 filtered out; finished in 21.50s
+

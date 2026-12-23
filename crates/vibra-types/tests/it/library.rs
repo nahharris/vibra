@@ -9,7 +9,13 @@ use vibra_ir::Value;
 
 /// Checks and runs `source`, which must check clean and finish.
 fn run(source: &str) -> Execution {
-    let outcome = vibra_types::interpret("main.vib", source, MemoryBudget::DEFAULT);
+    let outcome = vibra_types::interpret(
+        "main.vib",
+        source,
+        "@app.main.main",
+        MemoryBudget::DEFAULT,
+    )
+    .expect("the source declares main");
     assert!(
         outcome.check.diagnostics().is_empty(),
         "{:?}",

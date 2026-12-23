@@ -1,0 +1,13 @@
+id = "V2-GRANT-test-stream-binary"
+rule = "V2-GRANT-test-stream-binary"
+profile = "interpreterV2"
+operation = "workspaceTest"
+description = "07-diagnostics-and-conformance.md#required-coverage: standard error preserves embedded zero and high bytes without writing to standard output"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"
+testRun = "test-run.vibon"

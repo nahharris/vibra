@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-function-value-generic"
+rule = "V2-RUNTIME-function-value-generic"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#functions-as-values: a generic function used as a value of a closed Fn type applies at the type argument the use fixed, U8"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

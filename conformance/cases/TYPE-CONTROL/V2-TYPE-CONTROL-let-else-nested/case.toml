@@ -1,0 +1,13 @@
+id = "V2-TYPE-CONTROL-let-else-nested"
+rule = "V2-TYPE-CONTROL-let-else-nested"
+profile = "interpreterV2"
+operation = "interpret"
+description = "01-source-language.md#let: outer and nested failures preserve the enclosing value and only full success publishes the child"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

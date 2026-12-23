@@ -1,7 +1,11 @@
 //! Helpers shared by the test modules.
 
+use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
+
+use vibra_conformance::differential::Executables;
 
 pub(crate) use vibra_conformance::workspace_root;
 
@@ -33,6 +37,56 @@ pub(crate) fn scratch_directory(name: &str) -> PathBuf {
     directory
 }
 
+/// The prefix of the directory of [`shared_executables`].
+const SHARED: &str = "native-shared-";
+
+/// The file a process holds locked while its [`shared_executables`] are in use.
+const OWNER: &str = "owner.lock";
+
+/// The executables every test of this process shares that only observes cases
+/// of the committed corpus: each case is linked once for the whole run,
+/// whichever test asks first, and each test still runs it itself. A test that
+/// counts builds or runs, reads its build directory, or gives its own tools or
+/// deadline makes executables of its own.
+///
+/// They are built in a directory of this process, which is locked while it
+/// runs; the next process removes the directory of each process that holds no
+/// lock any more.
+pub(crate) fn shared_executables() -> &'static Executables {
+    static SHARED_EXECUTABLES: OnceLock<(Executables, File)> = OnceLock::new();
+    &SHARED_EXECUTABLES
+        .get_or_init(|| {
+            let scratch = Path::new(env!("CARGO_TARGET_TMPDIR"));
+            remove_unowned(scratch);
+            let directory = scratch.join(format!("{SHARED}{}", std::process::id()));
+            std::fs::create_dir_all(&directory).expect("create the shared directory");
+            let owner =
+                File::create(directory.join(OWNER)).expect("create the owner lock");
+            owner.lock().expect("lock the shared directory");
+            (Executables::new(directory), owner)
+        })
+        .0
+}
+
+/// Removes each shared directory below `scratch` whose process ended: its lock
+/// can be taken.
+fn remove_unowned(scratch: &Path) {
+    let Ok(entries) = std::fs::read_dir(scratch) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        if !name.to_string_lossy().starts_with(SHARED) {
+            continue;
+        }
+        let ended = File::open(entry.path().join(OWNER))
+            .is_ok_and(|owner| owner.try_lock().is_ok());
+        if ended {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
 /// Writes `contents` at `relative` below `root`, creating directories.
 pub(crate) fn write(root: &Path, relative: &str, contents: &str) {
     let path = root.join(relative);
@@ -42,6 +96,51 @@ pub(crate) fn write(root: &Path, relative: &str, contents: &str) {
     std::fs::write(&path, contents).expect("write a fixture file");
 }
 
+/// The case of [`unavailable_root`].
+pub(crate) const UNAVAILABLE_ROOT: &str = "V2-RUNTIME-root-not-observed";
+
+/// How the answer of the stepper and of native code for it starts.
+pub(crate) const NOT_OBSERVED: &str = "not observed: a result of type ";
+
+/// Writes the case [`UNAVAILABLE_ROOT`] and its rule below `base`, and answers
+/// the root of its cases. The interpreter matches it. The other executors have
+/// no observation of its result, a list of `Never`, and say so before anything
+/// is built or run.
+pub(crate) fn unavailable_root(base: &Path) -> PathBuf {
+    let id = UNAVAILABLE_ROOT;
+    write(base, "rules.tsv", &rules(&[(id, "active")]));
+    let directory = format!("cases/RUNTIME/{id}");
+    write(
+        base,
+        &format!("{directory}/case.toml"),
+        &format!(
+            "id = \"{id}\"\n\
+             rule = \"{id}\"\n\
+             profile = \"interpreterV2\"\n\
+             operation = \"interpret\"\n\
+             description = \"07-diagnostics-and-conformance.md#differential-execution\"\n\
+             \n\
+             [inputs]\n\
+             source = \"main.vib\"\n\
+             entry = '@app.main.main'\n\
+             \n\
+             [expect]\n\
+             verdict = \"accepted\"\n\
+             result = \"result.vibon\"\n"
+        ),
+    );
+    write(
+        base,
+        &format!("{directory}/main.vib"),
+        "fn main returns r: List(Never) do return [] endfn\n",
+    );
+    write(
+        base,
+        &format!("{directory}/result.vibon"),
+        "{format: @value.v2 typeInfo: {kind: @list arguments: [@never]} value: {kind: @list values: []}}\n",
+    );
+    base.join("cases")
+}
 /// The header of the rule index followed by one row per `(identity, status)`.
 pub(crate) fn rules(rows: &[(&str, &str)]) -> String {
     let mut text = format!("{}\n", vibra_conformance::RULES_HEADER);

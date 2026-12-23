@@ -1,0 +1,7 @@
+{
+  format: @testRun.v2
+  result: @command.ok
+  tests: [
+    {name: @tests.run."deferred" result: @test.passed auditTrace: {format: @auditTrace.v2 revision: "sha256:e731ea750e21b03dd5c6b403aac9c7a3b95e7ffe416cce851dcfd881a3f9b991" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
+  ]
+}

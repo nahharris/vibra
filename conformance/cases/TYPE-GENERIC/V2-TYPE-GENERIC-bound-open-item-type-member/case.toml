@@ -6,6 +6,7 @@ description = "02-type-system.md#bounds: a member of a generic type whose bound 
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

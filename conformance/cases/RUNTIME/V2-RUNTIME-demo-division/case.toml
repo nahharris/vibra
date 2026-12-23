@@ -1,0 +1,14 @@
+id = "V2-RUNTIME-demo-division"
+rule = "V2-RUNTIME-demo-division"
+profile = "interpreterV2"
+operation = "workspaceRun"
+description = "06-runtime.md#integer-operations: the demo whose loop ends when a checked remainder by its counter gives ArithmeticError.divisionByZero; the error is a value and no trap, and every event is the one of the demo"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+hostWorld = "world.vibon"
+
+[expect]
+verdict = "accepted"
+targetRun = "target-run.vibon"

@@ -745,6 +745,8 @@ impl Code for Forger {
             Ok(false) => Step::Continue,
             Err(Halt::Trap) => Step::Trap,
             Err(Halt::Exhausted) => Step::Exhausted,
+            Err(Halt::Reductions) => Step::Reductions,
+            Err(Halt::Failed) => Step::Failed,
         }
     }
 }
@@ -774,6 +776,8 @@ fn atk_native_grant_forged() {
             globals: 0,
             params: &leaf,
             origins: &[],
+            types: vibra_nexus::TypeTable::empty(),
+            implementations: vibra_nexus::Implementations::empty(),
         };
         let mut host = Refusing::default();
         let entered = match run.enter(&[bound("@dir", DIR)], 1, &mut host) {
@@ -847,5 +851,194 @@ fn a_grant_read_as_a_tuple_is_a_defect() {
         let left = enter_with(&program, &[bound("@dir", DIR)], quota, LIMIT);
         assert_eq!(left.trap(), Some(DEFECT), "quota {quota}");
         assert_eq!(left.token, Err(Halt::Trap), "quota {quota}");
+    }
+}
+
+/// The function step 58 adds before an entry with a record parameter: it
+/// takes the leaves `@files.dir` (required) and `@files.log` (optional),
+/// builds the record `{dir log}` from them, and calls `main` in tail
+/// position. `main` reads the cell `index` of the record, releases the
+/// record, and returns the cell.
+fn record_entry(index: u32) -> Program {
+    let start = function(
+        "main (grant leaves)",
+        2,
+        false,
+        3,
+        vec![block(
+            vec![Inst::Build {
+                dst: Slot(2),
+                kind: ObjectKind::Record,
+                variant: 0,
+                cells: vec![Slot(0), Slot(1)],
+            }],
+            tail_call(1, &[2]),
+        )],
+    );
+    let main = function(
+        "main",
+        1,
+        false,
+        2,
+        vec![block(
+            vec![
+                Inst::Cell {
+                    dst: Slot(1),
+                    object: Slot(0),
+                    index,
+                },
+                drop(0),
+            ],
+            ret(1),
+        )],
+    );
+    Program::new(vec![start, main], FuncId(0))
+        .with_entry_params(vec![required("@files.dir"), optional("@files.log", 1, 0)])
+}
+
+/// A record built from the leaves holds the grant of each in its own cell:
+/// the required leaf's grant, and `some` of the optional leaf's grant or
+/// `none`. The entry reached through the tail call sees the record whole, at
+/// both quotas, and a run that returns an `ExitCode` after releasing the
+/// record leaves nothing live.
+#[test]
+fn a_record_of_leaves_holds_each_grant_in_its_cell() {
+    let present = [bound("@files.dir", DIR), bound("@files.log", LOG)];
+    let absent_log = [bound("@files.dir", DIR), absent("@files.log")];
+    for quota in QUOTAS {
+        for bindings in [&present[..], &absent_log[..]] {
+            let left = enter_with(&record_entry(0), bindings, quota, LIMIT);
+            assert_eq!(left.token, Ok(DIR), "quota {quota}");
+        }
+        // The optional cell is an `Option`, no grant.
+        let left = enter_with(&record_entry(1), &present, quota, LIMIT);
+        assert_eq!(left.token, Err(Halt::Trap), "quota {quota}");
+        // Its variant is `some` when the leaf is bound and `none` when it is
+        // absent: `main` answers 1 for `some` and 2 for `none`.
+        let answer = |bits: u64| block(vec![code(3, bits), wrap(4, 3)], ret(4));
+        let chooses = function(
+            "main",
+            1,
+            false,
+            5,
+            vec![
+                block(
+                    vec![
+                        Inst::Cell {
+                            dst: Slot(1),
+                            object: Slot(0),
+                            index: 1,
+                        },
+                        drop(0),
+                        Inst::Variant {
+                            dst: Slot(2),
+                            object: Slot(1),
+                        },
+                        drop(1),
+                    ],
+                    Terminator::Switch {
+                        value: Slot(2),
+                        targets: vec![BlockId(2), BlockId(1)],
+                        default: BlockId(3),
+                    },
+                ),
+                answer(1),
+                answer(2),
+                answer(3),
+            ],
+        );
+        let mut program = record_entry(0);
+        program.functions[1] = chooses;
+        for (bindings, expected) in [(&present[..], 1), (&absent_log[..], 2)] {
+            let left = enter_with(&program, bindings, quota, LIMIT);
+            assert_eq!(left.entered, Entered::Returned(expected), "quota {quota}");
+            assert_eq!(left.live, 0, "quota {quota}");
+        }
+        let released = function(
+            "main",
+            1,
+            false,
+            3,
+            vec![block(vec![drop(0), code(1, 4), wrap(2, 1)], ret(2))],
+        );
+        let mut program = record_entry(0);
+        program.functions[1] = released;
+        for bindings in [&present[..], &absent_log[..]] {
+            let left = enter_with(&program, bindings, quota, LIMIT);
+            assert_eq!(left.entered, Entered::Returned(4), "quota {quota}");
+            assert_eq!(left.live, 0, "quota {quota}");
+        }
+    }
+}
+
+/// An entry that tells with `sealed` which of the two the object in slot 0
+/// is, after `before` ran, and returns `10` for an interface value, `11` for
+/// a sealed grant and `12` for any other answer.
+fn tells(params: u32, before: Vec<Inst>) -> Program {
+    let answer = |bits: u64| block(vec![code(2, bits), wrap(3, 2)], ret(3));
+    let mut insts = before;
+    insts.push(Inst::Sealed {
+        dst: Slot(1),
+        object: Slot(0),
+    });
+    let main = function(
+        "main",
+        params,
+        false,
+        5,
+        vec![
+            block(
+                insts,
+                Terminator::Switch {
+                    value: Slot(1),
+                    targets: vec![BlockId(1), BlockId(2)],
+                    default: BlockId(3),
+                },
+            ),
+            answer(10),
+            answer(11),
+            answer(12),
+        ],
+    );
+    Program::new(vec![main], FuncId(0))
+}
+
+/// `docs/roadmap/v0.0.3/m1/design/descriptors.md`, "Selection and dynamic
+/// dispatch": the kind of the object tells a sealed grant from an interface
+/// value, and an object of any other kind is a defect of the program.
+#[test]
+fn sealed_tells_a_grant_from_an_interface_value() {
+    let grant = tells(1, Vec::new()).with_entry_params(vec![required("@dir")]);
+    let held = |kind| {
+        let node = vibra_exec::TypeNode {
+            form: vibra_exec::TypeForm::U8,
+            head: 0,
+            components: Vec::new(),
+        };
+        tells(
+            0,
+            vec![
+                code(2, 7),
+                Inst::Type {
+                    dst: Slot(3),
+                    ty: vibra_exec::TypeRef(0),
+                },
+                Inst::Build {
+                    dst: Slot(0),
+                    kind,
+                    variant: 0,
+                    cells: vec![Slot(2), Slot(3)],
+                },
+            ],
+        )
+        .with_types(vec![node], Vec::new())
+    };
+    for quota in QUOTAS {
+        let left = enter_with(&grant, &[bound("@dir", DIR)], quota, LIMIT);
+        assert_eq!(ended(&left.entered), Some(Ok(11)), "quota {quota}");
+        let left = enter_with(&held(ObjectKind::Interface), &[], quota, LIMIT);
+        assert_eq!(ended(&left.entered), Some(Ok(10)), "quota {quota}");
+        let left = enter_with(&held(ObjectKind::Tuple), &[], quota, LIMIT);
+        assert_eq!(left.trap(), Some(DEFECT), "quota {quota}");
     }
 }

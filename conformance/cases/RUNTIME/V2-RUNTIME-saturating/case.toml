@@ -6,6 +6,7 @@ description = "06-runtime.md#integer-operations: plain arithmetic and shifts sat
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

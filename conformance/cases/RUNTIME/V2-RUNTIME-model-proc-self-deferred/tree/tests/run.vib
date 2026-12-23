@@ -1,0 +1,41 @@
+use @std.assert enduse
+
+interface Source
+  proc take takes {source: Self} returns r: {U8 Self} endproc
+endinterface
+
+type Count of U8
+  impl Source
+    proc take
+      takes {source: Self}
+      returns r: {U8 Self}
+      do
+        let Count(n) be source endlet
+        return {n Count(U8.add(n 1u8))}
+    endproc
+  endimpl
+endtype
+
+type Stored of {plan: Intent({U8 Source} {Source})} endtype
+
+// Builds the plan and stores it: the reboxing waits for each await.
+fn prepare
+  takes {source: Source}
+  returns stored: Stored
+  do
+    return Stored(plan: Source.take(source))
+endfn
+
+test "deferred"
+  performs {Source}
+  do
+    let stored be prepare(Count(1u8)) endlet
+    let {a second} be await stored.plan endlet
+    let {b third} be await prepare(second).plan endlet
+    let {c _} be await stored.plan endlet
+    let {d _} be await Source.take(third) endlet
+    assert.equal(1u8 a)
+    assert.equal(2u8 b)
+    assert.equal(1u8 c)
+    assert.equal(3u8 d)
+endtest

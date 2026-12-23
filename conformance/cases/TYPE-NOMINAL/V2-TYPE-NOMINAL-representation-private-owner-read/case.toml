@@ -1,0 +1,13 @@
+id = "V2-TYPE-NOMINAL-representation-private-owner-read"
+rule = "V2-TYPE-NOMINAL-representation-private-owner-read"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#representation-visibility: the declaring module unwraps a private representation"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

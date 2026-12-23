@@ -1,0 +1,30 @@
+use @std.assert enduse
+
+interface Source
+  proc take takes {source: Self} returns r: {U8 Self} endproc
+endinterface
+
+type Count of U8
+  impl Source
+    proc take
+      takes {source: Self}
+      returns r: {U8 Self}
+      do
+        let Count(n) be source endlet
+        return {n Count(U8.add(n 1u8))}
+    endproc
+  endimpl
+endtype
+
+test "reboxed"
+  performs {Source}
+  do
+    let first: Source be Count(1u8) endlet
+    let plan be Source.take(first) endlet
+    let {a second} be await plan endlet
+    let {b _} be await Source.take(second) endlet
+    let {c _} be await plan endlet
+    assert.equal(1u8 a)
+    assert.equal(2u8 b)
+    assert.equal(1u8 c)
+endtest

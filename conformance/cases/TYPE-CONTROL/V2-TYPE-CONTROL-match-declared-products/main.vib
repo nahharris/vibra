@@ -1,0 +1,14 @@
+fn main returns r: U8 do return pick(Duo(5u8 Option.none())) endfn
+fn pick takes {d: Duo} returns r: U8 do
+  match d
+    case Duo(_ Option.some(value: b))
+      return again(b)
+    case Duo(a _)
+      return a
+  endmatch
+endfn
+fn again takes {n: U8} returns r: U8 do
+  let x be again(n) endlet
+  return x
+endfn
+type Duo of {U8 Option(U8)} endtype

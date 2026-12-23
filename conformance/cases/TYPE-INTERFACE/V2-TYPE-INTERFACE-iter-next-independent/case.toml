@@ -1,0 +1,13 @@
+id = "V2-TYPE-INTERFACE-iter-next-independent"
+rule = "V2-TYPE-INTERFACE-iter-next-independent"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#iteration: consumers of one iterator share no cursor: one drained from its first remainder, one drained whole, and the value itself unchanged"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

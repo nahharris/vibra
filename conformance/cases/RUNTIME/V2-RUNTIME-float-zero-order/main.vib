@@ -1,0 +1,10 @@
+fn main
+  returns r: {Bool Ordering Ordering Ordering}
+  do
+    return {
+      F64.equal(0.0f64 -0.0f64)
+      F64.compareTotal(-0.0f64 0.0f64)
+      F64.compareTotal(0.0f64 -0.0f64)
+      F32.compareTotal(-0.0f32 -0.0f32)
+    }
+endfn

@@ -1,0 +1,14 @@
+id = "V2-SRC-CALLS-indirect-order"
+rule = "V2-SRC-CALLS-indirect-order"
+profile = "interpreterV2"
+operation = "workspaceRun"
+description = "01 Application. A computed callee writes C, then reversed labels around a positional operand write Z P A. The omitted b and the parameter permutation give 8 + 1 - (6 + 3) = 0."
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+hostWorld = "world.vibon"
+
+[expect]
+verdict = "accepted"
+targetRun = "target-run.vibon"

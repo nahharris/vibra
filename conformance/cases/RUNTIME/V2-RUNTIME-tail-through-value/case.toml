@@ -6,6 +6,7 @@ description = "06-runtime.md#tail-calls: mutual recursion through functions held
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

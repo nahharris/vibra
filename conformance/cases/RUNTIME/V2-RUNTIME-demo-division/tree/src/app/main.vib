@@ -1,0 +1,70 @@
+// The demo of the native milestone. It counts 1,000 rounds through a callback
+// that crosses the import edge, is refused one append by its guard, awaits one
+// stored plan twice, and copies the log if the target has a mirror.
+
+use @std.env.EnvReadArgs enduse
+
+use @std.fs.DirReadText enduse
+
+use @std.fs.DirWriteText enduse
+
+use @std.fs.RelativePath enduse
+
+use @std.process.ExitCode enduse
+
+use @app.ticks enduse
+
+type Job of {step: Intent(U8 {DirReadText DirWriteText})} endtype
+
+fn onward
+  takes {round: ticks.Round remaining: U64}
+  returns text: Str
+  do
+    return ticks.count(round remaining)
+endfn
+
+// Adds `text` to the log with one read and one write. An empty text gives 7
+// and neither.
+proc append
+  takes {reader: DirReadText writer: DirWriteText at: RelativePath text: Str}
+  returns code: U8
+  requires Bool.not(Equatable.equal(text "")) else 7u8
+  performs {DirReadText DirWriteText}
+  do
+    let Result.ok(value: before) be await DirReadText.read(reader at) else
+      return 3u8
+    endlet
+    let joined be Str.concat(before text) endlet
+    let Result.ok(value: _) be await DirWriteText.write(writer at joined) else
+      return 4u8
+    endlet
+    return 0u8
+endproc
+
+proc main
+  takes {
+    args: EnvReadArgs
+    log: {reader: DirReadText writer: DirWriteText}
+    mirror: Option(DirWriteText)
+  }
+  returns code: ExitCode
+  performs {DirReadText DirWriteText}
+  do
+    let {reader: reader writer: writer} be log endlet
+    let Result.ok(value: at) be RelativePath(["log.txt"]) endlet
+    let refused be await append(reader writer at "") endlet
+    let text be ticks.count(ticks.Round(run: onward) 1000u64) endlet
+    let job be Job(step: append(reader writer at text)) endlet
+    let first be await job.step endlet
+    let second be await job.step endlet
+    let {7u8 0u8 0u8} be {refused first second} else return ExitCode(1u8) endlet
+    let Result.ok(value: final) be await DirReadText.read(reader at) else
+      return ExitCode(3u8)
+    endlet
+    let Option.some(value: directory) be mirror else return ExitCode(0u8) endlet
+    let Result.ok(value: copy) be RelativePath(["copy.txt"]) endlet
+    let Result.ok(value: _) be await DirWriteText.write(directory copy final) else
+      return ExitCode(4u8)
+    endlet
+    return ExitCode(0u8)
+endproc

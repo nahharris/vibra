@@ -1,0 +1,13 @@
+id = "V2-TYPE-CONTROL-match-product-arms"
+rule = "V2-TYPE-CONTROL-match-product-arms"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#evaluation: tuple and record patterns test the cells they name, by position and by field, and leave the omitted ones"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

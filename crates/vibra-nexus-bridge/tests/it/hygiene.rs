@@ -1,15 +1,15 @@
 //! The exported surface: symbol hygiene, the descriptor's layout, the launcher
 //! profiles, and what the sources of the native crates may not hold.
 
-use std::mem::{offset_of, size_of};
+use std::mem::{align_of, offset_of, size_of};
 use std::path::{Path, PathBuf};
 
 use vibra_diagnostics::DiagnosticCode;
 use vibra_ir::Trap;
 use vibra_nexus::{Outcome, UNBOUNDED};
 use vibra_nexus_bridge::{
-    ROUTINES, VibraConstant, VibraFunction, VibraParam, VibraProgram, VibraTable,
-    exit_status,
+    ROUTINES, VibraConstant, VibraFunction, VibraImplementation, VibraParam,
+    VibraProgram, VibraTable, VibraType, exit_status,
 };
 
 use crate::fixture::{self, Fixture, LIMIT, run_bridge};
@@ -237,7 +237,7 @@ fn the_descriptor_has_the_documented_layout() {
     assert_eq!(size_of::<VibraTable<u8>>(), 16);
     assert_eq!(offset_of!(VibraTable<u8>, len), 8);
 
-    assert_eq!(size_of::<VibraProgram>(), 192);
+    assert_eq!(size_of::<VibraProgram>(), 256);
     assert_eq!(offset_of!(VibraProgram, abi), 0);
     assert_eq!(offset_of!(VibraProgram, registry_major), 4);
     assert_eq!(offset_of!(VibraProgram, registry_minor), 8);
@@ -254,6 +254,29 @@ fn the_descriptor_has_the_documented_layout() {
     assert_eq!(offset_of!(VibraProgram, origins), 144);
     assert_eq!(offset_of!(VibraProgram, launch_record), 160);
     assert_eq!(offset_of!(VibraProgram, params), 176);
+    assert_eq!(offset_of!(VibraProgram, types), 192);
+    assert_eq!(offset_of!(VibraProgram, type_components), 208);
+    assert_eq!(offset_of!(VibraProgram, implementations), 224);
+    assert_eq!(offset_of!(VibraProgram, implementation_words), 240);
+
+    assert_eq!(size_of::<VibraImplementation>(), 32);
+    assert_eq!(align_of::<VibraImplementation>(), 4);
+    assert_eq!(offset_of!(VibraImplementation, interface), 0);
+    assert_eq!(offset_of!(VibraImplementation, binders), 4);
+    assert_eq!(offset_of!(VibraImplementation, receiver), 8);
+    assert_eq!(offset_of!(VibraImplementation, first), 12);
+    assert_eq!(offset_of!(VibraImplementation, arguments), 16);
+    assert_eq!(offset_of!(VibraImplementation, choices), 20);
+    assert_eq!(offset_of!(VibraImplementation, members), 24);
+    assert_eq!(offset_of!(VibraImplementation, reserved), 28);
+
+    assert_eq!(size_of::<VibraType>(), 16);
+    assert_eq!(align_of::<VibraType>(), 4);
+    assert_eq!(offset_of!(VibraType, form), 0);
+    assert_eq!(offset_of!(VibraType, head), 4);
+    assert_eq!(offset_of!(VibraType, first), 8);
+    assert_eq!(offset_of!(VibraType, count), 12);
+
     assert_eq!(size_of::<VibraFunction>(), 24);
     assert_eq!(offset_of!(VibraFunction, step), 0);
     assert_eq!(offset_of!(VibraFunction, slots), 8);
@@ -553,8 +576,14 @@ fn a_host_request_is_made_in_one_place() {
             "nexus_variant",
             "nexus_function",
             "nexus_plan",
+            "nexus_type",
+            "nexus_instantiate",
             "nexus_branch",
             "nexus_switch",
+            "nexus_select",
+            "nexus_sealed",
+            "nexus_world",
+            "nexus_reduce",
         ]
     );
     let hosts = ROUTINES
@@ -598,7 +627,13 @@ fn a_host_request_is_made_in_one_place() {
     let mut transfers = Vec::new();
     let mut sessions = Vec::new();
 
-    const METHODS: [&str; 4] = [".host(", ".commit(", ".narrow(", ".test_world("];
+    const METHODS: [&str; 5] = [
+        ".host(",
+        ".host_with_budget(",
+        ".commit(",
+        ".narrow(",
+        ".test_world(",
+    ];
     let mut calls = Vec::new();
     let mut held = Vec::new();
     let mut definitions = 0;
@@ -607,8 +642,15 @@ fn a_host_request_is_made_in_one_place() {
             let context = name == "vibra-nexus" && path.ends_with("context.rs");
             let mut inside = false;
             for (number, code) in code_lines(&source) {
-                if context && code.contains("fn host(") {
-                    assert!(code.starts_with("    pub fn host("));
+                if context
+                    && (code.contains("fn host(")
+                        || code.contains("fn world_member(")
+                        || code.contains("fn narrow_grant("))
+                {
+                    assert!(
+                        code.starts_with("    pub fn ")
+                            || code.starts_with("    pub(crate) fn narrow_grant(")
+                    );
                     definitions += 1;
                     inside = true;
                 }
@@ -643,8 +685,11 @@ fn a_host_request_is_made_in_one_place() {
             assert!(!inside, "no end of Context::host");
         }
     }
-    assert_eq!(definitions, 1);
-    assert_eq!(calls, [".host(", ".commit("]);
+    assert_eq!(definitions, 3);
+    assert_eq!(
+        calls,
+        [".narrow(", ".test_world(", ".host_with_budget(", ".commit("]
+    );
     assert_eq!(
         transfers,
         ["session.ctx.host(op, grant, args, shape, dst, resume)?;"]
@@ -871,4 +916,50 @@ fn atk_native_bridge_no_ambient() {
             "status}",
         )
     );
+}
+
+/// Count source sites in both profiles, including declarations and attributes.
+/// Use file-local ordinals so unrelated line edits do not invalidate the audit.
+fn unsafe_sites(file: &str, source: &str) -> Vec<String> {
+    code_lines(source)
+        .flat_map(|(_, line)| line.split(|c: char| !c.is_alphanumeric() && c != '_'))
+        .filter(|word| *word == "unsafe")
+        .enumerate()
+        .map(|(index, _)| format!("{file}#{}", index + 1))
+        .collect()
+}
+
+#[test]
+fn every_bridge_unsafe_site_has_an_audit_row() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut sites = Vec::new();
+    for (path, source) in crate_sources("vibra-nexus-bridge") {
+        let file = path
+            .strip_prefix(&root)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .replace('\\', "/");
+        sites.extend(unsafe_sites(&file, &source));
+    }
+    let audit = include_str!("../../../../docs/roadmap/v0.0.3/m1/bridge-audit.md");
+    let rows: Vec<_> = audit
+        .lines()
+        .filter_map(|line| {
+            let row = line.strip_prefix("| `")?;
+            let (site, fields) = row.split_once("` | ")?;
+            let columns: Vec<_> = fields.trim_end_matches('|').split('|').collect();
+            assert_eq!(columns.len(), 4, "{site}");
+            assert!(
+                columns.iter().all(|field| !field.trim().is_empty()),
+                "{site}"
+            );
+            Some(site)
+        })
+        .collect();
+    assert!(!sites.is_empty());
+    assert_eq!(sites, rows);
+    sites.extend(unsafe_sites("added.rs", "// unsafe\nunsafe {} unsafe {}"));
+    assert_eq!(sites.len(), rows.len() + 2);
+    assert_ne!(sites, rows);
 }

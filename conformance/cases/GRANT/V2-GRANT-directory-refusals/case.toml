@@ -1,0 +1,13 @@
+id = "V2-GRANT-directory-refusals"
+rule = "V2-GRANT-directory-refusals"
+profile = "interpreterV2"
+operation = "workspaceTest"
+description = "03-effects.md: invalid parent name, denied write and zero parent budget inherited by a child produce no completed event"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"
+testRun = "test-run.vibon"

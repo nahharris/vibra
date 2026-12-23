@@ -1,0 +1,12 @@
+fn main
+  returns r: List(F32)
+  do
+    return [
+      F32.neg(0.0f32)
+      0.0f32
+      F32.div(1.0f32 0.0f32)
+      F32.div(-1.0f32 0.0f32)
+      F32.neg(F32.div(0.0f32 0.0f32))
+      F32.mul(1.5f32 2.0f32)
+    ]
+endfn

@@ -1,0 +1,14 @@
+use @std.core.ConversionError enduse
+
+fn main
+  returns r: {Result(Str ConversionError) Result(Str ConversionError) Result(Str ConversionError) Result(Str ConversionError) Result(Str ConversionError) Result(Str ConversionError)}
+  do
+    return {
+      Str.fromUtf8(Bytes([192u8 175u8]))
+      Str.fromUtf8(Bytes([226u8 130u8]))
+      Str.fromUtf8(Bytes([237u8 160u8 128u8]))
+      Str.fromUtf8(Bytes([244u8 144u8 128u8 128u8]))
+      Str.fromUtf8(Bytes([128u8]))
+      Str.fromUtf8(Bytes([97u8 255u8]))
+    }
+endfn

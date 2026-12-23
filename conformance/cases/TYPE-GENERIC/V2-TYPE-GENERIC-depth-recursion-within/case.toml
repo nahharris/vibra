@@ -1,0 +1,13 @@
+id = "V2-TYPE-GENERIC-depth-recursion-within"
+rule = "V2-TYPE-GENERIC-depth-recursion-within"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#structural-types: a recursion that hands its type parameter on unchanged, called at a type 63 levels deep, keeps that depth and stays within the limit"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

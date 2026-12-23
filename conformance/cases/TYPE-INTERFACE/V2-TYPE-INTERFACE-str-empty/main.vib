@@ -1,0 +1,7 @@
+use @std.core.ConversionError enduse
+
+fn main
+  returns r: {U64 Str Option(Str) Bytes Result(Str ConversionError)}
+  do
+    return {Str.length("") Str.concat("" "") Str.slice("" 0u64 0u64) Str.toUtf8("") Str.fromUtf8(Bytes([]))}
+endfn

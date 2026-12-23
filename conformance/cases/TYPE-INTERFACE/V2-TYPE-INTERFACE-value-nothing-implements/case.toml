@@ -1,0 +1,13 @@
+id = "V2-TYPE-INTERFACE-value-nothing-implements"
+rule = "V2-TYPE-INTERFACE-value-nothing-implements"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#interface-values: a call through an interface value is checked against the public view when nothing implements the interface; no value holds one, so the call never runs"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-lookup-list-bounds"
+rule = "V2-RUNTIME-lookup-list-bounds"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#evaluation: the first and last index of a list hold an item, and the length and the largest U64 are out of range, which is none and no trap"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

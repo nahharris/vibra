@@ -1,0 +1,15 @@
+type Range of {high: U8 low: U8}
+  where ordered
+endtype
+
+fn ordered
+  takes {r: {high: U8 low: U8}}
+  returns ok: Bool
+  do
+    return Ordered.lessOrEqual(r.low r.high)
+endfn
+
+fn main returns r: U8 do
+  let Range(high: _ low: low) be Range(low: 1u8 high: 2u8) endlet
+  return low
+endfn

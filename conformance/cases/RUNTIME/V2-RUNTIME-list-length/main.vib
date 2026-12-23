@@ -1,0 +1,2 @@
+fn count takes {xs: List(I32)} returns r: U64 do return List.length(xs) endfn
+fn main returns r: {U64 U64} do return {count([]) count([1i32 2i32 3i32])} endfn

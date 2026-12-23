@@ -1,0 +1,13 @@
+id = "V2-TYPE-GENERIC-depth-written-bound-within"
+rule = "V2-TYPE-GENERIC-depth-written-bound-within"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#structural-types: a written application of a bounded type selects the implementation that satisfies the bound, whose member builds three lists around Self; at an argument 60 levels deep it makes a type 64 deep, within the limit"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

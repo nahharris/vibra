@@ -11,9 +11,9 @@
 
 use std::cell::{Cell as Flag, RefCell};
 use std::convert::Infallible;
-use std::fs::File;
 
 use vibra_conformance::differential::counters;
+use vibra_conformance::process::{self, Limits};
 use vibra_exec::{FuncId, Program, verified};
 use vibra_host::launch::Watched;
 use vibra_host::trace::Phase;
@@ -176,7 +176,7 @@ fn stepped(
 // --- The harness executable ------------------------------------------------
 
 /// The executable built of `case`, which is built if it was not yet.
-fn executable(native: &mut Native, case: &Case) -> PathBuf {
+fn executable(native: &Native, case: &Case) -> PathBuf {
     native.ran(case, Quota::Unbounded);
     let suffix = format!("-{}", case.manifest().id);
     let built: Vec<PathBuf> = std::fs::read_dir(&native.directory)
@@ -204,14 +204,19 @@ fn process(
     limit: Option<u64>,
 ) -> (Ran, i32) {
     let name = format!("{name} on the executable at {quota}");
-    let ran = Command::new(executable)
-        .arg(quota.as_str())
-        .args(limit.map(|limit| limit.to_string()))
-        .stdin(File::open(world).expect("the world opens"))
-        .output()
-        .expect("the executable runs");
-    let stderr = String::from_utf8(ran.stderr).expect("the standard error is text");
-    let stdout = String::from_utf8(ran.stdout).expect("the document is text");
+    let world = std::fs::read(world).expect("the world reads");
+    let ran = process::run(
+        Command::new(executable)
+            .arg(quota.as_str())
+            .args(limit.map(|limit| limit.to_string())),
+        &world,
+        Limits::default(),
+    )
+    .unwrap_or_else(|error| panic!("{name}: {error}"));
+    assert!(ran.stdout.is_whole() && ran.stderr.is_whole(), "{name}");
+    let stderr =
+        String::from_utf8(ran.stderr.bytes).expect("the standard error is text");
+    let stdout = String::from_utf8(ran.stdout.bytes).expect("the document is text");
     let document = stdout
         .strip_suffix('\n')
         .filter(|document| !document.contains('\n') && !document.is_empty())
@@ -253,16 +258,25 @@ fn a_malformed_line_of_counters_is_no_list() {
         Ok((Some(3), vec![read(4, 100), read(6, 90)]))
     );
     assert_eq!(
-        counters("counters: the entry did not run; dispatches: []"),
+        counters("counters: the entry did not run; dispatches: []\n"),
         Ok((None, Vec::new()))
     );
+    assert_eq!(
+        counters("counters: the entry did not run; dispatches: []\r\n"),
+        Ok((None, Vec::new()))
+    );
+    // A line the process did not end is an incomplete frame, however whole its
+    // text looks.
+    let cut = counters(&format!("a diagnostic\n{line}"));
+    assert!(cut.is_err_and(|reason| reason.contains("is cut")));
     for malformed in [
         String::new(),
-        format!("{line}\n{line}"),
-        line.replace(']', ""),
-        line.replace(" 90", ""),
-        line.replace("fs.readText 6", "fs.readNothing 6"),
-        line.replace("yields 3", "yields"),
+        line.to_owned(),
+        format!("{line}\n{line}\n"),
+        format!("{}\n", line.replace(']', "")),
+        format!("{}\n", line.replace(" 90", "")),
+        format!("{}\n", line.replace("fs.readText 6", "fs.readNothing 6")),
+        format!("{}\n", line.replace("yields 3", "yields")),
     ] {
         assert!(counters(&malformed).is_err(), "{malformed}");
     }
@@ -284,7 +298,7 @@ fn a_native_run_is_held_to_its_quota() {
     let world = case.read_bytes("world.vibon").expect("the world");
     let judged = |program: &Path| {
         judge(case, Executor::Native, |_, _, quota| {
-            run_native(program, &world, quota)
+            run_native(program, &world, quota, DEFAULT_DEADLINE)
                 .map(|observation| Observed::Observation(Box::new(observation)))
         })
     };
@@ -296,8 +310,8 @@ fn a_native_run_is_held_to_its_quota() {
         assert!(failure.reason.contains(reason), "{reason}: {failure}");
     };
 
-    let mut native = Native::new("held-to-quota");
-    let executable = executable(&mut native, case);
+    let native = Native::new("held-to-quota");
+    let executable = executable(&native, case);
     let directory = scratch_directory("held-to-quota-stand-in");
     let given = |argument: &str| {
         let program = directory.join("given.cmd");
@@ -686,20 +700,25 @@ fn stepwise(
 #[test]
 fn atk_native_submit_once_quota_one() {
     let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
-    let mut native = native_target()
+    let native = native_target()
         .map_err(|reason| not_run("atk_native_submit_once_quota_one", reason))
         .is_ok()
         .then(|| Native::new("submit-once"));
     let limit = MemoryBudget::DEFAULT.bytes;
     let mut total = 0;
-    for case in slice_cases(&corpus) {
+    let mut cases = slice_cases(&corpus);
+    // Count actual broker dispatches for the callee and each interleaved
+    // operand independently of the four writes in the expected trace.
+    cases.push(corpus_case(&corpus, "V2-SRC-CALLS-indirect-order"));
+    cases.push(corpus_case(&corpus, "V2-RUNTIME-clock-random"));
+    for case in cases {
         let id = &case.manifest().id;
         let (target, world) = (prepared(case), world(case));
         let mut runs = vec![interpreted(id, &target, &world, limit)];
         for &quota in Quota::ALL {
             runs.push(stepped(id, &target, &world, quota, limit));
         }
-        if let Some(native) = &mut native {
+        if let Some(native) = &native {
             let executable = executable(native, case);
             let path = case.manifest().inputs.host_world.as_deref();
             let world = case.directory().join(path.expect("a world"));
@@ -712,7 +731,7 @@ fn atk_native_submit_once_quota_one() {
         let events = submitted_in(&expected);
         for ran in &runs {
             uncaptured(&format!("submissions: {}: {:?}", ran.name, ran.dispatches));
-            // The broker refuses no dispatch of the nine cases.
+            // The broker refuses no dispatch of these cases.
             assert_eq!(submitted_once(ran, &[]), Ok(()));
             assert_eq!(same_submissions(&runs[0], ran), Ok(()));
             assert_eq!(compare(&expected, &ran.document), Ok(None), "{}", ran.name);
@@ -904,8 +923,8 @@ fn the_exact_limit_on_the_executable() {
     let case = corpus_case(&corpus, LIMIT_EXACT);
     let expected = expected_target_run(case);
     assert!(expected.contains("limits: {invocations: 2u64}"));
-    let mut native = Native::new("exact-limit");
-    let executable = executable(&mut native, case);
+    let native = Native::new("exact-limit");
+    let executable = executable(&native, case);
     let world = case.directory().join("world.vibon");
     for &quota in Quota::ALL {
         let (ran, status) = process(LIMIT_EXACT, &executable, &world, quota, None);
@@ -961,11 +980,11 @@ fn atk_native_exhaustion_kind() {
     let large = small.replace("\"hello\"", &format!("\"{contents}\""));
     assert_eq!(large.len(), small.len() - "hello".len() + contents.len());
 
-    let mut native = native_target()
+    let native = native_target()
         .map_err(|reason| not_run("atk_native_exhaustion_kind", reason))
         .is_ok()
         .then(|| Native::new("exhaustion"));
-    let executable = native.as_mut().map(|native| executable(native, case));
+    let executable = native.as_ref().map(|native| executable(native, case));
     let directory = scratch_directory("exhaustion-worlds");
     // Every executor at its quotas, each ending with the status of its process.
     let runs = |what: &str, text: &str, limit: u64| {
@@ -1078,5 +1097,155 @@ fn a_long_primitive_charges_after_it_completes() {
         );
         assert_eq!(charged.steps, one.steps, "the charge adds no step");
         uncaptured(&format!("long primitive: {id}: {} steps", one.steps));
+    }
+}
+
+// --- Invocation guards ------------------------------------------------------
+
+/// The module of [`READS_TWICE`] with its `main` replaced by `statements` and
+/// its `readOnce` given an `ensures` that every candidate of its body fails,
+/// whose consequence is 9. A refused invocation gives 7: if the `ensures` ran on
+/// it, it would be 9.
+fn guarded_main(source: &str, statements: &str) -> String {
+    let exit = "  requires wanted else ExitCode(7u8)\n";
+    assert!(source.contains(exit));
+    let source = source.replace(
+        exit,
+        &format!("{exit}  ensures isCode(code 1u8) else ExitCode(9u8)\n"),
+    );
+    let start = source.find("proc main").expect("a main");
+    let body = source[start..]
+        .find("    let Result.ok(value: at)")
+        .expect("a body");
+    format!(
+        "{}{}
+fn verdict
+  takes {{first: ExitCode second: ExitCode third: ExitCode want: U8}}
+  returns code: ExitCode
+  do
+    if isCode(first 7u8) then
+      if isCode(second want) then
+        if isCode(third 9u8) then return ExitCode(0u8) else return ExitCode(3u8) endif
+      else
+        return ExitCode(2u8)
+      endif
+    else
+      return ExitCode(1u8)
+    endif
+endfn
+",
+        &source[..start + body],
+        statements
+    )
+}
+
+/// `docs/spec/06-runtime.md`, "Callable contract execution" and "Cold plans and
+/// invocation identity", step 57 of v0.0.3 M1: each await of one saved plan is
+/// an invocation that answers the plan's guards itself, on the interpreter, the
+/// stepper and the harness executable, at both quotas.
+///
+/// - Refused twice: two awaits of a plan whose `requires … else` fails take
+///   invocations 3 and 4 and give 7 each, with no dispatch and no event; the
+///   `ensures` never replaces the consequence. A passing await afterwards is
+///   invocation 5, and its read, the one dispatch, 6 under 5: the refused
+///   invocations are taken and not missing, though the trace shows neither.
+/// - Passing twice: two awaits of a passing plan each dispatch their read once,
+///   4 under 3 and 6 under 5, and each candidate is replaced by 9 once.
+///
+/// Every event names the origin of the `await` in `readOnce`.
+#[test]
+fn each_await_of_a_guarded_plan_answers_its_guards() {
+    const READ: &str = "await DirReadText.read(notes at)";
+    let id = READS_TWICE;
+    let cases = corpus_of("invocation-guards", id, "matched");
+    let path = cases.join("RUNTIME").join(id).join("tree").join(MAIN);
+    let original = std::fs::read_to_string(&path).expect("the module reads");
+    let native = native_target()
+        .map_err(|reason| {
+            not_run("each_await_of_a_guarded_plan_answers_its_guards", reason);
+        })
+        .is_ok();
+    for (label, statements, submissions, parents) in [
+        (
+            "refused-twice",
+            "    let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
+    let refused be readOnce(notes at false) endlet
+    let copy be refused endlet
+    let first be await refused endlet
+    let second be await copy endlet
+    let third be await readOnce(notes at true) endlet
+    return verdict(first second third 7u8)
+endproc
+",
+            vec![(HostOp::FsReadText, 6)],
+            vec![Some(5)],
+        ),
+        (
+            "passing-twice",
+            "    let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
+    let plan be readOnce(notes at true) endlet
+    let first be await readOnce(notes at false) endlet
+    let second be await plan endlet
+    let third be await plan endlet
+    return verdict(first second third 9u8)
+endproc
+",
+            vec![(HostOp::FsReadText, 5), (HostOp::FsReadText, 7)],
+            vec![Some(4), Some(6)],
+        ),
+    ] {
+        let source = guarded_main(&original, statements);
+        std::fs::write(&path, &source).expect("the module is written");
+        let corpus = Corpus::discover(&cases).expect("the copy loads");
+        let case = corpus_case(&corpus, id);
+        let (target, world) = (prepared(case), world(case));
+        let limit = MemoryBudget::DEFAULT.bytes;
+        let reference = interpreted(id, &target, &world, limit);
+        let mut runs = vec![];
+        for &quota in Quota::ALL {
+            runs.push(stepped(id, &target, &world, quota, limit));
+        }
+        if native {
+            // Each module is built afresh: an executable is kept by the case.
+            let native = Native::new(&format!("invocation-guards-{label}"));
+            let executable = executable(&native, case);
+            let world = case.directory().join("world.vibon");
+            for &quota in Quota::ALL {
+                let (ran, status) = process(id, &executable, &world, quota, None);
+                assert_eq!(status, 0, "{}", ran.name);
+                runs.push(ran);
+            }
+        }
+        let run =
+            decode_target_run(None, reference.document.as_bytes()).expect("a run");
+        assert_eq!(run.application_code, Some(0), "{statements}");
+        let reads: Vec<_> = run
+            .audit_trace
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                Event::Host(host) if host.phase == Phase::Entry => Some(host),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            reads.iter().map(|host| host.parent).collect::<Vec<_>>(),
+            parents
+        );
+        for host in &reads {
+            let origin = host.origin.as_ref().expect("an origin");
+            assert_eq!(origin.source_id(), MAIN);
+            assert_eq!(origin.span().text(&source), Some(READ));
+        }
+        assert_eq!(reference.submissions(), submissions);
+        assert_eq!(submitted_once(&reference, &[]), Ok(()));
+        for ran in &runs {
+            uncaptured(&format!("guards: {}: {:?}", ran.name, ran.dispatches));
+            let difference = compare(&reference.document, &ran.document);
+            assert_eq!(difference, Ok(None), "{}", ran.name);
+            assert_eq!(submitted_once(ran, &[]), Ok(()));
+            assert_eq!(same_submissions(&reference, ran), Ok(()));
+        }
+        assert_eq!(runs.len(), if native { 4 } else { 2 });
     }
 }

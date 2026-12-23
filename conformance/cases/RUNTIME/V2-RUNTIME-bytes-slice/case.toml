@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-bytes-slice"
+rule = "V2-RUNTIME-bytes-slice"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#character-sequence-and-dictionary-operations: byte bounds allow a partial UTF-8 scalar and an empty suffix but reject a reversed interval"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

@@ -1,0 +1,4 @@
+type Enabled of Bool where enabled else 9u8 endtype
+fn enabled takes {flag: Bool} returns ok: Bool do return flag endfn
+fn choose labelled {item: Result(Enabled U8) be Enabled(Bool.true())} returns r: Result(Enabled U8) do return item endfn
+fn following returns r: Result(Enabled U8) do return Enabled(Bool.true()) endfn

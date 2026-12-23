@@ -299,6 +299,40 @@ fn both_reads_succeed_within_a_limit_of_two_on_the_system() {
     ends(&run(executable, &[holding(&tree)], b""), 0, None);
 }
 
+/// The demo of v0.0.3 M1 on the shipped profile and real directories: the log
+/// ends with the two appends of its one stored plan, and the copy exists only
+/// where the optional directory does.
+#[test]
+fn the_demo_leaves_its_final_bytes_on_the_system() {
+    const LOG: &str = "start\ndone\ndone\n";
+    for case in [
+        "V2-RUNTIME-demo-optional-granted",
+        "V2-RUNTIME-demo-division",
+    ] {
+        let tree = Tree::new("demo");
+        let Some((_, options)) = native(&tree.path(""), ArchiveProfile::System) else {
+            return;
+        };
+        let built = build_target(&slice_case(case), &options).unwrap();
+        for granted in [true, false] {
+            let log = directory(&tree, &format!("log-{granted}"));
+            std::fs::write(log.join("log.txt"), "start\n").unwrap();
+            let mirror = tree.path(&format!("mirror-{granted}"));
+            if granted {
+                std::fs::create_dir(&mirror).unwrap();
+            }
+            let ran = run(&built.executable, &[&log, &mirror], b"");
+            ends(&ran, 0, None);
+            let read = |path: PathBuf| std::fs::read_to_string(path).unwrap();
+            assert_eq!(read(log.join("log.txt")), LOG);
+            assert_eq!(std::fs::read_dir(&log).unwrap().count(), 1);
+            assert_eq!(mirror.exists(), granted);
+            if granted {
+                assert_eq!(read(mirror.join("copy.txt")), LOG);
+            }
+        }
+    }
+}
 /// The transfers the program of [`spinning`] makes after each read. A read of
 /// the system takes hundreds of microseconds and a transfer does not, so the
 /// tests count transfers and make a tenth as many reads.

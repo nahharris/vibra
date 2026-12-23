@@ -1,0 +1,13 @@
+let marker: Bytes be Bytes([0u8 255u8]) endlet
+fn main returns r: U8 do
+  match {score(Bytes([0u8 254u8])) score(Bytes([0u8 255u8]))}
+    case {0u8 1u8} return 1u8
+    case _ return 0u8
+  endmatch
+endfn
+fn score takes {xs: Bytes} returns r: U8 do
+  match xs
+    case marker return 1u8
+    case _ return 0u8
+  endmatch
+endfn

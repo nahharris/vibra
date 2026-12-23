@@ -1,0 +1,13 @@
+id = "V2-TYPE-CONVERT-parse-format-before-range"
+rule = "V2-TYPE-CONVERT-parse-format-before-range"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#integer-operations: TryFrom(Str) is outOfRange for well-formed digits outside T and invalidFormat for any other text, at the largest and smallest values of T"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

@@ -19,7 +19,45 @@
 //!   and the dispatches that no operation was submitted twice.
 //! - **Status.** [`crate::exit_status`] of the ending. An input that is no
 //!   world, or an argument the harness does not know, is no ending of a
-//!   program, since none was admitted: the status is [`HARNESS_FAILURE`].
+//!   program, since none was launched: the status is [`HARNESS_FAILURE`]. The
+//!   standard input is read only once the object is admitted, so a refused
+//!   one ends the same whatever its input holds.
+//!
+//! # A root
+//!
+//! An object whose record field holds a root record is no program to launch:
+//! it has no startup or target bindings. The harness admits it
+//! (`admit_root`), runs its root functions as [`Root`]s under the same two
+//! arguments, and says what the run did in one frame. Which root an object
+//! holds, and for a test table which tests it runs, is read from its record
+//! and from nothing else: no argument selects a root or a test, and the
+//! standard input of an expression is empty. A test table accepts empty
+//! input for the default world, or `@testInput.v1`, revision, stdlib package
+//! and version (one line each), then the case's `@hostWorld.v2` document.
+//!
+//! An expression root runs its entry function. A test table runs each of its
+//! tests in the order of the table, each in a context of its own, so with
+//! module values of its own, whatever the test before it did: a failed
+//! assertion, a trap and memory exhaustion end the test and not the table.
+//!
+//! - **Standard output.** One frame on one line, as
+//!   [`vibra_host::root_data::encode_frame`] writes it. For an expression
+//!   root: the ending, the diagnostic of an ending that is no return, the
+//!   counters, the dispatches, and, for a root that returned, the structural
+//!   tree of its result. For a test table: the table, and the report of each
+//!   test, with its ending, its diagnostic, its counters, its dispatches and
+//!   the failure of its assertion, with the trees of the operands of
+//!   `assert.equal`. A refused object has none, and neither has a run the
+//!   harness cannot report.
+//! - **Standard error.** For a person: the diagnostic of each ending that is
+//!   no return, as [`crate::launch`] writes one. No reader parses it.
+//! - **Status.** Zero for a root that returned, whatever it returned, and for
+//!   a test table, whatever its tests did; the fixed status of the ending
+//!   otherwise ([`vibra_host::root_data::RootEnding::status`]). A root record
+//!   that is refused has the status of a refused descriptor. An input that is
+//!   not empty, a result with more nodes than [`NODE_LIMIT`], and a result or
+//!   a store the harness cannot read are failures of the harness:
+//!   [`HARNESS_FAILURE`], and no frame.
 
 use std::convert::Infallible;
 use std::ffi::OsString;
@@ -29,15 +67,25 @@ use std::ops::Range;
 use vibra_host::driver::Driver;
 use vibra_host::launch::{Dispatch, Observation, Watched, document, observed};
 use vibra_host::recipe::BindingPlan;
+use vibra_host::root_data::{
+    Frame, FrameDiagnostic, FrameFailure, NoHost, RootCounters, RootEnding, RootKind,
+    RootRecord, TestEnding, TestInput, TestReport, TestTable, encode_frame,
+};
 use vibra_host::world::{HostWorld, Output, WorldDriver, decode_world};
+use vibra_ir::arena::tree::{Node, Tree, TypeRow};
 use vibra_ir::authority::HostContext;
 use vibra_ir::authority::{Entered, Entry, GrantToken};
-use vibra_nexus::entry::Run;
+use vibra_ir::{SourceOrigin, Trap};
+use vibra_nexus::entry::{Root, Rooted, Run};
+use vibra_nexus::tree::{NODE_LIMIT, WalkError, walk};
 use vibra_nexus::{Context, Stats, UNBOUNDED};
 
 use crate::abi::VibraProgram;
+use crate::admission::{Image, admit, admit_root};
+use crate::generated::Generated;
 use crate::launcher::{
-    Ended, Exit, Left, SYSTEM_MEMORY_LIMIT, exit_status, launch, write_line,
+    Ended, Exit, Left, SYSTEM_MEMORY_LIMIT, exit_status, launch_admitted, refused,
+    write_line,
 };
 
 /// The status of the harness for a failure of its own: outside the
@@ -116,33 +164,51 @@ fn counted(counters: Option<Counters>, dispatches: &[Dispatch]) -> String {
 ///
 /// # Safety
 ///
-/// As [`launch`].
+/// As [`launch`](crate::launch).
 pub unsafe fn run_harness<D: Driver>(
     program: *const VibraProgram,
+    controls: (u64, u64),
+    driver: impl FnOnce(&BindingPlan) -> D,
+    output: impl FnOnce(&D) -> Output<'_>,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> Exit {
+    // SAFETY: forwarded; the caller's contract is that of admission.
+    match unsafe { admit(program) } {
+        Ok(program) => run_admitted(
+            &Generated::new(program),
+            controls,
+            driver,
+            output,
+            stdout,
+            stderr,
+        ),
+        Err(refusal) => refused(refusal, stderr),
+    }
+}
+
+/// [`run_harness`] after admission.
+fn run_admitted<D: Driver>(
+    program: &Generated,
     (quota, limit): (u64, u64),
     driver: impl FnOnce(&BindingPlan) -> D,
     output: impl FnOnce(&D) -> Output<'_>,
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> Exit {
-    let mut admitted = None;
     let mut counting = None;
-    // SAFETY: forwarded; the caller's contract is that of `launch`.
-    let Ended { exit, left } = unsafe {
-        launch(
-            program,
-            &mut admitted,
-            driver,
-            |program| Watched {
-                entry: counting.insert(Counted {
-                    run: program.entry(quota, limit),
-                    counters: None,
-                }),
-                dispatches: Vec::new(),
-            },
-            stderr,
-        )
-    };
+    let Ended { exit, left } = launch_admitted(
+        program,
+        driver,
+        |program| Watched {
+            entry: counting.insert(Counted {
+                run: program.entry(quota, limit),
+                counters: None,
+            }),
+            dispatches: Vec::new(),
+        },
+        stderr,
+    );
     let (Exit::Launched(ending), Some(left)) = (&exit, left) else {
         return exit;
     };
@@ -226,13 +292,337 @@ fn read_world(input: &mut dyn Read) -> Result<HostWorld, String> {
     })
 }
 
-/// Runs `program` in the world `stdin` holds, under the controls `arguments`
-/// give, and answers the status of the process. `arguments` are those of the
-/// process without the path of the executable.
+/// Standalone probes take no input. A corpus run carries its trace identity
+/// and a bounded world document. Neither can select a function or a driver.
+fn test_input(input: &mut dyn Read) -> Result<TestInput, String> {
+    let mut bytes = Vec::new();
+    input
+        .take(MAX_WORLD + 1025)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.is_empty() {
+        return Ok(TestInput::default());
+    }
+    let mut fields = bytes.splitn(5, |b| *b == b'\n');
+    let mut field = || {
+        fields
+            .next()
+            .and_then(|s| std::str::from_utf8(s).ok())
+            .filter(|s| !s.is_empty() && s.len() <= 256)
+            .ok_or_else(|| "invalid test input".to_owned())
+    };
+    if field()? != "@testInput.v1" {
+        return Err("invalid test input version".into());
+    }
+    let revision = field()?.to_owned();
+    let package = field()?.to_owned();
+    let version = field()?.to_owned();
+    let world = read_world(&mut fields.next().unwrap_or_default())?;
+    Ok(TestInput {
+        world,
+        header: Some(vibra_host::trace::TraceHeader {
+            revision,
+            target: None,
+            library: vibra_host::trace::StdlibIdentity { package, version },
+        }),
+    })
+}
+
+/// Holds the standard input of a root empty.
+fn no_input(input: &mut dyn Read) -> Result<(), String> {
+    let mut first = [0_u8; 1];
+    match input.read(&mut first) {
+        Ok(0) => Ok(()),
+        Ok(_) => Err("a root reads no input, and the standard input holds some".into()),
+        Err(error) => Err(format!("the standard input cannot be read: {error}")),
+    }
+}
+
+/// How the run of one root function ended, as a frame reports it.
+enum Ending {
+    Invalid(FrameDiagnostic),
+    /// It returned this tree.
+    Returned(Tree, Vec<TypeRow>),
+    /// An assertion did not hold.
+    Failed(FrameFailure),
+    /// A defect trap.
+    Trap(FrameDiagnostic),
+    /// Memory exhaustion.
+    MemoryExhausted,
+    Reductions,
+}
+
+/// Runs the root function `function` of `image` in a context of its own that
+/// admits `limit` bytes, with `quota` checkpoints for one call of the
+/// dispatcher, on the host supplied by the root runner. Writes the diagnostic
+/// of an ending that is no return to `stderr`, after the number of the test
+/// `test` when the root is one of a test table.
+///
+/// # Errors
+///
+/// What the harness cannot report of the run.
+fn run_function(
+    image: &Image,
+    function: u32,
+    (quota, limit): (u64, u64),
+    test: Option<(usize, GrantToken)>,
+    host: &mut dyn HostContext,
+    stderr: &mut dyn Write,
+) -> Result<(Ending, RootCounters), String> {
+    let (name, prefix) = test.map_or_else(
+        || ("the root".to_owned(), String::new()),
+        |(test, _)| (format!("test {test}"), format!("test {test}: ")),
+    );
+    let root = Root {
+        code: image,
+        function,
+        slots: image.slots_of(function),
+        quota,
+        globals: u32::try_from(image.globals.len()).unwrap_or(u32::MAX),
+        origins: &image.origins,
+        types: &image.types,
+        implementations: &image.implementations,
+    };
+    let mut ctx = Context::new(limit, image.globals.len(), host);
+    if let Some((_, token)) = test {
+        ctx.bind_world(token);
+    }
+    let located = |origin: &Option<SourceOrigin>| {
+        origin.as_ref().map_or_else(String::new, |origin| {
+            let Range { start, end } = origin.span().into();
+            format!(" {}:{start}..{end}", origin.source_id())
+        })
+    };
+    let ending = match root.enter_in(&mut ctx) {
+        Rooted::Returned(cell) => {
+            let tree = walk(ctx.store(), cell, NODE_LIMIT);
+            let dropped = ctx.store().drop_cell(cell);
+            match (tree, dropped) {
+                (Ok(tree), Ok(())) => {
+                    let leaves = tree.nodes().iter().filter_map(|node| match node {
+                        Node::Type { index } => Some(*index),
+                        _ => None,
+                    });
+                    let rows = ctx.types().reached(leaves);
+                    Ending::Returned(tree, rows)
+                }
+                (Err(WalkError::Limit), _) => {
+                    return Err(format!(
+                        "the result of {name} has more than {NODE_LIMIT} nodes"
+                    ));
+                }
+                _ => {
+                    return Err(format!(
+                        "the result of {name} is no value of the store"
+                    ));
+                }
+            }
+        }
+        Rooted::Invalid(origin) => Ending::Invalid(FrameDiagnostic::conflict(origin)),
+        Rooted::Failed {
+            row,
+            origin,
+            operands,
+        } => {
+            write_line(
+                stderr,
+                &format!(
+                    "{prefix}`{}` did not hold{}",
+                    row.symbol(),
+                    located(&origin)
+                ),
+            );
+            // The rows of the types the context interned that the operands'
+            // descriptors name, so that the reader names every held type.
+            let leaves = operands
+                .iter()
+                .flat_map(|(expected, actual)| [expected, actual])
+                .flat_map(Tree::nodes)
+                .filter_map(|node| match node {
+                    Node::Type { index } => Some(*index),
+                    _ => None,
+                });
+            let types = ctx.types().reached(leaves);
+            Ending::Failed(FrameFailure {
+                row,
+                origin,
+                operands,
+                types,
+            })
+        }
+        Rooted::Trap {
+            trap,
+            origin,
+            message,
+        } => {
+            write_line(
+                stderr,
+                &format!("{prefix}{} {message}{}", trap.atom(), located(&origin)),
+            );
+            Ending::Trap(FrameDiagnostic::trap(trap, origin))
+        }
+        Rooted::Reductions => Ending::Reductions,
+        Rooted::MemoryExhausted => {
+            write_line(
+                stderr,
+                &format!(
+                    "{prefix}{} the root exhausted its memory",
+                    FrameDiagnostic::memory_exhausted().code.as_atom()
+                ),
+            );
+            Ending::MemoryExhausted
+        }
+    };
+    let stats = ctx.stats();
+    let retained = ctx
+        .retained()
+        .map_err(|_| format!("the module values of {name} cannot be measured"))?;
+    let counters = RootCounters {
+        yields: stats.yields,
+        peak_frames: u64::try_from(stats.max_depth).unwrap_or(u64::MAX),
+        tail_transfers: stats.tail_transfers,
+        peak_live: ctx.peak_size(),
+        live: ctx.live_size(),
+        retained: retained.saturating_add(stats.type_bytes),
+    };
+    Ok((ending, counters))
+}
+
+/// Runs the root `image` holds, with `quota` checkpoints for one call of the
+/// dispatcher and in contexts that admit `limit` bytes. An expression has
+/// no host. A fresh broker over the input world runs each test of
+/// a test table in a context of its own, in the order of the table, whatever
+/// the test before it did. Writes the frame of the run to `stdout` and
+/// answers the status of its ending.
+///
+/// # Errors
+///
+/// What the harness cannot report of a run, which then has no frame.
+fn run_root(
+    image: &Image,
+    record: &RootRecord,
+    input: &TestInput,
+    controls: (u64, u64),
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> Result<i32, String> {
+    let frame = match record.root {
+        RootKind::Expression => {
+            let (ending, counters) =
+                run_function(image, image.entry, controls, None, &mut NoHost, stderr)?;
+            let (ending, diagnostics, payload, types) = match ending {
+                Ending::Returned(tree, rows) => {
+                    (RootEnding::Returned, Vec::new(), Some(tree), rows)
+                }
+                // An assertion runs only in the body of a test, as the
+                // interpreter decides: elsewhere it is a defect.
+                Ending::Reductions | Ending::Invalid(_) => {
+                    return Err("test-only ending outside test".into());
+                }
+                Ending::Failed(FrameFailure { origin, .. }) => (
+                    RootEnding::Trap,
+                    vec![FrameDiagnostic::trap(Trap::InvalidCheckedProgram, origin)],
+                    None,
+                    Vec::new(),
+                ),
+                Ending::Trap(diagnostic) => {
+                    (RootEnding::Trap, vec![diagnostic], None, Vec::new())
+                }
+                Ending::MemoryExhausted => (
+                    RootEnding::MemoryExhausted,
+                    vec![FrameDiagnostic::memory_exhausted()],
+                    None,
+                    Vec::new(),
+                ),
+            };
+            Frame {
+                root: record.root,
+                ending,
+                diagnostics,
+                counters,
+                dispatches: Vec::new(),
+                payload,
+                types,
+                tests: None,
+            }
+        }
+        RootKind::Test => {
+            let mut reports = Vec::with_capacity(record.tests.len());
+            for (index, function) in record.tests.iter().enumerate() {
+                reports.push(input.run(
+                    |broker| broker.test_root(),
+                    std::convert::identity,
+                    |host, token| {
+                        let (ending, counters) = run_function(
+                            image,
+                            *function,
+                            controls,
+                            Some((index, token)),
+                            host,
+                            stderr,
+                        )?;
+                        let (ending, diagnostics, failure) = match ending {
+                            Ending::Invalid(d) => (TestEnding::Invalid, vec![d], None),
+                            Ending::Returned(..) => {
+                                (TestEnding::Passed, Vec::new(), None)
+                            }
+                            Ending::Failed(failure) => {
+                                (TestEnding::Failed, Vec::new(), Some(failure))
+                            }
+                            Ending::Trap(diagnostic) => {
+                                (TestEnding::Trap, vec![diagnostic], None)
+                            }
+                            Ending::Reductions => (
+                                TestEnding::Reductions,
+                                vec![FrameDiagnostic::reductions()],
+                                None,
+                            ),
+                            Ending::MemoryExhausted => (
+                                TestEnding::MemoryExhausted,
+                                vec![FrameDiagnostic::memory_exhausted()],
+                                None,
+                            ),
+                        };
+                        Ok(TestReport {
+                            trace: None,
+                            ending,
+                            diagnostics,
+                            counters,
+                            dispatches: Vec::new(),
+                            failure,
+                        })
+                    },
+                )?);
+            }
+            Frame {
+                root: record.root,
+                ending: RootEnding::Returned,
+                diagnostics: Vec::new(),
+                counters: RootCounters::default(),
+                dispatches: Vec::new(),
+                payload: None,
+                types: Vec::new(),
+                tests: Some(TestTable {
+                    table: record.tests.clone(),
+                    reports,
+                }),
+            }
+        }
+    };
+    // As for a document: nothing else would flush the frame.
+    let _ = writeln!(stdout, "{}", encode_frame(&frame)).and_then(|()| stdout.flush());
+    Ok(frame.ending.status())
+}
+
+/// Runs `program` under the controls `arguments` give, and answers the status
+/// of the process: a program in the world `stdin` holds, an expression root
+/// with an empty `stdin`, and a test table with its test input. `stdin` is
+/// read only after admission. `arguments` are those of the process without the
+/// path of the executable.
 ///
 /// # Safety
 ///
-/// As [`launch`].
+/// As [`launch`](crate::launch).
 pub unsafe fn launch_harness(
     program: *const VibraProgram,
     arguments: &[OsString],
@@ -240,26 +630,45 @@ pub unsafe fn launch_harness(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> i32 {
-    let given = controls(arguments)
-        .and_then(|controls| read_world(stdin).map(|world| (controls, world)));
-    let (controls, world) = match given {
-        Ok(given) => given,
-        Err(reason) => {
-            write_line(stderr, &format!("the harness ran no program: {reason}"));
-            return HARNESS_FAILURE;
+    let failed = |stderr: &mut dyn Write, reason: String| {
+        write_line(stderr, &format!("the harness ran no program: {reason}"));
+        HARNESS_FAILURE
+    };
+    let controls = match controls(arguments) {
+        Ok(controls) => controls,
+        Err(reason) => return failed(stderr, reason),
+    };
+    // SAFETY: forwarded; the caller's contract is that of admission.
+    let program = match unsafe { admit_root(program) } {
+        // SAFETY: as above.
+        Ok(None) => unsafe { admit(program) },
+        Ok(Some((image, record))) => {
+            let input = match record.root {
+                RootKind::Expression => no_input(stdin).map(|()| TestInput::default()),
+                RootKind::Test => test_input(stdin),
+            };
+            let ran = input.and_then(|input| {
+                run_root(&image, &record, &input, controls, stdout, stderr)
+            });
+            return ran.unwrap_or_else(|reason| failed(stderr, reason));
         }
+        Err(refusal) => Err(refusal),
+    };
+    let program = match program {
+        Ok(program) => Generated::new(program),
+        Err(refusal) => return exit_status(&refused(refusal, stderr)),
+    };
+    let world = match read_world(stdin) {
+        Ok(world) => world,
+        Err(reason) => return failed(stderr, reason),
     };
     let driver = |_: &BindingPlan| WorldDriver::new(&world);
-    // SAFETY: forwarded; the caller's contract is that of `launch`.
-    let exit = unsafe {
-        run_harness(
-            program,
-            controls,
-            driver,
-            WorldDriver::output,
-            stdout,
-            stderr,
-        )
-    };
-    exit_status(&exit)
+    exit_status(&run_admitted(
+        &program,
+        controls,
+        driver,
+        WorldDriver::output,
+        stdout,
+        stderr,
+    ))
 }

@@ -13,9 +13,10 @@ use vibra_nexus::entry::Run;
 use vibra_nexus::{Cell, Code, Context, Outcome, Step, Trap, UNBOUNDED};
 use vibra_nexus_bridge::{
     CLASS_I32, CONSTANT_ATOM, CONSTANT_BYTES, CONSTANT_STR, Generated, HOST_OPERATIONS,
-    KIND_LIST, KIND_RECORD, KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER, MAX_SWITCH_TARGETS,
-    STATUS_CONTINUE, STATUS_PROCEED, STATUS_TRAP, TRAP_INVALID_CHECKED_PROGRAM,
-    TRAP_INVALID_HOST_VALUE, admit, int_op_code, trap_number, trap_of_number,
+    KIND_INTERFACE, KIND_LIST, KIND_RECORD, KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER,
+    MAX_SWITCH_TARGETS, STATUS_CONTINUE, STATUS_FAILED, STATUS_TRAP,
+    TRAP_INVALID_CHECKED_PROGRAM, TRAP_INVALID_HOST_VALUE, admit, int_op_code,
+    trap_number, trap_of_number,
 };
 
 use crate::fixture::{Fixture, LIMIT, Refusing, function, outcome, text};
@@ -104,7 +105,7 @@ fn block() -> u32 {
 /// Records one routine's answer: a status of the closed set.
 fn note(status: u32) {
     CALLS.with(|calls| calls.set(calls.get() + 1));
-    if status > STATUS_PROCEED {
+    if status > STATUS_FAILED {
         BAD.with(|bad| bad.set(bad.get() + 1));
     }
 }
@@ -125,7 +126,7 @@ extern "C" fn fuzz_step(ctx: Ctx, _resume: u32) -> u32 {
     };
     for _ in 0..8 {
         let count = below(12);
-        match below(25) {
+        match below(27) {
             0 => note(sys::call(ctx, below(6), list(count), slot(), block())),
             1 => note(sys::call_value(ctx, slot(), list(count), slot(), block())),
             2 => note(sys::tail_call(ctx, below(6), list(count))),
@@ -150,6 +151,8 @@ extern "C" fn fuzz_step(ctx: Ctx, _resume: u32) -> u32 {
             21 => note(sys::await_plan(ctx, slot(), below(4), slot(), block())),
             22 => note(sys::tail_await(ctx, slot(), below(4))),
             23 => note(fuzz_host(ctx, list(count), &operands)),
+            24 => note(sys::type_descriptor(ctx, slot(), below(6))),
+            25 => note(sys::instantiate(ctx, slot(), below(6), list(count))),
             _ => note(sys::ret(std::ptr::null_mut(), 0)),
         }
     }
@@ -188,10 +191,217 @@ fn program() -> Fixture {
         text(CONSTANT_BYTES, "bytes"),
         text(CONSTANT_ATOM, "atom"),
     ];
+    (fixture.types, fixture.type_components) = descriptor_table();
     fixture.origins(&[
         crate::fixture::origin("a.vib", 0, 1),
         crate::fixture::origin("a.vib", 1, 2),
     ])
+}
+
+/// The table of `I32` (0), `List(I32)` (1), the first type parameter (2) and
+/// a list of it (3): two closed nodes and two open ones.
+fn descriptor_table() -> (Vec<vibra_nexus_bridge::VibraType>, Vec<u32>) {
+    use vibra_nexus::types::form;
+    (
+        vec![
+            crate::fixture::node(form::I32, 0, 0, 0),
+            crate::fixture::node(form::LIST, 0, 0, 1),
+            crate::fixture::node(form::PARAM, 0, 1, 0),
+            crate::fixture::node(form::LIST, 0, 1, 1),
+        ],
+        vec![0, 2],
+    )
+}
+
+thread_local! {
+    /// What the next `descriptor_step` does.
+    static DESCRIPTOR_CASE: Counter<u32> = const { Counter::new(0) };
+    /// What the routine under test answered the last `descriptor_step`.
+    static DESCRIPTOR_STATUS: Counter<u32> = const { Counter::new(u32::MAX) };
+}
+
+/// The class code of a descriptor, which is no class of `nexus_scalar`.
+const CLASS_TYPE: u32 = 5;
+
+/// One use of a descriptor, selected by `DESCRIPTOR_CASE`, then an `ExitCode`.
+extern "C" fn descriptor_step(ctx: Ctx, _resume: u32) -> u32 {
+    let tried = |status: u32| {
+        DESCRIPTOR_STATUS.with(|cell| cell.set(status));
+        sys::ok(status)
+    };
+    sys::status((|| {
+        match DESCRIPTOR_CASE.with(Counter::get) {
+            // A descriptor of a closed node, which every transfer takes.
+            0 => {
+                sys::ok(sys::type_descriptor(ctx, 4, 0))?;
+                tried(sys::type_descriptor(ctx, 5, 1))?;
+                sys::ok(sys::copy(ctx, 6, 5))?;
+                sys::ok(sys::move_slot(ctx, 7, 6))?;
+                sys::ok(sys::build(ctx, 6, KIND_TUPLE, 0, &[4, 5, 7]))?;
+                sys::ok(sys::cell(ctx, 4, 6, 2))?;
+                sys::ok(sys::drop_slot(ctx, 4))?;
+                sys::ok(sys::drop_slot(ctx, 6))?;
+                // An interface value takes a value and a descriptor.
+                sys::ok(sys::scalar(ctx, 4, CLASS_I32, 200))?;
+                sys::ok(sys::type_descriptor(ctx, 5, 1))?;
+                sys::ok(sys::build(ctx, 6, KIND_INTERFACE, 0, &[4, 5]))?;
+                sys::ok(sys::cell(ctx, 4, 6, 1))?;
+                sys::ok(sys::drop_slot(ctx, 4))?;
+                sys::ok(sys::drop_slot(ctx, 6))?;
+            }
+            // A scalar of the class of a descriptor.
+            1 => tried(sys::scalar(ctx, 4, CLASS_TYPE, 1))?,
+            // A node past the table, by one and by far.
+            2 => tried(sys::type_descriptor(ctx, 4, 4))?,
+            3 => tried(sys::type_descriptor(ctx, 4, u32::MAX))?,
+            // An open node: the parameter, and a list of it.
+            4 => tried(sys::type_descriptor(ctx, 4, 2))?,
+            5 => tried(sys::type_descriptor(ctx, 4, 3))?,
+            // A destination outside the frame.
+            6 => tried(sys::type_descriptor(ctx, 99, 1))?,
+            // An interface value with a scalar where its descriptor goes.
+            7 => {
+                sys::ok(sys::scalar(ctx, 4, CLASS_I32, 200))?;
+                sys::ok(sys::scalar(ctx, 5, CLASS_I32, 1))?;
+                tried(sys::build(ctx, 6, KIND_INTERFACE, 0, &[4, 5]))?;
+            }
+            // An interface value of the descriptor alone, and of three cells.
+            8 => {
+                sys::ok(sys::type_descriptor(ctx, 5, 1))?;
+                tried(sys::build(ctx, 6, KIND_INTERFACE, 0, &[5]))?;
+            }
+            _ => {
+                sys::ok(sys::scalar(ctx, 4, CLASS_I32, 200))?;
+                sys::ok(sys::type_descriptor(ctx, 5, 1))?;
+                sys::ok(sys::type_descriptor(ctx, 7, 1))?;
+                tried(sys::build(ctx, 6, KIND_INTERFACE, 0, &[4, 5, 7]))?;
+            }
+        }
+        sys::ok(sys::scalar(ctx, 0, CLASS_I32, 0))?;
+        sys::ok(sys::build(ctx, 0, KIND_WRAPPER, 0, &[0]))?;
+        Ok(sys::ret(ctx, 0))
+    })())
+}
+
+/// `docs/roadmap/v0.0.3/m1/design/descriptors.md`, "Descriptor values": only
+/// `nexus_type` writes the class of a descriptor, of a closed node the table
+/// holds. `nexus_scalar` with the code of that class, and `nexus_type` past
+/// the table or over an open node, record the defect trap and write nothing.
+/// "Interface values": `nexus_build` makes an interface value of a value and
+/// a descriptor, and a forged pairing is the defect trap.
+#[test]
+fn a_descriptor_is_written_by_nexus_type_alone_and_of_a_closed_node() {
+    let run = |case: u32| {
+        DESCRIPTOR_CASE.with(|cell| cell.set(case));
+        DESCRIPTOR_STATUS.with(|cell| cell.set(u32::MAX));
+        let mut fixture = Fixture::new(vec![function(descriptor_step, 8, 0, false)]);
+        (fixture.types, fixture.type_components) = descriptor_table();
+        let ran = crate::fixture::run_bridge(&fixture, LIMIT, UNBOUNDED);
+        (ran, DESCRIPTOR_STATUS.with(Counter::get))
+    };
+    let (ran, status) = run(0);
+    assert_eq!(status, STATUS_CONTINUE);
+    assert_eq!(ran.outcome, Outcome::Completed);
+    assert_eq!(ran.live, 0, "a descriptor holds nothing a release follows");
+    for case in 1..10 {
+        let (ran, status) = run(case);
+        assert_eq!(status, STATUS_TRAP, "case {case}");
+        assert_eq!(ran.outcome, DEFECT, "case {case}");
+        assert_eq!(ran.requests, 0, "case {case}");
+    }
+    assert_eq!(
+        sys::type_descriptor(std::ptr::null_mut(), 0, 0),
+        STATUS_TRAP
+    );
+}
+
+thread_local! {
+    /// What the next `instantiate_step` does.
+    static INSTANTIATE_CASE: Counter<u32> = const { Counter::new(0) };
+    /// What `nexus_instantiate` answered the last `instantiate_step`.
+    static INSTANTIATE_STATUS: Counter<u32> = const { Counter::new(u32::MAX) };
+}
+
+/// One instantiation over `descriptor_table`, selected by
+/// `INSTANTIATE_CASE`, then the return of a descriptor.
+extern "C" fn instantiate_step(ctx: Ctx, _resume: u32) -> u32 {
+    let tried = |status: u32| {
+        INSTANTIATE_STATUS.with(|cell| cell.set(status));
+        sys::ok(status)
+    };
+    sys::status((|| {
+        sys::ok(sys::type_descriptor(ctx, 4, 0))?;
+        sys::ok(sys::type_descriptor(ctx, 5, 1))?;
+        sys::ok(sys::scalar(ctx, 7, CLASS_I32, 0))?;
+        match INSTANTIATE_CASE.with(Counter::get) {
+            // The list of `I32`, which the program holds: nothing new.
+            0 => tried(sys::instantiate(ctx, 6, 3, &[4]))?,
+            // The list of the list of `I32`: one node, interned once.
+            1 => {
+                sys::ok(sys::instantiate(ctx, 6, 3, &[5]))?;
+                sys::ok(sys::drop_slot(ctx, 6))?;
+                tried(sys::instantiate(ctx, 6, 3, &[5]))?;
+            }
+            // A closed node takes no operand and is itself.
+            2 => tried(sys::instantiate(ctx, 6, 1, &[]))?,
+            // A node past the table.
+            3 => tried(sys::instantiate(ctx, 6, 4, &[4]))?,
+            // No operand, and two, for a node of one parameter.
+            4 => tried(sys::instantiate(ctx, 6, 3, &[]))?,
+            5 => tried(sys::instantiate(ctx, 6, 3, &[4, 5]))?,
+            // An operand for a closed node.
+            6 => tried(sys::instantiate(ctx, 6, 1, &[4]))?,
+            // A value, and an empty slot, in a descriptor's place.
+            7 => tried(sys::instantiate(ctx, 6, 3, &[7]))?,
+            8 => tried(sys::instantiate(ctx, 6, 3, &[3]))?,
+            // An operand and a destination outside the frame.
+            9 => tried(sys::instantiate(ctx, 6, 3, &[99]))?,
+            _ => tried(sys::instantiate(ctx, 99, 3, &[4]))?,
+        }
+        Ok(sys::ret(ctx, 6))
+    })())
+}
+
+/// `docs/roadmap/v0.0.3/m1/design/descriptors.md`, "Generic activations":
+/// `nexus_instantiate` answers the node the table holds, or interns one and
+/// charges it once; what no verified program does records the defect trap,
+/// and a limit one byte short of the node is the host event.
+#[test]
+fn an_instantiation_is_a_held_node_a_charged_node_a_defect_or_the_host_event() {
+    let run = |case: u32, limit: u64| {
+        INSTANTIATE_CASE.with(|cell| cell.set(case));
+        INSTANTIATE_STATUS.with(|cell| cell.set(u32::MAX));
+        let mut fixture = Fixture::new(vec![function(instantiate_step, 8, 0, false)]);
+        (fixture.types, fixture.type_components) = descriptor_table();
+        let ran = crate::fixture::run_bridge(&fixture, limit, UNBOUNDED);
+        (ran, INSTANTIATE_STATUS.with(Counter::get))
+    };
+    let node = vibra_nexus::types::interned_bytes(1);
+    for (case, charged) in [(0, 0), (1, node), (2, 0)] {
+        let (ran, status) = run(case, LIMIT);
+        assert_eq!(status, STATUS_CONTINUE, "case {case}");
+        assert_eq!(ran.outcome, Outcome::Completed, "case {case}");
+        assert_eq!(ran.stats.type_bytes, charged, "case {case}");
+        assert_eq!(ran.live, charged, "an interned node is never freed");
+    }
+    for case in 3..11 {
+        let (ran, status) = run(case, LIMIT);
+        assert_eq!(status, STATUS_TRAP, "case {case}");
+        assert_eq!(ran.outcome, DEFECT, "case {case}");
+        assert_eq!(ran.stats.type_bytes, 0, "case {case}");
+    }
+    // The most the run holds is its frame and the node: one byte less is
+    // the host event, at the instantiation.
+    let (whole, _) = run(1, LIMIT);
+    let (ran, status) = run(1, whole.peak);
+    assert_eq!((status, ran.outcome), (STATUS_CONTINUE, Outcome::Completed));
+    let (ran, status) = run(1, whole.peak - 1);
+    assert_eq!(status, u32::MAX, "the second instantiation is not reached");
+    assert_eq!(ran.outcome, Outcome::MemoryExhausted);
+    assert_eq!(
+        sys::instantiate(std::ptr::null_mut(), 0, 0, &[]),
+        STATUS_TRAP
+    );
 }
 
 #[test]
@@ -201,6 +411,8 @@ fn random_misuse_never_panics_and_leaves_the_context_consistent() {
     // SAFETY: the fixture owns every table the descriptor addresses.
     let admitted = unsafe { admit(&descriptor) }.expect("an admissible program");
     let code = Generated::new(admitted);
+    // The admitted image owns its tables. Its static callbacks remain callable.
+    drop(fixture);
     let mut trials = 0_u64;
     let mut requests = 0_u64;
     let mut outcomes = std::collections::BTreeSet::new();
@@ -462,12 +674,13 @@ fn built(kind: u32) -> (Outcome, u32, u64) {
     )
 }
 
-/// The union kind is no kind of the arena: a program that names the code it
-/// had is defective, and the build is refused before anything is allocated.
+/// A code that is no kind of `nexus_build` is refused before anything is
+/// allocated, and so is an interface value of one cell: a program that names
+/// either is defective.
 #[test]
-fn the_union_kind_is_refused() {
-    // The code the union kind had, the one after the five kinds that stay.
-    const UNION: u32 = 5;
+fn a_kind_no_build_has_is_refused() {
+    // The code after the last kind.
+    const UNKNOWN: u32 = 6;
     let kinds = [
         KIND_TUPLE,
         KIND_LIST,
@@ -486,10 +699,13 @@ fn the_union_kind_is_refused() {
         // 8-byte cell: 40 bytes, in a 64-byte block.
         assert_eq!(rise, 64, "kind {kind}");
     }
-    let (outcome, status, rise) = built(UNION);
-    assert_eq!(outcome, DEFECT);
-    assert_eq!(status, STATUS_TRAP);
-    assert_eq!(rise, 0, "nothing was allocated");
+    assert_eq!(KIND_INTERFACE, 5);
+    for kind in [KIND_INTERFACE, UNKNOWN, u32::MAX] {
+        let (outcome, status, rise) = built(kind);
+        assert_eq!(outcome, DEFECT, "kind {kind}");
+        assert_eq!(status, STATUS_TRAP, "kind {kind}");
+        assert_eq!(rise, 0, "kind {kind}: nothing was allocated");
+    }
 }
 
 /// An entry that passes `TRAP_NUMBER` to `nexus_trap` at origin 1.
@@ -756,7 +972,7 @@ fn each_row_answers_over_valid_operands() {
 fn a_misused_row_is_a_defect_that_leaves_the_store_unchanged() {
     let (valid_names, u8_equal) = (row("fs.validNames"), row("u8.equal"));
     let rows = u32::try_from(vibra_nexus_bridge::INTRINSICS.len()).unwrap();
-    assert_eq!((valid_names, u8_equal, rows), (0, 1, 2));
+    assert_eq!((valid_names, u8_equal, rows), (0, 1, 240));
     let null = |row: u32, count: u32| Probe {
         row,
         operands: None,
@@ -1170,7 +1386,7 @@ fn fuzz_host(ctx: Ctx, args: &[u32], words: &[u32; 16]) -> u32 {
         1 => words,
         _ => &FILE_SHAPE,
     };
-    sys::host(ctx, below(16), slot(), args, shape, slot(), block())
+    sys::host(ctx, below(17), slot(), args, shape, slot(), block())
 }
 
 /// The slots of the frame of `host_call_step` beside those of [`held`]: the
@@ -1355,7 +1571,7 @@ fn a_misused_host_transfer_is_a_defect_that_reaches_no_driver() {
         ("a list for the path", args(&[NAMES])),
         ("an empty slot for the path", args(&[ALSO_FREE])),
         // The operation.
-        ("the first number past the list", op(14)),
+        ("the first number past the list", op(17)),
         ("the last operation number", op(u32::MAX)),
         // The grant's slot, when there is none.
         ("a grant past the frame", grant(PROBE_SLOTS)),
@@ -1402,5 +1618,23 @@ fn an_unlisted_operation_is_a_defect_that_reaches_no_driver() {
     for list in [&[][..], &others] {
         let refused = (STATUS_TRAP, DEFECT, 0, true);
         assert_eq!(host_called_by(list, READ), refused, "{list:?}");
+    }
+}
+
+#[test]
+fn newer_routines_reject_a_null_session_before_reading_operands() {
+    use vibra_nexus_bridge as bridge;
+    let ctx = std::ptr::null_mut();
+    let empty = std::ptr::null();
+    // SAFETY: null handles have a defined trap response. Empty lists need no storage.
+    unsafe {
+        assert_eq!(
+            bridge::nexus_select(ctx, 0, 0, 0, 0, 0, empty, 0),
+            STATUS_TRAP
+        );
+        assert_eq!(bridge::nexus_sealed(ctx, 0, 0), STATUS_TRAP);
+        assert_eq!(bridge::nexus_reduce(ctx), STATUS_TRAP);
+        #[cfg(feature = "harness")]
+        assert_eq!(bridge::nexus_world(ctx, 0, empty, 0, 0, 0), STATUS_TRAP);
     }
 }

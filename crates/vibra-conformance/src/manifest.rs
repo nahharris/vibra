@@ -133,6 +133,10 @@ pub struct CaseInputs {
     pub arguments: Vec<String>,
     /// For `edit`, the one file holding the VIBON operation list.
     pub operations: Option<String>,
+    /// For `interpret`, the root: a reference to a function of the source's
+    /// module `@app.main` with no parameters, written as an atom, such as
+    /// `@app.main.main`.
+    pub entry: Option<String>,
 }
 
 /// One expected related span of a diagnostic.
@@ -333,6 +337,7 @@ impl TryFrom<RawCaseManifest> for CaseManifest {
             expand: raw.inputs.expand,
             arguments: raw.inputs.arguments,
             operations: raw.inputs.operations,
+            entry: raw.inputs.entry,
         };
         check_shape(operation, &inputs)?;
         check_operation_keys(operation, &inputs)?;
@@ -487,17 +492,26 @@ fn check_shape(
     Ok(())
 }
 
+/// Whether a path a case names fails to be a relative path inside the case.
+/// A case is read on every platform, so its paths are `/`-separated and the
+/// check is the same everywhere: a drive (`C:`) or a backslash refuses the
+/// path even where the host would read it as a relative name.
+fn leaves_the_case(file: &str) -> bool {
+    file.is_empty()
+        || file.contains(':')
+        || file.contains('\\')
+        || Path::new(file).components().any(|component| {
+            matches!(
+                component,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        })
+}
+
 /// A file a case names under `inputs` beside its tree: relative to the case
 /// and confined to it, and a `.vibon` document.
 fn validate_case_file(key: &str, file: &str) -> Result<(), ManifestError> {
-    let path = Path::new(file);
-    let escapes = path.components().any(|component| {
-        matches!(
-            component,
-            Component::ParentDir | Component::RootDir | Component::Prefix(_)
-        )
-    });
-    if file.is_empty() || escapes || !file.ends_with(".vibon") {
+    if leaves_the_case(file) || !file.ends_with(".vibon") {
         return Err(ManifestError::Invalid(format!(
             "{key} input `{file}` must be a relative `.vibon` file of the case"
         )));
@@ -505,16 +519,37 @@ fn validate_case_file(key: &str, file: &str) -> Result<(), ManifestError> {
     Ok(())
 }
 
+/// The module an `interpret` case's source is checked as (`docs/spec/
+/// 05-tooling.md`, "One source alone"), whose function its `entry` names.
+pub const ENTRY_MODULE: &str = "@app.main";
+
+/// The name of the function the `entry` atom `entry` names: the one part
+/// after [`ENTRY_MODULE`], an identifier that is no reserved word. `None` for
+/// any other atom.
+#[must_use]
+pub fn entry_name(entry: &str) -> Option<&str> {
+    entry
+        .strip_prefix(ENTRY_MODULE)
+        .and_then(|rest| rest.strip_prefix('.'))
+        .filter(|name| {
+            vibra_syntax::is_identifier(name) && !vibra_syntax::is_reserved_word(name)
+        })
+}
+
 /// The keys of the `query`, `eval`, and `edit` operations ("Case operations
 /// and inputs"; Q30, Q31): `subject` belongs to `query` and `eval`, which
 /// require it; `include` and `expand` to `query`; `arguments` to `eval`;
-/// and `operations` to `edit`, which requires it. No other operation takes
-/// any of them.
+/// `operations` to `edit`, which requires it; and `entry` to `interpret`,
+/// which requires it. No other operation takes any of them. `entry` names a
+/// function of the source's module, `@app.main`, by an atom of one more
+/// part, the function's name; that the source declares it, at its top level
+/// and with no parameters, is checked against the source when the corpus is
+/// loaded.
 fn check_operation_keys(
     operation: ConformanceOperation,
     inputs: &CaseInputs,
 ) -> Result<(), ManifestError> {
-    use ConformanceOperation::{Edit, Eval, Query};
+    use ConformanceOperation::{Edit, Eval, Interpret, Query};
     let keys = [
         (
             "subject",
@@ -546,6 +581,12 @@ fn check_operation_keys(
             operation == Edit,
             true,
         ),
+        (
+            "entry",
+            inputs.entry.is_some(),
+            operation == Interpret,
+            true,
+        ),
     ];
     for (key, declared, belongs, required) in keys {
         if declared && !belongs {
@@ -564,6 +605,14 @@ fn check_operation_keys(
             "the `subject` input is empty".to_owned(),
         ));
     }
+    if let Some(entry) = inputs.entry.as_deref()
+        && entry_name(entry).is_none()
+    {
+        return Err(ManifestError::Invalid(format!(
+            "the `entry` input `{entry}` is no function of `{ENTRY_MODULE}`: it is \
+             written as `{ENTRY_MODULE}.` followed by the function's name"
+        )));
+    }
     for file in &inputs.arguments {
         validate_case_file("arguments", file)?;
     }
@@ -575,8 +624,9 @@ fn check_operation_keys(
 
 /// `query` and `index` are expectations of a `query` case, `eval` and
 /// `observationError` of an `eval` case, and `edit` of an `edit` case. An
-/// `eval` case states at most one of `eval` and `observationError`: its
-/// result is shown or it is not.
+/// `eval` case states at most one of `eval` and `observationError`, and an
+/// `interpret` case at most one of `result` and the diagnostic
+/// `@tool.unsupportedValue`: its result is shown or it is not.
 fn check_expectation_keys(
     operation: ConformanceOperation,
     expectations: &CaseExpectations,
@@ -605,6 +655,19 @@ fn check_expectation_keys(
                 .to_owned(),
         ));
     }
+    if operation == ConformanceOperation::Interpret
+        && expectations.result.is_some()
+        && expectations
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == DiagnosticCode::ToolUnsupportedValue)
+    {
+        return Err(ManifestError::Invalid(
+            "an `interpret` case states at most one of `result` and \
+             `@tool.unsupportedValue`: its result is shown or it is not"
+                .to_owned(),
+        ));
+    }
     Ok(())
 }
 
@@ -624,15 +687,7 @@ fn validate_host_world(
              workspaceTest run in a host world"
         )));
     }
-    let path = Path::new(world);
-    if world.is_empty()
-        || path.components().any(|component| {
-            matches!(
-                component,
-                Component::ParentDir | Component::RootDir | Component::Prefix(_)
-            )
-        })
-    {
+    if leaves_the_case(world) {
         return Err(ManifestError::Invalid(format!(
             "hostWorld input `{world}` must be a relative file of the case"
         )));
@@ -848,6 +903,8 @@ struct RawInputs {
     arguments: Vec<String>,
     #[serde(default)]
     operations: Option<String>,
+    #[serde(default)]
+    entry: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

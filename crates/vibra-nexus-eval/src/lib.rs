@@ -24,15 +24,17 @@
 
 use vibra_exec::{
     BlockId, Callee, Constant, FuncId, Function, Inst, InstKind, IntOp as ExecInt,
-    ObjectKind, Program, ScalarClass, ScalarOp as ExecOp, Slot, Terminator, Verified,
-    VerifyError, verified,
+    ObjectKind, Part as ExecPart, Program, ScalarClass, ScalarOp as ExecOp, Slot,
+    Terminator, Verified, VerifyError, verified,
 };
 use vibra_ir::Trap;
 use vibra_ir::arena::{class, kind};
-use vibra_nexus::entry::{EntryParam, Run};
+use vibra_nexus::entry::{EntryParam, Root, Run};
 use vibra_nexus::reply::ReplyShape;
+use vibra_nexus::select::{Implementation, ImplementationFault, Member};
 use vibra_nexus::{
-    ABI_VERSION, Code, Context, Halt, INTRINSICS, IntOp, Requirements, ScalarOp, Step,
+    ABI_VERSION, Callable, Code, Context, Halt, INTRINSICS, Implementations, IntOp,
+    Part, Requirements, ScalarOp, Step, TypeFault, TypeNode, TypeTable,
 };
 
 /// The kinds the stepper executes. [`Evaluator::new`] rejects a program that
@@ -40,10 +42,14 @@ use vibra_nexus::{
 ///
 /// `EntryParams` is the kind of a program whose entry has parameters. It is
 /// no instruction: [`Evaluator::entry`] fills the parameters before the first
-/// step.
+/// step. `Types` is the kind of a program with a type table, which is no
+/// instruction either: the context of a run holds the table before the first
+/// step. So is `Implementations`, the kind of a program with an
+/// implementation table.
 pub const STEPPED: &[InstKind] = &[
     InstKind::Scalar,
     InstKind::Constant,
+    InstKind::Reduce,
     InstKind::Copy,
     InstKind::Move,
     InstKind::Drop,
@@ -54,23 +60,30 @@ pub const STEPPED: &[InstKind] = &[
     InstKind::Variant,
     InstKind::Function,
     InstKind::Plan,
+    InstKind::Type,
+    InstKind::Instantiate,
+    InstKind::Select,
+    InstKind::Sealed,
     InstKind::Jump,
     InstKind::Branch,
     InstKind::Switch,
     InstKind::Call,
     InstKind::TailCall,
+    InstKind::TestWorld,
     InstKind::Host,
     InstKind::Global,
     InstKind::Return,
     InstKind::Trap,
     InstKind::EntryParams,
     InstKind::Await,
+    InstKind::Types,
+    InstKind::Implementations,
 ];
 
 /// The methods of [`Context`] the arm of each kind of [`STEPPED`] calls, by
 /// name, in the order of [`STEPPED`]. A kind whose arm chooses between two
 /// methods lists both. `Jump`, which only names the next block, lists none,
-/// and so does `EntryParams`, which has no arm.
+/// and so do `EntryParams`, `Types` and `Implementations`, which have no arm.
 ///
 /// An arm reaches the context only through `via!`, which names the arm's kind
 /// and the method and compiles only when this table lists the method under
@@ -80,6 +93,7 @@ pub const STEPPED: &[InstKind] = &[
 pub const METHODS: &[(InstKind, &[&str])] = &[
     (InstKind::Scalar, &["scalar"]),
     (InstKind::Constant, &["constant_text", "constant_bytes"]),
+    (InstKind::Reduce, &["reduce"]),
     (InstKind::Copy, &["copy"]),
     (InstKind::Move, &["move_slot"]),
     (InstKind::Drop, &["drop_slot"]),
@@ -90,17 +104,24 @@ pub const METHODS: &[(InstKind, &[&str])] = &[
     (InstKind::Variant, &["variant_of"]),
     (InstKind::Function, &["make_function"]),
     (InstKind::Plan, &["plan"]),
+    (InstKind::Type, &["type_descriptor"]),
+    (InstKind::Instantiate, &["instantiate"]),
+    (InstKind::Select, &["select"]),
+    (InstKind::Sealed, &["sealed_of"]),
     (InstKind::Jump, &[]),
     (InstKind::Branch, &["branch"]),
     (InstKind::Switch, &["switch"]),
     (InstKind::Call, &["call", "call_value"]),
     (InstKind::TailCall, &["tail_call", "tail_call_value"]),
+    (InstKind::TestWorld, &["world_member"]),
     (InstKind::Host, &["host"]),
     (InstKind::Global, &["global"]),
     (InstKind::Return, &["ret"]),
     (InstKind::Trap, &["trap"]),
     (InstKind::EntryParams, &[]),
     (InstKind::Await, &["await_plan", "tail_await"]),
+    (InstKind::Types, &[]),
+    (InstKind::Implementations, &[]),
 ];
 
 const fn same(left: &[u8], right: &[u8]) -> bool {
@@ -188,6 +209,13 @@ pub enum EvalError {
     /// The row is named here by its wire symbol, such as `str.length`, and the
     /// program is rejected whole.
     UnsupportedIntrinsic(String),
+    /// The runtime refuses the type table of a verified program: the verifier
+    /// and the runtime disagree about the canonical rules, which is a defect
+    /// of the toolchain.
+    Types(TypeFault),
+    /// The runtime refuses the implementation table of a verified program,
+    /// which is a defect of the toolchain as for [`EvalError::Types`].
+    Implementations(ImplementationFault),
 }
 
 impl From<VerifyError> for EvalError {
@@ -196,10 +224,73 @@ impl From<VerifyError> for EvalError {
     }
 }
 
+/// The type table of `program` as the runtime holds it: the nodes in index
+/// order, each with its form's code, over the component lists end to end.
+///
+/// # Errors
+///
+/// The canonical rule the table breaks. None for a verified program.
+pub fn type_table(program: &Program) -> Result<TypeTable, TypeFault> {
+    let mut nodes = Vec::with_capacity(program.types.len());
+    let mut components = Vec::new();
+    for node in &program.types {
+        nodes.push(TypeNode {
+            form: node.form.code(),
+            head: node.head,
+            first: u32::try_from(components.len()).unwrap_or(u32::MAX),
+            count: u32::try_from(node.components.len()).unwrap_or(u32::MAX),
+        });
+        components.extend(node.components.iter().map(|component| component.0));
+    }
+    TypeTable::new(nodes, components)
+}
+
+/// The implementation table of `program` as the runtime holds it over
+/// `types`, its type table: each entry with the frame and the operand count
+/// of its function.
+///
+/// # Errors
+///
+/// The rule a row breaks. None for a verified program.
+pub fn implementation_table(
+    program: &Program,
+    types: &TypeTable,
+) -> Result<Implementations, ImplementationFault> {
+    let rows = program
+        .implementations
+        .iter()
+        .map(|row| Implementation {
+            interface: row.interface,
+            binders: row.binders,
+            receiver: row.receiver.0,
+            arguments: row.arguments.iter().map(|key| key.0).collect(),
+            choices: row.choices.iter().map(|choice| choice.0).collect(),
+            members: row
+                .members
+                .iter()
+                .map(|(member, entry)| {
+                    let function = program.function(*entry);
+                    Member {
+                        member: *member,
+                        function: entry.0,
+                        slots: function.map_or(0, |function| function.slots),
+                        params: function.map_or(0, |function| function.params),
+                    }
+                })
+                .collect(),
+        })
+        .collect();
+    Implementations::new(rows, types)
+}
+
 /// A verified program, ready to step.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Evaluator<'p> {
     program: Verified<'p>,
+    /// The program's type table, which each run installs in its context.
+    types: TypeTable,
+    /// The program's implementation table, installed after the type table.
+    implementations: Implementations,
 }
 
 type Done<T> = Result<T, Halt>;
@@ -255,7 +346,16 @@ impl<'p> Evaluator<'p> {
             });
         match unsupported {
             Some(row) => Err(EvalError::UnsupportedIntrinsic(row.symbol())),
-            None => Ok(Self { program }),
+            None => {
+                let types = type_table(held).map_err(EvalError::Types)?;
+                let implementations = implementation_table(held, &types)
+                    .map_err(EvalError::Implementations)?;
+                Ok(Self {
+                    program,
+                    types,
+                    implementations,
+                })
+            }
         }
     }
 
@@ -311,10 +411,60 @@ impl<'p> Evaluator<'p> {
             globals: u32::try_from(program.globals.len()).unwrap_or(u32::MAX),
             params,
             origins: &program.origins,
+            types: &self.types,
+            implementations: &self.implementations,
         }
     }
 
-    /// Pushes the entry frame and fills none of its parameters.
+    /// The program as the root of a harness over this stepper: its entry
+    /// function, whose result is handed back at whatever type it has. `None`
+    /// for a program whose entry takes a parameter, which only a launch
+    /// fills.
+    #[must_use]
+    pub fn root(&self, quota: u64) -> Option<Root<'_>> {
+        let program = self.program.program();
+        if !program.entry_params.is_empty() {
+            return None;
+        }
+        self.root_at(program.entry, quota)
+    }
+
+    /// The root that the function `function` of the program is, with `quota`
+    /// checkpoints for one call of the dispatcher: a test of a test table.
+    /// `None` for a function the program does not have or that takes a
+    /// parameter.
+    #[must_use]
+    pub fn root_at(&self, function: FuncId, quota: u64) -> Option<Root<'_>> {
+        let program = self.program.program();
+        let info = program
+            .function(function)
+            .filter(|info| info.params == 0 && !info.env)?;
+        Some(Root {
+            code: self,
+            function: function.0,
+            slots: info.slots,
+            quota,
+            globals: u32::try_from(program.globals.len()).unwrap_or(u32::MAX),
+            origins: &program.origins,
+            types: &self.types,
+            implementations: &self.implementations,
+        })
+    }
+
+    /// The program's type table, as each run installs it.
+    #[must_use]
+    pub const fn types(&self) -> &TypeTable {
+        &self.types
+    }
+
+    /// The program's implementation table, as each run installs it.
+    #[must_use]
+    pub const fn implementations(&self) -> &Implementations {
+        &self.implementations
+    }
+
+    /// Installs the origins and the type table, pushes the entry frame and
+    /// fills none of its parameters.
     ///
     /// # Errors
     ///
@@ -324,7 +474,22 @@ impl<'p> Evaluator<'p> {
         let entry = program.entry;
         let slots = program.function(entry).map_or(0, |entry| entry.slots);
         ctx.set_origins(&program.origins)?;
+        ctx.set_types(&self.types)?;
+        ctx.set_implementations(&self.implementations);
         ctx.enter(entry.0, slots)
+    }
+
+    /// What the program has at the function a value names, as the header of a
+    /// value over it must say: a function that takes an environment.
+    fn callable(&self) -> impl Fn(u32) -> Option<Callable> + 'p {
+        let program = self.program.program();
+        move |id| {
+            let function = program.function(FuncId(id))?;
+            function.env.then_some(Callable {
+                slots: function.slots,
+                params: function.params,
+            })
+        }
     }
 
     fn function(&self, ctx: &mut Context<'_>, id: FuncId) -> Done<&'p Function> {
@@ -377,6 +542,7 @@ impl<'p> Evaluator<'p> {
                     None => Err(defect(ctx)),
                 }
             }
+            Inst::Reduce => via!(ctx, Reduce, reduce()),
             Inst::Copy { dst, src } => via!(ctx, Copy, copy(dst.0, src.0)),
             Inst::Move { dst, src } => via!(ctx, Move, move_slot(dst.0, src.0)),
             Inst::Drop { slot } => via!(ctx, Drop, drop_slot(slot.0)),
@@ -391,8 +557,12 @@ impl<'p> Evaluator<'p> {
                 dst,
                 intrinsic,
                 args,
-                ..
-            } => via!(ctx, Intrinsic, intrinsic(*intrinsic, &slots(args), dst.0)),
+                origin,
+            } => via!(
+                ctx,
+                Intrinsic,
+                intrinsic(*intrinsic, &slots(args), dst.0, origin.0)
+            ),
             Inst::Build {
                 dst,
                 kind,
@@ -405,6 +575,7 @@ impl<'p> Evaluator<'p> {
                     ObjectKind::Record => kind::RECORD,
                     ObjectKind::Enum => kind::VARIANT,
                     ObjectKind::Wrapper => kind::WRAPPER,
+                    ObjectKind::Interface => kind::INTERFACE,
                     // The sealed kind, which verification rejects: no
                     // instruction makes a grant.
                     _ => return Err(defect(ctx)),
@@ -442,6 +613,30 @@ impl<'p> Evaluator<'p> {
             } => {
                 let frame = self.function(ctx, *function)?.slots;
                 via!(ctx, Plan, plan(dst.0, function.0, frame, &slots(captures)))
+            }
+            Inst::Type { dst, ty } => via!(ctx, Type, type_descriptor(dst.0, ty.0)),
+            Inst::Instantiate { dst, ty, args } => {
+                via!(ctx, Instantiate, instantiate(dst.0, ty.0, &slots(args)))
+            }
+            Inst::Select {
+                dst,
+                interface,
+                part,
+                receiver,
+                arguments,
+            } => {
+                let part = match part {
+                    ExecPart::Member(member) => Part::Member(*member),
+                    ExecPart::Choice(choice) => Part::Choice(*choice),
+                };
+                via!(
+                    ctx,
+                    Select,
+                    select(dst.0, *interface, part, receiver.0, &slots(arguments))
+                )
+            }
+            Inst::Sealed { dst, object } => {
+                via!(ctx, Sealed, sealed_of(dst.0, object.0))
             }
             // A kind outside `STEPPED`, which `Evaluator::new` rejects.
             _ => Err(defect(ctx)),
@@ -481,8 +676,19 @@ impl<'p> Evaluator<'p> {
                         let frame = self.function(ctx, *id)?.slots;
                         via!(ctx, Call, call(id.0, frame, &args, dst.0, resume.0))?;
                     }
-                    Callee::Indirect(slot) => {
-                        via!(ctx, Call, call_value(slot.0, &args, dst.0, resume.0))?;
+                    Callee::Indirect(slot, origin) => {
+                        via!(
+                            ctx,
+                            Call,
+                            call_value(
+                                slot.0,
+                                &args,
+                                dst.0,
+                                resume.0,
+                                origin.0,
+                                self.callable()
+                            )
+                        )?;
                     }
                     Callee::Plan { plan, origin } => {
                         via!(
@@ -502,14 +708,31 @@ impl<'p> Evaluator<'p> {
                         let frame = self.function(ctx, *id)?.slots;
                         via!(ctx, TailCall, tail_call(id.0, frame, &args))?;
                     }
-                    Callee::Indirect(slot) => {
-                        via!(ctx, TailCall, tail_call_value(slot.0, &args))?;
+                    Callee::Indirect(slot, origin) => {
+                        via!(
+                            ctx,
+                            TailCall,
+                            tail_call_value(slot.0, &args, origin.0, self.callable())
+                        )?;
                     }
                     Callee::Plan { plan, origin } => {
                         via!(ctx, Await, tail_await(plan.0, origin.0))?;
                     }
                     _ => return Err(defect(ctx)),
                 }
+                Next::Checkpoint(Step::Continue)
+            }
+            Terminator::TestWorld {
+                op,
+                args,
+                dst,
+                resume,
+            } => {
+                via!(
+                    ctx,
+                    TestWorld,
+                    world_member(*op, &slots(args), dst.0, resume.0)
+                )?;
                 Next::Checkpoint(Step::Continue)
             }
             Terminator::Host {
@@ -580,7 +803,9 @@ impl Code for Evaluator<'_> {
         match self.run(ctx) {
             Ok(step) => step,
             Err(Halt::Trap) => Step::Trap,
+            Err(Halt::Reductions) => Step::Reductions,
             Err(Halt::Exhausted) => Step::Exhausted,
+            Err(Halt::Failed) => Step::Failed,
         }
     }
 }

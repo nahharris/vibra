@@ -6,6 +6,7 @@ description = "02-type-system.md#iteration: next applied again to the same value
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

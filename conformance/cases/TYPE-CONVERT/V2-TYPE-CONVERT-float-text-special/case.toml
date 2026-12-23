@@ -1,0 +1,13 @@
+id = "V2-TYPE-CONVERT-float-text-special"
+rule = "V2-TYPE-CONVERT-float-text-special"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#floating-point-operations: From on Str writes every NaN as nan, the infinities as inf and -inf, keeps the sign of zero, and writes F32 at its own width"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

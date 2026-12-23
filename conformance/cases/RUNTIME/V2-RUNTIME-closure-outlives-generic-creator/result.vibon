@@ -1,0 +1,1 @@
+{format: @value.v2 typeInfo: {kind: @list arguments: [{kind: @list arguments: [@u8]}]} value: {kind: @list values: [{kind: @list values: [7u8]}]}}

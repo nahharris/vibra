@@ -1,0 +1,7 @@
+fn nine returns r: U8 do return 9u8 endfn
+fn first returns r: U8 do return 1u8 endfn
+fn second returns r: U8 do return 2u8 endfn
+fn main returns r: U8 do
+  let {_ b} be {first() second()} endlet
+  return b
+endfn

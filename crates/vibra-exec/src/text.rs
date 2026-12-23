@@ -16,23 +16,41 @@
 //!     c0 str "hi"
 //!   origins
 //!     o1 "a.vib" 0..4
-//! fn f0 "main" params=2 env=false slots=4
+//!   heads
+//!     h0 record ["a", "b"]
+//!   types
+//!     t0 i32 0 []
+//!     t1 list 0 [t0]
+//!     t2 record h0 [t0, t1]
+//!   implementations
+//!     i0 interface=0 binders=0 receiver=t0 arguments=[] choices=[] members=[0=f1]
+//! fn f0 "main" params=2 env=false slots=5
 //!   b0:
 //!     s2 = scalar I64 7
 //!     s3 = const c0
+//!     s4 = type t1
 //!     return s3
 //! ```
 //!
 //! The `params` section lists the entry's parameters, `p<n>` being the
 //! parameter in slot `n` of the entry; a program whose entry has none prints
-//! no such section.
+//! no such section. The `heads` and `types` sections list the head rows and
+//! the nodes of the type table, and a program without one prints neither. A
+//! node prints its form, its head, as `h<n>` when it names a head row, and
+//! its components. The `implementations` section lists the rows of the
+//! implementation table, `i<n>` being row `n`, and a program without one
+//! prints none.
 //! Slots print as `s<n>`, blocks as `b<n>`, functions as `f<n>`, constants as
 //! `c<n>`, module values as `g<n>`, and origin ordinals as `o<n>`, where `o0`
-//! is "no origin". An indirect callee prints as `*s<n>`.
+//! is "no origin", and type nodes as `t<n>`. An indirect callee prints as
+//! `*s<n>` followed by `o<n>` when its call origin is known.
 
 use std::fmt::{self, Display, Formatter};
 
-use crate::{Callee, Constant, Function, Inst, OriginId, Program, Slot, Terminator};
+use crate::{
+    Callee, Constant, Function, Inst, OriginId, Part, Program, Slot, Terminator,
+    TypeHead, TypeRef,
+};
 
 impl Display for Program {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
@@ -67,10 +85,102 @@ impl Display for Program {
                 origin.span()
             )?;
         }
+        if !self.type_heads.is_empty() {
+            writeln!(f, "  heads")?;
+        }
+        for (index, head) in self.type_heads.iter().enumerate() {
+            write!(f, "    h{index} ")?;
+            head_text(f, head)?;
+            writeln!(f)?;
+        }
+        if !self.types.is_empty() {
+            writeln!(f, "  types")?;
+        }
+        for (index, node) in self.types.iter().enumerate() {
+            write!(f, "    t{index} {} ", node.form.name())?;
+            if node.form.has_head_row() {
+                write!(f, "h{} ", node.head)?;
+            } else {
+                write!(f, "{} ", node.head)?;
+            }
+            list(f, node.components.iter().map(|id| format!("t{}", id.0)))?;
+            writeln!(f)?;
+        }
+        if !self.implementations.is_empty() {
+            writeln!(f, "  implementations")?;
+        }
+        for (index, row) in self.implementations.iter().enumerate() {
+            write!(
+                f,
+                "    i{index} interface={} binders={} receiver=t{} arguments=",
+                row.interface, row.binders, row.receiver.0
+            )?;
+            list(f, type_refs(&row.arguments))?;
+            write!(f, " choices=")?;
+            list(f, type_refs(&row.choices))?;
+            write!(f, " members=")?;
+            list(
+                f,
+                row.members
+                    .iter()
+                    .map(|(member, entry)| format!("{member}=f{}", entry.0)),
+            )?;
+            writeln!(f)?;
+        }
         for (index, function) in self.functions.iter().enumerate() {
             function_text(f, index, function)?;
         }
         Ok(())
+    }
+}
+
+fn type_refs(refs: &[TypeRef]) -> impl Iterator<Item = String> + '_ {
+    refs.iter().map(|id| format!("t{}", id.0))
+}
+
+fn head_text(f: &mut Formatter<'_>, head: &TypeHead) -> fmt::Result {
+    let entities = |f: &mut Formatter<'_>, effects: &[vibra_ir::EntityRef]| {
+        list(
+            f,
+            effects
+                .iter()
+                .map(|entity| format!("{:?} {:?}", entity.path(), entity.seed())),
+        )
+    };
+    match head {
+        TypeHead::AtomSingleton(text) => write!(f, "atomSingleton {text:?}"),
+        TypeHead::Record(names) => write!(f, "record {names:?}"),
+        TypeHead::Fn { positional, labels } => {
+            write!(f, "fn positional={positional} {labels:?}")
+        }
+        TypeHead::Proc {
+            positional,
+            labels,
+            effects,
+        } => {
+            write!(f, "proc positional={positional} {labels:?} ")?;
+            entities(f, effects)
+        }
+        TypeHead::Intent { effects } => {
+            write!(f, "intent ")?;
+            entities(f, effects)
+        }
+        TypeHead::Declared { entity, arguments } => write!(
+            f,
+            "declared {:?} {:?} arguments={arguments}",
+            entity.path(),
+            entity.seed()
+        ),
+        TypeHead::Interface {
+            entity,
+            positional,
+            associated,
+        } => write!(
+            f,
+            "interface {:?} {:?} positional={positional} {associated:?}",
+            entity.path(),
+            entity.seed()
+        ),
     }
 }
 
@@ -106,6 +216,7 @@ fn inst_text(f: &mut Formatter<'_>, inst: &Inst) -> fmt::Result {
         Inst::Constant { dst, constant } => {
             write!(f, "{} = const c{}", slot(*dst), constant.0)
         }
+        Inst::Reduce => f.write_str("reduce"),
         Inst::Copy { dst, src } => write!(f, "{} = copy {}", slot(*dst), slot(*src)),
         Inst::Move { dst, src } => write!(f, "{} = move {}", slot(*dst), slot(*src)),
         Inst::Drop { slot: dropped } => write!(f, "drop {}", slot(*dropped)),
@@ -154,6 +265,33 @@ fn inst_text(f: &mut Formatter<'_>, inst: &Inst) -> fmt::Result {
             write!(f, "{} = plan f{} ", slot(*dst), function.0)?;
             slots(f, captures)
         }
+        Inst::Type { dst, ty } => write!(f, "{} = type t{}", slot(*dst), ty.0),
+        Inst::Instantiate { dst, ty, args } => {
+            write!(f, "{} = instantiate t{} ", slot(*dst), ty.0)?;
+            slots(f, args)
+        }
+        Inst::Select {
+            dst,
+            interface,
+            part,
+            receiver,
+            arguments,
+        } => {
+            let part = match part {
+                Part::Member(member) => format!("member={member}"),
+                Part::Choice(choice) => format!("choice={choice}"),
+            };
+            write!(
+                f,
+                "{} = select interface={interface} {part} {} ",
+                slot(*dst),
+                slot(*receiver)
+            )?;
+            slots(f, arguments)
+        }
+        Inst::Sealed { dst, object } => {
+            write!(f, "{} = sealed {}", slot(*dst), slot(*object))
+        }
     }
 }
 
@@ -193,6 +331,21 @@ fn term_text(f: &mut Formatter<'_>, term: &Terminator) -> fmt::Result {
         Terminator::TailCall { callee, args } => {
             write!(f, "tailcall {} ", callee_text(*callee))?;
             slots(f, args)
+        }
+        Terminator::TestWorld {
+            op,
+            args,
+            dst,
+            resume,
+        } => {
+            write!(
+                f,
+                "{} = world {:?} ",
+                slot(*dst),
+                op.map_or("root", |member| member.symbol())
+            )?;
+            slots(f, args)?;
+            write!(f, " -> b{}", resume.0)
         }
         Terminator::Host {
             op,
@@ -243,7 +396,8 @@ fn origin_text(origin: OriginId) -> String {
 fn callee_text(callee: Callee) -> String {
     match callee {
         Callee::Direct(id) => format!("f{}", id.0),
-        Callee::Indirect(held) => format!("*{}", slot(held)),
+        Callee::Indirect(held, OriginId::NONE) => format!("*{}", slot(held)),
+        Callee::Indirect(held, at) => format!("*{} {}", slot(held), origin_text(at)),
         Callee::Plan { plan, origin } => {
             format!("await {} {}", slot(plan), origin_text(origin))
         }

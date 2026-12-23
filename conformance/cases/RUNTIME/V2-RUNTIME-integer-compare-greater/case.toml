@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-integer-compare-greater"
+rule = "V2-RUNTIME-integer-compare-greater"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#integer-operations: Ordered.compare on an integer type answers greater for a larger left operand, here the maximum of I64 against its minimum"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

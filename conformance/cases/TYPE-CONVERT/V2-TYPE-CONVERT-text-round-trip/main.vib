@@ -1,0 +1,15 @@
+use @std.core.ConversionError enduse
+
+fn main
+  returns r: {Result(I8 ConversionError) Result(U64 ConversionError) Result(F64 ConversionError) Result(F32 ConversionError)}
+  do
+    let a: Str be From.convert(-128i8) endlet
+    let b: Str be From.convert(18446744073709551615u64) endlet
+    let c: Str be From.convert(0.1f64) endlet
+    let d: Str be From.convert(-0.0f32) endlet
+    let w: Result(I8 ConversionError) be TryFrom.convert(a) endlet
+    let x: Result(U64 ConversionError) be TryFrom.convert(b) endlet
+    let y: Result(F64 ConversionError) be TryFrom.convert(c) endlet
+    let z: Result(F32 ConversionError) be TryFrom.convert(d) endlet
+    return {w x y z}
+endfn

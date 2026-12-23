@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-checked-neg"
+rule = "V2-RUNTIME-checked-neg"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#integer-operations: I32.negChecked(-7i32) returns 7i32"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

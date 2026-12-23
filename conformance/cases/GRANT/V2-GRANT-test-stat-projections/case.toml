@@ -1,0 +1,13 @@
+id = "V2-GRANT-test-stat-projections"
+rule = "V2-GRANT-test-stat-projections"
+profile = "interpreterV2"
+operation = "workspaceTest"
+description = "06-runtime.md: projections of stat return the byte size and file kind after releasing the Result, followed by a typed missing entry"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"
+testRun = "test-run.vibon"

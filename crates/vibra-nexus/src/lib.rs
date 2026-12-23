@@ -6,8 +6,8 @@
 //! whatever runs the program's code:
 //!
 //! - a [`Context`] is one isolated execution: its value [`Store`], its runtime
-//!   frames, its module values, its trap record, and the host context it was
-//!   made on. Nothing of one context is visible to another;
+//!   frames, its module values, its [`TypeTable`], its trap record, and the
+//!   host context it was made on. Nothing of one context is visible to another;
 //! - [`Code`] is what executes a program one **step** at a time. A step runs
 //!   the top frame from its resume point to the next checkpoint and reports a
 //!   [`Step`]. The reference stepper of `vibra-nexus-eval` implements it over
@@ -19,7 +19,9 @@
 //!   left off; and
 //! - [`entry::Run`] is the run of a program's entry over any [`Code`]: it
 //!   fills the entry's parameters with the grants startup bound and maps the
-//!   end of the program to an ending of `vibra_ir::authority::Entered`.
+//!   end of the program to an ending of `vibra_ir::authority::Entered`. An
+//!   [`entry::Root`] is the run of a harness root, whose result is handed back
+//!   as a cell, and [`tree::walk`] gives the structural tree of such a result.
 //!
 //! Frames never live on the native stack: a non-tail call pushes a runtime
 //! frame and returns to the dispatcher, a tail transfer replaces the current
@@ -33,16 +35,24 @@
 pub mod arith;
 mod context;
 pub mod entry;
+pub mod float;
 mod intrinsic;
 pub mod reply;
+pub mod select;
 pub mod store;
+pub mod tree;
+pub mod types;
 
 use vibra_ir::external::host::{HOST_REGISTRY_MINOR, host_row};
 
 pub use arith::IntOp;
-pub use context::{Context, Halt, Invocation, ScalarOp, Stats, Trap};
+pub use context::{
+    Callable, Context, Failure, Halt, Invocation, ScalarOp, Stats, Trap,
+};
 pub use intrinsic::INTRINSICS;
+pub use select::{Implementations, Part};
 pub use store::{Cell, Ref, Store, StoreError};
+pub use types::{TypeFault, TypeNode, TypeRule, TypeTable};
 
 /// The version of the boundary between generated code and this runtime.
 ///
@@ -50,7 +60,7 @@ pub use store::{Cell, Ref, Store, StoreError};
 /// toolchain release. Before the first alpha it changes with any change to a
 /// transfer, a layout, or a status code, and a program built for another
 /// version is refused by [`admit`].
-pub const ABI_VERSION: u32 = 5;
+pub const ABI_VERSION: u32 = 28;
 
 /// The most slots a function's frame may declare. A program that declares a
 /// larger frame is refused at admission, before any of it runs. It is a
@@ -73,6 +83,10 @@ pub enum Step {
     Trap,
     /// The context's memory limit was reached: the host event.
     Exhausted,
+    /// An assertion did not hold; the context recorded the failure.
+    Failed,
+    /// The current test item exhausted its work budget.
+    Reductions,
 }
 
 /// What executes a program, one step at a time.
@@ -97,6 +111,10 @@ pub enum Outcome {
     Trapped(Trap),
     /// Memory exhaustion, the host event.
     MemoryExhausted,
+    /// An assertion did not hold: [`Context::failure`] says which.
+    Failed,
+    /// The current test item exhausted its work budget.
+    Reductions,
 }
 
 /// The dispatcher: steps `code` until the program ends or `quota` checkpoints
@@ -126,7 +144,9 @@ pub fn run(ctx: &mut Context<'_>, code: &dyn Code, quota: u64) -> Outcome {
                     origin: 0,
                 }));
             }
+            Step::Reductions => return Outcome::Reductions,
             Step::Exhausted => return Outcome::MemoryExhausted,
+            Step::Failed => return Outcome::Failed,
         }
     }
 }

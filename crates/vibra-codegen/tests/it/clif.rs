@@ -20,6 +20,7 @@ pub fn inst_routine(inst: &Inst) -> &'static str {
     match inst {
         Inst::Scalar { .. } => "nexus_scalar",
         Inst::Constant { .. } => "nexus_constant",
+        Inst::Reduce => "nexus_reduce",
         Inst::Copy { .. } => "nexus_copy",
         Inst::Move { .. } => "nexus_move",
         Inst::Drop { .. } => "nexus_drop",
@@ -30,6 +31,10 @@ pub fn inst_routine(inst: &Inst) -> &'static str {
         Inst::Variant { .. } => "nexus_variant",
         Inst::Function { .. } => "nexus_function",
         Inst::Plan { .. } => "nexus_plan",
+        Inst::Type { .. } => "nexus_type",
+        Inst::Instantiate { .. } => "nexus_instantiate",
+        Inst::Select { .. } => "nexus_select",
+        Inst::Sealed { .. } => "nexus_sealed",
         other => panic!("{} has no routine written out", other.kind().name()),
     }
 }
@@ -45,7 +50,7 @@ pub fn terminator_routine(term: &Terminator) -> Option<&'static str> {
             ..
         } => "nexus_call",
         Terminator::Call {
-            callee: Callee::Indirect(_),
+            callee: Callee::Indirect(_, _),
             ..
         } => "nexus_call_value",
         Terminator::TailCall {
@@ -53,7 +58,7 @@ pub fn terminator_routine(term: &Terminator) -> Option<&'static str> {
             ..
         } => "nexus_tail_call",
         Terminator::TailCall {
-            callee: Callee::Indirect(_),
+            callee: Callee::Indirect(_, _),
             ..
         } => "nexus_tail_call_value",
         Terminator::Call {
@@ -64,6 +69,7 @@ pub fn terminator_routine(term: &Terminator) -> Option<&'static str> {
             callee: Callee::Plan { .. },
             ..
         } => "nexus_tail_await",
+        Terminator::TestWorld { .. } => "nexus_world",
         Terminator::Host { .. } => "nexus_host",
         Terminator::Global { .. } => "nexus_global",
         Terminator::Return { .. } => "nexus_ret",
@@ -211,9 +217,11 @@ fn intrinsic_calls(
             }
             let (arguments, _) = rest.split_once(')')?;
             let passed: Vec<&str> = arguments.split(", ").collect();
-            let [_ctx, row, operands, count, dst] = passed.as_slice() else {
-                panic!("`{line}` does not pass a row, a list, a count, and a slot");
+            let [_ctx, row, operands, count, dst, origin] = passed.as_slice() else {
+                panic!("`{line}` does not pass a row, a list, a count, a slot and an origin");
             };
+            // The origin is a constant ordinal, 0 for a row that has none.
+            constant(origin, line);
             let global = addresses
                 .get(operands)
                 .unwrap_or_else(|| panic!("`{operands}` is no address: {line}"));

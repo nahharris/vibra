@@ -139,73 +139,62 @@ impl RunReport {
 #[derive(Debug)]
 pub struct ConformanceRunner {
     dispatcher: ProfileDispatcher,
+    use_cache: bool,
 }
 
 impl ConformanceRunner {
     /// A runner over `dispatcher`.
     #[must_use]
     pub const fn new(dispatcher: ProfileDispatcher) -> Self {
-        Self { dispatcher }
+        Self {
+            dispatcher,
+            use_cache: true,
+        }
+    }
+
+    /// This runner, observing every case without reading or writing the cache.
+    /// Tests whose handlers are not the standard set use this so a stored
+    /// observation of the same files cannot stand in for a different handler.
+    #[must_use]
+    pub const fn without_cache(mut self) -> Self {
+        self.use_cache = false;
+        self
     }
 
     /// Runs every case, on as many threads as the machine has, and reports
     /// them in corpus order.
     #[must_use]
     pub fn run(&self, corpus: &Corpus) -> RunReport {
-        /// A worker's stack: readers and checkers recurse on the nesting of a
-        /// source, and some cases nest deeply on purpose.
-        const WORKER_STACK_BYTES: usize = 64 * 1024 * 1024;
-        let cases = corpus.cases();
-        let workers = std::thread::available_parallelism()
-            .map_or(1, std::num::NonZero::get)
-            .min(cases.len());
-        let next = std::sync::atomic::AtomicUsize::new(0);
-        let slots = cases
-            .iter()
-            .map(|_| std::sync::Mutex::new(None))
-            .collect::<Vec<_>>();
-        std::thread::scope(|scope| {
-            for _ in 0..workers {
-                let work = || {
-                    loop {
-                        let position =
-                            next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        let (Some(case), Some(slot)) =
-                            (cases.get(position), slots.get(position))
-                        else {
-                            break;
-                        };
-                        let report = self.run_case(case);
-                        if let Ok(mut slot) = slot.lock() {
-                            *slot = Some(report);
-                        }
-                    }
-                };
-                // A thread that cannot start leaves its cases to the others,
-                // or to the sequential pass below.
-                let _ = std::thread::Builder::new()
-                    .stack_size(WORKER_STACK_BYTES)
-                    .spawn_scoped(scope, work);
-            }
-        });
-        let reports = cases
-            .iter()
-            .zip(slots)
-            .map(|(case, slot)| {
-                slot.into_inner()
-                    .ok()
-                    .flatten()
-                    .unwrap_or_else(|| self.run_case(case))
-            })
-            .collect();
+        let reports =
+            crate::parallel::in_order(corpus.cases(), |case| self.run_case(case));
         RunReport { reports }
     }
 
     /// Runs one case.
+    ///
+    /// A cache hit replays the stored observation through the same comparison
+    /// as a miss, so a stale expectation still fails.
     #[must_use]
     pub fn run_case(&self, case: &Case) -> CaseReport {
         let case_id = case.manifest().id.clone();
-        match self.dispatcher.dispatch(case) {
+        let dispatched = if self.use_cache
+            && let Some(hit) = crate::cache::lookup_runner(case)
+        {
+            crate::cache::note_runner(true);
+            crate::cache::remember_interpreter(case, &hit, true);
+            hit
+        } else {
+            if self.use_cache {
+                crate::cache::note_runner(false);
+            }
+            let result = self.dispatcher.dispatch(case);
+            if self.use_cache {
+                crate::cache::store_runner(case, &result);
+                crate::cache::remember_interpreter(case, &result, false);
+            }
+            result
+        };
+        match dispatched {
             DispatchResult::Executed {
                 required,
                 provided,

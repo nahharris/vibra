@@ -22,13 +22,17 @@ use vibra_nexus::{
 };
 use vibra_nexus_eval::{EvalError, Evaluator, STEPPED, runtime_op};
 
+mod globals;
 mod grants;
 mod host;
 mod intrinsic;
 mod methods;
 mod plans;
+mod projections;
+mod selection;
 #[path = "../support/stepper.rs"]
 mod stepper;
+mod types;
 
 use stepper::{LIMIT, MIB, Refusing, block, drop, function, origin, ret};
 
@@ -78,7 +82,7 @@ fn hop(name: &str, other: u32) -> Function {
                     },
                 ],
                 Terminator::TailCall {
-                    callee: Callee::Indirect(Slot(6)),
+                    callee: Callee::Indirect(Slot(6), vibra_exec::OriginId::NONE),
                     args: vec![Slot(5)],
                 },
             ),
@@ -116,7 +120,7 @@ fn demo(rounds: u64, trap: bool) -> Program {
                     scalar(1, rounds),
                 ],
                 Terminator::Call {
-                    callee: Callee::Indirect(Slot(0)),
+                    callee: Callee::Indirect(Slot(0), vibra_exec::OriginId::NONE),
                     args: vec![Slot(1)],
                     dst: Slot(2),
                     resume: BlockId(1),

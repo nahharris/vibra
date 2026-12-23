@@ -1,0 +1,13 @@
+id = "V2-TOOL-interpret-unshowable-shown"
+rule = "V2-TOOL-interpret-unshowable"
+profile = "interpreterV2"
+operation = "interpret"
+description = "07-diagnostics-and-conformance.md#case-operations-and-inputs: the same root returning only the record's scalar field is shown: the case observes its document and no diagnostic"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

@@ -8,6 +8,12 @@
 //! runtime archive into an executable. [`build_target`] does all of it:
 //! [`build_object`], which writes nothing, and [`link_object`].
 //!
+//! A harness root has no target to prepare: [`build_root_object`] lowers a
+//! checked program whose entry is the root and emits it with a root record
+//! where the object of a target holds its launch record, and [`build_root`]
+//! links it. Only the `harness` archive runs such an object, and only the
+//! toolchain's own tests build one.
+//!
 //! - [`Sources`] holds the ambient facts discovery starts from, and
 //!   [`Sources::from_machine`] is the one function that reads them.
 //!   [`Toolchain::discover`] is a function of a `Sources` and the filesystem.
@@ -50,7 +56,8 @@ pub use link::{
     link_environment, run_link,
 };
 pub use pipeline::{
-    BuildOptions, Built, OBJECT_FILE, build_object, build_target, link_object,
+    BuildOptions, Built, OBJECT_FILE, build_object, build_root, build_root_object,
+    build_root_program, build_target, link_object, root_program_object,
 };
 pub use sources::{Sources, parse_installation_path, parse_kits_root};
 pub use toolchain::{Toolchain, native_target};

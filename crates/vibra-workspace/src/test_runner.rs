@@ -32,8 +32,8 @@ use vibra_host::driver::DriverIdentity;
 use vibra_host::trace::{self, AuditTrace, StdlibIdentity, TraceHeader};
 use vibra_host::world::{DRIVER_VERSION, HostWorld, WORLD_FORMAT, WorldDriver};
 use vibra_interp::{
-    FailureKind, Instrumentation, Limit, LimitProfile, Limits, MemoryBudget,
-    RuntimeError, TestAssertionFailure, run_test,
+    FailureKind, Instrumentation, Limit, Limits, MemoryBudget, RuntimeError,
+    TestAssertionFailure, run_test,
 };
 use vibra_ir::{
     CheckedModuleSet, CheckedProgram, SourceOrigin, Trap, Type, encode_type,
@@ -61,10 +61,7 @@ pub use crate::selector::{InvalidSelection, TestSelector};
 /// The reductions one test item may perform under `m1Default`: 100,000,000,
 /// ten compile-time evaluations (`docs/spec/05-tooling.md`, "Limits"). Each
 /// operation of the test world is charged on the same count.
-pub const WORK_BUDGET: u64 = LimitProfile::M1_DEFAULT
-    .compile_time
-    .reductions
-    .saturating_mul(10);
+pub const WORK_BUDGET: u64 = vibra_ir::reductions::TEST_REDUCTIONS;
 
 /// How one test ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -391,6 +388,131 @@ pub fn run_tests_in(
     limits: Limits,
     expectations: &Expectations,
 ) -> Result<TestRun, InvalidSelection> {
+    let root = [snapshot.project().root().to_path_buf()];
+    let interpreted = run_tests_with(snapshot, selector, expectations, |suite| {
+        let executed = suite
+            .tests
+            .iter()
+            .enumerate()
+            .map(|(index, test)| {
+                hook::reach(&root, &Point::Item(&test.selector.to_string()));
+                let (outcome, instrumentation, trace) = match (&test.planned, suite.set)
+                {
+                    (Planned::Run(function), Some(set)) => {
+                        let world = World {
+                            world,
+                            header: suite.header,
+                        };
+                        let (ended, trace) =
+                            execute(set, *function, index, &world, limits);
+                        let (outcome, instrumentation) = outcome(ended);
+                        (outcome, instrumentation, trace)
+                    }
+                    (Planned::Unavailable(diagnostic), _) => (
+                        TestOutcome::Unavailable(diagnostic.clone()),
+                        None,
+                        suite.empty_trace(),
+                    ),
+                    (Planned::Run(_), None) => (
+                        TestOutcome::Unavailable(not_lowered(&test.selector)),
+                        None,
+                        suite.empty_trace(),
+                    ),
+                };
+                Executed {
+                    outcome,
+                    instrumentation,
+                    trace,
+                }
+            })
+            .collect();
+        Ok::<_, std::convert::Infallible>(executed)
+    })?;
+    Ok(interpreted.unwrap_or_else(|never| match never {}))
+}
+
+/// One selected test the runner hands to an executor, and what the check of
+/// the selection decided of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlannedTest {
+    /// The test's selector.
+    pub selector: TestSelector,
+    /// How the executor treats it.
+    pub planned: Planned,
+}
+
+/// What the check of the selection decided of one test.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Planned {
+    /// The test runs: its function in [`Suite::set`].
+    Run(usize),
+    /// The test is `@test.unavailable`, with this `@tool.unavailable`: its
+    /// declaration closure reaches a form this toolchain does not implement,
+    /// or it was not checked or not lowered.
+    Unavailable(Diagnostic),
+}
+
+/// What the runner hands to an executor once the selection is checked: the
+/// checked module set the tests are functions of, every selected test in
+/// discovery order, and the header of each test's trace.
+#[derive(Clone, Copy, Debug)]
+pub struct Suite<'a> {
+    /// The checked set of the selection, when the check made one.
+    pub set: Option<&'a Arc<CheckedModuleSet>>,
+    /// Every selected test, in discovery order.
+    pub tests: &'a [PlannedTest],
+    /// The header of the trace of every test.
+    pub header: &'a TraceHeader,
+}
+
+impl Suite<'_> {
+    /// The trace of a test that reached no host: the world's driver bound,
+    /// and no event.
+    #[must_use]
+    pub fn empty_trace(&self) -> AuditTrace {
+        world_trace(self.header)
+    }
+}
+
+/// What an executor answers for one test of a [`Suite`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Executed {
+    /// How the test ended.
+    pub outcome: TestOutcome,
+    /// What its execution measured, when the executor measures it.
+    pub instrumentation: Option<Instrumentation>,
+    /// Its audit trace.
+    pub trace: AuditTrace,
+}
+
+/// The `@tool.unavailable` of a test the check did not lower.
+fn not_lowered(selector: &TestSelector) -> Diagnostic {
+    Diagnostic::new(
+        DiagnosticCode::ToolUnavailable,
+        ByteSpan::empty_at(0),
+        format!("the test `{selector}` was not lowered"),
+    )
+}
+
+/// The run of the tests of `snapshot` that `selector` selects, as
+/// [`run_tests_in`] runs them, with the tests of a checked selection executed
+/// by `execute`: discovery, selection, the check and the `@testRun.v2`
+/// observation are the runner's, and only the execution is the executor's.
+/// `execute` is called once, after the check, with every selected test, and
+/// answers one [`Executed`] for each, in their order; it is not called when
+/// the run stops before any test runs. The executor of [`run_tests_in`] is
+/// the interpreter.
+///
+/// # Errors
+///
+/// As [`run_tests`]. The inner error is the executor's, which then executed
+/// nothing the run reports.
+pub fn run_tests_with<E>(
+    snapshot: &SourceSnapshot,
+    selector: Option<&TestSelector>,
+    expectations: &Expectations,
+    execute: impl FnOnce(&Suite<'_>) -> Result<Vec<Executed>, E>,
+) -> Result<Result<TestRun, E>, InvalidSelection> {
     let revision = workspace_revision(&snapshot.revision_records()).unwrap_or_default();
     // The approvals are stated once the snapshot is captured, as `check`
     // states them on the same tree, and the pin is decided on them before
@@ -399,26 +521,26 @@ pub fn run_tests_in(
         admit_test_run(snapshot, selector, expectations, approval_states(snapshot));
     if !refusal.is_empty() {
         // A refused pin is the run's only diagnostic, and no test runs.
-        return Ok(TestRun {
+        return Ok(Ok(TestRun {
             result: SuiteResult::Diagnostics,
             items: Vec::new(),
             diagnostics: refusal,
             revision,
             limits: Vec::new(),
             approvals,
-        });
+        }));
     }
     if !snapshot.limit_faults().is_empty() {
         // A module nested past the source nesting limit stops the run before
         // any test module is read, as a parse error would.
-        return Ok(TestRun {
+        return Ok(Ok(TestRun {
             result: SuiteResult::Diagnostics,
             items: Vec::new(),
             diagnostics: snapshot.limit_faults().to_vec(),
             revision,
             limits: snapshot.limits_reached(),
             approvals,
-        });
+        }));
     }
     let modules = test_modules(snapshot, selector)?;
     let mut parse_errors = Vec::new();
@@ -446,14 +568,14 @@ pub fn run_tests_in(
         }
     }
     if !parse_errors.is_empty() {
-        return Ok(TestRun {
+        return Ok(Ok(TestRun {
             result: SuiteResult::Diagnostics,
             items: Vec::new(),
             diagnostics: parse_errors,
             revision,
             limits: snapshot.limits_reached(),
             approvals,
-        });
+        }));
     }
     if let Some(selector) = selector {
         discovered.retain(|test| test.selector == *selector);
@@ -467,14 +589,14 @@ pub fn run_tests_in(
             version: stdlib.package_version().to_owned(),
         },
         Err(error) => {
-            return Ok(TestRun {
+            return Ok(Ok(TestRun {
                 result: SuiteResult::Diagnostics,
                 items: Vec::new(),
                 diagnostics: vec![error.diagnostic().clone()],
                 revision,
                 limits: snapshot.limits_reached(),
                 approvals,
-            });
+            }));
         }
     };
     let header = TraceHeader {
@@ -497,52 +619,58 @@ pub fn run_tests_in(
             .map(|limit| (*limit).to_owned()),
     );
     let check = check.filter(|check| !check.has_errors() || check.only_unavailable());
-    let invalid = check.is_none();
-    let root = [snapshot.project().root().to_path_buf()];
-    let items = discovered
-        .into_iter()
-        .enumerate()
-        .map(|(index, test)| {
-            let Some(check) = &check else {
-                return TestItem {
-                    selector: test.selector,
-                    outcome: TestOutcome::Invalid(None),
-                    instrumentation: None,
-                    trace: world_trace(&header),
-                };
-            };
-            hook::reach(&root, &Point::Item(&test.selector.to_string()));
-            let (outcome, instrumentation, trace) = run_one(
-                check,
-                &test.selector,
-                index,
-                &World {
-                    world,
-                    header: &header,
-                },
-                limits,
-            );
-            TestItem {
+    let items = match &check {
+        None => discovered
+            .into_iter()
+            .map(|test| TestItem {
                 selector: test.selector,
-                outcome,
-                instrumentation,
-                trace,
-            }
-        })
-        .collect::<Vec<_>>();
-    let result = if invalid {
+                outcome: TestOutcome::Invalid(None),
+                instrumentation: None,
+                trace: world_trace(&header),
+            })
+            .collect::<Vec<_>>(),
+        Some(check) => {
+            let tests = discovered
+                .into_iter()
+                .map(|test| PlannedTest {
+                    planned: planned(check, &test.selector),
+                    selector: test.selector,
+                })
+                .collect::<Vec<_>>();
+            let suite = Suite {
+                set: check.test_set(),
+                tests: &tests,
+                header: &header,
+            };
+            let executed = match execute(&suite) {
+                Ok(executed) => executed,
+                Err(error) => return Ok(Err(error)),
+            };
+            tests
+                .into_iter()
+                .zip(executed)
+                .map(|(test, executed)| TestItem {
+                    selector: test.selector,
+                    outcome: executed.outcome,
+                    instrumentation: executed.instrumentation,
+                    trace: executed.trace,
+                })
+                .collect()
+        }
+    };
+    let result = if check.is_none() {
         SuiteResult::Diagnostics
     } else {
         SuiteResult::by_precedence(items.iter().map(TestItem::outcome))
     };
-    Ok(TestRun {
+    Ok(Ok(TestRun {
         result,
         items,
         diagnostics,
         revision,
         limits: reached,
         approvals,
-    })
+    }))
 }
 
 /// What every test of a run starts from: the world it copies and the
@@ -678,50 +806,25 @@ fn check_selection(
     }))
 }
 
-/// Runs the checked test `selector`, the `index`-th selected, in a fresh
-/// copy of the run's world.
-fn run_one(
-    check: &CheckResult,
-    selector: &TestSelector,
-    index: usize,
-    world: &World<'_>,
-    limits: Limits,
-) -> (TestOutcome, Option<Instrumentation>, AuditTrace) {
+/// What the check of the selection decided of the test `selector`.
+fn planned(check: &CheckResult, selector: &TestSelector) -> Planned {
     let checked = check.tests().iter().find(|test| {
         test.module() == selector.module() && test.name() == selector.name()
     });
     let Some(checked) = checked else {
-        return (
-            TestOutcome::Unavailable(Diagnostic::new(
-                DiagnosticCode::ToolUnavailable,
-                ByteSpan::empty_at(0),
-                format!("the test `{selector}` was not checked"),
-            )),
-            None,
-            world_trace(world.header),
-        );
+        return Planned::Unavailable(Diagnostic::new(
+            DiagnosticCode::ToolUnavailable,
+            ByteSpan::empty_at(0),
+            format!("the test `{selector}` was not checked"),
+        ));
     };
     if let Some(diagnostic) = checked.unavailable() {
-        return (
-            TestOutcome::Unavailable(diagnostic.clone()),
-            None,
-            world_trace(world.header),
-        );
+        return Planned::Unavailable(diagnostic.clone());
     }
-    let (Some(function), Some(set)) = (checked.function(), check.test_set()) else {
-        return (
-            TestOutcome::Unavailable(Diagnostic::new(
-                DiagnosticCode::ToolUnavailable,
-                ByteSpan::empty_at(0),
-                format!("the test `{selector}` was not lowered"),
-            )),
-            None,
-            world_trace(world.header),
-        );
-    };
-    let (ended, trace) = execute(set, function, index, world, limits);
-    let (outcome, instrumentation) = outcome(ended);
-    (outcome, instrumentation, trace)
+    match (checked.function(), check.test_set()) {
+        (Some(function), Some(_)) => Planned::Run(function),
+        _ => Planned::Unavailable(not_lowered(selector)),
+    }
 }
 
 /// How a test whose execution ended as `ended` ends. A form the

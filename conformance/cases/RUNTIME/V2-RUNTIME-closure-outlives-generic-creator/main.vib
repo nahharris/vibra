@@ -1,0 +1,8 @@
+fn wrap(T) takes {x: T} returns r: List(T) do return [x] endfn
+fn make(T) takes {x: T} returns f: Fn({} List(List(T))) do
+  return fn returns r: List(List(T)) do return wrap(wrap(x)) endfn
+endfn
+fn main returns r: List(List(U8)) do
+  let f be make(7u8) endlet
+  return f()
+endfn

@@ -1,0 +1,5 @@
+fn main returns r: {List(Any) List(Any)} do
+  let hold be fn(T) takes {x: T} returns r: Any do return x endfn endlet
+  let both be fn(T) takes {x: T} returns r: List(Any) do return [hold(x) hold([x])] endfn endlet
+  return {both(7u8) both("a")}
+endfn

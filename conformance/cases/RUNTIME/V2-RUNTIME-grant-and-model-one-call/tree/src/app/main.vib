@@ -1,0 +1,75 @@
+use @std.env.EnvReadArgs enduse
+
+use @std.fs.DirReadText enduse
+
+use @std.fs.FsError enduse
+
+use @std.fs.FsPolicy enduse
+
+use @std.fs.RelativePath enduse
+
+use @std.policy.GrantLimits enduse
+
+use @std.policy.ScopeError enduse
+
+use @std.process.ExitCode enduse
+
+type Model of U8
+  impl DirReadText
+    proc read
+      takes {grant: Self at: RelativePath}
+      returns outcome: Result(Str FsError)
+      do
+        return Result.err(error: FsError.notFound())
+    endproc
+    fn restrict
+      takes {grant: Self policy: FsPolicy}
+      returns narrowed: Result(Self ScopeError)
+      do
+        return Result.ok(value: grant)
+    endfn
+    fn sub
+      takes {grant: Self prefix: RelativePath}
+      returns narrowed: Result(Self ScopeError)
+      do
+        return Result.ok(value: grant)
+    endfn
+    fn limit
+      takes {grant: Self limits: GrantLimits}
+      returns narrowed: Self
+      do
+        return grant
+    endfn
+  endimpl
+endtype
+
+proc readVia
+  takes {dir: DirReadText at: RelativePath}
+  returns found: Bool
+  performs {DirReadText}
+  do
+    let Result.ok(value: _) be await DirReadText.read(dir at) else
+      return Bool.false()
+    endlet
+    return Bool.true()
+endproc
+
+proc main
+  takes {args: EnvReadArgs notes: DirReadText}
+  returns code: ExitCode
+  performs {DirReadText}
+  do
+    let Result.ok(value: at) be RelativePath(["a.txt"]) endlet
+    let model: DirReadText be Model(1u8) endlet
+    let fromGrant be await readVia(notes at) endlet
+    let fromModel be await readVia(model at) endlet
+    if fromGrant then
+      if fromModel then
+        return ExitCode(2u8)
+      else
+        return ExitCode(0u8)
+      endif
+    else
+      return ExitCode(1u8)
+    endif
+endproc

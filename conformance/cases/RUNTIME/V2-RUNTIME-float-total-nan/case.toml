@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-float-total-nan"
+rule = "V2-RUNTIME-float-total-nan"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#floating-point-operations: compareTotal canonicalizes its operands, so a NaN and its negation are one value, above positive infinity and above negative infinity"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

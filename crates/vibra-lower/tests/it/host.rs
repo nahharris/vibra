@@ -3,20 +3,23 @@
 use std::collections::BTreeSet;
 
 use vibra_diagnostics::{Diagnostic, DiagnosticCode};
-use vibra_exec::{EntryParam, HOST_ROWS, Program, ReplyShape, Terminator, verified};
+use vibra_exec::{
+    Callee, EntryParam, FuncId, HOST_ROWS, Inst, ObjectKind, Program, ReplyShape, Slot,
+    Terminator, verified,
+};
 use vibra_host::startup::EntryShape;
-use vibra_ir::external::CompilerIntrinsic;
+
 use vibra_ir::external::host::{HostOp, TestWorldOp};
 use vibra_ir::{
     Case, CheckedProgram, HostBinding, Library, Type, TypeBody, TypeDefinition,
 };
-use vibra_lower::{LowerError, Refusal, form, lower, lower_with_leaves};
+use vibra_lower::{LowerError, Refusal, lower, lower_with_leaves};
 use vibra_workspace::identity::build::reachable_symbols;
 use vibra_workspace::run::PreparedTarget;
 
 use crate::support::checked_test_with;
 use crate::targets::{
-    SLICE_CASES, UNCOVERED, directories, leaves, prepared, project, slice_case, target,
+    SLICE_CASES, STAT, directories, leaves, prepared, project, slice_case, target,
     with_cases,
 };
 
@@ -150,7 +153,9 @@ fn a_host_member_is_one_transfer_on_its_receiver() {
             panic!("{program}")
         };
         assert_eq!(member.name, "std.fs.DirReadText.read");
-        assert_eq!(member.params, 2);
+        // A default member of an interface takes the descriptor of its
+        // receiver type first, then the receiver and the path.
+        assert_eq!(member.params, 3);
         let [call, resumed] = member.blocks.as_slice() else {
             panic!("{program}")
         };
@@ -167,7 +172,7 @@ fn a_host_member_is_one_transfer_on_its_receiver() {
             panic!("{program}")
         };
         assert_eq!(*op, HostOp::FsReadText);
-        assert_eq!((grant.0, args.as_slice()), (0, &[vibra_exec::Slot(1)][..]));
+        assert_eq!((grant.0, args.as_slice()), (1, &[vibra_exec::Slot(2)][..]));
         assert_eq!(resume.0, 1);
         assert_eq!(resumed.term, Terminator::Return { value: *dst });
     }
@@ -226,31 +231,14 @@ fn an_error_type_without_the_registered_cases_is_refused() {
 }
 
 #[test]
-fn an_uncovered_operation_is_refused_under_its_symbol() {
-    let missing = HostOp::ALL
-        .into_iter()
-        .filter(|op| !HOST_ROWS.contains(op))
-        .map(HostOp::symbol)
-        .collect::<BTreeSet<_>>();
-    assert_eq!(missing, UNCOVERED.iter().map(|case| case.symbol).collect());
-    for case in &UNCOVERED {
-        let target = case.target();
-        let error = lower_with_leaves(&target.program, &leaves(&target)).unwrap_err();
-        let LowerError::Refused(
-            Refusal::UnsupportedHost(HostBinding::Operation(op)),
-            _,
-        ) = error
-        else {
-            panic!("{}: {error}", case.symbol)
-        };
-        assert_eq!(op.symbol(), case.symbol);
-    }
+fn all_registered_operations_have_rows() {
+    assert_eq!(HOST_ROWS.len(), HostOp::ALL.len());
+    assert!(HostOp::ALL.into_iter().all(|op| HOST_ROWS.contains(&op)));
+    assert_eq!(HostOp::FsMetadataStat.symbol(), STAT.symbol);
 }
 
-/// A member of `TestWorld` and a narrowing are the implementation of a grant
-/// too, so each is refused for its own row.
 #[test]
-fn a_test_world_member_and_a_narrowing_are_refused_under_their_symbols() {
+fn a_test_world_member_needs_a_test_root_but_sub_lowers() {
     let test = checked_test_with(
         "fn unused returns r: Void do return void endfn",
         "use @std.assert enduse
@@ -265,10 +253,7 @@ fn a_test_world_member_and_a_narrowing_are_refused_under_their_symbols() {
         )))
     );
     let narrowed = reading("let _ be DirReadText.sub(notes at) endlet");
-    assert_eq!(
-        lower_with_leaves(&narrowed.program, &leaves(&narrowed)).map_err(crate::reason),
-        Err(Refusal::UnsupportedIntrinsic(CompilerIntrinsic::GrantSub))
-    );
+    assert!(lower_with_leaves(&narrowed.program, &leaves(&narrowed)).is_ok());
 }
 
 #[test]
@@ -359,9 +344,10 @@ fn constants_cannot_smuggle_a_model_through_a_wrapper() {
 
 /// 03 Operation interfaces: a type of the package implements `DirReadText`,
 /// so an interface value may hold it, and a call on one is dispatched by what
-/// it holds. Without the `impl` the same calls lower.
+/// it holds: the call tests which of the two its receiver is. Without the
+/// `impl` the receiver is a sealed grant and the call tests nothing.
 #[test]
-fn a_call_a_model_could_receive_is_refused() {
+fn a_call_a_model_could_receive_tests_its_receiver() {
     let source = |model: &str| {
         format!(
             "{USES}
@@ -376,7 +362,18 @@ fn a_call_a_model_could_receive_is_refused() {
         )
     };
     let project = project(EFFECTS, &directories(&["notes"], ""));
-    lowered(&target(&project, &source("")));
+    let sealed = |program: &vibra_exec::Program| {
+        program
+            .functions
+            .iter()
+            .flat_map(|function| &function.blocks)
+            .flat_map(|block| &block.insts)
+            .filter(|inst| matches!(inst, vibra_exec::Inst::Sealed { .. }))
+            .count()
+    };
+    let plain = target(&project, &source(""));
+    let plain = lower_with_leaves(&plain.program, &leaves(&plain)).unwrap();
+    assert_eq!(sealed(&plain), 0, "{plain}");
     let modelled = target(
         &project,
         &source(crate::targets::MODEL_IMPL)
@@ -395,10 +392,91 @@ fn a_call_a_model_could_receive_is_refused() {
                 1,
             ),
     );
-    assert_eq!(
-        lower_with_leaves(&modelled.program, &leaves(&modelled)).map_err(crate::reason),
-        Err(Refusal::NotLowered(form::DYNAMIC_CONTRACT))
+    let modelled = lower_with_leaves(&modelled.program, &leaves(&modelled))
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(sealed(&modelled), 1, "{modelled}");
+    vibra_exec::verified(&modelled).unwrap();
+}
+
+/// 03 Cold plans and performed rows: a plan built through an interface value
+/// that a model could hold keeps whichever receiver it was given. On the
+/// sealed edge the plan is over the host member itself, so its await submits
+/// to the broker with the grant; on the other edge it is over the member the
+/// held descriptor selects, which runs as package code. Building either
+/// enters nothing.
+#[test]
+fn a_held_plan_keeps_a_grant_on_the_sealed_edge_only() {
+    let main = format!(
+        "{USES}
+        use @std.fs.FsPolicy enduse
+        use @std.policy.GrantLimits enduse
+        use @std.policy.ScopeError enduse
+        type Model of U8 {} endtype
+        proc main takes {{args: EnvReadArgs notes: DirReadText}}
+          returns code: ExitCode performs {{DirReadText}}
+          do
+            let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
+            let plan be DirReadText.read(notes at) endlet
+            let _ be await plan endlet
+            let _ be await plan endlet
+            // A model is widened, so the call could receive one.
+            let held: DirReadText be Model(1u8) endlet
+            return ExitCode(0u8)
+          endproc",
+        crate::targets::MODEL_IMPL
     );
+    let prepared = target(&project(EFFECTS, &directories(&["notes"], "")), &main);
+    let program = lowered(&prepared);
+    let main = program
+        .functions
+        .iter()
+        .find(|function| function.name == "app.main.main")
+        .unwrap();
+    let insts = main.blocks.iter().flat_map(|block| &block.insts);
+    assert_eq!(
+        insts
+            .clone()
+            .filter(|inst| matches!(inst, Inst::Sealed { .. }))
+            .count(),
+        1,
+        "{program}"
+    );
+    let planned = insts
+        .filter_map(|inst| match inst {
+            Inst::Plan { function, .. } => Some(&program.functions[function.index()]),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    let [sealed, held] = planned.as_slice() else {
+        panic!("two plans, one on each edge\n{program}")
+    };
+    let hosts = |function: &vibra_exec::Function| {
+        function
+            .blocks
+            .iter()
+            .any(|block| matches!(block.term, Terminator::Host { .. }))
+    };
+    assert!(hosts(sealed), "{program}");
+    assert!(!hosts(held), "{program}");
+    assert!(
+        held.name.starts_with("apply a procedure value"),
+        "{program}"
+    );
+    // Building is no transfer: the two awaits are the only calls of a plan,
+    // and both borrow the one slot.
+    let awaited = main
+        .blocks
+        .iter()
+        .filter_map(|block| match block.term {
+            Terminator::Call {
+                callee: Callee::Plan { plan, .. },
+                ..
+            } => Some(plan),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(awaited.len(), 2, "{program}");
+    assert_eq!(awaited[0], awaited[1], "{program}");
 }
 
 /// A target whose entry takes `parameters` and returns at once.
@@ -505,33 +583,168 @@ fn another_number_of_leaves_is_an_error() {
 }
 
 /// 04 Targets: "every parameter type is a grant shape". A parameter that is
-/// none has no checked program. A record of leaves has one, and one parameter
-/// that two leaves fill is outside the slice.
+/// none has no checked program.
 #[test]
-fn an_entry_parameter_that_is_no_leaf_is_refused() {
-    let main = |parameters: &str| {
-        format!(
+fn an_entry_parameter_that_is_no_grant_shape_has_no_program() {
+    let ended = prepared(
+        &project("", "[:]"),
+        &format!(
             "{USES}
-            proc main takes {{{parameters}}} returns code: ExitCode
+            proc main takes {{n: U8}} returns code: ExitCode
               do return ExitCode(0u8) endproc"
-        )
-    };
-    let ended = prepared(&project("", "[:]"), &main("n: U8")).unwrap_err();
+        ),
+    )
+    .unwrap_err();
     let codes = ended
         .diagnostics
         .iter()
         .map(Diagnostic::code)
         .collect::<Vec<_>>();
     assert_eq!(codes, [DiagnosticCode::ProjectInvalidEntrySignature]);
+}
 
-    let recipes = directories(&["notes"], "").replace("@notes", "@held.notes");
-    let held = target(
-        &project("@std.env.EnvReadArgs", &recipes),
-        &main("args: EnvReadArgs held: {notes: DirReadText}"),
-    );
-    assert_eq!(leaves(&held), ["@args", "@held.notes"]);
+/// An entry with a record parameter of nested required and optional leaves:
+/// `logs` has the fields `reader` and `deep`, and `deep` the fields `list`
+/// and `write`. Canonical field order puts `deep` before `reader`.
+fn nested() -> PreparedTarget {
+    entry(
+        "args: EnvReadArgs
+         logs: {reader: DirReadText deep: {write: DirReadText list: Option(DirReadText)}}
+         out: Option(DirReadText)",
+        "@std.env.EnvReadArgs",
+        &directories(&["logs.deep.list", "logs.deep.write", "logs.reader", "out"], ""),
+    )
+}
+
+/// 04 Targets: "A parameter of a record type has one leaf for each field,
+/// named by the parameter and the field, and so on through nested records."
+/// The program starts in a function the lowering adds. It takes the leaves in
+/// the order of the shape and builds each record from them, innermost first,
+/// each in storage order. It then calls the entry in tail position with one
+/// argument for each parameter. Every leaf moves into exactly one cell or
+/// argument.
+#[test]
+fn a_record_parameter_is_built_from_its_leaves() {
+    let target = nested();
     assert_eq!(
-        lower_with_leaves(&held.program, &leaves(&held)).map_err(crate::reason),
-        Err(Refusal::NotLowered(form::ENTRY_RECORD))
+        leaves(&target),
+        [
+            "@args",
+            "@logs.deep.list",
+            "@logs.deep.write",
+            "@logs.reader",
+            "@out"
+        ]
     );
+    let program = lowered(&target);
+    assert_shape(&target.program, &program.entry_params, &target.shape);
+    let optional = program
+        .entry_params
+        .iter()
+        .map(|param| param.optional.is_some())
+        .collect::<Vec<_>>();
+    assert_eq!(optional, [false, true, false, false, true]);
+
+    assert_eq!(
+        program.functions.len(),
+        target.program.reachable().len() + 1
+    );
+    assert_eq!(program.entry.index(), program.functions.len() - 1);
+    let start = &program.functions[program.entry.index()];
+    assert_eq!((start.params, start.env, start.slots), (5, false, 7));
+    let [block] = &start.blocks[..] else {
+        panic!("one block: {start:?}")
+    };
+    assert_eq!(
+        block.insts,
+        [
+            Inst::Build {
+                dst: Slot(5),
+                kind: ObjectKind::Record,
+                variant: 0,
+                cells: vec![Slot(1), Slot(2)],
+            },
+            Inst::Build {
+                dst: Slot(6),
+                kind: ObjectKind::Record,
+                variant: 0,
+                cells: vec![Slot(5), Slot(3)],
+            },
+        ]
+    );
+    assert_eq!(
+        block.term,
+        Terminator::TailCall {
+            callee: Callee::Direct(FuncId(0)),
+            args: vec![Slot(0), Slot(6), Slot(4)],
+        }
+    );
+    // The entry itself takes one slot for each parameter.
+    assert_eq!(program.functions[0].params, 3);
+}
+
+/// An entry whose parameters are all leaves starts in itself, as before.
+#[test]
+fn an_entry_of_leaves_adds_no_function() {
+    let target = entry(
+        "args: EnvReadArgs notes: Option(DirReadText)",
+        "@std.env.EnvReadArgs",
+        &directories(&["notes"], ""),
+    );
+    let program = lowered(&target);
+    assert_eq!(program.functions.len(), target.program.reachable().len());
+    assert_eq!(program.entry, FuncId(0));
+}
+
+/// Each name is held to the leaf at its position: the checked field names of
+/// the leaf, in canonical order, after a first part that names the same
+/// parameter for each leaf of a record and another for each parameter. A name
+/// out of that order, with another field, or with a field where the
+/// parameter is a leaf is no mapping, and nothing is lowered.
+#[test]
+fn a_malformed_leaf_mapping_is_an_error() {
+    let target = nested();
+    let names = leaves(&target);
+    let with = |position: usize, name: &'static str| {
+        let mut names = names.clone();
+        names[position] = name;
+        names
+    };
+    let swapped = {
+        let mut names = names.clone();
+        names.swap(1, 3);
+        names
+    };
+    for (given, position) in [
+        (swapped, 1),
+        (with(1, "@logs.deep.lists"), 1),
+        (with(2, "@logs.write"), 2),
+        (with(3, "@other.reader"), 3),
+        (with(3, "@logs.reader.more"), 3),
+        (with(0, "@args.field"), 0),
+        (with(0, "args"), 0),
+        (with(0, "@"), 0),
+        (with(4, "@args"), 4),
+        (with(4, "@logs"), 4),
+    ] {
+        assert_eq!(
+            lower_with_leaves(&target.program, &given),
+            Err(LowerError::LeafName {
+                position,
+                leaf: given[position].to_owned(),
+            }),
+            "{given:?}"
+        );
+    }
+    for count in [0, 4, 6] {
+        let mut given = names.clone();
+        given.resize(count, "@more");
+        assert_eq!(
+            lower_with_leaves(&target.program, &given),
+            Err(LowerError::LeafCount {
+                parameters: 5,
+                leaves: count,
+            })
+        );
+    }
 }

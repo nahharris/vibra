@@ -1,0 +1,17 @@
+use @std.assert enduse
+
+type Point of {x: I32 y: I32} endtype
+
+fn same(T)
+  takes {expected: T actual: T}
+  returns done: Void
+  given {T: Encodable}
+  do
+    let check: Fn({T T} Void) be assert.equal endlet
+    check(expected actual)
+    return void
+endfn
+
+test "ints" do same(1i32 1i32) endtest
+
+test "texts" do same(Point(x: 1i32 y: 2i32) Point(x: 2i32 y: 2i32)) endtest

@@ -512,7 +512,17 @@ fn atk_native_verify_grant() {
         ] {
             assert!(!kind.is_sealed(), "{kind:?}");
             let twin = builds(kind, cells.clone());
-            assert_eq!(verify(&twin), Ok(()), "{twin}");
+            if kind == ObjectKind::Wrapper && cells.is_empty() {
+                assert_eq!(
+                    verify(&twin),
+                    Err(at_entry(VerifyErrorKind::Arity {
+                        expected: 1,
+                        found: 0
+                    }))
+                );
+            } else {
+                assert_eq!(verify(&twin), Ok(()), "{twin}");
+            }
         }
     }
     assert!(ObjectKind::Grant.is_sealed());

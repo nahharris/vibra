@@ -6,6 +6,7 @@ description = "02-type-system.md#generics: a type argument is inferred from the 
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

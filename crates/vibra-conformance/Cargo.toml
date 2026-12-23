@@ -10,6 +10,8 @@ publish.workspace = true
 
 [dependencies]
 serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
 toml.workspace = true
 vibra-build.workspace = true
 vibra-diagnostics.workspace = true
@@ -17,6 +19,7 @@ vibra-exec.workspace = true
 vibra-fmt.workspace = true
 vibra-host.workspace = true
 vibra-interp.workspace = true
+vibra-ir.workspace = true
 vibra-lower.workspace = true
 vibra-nexus.workspace = true
 vibra-nexus-eval.workspace = true
@@ -24,9 +27,6 @@ vibra-resolve.workspace = true
 vibra-syntax.workspace = true
 vibra-types.workspace = true
 vibra-workspace.workspace = true
-
-[dev-dependencies]
-vibra-ir.workspace = true
 
 [[bin]]
 name = "vibra-conformance"

@@ -6,6 +6,7 @@ description = "06-runtime.md#value-arena: a closure keeps the value it captured 
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

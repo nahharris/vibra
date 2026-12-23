@@ -27,14 +27,16 @@
 //! as a grant and is none is [`vibra_ir::Trap::InvalidHostValue`].
 
 use vibra_ir::SourceOrigin;
-use vibra_ir::arena::{STRIDE_CELLS, kind};
+use vibra_ir::arena::{STRIDE_CELLS, class, kind};
 use vibra_ir::authority::{GrantToken, HostContext, HostFault, HostRequest};
 use vibra_ir::external::IntegerType;
 use vibra_ir::external::host::HostOp;
 
 use crate::arith::{self, IntOp};
 use crate::reply::{self, ReplyShape};
+use crate::select::{Implementations, Member, Part};
 use crate::store::{Cell, FUNCTION_HEADER, Store, StoreError};
+use crate::types::{InstantiateError, TypeTable};
 
 /// The bytes one frame and one of its slots count against the memory limit.
 const FRAME_BYTES: u64 = std::mem::size_of::<Frame>() as u64;
@@ -111,13 +113,32 @@ pub struct Trap {
     pub origin: u32,
 }
 
+/// An assertion that did not hold, as the context records it: the row, the
+/// ordinal of its origin, and, for `assert.equal`, the structural trees of its
+/// two operands, expected first, as [`crate::tree::walk`] reads them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Failure {
+    /// The assertion row.
+    pub row: vibra_ir::external::CompilerIntrinsic,
+    /// The origin ordinal in the program's origin table, `0` for no origin.
+    pub origin: u32,
+    /// The trees of the two operands of `assert.equal`; `None` for the other
+    /// two rows, which have one operand and no value to show.
+    pub operands: Option<(crate::tree::Tree, crate::tree::Tree)>,
+}
+
 /// Why a transfer did not complete. The detail is recorded in the context.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Halt {
+    /// The current test item ran out of reductions.
+    Reductions,
     /// A trap was recorded.
     Trap,
     /// The memory limit was reached: the host event.
     Exhausted,
+    /// An assertion did not hold: the failure was recorded. Only the body of
+    /// a test holds an assertion, and the failure ends that test alone.
+    Failed,
 }
 
 /// Counters a test or a baseline reads. They have no effect on a run.
@@ -129,10 +150,30 @@ pub struct Stats {
     pub tail_transfers: u64,
     /// Times the dispatcher yielded.
     pub yields: u64,
+    /// The bytes of the type nodes interned at run time. They are charged to
+    /// the memory limit and live until the context ends, so a context that
+    /// holds nothing else has them live.
+    pub type_bytes: u64,
+}
+
+/// What a running program says of a function that a function value may name:
+/// one entered with an environment, whose frame has `slots` slots and which
+/// takes `params` operands. The header of every function value over it holds
+/// the same two numbers after the function. The stepper answers from its
+/// verified program and the bridge from the admitted image; a function that
+/// takes no environment, or that the program does not have, has no answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Callable {
+    /// The slots of its frame.
+    pub slots: u32,
+    /// The operands it takes, before the environment.
+    pub params: u32,
 }
 
 #[derive(Clone, Copy, Debug)]
 struct Frame {
+    /// Source of the indirect transfer into this frame, zero otherwise.
+    call_origin: u32,
     invocation: Invocation,
     function: u32,
     resume: u32,
@@ -164,10 +205,21 @@ pub struct Context<'h> {
     grants: Vec<GrantToken>,
     result: Cell,
     trap: Option<Trap>,
+    reductions: Option<u64>,
+    world: Option<GrantToken>,
+    fixture: Option<u32>,
+    failure: Option<Failure>,
     /// The authority a host operation of this context passes.
     broker: &'h mut dyn HostContext,
     /// An await's ordinal names the source span sent to the broker.
     origins: Vec<SourceOrigin>,
+    /// The type descriptions of the program, followed by the nodes the
+    /// context interned. Like the origin table, the program's are program
+    /// structure and are not charged to the memory limit. An interned node is
+    /// charged, and is never released.
+    types: TypeTable,
+    /// The implementation table of the program, which selection reads.
+    implementations: Implementations,
     #[cfg(test)]
     pub(crate) resume_probe: Option<&'h std::cell::Cell<u32>>,
     /// Quota charged by the step in progress, beyond the checkpoint itself.
@@ -202,8 +254,14 @@ impl<'h> Context<'h> {
             grants: Vec::new(),
             result: Cell::EMPTY,
             trap: None,
+            reductions: None,
+            world: None,
+            fixture: None,
+            failure: None,
             broker: host,
             origins: Vec::new(),
+            types: TypeTable::default(),
+            implementations: Implementations::default(),
             #[cfg(test)]
             resume_probe: None,
             charge: 0,
@@ -223,6 +281,32 @@ impl<'h> Context<'h> {
             .map_err(|_| Halt::Exhausted)?;
         self.origins.extend_from_slice(origins);
         Ok(())
+    }
+
+    /// Installs the type table of a run: the nodes of the program, which the
+    /// stepper takes from its verified program and the bridge from the object
+    /// it admitted. It is installed once, before the first step, and is not
+    /// charged to the memory limit.
+    ///
+    /// # Errors
+    ///
+    /// Exhaustion if the host cannot hold the table.
+    pub fn set_types(&mut self, types: &TypeTable) -> Done<()> {
+        self.types = types.try_clone().ok_or(Halt::Exhausted)?;
+        Ok(())
+    }
+
+    /// Installs the implementation table of a run, after its type table and
+    /// before the first step. Like the type table, it is program structure
+    /// and is not charged to the memory limit.
+    pub fn set_implementations(&mut self, implementations: &Implementations) {
+        self.implementations = implementations.clone();
+    }
+
+    /// The type table of the run.
+    #[must_use]
+    pub const fn types(&self) -> &TypeTable {
+        &self.types
     }
 
     /// The value store, for the instructions that build and read values.
@@ -260,6 +344,38 @@ impl<'h> Context<'h> {
         std::mem::replace(&mut self.result, Cell::EMPTY)
     }
 
+    /// Releases every frame, innermost first, with what its slots still own:
+    /// what a run that stopped before its end leaves. A module value whose
+    /// initializer was running is unread again.
+    pub(crate) fn unwind(&mut self) -> Done<()> {
+        while !self.frames.is_empty() {
+            let frame = self.pop_frame()?;
+            let index = frame
+                .global
+                .map(|global| usize::try_from(global).unwrap_or(usize::MAX));
+            if let Some(state) = index.and_then(|index| self.globals.get_mut(index)) {
+                *state = Global::Unread;
+            }
+        }
+        Ok(())
+    }
+
+    /// The bytes the module values keep: the blocks the initialized ones
+    /// reach, each once. With no frame, no grant and no result held, it is
+    /// [`Context::live_size`].
+    ///
+    /// # Errors
+    ///
+    /// [`StoreError::Fault`] for a module value that names no live value.
+    pub fn retained(&self) -> Result<u64, StoreError> {
+        self.store.reachable_size(self.globals.iter().filter_map(
+            |global| match global {
+                Global::Ready(cell) => Some(*cell),
+                Global::Unread | Global::Evaluating => None,
+            },
+        ))
+    }
+
     /// The trap that stopped the program, if one did.
     #[must_use]
     pub const fn trap_record(&self) -> Option<Trap> {
@@ -284,6 +400,27 @@ impl<'h> Context<'h> {
 
     pub(crate) const fn note_yield(&mut self) {
         self.stats.yields = self.stats.yields.saturating_add(1);
+    }
+
+    /// The assertion that stopped the program, if one did.
+    #[must_use]
+    pub const fn failure(&self) -> Option<&Failure> {
+        self.failure.as_ref()
+    }
+
+    /// Records the failure of an assertion and answers the halt that reports
+    /// it. Nothing runs after it, so a context records one at most.
+    pub fn fail(&mut self, mut failure: Failure) -> Halt {
+        // Assertion wrappers have no source call of their own.
+        if failure.origin == 0
+            && let Some(frame) = self.frames.last()
+        {
+            failure.origin = frame.call_origin;
+        }
+        if self.failure.is_none() && self.trap.is_none() {
+            self.failure = Some(failure);
+        }
+        Halt::Failed
     }
 
     /// Records a trap and answers the halt that reports it.
@@ -415,8 +552,19 @@ impl<'h> Context<'h> {
         Ok(cell)
     }
 
+    /// Moves the cells out of `slots`, which are all checked to be slots of
+    /// the frame before the first is taken: a bad one takes nothing.
     fn take_slots(&mut self, slots: &[u32]) -> Done<Vec<Cell>> {
+        self.held(slots)?;
         slots.iter().map(|slot| self.take_slot(*slot)).collect()
+    }
+
+    /// Checks that each of `slots` is a slot of the top frame.
+    fn held(&mut self, slots: &[u32]) -> Done<()> {
+        for slot in slots {
+            self.cell_index(*slot)?;
+        }
+        Ok(())
     }
 
     fn push_frame(
@@ -439,6 +587,7 @@ impl<'h> Context<'h> {
         let base = self.cells.len();
         self.cells.resize(base + count, Cell::EMPTY);
         self.frames.push(Frame {
+            call_origin: 0,
             invocation,
             function,
             resume: 0,
@@ -535,26 +684,31 @@ impl<'h> Context<'h> {
     }
 
     /// A non-tail call through the function value in the borrowed slot
-    /// `callee`.
+    /// `callee`. `program` says what the running program has at the function
+    /// the value names.
     ///
     /// # Errors
     ///
-    /// As [`Context::call`], and the trap of a toolchain defect for a callee
-    /// that is no function value or takes another number of operands.
+    /// As [`Context::call`], and the trap of a toolchain defect, with nothing
+    /// taken, for a callee that is no function value, whose header is not
+    /// what `program` gives its function, or that takes another number of
+    /// operands.
     pub fn call_value(
         &mut self,
         callee: u32,
         args: &[u32],
         dst: u32,
         resume: u32,
+        origin: u32,
+        program: impl Fn(u32) -> Option<Callable>,
     ) -> Done<()> {
-        let (function, slots, env) = self.callee(callee, args.len())?;
+        let (function, slots, env) = self.callee(callee, args, program)?;
         let operands = self.take_slots(args)?;
         self.transfer(
             function,
             slots,
             operands,
-            Some(env),
+            Some((env, origin)),
             Continuation::Resume { dst, resume },
             None,
         )
@@ -572,19 +726,27 @@ impl<'h> Context<'h> {
     }
 
     /// A tail transfer through the function value in the borrowed slot
-    /// `callee`.
+    /// `callee`. The value may be held by nothing but the frame it replaces:
+    /// the callee's reference to it, and so its captures and descriptors, and
+    /// the operands are secured before that frame is released.
     ///
     /// # Errors
     ///
     /// As [`Context::call_value`].
-    pub fn tail_call_value(&mut self, callee: u32, args: &[u32]) -> Done<()> {
-        let (function, slots, env) = self.callee(callee, args.len())?;
+    pub fn tail_call_value(
+        &mut self,
+        callee: u32,
+        args: &[u32],
+        origin: u32,
+        program: impl Fn(u32) -> Option<Callable>,
+    ) -> Done<()> {
+        let (function, slots, env) = self.callee(callee, args, program)?;
         let operands = self.take_slots(args)?;
         self.transfer(
             function,
             slots,
             operands,
-            Some(env),
+            Some((env, origin)),
             Continuation::Tail,
             None,
         )
@@ -695,10 +857,11 @@ impl<'h> Context<'h> {
         function: u32,
         slots: u32,
         operands: Vec<Cell>,
-        env: Option<Cell>,
+        environment: Option<(Cell, u32)>,
         continuation: Continuation,
         await_origin: Option<u32>,
     ) -> Done<()> {
+        let (env, call_origin) = environment.unzip();
         let caller = self.invocation()?;
         let invocation = match await_origin {
             None => caller,
@@ -728,6 +891,9 @@ impl<'h> Context<'h> {
             }
             return Err(halt);
         }
+        if let Some(frame) = self.frames.last_mut() {
+            frame.call_origin = call_origin.unwrap_or_default();
+        }
         if matches!(continuation, Continuation::Tail) {
             self.stats.tail_transfers = self.stats.tail_transfers.saturating_add(1);
         }
@@ -736,28 +902,43 @@ impl<'h> Context<'h> {
 
     /// Reads the function value in a slot: the function, its frame size, and
     /// one more reference to the value, which becomes the callee's
-    /// environment.
-    fn callee(&mut self, slot: u32, operands: usize) -> Done<(u32, u32, Cell)> {
+    /// environment. Its header must be what `program` gives the function it
+    /// names, and its arity that of `args`, every one a slot of the frame.
+    /// Nothing is taken unless all of that holds.
+    fn callee(
+        &mut self,
+        slot: u32,
+        args: &[u32],
+        program: impl Fn(u32) -> Option<Callable>,
+    ) -> Done<(u32, u32, Cell)> {
+        self.held(args)?;
         let cell = self.slot(slot)?;
+        let store = &self.store;
         let read = (|| {
             let value = cell.as_ref().ok_or(StoreError::Fault)?;
-            if self.store.kind(value)? != kind::FUNCTION {
+            if store.kind(value)? != kind::FUNCTION
+                || store.len(value)? < FUNCTION_HEADER
+            {
                 return Err(StoreError::Fault);
             }
             let field = |index| {
-                let bits = self.store.cell(value, index)?.bits;
-                u32::try_from(bits).map_err(|_| StoreError::Fault)
+                let cell = store.cell(value, index)?;
+                if cell.class != vibra_ir::arena::class::I64 {
+                    return Err(StoreError::Fault);
+                }
+                u32::try_from(cell.bits).map_err(|_| StoreError::Fault)
             };
-            let header = (field(0)?, field(1)?, field(2)?);
-            self.store.dup(value)?;
-            Ok(header)
+            Ok((value, field(0)?, field(1)?, field(2)?))
         })();
-        let (function, slots, params) = self.check(read)?;
-        if usize::try_from(params).ok() != Some(operands) {
-            let dropped = self.store.drop_cell(cell);
-            self.check(dropped)?;
+        let (value, function, slots, params) = self.check(read)?;
+        let header = Callable { slots, params };
+        if program(function) != Some(header)
+            || usize::try_from(params).ok() != Some(args.len())
+        {
             return Err(self.defect());
         }
+        let kept = self.store.dup(value);
+        self.check(kept)?;
         Ok((function, slots, cell))
     }
 
@@ -775,6 +956,18 @@ impl<'h> Context<'h> {
         captures: &[u32],
     ) -> Done<Cell> {
         let cells = self.take_slots(captures)?;
+        self.function_of(function, slots, params, cells)
+    }
+
+    /// Builds a function value over `function` that holds `cells`, whose
+    /// references it takes over.
+    fn function_of(
+        &mut self,
+        function: u32,
+        slots: u32,
+        params: u32,
+        cells: Vec<Cell>,
+    ) -> Done<Cell> {
         let built = (|| {
             let len = u32::try_from(cells.len())
                 .ok()
@@ -857,13 +1050,190 @@ impl<'h> Context<'h> {
         }
     }
 
-    /// Writes a scalar of arena class `class` to `dst`.
+    /// Writes a scalar of arena class `class` to `dst`: one of the four
+    /// scalar classes of a value.
     ///
     /// # Errors
     ///
-    /// A trap for a slot outside the frame.
+    /// A trap for a slot outside the frame, and the trap of a toolchain
+    /// defect for any other class: a reference is made by what builds its
+    /// value, and a type descriptor by [`Context::type_descriptor`] alone.
+    /// The same trap for an `F32` whose bits do not fit 32 bits: the cell of
+    /// an `F32` holds its IEEE bits and nothing above them.
     pub fn scalar(&mut self, dst: u32, class: u8, bits: u64) -> Done<()> {
+        if !matches!(class, class::I32 | class::I64 | class::F32 | class::F64) {
+            return Err(self.defect());
+        }
+        if class == class::F32 && bits > u64::from(u32::MAX) {
+            return Err(self.defect());
+        }
         self.set_slot(dst, Cell { class, bits })
+    }
+
+    /// Writes to `dst` the descriptor of node `index` of the type table of
+    /// the run: a cell of the class `TYPE` that holds the index. Every such
+    /// cell of a context therefore names a closed node of its table.
+    ///
+    /// # Errors
+    ///
+    /// A trap for a slot outside the frame, and the trap of a toolchain
+    /// defect for an index the table does not hold and for a node that is
+    /// not closed, which verification rules out.
+    pub fn type_descriptor(&mut self, dst: u32, index: u32) -> Done<()> {
+        if !self.types.is_closed(index) {
+            return Err(self.defect());
+        }
+        self.set_slot(dst, Cell::descriptor(index))
+    }
+
+    /// Writes to `dst` the descriptor of node `index` of the type table with
+    /// the descriptor of the borrowed slot `args[i]` in the place of each
+    /// parameter of position `i`. The result is the node the table holds
+    /// when it holds an equal one, the program's part included, so one type
+    /// has one index in a context. A node the table did not hold is interned:
+    /// it is charged to the memory limit, counted in [`Stats::type_bytes`],
+    /// and lives until the context ends. The walk of the nodes is charged to
+    /// the quota of the step.
+    ///
+    /// # Errors
+    ///
+    /// The host event when the limit or the host does not admit a node, with
+    /// the frame as it was. A trap for a slot outside the frame, and the trap
+    /// of a toolchain defect for an index the table does not hold, an operand
+    /// that is no descriptor, and a parameter no operand answers, which
+    /// verification rules out.
+    pub fn instantiate(&mut self, dst: u32, index: u32, args: &[u32]) -> Done<()> {
+        self.cell_index(dst)?;
+        let mut nodes = Vec::new();
+        nodes
+            .try_reserve_exact(args.len())
+            .map_err(|_| Halt::Exhausted)?;
+        for slot in args {
+            match self.slot(*slot)?.as_type() {
+                Some(node) => nodes.push(node),
+                None => return Err(self.defect()),
+            }
+        }
+        let store = &mut self.store;
+        let mut interned = 0_u64;
+        let instantiated = self.types.instantiate(index, &nodes, |bytes| {
+            let admitted = store.charge(bytes).is_ok();
+            if admitted {
+                interned = interned.saturating_add(bytes);
+            }
+            admitted
+        });
+        self.stats.type_bytes = self.stats.type_bytes.saturating_add(interned);
+        match instantiated {
+            Ok((node, walked)) => {
+                self.add_charge(walked);
+                self.set_slot(dst, Cell::descriptor(node))
+            }
+            Err(InstantiateError::Exhausted) => Err(Halt::Exhausted),
+            Err(InstantiateError::Fault) => Err(self.defect()),
+        }
+    }
+
+    /// Selects the row of interface `interface` that the borrowed
+    /// descriptors of `receiver` and `arguments` name, and writes to `dst`
+    /// the part of it `part` names: for [`Part::Member`], a function value
+    /// over the row's entry for the member that holds the descriptor of each
+    /// binder, and for [`Part::Choice`], the descriptor of the choice with
+    /// the descriptor of each binder in the place of its parameter. The walk
+    /// of the keys is charged to the quota of the step, and an instantiated
+    /// choice as [`Context::instantiate`] charges it.
+    ///
+    /// # Errors
+    ///
+    /// The host event when the limit or the host does not admit the value or
+    /// a node. A trap for a slot outside the frame, and the trap of a
+    /// toolchain defect for an operand that is no descriptor, for no row or
+    /// two rows that match, and for a member or a choice the row does not
+    /// have, which verification and the checker rule out.
+    pub fn select(
+        &mut self,
+        dst: u32,
+        interface: u32,
+        part: Part,
+        receiver: u32,
+        arguments: &[u32],
+    ) -> Done<()> {
+        self.cell_index(dst)?;
+        let Some(receiver) = self.slot(receiver)?.as_type() else {
+            return Err(self.defect());
+        };
+        let mut nodes = Vec::new();
+        nodes
+            .try_reserve_exact(arguments.len())
+            .map_err(|_| Halt::Exhausted)?;
+        for slot in arguments {
+            match self.slot(*slot)?.as_type() {
+                Some(node) => nodes.push(node),
+                None => return Err(self.defect()),
+            }
+        }
+        /// What of the selected row is written.
+        enum Target {
+            Member(Member),
+            /// The node of a choice, and its arity.
+            Choice(u32, u32),
+        }
+        let implementations = &self.implementations;
+        let found = implementations
+            .select(&self.types, interface, receiver, &nodes)
+            .map(|(row, selected)| {
+                let target = match part {
+                    Part::Member(member) => selected
+                        .row
+                        .members
+                        .iter()
+                        .find(|entry| entry.member == member)
+                        .map(|entry| Target::Member(*entry)),
+                    Part::Choice(choice) => selected
+                        .row
+                        .choices
+                        .get(usize::try_from(choice).unwrap_or(usize::MAX))
+                        .copied()
+                        .zip(implementations.choice_arity(row, choice))
+                        .map(|(node, arity)| Target::Choice(node, arity)),
+                };
+                (target, selected.binders, selected.walked)
+            });
+        let Ok((Some(target), binders, walked)) = found else {
+            return Err(self.defect());
+        };
+        self.add_charge(walked);
+        let (node, arity) = match target {
+            Target::Member(entry) => {
+                let cells =
+                    binders.iter().map(|node| Cell::descriptor(*node)).collect();
+                let value =
+                    self.function_of(entry.function, entry.slots, entry.params, cells)?;
+                return self.set_slot(dst, value);
+            }
+            Target::Choice(node, arity) => (node, arity),
+        };
+        let args = binders
+            .get(..usize::try_from(arity).unwrap_or(usize::MAX))
+            .unwrap_or_default();
+        let store = &mut self.store;
+        let mut interned = 0_u64;
+        let instantiated = self.types.instantiate(node, args, |bytes| {
+            let admitted = store.charge(bytes).is_ok();
+            if admitted {
+                interned = interned.saturating_add(bytes);
+            }
+            admitted
+        });
+        self.stats.type_bytes = self.stats.type_bytes.saturating_add(interned);
+        match instantiated {
+            Ok((node, walked)) => {
+                self.add_charge(walked);
+                self.set_slot(dst, Cell::descriptor(node))
+            }
+            Err(InstantiateError::Exhausted) => Err(Halt::Exhausted),
+            Err(InstantiateError::Fault) => Err(self.defect()),
+        }
     }
 
     /// Builds a text object of arena kind `kind` (`STR` or `ATOM`) and writes a
@@ -1012,6 +1382,178 @@ impl<'h> Context<'h> {
         }
     }
 
+    pub(crate) fn narrow_grant(
+        &mut self,
+        row: vibra_ir::external::CompilerIntrinsic,
+        receiver: Cell,
+        operand: Cell,
+        origin: u32,
+    ) -> Done<Cell> {
+        use vibra_ir::authority::{NarrowRequest, Narrowed, ScopeErrorCase};
+        use vibra_ir::external::CompilerIntrinsic::{
+            GrantLimit, GrantRestrict, GrantSub,
+        };
+        let grant = self.token_of(receiver)?;
+        let policy;
+        let prefix;
+        let request = match row {
+            GrantLimit => NarrowRequest::Limit {
+                grant,
+                limits: self.check(reply::limits(&self.store, operand))?,
+            },
+            GrantSub => {
+                prefix = self.check(reply::path(&self.store, operand))?;
+                NarrowRequest::Sub {
+                    grant,
+                    prefix: &prefix,
+                }
+            }
+            GrantRestrict => {
+                policy = self.check(reply::policy(&self.store, operand))?;
+                NarrowRequest::Restrict {
+                    grant,
+                    policy: &policy,
+                }
+            }
+            _ => return Err(self.defect()),
+        };
+        let reply = self
+            .broker
+            .narrow(request)
+            .map_err(|fault| self.host_fault(fault, origin))?;
+        let outcome = match (row, reply) {
+            (GrantLimit, Narrowed::Grant(token)) => return self.install_grant(token),
+            (_, Narrowed::Grant(token)) => Ok(self.install_grant(token)?),
+            (GrantRestrict, Narrowed::Refused(ScopeErrorCase::InvalidPolicy)) => Err(0),
+            (
+                GrantRestrict | GrantSub,
+                Narrowed::Refused(ScopeErrorCase::PolicyTooComplex),
+            ) => Err(2),
+            _ => return Err(self.trap(vibra_ir::Trap::InvalidHostValue, origin)),
+        };
+        let built = crate::intrinsic::owned_result(&mut self.store, outcome);
+        self.check(built)
+    }
+
+    /// Give this test its broker's single-use root binding.
+    pub fn bind_world(&mut self, token: GrantToken) {
+        self.world = Some(token);
+        self.reductions = Some(vibra_ir::reductions::TEST_REDUCTIONS);
+    }
+
+    /// Remaining work, if this context runs a test item.
+    #[must_use]
+    pub const fn remaining_reductions(&self) -> Option<u64> {
+        self.reductions
+    }
+
+    /// Enter one checked expression. Only a test has a work budget.
+    ///
+    /// # Errors
+    /// Returns [`Halt::Reductions`] before entering an unaffordable node.
+    pub fn reduce(&mut self) -> Done<()> {
+        self.debit(1)
+    }
+
+    pub(crate) fn debit(&mut self, units: u64) -> Done<()> {
+        if let Some(left) = &mut self.reductions {
+            *left = left.checked_sub(units).ok_or(Halt::Reductions)?;
+        }
+        Ok(())
+    }
+
+    /// The await at which the test supplied a conflicting fixture.
+    #[must_use]
+    pub const fn fixture_conflict(&self) -> Option<u32> {
+        self.fixture
+    }
+
+    /// Transfer a test root or run a member in the current invocation.
+    ///
+    /// # Errors
+    /// A malformed operand, exhaustion, or a conflicting fixture.
+    pub fn world_member(
+        &mut self,
+        op: Option<vibra_ir::external::host::TestWorldOp>,
+        args: &[u32],
+        dst: u32,
+        resume: u32,
+    ) -> Done<()> {
+        use vibra_ir::authority::Issued;
+        self.cell_index(dst)?;
+        let issued = if let Some(op) = op {
+            let invocation = self.invocation()?;
+            let Some((&world, fixtures)) = args.split_first() else {
+                return Err(self.defect());
+            };
+            let receiver = self.slot(world)?;
+            let token = self.token_of(receiver)?;
+            let cells = fixtures
+                .iter()
+                .map(|&s| self.slot(s))
+                .collect::<Done<Vec<_>>>()?;
+            let values = self.check(reply::fixtures(&self.store, op, &cells))?;
+            self.debit(vibra_ir::reductions::world_charge(op, &values))?;
+            match self
+                .broker
+                .test_world(op, token, &values, invocation.ordinal)
+            {
+                Ok(issued) => issued,
+                Err(HostFault::ConflictingFixture(_)) => {
+                    self.fixture = Some(invocation.origin);
+                    return Err(Halt::Failed);
+                }
+                Err(fault) => return Err(self.host_fault(fault, invocation.origin)),
+            }
+        } else {
+            if !args.is_empty() {
+                return Err(self.defect());
+            }
+            Issued::Grant(self.world.take().ok_or_else(|| self.defect())?)
+        };
+        self.debit(vibra_ir::reductions::issued_charge(&issued))?;
+        match issued {
+            Issued::Grant(token) => {
+                let cell = self.install_grant(token)?;
+                self.set_slot(dst, cell)?;
+            }
+            Issued::Bundle(mut fields) => {
+                fields.sort_unstable_by_key(|(name, _)| *name);
+                self.world_record(
+                    dst,
+                    fields.into_iter().map(|(_, token)| token),
+                    Self::install_grant,
+                )?;
+            }
+            Issued::Output { stdout, stderr } => {
+                self.world_record(dst, [stderr, stdout].into_iter(), |ctx, bytes| {
+                    let value = ctx.store.new_bytes(kind::BYTES, &bytes);
+                    ctx.check(value).map(Cell::reference)
+                })?;
+            }
+        }
+        self.set_resume(resume)
+    }
+
+    // Install the parent first so unwind owns even a partially filled reply.
+    fn world_record<T>(
+        &mut self,
+        dst: u32,
+        fields: impl ExactSizeIterator<Item = T>,
+        mut make: impl FnMut(&mut Self, T) -> Done<Cell>,
+    ) -> Done<()> {
+        let count = u32::try_from(fields.len()).map_err(|_| Halt::Exhausted)?;
+        let record = self.store.alloc(kind::RECORD, STRIDE_CELLS, count, 0);
+        let record = self.check(record)?;
+        self.set_slot(dst, Cell::reference(record))?;
+        for (index, field) in (0..).zip(fields) {
+            let cell = make(self, field)?;
+            let wrote = self.store.set_cell(record, index, cell);
+            self.check(wrote)?;
+        }
+        Ok(())
+    }
+
     /// Performs one synchronous operation on borrowed slots. The complete
     /// reply must fit before the frame advances. There is no checkpoint
     /// between dispatch and commit.
@@ -1044,6 +1586,7 @@ impl<'h> Context<'h> {
             held.push(self.check(operand)?);
         }
         let arguments: Vec<_> = held.iter().map(reply::Operand::borrow).collect();
+        self.debit(vibra_ir::reductions::CALL_CHARGE)?;
         let origin = if invocation.origin == 0 {
             None
         } else {
@@ -1065,8 +1608,12 @@ impl<'h> Context<'h> {
         };
         let completion = self
             .broker
-            .host(request)
+            .host_with_budget(request, self.reductions.unwrap_or(u64::MAX))
             .map_err(|fault| self.host_fault(fault, invocation.origin))?;
+        if matches!(completion.reply, vibra_ir::authority::HostReply::Ok(_)) {
+            self.debit(vibra_ir::reductions::write_bytes(op, &arguments))?;
+        }
+        self.debit(vibra_ir::reductions::reply_charge(op, &completion.reply))?;
         let result = reply::accept(&mut self.store, &row, shape, completion.reply)
             .map_err(|error| match error {
                 StoreError::Exhausted => Halt::Exhausted,
@@ -1086,6 +1633,7 @@ impl<'h> Context<'h> {
 
     fn host_fault(&mut self, fault: HostFault, origin: u32) -> Halt {
         match fault {
+            HostFault::Reductions => Halt::Reductions,
             HostFault::MemoryExhausted => Halt::Exhausted,
             HostFault::InvalidHostValue(_) | HostFault::ConflictingFixture(_) => {
                 self.trap(vibra_ir::Trap::InvalidHostValue, origin)
@@ -1100,7 +1648,9 @@ impl<'h> Context<'h> {
     ///
     /// The host event when the limit does not admit the object, a trap for
     /// slots the frame does not hold, and the trap of a toolchain defect for
-    /// the sealed kind `GRANT`, which only [`Context::install_grant`] makes.
+    /// the sealed kind `GRANT`, which only [`Context::install_grant`] makes,
+    /// and for an interface value (`INTERFACE`) that is not two cells with a
+    /// type descriptor second: nothing is taken from the frame then.
     pub fn build(
         &mut self,
         dst: u32,
@@ -1108,6 +1658,16 @@ impl<'h> Context<'h> {
         variant: u32,
         cells: &[u32],
     ) -> Done<()> {
+        if kind == kind::INTERFACE {
+            // The held value, then the descriptor of its type. A descriptor
+            // names a closed node of the table by construction.
+            let [_, descriptor] = cells else {
+                return Err(self.defect());
+            };
+            if self.slot(*descriptor)?.as_type().is_none() {
+                return Err(self.defect());
+            }
+        }
         let taken = self.take_slots(cells)?;
         let store = &mut self.store;
         let built = (|| {
@@ -1155,6 +1715,28 @@ impl<'h> Context<'h> {
             .and_then(|value| self.store.variant(value));
         let variant = self.check(read)?;
         self.set_slot(dst, Cell::i32(variant))
+    }
+
+    /// Writes to `dst`, as an `I32`, which value of an interface value type
+    /// the borrowed object in `object` is: `1` for a sealed grant and `0`
+    /// for an interface value.
+    ///
+    /// # Errors
+    ///
+    /// A trap for a slot that holds no object, and the trap of a toolchain
+    /// defect for an object of any other kind, which the checker rules out.
+    pub fn sealed_of(&mut self, dst: u32, object: u32) -> Done<()> {
+        let object = self.slot(object)?;
+        let read = object
+            .as_ref()
+            .ok_or(StoreError::Fault)
+            .and_then(|value| self.store.kind(value));
+        let sealed = match self.check(read)? {
+            kind::GRANT => 1,
+            kind::INTERFACE => 0,
+            _ => return Err(self.defect()),
+        };
+        self.set_slot(dst, Cell::i32(sealed))
     }
 
     /// Builds a function value (see [`Context::function_value`]) and writes

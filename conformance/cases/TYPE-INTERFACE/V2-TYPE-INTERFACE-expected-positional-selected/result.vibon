@@ -1,0 +1,1 @@
+{format: @value.v2 typeInfo: {kind: @tuple arguments: [@u8 @u16]} value: {kind: @tuple values: [8u8 16u16]}}

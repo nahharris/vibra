@@ -1,0 +1,5 @@
+fn twice takes {xs: List(Str)} returns r: List(Str) do return List.concat(xs xs) endfn
+fn join takes {left: List(Str) right: List(Str)} returns r: List(Str) do return List.concat(left right) endfn
+fn main returns r: {List(Str) List(Str) List(Str) U64} do
+  return {twice(["a" "b"]) join([] ["c"]) join(["a"] []) List.length(twice([]))}
+endfn

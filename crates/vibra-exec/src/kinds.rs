@@ -15,8 +15,8 @@ use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
 
 use crate::{
     Block, BlockId, Callee, ConstId, Constant, EntryParam, FuncId, Function, GlobalId,
-    Inst, ObjectKind, OriginId, Program, ReplyShape, ScalarClass, ScalarOp, Slot,
-    Terminator,
+    Implementation, Inst, ObjectKind, OriginId, Part, Program, ReplyShape, ScalarClass,
+    ScalarOp, Slot, Terminator, TypeForm, TypeNode, TypeRef,
 };
 
 /// A kind of instruction or terminator, or a property of a program that an
@@ -28,6 +28,8 @@ pub enum InstKind {
     Scalar,
     /// [`Inst::Constant`].
     Constant,
+    /// [`Inst::Reduce`].
+    Reduce,
     /// [`Inst::Copy`].
     Copy,
     /// [`Inst::Move`].
@@ -48,6 +50,14 @@ pub enum InstKind {
     Function,
     /// [`Inst::Plan`].
     Plan,
+    /// [`Inst::Type`].
+    Type,
+    /// [`Inst::Instantiate`].
+    Instantiate,
+    /// [`Inst::Select`].
+    Select,
+    /// [`Inst::Sealed`].
+    Sealed,
     /// [`Terminator::Jump`].
     Jump,
     /// [`Terminator::Branch`].
@@ -58,6 +68,8 @@ pub enum InstKind {
     Call,
     /// [`Terminator::TailCall`].
     TailCall,
+    /// [`Terminator::TestWorld`].
+    TestWorld,
     /// [`Terminator::Host`].
     Host,
     /// [`Terminator::Global`].
@@ -70,6 +82,11 @@ pub enum InstKind {
     EntryParams,
     /// A [`Callee::Plan`] under a Call or TailCall.
     Await,
+    /// A type table: a non-empty [`Program::types`] or
+    /// [`Program::type_heads`].
+    Types,
+    /// An implementation table: a non-empty [`Program::implementations`].
+    Implementations,
 }
 
 impl Inst {
@@ -79,6 +96,7 @@ impl Inst {
         match self {
             Self::Scalar { .. } => InstKind::Scalar,
             Self::Constant { .. } => InstKind::Constant,
+            Self::Reduce => InstKind::Reduce,
             Self::Copy { .. } => InstKind::Copy,
             Self::Move { .. } => InstKind::Move,
             Self::Drop { .. } => InstKind::Drop,
@@ -89,6 +107,10 @@ impl Inst {
             Self::Variant { .. } => InstKind::Variant,
             Self::Function { .. } => InstKind::Function,
             Self::Plan { .. } => InstKind::Plan,
+            Self::Type { .. } => InstKind::Type,
+            Self::Instantiate { .. } => InstKind::Instantiate,
+            Self::Select { .. } => InstKind::Select,
+            Self::Sealed { .. } => InstKind::Sealed,
         }
     }
 }
@@ -118,6 +140,7 @@ impl Terminator {
             Self::Switch { .. } => InstKind::Switch,
             Self::Call { .. } => InstKind::Call,
             Self::TailCall { .. } => InstKind::TailCall,
+            Self::TestWorld { .. } => InstKind::TestWorld,
             Self::Host { .. } => InstKind::Host,
             Self::Global { .. } => InstKind::Global,
             Self::Return { .. } => InstKind::Return,
@@ -150,9 +173,68 @@ fn entry(slots: u32, blocks: Vec<Block>) -> Program {
     )
 }
 
+/// The table of `List(I32)`: the element, then the list.
+fn list_of_i32() -> Vec<TypeNode> {
+    vec![
+        TypeNode {
+            form: TypeForm::I32,
+            head: 0,
+            components: Vec::new(),
+        },
+        TypeNode {
+            form: TypeForm::List,
+            head: 0,
+            components: vec![TypeRef(0)],
+        },
+    ]
+}
+
 /// A function of one operand that returns it.
 fn identity() -> Function {
     Function::new("identity", 1, false, 1, vec![block(Vec::new(), ret(0))])
+}
+
+/// `main` over `insts` and `term`, the entry of an implementation of member 0
+/// of interface 0 for `I32`, which answers a scalar, and the table that holds
+/// `I32` and that implementation.
+fn with_implementation(slots: u32, insts: Vec<Inst>, term: Terminator) -> Program {
+    let member = Function::new(
+        "member",
+        0,
+        true,
+        2,
+        vec![block(
+            vec![Inst::Scalar {
+                dst: Slot(1),
+                class: ScalarClass::I64,
+                bits: 7,
+            }],
+            ret(1),
+        )],
+    );
+    Program::new(
+        vec![
+            Function::new("main", 0, false, slots, vec![block(insts, term)]),
+            member,
+        ],
+        FuncId(0),
+    )
+    .with_types(
+        vec![TypeNode {
+            form: TypeForm::I32,
+            head: 0,
+            components: Vec::new(),
+        }],
+        Vec::new(),
+    )
+    .with_implementations(vec![Implementation {
+        interface: 0,
+        binders: 0,
+        receiver: TypeRef(0),
+        arguments: Vec::new(),
+        choices: Vec::new(),
+        members: vec![(0, FuncId(1))],
+    }])
 }
 
 impl InstKind {
@@ -161,6 +243,7 @@ impl InstKind {
     pub const ALL: &'static [Self] = &[
         Self::Scalar,
         Self::Constant,
+        Self::Reduce,
         Self::Copy,
         Self::Move,
         Self::Drop,
@@ -171,17 +254,24 @@ impl InstKind {
         Self::Variant,
         Self::Function,
         Self::Plan,
+        Self::Type,
+        Self::Instantiate,
+        Self::Select,
+        Self::Sealed,
         Self::Jump,
         Self::Branch,
         Self::Switch,
         Self::Call,
         Self::TailCall,
+        Self::TestWorld,
         Self::Host,
         Self::Global,
         Self::Return,
         Self::Trap,
         Self::EntryParams,
         Self::Await,
+        Self::Types,
+        Self::Implementations,
     ];
 
     /// The kind's name, as an executor that does not support it reports it:
@@ -191,6 +281,7 @@ impl InstKind {
         match self {
             Self::Scalar => "Scalar",
             Self::Constant => "Constant",
+            Self::Reduce => "Reduce",
             Self::Copy => "Copy",
             Self::Move => "Move",
             Self::Drop => "Drop",
@@ -201,17 +292,24 @@ impl InstKind {
             Self::Variant => "Variant",
             Self::Function => "Function",
             Self::Plan => "Plan",
+            Self::Type => "Type",
+            Self::Instantiate => "Instantiate",
+            Self::Select => "Select",
+            Self::Sealed => "Sealed",
             Self::Jump => "Jump",
             Self::Branch => "Branch",
             Self::Switch => "Switch",
             Self::Call => "Call",
             Self::TailCall => "TailCall",
+            Self::TestWorld => "TestWorld",
             Self::Host => "Host",
             Self::Global => "Global",
             Self::Return => "Return",
             Self::Trap => "Trap",
             Self::EntryParams => "EntryParams",
             Self::Await => "Await",
+            Self::Types => "Types",
+            Self::Implementations => "Implementations",
         }
     }
 
@@ -235,6 +333,9 @@ impl InstKind {
                 )],
             )
             .with_constants(text()),
+            Self::Reduce => {
+                entry(1, vec![block(vec![Inst::Reduce, i64_scalar(0)], ret(0))])
+            }
             Self::Copy => entry(
                 2,
                 vec![block(
@@ -515,6 +616,27 @@ impl InstKind {
                 ],
                 FuncId(0),
             ),
+            Self::TestWorld => Program::new(
+                vec![Function::new(
+                    "main",
+                    0,
+                    false,
+                    1,
+                    vec![
+                        block(
+                            Vec::new(),
+                            Terminator::TestWorld {
+                                op: None,
+                                args: vec![],
+                                dst: Slot(0),
+                                resume: BlockId(1),
+                            },
+                        ),
+                        block(Vec::new(), ret(0)),
+                    ],
+                )],
+                FuncId(0),
+            ),
             Self::Host => {
                 let op = HostOp::FsReadText;
                 let path = vec![
@@ -603,6 +725,104 @@ impl InstKind {
                     },
                 )],
             ),
+            // The table of `List(I32)`: the element, then the list.
+            Self::Types => entry(1, vec![block(vec![i64_scalar(0)], ret(0))])
+                .with_types(list_of_i32(), Vec::new()),
+            // The descriptor of `List(I32)`.
+            Self::Type => entry(
+                1,
+                vec![block(
+                    vec![Inst::Type {
+                        dst: Slot(0),
+                        ty: TypeRef(1),
+                    }],
+                    ret(0),
+                )],
+            )
+            .with_types(list_of_i32(), Vec::new()),
+            // `List` of parameter 0 at `I32`, which is the node `List(I32)`.
+            Self::Instantiate => {
+                let mut types = list_of_i32();
+                types.push(TypeNode {
+                    form: TypeForm::Param,
+                    head: 0,
+                    components: Vec::new(),
+                });
+                types.push(TypeNode {
+                    form: TypeForm::List,
+                    head: 0,
+                    components: vec![TypeRef(2)],
+                });
+                entry(
+                    2,
+                    vec![block(
+                        vec![
+                            Inst::Type {
+                                dst: Slot(0),
+                                ty: TypeRef(0),
+                            },
+                            Inst::Instantiate {
+                                dst: Slot(1),
+                                ty: TypeRef(3),
+                                args: vec![Slot(0)],
+                            },
+                            Inst::Drop { slot: Slot(0) },
+                        ],
+                        ret(1),
+                    )],
+                )
+                .with_types(types, Vec::new())
+            }
+            // The member of the implementation the descriptor of `I32`
+            // selects, as a function value.
+            Self::Select => with_implementation(
+                2,
+                vec![
+                    Inst::Type {
+                        dst: Slot(0),
+                        ty: TypeRef(0),
+                    },
+                    Inst::Select {
+                        dst: Slot(1),
+                        interface: 0,
+                        part: Part::Member(0),
+                        receiver: Slot(0),
+                        arguments: Vec::new(),
+                    },
+                    Inst::Drop { slot: Slot(0) },
+                ],
+                ret(1),
+            ),
+            // An interface value that holds an `I32`, which is no grant.
+            Self::Sealed => entry(
+                3,
+                vec![block(
+                    vec![
+                        scalar(0, ScalarClass::I32, 7),
+                        Inst::Type {
+                            dst: Slot(1),
+                            ty: TypeRef(0),
+                        },
+                        Inst::Build {
+                            dst: Slot(2),
+                            kind: ObjectKind::Interface,
+                            variant: 0,
+                            cells: vec![Slot(0), Slot(1)],
+                        },
+                        Inst::Sealed {
+                            dst: Slot(0),
+                            object: Slot(2),
+                        },
+                        Inst::Drop { slot: Slot(2) },
+                    ],
+                    ret(0),
+                )],
+            )
+            .with_types(list_of_i32(), Vec::new()),
+            // A table of one implementation that nothing selects.
+            Self::Implementations => {
+                with_implementation(1, vec![scalar(0, ScalarClass::I64, 0)], ret(0))
+            }
             // An entry with one required leaf, which it returns.
             Self::EntryParams => Program::new(
                 vec![Function::new(
@@ -633,6 +853,8 @@ pub const RULES: &[(InstKind, &[&str])] = &[
         InstKind::Constant,
         &["UnknownConstant", "UnknownSlot", "WriteOfFull"],
     ),
+    // Reduce is a unit variant. It has no operands to reject.
+    (InstKind::Reduce, &[]),
     (
         InstKind::Copy,
         &["UnknownSlot", "ReadOfEmpty", "WriteOfFull"],
@@ -655,6 +877,7 @@ pub const RULES: &[(InstKind, &[&str])] = &[
     (
         InstKind::Intrinsic,
         &[
+            "FrameTooSmall",
             "UnknownIntrinsic",
             "UnknownOrigin",
             "Arity",
@@ -668,6 +891,8 @@ pub const RULES: &[(InstKind, &[&str])] = &[
         InstKind::Build,
         &[
             "SealedKindBuilt",
+            "ClassMismatch",
+            "Arity",
             "ConsumedTwice",
             "UnknownSlot",
             "ReadOfEmpty",
@@ -706,6 +931,40 @@ pub const RULES: &[(InstKind, &[&str])] = &[
             "WriteOfFull",
         ],
     ),
+    (
+        InstKind::Type,
+        &["UnknownType", "OpenType", "UnknownSlot", "WriteOfFull"],
+    ),
+    (
+        InstKind::Instantiate,
+        &[
+            "FrameTooSmall",
+            "UnknownType",
+            "TypeArity",
+            "UnknownSlot",
+            "ReadOfEmpty",
+            "ClassMismatch",
+            "WriteOfFull",
+        ],
+    ),
+    (
+        InstKind::Select,
+        &[
+            "FrameTooSmall",
+            "UnknownInterface",
+            "Arity",
+            "MissingMember",
+            "UnknownChoice",
+            "UnknownSlot",
+            "ReadOfEmpty",
+            "ClassMismatch",
+            "WriteOfFull",
+        ],
+    ),
+    (
+        InstKind::Sealed,
+        &["ClassMismatch", "UnknownSlot", "ReadOfEmpty", "WriteOfFull"],
+    ),
     (InstKind::Jump, &["UnknownBlock"]),
     (
         InstKind::Branch,
@@ -729,6 +988,7 @@ pub const RULES: &[(InstKind, &[&str])] = &[
         InstKind::Call,
         &[
             "UnknownFunction",
+            "UnknownOrigin",
             "DirectCallNeedsEnvironment",
             "Arity",
             "ClassMismatch",
@@ -743,6 +1003,7 @@ pub const RULES: &[(InstKind, &[&str])] = &[
         InstKind::TailCall,
         &[
             "UnknownFunction",
+            "UnknownOrigin",
             "DirectCallNeedsEnvironment",
             "Arity",
             "ClassMismatch",
@@ -752,10 +1013,22 @@ pub const RULES: &[(InstKind, &[&str])] = &[
         ],
     ),
     (
+        InstKind::TestWorld,
+        &[
+            "FrameTooSmall",
+            "Arity",
+            "ClassMismatch",
+            "UnknownSlot",
+            "ReadOfEmpty",
+            "WriteOfFull",
+            "UnknownBlock",
+        ],
+    ),
+    (
         InstKind::Host,
         &[
-            "UnsupportedHostRow",
             "InvalidReplyShape",
+            "FrameTooSmall",
             "Arity",
             "ClassMismatch",
             "UnknownSlot",
@@ -790,6 +1063,34 @@ pub const RULES: &[(InstKind, &[&str])] = &[
             "ReadOfEmpty",
             "WriteOfFull",
             "UnknownBlock",
+        ],
+    ),
+    (
+        InstKind::Types,
+        &[
+            "UnknownTypeComponent",
+            "UnknownTypeHead",
+            "InvalidTypeHead",
+            "DuplicateTypeHead",
+            "ForwardTypeComponent",
+            "TypeComponentCount",
+            "TypeHeadNumber",
+            "TypeHeadMismatch",
+            "TypeParamPosition",
+            "TypeTooDeep",
+            "DuplicateType",
+        ],
+    ),
+    (
+        InstKind::Implementations,
+        &[
+            "UnknownType",
+            "ImplementationScope",
+            "UnfixedBinder",
+            "ImplementationShape",
+            "UnknownFunction",
+            "FunctionValueWithoutEnvironment",
+            "MemberSignature",
         ],
     ),
 ];

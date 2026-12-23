@@ -1,0 +1,21 @@
+fn main returns r: U8 do
+  let Range(low: low high: _) be make(1u8 2u8) endlet
+  return low
+endfn
+
+type Range of {low: U8 high: U8} where ordered endtype
+
+fn ordered takes {r: {high: U8 low: U8}} returns ok: Bool do
+  match Ordered.compare(r.low r.high)
+    case Ordering.greater() return Bool.false()
+    case _ return Bool.true()
+  endmatch
+endfn
+
+fn make takes {lo: U8 hi: U8} returns r: Range do
+  if ordered({high: hi low: lo}) then
+    return Range(low: lo high: hi)
+  else
+    return Range(low: 0u8 high: 0u8)
+  endif
+endfn

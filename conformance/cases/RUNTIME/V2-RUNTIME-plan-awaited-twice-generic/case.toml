@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-plan-awaited-twice-generic"
+rule = "V2-RUNTIME-plan-awaited-twice-generic"
+profile = "interpreterV2"
+operation = "workspaceTest"
+description = "03-effects.md#cold-plans-and-performed-rows: a plan of a generic procedure is a value awaited twice, and each await runs the procedure at the type argument of the call that built the plan"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"
+testRun = "test-run.vibon"

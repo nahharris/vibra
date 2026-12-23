@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-module-value-closure"
+rule = "V2-RUNTIME-module-value-closure"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#module-value-initialization: a closure and a direct caller observe the same memoized module value"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

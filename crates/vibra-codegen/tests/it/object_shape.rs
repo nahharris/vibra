@@ -2,7 +2,7 @@
 //! decoded back from its data sections.
 
 use std::collections::BTreeSet;
-use std::mem::{offset_of, size_of};
+use std::mem::{align_of, offset_of, size_of};
 
 use object::{BinaryFormat, Object, ObjectSection, ObjectSymbol, RelocationTarget};
 use vibra_codegen::Target;
@@ -10,7 +10,7 @@ use vibra_exec::{Constant, MAX_SLOTS, Program, Terminator, verified};
 use vibra_nexus_bridge::{
     ABI_VERSION, CONSTANT_ATOM, CONSTANT_BYTES, CONSTANT_STR, MAX_FRAME_SLOTS,
     PROGRAM_SYMBOL, ROUTINES, VibraConstant, VibraFunction, VibraParam, VibraProgram,
-    VibraTable, launch_data,
+    VibraTable, VibraType, launch_data,
 };
 
 use crate::admitted::read_descriptor;
@@ -282,11 +282,12 @@ fn the_object_is_in_the_format_of_its_target() {
 
 #[test]
 fn the_descriptor_layout_is_the_bridges() {
-    assert_eq!(size_of::<VibraProgram>(), 192);
+    assert_eq!(size_of::<VibraProgram>(), 256);
     assert_eq!(size_of::<VibraFunction>(), 24);
     assert_eq!(size_of::<VibraConstant>(), 24);
     assert_eq!(size_of::<VibraParam>(), 32);
     assert_eq!(size_of::<VibraTable<u8>>(), 16);
+    assert_eq!((size_of::<VibraType>(), align_of::<VibraType>()), (16, 4));
     let program = programs::demo(1, false);
     for target in TARGETS {
         let object = emitted(&program, &target);
@@ -294,7 +295,7 @@ fn the_descriptor_layout_is_the_bridges() {
         let place = image::symbol_place(&file, PROGRAM_SYMBOL).expect("placed");
         assert_eq!(place.1 % 8, 0, "the descriptor is 8-aligned");
         let image = Image::new(&file);
-        assert_eq!(image.bytes(place, size_of::<VibraProgram>()).len(), 192);
+        assert_eq!(image.bytes(place, size_of::<VibraProgram>()).len(), 256);
     }
 }
 
@@ -478,6 +479,27 @@ fn check_descriptor(label: &str, program: &Program, target: &Target, bytes: &[u8
     );
     assert_eq!(descriptor.launch_record, given.launch_record, "{label}");
 
+    // The type table: a row for each node, in index order, and the component
+    // lists end to end.
+    let mut components = Vec::new();
+    let nodes = program
+        .types
+        .iter()
+        .map(|node| {
+            let first = u32::try_from(components.len()).expect("small");
+            components.extend(node.components.iter().map(|component| component.0));
+            let count = u32::try_from(node.components.len()).expect("small");
+            [node.form.code(), node.head, first, count]
+        })
+        .collect::<Vec<_>>();
+    let rows = descriptor
+        .types
+        .iter()
+        .map(|row| [row.form, row.head, row.first, row.count])
+        .collect::<Vec<_>>();
+    assert_eq!(rows, nodes, "{label}");
+    assert_eq!(descriptor.type_components, components, "{label}");
+
     // The parameters of the entry.
     let params = descriptor
         .params
@@ -501,10 +523,10 @@ fn check_descriptor(label: &str, program: &Program, target: &Target, bytes: &[u8
     assert_eq!(params, stated, "{label}");
 
     // The descriptor has no reserved bytes: its four narrow and two wide
-    // scalar fields and its ten tables account for all 192.
-    assert_eq!(4 * 4 + 2 * 8 + 10 * 16, size_of::<VibraProgram>());
+    // scalar fields and its fourteen tables account for all 256.
+    assert_eq!(4 * 4 + 2 * 8 + 14 * 16, size_of::<VibraProgram>());
     assert_eq!(
-        offset_of!(VibraProgram, params) + size_of::<VibraTable<VibraParam>>(),
+        offset_of!(VibraProgram, implementation_words) + size_of::<VibraTable<u32>>(),
         size_of::<VibraProgram>()
     );
 }

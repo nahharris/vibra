@@ -96,7 +96,7 @@ fn hop(name: &str, other: u32) -> Function {
                     },
                 ],
                 Terminator::TailCall {
-                    callee: Callee::Indirect(Slot(6)),
+                    callee: Callee::Indirect(Slot(6), vibra_exec::OriginId::NONE),
                     args: vec![Slot(5)],
                 },
             ),
@@ -132,7 +132,7 @@ pub fn demo(rounds: u64, trap: bool) -> Program {
                     scalar(1, rounds),
                 ],
                 Terminator::Call {
-                    callee: Callee::Indirect(Slot(0)),
+                    callee: Callee::Indirect(Slot(0), vibra_exec::OriginId::NONE),
                     args: vec![Slot(1)],
                     dst: Slot(2),
                     resume: BlockId(1),
@@ -155,6 +155,55 @@ pub fn demo_with_arity_defect() -> Program {
         function("odd", 0, false, 1, vec![block(Vec::new(), ret(0))]);
     program.functions.truncate(2);
     program
+}
+
+/// `main` builds a function value of `body` in slot 0 and the operand 5 in
+/// slot 1, makes a call of `pause` so that a step ends there, then tail-calls
+/// the value in slot 0 with slot 1. `body` returns its operand; `plain` has its
+/// shape and takes no environment.
+pub fn held_callee() -> Program {
+    let main = function(
+        "main",
+        0,
+        false,
+        4,
+        vec![
+            block(
+                vec![
+                    Inst::Function {
+                        dst: Slot(0),
+                        function: FuncId(1),
+                        captures: Vec::new(),
+                    },
+                    scalar(1, 5),
+                ],
+                Terminator::Call {
+                    callee: Callee::Direct(FuncId(2)),
+                    args: Vec::new(),
+                    dst: Slot(2),
+                    resume: BlockId(1),
+                },
+            ),
+            block(
+                vec![drop(2)],
+                Terminator::TailCall {
+                    callee: Callee::Indirect(Slot(0), vibra_exec::OriginId::NONE),
+                    args: vec![Slot(1)],
+                },
+            ),
+        ],
+    );
+    let body = function("body", 1, true, 3, vec![block(Vec::new(), ret(0))]);
+    let pause = function(
+        "pause",
+        0,
+        false,
+        1,
+        vec![block(vec![scalar(0, 0)], ret(0))],
+    );
+    // The shape of `body`, with no environment.
+    let plain = function("plain", 1, false, 3, vec![block(Vec::new(), ret(0))]);
+    Program::new(vec![main, body, pause, plain], FuncId(0))
 }
 
 pub fn deep(n: u64) -> Program {
@@ -1584,7 +1633,7 @@ pub fn reading_demo(rounds: u64, trap: bool) -> Program {
                 scalar(2, rounds),
             ],
             Terminator::Call {
-                callee: Callee::Indirect(Slot(1)),
+                callee: Callee::Indirect(Slot(1), vibra_exec::OriginId::NONE),
                 args: vec![Slot(2)],
                 dst: Slot(3),
                 resume: BlockId(1),

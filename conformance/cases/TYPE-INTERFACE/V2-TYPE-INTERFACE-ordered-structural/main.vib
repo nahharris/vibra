@@ -1,0 +1,10 @@
+fn main
+  returns r: {Bool Bool Bool {I32 Bool}}
+  do
+    return {
+      Ordered.less({1i32 9u8} {2i32 0u8})
+      Ordered.greater({1i32 3u8} {1i32 2u8})
+      Equatable.equal({a: 1i32 b: true} {a: 1i32 b: true})
+      Ordered.max({1i32 false} {1i32 true})
+    }
+endfn

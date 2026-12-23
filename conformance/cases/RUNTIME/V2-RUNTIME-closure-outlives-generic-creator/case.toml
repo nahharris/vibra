@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-closure-outlives-generic-creator"
+rule = "V2-RUNTIME-closure-outlives-generic-creator"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#functions-as-values: an anonymous function keeps the value it captured and the type argument of the generic function that made it after that function returned"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

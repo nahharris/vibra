@@ -1,0 +1,15 @@
+1-system-archive exit=0
+2-harness-archive exit=0
+3-build exit=0 (3 + 44 passed)
+4-differential exit=0 (41 passed)
+5-coverage exit=0 (26 passed)
+6-workspace exit=0 (45 test binaries, 3704 passed, 0 failed, 6 ignored)
+7-corpus exit=0 (1765 passed; interpreter 372 matched; stepper 29 matched, 343 unavailable; native 29 matched, 343 unavailable)
+8-fmt exit=0
+9-clippy exit=0
+10-clippy-linux exit=0
+11-doc exit=0
+12-boundary exit=0 (46 passed)
+13-diff-check exit=0 against 66d56662
+tested SHA 74597dee (the next commit adds only this evidence)
+task 3 blocked: chapter 06 names no diagnostic for a static unencodable interpret root; README row left not started

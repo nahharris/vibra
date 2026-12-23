@@ -1,0 +1,9 @@
+use @std.assert enduse
+
+fn same takes {ok: Bool} returns done: Void do
+    let check: Fn({Bool} Void) be assert.true endlet
+    check(ok)
+    return void
+endfn
+
+test "texts" do same(false) endtest

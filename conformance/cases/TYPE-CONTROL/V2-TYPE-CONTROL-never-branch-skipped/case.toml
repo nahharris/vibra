@@ -6,6 +6,7 @@ description = "02-type-system.md#joins: a branch of type Never is skipped when b
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

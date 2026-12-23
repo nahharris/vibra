@@ -6,6 +6,7 @@ description = "06-runtime.md#floating-point-operations: a NaN is observed as the
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

@@ -1,0 +1,6 @@
+fn main
+  returns r: U8
+  do
+    let {{_ b} {c: x}} be {{1u8 4u8} {c: 7u8}} endlet
+    return x
+endfn

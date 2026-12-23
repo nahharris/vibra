@@ -1,0 +1,13 @@
+id = "V2-TYPE-CONTROL-if-selected-variant"
+rule = "V2-TYPE-CONTROL-if-selected-variant"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#evaluation: only the selected branch runs and the result retains its variant"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

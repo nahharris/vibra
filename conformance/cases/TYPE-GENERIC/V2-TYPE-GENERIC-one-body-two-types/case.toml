@@ -1,0 +1,13 @@
+id = "V2-TYPE-GENERIC-one-body-two-types"
+rule = "V2-TYPE-GENERIC-one-body-two-types"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#generics: one generic function is called at two types and returns the value it was passed at each"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

@@ -6,6 +6,7 @@ description = "06-runtime.md#tail-calls: a closure calling itself through its pa
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

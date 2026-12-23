@@ -37,6 +37,8 @@ pub(crate) enum Literal {
     Char(char),
     /// A `Str`.
     Str(String),
+    /// The exact contents of a packed byte sequence.
+    Bytes(Vec<u8>),
     /// An atom on `Atom`, without its `@`.
     Atom(String),
     /// A pattern the search does not take apart, by a number unique in its
@@ -741,6 +743,6 @@ fn literal_spelling(literal: &Literal) -> String {
         Literal::Char(value) => format!("{value:?}"),
         Literal::Str(value) => format!("{value:?}"),
         Literal::Atom(value) => format!("@{value}"),
-        Literal::Opaque(_) => "_".to_owned(),
+        Literal::Bytes(_) | Literal::Opaque(_) => "_".to_owned(),
     }
 }

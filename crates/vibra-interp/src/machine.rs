@@ -448,6 +448,15 @@ impl<'a> Machine<'a> {
         self.origin
     }
 
+    pub(crate) fn write_budget(&self) -> u64 {
+        if self.mode == Mode::Test {
+            self.reduction_limit
+                .saturating_sub(self.stats.reduction_count)
+        } else {
+            u64::MAX
+        }
+    }
+
     /// Charges a test body `reductions` on its reduction count, as the
     /// limit profile charges an operation of the test world
     /// (`docs/spec/05-tooling.md`, "Limits"), and halts when the count
@@ -456,8 +465,11 @@ impl<'a> Machine<'a> {
         if self.mode != Mode::Test {
             return Ok(());
         }
-        self.stats.reduction_count =
-            self.stats.reduction_count.saturating_add(reductions);
+        self.stats.reduction_count = self
+            .stats
+            .reduction_count
+            .checked_add(reductions)
+            .ok_or(Halt::Reductions)?;
         if self.stats.reduction_count > self.reduction_limit {
             return Err(Halt::Reductions);
         }

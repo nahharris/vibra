@@ -22,17 +22,20 @@ use vibra_host::startup::EntryShape;
 use vibra_ir::SourceOrigin;
 use vibra_ir::external::host::{HOST_REGISTRY_MAJOR, HostOp, host_row};
 use vibra_nexus::entry::EntryParam;
+use vibra_nexus::select::{Implementation, Member};
 use vibra_nexus::{
-    AdmitError, MAX_FRAME_SLOTS, Requirements, admit as admit_requirements,
+    AdmitError, Implementations, MAX_FRAME_SLOTS, Requirements, TypeNode, TypeTable,
+    admit as admit_requirements,
 };
 
 use crate::abi::{
     ARCHIVE_BASELINE, ARCHIVE_TRIPLE, CONSTANT_ATOM, CONSTANT_BYTES, CONSTANT_STR,
     VibraConstant, VibraFunction, VibraParam, VibraProgram, VibraStep, VibraTable,
+    VibraType,
 };
 
-/// The most functions, module values, constants, or symbols a descriptor may
-/// declare.
+/// The most functions, module values, constants, symbols, type nodes, or type
+/// components a descriptor may declare.
 pub const MAX_TABLE_LEN: u64 = 1 << 24;
 /// The most bytes one string or byte constant of a descriptor may have.
 pub const MAX_DATA_LEN: u64 = 1 << 30;
@@ -47,6 +50,15 @@ pub enum Fact {
     /// The function and block counts are those of the tables, and the tables
     /// they count are well formed.
     Counts,
+    /// The type table is well formed: its form codes are known, its component
+    /// lists tile the component table, and its nodes satisfy the canonical
+    /// rules.
+    Types,
+    /// The implementation table is well formed: its rows tile the word table,
+    /// their keys and choices are nodes of the type table open in at most
+    /// their binders, a key fixes each binder, and each member names a
+    /// function that takes an environment.
+    Implementations,
     /// The triple and the CPU baseline are the archive's.
     Target,
     /// The digest is that of the origin table, and the table decodes.
@@ -65,10 +77,12 @@ pub enum Fact {
 /// The order of admission: [`admit`] checks these facts, one after the other,
 /// and stops at the first that does not hold. Each needs only what the facts
 /// before it established.
-pub const ADMISSION_FACTS: [Fact; 8] = [
+pub const ADMISSION_FACTS: [Fact; 10] = [
     Fact::Abi,
     Fact::Registry,
     Fact::Counts,
+    Fact::Types,
+    Fact::Implementations,
     Fact::Target,
     Fact::Origins,
     Fact::LaunchRecord,
@@ -86,6 +100,8 @@ impl fmt::Display for Fact {
             Self::Abi => "runtime ABI",
             Self::Registry => "registry",
             Self::Counts => "function and block counts",
+            Self::Types => "type table",
+            Self::Implementations => "implementation table",
             Self::Target => "target and CPU profile",
             Self::Origins => "source-origin mapping",
             Self::LaunchRecord => "launch record",
@@ -145,6 +161,10 @@ pub enum Refusal {
     Registry(Mismatch),
     /// [`Fact::Counts`] does not hold.
     Counts(Mismatch),
+    /// [`Fact::Types`] does not hold.
+    Types(Mismatch),
+    /// [`Fact::Implementations`] does not hold.
+    Implementations(Mismatch),
     /// [`Fact::Target`] does not hold.
     Target(Mismatch),
     /// [`Fact::Origins`] does not hold.
@@ -163,6 +183,8 @@ impl Refusal {
             Self::Abi(mismatch) => (Fact::Abi, mismatch),
             Self::Registry(mismatch) => (Fact::Registry, mismatch),
             Self::Counts(mismatch) => (Fact::Counts, mismatch),
+            Self::Types(mismatch) => (Fact::Types, mismatch),
+            Self::Implementations(mismatch) => (Fact::Implementations, mismatch),
             Self::Target(mismatch) => (Fact::Target, mismatch),
             Self::Origins(mismatch) => (Fact::Origins, mismatch),
             Self::LaunchRecord(mismatch) => (Fact::LaunchRecord, mismatch),
@@ -216,17 +238,28 @@ pub(crate) enum ConstantData {
     Bytes(Vec<u8>),
 }
 
-/// A program that passed admission, as safe owned data.
+/// The functions and the data of an admitted object, as safe owned data: what
+/// its steps run on, whatever the record field of the descriptor holds.
 #[derive(Debug)]
-pub struct Admitted {
+pub(crate) struct Image {
     pub(crate) functions: Vec<FunctionInfo>,
     pub(crate) entry: u32,
     pub(crate) globals: Vec<u32>,
     pub(crate) constants: Vec<ConstantData>,
     pub(crate) origins: Vec<SourceOrigin>,
+    /// The type table, which every run installs in its context.
+    pub(crate) types: TypeTable,
+    /// The implementation table, installed after the type table.
+    pub(crate) implementations: Implementations,
     /// The operations of the required host symbols: the only ones the program
     /// may ask for.
     pub(crate) operations: BTreeSet<HostOp>,
+}
+
+/// A program that passed admission, as safe owned data.
+#[derive(Debug)]
+pub struct Admitted {
+    pub(crate) image: Image,
     params: Vec<EntryParam>,
     record: LaunchRecord,
     plan: BindingPlan,
@@ -237,13 +270,25 @@ impl Admitted {
     /// The origin table: ordinal `n` names row `n - 1`.
     #[must_use]
     pub fn origins(&self) -> &[SourceOrigin] {
-        &self.origins
+        &self.image.origins
+    }
+
+    /// The type table: the nodes the object carries, as owned data.
+    #[must_use]
+    pub const fn types(&self) -> &TypeTable {
+        &self.image.types
+    }
+
+    /// The implementation table, as owned data.
+    #[must_use]
+    pub const fn implementations(&self) -> &Implementations {
+        &self.image.implementations
     }
 
     /// The number of module values of the program.
     #[must_use]
     pub fn globals(&self) -> usize {
-        self.globals.len()
+        self.image.globals.len()
     }
 
     /// The entry's parameters, in order: the leaves of [`Self::shape`], each
@@ -338,6 +383,8 @@ struct Established {
     functions: Vec<FunctionInfo>,
     globals: Vec<u32>,
     constants: Vec<ConstantData>,
+    types: TypeTable,
+    implementations: Implementations,
     origins: Vec<SourceOrigin>,
     launch: Option<(LaunchRecord, BindingPlan, EntryShape)>,
     /// The leaf whose recipe did not decode, in a record that is otherwise
@@ -370,6 +417,10 @@ impl Established {
                 Fact::Abi => abi(program).map_err(Refusal::Abi),
                 Fact::Registry => self.registry(&*program).map_err(Refusal::Registry),
                 Fact::Counts => self.counts(&*program).map_err(Refusal::Counts),
+                Fact::Types => self.types(&*program).map_err(Refusal::Types),
+                Fact::Implementations => self
+                    .implementations(&*program)
+                    .map_err(Refusal::Implementations),
                 Fact::Target => target(&*program).map_err(Refusal::Target),
                 Fact::Origins => self.origins(&*program).map_err(Refusal::Origins),
                 Fact::LaunchRecord => {
@@ -480,6 +531,131 @@ impl Established {
             // constant.
             self.constants.push(unsafe { constant(index, row) }?);
         }
+        Ok(())
+    }
+
+    /// Both lengths are checked before either address is looked at, and the
+    /// rows are copied before any is read as a node. The form codes, the
+    /// tiling and the canonical rules are then those of
+    /// [`TypeTable::new`], which reads a component only within the copied
+    /// table.
+    ///
+    /// # Safety
+    ///
+    /// As [`admit`].
+    unsafe fn types(&mut self, program: &VibraProgram) -> Result<(), Mismatch> {
+        let (nodes, components) = ("the type table", "the type component table");
+        lengths([
+            (nodes, program.types.len),
+            (components, program.type_components.len),
+        ])?;
+        // SAFETY: the caller's contract covers every table of the descriptor.
+        let rows = unsafe { read(&program.types, nodes, MAX_TABLE_LEN) }?;
+        // SAFETY: the caller's contract covers every table of the descriptor.
+        let listed =
+            unsafe { read(&program.type_components, components, MAX_TABLE_LEN) }?;
+        let rows = rows
+            .iter()
+            .map(|row: &VibraType| TypeNode {
+                form: row.form,
+                head: row.head,
+                first: row.first,
+                count: row.count,
+            })
+            .collect();
+        self.types = TypeTable::new(rows, listed.to_vec())
+            .map_err(|fault| Mismatch::new(fault.what, fault.found, fault.wanted))?;
+        Ok(())
+    }
+
+    /// Both lengths are checked before either address is looked at. Each
+    /// row's words are read only within the copied word table, and the rows
+    /// are then held to [`Implementations::new`] over the admitted type
+    /// table.
+    ///
+    /// # Safety
+    ///
+    /// As [`admit`].
+    unsafe fn implementations(
+        &mut self,
+        program: &VibraProgram,
+    ) -> Result<(), Mismatch> {
+        let (table, words) = ("the implementation table", "the implementation words");
+        lengths([
+            (table, program.implementations.len),
+            (words, program.implementation_words.len),
+        ])?;
+        // SAFETY: the caller's contract covers every table of the descriptor.
+        let rows = unsafe { read(&program.implementations, table, MAX_TABLE_LEN) }?;
+        // SAFETY: the caller's contract covers every table of the descriptor.
+        let listed =
+            unsafe { read(&program.implementation_words, words, MAX_TABLE_LEN) }?;
+        let mut next = 0_u64;
+        let mut decoded = Vec::with_capacity(rows.len());
+        for (index, row) in rows.iter().enumerate() {
+            let what = |field: &str| format!("the {field} of implementation {index}");
+            same(&what("reserved field"), row.reserved, 0)?;
+            same(&what("first word"), u64::from(row.first), next)?;
+            let pairs = u64::from(row.members).saturating_mul(2);
+            let count = u64::from(row.arguments)
+                .saturating_add(u64::from(row.choices))
+                .saturating_add(pairs);
+            next = next.saturating_add(count);
+            let end = usize::try_from(next)
+                .ok()
+                .filter(|end| *end <= listed.len());
+            let Some(end) = end else {
+                return Err(Mismatch::new(
+                    what("words"),
+                    format_args!("{count} from {}", row.first),
+                    format_args!("an end within the {} words", listed.len()),
+                ));
+            };
+            let start = usize::try_from(row.first).unwrap_or(end);
+            let own = listed.get(start..end).unwrap_or_default();
+            let (arguments, rest) =
+                own.split_at(usize::try_from(row.arguments).unwrap_or(0));
+            let (choices, pairs) =
+                rest.split_at(usize::try_from(row.choices).unwrap_or(0));
+            let mut members = Vec::with_capacity(pairs.len() / 2);
+            for pair in pairs.chunks_exact(2) {
+                let [member, entry] =
+                    [pair.first(), pair.get(1)].map(|word| *word.unwrap_or(&0));
+                match self.function(entry) {
+                    Some(info) if info.env => members.push(Member {
+                        member,
+                        function: entry,
+                        slots: info.slots,
+                        params: info.params,
+                    }),
+                    Some(_) => {
+                        return Err(Mismatch::new(
+                            what("member entries"),
+                            "a function that takes no environment",
+                            "a function that takes an environment",
+                        ));
+                    }
+                    None => {
+                        return Err(Mismatch::new(
+                            what("member entries"),
+                            format_args!("function {entry}"),
+                            format_args!("a function below {}", self.functions.len()),
+                        ));
+                    }
+                }
+            }
+            decoded.push(Implementation {
+                interface: row.interface,
+                binders: row.binders,
+                receiver: row.receiver,
+                arguments: arguments.to_vec(),
+                choices: choices.to_vec(),
+                members,
+            });
+        }
+        same(words, u64::try_from(listed.len()).unwrap_or(u64::MAX), next)?;
+        self.implementations = Implementations::new(decoded, &self.types)
+            .map_err(|fault| Mismatch::new(table, fault, "a table a match can read"))?;
         Ok(())
     }
 
@@ -617,18 +793,37 @@ impl Established {
             ))
         })?;
         Ok(Admitted {
-            functions: self.functions,
-            entry,
-            globals: self.globals,
-            constants: self.constants,
-            origins: self.origins,
-            operations: self.operations,
+            image: Image {
+                functions: self.functions,
+                entry,
+                globals: self.globals,
+                constants: self.constants,
+                origins: self.origins,
+                types: self.types,
+                implementations: self.implementations,
+                operations: self.operations,
+            },
             params: self.params,
             record,
             plan,
             shape,
         })
     }
+}
+
+/// Holds each table length of `tables` to [`MAX_TABLE_LEN`], before any of
+/// their addresses is read.
+fn lengths<const N: usize>(tables: [(&str, u64); N]) -> Result<(), Mismatch> {
+    for (what, len) in tables {
+        if len > MAX_TABLE_LEN {
+            return Err(Mismatch::new(
+                what,
+                format_args!("{len} elements"),
+                format_args!("at most {MAX_TABLE_LEN}"),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// What a decoder rejected.
@@ -824,8 +1019,11 @@ unsafe fn parameter(index: usize, row: &VibraParam) -> Result<EntryParam, Mismat
 /// string those tables address must be initialized memory that is valid for
 /// reads and is not mutated for the duration of the call. The code generator
 /// guarantees it by emitting the descriptor and its tables as read-only data of
-/// the program. The step functions are not called here, and are not required to
-/// be sound until they are.
+/// the program. Admission does not call the steps. The caller must ensure
+/// that whenever the returned program can be executed, every step remains
+/// callable and honors the routine contract for every such call. This
+/// obligation extends beyond admission: safe code can turn an [`Admitted`]
+/// into a [`crate::Generated`] and run it after the tables are gone.
 pub unsafe fn admit(program: *const VibraProgram) -> Result<Admitted, Refusal> {
     let mut established = Established::default();
     for fact in ADMISSION_FACTS {
@@ -836,4 +1034,133 @@ pub unsafe fn admit(program: *const VibraProgram) -> Result<Admitted, Refusal> {
     // address of a whole descriptor of this version.
     let entry = unsafe { (*program).entry };
     established.admitted(entry)
+}
+
+/// The facts a root shares with an entry, in the order of
+/// [`ADMISSION_FACTS`]: every fact before the one of the record field.
+#[cfg(feature = "harness")]
+const SHARED_FACTS: [Fact; 7] = [
+    Fact::Abi,
+    Fact::Registry,
+    Fact::Counts,
+    Fact::Types,
+    Fact::Implementations,
+    Fact::Target,
+    Fact::Origins,
+];
+
+/// Admits the object of a root: one whose record field holds a root record
+/// where the object of a binary holds its launch record.
+///
+/// The facts a root shares with an entry are checked first, in their order,
+/// and one that does not hold refuses the object as [`admit`] does, whichever
+/// kind of object it is. `Ok(None)` says that they hold and that the record
+/// field holds no root record. Such an object is admitted or refused as the
+/// object of a binary, by [`admit`].
+///
+/// Once the record field holds a root record, of whatever version, the object
+/// is a root's or is refused, and is never launched. The record is read at the
+/// fact of the launch record. A root has no host and no startup, so its list
+/// of host symbols is empty, which is the fact of the policy requirements. Its
+/// entry function takes no operand and no environment and has no parameter
+/// row, which is the fact of the entry's shape.
+///
+/// # Errors
+///
+/// The first fact that does not hold.
+///
+/// # Safety
+///
+/// As [`admit`].
+#[cfg(feature = "harness")]
+pub(crate) unsafe fn admit_root(
+    program: *const VibraProgram,
+) -> Result<Option<(Image, vibra_host::root_data::RootRecord)>, Refusal> {
+    use vibra_host::root_data::{RootKind, decode_record, is_root_record};
+
+    let mut established = Established::default();
+    for fact in SHARED_FACTS {
+        // SAFETY: forwarded; the caller's contract is that of `admit`.
+        unsafe { established.check(fact, program) }?;
+    }
+    // SAFETY: the version holds, so `program` is the address of a whole
+    // descriptor of this version.
+    let program = unsafe { &*program };
+    let what = "the root record";
+    // SAFETY: the caller's contract covers every table of the descriptor.
+    let read = unsafe { read(&program.launch_record, what, bound(MAX_RECORD_BYTES)) };
+    let bytes = match read {
+        Ok(bytes) if is_root_record(bytes) => bytes,
+        _ => return Ok(None),
+    };
+    let record = decode_record(bytes).map_err(|field| {
+        Refusal::LaunchRecord(Mismatch::new(
+            what,
+            format_args!("bytes whose {field} is rejected"),
+            "a canonical root record",
+        ))
+    })?;
+    if record.root == RootKind::Expression
+        && let Some(op) = established.operations.iter().next()
+    {
+        return Err(Refusal::Policy(Mismatch::new(
+            "the required host symbols",
+            format_args!("`{}`", op.symbol()),
+            "no symbol: a root has no host",
+        )));
+    }
+    let shape = |found: &str, wanted: &str| {
+        Err(Refusal::EntryShape(Mismatch::new(
+            "the root", found, wanted,
+        )))
+    };
+    if program.params.len != 0 {
+        return Err(Refusal::EntryShape(Mismatch::new(
+            "the entry's parameter table",
+            format_args!("{} rows", program.params.len),
+            "no row: a root takes no parameter",
+        )));
+    }
+    // The entry of an expression root, and every test of a test table, is a
+    // root function: one of the program, which takes nothing.
+    let roots = match record.root {
+        RootKind::Expression => vec![program.entry],
+        RootKind::Test => record.tests.clone(),
+    };
+    for function in roots {
+        match established.function(function) {
+            Some(root) if root.params != 0 => {
+                return shape(
+                    "a function that takes operands",
+                    "a function that takes none",
+                );
+            }
+            Some(root) if root.env => {
+                return shape(
+                    "a function that takes an environment",
+                    "a function that takes none",
+                );
+            }
+            Some(_) => {}
+            None => {
+                return shape(
+                    "a test the program does not have",
+                    "a function of the program",
+                );
+            }
+        }
+    }
+    Ok(Some((
+        Image {
+            functions: established.functions,
+            entry: program.entry,
+            globals: established.globals,
+            constants: established.constants,
+            origins: established.origins,
+            types: established.types,
+            implementations: established.implementations,
+            operations: established.operations,
+        },
+        record,
+    )))
 }

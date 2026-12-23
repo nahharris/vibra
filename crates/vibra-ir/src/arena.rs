@@ -9,6 +9,8 @@
 //! on `vibra-ir` and on neither each other. No offset of this module reaches
 //! typed IR, a canonical encoding, an audit event, or a snapshot.
 
+pub mod tree;
+
 /// The object header: 24 bytes at the start of every arena block.
 pub mod header {
     /// The header's size in bytes.
@@ -57,6 +59,10 @@ pub mod class {
     pub const F64: u8 = 3;
     /// A reference to an arena value: the referenced offset in the low 32 bits.
     pub const REF: u8 = 4;
+    /// A type descriptor: an index into the type table of the context, in the
+    /// low 32 bits. A scalar for release: it has no reference count, and a
+    /// release never follows it. Only the runtime writes the class.
+    pub const TYPE: u8 = 5;
 }
 
 /// The kind codes, in the order of the specification's "Value arena".
@@ -87,4 +93,13 @@ pub mod kind {
     pub const GRANT: u8 = 10;
     /// An immutable intent: function, frame size, arity, then captured operands.
     pub const PLAN: u8 = 11;
+    /// An interface value: two cells, the held value and the descriptor of
+    /// its closed type (a cell of the class [`super::class::TYPE`]). It holds no
+    /// selected implementation.
+    pub const INTERFACE: u8 = 12;
 }
+
+/// The cells of a function value and of a plan before the captures: the
+/// function, its frame size and its arity. Capture `i` is cell
+/// `FUNCTION_HEADER + i`, which is where the body of a closure reads it.
+pub const FUNCTION_HEADER: u32 = 3;

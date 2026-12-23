@@ -375,7 +375,7 @@ fn call(
     let Type::Fn(signature) = function.signature.type_info() else {
         return Err(format!("`{}` is not a `fn`", function.name));
     };
-    if !is_encodable(set, &signature.result) {
+    if !set.is_encodable(&signature.result) {
         return Err(format!(
             "the result type of `{}`, {}, has no value encoding",
             function.name, signature.result
@@ -597,52 +597,6 @@ fn defect(message: String) -> Diagnostic {
         ByteSpan::empty_at(0),
         message,
     )
-}
-
-/// Whether `ty` is `Encodable` on its own account: no callable or plan type
-/// and no operation interface value type occurs in it, through the type
-/// arguments and the representation of every declared type in it. The walk
-/// keeps a work list and reads each declared type once, so a recursive type
-/// ends it.
-fn is_encodable(set: &CheckedModuleSet, ty: &Type) -> bool {
-    let mut seen = std::collections::BTreeSet::new();
-    let mut pending = vec![ty.clone()];
-    while let Some(ty) = pending.pop() {
-        match &ty {
-            Type::Fn(_) | Type::Proc(_) | Type::Intent(_) => return false,
-            Type::Interface(id, _, _)
-                if set.interfaces().get(id).is_some_and(|definition| {
-                    definition.members().iter().any(|member| {
-                        matches!(member.signature.type_info(), Type::Proc(_))
-                    })
-                }) =>
-            {
-                return false;
-            }
-            Type::Declared(id, _) if seen.insert(id.clone()) => {
-                if let Some(definition) = set.types().definition(id) {
-                    match definition.body() {
-                        TypeBody::Record(fields) => {
-                            pending
-                                .extend(fields.iter().map(|(_, field)| field.clone()));
-                        }
-                        TypeBody::Tuple(components) => {
-                            pending.extend(components.clone())
-                        }
-                        TypeBody::Wrapper(inner) => pending.push(inner.clone()),
-                        TypeBody::Variant(cases) => {
-                            pending.extend(cases.iter().flat_map(|case| {
-                                case.fields.iter().map(|(_, field)| field.clone())
-                            }))
-                        }
-                    }
-                }
-            }
-            _ => {}
-        }
-        pending.extend(ty.components().into_iter().cloned());
-    }
-    true
 }
 
 /// Decodes `document`, one `@value.v2` document, as an argument of the

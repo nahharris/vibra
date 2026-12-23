@@ -95,10 +95,14 @@ pub fn emit_with_listing(
 /// `EntryParams` is the kind of a program whose entry has parameters. It is
 /// no instruction, and no code is emitted for it: a parameter is a row of the
 /// descriptor and one of the first slots of the frame the entry's function
-/// declares, which the run of the entry fills before the first step.
+/// declares, which the run of the entry fills before the first step. `Types`
+/// is the kind of a program with a type table, which is no instruction
+/// either: the table is two tables of the descriptor. So is
+/// `Implementations`, the kind of a program with an implementation table.
 pub const GENERATED: &[InstKind] = &[
     InstKind::Scalar,
     InstKind::Constant,
+    InstKind::Reduce,
     InstKind::Copy,
     InstKind::Move,
     InstKind::Drop,
@@ -109,17 +113,24 @@ pub const GENERATED: &[InstKind] = &[
     InstKind::Variant,
     InstKind::Function,
     InstKind::Plan,
+    InstKind::Type,
+    InstKind::Instantiate,
+    InstKind::Select,
+    InstKind::Sealed,
     InstKind::Jump,
     InstKind::Branch,
     InstKind::Switch,
     InstKind::Call,
     InstKind::TailCall,
+    InstKind::TestWorld,
     InstKind::Host,
     InstKind::Global,
     InstKind::Return,
     InstKind::Trap,
     InstKind::EntryParams,
     InstKind::Await,
+    InstKind::Types,
+    InstKind::Implementations,
 ];
 
 /// Refuses, before anything is generated, a program that holds a kind

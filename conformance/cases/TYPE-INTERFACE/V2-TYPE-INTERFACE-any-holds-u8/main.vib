@@ -1,0 +1,1 @@
+fn main returns r: Any do return 200u8 endfn

@@ -1,0 +1,12 @@
+fn main
+  returns r: U8
+  do
+    return pick()
+endfn
+
+fn pick
+  labelled {n: U8 be 7u8}
+  returns r: U8
+  do
+    return n
+endfn

@@ -1,0 +1,19 @@
+id = "V2-CONTRACT-where-bare-record-wrong-predicate"
+rule = "V2-CONTRACT-where-bare-record-wrong-predicate"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "02-type-system.md#bare-guards: a different predicate on the same record does not establish the invariant"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "unknown"
+
+[[expect.diagnostics]]
+code = "@contract.unproved"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 264, end = 287 }
+related = [{ source = "src/app/main.vib", span = { start = 5, end = 10 } }]

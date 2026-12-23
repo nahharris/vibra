@@ -44,22 +44,97 @@
 //! it compares [`Program::kinds`] with its own list of kinds first.
 //!
 //! This crate knows no value layout, no runtime, and no target. It depends on
-//! `vibra-ir` for source origins, the traps, and the closed registries only.
+//! `vibra-ir` for source origins, the traps, the closed registries, and the
+//! checked types and entity references a [`Program`]'s type table describes.
 
 mod kinds;
 mod text;
+mod types;
 mod verify;
 
 use std::collections::BTreeSet;
 
 use vibra_ir::external::host::HostOp;
-use vibra_ir::external::{CompilerIntrinsic, IntegerOp, IntegerType};
+use vibra_ir::external::{
+    CompilerIntrinsic, FloatOp, FloatType, IntegerOp, IntegerType,
+};
 use vibra_ir::{SourceOrigin, Trap};
 
 pub use kinds::{InstKind, RULES};
+pub use types::{
+    MAX_RESOLVED_NODES, MAX_TYPE_DEPTH, MAX_TYPE_PARAMS, ResolveError, TypeForm,
+    TypeHead, TypeInterner, TypeNode, TypeRef, resolve_type,
+};
 pub use verify::{
     ExpectedClass, ValueClass, Verified, VerifyError, VerifyErrorKind, verified, verify,
 };
+
+/// The rows of [`INTRINSIC_ROWS`]: the two of the slice, the three assertion
+/// rows, the integer rows listed by type, the four list rows, the integer
+/// conversions, `str.equal`, the float rows listed by type, six byte rows,
+/// `dict.entries`, the two character rows, `toStr` and `parse` of each number
+/// type, the three grant narrowings, the seven text rows other than
+/// `str.equal`, then `list.next` and `dict.next`.
+macro_rules! integer_rows {
+    ($($integer:ident: $($op:ident)*;)* | $($source:ident => $($target:ident)*;)* | $($float:ident: $($float_op:ident)*;)*) => {
+        &[
+            CompilerIntrinsic::FsValidNames,
+            CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Equal),
+            CompilerIntrinsic::AssertTrue,
+            CompilerIntrinsic::AssertFalse,
+            CompilerIntrinsic::AssertEqual,
+            $($(CompilerIntrinsic::Integer(IntegerType::$integer, IntegerOp::$op),)*)*
+            CompilerIntrinsic::ListLength,
+            CompilerIntrinsic::ListAppend,
+            CompilerIntrinsic::ListConcat,
+            CompilerIntrinsic::ListSlice,
+            $($(CompilerIntrinsic::Convert(IntegerType::$source, IntegerType::$target),)*)*
+            CompilerIntrinsic::StrEqual,
+            $($(CompilerIntrinsic::Float(FloatType::$float, FloatOp::$float_op),)*)*
+            CompilerIntrinsic::BytesConcat,
+            CompilerIntrinsic::BytesEqual,
+            CompilerIntrinsic::BytesFromList,
+            CompilerIntrinsic::BytesLength,
+            CompilerIntrinsic::BytesSlice,
+            CompilerIntrinsic::BytesToList,
+            CompilerIntrinsic::DictEntries,
+            CompilerIntrinsic::CharToU32,
+            CompilerIntrinsic::CharFromU32,
+            CompilerIntrinsic::Integer(IntegerType::I8, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::I8, IntegerOp::Parse),
+            CompilerIntrinsic::Integer(IntegerType::I16, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::I16, IntegerOp::Parse),
+            CompilerIntrinsic::Integer(IntegerType::I32, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::I32, IntegerOp::Parse),
+            CompilerIntrinsic::Integer(IntegerType::I64, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::I64, IntegerOp::Parse),
+            CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Parse),
+            CompilerIntrinsic::Integer(IntegerType::U16, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::U16, IntegerOp::Parse),
+            CompilerIntrinsic::Integer(IntegerType::U32, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::U32, IntegerOp::Parse),
+            CompilerIntrinsic::Integer(IntegerType::U64, IntegerOp::ToStr),
+            CompilerIntrinsic::Integer(IntegerType::U64, IntegerOp::Parse),
+            CompilerIntrinsic::Float(FloatType::F32, FloatOp::ToStr),
+            CompilerIntrinsic::Float(FloatType::F32, FloatOp::Parse),
+            CompilerIntrinsic::Float(FloatType::F64, FloatOp::ToStr),
+            CompilerIntrinsic::Float(FloatType::F64, FloatOp::Parse),
+            CompilerIntrinsic::GrantLimit,
+            CompilerIntrinsic::GrantRestrict,
+            CompilerIntrinsic::GrantSub,
+            CompilerIntrinsic::StrConcat,
+            CompilerIntrinsic::StrLength,
+            CompilerIntrinsic::StrSlice,
+            CompilerIntrinsic::StrToChars,
+            CompilerIntrinsic::StrFromChars,
+            CompilerIntrinsic::StrToUtf8,
+            CompilerIntrinsic::StrFromUtf8,
+            CompilerIntrinsic::ListNext,
+            CompilerIntrinsic::DictNext,
+        ]
+    };
+}
 
 /// The rows of the `@compiler` registry whose [`Inst::Intrinsic`] has a rule:
 /// [`verify`] checks the operand count and the cell class of each operand of
@@ -70,10 +145,56 @@ pub use verify::{
 /// is known of its operand count or of a cell class. An executor that has no
 /// implementation of a row rejects a program that holds it before running
 /// any of it.
-pub const INTRINSIC_ROWS: &[CompilerIntrinsic] = &[
-    CompilerIntrinsic::FsValidNames,
-    CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Equal),
-];
+///
+/// The list keeps the position of every row it held before: a row is added at
+/// its end, so the number generated code passes for a row never changes.
+/// After `fs.validNames`, `u8.equal` and the three assertion rows come the plain
+/// integer rows of `docs/spec/06-runtime.md`, "Integer operations", for each
+/// type of [`IntegerType::ALL`] in order: `add`, `sub`, `mul`, `neg` for a signed
+/// type, `shiftLeft`, `shiftRight`, `equal` (but for `U8`, listed already) and
+/// `compare`, followed by the checked integer rows in ABI order. Then
+/// `list.length`, `list.append`, `list.concat` and `list.slice` of
+/// `docs/spec/02-type-system.md`, "Dict keys, equality, and order", then the
+/// distinct integer conversions of 02 "Conversion", then `add`, `sub`, `mul`,
+/// `div`, `neg`, `equal` and `compareTotal` of 06 "Floating-point operations"
+/// for `F32` and then `F64`, the six `bytes` rows, and `dict.entries` of 06
+/// "Character, sequence and dictionary operations". Then come `char.toU32` and
+/// `char.fromU32` of the same section, and `toStr` then `parse` of every
+/// integer type of [`IntegerType::ALL`] and of `F32` and `F64`, the bodies of
+/// `From(T)` on `Str` and `TryFrom(Str)` on `T`. The three grant narrowings
+/// follow, then `str.concat`, `str.length`, `str.slice`, `str.toChars`,
+/// `str.fromChars`, `str.toUtf8` and `str.fromUtf8` of the same section, and
+/// last `list.next` and `dict.next`, the bodies of `Iter.next` on `List` and `Dict`.
+pub const INTRINSIC_ROWS: &[CompilerIntrinsic] = integer_rows! {
+    I8: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
+    I16: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
+    I32: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
+    I64: Add Sub Mul Neg ShiftLeft ShiftRight Equal Compare;
+    U8: Add Sub Mul ShiftLeft ShiftRight Compare;
+    U16: Add Sub Mul ShiftLeft ShiftRight Equal Compare;
+    U32: Add Sub Mul ShiftLeft ShiftRight Equal Compare;
+    U64: Add Sub Mul ShiftLeft ShiftRight Equal Compare;
+    I8: AddChecked SubChecked MulChecked DivChecked RemChecked NegChecked ShiftLeftChecked ShiftRightChecked;
+    I16: AddChecked SubChecked MulChecked DivChecked RemChecked NegChecked ShiftLeftChecked ShiftRightChecked;
+    I32: AddChecked SubChecked MulChecked DivChecked RemChecked NegChecked ShiftLeftChecked ShiftRightChecked;
+    I64: AddChecked SubChecked MulChecked DivChecked RemChecked NegChecked ShiftLeftChecked ShiftRightChecked;
+    U8: AddChecked SubChecked MulChecked DivChecked RemChecked ShiftLeftChecked ShiftRightChecked;
+    U16: AddChecked SubChecked MulChecked DivChecked RemChecked ShiftLeftChecked ShiftRightChecked;
+    U32: AddChecked SubChecked MulChecked DivChecked RemChecked ShiftLeftChecked ShiftRightChecked;
+    U64: AddChecked SubChecked MulChecked DivChecked RemChecked ShiftLeftChecked ShiftRightChecked;
+    |
+    I8 => I16 I32 I64 U8 U16 U32 U64;
+    I16 => I8 I32 I64 U8 U16 U32 U64;
+    I32 => I8 I16 I64 U8 U16 U32 U64;
+    I64 => I8 I16 I32 U8 U16 U32 U64;
+    U8 => I8 I16 I32 I64 U16 U32 U64;
+    U16 => I8 I16 I32 I64 U8 U32 U64;
+    U32 => I8 I16 I32 I64 U8 U16 U64;
+    U64 => I8 I16 I32 I64 U8 U16 U32;
+    |
+    F32: Add Sub Mul Div Neg Equal CompareTotal;
+    F64: Add Sub Mul Div Neg Equal CompareTotal;
+};
 
 /// What [`verify`] requires of an [`Inst::Intrinsic`] over one row of
 /// [`INTRINSIC_ROWS`], and what it knows of the result.
@@ -82,28 +203,218 @@ pub struct IntrinsicRule {
     /// The cell class of each operand, in the registry's parameter order. Its
     /// length is the operand count.
     pub operands: &'static [ExpectedClass],
-    /// The cell class of the result.
-    pub result: ValueClass,
+    /// The class of the cell the row writes: a scalar class, or
+    /// [`ExpectedClass::Object`] for a reference to an object that is no plan.
+    pub result: ExpectedClass,
 }
 
 /// The rule of `row`, and `None` for a row outside [`INTRINSIC_ROWS`].
 ///
-/// A `Bool` is an `I32` cell holding `0` or `1`, a `U8` an `I32` cell holding
-/// the value zero-extended, and a `List` a reference.
+/// A `Bool` is an `I32` cell holding `0` or `1`, a `Void` the `I32` zero, and a
+/// `List` a reference. An integer type of at most 32 bits is an `I32` cell and a
+/// 64-bit one an `I64` cell; the amount of a shift is a `U32`, so an `I32` cell. An
+/// `Ordering` is a reference to the object of its case, which has no cell. An
+/// `F32` is an `F32` cell and an `F64` an `F64` cell, each holding the IEEE
+/// bits of the value.
+///
+/// The three assertion rows end the running test when they do not hold, and
+/// answer `Void` when they do. `assert.equal` compares two values of one
+/// checked type, which may be of any class but a plan.
+///
+/// A list row takes its lists as objects, which are no plans, and answers
+/// one: a `List`, or the `Option` of `list.slice`. Its bounds and the length
+/// of `list.length` are `U64`, so `I64` cells. The item `list.append` adds is
+/// any element a list may hold ([`ExpectedClass::Element`]), a plan included.
+///
+/// `str.equal` takes two text objects, two `Str` or two atoms, and answers a
+/// `Bool`.
+///
+/// `dict.entries` takes a `Dict` as an object and answers its entries, a
+/// `List`: a `Dict(K V)` is held as the `List({K V})` of its entries in key
+/// order, the representation its wrapper declaration gives it.
+///
+/// A `Char` is an `I32` cell holding its Unicode scalar value. `char.toU32`
+/// answers that value, and `char.fromU32` an `Option(Char)`, an object. A
+/// `toStr` row takes a number and answers a `Str`, and a `parse` row takes a
+/// `Str` and answers a `Result`: both are objects.
+///
+/// The other text rows take a `Str`, an object, and answer an object but
+/// `str.length`, whose count of scalars is a `U64`: `str.slice` takes two
+/// `U64` bounds and answers an `Option(Str)`, `str.toChars` a
+/// `List(Char)`, `str.fromChars` takes one and answers a `Str`,
+/// `str.toUtf8` answers a `Bytes`, and `str.fromUtf8` takes one and
+/// answers a `Result(Str ConversionError)`.
+///
+/// `list.next` and `dict.next` take a `List` or a `Dict` and answer an
+/// `Option({Item Self})`, an object.
 #[must_use]
 pub const fn intrinsic_rule(row: CompilerIntrinsic) -> Option<IntrinsicRule> {
-    const BYTE: ExpectedClass = ExpectedClass::Scalar(ScalarClass::I32);
-    const BOOL: ValueClass = ValueClass::Scalar(ScalarClass::I32);
+    const W32: ExpectedClass = ExpectedClass::Scalar(ScalarClass::I32);
+    const W64: ExpectedClass = ExpectedClass::Scalar(ScalarClass::I64);
+    const BOOL: ExpectedClass = W32;
+    const VOID: ExpectedClass = W32;
+    const LIST: ExpectedClass = ExpectedClass::Object;
+    const X32: ExpectedClass = ExpectedClass::Scalar(ScalarClass::F32);
+    const X64: ExpectedClass = ExpectedClass::Scalar(ScalarClass::F64);
+    const TEXT: ExpectedClass = ExpectedClass::Object;
     match row {
+        CompilerIntrinsic::CharToU32 => Some(IntrinsicRule {
+            operands: &[W32],
+            result: W32,
+        }),
+        CompilerIntrinsic::CharFromU32 => Some(IntrinsicRule {
+            operands: &[W32],
+            result: ExpectedClass::Object,
+        }),
+        CompilerIntrinsic::Float(float, op) => {
+            let (value, pair, one): (_, &[ExpectedClass], &[ExpectedClass]) =
+                match float {
+                    FloatType::F32 => (X32, &[X32, X32], &[X32]),
+                    FloatType::F64 => (X64, &[X64, X64], &[X64]),
+                };
+            let (operands, result): (&[ExpectedClass], _) = match op {
+                FloatOp::Add | FloatOp::Sub | FloatOp::Mul | FloatOp::Div => {
+                    (pair, value)
+                }
+                FloatOp::Neg => (one, value),
+                FloatOp::Equal => (pair, BOOL),
+                FloatOp::CompareTotal => (pair, ExpectedClass::Object),
+                FloatOp::ToStr => (one, ExpectedClass::Object),
+                FloatOp::Parse => (&[TEXT], ExpectedClass::Object),
+            };
+            Some(IntrinsicRule { operands, result })
+        }
+        CompilerIntrinsic::DictEntries => Some(IntrinsicRule {
+            operands: &[ExpectedClass::Object],
+            result: LIST,
+        }),
+        CompilerIntrinsic::ListNext | CompilerIntrinsic::DictNext => {
+            Some(IntrinsicRule {
+                operands: &[LIST],
+                result: ExpectedClass::Object,
+            })
+        }
+        CompilerIntrinsic::BytesLength | CompilerIntrinsic::ListLength => {
+            Some(IntrinsicRule {
+                operands: &[LIST],
+                result: W64,
+            })
+        }
+        CompilerIntrinsic::ListAppend => Some(IntrinsicRule {
+            operands: &[LIST, ExpectedClass::Element],
+            result: LIST,
+        }),
+        CompilerIntrinsic::BytesConcat | CompilerIntrinsic::ListConcat => {
+            Some(IntrinsicRule {
+                operands: &[LIST, LIST],
+                result: LIST,
+            })
+        }
+        CompilerIntrinsic::BytesEqual => Some(IntrinsicRule {
+            operands: &[LIST, LIST],
+            result: BOOL,
+        }),
+        CompilerIntrinsic::BytesFromList | CompilerIntrinsic::BytesToList => {
+            Some(IntrinsicRule {
+                operands: &[LIST],
+                result: ExpectedClass::Object,
+            })
+        }
+        CompilerIntrinsic::BytesSlice | CompilerIntrinsic::ListSlice => {
+            Some(IntrinsicRule {
+                operands: &[LIST, W64, W64],
+                result: ExpectedClass::Object,
+            })
+        }
+        CompilerIntrinsic::AssertTrue | CompilerIntrinsic::AssertFalse => {
+            Some(IntrinsicRule {
+                operands: &[W32],
+                result: VOID,
+            })
+        }
+        CompilerIntrinsic::AssertEqual => Some(IntrinsicRule {
+            operands: &[ExpectedClass::Value, ExpectedClass::Value],
+            result: VOID,
+        }),
+        CompilerIntrinsic::GrantLimit
+        | CompilerIntrinsic::GrantRestrict
+        | CompilerIntrinsic::GrantSub => Some(IntrinsicRule {
+            operands: &[ExpectedClass::Object, ExpectedClass::Object],
+            result: ExpectedClass::Object,
+        }),
         CompilerIntrinsic::FsValidNames => Some(IntrinsicRule {
             operands: &[ExpectedClass::Ref],
             result: BOOL,
         }),
-        CompilerIntrinsic::Integer(IntegerType::U8, IntegerOp::Equal) => {
+        CompilerIntrinsic::StrEqual => Some(IntrinsicRule {
+            operands: &[ExpectedClass::Object, ExpectedClass::Object],
+            result: BOOL,
+        }),
+        CompilerIntrinsic::StrLength => Some(IntrinsicRule {
+            operands: &[TEXT],
+            result: W64,
+        }),
+        CompilerIntrinsic::StrConcat => Some(IntrinsicRule {
+            operands: &[TEXT, TEXT],
+            result: TEXT,
+        }),
+        CompilerIntrinsic::StrSlice => Some(IntrinsicRule {
+            operands: &[TEXT, W64, W64],
+            result: ExpectedClass::Object,
+        }),
+        CompilerIntrinsic::StrToChars
+        | CompilerIntrinsic::StrFromChars
+        | CompilerIntrinsic::StrToUtf8
+        | CompilerIntrinsic::StrFromUtf8 => Some(IntrinsicRule {
+            operands: &[ExpectedClass::Object],
+            result: ExpectedClass::Object,
+        }),
+        CompilerIntrinsic::Convert(source, target) if row.is_row() => {
             Some(IntrinsicRule {
-                operands: &[BYTE, BYTE],
-                result: BOOL,
+                operands: if source.bits() == 64 { &[W64] } else { &[W32] },
+                result: if !CompilerIntrinsic::conversion_is_total(source, target) {
+                    ExpectedClass::Object
+                } else if target.bits() == 64 {
+                    W64
+                } else {
+                    W32
+                },
             })
+        }
+        CompilerIntrinsic::Integer(integer, op) => {
+            let wide = integer.bits() == 64;
+            let (value, pair, amount): (_, &[ExpectedClass], &[ExpectedClass]) = if wide
+            {
+                (W64, &[W64, W64], &[W64, W32])
+            } else {
+                (W32, &[W32, W32], &[W32, W32])
+            };
+            let (operands, result): (&[ExpectedClass], _) = match op {
+                IntegerOp::Add | IntegerOp::Sub | IntegerOp::Mul => (pair, value),
+                IntegerOp::Neg if integer.is_signed() => {
+                    (if wide { &[W64] } else { &[W32] }, value)
+                }
+                IntegerOp::ShiftLeft | IntegerOp::ShiftRight => (amount, value),
+                IntegerOp::Equal => (pair, BOOL),
+                IntegerOp::NegChecked if integer.is_signed() => {
+                    (if wide { &[W64] } else { &[W32] }, ExpectedClass::Object)
+                }
+                IntegerOp::ShiftLeftChecked | IntegerOp::ShiftRightChecked => {
+                    (amount, ExpectedClass::Object)
+                }
+                IntegerOp::AddChecked
+                | IntegerOp::SubChecked
+                | IntegerOp::MulChecked
+                | IntegerOp::DivChecked
+                | IntegerOp::RemChecked
+                | IntegerOp::Compare => (pair, ExpectedClass::Object),
+                IntegerOp::ToStr => {
+                    (if wide { &[W64] } else { &[W32] }, ExpectedClass::Object)
+                }
+                IntegerOp::Parse => (&[TEXT], ExpectedClass::Object),
+                _ => return None,
+            };
+            Some(IntrinsicRule { operands, result })
         }
         _ => None,
     }
@@ -200,6 +511,9 @@ pub enum ObjectKind {
     Enum,
     /// A wrapper-type value: one cell.
     Wrapper,
+    /// An interface value: two cells, the held value and then the descriptor
+    /// of its closed type.
+    Interface,
     /// A sealed grant, which only the runtime makes: [`verify`] rejects an
     /// [`Inst::Build`] that names it.
     Grant,
@@ -374,6 +688,13 @@ pub enum Inst {
         /// The constant.
         constant: ConstId,
     },
+    /// Enter one checked node, without touching slots or yielding.
+    /// Operands are unrepresentable in the execution IR.
+    ///
+    /// ```compile_fail
+    /// let _ = vibra_exec::Inst::Reduce { src: vibra_exec::Slot(0) };
+    /// ```
+    Reduce,
     /// Writes another reference to the value of `src`, which stays full.
     Copy {
         /// The slot written.
@@ -460,6 +781,102 @@ pub enum Inst {
         /// Consumed operands, in parameter order.
         captures: Vec<Slot>,
     },
+    /// Writes the descriptor of a closed type: a cell of its own class that
+    /// holds the index of the node, which only this instruction writes.
+    Type {
+        /// The slot written.
+        dst: Slot,
+        /// The node of [`Program::types`], from which no parameter is
+        /// reachable.
+        ty: TypeRef,
+    },
+    /// Writes the descriptor of a node with the descriptor of the borrowed
+    /// `args[i]` in the place of each parameter of position `i`: the type the
+    /// node describes at the type arguments of the activation. The result is
+    /// one index for one type, whether the program's table holds the type or
+    /// the context interns it.
+    Instantiate {
+        /// The slot written.
+        dst: Slot,
+        /// The node of [`Program::types`].
+        ty: TypeRef,
+        /// Borrowed descriptors, one for each position below the arity of
+        /// the node.
+        args: Vec<Slot>,
+    },
+    /// Selects the implementation of interface `interface` that the borrowed
+    /// descriptors name, the one row of [`Program::implementations`] of the
+    /// interface whose receiver key matches the type of `receiver` and whose
+    /// positional keys match the types of `arguments`, and writes the part
+    /// of it `part` names. No row, or two, is a defect of the program, which
+    /// the runtime traps.
+    Select {
+        /// The slot written.
+        dst: Slot,
+        /// The interface, as [`Implementation::interface`] numbers it.
+        interface: u32,
+        /// What of the row is written.
+        part: Part,
+        /// The borrowed descriptor of the receiver's type.
+        receiver: Slot,
+        /// The borrowed descriptors of the interface's positional arguments.
+        arguments: Vec<Slot>,
+    },
+    /// Writes, as an `I32`, which of the two values of an interface value
+    /// type the borrowed object is: `1` for a sealed grant, which is its
+    /// interface's value itself, and `0` for an interface value, which
+    /// holds a value and the descriptor of its type. Any other object is a
+    /// defect of the program, which the runtime traps.
+    Sealed {
+        /// The slot written.
+        dst: Slot,
+        /// The object read.
+        object: Slot,
+    },
+}
+
+/// The part of a selected implementation an [`Inst::Select`] writes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// A function value over the row's entry for the member of this number,
+    /// as [`Implementation::members`] numbers it. The value captures, in
+    /// order, the descriptor of each binder of the row as the match fixed it.
+    Member(u32),
+    /// The descriptor of the choice at this position of
+    /// [`Implementation::choices`], with the descriptor of each binder as
+    /// the match fixed it in the place of its parameter.
+    Choice(u32),
+}
+
+/// The cell of a function value at which its captures start: its header is
+/// the function, the size of its frame and its operand count. A body with an
+/// environment reads capture `i` of the value in its environment slot as
+/// [`Inst::Cell`] at `FUNCTION_CAPTURES + i`.
+pub const FUNCTION_CAPTURES: u32 = 3;
+
+/// One implementation of an interface, as [`Inst::Select`] matches it: a row
+/// of [`Program::implementations`]. Its key and its choices are nodes of
+/// [`Program::types`] open in the implementation's binders, the parameter of
+/// position `i` being binder `i`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Implementation {
+    /// The interface: a number the rows of one interface share, and the
+    /// selections of its members name.
+    pub interface: u32,
+    /// The number of binders the key is open in. A match fixes each of them.
+    pub binders: u32,
+    /// The receiver key.
+    pub receiver: TypeRef,
+    /// The keys of the interface's positional arguments, in order.
+    pub arguments: Vec<TypeRef>,
+    /// The choices, one for each associated type of the interface, in
+    /// canonical name order.
+    pub choices: Vec<TypeRef>,
+    /// The members the implementation supplies, by member number in
+    /// ascending order, each with its entry: a function with an environment
+    /// that reads the descriptors of the binders from it, then takes the
+    /// operands of a call of the member.
+    pub members: Vec<(u32, FuncId)>,
 }
 
 /// What a call invokes.
@@ -468,8 +885,8 @@ pub enum Inst {
 pub enum Callee {
     /// A function known at lowering time. It takes no environment.
     Direct(FuncId),
-    /// The function value in a borrowed slot.
-    Indirect(Slot),
+    /// The function value in a borrowed slot and the origin of its call.
+    Indirect(Slot, OriginId),
     /// An `await` of a borrowed plan, with no further arguments.
     Plan {
         /// The slot holding the plan.
@@ -496,6 +913,9 @@ pub const HOST_ROWS: &[HostOp] = &[
     HostOp::EnvReadVar,
     HostOp::EnvReadArgs,
     HostOp::RandomGenerateBytes,
+    HostOp::TimeNowWall,
+    HostOp::TimeNowMonotonic,
+    HostOp::FsMetadataStat,
 ];
 
 /// Variant indices as declared by the checked result and error types.
@@ -551,6 +971,17 @@ pub enum Terminator {
         callee: Callee,
         /// The consumed operands, in parameter order.
         args: Vec<Slot>,
+    },
+    /// A harness-only grant transfer. None takes the sealed test root once.
+    TestWorld {
+        /// The registered member, or the initial world binding.
+        op: Option<vibra_ir::external::host::TestWorldOp>,
+        /// World first, then labelled arguments in canonical order.
+        args: Vec<Slot>,
+        /// Empty result slot.
+        dst: Slot,
+        /// Continuation after the transfer.
+        resume: BlockId,
     },
     /// Borrows a grant and the other operands for one synchronous host
     /// operation. A checkpoint after the reply and its event are accepted.
@@ -682,6 +1113,14 @@ pub struct Program {
     pub constants: Vec<Constant>,
     /// The origin table: ordinal `n` is `origins[n - 1]`.
     pub origins: Vec<SourceOrigin>,
+    /// The type table: the nodes, in index order. Rule VT1 of [`verify`]
+    /// holds it to the canonical rules.
+    pub types: Vec<TypeNode>,
+    /// The head rows the nodes of [`Program::types`] name, in index order.
+    pub type_heads: Vec<TypeHead>,
+    /// The implementation table: the rows [`Inst::Select`] matches, in
+    /// order. Rule VI1 of [`verify`] holds it to its scope and its shape.
+    pub implementations: Vec<Implementation>,
 }
 
 impl Program {
@@ -696,7 +1135,20 @@ impl Program {
             globals: Vec::new(),
             constants: Vec::new(),
             origins: Vec::new(),
+            types: Vec::new(),
+            type_heads: Vec::new(),
+            implementations: Vec::new(),
         }
+    }
+
+    /// This program with `implementations` as its implementation table.
+    #[must_use]
+    pub fn with_implementations(
+        mut self,
+        implementations: Vec<Implementation>,
+    ) -> Self {
+        self.implementations = implementations;
+        self
     }
 
     /// This program with `params` as the parameters of its entry.
@@ -727,6 +1179,40 @@ impl Program {
         self
     }
 
+    /// This program with `types` as its type table and `heads` as the head
+    /// rows its nodes name: what [`TypeInterner::finish`] answers.
+    #[must_use]
+    pub fn with_types(mut self, types: Vec<TypeNode>, heads: Vec<TypeHead>) -> Self {
+        self.types = types;
+        self.type_heads = heads;
+        self
+    }
+
+    /// The node a type index names.
+    #[must_use]
+    pub fn type_node(&self, id: TypeRef) -> Option<&TypeNode> {
+        self.types.get(id.index())
+    }
+
+    /// For each node of the type table, in index order, its arity: one more
+    /// than the highest parameter position reachable from it, and zero for a
+    /// closed node. A component that does not precede its node, which rule
+    /// VT1 of [`verify`] refuses, counts as closed.
+    #[must_use]
+    pub fn type_arities(&self) -> Vec<u32> {
+        types::arities(&self.types)
+    }
+
+    /// The type the node `id` of the type table describes.
+    ///
+    /// # Errors
+    ///
+    /// As [`resolve_type`]. None for a node of a verified program whose type
+    /// has at most [`MAX_RESOLVED_NODES`] nodes.
+    pub fn resolve_type(&self, id: TypeRef) -> Result<vibra_ir::Type, ResolveError> {
+        resolve_type(id, |node| self.type_node(node), &self.type_heads)
+    }
+
     /// The function an ID names.
     #[must_use]
     pub fn function(&self, id: FuncId) -> Option<&Function> {
@@ -741,13 +1227,19 @@ impl Program {
     }
 
     /// The kinds the program holds: the kind of each instruction and of each
-    /// terminator, [`InstKind::Await`] for plan callees, and
-    /// [`InstKind::EntryParams`] for entry parameters, in the order of
-    /// [`InstKind::ALL`].
+    /// terminator, [`InstKind::Await`] for plan callees,
+    /// [`InstKind::EntryParams`] for entry parameters,
+    /// [`InstKind::Types`] for a type table, and
+    /// [`InstKind::Implementations`] for an implementation table, in the
+    /// order of [`InstKind::ALL`].
     #[must_use]
     pub fn kinds(&self) -> BTreeSet<InstKind> {
         let entry_params =
             (!self.entry_params.is_empty()).then_some(InstKind::EntryParams);
+        let types = (!self.types.is_empty() || !self.type_heads.is_empty())
+            .then_some(InstKind::Types);
+        let implementations =
+            (!self.implementations.is_empty()).then_some(InstKind::Implementations);
         self.functions
             .iter()
             .flat_map(|function| &function.blocks)
@@ -760,6 +1252,8 @@ impl Program {
                     .chain(block.term.is_await().then_some(InstKind::Await))
             })
             .chain(entry_params)
+            .chain(types)
+            .chain(implementations)
             .collect()
     }
 

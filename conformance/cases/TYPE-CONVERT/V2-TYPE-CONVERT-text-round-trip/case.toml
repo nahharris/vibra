@@ -1,0 +1,13 @@
+id = "V2-TYPE-CONVERT-text-round-trip"
+rule = "V2-TYPE-CONVERT-text-round-trip"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#integer-operations: TryFrom(Str) reads back the text From(T) on Str writes, at the bounds of an integer type and for a float that is not exact"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

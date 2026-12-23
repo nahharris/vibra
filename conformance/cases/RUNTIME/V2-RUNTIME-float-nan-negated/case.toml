@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-float-nan-negated"
+rule = "V2-RUNTIME-float-nan-negated"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#floating-point-operations: the sign of a NaN is not observable, so a negated NaN is observed as the one canonical @nan"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

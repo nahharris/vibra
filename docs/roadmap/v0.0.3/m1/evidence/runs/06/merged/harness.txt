@@ -1,0 +1,6 @@
+   Compiling vibra-ir v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-06\crates\vibra-ir)
+   Compiling vibra-native v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-06\crates\vibra-native)
+   Compiling vibra-host v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-06\crates\vibra-host)
+   Compiling vibra-nexus v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-06\crates\vibra-nexus)
+   Compiling vibra-nexus-bridge v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-06\crates\vibra-nexus-bridge)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 47.77s

@@ -296,8 +296,41 @@ choice of an associated type. A written type nested deeper, and an
 expression whose type is, is `@type.depthExceeded` at the type or the
 expression. A declared callable's own type is a type of the program too, so
 a parameter or result type of depth 64 makes it 65 deep, which is
-`@type.depthExceeded` at the deepest written parameter or result type. The
-limit is part of the language and is the same in every tool.
+`@type.depthExceeded` at the deepest written parameter or result type.
+
+The limit binds every closed type an instantiation makes too. A call or a
+reference that is an instantiation, as [Generics](#generics) counts them,
+gives each type parameter of what it instantiates a type argument.
+Replacing `Self` and the associated types in an interface member by the
+receiver's type and the implementation's choices is an instantiation too.
+The call that selects an implementation gives them to the member it calls,
+and a widening to an interface value type gives them, with the
+implementation's type arguments, to each member of the implementation it
+selects. Either counts a default member the implementation does not supply
+the same as one it does. A construction of a type that states an invariant
+gives the type's parameters to the invariant, and a written bound gives
+them to the members of the implementation that satisfies it. Each body the
+checker checks counts as a callable's: a function's, an invariant, an
+abstract member's guards and labelled defaults, and a written bound. A type
+argument that mentions no type parameter, `Self`, or associated type of the
+body it is written in is closed; one that mentions such a parameter carries
+the closed types that parameter is given. Once its type parameters, and
+`Self` and the associated types in an interface member, are replaced by
+closed types, an instantiated callable's own type, the type of each
+expression in its body, and each type argument it gives MUST nest at most
+64 levels. The instantiations of a checked program form a finite graph, so
+the checker decides this before any execution: a closed type argument under
+which a type of the callable it instantiates, or of a callable reached from
+it through further instantiations, nests deeper is `@type.depthExceeded` at
+the call, the reference, the widening, the construction, or the written
+type that gives it. Of generic functions `wN(T)` that each take `x: T` and
+call the next with `[x]`, a chain of 63 called at `I32` is accepted, and a
+chain of 64 is rejected at that call, since the last function's own type is
+then 65 levels deep. Of a default member that holds `[[x]]` for `x: Self`,
+taken by `Box(T)`, a widening of a `Box` around a type 61 levels deep is
+accepted, and one around a type 62 levels deep is rejected at the widening.
+
+The limit is part of the language and is the same in every tool.
 
 An anonymous type has no owner: it declares no members and receives no
 `impl`. It conforms to `Any`, under the structural rule of
@@ -399,7 +432,8 @@ or iterated: `false` before `true`; numeric order for integers; scalar value
 for `Char`; lexicographic by scalar for `Str` and by byte for `Bytes`;
 lexicographic by the UTF-8 bytes of the spelling for atoms; component-wise
 for tuples and, in canonical field order, for records; and a declared type's
-own `Ordered` implementation.
+own `Ordered` implementation. The spelling that orders an atom is its canonical
+text, with the quotes of a string part included.
 
 ## Application
 
@@ -1330,7 +1364,12 @@ lists when the rule is used:
 4. **Substitution (`GUARD-4`).** Renaming, immutable `let` aliases, literal
    equality, and substitution of actual arguments. Two predicates match
    only when their resolved callee, type arguments, and operands are the
-   same; equal source text is not enough.
+   same; equal source text is not enough. For this substitution the checker
+   MUST represent a wrapper construction by its operand and a declared
+   tuple or record construction by the structural tuple or record of its
+   operands. Tuple positions are preserved. Record fields are paired with
+   their operands by name and placed in canonical structural order,
+   regardless of declaration or argument order.
 5. **Boolean structure (`GUARD-5`).** Introduction and projection of
    `Bool.and`, and the branch rules of the fixed `Bool` operations.
 6. **Listed integer facts (`GUARD-6`).** The exact-width comparison facts

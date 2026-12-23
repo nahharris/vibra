@@ -1,0 +1,13 @@
+id = "V2-TOOL-interpret-entry-calls-later"
+rule = "V2-TOOL-interpret-entry"
+profile = "interpreterV2"
+operation = "interpret"
+description = "07-diagnostics-and-conformance.md#case-operations-and-inputs: the entry names main, the function declared first; its two calls enter the functions declared after it, and the result is second's 2u8"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

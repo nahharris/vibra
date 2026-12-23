@@ -1,0 +1,13 @@
+id = "V2-TYPE-INTERFACE-str-utf8-ill-formed"
+rule = "V2-TYPE-INTERFACE-str-utf8-ill-formed"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#character-sequence-and-dictionary-operations: Str.fromUtf8 is invalidFormat for an overlong, truncated, surrogate or out-of-range sequence and a lone continuation byte, and keeps no well-formed prefix"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

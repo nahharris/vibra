@@ -39,6 +39,7 @@ use super::declare::{
 };
 use super::effects;
 use super::facts::{self, ExprInputs, NodeKey};
+use super::generics::Noted;
 use super::literal::{self, LiteralFault};
 use super::pattern::{Coverage, LimitReached, Pat};
 use dispatch::Dispatch;
@@ -341,22 +342,27 @@ pub(crate) struct MatchState<'a> {
 enum Piece {
     Expr(Node),
     Let(Option<usize>, Node),
-    /// An irrefutable `let` whose pattern takes the value apart.
-    Destructure(Box<(IrPattern, Node)>),
-    /// A `let … else`: the pattern, the initializer, and the fallback.
-    LetElse(Box<(IrPattern, Node, Node)>),
+    /// An irrefutable `let` whose pattern takes the value apart, and where
+    /// the pattern is written: the node's origin, so that a refusal of the
+    /// pattern points at it.
+    Destructure(Box<(IrPattern, Node, ByteSpan)>),
+    /// A `let … else`: the pattern, the initializer, the fallback, and where
+    /// the pattern is written.
+    LetElse(Box<(IrPattern, Node, Node, ByteSpan)>),
     /// A `let` that binds a generic anonymous callable, which leaves no
     /// node: each use is a closure of its own.
     Skip,
 }
 
 /// What a `let … else` keeps while its fallback is checked: the pattern's
-/// binders, the span of the name of each, the pattern, and the initializer.
+/// binders, the span of the name of each, the pattern, the initializer, and
+/// where the pattern is written.
 type Waiting = (
     Vec<Local>,
     Vec<Option<ByteSpan>>,
     Option<IrPattern>,
     Option<Node>,
+    ByteSpan,
 );
 
 #[derive(Debug)]
@@ -541,7 +547,7 @@ pub(crate) struct GenericClosure {
     /// enclosing one.
     bounds: Vec<Option<BoundData>>,
     /// The instantiations of generic functions in its body.
-    instantiations: Vec<(usize, Vec<Type>, ByteSpan)>,
+    instantiations: Vec<(Noted, Vec<Type>, ByteSpan)>,
 }
 
 /// What an anonymous callable is checked as.
@@ -636,9 +642,10 @@ pub(crate) struct BodyChecker<'p, 'a> {
     pub(crate) diagnostics: Vec<Diagnostic>,
     /// The declarations the checked bodies refer to.
     pub(crate) references: Vec<Reference>,
-    /// Each call of, and reference to, a generic function: the function,
-    /// its type arguments, and where.
-    pub(crate) instantiations: Vec<(usize, Vec<Type>, ByteSpan)>,
+    /// Each call of, and reference to, a generic function, each widening
+    /// that instantiates the members of an implementation, and each open
+    /// type the body holds: what it notes, its type arguments, and where.
+    pub(crate) instantiations: Vec<(Noted, Vec<Type>, ByteSpan)>,
     /// The span of the argument being checked, so that a literal written
     /// there reports a mismatch as an argument that does not fit.
     argument: Option<ByteSpan>,
@@ -1632,6 +1639,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             };
             match step {
                 Step::Done(out) => {
+                    self.note_held(out.ty.as_ref());
                     if open.last().is_some_and(|(depth, ..)| *depth == tasks.len())
                         && let Some((_, span, role, expected)) = open.pop()
                     {
@@ -1660,6 +1668,27 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             }
         }
         input.unwrap_or_else(Out::error)
+    }
+
+    /// Notes `ty`, the type of an expression just checked, when it mentions
+    /// a type parameter, `Self`, or an associated type: each instantiation
+    /// of the body replaces it by a closed type that MUST nest at most
+    /// [`Type::MAX_DEPTH`] levels (`docs/spec/02-type-system.md`,
+    /// "Structural types").
+    fn note_held(&mut self, ty: Option<&Type>) {
+        let Some(ty) = ty.filter(|ty| ty.is_open()) else {
+            return;
+        };
+        let repeated = self.instantiations.last().is_some_and(|(noted, held, _)| {
+            *noted == Noted::Held && held.first() == Some(ty)
+        });
+        if !repeated {
+            self.instantiations.push((
+                Noted::Held,
+                vec![ty.clone()],
+                ByteSpan::empty_at(0),
+            ));
+        }
     }
 
     fn start_expr(&mut self, expr: Expr<'a>, ctx: Ctx) -> Step<'a> {
@@ -1739,7 +1768,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         let operand_span =
             ByteSpan::new(span.start().saturating_add("return".len()), span.end());
         let operand_span = trim_start(self.text, operand_span);
-        let tail = out.ty.as_ref().is_none_or(effects::procs::marks_tail);
+
         let node = match out.ty {
             // `return spin(n)`, where `spin` returns `Never`, is a tail call.
             Some(Type::Never) if out.node.as_ref().is_some_and(ends_in_call) => {
@@ -1763,9 +1792,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             None => None,
         };
         let node = node.map(|mut operand| {
-            if tail {
-                mark_tail(&mut operand);
-            }
+            mark_tail(&mut operand);
             self.node(IrExpr::Return(Box::new(operand)), span)
         });
         Step::Done(Out {
@@ -3079,7 +3106,11 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 return Out::error();
             }
             let arguments = assignment.into_iter().flatten().collect::<Vec<_>>();
-            self.instantiations.push((index, arguments.clone(), span));
+            self.instantiations.push((
+                Noted::Instantiation(index),
+                arguments.clone(),
+                span,
+            ));
             (pattern.instantiate(&arguments), arguments)
         };
         let node = self
@@ -3868,7 +3899,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 });
                 if !type_arguments.is_empty() && complete_arguments {
                     self.instantiations.push((
-                        index,
+                        Noted::Instantiation(index),
                         type_arguments.clone(),
                         application,
                     ));
@@ -3936,6 +3967,17 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 })
             }
             Callee::Construct(ty) => {
+                // A construction instantiates the type's invariant.
+                if !type_arguments.is_empty()
+                    && complete_arguments
+                    && program.types.get(ty).is_some_and(|data| data.invariant)
+                {
+                    self.instantiations.push((
+                        Noted::Construction(ty),
+                        type_arguments.clone(),
+                        application,
+                    ));
+                }
                 // The constructor of a `where … else` returns a `Result`; the
                 // construction itself is of the type.
                 let value_type = match program.types.get(ty) {
@@ -4999,6 +5041,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                         binders,
                         typed.lowered,
                         node,
+                        pattern_span,
                     )));
                     return Some(Task::Body(Box::new(
                         self.body_state(fallback, BodyMode::Fallback),
@@ -5027,9 +5070,9 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     (Some(IrPattern::Bind(slot)), Some(node)) => {
                         Some(Piece::Let(Some(slot), node))
                     }
-                    (Some(pattern), Some(node)) => {
-                        Some(Piece::Destructure(Box::new((pattern, node))))
-                    }
+                    (Some(pattern), Some(node)) => Some(Piece::Destructure(Box::new(
+                        (pattern, node, pattern_span),
+                    ))),
                     _ => None,
                 };
                 if piece.is_none() {
@@ -5038,11 +5081,16 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 state.pieces.push(piece);
             }
             Pending::Fallback(waiting) => {
-                let (bindings, binders, pattern, value) = *waiting;
+                let (bindings, binders, pattern, value, pattern_span) = *waiting;
                 self.locals.extend_bound(bindings, binders);
                 let piece = match (pattern, value, out.node) {
                     (Some(pattern), Some(value), Some(fallback)) => {
-                        Some(Piece::LetElse(Box::new((pattern, value, fallback))))
+                        Some(Piece::LetElse(Box::new((
+                            pattern,
+                            value,
+                            fallback,
+                            pattern_span,
+                        ))))
                     }
                     _ => None,
                 };
@@ -5239,8 +5287,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     (IrExpr::Let { slot, value, body }, let_span)
                 }
                 Piece::Destructure(destructure) => {
-                    let (pattern, value) = *destructure;
-                    let let_span = value.origin.span();
+                    let (pattern, value, let_span) = *destructure;
                     let expr = IrExpr::Match {
                         subject: Box::new(value),
                         arms: vec![MatchArm {
@@ -5252,8 +5299,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     (expr, let_span)
                 }
                 Piece::LetElse(let_else) => {
-                    let (pattern, value, fallback) = *let_else;
-                    let let_span = value.origin.span();
+                    let (pattern, value, fallback, let_span) = *let_else;
                     let expr = IrExpr::LetElse {
                         pattern,
                         value: Box::new(value),

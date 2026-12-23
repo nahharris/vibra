@@ -29,13 +29,22 @@ test \"sample\" do let _ be await core.sample() endlet endtest";
 pub(super) const LIMIT: u64 = 256 * 1024 * 1024;
 
 fn captured(source: &str, test: Option<&str>) -> WorkspaceCapture {
+    captured_with(&[("core", source)], test)
+}
+
+/// The project of the modules `app.<name>` of `modules`, and of the tests
+/// `test` beside them.
+fn captured_with(modules: &[(&str, &str)], test: Option<&str>) -> WorkspaceCapture {
     let root = &Path::new(env!("CARGO_MANIFEST_DIR"))
         .canonicalize()
         .unwrap();
     let real = RealTree::new();
     let mut staged = StagedTree::new(&real);
     staged.write(root.join("project.vibon"), PROJECT.as_bytes().to_vec());
-    staged.write(root.join("src/app/core.vib"), source.as_bytes().to_vec());
+    for (name, source) in modules {
+        let path = root.join(format!("src/app/{name}.vib"));
+        staged.write(path, source.as_bytes().to_vec());
+    }
     if let Some(test) = test {
         staged.write(root.join("tests/core.vib"), test.as_bytes().to_vec());
     }
@@ -44,7 +53,20 @@ fn captured(source: &str, test: Option<&str>) -> WorkspaceCapture {
 
 /// The program whose entry is `sample` of the module `source`.
 pub(super) fn checked(source: &str) -> (WorkspaceCapture, CheckedProgram) {
-    let capture = captured(source, None);
+    checked_modules(&[("core", source)])
+}
+
+/// The program whose entry is `sample` of the module `app.core`, one of
+/// `modules`, each `(name, source)` the module `app.<name>`.
+pub(super) fn checked_modules(
+    modules: &[(&str, &str)],
+) -> (WorkspaceCapture, CheckedProgram) {
+    let capture = captured_with(modules, None);
+    let source = modules
+        .iter()
+        .map(|(_, source)| *source)
+        .collect::<Vec<_>>()
+        .join("\n");
     let snapshot = capture
         .snapshot()
         .unwrap_or_else(|| panic!("{:?}", capture.diagnostics()));
@@ -60,6 +82,18 @@ pub(super) fn checked(source: &str) -> (WorkspaceCapture, CheckedProgram) {
         .1;
     let program = CheckedProgram::for_entry(set.clone(), entry).unwrap();
     (capture, program)
+}
+
+/// What the checker reports for the module `source`, which it refuses.
+#[allow(dead_code)]
+pub(super) fn refused_by_checker(source: &str) -> String {
+    let capture = captured(source, None);
+    let snapshot = capture
+        .snapshot()
+        .unwrap_or_else(|| panic!("{:?}", capture.diagnostics()));
+    let check = check_snapshot(snapshot, None, &Expectations::default());
+    assert!(check.has_errors(), "{source}");
+    format!("{:?}", check.diagnostics())
 }
 
 /// The program whose entry is a test body that awaits the procedure `sample`
@@ -229,7 +263,7 @@ proc leaf takes {n: U8} returns r: U8 do let _ be probe() endlet return n endpro
 
 /// The numbers are those of `docs/spec/06-runtime.md`, "Audit trace",
 /// "Invocations", counted by hand.
-pub(super) const POSITIONS: [Position; 19] = [
+pub(super) const POSITIONS: [Position; 20] = [
     Position {
         name: "awaited once",
         declarations: "",
@@ -376,6 +410,15 @@ pub(super) const POSITIONS: [Position; 19] = [
             do let _ be probe() endlet return [n z a] endproc",
         body: "return await pick(3u8 z: 4u8 a: 5u8)",
         result: &[3, 4, 5],
+        invocations: &[(2, 1)],
+    },
+    Position {
+        name: "built over omitted labelled defaults",
+        declarations: "proc pick takes {n: U8} labelled {z: U8 be 9u8 a: U8 be 8u8}
+            returns r: List(U8)
+            do let _ be probe() endlet return [n z a] endproc",
+        body: "return await pick(3u8)",
+        result: &[3, 9, 8],
         invocations: &[(2, 1)],
     },
     Position {

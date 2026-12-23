@@ -6,6 +6,7 @@ description = "02-type-system.md#bounds: an implementation member whose own boun
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

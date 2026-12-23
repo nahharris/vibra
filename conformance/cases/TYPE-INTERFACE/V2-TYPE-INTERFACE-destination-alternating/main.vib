@@ -1,0 +1,30 @@
+type Offset of I32
+  impl From(I16)
+    fn convert
+      takes {value: I16}
+      returns converted: Self
+      do
+        let n: I32 be From.convert(value) endlet
+        return Offset(I32.add(n 10i32))
+    endfn
+  endimpl
+endtype
+
+fn widen(T)
+  takes {n: I16}
+  returns r: T
+  given {T: From(I16)}
+  do
+    return From.convert(n)
+endfn
+
+fn main
+  returns r: {I32 I32 I32}
+  do
+    let a: Offset be widen(1i16) endlet
+    let b: I32 be widen(2i16) endlet
+    let c: Offset be widen(3i16) endlet
+    let Offset(x) be a endlet
+    let Offset(y) be c endlet
+    return {x b y}
+endfn

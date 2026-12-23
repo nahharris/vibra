@@ -5,26 +5,51 @@
 # A cell is `supported` or `gap`. The owner is the milestone of v0.0.3 that owes
 # the earliest gap of the row: the Windows gap when there is one, else the gap on
 # Linux and macOS, which is v0.0.3-m2's in every row. Where the owner is
-# v0.0.3-m3, Linux and macOS wait for it too.
+# v0.0.3-m3, Linux and macOS wait for it too. A row supported on every platform
+# has no owner: its last field is empty, after the tab.
 #
-# - The form rows `Expr::WidenToInterface` and `non-static contract call`
-#   include a receiver that holds either a grant or a value of a package's own
-#   type (X3-15), and the plans built from one (X3-29).
-# - The form row `Construction::Record` includes a plan held in a record,
-#   `Expr::Closure` a closure over a plan, and `Expr::Function` a procedure used
-#   as a value.
+# - The form rows `Expr::WidenToInterface` and `CallTarget::Contract` include
+#   a receiver that holds either a grant or a value of a package's own
+#   type (X3-15), and the plans built from one (X3-29). A plan through either
+#   keeps its receiver and row; one over a held value keeps its descriptor
+#   and reboxes each `Self` position of its result at each await.
+# - The form row `CallTarget::Contract` includes a call of an interface nothing
+#   implements, which never runs. A call of `Equatable` or `Ordered` at a
+#   structural type, an atom included, selects the row the lowering builds for
+#   each closed type the program instantiates it at.
+# - A form the lowering refuses in constructed IR alone has no row, since no
+#   source program has it: `other literal`, `other pattern`, `other dict key`
+#   and `non-static contract call`. DEFENSIVE in tests/it/coverage/gaps.rs names
+#   the test that constructs each.
+# - The form row `Expr::WidenToInterface` says that a value of a closed type
+#   becomes an interface value. One whose type is open in a type parameter of
+#   its activation is the row `widening of an open held type`: the value holds
+#   the type its activation was passed. A call through the value is the row
+#   `CallTarget::Contract`.
+# - The form rows `Construction::Tuple` and `Construction::Record` say that a
+#   tuple or a record of values is built. One whose type states an invariant,
+#   bare or with an `else`, is the row `construction with invariant` too, and one
+#   that can hold a plan is the row `plan held in a product`.
+# - The form row `Construction::Dict` says that a dict is built whose key type
+#   names one implementation of `Ordered` statically; any other key is
+#   compared by the member a selection of `Ordered.compare` at its descriptor
+#   gives.
+# - The form row `Expr::Closure` includes a closure over a plan, and
+#   `Expr::Function` a procedure used as a value.
+# - The form row `CallTarget::Value` says that a callable value is called with
+#   every argument its type names. A call that leaves one to a default the value
+#   carries is the row `omitted default of a callable value`.
 # - The form rows `Bytes constructor` and `Str constructor` have the owner of
-#   the intrinsics that pack them, `bytes.fromList` and `str.fromChars`.
+#   the intrinsics that pack them, `bytes.fromList` and `str.fromChars`; a
+#   pattern of either unpacks with `bytes.toList` or `str.toChars`.
 # - A nativeRow is a routine of the library; its intrinsic row says whether the
 #   execution IR may call it.
 # - An interface or provider row says the launcher binds a grant leaf of it.
 #   What the grant can perform is the hostOperation row's to say.
 # - A hostOperation row says whether a program the lowering takes can perform the
 #   operation: the execution IR has it, and the program can make a value of each
-#   of its argument types. The three that take a `U64` are gaps because no such
-#   program has one (the form row `other literal`).
-# - The operations of the test-world registry have no row: only a test body
-#   reaches them, so they are part of the operation `workspaceTest`.
+#   of its argument types. The six operations of the test-world registry are
+#   rows too.
 # - SYSTEM_MEMORY_LIMIT, the 256 MiB a built executable may hold
 #   (crates/vibra-nexus-bridge/src/launcher.rs), is the toolchain's choice. No
 #   chapter states it, so it is no gap and has no row.
@@ -41,6 +66,8 @@ form	Expr::Call	supported	gap	gap	v0.0.3-m2
 form	Expr::TailCall	supported	gap	gap	v0.0.3-m2
 form	Expr::Await	supported	gap	gap	v0.0.3-m2
 form	Expr::Return	supported	gap	gap	v0.0.3-m2
+form	Construction::Tuple	supported	gap	gap	v0.0.3-m2
+form	Construction::Record	supported	gap	gap	v0.0.3-m2
 form	Construction::Wrapper	supported	gap	gap	v0.0.3-m2
 form	Construction::Case	supported	gap	gap	v0.0.3-m2
 form	Construction::List	supported	gap	gap	v0.0.3-m2
@@ -56,311 +83,309 @@ form	one-arm irrefutable match	supported	gap	gap	v0.0.3-m2
 form	construction with invariant	supported	gap	gap	v0.0.3-m2
 form	procedure call	supported	gap	gap	v0.0.3-m2
 form	procedure body	supported	gap	gap	v0.0.3-m2
-form	Expr::Function	gap	gap	gap	v0.0.3-m1
-form	Expr::Closure	gap	gap	gap	v0.0.3-m1
-form	Expr::Captured	gap	gap	gap	v0.0.3-m1
-form	Expr::Match	gap	gap	gap	v0.0.3-m1
-form	Expr::If	gap	gap	gap	v0.0.3-m1
-form	Expr::Field	gap	gap	gap	v0.0.3-m1
-form	Expr::Lookup	gap	gap	gap	v0.0.3-m1
-form	Expr::Try	gap	gap	gap	v0.0.3-m1
-form	Expr::WidenToInterface	gap	gap	gap	v0.0.3-m1
-form	Expr::WidenAtom	gap	gap	gap	v0.0.3-m1
-form	Expr::Default	gap	gap	gap	v0.0.3-m1
-form	Construction::Tuple	gap	gap	gap	v0.0.3-m1
-form	Construction::Record	gap	gap	gap	v0.0.3-m1
-form	Construction::Dict	gap	gap	gap	v0.0.3-m1
-form	CallTarget::Value	gap	gap	gap	v0.0.3-m1
-form	other literal	gap	gap	gap	v0.0.3-m1
-form	other pattern	gap	gap	gap	v0.0.3-m1
-form	non-static contract call	gap	gap	gap	v0.0.3-m1
-form	unsupported intrinsic	gap	gap	gap	v0.0.3-m1
-form	unsupported host operation	gap	gap	gap	v0.0.3-m1
-form	entry parameter that is a record	gap	gap	gap	v0.0.3-m1
-form	Bytes constructor	gap	gap	gap	v0.0.3-m1
-form	Str constructor	gap	gap	gap	v0.0.3-m1
-intrinsic	assert.equal	gap	gap	gap	v0.0.3-m1
-intrinsic	assert.false	gap	gap	gap	v0.0.3-m1
-intrinsic	assert.true	gap	gap	gap	v0.0.3-m1
-intrinsic	bytes.concat	gap	gap	gap	v0.0.3-m1
-intrinsic	bytes.equal	gap	gap	gap	v0.0.3-m1
-intrinsic	bytes.fromList	gap	gap	gap	v0.0.3-m1
-intrinsic	bytes.length	gap	gap	gap	v0.0.3-m1
-intrinsic	bytes.slice	gap	gap	gap	v0.0.3-m1
-intrinsic	bytes.toList	gap	gap	gap	v0.0.3-m1
-intrinsic	char.fromU32	gap	gap	gap	v0.0.3-m1
-intrinsic	char.toU32	gap	gap	gap	v0.0.3-m1
-intrinsic	dict.entries	gap	gap	gap	v0.0.3-m1
-intrinsic	dict.fromList	gap	gap	gap	v0.0.3-m1
-intrinsic	dict.next	gap	gap	gap	v0.0.3-m1
-intrinsic	f32.add	gap	gap	gap	v0.0.3-m1
-intrinsic	f32.compareTotal	gap	gap	gap	v0.0.3-m1
-intrinsic	f32.div	gap	gap	gap	v0.0.3-m1
-intrinsic	f32.equal	gap	gap	gap	v0.0.3-m1
-intrinsic	f32.mul	gap	gap	gap	v0.0.3-m1
-intrinsic	f32.neg	gap	gap	gap	v0.0.3-m1
-intrinsic	f32.parse	gap	gap	gap	v0.0.3-m1
-intrinsic	f32.sub	gap	gap	gap	v0.0.3-m1
-intrinsic	f32.toStr	gap	gap	gap	v0.0.3-m1
-intrinsic	f64.add	gap	gap	gap	v0.0.3-m1
-intrinsic	f64.compareTotal	gap	gap	gap	v0.0.3-m1
-intrinsic	f64.div	gap	gap	gap	v0.0.3-m1
-intrinsic	f64.equal	gap	gap	gap	v0.0.3-m1
-intrinsic	f64.mul	gap	gap	gap	v0.0.3-m1
-intrinsic	f64.neg	gap	gap	gap	v0.0.3-m1
-intrinsic	f64.parse	gap	gap	gap	v0.0.3-m1
-intrinsic	f64.sub	gap	gap	gap	v0.0.3-m1
-intrinsic	f64.toStr	gap	gap	gap	v0.0.3-m1
+form	Expr::Function	supported	gap	gap	v0.0.3-m2
+form	Expr::Closure	supported	gap	gap	v0.0.3-m2
+form	Expr::Captured	supported	gap	gap	v0.0.3-m2
+form	Expr::Match	supported	gap	gap	v0.0.3-m2
+form	Expr::If	supported	gap	gap	v0.0.3-m2
+form	Expr::Field	supported	gap	gap	v0.0.3-m2
+form	Expr::Lookup	supported	gap	gap	v0.0.3-m2
+form	Expr::Try	supported	gap	gap	v0.0.3-m2
+form	Expr::WidenToInterface	supported	gap	gap	v0.0.3-m2
+form	Expr::WidenAtom	supported	gap	gap	v0.0.3-m2
+form	Expr::Default	supported	gap	gap	v0.0.3-m2
+form	Construction::Dict	supported	gap	gap	v0.0.3-m2
+form	CallTarget::Value	supported	gap	gap	v0.0.3-m2
+form	plan held in a product	supported	gap	gap	v0.0.3-m2
+form	widening of an open held type	supported	gap	gap	v0.0.3-m2
+form	omitted default of a callable value	supported	gap	gap	v0.0.3-m2
+form	entry parameter that is a record	supported	gap	gap	v0.0.3-m2
+form	assert.equal of another type	supported	gap	gap	v0.0.3-m2
+form	test that takes its world	supported	gap	gap	v0.0.3-m2
+form	Bytes constructor	supported	gap	gap	v0.0.3-m2
+form	Str constructor	supported	gap	gap	v0.0.3-m2
+intrinsic	assert.equal	supported	gap	gap	v0.0.3-m2
+intrinsic	assert.false	supported	gap	gap	v0.0.3-m2
+intrinsic	assert.true	supported	gap	gap	v0.0.3-m2
+intrinsic	bytes.concat	supported	gap	gap	v0.0.3-m2
+intrinsic	bytes.equal	supported	gap	gap	v0.0.3-m2
+intrinsic	bytes.fromList	supported	gap	gap	v0.0.3-m2
+intrinsic	bytes.length	supported	gap	gap	v0.0.3-m2
+intrinsic	bytes.slice	supported	gap	gap	v0.0.3-m2
+intrinsic	bytes.toList	supported	gap	gap	v0.0.3-m2
+intrinsic	char.fromU32	supported	gap	gap	v0.0.3-m2
+intrinsic	char.toU32	supported	gap	gap	v0.0.3-m2
+intrinsic	dict.entries	supported	gap	gap	v0.0.3-m2
+intrinsic	dict.fromList	supported	gap	gap	v0.0.3-m2
+intrinsic	dict.next	supported	gap	gap	v0.0.3-m2
+intrinsic	f32.add	supported	gap	gap	v0.0.3-m2
+intrinsic	f32.compareTotal	supported	gap	gap	v0.0.3-m2
+intrinsic	f32.div	supported	gap	gap	v0.0.3-m2
+intrinsic	f32.equal	supported	gap	gap	v0.0.3-m2
+intrinsic	f32.mul	supported	gap	gap	v0.0.3-m2
+intrinsic	f32.neg	supported	gap	gap	v0.0.3-m2
+intrinsic	f32.parse	supported	gap	gap	v0.0.3-m2
+intrinsic	f32.sub	supported	gap	gap	v0.0.3-m2
+intrinsic	f32.toStr	supported	gap	gap	v0.0.3-m2
+intrinsic	f64.add	supported	gap	gap	v0.0.3-m2
+intrinsic	f64.compareTotal	supported	gap	gap	v0.0.3-m2
+intrinsic	f64.div	supported	gap	gap	v0.0.3-m2
+intrinsic	f64.equal	supported	gap	gap	v0.0.3-m2
+intrinsic	f64.mul	supported	gap	gap	v0.0.3-m2
+intrinsic	f64.neg	supported	gap	gap	v0.0.3-m2
+intrinsic	f64.parse	supported	gap	gap	v0.0.3-m2
+intrinsic	f64.sub	supported	gap	gap	v0.0.3-m2
+intrinsic	f64.toStr	supported	gap	gap	v0.0.3-m2
 intrinsic	fs.validNames	supported	gap	gap	v0.0.3-m2
-intrinsic	grant.limit	gap	gap	gap	v0.0.3-m1
-intrinsic	grant.restrict	gap	gap	gap	v0.0.3-m1
-intrinsic	grant.sub	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.add	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.addChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.compare	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.divChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.equal	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.mul	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.mulChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.neg	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.negChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.parse	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.remChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.shiftLeft	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.shiftLeftChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.shiftRight	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.shiftRightChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.sub	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.subChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.toI32	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.toI64	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.toI8	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.toStr	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.toU16	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.toU32	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.toU64	gap	gap	gap	v0.0.3-m1
-intrinsic	i16.toU8	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.add	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.addChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.compare	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.divChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.equal	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.mul	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.mulChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.neg	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.negChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.parse	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.remChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.shiftLeft	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.shiftLeftChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.shiftRight	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.shiftRightChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.sub	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.subChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.toI16	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.toI64	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.toI8	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.toStr	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.toU16	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.toU32	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.toU64	gap	gap	gap	v0.0.3-m1
-intrinsic	i32.toU8	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.add	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.addChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.compare	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.divChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.equal	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.mul	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.mulChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.neg	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.negChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.parse	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.remChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.shiftLeft	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.shiftLeftChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.shiftRight	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.shiftRightChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.sub	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.subChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.toI16	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.toI32	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.toI8	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.toStr	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.toU16	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.toU32	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.toU64	gap	gap	gap	v0.0.3-m1
-intrinsic	i64.toU8	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.add	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.addChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.compare	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.divChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.equal	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.mul	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.mulChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.neg	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.negChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.parse	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.remChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.shiftLeft	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.shiftLeftChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.shiftRight	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.shiftRightChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.sub	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.subChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.toI16	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.toI32	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.toI64	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.toStr	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.toU16	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.toU32	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.toU64	gap	gap	gap	v0.0.3-m1
-intrinsic	i8.toU8	gap	gap	gap	v0.0.3-m1
-intrinsic	list.append	gap	gap	gap	v0.0.3-m1
-intrinsic	list.concat	gap	gap	gap	v0.0.3-m1
-intrinsic	list.fold	gap	gap	gap	v0.0.3-m1
-intrinsic	list.length	gap	gap	gap	v0.0.3-m1
-intrinsic	list.next	gap	gap	gap	v0.0.3-m1
-intrinsic	list.slice	gap	gap	gap	v0.0.3-m1
-intrinsic	str.concat	gap	gap	gap	v0.0.3-m1
-intrinsic	str.equal	gap	gap	gap	v0.0.3-m1
-intrinsic	str.fromChars	gap	gap	gap	v0.0.3-m1
-intrinsic	str.fromUtf8	gap	gap	gap	v0.0.3-m1
-intrinsic	str.length	gap	gap	gap	v0.0.3-m1
-intrinsic	str.slice	gap	gap	gap	v0.0.3-m1
-intrinsic	str.toChars	gap	gap	gap	v0.0.3-m1
-intrinsic	str.toUtf8	gap	gap	gap	v0.0.3-m1
-intrinsic	u16.add	gap	gap	gap	v0.0.3-m1
-intrinsic	u16.addChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u16.compare	gap	gap	gap	v0.0.3-m1
-intrinsic	u16.divChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u16.equal	gap	gap	gap	v0.0.3-m1
-intrinsic	u16.mul	gap	gap	gap	v0.0.3-m1
-intrinsic	u16.mulChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u16.parse	gap	gap	gap	v0.0.3-m1
-intrinsic	u16.remChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u16.shiftLeft	gap	gap	gap	v0.0.3-m1
-intrinsic	u16.shiftLeftChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u16.shiftRight	gap	gap	gap	v0.0.3-m1
-intrinsic	u16.shiftRightChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u16.sub	gap	gap	gap	v0.0.3-m1
-intrinsic	u16.subChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u16.toI16	gap	gap	gap	v0.0.3-m1
-intrinsic	u16.toI32	gap	gap	gap	v0.0.3-m1
-intrinsic	u16.toI64	gap	gap	gap	v0.0.3-m1
-intrinsic	u16.toI8	gap	gap	gap	v0.0.3-m1
-intrinsic	u16.toStr	gap	gap	gap	v0.0.3-m1
-intrinsic	u16.toU32	gap	gap	gap	v0.0.3-m1
-intrinsic	u16.toU64	gap	gap	gap	v0.0.3-m1
-intrinsic	u16.toU8	gap	gap	gap	v0.0.3-m1
-intrinsic	u32.add	gap	gap	gap	v0.0.3-m1
-intrinsic	u32.addChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u32.compare	gap	gap	gap	v0.0.3-m1
-intrinsic	u32.divChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u32.equal	gap	gap	gap	v0.0.3-m1
-intrinsic	u32.mul	gap	gap	gap	v0.0.3-m1
-intrinsic	u32.mulChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u32.parse	gap	gap	gap	v0.0.3-m1
-intrinsic	u32.remChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u32.shiftLeft	gap	gap	gap	v0.0.3-m1
-intrinsic	u32.shiftLeftChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u32.shiftRight	gap	gap	gap	v0.0.3-m1
-intrinsic	u32.shiftRightChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u32.sub	gap	gap	gap	v0.0.3-m1
-intrinsic	u32.subChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u32.toI16	gap	gap	gap	v0.0.3-m1
-intrinsic	u32.toI32	gap	gap	gap	v0.0.3-m1
-intrinsic	u32.toI64	gap	gap	gap	v0.0.3-m1
-intrinsic	u32.toI8	gap	gap	gap	v0.0.3-m1
-intrinsic	u32.toStr	gap	gap	gap	v0.0.3-m1
-intrinsic	u32.toU16	gap	gap	gap	v0.0.3-m1
-intrinsic	u32.toU64	gap	gap	gap	v0.0.3-m1
-intrinsic	u32.toU8	gap	gap	gap	v0.0.3-m1
-intrinsic	u64.add	gap	gap	gap	v0.0.3-m1
-intrinsic	u64.addChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u64.compare	gap	gap	gap	v0.0.3-m1
-intrinsic	u64.divChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u64.equal	gap	gap	gap	v0.0.3-m1
-intrinsic	u64.mul	gap	gap	gap	v0.0.3-m1
-intrinsic	u64.mulChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u64.parse	gap	gap	gap	v0.0.3-m1
-intrinsic	u64.remChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u64.shiftLeft	gap	gap	gap	v0.0.3-m1
-intrinsic	u64.shiftLeftChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u64.shiftRight	gap	gap	gap	v0.0.3-m1
-intrinsic	u64.shiftRightChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u64.sub	gap	gap	gap	v0.0.3-m1
-intrinsic	u64.subChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u64.toI16	gap	gap	gap	v0.0.3-m1
-intrinsic	u64.toI32	gap	gap	gap	v0.0.3-m1
-intrinsic	u64.toI64	gap	gap	gap	v0.0.3-m1
-intrinsic	u64.toI8	gap	gap	gap	v0.0.3-m1
-intrinsic	u64.toStr	gap	gap	gap	v0.0.3-m1
-intrinsic	u64.toU16	gap	gap	gap	v0.0.3-m1
-intrinsic	u64.toU32	gap	gap	gap	v0.0.3-m1
-intrinsic	u64.toU8	gap	gap	gap	v0.0.3-m1
-intrinsic	u8.add	gap	gap	gap	v0.0.3-m1
-intrinsic	u8.addChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u8.compare	gap	gap	gap	v0.0.3-m1
-intrinsic	u8.divChecked	gap	gap	gap	v0.0.3-m1
+intrinsic	grant.limit	supported	gap	gap	v0.0.3-m2
+intrinsic	grant.restrict	supported	gap	gap	v0.0.3-m2
+intrinsic	grant.sub	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.add	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.addChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.compare	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.divChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.equal	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.mul	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.mulChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.neg	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.negChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.parse	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.remChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.shiftLeft	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.shiftLeftChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.shiftRight	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.shiftRightChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.sub	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.subChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.toI32	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.toI64	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.toI8	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.toStr	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.toU16	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.toU32	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.toU64	supported	gap	gap	v0.0.3-m2
+intrinsic	i16.toU8	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.add	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.addChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.compare	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.divChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.equal	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.mul	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.mulChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.neg	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.negChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.parse	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.remChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.shiftLeft	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.shiftLeftChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.shiftRight	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.shiftRightChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.sub	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.subChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.toI16	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.toI64	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.toI8	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.toStr	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.toU16	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.toU32	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.toU64	supported	gap	gap	v0.0.3-m2
+intrinsic	i32.toU8	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.add	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.addChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.compare	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.divChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.equal	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.mul	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.mulChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.neg	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.negChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.parse	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.remChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.shiftLeft	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.shiftLeftChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.shiftRight	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.shiftRightChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.sub	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.subChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.toI16	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.toI32	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.toI8	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.toStr	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.toU16	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.toU32	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.toU64	supported	gap	gap	v0.0.3-m2
+intrinsic	i64.toU8	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.add	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.addChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.compare	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.divChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.equal	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.mul	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.mulChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.neg	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.negChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.parse	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.remChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.shiftLeft	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.shiftLeftChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.shiftRight	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.shiftRightChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.sub	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.subChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.toI16	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.toI32	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.toI64	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.toStr	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.toU16	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.toU32	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.toU64	supported	gap	gap	v0.0.3-m2
+intrinsic	i8.toU8	supported	gap	gap	v0.0.3-m2
+intrinsic	list.append	supported	gap	gap	v0.0.3-m2
+intrinsic	list.concat	supported	gap	gap	v0.0.3-m2
+intrinsic	list.fold	supported	gap	gap	v0.0.3-m2
+intrinsic	list.length	supported	gap	gap	v0.0.3-m2
+intrinsic	list.next	supported	gap	gap	v0.0.3-m2
+intrinsic	list.slice	supported	gap	gap	v0.0.3-m2
+intrinsic	str.concat	supported	gap	gap	v0.0.3-m2
+intrinsic	str.equal	supported	gap	gap	v0.0.3-m2
+intrinsic	str.fromChars	supported	gap	gap	v0.0.3-m2
+intrinsic	str.fromUtf8	supported	gap	gap	v0.0.3-m2
+intrinsic	str.length	supported	gap	gap	v0.0.3-m2
+intrinsic	str.slice	supported	gap	gap	v0.0.3-m2
+intrinsic	str.toChars	supported	gap	gap	v0.0.3-m2
+intrinsic	str.toUtf8	supported	gap	gap	v0.0.3-m2
+intrinsic	u16.add	supported	gap	gap	v0.0.3-m2
+intrinsic	u16.addChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u16.compare	supported	gap	gap	v0.0.3-m2
+intrinsic	u16.divChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u16.equal	supported	gap	gap	v0.0.3-m2
+intrinsic	u16.mul	supported	gap	gap	v0.0.3-m2
+intrinsic	u16.mulChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u16.parse	supported	gap	gap	v0.0.3-m2
+intrinsic	u16.remChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u16.shiftLeft	supported	gap	gap	v0.0.3-m2
+intrinsic	u16.shiftLeftChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u16.shiftRight	supported	gap	gap	v0.0.3-m2
+intrinsic	u16.shiftRightChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u16.sub	supported	gap	gap	v0.0.3-m2
+intrinsic	u16.subChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u16.toI16	supported	gap	gap	v0.0.3-m2
+intrinsic	u16.toI32	supported	gap	gap	v0.0.3-m2
+intrinsic	u16.toI64	supported	gap	gap	v0.0.3-m2
+intrinsic	u16.toI8	supported	gap	gap	v0.0.3-m2
+intrinsic	u16.toStr	supported	gap	gap	v0.0.3-m2
+intrinsic	u16.toU32	supported	gap	gap	v0.0.3-m2
+intrinsic	u16.toU64	supported	gap	gap	v0.0.3-m2
+intrinsic	u16.toU8	supported	gap	gap	v0.0.3-m2
+intrinsic	u32.add	supported	gap	gap	v0.0.3-m2
+intrinsic	u32.addChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u32.compare	supported	gap	gap	v0.0.3-m2
+intrinsic	u32.divChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u32.equal	supported	gap	gap	v0.0.3-m2
+intrinsic	u32.mul	supported	gap	gap	v0.0.3-m2
+intrinsic	u32.mulChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u32.parse	supported	gap	gap	v0.0.3-m2
+intrinsic	u32.remChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u32.shiftLeft	supported	gap	gap	v0.0.3-m2
+intrinsic	u32.shiftLeftChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u32.shiftRight	supported	gap	gap	v0.0.3-m2
+intrinsic	u32.shiftRightChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u32.sub	supported	gap	gap	v0.0.3-m2
+intrinsic	u32.subChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u32.toI16	supported	gap	gap	v0.0.3-m2
+intrinsic	u32.toI32	supported	gap	gap	v0.0.3-m2
+intrinsic	u32.toI64	supported	gap	gap	v0.0.3-m2
+intrinsic	u32.toI8	supported	gap	gap	v0.0.3-m2
+intrinsic	u32.toStr	supported	gap	gap	v0.0.3-m2
+intrinsic	u32.toU16	supported	gap	gap	v0.0.3-m2
+intrinsic	u32.toU64	supported	gap	gap	v0.0.3-m2
+intrinsic	u32.toU8	supported	gap	gap	v0.0.3-m2
+intrinsic	u64.add	supported	gap	gap	v0.0.3-m2
+intrinsic	u64.addChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u64.compare	supported	gap	gap	v0.0.3-m2
+intrinsic	u64.divChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u64.equal	supported	gap	gap	v0.0.3-m2
+intrinsic	u64.mul	supported	gap	gap	v0.0.3-m2
+intrinsic	u64.mulChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u64.parse	supported	gap	gap	v0.0.3-m2
+intrinsic	u64.remChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u64.shiftLeft	supported	gap	gap	v0.0.3-m2
+intrinsic	u64.shiftLeftChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u64.shiftRight	supported	gap	gap	v0.0.3-m2
+intrinsic	u64.shiftRightChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u64.sub	supported	gap	gap	v0.0.3-m2
+intrinsic	u64.subChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u64.toI16	supported	gap	gap	v0.0.3-m2
+intrinsic	u64.toI32	supported	gap	gap	v0.0.3-m2
+intrinsic	u64.toI64	supported	gap	gap	v0.0.3-m2
+intrinsic	u64.toI8	supported	gap	gap	v0.0.3-m2
+intrinsic	u64.toStr	supported	gap	gap	v0.0.3-m2
+intrinsic	u64.toU16	supported	gap	gap	v0.0.3-m2
+intrinsic	u64.toU32	supported	gap	gap	v0.0.3-m2
+intrinsic	u64.toU8	supported	gap	gap	v0.0.3-m2
+intrinsic	u8.add	supported	gap	gap	v0.0.3-m2
+intrinsic	u8.addChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u8.compare	supported	gap	gap	v0.0.3-m2
+intrinsic	u8.divChecked	supported	gap	gap	v0.0.3-m2
 intrinsic	u8.equal	supported	gap	gap	v0.0.3-m2
-intrinsic	u8.mul	gap	gap	gap	v0.0.3-m1
-intrinsic	u8.mulChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u8.parse	gap	gap	gap	v0.0.3-m1
-intrinsic	u8.remChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u8.shiftLeft	gap	gap	gap	v0.0.3-m1
-intrinsic	u8.shiftLeftChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u8.shiftRight	gap	gap	gap	v0.0.3-m1
-intrinsic	u8.shiftRightChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u8.sub	gap	gap	gap	v0.0.3-m1
-intrinsic	u8.subChecked	gap	gap	gap	v0.0.3-m1
-intrinsic	u8.toI16	gap	gap	gap	v0.0.3-m1
-intrinsic	u8.toI32	gap	gap	gap	v0.0.3-m1
-intrinsic	u8.toI64	gap	gap	gap	v0.0.3-m1
-intrinsic	u8.toI8	gap	gap	gap	v0.0.3-m1
-intrinsic	u8.toStr	gap	gap	gap	v0.0.3-m1
-intrinsic	u8.toU16	gap	gap	gap	v0.0.3-m1
-intrinsic	u8.toU32	gap	gap	gap	v0.0.3-m1
-intrinsic	u8.toU64	gap	gap	gap	v0.0.3-m1
-nativeRow	i8.toStr	gap	gap	gap	v0.0.3-m1
-nativeRow	i8.parse	gap	gap	gap	v0.0.3-m1
-nativeRow	i16.toStr	gap	gap	gap	v0.0.3-m1
-nativeRow	i16.parse	gap	gap	gap	v0.0.3-m1
-nativeRow	i32.toStr	gap	gap	gap	v0.0.3-m1
-nativeRow	i32.parse	gap	gap	gap	v0.0.3-m1
-nativeRow	i64.toStr	gap	gap	gap	v0.0.3-m1
-nativeRow	i64.parse	gap	gap	gap	v0.0.3-m1
-nativeRow	u8.toStr	gap	gap	gap	v0.0.3-m1
-nativeRow	u8.parse	gap	gap	gap	v0.0.3-m1
-nativeRow	u16.toStr	gap	gap	gap	v0.0.3-m1
-nativeRow	u16.parse	gap	gap	gap	v0.0.3-m1
-nativeRow	u32.toStr	gap	gap	gap	v0.0.3-m1
-nativeRow	u32.parse	gap	gap	gap	v0.0.3-m1
-nativeRow	u64.toStr	gap	gap	gap	v0.0.3-m1
-nativeRow	u64.parse	gap	gap	gap	v0.0.3-m1
-nativeRow	f32.toStr	gap	gap	gap	v0.0.3-m1
-nativeRow	f32.parse	gap	gap	gap	v0.0.3-m1
-nativeRow	f64.toStr	gap	gap	gap	v0.0.3-m1
-nativeRow	f64.parse	gap	gap	gap	v0.0.3-m1
-nativeRow	str.concat	gap	gap	gap	v0.0.3-m1
-nativeRow	str.length	gap	gap	gap	v0.0.3-m1
-nativeRow	str.equal	gap	gap	gap	v0.0.3-m1
-nativeRow	str.slice	gap	gap	gap	v0.0.3-m1
-nativeRow	str.toChars	gap	gap	gap	v0.0.3-m1
-nativeRow	str.fromChars	gap	gap	gap	v0.0.3-m1
-nativeRow	str.toUtf8	gap	gap	gap	v0.0.3-m1
-nativeRow	str.fromUtf8	gap	gap	gap	v0.0.3-m1
-nativeRow	bytes.concat	gap	gap	gap	v0.0.3-m1
-nativeRow	bytes.length	gap	gap	gap	v0.0.3-m1
-nativeRow	bytes.equal	gap	gap	gap	v0.0.3-m1
-nativeRow	bytes.slice	gap	gap	gap	v0.0.3-m1
-nativeRow	bytes.toList	gap	gap	gap	v0.0.3-m1
-nativeRow	bytes.fromList	gap	gap	gap	v0.0.3-m1
-nativeRow	dict.entries	gap	gap	gap	v0.0.3-m1
-nativeRow	list.append	gap	gap	gap	v0.0.3-m1
-nativeRow	list.concat	gap	gap	gap	v0.0.3-m1
-nativeRow	list.slice	gap	gap	gap	v0.0.3-m1
-hostOperation	io.stdinText	gap	gap	gap	v0.0.3-m1
-hostOperation	io.stdinBytes	gap	gap	gap	v0.0.3-m1
+intrinsic	u8.mul	supported	gap	gap	v0.0.3-m2
+intrinsic	u8.mulChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u8.parse	supported	gap	gap	v0.0.3-m2
+intrinsic	u8.remChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u8.shiftLeft	supported	gap	gap	v0.0.3-m2
+intrinsic	u8.shiftLeftChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u8.shiftRight	supported	gap	gap	v0.0.3-m2
+intrinsic	u8.shiftRightChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u8.sub	supported	gap	gap	v0.0.3-m2
+intrinsic	u8.subChecked	supported	gap	gap	v0.0.3-m2
+intrinsic	u8.toI16	supported	gap	gap	v0.0.3-m2
+intrinsic	u8.toI32	supported	gap	gap	v0.0.3-m2
+intrinsic	u8.toI64	supported	gap	gap	v0.0.3-m2
+intrinsic	u8.toI8	supported	gap	gap	v0.0.3-m2
+intrinsic	u8.toStr	supported	gap	gap	v0.0.3-m2
+intrinsic	u8.toU16	supported	gap	gap	v0.0.3-m2
+intrinsic	u8.toU32	supported	gap	gap	v0.0.3-m2
+intrinsic	u8.toU64	supported	gap	gap	v0.0.3-m2
+nativeRow	i8.toStr	supported	gap	gap	v0.0.3-m2
+nativeRow	i8.parse	supported	gap	gap	v0.0.3-m2
+nativeRow	i16.toStr	supported	gap	gap	v0.0.3-m2
+nativeRow	i16.parse	supported	gap	gap	v0.0.3-m2
+nativeRow	i32.toStr	supported	gap	gap	v0.0.3-m2
+nativeRow	i32.parse	supported	gap	gap	v0.0.3-m2
+nativeRow	i64.toStr	supported	gap	gap	v0.0.3-m2
+nativeRow	i64.parse	supported	gap	gap	v0.0.3-m2
+nativeRow	u8.toStr	supported	gap	gap	v0.0.3-m2
+nativeRow	u8.parse	supported	gap	gap	v0.0.3-m2
+nativeRow	u16.toStr	supported	gap	gap	v0.0.3-m2
+nativeRow	u16.parse	supported	gap	gap	v0.0.3-m2
+nativeRow	u32.toStr	supported	gap	gap	v0.0.3-m2
+nativeRow	u32.parse	supported	gap	gap	v0.0.3-m2
+nativeRow	u64.toStr	supported	gap	gap	v0.0.3-m2
+nativeRow	u64.parse	supported	gap	gap	v0.0.3-m2
+nativeRow	f32.toStr	supported	gap	gap	v0.0.3-m2
+nativeRow	f32.parse	supported	gap	gap	v0.0.3-m2
+nativeRow	f64.toStr	supported	gap	gap	v0.0.3-m2
+nativeRow	f64.parse	supported	gap	gap	v0.0.3-m2
+nativeRow	str.concat	supported	gap	gap	v0.0.3-m2
+nativeRow	str.length	supported	gap	gap	v0.0.3-m2
+nativeRow	str.equal	supported	gap	gap	v0.0.3-m2
+nativeRow	str.slice	supported	gap	gap	v0.0.3-m2
+nativeRow	str.toChars	supported	gap	gap	v0.0.3-m2
+nativeRow	str.fromChars	supported	gap	gap	v0.0.3-m2
+nativeRow	str.toUtf8	supported	gap	gap	v0.0.3-m2
+nativeRow	str.fromUtf8	supported	gap	gap	v0.0.3-m2
+nativeRow	bytes.concat	supported	gap	gap	v0.0.3-m2
+nativeRow	bytes.length	supported	gap	gap	v0.0.3-m2
+nativeRow	bytes.equal	supported	gap	gap	v0.0.3-m2
+nativeRow	bytes.slice	supported	gap	gap	v0.0.3-m2
+nativeRow	bytes.toList	supported	gap	gap	v0.0.3-m2
+nativeRow	bytes.fromList	supported	gap	gap	v0.0.3-m2
+nativeRow	dict.entries	supported	gap	gap	v0.0.3-m2
+nativeRow	list.append	supported	gap	gap	v0.0.3-m2
+nativeRow	list.concat	supported	gap	gap	v0.0.3-m2
+nativeRow	list.slice	supported	gap	gap	v0.0.3-m2
+hostOperation	io.stdinText	supported	gap	gap	v0.0.3-m2
+hostOperation	io.stdinBytes	supported	gap	gap	v0.0.3-m2
 hostOperation	io.stdoutText	supported	gap	gap	v0.0.3-m2
 hostOperation	io.stdoutBytes	supported	gap	gap	v0.0.3-m2
 hostOperation	io.stderrText	supported	gap	gap	v0.0.3-m2
@@ -370,12 +395,18 @@ hostOperation	fs.readText	supported	gap	gap	v0.0.3-m2
 hostOperation	fs.readEntries	supported	gap	gap	v0.0.3-m2
 hostOperation	fs.writeFile	supported	gap	gap	v0.0.3-m2
 hostOperation	fs.writeText	supported	gap	gap	v0.0.3-m2
-hostOperation	fs.metadataStat	gap	gap	gap	v0.0.3-m1
+hostOperation	fs.metadataStat	supported	gap	gap	v0.0.3-m2
 hostOperation	env.readVar	supported	gap	gap	v0.0.3-m2
 hostOperation	env.readArgs	supported	gap	gap	v0.0.3-m2
-hostOperation	time.nowWall	gap	gap	gap	v0.0.3-m1
-hostOperation	time.nowMonotonic	gap	gap	gap	v0.0.3-m1
-hostOperation	random.generateBytes	gap	gap	gap	v0.0.3-m1
+hostOperation	time.nowWall	supported	gap	gap	v0.0.3-m2
+hostOperation	time.nowMonotonic	supported	gap	gap	v0.0.3-m2
+hostOperation	random.generateBytes	supported	gap	gap	v0.0.3-m2
+hostOperation	testWorld.directory	supported	gap	gap	v0.0.3-m2
+hostOperation	testWorld.streams	supported	gap	gap	v0.0.3-m2
+hostOperation	testWorld.environment	supported	gap	gap	v0.0.3-m2
+hostOperation	testWorld.clocks	supported	gap	gap	v0.0.3-m2
+hostOperation	testWorld.random	supported	gap	gap	v0.0.3-m2
+hostOperation	testWorld.output	supported	gap	gap	v0.0.3-m2
 interface	@std.io.StdinText	supported	gap	gap	v0.0.3-m2
 interface	@std.io.StdinBytes	supported	gap	gap	v0.0.3-m2
 interface	@std.io.StdoutText	supported	gap	gap	v0.0.3-m2
@@ -411,10 +442,10 @@ provider	@processArguments	supported	gap	gap	v0.0.3-m2
 provider	@systemClock	supported	gap	gap	v0.0.3-m2
 provider	@systemRandom	supported	gap	gap	v0.0.3-m2
 coverage	tailCallDirect	supported	gap	gap	v0.0.3-m2
-coverage	tailCallIndirect	gap	gap	gap	v0.0.3-m1
-coverage	tailCallCrossModule	gap	gap	gap	v0.0.3-m1
-coverage	tailCallClosure	gap	gap	gap	v0.0.3-m1
-coverage	tailCallInterfaceMember	gap	gap	gap	v0.0.3-m1
+coverage	tailCallIndirect	supported	gap	gap	v0.0.3-m2
+coverage	tailCallCrossModule	supported	gap	gap	v0.0.3-m2
+coverage	tailCallClosure	supported	gap	gap	v0.0.3-m2
+coverage	tailCallInterfaceMember	supported	gap	gap	v0.0.3-m2
 coverage	tailCallReturnAwait	supported	gap	gap	v0.0.3-m2
 coverage	nonTailRecursion	gap	gap	gap	v0.0.3-m2
 coverage	memoryHostEvent	gap	gap	gap	v0.0.3-m2
@@ -422,34 +453,15 @@ coverage	iterativeRelease	supported	gap	gap	v0.0.3-m2
 coverage	storageAccounting	supported	gap	gap	v0.0.3-m2
 coverage	moduleValueOnce	supported	gap	gap	v0.0.3-m2
 coverage	pendingEnsuresElse	supported	gap	gap	v0.0.3-m2
-coverage	pendingWidening	gap	gap	gap	v0.0.3-m1
+coverage	pendingWidening	supported	gap	gap	v0.0.3-m2
 coverage	exitStatuses	supported	gap	gap	v0.0.3-m2
 coverage	applicationCodes	supported	gap	gap	v0.0.3-m2
 coverage	invocationOrdinals	supported	gap	gap	v0.0.3-m2
 coverage	sourceOrigins	supported	gap	gap	v0.0.3-m2
-coverage	interfaceValueRoundTrip	gap	gap	gap	v0.0.3-m1
-coverage	callableObservationError	gap	gap	gap	v0.0.3-m1
-operation	interpret	gap	gap	gap	v0.0.3-m1
+coverage	interfaceValueRoundTrip	supported	gap	gap	v0.0.3-m2
+coverage	callableObservationError	supported	gap	gap	v0.0.3-m2
+operation	interpret	supported	gap	gap	v0.0.3-m2
 operation	workspaceRun	supported	gap	gap	v0.0.3-m2
-operation	workspaceTest	gap	gap	gap	v0.0.3-m1
+operation	workspaceTest	supported	gap	gap	v0.0.3-m2
 command	build	gap	gap	gap	v0.0.3-m3
-suite	the_two_sources_read_the_same_value	gap	gap	gap	v0.0.3-m1
-suite	linked_hand_built_programs_agree_with_the_stepper	gap	gap	gap	v0.0.3-m1
 suite	the_output_path_may_contain_spaces_and_non_ascii	gap	gap	gap	v0.0.3-m2
-suite	an_if_evaluates_only_the_selected_arm	gap	gap	gap	v0.0.3-m1
-suite	an_indirect_call_evaluates_its_callee_once_before_its_operands	gap	gap	gap	v0.0.3-m1
-suite	a_module_function_used_as_a_value_is_called_through_its_wrapper	gap	gap	gap	v0.0.3-m1
-suite	a_closure_reads_its_captures_and_its_parameters	gap	gap	gap	v0.0.3-m1
-suite	a_tail_call_lowers_to_a_tail_transfer_for_every_kind_of_callee	gap	gap	gap	v0.0.3-m1
-suite	a_hundred_thousand_tail_calls_through_a_function_value_stay_bounded	gap	gap	gap	v0.0.3-m1
-suite	code_that_cannot_run_is_lowered_and_discarded	gap	gap	gap	v0.0.3-m1
-suite	the_committed_fixture_is_the_template_at_one_thousand_rounds	gap	gap	gap	v0.0.3-m1
-suite	the_fixture_case_of_the_corpus_is_the_example	gap	gap	gap	v0.0.3-m1
-suite	the_division_variant_differs_from_the_fixture_only_in_the_test_of_its_loop	gap	gap	gap	v0.0.3-m1
-suite	every_operation_of_every_integer_type_agrees_across_the_executors	gap	gap	gap	v0.0.3-m1
-suite	compare_answers_less_equal_and_greater_in_every_executor	gap	gap	gap	v0.0.3-m1
-suite	each_operation_lowers_balanced_and_answers_in_both_executors	gap	gap	gap	v0.0.3-m1
-suite	division_and_remainder_test_the_divisor_and_trap_with_no_origin	gap	gap	gap	v0.0.3-m1
-suite	a_zero_divisor_traps_in_every_executor_for_every_type	gap	gap	gap	v0.0.3-m1
-suite	the_checker_still_rejects_what_has_no_such_operation	gap	gap	gap	v0.0.3-m1
-suite	the_world_path_is_a_relative_vibon_file_of_the_case	gap	gap	gap	v0.0.3-m1

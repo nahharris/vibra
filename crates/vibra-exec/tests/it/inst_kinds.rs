@@ -7,8 +7,9 @@ use std::collections::BTreeSet;
 
 use vibra_exec::{
     Block, BlockId, Callee, ConstId, Constant, EntryParam, ExpectedClass, FuncId,
-    Function, GlobalId, Inst, InstKind, IntOp, ObjectKind, OriginId, Program, RULES,
-    ScalarClass, ScalarOp, Slot, Terminator, ValueClass, VerifyErrorKind, verify,
+    Function, GlobalId, Implementation, Inst, InstKind, IntOp, ObjectKind, OriginId,
+    Part, Program, RULES, ScalarClass, ScalarOp, Slot, Terminator, TypeForm, TypeNode,
+    TypeRef, ValueClass, VerifyErrorKind, verify,
 };
 use vibra_ir::Trap;
 use vibra_ir::external::host::HostOp;
@@ -100,17 +101,23 @@ fn names(kinds: &[InstKind]) -> Vec<String> {
 #[test]
 fn every_instruction_and_terminator_has_one_kind() {
     let mut declared = variants(IR_SOURCE, "Inst");
-    assert_eq!(declared.len(), 12, "the instructions: {declared:?}");
+    assert_eq!(declared.len(), 17, "the instructions: {declared:?}");
     let terminators = variants(IR_SOURCE, "Terminator");
-    assert_eq!(terminators.len(), 9, "the terminators: {terminators:?}");
+    assert_eq!(terminators.len(), 10, "the terminators: {terminators:?}");
     declared.extend(terminators);
     // One kind per variant, under the variant's own name, in declaration
-    // order, then the entry parameters and a plan callee under either call.
+    // order, then the entry parameters, a plan callee under either call, the
+    // type table, and the implementation table.
     assert_eq!(
         variants(IR_SOURCE, "Callee"),
         ["Direct", "Indirect", "Plan"]
     );
-    declared.extend(["EntryParams".to_owned(), "Await".to_owned()]);
+    declared.extend([
+        "EntryParams".to_owned(),
+        "Await".to_owned(),
+        "Types".to_owned(),
+        "Implementations".to_owned(),
+    ]);
     assert_eq!(names(InstKind::ALL), declared);
     assert_eq!(variants(KINDS_SOURCE, "InstKind"), declared);
     assert_eq!(listed(KINDS_SOURCE), declared);
@@ -132,7 +139,15 @@ fn only_the_granted_host_form_is_declared_and_there_is_no_union() {
     );
     assert_eq!(
         variants(IR_SOURCE, "ObjectKind"),
-        ["Tuple", "List", "Record", "Enum", "Wrapper", "Grant"]
+        [
+            "Tuple",
+            "List",
+            "Record",
+            "Enum",
+            "Wrapper",
+            "Interface",
+            "Grant"
+        ]
     );
     for kind in InstKind::ALL {
         let text = kind.example().to_string();
@@ -347,7 +362,7 @@ fn instruction_cases() -> Vec<Case> {
     };
     let intrinsic = |dst: u32, arg: u32, origin: u32| Inst::Intrinsic {
         dst: Slot(dst),
-        intrinsic: CompilerIntrinsic::StrLength,
+        intrinsic: CompilerIntrinsic::DictFromList,
         args: vec![Slot(arg)],
         origin: OriginId(origin),
     };
@@ -369,6 +384,10 @@ fn instruction_cases() -> Vec<Case> {
         index: 0,
     };
     let variant = |dst: u32, object: u32| Inst::Variant {
+        dst: Slot(dst),
+        object: Slot(object),
+    };
+    let sealed = |dst: u32, object: u32| Inst::Sealed {
         dst: Slot(dst),
         object: Slot(object),
     };
@@ -470,8 +489,47 @@ fn instruction_cases() -> Vec<Case> {
             VerifyErrorKind::SealedKindBuilt(ObjectKind::Grant),
         ),
         inst_case(
+            2,
+            Inst::Build {
+                dst: Slot(3),
+                kind: ObjectKind::Interface,
+                variant: 0,
+                cells: vec![Slot(0), Slot(1)],
+            },
+            VerifyErrorKind::ClassMismatch {
+                slot: Slot(1),
+                expected: ExpectedClass::Type,
+                found: ValueClass::Scalar(ScalarClass::I64),
+            },
+        ),
+        inst_case(
+            2,
+            Inst::Build {
+                dst: Slot(3),
+                kind: ObjectKind::Wrapper,
+                variant: 0,
+                cells: vec![Slot(0), Slot(1)],
+            },
+            VerifyErrorKind::Arity {
+                expected: 1,
+                found: 2,
+            },
+        ),
+        inst_case(
             1,
             build(3, &[0, 0]),
+            VerifyErrorKind::ConsumedTwice(Slot(0)),
+        ),
+        // A record no more than a tuple: no cell of a product is a slot that
+        // another cell of it already took.
+        inst_case(
+            1,
+            Inst::Build {
+                dst: Slot(3),
+                kind: ObjectKind::Record,
+                variant: 0,
+                cells: vec![Slot(0), Slot(0)],
+            },
             VerifyErrorKind::ConsumedTwice(Slot(0)),
         ),
         inst_case(1, build(3, &[9]), unknown_slot()),
@@ -510,6 +568,22 @@ fn instruction_cases() -> Vec<Case> {
             write_of_full(),
         ),
         inst_case(
+            1,
+            sealed(3, 0),
+            VerifyErrorKind::ClassMismatch {
+                slot: Slot(0),
+                expected: ExpectedClass::Object,
+                found: ValueClass::Scalar(ScalarClass::I64),
+            },
+        ),
+        inst_case(1, sealed(3, 9), unknown_slot()),
+        inst_case(1, sealed(3, 2), read_of_empty()),
+        inst_case_with(
+            vec![build(0, &[]), scalar(1, 0)],
+            sealed(1, 0),
+            write_of_full(),
+        ),
+        inst_case(
             0,
             function(3, 9, &[]),
             VerifyErrorKind::UnknownFunction(FuncId(9)),
@@ -527,7 +601,109 @@ fn instruction_cases() -> Vec<Case> {
         inst_case(1, function(3, 2, &[9]), unknown_slot()),
         inst_case(1, function(3, 2, &[2]), read_of_empty()),
         inst_case(2, function(1, 2, &[0]), write_of_full()),
+        typed(inst_case(
+            0,
+            descriptor(0, 4),
+            VerifyErrorKind::UnknownType(TypeRef(4)),
+        )),
+        typed(inst_case(
+            0,
+            descriptor(0, 2),
+            VerifyErrorKind::OpenType {
+                node: TypeRef(2),
+                arity: 1,
+            },
+        )),
+        typed(inst_case(
+            0,
+            descriptor(0, 3),
+            VerifyErrorKind::OpenType {
+                node: TypeRef(3),
+                arity: 1,
+            },
+        )),
+        typed(inst_case(0, descriptor(9, 1), unknown_slot())),
+        typed(inst_case(2, descriptor(1, 1), write_of_full())),
+        typed(inst_case(
+            0,
+            instantiate(0, 4, &[]),
+            VerifyErrorKind::UnknownType(TypeRef(4)),
+        )),
+        typed(inst_case(
+            0,
+            instantiate(0, 3, &[]),
+            VerifyErrorKind::TypeArity {
+                node: TypeRef(3),
+                expected: 1,
+                found: 0,
+            },
+        )),
+        typed(inst_case_with(
+            vec![descriptor(0, 0), descriptor(1, 0)],
+            instantiate(3, 3, &[0, 1]),
+            VerifyErrorKind::TypeArity {
+                node: TypeRef(3),
+                expected: 1,
+                found: 2,
+            },
+        )),
+        typed(inst_case(0, instantiate(0, 3, &[9]), unknown_slot())),
+        typed(inst_case(0, instantiate(0, 3, &[2]), read_of_empty())),
+        typed(inst_case(
+            1,
+            instantiate(3, 3, &[0]),
+            VerifyErrorKind::ClassMismatch {
+                slot: Slot(0),
+                expected: ExpectedClass::Type,
+                found: ValueClass::Scalar(ScalarClass::I64),
+            },
+        )),
+        typed(inst_case_with(
+            vec![descriptor(0, 0)],
+            instantiate(9, 3, &[0]),
+            unknown_slot(),
+        )),
+        typed(inst_case_with(
+            vec![descriptor(0, 0), descriptor(1, 0)],
+            instantiate(1, 3, &[0]),
+            write_of_full(),
+        )),
     ]
+}
+
+fn instantiate(dst: u32, ty: u32, args: &[u32]) -> Inst {
+    Inst::Instantiate {
+        dst: Slot(dst),
+        ty: TypeRef(ty),
+        args: args.iter().copied().map(Slot).collect(),
+    }
+}
+
+fn descriptor(dst: u32, ty: u32) -> Inst {
+    Inst::Type {
+        dst: Slot(dst),
+        ty: TypeRef(ty),
+    }
+}
+
+/// `case` over the table of `I32` (0), `List(I32)` (1), the first type
+/// parameter (2) and a list of it (3): two closed nodes and two open ones.
+fn typed(mut case: Case) -> Case {
+    let node = |form, components: &[u32]| TypeNode {
+        form,
+        head: 0,
+        components: components.iter().copied().map(TypeRef).collect(),
+    };
+    case.program = case.program.with_types(
+        vec![
+            node(TypeForm::I32, &[]),
+            node(TypeForm::List, &[0]),
+            node(TypeForm::Param, &[]),
+            node(TypeForm::List, &[2]),
+        ],
+        Vec::new(),
+    );
+    case
 }
 
 fn terminator_cases() -> Vec<Case> {
@@ -606,7 +782,22 @@ fn terminator_cases() -> Vec<Case> {
         term_case(2, call(direct(1), &[0, 1], 3, 1), arity.clone()),
         term_case(
             1,
-            call(Callee::Indirect(Slot(0)), &[], 3, 1),
+            call(Callee::Indirect(Slot(0), OriginId(7)), &[], 3, 1),
+            VerifyErrorKind::UnknownOrigin(OriginId(7)),
+        ),
+        term_case(
+            1,
+            tail(Callee::Indirect(Slot(0), OriginId(7)), &[]),
+            VerifyErrorKind::UnknownOrigin(OriginId(7)),
+        ),
+        term_case(
+            1,
+            call(
+                Callee::Indirect(Slot(0), vibra_exec::OriginId::NONE),
+                &[],
+                3,
+                1,
+            ),
             VerifyErrorKind::ClassMismatch {
                 slot: Slot(0),
                 expected: ExpectedClass::Ref,
@@ -615,7 +806,12 @@ fn terminator_cases() -> Vec<Case> {
         ),
         term_case(
             1,
-            call(Callee::Indirect(Slot(0)), &[0], 3, 1),
+            call(
+                Callee::Indirect(Slot(0), vibra_exec::OriginId::NONE),
+                &[0],
+                3,
+                1,
+            ),
             VerifyErrorKind::ConsumedTwice(Slot(0)),
         ),
         term_case(0, call(direct(1), &[9], 3, 1), unknown_slot()),
@@ -635,7 +831,7 @@ fn terminator_cases() -> Vec<Case> {
         term_case(2, tail(direct(1), &[0, 1]), arity),
         term_case(
             1,
-            tail(Callee::Indirect(Slot(0)), &[]),
+            tail(Callee::Indirect(Slot(0), vibra_exec::OriginId::NONE), &[]),
             VerifyErrorKind::ClassMismatch {
                 slot: Slot(0),
                 expected: ExpectedClass::Ref,
@@ -644,7 +840,7 @@ fn terminator_cases() -> Vec<Case> {
         ),
         term_case(
             1,
-            tail(Callee::Indirect(Slot(0)), &[0]),
+            tail(Callee::Indirect(Slot(0), vibra_exec::OriginId::NONE), &[0]),
             VerifyErrorKind::ConsumedTwice(Slot(0)),
         ),
         term_case(0, tail(direct(1), &[9]), unknown_slot()),
@@ -967,6 +1163,212 @@ fn atk_native_verify_plan() {
     assert!(tail.kinds().contains(&InstKind::Await));
 }
 
+fn world_cases() -> Vec<Case> {
+    use VerifyErrorKind as Error;
+    let mut cases = Vec::new();
+    let mut reject = |rejection, insts, args, dst, resume| {
+        let mut program = InstKind::TestWorld.example();
+        let b = &mut program.functions[0].blocks[0];
+        b.insts = insts;
+        b.term = Terminator::TestWorld {
+            op: Some(vibra_ir::external::host::TestWorldOp::Random),
+            args,
+            dst: Slot(dst),
+            resume: BlockId(resume),
+        };
+        cases.push(Case {
+            kind: InstKind::TestWorld,
+            rejection,
+            program,
+            at: FIRST_BLOCK,
+        });
+    };
+    reject(
+        Error::Arity {
+            expected: 1,
+            found: 0,
+        },
+        vec![],
+        vec![],
+        0,
+        1,
+    );
+    reject(unknown_slot(), vec![], vec![Slot(9)], 0, 1);
+    reject(Error::ReadOfEmpty(Slot(0)), vec![], vec![Slot(0)], 0, 1);
+    reject(
+        Error::ClassMismatch {
+            slot: Slot(0),
+            expected: ExpectedClass::Ref,
+            found: ValueClass::Scalar(ScalarClass::I64),
+        },
+        vec![scalar(0, 0)],
+        vec![Slot(0)],
+        0,
+        1,
+    );
+    for (error, full) in [
+        (unknown_block(), false),
+        (Error::WriteOfFull(Slot(0)), true),
+    ] {
+        let mut program = InstKind::TestWorld.example();
+        let block = &mut program.functions[0].blocks[0];
+        if full {
+            block.insts.push(scalar(0, 0));
+        } else if let Terminator::TestWorld { resume, .. } = &mut block.term {
+            *resume = BlockId(9);
+        }
+        cases.push(Case {
+            kind: InstKind::TestWorld,
+            rejection: error,
+            program,
+            at: FIRST_BLOCK,
+        });
+    }
+    cases
+}
+
+#[test]
+fn borrowed_host_operands_are_bounded_by_the_frame() {
+    // V4 checks classes, not object kinds. Borrow the same reference twice
+    // to reach the frame bound without consuming either argument.
+    let mut program = InstKind::Host.example();
+    let f = &mut program.functions[0];
+    f.slots = 2;
+    f.blocks[0].insts.clear();
+    if let Terminator::Host { op, args, dst, .. } = &mut f.blocks[0].term {
+        *op = HostOp::FsWriteText;
+        *args = vec![Slot(0); 2];
+        *dst = Slot(1);
+    }
+    f.blocks[1].term = ret(1);
+    assert_eq!(verify(&program), Ok(()));
+    if let Terminator::Host { args, .. } = &mut program.functions[0].blocks[0].term {
+        args.push(Slot(0));
+    }
+    assert_eq!(
+        verify(&program).unwrap_err().kind,
+        VerifyErrorKind::FrameTooSmall
+    );
+    program.functions[0].slots = 3;
+    assert_eq!(
+        verify(&program).unwrap_err().kind,
+        VerifyErrorKind::Arity {
+            expected: 2,
+            found: 3
+        }
+    );
+}
+
+/// Borrowed lists can repeat a slot, so three operands fit the indices of a
+/// two-slot frame. Each program is valid but for the frame of `main`, and its
+/// faulty instruction or terminator ends block 0.
+fn frame_bound_probes() -> Vec<(InstKind, Program)> {
+    let triple = || vec![Slot(0); 3];
+
+    // A node whose one parameter stands at position 2 has arity three.
+    let mut instantiate = InstKind::Instantiate.example();
+    instantiate.types[2].head = 2;
+    let block = &mut instantiate.functions[0].blocks[0];
+    block.insts.truncate(2);
+    let Some(Inst::Instantiate { args, .. }) = block.insts.last_mut() else {
+        panic!("the example instantiates")
+    };
+    *args = triple();
+
+    let mut select = InstKind::Select.example();
+    select.implementations[0].arguments = vec![TypeRef(0); 3];
+    let block = &mut select.functions[0].blocks[0];
+    block.insts.truncate(2);
+    *selection(block).4 = triple();
+
+    // The receiver, the arguments, and the variables may be one reference.
+    let mut world = InstKind::Host.example();
+    let main = &mut world.functions[0];
+    main.slots = 2;
+    main.blocks[0].insts.clear();
+    main.blocks[0].term = Terminator::TestWorld {
+        op: Some(vibra_ir::external::host::TestWorldOp::Environment),
+        args: triple(),
+        dst: Slot(1),
+        resume: BlockId(1),
+    };
+    main.blocks[1].term = ret(1);
+
+    let mut probes = vec![
+        (InstKind::Instantiate, instantiate),
+        (InstKind::Select, select),
+        (InstKind::TestWorld, world),
+    ];
+    // Nothing is observed of the class of a cell, so one slot may stand for
+    // the sequence and both of its bounds.
+    for intrinsic in [
+        CompilerIntrinsic::ListSlice,
+        CompilerIntrinsic::StrSlice,
+        CompilerIntrinsic::BytesSlice,
+    ] {
+        let mut slice = InstKind::Cell.example();
+        let main = &mut slice.functions[0];
+        main.slots = 2;
+        main.blocks[0] = slice_block(intrinsic);
+        probes.push((InstKind::Intrinsic, slice));
+    }
+    probes
+}
+
+/// The slice of `intrinsic` over a cell of an empty list, which only the
+/// runtime refuses to read, in the slot all three operands name.
+fn slice_block(intrinsic: CompilerIntrinsic) -> Block {
+    block(
+        vec![
+            Inst::Build {
+                dst: Slot(0),
+                kind: ObjectKind::List,
+                variant: 0,
+                cells: Vec::new(),
+            },
+            Inst::Cell {
+                dst: Slot(1),
+                object: Slot(0),
+                index: 0,
+            },
+            Inst::Drop { slot: Slot(0) },
+            Inst::Intrinsic {
+                dst: Slot(0),
+                intrinsic,
+                args: vec![Slot(1); 3],
+                origin: OriginId::NONE,
+            },
+        ],
+        ret(0),
+    )
+}
+
+fn frame_bound_cases() -> Vec<Case> {
+    frame_bound_probes()
+        .into_iter()
+        .map(|(kind, program)| Case {
+            kind,
+            rejection: VerifyErrorKind::FrameTooSmall,
+            program,
+            at: FIRST_BLOCK,
+        })
+        .collect()
+}
+
+#[test]
+fn every_borrowed_operand_list_is_bounded_by_the_frame() {
+    for (kind, mut program) in frame_bound_probes() {
+        assert_eq!(program.functions[0].slots, 2, "{kind:?}");
+        let refused = verify(&program).map_err(|e| (e.kind, e.function, e.block));
+        assert_eq!(
+            refused,
+            Err((VerifyErrorKind::FrameTooSmall, FIRST_BLOCK.0, FIRST_BLOCK.1)),
+            "{kind:?}:\n{program}"
+        );
+        program.functions[0].slots = 3;
+        assert_eq!(verify(&program), Ok(()), "{kind:?}:\n{program}");
+    }
+}
 fn host_cases() -> Vec<Case> {
     use VerifyErrorKind as Error;
     let mut cases = Vec::new();
@@ -980,6 +1382,11 @@ fn host_cases() -> Vec<Case> {
             at: FIRST_BLOCK,
         });
     };
+    reject(Error::FrameTooSmall, |b| {
+        if let Terminator::Host { args, .. } = &mut b.term {
+            *args = vec![Slot(1); 4];
+        }
+    });
     reject(Error::ReadOfEmpty(Slot(0)), |b| {
         b.insts.push(Inst::Drop { slot: Slot(0) })
     });
@@ -1044,34 +1451,6 @@ fn host_cases() -> Vec<Case> {
             shape.err = 2;
         }
     });
-    for unsupported in [
-        HostOp::FsMetadataStat,
-        HostOp::TimeNowWall,
-        HostOp::TimeNowMonotonic,
-    ] {
-        let mut program = InstKind::Host.example();
-        let Terminator::Host {
-            op, args, shape, ..
-        } = &mut program.functions[0].blocks[0].term
-        else {
-            panic!("the example reads a file")
-        };
-        *op = unsupported;
-        args.truncate(unsupported.row().parameters.len());
-        shape.cases = unsupported
-            .row()
-            .error
-            .cases()
-            .into_iter()
-            .zip(0..)
-            .collect();
-        cases.push(Case {
-            kind: InstKind::Host,
-            rejection: Error::UnsupportedHostRow(unsupported),
-            program,
-            at: FIRST_BLOCK,
-        });
-    }
     for slot in [0, 1] {
         let mut program = InstKind::Host.example();
         let b = &mut program.functions[0].blocks[0];
@@ -1114,6 +1493,267 @@ fn atk_native_verify_host() {
     }
 }
 
+/// The violations of the type table's rule, which is no part of a function.
+fn type_cases() -> Vec<Case> {
+    super::types::refused_tables()
+        .into_iter()
+        .map(|(_, nodes, heads, rejection)| Case {
+            kind: InstKind::Types,
+            rejection,
+            program: super::types::with_table(nodes, heads),
+            at: (None, None),
+        })
+        .collect()
+}
+
+/// The example of a selection with its `main` cut after the selection, which
+/// `change` then makes faulty.
+fn select_case(rejection: VerifyErrorKind, change: impl FnOnce(&mut Block)) -> Case {
+    let mut program = InstKind::Select.example();
+    let main = &mut program.functions[0].blocks[0];
+    main.insts.truncate(2);
+    change(main);
+    Case {
+        kind: InstKind::Select,
+        rejection,
+        program,
+        at: FIRST_BLOCK,
+    }
+}
+
+/// The fields of the selection of `block`, the last instruction.
+fn selection(
+    block: &mut Block,
+) -> (&mut Slot, &mut u32, &mut Part, &mut Slot, &mut Vec<Slot>) {
+    let Some(Inst::Select {
+        dst,
+        interface,
+        part,
+        receiver,
+        arguments,
+    }) = block.insts.last_mut()
+    else {
+        panic!("the example selects")
+    };
+    (dst, interface, part, receiver, arguments)
+}
+
+/// The violations of the rule of a selection.
+fn select_cases() -> Vec<Case> {
+    vec![
+        select_case(VerifyErrorKind::UnknownInterface(5), |b| {
+            *selection(b).1 = 5;
+        }),
+        select_case(
+            VerifyErrorKind::Arity {
+                expected: 0,
+                found: 1,
+            },
+            |b| selection(b).4.push(Slot(0)),
+        ),
+        select_case(
+            VerifyErrorKind::MissingMember {
+                interface: 0,
+                member: 1,
+            },
+            |b| *selection(b).2 = Part::Member(1),
+        ),
+        select_case(
+            VerifyErrorKind::UnknownChoice {
+                interface: 0,
+                choice: 0,
+            },
+            |b| *selection(b).2 = Part::Choice(0),
+        ),
+        select_case(unknown_slot(), |b| *selection(b).3 = Slot(9)),
+        select_case(VerifyErrorKind::ReadOfEmpty(Slot(1)), |b| {
+            *selection(b).3 = Slot(1);
+        }),
+        select_case(
+            VerifyErrorKind::ClassMismatch {
+                slot: Slot(0),
+                expected: ExpectedClass::Type,
+                found: ValueClass::Scalar(ScalarClass::I64),
+            },
+            |b| b.insts[0] = scalar(0, 0),
+        ),
+        select_case(VerifyErrorKind::WriteOfFull(Slot(0)), |b| {
+            *selection(b).0 = Slot(0);
+        }),
+    ]
+}
+
+/// The example of an implementation table over `I32` (0), the first type
+/// parameter (1) and a list of it (2), with a function of one operand and an
+/// environment (2), whose one row `change` then makes faulty.
+fn implementation_case(
+    rejection: VerifyErrorKind,
+    change: impl FnOnce(&mut Vec<Implementation>),
+) -> Case {
+    let mut program = InstKind::Implementations.example();
+    let node = |form, components: &[u32]| TypeNode {
+        form,
+        head: 0,
+        components: components.iter().copied().map(TypeRef).collect(),
+    };
+    program = program.with_types(
+        vec![
+            node(TypeForm::I32, &[]),
+            node(TypeForm::Param, &[]),
+            node(TypeForm::List, &[1]),
+        ],
+        Vec::new(),
+    );
+    program.functions.push(Function::new(
+        "other",
+        1,
+        true,
+        2,
+        vec![block(Vec::new(), ret(0))],
+    ));
+    change(&mut program.implementations);
+    Case {
+        kind: InstKind::Implementations,
+        rejection,
+        program,
+        at: (None, None),
+    }
+}
+
+/// The violations of the rule of the implementation table, which is no part
+/// of a function.
+fn implementation_cases() -> Vec<Case> {
+    let second = |rows: &mut Vec<Implementation>| {
+        let mut row = rows[0].clone();
+        row.receiver = TypeRef(2);
+        row.binders = 1;
+        rows.push(row);
+    };
+    vec![
+        implementation_case(VerifyErrorKind::UnknownType(TypeRef(9)), |rows| {
+            rows[0].receiver = TypeRef(9);
+        }),
+        implementation_case(
+            VerifyErrorKind::ImplementationScope {
+                implementation: 0,
+                node: TypeRef(2),
+            },
+            |rows| rows[0].receiver = TypeRef(2),
+        ),
+        implementation_case(
+            VerifyErrorKind::UnfixedBinder {
+                implementation: 0,
+                binder: 0,
+            },
+            |rows| {
+                rows[0].binders = 1;
+                rows[0].choices.push(TypeRef(1));
+            },
+        ),
+        implementation_case(
+            VerifyErrorKind::ImplementationShape { implementation: 1 },
+            |rows| {
+                second(rows);
+                rows[1].arguments.push(TypeRef(0));
+            },
+        ),
+        implementation_case(
+            VerifyErrorKind::ImplementationShape { implementation: 0 },
+            |rows| rows[0].members.push((0, FuncId(1))),
+        ),
+        implementation_case(VerifyErrorKind::UnknownFunction(FuncId(9)), |rows| {
+            rows[0].members[0].1 = FuncId(9);
+        }),
+        implementation_case(
+            VerifyErrorKind::FunctionValueWithoutEnvironment(FuncId(0)),
+            |rows| rows[0].members[0].1 = FuncId(0),
+        ),
+        implementation_case(
+            VerifyErrorKind::MemberSignature {
+                interface: 0,
+                member: 0,
+            },
+            |rows| {
+                second(rows);
+                rows[1].members[0].1 = FuncId(2);
+            },
+        ),
+    ]
+}
+
+/// A program rejected for each rejection of a selection and of the
+/// implementation table.
+pub(crate) fn selection_rejections() -> Vec<(Program, VerifyErrorKind)> {
+    select_cases()
+        .into_iter()
+        .chain(implementation_cases())
+        .map(|case| (case.program, case.rejection))
+        .collect()
+}
+
+#[test]
+fn a_selected_choice_is_a_descriptor() {
+    // The choice of a row whose choice is `I32`, passed where a descriptor
+    // is required.
+    let mut program = InstKind::Select.example();
+    program.implementations[0].choices.push(TypeRef(0));
+    let main = &mut program.functions[0];
+    main.slots = 4;
+    let insts = &mut main.blocks[0].insts;
+    *selection_at(insts, 1) = Part::Choice(0);
+    insts.insert(
+        2,
+        Inst::Instantiate {
+            dst: Slot(2),
+            ty: TypeRef(0),
+            args: Vec::new(),
+        },
+    );
+    assert_eq!(verify(&program), Ok(()), "{program}");
+    assert!(
+        program
+            .to_string()
+            .contains("select interface=0 choice=0 s0 []")
+    );
+    // A choice is no function value: it cannot be called.
+    let mut called = program.clone();
+    called.functions[0].blocks[0].term = Terminator::TailCall {
+        callee: Callee::Indirect(Slot(1), vibra_exec::OriginId::NONE),
+        args: Vec::new(),
+    };
+    assert!(matches!(
+        verify(&called).unwrap_err().kind,
+        VerifyErrorKind::ClassMismatch {
+            found: ValueClass::Type,
+            ..
+        }
+    ));
+}
+
+fn selection_at(insts: &mut [Inst], at: usize) -> &mut Part {
+    let Some(Inst::Select { part, .. }) = insts.get_mut(at) else {
+        panic!("a selection")
+    };
+    part
+}
+
+#[test]
+fn two_keys_sharing_a_receiver_are_two_rows_and_a_valid_second_row_verifies() {
+    // A second row of the interface for `List(T)` beside the one for `I32`,
+    // with a binder its receiver key fixes, verifies.
+    let case = implementation_case(VerifyErrorKind::NoFunctions, |rows| {
+        let mut row = rows[0].clone();
+        row.receiver = TypeRef(2);
+        row.binders = 1;
+        row.choices = Vec::new();
+        rows.push(row);
+    });
+    assert_eq!(verify(&case.program), Ok(()), "{}", case.program);
+    assert!(case.program.to_string().contains(
+        "i1 interface=0 binders=1 receiver=t2 arguments=[] choices=[] members=[0=f1]"
+    ));
+}
+
 #[test]
 fn the_verifier_suite_has_a_rejected_program_for_every_rejection_of_every_rule() {
     // One row per kind, and every name is a rejection the verifier has.
@@ -1121,7 +1761,7 @@ fn the_verifier_suite_has_a_rejected_program_for_every_rejection_of_every_rule()
     assert_eq!(rows, InstKind::ALL, "one row of RULES per kind, in order");
     let mut listed = BTreeSet::new();
     for (kind, rejections) in RULES {
-        assert!(!rejections.is_empty(), "{kind:?} has no rejection");
+        assert_eq!(rejections.is_empty(), *kind == InstKind::Reduce, "{kind:?}");
         for rejection in *rejections {
             assert!(
                 super::kinds::NAMES.contains(rejection),
@@ -1143,7 +1783,12 @@ fn the_verifier_suite_has_a_rejected_program_for_every_rejection_of_every_rule()
         .chain(terminator_cases())
         .chain(entry_param_cases())
         .chain(plan_cases())
-        .chain(host_cases());
+        .chain(world_cases())
+        .chain(host_cases())
+        .chain(frame_bound_cases())
+        .chain(type_cases())
+        .chain(select_cases())
+        .chain(implementation_cases());
     for case in cases {
         let Case {
             kind,
@@ -1154,7 +1799,10 @@ fn the_verifier_suite_has_a_rejected_program_for_every_rejection_of_every_rule()
         let error = verify(&program).expect_err("the case is invalid");
         assert_eq!(error.kind, rejection, "{kind:?}:\n{program}");
         assert_eq!((error.function, error.block), at, "{kind:?}:\n{program}");
-        if kind != InstKind::EntryParams {
+        if !matches!(
+            kind,
+            InstKind::EntryParams | InstKind::Types | InstKind::Implementations
+        ) {
             assert_eq!(at, FIRST_BLOCK, "{kind:?}:\n{program}");
         }
         assert!(program.kinds().contains(&kind));
@@ -1169,4 +1817,92 @@ fn the_verifier_suite_has_a_rejected_program_for_every_rejection_of_every_rule()
         covered, listed,
         "a rejection of RULES has no rejected program in the suite"
     );
+}
+
+#[test]
+fn every_host_row_requires_its_reply_shape_and_arity() {
+    use vibra_ir::external::host::HostType;
+    for op in HostOp::ALL {
+        let row = op.row();
+        let mut program = InstKind::Host.example();
+        let f = &mut program.functions[0];
+        // Slot 0 holds the grant, 1 a reference and 2 a U64.
+        f.slots = 4;
+        f.blocks[0].insts.push(scalar(2, 0));
+        f.blocks[1].term = ret(3);
+        let args: Vec<_> = row
+            .parameters
+            .iter()
+            .map(|p| match p.ty {
+                HostType::U64 => Slot(2),
+                HostType::Str | HostType::Bytes | HostType::RelativePath => Slot(1),
+                _ => panic!("unclassified host parameter of {op:?}"),
+            })
+            .collect();
+        let expected = args.len();
+        f.blocks[0].term = Terminator::Host {
+            op,
+            grant: Slot(0),
+            args,
+            dst: Slot(3),
+            resume: BlockId(1),
+            shape: vibra_exec::ReplyShape {
+                ok: 0,
+                err: 1,
+                cases: row.error.cases().into_iter().zip(0..).collect(),
+            },
+        };
+        assert_eq!(verify(&program), Ok(()), "{op:?}");
+        let mut bad = program.clone();
+        if let Terminator::Host { shape, .. } = &mut bad.functions[0].blocks[0].term {
+            shape.cases.pop().expect("each host error has cases");
+        }
+        assert_eq!(
+            verify(&bad).unwrap_err().kind,
+            VerifyErrorKind::InvalidReplyShape(op)
+        );
+        if let Terminator::Host { args, .. } = &mut program.functions[0].blocks[0].term
+        {
+            args.push(Slot(1));
+        }
+        assert_eq!(
+            verify(&program).unwrap_err().kind,
+            VerifyErrorKind::Arity {
+                expected,
+                found: expected + 1
+            },
+            "{op:?}"
+        );
+    }
+}
+
+#[test]
+fn every_world_row_requires_the_receiver_and_labelled_arguments() {
+    use vibra_ir::external::host::TestWorldOp;
+    for op in TestWorldOp::ALL {
+        let expected = 1 + op.row().labelled.len();
+        let mut program = InstKind::Host.example();
+        let f = &mut program.functions[0];
+        f.blocks[0].insts.clear();
+        f.blocks[0].term = Terminator::TestWorld {
+            op: Some(op),
+            args: vec![Slot(0); expected],
+            dst: Slot(2),
+            resume: BlockId(1),
+        };
+        assert_eq!(verify(&program), Ok(()), "{op:?}");
+        if let Terminator::TestWorld { args, .. } =
+            &mut program.functions[0].blocks[0].term
+        {
+            args.pop();
+        }
+        assert_eq!(
+            verify(&program).unwrap_err().kind,
+            VerifyErrorKind::Arity {
+                expected,
+                found: expected - 1
+            },
+            "{op:?}"
+        );
+    }
 }

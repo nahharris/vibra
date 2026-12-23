@@ -1,0 +1,13 @@
+id = "V2-TYPE-CONTROL-try-call"
+rule = "V2-TYPE-CONTROL-try-call"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#try: a call resumes with success or propagates its error across different success types, subject to ensures"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

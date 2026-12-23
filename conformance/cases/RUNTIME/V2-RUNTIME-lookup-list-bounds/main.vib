@@ -1,0 +1,6 @@
+fn main
+  returns r: {Option(I32) Option(I32) Option(I32) Option(I32)}
+  do
+    let xs be [7i32 8i32 9i32] endlet
+    return {xs(0u64) xs(2u64) xs(3u64) xs(18446744073709551615u64)}
+endfn

@@ -1,0 +1,1 @@
+fn main returns r: U64 do return U64.shiftLeft(0u64 4294967295u32) endfn

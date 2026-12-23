@@ -1,0 +1,18 @@
+id = "V2-RUNTIME-integer-operand-class"
+rule = "V2-RUNTIME-integer-operand-class"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "06-runtime.md#integer-operations: both operands of add are of the one type T, so a U8 is no operand of I32.add"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@type.argumentMismatch"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 43, end = 46 }

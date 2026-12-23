@@ -19,8 +19,8 @@ use cranelift_codegen::ir::{
 use cranelift_frontend::{FunctionBuilder, FunctionBuilderContext};
 use cranelift_module::{DataId, Module};
 use vibra_exec::{
-    Block, BlockId, Callee, Function, Inst, InstKind, IntOp, ObjectKind, ReplyShape,
-    ScalarClass, ScalarOp, Slot, Terminator,
+    Block, BlockId, Callee, Function, Inst, InstKind, IntOp, ObjectKind, Part,
+    ReplyShape, ScalarClass, ScalarOp, Slot, Terminator,
 };
 use vibra_ir::Trap;
 use vibra_ir::external::host::HostOp;
@@ -28,11 +28,11 @@ use vibra_ir::external::{CompilerIntrinsic, IntegerType};
 use vibra_nexus_bridge::{
     CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, HOST_OPERATIONS, INT_TYPE_I8,
     INT_TYPE_I16, INT_TYPE_I32, INT_TYPE_I64, INT_TYPE_U8, INT_TYPE_U16, INT_TYPE_U32,
-    INT_TYPE_U64, INTRINSICS, KIND_LIST, KIND_RECORD, KIND_TUPLE, KIND_VARIANT,
-    KIND_WRAPPER, MAX_SWITCH_TARGETS, OP_I64_ADD, OP_I64_EQ, OP_I64_LT_S, OP_I64_SUB,
-    OP_INT_ADD, OP_INT_DIV, OP_INT_EQUAL, OP_INT_LESS, OP_INT_MUL, OP_INT_REM,
-    OP_INT_SHIFT_LEFT, OP_INT_SHIFT_RIGHT, OP_INT_SUB, STATUS_PROCEED, int_op_code,
-    trap_number,
+    INT_TYPE_U64, INTRINSICS, KIND_INTERFACE, KIND_LIST, KIND_RECORD, KIND_TUPLE,
+    KIND_VARIANT, KIND_WRAPPER, MAX_SWITCH_TARGETS, OP_I64_ADD, OP_I64_EQ, OP_I64_LT_S,
+    OP_I64_SUB, OP_INT_ADD, OP_INT_DIV, OP_INT_EQUAL, OP_INT_LESS, OP_INT_MUL,
+    OP_INT_REM, OP_INT_SHIFT_LEFT, OP_INT_SHIFT_RIGHT, OP_INT_SUB, SELECT_CHOICE,
+    SELECT_MEMBER, STATUS_PROCEED, int_op_code, trap_number,
 };
 
 use crate::error::EmitError;
@@ -77,7 +77,9 @@ pub const fn op_code(op: ScalarOp) -> u32 {
 /// calls, by name, in the order of that list. A kind whose arm chooses between
 /// two routines lists both. `Jump`, which is a jump inside the step function,
 /// lists none, and so does `EntryParams`, which has no arm: the parameters of
-/// the entry are slots of its frame, and no code is emitted for them. `Await`
+/// the entry are slots of its frame, and no code is emitted for them, and
+/// `Types` and `Implementations`, whose tables are two tables of the
+/// descriptor each. `Await`
 /// is a Call or a TailCall whose callee is a plan, so its two routines are
 /// named in the arms of those two terminators, under the plan callee.
 ///
@@ -90,6 +92,7 @@ pub const fn op_code(op: ScalarOp) -> u32 {
 pub const CALLS: &[(InstKind, &[&str])] = &[
     (InstKind::Scalar, &["nexus_scalar"]),
     (InstKind::Constant, &["nexus_constant"]),
+    (InstKind::Reduce, &["nexus_reduce"]),
     (InstKind::Copy, &["nexus_copy"]),
     (InstKind::Move, &["nexus_move"]),
     (InstKind::Drop, &["nexus_drop"]),
@@ -100,6 +103,10 @@ pub const CALLS: &[(InstKind, &[&str])] = &[
     (InstKind::Variant, &["nexus_variant"]),
     (InstKind::Function, &["nexus_function"]),
     (InstKind::Plan, &["nexus_plan"]),
+    (InstKind::Type, &["nexus_type"]),
+    (InstKind::Instantiate, &["nexus_instantiate"]),
+    (InstKind::Select, &["nexus_select"]),
+    (InstKind::Sealed, &["nexus_sealed"]),
     (InstKind::Jump, &[]),
     (InstKind::Branch, &["nexus_branch"]),
     (InstKind::Switch, &["nexus_switch"]),
@@ -108,12 +115,15 @@ pub const CALLS: &[(InstKind, &[&str])] = &[
         InstKind::TailCall,
         &["nexus_tail_call", "nexus_tail_call_value"],
     ),
+    (InstKind::TestWorld, &["nexus_world"]),
     (InstKind::Host, &["nexus_host"]),
     (InstKind::Global, &["nexus_global"]),
     (InstKind::Return, &["nexus_ret"]),
     (InstKind::Trap, &["nexus_trap"]),
     (InstKind::EntryParams, &[]),
     (InstKind::Await, &["nexus_await", "nexus_tail_await"]),
+    (InstKind::Types, &[]),
+    (InstKind::Implementations, &[]),
 ];
 
 const fn same(left: &[u8], right: &[u8]) -> bool {
@@ -462,6 +472,7 @@ impl Translator<'_, '_, '_> {
                     &[ctx, dst, constant],
                 )
             }
+            Inst::Reduce => self.checked(routine!(Reduce, "nexus_reduce"), &[ctx]),
             Inst::Copy { dst, src } => {
                 let (dst, src) = (self.imm32(dst.0), self.imm32(src.0));
                 self.checked(routine!(Copy, "nexus_copy"), &[ctx, dst, src])
@@ -487,22 +498,23 @@ impl Translator<'_, '_, '_> {
                 let (left, right) = (self.imm32(left.0), self.imm32(right.0));
                 self.checked(routine!(Op, "nexus_op"), &[ctx, dst, op, left, right])
             }
-            // The origin of the instruction is not passed: the context's
-            // method takes none, as in the stepper's arm.
+            // The origin of the instruction is passed, as in the stepper's
+            // arm: the failure of an assertion row records it.
             Inst::Intrinsic {
                 dst,
                 intrinsic,
                 args,
-                ..
+                origin,
             } => {
                 let Some(row) = row_number(*intrinsic) else {
                     return Err(EmitError::UnsupportedIntrinsic(intrinsic.symbol()));
                 };
                 let (operands, length) = self.list(&slots(args))?;
                 let (row, dst) = (self.imm32(row), self.imm32(dst.0));
+                let origin = self.imm32(origin.0);
                 self.checked(
                     routine!(Intrinsic, "nexus_intrinsic"),
-                    &[ctx, row, operands, length, dst],
+                    &[ctx, row, operands, length, dst, origin],
                 )
             }
             Inst::Build {
@@ -517,6 +529,7 @@ impl Translator<'_, '_, '_> {
                     ObjectKind::Record => KIND_RECORD,
                     ObjectKind::Enum => KIND_VARIANT,
                     ObjectKind::Wrapper => KIND_WRAPPER,
+                    ObjectKind::Interface => KIND_INTERFACE,
                     _ => return Err(EmitError::Unsupported("an object kind")),
                 };
                 let (cells, length) = self.list(&slots(cells))?;
@@ -559,6 +572,44 @@ impl Translator<'_, '_, '_> {
                     routine!(Plan, "nexus_plan"),
                     &[ctx, dst, function, captures, length],
                 )
+            }
+            Inst::Type { dst, ty } => {
+                let (dst, index) = (self.imm32(dst.0), self.imm32(ty.0));
+                self.checked(routine!(Type, "nexus_type"), &[ctx, dst, index])
+            }
+            Inst::Instantiate { dst, ty, args } => {
+                let (args, length) = self.list(&slots(args))?;
+                let (dst, index) = (self.imm32(dst.0), self.imm32(ty.0));
+                self.checked(
+                    routine!(Instantiate, "nexus_instantiate"),
+                    &[ctx, dst, index, args, length],
+                )
+            }
+            Inst::Select {
+                dst,
+                interface,
+                part,
+                receiver,
+                arguments,
+            } => {
+                let (arguments, length) = self.list(&slots(arguments))?;
+                let (code, index) = match part {
+                    Part::Member(member) => (SELECT_MEMBER, *member),
+                    Part::Choice(choice) => (SELECT_CHOICE, *choice),
+                };
+                let (dst, interface) = (self.imm32(dst.0), self.imm32(*interface));
+                let (code, index) = (self.imm32(code), self.imm32(index));
+                let receiver = self.imm32(receiver.0);
+                self.checked(
+                    routine!(Select, "nexus_select"),
+                    &[
+                        ctx, dst, interface, code, index, receiver, arguments, length,
+                    ],
+                )
+            }
+            Inst::Sealed { dst, object } => {
+                let (dst, object) = (self.imm32(dst.0), self.imm32(object.0));
+                self.checked(routine!(Sealed, "nexus_sealed"), &[ctx, dst, object])
             }
             // A kind outside `GENERATED`, which emission refuses before it
             // translates anything.
@@ -646,12 +697,13 @@ impl Translator<'_, '_, '_> {
                             &[ctx, function, list, length, dst, resume],
                         )
                     }
-                    Callee::Indirect(slot) => {
+                    Callee::Indirect(slot, origin) => {
+                        let origin = self.imm32(origin.0);
                         let (list, length) = self.list(&slots(args))?;
                         let slot = self.imm32(slot.0);
                         self.finishing(
                             routine!(Call, "nexus_call_value"),
-                            &[ctx, slot, list, length, dst, resume],
+                            &[ctx, slot, list, length, dst, resume, origin],
                         )
                     }
                     // Verification gives an `await` no operand: the plan
@@ -675,12 +727,13 @@ impl Translator<'_, '_, '_> {
                         &[ctx, function, list, length],
                     )
                 }
-                Callee::Indirect(slot) => {
+                Callee::Indirect(slot, origin) => {
+                    let origin = self.imm32(origin.0);
                     let (list, length) = self.list(&slots(args))?;
                     let slot = self.imm32(slot.0);
                     self.finishing(
                         routine!(TailCall, "nexus_tail_call_value"),
-                        &[ctx, slot, list, length],
+                        &[ctx, slot, list, length, origin],
                     )
                 }
                 Callee::Plan { plan, origin } => {
@@ -695,6 +748,22 @@ impl Translator<'_, '_, '_> {
             // The routine saves the resume block in the frame, and the step
             // gives its status to the dispatcher: nothing of the step is left
             // to run after the request.
+            Terminator::TestWorld {
+                op,
+                args,
+                dst,
+                resume,
+            } => {
+                // Zero binds the root. Member ordinals follow the test registry.
+                let row = op.map_or(0, |member| member as u32 + 1);
+                let number = self.imm32(row);
+                let (list, length) = self.list(&slots(args))?;
+                let (dst, resume) = (self.imm32(dst.0), self.imm32(resume.0));
+                self.finishing(
+                    routine!(TestWorld, "nexus_world"),
+                    &[ctx, number, list, length, dst, resume],
+                )
+            }
             Terminator::Host {
                 op,
                 grant,

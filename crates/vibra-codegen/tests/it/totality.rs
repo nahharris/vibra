@@ -6,7 +6,8 @@
 
 use vibra_codegen::{CALLS, EmitError, GENERATED, emit};
 use vibra_exec::{
-    ConstId, Constant, Inst, InstKind, RULES, ScalarClass, ScalarOp, Slot, verified,
+    ConstId, Constant, ExpectedClass, Inst, InstKind, RULES, ScalarClass, ScalarOp,
+    Slot, intrinsic_rule, verified,
 };
 use vibra_ir::external::CompilerIntrinsic;
 use vibra_nexus_bridge::ROUTINES;
@@ -80,17 +81,17 @@ fn a_row_the_bridge_lacks_anywhere_refuses_the_whole_program() {
     }
     assert!(mixed.kinds().contains(&InstKind::Intrinsic));
     assert!(GENERATED.contains(&InstKind::Intrinsic));
-    assert!(!vibra_nexus_bridge::INTRINSICS.contains(&CompilerIntrinsic::StrLength));
+    assert!(!vibra_nexus_bridge::INTRINSICS.contains(&CompilerIntrinsic::DictFromList));
     let proof = verified(&mixed).expect("verified");
     for target in TARGETS {
         assert_eq!(
             emit(proof, &target, &inputs(&mixed)).err(),
-            Some(EmitError::UnsupportedIntrinsic("str.length".to_owned()))
+            Some(EmitError::UnsupportedIntrinsic("dict.fromList".to_owned()))
         );
     }
     assert_eq!(
-        EmitError::UnsupportedIntrinsic("str.length".to_owned()).to_string(),
-        "the code generator does not support the compiler row `str.length`"
+        EmitError::UnsupportedIntrinsic("dict.fromList".to_owned()).to_string(),
+        "the code generator does not support the compiler row `dict.fromList`"
     );
 }
 
@@ -127,11 +128,92 @@ fn every_row_is_generated_or_refused_by_name() {
         }
         refused += 1;
     }
-    assert_eq!(refused, rows.len() - 2);
+    // `u8.equal`, `fs.validNames`, the three assertion rows, the 59 plain and 60 checked
+    // integer rows, the four list rows, the 56 conversions, `str.equal`, the 14
+    // float rows, six byte rows, `dict.entries`, the two character rows and the
+    // 20 number text rows, the three grant narrowings, the seven other text rows and
+    // the two steps of `Iter` run.
+    assert_eq!(refused, rows.len() - vibra_nexus_bridge::INTRINSICS.len());
+    assert_eq!(
+        vibra_nexus_bridge::INTRINSICS.len(),
+        5 + 59 + 60 + 4 + 56 + 1 + 14 + 6 + 1 + 2 + 20 + 3 + 7 + 2
+    );
     let both = crate::programs::compiler_rows();
     let proof = verified(&both).expect("verified");
     for target in TARGETS {
         let result = emit(proof, &target, &inputs(&both));
+        assert!(result.is_ok(), "{:?}", result.err());
+    }
+    // Every integer and list row the bridge runs, `toStr` and `parse` of an
+    // integer included, each over operands of the classes its rule owes (a
+    // scalar, or an empty list for an object), in one program.
+    let mut functions = vec![function(
+        "main",
+        0,
+        false,
+        1,
+        vec![block(vec![scalar(0, 0)], ret(0))],
+    )];
+    for row in vibra_nexus_bridge::INTRINSICS {
+        let list = matches!(
+            row,
+            CompilerIntrinsic::ListLength
+                | CompilerIntrinsic::ListAppend
+                | CompilerIntrinsic::ListConcat
+                | CompilerIntrinsic::ListSlice
+                | CompilerIntrinsic::ListNext
+                | CompilerIntrinsic::DictNext
+                | CompilerIntrinsic::BytesConcat
+                | CompilerIntrinsic::BytesEqual
+                | CompilerIntrinsic::BytesFromList
+                | CompilerIntrinsic::BytesLength
+                | CompilerIntrinsic::BytesSlice
+                | CompilerIntrinsic::BytesToList
+        );
+        if !matches!(row, CompilerIntrinsic::Integer(..)) && !list {
+            continue;
+        }
+        let rule = intrinsic_rule(*row).expect("a row the bridge runs has a rule");
+        let mut insts = Vec::new();
+        let mut operands = Vec::new();
+        for (slot, class) in (0_u32..).zip(rule.operands) {
+            insts.push(match class {
+                ExpectedClass::Scalar(class) => Inst::Scalar {
+                    dst: Slot(slot),
+                    class: *class,
+                    bits: 1,
+                },
+                ExpectedClass::Element => Inst::Scalar {
+                    dst: Slot(slot),
+                    class: ScalarClass::I32,
+                    bits: 1,
+                },
+                // Emission reads the class alone: an empty list stands for
+                // the text of a `parse` row too.
+                ExpectedClass::Object => Inst::Build {
+                    dst: Slot(slot),
+                    kind: vibra_exec::ObjectKind::List,
+                    variant: 0,
+                    cells: Vec::new(),
+                },
+                other => panic!("{}: no operand of {other:?}", row.symbol()),
+            });
+            operands.push(slot);
+        }
+        let dst = u32::try_from(operands.len()).unwrap();
+        insts.push(crate::programs::intrinsic(dst, *row, &operands));
+        functions.push(function(
+            &row.symbol(),
+            0,
+            false,
+            dst + 1,
+            vec![block(insts, ret(dst))],
+        ));
+    }
+    let every = program(functions);
+    let proof = verified(&every).expect("every integer and list row verifies");
+    for target in TARGETS {
+        let result = emit(proof, &target, &inputs(&every));
         assert!(result.is_ok(), "{:?}", result.err());
     }
 }
@@ -193,8 +275,8 @@ fn every_scalar_operation_the_stepper_runs_is_generated() {
 
 /// The kinds no routine is called for, each with the line of the generator's
 /// source that emits it: a jump inside the step function, and the parameters of
-/// the entry, which are rows of the descriptor.
-const INLINE: [(&str, &str, &str); 2] = [
+/// the entry and the type table, which are rows of the descriptor.
+const INLINE: [(&str, &str, &str); 4] = [
     (
         "Jump",
         include_str!("../../src/function.rs"),
@@ -204,6 +286,16 @@ const INLINE: [(&str, &str, &str); 2] = [
         "EntryParams",
         include_str!("../../src/descriptor.rs"),
         "    for (position, param) in program.entry_params.iter().enumerate() {",
+    ),
+    (
+        "Types",
+        include_str!("../../src/descriptor.rs"),
+        "    for (position, node) in program.types.iter().enumerate() {",
+    ),
+    (
+        "Implementations",
+        include_str!("../../src/descriptor.rs"),
+        "    for (position, implementation) in program.implementations.iter().enumerate() {",
     ),
 ];
 
@@ -228,7 +320,11 @@ fn missing_parts(kinds: &[&str]) -> Vec<String> {
     let mut missing = Vec::new();
     for kind in kinds {
         for (has, part) in [
-            (ruled.contains(kind), "no rejection of the verifier"),
+            // Reduce is slotless. Its shape is enforced by the unit variant.
+            (
+                ruled.contains(kind) || *kind == "Reduce",
+                "no rejection of the verifier",
+            ),
             (stepped.contains(kind), "no stepper arm"),
             (generated.contains(kind), "no generated form"),
             (

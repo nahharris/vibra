@@ -6,6 +6,7 @@ description = "06-runtime.md#evaluation: each tuple operand lands in its own slo
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

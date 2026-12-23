@@ -1,0 +1,15 @@
+use @std.fs.DirReadText enduse
+
+use @std.io.StdoutText enduse
+
+use @std.process.ExitCode enduse
+
+proc main
+  takes {files: {notes: Option(DirReadText)} out: StdoutText}
+  returns code: ExitCode
+  performs {StdoutText}
+  do
+    let Option.none() be files.notes else return ExitCode(1u8) endlet
+    let _ be await StdoutText.write(out "absent\n") endlet
+    return ExitCode(0u8)
+endproc

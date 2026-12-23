@@ -10,11 +10,13 @@ use vibra_host::driver::Completion;
 use vibra_host::trace::Event;
 use vibra_ir::arena::{class, kind};
 use vibra_ir::authority::{
-    Entered, GrantToken, HostArgument, HostCompletion, HostContext, HostFault,
-    HostFsKind, HostOk, HostReply, HostRequest, Issued, NarrowRequest, Narrowed,
-    Receipt,
+    Entered, GrantToken, HostArgument, HostCompletion, HostContext, HostErrorCase,
+    HostFault, HostFsKind, HostOk, HostReply, HostRequest, Issued, NarrowRequest,
+    Narrowed, Receipt,
 };
-use vibra_ir::external::host::{HostOp, HostType, TestWorldOp};
+use vibra_ir::external::host::{
+    HostErrorType, HostOp, HostType, SHARED_ERROR_CASES, TestWorldOp,
+};
 use vibra_ir::{Trap, Value};
 use vibra_nexus::reply::ReplyShape;
 use vibra_nexus::{Cell, Context, Halt, UNBOUNDED};
@@ -23,15 +25,18 @@ use super::origin;
 
 const TOKEN: GrantToken = GrantToken::new(3, 8, 1);
 
-/// A correctly typed success for every registry row, including the ones
-/// the verifier must refuse. Exercise the runtime independently of the list.
-struct Success {
+/// Check the borrowed request independently of the selected reply.
+struct Responder {
     op: HostOp,
     commits: u32,
+    swap_clock: bool,
+    failure: Option<HostErrorCase>,
+    calls: u32,
 }
 
-impl HostContext for Success {
+impl HostContext for Responder {
     fn host(&mut self, request: HostRequest<'_>) -> Result<HostCompletion, HostFault> {
+        self.calls += 1;
         assert_eq!(request.grant, TOKEN);
         assert_eq!(request.op, self.op);
         let row = self.op.row();
@@ -47,6 +52,13 @@ impl HostContext for Success {
                 other => panic!("uncovered parameter {other:?}"),
             }
         }
+        if let Some(case) = self.failure {
+            return Ok(HostCompletion {
+                receipt: (case.case() == "outcomeUnknown")
+                    .then_some(Receipt::new(3, 1)),
+                reply: HostReply::Err(case),
+            });
+        }
         let ok = match row.ok {
             HostType::Str => HostOk::Text("hé".into()),
             HostType::Bytes => HostOk::Bytes(vec![1, 0, 255, 3]),
@@ -58,6 +70,8 @@ impl HostContext for Success {
                 kind: HostFsKind::File,
                 size: 4,
             },
+            HostType::I64 if self.swap_clock => HostOk::U64(0),
+            HostType::U64 if self.swap_clock => HostOk::I64(0),
             HostType::I64 => HostOk::I64(-1),
             HostType::U64 => HostOk::U64(5),
             other => panic!("uncovered result {other:?}"),
@@ -96,6 +110,8 @@ fn check_payload(ctx: &mut Context<'_>, ty: HostType) {
     assert_eq!(store.variant(result), Ok(1));
     let payload = store.cell(result, 0).unwrap();
     match ty {
+        HostType::I64 => assert_eq!(payload, Cell::i64(u64::MAX)),
+        HostType::U64 => assert_eq!(payload, Cell::i64(5)),
         HostType::Void => assert_eq!(payload, Cell::EMPTY),
         HostType::Str => {
             assert_eq!(store.text(payload.as_ref().unwrap()).unwrap(), "hé")
@@ -114,7 +130,72 @@ fn check_payload(ctx: &mut Context<'_>, ty: HostType) {
                 assert_eq!(store.text(text).unwrap(), expected);
             }
         }
+        HostType::FsMetadata => {
+            let record = payload.as_ref().unwrap();
+            assert_eq!(store.kind(record), Ok(kind::RECORD));
+            let tag = store.cell(record, 0).unwrap().as_ref().unwrap();
+            assert_eq!(store.variant(tag), Ok(0));
+            assert_eq!(store.cell(record, 1), Ok(Cell::i64(4)));
+        }
         other => panic!("unexpected success for {other:?}"),
+    }
+}
+
+fn install_request(ctx: &mut Context<'_>, op: HostOp) -> Vec<u32> {
+    let row = op.row();
+    let grant = ctx.install_grant(TOKEN).unwrap();
+    ctx.set_slot(0, grant).unwrap();
+    let mut args = Vec::new();
+    for (slot, param) in (1..).zip(row.parameters) {
+        match param.ty {
+            HostType::U64 => ctx.scalar(slot, class::I64, 4).unwrap(),
+            HostType::Bytes => ctx.constant_bytes(slot, &[0, 255]).unwrap(),
+            HostType::Str => ctx.constant_text(slot, kind::STR, "λ").unwrap(),
+            HostType::RelativePath => {
+                ctx.constant_text(slot, kind::STR, "λ").unwrap();
+                ctx.build(slot, kind::LIST, 0, &[slot]).unwrap();
+                ctx.build(slot, kind::WRAPPER, 0, &[slot]).unwrap();
+            }
+            other => panic!("unexpected operand {other:?}"),
+        }
+        args.push(slot);
+    }
+    args
+}
+
+#[test]
+fn swapped_clock_tags_never_commit_or_resume() {
+    for op in [HostOp::TimeNowWall, HostOp::TimeNowMonotonic] {
+        let mut driver = Responder {
+            op,
+            commits: 0,
+            failure: None,
+            calls: 0,
+            swap_clock: true,
+        };
+        let mut ctx = Context::new(LIMIT, 0, &mut driver);
+        ctx.enter(0, 2).unwrap();
+        let grant = ctx.install_grant(TOKEN).unwrap();
+        ctx.set_slot(0, grant).unwrap();
+        let cases = op
+            .row()
+            .error
+            .cases()
+            .into_iter()
+            .zip(0..)
+            .collect::<Vec<_>>();
+        let shape = ReplyShape {
+            ok: 1,
+            err: 0,
+            cases: &cases,
+        };
+        let live = ctx.live_size();
+        assert_eq!(ctx.host(op, 0, &[], shape, 1, 5), Err(Halt::Trap));
+        assert_eq!(ctx.trap_record().unwrap().trap, Trap::InvalidHostValue);
+        assert_eq!(ctx.resume(), Ok(0));
+        assert_eq!(ctx.slot(1), Ok(Cell::EMPTY));
+        assert_eq!(ctx.live_size(), live);
+        assert_eq!(driver.commits, 0);
     }
 }
 
@@ -123,26 +204,16 @@ fn host_rows_are_exactly_the_operations_the_argument_reader_and_reply_writer_cov
     let mut covered = Vec::new();
     for op in HostOp::ALL {
         let row = op.row();
-        let mut driver = Success { op, commits: 0 };
+        let mut driver = Responder {
+            op,
+            commits: 0,
+            failure: None,
+            calls: 0,
+            swap_clock: false,
+        };
         let mut ctx = Context::new(LIMIT, 0, &mut driver);
         ctx.enter(0, 4).unwrap();
-        let grant = ctx.install_grant(TOKEN).unwrap();
-        ctx.set_slot(0, grant).unwrap();
-        let mut args = Vec::new();
-        for (slot, param) in (1..).zip(row.parameters) {
-            match param.ty {
-                HostType::U64 => ctx.scalar(slot, class::I64, 4).unwrap(),
-                HostType::Bytes => ctx.constant_bytes(slot, &[0, 255]).unwrap(),
-                HostType::Str => ctx.constant_text(slot, kind::STR, "λ").unwrap(),
-                HostType::RelativePath => {
-                    ctx.constant_text(slot, kind::STR, "λ").unwrap();
-                    ctx.build(slot, kind::LIST, 0, &[slot]).unwrap();
-                    ctx.build(slot, kind::WRAPPER, 0, &[slot]).unwrap();
-                }
-                other => panic!("unexpected operand {other:?}"),
-            }
-            args.push(slot);
-        }
+        let args = install_request(&mut ctx, op);
         let cases = row.error.cases().into_iter().zip(0..).collect::<Vec<_>>();
         let shape = ReplyShape {
             ok: 1,
@@ -166,9 +237,15 @@ fn host_rows_are_exactly_the_operations_the_argument_reader_and_reply_writer_cov
                 assert_eq!(driver.commits, 0);
             }
             Err(Halt::Exhausted) => panic!("unexpected exhaustion for {op:?}"),
+            Err(Halt::Reductions | Halt::Failed) => {
+                panic!("a host transfer is no assertion: {op:?}")
+            }
         }
     }
-    assert_eq!(covered, HOST_ROWS);
+    assert_eq!(covered.len(), HOST_ROWS.len());
+    for op in covered {
+        assert!(HOST_ROWS.contains(&op), "{op:?}");
+    }
 }
 
 #[test]
@@ -251,4 +328,100 @@ fn atk_native_grant_stale() {
     } if at == &case.origin));
     assert_eq!(observed.reads(), 0);
     assert_eq!(reply, None);
+}
+
+#[test]
+fn shared_failures_resume_once_and_foreign_errors_never_publish() {
+    assert_eq!(HOST_ROWS.len(), 17);
+    for &op in HOST_ROWS {
+        let error = op.row().error;
+        let cases = error.cases().into_iter().rev().zip(0..).collect::<Vec<_>>();
+        let shape = ReplyShape {
+            ok: 1,
+            err: 0,
+            cases: &cases,
+        };
+        let foreign = if error == HostErrorType::Io {
+            HostErrorType::Fs
+        } else {
+            HostErrorType::Io
+        };
+        for (ty, name) in SHARED_ERROR_CASES
+            .map(|name| (error, name))
+            .into_iter()
+            .chain([(foreign, "outcomeUnknown")])
+        {
+            let mut driver = Responder {
+                op,
+                calls: 0,
+                commits: 0,
+                swap_clock: false,
+                failure: Some(HostErrorCase::new(ty, name).unwrap()),
+            };
+            let mut ctx = Context::new(LIMIT, 0, &mut driver);
+            ctx.enter(0, 4).unwrap();
+            let args = install_request(&mut ctx, op);
+            let live = ctx.live_size();
+            let transfer = Context::host(&mut ctx, op, 0, &args, shape, 3, 5);
+            if ty == foreign {
+                assert_eq!(transfer, Err(Halt::Trap));
+                assert_eq!(ctx.trap_record().unwrap().trap, Trap::InvalidHostValue);
+                assert_eq!(ctx.resume(), Ok(0));
+                assert_eq!(ctx.slot(3), Ok(Cell::EMPTY));
+            } else {
+                assert_eq!(transfer, Ok(()), "{op:?} {name}");
+                assert_eq!(ctx.resume(), Ok(5));
+                let result = ctx.slot(3).unwrap().as_ref().unwrap();
+                let store = ctx.store();
+                assert_eq!(store.variant(result), Ok(shape.err));
+                let tag = store.cell(result, 0).unwrap().as_ref().unwrap();
+                assert_eq!(store.len(tag), Ok(0));
+                let index = store.variant(tag).unwrap() as usize;
+                assert_eq!(cases[index].0, name);
+                ctx.drop_slot(3).unwrap();
+            }
+            assert_eq!(ctx.live_size(), live);
+            ctx.scalar(3, class::I32, 0).unwrap();
+            assert_eq!(ctx.ret(3), Ok(true));
+            assert_eq!(ctx.live_size(), 0);
+            assert_eq!(driver.calls, 1);
+            assert_eq!(
+                driver.commits,
+                u32::from(ty == error && name == "outcomeUnknown")
+            );
+        }
+    }
+}
+
+#[test]
+fn unknown_completion_survives_a_yield_without_retry() {
+    let mut case = Scenario::new("a.txt", origin(42));
+    case.answer = |mut completion| {
+        let Completion::Completed { reply, .. } = &mut completion else {
+            panic!("expected the submitted read")
+        };
+        *reply = HostReply::Err(
+            HostErrorCase::new(HostErrorType::Fs, "outcomeUnknown").unwrap(),
+        );
+        completion
+    };
+    for quota in [1, UNBOUNDED] {
+        // Scenario also checks exactly one dispatch, resume and storage balance.
+        let (observed, reply) = case.step(quota, LIMIT, false);
+        assert_eq!(observed.ending, Entered::Returned(0));
+        assert_eq!(observed.reads(), 1);
+        assert_eq!(
+            reply,
+            Some(Value::Variant {
+                case: "err".into(),
+                fields: vec![(
+                    "error".into(),
+                    Value::Variant {
+                        case: "outcomeUnknown".into(),
+                        fields: vec![]
+                    }
+                )]
+            })
+        );
+    }
 }

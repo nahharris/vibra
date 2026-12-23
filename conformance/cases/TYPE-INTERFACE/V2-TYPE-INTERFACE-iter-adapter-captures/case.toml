@@ -1,0 +1,13 @@
+id = "V2-TYPE-INTERFACE-iter-adapter-captures"
+rule = "V2-TYPE-INTERFACE-iter-adapter-captures"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#iteration: an adapter keeps its source and what its callback captures after the function that built it returned, and two consumers of it, one of its remainder, are independent"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

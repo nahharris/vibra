@@ -23,8 +23,9 @@
 //!   routines are nevertheless memory-safe when the rule is broken.
 //! - No routine panics or unwinds. A routine answers `STATUS_CONTINUE` when it
 //!   completed, [`STATUS_TRAP`] when a trap was recorded, and
-//!   [`STATUS_EXHAUSTED`] at the host event. Exceptions are documented on the
-//!   routine.
+//!   [`STATUS_EXHAUSTED`] at the host event, and [`nexus_intrinsic`] answers
+//!   [`STATUS_FAILED`] when an assertion did not hold. Exceptions are
+//!   documented on the routine.
 //!
 //! # The list
 //!
@@ -42,14 +43,15 @@ use vibra_ir::external::host::HostOp;
 /// this list, so the list is part of the ABI: a row is added at its end.
 pub use vibra_nexus::INTRINSICS;
 use vibra_nexus::reply::ReplyShape;
-use vibra_nexus::{Cell, Context, Halt};
+use vibra_nexus::{Callable, Cell, Context, Halt, Part};
 
 use crate::abi::{
-    CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, KIND_LIST, KIND_RECORD, KIND_TUPLE,
-    KIND_VARIANT, KIND_WRAPPER, NexusContext, STATUS_CONTINUE, STATUS_DONE,
-    STATUS_EXHAUSTED, STATUS_PROCEED, STATUS_TRAP, decode_scalar_op, trap_of_number,
+    CLASS_F32, CLASS_F64, CLASS_I32, CLASS_I64, KIND_INTERFACE, KIND_LIST, KIND_RECORD,
+    KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER, NexusContext, SELECT_CHOICE, SELECT_MEMBER,
+    STATUS_CONTINUE, STATUS_DONE, STATUS_EXHAUSTED, STATUS_FAILED, STATUS_PROCEED,
+    STATUS_TRAP, decode_scalar_op, trap_of_number,
 };
-use crate::admission::{Admitted, ConstantData, FunctionInfo};
+use crate::admission::{ConstantData, FunctionInfo, Image};
 
 type Done<T> = Result<T, Halt>;
 
@@ -75,6 +77,9 @@ pub const HOST_OPERATIONS: &[HostOp] = &[
     HostOp::EnvReadVar,
     HostOp::EnvReadArgs,
     HostOp::RandomGenerateBytes,
+    HostOp::TimeNowWall,
+    HostOp::TimeNowMonotonic,
+    HostOp::FsMetadataStat,
 ];
 
 /// An exported routine: the code generator's import list, one entry at a time.
@@ -103,7 +108,7 @@ pub const ROUTINES: &[Routine] = &[
     },
     Routine {
         name: "nexus_call_value",
-        signature: "uint32_t nexus_call_value(NexusContext *, uint32_t callee, const uint32_t *args, uint32_t argc, uint32_t dst, uint32_t resume)",
+        signature: "uint32_t nexus_call_value(NexusContext *, uint32_t callee, const uint32_t *args, uint32_t argc, uint32_t dst, uint32_t resume, uint32_t origin)",
         methods: &["call_value"],
     },
     Routine {
@@ -113,7 +118,7 @@ pub const ROUTINES: &[Routine] = &[
     },
     Routine {
         name: "nexus_tail_call_value",
-        signature: "uint32_t nexus_tail_call_value(NexusContext *, uint32_t callee, const uint32_t *args, uint32_t argc)",
+        signature: "uint32_t nexus_tail_call_value(NexusContext *, uint32_t callee, const uint32_t *args, uint32_t argc, uint32_t origin)",
         methods: &["tail_call_value"],
     },
     Routine {
@@ -178,7 +183,7 @@ pub const ROUTINES: &[Routine] = &[
     },
     Routine {
         name: "nexus_intrinsic",
-        signature: "uint32_t nexus_intrinsic(NexusContext *, uint32_t row, const uint32_t *operands, uint32_t count, uint32_t dst)",
+        signature: "uint32_t nexus_intrinsic(NexusContext *, uint32_t row, const uint32_t *operands, uint32_t count, uint32_t dst, uint32_t origin)",
         methods: &["intrinsic"],
     },
     Routine {
@@ -207,6 +212,16 @@ pub const ROUTINES: &[Routine] = &[
         methods: &["plan"],
     },
     Routine {
+        name: "nexus_type",
+        signature: "uint32_t nexus_type(NexusContext *, uint32_t dst, uint32_t index)",
+        methods: &["type_descriptor"],
+    },
+    Routine {
+        name: "nexus_instantiate",
+        signature: "uint32_t nexus_instantiate(NexusContext *, uint32_t dst, uint32_t index, const uint32_t *args, uint32_t count)",
+        methods: &["instantiate"],
+    },
+    Routine {
         name: "nexus_branch",
         signature: "uint64_t nexus_branch(NexusContext *, uint32_t cond, uint32_t then_block, uint32_t else_block)",
         methods: &["branch"],
@@ -216,23 +231,45 @@ pub const ROUTINES: &[Routine] = &[
         signature: "uint64_t nexus_switch(NexusContext *, uint32_t value, const uint32_t *targets, uint32_t count, uint32_t default_block)",
         methods: &["switch"],
     },
+    Routine {
+        name: "nexus_select",
+        signature: "uint32_t nexus_select(NexusContext *, uint32_t dst, uint32_t interface, uint32_t part, uint32_t index, uint32_t receiver, const uint32_t *args, uint32_t count)",
+        methods: &["select"],
+    },
+    Routine {
+        name: "nexus_sealed",
+        signature: "uint32_t nexus_sealed(NexusContext *, uint32_t dst, uint32_t object)",
+        methods: &["sealed_of"],
+    },
+    Routine {
+        name: "nexus_world",
+        signature: "uint32_t nexus_world(NexusContext *, uint32_t row, const uint32_t *args, uint32_t count, uint32_t dst, uint32_t resume)",
+        methods: &["world_member"],
+    },
+    Routine {
+        name: "nexus_reduce",
+        signature: "uint32_t nexus_reduce(NexusContext *)",
+        methods: &["reduce"],
+    },
 ];
 
 /// What a routine can reach: the context and the admitted program. It lives on
 /// the dispatcher's stack for one step, and `*mut NexusContext` is its address.
 pub(crate) struct Session<'a, 'h> {
     pub(crate) ctx: &'a mut Context<'h>,
-    pub(crate) code: &'a Admitted,
+    pub(crate) code: &'a Image,
 }
 
 const fn halt_status(halt: Halt) -> u32 {
     match halt {
         Halt::Trap => STATUS_TRAP,
+        Halt::Reductions => crate::STATUS_REDUCTIONS,
         Halt::Exhausted => STATUS_EXHAUSTED,
+        Halt::Failed => STATUS_FAILED,
     }
 }
 
-impl Session<'_, '_> {
+impl<'a> Session<'a, '_> {
     fn defect(&mut self) -> Halt {
         self.ctx.trap(Trap::InvalidCheckedProgram, 0)
     }
@@ -253,6 +290,19 @@ impl Session<'_, '_> {
             return Err(self.defect());
         }
         Ok(info)
+    }
+
+    /// What the image has at the function a value names, as the header of a
+    /// value over it must say: a function that takes an environment.
+    fn callable(&self) -> impl Fn(u32) -> Option<Callable> + 'a {
+        let functions = &self.code.functions;
+        move |function| {
+            let info = functions.get(usize::try_from(function).ok()?)?;
+            info.env.then_some(Callable {
+                slots: info.slots,
+                params: info.params,
+            })
+        }
     }
 
     /// The running function, whose blocks bound every block a routine names.
@@ -410,6 +460,7 @@ const fn object_kind(code: u32) -> Option<u8> {
         KIND_RECORD => Some(kind::RECORD),
         KIND_VARIANT => Some(kind::VARIANT),
         KIND_WRAPPER => Some(kind::WRAPPER),
+        KIND_INTERFACE => Some(kind::INTERFACE),
         _ => None,
     }
 }
@@ -456,11 +507,16 @@ pub unsafe extern "C" fn nexus_call_value(
     argc: u32,
     dst: u32,
     resume: u32,
+    origin: u32,
 ) -> u32 {
     routine(ctx, |session| {
+        let origin = session.origin(origin)?;
         let args = session.operands(args, argc)?;
         let resume = session.block(resume)?;
-        session.ctx.call_value(callee, args, dst, resume)?;
+        let program = session.callable();
+        session
+            .ctx
+            .call_value(callee, args, dst, resume, origin, program)?;
         Ok(STATUS_CONTINUE)
     })
 }
@@ -498,10 +554,13 @@ pub unsafe extern "C" fn nexus_tail_call_value(
     callee: u32,
     args: *const u32,
     argc: u32,
+    origin: u32,
 ) -> u32 {
     routine(ctx, |session| {
+        let origin = session.origin(origin)?;
         let args = session.operands(args, argc)?;
-        session.ctx.tail_call_value(callee, args)?;
+        let program = session.callable();
+        session.ctx.tail_call_value(callee, args, origin, program)?;
         Ok(STATUS_CONTINUE)
     })
 }
@@ -806,6 +865,9 @@ pub unsafe extern "C" fn nexus_op(
 /// in [`INTRINSICS`]. A number past that list, an operand count that is not
 /// the row's, an operand that is no value of the row's parameter, and a `dst`
 /// that holds anything but the 32-bit zero an empty slot holds are defects.
+/// `origin` is the origin ordinal of the call, which the failure of an
+/// assertion row records; an assertion that does not hold answers
+/// [`STATUS_FAILED`].
 ///
 /// # Safety
 ///
@@ -817,6 +879,7 @@ pub unsafe extern "C" fn nexus_intrinsic(
     operands: *const u32,
     count: u32,
     dst: u32,
+    origin: u32,
 ) -> u32 {
     routine(ctx, |session| {
         let operands = session.operands(operands, count)?;
@@ -825,7 +888,8 @@ pub unsafe extern "C" fn nexus_intrinsic(
             return Err(session.defect());
         };
         let dst = session.empty(dst)?;
-        session.ctx.intrinsic(row, operands, dst)?;
+        let origin = session.origin(origin)?;
+        session.ctx.intrinsic(row, operands, dst, origin)?;
         Ok(STATUS_CONTINUE)
     })
 }
@@ -943,6 +1007,52 @@ pub unsafe extern "C" fn nexus_plan(
     })
 }
 
+/// Writes the descriptor of node `index` of the program's type table to the
+/// empty slot `dst`: a cell of class `TYPE` that holds the index. An `index`
+/// the table does not hold, and the index of an open node, are defects.
+///
+/// # Safety
+///
+/// The contract of the module.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nexus_type(
+    ctx: *mut NexusContext,
+    dst: u32,
+    index: u32,
+) -> u32 {
+    routine(ctx, |session| {
+        session.ctx.type_descriptor(dst, index)?;
+        Ok(STATUS_CONTINUE)
+    })
+}
+
+/// Writes to the empty slot `dst` the descriptor of node `index` of the
+/// program's type table with each of its type parameters replaced: parameter
+/// `i` by the node the descriptor in slot `args[i]` holds. The operands are
+/// borrowed. The result is the node the context's table already holds for
+/// that type, or one interned now, which is charged to the limit and lives as
+/// long as the context: a limit that does not cover it is exhaustion. An
+/// `index` the table does not hold, a `count` other than the number of
+/// parameters of the node, and an operand that is no descriptor are defects.
+///
+/// # Safety
+///
+/// The contract of the module.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nexus_instantiate(
+    ctx: *mut NexusContext,
+    dst: u32,
+    index: u32,
+    args: *const u32,
+    count: u32,
+) -> u32 {
+    routine(ctx, |session| {
+        let args = session.operands(args, count)?;
+        session.ctx.instantiate(dst, index, args)?;
+        Ok(STATUS_CONTINUE)
+    })
+}
+
 /// The block a `Branch` continues at: `then_block` when the borrowed scalar in
 /// `cond` is nonzero, `else_block` otherwise. Answers a `u64`: the block in the
 /// low 32 bits and a status in the high 32 (`STATUS_CONTINUE`, or a trap or
@@ -984,5 +1094,108 @@ pub unsafe extern "C" fn nexus_switch(
         let targets = session.list(targets, count, MAX_SWITCH_TARGETS)?;
         let block = session.ctx.switch(value, targets, default)?;
         session.block(block)
+    })
+}
+
+/// Selects the row of the implementation table of interface `interface`
+/// that the borrowed descriptors in `receiver` and `args` name, and writes
+/// to the empty slot `dst` the part of it `part` and `index` name: with
+/// [`SELECT_MEMBER`], a function value over the row's entry for member
+/// `index` that holds the descriptor of each binder; with [`SELECT_CHOICE`],
+/// the descriptor of choice `index` instantiated over the binders, interned
+/// as [`nexus_instantiate`] interns. Another `part`, an operand that is no
+/// descriptor, no row or two rows that match, and a member or choice the row
+/// does not have are defects.
+///
+/// # Safety
+///
+/// The contract of the module.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nexus_select(
+    ctx: *mut NexusContext,
+    dst: u32,
+    interface: u32,
+    part: u32,
+    index: u32,
+    receiver: u32,
+    args: *const u32,
+    count: u32,
+) -> u32 {
+    routine(ctx, |session| {
+        let part = match part {
+            SELECT_MEMBER => Part::Member(index),
+            SELECT_CHOICE => Part::Choice(index),
+            _ => return Err(session.defect()),
+        };
+        let args = session.operands(args, count)?;
+        session.ctx.select(dst, interface, part, receiver, args)?;
+        Ok(STATUS_CONTINUE)
+    })
+}
+
+/// Writes to `dst`, as an `I32`, which value of an interface value type the
+/// borrowed object in `object` is: `1` for a sealed grant and `0` for an
+/// interface value. An object of any other kind is a defect.
+///
+/// # Safety
+///
+/// The contract of the module.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nexus_sealed(
+    ctx: *mut NexusContext,
+    dst: u32,
+    object: u32,
+) -> u32 {
+    routine(ctx, |session| {
+        session.ctx.sealed_of(dst, object)?;
+        Ok(STATUS_CONTINUE)
+    })
+}
+/// Bind the test root (zero) or call a test-world member (one-based).
+/// Only the harness archive defines this symbol.
+///
+/// # Safety
+/// The contract of the module.
+#[cfg(feature = "harness")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nexus_world(
+    ctx: *mut NexusContext,
+    row: u32,
+    args: *const u32,
+    count: u32,
+    dst: u32,
+    resume: u32,
+) -> u32 {
+    routine(ctx, |session| {
+        let member = match row.checked_sub(1) {
+            None => None,
+            Some(i) => Some(
+                *vibra_ir::external::host::TestWorldOp::ALL
+                    .get(usize::try_from(i).map_err(|_| session.defect())?)
+                    .ok_or_else(|| session.defect())?,
+            ),
+        };
+        if usize::try_from(count).ok()
+            != Some(member.map_or(0, |op| op.row().labelled.len() + 1))
+        {
+            return Err(session.defect());
+        }
+        let args = session.operands(args, count)?;
+        let dst = session.empty(dst)?;
+        let resume = session.block(resume)?;
+        session.ctx.world_member(member, args, dst, resume)?;
+        Ok(STATUS_CONTINUE)
+    })
+}
+
+/// Enters a checked node without advancing the resume point.
+///
+/// # Safety
+/// The contract of the module.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn nexus_reduce(ctx: *mut NexusContext) -> u32 {
+    routine(ctx, |session| {
+        session.ctx.reduce()?;
+        Ok(STATUS_CONTINUE)
     })
 }

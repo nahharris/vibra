@@ -1,0 +1,13 @@
+id = "V2-CONTRACT-where-else-record-boundary"
+rule = "V2-CONTRACT-where-else-record-boundary"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#guards-with-else: a declared record with where … else is ok where its predicate holds of the assembled representation and err where it does not"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

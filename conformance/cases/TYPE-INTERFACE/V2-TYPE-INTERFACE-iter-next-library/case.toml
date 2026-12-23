@@ -1,0 +1,13 @@
+id = "V2-TYPE-INTERFACE-iter-next-library"
+rule = "V2-TYPE-INTERFACE-iter-next-library"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#iteration: successive steps of a Str give its scalars, of a Bytes its bytes, and of an Option its one item"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

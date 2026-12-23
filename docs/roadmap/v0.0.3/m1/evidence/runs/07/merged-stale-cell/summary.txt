@@ -1,0 +1,14 @@
+tested 086ef4cf0655f1dd7676dbf57814bd24b8be946b
+fmt exit 0 : cargo fmt --all --check
+clippy exit 0 : cargo clippy --locked --offline --workspace --all-targets --all-features -- -D warnings
+system exit 0 : cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
+harness exit 0 : cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
+build exit 0 : cargo test --locked --offline -p vibra-build --all-features
+differential exit 101 : cargo test --locked --offline -p vibra-conformance --all-features differential
+coverage exit 0 : cargo test --locked --offline -p vibra-conformance --all-features coverage
+workspace exit 101 : cargo test --locked --offline --workspace --all-targets --all-features --no-fail-fast
+corpus exit 0 : cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases
+doc exit 0 : cargo doc --locked --offline --workspace --no-deps --all-features
+boundary exit 0 : cargo test --locked --offline -p vibra-conformance --test it -- architecture_boundary:: diagnostic_registry:: evidence:: ambient_reads::
+linux-clippy exit 0 : cargo clippy --locked --offline --workspace --all-targets --all-features --target x86_64-unknown-linux-gnu --target-dir target/linux-lint -- -D warnings
+diff-check exit 0 : git diff --check

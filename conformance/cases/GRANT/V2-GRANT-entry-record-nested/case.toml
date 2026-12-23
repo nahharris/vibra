@@ -1,0 +1,14 @@
+id = "V2-GRANT-entry-record-nested"
+rule = "V2-GRANT-entry-record-nested"
+profile = "interpreterV2"
+operation = "workspaceRun"
+description = "04-programs-and-packages.md#targets: a record parameter has one leaf for each field, named by the parameter and the fields through nested records; the required leaf @io.std.out and the optional leaf @io.std.log arrive in the record, Option.some for the acquired optional leaf, and @tail after them"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+hostWorld = "world.vibon"
+
+[expect]
+verdict = "accepted"
+targetRun = "target-run.vibon"

@@ -1,0 +1,12 @@
+id = "V2-TOOL-interpret-record-refused"
+rule = "V2-TOOL-interpret-record-refused"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#what-has-no-encoding: a record result exposes a callable statically"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "refuted"

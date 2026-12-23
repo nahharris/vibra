@@ -192,6 +192,16 @@ pub struct Facts {
     /// Entry reachability distinguishes unconditional edges from members
     /// reachable only when a model is widened to their host interface.
     pub(crate) unconditional: BTreeSet<usize>,
+    /// The members a call of `Equatable` or `Ordered` that selects no
+    /// implementation statically may enter, and those a comparison of dict
+    /// keys open in a type parameter may enter: entered unless the caller of
+    /// [`crate::CheckedProgram::reachable_admitting`] leaves one out.
+    pub(crate) structural: BTreeSet<usize>,
+    /// Generic direct edges retain their substitution for destination dispatch.
+    pub(crate) direct: Vec<(usize, Vec<Type>)>,
+    /// Open destination calls and the conservative union of their targets.
+    pub(crate) destinations: Vec<ContractCall>,
+    pub(crate) candidates: BTreeSet<usize>,
     pub(crate) models: BTreeMap<TypeId, BTreeSet<usize>>,
     pub(crate) widenings: BTreeSet<TypeId>,
     /// The callables it creates as values, each with its type.
@@ -211,9 +221,44 @@ impl Facts {
         }
     }
 
+    pub(crate) fn direct(&mut self, function: usize, arguments: &[Type]) {
+        if arguments.is_empty() {
+            self.enter([function]);
+        } else {
+            self.calls.insert(function);
+            self.direct.push((function, arguments.to_vec()));
+        }
+    }
+
+    /// The comparisons of keys of `key` a dict operation makes: a run enters
+    /// only the members [`key_targets`] gives, while [`Facts::calls`] keeps
+    /// every `Ordered.compare` member, as the check of module-value cycles
+    /// has always read it.
+    pub(crate) fn compare_keys(&mut self, tables: &Tables<'_>, key: &Type) {
+        self.calls.extend(ordered_targets(tables));
+        if key.is_open() {
+            self.structural.extend(key_targets(tables, key));
+        } else {
+            self.unconditional.extend(key_targets(tables, key));
+        }
+    }
+
     pub(crate) fn dispatch(&mut self, tables: &Tables<'_>, call: &ContractCall) {
         let mut targets = contract_targets(tables, call);
-        if let Some(grant) = grant_target(tables, call) {
+        // A single abstract destination member has no receiver operand,
+        // structural fallback or sibling entries to keep in the same row.
+        // Keep all edges for the module checks. Entry reachability can
+        // narrow these edges once it knows the enclosing substitutions.
+        if matches!(call.receiver, Type::Binder(_))
+            && let Some(definition) = tables.interfaces.get(&call.interface)
+            && let [member] = definition.members()
+            && member.signature.receiver().is_none()
+            && member.default.is_none()
+        {
+            self.calls.extend(&targets);
+            self.candidates.extend(targets);
+            self.destinations.push(call.clone());
+        } else if let Some(grant) = grant_target(tables, call) {
             self.enter([grant]);
             targets.remove(&grant);
             if !targets.is_empty() {
@@ -223,6 +268,13 @@ impl Facts {
                     .or_default()
                     .extend(targets);
             }
+        } else if static_target(tables, call).is_none()
+            && [Library::Equatable, Library::Ordered]
+                .into_iter()
+                .any(|library| tables.library.get(library) == Some(&call.interface))
+        {
+            self.calls.extend(&targets);
+            self.structural.extend(targets);
         } else {
             self.enter(targets);
         }
@@ -499,6 +551,49 @@ pub(crate) fn ordered_targets(tables: &Tables<'_>) -> BTreeSet<usize> {
         .unwrap_or_default()
 }
 
+/// The `Ordered.compare` members a comparison of two keys of `key` can
+/// enter (`docs/spec/02-type-system.md`, "Dict keys, equality, and order"):
+/// as for a contract call, the one member a closed key selects. An atom
+/// compares by its spelling and enters none, and a tuple or a record enters
+/// those of its components. A key open in a type parameter of its body, and
+/// a component no implementation selects, can enter every member.
+pub(crate) fn key_targets(tables: &Tables<'_>, key: &Type) -> BTreeSet<usize> {
+    let Some(ordered) = tables.library.get(Library::Ordered) else {
+        return BTreeSet::new();
+    };
+    if key.is_open() {
+        return ordered_targets(tables);
+    }
+    let mut targets = BTreeSet::new();
+    let mut pending = vec![key];
+    while let Some(ty) = pending.pop() {
+        match ty {
+            Type::Atom | Type::AtomSingleton(_) => {}
+            Type::Tuple(components) => pending.extend(components),
+            Type::Record(fields) => {
+                pending.extend(fields.entries().iter().map(|(_, ty)| ty));
+            }
+            _ => {
+                let call = ContractCall {
+                    interface: ordered.clone(),
+                    member: "compare".to_owned(),
+                    receiver: ty.clone(),
+                    arguments: Vec::new(),
+                    choices: crate::NamedTypes::empty(),
+                    member_arguments: Vec::new(),
+                };
+                match static_target(tables, &call) {
+                    Some(target) => {
+                        targets.insert(target);
+                    }
+                    None => return ordered_targets(tables),
+                }
+            }
+        }
+    }
+    targets
+}
+
 fn check_names_distinct<'a>(
     what: &'static str,
     names: impl IntoIterator<Item = &'a TypeId>,
@@ -732,6 +827,13 @@ impl CheckedModuleSet {
             },
         )?;
         Ok(ty)
+    }
+
+    /// Whether a closed result type admits canonical observation. A held
+    /// value behind an interface still needs a run-time check.
+    #[must_use]
+    pub fn is_encodable(&self, ty: &Type) -> bool {
+        self.tables().supports_encoding(ty, true)
     }
 
     fn tables(&self) -> Tables<'_> {
@@ -1041,8 +1143,10 @@ impl CheckedModuleSet {
                     argument.check_depth()?;
                 }
                 checker.check_built_dict(*intrinsic, type_arguments)?;
-                if *intrinsic == CompilerIntrinsic::DictFromList {
-                    gathered.facts.enter(ordered_targets(tables));
+                if *intrinsic == CompilerIntrinsic::DictFromList
+                    && let Some(key) = type_arguments.first()
+                {
+                    gathered.facts.compare_keys(tables, key);
                 }
                 let parameters = row
                     .parameters
@@ -1139,6 +1243,16 @@ impl CheckedModuleSet {
     #[must_use]
     pub fn static_contract_target(&self, call: &ContractCall) -> Option<usize> {
         static_target(&self.tables(), call)
+    }
+
+    /// The member of its interface a sealed grant enters at a checked
+    /// contract call on an interface value: the interface's own host-bound
+    /// or narrowing binding of the member. `None` for a call whose receiver
+    /// is no interface value, and for a member the interface does not bind
+    /// so.
+    #[must_use]
+    pub fn grant_contract_target(&self, call: &ContractCall) -> Option<usize> {
+        grant_target(&self.tables(), call)
     }
 
     pub(crate) fn entry_target(

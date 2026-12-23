@@ -53,6 +53,8 @@ pub enum BuildError {
     /// The binding plan and the entry's shape make no launch record; the text
     /// names what disagrees.
     LaunchRecord(&'static str),
+    /// The checked program is no harness root; the text names why.
+    Root(&'static str),
     /// A list of host symbols is not the one the checked program and its
     /// startup plan give.
     Symbols {
@@ -114,9 +116,14 @@ impl BuildError {
             Self::Verify(error) if error.kind == VerifyErrorKind::FrameTooLarge => {
                 DiagnosticCode::ToolLimitExceeded
             }
-            Self::Lower(LowerError::LeafCount { .. } | LowerError::Malformed(_))
+            Self::Lower(
+                LowerError::LeafCount { .. }
+                | LowerError::LeafName { .. }
+                | LowerError::Malformed(_),
+            )
             | Self::Verify(_)
             | Self::LaunchRecord(_)
+            | Self::Root(_)
             | Self::Symbols { .. }
             | Self::Emit(
                 EmitError::UnlistedOperation(_)
@@ -180,6 +187,9 @@ impl fmt::Display for BuildError {
                 formatter,
                 "the binding plan and the entry's shape make no launch record: {what}"
             ),
+            Self::Root(what) => {
+                write!(formatter, "the program is no harness root: {what}")
+            }
             Self::Symbols {
                 list,
                 found,

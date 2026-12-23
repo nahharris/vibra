@@ -634,6 +634,8 @@ enum Reason {
 /// The gate of one call: it decides what only the opened object decides,
 /// against the same ancestry step 3 decided.
 struct Admission<'c> {
+    write_budget: u64,
+    reductions_exhausted: bool,
     slots: &'c mut [Slot],
     slot: u32,
     may: &'static [FoundAction],
@@ -718,6 +720,10 @@ impl Admission<'_> {
 }
 
 impl Gate for Admission<'_> {
+    fn admit_write(&mut self, bytes: u64) -> bool {
+        self.reductions_exhausted = bytes > self.write_budget;
+        !self.reductions_exhausted
+    }
     fn admit(&mut self, found: &Found<'_>) -> Result<Reserved, Refused> {
         if self.answer.is_some() {
             self.twice = true;
@@ -1820,6 +1826,13 @@ fn decode_policy(
 
 impl HostContext for Context<'_> {
     fn host(&mut self, request: HostRequest<'_>) -> Result<HostCompletion, HostFault> {
+        self.host_with_budget(request, u64::MAX)
+    }
+    fn host_with_budget(
+        &mut self,
+        request: HostRequest<'_>,
+        write_budget: u64,
+    ) -> Result<HostCompletion, HostFault> {
         // Step 1.
         let slot = self.validate(request.grant, Some(request.op))?;
         let error = request.op.row().error;
@@ -1856,6 +1869,8 @@ impl HostContext for Context<'_> {
             operand: derived.operand,
         };
         let mut gate = Admission {
+            write_budget,
+            reductions_exhausted: false,
             slots: &mut self.slots,
             slot,
             may: derived.may,
@@ -1867,6 +1882,10 @@ impl HostContext for Context<'_> {
             twice: false,
         };
         let completion = self.driver.get_mut().call(resource, &action, &mut gate);
+        if gate.reductions_exhausted {
+            self.release_all(slot, fixed);
+            return Err(HostFault::Reductions);
+        }
         let (answer, twice) = (gate.answer, gate.twice);
         let reserved = Charge {
             input: fixed

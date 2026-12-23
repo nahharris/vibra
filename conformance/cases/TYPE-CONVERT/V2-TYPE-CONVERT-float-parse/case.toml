@@ -6,6 +6,7 @@ description = "06-runtime.md#floating-point-operations: TryFrom(Str) on a float 
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

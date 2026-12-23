@@ -1,0 +1,45 @@
+fn pred takes {n: I32} returns r: Option(I32) do
+  if Equatable.equal(n 0i32) then return Option.none() endif
+  return Option.some(value: I32.sub(n 1i32))
+endfn
+
+proc arm takes {n: I32 acc: I32} returns r: I32 visibility @public do
+  return match pred(n)
+    case Option.none() acc
+    case Option.some(value: m) await arm(m I32.add(acc 1i32))
+  endmatch
+endproc
+
+proc branch takes {n: I32 acc: I32} returns r: I32 visibility @public do
+  return if Equatable.equal(n 0i32) then acc
+    else await branch(I32.sub(n 1i32) I32.add(acc 1i32)) endif
+endproc
+
+interface Spin
+  visibility @public
+  proc spin takes {value: Self n: I32 acc: I32} returns r: I32 endproc
+endinterface
+
+type Loop of I32
+  visibility @public
+  representation @public
+  impl Spin
+    proc spin takes {value: Self n: I32 acc: I32} returns r: I32 do
+      return await through(value n acc)
+    endproc
+  endimpl
+endtype
+
+proc through(T) takes {value: T n: I32 acc: I32} returns r: I32
+  given {T: Spin} performs {Spin} visibility @public do
+  let next: Proc({T I32 I32} I32 {Spin}) be Spin.spin endlet
+  if Equatable.equal(n 0i32) then return acc endif
+  return await next(value I32.sub(n 1i32) I32.add(acc 1i32))
+endproc
+
+proc done takes {acc: I32} returns r: I32 do return acc endproc
+
+fn later takes {n: I32 acc: I32} returns plan: Intent(I32) visibility @public do
+  return if Equatable.equal(n 0i32) then done(acc)
+    else later(I32.sub(n 1i32) I32.add(acc 1i32)) endif
+endfn

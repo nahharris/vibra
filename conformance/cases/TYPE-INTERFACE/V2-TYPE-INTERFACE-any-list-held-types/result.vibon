@@ -1,0 +1,1 @@
+{format: @value.v2 typeInfo: {kind: @list arguments: [@any]} value: {kind: @list values: [{kind: @interface held: {format: @value.v2 typeInfo: @u8 value: 200u8}} {kind: @interface held: {format: @value.v2 typeInfo: {kind: @tuple arguments: [@u8 @u8]} value: {kind: @tuple values: [1u8 2u8]}}}]}}

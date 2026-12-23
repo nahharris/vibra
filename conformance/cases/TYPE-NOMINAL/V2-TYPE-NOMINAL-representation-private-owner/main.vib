@@ -1,0 +1,2 @@
+type Token of U8 visibility @public representation @private endtype
+fn main returns r: Token do return Token(7u8) endfn

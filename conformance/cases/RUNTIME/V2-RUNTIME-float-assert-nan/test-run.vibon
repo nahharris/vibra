@@ -1,0 +1,7 @@
+{
+  format: @testRun.v2
+  result: @command.ok
+  tests: [
+    {name: @tests.run."one nan" result: @test.passed auditTrace: {format: @auditTrace.v2 revision: "sha256:c9e21ba91c1edfa7381d5a9e9914eb8d6cbc0cdcb4771d105a0f300080da1c3d" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
+  ]
+}

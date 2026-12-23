@@ -1,0 +1,4 @@
+type Box(T) of {label: Str item: T} endtype
+fn item(T) takes {box: Box(T)} returns r: T do return box.item endfn
+fn second(T U) takes {first: T pair: {a: U b: T}} returns r: U do return pair.a endfn
+fn main returns r: {Str U8 U8} do return {item(Box(label: "a" item: "warm")) item(Box(label: "b" item: 7u8)) second("x" {a: 9u8 b: "y"})} endfn

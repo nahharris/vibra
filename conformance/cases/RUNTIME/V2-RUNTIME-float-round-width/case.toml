@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-float-round-width"
+rule = "V2-RUNTIME-float-round-width"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#floating-point-operations: arithmetic rounds to nearest, ties to even, at the precision of its type: 2^24 + 1 ties to 2^24 in F32 and is exact in F64"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-lookup-present-none"
+rule = "V2-RUNTIME-lookup-present-none"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#evaluation: a list item or a dict value that is itself none is some of none, and an absent one is none"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

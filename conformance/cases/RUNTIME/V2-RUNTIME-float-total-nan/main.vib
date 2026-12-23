@@ -1,0 +1,12 @@
+fn main
+  returns r: {Ordering Ordering Ordering Bool}
+  do
+    let nan be F32.div(0.0f32 0.0f32) endlet
+    let negated be F32.neg(nan) endlet
+    return {
+      F32.compareTotal(nan negated)
+      F32.compareTotal(F32.div(1.0f32 0.0f32) negated)
+      F32.compareTotal(negated F32.div(-1.0f32 0.0f32))
+      F32.equal(nan negated)
+    }
+endfn

@@ -6,6 +6,7 @@ description = "02-type-system.md#scalars: an unsuffixed literal takes its expect
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

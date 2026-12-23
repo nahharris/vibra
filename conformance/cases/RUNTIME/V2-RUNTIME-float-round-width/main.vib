@@ -1,0 +1,1 @@
+fn main returns r: {F32 F64} do return {F32.add(16777216.0f32 1.0f32) F64.add(16777216.0f64 1.0f64)} endfn

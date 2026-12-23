@@ -1171,10 +1171,10 @@ impl WorldDriver {
                 stdin_read(input, action, gate)
             }
             (Held::Stdout, HostOp::IoStdoutText | HostOp::IoStdoutBytes) => {
-                stream_write(&mut self.stdout, action.operand)
+                stream_write(gate, &mut self.stdout, action.operand)
             }
             (Held::Stderr, HostOp::IoStderrText | HostOp::IoStderrBytes) => {
-                stream_write(&mut self.stderr, action.operand)
+                stream_write(gate, &mut self.stderr, action.operand)
             }
             (Held::Variables, HostOp::EnvReadVar) => {
                 let Operand::Text(name) = action.operand else {
@@ -1372,6 +1372,9 @@ fn filesystem_call(
             if admit(gate, found, names, None, LINKS).is_none() {
                 return Answer::Refused;
             }
+            if !gate.admit_write(size) {
+                return Answer::Refused;
+            }
             filesystem.write(path, contents.to_vec());
             Answer::Ok(HostOk::Void, moved(0, size))
         }
@@ -1438,10 +1441,17 @@ fn stdin_read(input: &mut Input, action: &Action<'_>, gate: &mut dyn Gate) -> An
 }
 
 /// A write to a standard stream: the whole value, appended in order.
-fn stream_write(stream: &mut Vec<u8>, operand: Operand<'_>) -> Answer {
+fn stream_write(
+    gate: &mut dyn Gate,
+    stream: &mut Vec<u8>,
+    operand: Operand<'_>,
+) -> Answer {
     let Some(contents) = written(operand) else {
         return Answer::NotSubmitted("unsupported");
     };
+    if !gate.admit_write(length(contents)) {
+        return Answer::Refused;
+    }
     stream.extend_from_slice(contents);
     Answer::Ok(HostOk::Void, moved(0, length(contents)))
 }

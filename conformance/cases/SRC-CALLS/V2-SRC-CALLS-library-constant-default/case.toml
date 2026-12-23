@@ -1,0 +1,13 @@
+id = "V2-SRC-CALLS-library-constant-default"
+rule = "V2-SRC-CALLS-library-constant-default"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#constant-expressions-and-constant-patterns: library construction as a constant default"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

@@ -461,3 +461,41 @@ fn a_never_typed_call_leaves() {
                   fn halt returns r: I32 do spin(0i32) endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "1i32").as_str()));
 }
+
+#[test]
+fn library_constants_keep_their_values() {
+    use vibra_fmt::format_document;
+    use vibra_syntax::parse_source;
+
+    let format = |source: &str| {
+        format_document(&parse_source(None, source.as_bytes())).unwrap_or_default()
+    };
+    for source in [
+        include_str!(
+            "../../../../../conformance/cases/SRC-CALLS/V2-SRC-CALLS-library-constant-default/main.vib"
+        ),
+        include_str!(
+            "../../../../../conformance/cases/CONTRACT/V2-CONTRACT-library-constant-guard/main.vib"
+        ),
+        include_str!(
+            "../../../../../conformance/cases/TYPE-CONTROL/V2-TYPE-CONTROL-library-constant-pattern/main.vib"
+        ),
+    ] {
+        let formatted = format(source);
+        assert_eq!(format(&formatted), formatted);
+        assert_eq!(run(&formatted).as_deref(), Ok(value("u8", "1u8").as_str()));
+    }
+}
+
+#[test]
+fn library_constants_still_require_constant_elements() {
+    let source = "fn pick labelled {xs: Bytes be Bytes([compute()])} returns r: Bytes do return xs endfn\n\
+                  fn compute returns r: U8 do return 1u8 endfn\n";
+    assert_eq!(
+        faults(source),
+        [(
+            DiagnosticCode::TypeNotConstant,
+            at(source, "Bytes([compute()])", 0)
+        )]
+    );
+}

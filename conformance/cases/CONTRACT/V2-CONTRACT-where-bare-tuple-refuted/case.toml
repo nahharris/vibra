@@ -1,0 +1,19 @@
+id = "V2-CONTRACT-where-bare-tuple-refuted"
+rule = "V2-CONTRACT-where-bare-tuple-refuted"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "02-type-system.md#bare-guards: GUARD-1: a constant construction of a declared tuple whose bare where is false of the assembled components is @contract.refuted at the predicate, related to the construction, and the forms after it are checked"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@contract.refuted"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 29, end = 38 }
+related = [{ source = "src/app/main.vib", span = { start = 204, end = 217 } }]

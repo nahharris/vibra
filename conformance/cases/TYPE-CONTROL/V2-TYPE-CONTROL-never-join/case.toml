@@ -1,0 +1,13 @@
+id = "V2-TYPE-CONTROL-never-join"
+rule = "V2-TYPE-CONTROL-never-join"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#return-and-never: only the continuing arm supplies the binding, and the actual return passes through ensures"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

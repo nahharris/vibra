@@ -1,0 +1,19 @@
+interface Split
+  fn parts
+    takes {value: Self}
+    returns r: {Self Option(Self) Result(U8 Self) List(Self) {left: Self right: U8}}
+  endfn
+  impl U8
+    fn parts
+      takes {value: Self}
+      returns r: {Self Option(Self) Result(U8 Self) List(Self) {left: Self right: U8}}
+      do
+        return {value Option.some(value: 1u8) Result.err(error: 2u8) [3u8 4u8] {left: 5u8 right: 6u8}}
+    endfn
+  endimpl
+endinterface
+
+fn main returns r: {Split Option(Split) Result(U8 Split) List(Split) {left: Split right: U8}} do
+  let s: Split be 0u8 endlet
+  return Split.parts(s)
+endfn

@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-integer-neg-minimum"
+rule = "V2-RUNTIME-integer-neg-minimum"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#integer-operations: neg of a signed type is exact negation, and the minimum negates to the maximum"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

@@ -1,0 +1,13 @@
+id = "V2-TYPE-INTERFACE-iter-next-exhausted"
+rule = "V2-TYPE-INTERFACE-iter-next-exhausted"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#iteration: an empty List, Dict, Str, Bytes and Option give none, and so does the remainder of one item"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

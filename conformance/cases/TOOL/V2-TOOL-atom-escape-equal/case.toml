@@ -6,6 +6,7 @@ description = "01-source-language.md#atoms: a string part equals a string part b
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

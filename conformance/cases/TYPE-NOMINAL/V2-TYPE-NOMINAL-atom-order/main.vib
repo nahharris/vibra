@@ -1,0 +1,12 @@
+fn order
+  takes {a: Atom b: Atom}
+  returns r: Ordering
+  do
+    return Ordered.compare(a b)
+endfn
+
+fn main
+  returns r: {Ordering Ordering Ordering Ordering Ordering}
+  do
+    return {order(@a @ab) order(@b @ab) order(@"é" @"z") order(@"é" @"😀") order(@k.(1) @k.(1))}
+endfn

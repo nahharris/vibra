@@ -36,6 +36,11 @@ pub const STATUS_WAIT: u32 = 4;
 /// initialized and is now in `dst`. No frame was pushed, so the step carries
 /// on at its `resume` block instead of returning.
 pub const STATUS_PROCEED: u32 = 5;
+/// Status: an assertion did not hold and its failure is recorded in the
+/// context. Only [`crate::nexus_intrinsic`] answers it, for an assertion row.
+pub const STATUS_FAILED: u32 = 6;
+/// The test item exhausted its reduction budget.
+pub const STATUS_REDUCTIONS: u32 = 7;
 
 /// `nexus_scalar` class: `char`, `void`, and integers up to 32 bits.
 pub const CLASS_I32: u32 = 0;
@@ -195,6 +200,14 @@ pub const KIND_RECORD: u32 = 2;
 pub const KIND_VARIANT: u32 = 3;
 /// `nexus_build` kind: wrapper.
 pub const KIND_WRAPPER: u32 = 4;
+/// `nexus_build` kind: interface value (the held value, then the descriptor
+/// of its type).
+pub const KIND_INTERFACE: u32 = 5;
+
+/// `nexus_select` part: the entry of a member, as a function value.
+pub const SELECT_MEMBER: u32 = 0;
+/// `nexus_select` part: a choice, as a descriptor.
+pub const SELECT_CHOICE: u32 = 1;
 
 /// `nexus_trap` number: the trap of a program the toolchain should have
 /// refused.
@@ -338,6 +351,51 @@ pub struct VibraParam {
     pub reserved: u32,
 }
 
+/// A node of the program's type table. 16 bytes, 4-aligned. The object holds
+/// no head row and no name of a type: `head` is a number two nodes share or
+/// do not.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VibraType {
+    /// The form: a code of [`vibra_nexus::types::form`].
+    pub form: u32,
+    /// The head: a head row, the component count of a tuple, the position of
+    /// a parameter, or zero.
+    pub head: u32,
+    /// The position of the node's first component in
+    /// [`VibraProgram::type_components`].
+    pub first: u32,
+    /// The number of components.
+    pub count: u32,
+}
+
+/// One implementation of the program's implementation table. 32 bytes,
+/// 4-aligned. Its keys and its choices are nodes of the type table open in
+/// its binders. Its words are, from `first` in
+/// [`VibraProgram::implementation_words`], the `arguments` keys of the
+/// positional arguments, the `choices` choices, and for each of the `members`
+/// members its number and its entry function.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VibraImplementation {
+    /// The interface: a number the rows of one interface share.
+    pub interface: u32,
+    /// The number of binders the keys are open in.
+    pub binders: u32,
+    /// The receiver key.
+    pub receiver: u32,
+    /// The position of the row's first word.
+    pub first: u32,
+    /// The number of positional argument keys.
+    pub arguments: u32,
+    /// The number of choices.
+    pub choices: u32,
+    /// The number of members.
+    pub members: u32,
+    /// Zero.
+    pub reserved: u32,
+}
+
 /// The name of the CPU baseline of every x86-64 target: the instructions the
 /// architecture guarantees, and no feature a machine has beside them.
 pub const X86_64_BASELINE: &str = "x86-64";
@@ -373,7 +431,7 @@ pub const ARCHIVE_BASELINE: &str = if cfg!(target_arch = "x86_64") {
 };
 
 /// The descriptor of a native program: the one thing the launcher reads, found
-/// under the symbol [`PROGRAM_SYMBOL`]. 192 bytes, 8-aligned, on a 64-bit
+/// under the symbol [`PROGRAM_SYMBOL`]. 256 bytes, 8-aligned, on a 64-bit
 /// target.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -413,6 +471,14 @@ pub struct VibraProgram {
     pub launch_record: VibraTable<u8>,
     /// The entry's parameters, in order.
     pub params: VibraTable<VibraParam>,
+    /// The type table: the nodes, in index order.
+    pub types: VibraTable<VibraType>,
+    /// The component lists of all nodes of `types`, end to end.
+    pub type_components: VibraTable<u32>,
+    /// The implementation table: the rows, in order.
+    pub implementations: VibraTable<VibraImplementation>,
+    /// The words of all rows of `implementations`, end to end.
+    pub implementation_words: VibraTable<u32>,
 }
 
 // The descriptor is laid out for 64-bit targets: pointers are 8 bytes.
@@ -421,5 +487,9 @@ const _: () = assert!(size_of::<VibraTable<u8>>() == 16);
 const _: () = assert!(size_of::<VibraFunction>() == 24);
 const _: () = assert!(size_of::<VibraConstant>() == 24);
 const _: () = assert!(size_of::<VibraParam>() == 32);
-const _: () = assert!(size_of::<VibraProgram>() == 192);
+const _: () = assert!(size_of::<VibraType>() == 16);
+const _: () = assert!(align_of::<VibraType>() == 4);
+const _: () = assert!(size_of::<VibraImplementation>() == 32);
+const _: () = assert!(align_of::<VibraImplementation>() == 4);
+const _: () = assert!(size_of::<VibraProgram>() == 256);
 const _: () = assert!(align_of::<VibraProgram>() == 8);

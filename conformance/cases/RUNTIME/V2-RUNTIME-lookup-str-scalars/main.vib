@@ -1,0 +1,6 @@
+fn main
+  returns r: {Option(Char) Option(Char) Option(Char) Option(Char)}
+  do
+    let text be "é😀z" endlet
+    return {text(0u64) text(1u64) text(2u64) text(3u64)}
+endfn

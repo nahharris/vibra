@@ -1,0 +1,5 @@
+   Compiling vibra-conformance v0.0.1 (C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\crates\vibra-conformance)
+error: failed to remove file `C:\Users\jorge\Documents\dev\vibra\.worktrees\m1-05\target\debug\vibra-conformance.exe`
+
+Caused by:
+  Acesso negado. (os error 5)

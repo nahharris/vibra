@@ -1,0 +1,19 @@
+id = "V2-RUNTIME-integer-neg-unsigned"
+rule = "V2-RUNTIME-integer-neg-unsigned"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "06-runtime.md#integer-operations: neg exists only for a signed type, so U8.neg names no member"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@name.unknownSymbol"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 32, end = 35 }
+related = [{ source = "@std.builtin", span = { start = 19383, end = 19385 } }]

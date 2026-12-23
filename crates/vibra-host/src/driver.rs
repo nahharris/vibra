@@ -170,6 +170,12 @@ impl Refused {
 /// The answer, inside a driver's call, to what only the opened object
 /// decides.
 pub trait Gate {
+    /// Called by the test world after deciding success, just before publication.
+    /// A false answer stops the operation without changing the resource.
+    fn admit_write(&mut self, _bytes: u64) -> bool {
+        true
+    }
+
     /// Admits or refuses what the driver found. A driver calls it at most
     /// once per call, before it reads, creates, or changes anything.
     ///

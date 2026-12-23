@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-model-proc-self-reboxed"
+rule = "V2-RUNTIME-model-proc-self-reboxed"
+profile = "interpreterV2"
+operation = "workspaceTest"
+description = "02-type-system.md#interface-values: the plan a procedure member builds through an interface value runs the held model's member, and each await reboxes the Self position of its result"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"
+testRun = "test-run.vibon"

@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-checked-div-min"
+rule = "V2-RUNTIME-checked-div-min"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#integer-operations: I64.divChecked(-9223372036854775808i64 -1i64) returns overflow"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

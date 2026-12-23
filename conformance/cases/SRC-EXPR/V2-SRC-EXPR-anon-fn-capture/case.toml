@@ -6,6 +6,7 @@ description = "01-source-language.md#fn-and-proc: an anonymous fn reads a local 
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

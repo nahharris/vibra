@@ -6,6 +6,7 @@ description = "02-type-system.md#functions-as-values: an anonymous fn wraps a co
 
 [inputs]
 source = "main.vib"
+entry = '@app.main.main'
 
 [expect]
 verdict = "accepted"

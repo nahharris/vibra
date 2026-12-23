@@ -1,0 +1,13 @@
+id = "V2-TYPE-GENERIC-anonymous-creator-and-use"
+rule = "V2-TYPE-GENERIC-anonymous-creator-and-use"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#generic-instantiation: a generic anonymous callable keeps the type argument of the activation that created it and adds its own at each call, a closed type, the creator's parameter and a type built around it"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

@@ -1,0 +1,14 @@
+id = "V2-RUNTIME-held-grant-plan-stored-inert"
+rule = "V2-RUNTIME-held-grant-plan-stored-inert"
+profile = "interpreterV2"
+operation = "workspaceRun"
+description = "03-effects.md#cold-plans-and-performed-rows: plans built through an interface value, one over a sealed grant and one over a model, are stored in a record; awaiting only the model's performs no host event, so the stored grant plan leaves the trace with its startup events alone"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+hostWorld = "world.vibon"
+
+[expect]
+verdict = "accepted"
+targetRun = "target-run.vibon"

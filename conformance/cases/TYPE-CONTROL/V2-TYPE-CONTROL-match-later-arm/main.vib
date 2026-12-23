@@ -1,0 +1,16 @@
+fn main returns r: U8 do return pick(Shape.pair(inner: Option.none() other: 7u8)) endfn
+fn pick takes {s: Shape} returns r: U8 do
+  match s
+    case Shape.pair(inner: Option.some(value: v))
+      return again(v)
+    case Shape.pair(other: o)
+      return o
+    case Shape.circle(radius: d)
+      return again(d)
+  endmatch
+endfn
+fn again takes {n: U8} returns r: U8 do
+  let x be again(n) endlet
+  return x
+endfn
+type Shape case circle {radius: U8} case pair {inner: Option(U8) other: U8} endtype

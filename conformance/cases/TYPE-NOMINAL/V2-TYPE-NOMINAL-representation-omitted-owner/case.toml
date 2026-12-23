@@ -1,0 +1,13 @@
+id = "V2-TYPE-NOMINAL-representation-omitted-owner"
+rule = "V2-TYPE-NOMINAL-representation-omitted-owner"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#representation-visibility: when the representation section is omitted, it has the declaration's own visibility"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

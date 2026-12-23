@@ -1,0 +1,31 @@
+fn exhausted(T I)
+  takes {source: I}
+  returns done: Bool
+  given {I: Iter(Item: T)}
+  do
+    let Option.some(value: _) be Iter.next(source) else
+      return true
+    endlet
+    return false
+endfn
+
+fn main
+  returns r: List(Bool)
+  do
+    let items: List(I32) be [] endlet
+    let entries: Dict(U8 I32) be [:] endlet
+    let absent: Option(I32) be Option.none() endlet
+    let one be [7i32] endlet
+    let Option.some(value: {_ rest}) be Iter.next(one) else
+      return []
+    endlet
+    return [
+      exhausted(items)
+      exhausted(entries)
+      exhausted("")
+      exhausted(Bytes([]))
+      exhausted(absent)
+      exhausted(one)
+      exhausted(rest)
+    ]
+endfn

@@ -1,0 +1,13 @@
+use @std.assert enduse
+
+use @app.main enduse
+
+test "arm" do assert.equal(10000i32 await main.arm(10000i32 0i32)) endtest
+
+test "branch" do assert.equal(10000i32 await main.branch(10000i32 0i32)) endtest
+
+test "memberValue" performs {main.Spin} do
+  assert.equal(10000i32 await main.through(main.Loop(1i32) 10000i32 0i32))
+endtest
+
+test "plan" do assert.equal(10000i32 await main.later(10000i32 0i32)) endtest

@@ -1,0 +1,10 @@
+fn main returns r: {U8 U8 U8} do
+  return {pick(Option.none()) pick(Option.some(value: {5u8 Option.none()})) pick(Option.some(value: {7u8 Option.some(value: 9u8)}))}
+endfn
+fn pick takes {item: Option({U8 Option(U8)})} returns r: U8 do
+  let outer be 3u8 endlet
+  let Option.some(value: {child Option.some(value: _)}) be item else
+    return outer
+  endlet
+  return child
+endfn

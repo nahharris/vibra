@@ -93,6 +93,66 @@ fn rule(text: &str) -> Policy {
 }
 
 #[test]
+fn only_a_successful_write_needs_the_bytes_before_publication() {
+    let mut world = WorldDriver::new(&HostWorld::default());
+    let mut cx = Context::for_world(&mut world, header());
+    let root = cx.test_root().unwrap();
+    let grants = bundle(
+        member(
+            &mut cx,
+            TestWorldOp::Directory,
+            root,
+            &[files(&[(&["d", "a"], "old")])],
+        )
+        .unwrap(),
+    );
+    let write = |cx: &mut Context<'_>, path: &[String], text: &str, left| {
+        let answer = cx.host_with_budget(
+            HostRequest {
+                op: HostOp::FsWriteText,
+                grant: grant(&grants, "writeText"),
+                arguments: &[HostArgument::Path(path), HostArgument::Text(text)],
+                invocation: 2,
+                parent: Some(1),
+                origin: None,
+                room: u64::MAX,
+            },
+            left,
+        )?;
+        if let Some(receipt) = answer.receipt {
+            cx.commit(receipt)?;
+        }
+        Ok::<_, HostFault>(answer.reply)
+    };
+    let file = ["d".to_owned(), "a".to_owned()];
+    assert!(matches!(
+        write(&mut cx, &file[..1], "é", 0),
+        Ok(HostReply::Err(_))
+    ));
+    let before = cx.trace().events.len();
+    assert_eq!(write(&mut cx, &file, "é", 1), Err(HostFault::Reductions));
+    assert_eq!(cx.trace().events.len(), before);
+    let read = |cx: &mut Context<'_>| {
+        call(
+            cx,
+            HostOp::FsReadText,
+            grant(&grants, "readText"),
+            &[HostArgument::Path(&file)],
+        )
+    };
+    assert_eq!(read(&mut cx), HostReply::Ok(HostOk::Text("old".into())));
+    assert_eq!(
+        write(&mut cx, &file, "é", 2),
+        Ok(HostReply::Ok(HostOk::Void))
+    );
+    assert_eq!(read(&mut cx), HostReply::Ok(HostOk::Text("é".into())));
+    assert_eq!(
+        write(&mut cx, &file, "", 0),
+        Ok(HostReply::Ok(HostOk::Void))
+    );
+}
+
+#[test]
 fn directory_issues_six_roots_in_field_name_order() {
     let mut world = WorldDriver::new(&HostWorld::default());
     let mut cx = Context::for_world(&mut world, header());
@@ -497,4 +557,100 @@ fn a_member_with_arguments_it_does_not_take_is_an_invalid_host_value() {
             "{op:?}: {outcome:?}"
         );
     }
+}
+
+#[test]
+fn repeated_world_restarts_interleaved_clocks_and_random() {
+    let fixture = vibra_host::world::decode_world(
+        Some("world.vibon"),
+        b"{format: @hostWorld.v2 clock: {wall: -5i64 monotonic: 18446744073709551614u64 step: 1u64} random: {seed: 42u64}}",
+    ).expect("world");
+    for _ in 0..2 {
+        let mut world = WorldDriver::new(&fixture);
+        let mut cx = Context::for_world(&mut world, header());
+        let root = cx.test_root().expect("root");
+        let clocks =
+            bundle(member(&mut cx, TestWorldOp::Clocks, root, &[]).expect("clocks"));
+        let Issued::Grant(random) =
+            member(&mut cx, TestWorldOp::Random, root, &[]).expect("random")
+        else {
+            panic!("one grant");
+        };
+        let read = |cx: &mut Context<'_>| {
+            call(
+                cx,
+                HostOp::TimeNowMonotonic,
+                grant(&clocks, "monotonic"),
+                &[],
+            )
+        };
+        for (tick, count, bytes) in [
+            (u64::MAX - 1, 0, vec![]),
+            (u64::MAX, 3, vec![149, 110, 235]),
+        ] {
+            assert_eq!(read(&mut cx), HostReply::Ok(HostOk::U64(tick)));
+            assert_eq!(
+                call(&mut cx, HostOp::TimeNowWall, grant(&clocks, "wall"), &[]),
+                HostReply::Ok(HostOk::I64(-5))
+            );
+            assert_eq!(
+                call(
+                    &mut cx,
+                    HostOp::RandomGenerateBytes,
+                    random,
+                    &[HostArgument::Count(count)]
+                ),
+                HostReply::Ok(HostOk::Bytes(bytes))
+            );
+        }
+        for _ in 0..2 {
+            assert!(
+                matches!(read(&mut cx), HostReply::Err(case) if case.case() == "unavailable")
+            );
+        }
+    }
+}
+
+#[test]
+fn stream_sets_have_independent_cursors_but_share_one_input_per_set() {
+    let mut world = WorldDriver::new(&HostWorld::default());
+    let mut cx = Context::for_world(&mut world, header());
+    let root = cx.test_root().unwrap();
+    let mut streams = || {
+        bundle(
+            member(
+                &mut cx,
+                TestWorldOp::Streams,
+                root,
+                &[Value::Str("éabc".into())],
+            )
+            .unwrap(),
+        )
+    };
+    let first = streams();
+    let second = streams();
+    let bytes = grant(&first, "stdinBytes");
+    let text = grant(&first, "stdinText");
+    let mut read =
+        |op, token, count| call(&mut cx, op, token, &[HostArgument::Count(count)]);
+    assert_eq!(
+        read(HostOp::IoStdinBytes, bytes, 0),
+        HostReply::Ok(HostOk::Bytes(vec![]))
+    );
+    assert_eq!(
+        read(HostOp::IoStdinBytes, bytes, 1),
+        HostReply::Ok(HostOk::Bytes(vec![0xc3]))
+    );
+    // The continuation byte is invalid at the start of the next window.
+    assert!(
+        matches!(read(HostOp::IoStdinText, text, 4), HostReply::Err(case) if case.case() == "invalidText")
+    );
+    assert_eq!(
+        read(HostOp::IoStdinText, text, 4),
+        HostReply::Ok(HostOk::Text(String::new()))
+    );
+    assert_eq!(
+        read(HostOp::IoStdinText, grant(&second, "stdinText"), 5),
+        HostReply::Ok(HostOk::Text("éabc".into()))
+    );
 }

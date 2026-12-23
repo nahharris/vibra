@@ -1,0 +1,17 @@
+fn main returns r: U8 do
+  let Pair(_ b) be Pair(first() second()) endlet
+  return b
+endfn
+
+type Pair of {U8 U8}
+  where fn
+    takes {p: {U8 U8}}
+    returns ok: Bool
+    do
+      return Bool.true()
+  endfn
+endtype
+
+fn first returns r: U8 do return 1u8 endfn
+
+fn second returns r: U8 do return 2u8 endfn

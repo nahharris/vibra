@@ -1,0 +1,3 @@
+use @greeting.common enduse
+
+let message: Str visibility @public be common.message endlet

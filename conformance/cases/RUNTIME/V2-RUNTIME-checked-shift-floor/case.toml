@@ -1,0 +1,13 @@
+id = "V2-RUNTIME-checked-shift-floor"
+rule = "V2-RUNTIME-checked-shift-floor"
+profile = "interpreterV2"
+operation = "interpret"
+description = "06-runtime.md#integer-operations: I8.shiftRightChecked(-7i8 1u32) returns -4i8"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

@@ -1,0 +1,13 @@
+id = "V2-TYPE-NOMINAL-representation-private-owner"
+rule = "V2-TYPE-NOMINAL-representation-private-owner"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#representation-visibility: the module that declares a private representation constructs a value of that type and keeps its identity"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

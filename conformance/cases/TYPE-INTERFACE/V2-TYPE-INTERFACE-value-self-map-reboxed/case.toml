@@ -1,0 +1,13 @@
+id = "V2-TYPE-INTERFACE-value-self-map-reboxed"
+rule = "V2-TYPE-INTERFACE-value-self-map-reboxed"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#interface-values: a call through an interface value reboxes the result itself, a component of a tuple and of a record, and an argument of Option, Result and List, and leaves every other part as it is"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

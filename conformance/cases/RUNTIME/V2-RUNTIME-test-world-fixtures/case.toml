@@ -1,0 +1,19 @@
+id = "V2-RUNTIME-test-world-fixtures"
+rule = "V2-RUNTIME-test-world-fixtures"
+profile = "interpreterV2"
+operation = "workspaceTest"
+description = "04-programs-and-packages.md#test-worlds-and-grants: all six members, defaults and explicit fixtures, a conflicting setup and a successful following test without host events"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+testRun = "test-run.vibon"
+
+[[expect.diagnostics]]
+code = "@test.conflictingFixture"
+level = "@error"
+source = "tests/run.vib"
+span = { start = 642, end = 693 }

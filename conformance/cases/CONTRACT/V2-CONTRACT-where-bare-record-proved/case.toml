@@ -1,0 +1,13 @@
+id = "V2-CONTRACT-where-bare-record-proved"
+rule = "V2-CONTRACT-where-bare-record-proved"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#bare-guards: GUARD-1: a constant construction of a declared record with a bare where, written against the order of its declaration, is a value of the type whose fields are those written"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

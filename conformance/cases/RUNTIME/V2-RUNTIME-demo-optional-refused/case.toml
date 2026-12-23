@@ -1,0 +1,14 @@
+id = "V2-RUNTIME-demo-optional-refused"
+rule = "V2-RUNTIME-demo-optional-refused"
+profile = "interpreterV2"
+operation = "workspaceRun"
+description = "04-programs-and-packages.md#startup-order: the demo in a world without the optional directory; its path is still read from the arguments, the leaf is refused and holds no root and no policy, the copy is absent, and every other event is the one of the world that grants it"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+hostWorld = "world.vibon"
+
+[expect]
+verdict = "accepted"
+targetRun = "target-run.vibon"

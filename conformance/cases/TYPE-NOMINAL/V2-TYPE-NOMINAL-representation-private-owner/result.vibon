@@ -1,0 +1,1 @@
+{format: @value.v2 typeInfo: {kind: @declared path: @app.main.Token seed: "sha256:e0c590cceffb2381a712e3f9ef48373c30cd6a502ba77b5d80874ac4d5693057" arguments: []} value: {kind: @wrapper typeInfo: {kind: @declared path: @app.main.Token seed: "sha256:e0c590cceffb2381a712e3f9ef48373c30cd6a502ba77b5d80874ac4d5693057" arguments: []} value: 7u8}}

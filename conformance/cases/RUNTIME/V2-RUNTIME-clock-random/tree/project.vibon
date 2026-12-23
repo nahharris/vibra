@@ -1,0 +1,8 @@
+{format: @project.v2 package: {name: "clock" version: "0.1.0"}
+ targets: [{name: @app kind: @bin root: "src/app" entry: @app.main.main
+ effects: [@std.time.MonotonicClock @std.random.RandomBytes @std.time.WallClock]
+ grants: [
+   @mono: {provider: @host.time.monotonic resource: {kind: @systemClock} after: []}
+   @random: {provider: @host.random resource: {kind: @systemRandom} after: []}
+   @wall: {provider: @host.time.wall resource: {kind: @systemClock} after: []}
+ ]}] dependencies: [:]}

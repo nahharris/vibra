@@ -32,6 +32,7 @@ use crate::check::callables::{mark_tail, substitute_with};
 use crate::check::declare::{BoundData, BoundGoal, GoalHead, key_diagnostic};
 use crate::check::effects;
 use crate::check::facts::{self, ChoiceInputs, ChoiceView, NodeKey};
+use crate::check::generics::{Body, Noted};
 use crate::check::interfaces::same_head;
 
 /// The most goals one search for evidence visits.
@@ -268,7 +269,7 @@ fn may_select(arguments: &[Type], count: usize, actual: &[Type], open: usize) ->
 }
 
 /// Whether `ty` mentions a type parameter.
-fn mentions_binder(ty: &Type) -> bool {
+pub(super) fn mentions_binder(ty: &Type) -> bool {
     let mut found = false;
     ty.visit(&mut |inner| found |= matches!(inner, Type::Binder(_)));
     found
@@ -1105,16 +1106,20 @@ impl<'a> BodyChecker<'_, 'a> {
         let member_arguments = (dispatch.params..dispatch.self_var())
             .map(instance)
             .collect::<Option<Vec<_>>>()?;
+        let chosen = (0..data.associated.len())
+            .map(|at| instance(dispatch.assoc_var(at)))
+            .collect::<Option<Vec<_>>>()?;
         let choices = NamedTypes::new(
             data.associated
                 .iter()
-                .enumerate()
-                .map(|(at, (name, _))| {
-                    Some((name.clone(), instance(dispatch.assoc_var(at))?))
-                })
-                .collect::<Option<Vec<_>>>()?,
+                .map(|(name, _)| name.clone())
+                .zip(chosen.iter().cloned()),
         )
         .ok()?;
+        // Through an interface value the receiver's type is given where the
+        // value is widened, not here.
+        let gives_self =
+            matches!(dispatch.view, Some(View::Selected(..) | View::Evidence));
         let target = match &dispatch.view {
             Some(View::Selected(index, binders)) => {
                 let implementation = program.impls.get(*index)?;
@@ -1175,14 +1180,52 @@ impl<'a> BodyChecker<'_, 'a> {
                 target: Target::Function(function),
                 span: callee_span,
             });
-            if !binders.is_empty()
+            // A default member is instantiated at `Self` and the associated
+            // types too, where the call knows the receiver's type.
+            let mut noted = binders;
+            if declared.default == Some(function) && gives_self {
+                noted.push(receiver.clone());
+                noted.extend(chosen.iter().cloned());
+            }
+            if !noted.is_empty()
                 && matches!(
                     dispatch.view,
                     Some(View::Selected(..) | View::Evidence | View::Public)
                 )
             {
-                self.instantiations.push((function, binders, application));
+                self.instantiations.push((
+                    Noted::Instantiation(function),
+                    noted,
+                    application,
+                ));
             }
+        }
+        if gives_self {
+            let mut slots = arguments.clone();
+            if declared.default.is_none() {
+                slots.extend(member_arguments.iter().cloned());
+                slots.push(receiver.clone());
+                slots.extend(chosen.iter().cloned());
+                let member = data
+                    .members
+                    .iter()
+                    .position(|member| member.name == dispatch.member);
+                if let Some(member) = member {
+                    self.instantiations.push((
+                        Noted::Selection(Body::Member(dispatch.interface, member)),
+                        slots,
+                        application,
+                    ));
+                }
+            }
+            let mut slots = arguments.clone();
+            slots.push(receiver.clone());
+            slots.extend(chosen.iter().cloned());
+            self.instantiations.push((
+                Noted::Selection(Body::Interface(dispatch.interface)),
+                slots,
+                application,
+            ));
         }
         // Through scoped evidence or an interface value the implementation
         // is chosen at activation: the call instantiates the member of every
@@ -1223,7 +1266,11 @@ impl<'a> BodyChecker<'_, 'a> {
                     .collect::<Vec<_>>();
                 binders.extend(member_arguments.iter().cloned());
                 if !binders.is_empty() {
-                    self.instantiations.push((function, binders, application));
+                    self.instantiations.push((
+                        Noted::Instantiation(function),
+                        binders,
+                        application,
+                    ));
                 }
             }
         }
@@ -1377,7 +1424,7 @@ impl<'a> BodyChecker<'_, 'a> {
                             });
                         if fits && !binders.is_empty() {
                             self.instantiations.push((
-                                *function,
+                                Noted::Instantiation(*function),
                                 binders.clone(),
                                 application,
                             ));
@@ -1439,7 +1486,6 @@ impl<'a> BodyChecker<'_, 'a> {
             goal.application,
             true,
         );
-        self.instantiations.clear();
     }
 
     /// Checks the written open dict key of `goal`: it MUST implement
@@ -1587,6 +1633,7 @@ impl<'a> BodyChecker<'_, 'a> {
                     );
                     return None;
                 }
+                self.note_widening(&evidence, actual, span);
                 node.map(|node| {
                     self.node(
                         IrExpr::WidenToInterface {
@@ -1599,6 +1646,92 @@ impl<'a> BodyChecker<'_, 'a> {
             }
             _ => self.conform(expected, actual, node, span, code),
         }
+    }
+
+    /// Notes the widening of `actual` at `span` by `evidence`, which selects
+    /// an implementation: it instantiates each member of that implementation
+    /// at the types the implementation's parameters take, and each default
+    /// member it does not supply, each abstract member's guards and
+    /// defaults, and the interface's written bounds at the interface's
+    /// arguments, `Self` as `actual`, and the associated types as the
+    /// implementation chooses them. A member's own type parameters are fixed
+    /// at each call through the interface value, which the widening does not
+    /// see, and are noted as `Never`, as a call through an interface value
+    /// notes the parameters it does not see (`docs/spec/02-type-system.md`,
+    /// "Structural types").
+    fn note_widening(&mut self, evidence: &Evidence, actual: &Type, span: ByteSpan) {
+        let View::Selected(index, binders) = &evidence.view else {
+            return;
+        };
+        let Some(binders) = binders.iter().cloned().collect::<Option<Vec<_>>>() else {
+            return;
+        };
+        let program = self.program;
+        let Some(implementation) = program.impls.get(*index) else {
+            return;
+        };
+        for (_, function) in &implementation.members {
+            let Some(data) = program.functions.get(*function) else {
+                continue;
+            };
+            let mut arguments = binders.clone();
+            arguments.resize(data.binders.len().max(binders.len()), Type::Never);
+            if !arguments.is_empty() {
+                self.instantiations.push((
+                    Noted::Widening(Body::Function(*function)),
+                    arguments,
+                    span,
+                ));
+            }
+        }
+        let interface = implementation.interface;
+        let (Some(data), Some(arguments), Some(chosen)) = (
+            program.interfaces.get(interface),
+            evidence
+                .arguments
+                .iter()
+                .cloned()
+                .collect::<Option<Vec<_>>>(),
+            evidence
+                .choices
+                .iter()
+                .map(|(_, chosen)| chosen.clone())
+                .collect::<Option<Vec<_>>>(),
+        ) else {
+            return;
+        };
+        let slots = |count: usize| {
+            let mut slots = arguments.clone();
+            slots.resize(count.max(arguments.len()), Type::Never);
+            slots.push(actual.clone());
+            slots.extend(chosen.iter().cloned());
+            slots
+        };
+        for (at, member) in data.members.iter().enumerate() {
+            let supplied = implementation
+                .members
+                .iter()
+                .any(|(name, _)| *name == member.name);
+            let body = match member.default {
+                Some(_) if supplied => continue,
+                Some(function) => Body::Function(function),
+                None => Body::Member(interface, at),
+            };
+            let count = match body {
+                Body::Function(function) => program
+                    .functions
+                    .get(function)
+                    .map_or(0, |data| data.binders.len()),
+                _ => member.binders.len(),
+            };
+            self.instantiations
+                .push((Noted::Widening(body), slots(count), span));
+        }
+        self.instantiations.push((
+            Noted::Widening(Body::Interface(interface)),
+            slots(data.params.len()),
+            span,
+        ));
     }
 
     /// Resolves the bounds of `member` of `interface` named as a value at
@@ -1768,8 +1901,11 @@ impl<'a> BodyChecker<'_, 'a> {
             span,
         });
         if !type_arguments.is_empty() {
-            self.instantiations
-                .push((function, type_arguments.clone(), span));
+            self.instantiations.push((
+                Noted::Instantiation(function),
+                type_arguments.clone(),
+                span,
+            ));
         }
         let node =
             self.layout

@@ -1,0 +1,16 @@
+fn positive
+  takes {n: I32}
+  returns b: Bool
+  do
+    return match Ordered.compare(n 0i32) case Ordering.greater() Bool.true() case _ Bool.false() endmatch
+endfn
+
+proc step
+  takes {n: I32}
+  returns r: I32
+  requires positive(n) else 0i32
+  ensures positive(r) else 9i32
+  visibility @public
+  do
+    return I32.sub(n 2i32)
+endproc
