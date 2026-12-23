@@ -6,26 +6,24 @@ use std::path::{Path, PathBuf};
 use vibra_codegen::Target;
 
 use crate::error::BuildError;
+use crate::profile::Profile;
 use crate::sources::Sources;
 use crate::system;
 
 /// The target this host links executables for, whose triple is
 /// [`Target::triple`], or the reason it has none.
 ///
-/// The one target with a linker is `x86_64-pc-windows-msvc`, on a Windows
-/// host. The answer says nothing of the tools of the machine: a Windows host
-/// without them has a target, and [`Toolchain::from_machine`] names what is
-/// missing.
+/// It is the target of [`Profile::host`]. The answer says nothing of the tools
+/// of the machine: a host without them has a target, and
+/// [`crate::LinkTools::from_machine`] names what is missing.
 ///
 /// # Errors
 ///
-/// The reason, on a host other than Windows.
+/// The reason, on a host with no profile.
 pub fn native_target() -> Result<Target, &'static str> {
-    if system::host_is_windows() {
-        Ok(Target::WINDOWS_X64)
-    } else {
-        Err("no native target on this platform")
-    }
+    Profile::host()
+        .map(|profile| profile.target)
+        .ok_or("no native target on this platform")
 }
 
 /// The MSVC linker and the directories of the libraries it links against, as
@@ -88,7 +86,10 @@ impl Toolchain {
                 msvc_version: msvc.version,
                 sdk_version: sdk.version,
             }),
-            _ => Err(BuildError::MissingLinkTool { searched }),
+            _ => Err(BuildError::MissingLinkTool {
+                tool: "MSVC linker",
+                searched,
+            }),
         }
     }
 

@@ -37,6 +37,45 @@ pub(crate) fn scratch_directory(name: &str) -> PathBuf {
     directory
 }
 
+/// A script at `name` in `directory` that a process can be started from: a
+/// command file with the text `command` where the platform runs those, and
+/// elsewhere a script of its shell with the text `shell`. Of the shell's, a
+/// child process writes the file that is started: one this process wrote may be
+/// busy, held open by a child another thread is starting.
+pub(crate) fn script(
+    directory: &Path,
+    name: &str,
+    command: &str,
+    shell: &str,
+) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let _ = shell;
+        let program = directory.join(format!("{name}.cmd"));
+        std::fs::write(&program, command).expect("the program");
+        program
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = command;
+        let source = directory.join(format!("{name}.sh"));
+        std::fs::write(&source, format!("#!/bin/sh\n{shell}")).expect("the script");
+        let program = directory.join(name);
+        let installed = std::process::Command::new("/usr/bin/install")
+            .args(["-m", "755"])
+            .args([&source, &program])
+            .status()
+            .expect("`install` starts");
+        assert!(installed.success(), "the script is installed");
+        program
+    }
+}
+
+/// `text` as one word of a shell script.
+pub(crate) fn quoted(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
+}
+
 /// The prefix of the directory of [`shared_executables`].
 const SHARED: &str = "native-shared-";
 

@@ -4,7 +4,7 @@
 //! the `harness` archive, at both quotas.
 
 use vibra_build::{
-    ArchiveProfile, BuildOptions, Toolchain, archive, build_root_program, native_target,
+    ArchiveProfile, BuildOptions, LinkTools, archive, build_root_program, native_target,
 };
 use vibra_conformance::INTERPRET_BUDGET;
 use vibra_conformance::differential::{Quota, native_root_frame};
@@ -274,7 +274,7 @@ fn one_node_program() -> Program {
 /// links, in a process, at each quota and under `budget`, each named.
 struct Runs {
     directory: std::path::PathBuf,
-    native: Option<(Toolchain, std::path::PathBuf, String)>,
+    native: Option<(LinkTools, std::path::PathBuf, String)>,
     built: usize,
 }
 
@@ -282,7 +282,7 @@ impl Runs {
     fn new(name: &str) -> Self {
         let native = match native_target() {
             Ok(target) => Some((
-                Toolchain::from_machine().expect("the linker of this machine"),
+                LinkTools::from_machine().expect("the linker of this machine"),
                 archive(ArchiveProfile::Harness).expect("the harness archive"),
                 target.triple().to_owned(),
             )),
@@ -306,6 +306,7 @@ impl Runs {
             triple,
             toolchain,
             archive,
+            profile: ArchiveProfile::Harness,
             work_dir: self.directory.join(format!("{}-work", self.built)),
             output: self.directory.join(format!("{}.exe", self.built)),
         };

@@ -15,10 +15,12 @@ use vibra_lower::{lower_root, lower_tests, lower_with_leaves};
 use vibra_workspace::identity::build::{reachable_symbols, required_symbols};
 use vibra_workspace::run::PreparedTarget;
 
+use crate::contents::contents;
 use crate::error::BuildError;
-use crate::link::{LinkCommand, link_command, link_environment, run_link};
+use crate::link::{ArchiveProfile, LinkCommand, run_link};
 use crate::system;
-use crate::toolchain::{Toolchain, native_target};
+use crate::toolchain::native_target;
+use crate::tools::LinkTools;
 
 /// The file name of the object inside the work directory.
 pub const OBJECT_FILE: &str = "vibra-program.obj";
@@ -29,10 +31,12 @@ pub struct BuildOptions {
     /// The platform triple. Only the one [`native_target`] answers can be
     /// linked.
     pub triple: String,
-    /// The linker and libraries, from [`Toolchain::discover`].
-    pub toolchain: Toolchain,
+    /// The linker and libraries, from [`LinkTools::from_machine`].
+    pub toolchain: LinkTools,
     /// The runtime archive, such as the one [`crate::archive`] finds.
     pub archive: PathBuf,
+    /// The profile the archive must be of.
+    pub profile: ArchiveProfile,
     /// A directory the build may create and write into: the object file and the
     /// linker's temporary files go here and nowhere else.
     pub work_dir: PathBuf,
@@ -339,7 +343,10 @@ fn origin_table(origins: &[SourceOrigin]) -> Result<Vec<u8>, BuildError> {
 ///
 /// # Errors
 ///
-/// [`BuildError::LinkFailed`] when there is no archive or the linker fails, and
+/// [`BuildError::Mismatch`] when the object, the archive, or the tools are of
+/// another target than `options` names, or the archive is of another profile,
+/// which is found before the linker starts; [`BuildError::LinkFailed`] when
+/// there is no archive or the linker fails; and
 /// [`BuildError::Io`] when a file cannot be written or removed. An output
 /// can remain if removal itself fails, before linking or during cleanup.
 pub fn link_object(
@@ -367,17 +374,31 @@ fn write_and_link(
     let BuildOptions {
         toolchain,
         archive,
+        profile,
         work_dir,
         output,
         ..
     } = options;
+
+    for (what, target) in [
+        ("object", object.target()),
+        ("link tools", toolchain.target()),
+    ] {
+        if target.triple() != files.triple {
+            return Err(BuildError::Mismatch(format!(
+                "the {what} of a build for `{}` must be for it, and is for `{}`",
+                files.triple,
+                target.triple()
+            )));
+        }
+    }
     files.create_dir_all(work_dir)?;
     if let Some(parent) = output.parent().filter(|p| !p.as_os_str().is_empty()) {
         files.create_dir_all(parent)?;
     }
     let object_path = work_dir.join(OBJECT_FILE);
     files.write_file(&object_path, object.as_bytes())?;
-    let command = link_command(toolchain, &object_path, archive, output);
+    let command = toolchain.command(&object_path, archive, output);
     // `link.exe` does not report a missing library given by a `\\?\` path: it
     // drops it and fails later with unresolved symbols. So the archive is
     // looked for here, where the cause is known.
@@ -388,7 +409,18 @@ fn write_and_link(
             output: format!("there is no runtime archive at `{}`", archive.display()),
         });
     }
-    let link_output = run_link(&command, &link_environment(work_dir))?;
+    // Nor does a linker name an archive of another platform, and it links that
+    // of another profile in silence.
+    let found = system::open(archive).and_then(|mut file| contents(&mut file));
+    if let Some(what) =
+        found.and_then(|found| found.mismatch(object.target(), *profile))
+    {
+        return Err(BuildError::Mismatch(format!(
+            "the runtime archive at `{}` {what}",
+            archive.display()
+        )));
+    }
+    let link_output = run_link(&command, &toolchain.environment(work_dir))?;
     Ok(Built {
         executable: output.clone(),
         object: object_path,

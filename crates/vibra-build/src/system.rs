@@ -52,6 +52,11 @@ pub(crate) fn read_text(path: &Path) -> Option<String> {
     std::fs::read_to_string(path).ok()
 }
 
+/// The file at `path` opened for reading, or `None` when it cannot be.
+pub(crate) fn open(path: &Path) -> Option<std::fs::File> {
+    std::fs::File::open(path).ok()
+}
+
 /// The names of the entries of a directory, sorted; empty when it cannot be
 /// read.
 pub(crate) fn entry_names(path: &Path) -> Vec<String> {

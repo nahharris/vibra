@@ -1629,18 +1629,11 @@ const CAPABILITY_TEST_DIRECTORIES: &[(&str, &str)] = &[
 
 /// The lines that may name a platform, each with its file and why: they decide
 /// no test.
-const PLATFORM_LINES: &[(&str, &str, &str)] = &[
-    (
-        "crates/vibra-build/tests/it/command.rs",
-        concat!("let name = if cfg!", "(windows) {"),
-        "the file name of a static archive",
-    ),
-    (
-        "crates/vibra-build/tests/it/command.rs",
-        concat!("let expected = if cfg!", "(windows) {"),
-        "the expected answer of the capability function itself",
-    ),
-];
+const PLATFORM_LINES: &[(&str, &str, &str)] = &[(
+    "crates/vibra-build/tests/it/command.rs",
+    concat!("let name = if cfg!", "(windows) {"),
+    "the file name of a static archive",
+)];
 
 /// Row `ATK-capability-one-function`: no test under
 /// [`CAPABILITY_TEST_DIRECTORIES`] decides by the platform through the macro

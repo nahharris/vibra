@@ -285,8 +285,8 @@ fn a_malformed_line_of_counters_is_no_list() {
 /// 07 Differential execution: "Every stepper and native case runs with an
 /// unbounded scheduler quota and with a quota of one." A process that ran at
 /// another quota than the one it was asked for leaves the same document, and is
-/// a failure that names the quota: the executable of a case behind a command
-/// file that always gives it one quota. So is a process whose line of counters
+/// a failure that names the quota: the executable of a case behind a script
+/// that always gives it one quota. So is a process whose line of counters
 /// is absent or malformed, since nothing then says at which quota it ran.
 #[test]
 fn a_native_run_is_held_to_its_quota() {
@@ -313,20 +313,22 @@ fn a_native_run_is_held_to_its_quota() {
     let native = Native::new("held-to-quota");
     let executable = executable(&native, case);
     let directory = scratch_directory("held-to-quota-stand-in");
-    let given = |argument: &str| {
-        let program = directory.join("given.cmd");
-        let text = format!(
-            "@\"{}\" {argument}\r\n@exit /b %errorlevel%\r\n",
-            executable.display()
-        );
-        std::fs::write(&program, text).expect("the program");
-        program
+    let given = |argument: Option<&str>| {
+        let [command, shell] = match argument {
+            Some(quota) => [quota, quota],
+            None => ["%1", "\"$1\""],
+        };
+        let executable = executable.to_str().expect("a UTF-8 path");
+        let command =
+            format!("@\"{executable}\" {command}\r\n@exit /b %errorlevel%\r\n");
+        let shell = format!("exec {} {shell}\n", quoted(executable));
+        script(&directory, "given", &command, &shell)
     };
-    assert_eq!(judged(&given("%1")), Judged::Matched);
+    assert_eq!(judged(&given(None)), Judged::Matched);
     let never = "it did not run at the quota `one`";
     let yields = "it did not run at the quota `unbounded`";
-    failed(&given("unbounded"), Quota::One, never);
-    failed(&given("one"), Quota::Unbounded, yields);
+    failed(&given(Some("unbounded")), Quota::One, never);
+    failed(&given(Some("one")), Quota::Unbounded, yields);
 
     let document = observed_on_stepper(case, Quota::Unbounded).document;
     let output = format!("{}\n", document.expect("a document"));

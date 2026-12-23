@@ -27,6 +27,14 @@ pub const PROFILE: &str = if cfg!(feature = "harness") {
     "system"
 };
 
+/// The mark of the `system` archive. A build looks for its name in the symbol
+/// table of an archive, to know the profile before the link. Nothing reads its
+/// value.
+#[cfg(not(any(feature = "library", feature = "harness")))]
+#[allow(non_upper_case_globals)]
+#[unsafe(no_mangle)]
+pub static vibra_archive_system: u8 = 0;
+
 /// The process entry point of both profiles. Its own parameters are not read:
 /// on Windows they hold the arguments in the code page of the process, which
 /// has no spelling for every argument.

@@ -3,7 +3,7 @@
 use std::fmt;
 use std::path::PathBuf;
 
-use vibra_codegen::EmitError;
+use vibra_codegen::{EmitError, SUPPORTED_TRIPLES};
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 use vibra_exec::VerifyErrorKind;
 use vibra_lower::LowerError;
@@ -20,8 +20,8 @@ const PROFILE: &str = "nativeV1";
 #[derive(Debug)]
 pub enum BuildError {
     /// The generator emits nothing for the target, or the host links nothing
-    /// for it: the driver discovers and runs the MSVC linker, so it builds
-    /// `x86_64-pc-windows-msvc` executables on a Windows host and nothing else.
+    /// for it: a host links for the target of its own [`crate::Profile`] and for
+    /// no other.
     Unsupported {
         /// The operating system of the host, as `std::env::consts::OS` names it.
         host: &'static str,
@@ -30,12 +30,30 @@ pub enum BuildError {
     },
     /// No linker, or no library the linker needs, was found.
     MissingLinkTool {
+        /// What the host links with.
+        tool: &'static str,
         /// What was looked for and where, in the order the discovery rule
         /// looks, each as one line of text.
         searched: Vec<String>,
     },
-    /// The linker ran and failed, or could not be started, or there is no
-    /// runtime archive to give it.
+    /// The C compiler driver of the host is there, and the files of the system
+    /// it links with are not: the system root, the startup files of the C
+    /// library, or a library. It is what a missing SDK is on this host, and is
+    /// apart from [`BuildError::MissingLinkTool`] because another package
+    /// provides it.
+    MissingLinkFiles {
+        /// The driver that was asked for them.
+        driver: PathBuf,
+        /// What was looked for and where, each as one line of text.
+        searched: Vec<String>,
+    },
+    /// The object, the runtime archive, and the link tools are not all those of
+    /// the build: one is of another target, or the archive is of the other
+    /// [`crate::ArchiveProfile`]. No linker was started. The text names what
+    /// disagrees.
+    Mismatch(String),
+    /// The linker ran and failed, or could not be started, or was not started
+    /// because there is no runtime archive to give it.
     LinkFailed {
         /// The command that was run.
         command: LinkCommand,
@@ -106,7 +124,10 @@ impl BuildError {
             Self::Unsupported { .. } | Self::Emit(EmitError::UnsupportedTarget(_)) => {
                 DiagnosticCode::ToolUnsupportedTarget
             }
-            Self::MissingLinkTool { .. } => DiagnosticCode::ToolMissingLinkTool,
+            Self::MissingLinkTool { .. } | Self::MissingLinkFiles { .. } => {
+                DiagnosticCode::ToolMissingLinkTool
+            }
+            Self::Mismatch(_) => DiagnosticCode::ToolIncompatibleArtifact,
             Self::LinkFailed { .. } => DiagnosticCode::ToolLinkFailed,
             Self::Lower(LowerError::Refused(..))
             | Self::Emit(
@@ -153,21 +174,34 @@ impl BuildError {
     }
 }
 
+fn lines(formatter: &mut fmt::Formatter<'_>, searched: &[String]) -> fmt::Result {
+    searched
+        .iter()
+        .try_for_each(|line| write!(formatter, "\n  {line}"))
+}
+
 impl fmt::Display for BuildError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unsupported { host, target } => write!(
                 formatter,
-                "cannot build for `{target}` on a `{host}` host: only \
-                 x86_64-pc-windows-msvc on Windows is implemented"
+                "cannot build for `{target}` on a `{host}` host: an executable is \
+                 linked only on the platform it targets, one of {}",
+                SUPPORTED_TRIPLES.join(", ")
             ),
-            Self::MissingLinkTool { searched } => {
-                write!(formatter, "no usable MSVC linker was found; searched:")?;
-                for line in searched {
-                    write!(formatter, "\n  {line}")?;
-                }
-                Ok(())
+            Self::MissingLinkTool { tool, searched } => {
+                write!(formatter, "no usable {tool} was found; searched:")?;
+                lines(formatter, searched)
             }
+            Self::MissingLinkFiles { driver, searched } => {
+                write!(
+                    formatter,
+                    "{} lacks files an executable is linked with; searched:",
+                    driver.display()
+                )?;
+                lines(formatter, searched)
+            }
+            Self::Mismatch(what) => formatter.write_str(what),
             Self::LinkFailed {
                 command,
                 status,

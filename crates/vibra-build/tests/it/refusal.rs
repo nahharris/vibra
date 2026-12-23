@@ -2,10 +2,10 @@
 //! and identifies the source form when the lowering refuses it.
 
 use vibra_build::{
-    BuildError, BuildOptions, Sources, Target, Toolchain, build_object, build_target,
-    link_object, native_target,
+    BuildError, BuildOptions, LinkTools, Sources, Target, Toolchain, build_object,
+    build_target, link_object, native_target,
 };
-use vibra_codegen::EmitError;
+use vibra_codegen::{EmitError, ObjectFormat};
 use vibra_diagnostics::{ByteSpan, DiagnosticCode};
 use vibra_exec::{FuncId, Program, VerifyError, VerifyErrorKind, verified};
 use vibra_lower::{LowerError, form};
@@ -16,7 +16,7 @@ use crate::linked::not_run;
 use crate::targets::{
     REFUSED, REFUSED_TYPE, directories, project, refusing, slice_case, target,
 };
-use crate::unsupported::options;
+use crate::unsupported::{foreign, host_triple, options, tools};
 
 const WINDOWS: &str = Target::WINDOWS_X64.triple();
 
@@ -145,11 +145,12 @@ fn unavailable_points_to_the_literal_or_call_in_the_source() {
 
 fn file_failure(error: &BuildError, action: &str) {
     assert!(matches!(error, BuildError::Io { action: found, .. } if *found == action));
-    let diagnostic = error.diagnostic("@app", WINDOWS);
+    let triple = host_triple();
+    let diagnostic = error.diagnostic("@app", triple);
     assert_eq!(diagnostic.code(), DiagnosticCode::ToolBuildFileFailed);
     assert_eq!(diagnostic.source_id(), None);
     let message = error.to_string();
-    for part in ["`@app`", WINDOWS, "@toolchain.v2", "0.0.2", action] {
+    for part in ["`@app`", triple, "@toolchain.v2", "0.0.2", action] {
         assert!(message.contains(part), "missing {part} in {message}");
     }
 }
@@ -161,7 +162,7 @@ fn file_failure_creating_the_work_directory() {
         return;
     }
     let tree = Tree::new("blocked-work");
-    let options = over_a_stale_output(&tree, WINDOWS);
+    let options = over_a_stale_output(&tree, host_triple());
     std::fs::write(&options.work_dir, "occupied").unwrap();
     let prepared = target(
         &project(
@@ -179,20 +180,25 @@ fn file_failure_creating_the_work_directory() {
     file_failure(&error, "create the directory");
 }
 
-/// An open file can be removed on this platform, so a test of it needs another
-/// way to refuse the removal, and fails until it has one if there is a target.
+/// An open file can be removed on this platform. A directory cannot be removed
+/// as a file, so one stands in the place of the executable.
 #[cfg(not(windows))]
 #[test]
 fn file_failure_removing_the_previous_executable() {
-    match native_target() {
-        Err(reason) => not_run(reason),
-        Ok(target) => panic!(
-            "`{}` is linked for, and no test refuses to remove an executable here",
-            target.triple()
-        ),
+    if let Err(reason) = native_target() {
+        not_run(reason);
+        return;
     }
+    let tree = Tree::new("blocked-output");
+    let options = over_a_stale_output(&tree, host_triple());
+    std::fs::remove_file(&options.output).unwrap();
+    std::fs::create_dir(&options.output).unwrap();
+    let error = build_target(&slice_case("V2-RUNTIME-slice-reads-twice"), &options)
+        .unwrap_err();
+    assert_eq!(entries(&tree), ["app.exe"]);
+    assert!(options.output.is_dir());
+    file_failure(&error, "remove the file");
 }
-
 #[cfg(windows)]
 #[test]
 fn file_failure_removing_the_previous_executable() {
@@ -211,10 +217,11 @@ fn file_failure_removing_the_previous_executable() {
     assert_eq!(std::fs::read(&options.output).unwrap(), b"an earlier build");
     file_failure(&error, "remove the file");
 }
+
 #[test]
 fn a_triple_that_is_not_built_is_an_unsupported_target() {
     let prepared = slice_case("V2-RUNTIME-slice-reads-twice");
-    for triple in ["riscv64-unknown-none", "", Target::LINUX_X64.triple()] {
+    for triple in ["riscv64-unknown-none", "", foreign().triple()] {
         let tree = Tree::new("triple");
         let options = over_a_stale_output(&tree, triple);
         let error = build_target(&prepared, &options).expect_err("unsupported");
@@ -227,7 +234,7 @@ fn a_triple_that_is_not_built_is_an_unsupported_target() {
 fn a_linker_that_is_not_found_is_named_with_the_places_searched() {
     let error = Toolchain::discover(&Sources::default()).expect_err("no linker");
     let message = diagnosed(&error, WINDOWS, DiagnosticCode::ToolMissingLinkTool);
-    let BuildError::MissingLinkTool { searched } = &error else {
+    let BuildError::MissingLinkTool { searched, .. } = &error else {
         panic!("{error}")
     };
     assert_eq!(searched.len(), 2);
@@ -255,7 +262,7 @@ fn a_link_that_fails_has_its_status_and_output_and_leaves_no_executable() {
     options.archive = tree.path("broken.lib");
     std::fs::write(&options.archive, "no archive").unwrap();
     std::fs::write(&options.output, "an earlier build").unwrap();
-    options.toolchain.link = tree.path("no-such-linker.exe");
+    options.toolchain = tools(WINDOWS, tree.path("no-such-linker.exe"));
     let error = link_object("@app", &object, &options).expect_err("no linker");
     assert!(
         matches!(error, BuildError::LinkFailed { status: None, .. }),
@@ -264,11 +271,12 @@ fn a_link_that_fails_has_its_status_and_output_and_leaves_no_executable() {
     diagnosed(&error, WINDOWS, code);
     assert_eq!(entries(&tree), ["broken.lib", "work"]);
 
-    if let Err(reason) = native_target() {
-        not_run(reason);
-        return;
-    }
-    options.toolchain = Toolchain::from_machine().unwrap();
+    let target = match native_target() {
+        Ok(target) => target,
+        Err(reason) => return not_run(reason),
+    };
+    options.triple = target.triple().to_owned();
+    options.toolchain = LinkTools::from_machine().unwrap();
     std::fs::write(&options.output, "an earlier build").unwrap();
     let error = build_target(&prepared, &options).expect_err("a broken archive");
     let BuildError::LinkFailed {
@@ -279,8 +287,12 @@ fn a_link_that_fails_has_its_status_and_output_and_leaves_no_executable() {
     else {
         panic!("{error}")
     };
-    assert!(*status != 0 && output.contains("LNK"), "{status}: {output}");
-    let message = diagnosed(&error, WINDOWS, code);
+    let named = match target.format() {
+        ObjectFormat::Coff => "LNK",
+        ObjectFormat::Elf | ObjectFormat::MachO => "broken.lib",
+    };
+    assert!(*status != 0 && output.contains(named), "{status}: {output}");
+    let message = diagnosed(&error, target.triple(), code);
     assert!(message.contains(&status.to_string()), "{message}");
     assert!(message.contains(output.trim_end()), "{message}");
     assert_eq!(entries(&tree), ["broken.lib", "work"]);

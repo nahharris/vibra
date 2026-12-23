@@ -18,7 +18,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use vibra_build::{
-    BuildError, BuildOptions, Target, Toolchain, build_target, native_target,
+    ArchiveProfile, BuildError, BuildOptions, LinkSources, LinkTools, Target,
+    Toolchain, build_target, native_target,
 };
 use vibra_conformance::differential::{self, Executables, Executor, Observed, Quota};
 use vibra_conformance::parity::{
@@ -935,13 +936,14 @@ fn refused_platforms() -> Vec<Column> {
     .filter(|(_, triple)| {
         let options = BuildOptions {
             triple: (*triple).to_owned(),
-            toolchain: Toolchain {
+            toolchain: LinkTools::Msvc(Toolchain {
                 link: PathBuf::from("no-such-linker"),
                 library_dirs: Vec::new(),
                 msvc_version: String::new(),
                 sdk_version: String::new(),
-            },
+            }),
             archive: PathBuf::from("no-such-archive"),
+            profile: ArchiveProfile::Harness,
             work_dir: PathBuf::from("no-such-work"),
             output: PathBuf::from("no-such-output"),
         };
@@ -1580,7 +1582,7 @@ fn what_is_no_answer_for_an_operation_is_an_error() {
     let no_tools = || {
         Executables::with_tools(
             PathBuf::new(),
-            || Toolchain::discover(&vibra_build::Sources::default()),
+            || LinkTools::discover(&LinkSources::none()?),
             || Err(String::new()),
         )
         .without_cache()
