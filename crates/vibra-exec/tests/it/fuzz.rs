@@ -821,9 +821,10 @@ fn replace_callee(callee: &mut Callee, rng: &mut Rng, b: Bounds) {
     };
 }
 
-/// Changes one element of an operand list, or adds, drops, or repeats one.
+/// Changes one element of an operand list, or adds, drops, or repeats one, or
+/// repeats one until the frame cannot hold the list.
 fn tweak_slots(list: &mut Vec<Slot>, rng: &mut Rng, b: Bounds) {
-    match rng.below(4) {
+    match rng.below(5) {
         0 => list.push(Slot(rng.wild(b.slots))),
         1 => {
             list.pop();
@@ -831,6 +832,13 @@ fn tweak_slots(list: &mut Vec<Slot>, rng: &mut Rng, b: Bounds) {
         2 => {
             if let Some(first) = list.first().copied() {
                 list.push(first);
+            }
+        }
+        3 => {
+            if let Some(first) = list.first().copied() {
+                while count(list) <= b.slots {
+                    list.push(first);
+                }
             }
         }
         _ => {

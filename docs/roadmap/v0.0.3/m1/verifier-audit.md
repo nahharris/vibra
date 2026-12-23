@@ -1,8 +1,7 @@
 # 66 · Verifier audit
 
-**Qualification held.** The borrowed operand lists of four instruction
-kinds pass verification but can exceed the native bridge's frame bound,
-and two source defects are open. See [findings](#findings). This is an exit
+**Qualification held.** Two source defects are open, owned by steps 80
+and 81. See [findings](#findings). This is an exit
 audit of ABI 27, root frame v4, against [06 Native execution](../../../spec/06-runtime.md#native-execution).
 It adds no execution semantics.
 
@@ -35,9 +34,10 @@ return classes to a fixed point through parameters, copies, moves, direct
 calls, tails, globals and one level of plan answers.
 
 The last column indexes [inst_kinds.rs](../../../../crates/vibra-exec/tests/it/inst_kinds.rs).
-I, T, P, W, H, E, D, S and M mean respectively `instruction_cases`,
+I, T, P, W, H, E, D, S, M and F mean respectively `instruction_cases`,
 `terminator_cases`, `plan_cases`, `world_cases`, `host_cases`,
-`entry_param_cases`, `type_cases`, `select_cases` and `implementation_cases`.
+`entry_param_cases`, `type_cases`, `select_cases`, `implementation_cases`
+and `frame_bound_cases`.
 `the_verifier_suite_has_a_rejected_program_for_every_rejection_of_every_rule`
 compares exact errors and locations with [RULES](../../../../crates/vibra-exec/src/kinds.rs)
 in both directions. The example in each row identifies one rejection.
@@ -64,22 +64,22 @@ covers program-wide errors.
 | Move | V4 preserve class, consume source | move / move_slot | I ReadOfEmpty |
 | Drop | V3 slot exists, no fullness precondition | drop / drop_slot | I UnknownSlot |
 | Op | V4 two borrowed scalars per operand_classes, result_class | op / scalar_op | I ClassMismatch |
-| Intrinsic | V3 registered symbol and origin (NONE allowed), V4 row signature below. No frame bound on the list, see Findings | intrinsic / intrinsic | I UnknownIntrinsic, UnknownOrigin |
+| Intrinsic | V2 argument count fits frame, V3 registered symbol and origin (NONE allowed), V4 row signature below | intrinsic / intrinsic | I UnknownIntrinsic, UnknownOrigin, F FrameTooSmall |
 | Build | V4 unsealed kind, wrapper one cell, interface two with descriptor second, consume cells | build / build | I SealedKindBuilt, Arity, ClassMismatch, ConsumedTwice |
 | Cell | V4 object, index checked dynamically, unknown answer | cell / cell | I ClassMismatch |
 | Variant | V4 object to I32 | variant / variant_of | I ClassMismatch |
 | Function | V3 existing function, V4 requires environment, consume captures | function / make_function | I FunctionValueWithoutEnvironment |
 | Plan | V4 direct call checks on captures, destination free even before consumption | plan / plan | P DirectCallNeedsEnvironment, WriteOfFull |
 | Type | VT2 existing node with arity zero gives descriptor | type / type_descriptor | I OpenType |
-| Instantiate | VT3 existing node, exactly its arity in borrowed descriptors, produces descriptor. No frame bound on the list, see Findings | instantiate / instantiate | I TypeArity |
-| Select | VS interface exists, argument count agrees, descriptors including receiver, member present throughout or valid choice, yields object or descriptor respectively. No frame bound on the list, see Findings | select / select | S MissingMember, UnknownChoice |
+| Instantiate | V2 argument count fits frame, VT3 existing node, exactly its arity in borrowed descriptors, produces descriptor | instantiate / instantiate | I TypeArity, F FrameTooSmall |
+| Select | V2 argument count fits frame, VS interface exists, argument count agrees, descriptors including receiver, member present throughout or valid choice, yields object or descriptor respectively | select / select | S MissingMember, UnknownChoice, F FrameTooSmall |
 | Sealed | V4 object to I32 | sealed / sealed_of | I ClassMismatch |
 | Jump | V3 target exists | label / run next block | T UnknownBlock |
 | Branch | V3 both targets, V4 integer selector | branch / branch | T ClassMismatch |
 | Switch | V3 every target including default, V4 integer selector | switch / switch | T UnknownBlock |
 | Call | V3 resume, V4 direct target without environment and exact arguments, indirect reference disjoint from consumed arguments | call or call_value / call or call_value | T Arity, ConsumedTwice |
 | TailCall | same callee checks, forwards result summary without resume | tail_call or tail_call_value / tail_call or tail_call_value | T DirectCallNeedsEnvironment |
-| TestWorld | V3 resume, V4 constructor takes none, members borrow receiver and labelled references, object result. No frame bound on the list, see Findings | world / world_member | W Arity, ClassMismatch |
+| TestWorld | V2 argument count fits frame, V3 resume, V4 constructor takes none, members borrow receiver and labelled references, object result | world / world_member | W Arity, ClassMismatch, F FrameTooSmall |
 | Host | V2 argument count fits frame, V3 resume, V4 grant reference, arguments and result shape below | host / host | H FrameTooSmall, InvalidReplyShape |
 | Global | V3 initializer index and resume, V4 initializer answer | global / global | T UnknownGlobal |
 | Return | V6 full result consumed, V4 contributes to summary | ret / ret | T ReadOfEmpty |
@@ -173,29 +173,22 @@ one argument per member. W substitutes a scalar for the receiver.
 
 ## Findings
 
-* **Open, missing rule: 24 Instantiate, 30 Select, 46 TestWorld, and the
-  slice rows of Intrinsic (34 list.slice, 36 str.slice, 37 bytes.slice).**
-  V2 bounds the Host list but not these borrowed lists, which can repeat a
-  slot. In each probe below `verify` returned Ok on a two-slot frame. The
-  generator passes count 3 to nexus_instantiate, nexus_select, nexus_world
-  or nexus_intrinsic. By inspection, Session::operands calls list with
-  maximum 2, so the bridge answers a defect before reading the array. The
-  stepper forwards the list without this check. This is an admission
-  discrepancy, not evidence of an unchecked memory read. The probes ran the
-  verifier only, not either executor. Owners should apply the Host frame
-  bound, register FrameTooSmall and test three slots as the restored
-  control. Reproduction from InstKind examples:
-  1. Instantiate: change types[2].head to 2 (arity three), pass slot 0
-     three times to the existing Instantiate.
-  2. Select: give implementations[0].arguments three copies of TypeRef(0)
-     and pass slot 0 three times as arguments in addition to the receiver.
-  3. Host: set slots to two, clear block 0 instructions and replace its
-     terminator with TestWorld Environment borrowing slot 0 three times,
-     writing slot 1 and resuming at block 1. Return slot 1 there.
-  4. Cell: set slots to two. Build an empty list in slot 0, read cell 0 of
-     it into slot 1, drop slot 0, then apply list.slice to slot 1 three
-     times, writing slot 0. A cell has no observed class, so V4 lets one
-     slot stand for the list and both bounds.
+* **Closed by 79, missing rule: 24 Instantiate, 30 Select, 46 TestWorld, and
+  the slice rows of Intrinsic (34 list.slice, 36 str.slice, 37 bytes.slice).**
+  A borrowed list can repeat a slot, so its length is not bounded by the
+  slots it names, and V2 bounded only the list of Host. The bridge refuses a
+  list longer than the frame (`Session::operands` in routines.rs) and the
+  stepper does not check, so the two could disagree on a program the verifier
+  accepted. V2 now holds the borrowed list of all five kinds to the frame
+  through one function, `fits_frame` in verify.rs, before the arity of the
+  list. Consumed lists name distinct full slots and need no bound.
+  `frame_bound_probes` in inst_kinds.rs builds the four reproductions, with
+  one program for each slice row: three operands on a two-slot frame.
+  `every_borrowed_operand_list_is_bounded_by_the_frame` refuses each with
+  FrameTooSmall in block 0 of `main` and accepts each with three slots, and
+  the exhaustive matrix holds them as `frame_bound_cases`. The lowering
+  gives every operand and descriptor its own slot, so no lowered program
+  reaches the rule.
 * **Closed here.** RULES omitted Build/ClassMismatch (interface descriptor)
   and Host/FrameTooSmall. Both now have exact location witnesses in the
   exhaustive matrix. Host and world tests now mutate every registry row.

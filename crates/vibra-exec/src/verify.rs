@@ -10,7 +10,9 @@
 //!   variant indices of an `Option`, `0` and `1` in either order;
 //! - **V2** every function has a block, every block is reachable from block
 //!   `0`, and the frame holds the function's entry slots and at most
-//!   [`MAX_SLOTS`] slots. Host operand lists fit the frame even with repeats;
+//!   [`MAX_SLOTS`] slots. Every borrowed operand list fits the frame even with
+//!   repeats: those of an intrinsic, an instantiation, a selection, a
+//!   test-world member and a host operation;
 //! - **V3** every block, slot, function, constant, module value, origin, and
 //!   registry row an instruction or terminator names exists;
 //! - **V4** a direct call names a function without an environment and passes
@@ -184,7 +186,7 @@ pub enum VerifyErrorKind {
     },
     /// V2: the function has no block.
     NoBlocks,
-    /// V2: the frame cannot hold the entry slots or a host operand list.
+    /// V2: the frame cannot hold the entry slots or a borrowed operand list.
     FrameTooSmall,
     /// V2: the frame is larger than [`MAX_SLOTS`].
     FrameTooLarge,
@@ -1104,6 +1106,7 @@ impl Checker<'_> {
                 dst,
                 resume,
             } => {
+                fits_frame(state, args)?;
                 let expected = op.map_or(0, |member| member.row().labelled.len() + 1);
                 if args.len() != expected {
                     return Err(VerifyErrorKind::Arity {
@@ -1167,11 +1170,7 @@ impl Checker<'_> {
         shape: &ReplyShape,
     ) -> Check {
         let row = op.row();
-        // The bridge bounds the list before reading it. Borrowed slots can
-        // repeat, so checking each index alone would not enforce that bound.
-        if args.len() > state.len() {
-            return Err(VerifyErrorKind::FrameTooSmall);
-        }
+        fits_frame(state, args)?;
         self.require_class(grant, read(state, grant)?, ExpectedClass::Ref)?;
         if args.len() != row.parameters.len() {
             return Err(VerifyErrorKind::Arity {
@@ -1253,6 +1252,7 @@ impl Checker<'_> {
                 args,
                 origin,
             } => {
+                fits_frame(state, args)?;
                 if !intrinsic.is_row() {
                     return Err(VerifyErrorKind::UnknownIntrinsic(*intrinsic));
                 }
@@ -1356,6 +1356,7 @@ impl Checker<'_> {
                 write(state, *dst, self.known(ClassMask::TYPE))
             }
             Inst::Instantiate { dst, ty, args } => {
+                fits_frame(state, args)?;
                 let Some(arity) = self.arities.get(ty.index()).copied() else {
                     return Err(VerifyErrorKind::UnknownType(*ty));
                 };
@@ -1379,6 +1380,7 @@ impl Checker<'_> {
                 receiver,
                 arguments,
             } => {
+                fits_frame(state, arguments)?;
                 let mut rows = self
                     .program
                     .implementations
@@ -1669,6 +1671,17 @@ const fn tighter_expected(
         Some(existing) if existing.mask().is_within(incoming.mask()) => existing,
         _ => incoming,
     }
+}
+
+/// Holds a borrowed operand list to the frame. The bridge bounds the list
+/// before reading it, and borrowed slots can repeat, so checking each index
+/// alone would not enforce that bound. A consumed list names no slot twice,
+/// which bounds it already.
+const fn fits_frame(state: &[State], args: &[Slot]) -> Check {
+    if args.len() > state.len() {
+        return Err(VerifyErrorKind::FrameTooSmall);
+    }
+    Ok(())
 }
 
 fn slot_state(state: &mut [State], slot: Slot) -> Result<&mut State, VerifyErrorKind> {

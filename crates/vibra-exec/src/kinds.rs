@@ -877,6 +877,7 @@ pub const RULES: &[(InstKind, &[&str])] = &[
     (
         InstKind::Intrinsic,
         &[
+            "FrameTooSmall",
             "UnknownIntrinsic",
             "UnknownOrigin",
             "Arity",
@@ -937,6 +938,7 @@ pub const RULES: &[(InstKind, &[&str])] = &[
     (
         InstKind::Instantiate,
         &[
+            "FrameTooSmall",
             "UnknownType",
             "TypeArity",
             "UnknownSlot",
@@ -948,6 +950,7 @@ pub const RULES: &[(InstKind, &[&str])] = &[
     (
         InstKind::Select,
         &[
+            "FrameTooSmall",
             "UnknownInterface",
             "Arity",
             "MissingMember",
@@ -1010,6 +1013,7 @@ pub const RULES: &[(InstKind, &[&str])] = &[
     (
         InstKind::TestWorld,
         &[
+            "FrameTooSmall",
             "Arity",
             "ClassMismatch",
             "UnknownSlot",

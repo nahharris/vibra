@@ -1239,6 +1239,116 @@ fn borrowed_host_operands_are_bounded_by_the_frame() {
     );
 }
 
+/// Borrowed lists can repeat a slot, so three operands fit the indices of a
+/// two-slot frame. Each program is valid but for the frame of `main`, and its
+/// faulty instruction or terminator ends block 0.
+fn frame_bound_probes() -> Vec<(InstKind, Program)> {
+    let triple = || vec![Slot(0); 3];
+
+    // A node whose one parameter stands at position 2 has arity three.
+    let mut instantiate = InstKind::Instantiate.example();
+    instantiate.types[2].head = 2;
+    let block = &mut instantiate.functions[0].blocks[0];
+    block.insts.truncate(2);
+    let Some(Inst::Instantiate { args, .. }) = block.insts.last_mut() else {
+        panic!("the example instantiates")
+    };
+    *args = triple();
+
+    let mut select = InstKind::Select.example();
+    select.implementations[0].arguments = vec![TypeRef(0); 3];
+    let block = &mut select.functions[0].blocks[0];
+    block.insts.truncate(2);
+    *selection(block).4 = triple();
+
+    // The receiver, the arguments, and the variables may be one reference.
+    let mut world = InstKind::Host.example();
+    let main = &mut world.functions[0];
+    main.slots = 2;
+    main.blocks[0].insts.clear();
+    main.blocks[0].term = Terminator::TestWorld {
+        op: Some(vibra_ir::external::host::TestWorldOp::Environment),
+        args: triple(),
+        dst: Slot(1),
+        resume: BlockId(1),
+    };
+    main.blocks[1].term = ret(1);
+
+    let mut probes = vec![
+        (InstKind::Instantiate, instantiate),
+        (InstKind::Select, select),
+        (InstKind::TestWorld, world),
+    ];
+    // Nothing is observed of the class of a cell, so one slot may stand for
+    // the sequence and both of its bounds.
+    for intrinsic in [
+        CompilerIntrinsic::ListSlice,
+        CompilerIntrinsic::StrSlice,
+        CompilerIntrinsic::BytesSlice,
+    ] {
+        let mut slice = InstKind::Cell.example();
+        let main = &mut slice.functions[0];
+        main.slots = 2;
+        main.blocks[0] = slice_block(intrinsic);
+        probes.push((InstKind::Intrinsic, slice));
+    }
+    probes
+}
+
+/// The slice of `intrinsic` over a cell of an empty list, which only the
+/// runtime refuses to read, in the slot all three operands name.
+fn slice_block(intrinsic: CompilerIntrinsic) -> Block {
+    block(
+        vec![
+            Inst::Build {
+                dst: Slot(0),
+                kind: ObjectKind::List,
+                variant: 0,
+                cells: Vec::new(),
+            },
+            Inst::Cell {
+                dst: Slot(1),
+                object: Slot(0),
+                index: 0,
+            },
+            Inst::Drop { slot: Slot(0) },
+            Inst::Intrinsic {
+                dst: Slot(0),
+                intrinsic,
+                args: vec![Slot(1); 3],
+                origin: OriginId::NONE,
+            },
+        ],
+        ret(0),
+    )
+}
+
+fn frame_bound_cases() -> Vec<Case> {
+    frame_bound_probes()
+        .into_iter()
+        .map(|(kind, program)| Case {
+            kind,
+            rejection: VerifyErrorKind::FrameTooSmall,
+            program,
+            at: FIRST_BLOCK,
+        })
+        .collect()
+}
+
+#[test]
+fn every_borrowed_operand_list_is_bounded_by_the_frame() {
+    for (kind, mut program) in frame_bound_probes() {
+        assert_eq!(program.functions[0].slots, 2, "{kind:?}");
+        let refused = verify(&program).map_err(|e| (e.kind, e.function, e.block));
+        assert_eq!(
+            refused,
+            Err((VerifyErrorKind::FrameTooSmall, FIRST_BLOCK.0, FIRST_BLOCK.1)),
+            "{kind:?}:\n{program}"
+        );
+        program.functions[0].slots = 3;
+        assert_eq!(verify(&program), Ok(()), "{kind:?}:\n{program}");
+    }
+}
 fn host_cases() -> Vec<Case> {
     use VerifyErrorKind as Error;
     let mut cases = Vec::new();
@@ -1655,6 +1765,7 @@ fn the_verifier_suite_has_a_rejected_program_for_every_rejection_of_every_rule()
         .chain(plan_cases())
         .chain(world_cases())
         .chain(host_cases())
+        .chain(frame_bound_cases())
         .chain(type_cases())
         .chain(select_cases())
         .chain(implementation_cases());

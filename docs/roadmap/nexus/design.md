@@ -92,7 +92,7 @@ accepted and a rejected program for each:
 | Rule | Holds of every program |
 | --- | --- |
 | V1 | It has a function; the entry and every initializer exist and take no operand and no environment |
-| V2 | Every function has a block, every block is reachable from block 0, and the frame holds the entry slots |
+| V2 | Every function has a block, every block is reachable from block 0, and the frame holds the entry slots and every borrowed operand list, repeats included |
 | V3 | Every block, slot, function, constant, module value, and origin named exists |
 | V4 | A direct call passes exactly the callee's parameters and names a function without an environment; a function value names one with an environment; scalar operations and host calls pass exactly their operands |
 | V5 | No consumed operand list names a slot twice, and an indirect callee is not also one of its operands |

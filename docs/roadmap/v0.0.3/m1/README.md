@@ -302,7 +302,7 @@ The final row requires every branch of this graph.
 | 76 | X3-15 | [Structural rows](steps/76.md) | 31, 56 | landed | [evidence](evidence/76-structural-rows.md) |
 | 77 | tooling | [Corpus cache](steps/77.md) | — | landed | [evidence](evidence/77-corpus-cache.md) |
 | 78 | X3-18 | [Admission before input](steps/78.md) | 65 | landed | [evidence](evidence/78-admission-before-input.md) |
-| 79 | exit | [Frame bounds on borrowed lists](steps/79.md) | 66 | not started | — |
+| 79 | exit | [Frame bounds on borrowed lists](steps/79.md) | 66 | landed | [evidence](evidence/79-frame-bounds.md) |
 | 80 | exit | [Assertions as values](steps/80.md) | 66 | not started | — |
 | 81 | exit | [Constant constructions of library types](steps/81.md) | 66 | not started | — |
 | 82 | exit | [Residual gaps](steps/82.md) | 66 | not started | — |
