@@ -1,0 +1,14 @@
+id = "V2-RUNTIME-demo-optional-granted"
+rule = "V2-RUNTIME-demo-optional-granted"
+profile = "interpreterV2"
+operation = "workspaceRun"
+description = "06-runtime.md#cold-plans-and-invocation-identity: one program of two modules passes a callback across the import edge for 1,000 rounds of tail calls, is refused one plan by its guard as invocation 5 with no event, awaits one stored plan twice as invocations 6 and 9 whose second read sees the first write, reads the final bytes back, and copies them through its optional leaf"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+hostWorld = "world.vibon"
+
+[expect]
+verdict = "accepted"
+targetRun = "target-run.vibon"

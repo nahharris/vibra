@@ -512,3 +512,6 @@ V2-TYPE-INTERFACE-iter-take-zero	matched	matched	pending v0.0.3-m2	pending v0.0.
 V2-TYPE-INTERFACE-iter-adapter-unused	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-INTERFACE-iter-adapter-captures	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-INTERFACE-iter-adapter-past-end	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-demo-optional-granted	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-demo-optional-refused	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-RUNTIME-demo-division	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2

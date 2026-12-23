@@ -100,7 +100,7 @@ pub(super) fn positioned(body: &str, guard: &str, awaits: bool) -> String {
 
 /// Declarations a callee kind uses, then the body of `hop` whose last hop
 /// goes through it.
-pub(super) const CALLEES: [(&str, &str); 14] = [
+pub(super) const CALLEES: [(&str, &str); 16] = [
     (
         "a function held in a field",
         "type Table of {step: CALLABLE({Table I32 I32} I32)} endtype
@@ -128,6 +128,31 @@ pub(super) const CALLEES: [(&str, &str); 14] = [
            return if Equatable.equal(n 0i32) then acc
              else RUN step(t I32.sub(n 1i32) I32.add(acc 1i32)) endif endKIND
          KIND hop takes {n: I32 acc: I32} returns r: I32 do return RUN go(Table([7i32: go]) n acc) endKIND",
+    ),
+    (
+        "a function held in a dict of texts",
+        "type Table of Dict(Str CALLABLE({Table I32 I32} I32)) endtype
+         KIND go takes {t: Table n: I32 acc: I32} returns r: I32 do
+           let Table(steps) be t endlet
+           let Option.some(value: step) be steps(\"b\") else return 0i32 endlet
+           return if Equatable.equal(n 0i32) then acc
+             else RUN step(t I32.sub(n 1i32) I32.add(acc 1i32)) endif endKIND
+         KIND hop takes {n: I32 acc: I32} returns r: I32 do
+           return RUN go(Table([\"a\": go \"b\": go]) n acc) endKIND",
+    ),
+    (
+        "a walk over Iter.next",
+        "type Countdown of I32 impl Iter
+           type Item of I32 endtype
+           fn next takes {value: Self} returns step: Option({Item Self}) do
+             let Countdown(n) be value endlet
+             return if Equatable.equal(n 0i32) then Option.none()
+               else Option.some(value: {n Countdown(I32.sub(n 1i32))}) endif endfn
+         endimpl endtype
+         KIND walk(T) takes {items: T acc: I32} returns r: I32 given {T: Iter} do
+           let Option.some(value: {_ rest}) be Iter.next(items) else return acc endlet
+           return RUN walk(rest I32.add(acc 1i32)) endKIND
+         KIND hop takes {n: I32 acc: I32} returns r: I32 do return RUN walk(Countdown(n) acc) endKIND",
     ),
     (
         "a parameter",

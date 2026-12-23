@@ -473,6 +473,3 @@ command	build	gap	gap	gap	v0.0.3-m3
 suite	the_output_path_may_contain_spaces_and_non_ascii	gap	gap	gap	v0.0.3-m2
 suite	a_module_function_used_as_a_value_is_called_through_its_wrapper	gap	gap	gap	v0.0.3-m1
 suite	a_closure_reads_its_captures_and_its_parameters	gap	gap	gap	v0.0.3-m1
-suite	the_committed_fixture_is_the_template_at_one_thousand_rounds	gap	gap	gap	v0.0.3-m1
-suite	the_fixture_case_of_the_corpus_is_the_example	gap	gap	gap	v0.0.3-m1
-suite	the_division_variant_differs_from_the_fixture_only_in_the_test_of_its_loop	gap	gap	gap	v0.0.3-m1

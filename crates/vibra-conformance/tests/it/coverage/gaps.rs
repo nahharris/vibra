@@ -539,6 +539,24 @@ const HOMES: &[(&str, &[&str])] = &[
         "the_checker_still_rejects_what_has_no_such_operation",
         &["the_checker_rejects_what_an_integer_type_has_no_operation_for"],
     ),
+    // The demo of v0.0.3 M1 is the fixture in the current language: one count of
+    // a thousand rounds, one program in two worlds, and a variant whose division
+    // by zero is a typed error and no trap.
+    (
+        "the_committed_fixture_is_the_template_at_one_thousand_rounds",
+        &["the_demo_is_its_template_at_a_thousand_rounds_of_flat_frames"],
+    ),
+    (
+        "the_fixture_case_of_the_corpus_is_the_example",
+        &[
+            "the_two_worlds_of_the_demo_run_one_program",
+            "the_demo_matches_in_both_worlds_on_every_executor",
+        ],
+    ),
+    (
+        "the_division_variant_differs_from_the_fixture_only_in_the_test_of_its_loop",
+        &["the_typed_division_variant_differs_only_in_the_test_of_its_loop"],
+    ),
 ];
 
 /// The tests of the remainder list, in its order.

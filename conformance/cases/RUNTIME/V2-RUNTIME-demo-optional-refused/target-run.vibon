@@ -1,0 +1,138 @@
+{
+  format: @targetRun.v2
+  result: @command.ok
+  applicationCode: 0u8
+  stdout: {kind: @bytes values: []}
+  stderr: {kind: @bytes values: []}
+  startup: [{binding: @args status: @released} {binding: @log.reader status: @released} {binding: @log.writer status: @released} {binding: @mirror status: @refused}]
+  auditTrace: {
+    format: @auditTrace.v2
+    revision: "sha256:8f0f31855005ff4c06946b99c8d0fd7c14a3fe0f69c89f700b1374803dc39a7a"
+    target: @app
+    drivers: [{provider: @hostWorld.v2 version: "0.0.2"}]
+    policies: [
+      "sha256:24596c0d5a942ca1accec6a9d5dd5fde94abc1017a49843ece807179610755a3": {format: @scopePolicy.v1 family: @filesystem expression: {kind: @fileRule root: @log.reader prefix: [] depth: @children actions: [@read] names: {kind: @exact names: ["log.txt"]}}}
+      "sha256:55128b6e95ea7e92e1d577ecc4c3aae3c2c601b1df65ebdb9c96fab9d32056d2": {format: @scopePolicy.v1 family: @filesystem expression: {kind: @fileRule root: @log.writer prefix: [] depth: @children actions: [@replace] names: {kind: @exact names: ["log.txt"]}}}
+    ]
+    redaction: @none
+    events: [
+      {
+        kind: @startup
+        binding: @args
+        provider: @host.env.args
+        status: @acquired
+        grant: {issuedBy: {kind: @binding leaf: @args} policy: "" rights: [{path: @std.env.EnvReadArgs seed: "sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225"}] root: 1u64}
+      }
+      {
+        kind: @host
+        invocation: 1u64
+        phase: @startup
+        op: "env.readArgs"
+        driver: {provider: @hostWorld.v2 version: "0.0.2"}
+        grant: {issuedBy: {kind: @binding leaf: @args} policy: "" rights: [{path: @std.env.EnvReadArgs seed: "sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225"}] root: 1u64}
+        args: []
+        result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: "sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761" arguments: [{kind: @list arguments: [{kind: @declared path: @std.str.Str seed: "sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a" arguments: []}]} {kind: @declared path: @std.env.EnvError seed: "sha256:084f02af7bed4bd7416097401e712b15c2a20f8b881e306a6ca34fb7ce5b233a" arguments: []}]} variant: @ok payload: {value: {kind: @list values: ["/log" "/mirror"]}}}
+      }
+      {
+        kind: @startup
+        binding: @log.reader
+        provider: @host.fs.directory
+        status: @acquired
+        grant: {issuedBy: {kind: @binding leaf: @log.reader} policy: "sha256:24596c0d5a942ca1accec6a9d5dd5fde94abc1017a49843ece807179610755a3" rights: [{path: @std.fs.DirReadText seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"}] root: 2u64}
+      }
+      {
+        kind: @host
+        invocation: 2u64
+        phase: @startup
+        op: "env.readArgs"
+        driver: {provider: @hostWorld.v2 version: "0.0.2"}
+        grant: {issuedBy: {kind: @binding leaf: @args} policy: "" rights: [{path: @std.env.EnvReadArgs seed: "sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225"}] root: 1u64}
+        args: []
+        result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: "sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761" arguments: [{kind: @list arguments: [{kind: @declared path: @std.str.Str seed: "sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a" arguments: []}]} {kind: @declared path: @std.env.EnvError seed: "sha256:084f02af7bed4bd7416097401e712b15c2a20f8b881e306a6ca34fb7ce5b233a" arguments: []}]} variant: @ok payload: {value: {kind: @list values: ["/log" "/mirror"]}}}
+      }
+      {
+        kind: @startup
+        binding: @log.writer
+        provider: @host.fs.directory
+        status: @acquired
+        grant: {issuedBy: {kind: @binding leaf: @log.writer} policy: "sha256:55128b6e95ea7e92e1d577ecc4c3aae3c2c601b1df65ebdb9c96fab9d32056d2" rights: [{path: @std.fs.DirWriteText seed: "sha256:e03b6a65648810ba974443409f4c9a5fe4a4632d61d16a26117675686d74a15d"}] root: 3u64}
+      }
+      {
+        kind: @host
+        invocation: 3u64
+        phase: @startup
+        op: "env.readArgs"
+        driver: {provider: @hostWorld.v2 version: "0.0.2"}
+        grant: {issuedBy: {kind: @binding leaf: @args} policy: "" rights: [{path: @std.env.EnvReadArgs seed: "sha256:c7078803dbb632d6b3d6092a5e49a96a44a0e6458e4c66066fb623c8b8932225"}] root: 1u64}
+        args: []
+        result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: "sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761" arguments: [{kind: @list arguments: [{kind: @declared path: @std.str.Str seed: "sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a" arguments: []}]} {kind: @declared path: @std.env.EnvError seed: "sha256:084f02af7bed4bd7416097401e712b15c2a20f8b881e306a6ca34fb7ce5b233a" arguments: []}]} variant: @ok payload: {value: {kind: @list values: ["/log" "/mirror"]}}}
+      }
+      {
+        kind: @startup
+        binding: @mirror
+        provider: @host.fs.directory
+        status: @refused
+      }
+      {
+        kind: @host
+        invocation: 7u64
+        parent: 6u64
+        phase: @entry
+        op: "fs.readText"
+        driver: {provider: @hostWorld.v2 version: "0.0.2"}
+        origin: {sourceId: "src/app/main.vib" start: 946u64 end: 979u64}
+        grant: {issuedBy: {kind: @binding leaf: @log.reader} policy: "sha256:24596c0d5a942ca1accec6a9d5dd5fde94abc1017a49843ece807179610755a3" rights: [{path: @std.fs.DirReadText seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"}] root: 2u64}
+        args: [{kind: @wrapper typeInfo: {kind: @declared path: @std.fs.RelativePath seed: "sha256:bbbe2bb2ef56a95ab0c02d2ae05ee06e2d32c6aed9156b63cfc8eca39071b734" arguments: []} value: {kind: @list values: ["log.txt"]}}]
+        result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: "sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761" arguments: [{kind: @declared path: @std.str.Str seed: "sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a" arguments: []} {kind: @declared path: @std.fs.FsError seed: "sha256:3e8b6b5b4fbe27aed319b3a7f6a80a87a36fc79b644bc3c2f737c21e5f5bda41" arguments: []}]} variant: @ok payload: {value: "start\n"}}
+      }
+      {
+        kind: @host
+        invocation: 8u64
+        parent: 6u64
+        phase: @entry
+        op: "fs.writeText"
+        driver: {provider: @hostWorld.v2 version: "0.0.2"}
+        origin: {sourceId: "src/app/main.vib" start: 1093u64 end: 1135u64}
+        grant: {issuedBy: {kind: @binding leaf: @log.writer} policy: "sha256:55128b6e95ea7e92e1d577ecc4c3aae3c2c601b1df65ebdb9c96fab9d32056d2" rights: [{path: @std.fs.DirWriteText seed: "sha256:e03b6a65648810ba974443409f4c9a5fe4a4632d61d16a26117675686d74a15d"}] root: 3u64}
+        args: [{kind: @wrapper typeInfo: {kind: @declared path: @std.fs.RelativePath seed: "sha256:bbbe2bb2ef56a95ab0c02d2ae05ee06e2d32c6aed9156b63cfc8eca39071b734" arguments: []} value: {kind: @list values: ["log.txt"]}} "start\ndone\n"]
+        result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: "sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761" arguments: [@void {kind: @declared path: @std.fs.FsError seed: "sha256:3e8b6b5b4fbe27aed319b3a7f6a80a87a36fc79b644bc3c2f737c21e5f5bda41" arguments: []}]} variant: @ok payload: {value: void}}
+      }
+      {
+        kind: @host
+        invocation: 10u64
+        parent: 9u64
+        phase: @entry
+        op: "fs.readText"
+        driver: {provider: @hostWorld.v2 version: "0.0.2"}
+        origin: {sourceId: "src/app/main.vib" start: 946u64 end: 979u64}
+        grant: {issuedBy: {kind: @binding leaf: @log.reader} policy: "sha256:24596c0d5a942ca1accec6a9d5dd5fde94abc1017a49843ece807179610755a3" rights: [{path: @std.fs.DirReadText seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"}] root: 2u64}
+        args: [{kind: @wrapper typeInfo: {kind: @declared path: @std.fs.RelativePath seed: "sha256:bbbe2bb2ef56a95ab0c02d2ae05ee06e2d32c6aed9156b63cfc8eca39071b734" arguments: []} value: {kind: @list values: ["log.txt"]}}]
+        result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: "sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761" arguments: [{kind: @declared path: @std.str.Str seed: "sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a" arguments: []} {kind: @declared path: @std.fs.FsError seed: "sha256:3e8b6b5b4fbe27aed319b3a7f6a80a87a36fc79b644bc3c2f737c21e5f5bda41" arguments: []}]} variant: @ok payload: {value: "start\ndone\n"}}
+      }
+      {
+        kind: @host
+        invocation: 11u64
+        parent: 9u64
+        phase: @entry
+        op: "fs.writeText"
+        driver: {provider: @hostWorld.v2 version: "0.0.2"}
+        origin: {sourceId: "src/app/main.vib" start: 1093u64 end: 1135u64}
+        grant: {issuedBy: {kind: @binding leaf: @log.writer} policy: "sha256:55128b6e95ea7e92e1d577ecc4c3aae3c2c601b1df65ebdb9c96fab9d32056d2" rights: [{path: @std.fs.DirWriteText seed: "sha256:e03b6a65648810ba974443409f4c9a5fe4a4632d61d16a26117675686d74a15d"}] root: 3u64}
+        args: [{kind: @wrapper typeInfo: {kind: @declared path: @std.fs.RelativePath seed: "sha256:bbbe2bb2ef56a95ab0c02d2ae05ee06e2d32c6aed9156b63cfc8eca39071b734" arguments: []} value: {kind: @list values: ["log.txt"]}} "start\ndone\ndone\n"]
+        result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: "sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761" arguments: [@void {kind: @declared path: @std.fs.FsError seed: "sha256:3e8b6b5b4fbe27aed319b3a7f6a80a87a36fc79b644bc3c2f737c21e5f5bda41" arguments: []}]} variant: @ok payload: {value: void}}
+      }
+      {
+        kind: @host
+        invocation: 12u64
+        parent: 4u64
+        phase: @entry
+        op: "fs.readText"
+        driver: {provider: @hostWorld.v2 version: "0.0.2"}
+        origin: {sourceId: "src/app/main.vib" start: 1898u64 end: 1931u64}
+        grant: {issuedBy: {kind: @binding leaf: @log.reader} policy: "sha256:24596c0d5a942ca1accec6a9d5dd5fde94abc1017a49843ece807179610755a3" rights: [{path: @std.fs.DirReadText seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"}] root: 2u64}
+        args: [{kind: @wrapper typeInfo: {kind: @declared path: @std.fs.RelativePath seed: "sha256:bbbe2bb2ef56a95ab0c02d2ae05ee06e2d32c6aed9156b63cfc8eca39071b734" arguments: []} value: {kind: @list values: ["log.txt"]}}]
+        result: {kind: @enum typeInfo: {kind: @declared path: @std.result.Result seed: "sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761" arguments: [{kind: @declared path: @std.str.Str seed: "sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a" arguments: []} {kind: @declared path: @std.fs.FsError seed: "sha256:3e8b6b5b4fbe27aed319b3a7f6a80a87a36fc79b644bc3c2f737c21e5f5bda41" arguments: []}]} variant: @ok payload: {value: "start\ndone\ndone\n"}}
+      }
+    ]
+  }
+}

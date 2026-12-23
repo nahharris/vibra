@@ -1,0 +1,6 @@
+{
+  format: @hostWorld.v2
+  directories: ["/log"]
+  files: ["/log/log.txt": "start\n"]
+  args: ["/log" "/mirror"]
+}

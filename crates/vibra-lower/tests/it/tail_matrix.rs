@@ -24,9 +24,14 @@ fn runs(name: &str, source: &str, depths: [u32; 2]) -> [Measured; 2] {
 
 /// Nothing if `source` has the same peaks at both depths.
 fn bounded(name: &str, source: &str) -> Option<String> {
+    bounded_by(4, name, source)
+}
+
+/// [`bounded`], with at most `most` activations.
+fn bounded_by(most: usize, name: &str, source: &str) -> Option<String> {
     let [few, many] = runs(name, source, [10_000, 100_000]);
     let same = (few.peak_frames, few.peak_live) == (many.peak_frames, many.peak_live)
-        && few.peak_frames <= 4
+        && few.peak_frames <= most
         && many.tail_transfers >= 100_000;
     (!same).then(|| format!("{name}: {few:?} {many:?}"))
 }
@@ -52,7 +57,13 @@ fn an_await_in_every_tail_position_replaces_the_activation() {
 fn all_callees(awaits: bool) {
     let grown = CALLEES
         .iter()
-        .filter_map(|(name, body)| bounded(name, &dispatched(body, awaits)))
+        .filter_map(|(name, body)| {
+            // The order of `Str` is library source: under the activation that
+            // looks its key up stand `compareLexicographic`, `Iter.next` of the
+            // text and `Iter.next` of its scalars.
+            let most = if body.contains("Dict(Str") { 5 } else { 4 };
+            bounded_by(most, name, &dispatched(body, awaits))
+        })
         .collect::<Vec<_>>();
     assert!(grown.is_empty(), "{}", grown.join("\n"));
 }

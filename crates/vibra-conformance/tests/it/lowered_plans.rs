@@ -9,8 +9,8 @@ mod support;
 mod tails;
 
 use support::{
-    DEEP, POSITIONS, Refusing, checked, checked_test, deep, invocations, lowered,
-    stepped,
+    DEEP, POSITIONS, Refusing, checked, checked_modules, checked_test, deep,
+    invocations, lowered, stepped,
 };
 use tails::{
     CALLEES, ENDINGS, OTHER_POSITIONS, TAIL_POSITIONS, after, dispatched, positioned,
@@ -155,4 +155,36 @@ fn the_reference_follows_the_tail_matrix_of_calls() {
 #[test]
 fn the_reference_follows_the_tail_matrix_of_awaits() {
     reference_follows(true);
+}
+
+/// The loop of the demo and of its division variant on the reference: the
+/// callback of `app.core` and `count` of `app.ticks` replace each other, so a
+/// thousand rounds hold what a hundred do.
+#[test]
+fn the_reference_keeps_the_rounds_of_the_demo_flat() {
+    for id in [
+        "V2-RUNTIME-demo-optional-granted",
+        "V2-RUNTIME-demo-division",
+    ] {
+        let ticks = crate::support::workspace_root()
+            .join("conformance/cases/RUNTIME")
+            .join(id)
+            .join("tree/src/app/ticks.vib");
+        let ticks = std::fs::read_to_string(ticks).unwrap();
+        let [few, demo] = [100, 1_000].map(|rounds| {
+            let core = format!(
+                "use @app.ticks enduse
+                fn onward takes {{round: ticks.Round remaining: U64}} returns text: Str
+                  do return ticks.count(round remaining) endfn
+                fn sample returns text: Str
+                  do return ticks.count(ticks.Round(run: onward) {rounds}u64) endfn"
+            );
+            let (_capture, entry) =
+                checked_modules(&[("ticks", &ticks), ("core", &core)]);
+            let run = run(&entry, MemoryBudget::DEFAULT).unwrap();
+            assert!(run.canonical.contains("done"), "{}", run.canonical);
+            run.instrumentation.max_activation_depth
+        });
+        assert_eq!(few, demo, "{id}");
+    }
 }

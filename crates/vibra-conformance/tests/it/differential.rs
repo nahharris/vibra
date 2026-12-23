@@ -44,6 +44,7 @@ use crate::support::{
     rules, scratch_directory, shared_executables, workspace_root, write,
 };
 
+mod demo;
 mod submission;
 
 /// What a test that needs an executable writes on a platform without one.

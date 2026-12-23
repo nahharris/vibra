@@ -80,8 +80,9 @@ fn bounded(name: &str, awaits: bool) {
     };
     let many = peaks(&tree, &sources, awaits, 100_000).unwrap();
     assert_eq!(few, many);
-    // The entry, an activation, and what computes its next operands.
-    assert!(few.0 <= 5, "{few:?}");
+    // The entry, `sample`, an activation, and what computes its next operands:
+    // at the deepest the three of the order of `Str`, for a key of a dict.
+    assert!(few.0 <= 6, "{few:?}");
 }
 
 #[test]
