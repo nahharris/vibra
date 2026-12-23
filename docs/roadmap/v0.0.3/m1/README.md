@@ -290,7 +290,7 @@ The final row requires every branch of this graph.
 | 59 | X3-29 | [Startup matrix](steps/59.md) | 51, 58 | landed | [evidence](evidence/59-startup.md) |
 | 64 | exit | [Demo fixture](steps/64.md) | 54, 57, 59 | not started | — |
 | 65 | exit | [Admission rejections](steps/65.md) | 46, 59 | landed | [matrix and finding](admission.md) |
-| 66 | exit | [Verifier audit](steps/66.md) | 17, 32, 33, 40, 41, 43, 45, 46, 54, 57, 59, 63 | not started | — |
+| 66 | exit | [Verifier audit](steps/66.md) | 17, 32, 33, 40, 41, 43, 45, 46, 54, 57, 59, 63 | landed | [evidence](verifier-audit.md) |
 | 67 | exit | [Bridge audit](steps/67.md) | 17, 32, 33, 40, 41, 43, 45, 46, 54, 57, 59, 63 | landed | [audit](bridge-audit.md) · [verification](evidence/67.md) |
 | 69 | X3-13 | [Descriptor rulings](steps/69.md) | 01 | landed | [evidence](evidence/runs/69/summary.txt) |
 | 70 | X3-13 | [Depth closure](steps/70.md) | 69 | landed | [evidence](evidence/runs/70/summary.txt) |
@@ -302,4 +302,8 @@ The final row requires every branch of this graph.
 | 76 | X3-15 | [Structural rows](steps/76.md) | 31, 56 | landed | [evidence](evidence/76-structural-rows.md) |
 | 77 | tooling | [Corpus cache](steps/77.md) | — | landed | [evidence](evidence/77-corpus-cache.md) |
 | 78 | X3-18 | [Admission before input](steps/78.md) | 65 | landed | [evidence](evidence/78-admission-before-input.md) |
-| 60 | exit | [Windows qualification](steps/60.md) | 64, 65, 66, 67, 73, 74, 75, 76, 77, 78 | not started | — |
+| 79 | exit | [Frame bounds on borrowed lists](steps/79.md) | 66 | not started | — |
+| 80 | exit | [Assertions as values](steps/80.md) | 66 | not started | — |
+| 81 | exit | [Constant constructions of library types](steps/81.md) | 66 | not started | — |
+| 82 | exit | [Residual gaps](steps/82.md) | 66 | not started | — |
+| 60 | exit | [Windows qualification](steps/60.md) | 64, 65, 66, 67, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82 | not started | — |
