@@ -35,6 +35,7 @@ mod private;
 mod products;
 mod programs;
 mod projections;
+mod residual;
 mod selection;
 mod source;
 mod tail_matrix;
@@ -76,6 +77,18 @@ fn refusal(program: &CheckedProgram) -> &'static str {
     }
 }
 
+/// What the lowering answers for the program of `source`, whose entry is
+/// `sample` and where `$REFUSED` stands for the statement
+/// [`targets::REFUSED`]: the form it refuses. The same source with a constant
+/// the checker admits there lowers, so nothing else in it is refused.
+#[track_caller]
+fn refusal_in(source: &str) -> &'static str {
+    let source = source.replace("$REFUSED", targets::REFUSED) + targets::REFUSED_TYPE;
+    let (_, program) = support::checked(&source);
+    lower(&program).unwrap_or_else(|error| panic!("{source}\n{error}"));
+    refusal(&targets::refusing(&program))
+}
+
 /// The names no program has as its first form, each with what the walk
 /// meets before it.
 const NEVER_FIRST: [(&str, &str); 9] = [
@@ -111,7 +124,7 @@ const NEVER_FIRST: [(&str, &str); 9] = [
 ];
 
 /// Every program whose first form we can construct. If that form is
-/// admitted, check the exact later refusal (these fixtures use `Char`, whose literal the slice refuses).
+/// admitted, check the exact later refusal (their literal is an interface value, which only constructed IR has as a constant).
 #[test]
 fn first_forms_and_refusals() {
     let programs = programs::first_forms();
@@ -216,7 +229,7 @@ const SUBFORMS: [&str; 15] = [
     form::STR_CONSTRUCTOR,
 ];
 
-/// A program whose first reachable form is a nonempty dictionary literal is refused for the
+/// A program whose first reachable form is a refused literal is refused for the
 /// literal, and for nothing after it.
 #[test]
 fn the_refusal_is_the_first_form() {
@@ -248,7 +261,7 @@ fn a_match() -> vibra_ir::Node {
                 pattern: Pattern::Literal(
                     vibra_ir::Constant::new(
                         programs::refused_type(),
-                        programs::dict_value(0),
+                        programs::refused_value(0),
                     )
                     .unwrap(),
                 ),
@@ -351,7 +364,7 @@ fn slice_irrefutable_let_is_a_one_arm_match_distinguished_from_multi_arm_match()
                     pattern: Pattern::Literal(
                         vibra_ir::Constant::new(
                             programs::refused_type(),
-                            programs::dict_value(0),
+                            programs::refused_value(0),
                         )
                         .unwrap(),
                     ),

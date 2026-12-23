@@ -156,8 +156,7 @@ fn a_generic_record_projects_the_instantiated_field() {
 }
 
 /// `Expr::Field` is in the slice. A missing field is refused by the checker,
-/// never by an index of the lowering. `other pattern` stays refused: it does
-/// not follow from field access.
+/// never by an index of the lowering. A refused constant beside it still is.
 #[test]
 fn field_reads_are_in_the_slice_and_the_residue_stays_refused() {
     assert!(form::SLICE.contains(&form::FIELD));
@@ -178,10 +177,10 @@ fn field_reads_are_in_the_slice_and_the_residue_stays_refused() {
 
     let converted = "
         fn sample returns r: U8 do
-          let _ be fn labelled {d: Dict(U8 U8) be [1u8: 2u8]} returns r: Dict(U8 U8) do return d endfn endlet
+          $REFUSED
           return 1u8
         endfn";
-    assert_eq!(crate::refusal(&checked(converted).1), form::OTHER_LITERAL);
+    assert_eq!(crate::refusal_in(converted), form::OTHER_LITERAL);
 }
 
 /// The receiver of a field read is evaluated once.

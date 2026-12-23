@@ -198,8 +198,8 @@ one argument per member. W substitutes a scalar for the receiver.
   was identified after packed patterns landed. Keep the defensive
   `other pattern` refusal for constructed IR (lower/lib.rs
   `atk_native_refused_before_lowering` constructs a Void literal pattern).
-  It cannot justify promoting the inventory row. Refer retirement of the
-  source gap to 36 and the inventory sweep, and arm origins to 08 if a
+  The form has no inventory row: `DEFENSIVE` in coverage/gaps.rs names this
+  witness ([82](evidence/82-residual-gaps.md)). Refer arm origins to 08 if a
   source refusal returns. No new position is inferred from the body.
 * **Closed by [81](evidence/81-constants.md), 27 with 37.** The checker
   used to reject an omitted default of `Bytes([1u8])` with

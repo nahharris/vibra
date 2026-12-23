@@ -1,0 +1,7 @@
+fn increment takes {n: I32} returns r: I32 do return I32.add(n 1i32) endfn
+fn main returns r: {I32 I32} do
+  let step be 10i32 endlet
+  let named be match increment case f f(f(1i32)) endmatch endlet
+  let written be match fn takes {n: I32} returns r: I32 do return I32.add(n step) endfn case f f(f(1i32)) endmatch endlet
+  return {named written}
+endfn

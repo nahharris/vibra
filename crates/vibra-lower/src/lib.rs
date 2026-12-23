@@ -192,18 +192,26 @@ forms! {
         STR_CONSTRUCTOR = "Str constructor";
     }
     REFUSED {
-        /// A dict built from pairs, or looked a key up in, whose key's `Ordered.compare` is no static call of a module
-        /// function without type arguments and cannot be selected at the key's
-        /// descriptor either.
+        /// A dict built from pairs, or looked a key up in, whose key's
+        /// `Ordered.compare` is no static call of a module function without
+        /// type arguments and cannot be selected at the key's descriptor
+        /// either. Only constructed IR has one: a library without `Ordered`,
+        /// or an implementation as in [`DYNAMIC_CONTRACT`].
         OTHER_DICT_KEY = "other dict key";
-        /// A constant with a value outside the supported layouts: other than a
-        /// Bool, an integer, a float, a Char, a Str, Bytes, Void, or a case, list or
-        /// wrapper of those: a nonempty `Dict` constant.
+        /// A constant with a value that has no constant layout: an interface
+        /// value, a function, a closure, or a value of a type whose invariant
+        /// has a consequence. Only constructed IR has one: the checker folds
+        /// literals, constructions, atoms, and constant module values alone.
         OTHER_LITERAL = "other literal";
-        /// A pattern outside the discard, binding, tuple, record, case and
-        /// wrapper fragment: a literal or constant, or a list.
+        /// A literal or constant pattern whose leaves have no equality row: a
+        /// float, `Void`, a dict, or a value [`OTHER_LITERAL`] names. Only
+        /// constructed IR has one: the checker rejects each of them.
         OTHER_PATTERN = "other pattern";
-        /// A contract call that cannot name a single member statically.
+        /// A contract call no descriptor can select a member for: a row of the
+        /// interface has a binder that a bound fixes only inside a choice, or
+        /// a call through an interface value names a member without a receiver
+        /// slot. Only constructed IR has one: an `impl` declares no parameters
+        /// of its own, so its key names every one.
         DYNAMIC_CONTRACT = "non-static contract call";
     }
 }
@@ -1414,8 +1422,11 @@ fn call_items<'p>(
             }
             // Selected labels and the body use the same implementation key.
             // The checked reachability walk includes every possible body.
+            // A call of an interface nothing implements never runs: it lowers
+            // to its operands and a trap.
             None if matches!(target, CallTarget::Contract(call)
-                if select::selectable(program.module_set(), call)) =>
+                if select::selectable(program.module_set(), call)
+                    || select::vacant(program.module_set(), call)) =>
             {
                 if matches!(
                     layout::callee_type(program.module_set(), target),
@@ -1427,8 +1438,7 @@ fn call_items<'p>(
             // A member the descriptor of an interface value selects, or the
             // member its interface binds for a sealed grant.
             None if matches!(target, CallTarget::Contract(call)
-                if select::held(program.module_set(), call)
-                    && (!defaulted || program.module_set().grant_contract_target(call).is_none())) =>
+                if select::held(program.module_set(), call)) =>
             {
                 let set = program.module_set();
                 if let CallTarget::Contract(call) = target {

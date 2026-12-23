@@ -1,0 +1,10 @@
+interface Lonely
+  fn weigh takes {x: Self} labelled {extra: I32 be 1i32} returns r: I32 endfn
+  fn twice takes {x: Self} returns r: I32 do return I32.add(through(x) Lonely.weigh(x)) endfn
+endinterface
+fn through(T) takes {x: T} returns r: I32 given {T: Lonely} do return Lonely.weigh(x extra: 2i32) endfn
+fn heaviest takes {xs: List(Lonely)} returns r: I32 do
+  let Option.some(value: held) be xs(0u64) else return 7i32 endlet
+  return Lonely.twice(held)
+endfn
+fn main returns r: I32 do return heaviest([]) endfn

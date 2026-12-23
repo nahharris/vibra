@@ -96,33 +96,51 @@ pub(crate) fn write(root: &Path, relative: &str, contents: &str) {
     std::fs::write(&path, contents).expect("write a fixture file");
 }
 
-/// A copy of the hello run with a nonempty dictionary constant in a
-/// closure default. The refusal precedes comparison with its expectation.
-pub(crate) fn refused_run() -> vibra_conformance::Corpus {
-    let id = "V2-RUNTIME-run-hello";
-    let from = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../conformance/cases/RUNTIME")
-        .join(id);
-    let base = scratch_directory("refused-run");
-    write(&base, "rules.tsv", &rules(&[(id, "active")]));
-    for file in [
-        "case.toml",
-        "target-run.vibon",
-        "tree/project.vibon",
-        "tree/src/hello/main.vib",
-    ] {
-        let text =
-            std::fs::read_to_string(from.join(file)).expect("a file of the case");
-        let refused = text.replace(
-            "    return ExitCode(0u8)",
-            "    let _ be fn labelled {d: Dict(U8 U8) be [1u8: 2u8]} returns r: Dict(U8 U8) do return d endfn endlet\n    return ExitCode(0u8)",
-        );
-        assert_eq!(refused != text, file.ends_with(".vib"), "{file}");
-        write(&base, &format!("cases/RUNTIME/{id}/{file}"), &refused);
-    }
-    vibra_conformance::Corpus::discover(base.join("cases")).expect("the copy loads")
-}
+/// The case of [`unavailable_root`].
+pub(crate) const UNAVAILABLE_ROOT: &str = "V2-RUNTIME-root-not-observed";
 
+/// How the answer of the stepper and of native code for it starts.
+pub(crate) const NOT_OBSERVED: &str = "not observed: a result of type ";
+
+/// Writes the case [`UNAVAILABLE_ROOT`] and its rule below `base`, and answers
+/// the root of its cases. The interpreter matches it. The other executors have
+/// no observation of its result, a list of `Never`, and say so before anything
+/// is built or run.
+pub(crate) fn unavailable_root(base: &Path) -> PathBuf {
+    let id = UNAVAILABLE_ROOT;
+    write(base, "rules.tsv", &rules(&[(id, "active")]));
+    let directory = format!("cases/RUNTIME/{id}");
+    write(
+        base,
+        &format!("{directory}/case.toml"),
+        &format!(
+            "id = \"{id}\"\n\
+             rule = \"{id}\"\n\
+             profile = \"interpreterV2\"\n\
+             operation = \"interpret\"\n\
+             description = \"07-diagnostics-and-conformance.md#differential-execution\"\n\
+             \n\
+             [inputs]\n\
+             source = \"main.vib\"\n\
+             entry = '@app.main.main'\n\
+             \n\
+             [expect]\n\
+             verdict = \"accepted\"\n\
+             result = \"result.vibon\"\n"
+        ),
+    );
+    write(
+        base,
+        &format!("{directory}/main.vib"),
+        "fn main returns r: List(Never) do return [] endfn\n",
+    );
+    write(
+        base,
+        &format!("{directory}/result.vibon"),
+        "{format: @value.v2 typeInfo: {kind: @list arguments: [@never]} value: {kind: @list values: []}}\n",
+    );
+    base.join("cases")
+}
 /// The header of the rule index followed by one row per `(identity, status)`.
 pub(crate) fn rules(rows: &[(&str, &str)]) -> String {
     let mut text = format!("{}\n", vibra_conformance::RULES_HEADER);

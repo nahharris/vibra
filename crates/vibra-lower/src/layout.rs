@@ -361,8 +361,8 @@ pub(super) fn holds_plan(set: &CheckedModuleSet, ty: &Type) -> bool {
 }
 
 /// Literals and guard consequences are checked constants. Walk each value in
-/// layout order, including any nested tuples, records, cases, lists or
-/// wrappers of the slice. A product whose type states an invariant with a
+/// layout order, including any nested tuples, records, cases, lists, dicts or
+/// wrappers. A product whose type states an invariant with a
 /// consequence has no layout here; the checker admits no constant of one.
 pub(super) enum Piece<'a> {
     Leaf(Literal<'a>),
@@ -373,9 +373,22 @@ pub(super) fn constant_pieces<'a>(
     set: &CheckedModuleSet,
     error: &'a Constant,
 ) -> Option<Vec<Piece<'a>>> {
+    /// A value, or the pair of an entry of a dict.
+    enum Pending<'a> {
+        Value(Type, &'a Value),
+        Pair([(Type, &'a Value); 2]),
+    }
     let mut pieces = Vec::new();
-    let mut pending = vec![(error.value_type().clone(), error.value())];
-    while let Some((ty, value)) = pending.pop() {
+    let mut pending = vec![Pending::Value(error.value_type().clone(), error.value())];
+    while let Some(next) = pending.pop() {
+        let (ty, value) = match next {
+            Pending::Value(ty, value) => (ty, value),
+            Pending::Pair([key, value]) => {
+                pieces.push(Piece::Object(ObjectKind::Tuple, 0, 2));
+                pending.extend([value, key].map(|(ty, of)| Pending::Value(ty, of)));
+                continue;
+            }
+        };
         if let Some(leaf) = constant_leaf(set, &ty, value) {
             pieces.push(Piece::Leaf(leaf));
             continue;
@@ -386,7 +399,7 @@ pub(super) fn constant_pieces<'a>(
                 pieces.push(Piece::Object(ObjectKind::Enum, variant, fields.len()));
                 for (name, field) in declared.fields.iter().rev() {
                     let (_, value) = fields.iter().find(|(key, _)| key == name)?;
-                    pending.push((field.instantiate(args), value));
+                    pending.push(Pending::Value(field.instantiate(args), value));
                 }
             }
             (Type::Declared(_, args), Value::Wrapper(inner)) => {
@@ -394,7 +407,7 @@ pub(super) fn constant_pieces<'a>(
                     return None;
                 };
                 pieces.push(Piece::Object(ObjectKind::Wrapper, 0, 1));
-                pending.push((repr.instantiate(args), inner));
+                pending.push(Pending::Value(repr.instantiate(args), inner));
             }
             (_, Value::Tuple(_) | Value::Record(_)) => {
                 if fallible(set, &ty).is_some() {
@@ -403,18 +416,33 @@ pub(super) fn constant_pieces<'a>(
                 let product = product(set, &ty)?;
                 let cells = product.cells(value)?;
                 pieces.push(Piece::Object(product.kind, 0, cells.len()));
-                pending.extend(cells.into_iter().rev());
+                pending.extend(
+                    cells
+                        .into_iter()
+                        .rev()
+                        .map(|(ty, value)| Pending::Value(ty, value)),
+                );
             }
-            (_, Value::Dict(entries))
-                if entries.is_empty()
-                    && set.library().arguments_of(Library::Dict, &ty).is_some() =>
-            {
-                pieces.push(Piece::Object(ObjectKind::List, 0, 0));
+            // The checker folds the entries to one of each key, in key order:
+            // the list of pairs a dict is stored as.
+            (_, Value::Dict(entries)) => {
+                let [key, item] = set.library().arguments_of(Library::Dict, &ty)?
+                else {
+                    return None;
+                };
+                pieces.push(Piece::Object(ObjectKind::List, 0, entries.len()));
+                pending.extend(entries.iter().rev().map(|(k, v)| {
+                    Pending::Pair([(key.clone(), k), (item.clone(), v)])
+                }));
             }
             (Type::List(element), Value::List(values)) => {
                 pieces.push(Piece::Object(ObjectKind::List, 0, values.len()));
-                pending
-                    .extend(values.iter().rev().map(|v| (element.as_ref().clone(), v)));
+                pending.extend(
+                    values
+                        .iter()
+                        .rev()
+                        .map(|v| Pending::Value(element.as_ref().clone(), v)),
+                );
             }
             _ => return None,
         }
@@ -1062,8 +1090,13 @@ pub(super) fn subject_type(program: &CheckedProgram, mut node: &Node) -> Option<
                     target: CallTarget::Value(callee),
                     ..
                 } => break applied(&type_of(set, callee)?)?,
-                // The `Option` of what the collection holds.
-                Expr::Lookup { .. } => break type_of(set, node)?,
+                // A lookup gives the `Option` of what the collection holds, and
+                // the others state their type.
+                Expr::Lookup { .. }
+                | Expr::Function { .. }
+                | Expr::Closure { .. }
+                | Expr::WidenToInterface { .. }
+                | Expr::Default(_) => break type_of(set, node)?,
                 Expr::WidenAtom(_) => break Type::Atom,
                 Expr::Global(id) => break set.globals().get(*id)?.value_type.clone(),
                 Expr::Literal(value) => break value.value_type().clone(),
@@ -1077,7 +1110,6 @@ pub(super) fn subject_type(program: &CheckedProgram, mut node: &Node) -> Option<
                     }
                     _ => return None,
                 },
-                _ => return None,
             }
         };
         while let Some(projection) = projections.pop() {
@@ -1152,8 +1184,8 @@ pub(super) enum Part<'a> {
         variant: u32,
         scalar: bool,
     },
-    /// The parent equals a leaf of a constant: an integer, a `Bool`, a `Str`
-    /// or an atom, compared at its own type.
+    /// The parent equals a leaf of a constant: an integer, a `Bool`, a `Str`,
+    /// a `Bytes` or an atom, compared at its own type.
     Equal {
         parent: usize,
         literal: Literal<'a>,

@@ -13,7 +13,9 @@ use vibra_workspace::run::PreparedTarget;
 
 use crate::discovery::Tree;
 use crate::linked::not_run;
-use crate::targets::{directories, project, slice_case, target};
+use crate::targets::{
+    REFUSED, REFUSED_TYPE, directories, project, refusing, slice_case, target,
+};
 use crate::unsupported::options;
 
 const WINDOWS: &str = Target::WINDOWS_X64.triple();
@@ -60,7 +62,7 @@ fn diagnosed(error: &BuildError, triple: &str, code: DiagnosticCode) -> String {
     message.to_owned()
 }
 
-/// A closure with a nonempty dictionary constant as a default.
+/// A closure whose default is a constant only constructed IR has.
 fn refused() -> Vec<(PreparedTarget, &'static str)> {
     let uses = "use @std.env.EnvReadArgs enduse
         use @std.fs.DirReadText enduse
@@ -68,7 +70,7 @@ fn refused() -> Vec<(PreparedTarget, &'static str)> {
         use @std.process.ExitCode enduse";
     let effects = "@std.env.EnvReadArgs @std.fs.DirReadText";
     let grants = directories(&["notes"], "");
-    let refused = target(
+    let mut refused = target(
         &project(effects, &grants),
         &format!(
             "{uses}
@@ -76,11 +78,12 @@ fn refused() -> Vec<(PreparedTarget, &'static str)> {
               returns code: ExitCode performs {{DirReadText}}
               do
                 let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
-                let _ be fn labelled {{d: Dict(U8 U8) be [1u8: 2u8]}} returns r: Dict(U8 U8) do return d endfn endlet
+                {REFUSED}
                 return ExitCode(0u8)
-              endproc"
+              endproc{REFUSED_TYPE}"
         ),
     );
+    refused.program = refusing(&refused.program);
     vec![(refused, form::OTHER_LITERAL)]
 }
 
@@ -103,11 +106,7 @@ fn a_refused_form_is_unavailable_and_emits_nothing() {
 #[test]
 fn unavailable_points_to_the_literal_or_call_in_the_source() {
     // The diagnostic points to the default literal inside the closure.
-    let (statement, form, name) = (
-        "let _ be fn labelled {d: Dict(U8 U8) be [1u8: 2u8]} returns r: Dict(U8 U8) do return d endfn endlet",
-        "[1u8: 2u8]",
-        form::OTHER_LITERAL,
-    );
+    let (form, name) = ("Refused(1u8 2u8)", form::OTHER_LITERAL);
     let grants = directories(&["notes"], "").replace("after: []}", "after: []} @clock: {provider: @host.time.monotonic resource: {kind: @systemClock} after: []}");
     let source = format!(
         r#"use @std.env.EnvReadArgs enduse
@@ -119,17 +118,18 @@ fn unavailable_points_to_the_literal_or_call_in_the_source() {
           returns code: ExitCode performs {{DirReadText MonotonicClock}}
           do
             let Result.ok(value: at) be RelativePath(["é.txt"]) endlet
-            {statement}
+            {REFUSED}
             return ExitCode(0u8)
-          endproc"#
+          endproc{REFUSED_TYPE}"#
     );
-    let prepared = target(
+    let mut prepared = target(
         &project(
             "@std.env.EnvReadArgs @std.fs.DirReadText @std.time.MonotonicClock",
             &grants,
         ),
         &source,
     );
+    prepared.program = refusing(&prepared.program);
     let error = build_object(&prepared, WINDOWS).expect_err(form);
     let diagnostic = error.diagnostic("@app", WINDOWS);
     assert_eq!(diagnostic.code(), DiagnosticCode::ToolUnavailable);

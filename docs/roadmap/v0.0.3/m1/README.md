@@ -172,7 +172,8 @@ The expectation shape of an `interpret` case whose value cannot be shown
 
 ### Inherited gap ownership
 
-`other dict key`, added by step 35, now holds only keys that mention an atom (76).
+The four forms the lowering still refuses exist in constructed IR alone and
+have no row ([82](evidence/82-residual-gaps.md)).
 This map partitions the 335 inherited M1 rows after the [M4 rulings](../contracts.md#c2-continuations-and-release-lines). Use the live TSV for
 status. A range owns the full family, including cases exposed by later
 combinations. Keep narrower refusal checks until the last subform works.
@@ -305,5 +306,5 @@ The final row requires every branch of this graph.
 | 79 | exit | [Frame bounds on borrowed lists](steps/79.md) | 66 | landed | [evidence](evidence/79-frame-bounds.md) |
 | 80 | exit | [Assertions as values](steps/80.md) | 66 | landed | [evidence](evidence/80-assertion-values.md) |
 | 81 | exit | [Constant constructions of library types](steps/81.md) | 66 | landed | [evidence](evidence/81-constants.md) |
-| 82 | exit | [Residual gaps](steps/82.md) | 66 | not started | — |
+| 82 | exit | [Residual gaps](steps/82.md) | 66 | landed | [evidence](evidence/82-residual-gaps.md) |
 | 60 | exit | [Windows qualification](steps/60.md) | 64, 65, 66, 67, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82 | not started | — |

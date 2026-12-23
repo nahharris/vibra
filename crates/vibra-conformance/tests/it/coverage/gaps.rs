@@ -10,6 +10,9 @@
 //! 07's required coverage are the parts of [`ITEM_13`], whose text must be the
 //! item's, word for word. The tests of the remainder list come from its
 //! document, and [`HOMES`] names the successors of those that have one.
+//!
+//! A form the lowering refuses is no gap of a program: no source has one.
+//! [`DEFENSIVE`] names each with the tests that construct it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -23,7 +26,7 @@ use vibra_conformance::parity::{
     Inventory, NATIVE_BUILD_OWNER, NATIVE_POSIX_OWNER, NATIVE_WINDOWS_OWNER,
     ParityError, Support, gaps_path, parity_path,
 };
-use vibra_conformance::{Case, ConformanceOperation, workspace_root};
+use vibra_conformance::{Case, ConformanceOperation, Corpus, workspace_root};
 use vibra_exec::INTRINSIC_ROWS;
 use vibra_host::recipe::{PROVIDERS, Provider};
 use vibra_host::system::has_driver;
@@ -34,7 +37,7 @@ use vibra_workspace::run::prepare_target;
 use vibra_workspace::{Discovery, Expectations, Mode, RealTree, SourceSnapshot};
 
 use super::{World, coverage_item, read};
-use crate::support::scratch_directory;
+use crate::support::{NOT_OBSERVED, scratch_directory, unavailable_root};
 use crate::targets::{leaves, project, target};
 
 /// A case every executor runs.
@@ -50,8 +53,33 @@ const PRODUCT_CASE: &str = "V2-TYPE-NOMINAL-empty-tuple";
 const TEST_CASE: &str = "V2-PROJECT-test-order";
 /// The operation whose root the stepper and the linked process both run.
 const ROOT_OPERATION: &str = "interpret";
-/// An interpret root with a nonempty dictionary constant in a default.
-const REFUSED_ROOT_CASE: &str = "V2-SRC-CALLS-default-dict";
+/// An `interpret` case that omits a labelled argument.
+const DEFAULT_CASE: &str = "V2-SRC-CALLS-default-dict";
+
+/// The forms of [`form::REFUSED`], each with the tests that construct a
+/// program of the checked IR that has it and hold the lowering to its refusal.
+/// The documentation of each form says why no checked source has one.
+const DEFENSIVE: &[(&str, &[&str])] = &[
+    (form::OTHER_DICT_KEY, &["first_forms_and_refusals"]),
+    (
+        form::OTHER_LITERAL,
+        &[
+            "the_refusal_is_the_first_form",
+            "a_refused_form_is_unavailable_and_emits_nothing",
+        ],
+    ),
+    (
+        form::OTHER_PATTERN,
+        &[
+            "atk_native_refused_before_lowering",
+            "slice_irrefutable_let_is_a_one_arm_match_distinguished_from_multi_arm_match",
+        ],
+    ),
+    (
+        form::DYNAMIC_CONTRACT,
+        &["a_binder_inside_a_choice_refuses_the_contract_call"],
+    ),
+];
 
 /// A piece of item 13.
 enum Part {
@@ -358,6 +386,14 @@ const HOMES: &[(&str, &[&str])] = &[
         &["atk_native_trap_origin"],
     ),
     (
+        "a_module_function_used_as_a_value_is_called_through_its_wrapper",
+        &["a_module_function_as_a_value_is_called_through_its_wrapper"],
+    ),
+    (
+        "a_closure_reads_its_captures_and_its_parameters",
+        &["a_closure_reads_its_captures_and_its_parameters_on_each_call"],
+    ),
+    (
         "a_hundred_thousand_tail_calls_run_in_bounded_frames_and_live_size",
         &["tail_transfer_has_constant_space"],
     ),
@@ -441,7 +477,11 @@ const HOMES: &[(&str, &[&str])] = &[
     ),
     (
         "every_form_the_lowering_refuses_has_an_owning_package",
-        &["atk_native_gaps_complete", "every_gap_has_an_owner"],
+        &[
+            "atk_native_gaps_complete",
+            "every_gap_has_an_owner",
+            "every_refused_form_is_constructed_and_reached_by_no_case",
+        ],
     ),
     (
         "the_checking_logic_reports_a_wrong_cell_and_its_reason",
@@ -632,11 +672,7 @@ fn build_commands() -> BTreeMap<String, bool> {
 /// The names of `kind`, read from the list that owns them.
 fn enumeration(kind: GapKind) -> Vec<String> {
     match kind {
-        GapKind::Form => form::SLICE
-            .iter()
-            .chain(form::REFUSED)
-            .map(|name| (*name).to_owned())
-            .collect(),
+        GapKind::Form => form::SLICE.iter().map(|name| (*name).to_owned()).collect(),
         GapKind::Intrinsic => CompilerIntrinsic::all()
             .into_iter()
             .map(CompilerIntrinsic::symbol)
@@ -1056,24 +1092,18 @@ fn atk_native_gaps_complete_and_true() {
     }
 }
 
-/// A `supported` cell holds for a form of `SLICE` and a `gap` cell for one of
-/// `REFUSED`; each the other way round is untrue.
+/// A `supported` cell holds for a form of `SLICE`, and `gap` is untrue. A row
+/// for a form of `REFUSED` names what no program has.
 #[test]
 fn a_form_is_supported_exactly_when_the_slice_has_it() {
     let text = text();
     let lists = lists();
     let truth = Truth::new();
     let gaps = parse(&text);
-    for (name, cell) in [
-        (form::LITERAL, Support::Supported),
-        (form::IF, Support::Supported),
-        (form::MATCH, Support::Supported),
-        (form::LOOKUP, Support::Supported),
-        (form::OTHER_LITERAL, Support::Gap),
-    ] {
+    for name in [form::LITERAL, form::IF, form::MATCH, form::LOOKUP] {
         assert_eq!(
             gaps.get(GapKind::Form, name).map(|row| row.windows),
-            Some(cell)
+            Some(Support::Supported)
         );
         let untrue = inverted(&text, GapKind::Form, name, Column::Windows);
         assert_eq!(
@@ -1087,10 +1117,42 @@ fn a_form_is_supported_exactly_when_the_slice_has_it() {
     }
 }
 
-/// A field read is in the slice. `other pattern` stays a gap: it does not
-/// follow from field access.
+/// Every form the lowering refuses is in [`DEFENSIVE`] with a test that
+/// constructs it, and has no row: a row for one is reported. No program of the
+/// corpus uses one: every executable case is matched on Windows, and a matched
+/// case that uses a form without a row is a conflict.
 #[test]
-fn a_field_read_is_supported_and_its_neighbours_stay_gaps() {
+fn every_refused_form_is_constructed_and_reached_by_no_case() {
+    let names: Vec<&str> = DEFENSIVE.iter().map(|(name, _)| *name).collect();
+    assert_eq!(names, form::REFUSED);
+    let text = text();
+    let gaps = parse(&text);
+    let lists = lists();
+    let truth = Truth::asking(Executor::Stepper);
+    for (name, witnesses) in DEFENSIVE {
+        assert!(!witnesses.is_empty(), "`{name}` has a witness");
+        assert_eq!(unknown_tests(witnesses), [""; 0], "{name}");
+        assert!(gaps.get(GapKind::Form, name).is_none(), "{name}");
+        let row = format!("{text}form\t{name}\tgap\tgap\tgap\tv0.0.3-m1\n");
+        assert_eq!(
+            faults(&parse(&row), &lists, &truth),
+            [Fault::Invented(GapKind::Form, (*name).to_owned())]
+        );
+    }
+    let index = ExecutableIndex::from_corpus(&World::get().corpus);
+    let inventory = Inventory::from_path(parity_path()).expect("the inventory reads");
+    let unmatched: Vec<&str> = inventory
+        .rows()
+        .filter(|row| !row.windows.is_matched())
+        .map(|row| row.case.as_str())
+        .collect();
+    assert_eq!(unmatched, [""; 0]);
+    assert_eq!(inventory.conflicts_with(&gaps, &index), []);
+}
+
+/// A field read is in the slice.
+#[test]
+fn a_field_read_is_supported() {
     let text = text();
     let lists = lists();
     let truth = Truth::asking(Executor::Stepper);
@@ -1107,8 +1169,6 @@ fn a_field_read_is_supported_and_its_neighbours_stay_gaps() {
             Column::Windows
         )]
     );
-    let row = gaps.get(GapKind::Form, form::OTHER_PATTERN).expect("a row");
-    assert_eq!(row.windows, Support::Gap);
 }
 
 /// An entry parameter that is a record of grant shapes is in the slice on
@@ -1212,9 +1272,8 @@ fn the_list_and_byte_rows_are_supported_and_their_neighbours_stay_gaps() {
 /// `dict.entries` is in the slice as an intrinsic and as a native row, and a
 /// dict literal as a form (step 35), and `dict.next` as an intrinsic (step
 /// 39). Step 41 expands conversion through the same insertion routine.
-/// A key with no named or selectable comparison remains a gap.
 #[test]
-fn dict_entries_and_literals_are_supported_and_their_neighbours_stay_gaps() {
+fn dict_entries_and_literals_are_supported() {
     let text = text();
     let lists = lists();
     let truth = Truth::asking(Executor::Stepper);
@@ -1236,16 +1295,11 @@ fn dict_entries_and_literals_are_supported_and_their_neighbours_stay_gaps() {
             "{kind} {name}"
         );
     }
-    {
-        let (kind, name) = (GapKind::Form, "other dict key");
-        let row = gaps.get(kind, name).expect("a row");
-        assert_eq!(row.windows, Support::Gap, "{kind} {name}");
-    }
 }
 
 /// Every text row is in the slice as an intrinsic and as a native row, and
 /// the `Str` constructor as a form (step 63 for `str.equal`, step 36 for the
-/// rest): each cell inverted is untrue. `other pattern` keeps its row.
+/// rest): each cell inverted is untrue.
 #[test]
 fn the_text_rows_are_supported() {
     let text = text();
@@ -1277,9 +1331,8 @@ fn the_text_rows_are_supported() {
             "{kind} {name}"
         );
     }
-    let row = gaps.get(GapKind::Form, form::OTHER_PATTERN).expect("a row");
-    assert_eq!(row.windows, Support::Gap);
 }
+
 /// Probe each product capability independently, including indirect plan storage.
 #[test]
 fn products_with_invariants_and_stored_plans_are_supported() {
@@ -1520,8 +1573,8 @@ fn a_host_operation_is_supported_exactly_when_a_program_can_perform_it() {
     }
 }
 
-/// Neither the refusal of a form nor the want of a tool answers for the
-/// operation.
+/// Neither a case the executor cannot observe nor the want of a tool answers
+/// for the operation.
 #[test]
 fn what_is_no_answer_for_an_operation_is_an_error() {
     let no_tools = || {
@@ -1532,27 +1585,22 @@ fn what_is_no_answer_for_an_operation_is_an_error() {
         )
         .without_cache()
     };
-    // Its default contains a nonempty dictionary constant.
-    let corpus = crate::support::refused_run();
-    let [refused] = corpus.cases() else {
-        panic!("the corpus has one case")
-    };
-    let error = runs(refused, Executor::Stepper, &no_tools())
-        .expect_err("a refused form is no answer");
-    assert!(error.contains("not lowered: other literal"), "{error}");
-
     let reason = native_target().err().unwrap_or("@tool.missingLinkTool");
     let error = runs(case(RUN_CASE), Executor::Native, &no_tools())
         .expect_err("a missing tool is no answer");
     assert!(error.contains(reason), "{error}");
 
-    // The same for the operation of a root: a case refused for a form says
-    // nothing of `interpret`, on either executor, and builds nothing; the
-    // control case decides the row, and needs the tools on native code.
-    let refused = case(REFUSED_ROOT_CASE);
-    let error = runs(refused, Executor::Stepper, &no_tools())
-        .expect_err("a refused form is no answer");
-    assert!(error.contains("not lowered: "), "{error}");
+    // The same for the operation of a root: an unavailable case says nothing
+    // of `interpret`, on either executor, and builds nothing; the control case
+    // decides the row, and needs the tools on native code.
+    let base = scratch_directory("no-answer");
+    let corpus = Corpus::discover(unavailable_root(&base)).expect("the corpus loads");
+    let [unavailable] = corpus.cases() else {
+        panic!("the corpus has one case")
+    };
+    let error = runs(unavailable, Executor::Stepper, &no_tools())
+        .expect_err("an unavailable case is no answer");
+    assert!(error.contains(NOT_OBSERVED), "{error}");
     assert_eq!(
         runs(case(ROOT_CASE), Executor::Stepper, &no_tools()),
         Ok(true)
@@ -1561,9 +1609,9 @@ fn what_is_no_answer_for_an_operation_is_an_error() {
         .expect_err("a missing tool is no answer");
     assert!(error.contains(reason), "{error}");
     if native_target().is_ok() {
-        let error = runs(refused, Executor::Native, &no_tools())
-            .expect_err("a refused form is no answer");
-        assert!(error.contains("not lowered: "), "{error}");
+        let error = runs(unavailable, Executor::Native, &no_tools())
+            .expect_err("an unavailable case is no answer");
+        assert!(error.contains(NOT_OBSERVED), "{error}");
     }
 }
 
@@ -1630,13 +1678,13 @@ fn misowned(gaps: &Gaps) -> Vec<(GapKind, String)> {
 #[test]
 fn every_gap_has_an_owner() {
     let text = text();
-    let (kind, name) = (GapKind::Form, form::OTHER_LITERAL);
+    let (kind, name) = (GapKind::Form, form::LITERAL);
     let line = line_of(&text, kind, name);
     for (owner, message) in [
-        ("", "the gap of form `other literal` has no owner"),
+        ("", "the gap of form `Expr::Literal` has no owner"),
         (
             "v0.0.3-m4",
-            "form `other literal`: the owner `v0.0.3-m4` is no milestone of v0.0.3",
+            "form `Expr::Literal`: the owner `v0.0.3-m4` is no milestone of v0.0.3",
         ),
     ] {
         let mut row = fields(&text, kind, name);
@@ -1817,10 +1865,11 @@ fn the_owner_moves_to_m2_with_the_windows_cell() {
     assert_eq!(misowned(&parse(&text)), []);
     let (gap, supported) = (Support::Gap.as_str(), Support::Supported.as_str());
 
-    let (kind, name) = (GapKind::Form, form::OTHER_LITERAL);
+    let (kind, name) = (GapKind::Form, form::LITERAL);
     let old = fields(&text, kind, name);
-    assert_eq!(old[2..], [gap, gap, gap, NATIVE_WINDOWS_OWNER]);
+    assert_eq!(old[2..], [supported, gap, gap, NATIVE_POSIX_OWNER]);
     for (windows, owner, reported) in [
+        (gap, NATIVE_WINDOWS_OWNER, false),
         (supported, NATIVE_WINDOWS_OWNER, true),
         (supported, NATIVE_POSIX_OWNER, false),
         (gap, NATIVE_POSIX_OWNER, true),
@@ -1835,29 +1884,19 @@ fn the_owner_moves_to_m2_with_the_windows_cell() {
         assert_eq!(misowned(&parse(&copy)), expected, "{windows} {owner}");
     }
 
-    for (kind, name) in [
-        (GapKind::Coverage, "nonTailRecursion"),
-        (GapKind::Form, form::LITERAL),
-    ] {
-        let mut row = fields(&text, kind, name);
-        assert_eq!(row[5], NATIVE_POSIX_OWNER);
-        row[5] = NATIVE_WINDOWS_OWNER;
-        let copy = with_row(&text, kind, name, Some(&row));
-        assert_eq!(misowned(&parse(&copy)), [(kind, name.to_owned())]);
-    }
+    let (kind, name) = (GapKind::Coverage, "nonTailRecursion");
+    let mut row = fields(&text, kind, name);
+    assert_eq!(row[5], NATIVE_POSIX_OWNER);
+    row[5] = NATIVE_WINDOWS_OWNER;
+    let copy = with_row(&text, kind, name, Some(&row));
+    assert_eq!(misowned(&parse(&copy)), [(kind, name.to_owned())]);
 }
 
 /// What the lowering of the previous checked IR admitted or refused by name,
 /// and the rows that hold each construct now. The plain integer operations are
 /// [`OLD_INTEGER_MEMBERS`].
 const OLD_CONSTRUCTS: &[(&str, &[(GapKind, &str)])] = &[
-    (
-        "a literal",
-        &[
-            (GapKind::Form, "Expr::Literal"),
-            (GapKind::Form, "other literal"),
-        ],
-    ),
+    ("a literal", &[(GapKind::Form, "Expr::Literal")]),
     ("a sequence", &[(GapKind::Form, "Expr::Sequence")]),
     ("a variable", &[(GapKind::Form, "Expr::Variable")]),
     ("a let", &[(GapKind::Form, "Expr::Let")]),
@@ -1938,13 +1977,7 @@ const OLD_CONSTRUCTS: &[(&str, &[(GapKind, &str)])] = &[
             (GapKind::NativeRow, "list.append"),
         ],
     ),
-    (
-        "a match",
-        &[
-            (GapKind::Form, "Expr::Match"),
-            (GapKind::Form, "other pattern"),
-        ],
-    ),
+    ("a match", &[(GapKind::Form, "Expr::Match")]),
     (
         "a widening",
         &[
@@ -1969,7 +2002,6 @@ const OLD_CONSTRUCTS: &[(&str, &[(GapKind, &str)])] = &[
         &[
             (GapKind::Form, "Construction::Tuple"),
             (GapKind::Form, "plan held in a product"),
-            (GapKind::Form, "other pattern"),
         ],
     ),
     ("an array", &[(GapKind::Form, "Construction::List")]),
@@ -1977,10 +2009,7 @@ const OLD_CONSTRUCTS: &[(&str, &[(GapKind, &str)])] = &[
     ("a lookup", &[(GapKind::Form, "Expr::Lookup")]),
     (
         "a call of a contract member",
-        &[
-            (GapKind::Form, "CallTarget::Contract"),
-            (GapKind::Form, "non-static contract call"),
-        ],
+        &[(GapKind::Form, "CallTarget::Contract")],
     ),
 ];
 
@@ -2134,7 +2163,7 @@ fn marked(id: &str, columns: &[Column]) -> Inventory {
 }
 
 /// No `matched` cell of the parity inventory is contradicted. A copy that marks
-/// `matched` a case that uses a refused form, a case on a platform without
+/// `matched` a case that uses a form with a gap, a case on a platform without
 /// support, or a case of an operation native code does not run is, and so is
 /// the inventory itself against a gap inventory without a row the case uses.
 #[test]
@@ -2148,8 +2177,15 @@ fn parity_agrees_with_the_gaps() {
         "a matched cell was checked"
     );
 
-    // A default with a nonempty dictionary constant is refused.
-    let refused = REFUSED_ROOT_CASE;
+    // Without the row of an omitted default, the case that omits one conflicts
+    // at that form alone: its operation stays decided, and is not named.
+    let omits = DEFAULT_CASE;
+    let undefaulted = parse(&inverted(
+        &text(),
+        GapKind::Form,
+        form::DEFAULT,
+        Column::Windows,
+    ));
     let conflict = |id: &str, column, kind, name: &str| GapConflict {
         case_id: id.to_owned(),
         column,
@@ -2157,24 +2193,24 @@ fn parity_agrees_with_the_gaps() {
         name: name.to_owned(),
         listed: true,
     };
-    let conflicts = marked(refused, &[Column::Windows]).conflicts_with(&gaps, &index);
+    let mut conflicts = inventory.conflicts_with(&undefaulted, &index);
+    conflicts.retain(|conflict| conflict.case_id == omits);
     assert_eq!(
         conflicts,
-        [(GapKind::Form, form::OTHER_LITERAL),].map(|(kind, name)| conflict(
-            refused,
+        [conflict(
+            omits,
             Column::Windows,
-            kind,
-            name
-        ))
+            GapKind::Form,
+            form::DEFAULT
+        )]
     );
     assert_eq!(
         conflicts[0].to_string(),
         "native-parity.tsv row `V2-SRC-CALLS-default-dict` column \
-         `windows` is matched, and the case uses the form `other literal`, \
+         `windows` is matched, and the case uses the form `Expr::Default`, \
          which native-gaps.tsv marks a gap there"
     );
-    // Every refused form is named, not the first alone, and a refused
-    // intrinsic does not end the search: the program converts a list to a dict
+    // Every row with a gap is named, not the first alone: the program converts a list to a dict
     // and folds the dict, and `dict.next` is made a gap here. Other matched
     // cases call it too, so the conflicts of this case are read alone.
     let several = "V2-TYPE-GENERIC-dict-bounded-key";
@@ -2193,7 +2229,7 @@ fn parity_agrees_with_the_gaps() {
     );
 
     // The stepper is no platform, so its column is not read.
-    let stepper = marked(refused, &[Column::Stepper]);
+    let stepper = marked(omits, &[Column::Stepper]);
     assert_eq!(stepper.conflicts_with(&gaps, &index), []);
 
     // Every kind a target uses is read: on a platform where all is a gap, each
@@ -2309,23 +2345,6 @@ fn parity_agrees_with_the_gaps() {
         let expected = conflict(ROOT_CASE, Column::Linux, kind, name);
         assert!(conflicts.contains(&expected), "{expected}: {conflicts:?}");
     }
-    // A case refused for a form conflicts at the form, and leaves the row of
-    // the operation decided: the operation is supported, and is not named.
-    let conflicts =
-        marked(REFUSED_ROOT_CASE, &[Column::Windows]).conflicts_with(&gaps, &index);
-    assert!(!conflicts.is_empty());
-    assert!(
-        conflicts.iter().all(|found| {
-            found.case_id == REFUSED_ROOT_CASE
-                && found.listed
-                && found.kind != GapKind::Operation
-        }),
-        "{conflicts:?}"
-    );
-    assert!(
-        conflicts.iter().any(|found| found.kind == GapKind::Form),
-        "{conflicts:?}"
-    );
 
     // A use the gap inventory does not list is no support.
     let shorter = with_row(&text(), GapKind::Form, form::LET_ELSE, None);

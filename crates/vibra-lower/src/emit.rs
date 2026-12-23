@@ -494,6 +494,8 @@ enum Task<'a> {
     /// A call through the function value in the second slot, which is
     /// borrowed, or without a continuation a plan over it, which takes it.
     Apply(&'a Node, Slot, Slot, Vec<Slot>, Option<Continuation>),
+    /// The end of a call no value can reach, over its written operands.
+    Vacant(&'a Node, Vec<Slot>),
     /// Builds the value of an anonymous callable over its value captures,
     /// then the descriptors of its creator.
     Closure(&'a Node, Slot, &'a Arc<ClosureBody>, Vec<Slot>),
@@ -1274,6 +1276,16 @@ impl<'a> Frame<'a> {
                 self.contexts.pop();
             }
             _ if self.current.is_none() => {}
+            Task::Vacant(node, args) => {
+                self.end(
+                    &node.origin,
+                    Terminator::Trap {
+                        trap: vibra_ir::Trap::InvalidCheckedProgram,
+                        origin: OriginId::NONE,
+                    },
+                )?;
+                self.free.extend(args);
+            }
             Task::Fill(node, dst, held, index) => {
                 let thunk = self.slot()?;
                 self.emit(
@@ -1789,6 +1801,9 @@ impl<'a> Frame<'a> {
                 if let CallTarget::Contract(call) = target
                     && layout::callee(self.program, target).is_none()
                 {
+                    if select::vacant(self.set, call) {
+                        return self.vacant_call(node, arguments, work);
+                    }
                     if call.receiver.is_interface_value() {
                         return self.held_call(node, dst, call, arguments, work);
                     }
@@ -2902,6 +2917,28 @@ impl<'a> Frame<'a> {
         Ok((callee, args))
     }
 
+    /// A contract call of an interface nothing implements, which no value can
+    /// reach ([`select::vacant`]): the written operands, then [`Task::Vacant`].
+    /// No row says which default an omitted label takes, so none is evaluated.
+    fn vacant_call<'n>(
+        &mut self,
+        node: &'n Node,
+        arguments: &'n vibra_ir::Arguments,
+        work: &mut Vec<Task<'n>>,
+    ) -> Result<()>
+    where
+        'a: 'n,
+    {
+        let labelled = arguments.labelled.iter().map(|(_, arg)| arg);
+        let written = arguments
+            .positional
+            .iter()
+            .chain(labelled.filter(|arg| !matches!(arg.expr, Expr::Default(_))))
+            .enumerate()
+            .collect();
+        self.operands(written, work, |args| Task::Vacant(node, args))
+    }
+
     /// A contract call through an interface value: the operands, then
     /// [`Task::Held`].
     fn held_call<'n>(
@@ -2994,14 +3031,52 @@ impl<'a> Frame<'a> {
                     .ok_or(Malformed(
                         "the type arguments of a call are not its callee's",
                     ))?;
-                Some((function, types))
+                Some((id, function, types))
             }
         };
-        // A sealed grant holds no descriptor to select a default by: such a
-        // call is refused before emission.
-        if grant.is_some() && !omitted.is_empty() {
-            return Err(Malformed("a default of a member a grant enters"));
+        // The members of an interface with sealed grants state each default
+        // once: an implementation repeats the default of the member it
+        // implements, so an omitted label has the default of the bound member
+        // whichever of the two the receiver is.
+        if let Some((id, function, types)) = &grant
+            && !omitted.is_empty()
+        {
+            let bound = self
+                .set
+                .functions()
+                .get(*id)
+                .ok_or(Malformed("unknown callee"))?;
+            let mut defaults = omitted
+                .iter()
+                .map(|(position, label, _)| {
+                    let (_, value) = bound
+                        .defaults
+                        .iter()
+                        .find(|(name, _)| name == *label)
+                        .ok_or(Malformed("missing default"))?;
+                    Ok((*position, value))
+                })
+                .collect::<Result<Vec<_>>>()?;
+            defaults.sort_by_key(|(position, _)| *position);
+            let context = Some((Scope::of(bound), types.clone()));
+            let numbers = self.table.member(
+                self.set,
+                &self.ids.functions,
+                call,
+                None,
+                |_, _| Err(Malformed("a member with a label")),
+            )?;
+            let how = Held {
+                receiver,
+                result,
+                next,
+                grant: Some((*function, types.clone())),
+            };
+            return self.staged(operands, defaults, context, work, |args| {
+                Task::Held(node, dst, call, numbers, args, how)
+            });
         }
+        let grant = grant.map(|(_, function, types)| (function, types));
         let mut member = |label| {
             self.table.member(
                 self.set,

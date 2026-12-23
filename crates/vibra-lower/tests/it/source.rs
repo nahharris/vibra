@@ -535,14 +535,12 @@ fn divergence_skips_the_never_arm_when_projecting_a_pattern() {
 
 #[test]
 fn divergence_preflight_visits_a_cold_callee() {
-    let (_, program) = checked(
-        "fn spin returns r: Never do
-           let _ be fn labelled {d: Dict(U8 U8) be [1u8: 2u8]} returns r: Dict(U8 U8) do return d endfn endlet
+    let source = "fn spin returns r: Never do
+           $REFUSED
            return spin()
          endfn
-         fn sample returns r: U8 do if true then return 2u8 else spin() endif endfn",
-    );
-    assert_eq!(super::refusal(&program), form::OTHER_LITERAL);
+         fn sample returns r: U8 do if true then return 2u8 else spin() endif endfn";
+    assert_eq!(super::refusal_in(source), form::OTHER_LITERAL);
 }
 
 #[test]
@@ -699,9 +697,9 @@ fn values_alone_and_nested() {
         agrees(&source, Value::List(vec![expected.clone(), expected]));
         let negative = source.replace(
             "do return [x x]",
-            "do if Bool.false() then let _ be fn labelled {d: Dict(U8 U8) be [1u8: 2u8]} returns r: Dict(U8 U8) do return d endfn endlet endif return [x x]",
+            "do if Bool.false() then $REFUSED endif return [x x]",
         );
-        assert_eq!(super::refusal(&checked(&negative).1), form::OTHER_LITERAL);
+        assert_eq!(super::refusal_in(&negative), form::OTHER_LITERAL);
     }
 }
 
@@ -719,8 +717,8 @@ fn an_if_checks_both_edges_but_runs_only_one() {
         Value::U8(2),
     );
     let source = "fn sample returns r: U8 do return if true then 1u8 else
-        do let _ be fn labelled {d: Dict(U8 U8) be [1u8: 2u8]} returns r: Dict(U8 U8) do return d endfn endlet 3u8 enddo endif endfn";
-    assert_eq!(super::refusal(&checked(source).1), form::OTHER_LITERAL);
+        do $REFUSED 3u8 enddo endif endfn";
+    assert_eq!(super::refusal_in(source), form::OTHER_LITERAL);
 }
 
 #[test]
@@ -788,11 +786,11 @@ fn both(source: &str, expected: Value) -> Program {
     let program = agrees(&positive, expected);
     let negative = positive.replacen(
         "return 19u8",
-        "return if true then 19u8 else do let _ be fn labelled {d: Dict(U8 U8) be [1u8: 2u8]} returns r: Dict(U8 U8) do return d endfn endlet 21u8 enddo endif",
+        "return if true then 19u8 else do $REFUSED 21u8 enddo endif",
         1,
     );
     assert_eq!(
-        super::refusal(&checked(&negative).1),
+        super::refusal_in(&negative),
         form::OTHER_LITERAL,
         "{negative}"
     );
@@ -1335,19 +1333,17 @@ fn empty_dictionary_default_is_an_empty_collection() {
 }
 
 #[test]
-fn residual_default_shapes_keep_their_own_refusal() {
-    let (_, program) = checked(
-        "fn pick labelled {xs: Dict(U8 U8) be [1u8: 2u8]} returns r: U8 do return 1u8 endfn
-         fn sample returns r: U8 do return pick() endfn",
-    );
-    assert_eq!(super::refusal(&program), form::OTHER_LITERAL);
+fn an_omitted_default_of_a_refused_shape_is_refused() {
+    let source = "fn pick labelled {xs: Refused be Refused(1u8 2u8)} returns r: U8 do return 1u8 endfn
+         fn sample returns r: U8 do return pick() endfn";
+    assert_eq!(super::refusal_in(source), form::OTHER_LITERAL);
 }
 
 #[test]
 fn refuses_unsupported_subforms() {
-    let source = "fn sample returns r: U8 do let _ be fn labelled {d: Dict(U8 U8) be [1u8: 2u8]} returns r: Dict(U8 U8) do return d endfn endlet return 4u8 endfn";
-    let (_, program) = checked(&format!("{CORE}\n{source}"));
-    assert_eq!(super::refusal(&program), form::OTHER_LITERAL, "{source}");
+    let source = "fn sample returns r: U8 do $REFUSED return 4u8 endfn";
+    let refused = super::refusal_in(&format!("{CORE}\n{source}"));
+    assert_eq!(refused, form::OTHER_LITERAL, "{source}");
     // An `Ordered` call an atom can reach selects the atom's structural row.
     agrees(
         &format!(

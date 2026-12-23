@@ -41,7 +41,8 @@ use vibra_workspace::{
 };
 
 use crate::support::{
-    rules, scratch_directory, shared_executables, workspace_root, write,
+    NOT_OBSERVED, UNAVAILABLE_ROOT, rules, scratch_directory, shared_executables,
+    unavailable_root, workspace_root, write,
 };
 
 mod demo;
@@ -2061,9 +2062,6 @@ fn refused_form(reason: &str) -> Option<&'static str> {
     form::REFUSED.iter().copied().find(|&name| name == reason)
 }
 
-/// How the answer of a root starts whose result type is not rendered yet.
-const NOT_OBSERVED: &str = "not observed: a result of type ";
-
 /// How the answer of a table of tests starts one of whose tests is
 /// unavailable.
 const UNAVAILABLE_TEST: &str = "the test `";
@@ -2127,23 +2125,53 @@ fn the_whole_corpus_is_classified() {
 
     // Negative: a match left pending, and a refusal marked matched, are each
     // named.
+    let id = "V2-RUNTIME-slice-reads-twice";
     let pending = text.replacen(
-        "V2-RUNTIME-slice-reads-twice\tmatched",
-        "V2-RUNTIME-slice-reads-twice\tpending v0.0.2-m4",
+        &format!("{id}\tmatched"),
+        &format!("{id}\tpending v0.0.2-m4"),
         1,
     );
-    let matched = text.replacen(
-        "V2-SRC-CALLS-default-dict\tpending v0.0.3-m1",
-        "V2-SRC-CALLS-default-dict\tmatched",
-        1,
+    assert_ne!(pending, text);
+    let pending = Inventory::parse(&pending).expect("the copy parses");
+    assert_eq!(stale_cells(&pending, stepper, &judged), [id]);
+    assert_eq!(stale_cells(&inventory, stepper, &[refusal_of(id)]), [id]);
+}
+
+/// The case `id` as an executor that refuses it for a form answers.
+fn refusal_of(id: &str) -> (String, Judged) {
+    let reason = format!("not lowered: {}", form::OTHER_LITERAL);
+    (id.to_owned(), Judged::Unavailable(reason))
+}
+
+/// A form the lowering refuses, which only constructed IR has, is a refusal of
+/// the run on the stepper and no defect: nothing is asked of the driver.
+#[test]
+fn a_refused_form_is_a_refusal_of_the_run() {
+    let mut target = crate::targets::target(
+        &crate::targets::project("", "[:]"),
+        &format!(
+            "use @std.process.ExitCode enduse
+            proc main returns code: ExitCode do {} return ExitCode(0u8) endproc{}",
+            crate::targets::REFUSED,
+            crate::targets::REFUSED_TYPE
+        ),
     );
-    for (altered, id) in [
-        (pending, "V2-RUNTIME-slice-reads-twice"),
-        (matched, "V2-SRC-CALLS-default-dict"),
-    ] {
-        assert_ne!(altered, text);
-        let altered = Inventory::parse(&altered).expect("the copy parses");
-        assert_eq!(stale_cells(&altered, stepper, &judged), [id]);
+    target.program = crate::targets::refusing(&target.program);
+    for &quota in Quota::ALL {
+        let error = run_stepper(
+            &target,
+            &mut WorldDriver::new(&HostWorld::default()),
+            quota,
+            MemoryBudget::DEFAULT,
+            |_| panic!("nothing runs"),
+        )
+        .expect_err("a refused constant");
+        assert_eq!(
+            error,
+            differential::StepperError::Refused(vibra_lower::Refusal::NotLowered(
+                form::OTHER_LITERAL
+            ))
+        );
     }
 }
 
@@ -2226,6 +2254,20 @@ fn corpus_with_cells(label: &str, id: &str, stepper: &str, windows: &str) -> Pat
     base.join("cases")
 }
 
+/// A scratch corpus holding the case [`UNAVAILABLE_ROOT`] alone, whose cells of
+/// the stepper and of Windows are given. Answers the root of its cases.
+fn unavailable_with_cells(label: &str, stepper: &str, windows: &str) -> PathBuf {
+    let base = scratch_directory(label);
+    write(
+        &base,
+        "native-parity.tsv",
+        &format!(
+            "{PARITY_HEADER}\n{UNAVAILABLE_ROOT}\t{stepper}\t{windows}\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
+        ),
+    );
+    unavailable_root(&base)
+}
+
 /// Runs the conformance runner on `cases`: its status and standard output.
 fn runner(cases: &Path) -> (Option<i32>, String) {
     let output = Command::new(env!("CARGO_BIN_EXE_vibra-conformance"))
@@ -2238,29 +2280,33 @@ fn runner(cases: &Path) -> (Option<i32>, String) {
     )
 }
 
-/// A row that marks a refused case `matched` fails the runner, which names the
-/// case and the form. The same corpus with the row pending passes.
+/// A row that marks an unavailable case `matched` fails the runner, which names
+/// the case and the reason. The same corpus with the row pending passes.
 #[test]
 fn a_failed_match_fails_the_runner() {
-    let id = "V2-SRC-CALLS-default-dict";
+    let pending = "pending v0.0.3-m1";
     let (status, stdout) =
-        runner(&corpus_of("refused-pending", id, "pending v0.0.3-m1"));
+        runner(&unavailable_with_cells("refused-pending", pending, pending));
     assert_eq!(status, Some(0), "{stdout}");
     assert!(
         stdout.contains("stepper: 0 matched, 0 pending, 1 unavailable, 0 failed"),
         "{stdout}"
     );
 
-    let (status, stdout) = runner(&corpus_of("refused-matched", id, "matched"));
+    let (status, stdout) = runner(&unavailable_with_cells(
+        "refused-matched",
+        "matched",
+        pending,
+    ));
     assert_eq!(status, Some(1), "{stdout}");
     let failure = stdout
         .lines()
         .find(|line| line.starts_with("DIFF FAIL "))
         .expect("the failure is named");
     assert!(
-        failure.contains(id)
+        failure.contains(UNAVAILABLE_ROOT)
             && failure.contains("stepper")
-            && failure.contains("not lowered: "),
+            && failure.contains(NOT_OBSERVED),
         "{failure}"
     );
     assert!(
@@ -2657,8 +2703,7 @@ fn slice_agrees() {
 }
 
 /// One build serves every run of a case: the nine cases at both quotas are nine
-/// builds and eighteen processes, and a refused case and one of another
-/// operation are neither.
+/// builds and eighteen processes, and an unavailable case is neither.
 #[test]
 fn one_build_per_case() {
     if let Err(reason) = native_target() {
@@ -2682,19 +2727,15 @@ fn one_build_per_case() {
     };
     assert_eq!(built(&native), (9, 18, 9));
 
-    let refused = crate::support::refused_run();
-    for case in [
-        &refused.cases()[0],
-        corpus_case(&corpus, "V2-SRC-CALLS-default-dict"),
-    ] {
-        let id = &case.manifest().id;
-        for &quota in Quota::ALL {
-            let observed = native.observe(case, Executor::Native, quota);
-            assert!(
-                matches!(observed, Ok(Observed::Unavailable(_))),
-                "{id} at {quota}: {observed:?}"
-            );
-        }
+    let base = scratch_directory("one-build-unavailable");
+    let unavailable =
+        Corpus::discover(unavailable_root(&base)).expect("the corpus loads");
+    for &quota in Quota::ALL {
+        let observed = native.observe(&unavailable.cases()[0], Executor::Native, quota);
+        assert!(
+            matches!(observed, Ok(Observed::Unavailable(_))),
+            "{quota}: {observed:?}"
+        );
     }
     assert_eq!(built(&native), (9, 18, 9));
 }
@@ -3054,7 +3095,7 @@ fn the_executables_carry_the_deadline_of_their_processes() {
 }
 
 /// `ATK-parity-matched-must-match`, 07 Differential execution: "A listed match
-/// that fails, fails the gate." A refused case marked `matched`, and a case of
+/// that fails, fails the gate." An unavailable case marked `matched`, and a case of
 /// the slice marked `matched` whose expectation has another event, each fail
 /// the runner by case, executor, and difference. The case itself, marked
 /// `matched`, passes.
@@ -3063,18 +3104,16 @@ fn atk_parity_matched_must_match() {
     if let Err(reason) = native_target() {
         return not_run("atk_parity_matched_must_match", reason);
     }
-    let refused = "V2-SRC-CALLS-default-dict";
-    let cases = corpus_with_cells(
+    let cases = unavailable_with_cells(
         "native-refused-matched",
-        refused,
         "pending v0.0.3-m1",
         "matched",
     );
     let (status, stdout) = runner(&cases);
     assert_eq!(status, Some(1), "{stdout}");
-    let failure = failure_of(&stdout, refused, Executor::Native);
+    let failure = failure_of(&stdout, UNAVAILABLE_ROOT, Executor::Native);
     assert!(failure.contains("marked matched"), "{failure}");
-    assert!(failure.contains("not lowered: "), "{failure}");
+    assert!(failure.contains(NOT_OBSERVED), "{failure}");
     assert!(
         stdout.contains("native: 0 matched, 0 pending, 0 unavailable, 1 failed"),
         "{stdout}"
@@ -3152,24 +3191,16 @@ fn every_windows_cell_says_what_native_code_did() {
         Vec::<String>::new()
     );
 
+    let id = "V2-RUNTIME-slice-reads-twice";
     let pending = text.replacen(
-        "V2-RUNTIME-slice-reads-twice\tmatched\tmatched",
-        "V2-RUNTIME-slice-reads-twice\tmatched\tpending v0.0.2-m4",
+        &format!("{id}\tmatched\tmatched"),
+        &format!("{id}\tmatched\tpending v0.0.2-m4"),
         1,
     );
-    let matched = text.replacen(
-        "V2-SRC-CALLS-default-dict\tpending v0.0.3-m1\tpending v0.0.3-m1",
-        "V2-SRC-CALLS-default-dict\tpending v0.0.3-m1\tmatched",
-        1,
-    );
-    for (altered, id) in [
-        (pending, "V2-RUNTIME-slice-reads-twice"),
-        (matched, "V2-SRC-CALLS-default-dict"),
-    ] {
-        assert_ne!(altered, text);
-        let altered = Inventory::parse(&altered).expect("the copy parses");
-        assert_eq!(stale_cells(&altered, windows, &judged), [id]);
-    }
+    assert_ne!(pending, text);
+    let pending = Inventory::parse(&pending).expect("the copy parses");
+    assert_eq!(stale_cells(&pending, windows, &judged), [id]);
+    assert_eq!(stale_cells(&inventory, windows, &[refusal_of(id)]), [id]);
 }
 
 /// On a platform with a native target, a machine without the linker or without
@@ -3223,10 +3254,10 @@ fn a_build_without_its_tools_is_a_failure() {
 fn each_runner_removes_a_directory_of_its_own() {
     let id = "V2-RUNTIME-slice-reads-twice";
     let passes = corpus_of("runner-directory", id, "matched");
-    let fails = corpus_of(
+    let fails = unavailable_with_cells(
         "runner-directory-failed",
-        "V2-SRC-CALLS-default-dict",
         "matched",
+        "pending v0.0.3-m1",
     );
     let temporary = scratch_directory("runner-temporary");
     let runs = [&passes, &passes, &fails].map(|cases| {

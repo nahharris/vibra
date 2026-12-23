@@ -8,22 +8,24 @@
 # v0.0.3-m3, Linux and macOS wait for it too. A row supported on every platform
 # has no owner: its last field is empty, after the tab.
 #
-# - The form rows `Expr::WidenToInterface` and `non-static contract call`
-#   include a receiver that holds either a grant or a value of a package's own
+# - The form rows `Expr::WidenToInterface` and `CallTarget::Contract` include
+#   a receiver that holds either a grant or a value of a package's own
 #   type (X3-15), and the plans built from one (X3-29). A plan through either
 #   keeps its receiver and row; one over a held value keeps its descriptor
 #   and reboxes each `Self` position of its result at each await.
-# - The form row `non-static contract call` stays a gap for what it still
-#   refuses: a call of an interface with no row, or a row whose bound label is
-#   not a single binder, and a call through an interface value that leaves a
-#   labelled argument to the default of a grant's row. A call of `Equatable`
-#   or `Ordered` at a structural type, an atom included, selects the row the
-#   lowering builds for each closed type the program instantiates it at.
+# - The form row `CallTarget::Contract` includes a call of an interface nothing
+#   implements, which never runs. A call of `Equatable` or `Ordered` at a
+#   structural type, an atom included, selects the row the lowering builds for
+#   each closed type the program instantiates it at.
+# - A form the lowering refuses in constructed IR alone has no row, since no
+#   source program has it: `other literal`, `other pattern`, `other dict key`
+#   and `non-static contract call`. DEFENSIVE in tests/it/coverage/gaps.rs names
+#   the test that constructs each.
 # - The form row `Expr::WidenToInterface` says that a value of a closed type
 #   becomes an interface value. One whose type is open in a type parameter of
 #   its activation is the row `widening of an open held type`: the value holds
 #   the type its activation was passed. A call through the value is the row
-#   `non-static contract call`.
+#   `CallTarget::Contract`.
 # - The form rows `Construction::Tuple` and `Construction::Record` say that a
 #   tuple or a record of values is built. One whose type states an invariant,
 #   bare or with an `else`, is the row `construction with invariant` too, and one
@@ -31,8 +33,7 @@
 # - The form row `Construction::Dict` says that a dict is built whose key type
 #   names one implementation of `Ordered` statically; any other key is
 #   compared by the member a selection of `Ordered.compare` at its descriptor
-#   gives. A key whose `Ordered.compare` can be neither is the row
-#   `other dict key`.
+#   gives.
 # - The form row `Expr::Closure` includes a closure over a plan, and
 #   `Expr::Function` a procedure used as a value.
 # - The form row `CallTarget::Value` says that a callable value is called with
@@ -47,11 +48,8 @@
 #   What the grant can perform is the hostOperation row's to say.
 # - A hostOperation row says whether a program the lowering takes can perform the
 #   operation: the execution IR has it, and the program can make a value of each
-#   of its argument types. The three that take a `U64` are gaps because no such
-#   program has one (the form row `other literal`).
-# - The six operations of the test-world registry are hostOperation rows: the
-#   lowering refuses a call of one by its row, and step 46 of v0.0.3-m1 lifts
-#   them with the test world's members.
+#   of its argument types. The six operations of the test-world registry are
+#   rows too.
 # - SYSTEM_MEMORY_LIMIT, the 256 MiB a built executable may hold
 #   (crates/vibra-nexus-bridge/src/launcher.rs), is the toolchain's choice. No
 #   chapter states it, so it is no gap and has no row.
@@ -98,11 +96,7 @@ form	Expr::WidenAtom	supported	gap	gap	v0.0.3-m2
 form	Expr::Default	supported	gap	gap	v0.0.3-m2
 form	Construction::Dict	supported	gap	gap	v0.0.3-m2
 form	CallTarget::Value	supported	gap	gap	v0.0.3-m2
-form	other literal	gap	gap	gap	v0.0.3-m1
-form	other dict key	gap	gap	gap	v0.0.3-m1
-form	other pattern	gap	gap	gap	v0.0.3-m1
 form	plan held in a product	supported	gap	gap	v0.0.3-m2
-form	non-static contract call	gap	gap	gap	v0.0.3-m1
 form	widening of an open held type	supported	gap	gap	v0.0.3-m2
 form	omitted default of a callable value	supported	gap	gap	v0.0.3-m2
 form	entry parameter that is a record	supported	gap	gap	v0.0.3-m2
@@ -471,5 +465,3 @@ operation	workspaceRun	supported	gap	gap	v0.0.3-m2
 operation	workspaceTest	supported	gap	gap	v0.0.3-m2
 command	build	gap	gap	gap	v0.0.3-m3
 suite	the_output_path_may_contain_spaces_and_non_ascii	gap	gap	gap	v0.0.3-m2
-suite	a_module_function_used_as_a_value_is_called_through_its_wrapper	gap	gap	gap	v0.0.3-m1
-suite	a_closure_reads_its_captures_and_its_parameters	gap	gap	gap	v0.0.3-m1

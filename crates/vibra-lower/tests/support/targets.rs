@@ -7,8 +7,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use vibra_ir::{
-    Case, CheckedModuleSet, CheckedProgram, IrError, ModuleSetParts, TypeBody,
-    TypeDefinition,
+    Case, CheckedModuleSet, CheckedProgram, Constant, Invariant, IrError,
+    ModuleSetParts, Type, TypeBody, TypeDefinition, Value,
 };
 use vibra_workspace::run::{PreparedTarget, RunOutcome, prepare_target};
 use vibra_workspace::{
@@ -212,6 +212,54 @@ pub(super) fn leaves(target: &PreparedTarget) -> Vec<&str> {
         .collect()
 }
 
+/// A statement whose default is the constant [`refusing`] refuses, in a module
+/// that ends with [`REFUSED_TYPE`].
+pub(super) const REFUSED: &str = "let _ be fn labelled {d: Refused be Refused(1u8 2u8)} \
+     returns r: Refused do return d endfn endlet";
+
+/// The declarations [`REFUSED`] names.
+pub(super) const REFUSED_TYPE: &str = "
+type Refused of {U8 U8} endtype
+fn refuses takes {parts: {U8 U8}} returns kept: Bool do return Bool.true() endfn
+";
+
+/// `program`, checked from a source with [`REFUSED`] and [`REFUSED_TYPE`], as
+/// constructed IR no source gives: `Refused` states an invariant with a
+/// consequence, so the checked constant of the default is one the lowering
+/// refuses as `other literal`. The checker admits no constant of such a type.
+pub(super) fn refusing(program: &CheckedProgram) -> CheckedProgram {
+    let set = refusing_set(program.module_set());
+    CheckedProgram::for_entry(set, program.entry()).expect("the entry is the same")
+}
+
+/// The module set of [`refusing`].
+pub(super) fn refusing_set(set: &CheckedModuleSet) -> Arc<CheckedModuleSet> {
+    let predicate = set
+        .functions()
+        .iter()
+        .position(|function| function.name.ends_with(".refuses"))
+        .expect("the source declares the predicate");
+    with_types(set, |definition| {
+        let refused = definition.id().path().ends_with(".Refused");
+        let invariant = if refused {
+            Some(Invariant {
+                predicate,
+                consequence: Some(Constant::new(Type::Void, Value::Void)?),
+            })
+        } else {
+            definition.invariant().cloned()
+        };
+        TypeDefinition::new(
+            definition.id().clone(),
+            definition.parameters().to_vec(),
+            definition.body().clone(),
+            invariant,
+            definition.representation(),
+        )
+    })
+    .expect("the constructed set is valid")
+}
+
 /// `program` with the cases of the variant type at `path` as `edit` leaves
 /// them.
 ///
@@ -223,35 +271,45 @@ pub(super) fn with_cases(
     path: &str,
     edit: impl Fn(&mut Vec<Case>),
 ) -> Result<CheckedProgram, IrError> {
-    let set = program.module_set();
-    let mut types = Vec::new();
-    for definition in set.types().types().values() {
-        let mut body = definition.body().clone();
-        if definition.id().path() == path {
-            let TypeBody::Variant(cases) = &mut body else {
-                panic!("{path} is no variant type")
-            };
-            edit(cases);
-            types.push(TypeDefinition::new(
-                definition.id().clone(),
-                definition.parameters().to_vec(),
-                body,
-                definition.invariant().cloned(),
-                definition.representation(),
-            )?);
-        } else {
-            types.push(definition.clone());
+    let set = with_types(program.module_set(), |definition| {
+        if definition.id().path() != path {
+            return Ok(definition.clone());
         }
-    }
-    let set = CheckedModuleSet::try_new(ModuleSetParts {
+        let mut body = definition.body().clone();
+        let TypeBody::Variant(cases) = &mut body else {
+            panic!("{path} is no variant type")
+        };
+        edit(cases);
+        TypeDefinition::new(
+            definition.id().clone(),
+            definition.parameters().to_vec(),
+            body,
+            definition.invariant().cloned(),
+            definition.representation(),
+        )
+    })?;
+    CheckedProgram::for_entry(set, program.entry())
+}
+
+/// `set` with each type definition as `edit` gives it.
+fn with_types(
+    set: &CheckedModuleSet,
+    edit: impl Fn(&TypeDefinition) -> Result<TypeDefinition, IrError>,
+) -> Result<Arc<CheckedModuleSet>, IrError> {
+    let types = set
+        .types()
+        .types()
+        .values()
+        .map(edit)
+        .collect::<Result<Vec<_>, _>>()?;
+    CheckedModuleSet::try_new(ModuleSetParts {
         library: set.library().clone(),
         types,
         interfaces: set.interfaces().values().cloned().collect(),
         globals: set.globals().to_vec(),
         functions: set.functions().to_vec(),
         implementations: set.implementations().to_vec(),
-    })?;
-    CheckedProgram::for_entry(Arc::clone(&set), program.entry())
+    })
 }
 
 /// A program whose entry awaits `call` on its one leaf.

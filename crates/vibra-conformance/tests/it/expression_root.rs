@@ -49,7 +49,10 @@ use vibra_nexus::{Code, Context, Halt, Step, UNBOUNDED};
 use vibra_nexus_eval::Evaluator;
 use vibra_types::interpret_program;
 
-use crate::support::{rules, scratch_directory, shared_executables, write};
+use crate::support::{
+    NOT_OBSERVED, rules, scratch_directory, shared_executables, unavailable_root, write,
+};
+use crate::targets::{REFUSED, REFUSED_TYPE, refusing};
 
 const U8_SEVEN: &str = "{format: @value.v2 typeInfo: @u8 value: 7u8}";
 const VOID: &str = "{format: @value.v2 typeInfo: @void value: void}";
@@ -244,25 +247,22 @@ fn a_root_of_another_value_differs_inside_the_document() {
 /// refused before anything runs: each by its own name.
 #[test]
 fn a_refused_form_and_an_unsupported_result_type_are_named() {
-    let pattern = with_result(
-        "V2-RUNTIME-root-refused",
-        "fn main returns r: U8 do let _ be fn labelled {d: Dict(U8 U8) be [1u8: 2u8]} returns r: Dict(U8 U8) do return d endfn endlet return 7u8 endfn\n",
-        U8_SEVEN,
-    );
-    let reason = refused(only(&pattern));
-    assert!(reason.starts_with("not lowered: "), "{reason}");
+    let source =
+        format!("fn main returns r: U8 do {REFUSED} return 7u8 endfn{REFUSED_TYPE}");
+    let checked = program(&source);
+    lowered_root(&checked).expect("the source is lowered");
+    let error = lowered_root(&refusing(&checked)).expect_err("a refused constant");
+    assert!(error.is_unavailable());
+    assert_eq!(error.to_string(), "not lowered: other literal");
 
     // `Never` is not converted, so neither is a result that holds it, though
     // the program lowers.
-    let unconverted = with_result(
-        "V2-RUNTIME-root-not-observed",
-        "fn main returns r: List(Never) do return [] endfn\n",
-        U8_SEVEN,
-    );
+    let base = scratch_directory("root-not-observed");
+    let unconverted =
+        Corpus::discover(unavailable_root(&base)).expect("the corpus loads");
     let reason = refused(only(&unconverted));
     assert!(
-        reason.starts_with("not observed: a result of type ")
-            && reason.contains("Never"),
+        reason.starts_with(NOT_OBSERVED) && reason.contains("Never"),
         "{reason}"
     );
 }
@@ -1503,26 +1503,19 @@ fn native_code_refuses_a_root_as_the_stepper_does_and_builds_nothing() {
             reason,
         );
     }
-    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
     let directory = scratch_directory("native-refused");
     let executables = Executables::new(directory.clone()).without_cache();
-    let other = with_result(
-        "V2-RUNTIME-root-refused",
-        "fn main returns r: U8 do let _ be fn labelled {d: Dict(U8 U8) be [1u8: 2u8]} returns r: Dict(U8 U8) do return d endfn endlet return 7u8 endfn\n",
-        U8_SEVEN,
-    );
-    let default_dict = committed(&corpus, "V2-SRC-CALLS-default-dict");
-    for case in [&default_dict, only(&other)] {
-        let id = &case.manifest().id;
-        let stepper = refused(case);
-        for &quota in Quota::ALL {
-            let observed =
-                differential::observe(case, Executor::Native, quota, &executables);
-            let Ok(Observed::Unavailable(reason)) = observed else {
-                panic!("{id} at {quota}: {observed:?}")
-            };
-            assert_eq!(reason, stepper, "{id} at {quota}");
-        }
+    let base = scratch_directory("native-refused-corpus");
+    let corpus = Corpus::discover(unavailable_root(&base)).expect("the corpus loads");
+    let case = only(&corpus);
+    let stepper = refused(case);
+    for &quota in Quota::ALL {
+        let observed =
+            differential::observe(case, Executor::Native, quota, &executables);
+        let Ok(Observed::Unavailable(reason)) = observed else {
+            panic!("{quota}: {observed:?}")
+        };
+        assert_eq!(reason, stepper, "{quota}");
     }
     assert_eq!((executables.builds(), executables.runs()), (0, 0));
     std::fs::remove_dir_all(&directory).expect("the directory is removed");

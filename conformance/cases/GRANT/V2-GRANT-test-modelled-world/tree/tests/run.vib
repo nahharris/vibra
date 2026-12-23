@@ -1,0 +1,115 @@
+use @std.assert enduse
+
+use @std.test.TestWorld enduse
+
+use @std.env.EnvReadArgs enduse
+
+use @std.env.EnvReadVar enduse
+
+use @std.random.RandomBytes enduse
+
+use @std.time.WallClock enduse
+
+use @std.time.MonotonicClock enduse
+
+use @std.io.StdinText enduse
+
+use @std.io.StdinBytes enduse
+
+use @std.io.StdoutText enduse
+
+use @std.io.StdoutBytes enduse
+
+use @std.io.StderrText enduse
+
+use @std.io.StderrBytes enduse
+
+use @std.fs.DirReadBytes enduse
+
+use @std.fs.DirReadText enduse
+
+use @std.fs.DirList enduse
+
+use @std.fs.DirWriteBytes enduse
+
+use @std.fs.DirWriteText enduse
+
+use @std.fs.DirStat enduse
+
+use @std.fs.RelativePath enduse
+
+type Model of TestWorld
+  impl TestWorld
+    proc directory
+      takes {world: Self}
+      labelled {files: Dict(RelativePath Str) be [:]}
+      returns grants: {readBytes: DirReadBytes readText: DirReadText list: DirList writeBytes: DirWriteBytes writeText: DirWriteText stat: DirStat}
+      do
+        let Model(inner) be world endlet
+        return await TestWorld.directory(inner files: files)
+    endproc
+    proc streams
+      takes {world: Self}
+      labelled {stdin: Str be ""}
+      returns grants: {stdinText: StdinText stdinBytes: StdinBytes stdoutText: StdoutText stdoutBytes: StdoutBytes stderrText: StderrText stderrBytes: StderrBytes}
+      do
+        let Model(inner) be world endlet
+        return await TestWorld.streams(inner stdin: stdin)
+    endproc
+    proc environment
+      takes {world: Self}
+      labelled {variables: Dict(Str Str) be [:] arguments: List(Str) be []}
+      returns grants: {variables: EnvReadVar arguments: EnvReadArgs}
+      do
+        let Model(inner) be world endlet
+        return await TestWorld.environment(inner variables: variables arguments: List.append(arguments "modelled"))
+    endproc
+    proc clocks
+      takes {world: Self}
+      returns grants: {wall: WallClock monotonic: MonotonicClock}
+      do
+        let Model(inner) be world endlet
+        return await TestWorld.clocks(inner)
+    endproc
+    proc random
+      takes {world: Self}
+      returns grant: RandomBytes
+      do
+        let Model(inner) be world endlet
+        return await TestWorld.random(inner)
+    endproc
+    proc output
+      takes {world: Self}
+      returns written: {stdout: Bytes stderr: Bytes}
+      do
+        let Model(inner) be world endlet
+        return await TestWorld.output(inner)
+    endproc
+  endimpl
+endtype
+
+proc readArguments
+  takes {world: TestWorld}
+  returns read: List(Str)
+  performs {TestWorld EnvReadArgs}
+  do
+    let {arguments: reader} be await TestWorld.environment(world) endlet
+    let Result.ok(value: list) be await EnvReadArgs.read(reader) else return ["failed"] endlet
+    return list
+endproc
+
+test "sealed"
+  takes {world: TestWorld}
+  performs {TestWorld EnvReadArgs}
+  do
+    let sealed be await readArguments(world) endlet
+    assert.equal([] sealed)
+endtest
+
+test "modelled"
+  takes {world: TestWorld}
+  performs {TestWorld EnvReadArgs}
+  do
+    let modelled be await readArguments(Model(world)) endlet
+    assert.equal(["modelled"] modelled)
+endtest

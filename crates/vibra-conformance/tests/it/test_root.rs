@@ -19,7 +19,7 @@ use vibra_conformance::differential::{
 };
 use vibra_conformance::process::DEFAULT_DEADLINE;
 use vibra_conformance::root::{Rendering, RootError, stepper_test_frame};
-use vibra_conformance::test_root::{executed, plan};
+use vibra_conformance::test_root::{executed, plan, run_stepper_tests};
 use vibra_conformance::{Case, Corpus, HandlerError, INTERPRET_BUDGET, corpus_root};
 use vibra_diagnostics::ByteSpan;
 use vibra_exec::{
@@ -37,11 +37,12 @@ use vibra_lower::{equality_observes, equality_types, form, test_uses};
 use vibra_nexus::UNBOUNDED;
 use vibra_nexus_eval::Evaluator;
 use vibra_workspace::{
-    Discovery, Expectations, Mode, RealTree, SourceSnapshot, run_tests_with,
+    Discovery, Expectations, Mode, RealTree, SourceSnapshot, Suite, run_tests_with,
     workspace_revision,
 };
 
 use crate::support::{rules, scratch_directory, write};
+use crate::targets::{REFUSED, REFUSED_TYPE, refusing_set};
 
 const PROJECT: &str = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}";
 const BOOL_TYPE: &str = "{kind: @declared path: @std.bool.Bool seed: \"sha256:4268661a9b49c6b0bb8e217b87210f192a927e613ae076c3286270365f3334c7\" arguments: []}";
@@ -306,35 +307,6 @@ fn matched_everywhere(case: &Case, name: &str) {
     std::fs::remove_dir_all(&directory).expect("the executable is removed");
 }
 
-/// The reason the stepper and the linked harness give for refusing `case`,
-/// the same at both quotas; native code builds nothing for it.
-fn refused_whole(case: &Case, name: &str) -> String {
-    let mut reasons = Vec::new();
-    for &quota in Quota::ALL {
-        match observe(case, Executor::Stepper, quota) {
-            Ok(Observed::Unavailable(reason)) => reasons.push(reason),
-            other => panic!("the stepper at {quota}: {other:?}"),
-        }
-    }
-    assert_eq!(reasons[0], reasons[1]);
-    if native_target().is_ok() {
-        let directory = scratch_directory(&format!("{name}-native"));
-        let executables = Executables::new(directory.clone()).without_cache();
-        for &quota in Quota::ALL {
-            let observed =
-                differential::observe(case, Executor::Native, quota, &executables);
-            let Ok(Observed::Unavailable(reason)) = observed else {
-                panic!("native code at {quota}: {observed:?}")
-            };
-            assert_eq!(reason, reasons[0], "{quota}");
-        }
-        assert_eq!((executables.builds(), executables.runs()), (0, 0));
-        drop(executables);
-        std::fs::remove_dir_all(&directory).expect("the directory is removed");
-    }
-    reasons.swap_remove(0)
-}
-
 /// Step 62's first acceptance item, and the agreement of the second: a
 /// passing and a failing `assert.true`, `assert.false` and `assert.equal`
 /// over `Bool`, `U8` and `Str`, mixed in one suite, each failure with its row,
@@ -452,9 +424,8 @@ fn module_values_are_initialized_again_in_each_test() {
 }
 
 /// Step 45: no operand type of `assert.equal` refuses a case. A case that
-/// compares two `Option(U8)` values and uses a dictionary default is refused
-/// for the nonempty dictionary constant before running the
-/// comparison.
+/// compares two `Option(U8)` values, and holds a nonempty dictionary constant
+/// in another test, matches on every executor.
 #[test]
 fn an_equality_is_refused_for_no_operand_type() {
     let source = "use @std.assert enduse\n\
@@ -480,15 +451,7 @@ fn an_equality_is_refused_for_no_operand_type() {
         ],
         "@command.ok",
     );
-    let case = only(&corpus);
-    assert!(matches!(
-        judge(case, Executor::Interpreter, observe),
-        Judged::Matched
-    ));
-    assert_eq!(
-        refused_whole(case, "an_equality_is_refused_for_no_operand_type"),
-        "not lowered: other literal"
-    );
+    matched_everywhere(only(&corpus), "an_equality_is_refused_for_no_operand_type");
 }
 
 /// The text of the interface value that holds `value` at the type `ty`.
@@ -570,7 +533,8 @@ fn a_world_grant_hidden_in_a_collection_has_no_encoding() {
     assert!(matches!(judgment, Judged::Matched), "{judgment:?}");
 }
 
-/// A world is available only to its test. Other refusals remain whole-suite.
+/// A world is available only to its test. A form the lowering refuses, which
+/// only constructed IR has, refuses the whole suite before any test runs.
 #[test]
 fn a_world_is_available_but_a_refused_form_still_refuses_the_case() {
     let world = "use @std.assert enduse\n\
@@ -593,29 +557,39 @@ fn a_world_is_available_but_a_refused_form_still_refuses_the_case() {
     ));
     matched_everywhere(case, "a_test_that_takes_its_world");
 
-    let form = "use @std.assert enduse\n\
-                \n\
-                test \"plain\" do assert.true(true) endtest\n\
-                \n\
-                test \"convert\" do\n  \
-                  let _ be fn labelled {d: Dict(U8 U8) be [1u8: 2u8]} returns r: Dict(U8 U8) do return d endfn endlet\n  \
-                  assert.true(true)\n\
-                endtest\n";
+    let form = format!(
+        "use @std.assert enduse\n\
+         \n\
+         test \"plain\" do assert.true(true) endtest\n\
+         \n\
+         test \"convert\" do\n  \
+           {REFUSED}\n  \
+           assert.true(true)\n\
+         endtest\n{REFUSED_TYPE}"
+    );
     let corpus = scratch(
         "V2-PROJECT-test-root-refused-form",
-        form,
+        &form,
         &[("plain", Item::Passed), ("convert", Item::Passed)],
         "@command.ok",
     );
-    let case = only(&corpus);
-    assert!(matches!(
-        judge(case, Executor::Interpreter, observe),
-        Judged::Matched
-    ));
-    assert_eq!(
-        refused_whole(case, "a_test_over_a_refused_form"),
-        "not lowered: other literal"
-    );
+    let snapshot = snapshot(only(&corpus));
+    let ran = run_tests_with(&snapshot, None, &Expectations::default(), |suite| {
+        plan(suite).expect("the source is lowered");
+        let set = refusing_set(suite.set.expect("a checked set"));
+        let constructed = Suite {
+            set: Some(&set),
+            ..*suite
+        };
+        let error = plan(&constructed).expect_err("a refused constant");
+        assert!(error.is_unavailable());
+        assert_eq!(error.to_string(), "not lowered: other literal");
+        let error = run_stepper_tests(&constructed, UNBOUNDED, INTERPRET_BUDGET)
+            .expect_err("nothing runs");
+        assert!(error.is_unavailable());
+        Err(())
+    });
+    assert!(matches!(ran, Ok(Err(()))));
 }
 
 // --- Hand-built tables ---------------------------------------------------------

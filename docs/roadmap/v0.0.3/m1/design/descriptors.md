@@ -445,8 +445,17 @@ Steps 30 and 31 own the instruction. This note fixes what it reads.
 - A call through an interface value that omits a labelled argument fills
   it from the held row (76): the selection of the label's entry reads the
   held descriptor, as the member's does. A row of a grant has no descriptor
-  to select from, so a defaulted call that can reach a grant is refused as
-  `non-static contract call`.
+  to select from, so on the grant's side the label takes the default the
+  interface binds. An implementation's default equals the contract's
+  ([02](../../../../spec/02-type-system.md#implementations)), so both sides
+  give one value.
+- A call of an interface nothing implements never runs: no type meets the
+  bound and no value is held. It lowers to its written operands and a trap,
+  and evaluates no omitted default (82). An interface with a host-bound
+  member is not one, since its value can be a sealed grant.
+- `non-static contract call` is a refusal of constructed IR alone. An `impl`
+  declares no parameters of its own, so its key names every binder and each
+  entry can construct its activation.
 - `Equatable` and `Ordered` have a **structural row** for each closed
   type the program instantiates them at structurally (76): an atom, an atom
   singleton, a tuple and a record, each a node of the type table. Its key

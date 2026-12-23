@@ -2,7 +2,7 @@
 //! checks reclamation at both quotas after releasing the result.
 
 use crate::source::agrees;
-use crate::support::{checked, refused_by_checker};
+use crate::support::refused_by_checker;
 use vibra_exec::Terminator;
 use vibra_ir::Value;
 use vibra_lower::form;
@@ -74,9 +74,6 @@ fn fallback_cannot_read_a_partial_binding_or_shadow_an_outer_name() {
 fn fallback_preflight_checks_even_a_dead_nested_pattern() {
     let source = SOURCE
         .replace("Option.none()", "Option.some(value: 1u8)")
-        .replace(
-            "return outer",
-            "let _ be fn labelled {d: Dict(U8 U8) be [1u8: 2u8]} returns r: Dict(U8 U8) do return d endfn endlet return outer",
-        );
-    assert_eq!(crate::refusal(&checked(&source).1), form::OTHER_LITERAL);
+        .replace("return outer", "$REFUSED return outer");
+    assert_eq!(crate::refusal_in(&source), form::OTHER_LITERAL);
 }

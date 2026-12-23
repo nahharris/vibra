@@ -63,20 +63,24 @@ fn of(result: Type, body: Node) -> CheckedProgram {
     program(parts(), main_function(result, body, 0))
 }
 
-/// The type of [`lit`]: `Dict`, whose constants the lowering refuses.
+/// The type of [`lit`]: `Any`. The checker folds no widening, so no constant
+/// of a checked source is an interface value, and the lowering refuses one.
 pub(crate) fn refused_type() -> Type {
-    library_type(Library::Dict, vec![Type::U8, Type::U8])
+    Type::Any
 }
 
-pub(crate) fn dict_value(value: u8) -> Value {
-    Value::Dict(vec![(Value::U8(0), Value::U8(value))])
+/// The interface value that holds the `U8` `digit`.
+pub(crate) fn refused_value(digit: u32) -> Value {
+    Value::Interface {
+        held_type: Type::U8,
+        held: Box::new(Value::U8(u8::try_from(digit).expect("a digit"))),
+    }
 }
 
-/// A nonempty dictionary containing the digit: a literal the slice of the
-/// lowering refuses, `other literal`, whose type is no integer.
+/// The constant [`refused_value`]: a literal only constructed IR has, which
+/// the lowering refuses as `other literal`.
 pub(crate) fn lit(digit: u32) -> Node {
-    let value = u8::try_from(digit).expect("a digit");
-    literal(refused_type(), dict_value(value))
+    literal(refused_type(), refused_value(digit))
 }
 
 fn literal(value_type: Type, value: Value) -> Node {
@@ -94,9 +98,12 @@ fn truth() -> Node {
     )
 }
 
-/// A list of one `Dict`.
+/// A list of one interface value.
 fn list() -> Node {
-    literal(Type::list(refused_type()), Value::List(vec![dict_value(1)]))
+    literal(
+        Type::list(refused_type()),
+        Value::List(vec![refused_value(1)]),
+    )
 }
 
 /// `some(value)`, as a value.
@@ -114,7 +121,7 @@ fn construct(value_type: Type, construction: Construction) -> Node {
     })
 }
 
-/// `fn one() -> Char`, whose body is a literal.
+/// `fn one() -> Any`, whose body is a literal.
 fn one() -> CheckedFunction {
     function("one", signature(Vec::new(), refused_type()), lit(1), 0)
 }
@@ -159,12 +166,12 @@ fn iter_interface() -> InterfaceDefinition {
     .unwrap()
 }
 
-/// `Iter(Item: Char)`, the interface value type.
-fn iter_of_char() -> Type {
+/// `Iter(Item: Any)`, the interface value type.
+fn iter_of_any() -> Type {
     Type::Interface(iter_id(), Vec::new(), named(vec![("Item", refused_type())]))
 }
 
-/// `Option({Char List(Char)})`, what `Iter.next` of a `List(Char)` returns.
+/// `Option({Any List(Any)})`, what `Iter.next` of a `List(Any)` returns.
 fn next_result() -> Type {
     option(Type::Tuple(vec![
         refused_type(),
@@ -172,7 +179,7 @@ fn next_result() -> Type {
     ]))
 }
 
-/// [`parts`] with `impl Iter for List(Char)`, whose `next` is function `0`,
+/// [`parts`] with `impl Iter for List(Any)`, whose `next` is function `0`,
 /// bound to the row `list.next`.
 fn with_list_iter() -> ModuleSetParts {
     let mut parts = with_function(CheckedFunction::external(
@@ -248,7 +255,7 @@ fn grant_interface() -> InterfaceDefinition {
     .unwrap()
 }
 
-/// `fn main() -> Char` with the guards given, whose body is a literal. The
+/// `fn main() -> Any` with the guards given, whose body is a literal. The
 /// candidate of an exit guard is slot `0`.
 fn guarded(entry_guard: Option<Guard>, exit_guard: Option<Guard>) -> CheckedProgram {
     let mut entry = main_function(refused_type(), lit(1), 1);
@@ -442,7 +449,7 @@ pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
                 option(refused_type()),
                 node(Expr::Try(Box::new(literal(
                     option(option(refused_type())),
-                    some(some(dict_value(1))),
+                    some(some(refused_value(1))),
                 )))),
             ),
         ),
@@ -451,10 +458,10 @@ pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
             program(
                 with_list_iter(),
                 main_function(
-                    iter_of_char(),
+                    iter_of_any(),
                     node(Expr::WidenToInterface {
                         value: Box::new(list()),
-                        value_type: iter_of_char(),
+                        value_type: iter_of_any(),
                     }),
                     0,
                 ),

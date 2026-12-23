@@ -24,8 +24,8 @@ use vibra_exec::{
     Part, Slot, Terminator, TypeForm, TypeHead, TypeInterner,
 };
 use vibra_ir::{
-    CheckedFunction, CheckedModuleSet, ContractCall, Implementation, Library,
-    SourceOrigin, Type, TypeId,
+    CheckedFunction, CheckedModuleSet, ContractCall, FunctionBody, Implementation,
+    Library, SourceOrigin, Type, TypeId,
 };
 
 use super::LowerError::{self, Malformed};
@@ -401,6 +401,33 @@ pub(super) fn held(set: &CheckedModuleSet, call: &ContractCall) -> bool {
             .and_then(|interface| interface.member(&call.member))
             .is_some_and(|member| member.signature.receiver().is_some())
         && supplied_by_every_row(set, call)
+}
+
+/// Whether no value can reach the contract call `call`: nothing implements its
+/// interface, which no type implements without a declaration. A receiver open
+/// in the activation is then never given a type, and an interface value never
+/// holds one, so the call is checked and never runs. A call through an
+/// interface value still names a member with a receiver slot, of an interface
+/// without a host-bound member: a value of such an interface can hold a sealed
+/// grant, which no row implements.
+pub(super) fn vacant(set: &CheckedModuleSet, call: &ContractCall) -> bool {
+    let Some(interface) = set.interfaces().get(&call.interface) else {
+        return false;
+    };
+    let Some(member) = interface.member(&call.member) else {
+        return false;
+    };
+    let sealed = || {
+        interface
+            .members()
+            .iter()
+            .filter_map(|member| set.functions().get(member.default?))
+            .any(|function| matches!(function.body, FunctionBody::Host(_)))
+    };
+    let held = call.receiver.is_interface_value();
+    (!held || member.signature.receiver().is_some() && !sealed())
+        && !structural(set, &call.interface)
+        && rows(set, &call.interface).next().is_none()
 }
 
 /// Whether the interface of `call` declares the member, has a row, and every
