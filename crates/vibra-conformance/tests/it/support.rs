@@ -96,10 +96,8 @@ pub(crate) fn write(root: &Path, relative: &str, contents: &str) {
     std::fs::write(&path, contents).expect("write a fixture file");
 }
 
-/// A corpus of one `workspaceRun` case whose entry reaches a row no executor
-/// but the interpreter has: `V2-RUNTIME-run-hello` with a list converted to a
-/// dict, bound to `dict.fromList`. Its expectation is that of the case it was
-/// copied from, so it is for tests that a refusal ends before a comparison.
+/// A copy of the hello run with a nonempty dictionary constant in a
+/// closure default. The refusal precedes comparison with its expectation.
 pub(crate) fn refused_run() -> vibra_conformance::Corpus {
     let id = "V2-RUNTIME-run-hello";
     let from = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -117,7 +115,7 @@ pub(crate) fn refused_run() -> vibra_conformance::Corpus {
             std::fs::read_to_string(from.join(file)).expect("a file of the case");
         let refused = text.replace(
             "    return ExitCode(0u8)",
-            "    let _: Dict(U8 U8) be From.convert([{1u8 2u8}]) endlet\n    return ExitCode(0u8)",
+            "    let _ be fn labelled {d: Dict(U8 U8) be [1u8: 2u8]} returns r: Dict(U8 U8) do return d endfn endlet\n    return ExitCode(0u8)",
         );
         assert_eq!(refused != text, file.ends_with(".vib"), "{file}");
         write(&base, &format!("cases/RUNTIME/{id}/{file}"), &refused);

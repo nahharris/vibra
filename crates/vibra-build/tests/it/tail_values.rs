@@ -214,3 +214,41 @@ fn native_pending_work_after_a_call_through_a_value_grows_with_the_depth() {
     }
     assert!(peaks[1] > peaks[0], "{peaks:?}");
 }
+
+#[path = "../../../vibra-lower/tests/support/fold.rs"]
+mod fixture;
+
+#[test]
+fn registry_fold_in_a_linked_root() {
+    let tree = Tree::new("registry-fold");
+    for (index, (items, expected)) in fixture::vectors().into_iter().enumerate() {
+        let Some((_, options)) =
+            native(&tree.path(&index.to_string()), ArchiveProfile::Harness)
+        else {
+            return;
+        };
+        let program = fixture::fold(&items, true, expected.is_none());
+        let built =
+            build_root(&program, RootKind::Expression, "fold", &options).unwrap();
+        for quota in ["one", "unbounded"] {
+            let ran = run(&built.executable, &[quota], b"");
+            let status = if expected.is_some() { 0 } else { 1001 };
+            assert_eq!(ran.status, Some(status), "{quota}: {:?}", ran.stderr);
+            let frame = decode_frame(ran.stdout.trim_end().as_bytes()).unwrap();
+            if let Some(n) = expected {
+                assert_eq!(frame.ending, RootEnding::Returned);
+                let payload = frame.payload.unwrap();
+                assert!(
+                    matches!(payload.nodes(), [Node::Scalar { bits, .. }] if *bits == u64::from(n.cast_unsigned())),
+                    "{payload:?}"
+                );
+            } else {
+                assert_eq!(frame.ending, RootEnding::Trap);
+            }
+            if quota == "one" && !items.is_empty() {
+                assert!(frame.counters.yields > 0);
+            }
+            assert_eq!(frame.counters.live, frame.counters.retained);
+        }
+    }
+}

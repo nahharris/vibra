@@ -217,3 +217,50 @@ fn a_step_reaches_the_row_of_its_collection_alone() {
         }
     }
 }
+
+#[path = "../support/fold.rs"]
+mod fixture;
+
+#[test]
+fn registry_fold_runs_and_unwinds_at_both_quotas() {
+    use crate::support::{LIMIT, Refusing};
+    use vibra_nexus::{
+        Context, UNBOUNDED,
+        entry::{Root, Rooted},
+    };
+    use vibra_nexus_eval::Evaluator;
+    for (items, expected) in fixture::vectors() {
+        let checked = fixture::fold(&items, false, expected.is_none());
+        let program = vibra_lower::lower(&checked).unwrap();
+        let code =
+            Evaluator::from_verified(vibra_exec::verified(&program).unwrap()).unwrap();
+        for quota in [1, UNBOUNDED] {
+            let mut host = Refusing;
+            let mut ctx = Context::new(LIMIT, code.globals(), &mut host);
+            let root = Root {
+                code: &code,
+                function: 0,
+                slots: program.functions[0].slots,
+                quota,
+                globals: 0,
+                origins: &program.origins,
+                types: vibra_nexus::TypeTable::empty(),
+                implementations: vibra_nexus::Implementations::empty(),
+            };
+            match (root.enter_in(&mut ctx), expected) {
+                (Rooted::Returned(cell), Some(n)) => {
+                    assert_eq!(cell, vibra_nexus::Cell::i32(n.cast_unsigned()))
+                }
+                (
+                    Rooted::Trap {
+                        trap: vibra_ir::Trap::InvalidCheckedProgram,
+                        ..
+                    },
+                    None,
+                ) => {}
+                other => panic!("{other:?}"),
+            }
+            assert_eq!(ctx.live_size(), 0);
+        }
+    }
+}

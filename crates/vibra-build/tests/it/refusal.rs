@@ -60,8 +60,7 @@ fn diagnosed(error: &BuildError, triple: &str, code: DiagnosticCode) -> String {
     message.to_owned()
 }
 
-/// A program that converts a list of pairs to a dict, whose row
-/// `dict.fromList` has no native code.
+/// A closure with a nonempty dictionary constant as a default.
 fn refused() -> Vec<(PreparedTarget, &'static str)> {
     let uses = "use @std.env.EnvReadArgs enduse
         use @std.fs.DirReadText enduse
@@ -77,12 +76,12 @@ fn refused() -> Vec<(PreparedTarget, &'static str)> {
               returns code: ExitCode performs {{DirReadText}}
               do
                 let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
-                let _: Dict(U8 U8) be From.convert([{{1u8 2u8}}]) endlet
+                let _ be fn labelled {{d: Dict(U8 U8) be [1u8: 2u8]}} returns r: Dict(U8 U8) do return d endfn endlet
                 return ExitCode(0u8)
               endproc"
         ),
     );
-    vec![(refused, form::OTHER_INTRINSIC)]
+    vec![(refused, form::OTHER_LITERAL)]
 }
 
 /// 06 Native execution: "It MUST reject an unsupported instruction and MUST NOT
@@ -103,11 +102,11 @@ fn a_refused_form_is_unavailable_and_emits_nothing() {
 
 #[test]
 fn unavailable_points_to_the_literal_or_call_in_the_source() {
-    // A row points at the call that reaches it, not at the `let` that binds it.
+    // The diagnostic points to the default literal inside the closure.
     let (statement, form, name) = (
-        "let _: Dict(U8 U8) be From.convert([{1u8 2u8}]) endlet",
-        "From.convert([{1u8 2u8}])",
-        form::OTHER_INTRINSIC,
+        "let _ be fn labelled {d: Dict(U8 U8) be [1u8: 2u8]} returns r: Dict(U8 U8) do return d endfn endlet",
+        "[1u8: 2u8]",
+        form::OTHER_LITERAL,
     );
     let grants = directories(&["notes"], "").replace("after: []}", "after: []} @clock: {provider: @host.time.monotonic resource: {kind: @systemClock} after: []}");
     let source = format!(

@@ -60,13 +60,11 @@ fn reason(error: LowerError) -> Refusal {
     reason
 }
 
-/// The name `program` is refused by, that of a row outside the execution rows
-/// for a registry row. `dict.fromList` is such a row.
+/// The first refused form reached by the program.
 #[track_caller]
 fn refusal(program: &CheckedProgram) -> &'static str {
     match lower(program).map_err(reason) {
         Err(Refusal::NotLowered(name)) => name,
-        Err(Refusal::UnsupportedIntrinsic(_)) => form::OTHER_INTRINSIC,
         other => panic!("expected a refusal by a form's name, got {other:?}"),
     }
 }
@@ -193,7 +191,7 @@ fn first_forms_and_refusals() {
     );
 }
 
-const SUBFORMS: [&str; 16] = [
+const SUBFORMS: [&str; 15] = [
     form::OTHER_DICT_KEY,
     form::OTHER_LITERAL,
     form::OTHER_PATTERN,
@@ -204,7 +202,6 @@ const SUBFORMS: [&str; 16] = [
     form::OPEN_WIDENING,
     form::PROCEDURE_CALL,
     form::PROCEDURE_BODY,
-    form::OTHER_INTRINSIC,
     form::ENTRY_RECORD,
     form::TEST_WORLD,
     form::BYTES_CONSTRUCTOR,

@@ -536,3 +536,75 @@ pub(super) fn find(
         stamp(blocks, origin, origins)?,
     ))
 }
+
+/// Strict left fold. The callback borrows its callable and takes ownership
+/// of the accumulator and item. Only its return advances the position.
+/// The list and callback stay in the frame across suspension and unwind.
+pub(super) fn fold(
+    origin: &SourceOrigin,
+    origins: &mut Vec<SourceOrigin>,
+) -> Result<Function> {
+    const LIST: Slot = Slot(0);
+    const ACC: Slot = Slot(1);
+    const STEP: Slot = Slot(2);
+    const HEAD: BlockId = BlockId(1);
+    const CALL: BlockId = BlockId(2);
+    const RESUME: BlockId = BlockId(3);
+    const FINISH: BlockId = BlockId(4);
+    let mut start = Insts::default();
+    start.row(COUNT, CompilerIntrinsic::ListLength, &[LIST]);
+    start.wide(NEXT, 0);
+    let mut head = Insts::default();
+    head.op(COND, ScalarOp::I64LtS, [NEXT, COUNT]);
+    let mut call = Insts::default();
+    call.drop(COND);
+    call.item(ENTRY, LIST, NEXT);
+    let mut resume = Insts::default();
+    resume.successor(BOUND, NEXT);
+    resume.drop(NEXT);
+    resume.push(Inst::Move {
+        dst: NEXT,
+        src: BOUND,
+    });
+    let mut finish = Insts::default();
+    for slot in [COND, NEXT, COUNT, LIST, STEP] {
+        finish.drop(slot);
+    }
+    let blocks = [
+        (start, Terminator::Jump(HEAD)),
+        (
+            head,
+            Terminator::Branch {
+                cond: COND,
+                then_block: CALL,
+                else_block: FINISH,
+            },
+        ),
+        (
+            call,
+            Terminator::Call {
+                callee: Callee::Indirect(STEP),
+                args: vec![ACC, ENTRY],
+                dst: ACC,
+                resume: RESUME,
+            },
+        ),
+        (resume, Terminator::Jump(HEAD)),
+        (finish, Terminator::Return { value: ACC }),
+    ]
+    .into_iter()
+    .map(|(insts, term)| {
+        Some(Block {
+            insts: insts.0,
+            term,
+        })
+    })
+    .collect();
+    Ok(Function::new(
+        "list.fold",
+        3,
+        false,
+        SLOTS,
+        stamp(blocks, origin, origins)?,
+    ))
+}

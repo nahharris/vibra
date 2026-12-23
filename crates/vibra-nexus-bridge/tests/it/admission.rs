@@ -46,8 +46,7 @@ fn a_program_built_for_another_abi_is_refused_by_the_launcher() {
     );
 }
 
-/// The ABI before this one: its list of compiler rows has no `list.next`
-/// and no `dict.next`.
+/// ABI 26 predates the iteration rows.
 const PREVIOUS_ABI: u32 = 26;
 
 /// A descriptor of the previous ABI is refused before any code runs, whether

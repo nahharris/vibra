@@ -452,8 +452,8 @@ fn module_values_are_initialized_again_in_each_test() {
 }
 
 /// Step 45: no operand type of `assert.equal` refuses a case. A case that
-/// compares two `Option(U8)` values and converts a list to a dict is refused
-/// whole for `dict.fromList`, which the lowering does not take yet, and not for the
+/// compares two `Option(U8)` values and uses a dictionary default is refused
+/// for the nonempty dictionary constant before running the
 /// comparison.
 #[test]
 fn an_equality_is_refused_for_no_operand_type() {
@@ -467,7 +467,7 @@ fn an_equality_is_refused_for_no_operand_type() {
                   endtest\n\
                   \n\
                   test \"convert\" do\n  \
-                    let _: Dict(U8 U8) be From.convert([{1u8 2u8}]) endlet\n  \
+                    let _ be fn labelled {d: Dict(U8 U8) be [1u8: 2u8]} returns r: Dict(U8 U8) do return d endfn endlet\n  \
                     assert.true(true)\n\
                   endtest\n";
     let corpus = scratch(
@@ -487,7 +487,7 @@ fn an_equality_is_refused_for_no_operand_type() {
     ));
     assert_eq!(
         refused_whole(case, "an_equality_is_refused_for_no_operand_type"),
-        "not lowered: unsupported intrinsic dict.fromList"
+        "not lowered: other literal"
     );
 }
 
@@ -598,7 +598,7 @@ fn a_world_is_available_but_a_refused_form_still_refuses_the_case() {
                 test \"plain\" do assert.true(true) endtest\n\
                 \n\
                 test \"convert\" do\n  \
-                  let _: Dict(U8 U8) be From.convert([{1u8 2u8}]) endlet\n  \
+                  let _ be fn labelled {d: Dict(U8 U8) be [1u8: 2u8]} returns r: Dict(U8 U8) do return d endfn endlet\n  \
                   assert.true(true)\n\
                 endtest\n";
     let corpus = scratch(
@@ -614,7 +614,7 @@ fn a_world_is_available_but_a_refused_form_still_refuses_the_case() {
     ));
     assert_eq!(
         refused_whole(case, "a_test_over_a_refused_form"),
-        "not lowered: unsupported intrinsic dict.fromList"
+        "not lowered: other literal"
     );
 }
 

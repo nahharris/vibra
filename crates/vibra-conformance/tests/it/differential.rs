@@ -2054,21 +2054,10 @@ fn stale_cells(
         .collect()
 }
 
-/// The name the lowering's list gives a refusal, without the registry row
-/// that an unsupported intrinsic adds.
+/// The name the lowering gives a refused form.
 fn refused_form(reason: &str) -> Option<&'static str> {
     let reason = reason.strip_prefix("not lowered: ")?;
-    form::REFUSED
-        .iter()
-        .copied()
-        .find(|&name| match reason.strip_prefix(name) {
-            Some("") => name != form::OTHER_INTRINSIC,
-            Some(row) => {
-                name == form::OTHER_INTRINSIC
-                    && row.strip_prefix(' ').is_some_and(|row| !row.is_empty())
-            }
-            None => false,
-        })
+    form::REFUSED.iter().copied().find(|&name| name == reason)
 }
 
 /// How the answer of a root starts whose result type is not rendered yet.
@@ -2143,13 +2132,13 @@ fn the_whole_corpus_is_classified() {
         1,
     );
     let matched = text.replacen(
-        "V2-TYPE-CONVERT-dict-from-list\tpending v0.0.3-m1",
-        "V2-TYPE-CONVERT-dict-from-list\tmatched",
+        "V2-SRC-CALLS-default-dict\tpending v0.0.3-m1",
+        "V2-SRC-CALLS-default-dict\tmatched",
         1,
     );
     for (altered, id) in [
         (pending, "V2-RUNTIME-slice-reads-twice"),
-        (matched, "V2-TYPE-CONVERT-dict-from-list"),
+        (matched, "V2-SRC-CALLS-default-dict"),
     ] {
         assert_ne!(altered, text);
         let altered = Inventory::parse(&altered).expect("the copy parses");
@@ -2252,7 +2241,7 @@ fn runner(cases: &Path) -> (Option<i32>, String) {
 /// case and the form. The same corpus with the row pending passes.
 #[test]
 fn a_failed_match_fails_the_runner() {
-    let id = "V2-TYPE-CONVERT-dict-from-list";
+    let id = "V2-SRC-CALLS-default-dict";
     let (status, stdout) =
         runner(&corpus_of("refused-pending", id, "pending v0.0.3-m1"));
     assert_eq!(status, Some(0), "{stdout}");
@@ -2695,7 +2684,7 @@ fn one_build_per_case() {
     let refused = crate::support::refused_run();
     for case in [
         &refused.cases()[0],
-        corpus_case(&corpus, "V2-TYPE-CONVERT-dict-from-list"),
+        corpus_case(&corpus, "V2-SRC-CALLS-default-dict"),
     ] {
         let id = &case.manifest().id;
         for &quota in Quota::ALL {
@@ -3073,7 +3062,7 @@ fn atk_parity_matched_must_match() {
     if let Err(reason) = native_target() {
         return not_run("atk_parity_matched_must_match", reason);
     }
-    let refused = "V2-TYPE-CONVERT-dict-from-list";
+    let refused = "V2-SRC-CALLS-default-dict";
     let cases = corpus_with_cells(
         "native-refused-matched",
         refused,
@@ -3168,13 +3157,13 @@ fn every_windows_cell_says_what_native_code_did() {
         1,
     );
     let matched = text.replacen(
-        "V2-TYPE-CONVERT-dict-from-list\tpending v0.0.3-m1\tpending v0.0.3-m1",
-        "V2-TYPE-CONVERT-dict-from-list\tpending v0.0.3-m1\tmatched",
+        "V2-SRC-CALLS-default-dict\tpending v0.0.3-m1\tpending v0.0.3-m1",
+        "V2-SRC-CALLS-default-dict\tpending v0.0.3-m1\tmatched",
         1,
     );
     for (altered, id) in [
         (pending, "V2-RUNTIME-slice-reads-twice"),
-        (matched, "V2-TYPE-CONVERT-dict-from-list"),
+        (matched, "V2-SRC-CALLS-default-dict"),
     ] {
         assert_ne!(altered, text);
         let altered = Inventory::parse(&altered).expect("the copy parses");
@@ -3235,7 +3224,7 @@ fn each_runner_removes_a_directory_of_its_own() {
     let passes = corpus_of("runner-directory", id, "matched");
     let fails = corpus_of(
         "runner-directory-failed",
-        "V2-TYPE-CONVERT-dict-from-list",
+        "V2-SRC-CALLS-default-dict",
         "matched",
     );
     let temporary = scratch_directory("runner-temporary");

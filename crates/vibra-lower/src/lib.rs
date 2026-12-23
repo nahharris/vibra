@@ -205,8 +205,6 @@ forms! {
         OTHER_PATTERN = "other pattern";
         /// A contract call that cannot name a single member statically.
         DYNAMIC_CONTRACT = "non-static contract call";
-        /// An intrinsic application or body outside the execution rows.
-        OTHER_INTRINSIC = "unsupported intrinsic";
     }
 }
 
@@ -216,7 +214,7 @@ pub enum Refusal {
     /// The program reaches a form that is not lowered. The text names it: a
     /// name of [`form::REFUSED`].
     NotLowered(&'static str),
-    /// The specific registry row refused as [`form::OTHER_INTRINSIC`].
+    /// The specific registry row refused before emission.
     UnsupportedIntrinsic(CompilerIntrinsic),
     /// A malformed host signature or a test-world member outside a test root.
     UnsupportedHost(HostBinding),
@@ -255,8 +253,7 @@ impl fmt::Display for Refusal {
             Self::UnsupportedIntrinsic(row) => {
                 write!(
                     formatter,
-                    "not lowered: {} {}",
-                    form::OTHER_INTRINSIC,
+                    "not lowered: unsupported intrinsic {}",
                     row.symbol()
                 )
             }
@@ -504,12 +501,34 @@ fn entry_params(
     }
     Ok((params, shapes))
 }
+/// Registry operations that need calls in the execution graph.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Expansion {
+    /// Invoke the reducer once for each item.
+    ListFold,
+    /// Insert entries using the key's Ordered comparison.
+    DictFromList,
+}
+
+/// The recipe used instead of an execution instruction, if any.
+#[must_use]
+pub const fn expansion(row: CompilerIntrinsic) -> Option<Expansion> {
+    match row {
+        CompilerIntrinsic::ListFold => Some(Expansion::ListFold),
+        CompilerIntrinsic::DictFromList => Some(Expansion::DictFromList),
+        _ => None,
+    }
+}
+
 fn preflight(
     program: &CheckedProgram,
     bodies: &[Body],
     roots: Roots,
 ) -> Result<(), LowerError> {
-    let mut walk = Walk::new(program, bodies, roots);
+    check_walk(Walk::new(program, bodies, roots))
+}
+
+fn check_walk(mut walk: Walk<'_>) -> Result<(), LowerError> {
     while let Some(item) = walk.next() {
         let reason = match item {
             Ok(name) if form::REFUSED.contains(&name) => Refusal::NotLowered(name),
@@ -527,7 +546,7 @@ fn preflight(
 /// What a program uses of the lists a form or a row is on.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Uses {
-    /// The names of [`form`], including the unsupported intrinsic subform.
+    /// The names of [`form`].
     pub forms: BTreeSet<&'static str>,
     /// The rows of the `@compiler` registry, refused ones among them.
     pub intrinsics: BTreeSet<CompilerIntrinsic>,
@@ -580,7 +599,7 @@ fn uses_of(program: &CheckedProgram, roots: Roots) -> Uses {
     let mut walk = Walk::new(program, &bodies, roots);
     let mut uses = Uses::default();
     while let Some(item) = walk.step() {
-        if let Item::Row(row) = item {
+        if let Item::Row(row, _) = item {
             uses.intrinsics.insert(row);
         }
         match walk.answer(item) {
@@ -590,12 +609,7 @@ fn uses_of(program: &CheckedProgram, roots: Roots) -> Uses {
             Some(Err(Refusal::NotLowered(name))) => {
                 uses.forms.insert(name);
             }
-            Some(Err(Refusal::UnsupportedIntrinsic(_))) => {
-                uses.forms.insert(form::OTHER_INTRINSIC);
-            }
-            // A host binding already contributes BODY_HOST. Malformed IR
-            // and the wrong root are not additional language capabilities.
-            Some(Err(Refusal::UnsupportedHost(_))) | None => {}
+            Some(Err(_)) | None => {}
         }
     }
     uses
@@ -605,7 +619,7 @@ fn uses_of(program: &CheckedProgram, roots: Roots) -> Uses {
 #[derive(Clone, Copy, Debug)]
 enum Item<'p> {
     Form(&'static str),
-    Row(CompilerIntrinsic),
+    Row(CompilerIntrinsic, &'p [Type]),
     /// A host row and the type of the member bound to it.
     Host(HostBinding, &'p Type),
     /// The operand type of a call of `assert.equal`, and the origin of the
@@ -617,6 +631,7 @@ enum Item<'p> {
 /// The forms of a program, in the order of the module documentation.
 #[derive(Debug)]
 struct Walk<'p> {
+    recipe: fn(CompilerIntrinsic) -> Option<Expansion>,
     set: &'p CheckedModuleSet,
     program: &'p CheckedProgram,
     roots: Roots,
@@ -639,6 +654,7 @@ impl<'p> Walk<'p> {
             set: program.module_set(),
             program,
             roots,
+            recipe: expansion,
             bodies: bodies.iter(),
             origin: None,
             calls: BTreeMap::new(),
@@ -700,8 +716,19 @@ impl<'p> Walk<'p> {
     fn answer(&mut self, item: Item<'p>) -> Option<Result<&'static str, Refusal>> {
         match item {
             Item::Form(form) => Some(Ok(form)),
-            Item::Row(row) => (!INTRINSIC_ROWS.contains(&row))
-                .then_some(Err(Refusal::UnsupportedIntrinsic(row))),
+            Item::Row(row, types) => match (self.recipe)(row) {
+                Some(Expansion::DictFromList) => {
+                    let dict = self
+                        .set
+                        .library()
+                        .declared(vibra_ir::Library::Dict, types.to_vec())
+                        .ok()?;
+                    self.key_items(&dict).map(Ok)
+                }
+                Some(Expansion::ListFold) => None,
+                None => (!INTRINSIC_ROWS.contains(&row))
+                    .then_some(Err(Refusal::UnsupportedIntrinsic(row))),
+            },
             Item::Host(HostBinding::TestWorld(_), _) if self.roots == Roots::Tests => {
                 None
             }
@@ -748,11 +775,11 @@ impl<'p> Walk<'p> {
             }
             Expr::Intrinsic {
                 intrinsic,
-                type_arguments: _,
+                type_arguments,
                 arguments,
             } => {
                 items.push(form(form::INTRINSIC));
-                items.push(Item::Row(*intrinsic));
+                items.push(Item::Row(*intrinsic, type_arguments));
                 items.extend(arguments.iter().map(Item::Node));
             }
             Expr::Sequence(statements) => {
@@ -1065,8 +1092,11 @@ fn function_items<'p>(
         }
         FunctionBody::Intrinsic {
             intrinsic,
-            type_arguments: _,
-        } => items.extend([Item::Form(form::BODY_INTRINSIC), Item::Row(*intrinsic)]),
+            type_arguments,
+        } => items.extend([
+            Item::Form(form::BODY_INTRINSIC),
+            Item::Row(*intrinsic, type_arguments),
+        ]),
         FunctionBody::Host(row) => items.extend([
             Item::Form(form::BODY_HOST),
             Item::Host(*row, signature.type_info()),
@@ -1787,8 +1817,9 @@ mod tests {
         .unwrap();
         let program = CheckedProgram::for_entry(set, 1).unwrap();
         let reached = program.reachable();
-        let mut walk =
-            Walk::new(&program, &reached, super::Roots::Entry).collect::<Vec<_>>();
+        let mut disabled = Walk::new(&program, &reached, super::Roots::Entry);
+        disabled.recipe = |_| None;
+        let mut walk = disabled.collect::<Vec<_>>();
         assert_eq!(
             walk.pop(),
             Some(Err(super::Refusal::UnsupportedIntrinsic(
@@ -1949,9 +1980,10 @@ mod tests {
         })
         .unwrap();
         let program = CheckedProgram::for_entry(set, 0).unwrap();
-        let mut count = 0;
-        let error = super::lower_counted(&program, &[], || count += 1).unwrap_err();
-        assert_eq!(count, 0);
+        let reached = program.reachable();
+        let mut disabled = Walk::new(&program, &reached, super::Roots::Entry);
+        disabled.recipe = |_| None;
+        let error = super::check_walk(disabled).unwrap_err();
         assert_eq!(
             error,
             super::LowerError::Refused(
@@ -2074,5 +2106,40 @@ fn a_plan_in_a_record_lowers_both_reachable_functions() {
         let result = lower_counted(&program, &[], || count += 1);
         result.unwrap();
         assert_eq!(count, 2);
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::unwrap_used)]
+#[path = "../tests/support/fold.rs"]
+mod fold_fixture;
+
+#[test]
+#[allow(clippy::unwrap_used)]
+fn fold_recipe_controls_preflight_and_emits_a_resumable_loop() {
+    use vibra_exec::{Callee, Inst, Terminator};
+    let row = CompilerIntrinsic::ListFold;
+    for registry in [false, true] {
+        let program = fold_fixture::fold(&[2, 5], registry, false);
+        let bodies = bodies(&program);
+        let mut disabled = Walk::new(&program, &bodies, Roots::Entry);
+        disabled.recipe = |r| {
+            if r == CompilerIntrinsic::ListFold {
+                None
+            } else {
+                expansion(r)
+            }
+        };
+        assert!(
+            matches!(check_walk(disabled), Err(LowerError::Refused(Refusal::UnsupportedIntrinsic(r), _)) if r == row)
+        );
+        assert!(uses(&program).intrinsics.contains(&row));
+        let ir = lower(&program).unwrap();
+        vibra_exec::verified(&ir).unwrap();
+        assert!(ir.functions.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.insts).all(|inst| !matches!(inst, Inst::Intrinsic {intrinsic, ..} if *intrinsic == row)));
+        assert!(ir.functions.iter().any(|f| f.blocks.iter().enumerate().any(|(at, block)| {
+            let Terminator::Call {callee: Callee::Indirect(_), resume, ..} = block.term else {return false;};
+            matches!(f.blocks.get(resume.index()).map(|b| &b.term), Some(Terminator::Jump(target)) if target.index() < at)
+        })));
     }
 }

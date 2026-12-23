@@ -178,10 +178,10 @@ fn field_reads_are_in_the_slice_and_the_residue_stays_refused() {
 
     let converted = "
         fn sample returns r: U8 do
-          let _: Dict(U8 U8) be From.convert([{1u8 2u8}]) endlet
+          let _ be fn labelled {d: Dict(U8 U8) be [1u8: 2u8]} returns r: Dict(U8 U8) do return d endfn endlet
           return 1u8
         endfn";
-    assert_eq!(crate::refusal(&checked(converted).1), form::OTHER_INTRINSIC);
+    assert_eq!(crate::refusal(&checked(converted).1), form::OTHER_LITERAL);
 }
 
 /// The receiver of a field read is evaluated once.

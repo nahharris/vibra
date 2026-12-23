@@ -28,6 +28,9 @@ mod process;
 mod command;
 mod discovery;
 mod executable;
+#[allow(dead_code)]
+#[path = "../../../vibra-ir/tests/it/fixtures.rs"]
+mod fixtures;
 mod guards;
 mod image;
 mod linked;

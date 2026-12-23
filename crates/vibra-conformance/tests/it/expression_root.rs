@@ -246,7 +246,7 @@ fn a_root_of_another_value_differs_inside_the_document() {
 fn a_refused_form_and_an_unsupported_result_type_are_named() {
     let pattern = with_result(
         "V2-RUNTIME-root-refused",
-        "fn main returns r: U8 do let _: Dict(U8 U8) be From.convert([{1u8 2u8}]) endlet return 7u8 endfn\n",
+        "fn main returns r: U8 do let _ be fn labelled {d: Dict(U8 U8) be [1u8: 2u8]} returns r: Dict(U8 U8) do return d endfn endlet return 7u8 endfn\n",
         U8_SEVEN,
     );
     let reason = refused(only(&pattern));
@@ -1506,15 +1506,18 @@ fn native_code_refuses_a_root_as_the_stepper_does_and_builds_nothing() {
     let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
     let directory = scratch_directory("native-refused");
     let executables = Executables::new(directory.clone()).without_cache();
-    for id in [
-        "V2-TYPE-CONVERT-dict-from-list",
-        "V2-TYPE-CONVERT-dict-from-list-duplicate",
-    ] {
-        let case = committed(&corpus, id);
-        let stepper = refused(&case);
+    let other = with_result(
+        "V2-RUNTIME-root-refused",
+        "fn main returns r: U8 do let _ be fn labelled {d: Dict(U8 U8) be [1u8: 2u8]} returns r: Dict(U8 U8) do return d endfn endlet return 7u8 endfn\n",
+        U8_SEVEN,
+    );
+    let default_dict = committed(&corpus, "V2-SRC-CALLS-default-dict");
+    for case in [&default_dict, only(&other)] {
+        let id = &case.manifest().id;
+        let stepper = refused(case);
         for &quota in Quota::ALL {
             let observed =
-                differential::observe(&case, Executor::Native, quota, &executables);
+                differential::observe(case, Executor::Native, quota, &executables);
             let Ok(Observed::Unavailable(reason)) = observed else {
                 panic!("{id} at {quota}: {observed:?}")
             };
@@ -3554,4 +3557,17 @@ fn a_widening_after_a_call_keeps_the_call_out_of_tail_position() {
 #[test]
 fn ingress_reuse_matches_on_both_executors() {
     check_roots(&["V2-CONTRACT-ingress-reuse"]);
+}
+
+#[test]
+fn left_fold_and_dictionary_conversion_on_every_executor() {
+    check_roots(&[
+        "V2-TYPE-INTERFACE-iter-fold",
+        "V2-TYPE-INTERFACE-iter-fold-empty",
+        "V2-TYPE-INTERFACE-iter-fold-order",
+        "V2-TYPE-INTERFACE-fold-member-local",
+        "V2-TYPE-GENERIC-dict-bounded-key",
+        "V2-TYPE-CONVERT-dict-from-list",
+        "V2-TYPE-CONVERT-dict-from-list-duplicate",
+    ]);
 }

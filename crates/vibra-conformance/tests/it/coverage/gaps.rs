@@ -50,9 +50,8 @@ const PRODUCT_CASE: &str = "V2-TYPE-NOMINAL-empty-tuple";
 const TEST_CASE: &str = "V2-PROJECT-test-order";
 /// The operation whose root the stepper and the linked process both run.
 const ROOT_OPERATION: &str = "interpret";
-/// An `interpret` case whose root reaches a row the slice does not have: its
-/// entry converts a list to a dict, bound to `dict.fromList`.
-const REFUSED_ROOT_CASE: &str = "V2-TYPE-CONVERT-dict-from-list";
+/// An interpret root with a nonempty dictionary constant in a default.
+const REFUSED_ROOT_CASE: &str = "V2-SRC-CALLS-default-dict";
 
 /// A piece of item 13.
 enum Part {
@@ -645,6 +644,7 @@ fn lists() -> Lists {
 
 /// What the code answers when it is asked whether a cell is true.
 struct Truth {
+    recipe: fn(CompilerIntrinsic) -> Option<vibra_lower::Expansion>,
     commands: BTreeMap<String, bool>,
     /// Whether the executor that was asked runs each operation.
     operations: BTreeMap<&'static str, bool>,
@@ -680,6 +680,7 @@ impl Truth {
             .collect();
         std::fs::remove_dir_all(directory).expect("the executable is removed");
         Self {
+            recipe: vibra_lower::expansion,
             commands: build_commands(),
             operations,
             performed: performed(),
@@ -702,7 +703,13 @@ impl Truth {
     fn on_windows(&self, kind: GapKind, name: &str) -> Option<bool> {
         match kind {
             GapKind::Form => Some(form::SLICE.contains(&name)),
-            GapKind::Intrinsic | GapKind::NativeRow => {
+            GapKind::Intrinsic => CompilerIntrinsic::all()
+                .into_iter()
+                .find(|row| row.symbol() == name)
+                .map(|row| {
+                    INTRINSIC_ROWS.contains(&row) || (self.recipe)(row).is_some()
+                }),
+            GapKind::NativeRow => {
                 Some(INTRINSIC_ROWS.iter().any(|row| row.symbol() == name))
             }
             GapKind::HostOperation => Some(self.performed.contains(name)),
@@ -1091,8 +1098,7 @@ fn a_record_entry_parameter_is_supported() {
 
 /// `list.length`, `list.append`, `list.concat`, `list.slice` and
 /// `list.next` are in the slice, as intrinsics and, for the three that copy,
-/// as native rows: each cell inverted is untrue. `list.fold` (step 41) stays a
-/// gap.
+/// as native rows. Fold is supported only through its lowering recipe.
 #[test]
 fn the_list_and_byte_rows_are_supported_and_their_neighbours_stay_gaps() {
     let text = text();
@@ -1134,7 +1140,28 @@ fn the_list_and_byte_rows_are_supported_and_their_neighbours_stay_gaps() {
         );
     }
     let fold = gaps.get(GapKind::Intrinsic, "list.fold").expect("a row");
-    assert_eq!(fold.windows, Support::Gap);
+    assert_eq!(fold.windows, Support::Supported);
+    let kind = GapKind::Intrinsic;
+    let expected = [Fault::Untrue(kind, "list.fold".to_owned(), Column::Windows)];
+    let changed = inverted(&text, kind, "list.fold", Column::Windows);
+    assert_eq!(faults(&parse(&changed), &lists, &truth), expected);
+    let mut disabled = truth;
+    disabled.recipe = |row| {
+        if row == CompilerIntrinsic::ListFold {
+            None
+        } else {
+            vibra_lower::expansion(row)
+        }
+    };
+    assert_eq!(faults(&gaps, &lists, &disabled), expected);
+    for row in CompilerIntrinsic::all() {
+        assert_ne!(
+            INTRINSIC_ROWS.contains(&row),
+            vibra_lower::expansion(row).is_some(),
+            "{}",
+            row.symbol()
+        );
+    }
     let construction = gaps
         .get(GapKind::Form, "Construction::List")
         .expect("a row");
@@ -1143,9 +1170,8 @@ fn the_list_and_byte_rows_are_supported_and_their_neighbours_stay_gaps() {
 
 /// `dict.entries` is in the slice as an intrinsic and as a native row, and a
 /// dict literal as a form (step 35), and `dict.next` as an intrinsic (step
-/// 39): each cell inverted is untrue. `dict.fromList` and `other dict key`
-/// stay gaps: a conversion selects `Ordered.compare` of an open key, and a key whose
-/// comparison can be neither named nor selected is refused by that name.
+/// 39). Step 41 expands conversion through the same insertion routine.
+/// A key with no named or selectable comparison remains a gap.
 #[test]
 fn dict_entries_and_literals_are_supported_and_their_neighbours_stay_gaps() {
     let text = text();
@@ -1155,6 +1181,7 @@ fn dict_entries_and_literals_are_supported_and_their_neighbours_stay_gaps() {
     for (kind, name) in [
         (GapKind::Intrinsic, "dict.entries"),
         (GapKind::Intrinsic, "dict.next"),
+        (GapKind::Intrinsic, "dict.fromList"),
         (GapKind::NativeRow, "dict.entries"),
         (GapKind::Form, "Construction::Dict"),
     ] {
@@ -1168,10 +1195,8 @@ fn dict_entries_and_literals_are_supported_and_their_neighbours_stay_gaps() {
             "{kind} {name}"
         );
     }
-    for (kind, name) in [
-        (GapKind::Intrinsic, "dict.fromList"),
-        (GapKind::Form, "other dict key"),
-    ] {
+    {
+        let (kind, name) = (GapKind::Form, "other dict key");
         let row = gaps.get(kind, name).expect("a row");
         assert_eq!(row.windows, Support::Gap, "{kind} {name}");
     }
@@ -1466,17 +1491,14 @@ fn what_is_no_answer_for_an_operation_is_an_error() {
         )
         .without_cache()
     };
-    // Its program converts a list to a dict, which calls `dict.fromList`.
+    // Its default contains a nonempty dictionary constant.
     let corpus = crate::support::refused_run();
     let [refused] = corpus.cases() else {
         panic!("the corpus has one case")
     };
     let error = runs(refused, Executor::Stepper, &no_tools())
         .expect_err("a refused form is no answer");
-    assert!(
-        error.contains("not lowered: unsupported intrinsic dict.fromList"),
-        "{error}"
-    );
+    assert!(error.contains("not lowered: other literal"), "{error}");
 
     let reason = native_target().err().unwrap_or("@tool.missingLinkTool");
     let error = runs(case(RUN_CASE), Executor::Native, &no_tools())
@@ -1862,7 +1884,6 @@ const OLD_CONSTRUCTS: &[(&str, &[(GapKind, &str)])] = &[
     (
         "another numeric operation",
         &[
-            (GapKind::Form, "unsupported intrinsic"),
             (GapKind::Intrinsic, "f64.add"),
             (GapKind::Intrinsic, "i32.addChecked"),
             (GapKind::Intrinsic, "i32.toI64"),
@@ -2086,8 +2107,7 @@ fn parity_agrees_with_the_gaps() {
         "a matched cell was checked"
     );
 
-    // Its root converts a list to a dict, whose row is refused: the form of a refused row
-    // and the row itself are named.
+    // A default with a nonempty dictionary constant is refused.
     let refused = REFUSED_ROOT_CASE;
     let conflict = |id: &str, column, kind, name: &str| GapConflict {
         case_id: id.to_owned(),
@@ -2099,16 +2119,17 @@ fn parity_agrees_with_the_gaps() {
     let conflicts = marked(refused, &[Column::Windows]).conflicts_with(&gaps, &index);
     assert_eq!(
         conflicts,
-        [
-            (GapKind::Form, form::OTHER_INTRINSIC),
-            (GapKind::Intrinsic, "dict.fromList"),
-        ]
-        .map(|(kind, name)| conflict(refused, Column::Windows, kind, name))
+        [(GapKind::Form, form::OTHER_LITERAL),].map(|(kind, name)| conflict(
+            refused,
+            Column::Windows,
+            kind,
+            name
+        ))
     );
     assert_eq!(
         conflicts[0].to_string(),
-        "native-parity.tsv row `V2-TYPE-CONVERT-dict-from-list` column \
-         `windows` is matched, and the case uses the form `unsupported intrinsic`, \
+        "native-parity.tsv row `V2-SRC-CALLS-default-dict` column \
+         `windows` is matched, and the case uses the form `other literal`, \
          which native-gaps.tsv marks a gap there"
     );
     // Every refused form is named, not the first alone, and a refused
@@ -2117,13 +2138,13 @@ fn parity_agrees_with_the_gaps() {
     // cases call it too, so the conflicts of this case are read alone.
     let several = "V2-TYPE-GENERIC-dict-bounded-key";
     let more = inverted(&text(), GapKind::Intrinsic, "dict.next", Column::Windows);
+    let more = inverted(&more, GapKind::Intrinsic, "dict.fromList", Column::Windows);
     let mut conflicts =
         marked(several, &[Column::Windows]).conflicts_with(&parse(&more), &index);
     conflicts.retain(|conflict| conflict.case_id == several);
     assert_eq!(
         conflicts,
         [
-            (GapKind::Form, form::OTHER_INTRINSIC),
             (GapKind::Intrinsic, "dict.fromList"),
             (GapKind::Intrinsic, "dict.next"),
         ]

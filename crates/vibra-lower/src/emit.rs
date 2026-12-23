@@ -72,6 +72,7 @@ enum Unit {
     /// The search of a dict for a key, one for the program, with the origin
     /// of the first lookup that needs it.
     Find(SourceOrigin),
+    Fold(SourceOrigin),
 }
 
 /// The functions after those of the reachable bodies, in the order the
@@ -254,6 +255,7 @@ pub(super) fn program(
             Unit::Insertion(origin) => {
                 dict::insertion(program.module_set(), &origin, &mut origins)?
             }
+            Unit::Fold(origin) => dict::fold(&origin, &mut origins)?,
             Unit::Find(origin) => {
                 dict::find(program.module_set(), &origin, &mut origins)?
             }
@@ -437,7 +439,7 @@ struct Frame<'a> {
 enum Input<'a> {
     Default(&'a Node),
     Source(&'a Node),
-    Registry(CompilerIntrinsic, &'a SourceOrigin),
+    Registry(CompilerIntrinsic, &'a [Type], &'a SourceOrigin),
     World(vibra_ir::external::host::TestWorldOp, &'a SourceOrigin),
     Host(HostOp, ReplyShape, &'a SourceOrigin),
 }
@@ -828,9 +830,10 @@ impl<'a> Frame<'a> {
                         Input::World(*op, &function.origin)
                     }
                     FunctionBody::Expr(body) => Input::Source(body),
-                    FunctionBody::Intrinsic { intrinsic, .. } => {
-                        Input::Registry(*intrinsic, &function.origin)
-                    }
+                    FunctionBody::Intrinsic {
+                        intrinsic,
+                        type_arguments,
+                    } => Input::Registry(*intrinsic, type_arguments, &function.origin),
                     FunctionBody::Host(row) => {
                         let (op, shape) =
                             layout::host(set, *row, function.signature.type_info())
@@ -917,8 +920,27 @@ impl<'a> Frame<'a> {
             Input::Default(node) | Input::Source(node) => {
                 frame.run(vec![Task::Return(node, dst), Task::Eval(node, dst)])?;
             }
-            Input::Registry(row, origin) => {
-                frame.intrinsic(origin, dst, row, operands().collect());
+            Input::Registry(row, types, origin) => {
+                if super::expansion(row).is_some() {
+                    // Keep parameter bindings available to the exit guard.
+                    let mut args = Vec::new();
+                    for src in operands() {
+                        let copy = frame.slot()?;
+                        frame.emit_at(origin, Inst::Copy { dst: copy, src });
+                        args.push(copy);
+                    }
+                    let node = Node::new(
+                        Expr::Intrinsic {
+                            intrinsic: row,
+                            type_arguments: types.to_vec(),
+                            arguments: Vec::new(),
+                        },
+                        origin.clone(),
+                    );
+                    frame.apply_intrinsic(&node, dst, row, args)?;
+                } else {
+                    frame.intrinsic(origin, dst, row, operands().collect());
+                }
                 frame.return_value(origin, dst)?;
             }
             Input::World(op, origin) => {
@@ -1343,11 +1365,7 @@ impl<'a> Frame<'a> {
                 self.lookup(node, dst, &ty, &cells)?;
             }
             Task::Intrinsic(node, dst, intrinsic, args) => {
-                self.intrinsic(&node.origin, dst, intrinsic, args.clone());
-                for slot in args {
-                    self.emit(node, Inst::Drop { slot });
-                    self.free.push(slot);
-                }
+                self.apply_intrinsic(node, dst, intrinsic, args)?;
             }
             Task::Validate(node, dst, cells, ty) => {
                 self.validate(node, dst, cells, ty)?
@@ -2497,6 +2515,54 @@ impl<'a> Frame<'a> {
         self.free
             .extend([collection, key, count, within, option, single]);
         Ok(())
+    }
+
+    /// Expanded calls consume their arguments. Instruction rows only borrow them.
+    fn apply_intrinsic(
+        &mut self,
+        node: &Node,
+        dst: Slot,
+        row: CompilerIntrinsic,
+        mut args: Vec<Slot>,
+    ) -> Result<()> {
+        let function = match super::expansion(row) {
+            Some(super::Expansion::ListFold) => {
+                self.extra.push(Unit::Fold(node.origin.clone()))?
+            }
+            Some(super::Expansion::DictFromList) => {
+                let Expr::Intrinsic { type_arguments, .. } = &node.expr else {
+                    return Err(Malformed("missing dictionary arguments"));
+                };
+                let ty = self
+                    .set
+                    .library()
+                    .declared(Library::Dict, type_arguments.clone())
+                    .map_err(|_| Malformed("missing Dict"))?;
+                let compare = self.key_compare(
+                    node,
+                    layout::key_comparer(self.program, &ty),
+                    &ty,
+                )?;
+                args.insert(0, compare);
+                self.extra.insertion(&node.origin)?
+            }
+            None => {
+                self.intrinsic(&node.origin, dst, row, args.clone());
+                for slot in args {
+                    self.emit(node, Inst::Drop { slot });
+                    self.free.push(slot);
+                }
+                return Ok(());
+            }
+        };
+        self.free.extend(&args);
+        self.transfer(
+            node,
+            dst,
+            Callee::Direct(function),
+            args,
+            Continuation::Resume,
+        )
     }
 
     fn intrinsic(

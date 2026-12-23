@@ -74,7 +74,7 @@ Named functions can be used as values. An anonymous `fn` can capture names in sc
 
 A value given where an interface value type such as `Any` is expected becomes an interface value that remembers the type it holds. In the [list example](../../conformance/cases/TYPE-INTERFACE/V2-TYPE-INTERFACE-any-list-held-types/main.vib), the native test harness returns a `U8` and a tuple held as `Any` in one list, each shown with its own type. It does this when the held type has no type parameter left open.
 
-Repeat a pure operation with recursion or `Iter.fold`. A tail-recursive helper carries the next state in its arguments. A fold carries an accumulator and can take an anonymous function. The checked inventory example uses `Iter.fold` to sum item counts, shows a labelled default, and handles an empty list through `try`. [Inventory example](../../crates/vibra-cli/reference/examples/inventory.vib)
+Repeat a pure operation with recursion or `Iter.fold`. A tail-recursive helper carries the next state in its arguments. A fold starts with the seed and calls the function once per item from left to right, passing the accumulator first. In [this example](../../conformance/cases/TYPE-INTERFACE/V2-TYPE-INTERFACE-iter-fold-order/main.vib), each call multiplies the accumulator by ten and subtracts the item. Starting at 10, the items 2 and 5 give 98 and then 975. An empty input returns the seed. The checked inventory example uses `Iter.fold` to sum item counts, shows a labelled default, and handles an empty list through `try`. [Inventory example](../../crates/vibra-cli/reference/examples/inventory.vib)
 
 A generic function can require an interface. Here `given` lets the body
 call `Equatable.equal` for the inferred type `T`. The call
