@@ -301,4 +301,5 @@ The final row requires every branch of this graph.
 | 75 | X3-18 | [Named interpret root](steps/75.md) | 72 | landed | evidence in the step commit |
 | 76 | X3-15 | [Structural rows](steps/76.md) | 31, 56 | landed | [evidence](evidence/76-structural-rows.md) |
 | 77 | tooling | [Corpus cache](steps/77.md) | — | landed | [evidence](evidence/77-corpus-cache.md) |
-| 60 | exit | [Windows qualification](steps/60.md) | 64, 65, 66, 67, 73, 74, 75, 76, 77 | not started | — |
+| 78 | X3-18 | [Admission before input](steps/78.md) | 65 | not started | — |
+| 60 | exit | [Windows qualification](steps/60.md) | 64, 65, 66, 67, 73, 74, 75, 76, 77, 78 | not started | — |
