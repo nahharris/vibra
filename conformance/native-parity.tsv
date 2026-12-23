@@ -515,3 +515,6 @@ V2-TYPE-INTERFACE-iter-adapter-past-end	matched	matched	pending v0.0.3-m2	pendin
 V2-RUNTIME-demo-optional-granted	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-demo-optional-refused	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-RUNTIME-demo-division	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-SRC-CALLS-library-constant-default	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-CONTRACT-library-constant-guard	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-TYPE-CONTROL-library-constant-pattern	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2

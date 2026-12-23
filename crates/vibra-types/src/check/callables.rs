@@ -191,9 +191,40 @@ pub(crate) fn fold(
                         case: case.clone(),
                         fields: names(fields, operands),
                     },
-                    Construction::Wrapper(_) => Value::Wrapper(Box::new(
-                        operands.into_iter().next().ok_or(NotConstant::Expression)?,
-                    )),
+                    Construction::Wrapper(_) => {
+                        let inner = operands
+                            .into_iter()
+                            .next()
+                            .ok_or(NotConstant::Expression)?;
+                        let role = match value_type {
+                            Type::Declared(id, _) => library(id),
+                            _ => None,
+                        };
+                        match (role, &inner) {
+                            (Some(Library::Bytes), Value::List(items)) => Value::Bytes(
+                                items
+                                    .iter()
+                                    .map(|item| match *item {
+                                        Value::U8(byte) => Ok(byte),
+                                        _ => Err(NotConstant::Expression),
+                                    })
+                                    .collect::<Result<_, _>>()?,
+                            ),
+                            (Some(Library::Str), Value::List(items)) => Value::Str(
+                                items
+                                    .iter()
+                                    .map(|item| match *item {
+                                        Value::Char(scalar) => Ok(scalar),
+                                        _ => Err(NotConstant::Expression),
+                                    })
+                                    .collect::<Result<_, _>>()?,
+                            ),
+                            (Some(Library::Bytes | Library::Str), _) => {
+                                return Err(NotConstant::Expression);
+                            }
+                            _ => Value::Wrapper(Box::new(inner)),
+                        }
+                    }
                     Construction::Dict(_) => {
                         let key = dict_key(value_type, library)
                             .ok_or(NotConstant::Expression)?;

@@ -304,6 +304,6 @@ The final row requires every branch of this graph.
 | 78 | X3-18 | [Admission before input](steps/78.md) | 65 | landed | [evidence](evidence/78-admission-before-input.md) |
 | 79 | exit | [Frame bounds on borrowed lists](steps/79.md) | 66 | landed | [evidence](evidence/79-frame-bounds.md) |
 | 80 | exit | [Assertions as values](steps/80.md) | 66 | not started | — |
-| 81 | exit | [Constant constructions of library types](steps/81.md) | 66 | not started | — |
+| 81 | exit | [Constant constructions of library types](steps/81.md) | 66 | landed | [evidence](evidence/81-constants.md) |
 | 82 | exit | [Residual gaps](steps/82.md) | 66 | not started | — |
 | 60 | exit | [Windows qualification](steps/60.md) | 64, 65, 66, 67, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82 | not started | — |

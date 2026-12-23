@@ -668,13 +668,6 @@ impl<'a> BodyChecker<'_, 'a> {
                 *slot = index;
             }
             let (ctor, children) = expand_level(program, &ty, value)?;
-            let ctor = match ctor {
-                Some(ctor) => ctor,
-                None => {
-                    self.opaque = self.opaque.saturating_add(1);
-                    Ctor::Literal(Literal::Opaque(self.opaque))
-                }
-            };
             shapes.push((ctor, vec![0; children.len()]));
             for (position, (child_type, child)) in
                 children.into_iter().enumerate().rev()
@@ -1016,9 +1009,8 @@ fn all_unknown<'a>(
         .collect()
 }
 
-/// One level of a constant's pattern: its head, `None` for one coverage does
-/// not take apart, and its components with their types in declaration order.
-type ConstantLevel<'v> = (Option<Ctor>, Vec<(Type, &'v Value)>);
+/// A constant pattern's head and typed components in declaration order.
+type ConstantLevel<'v> = (Ctor, Vec<(Type, &'v Value)>);
 
 /// One level of the pattern of the constant `value` of type `ty`, or what it
 /// holds that has no pattern form.
@@ -1050,7 +1042,6 @@ fn expand_level<'v>(
         Value::F32(_) | Value::F64(_) => Err("a float"),
         Value::Void => Err("`void`"),
         Value::Dict(_) => Err("a dict"),
-        Value::Bytes(_) => Ok((None, Vec::new())),
         Value::Tuple(items) => {
             let components = match space(program, ty) {
                 Space::Product(components) => components,
@@ -1059,14 +1050,11 @@ fn expand_level<'v>(
             if components.len() != items.len() {
                 return Err("a value its type does not describe");
             }
-            Ok((
-                Some(Ctor::Single),
-                components.into_iter().zip(items).collect(),
-            ))
+            Ok((Ctor::Single, components.into_iter().zip(items).collect()))
         }
         Value::List(items) => match ty {
             Type::List(element) => Ok((
-                Some(Ctor::List(items.len())),
+                Ctor::List(items.len()),
                 items
                     .iter()
                     .map(|item| (element.as_ref().clone(), item))
@@ -1088,7 +1076,7 @@ fn expand_level<'v>(
                 },
                 _ => return Err("a value its type does not describe"),
             };
-            Ok((Some(Ctor::Single), in_order(&declared_fields, fields)?))
+            Ok((Ctor::Single, in_order(&declared_fields, fields)?))
         }
         Value::Variant { case, fields } => {
             let (data, arguments) =
@@ -1108,22 +1096,22 @@ fn expand_level<'v>(
                 .flatten()
                 .map(|(name, field)| (name.clone(), field.instantiate(arguments)))
                 .collect::<Vec<_>>();
-            Ok((Some(Ctor::Case(at)), in_order(&declared_fields, fields)?))
+            Ok((Ctor::Case(at), in_order(&declared_fields, fields)?))
         }
         Value::Wrapper(inner) => {
             let (data, arguments) =
                 declared().ok_or("a value its type does not describe")?;
             match &data.kind {
                 TypeKind::Wrapper(representation) => Ok((
-                    Some(Ctor::Single),
+                    Ctor::Single,
                     vec![(representation.instantiate(arguments), &**inner)],
                 )),
                 _ => Err("a value its type does not describe"),
             }
         }
         _ => match (ty, literal_key(value)) {
-            (Type::AtomSingleton(_), _) => Ok((Some(Ctor::Single), Vec::new())),
-            (_, Some(key)) => Ok((Some(Ctor::Literal(key)), Vec::new())),
+            (Type::AtomSingleton(_), _) => Ok((Ctor::Single, Vec::new())),
+            (_, Some(key)) => Ok((Ctor::Literal(key), Vec::new())),
             (_, None) => Err("a value with no pattern form"),
         },
     }
@@ -1142,6 +1130,7 @@ fn literal_key(value: &Value) -> Option<Literal> {
         Value::U64(value) => Literal::Integer(i128::from(*value)),
         Value::Char(value) => Literal::Char(*value),
         Value::Str(value) => Literal::Str(value.clone()),
+        Value::Bytes(value) => Literal::Bytes(value.clone()),
         Value::Atom(value) => Literal::Atom(value.clone()),
         _ => return None,
     })

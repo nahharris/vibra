@@ -1,0 +1,8 @@
+fn main returns r: U8 do return pick() endfn
+
+fn pick labelled {xs: Bytes be Bytes([1u8]) text: Str be Str(['é'])} returns r: U8 do
+  match {xs text}
+    case {Bytes([n]) "é"} return n
+    case _ return 0u8
+  endmatch
+endfn

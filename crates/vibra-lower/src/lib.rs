@@ -197,8 +197,8 @@ forms! {
         /// descriptor either.
         OTHER_DICT_KEY = "other dict key";
         /// A constant with a value outside the supported layouts: other than a
-        /// Bool, an integer, a float, a Char, a Str, Void, or a case, list or
-        /// wrapper of those: a `Bytes` or a `Dict` constant.
+        /// Bool, an integer, a float, a Char, a Str, Bytes, Void, or a case, list or
+        /// wrapper of those: a nonempty `Dict` constant.
         OTHER_LITERAL = "other literal";
         /// A pattern outside the discard, binding, tuple, record, case and
         /// wrapper fragment: a literal or constant, or a list.

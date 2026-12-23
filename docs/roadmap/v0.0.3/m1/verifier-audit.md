@@ -1,7 +1,7 @@
 # 66 · Verifier audit
 
-**Qualification held.** Two source defects are open, owned by steps 80
-and 81. See [findings](#findings). This is an exit
+**Qualification held.** One source defect is open, owned by step 80.
+See [findings](#findings). This is an exit
 audit of ABI 27, root frame v4, against [06 Native execution](../../../spec/06-runtime.md#native-execution).
 It adds no execution semantics.
 
@@ -201,26 +201,14 @@ one argument per member. W substitutes a scalar for the receiver.
   It cannot justify promoting the inventory row. Refer retirement of the
   source gap to 36 and the inventory sweep, and arm origins to 08 if a
   source refusal returns. No new position is inferred from the body.
-* **Open, 27 with 37: a constant Bytes construction.** The specification
-  makes a construction of constants a constant expression
-  ([02](../../../spec/02-type-system.md#constant-expressions-and-constant-patterns)),
-  so this source is valid. Checked with `checked` of
-  lower/tests/support/plans.rs it reports RuntimeInvalidCheckedProgram,
-  "expected a value of Bytes, found a wrapper".
-
-  ```vib
-  fn pick labelled {xs: Bytes be Bytes([1u8])} returns r: U8 do return 1u8 endfn
-  fn sample returns r: U8 visibility @public do return pick() endfn
-  ```
-
-  `fold` in types/check/callables.rs builds Value::Wrapper for every wrapper
-  construction, while the value of the library type is Value::Bytes.
-  Changing `fold` alone is not enough: `expand_level` in
-  types/check/expr/patterns.rs reads the wrapper shape to expand a constant
-  pattern and does not take Value::Bytes apart. The same folded value also
-  reaches `consequence` in types/check/expr/guards.rs. `Str` is also a
-  wrapper in source. Neither of those two was probed. The owner should
-  repair the default and hold a constant pattern of a Bytes module value.
+* **Closed by [81](evidence/81-constants.md), 27 with 37.** The checker
+  used to reject an omitted default of `Bytes([1u8])` with
+  RuntimeInvalidCheckedProgram. Under [02](../../../spec/02-type-system.md#constant-expressions-and-constant-patterns)
+  this construction is constant. In types/check/callables.rs, `fold` now
+  packs byte and character lists for both defaults and the error that
+  `consequence` checks. In types/check/expr/patterns.rs, `expand_level`
+  compares packed contents through `literal_key`. Native patterns use
+  the same byte equality as a direct comparison.
 * **Open, 45 with 26: an assertion as a function value.**
   [04 assertions](../../../spec/04-programs-and-packages.md#assertions)
   allows the use in tests and gives a failure the span of the call. Four

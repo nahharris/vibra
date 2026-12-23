@@ -2069,6 +2069,7 @@ impl<'a> Frame<'a> {
                 return Ok(());
             }
             Literal::Text(text) => Constant::Str(text.to_owned()),
+            Literal::Bytes(bytes) => Constant::Bytes(bytes.to_vec()),
             Literal::Atom(name) => Constant::Atom(name.to_owned()),
         };
         let constant = ConstId(index(self.constants.len())?);
@@ -3836,31 +3837,33 @@ impl<'a> Frame<'a> {
                     let actual = cell(parent)?;
                     let expected = self.slot()?;
                     let cond = self.slot()?;
-                    let compare = match literal {
-                        // An integer of at most 32 bits, a `Bool` and the
-                        // narrow carriers are `I32` cells of one encoding.
-                        Literal::Scalar(ScalarClass::I32, _) => {
-                            Some(ScalarOp::Int(IntOp::Equal, IntegerType::U32))
-                        }
-                        Literal::Scalar(_, _) => Some(ScalarOp::I64Eq),
-                        // A `Str` and an atom compare their text: an atom is
-                        // its one canonical text.
-                        Literal::Text(_) | Literal::Atom(_) => None,
-                    };
                     self.literal(node, expected, literal)?;
-                    match compare {
-                        Some(op) => self.emit(
-                            node,
-                            Inst::Op {
-                                dst: cond,
-                                op,
-                                args: vec![actual, expected],
-                            },
-                        ),
-                        None => self.intrinsic(
+                    match literal {
+                        Literal::Scalar(class, _) => {
+                            let op = if class == ScalarClass::I32 {
+                                ScalarOp::Int(IntOp::Equal, IntegerType::U32)
+                            } else {
+                                ScalarOp::I64Eq
+                            };
+                            self.emit(
+                                node,
+                                Inst::Op {
+                                    dst: cond,
+                                    op,
+                                    args: vec![actual, expected],
+                                },
+                            );
+                        }
+                        Literal::Text(_) | Literal::Atom(_) => self.intrinsic(
                             &node.origin,
                             cond,
                             CompilerIntrinsic::StrEqual,
+                            vec![actual, expected],
+                        ),
+                        Literal::Bytes(_) => self.intrinsic(
+                            &node.origin,
+                            cond,
+                            CompilerIntrinsic::BytesEqual,
                             vec![actual, expected],
                         ),
                     }

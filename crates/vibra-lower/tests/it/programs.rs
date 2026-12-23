@@ -63,16 +63,20 @@ fn of(result: Type, body: Node) -> CheckedProgram {
     program(parts(), main_function(result, body, 0))
 }
 
-/// The type of [`lit`]: `Bytes`, whose constants the lowering refuses.
+/// The type of [`lit`]: `Dict`, whose constants the lowering refuses.
 pub(crate) fn refused_type() -> Type {
-    library_type(Library::Bytes, Vec::new())
+    library_type(Library::Dict, vec![Type::U8, Type::U8])
 }
 
-/// The one-byte `Bytes` of the digit `digit`: a literal the slice of the
+pub(crate) fn dict_value(value: u8) -> Value {
+    Value::Dict(vec![(Value::U8(0), Value::U8(value))])
+}
+
+/// A nonempty dictionary containing the digit: a literal the slice of the
 /// lowering refuses, `other literal`, whose type is no integer.
 pub(crate) fn lit(digit: u32) -> Node {
     let value = u8::try_from(digit).expect("a digit");
-    literal(refused_type(), Value::Bytes(vec![value]))
+    literal(refused_type(), dict_value(value))
 }
 
 fn literal(value_type: Type, value: Value) -> Node {
@@ -90,12 +94,9 @@ fn truth() -> Node {
     )
 }
 
-/// A list of one `Bytes`.
+/// A list of one `Dict`.
 fn list() -> Node {
-    literal(
-        Type::list(refused_type()),
-        Value::List(vec![Value::Bytes(vec![1])]),
-    )
+    literal(Type::list(refused_type()), Value::List(vec![dict_value(1)]))
 }
 
 /// `some(value)`, as a value.
@@ -441,7 +442,7 @@ pub(crate) fn first_forms() -> Vec<(&'static str, CheckedProgram)> {
                 option(refused_type()),
                 node(Expr::Try(Box::new(literal(
                     option(option(refused_type())),
-                    some(some(Value::Bytes(vec![1]))),
+                    some(some(dict_value(1))),
                 )))),
             ),
         ),

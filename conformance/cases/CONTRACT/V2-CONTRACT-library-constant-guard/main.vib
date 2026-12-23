@@ -1,0 +1,10 @@
+type Positive of I32
+  where fn takes {n: I32} returns ok: Bool do return Ordered.greater(n 0i32) endfn
+  else {Bytes([1u8]) Str(['é'])}
+endtype
+fn main returns r: U8 do
+  match Positive(0i32)
+    case Result.err(error: {Bytes([n]) "é"}) return n
+    case _ return 0u8
+  endmatch
+endfn

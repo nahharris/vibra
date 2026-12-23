@@ -11,10 +11,12 @@ use vibra_ir::{
 };
 
 /// A constant the lowering writes: a scalar cell of a class and its bits, or
-/// text.
+/// text or bytes.
+#[derive(Clone, Copy)]
 pub(super) enum Literal<'a> {
     Scalar(ScalarClass, u64),
     Text(&'a str),
+    Bytes(&'a [u8]),
     Atom(&'a str),
 }
 
@@ -42,7 +44,7 @@ fn integer(value: &Value) -> Option<Literal<'static>> {
     })
 }
 
-fn scalar_or_text<'a>(
+fn constant_leaf<'a>(
     set: &CheckedModuleSet,
     ty: &Type,
     value: &'a Value,
@@ -60,6 +62,7 @@ fn scalar_or_text<'a>(
         Value::Char(character) => Some(narrow(u32::from(*character))),
         Value::Atom(name) => Some(Literal::Atom(name)),
         Value::Str(text) => Some(Literal::Text(text)),
+        Value::Bytes(bytes) => Some(Literal::Bytes(bytes)),
         Value::Variant { case, .. } if is_bool(set, ty) => {
             Some(narrow(self::case(set, ty, case)?.0))
         }
@@ -373,7 +376,7 @@ pub(super) fn constant_pieces<'a>(
     let mut pieces = Vec::new();
     let mut pending = vec![(error.value_type().clone(), error.value())];
     while let Some((ty, value)) = pending.pop() {
-        if let Some(leaf) = scalar_or_text(set, &ty, value) {
+        if let Some(leaf) = constant_leaf(set, &ty, value) {
             pieces.push(Piece::Leaf(leaf));
             continue;
         }
@@ -1172,8 +1175,8 @@ pub(super) enum Part<'a> {
 }
 
 /// The leaf of a constant pattern: the value of an integer type, a `Char`
-/// (compared as the `I32` cell of its scalar), a `Bool`, a `Str` or an atom.
-/// Any other leaf (`Bytes`, `void`) has no comparison here and is refused; the
+/// (compared as the `I32` cell of its scalar), a `Bool`, a `Str`, `Bytes` or an atom.
+/// Any other leaf (`void`) has no comparison here and is refused; the
 /// checker admits no float pattern.
 fn pattern_leaf<'a>(
     set: &CheckedModuleSet,
@@ -1183,7 +1186,7 @@ fn pattern_leaf<'a>(
     if matches!(value, Value::Void) {
         return None;
     }
-    scalar_or_text(set, ty, value)
+    constant_leaf(set, ty, value)
 }
 
 /// The parts of the constant `value` of type `ty` as a pattern over the cell

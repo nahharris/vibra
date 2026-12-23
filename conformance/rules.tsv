@@ -1887,3 +1887,6 @@ V2-RUNTIME-tail-await-at-the-end-of-a-branch	active	06-runtime.md#tail-calls
 V2-RUNTIME-demo-optional-granted	active	06-runtime.md#cold-plans-and-invocation-identity
 V2-RUNTIME-demo-optional-refused	active	04-programs-and-packages.md#startup-order
 V2-RUNTIME-demo-division	active	06-runtime.md#integer-operations
+V2-SRC-CALLS-library-constant-default	active	02-type-system.md#constant-expressions-and-constant-patterns
+V2-CONTRACT-library-constant-guard	active	02-type-system.md#constant-expressions-and-constant-patterns
+V2-TYPE-CONTROL-library-constant-pattern	active	02-type-system.md#constant-expressions-and-constant-patterns

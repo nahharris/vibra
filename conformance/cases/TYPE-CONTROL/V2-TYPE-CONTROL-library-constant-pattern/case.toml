@@ -1,0 +1,13 @@
+id = "V2-TYPE-CONTROL-library-constant-pattern"
+rule = "V2-TYPE-CONTROL-library-constant-pattern"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#constant-expressions-and-constant-patterns: library construction as a constant pattern"
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

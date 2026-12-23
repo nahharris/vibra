@@ -216,7 +216,7 @@ const SUBFORMS: [&str; 15] = [
     form::STR_CONSTRUCTOR,
 ];
 
-/// A program whose first reachable form is a `Char` literal is refused for the
+/// A program whose first reachable form is a nonempty dictionary literal is refused for the
 /// literal, and for nothing after it.
 #[test]
 fn the_refusal_is_the_first_form() {
@@ -248,7 +248,7 @@ fn a_match() -> vibra_ir::Node {
                 pattern: Pattern::Literal(
                     vibra_ir::Constant::new(
                         programs::refused_type(),
-                        vibra_ir::Value::Bytes(vec![0]),
+                        programs::dict_value(0),
                     )
                     .unwrap(),
                 ),
@@ -351,7 +351,7 @@ fn slice_irrefutable_let_is_a_one_arm_match_distinguished_from_multi_arm_match()
                     pattern: Pattern::Literal(
                         vibra_ir::Constant::new(
                             programs::refused_type(),
-                            vibra_ir::Value::Bytes(vec![0]),
+                            programs::dict_value(0),
                         )
                         .unwrap(),
                     ),
