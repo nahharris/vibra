@@ -2,7 +2,7 @@
 
 **No finding is open.** Steps 79, 80 and 81 closed the audit's
 [findings](#findings). This is an exit
-audit of ABI 27, root frame v4, against [06 Native execution](../../../spec/06-runtime.md#native-execution).
+audit of ABI 28, root frame v4, against [06 Native execution](../../../spec/06-runtime.md#native-execution).
 It adds no execution semantics.
 
 ## How to read the tables
@@ -77,8 +77,8 @@ covers program-wide errors.
 | Jump | V3 target exists | label / run next block | T UnknownBlock |
 | Branch | V3 both targets, V4 integer selector | branch / branch | T ClassMismatch |
 | Switch | V3 every target including default, V4 integer selector | switch / switch | T UnknownBlock |
-| Call | V3 resume, V4 direct target without environment and exact arguments, indirect reference disjoint from consumed arguments | call or call_value / call or call_value | T Arity, ConsumedTwice |
-| TailCall | same callee checks, forwards result summary without resume | tail_call or tail_call_value / tail_call or tail_call_value | T DirectCallNeedsEnvironment |
+| Call | V3 resume, V4 direct target without environment and exact arguments, indirect reference disjoint from consumed arguments, V3 origin of an indirect call exists or NONE | call or call_value / call or call_value | T Arity, ConsumedTwice, UnknownOrigin |
+| TailCall | same callee checks and origin, forwards result summary without resume | tail_call or tail_call_value / tail_call or tail_call_value | T DirectCallNeedsEnvironment, UnknownOrigin |
 | TestWorld | V2 argument count fits frame, V3 resume, V4 constructor takes none, members borrow receiver and labelled references, object result | world / world_member | W Arity, ClassMismatch, F FrameTooSmall |
 | Host | V2 argument count fits frame, V3 resume, V4 grant reference, arguments and result shape below | host / host | H FrameTooSmall, InvalidReplyShape |
 | Global | V3 initializer index and resume, V4 initializer answer | global / global | T UnknownGlobal |

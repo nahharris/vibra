@@ -1,6 +1,7 @@
 # v0.0.3 M1: the whole language on native code
 
-**In progress** on the integration branch `v0.0.3/m1`. Widen the native slice of
+**Exited.** Every executable case agrees across the interpreter, the stepper,
+and a linked Windows executable: [exit record](exit.md). M1 widened the native slice of
 [v0.0.2 M4](../../v0.0.2/m4/README.md) until every form of the supported
 language lowers, verifies, steps, and runs as generated code on Windows, in
 agreement with the interpreter.
@@ -307,4 +308,4 @@ The final row requires every branch of this graph.
 | 80 | exit | [Assertions as values](steps/80.md) | 66 | landed | [evidence](evidence/80-assertion-values.md) |
 | 81 | exit | [Constant constructions of library types](steps/81.md) | 66 | landed | [evidence](evidence/81-constants.md) |
 | 82 | exit | [Residual gaps](steps/82.md) | 66 | landed | [evidence](evidence/82-residual-gaps.md) |
-| 60 | exit | [Windows qualification](steps/60.md) | 64, 65, 66, 67, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82 | not started | — |
+| 60 | exit | [Windows qualification](steps/60.md) | 64, 65, 66, 67, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82 | landed | [exit record](exit.md) |
