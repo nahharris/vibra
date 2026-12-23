@@ -1,0 +1,17 @@
+fn main
+  returns r: {List(U64) List(U64) List(U64)}
+  do
+    let xs be [1u64 2u64] endlet
+    return {
+      Iter.collect(Iter.take(Iter.map(xs double) 5u64))
+      Iter.collect(Iter.skip(xs 5u64))
+      Iter.collect(Iter.skip(xs 0u64))
+    }
+endfn
+
+fn double
+  takes {n: U64}
+  returns r: U64
+  do
+    return U64.mul(n 2u64)
+endfn

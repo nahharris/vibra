@@ -13,6 +13,7 @@
 #[path = "../../../vibra-ir/tests/it/fixtures.rs"]
 mod fixtures;
 
+mod adapters;
 mod callables;
 mod captures;
 mod closed;

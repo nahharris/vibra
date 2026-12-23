@@ -25,6 +25,7 @@ mod targets;
 #[path = "../../../vibra-conformance/src/process.rs"]
 mod process;
 
+mod adapters;
 mod command;
 mod discovery;
 mod executable;

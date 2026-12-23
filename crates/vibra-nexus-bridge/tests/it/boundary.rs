@@ -308,7 +308,7 @@ const NUMBERS: &[(&str, u32)] = &[
     ("str.fromChars", 235),
     ("str.toUtf8", 236),
     ("str.fromUtf8", 237),
-    // The steps of `Iter`, added at 26.
+    // The steps of `Iter`, added at 27.
     ("list.next", 238),
     ("dict.next", 239),
     // The operations of `nexus_host`, by position.

@@ -113,6 +113,15 @@ The native test harness runs `Iter.next` on lists, dictionaries, `Str`,
 [independent consumers example](../../conformance/cases/TYPE-INTERFACE/V2-TYPE-INTERFACE-iter-next-independent/main.vib)
 and the
 [dictionary example](../../conformance/cases/TYPE-INTERFACE/V2-TYPE-INTERFACE-iter-next-dict-entries/main.vib).
+`Iter.map`, `Iter.filter`, `Iter.skip` and `Iter.take` return an iterator
+that asks its source for an item only when it is asked for one itself.
+Building one runs no callback, and `Iter.take` stops after its last item, so
+a chain over an endless iterator can end. `Iter.filter` runs until it finds
+an item it accepts, which an endless source may never give. Native code runs
+the same chains. See the
+[endless source example](../../conformance/cases/TYPE-INTERFACE/V2-TYPE-INTERFACE-iter-lazy-adapters/main.vib),
+[a take of zero](../../conformance/cases/TYPE-INTERFACE/V2-TYPE-INTERFACE-iter-take-zero/main.vib)
+and [a callback with a capture](../../conformance/cases/TYPE-INTERFACE/V2-TYPE-INTERFACE-iter-adapter-captures/main.vib).
 [Receiver dispatch example](../../conformance/cases/TYPE-INTERFACE/V2-TYPE-INTERFACE-receiver-dispatch/main.vib),
 [Iter source](../../stdlib/src/std/iter.vib)
 

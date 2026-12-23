@@ -268,7 +268,7 @@ The final row requires every branch of this graph.
 | 37 | X3-16 | [Bytes](steps/37.md) | 34 | landed | [evidence](evidence/37-bytes.md) |
 | 38 | X3-16 | [Lookup](steps/38.md) | 10, 35, 36, 37 | landed | [evidence](evidence/38-lookup.md) |
 | 39 | X3-16 | [Iteration](steps/39.md) | 30, 38 | landed | [evidence](evidence/39-iteration.md) |
-| 40 | X3-16 | [Adapters](steps/40.md) | 20, 25, 31, 33, 39 | not started | — |
+| 40 | X3-16 | [Adapters](steps/40.md) | 20, 25, 31, 33, 39 | landed | [evidence](evidence/40-adapters.md) |
 | 41 | X3-16 | [Left fold](steps/41.md) | 18, 25, 33, 39 | landed | [evidence](evidence/41-left-fold.md) |
 | 42 | X3-17 | [Lazy globals](steps/42.md) | 03 | landed | [evidence](evidence/42-lazy-globals.md) |
 | 43 | X3-17 | [Indirect initialization](steps/43.md) | 25, 42 | landed | [evidence](evidence/43-indirect-initialization.md) |
