@@ -917,3 +917,49 @@ fn atk_native_bridge_no_ambient() {
         )
     );
 }
+
+/// Count source sites in both profiles, including declarations and attributes.
+/// Use file-local ordinals so unrelated line edits do not invalidate the audit.
+fn unsafe_sites(file: &str, source: &str) -> Vec<String> {
+    code_lines(source)
+        .flat_map(|(_, line)| line.split(|c: char| !c.is_alphanumeric() && c != '_'))
+        .filter(|word| *word == "unsafe")
+        .enumerate()
+        .map(|(index, _)| format!("{file}#{}", index + 1))
+        .collect()
+}
+
+#[test]
+fn every_bridge_unsafe_site_has_an_audit_row() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut sites = Vec::new();
+    for (path, source) in crate_sources("vibra-nexus-bridge") {
+        let file = path
+            .strip_prefix(&root)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .replace('\\', "/");
+        sites.extend(unsafe_sites(&file, &source));
+    }
+    let audit = include_str!("../../../../docs/roadmap/v0.0.3/m1/bridge-audit.md");
+    let rows: Vec<_> = audit
+        .lines()
+        .filter_map(|line| {
+            let row = line.strip_prefix("| `")?;
+            let (site, fields) = row.split_once("` | ")?;
+            let columns: Vec<_> = fields.trim_end_matches('|').split('|').collect();
+            assert_eq!(columns.len(), 4, "{site}");
+            assert!(
+                columns.iter().all(|field| !field.trim().is_empty()),
+                "{site}"
+            );
+            Some(site)
+        })
+        .collect();
+    assert!(!sites.is_empty());
+    assert_eq!(sites, rows);
+    sites.extend(unsafe_sites("added.rs", "// unsafe\nunsafe {} unsafe {}"));
+    assert_eq!(sites.len(), rows.len() + 2);
+    assert_ne!(sites, rows);
+}

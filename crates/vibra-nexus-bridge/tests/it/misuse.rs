@@ -411,6 +411,8 @@ fn random_misuse_never_panics_and_leaves_the_context_consistent() {
     // SAFETY: the fixture owns every table the descriptor addresses.
     let admitted = unsafe { admit(&descriptor) }.expect("an admissible program");
     let code = Generated::new(admitted);
+    // The admitted image owns its tables. Its static callbacks remain callable.
+    drop(fixture);
     let mut trials = 0_u64;
     let mut requests = 0_u64;
     let mut outcomes = std::collections::BTreeSet::new();
@@ -1616,5 +1618,23 @@ fn an_unlisted_operation_is_a_defect_that_reaches_no_driver() {
     for list in [&[][..], &others] {
         let refused = (STATUS_TRAP, DEFECT, 0, true);
         assert_eq!(host_called_by(list, READ), refused, "{list:?}");
+    }
+}
+
+#[test]
+fn newer_routines_reject_a_null_session_before_reading_operands() {
+    use vibra_nexus_bridge as bridge;
+    let ctx = std::ptr::null_mut();
+    let empty = std::ptr::null();
+    // SAFETY: null handles have a defined trap response. Empty lists need no storage.
+    unsafe {
+        assert_eq!(
+            bridge::nexus_select(ctx, 0, 0, 0, 0, 0, empty, 0),
+            STATUS_TRAP
+        );
+        assert_eq!(bridge::nexus_sealed(ctx, 0, 0), STATUS_TRAP);
+        assert_eq!(bridge::nexus_reduce(ctx), STATUS_TRAP);
+        #[cfg(feature = "harness")]
+        assert_eq!(bridge::nexus_world(ctx, 0, empty, 0, 0, 0), STATUS_TRAP);
     }
 }

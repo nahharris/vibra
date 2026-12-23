@@ -1019,8 +1019,11 @@ unsafe fn parameter(index: usize, row: &VibraParam) -> Result<EntryParam, Mismat
 /// string those tables address must be initialized memory that is valid for
 /// reads and is not mutated for the duration of the call. The code generator
 /// guarantees it by emitting the descriptor and its tables as read-only data of
-/// the program. The step functions are not called here, and are not required to
-/// be sound until they are.
+/// the program. Admission does not call the steps. The caller must ensure
+/// that whenever the returned program can be executed, every step remains
+/// callable and honors the routine contract for every such call. This
+/// obligation extends beyond admission: safe code can turn an [`Admitted`]
+/// into a [`crate::Generated`] and run it after the tables are gone.
 pub unsafe fn admit(program: *const VibraProgram) -> Result<Admitted, Refusal> {
     let mut established = Established::default();
     for fact in ADMISSION_FACTS {

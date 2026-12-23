@@ -291,7 +291,7 @@ The final row requires every branch of this graph.
 | 64 | exit | [Demo fixture](steps/64.md) | 54, 57, 59 | not started | — |
 | 65 | exit | [Admission rejections](steps/65.md) | 46, 59 | landed | [matrix and finding](admission.md) |
 | 66 | exit | [Verifier audit](steps/66.md) | 17, 32, 33, 40, 41, 43, 45, 46, 54, 57, 59, 63 | not started | — |
-| 67 | exit | [Bridge audit](steps/67.md) | 17, 32, 33, 40, 41, 43, 45, 46, 54, 57, 59, 63 | not started | — |
+| 67 | exit | [Bridge audit](steps/67.md) | 17, 32, 33, 40, 41, 43, 45, 46, 54, 57, 59, 63 | landed | [audit](bridge-audit.md) · [verification](evidence/67.md) |
 | 69 | X3-13 | [Descriptor rulings](steps/69.md) | 01 | landed | [evidence](evidence/runs/69/summary.txt) |
 | 70 | X3-13 | [Depth closure](steps/70.md) | 69 | landed | [evidence](evidence/runs/70/summary.txt) |
 | 71 | X3-18 | [Unshowable expectation](steps/71.md) | 01 | landed | [evidence](evidence/runs/71/summary.txt) |
