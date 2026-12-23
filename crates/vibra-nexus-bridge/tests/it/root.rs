@@ -89,19 +89,22 @@ mod harness {
         arguments: &[&str],
         mut input: &[u8],
     ) -> (i32, String, Vec<String>) {
+        process_from(fixture, arguments, &mut input)
+    }
+
+    /// As [`process`], leaving in `input` what the harness did not read.
+    fn process_from(
+        fixture: &Fixture,
+        arguments: &[&str],
+        input: &mut &[u8],
+    ) -> (i32, String, Vec<String>) {
         let descriptor = fixture.descriptor();
         let arguments = arguments.iter().map(OsString::from).collect::<Vec<_>>();
         let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
         // SAFETY: the fixture owns every table the descriptor addresses, and
         // its step functions call the routines as `sys` documents.
         let status = unsafe {
-            launch_harness(
-                &descriptor,
-                &arguments,
-                &mut input,
-                &mut stdout,
-                &mut stderr,
-            )
+            launch_harness(&descriptor, &arguments, input, &mut stdout, &mut stderr)
         };
         let stderr = String::from_utf8(stderr).unwrap();
         (
@@ -111,30 +114,73 @@ mod harness {
         )
     }
 
-    /// Exercise the same descriptor mutations as the entry launcher. A shared
-    /// fact can fail before the launcher can safely inspect the root tag. In
-    /// that case the entry path reads a world before reporting the refusal.
+    /// A test table's input with a whole world.
+    const TEST_INPUT: &[u8] = b"@testInput.v1\nr\nstd\n0.0.2\n{format: @hostWorld.v2}";
+
+    /// Standard inputs of a refused object: none, the valid input of each kind
+    /// of object, and bytes that are the input of no kind.
+    const INPUTS: [&[u8]; 5] = [
+        b"",
+        TEST_INPUT,
+        b"{format: @hostWorld.v2}",
+        b"@testInput.v1\nr\nstd\n0.0.2\n{",
+        b"\xff\xfe",
+    ];
+
+    /// Exercise the same descriptor mutations as the entry launcher. The
+    /// refusal is the same whatever the standard input holds, and leaves it
+    /// unread.
     fn refused_before_execution(fixture: &Fixture, fact: Fact, how: &str) {
+        let mut diagnostics = std::collections::BTreeSet::new();
         for quota in QUOTAS {
-            let before = steps();
-            let input: &[u8] = match fact {
-                Fact::LaunchRecord | Fact::Policy | Fact::EntryShape => b"",
-                _ => b"{format: @hostWorld.v2}",
-            };
-            let (status, out, lines) = process(fixture, &[quota], input);
-            assert_eq!(status, 1004, "{how}: {lines:?}");
-            assert_eq!(steps(), before, "{how}");
-            assert!(out.is_empty(), "{how}: {out}");
-            let [line] = lines.as_slice() else {
-                panic!("{how}: {lines:?}");
-            };
-            assert!(
-                line.starts_with(&format!("@tool.incompatibleArtifact {fact}: ")),
-                "{how}: {line}"
-            );
+            for input in INPUTS {
+                let before = steps();
+                let mut rest = input;
+                let (status, out, lines) = process_from(fixture, &[quota], &mut rest);
+                assert_eq!(status, 1004, "{how}: {lines:?}");
+                assert_eq!(steps(), before, "{how}");
+                assert!(out.is_empty(), "{how}: {out}");
+                assert_eq!(rest, input, "{how}: a refusal reads no input");
+                let [line] = lines.as_slice() else {
+                    panic!("{how}: {lines:?}");
+                };
+                assert!(
+                    line.starts_with(&format!("@tool.incompatibleArtifact {fact}: ")),
+                    "{how}: {line}"
+                );
+                diagnostics.insert(line.clone());
+            }
         }
+        assert_eq!(diagnostics.len(), 1, "{how}: {diagnostics:?}");
     }
 
+    /// An admitted root with an input that is not its own ends with its input
+    /// fault, before any step.
+    #[test]
+    fn an_admitted_root_still_reports_a_malformed_input() {
+        for quota in QUOTAS {
+            for (kind, input, reason) in [
+                (RootKind::Expression, TEST_INPUT, "a root reads no input"),
+                (RootKind::Expression, b"\xff\xfe", "a root reads no input"),
+                (RootKind::Test, b"\xff\xfe", "invalid test input"),
+                (
+                    RootKind::Test,
+                    b"@testInput.v1\nr\nstd\n0.0.2\n{",
+                    "the standard input is no host world",
+                ),
+            ] {
+                let before = steps();
+                let (status, out, lines) = process(&object(kind), &[quota], input);
+                assert_eq!(status, HARNESS_FAILURE, "{lines:?}");
+                assert_eq!(out, "");
+                assert_eq!(steps(), before);
+                let [line] = lines.as_slice() else {
+                    panic!("{lines:?}");
+                };
+                assert!(line.contains(reason), "{line}");
+            }
+        }
+    }
     fn object(kind: RootKind) -> Fixture {
         let mut fixture = fixture::entry_code(0);
         let tables = crate::admission::whole();

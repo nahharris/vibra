@@ -34,9 +34,9 @@ result. A, H and S expect one stderr diagnostic
   and zero calls of the counted root step there is no host dispatch.
   Empty stdout excludes both program output and a frame. Shared facts
   reuse the [entry mutations](../../../../crates/vibra-nexus-bridge/tests/it/admission.rs)
-  where the tables agree. A shared failure precedes safe root recognition,
-  so the harness falls back to entry admission. Supply a valid empty world
-  there to isolate admission from stdin decoding.
+  where the tables agree. Each refusal is taken with empty, valid and
+  malformed standard input, gives one diagnostic for all of them, and
+  leaves the input unread.
 - **V** [admission_checks_every_root_before_emission](../../../../crates/vibra-exec/tests/it/main.rs)
   checks a valid two-function program before each mutation. The verifier
   sees no root record. Without a Verified value the emitter cannot build
@@ -48,20 +48,24 @@ Replacing the entire record with another valid one for the same functions
 selects that root. There is no second identity to compare at admission.
 No new admission rule, code, language case or inventory cell follows.
 
-## Finding for steps 61 and 62
+## Admission before input
 
-The shared-fact refusals above isolate the artifact diagnostic. With the
-ordinary root input instead, a second failure masks it. On ABI 27, set
-`object(kind).abi` to 26 and run `process` at quota one with empty bytes
-for expression or `@testInput.v1\nr\nstd\n0.0.2\n{format: @hostWorld.v2}`
-for tests. Both return 1000 with "the standard input is no host world",
-zero steps and empty stdout. See the input probe log in the evidence.
-This is **not** a 1004 observation. The harness falls back to reading an
-entry world on a shared fact failure before entry admission can report it.
-The same path applies through Origins. Preserve the original refusal
-before reading stdin to make the diagnostic independent of input. This
-step changes no launcher behavior.
+The harness admits an object before it reads standard input
+([step 78](steps/78.md)). A shared fact that does not hold refuses the
+object as entry admission does, before the root record is looked at. An
+object without a root record then passes entry admission before its world is
+read. A refusal therefore ends 1004 with the diagnostic of its fact,
+whatever the input holds. The `system` launcher builds the driver that
+reads the process only after admission.
 
+An admitted object with an input that is not its own still ends 1000 with
+its input fault, with zero steps and empty stdout. Controls that the harness
+does not know end 1000 before admission.
+
+- [a_refused_program_reads_no_input](../../../../crates/vibra-nexus-bridge/tests/it/launch.rs)
+  breaks every fact of an entry at both quotas.
+- [admission_matrix and an_admitted_root_still_reports_a_malformed_input](../../../../crates/vibra-nexus-bridge/tests/it/root.rs)
+  cover both roots at both quotas.
 ## Verification
 
 Step 65, exit evidence on `m1/65-admission-rejections`. Registered at
@@ -91,4 +95,4 @@ unavailable overall. Interpreter matched 506, stepper and Windows
 native each matched 502 with four unavailable each, unchanged. Zero
 pending or failed per executor and no first difference. Linux and macOS
 execution remain with M2. Landing of this evidence is conditional on
-integration. Step 60 should review the diagnostic finding before qualification.
+integration.

@@ -1098,6 +1098,47 @@ mod harness {
         }
     }
 
+    /// Every refusal of a program is the same whatever the standard input
+    /// holds, and leaves it unread: admission is before the world.
+    #[test]
+    fn a_refused_program_reads_no_input() {
+        let inputs = [&b""[..], WORLD.as_bytes(), b"{", b"\xff\xfe"];
+        for (name, fact) in admission::FACTS {
+            for (how, change) in admission::breaks(fact) {
+                let mut fixture = admission::whole();
+                change(&mut fixture);
+                let descriptor = fixture.descriptor();
+                let mut diagnostics = std::collections::BTreeSet::new();
+                for quota in QUOTAS {
+                    for input in inputs {
+                        let before = steps();
+                        let mut rest = input;
+                        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+                        // SAFETY: as in `launched`.
+                        let status = unsafe {
+                            launch_harness(
+                                &descriptor,
+                                &[OsString::from(quota)],
+                                &mut rest,
+                                &mut stdout,
+                                &mut stderr,
+                            )
+                        };
+                        let stderr = String::from_utf8(stderr).unwrap();
+                        assert_eq!(status, 1004, "{name}, {how}: {stderr}");
+                        assert_eq!(steps(), before, "{name}, {how}");
+                        assert!(stdout.is_empty(), "{name}, {how}");
+                        assert_eq!(rest, input, "{name}, {how}");
+                        assert_eq!(stderr.lines().count(), 1, "{stderr}");
+                        let start = format!("@tool.incompatibleArtifact {name}: ");
+                        assert!(stderr.starts_with(&start), "{how}: {stderr}");
+                        diagnostics.insert(stderr);
+                    }
+                }
+                assert_eq!(diagnostics.len(), 1, "{how}: {diagnostics:?}");
+            }
+        }
+    }
     // -- a program that makes two requests ---------------------------------------
 
     /// The entry: awaits the read of the arguments through `@args`, then the

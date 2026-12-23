@@ -2,8 +2,11 @@
 //! of `vibra-host`, writes the diagnostic of its ending, and maps that ending
 //! to the status of the process.
 //!
-//! [`launch`] is the one function both profiles call. A profile gives it what
-//! differs: the driver, and the entry over the admitted program. Startup, the
+//! [`launch`] admits a descriptor and then launches it with
+//! `launch_admitted`, the one launch of both profiles: the harness calls the
+//! latter itself, after it read the input that only an admitted program has.
+//! A profile gives what differs: the driver, and the entry over the admitted
+//! program. Startup, the
 //! bindings, and their end belong to [`vibra_host::launch::launch`], and the
 //! text of a diagnostic to [`vibra_host::launch::diagnostic`]; nothing of
 //! either is here.
@@ -33,7 +36,7 @@ use crate::generated::Generated;
 /// The diagnostic of a descriptor the runtime refuses at admission
 /// (`docs/spec/07-diagnostics-and-conformance.md`: "an artifact whose ABI,
 /// registry, or identities the runtime cannot admit").
-pub(crate) const INCOMPATIBLE_ARTIFACT: &str = "@tool.incompatibleArtifact";
+const INCOMPATIBLE_ARTIFACT: &str = "@tool.incompatibleArtifact";
 
 /// The memory a native program's context may hold: the budget the `vibra`
 /// binary gives the interpreter (`MEMORY_BUDGET` of `vibra-cli`). The limit
@@ -104,7 +107,7 @@ pub struct Left<D, E> {
 }
 
 /// Admits `program` and launches it, and writes the diagnostic of its ending
-/// to `stderr`: the one function of both profiles.
+/// to `stderr`.
 ///
 /// `driver` builds the driver for the plan of an admitted descriptor, and
 /// `entry` the entry over its functions: neither is called for a refused one.
@@ -132,16 +135,38 @@ where
     E: Entry<Other = Infallible>,
 {
     // SAFETY: forwarded; the caller's contract is that of `admit`.
-    let generated: &'p Generated = match unsafe { admit(program) } {
-        Ok(program) => admitted.insert(Generated::new(program)),
-        Err(refusal) => {
-            write_line(stderr, &format!("{INCOMPATIBLE_ARTIFACT} {refusal}"));
-            return Ended {
-                exit: Exit::Refused(refusal),
-                left: None,
-            };
-        }
-    };
+    match unsafe { admit(program) } {
+        Ok(program) => launch_admitted(
+            admitted.insert(Generated::new(program)),
+            driver,
+            entry,
+            stderr,
+        ),
+        Err(refusal) => Ended {
+            exit: refused(refusal, stderr),
+            left: None,
+        },
+    }
+}
+
+/// Writes the diagnostic of `refusal` to `stderr`, and answers its ending.
+pub(crate) fn refused(refusal: Refusal, stderr: &mut dyn Write) -> Exit {
+    write_line(stderr, &format!("{INCOMPATIBLE_ARTIFACT} {refusal}"));
+    Exit::Refused(refusal)
+}
+
+/// [`launch`] after admission: a profile that reads an input of its own reads
+/// it between the two, so that no input decides how a refused program ends.
+pub(crate) fn launch_admitted<'p, D, E>(
+    generated: &'p Generated,
+    driver: impl FnOnce(&BindingPlan) -> D,
+    entry: impl FnOnce(&'p Generated) -> E,
+    stderr: &mut dyn Write,
+) -> Ended<D, E>
+where
+    D: Driver,
+    E: Entry<Other = Infallible>,
+{
     let program = generated.admitted();
     let record = program.launch_record();
     let mut driver = driver(program.plan());

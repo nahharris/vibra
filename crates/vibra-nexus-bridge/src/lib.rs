@@ -18,8 +18,8 @@
 //! another layout: admission reads the version through it, and reads the rest
 //! as a `VibraProgram` only when the version is [`ABI_VERSION`].
 //!
-//! [`launch`] is the one function of both profiles. It [`admit`]s the whole
-//! descriptor, and nothing of a refused one runs. It then builds the driver of
+//! [`launch`] [`admit`]s the whole descriptor, and nothing of a refused one
+//! runs. Its second half is the one launch of both profiles: it builds the driver of
 //! the profile and calls [`vibra_host::launch::launch`], the launch sequence of
 //! every executor, with the plan, the shape, and the ceiling the descriptor
 //! carried: startup, the entry, and the release of every grant at each ending.
@@ -171,8 +171,9 @@
 //! # The harness profile
 //!
 //! With the cargo feature `harness` the crate has `harness::launch_harness`,
-//! which launches a program through the same [`launch`], on a deterministic
-//! world read from standard input and under a quota. Its standard output is
+//! which launches an admitted program as [`launch`] does, on a deterministic
+//! world read from standard input after admission, and under a quota. Its
+//! standard output is
 //! one `@targetRun.v2` document, and the counters of the context go to standard
 //! error: see the documentation of the `harness` module. The shipped `system`
 //! launcher does not contain any of it.

@@ -1049,10 +1049,11 @@ const SHARED_FACTS: [Fact; 7] = [
 /// Admits the object of a root: one whose record field holds a root record
 /// where the object of a binary holds its launch record.
 ///
-/// The facts a root shares with an entry are checked first, in their order.
-/// `Ok(None)` says that this is no object of a root, and nothing more: one of
-/// those facts does not hold, or the record field holds no root record. Such
-/// an object is admitted or refused as the object of a binary, by [`admit`].
+/// The facts a root shares with an entry are checked first, in their order,
+/// and one that does not hold refuses the object as [`admit`] does, whichever
+/// kind of object it is. `Ok(None)` says that they hold and that the record
+/// field holds no root record. Such an object is admitted or refused as the
+/// object of a binary, by [`admit`].
 ///
 /// Once the record field holds a root record, of whatever version, the object
 /// is a root's or is refused, and is never launched. The record is read at the
@@ -1063,7 +1064,7 @@ const SHARED_FACTS: [Fact; 7] = [
 ///
 /// # Errors
 ///
-/// The first of those three facts that does not hold.
+/// The first fact that does not hold.
 ///
 /// # Safety
 ///
@@ -1077,9 +1078,7 @@ pub(crate) unsafe fn admit_root(
     let mut established = Established::default();
     for fact in SHARED_FACTS {
         // SAFETY: forwarded; the caller's contract is that of `admit`.
-        if unsafe { established.check(fact, program) }.is_err() {
-            return Ok(None);
-        }
+        unsafe { established.check(fact, program) }?;
     }
     // SAFETY: the version holds, so `program` is the address of a whole
     // descriptor of this version.

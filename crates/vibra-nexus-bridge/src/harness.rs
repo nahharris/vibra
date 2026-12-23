@@ -19,7 +19,9 @@
 //!   and the dispatches that no operation was submitted twice.
 //! - **Status.** [`crate::exit_status`] of the ending. An input that is no
 //!   world, or an argument the harness does not know, is no ending of a
-//!   program, since none was admitted: the status is [`HARNESS_FAILURE`].
+//!   program, since none was launched: the status is [`HARNESS_FAILURE`]. The
+//!   standard input is read only once the object is admitted, so a refused
+//!   one ends the same whatever its input holds.
 //!
 //! # A root
 //!
@@ -79,9 +81,10 @@ use vibra_nexus::tree::{NODE_LIMIT, WalkError, walk};
 use vibra_nexus::{Context, Stats, UNBOUNDED};
 
 use crate::abi::VibraProgram;
-use crate::admission::{Image, admit_root};
+use crate::admission::{Image, admit, admit_root};
+use crate::generated::Generated;
 use crate::launcher::{
-    Ended, Exit, INCOMPATIBLE_ARTIFACT, Left, SYSTEM_MEMORY_LIMIT, exit_status, launch,
+    Ended, Exit, Left, SYSTEM_MEMORY_LIMIT, exit_status, launch_admitted, refused,
     write_line,
 };
 
@@ -161,33 +164,51 @@ fn counted(counters: Option<Counters>, dispatches: &[Dispatch]) -> String {
 ///
 /// # Safety
 ///
-/// As [`launch`].
+/// As [`launch`](crate::launch).
 pub unsafe fn run_harness<D: Driver>(
     program: *const VibraProgram,
+    controls: (u64, u64),
+    driver: impl FnOnce(&BindingPlan) -> D,
+    output: impl FnOnce(&D) -> Output<'_>,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> Exit {
+    // SAFETY: forwarded; the caller's contract is that of admission.
+    match unsafe { admit(program) } {
+        Ok(program) => run_admitted(
+            &Generated::new(program),
+            controls,
+            driver,
+            output,
+            stdout,
+            stderr,
+        ),
+        Err(refusal) => refused(refusal, stderr),
+    }
+}
+
+/// [`run_harness`] after admission.
+fn run_admitted<D: Driver>(
+    program: &Generated,
     (quota, limit): (u64, u64),
     driver: impl FnOnce(&BindingPlan) -> D,
     output: impl FnOnce(&D) -> Output<'_>,
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> Exit {
-    let mut admitted = None;
     let mut counting = None;
-    // SAFETY: forwarded; the caller's contract is that of `launch`.
-    let Ended { exit, left } = unsafe {
-        launch(
-            program,
-            &mut admitted,
-            driver,
-            |program| Watched {
-                entry: counting.insert(Counted {
-                    run: program.entry(quota, limit),
-                    counters: None,
-                }),
-                dispatches: Vec::new(),
-            },
-            stderr,
-        )
-    };
+    let Ended { exit, left } = launch_admitted(
+        program,
+        driver,
+        |program| Watched {
+            entry: counting.insert(Counted {
+                run: program.entry(quota, limit),
+                counters: None,
+            }),
+            dispatches: Vec::new(),
+        },
+        stderr,
+    );
     let (Exit::Launched(ending), Some(left)) = (&exit, left) else {
         return exit;
     };
@@ -594,13 +615,14 @@ fn run_root(
 }
 
 /// Runs `program` under the controls `arguments` give, and answers the status
-/// of the process: a program in the world `stdin` holds, and a root with an
-/// empty `stdin`. `arguments` are those of the process without the path of
-/// the executable.
+/// of the process: a program in the world `stdin` holds, an expression root
+/// with an empty `stdin`, and a test table with its test input. `stdin` is
+/// read only after admission. `arguments` are those of the process without the
+/// path of the executable.
 ///
 /// # Safety
 ///
-/// As [`launch`].
+/// As [`launch`](crate::launch).
 pub unsafe fn launch_harness(
     program: *const VibraProgram,
     arguments: &[OsString],
@@ -616,10 +638,10 @@ pub unsafe fn launch_harness(
         Ok(controls) => controls,
         Err(reason) => return failed(stderr, reason),
     };
-    // SAFETY: forwarded; the caller's contract is that of `launch`, which is
-    // that of admission.
-    match unsafe { admit_root(program) } {
-        Ok(None) => {}
+    // SAFETY: forwarded; the caller's contract is that of admission.
+    let program = match unsafe { admit_root(program) } {
+        // SAFETY: as above.
+        Ok(None) => unsafe { admit(program) },
         Ok(Some((image, record))) => {
             let input = match record.root {
                 RootKind::Expression => no_input(stdin).map(|()| TestInput::default()),
@@ -630,26 +652,23 @@ pub unsafe fn launch_harness(
             });
             return ran.unwrap_or_else(|reason| failed(stderr, reason));
         }
-        Err(refusal) => {
-            write_line(stderr, &format!("{INCOMPATIBLE_ARTIFACT} {refusal}"));
-            return exit_status(&Exit::Refused(refusal));
-        }
-    }
+        Err(refusal) => Err(refusal),
+    };
+    let program = match program {
+        Ok(program) => Generated::new(program),
+        Err(refusal) => return exit_status(&refused(refusal, stderr)),
+    };
     let world = match read_world(stdin) {
         Ok(world) => world,
         Err(reason) => return failed(stderr, reason),
     };
     let driver = |_: &BindingPlan| WorldDriver::new(&world);
-    // SAFETY: forwarded; the caller's contract is that of `launch`.
-    let exit = unsafe {
-        run_harness(
-            program,
-            controls,
-            driver,
-            WorldDriver::output,
-            stdout,
-            stderr,
-        )
-    };
-    exit_status(&exit)
+    exit_status(&run_admitted(
+        &program,
+        controls,
+        driver,
+        WorldDriver::output,
+        stdout,
+        stderr,
+    ))
 }
