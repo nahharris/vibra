@@ -114,7 +114,7 @@ fn sample returns r: I32 do return weigh(Box(1i32) 41i32) endfn"
             matches!(
                 block.term,
                 Terminator::TailCall {
-                    callee: Callee::Indirect(_),
+                    callee: Callee::Indirect(_, _),
                     ..
                 }
             )
@@ -241,7 +241,7 @@ fn a_tuple_and_a_record_compare_by_their_components_rows() {
         matches!(
             block.term,
             Terminator::TailCall {
-                callee: Callee::Indirect(_),
+                callee: Callee::Indirect(_, _),
                 ..
             }
         )

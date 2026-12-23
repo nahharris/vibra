@@ -43,7 +43,7 @@
 //! Slots print as `s<n>`, blocks as `b<n>`, functions as `f<n>`, constants as
 //! `c<n>`, module values as `g<n>`, and origin ordinals as `o<n>`, where `o0`
 //! is "no origin", and type nodes as `t<n>`. An indirect callee prints as
-//! `*s<n>`.
+//! `*s<n>` followed by `o<n>` when its call origin is known.
 
 use std::fmt::{self, Display, Formatter};
 
@@ -396,7 +396,8 @@ fn origin_text(origin: OriginId) -> String {
 fn callee_text(callee: Callee) -> String {
     match callee {
         Callee::Direct(id) => format!("f{}", id.0),
-        Callee::Indirect(held) => format!("*{}", slot(held)),
+        Callee::Indirect(held, OriginId::NONE) => format!("*{}", slot(held)),
+        Callee::Indirect(held, at) => format!("*{} {}", slot(held), origin_text(at)),
         Callee::Plan { plan, origin } => {
             format!("await {} {}", slot(plan), origin_text(origin))
         }

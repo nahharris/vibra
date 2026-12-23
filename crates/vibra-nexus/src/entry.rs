@@ -1158,9 +1158,9 @@ mod tests {
                 params: 0,
             })
         };
-        ctx.call_value(0, &[], 1, 1, shape).unwrap();
+        ctx.call_value(0, &[], 1, 1, 0, shape).unwrap();
         assert_eq!(ctx.invocation(), Ok(invocation));
-        ctx.tail_call_value(0, &[], shape).unwrap();
+        ctx.tail_call_value(0, &[], 0, shape).unwrap();
         assert_eq!(ctx.invocation(), Ok(invocation));
         ctx.scalar(1, class::I32, 7).unwrap();
         for slot in [1, 1, 0] {
@@ -1806,9 +1806,9 @@ mod tests {
         program: fn(u32) -> Option<crate::Callable>,
     ) -> Result<(), Halt> {
         if tail {
-            ctx.tail_call_value(callee, args, program)
+            ctx.tail_call_value(callee, args, 0, program)
         } else {
-            ctx.call_value(callee, args, 7, 1, program)
+            ctx.call_value(callee, args, 7, 1, 0, program)
         }
     }
 
@@ -1827,7 +1827,7 @@ mod tests {
             ctx.constant_text(0, kind::STR, "kept").unwrap();
             ctx.make_function(1, BODY, 3, 1, &[0]).unwrap();
             ctx.scalar(2, class::I32, u64::from(round)).unwrap();
-            ctx.tail_call_value(1, &[2], body_only).unwrap();
+            ctx.tail_call_value(1, &[2], 0, body_only).unwrap();
             assert_eq!(ctx.depth(), 1);
             assert_eq!(ctx.function(), Ok(BODY));
             // The operand, then the environment, whose capture is readable.
@@ -2029,9 +2029,9 @@ mod tests {
             ctx.make_function(1, BODY, 4, 2, &[4]).unwrap();
             let bytes = ctx.store().arena_bytes().to_vec();
             let answer = if tail {
-                ctx.tail_call_value(1, &[2, 8], two)
+                ctx.tail_call_value(1, &[2, 8], 0, two)
             } else {
-                ctx.call_value(1, &[2, 8], 7, 1, two)
+                ctx.call_value(1, &[2, 8], 7, 1, 0, two)
             };
             assert_eq!(answer, Err(Halt::Trap));
             assert_eq!(ctx.slot(2), Ok(Cell::i32(5)));

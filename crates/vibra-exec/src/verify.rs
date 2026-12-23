@@ -1509,7 +1509,8 @@ impl Checker<'_> {
             }
             // The arity of a function value is known only when it is called,
             // and the runtime checks it there.
-            Callee::Indirect(slot) => {
+            Callee::Indirect(slot, origin) => {
+                self.origin(origin)?;
                 if args.contains(&slot) {
                     return Err(VerifyErrorKind::ConsumedTwice(slot));
                 }

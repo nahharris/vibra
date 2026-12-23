@@ -177,7 +177,7 @@ fn indirect() -> Program {
                     captures: Vec::new(),
                 }],
                 Terminator::Call {
-                    callee: Callee::Indirect(Slot(1)),
+                    callee: Callee::Indirect(Slot(1), vibra_exec::OriginId::NONE),
                     args: vec![],
                     dst: Slot(2),
                     resume: BlockId(2),

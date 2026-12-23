@@ -165,7 +165,7 @@ fn a_module_function_as_a_value_is_called_through_its_wrapper() {
             matches!(
                 block.term,
                 Terminator::TailCall {
-                    callee: Callee::Indirect(_),
+                    callee: Callee::Indirect(_, _),
                     ..
                 }
             )
@@ -414,12 +414,11 @@ fn a_plan_over_a_procedure_value_calls_the_value_at_each_await() {
     let [block] = &apply.blocks[..] else {
         panic!("{program}")
     };
-    assert_eq!(
-        block.term,
-        Terminator::TailCall {
-            callee: Callee::Indirect(Slot(0)),
-            args: vec![Slot(1)],
-        },
+    assert!(
+        matches!(&block.term, Terminator::TailCall {
+            callee: Callee::Indirect(Slot(0), _),
+            args,
+        } if args == &[Slot(1)]),
         "{program}"
     );
     // Building the plan transfers nothing: the awaits alone leave `twice`.
@@ -469,7 +468,7 @@ fn the_callee_of_an_indirect_call_is_evaluated_once_before_its_operands() {
                 order.push(name);
             }
             Terminator::TailCall {
-                callee: Callee::Indirect(slot),
+                callee: Callee::Indirect(slot, _),
                 args,
             } => {
                 assert_eq!(Some(*slot), held, "{program}");

@@ -120,7 +120,7 @@ fn an_indirect_call_of_a_converted_callable_still_replaces_the_caller() {
         apply.blocks.iter().any(|b| matches!(
             b.term,
             Terminator::TailCall {
-                callee: Callee::Indirect(_),
+                callee: Callee::Indirect(_, _),
                 ..
             }
         )),

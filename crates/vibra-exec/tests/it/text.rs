@@ -164,7 +164,7 @@ fn everything() -> Program {
             Block {
                 insts: Vec::new(),
                 term: Terminator::TailCall {
-                    callee: Callee::Indirect(Slot(2)),
+                    callee: Callee::Indirect(Slot(2), vibra_exec::OriginId::NONE),
                     args: vec![Slot(3)],
                 },
             },
@@ -502,7 +502,7 @@ fn changes() -> Vec<(&'static str, Change)> {
         }),
         ("call callee", |p| {
             if let Terminator::Call { callee, .. } = term(p, 2) {
-                *callee = Callee::Indirect(Slot(1));
+                *callee = Callee::Indirect(Slot(1), vibra_exec::OriginId::NONE);
             }
         }),
         ("call args", |p| {

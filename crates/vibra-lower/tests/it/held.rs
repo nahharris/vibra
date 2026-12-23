@@ -93,7 +93,7 @@ fn sample returns r: U16 do let a: Step be 1u8 endlet return measure(a) endfn"
         measure.blocks.iter().any(|block| matches!(
             block.term,
             Terminator::TailCall {
-                callee: Callee::Indirect(_),
+                callee: Callee::Indirect(_, _),
                 ..
             }
         )),
@@ -126,7 +126,7 @@ fn sample returns r: U16 do let a: Step be 1u16 endlet return measure(twice(a)) 
             matches!(
                 block.term,
                 Terminator::Call {
-                    callee: Callee::Indirect(_),
+                    callee: Callee::Indirect(_, _),
                     ..
                 }
             )

@@ -19,7 +19,7 @@
 //! call, and for `assert.equal` the structural trees of both operands. They
 //! are rendered here at the type the call compares at, which the lowering
 //! reads off the checked call ([`vibra_lower::equality_types`]), or at a type
-//! open in the activation of the call at the type the descriptor each operand
+//! open in the activation or an indirect call at the type the descriptor each operand
 //! was packed with names, with the type nodes the context of the test interned,
 //! and written with the encoder the interpreter uses for the failure record.
 
@@ -51,7 +51,7 @@ pub struct TestTablePlan {
     set: Arc<CheckedModuleSet>,
     program: CheckedProgram,
     lowered: vibra_exec::Program,
-    equality: Vec<(SourceOrigin, Type)>,
+    equality: Vec<(SourceOrigin, Option<Type>)>,
 }
 
 impl TestTablePlan {
@@ -372,23 +372,21 @@ fn outcome(
     )
 }
 
-/// The type the `assert.equal` called at `origin` compares at.
+/// Closed direct comparisons render at their checked type. Open direct
+/// comparisons and equality wrappers carry the descriptor on each operand.
 fn compared<'a>(
     plan: &'a TestTablePlan,
     origin: &SourceOrigin,
-) -> Result<&'a Type, RootError> {
-    plan.equality
-        .iter()
-        .find(|(at, _)| at == origin)
-        .map(|(_, ty)| ty)
-        .ok_or_else(|| {
-            RootError::Frame(format!(
-                "no call of `{}` is at {}:{:?}",
-                CompilerIntrinsic::AssertEqual.symbol(),
-                origin.source_id(),
-                origin.span()
-            ))
-        })
+) -> Result<Option<&'a Type>, RootError> {
+    if let Some((_, ty)) = plan.equality.iter().find(|(at, _)| at == origin) {
+        return Ok(ty.as_ref().filter(|ty| ty.is_closed()));
+    }
+    Err(RootError::Frame(format!(
+        "no call of `{}` is at {}:{:?}",
+        CompilerIntrinsic::AssertEqual.symbol(),
+        origin.source_id(),
+        origin.span()
+    )))
 }
 
 /// The canonical value encodings of the two operands of the `assert.equal`
@@ -422,8 +420,7 @@ fn operand(
     tree: &Tree,
     rows: &[TypeRow],
 ) -> Result<(Value, Type), RootError> {
-    let ty = compared(plan, origin)?;
-    if ty.is_closed() {
+    if let Some(ty) = compared(plan, origin)? {
         let rendering = Rendering::at(&plan.set, ty)?.over(&plan.lowered);
         return Ok((rendering.value(tree, rows)?, ty.clone()));
     }
@@ -449,8 +446,7 @@ fn unshown(
     (expected, actual): (&Tree, &Tree),
     rows: &[TypeRow],
 ) -> Result<Type, RootError> {
-    let ty = compared(plan, origin)?;
-    if ty.is_closed() {
+    if let Some(ty) = compared(plan, origin)? {
         return Ok(ty.clone());
     }
     let rendering = Rendering::at(&plan.set, &Type::Any)?.over(&plan.lowered);

@@ -697,12 +697,13 @@ impl Translator<'_, '_, '_> {
                             &[ctx, function, list, length, dst, resume],
                         )
                     }
-                    Callee::Indirect(slot) => {
+                    Callee::Indirect(slot, origin) => {
+                        let origin = self.imm32(origin.0);
                         let (list, length) = self.list(&slots(args))?;
                         let slot = self.imm32(slot.0);
                         self.finishing(
                             routine!(Call, "nexus_call_value"),
-                            &[ctx, slot, list, length, dst, resume],
+                            &[ctx, slot, list, length, dst, resume, origin],
                         )
                     }
                     // Verification gives an `await` no operand: the plan
@@ -726,12 +727,13 @@ impl Translator<'_, '_, '_> {
                         &[ctx, function, list, length],
                     )
                 }
-                Callee::Indirect(slot) => {
+                Callee::Indirect(slot, origin) => {
+                    let origin = self.imm32(origin.0);
                     let (list, length) = self.list(&slots(args))?;
                     let slot = self.imm32(slot.0);
                     self.finishing(
                         routine!(TailCall, "nexus_tail_call_value"),
-                        &[ctx, slot, list, length],
+                        &[ctx, slot, list, length, origin],
                     )
                 }
                 Callee::Plan { plan, origin } => {

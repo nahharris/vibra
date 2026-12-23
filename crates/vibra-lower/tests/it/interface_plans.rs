@@ -189,7 +189,7 @@ fn a_deferred_rebox_keeps_its_continuation_live() {
             .iter()
             .find_map(|block| match block.term {
                 Terminator::Call {
-                    callee: Callee::Indirect(_),
+                    callee: Callee::Indirect(_, _),
                     resume,
                     ..
                 } => Some(resume),

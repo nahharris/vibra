@@ -676,11 +676,18 @@ impl<'p> Evaluator<'p> {
                         let frame = self.function(ctx, *id)?.slots;
                         via!(ctx, Call, call(id.0, frame, &args, dst.0, resume.0))?;
                     }
-                    Callee::Indirect(slot) => {
+                    Callee::Indirect(slot, origin) => {
                         via!(
                             ctx,
                             Call,
-                            call_value(slot.0, &args, dst.0, resume.0, self.callable())
+                            call_value(
+                                slot.0,
+                                &args,
+                                dst.0,
+                                resume.0,
+                                origin.0,
+                                self.callable()
+                            )
                         )?;
                     }
                     Callee::Plan { plan, origin } => {
@@ -701,11 +708,11 @@ impl<'p> Evaluator<'p> {
                         let frame = self.function(ctx, *id)?.slots;
                         via!(ctx, TailCall, tail_call(id.0, frame, &args))?;
                     }
-                    Callee::Indirect(slot) => {
+                    Callee::Indirect(slot, origin) => {
                         via!(
                             ctx,
                             TailCall,
-                            tail_call_value(slot.0, &args, self.callable())
+                            tail_call_value(slot.0, &args, origin.0, self.callable())
                         )?;
                     }
                     Callee::Plan { plan, origin } => {

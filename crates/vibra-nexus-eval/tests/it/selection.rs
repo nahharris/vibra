@@ -106,7 +106,7 @@ fn selecting(receiver: u32, argument: u32, part: Part) -> Program {
     ];
     let term = match part {
         Part::Member(_) => Terminator::TailCall {
-            callee: Callee::Indirect(Slot(2)),
+            callee: Callee::Indirect(Slot(2), vibra_exec::OriginId::NONE),
             args: Vec::new(),
         },
         Part::Choice(_) => ret(2),
@@ -249,7 +249,7 @@ fn planning(receiver: u32, argument: u32) -> Program {
         vec![block(
             Vec::new(),
             Terminator::TailCall {
-                callee: Callee::Indirect(Slot(0)),
+                callee: Callee::Indirect(Slot(0), vibra_exec::OriginId::NONE),
                 args: Vec::new(),
             },
         )],

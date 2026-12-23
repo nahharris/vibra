@@ -104,6 +104,10 @@ test "greets by name"
 endtest
 ```
 
+You can store an assertion in a local or pass it to a helper. For example,
+after `let check: Fn({Bool} Void) be assert.true endlet`, a failing
+`check(false)` points to that call and names `assert.true`.
+
 Tests run on the interpreter. Selected tests are checked before execution
 and each test runs in a fresh fake world. When testing operations, receive
 a `TestWorld` parameter and declare the effects the test uses. Populate

@@ -96,7 +96,7 @@ fn hop(name: &str, other: u32) -> Function {
                     },
                 ],
                 Terminator::TailCall {
-                    callee: Callee::Indirect(Slot(6)),
+                    callee: Callee::Indirect(Slot(6), vibra_exec::OriginId::NONE),
                     args: vec![Slot(5)],
                 },
             ),
@@ -132,7 +132,7 @@ pub fn demo(rounds: u64, trap: bool) -> Program {
                     scalar(1, rounds),
                 ],
                 Terminator::Call {
-                    callee: Callee::Indirect(Slot(0)),
+                    callee: Callee::Indirect(Slot(0), vibra_exec::OriginId::NONE),
                     args: vec![Slot(1)],
                     dst: Slot(2),
                     resume: BlockId(1),
@@ -187,7 +187,7 @@ pub fn held_callee() -> Program {
             block(
                 vec![drop(2)],
                 Terminator::TailCall {
-                    callee: Callee::Indirect(Slot(0)),
+                    callee: Callee::Indirect(Slot(0), vibra_exec::OriginId::NONE),
                     args: vec![Slot(1)],
                 },
             ),
@@ -1633,7 +1633,7 @@ pub fn reading_demo(rounds: u64, trap: bool) -> Program {
                 scalar(2, rounds),
             ],
             Terminator::Call {
-                callee: Callee::Indirect(Slot(1)),
+                callee: Callee::Indirect(Slot(1), vibra_exec::OriginId::NONE),
                 args: vec![Slot(2)],
                 dst: Slot(3),
                 resume: BlockId(1),

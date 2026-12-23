@@ -838,7 +838,12 @@ fn a_descriptor_is_no_operand_of_a_scalar_operation_a_branch_or_an_object_read()
     assert_eq!(
         verify(&ends(
             vec![descriptor(0)],
-            call(Callee::Indirect(Slot(0)), &[], 3, 2)
+            call(
+                Callee::Indirect(Slot(0), vibra_exec::OriginId::NONE),
+                &[],
+                3,
+                2
+            )
         )),
         descriptor_refused(0, ExpectedClass::Ref)
     );

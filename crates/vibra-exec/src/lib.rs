@@ -885,8 +885,8 @@ pub struct Implementation {
 pub enum Callee {
     /// A function known at lowering time. It takes no environment.
     Direct(FuncId),
-    /// The function value in a borrowed slot.
-    Indirect(Slot),
+    /// The function value in a borrowed slot and the origin of its call.
+    Indirect(Slot, OriginId),
     /// An `await` of a borrowed plan, with no further arguments.
     Plan {
         /// The slot holding the plan.

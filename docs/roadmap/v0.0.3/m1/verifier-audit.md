@@ -1,7 +1,7 @@
 # 66 · Verifier audit
 
-**Qualification held.** One source defect is open, owned by step 80.
-See [findings](#findings). This is an exit
+**No finding is open.** Steps 79, 80 and 81 closed the audit's
+[findings](#findings). This is an exit
 audit of ABI 27, root frame v4, against [06 Native execution](../../../spec/06-runtime.md#native-execution).
 It adds no execution semantics.
 
@@ -209,25 +209,12 @@ one argument per member. W substitutes a scalar for the receiver.
   `consequence` checks. In types/check/expr/patterns.rs, `expand_level`
   compares packed contents through `literal_key`. Native patterns use
   the same byte equality as a direct comparison.
-* **Open, 45 with 26: an assertion as a function value.**
-  [04 assertions](../../../spec/04-programs-and-packages.md#assertions)
-  allows the use in tests and gives a failure the span of the call. Four
-  temporary workspaceTest cases bound an assertion to a local and called
-  it. The interpreter reports the span of that call in each failure.
-  * `assert.true` on false: the stepper and native both report a span in
-    `@std.assert`, the declaration.
-  * `assert.equal` on unequal records, at a closed type and at an open one:
-    both executors end with the observation error "no call of
-    `assert.equal` is at @std.assert". `compared` in
-    conformance/src/test_root.rs finds the type by the origin of the call.
-  * `assert.equal` on equal records at an open type passes on all three.
-
-  The body Input::Registry in lower/emit.rs applies the row at the origin of
-  the declaration. A direct call avoids this because the lowering applies
-  the row at the call. At an open type that body also skips the packing of
-  `open_equality`, so the type to render would still be missing once the
-  origin is right. The owner should carry the origin of the call and the
-  descriptor through the indirect path, and add these cases.
+* **Closed by [80](evidence/80-assertion-values.md), 45 with 26: an assertion as a function value.**
+  The four probes now cover the call span of `assert.true`, unequal
+  records at a closed and an open type, and equal records at an open type.
+  The wrapper applies the row at the indirect call and packs equality
+  operands with the captured descriptor, as required by
+  [04 assertions](../../../spec/04-programs-and-packages.md#assertions).
 * **Already promoted.** Step 39 (9f50ba7f) moved
   V2-GRANT-test-directory-conflict and its -computed variant, step 48
   (a5a7efd4) moved V2-RUNTIME-invocation-gaps. Both stepper and Windows

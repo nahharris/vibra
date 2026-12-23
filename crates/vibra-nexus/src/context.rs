@@ -172,6 +172,8 @@ pub struct Callable {
 
 #[derive(Clone, Copy, Debug)]
 struct Frame {
+    /// Source of the indirect transfer into this frame, zero otherwise.
+    call_origin: u32,
     invocation: Invocation,
     function: u32,
     resume: u32,
@@ -408,7 +410,13 @@ impl<'h> Context<'h> {
 
     /// Records the failure of an assertion and answers the halt that reports
     /// it. Nothing runs after it, so a context records one at most.
-    pub fn fail(&mut self, failure: Failure) -> Halt {
+    pub fn fail(&mut self, mut failure: Failure) -> Halt {
+        // Assertion wrappers have no source call of their own.
+        if failure.origin == 0
+            && let Some(frame) = self.frames.last()
+        {
+            failure.origin = frame.call_origin;
+        }
         if self.failure.is_none() && self.trap.is_none() {
             self.failure = Some(failure);
         }
@@ -579,6 +587,7 @@ impl<'h> Context<'h> {
         let base = self.cells.len();
         self.cells.resize(base + count, Cell::EMPTY);
         self.frames.push(Frame {
+            call_origin: 0,
             invocation,
             function,
             resume: 0,
@@ -690,6 +699,7 @@ impl<'h> Context<'h> {
         args: &[u32],
         dst: u32,
         resume: u32,
+        origin: u32,
         program: impl Fn(u32) -> Option<Callable>,
     ) -> Done<()> {
         let (function, slots, env) = self.callee(callee, args, program)?;
@@ -698,7 +708,7 @@ impl<'h> Context<'h> {
             function,
             slots,
             operands,
-            Some(env),
+            Some((env, origin)),
             Continuation::Resume { dst, resume },
             None,
         )
@@ -727,6 +737,7 @@ impl<'h> Context<'h> {
         &mut self,
         callee: u32,
         args: &[u32],
+        origin: u32,
         program: impl Fn(u32) -> Option<Callable>,
     ) -> Done<()> {
         let (function, slots, env) = self.callee(callee, args, program)?;
@@ -735,7 +746,7 @@ impl<'h> Context<'h> {
             function,
             slots,
             operands,
-            Some(env),
+            Some((env, origin)),
             Continuation::Tail,
             None,
         )
@@ -846,10 +857,11 @@ impl<'h> Context<'h> {
         function: u32,
         slots: u32,
         operands: Vec<Cell>,
-        env: Option<Cell>,
+        environment: Option<(Cell, u32)>,
         continuation: Continuation,
         await_origin: Option<u32>,
     ) -> Done<()> {
+        let (env, call_origin) = environment.unzip();
         let caller = self.invocation()?;
         let invocation = match await_origin {
             None => caller,
@@ -878,6 +890,9 @@ impl<'h> Context<'h> {
                 self.check(dropped)?;
             }
             return Err(halt);
+        }
+        if let Some(frame) = self.frames.last_mut() {
+            frame.call_origin = call_origin.unwrap_or_default();
         }
         if matches!(continuation, Continuation::Tail) {
             self.stats.tail_transfers = self.stats.tail_transfers.saturating_add(1);

@@ -782,7 +782,22 @@ fn terminator_cases() -> Vec<Case> {
         term_case(2, call(direct(1), &[0, 1], 3, 1), arity.clone()),
         term_case(
             1,
-            call(Callee::Indirect(Slot(0)), &[], 3, 1),
+            call(Callee::Indirect(Slot(0), OriginId(7)), &[], 3, 1),
+            VerifyErrorKind::UnknownOrigin(OriginId(7)),
+        ),
+        term_case(
+            1,
+            tail(Callee::Indirect(Slot(0), OriginId(7)), &[]),
+            VerifyErrorKind::UnknownOrigin(OriginId(7)),
+        ),
+        term_case(
+            1,
+            call(
+                Callee::Indirect(Slot(0), vibra_exec::OriginId::NONE),
+                &[],
+                3,
+                1,
+            ),
             VerifyErrorKind::ClassMismatch {
                 slot: Slot(0),
                 expected: ExpectedClass::Ref,
@@ -791,7 +806,12 @@ fn terminator_cases() -> Vec<Case> {
         ),
         term_case(
             1,
-            call(Callee::Indirect(Slot(0)), &[0], 3, 1),
+            call(
+                Callee::Indirect(Slot(0), vibra_exec::OriginId::NONE),
+                &[0],
+                3,
+                1,
+            ),
             VerifyErrorKind::ConsumedTwice(Slot(0)),
         ),
         term_case(0, call(direct(1), &[9], 3, 1), unknown_slot()),
@@ -811,7 +831,7 @@ fn terminator_cases() -> Vec<Case> {
         term_case(2, tail(direct(1), &[0, 1]), arity),
         term_case(
             1,
-            tail(Callee::Indirect(Slot(0)), &[]),
+            tail(Callee::Indirect(Slot(0), vibra_exec::OriginId::NONE), &[]),
             VerifyErrorKind::ClassMismatch {
                 slot: Slot(0),
                 expected: ExpectedClass::Ref,
@@ -820,7 +840,7 @@ fn terminator_cases() -> Vec<Case> {
         ),
         term_case(
             1,
-            tail(Callee::Indirect(Slot(0)), &[0]),
+            tail(Callee::Indirect(Slot(0), vibra_exec::OriginId::NONE), &[0]),
             VerifyErrorKind::ConsumedTwice(Slot(0)),
         ),
         term_case(0, tail(direct(1), &[9]), unknown_slot()),
@@ -1698,7 +1718,7 @@ fn a_selected_choice_is_a_descriptor() {
     // A choice is no function value: it cannot be called.
     let mut called = program.clone();
     called.functions[0].blocks[0].term = Terminator::TailCall {
-        callee: Callee::Indirect(Slot(1)),
+        callee: Callee::Indirect(Slot(1), vibra_exec::OriginId::NONE),
         args: Vec::new(),
     };
     assert!(matches!(

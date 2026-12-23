@@ -988,6 +988,7 @@ pub const RULES: &[(InstKind, &[&str])] = &[
         InstKind::Call,
         &[
             "UnknownFunction",
+            "UnknownOrigin",
             "DirectCallNeedsEnvironment",
             "Arity",
             "ClassMismatch",
@@ -1002,6 +1003,7 @@ pub const RULES: &[(InstKind, &[&str])] = &[
         InstKind::TailCall,
         &[
             "UnknownFunction",
+            "UnknownOrigin",
             "DirectCallNeedsEnvironment",
             "Arity",
             "ClassMismatch",

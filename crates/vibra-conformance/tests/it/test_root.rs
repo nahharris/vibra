@@ -913,6 +913,7 @@ fn every_type_the_process_compares_is_one_it_renders() {
         assert_eq!(types.len(), 12, "{types:?}");
         let mut first = 0;
         for (_, ty) in &types {
+            let ty = ty.as_ref().expect("direct comparison");
             assert!(Rendering::at(set, ty).is_ok(), "{ty:?}");
             first += usize::from(equality_observes(set, ty));
         }
@@ -1198,4 +1199,41 @@ fn rejects_replay(id: &str, label: &str, expected: &[(&str, u64)]) {
         Err(())
     });
     assert!(matches!(ran, Ok(Err(()))));
+}
+
+/// One value is called twice. Only the tail call fails. A direct assertion
+/// inside an indirectly entered helper keeps its own span.
+#[test]
+fn assertion_values_report_the_invocation_that_failed() {
+    let source = r#"use @std.assert enduse
+
+fn check takes {predicate: Fn({Bool} Void)} returns done: Void do
+    predicate(false)
+    return predicate(true)
+endfn
+
+fn inner takes {flag: Bool} returns done: Void do
+    assert.true(flag)
+    return void
+endfn
+
+test "tail" do check(assert.false) endtest
+test "direct" do
+    let invoke: Fn({Bool} Void) be inner endlet
+    invoke(false)
+endtest
+"#;
+    let corpus = scratch(
+        "V2-PROJECT-test-root-assertion-values",
+        source,
+        &[
+            ("tail", Item::Failed("assert.false", "predicate(true)")),
+            ("direct", Item::Failed("assert.true", "assert.true(flag)")),
+        ],
+        "@command.testFailed",
+    );
+    matched_everywhere(
+        only(&corpus),
+        "assertion_values_report_the_invocation_that_failed",
+    );
 }

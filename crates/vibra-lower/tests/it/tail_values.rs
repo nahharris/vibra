@@ -86,7 +86,7 @@ fn indirect_tails(program: &Program) -> usize {
             matches!(
                 block.term,
                 Terminator::TailCall {
-                    callee: Callee::Indirect(_),
+                    callee: Callee::Indirect(_, _),
                     ..
                 }
             )

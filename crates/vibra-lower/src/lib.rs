@@ -577,17 +577,20 @@ pub fn test_uses(program: &CheckedProgram) -> Uses {
     uses
 }
 
-/// The type each call of `assert.equal` in the test table `program` compares
-/// at, with the origin of the call, in the order of the walk: the type at which
-/// the operands of a failure at that origin are rendered.
+/// Possible calls of `assert.equal` in the test table, in walk order.
+/// A direct call names its operand type. A call through a matching function
+/// value has no statically known target. If it reports an equality failure,
+/// its wrapper has packed both operands with the captured descriptor.
 #[must_use]
-pub fn equality_types(program: &CheckedProgram) -> Vec<(SourceOrigin, Type)> {
+pub fn equality_types(program: &CheckedProgram) -> Vec<(SourceOrigin, Option<Type>)> {
     let bodies = bodies(program);
     let mut walk = Walk::new(program, &bodies, Roots::Tests);
     let mut types = Vec::new();
     while let Some(item) = walk.step() {
         if let Item::Equality(ty, origin) = item {
-            types.push((origin.clone(), ty.clone()));
+            types.push((origin.clone(), Some(ty.clone())));
+        } else if let Item::IndirectEquality(origin) = item {
+            types.push((origin.clone(), None));
         }
         walk.answer(item);
     }
@@ -625,6 +628,7 @@ enum Item<'p> {
     /// The operand type of a call of `assert.equal`, and the origin of the
     /// call.
     Equality(&'p Type, &'p SourceOrigin),
+    IndirectEquality(&'p SourceOrigin),
     Node(&'p Node),
 }
 
@@ -735,6 +739,7 @@ impl<'p> Walk<'p> {
             Item::Host(row, member) => layout::host(self.set, row, member)
                 .is_none()
                 .then_some(Err(Refusal::UnsupportedHost(row))),
+            Item::IndirectEquality(_) => None,
             Item::Equality(ty, _) => {
                 (!layout::observed(self.set, ty)).then_some(Ok(form::OTHER_EQUALITY))
             }
@@ -1379,11 +1384,16 @@ fn call_items<'p>(
         }
         CallTarget::Value(callee) => {
             items.extend([Item::Form(form::CALL_TARGET_VALUE), Item::Form(call)]);
-            if matches!(
-                layout::type_of(program.module_set(), callee),
-                Some(Type::Proc(_))
-            ) {
-                items.push(Item::Form(form::PROCEDURE_CALL));
+            match layout::type_of(program.module_set(), callee) {
+                Some(Type::Proc(_)) => items.push(Item::Form(form::PROCEDURE_CALL)),
+                Some(Type::Fn(ref sig))
+                    if sig.result == Type::Void
+                        && sig.labels.is_empty()
+                        && matches!(sig.parameters.as_slice(), [a, b] if a == b) =>
+                {
+                    items.push(Item::IndirectEquality(origin));
+                }
+                _ => {}
             }
             if defaulted {
                 items.push(Item::Form(form::VALUE_DEFAULT));
@@ -2138,7 +2148,7 @@ fn fold_recipe_controls_preflight_and_emits_a_resumable_loop() {
         vibra_exec::verified(&ir).unwrap();
         assert!(ir.functions.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.insts).all(|inst| !matches!(inst, Inst::Intrinsic {intrinsic, ..} if *intrinsic == row)));
         assert!(ir.functions.iter().any(|f| f.blocks.iter().enumerate().any(|(at, block)| {
-            let Terminator::Call {callee: Callee::Indirect(_), resume, ..} = block.term else {return false;};
+            let Terminator::Call {callee: Callee::Indirect(_, _), resume, ..} = block.term else {return false;};
             matches!(f.blocks.get(resume.index()).map(|b| &b.term), Some(Terminator::Jump(target)) if target.index() < at)
         })));
     }

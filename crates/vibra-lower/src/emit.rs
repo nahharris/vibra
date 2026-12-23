@@ -706,6 +706,46 @@ impl<'a> Frame<'a> {
             });
             args.push(dst);
         }
+        // A function value may escape its creator. Apply assertions here,
+        // in the frame entered by the source call, before a forwarding
+        // tail transfer would discard its origin. The wrapper is shared
+        // across instantiations, so always pack equality at the captured T.
+        if let Some(row) = super::assertion(frame.set, function) {
+            let operands = if row == CompilerIntrinsic::AssertEqual {
+                let [descriptor] = args.as_slice() else {
+                    return Err(Malformed("missing assertion descriptor"));
+                };
+                let copy = frame.slot()?;
+                frame.emit_at(
+                    &callee.origin,
+                    Inst::Copy {
+                        dst: copy,
+                        src: *descriptor,
+                    },
+                );
+                let mut packed = Vec::new();
+                for (held, ty) in [(Slot(0), *descriptor), (Slot(1), copy)] {
+                    let dst = frame.slot()?;
+                    frame.emit_at(
+                        &callee.origin,
+                        Inst::Build {
+                            dst,
+                            kind: ObjectKind::Interface,
+                            variant: 0,
+                            cells: vec![held, ty],
+                        },
+                    );
+                    packed.push(dst);
+                }
+                packed
+            } else {
+                (0..params).map(Slot).collect()
+            };
+            let dst = frame.slot()?;
+            frame.intrinsic(&callee.origin, dst, row, operands);
+            frame.return_value(&callee.origin, dst)?;
+            return frame.finish_body(origins, true);
+        }
         args.extend((0..params).map(Slot));
         frame.end(
             &callee.origin,
@@ -734,7 +774,7 @@ impl<'a> Frame<'a> {
         frame.end(
             origin,
             Terminator::TailCall {
-                callee: Callee::Indirect(Slot(0)),
+                callee: Callee::Indirect(Slot(0), OriginId::NONE),
                 args: (1..taken).map(Slot).collect(),
             },
         )?;
@@ -763,7 +803,7 @@ impl<'a> Frame<'a> {
         frame.end(
             origin,
             Terminator::Call {
-                callee: Callee::Indirect(Slot(0)),
+                callee: Callee::Indirect(Slot(0), OriginId::NONE),
                 args: (2..taken).map(Slot).collect(),
                 dst,
                 resume,
@@ -1005,12 +1045,20 @@ impl<'a> Frame<'a> {
 
     /// The function of the blocks emitted, whose origins follow `origins`.
     fn finish(self, origins: &mut Vec<SourceOrigin>) -> Result<Function> {
+        self.finish_body(origins, false)
+    }
+
+    fn finish_body(
+        self,
+        origins: &mut Vec<SourceOrigin>,
+        assertion_wrapper: bool,
+    ) -> Result<Function> {
         let frame = self;
         let mut blocks = Vec::new();
         for pending in frame.blocks {
             let (mut block, spans) = pending.ok_or(Malformed("unterminated block"))?;
             for (offset, inst) in block.insts.iter_mut().enumerate() {
-                if let Inst::Intrinsic { origin, .. } = inst {
+                if !assertion_wrapper && let Inst::Intrinsic { origin, .. } = inst {
                     *origin = OriginId(index(origins.len() + offset + 1)?);
                 }
             }
@@ -1018,11 +1066,11 @@ impl<'a> Frame<'a> {
             let last = OriginId(index(origins.len() + spans.len())?);
             match &mut block.term {
                 Terminator::Call {
-                    callee: Callee::Plan { origin, .. },
+                    callee: Callee::Plan { origin, .. } | Callee::Indirect(_, origin),
                     ..
                 }
                 | Terminator::TailCall {
-                    callee: Callee::Plan { origin, .. },
+                    callee: Callee::Plan { origin, .. } | Callee::Indirect(_, origin),
                     ..
                 }
                 | Terminator::Trap { origin, .. } => *origin = last,
@@ -1239,7 +1287,7 @@ impl<'a> Frame<'a> {
                 self.transfer(
                     node,
                     dst,
-                    Callee::Indirect(thunk),
+                    Callee::Indirect(thunk, OriginId::NONE),
                     vec![],
                     Continuation::Resume,
                 )?;
@@ -1270,7 +1318,13 @@ impl<'a> Frame<'a> {
                     return Ok(());
                 };
                 self.free.extend(&args);
-                self.transfer(node, dst, Callee::Indirect(held), args, next)?;
+                self.transfer(
+                    node,
+                    dst,
+                    Callee::Indirect(held, OriginId::NONE),
+                    args,
+                    next,
+                )?;
                 // The transfer borrowed the value. A tail transfer released
                 // it with the frame.
                 if self.current.is_some() {
@@ -3175,7 +3229,13 @@ impl<'a> Frame<'a> {
                 );
             }
             (Some(next), result) => {
-                self.transfer(node, dst, Callee::Indirect(callee), operands, next)?;
+                self.transfer(
+                    node,
+                    dst,
+                    Callee::Indirect(callee, OriginId::NONE),
+                    operands,
+                    next,
+                )?;
                 // The transfer borrowed the value. A tail transfer released
                 // it with the frame.
                 if self.current.is_some() {

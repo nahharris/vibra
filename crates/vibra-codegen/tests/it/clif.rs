@@ -50,7 +50,7 @@ pub fn terminator_routine(term: &Terminator) -> Option<&'static str> {
             ..
         } => "nexus_call",
         Terminator::Call {
-            callee: Callee::Indirect(_),
+            callee: Callee::Indirect(_, _),
             ..
         } => "nexus_call_value",
         Terminator::TailCall {
@@ -58,7 +58,7 @@ pub fn terminator_routine(term: &Terminator) -> Option<&'static str> {
             ..
         } => "nexus_tail_call",
         Terminator::TailCall {
-            callee: Callee::Indirect(_),
+            callee: Callee::Indirect(_, _),
             ..
         } => "nexus_tail_call_value",
         Terminator::Call {

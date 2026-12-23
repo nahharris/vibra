@@ -213,7 +213,7 @@ pub(super) fn entry(
             blocks.push(Block {
                 insts,
                 term: Terminator::TailCall {
-                    callee: Callee::Indirect(callee),
+                    callee: Callee::Indirect(callee, vibra_exec::OriginId::NONE),
                     args: vec![left, right],
                 },
             });
@@ -225,7 +225,7 @@ pub(super) fn entry(
         blocks.push(Block {
             insts,
             term: Terminator::Call {
-                callee: Callee::Indirect(callee),
+                callee: Callee::Indirect(callee, vibra_exec::OriginId::NONE),
                 args: vec![left, right],
                 dst: answer,
                 resume: answered,

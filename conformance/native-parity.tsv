@@ -518,3 +518,7 @@ V2-RUNTIME-demo-division	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-SRC-CALLS-library-constant-default	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-CONTRACT-library-constant-guard	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
 V2-TYPE-CONTROL-library-constant-pattern	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-PROJECT-assert-value-true-fail	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-PROJECT-assert-value-closed-fail	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-PROJECT-assert-value-open-fail	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2
+V2-PROJECT-assert-value-open-pass	matched	matched	pending v0.0.3-m2	pending v0.0.3-m2

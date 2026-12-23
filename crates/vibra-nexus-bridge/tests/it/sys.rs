@@ -29,7 +29,7 @@ pub fn call(ctx: Ctx, function: u32, args: &[u32], dst: u32, resume: u32) -> u32
 pub fn call_value(ctx: Ctx, callee: u32, args: &[u32], dst: u32, resume: u32) -> u32 {
     // SAFETY: `ctx` is the running step's handle; `args` outlives the call.
     unsafe {
-        bridge::nexus_call_value(ctx, callee, ptr(args), count(args), dst, resume)
+        bridge::nexus_call_value(ctx, callee, ptr(args), count(args), dst, resume, 0)
     }
 }
 
@@ -40,7 +40,7 @@ pub fn tail_call(ctx: Ctx, function: u32, args: &[u32]) -> u32 {
 
 pub fn tail_call_value(ctx: Ctx, callee: u32, args: &[u32]) -> u32 {
     // SAFETY: `ctx` is the running step's handle; `args` outlives the call.
-    unsafe { bridge::nexus_tail_call_value(ctx, callee, ptr(args), count(args)) }
+    unsafe { bridge::nexus_tail_call_value(ctx, callee, ptr(args), count(args), 0) }
 }
 
 pub fn ret(ctx: Ctx, slot: u32) -> u32 {

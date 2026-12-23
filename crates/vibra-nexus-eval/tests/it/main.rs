@@ -82,7 +82,7 @@ fn hop(name: &str, other: u32) -> Function {
                     },
                 ],
                 Terminator::TailCall {
-                    callee: Callee::Indirect(Slot(6)),
+                    callee: Callee::Indirect(Slot(6), vibra_exec::OriginId::NONE),
                     args: vec![Slot(5)],
                 },
             ),
@@ -120,7 +120,7 @@ fn demo(rounds: u64, trap: bool) -> Program {
                     scalar(1, rounds),
                 ],
                 Terminator::Call {
-                    callee: Callee::Indirect(Slot(0)),
+                    callee: Callee::Indirect(Slot(0), vibra_exec::OriginId::NONE),
                     args: vec![Slot(1)],
                     dst: Slot(2),
                     resume: BlockId(1),

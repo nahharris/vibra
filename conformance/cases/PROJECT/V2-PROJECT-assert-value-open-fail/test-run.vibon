@@ -1,0 +1,8 @@
+{
+  format: @testRun.v2
+  result: @command.testFailed
+  tests: [
+    {name: @tests.same."ints" result: @test.passed auditTrace: {format: @auditTrace.v2 revision: "sha256:3e06addc9dba6b03a35124d0c2460ee89ba42d218f7ce8136b30518ec42842a2" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
+    {name: @tests.same."texts" result: @test.assertionFailed failure: {kind: @assertion assertion: "assert.equal" expected: "{kind: @record typeInfo: {kind: @declared path: @tests.same.Point seed: \"sha256:a241713529ef5c687bb019d34d6d525ab47ad2436ea44bf8c963c763f6e12052\" arguments: []} fields: {x: 1i32 y: 2i32}}" actual: "{kind: @record typeInfo: {kind: @declared path: @tests.same.Point seed: \"sha256:a241713529ef5c687bb019d34d6d525ab47ad2436ea44bf8c963c763f6e12052\" arguments: []} fields: {x: 2i32 y: 2i32}}" primarySpan: {sourceId: "tests/same.vib" start: 212u64 end: 234u64}} auditTrace: {format: @auditTrace.v2 revision: "sha256:3e06addc9dba6b03a35124d0c2460ee89ba42d218f7ce8136b30518ec42842a2" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
+  ]
+}

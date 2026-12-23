@@ -1,0 +1,7 @@
+{
+  format: @testRun.v2
+  result: @command.testFailed
+  tests: [
+    {name: @tests.same."texts" result: @test.assertionFailed failure: {kind: @assertion assertion: "assert.true" primarySpan: {sourceId: "tests/same.vib" start: 128u64 end: 137u64}} auditTrace: {format: @auditTrace.v2 revision: "sha256:667041930a41d9a8e8c8a6b3a8a2f08c61152d8a11fa94c403d23551295d113c" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
+  ]
+}

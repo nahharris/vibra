@@ -2549,7 +2549,12 @@ fn capture_program(cell: u32) -> Program {
         block(Vec::new(), call(Callee::Direct(FuncId(1)), &[], 0, 1)),
         block(
             vec![scalar_inst(1, ScalarClass::I32, 4)],
-            call(Callee::Indirect(Slot(0)), &[1], 2, 2),
+            call(
+                Callee::Indirect(Slot(0), vibra_exec::OriginId::NONE),
+                &[1],
+                2,
+                2,
+            ),
         ),
         block(vec![Inst::Drop { slot: Slot(0) }], returns(2)),
     ];

@@ -1,0 +1,13 @@
+id = "V2-PROJECT-assert-value-true-fail"
+rule = "V2-PROJECT-assert-value-true-fail"
+profile = "interpreterV2"
+operation = "workspaceTest"
+description = "04-programs-and-packages.md#assertions: call assert.true through a local function value (true-fail), observing the result at the call"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+testRun = "test-run.vibon"

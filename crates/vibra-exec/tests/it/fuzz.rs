@@ -616,7 +616,7 @@ fn call(body: &mut Body, context: &Context, rng: &mut Rng) {
             return;
         };
         body.close(Terminator::Call {
-            callee: Callee::Indirect(held),
+            callee: Callee::Indirect(held, vibra_exec::OriginId::NONE),
             args,
             dst,
             resume,
@@ -817,7 +817,7 @@ fn replace_callee(callee: &mut Callee, rng: &mut Rng, b: Bounds) {
     *callee = if rng.one_in(2) {
         Callee::Direct(FuncId(rng.wild(b.functions)))
     } else {
-        Callee::Indirect(Slot(rng.wild(b.slots)))
+        Callee::Indirect(Slot(rng.wild(b.slots)), vibra_exec::OriginId::NONE)
     };
 }
 

@@ -231,7 +231,7 @@ impl Insts {
 /// Calls the comparison on [`LEFT`] and [`RIGHT`].
 fn compare(resume: BlockId) -> Terminator {
     Terminator::Call {
-        callee: Callee::Indirect(COMPARE),
+        callee: Callee::Indirect(COMPARE, vibra_exec::OriginId::NONE),
         args: vec![LEFT, RIGHT],
         dst: ORDER,
         resume,
@@ -583,7 +583,7 @@ pub(super) fn fold(
         (
             call,
             Terminator::Call {
-                callee: Callee::Indirect(STEP),
+                callee: Callee::Indirect(STEP, vibra_exec::OriginId::NONE),
                 args: vec![ACC, ENTRY],
                 dst: ACC,
                 resume: RESUME,

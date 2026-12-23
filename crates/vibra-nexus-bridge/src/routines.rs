@@ -108,7 +108,7 @@ pub const ROUTINES: &[Routine] = &[
     },
     Routine {
         name: "nexus_call_value",
-        signature: "uint32_t nexus_call_value(NexusContext *, uint32_t callee, const uint32_t *args, uint32_t argc, uint32_t dst, uint32_t resume)",
+        signature: "uint32_t nexus_call_value(NexusContext *, uint32_t callee, const uint32_t *args, uint32_t argc, uint32_t dst, uint32_t resume, uint32_t origin)",
         methods: &["call_value"],
     },
     Routine {
@@ -118,7 +118,7 @@ pub const ROUTINES: &[Routine] = &[
     },
     Routine {
         name: "nexus_tail_call_value",
-        signature: "uint32_t nexus_tail_call_value(NexusContext *, uint32_t callee, const uint32_t *args, uint32_t argc)",
+        signature: "uint32_t nexus_tail_call_value(NexusContext *, uint32_t callee, const uint32_t *args, uint32_t argc, uint32_t origin)",
         methods: &["tail_call_value"],
     },
     Routine {
@@ -507,12 +507,16 @@ pub unsafe extern "C" fn nexus_call_value(
     argc: u32,
     dst: u32,
     resume: u32,
+    origin: u32,
 ) -> u32 {
     routine(ctx, |session| {
+        let origin = session.origin(origin)?;
         let args = session.operands(args, argc)?;
         let resume = session.block(resume)?;
         let program = session.callable();
-        session.ctx.call_value(callee, args, dst, resume, program)?;
+        session
+            .ctx
+            .call_value(callee, args, dst, resume, origin, program)?;
         Ok(STATUS_CONTINUE)
     })
 }
@@ -550,11 +554,13 @@ pub unsafe extern "C" fn nexus_tail_call_value(
     callee: u32,
     args: *const u32,
     argc: u32,
+    origin: u32,
 ) -> u32 {
     routine(ctx, |session| {
+        let origin = session.origin(origin)?;
         let args = session.operands(args, argc)?;
         let program = session.callable();
-        session.ctx.tail_call_value(callee, args, program)?;
+        session.ctx.tail_call_value(callee, args, origin, program)?;
         Ok(STATUS_CONTINUE)
     })
 }

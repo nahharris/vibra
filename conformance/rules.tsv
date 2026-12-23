@@ -1884,6 +1884,10 @@ V2-RUNTIME-lookup-str-scalars	active	06-runtime.md#evaluation
 V2-RUNTIME-lookup-dict-reversed-key	active	06-runtime.md#evaluation
 V2-RUNTIME-tail-through-interface-member-ten-thousand	active	06-runtime.md#tail-calls
 V2-RUNTIME-tail-await-at-the-end-of-a-branch	active	06-runtime.md#tail-calls
+V2-PROJECT-assert-value-true-fail	active	04-programs-and-packages.md#assertions
+V2-PROJECT-assert-value-closed-fail	active	04-programs-and-packages.md#assertions
+V2-PROJECT-assert-value-open-fail	active	04-programs-and-packages.md#assertions
+V2-PROJECT-assert-value-open-pass	active	04-programs-and-packages.md#assertions
 V2-RUNTIME-demo-optional-granted	active	06-runtime.md#cold-plans-and-invocation-identity
 V2-RUNTIME-demo-optional-refused	active	04-programs-and-packages.md#startup-order
 V2-RUNTIME-demo-division	active	06-runtime.md#integer-operations
