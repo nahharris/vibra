@@ -6,7 +6,7 @@ tests are separate crates. Each source file numbers its unsafe keywords
 from one in reading order, including declarations, function types and
 export attributes. lib.rs has none outside comments. The hygiene test
 `every_bridge_unsafe_site_has_an_audit_row` compares the ordered list with
-the 124 rows below. It uses the existing line-comment convention and counts
+the 126 rows below. It uses the existing line-comment convention and counts
 whole words even in literals or block comments. Review changes within a
 site manually, including replacements that preserve a file's count.
 
@@ -129,15 +129,17 @@ an invalid address. U checks names independently of exercising the body.
 | `admission.rs#43` | admit_root → reference | whole object after shared checks | D | H |
 | `admission.rs#44` | admit_root → read | MAX_RECORD_BYTES before root recognition | D | H |
 | `entry.rs#1` | main → extern static | one linked descriptor, raw address only | E | X |
-| `entry.rs#2` | CRT → main export | one archive, C signature, argv unopened | E | X |
-| `entry.rs#3` | main → launch_system | linked prefix and verified steps | E | X |
-| `entry.rs#4` | main → launch_harness | linked prefix and verified steps | E | X |
+| `entry.rs#2` | build → system mark export | one archive, an immutable byte nothing reads | C | U |
+| `entry.rs#3` | CRT → main export | one archive, C signature, argv unopened | E | X |
+| `entry.rs#4` | main → launch_system | linked prefix and verified steps | E | X |
+| `entry.rs#5` | main → launch_harness | linked prefix and verified steps | E | X |
 | `generated.rs#1` | dispatcher → Image::step → step | Counts, function lookup and resume below blocks, see finding | S | F |
 | `harness.rs#1` | fixture → run_harness | launcher contract on entry descriptor | R | J |
 | `harness.rs#2` | run_harness → admit | same prefix, then the current object | R | J |
 | `harness.rs#3` | main or fixture → launch_harness | linked or fixture prefix and callable steps | R | H |
 | `harness.rs#4` | launch_harness → admit_root | prefix then shared facts | R | H |
 | `harness.rs#5` | launch_harness → admit | entry path once admit_root finds no root record; stdin read only after it | R | X |
+| `harness.rs#6` | build → harness mark export | one archive, an immutable byte nothing reads | C | U |
 | `launcher.rs#1` | run_system or fixture → launch | prefix and callable steps from profile | R | J |
 | `launcher.rs#2` | launch → admit | descriptor contract through EntryShape | R | J |
 | `launcher.rs#3` | launch_system or fixture → run_system | prefix and callable steps from system | R | J |

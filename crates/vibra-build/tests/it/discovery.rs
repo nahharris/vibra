@@ -5,7 +5,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use vibra_build::{BuildError, Sources, Toolchain, native_target};
+use vibra_build::{
+    BuildError, Driver, LinkSources, LinkTools, Profile, Sources, Toolchain,
+    native_target,
+};
 
 use crate::linked::not_run;
 
@@ -142,7 +145,7 @@ fn the_missing_tool_error_says_what_was_looked_for_and_where() {
     let tree = Tree::new("missing");
     // Nothing known at all.
     let error = Toolchain::discover(&Sources::default()).expect_err("nothing");
-    let BuildError::MissingLinkTool { searched } = &error else {
+    let BuildError::MissingLinkTool { searched, .. } = &error else {
         panic!("not a missing tool: {error}");
     };
     assert_eq!(searched.len(), 2, "{searched:#?}");
@@ -161,7 +164,7 @@ fn the_missing_tool_error_says_what_was_looked_for_and_where() {
     let first = Toolchain::discover(&nowhere).expect_err("nothing there");
     let second = Toolchain::discover(&nowhere).expect_err("nothing there");
     assert_eq!(first.to_string(), second.to_string());
-    let BuildError::MissingLinkTool { searched } = &first else {
+    let BuildError::MissingLinkTool { searched, .. } = &first else {
         panic!("not a missing tool: {first}");
     };
     assert_eq!(searched.len(), 2, "{searched:#?}");
@@ -177,7 +180,7 @@ fn the_missing_tool_error_says_what_was_looked_for_and_where() {
     tree.file("vs/VC/Tools/MSVC/14.1.0/lib/x64/msvcrt.lib");
     sdk(&tree, "kits", "10.0.1.0");
     let error = Toolchain::discover(&nowhere).expect_err("no link.exe");
-    let BuildError::MissingLinkTool { searched } = &error else {
+    let BuildError::MissingLinkTool { searched, .. } = &error else {
         panic!("not a missing tool: {error}");
     };
     assert_eq!(searched.len(), 1, "{searched:#?}");
@@ -198,8 +201,12 @@ fn the_linker_is_found_without_path() {
         // The child: `PATH` is empty. Report what discovery finds.
         let path = std::env::var_os("PATH").unwrap_or_default();
         println!("DISCOVERY-PATH-EMPTY={}", path.is_empty());
-        match Toolchain::from_machine() {
-            Ok(toolchain) => println!("DISCOVERY-LINK={}", toolchain.link.display()),
+        match LinkTools::from_machine() {
+            Ok(tools) => {
+                let nowhere = Path::new("x");
+                let command = tools.command(nowhere, nowhere, nowhere);
+                println!("DISCOVERY-LINK={}", command.program.display());
+            }
             Err(error) => println!("DISCOVERY-ERROR={error}"),
         }
         return;
@@ -241,19 +248,32 @@ fn the_linker_is_found_without_path() {
         });
     let link = PathBuf::from(link);
     assert!(link.is_absolute() && link.is_file(), "{}", link.display());
-    assert_eq!(
-        link.file_name().and_then(|name| name.to_str()),
-        Some("link.exe")
-    );
-    assert!(
-        link.components().any(|c| c.as_os_str() == "MSVC"),
-        "the linker is the MSVC one: {}",
-        link.display()
-    );
+    match Profile::host().expect("a profile").driver {
+        Driver::Msvc => {
+            assert_eq!(
+                link.file_name().and_then(|name| name.to_str()),
+                Some("link.exe")
+            );
+            assert!(
+                link.components().any(|c| c.as_os_str() == "MSVC"),
+                "the linker is the MSVC one: {}",
+                link.display()
+            );
+        }
+        Driver::Cc(settings) => {
+            assert!(
+                settings
+                    .drivers
+                    .iter()
+                    .any(|driver| link == Path::new(driver))
+            );
+        }
+    }
 
     // With every source removed, the missing-tool error of X3-S1 names what was
     // looked for.
-    let error = Toolchain::discover(&Sources::default()).expect_err("no sources");
+    let error = LinkTools::discover(&LinkSources::none().expect("a profile"))
+        .expect_err("no sources");
     assert!(
         matches!(error, BuildError::MissingLinkTool { .. }),
         "{error}"

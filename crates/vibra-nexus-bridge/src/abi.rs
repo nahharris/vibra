@@ -400,6 +400,9 @@ pub struct VibraImplementation {
 /// architecture guarantees, and no feature a machine has beside them.
 pub const X86_64_BASELINE: &str = "x86-64";
 
+/// The name of the CPU baseline of every arm64 target, in the same sense.
+pub const AARCH64_BASELINE: &str = "aarch64";
+
 /// The triple this archive was built for.
 pub const ARCHIVE_TRIPLE: &str = if cfg!(all(
     target_arch = "x86_64",
@@ -425,7 +428,7 @@ pub const ARCHIVE_TRIPLE: &str = if cfg!(all(
 pub const ARCHIVE_BASELINE: &str = if cfg!(target_arch = "x86_64") {
     X86_64_BASELINE
 } else if cfg!(target_arch = "aarch64") {
-    "aarch64"
+    AARCH64_BASELINE
 } else {
     "a baseline the runtime has no name for"
 };

@@ -105,12 +105,12 @@ fn the_routine_table_is_the_set_of_exported_symbols() {
         .map(|routine| routine.name.to_owned())
         .collect::<Vec<_>>();
     table.sort();
-    let launcher = in_sources.iter().position(|name| name == "main").unwrap();
-    assert_eq!(
-        in_sources.remove(launcher),
-        "main",
-        "the launcher is the one export that is not a routine"
-    );
+    // The exports that are no routine: the launcher, and the mark of the
+    // archive of each profile.
+    for name in ["main", "vibra_archive_system", "vibra_archive_harness"] {
+        let found = in_sources.iter().position(|export| export == name);
+        in_sources.remove(found.unwrap_or_else(|| panic!("no export `{name}`")));
+    }
     assert_eq!(in_sources, table);
     for routine in ROUTINES {
         assert!(routine.name.starts_with("nexus_"), "{}", routine.name);

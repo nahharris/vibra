@@ -18,10 +18,17 @@ use crate::target::Target;
 /// Linux.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Object {
+    target: Target,
     bytes: Vec<u8>,
 }
 
 impl Object {
+    /// The target the object was emitted for.
+    #[must_use]
+    pub const fn target(&self) -> Target {
+        self.target
+    }
+
     /// The bytes of the file.
     #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
@@ -244,5 +251,9 @@ fn build(
         routines: callees,
         lists,
     });
-    Ok((Object { bytes }, listing))
+    let object = Object {
+        target: *target,
+        bytes,
+    };
+    Ok((object, listing))
 }

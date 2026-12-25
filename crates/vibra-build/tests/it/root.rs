@@ -111,7 +111,8 @@ fn a_program_that_is_no_root_has_no_root_object() {
 
     // A build for a triple this host links nothing for writes nothing.
     let tree = Tree::new("root-unsupported");
-    let mut options = crate::unsupported::options("x86_64-unknown-linux-gnu");
+    let mut options =
+        crate::unsupported::options(crate::unsupported::foreign().triple());
     options.work_dir = tree.path("work");
     options.output = tree.path("root.exe");
     let prepared = rooted("return ExitCode(0u8)");

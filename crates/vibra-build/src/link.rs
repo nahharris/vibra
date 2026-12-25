@@ -1,4 +1,5 @@
-//! The link command, as a value, and its execution.
+//! The link command, as a value, and its execution. The command of the MSVC
+//! linker is here; that of a C compiler driver is in `cc`.
 //!
 //! The argument list is the one the feasibility record
 //! (`docs/roadmap/v0.0.3/m1/feasibility.md`, "The link and run") observed to
@@ -10,6 +11,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::error::BuildError;
+use crate::profile::Profile;
 use crate::system;
 use crate::toolchain::Toolchain;
 
@@ -47,6 +49,15 @@ impl ArchiveProfile {
         }
     }
 
+    /// The symbol that the archive of this profile alone exports: a static of
+    /// `vibra_nexus_bridge`.
+    pub(crate) const fn symbol(self) -> &'static str {
+        match self {
+            Self::System => "vibra_archive_system",
+            Self::Harness => "vibra_archive_harness",
+        }
+    }
+
     /// The command that builds the archive, run in the workspace's directory.
     #[must_use]
     pub fn build_command(self) -> String {
@@ -69,11 +80,8 @@ impl ArchiveProfile {
 ///
 /// [`ArchiveProfile::build_command`], when the archive is absent.
 pub fn archive(profile: ArchiveProfile) -> Result<PathBuf, String> {
-    let name = if system::host_is_windows() {
-        "vibra_nexus_bridge.lib"
-    } else {
-        "libvibra_nexus_bridge.a"
-    };
+    let name =
+        Profile::host().map_or("libvibra_nexus_bridge.a", |host| host.archive_file);
     let workspace = Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .nth(2)
@@ -93,7 +101,7 @@ pub fn archive(profile: ArchiveProfile) -> Result<PathBuf, String> {
 /// A process to run: a program and its arguments. It is run without a shell.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LinkCommand {
-    /// The absolute path of `link.exe`.
+    /// The absolute path of the program.
     pub program: PathBuf,
     /// The arguments, one element each, unquoted.
     pub args: Vec<OsString>,

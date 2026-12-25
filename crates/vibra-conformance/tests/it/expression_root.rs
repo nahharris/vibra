@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use vibra_build::{
-    ArchiveProfile, BuildOptions, Toolchain, archive, build_root_program, native_target,
+    ArchiveProfile, BuildOptions, LinkTools, archive, build_root_program, native_target,
 };
 use vibra_conformance::differential::{
     self, Executables, Executor, Judged, Observation, Observed, Quota,
@@ -1523,13 +1523,15 @@ fn native_code_refuses_a_root_as_the_stepper_does_and_builds_nothing() {
 }
 
 /// A program that writes `output` and ends with `status`, whatever it is
-/// given: a command file, which the platform with a native target runs.
+/// given.
 fn stand_in(directory: &std::path::Path, output: &str, status: i32) -> PathBuf {
     std::fs::write(directory.join("output.txt"), output).expect("the output");
-    let text = format!("@type \"%~dp0output.txt\"\r\n@exit /b {status}\r\n");
-    let program = directory.join("program.cmd");
-    std::fs::write(&program, text).expect("the program");
-    program
+    let command = format!("@type \"%~dp0output.txt\"\r\n@exit /b {status}\r\n");
+    let shell = format!(
+        "printf '%s' {}\nexit {status}\n",
+        crate::support::quoted(output)
+    );
+    crate::support::script(directory, "program", &command, &shell)
 }
 
 /// The frame of the literal-suffix root, written by hand in the one layout.
@@ -2955,7 +2957,7 @@ fn linked_hand_built_roots_agree_with_the_stepper() {
             );
         }
     };
-    let toolchain = Toolchain::from_machine().expect("the linker of this machine");
+    let toolchain = LinkTools::from_machine().expect("the linker of this machine");
     let archive = archive(ArchiveProfile::Harness).expect("the harness archive");
     let directory = scratch_directory("hand-built-roots");
     let mut endings = BTreeSet::new();
@@ -2965,6 +2967,7 @@ fn linked_hand_built_roots_agree_with_the_stepper() {
             triple: target.triple().to_owned(),
             toolchain: toolchain.clone(),
             archive: archive.clone(),
+            profile: ArchiveProfile::Harness,
             work_dir: directory.join(format!("{index}-work")),
             output: directory.join(format!("{index}.exe")),
         };
@@ -3125,13 +3128,14 @@ fn a_hand_built_root_that_traps_is_unknown_on_the_stepper_and_windows() {
             );
         }
     };
-    let toolchain = Toolchain::from_machine().expect("the linker of this machine");
+    let toolchain = LinkTools::from_machine().expect("the linker of this machine");
     let archive = archive(ArchiveProfile::Harness).expect("the harness archive");
     let directory = scratch_directory("hand-built-trap-root");
     let options = BuildOptions {
         triple: target.triple().to_owned(),
         toolchain,
         archive,
+        profile: ArchiveProfile::Harness,
         work_dir: directory.join("work"),
         output: directory.join("trap.exe"),
     };

@@ -12,7 +12,7 @@
 use std::path::PathBuf;
 
 use vibra_build::{
-    ArchiveProfile, BuildOptions, Toolchain, archive, build_root_program, native_target,
+    ArchiveProfile, BuildOptions, LinkTools, archive, build_root_program, native_target,
 };
 use vibra_conformance::differential::{
     self, Executables, Executor, Judged, Observed, Quota, judge, native_root_frame,
@@ -748,12 +748,13 @@ fn a_trap_and_a_memory_event_end_only_their_own_test() {
             "no native target",
         );
     };
-    let toolchain = Toolchain::from_machine().expect("the linker of this machine");
+    let toolchain = LinkTools::from_machine().expect("the linker of this machine");
     let directory = scratch_directory("hand-built-tests");
     let options = BuildOptions {
         triple: target.triple().to_owned(),
         toolchain,
         archive: archive(ArchiveProfile::Harness).expect("the harness archive"),
+        profile: ArchiveProfile::Harness,
         work_dir: directory.join("work"),
         output: directory.join("tests.exe"),
     };

@@ -15,8 +15,8 @@ use std::sync::OnceLock;
 use std::time::SystemTime;
 
 use vibra_build::{
-    ArchiveProfile, BuildError, OBJECT_FILE, Sources, Toolchain, build_object,
-    build_target, link_command, link_environment, native_target, run_link,
+    ArchiveProfile, BuildError, Driver, LinkSources, LinkTools, OBJECT_FILE, Profile,
+    build_object, build_target, native_target, run_link,
 };
 use vibra_diagnostics::DiagnosticCode;
 use vibra_host::exit::RuntimeEnding;
@@ -37,12 +37,12 @@ const QUOTAS: [&str; 2] = ["one", "unbounded"];
 /// for the process of the tests. Answers nothing, after printing the reason, on
 /// a host with no native target.
 fn linked(case: &str, profile: ArchiveProfile) -> Option<&'static Path> {
-    linked_with(Toolchain::from_machine, case, profile)
+    linked_with(LinkTools::from_machine, case, profile)
 }
 
 /// [`linked`], with the tools `discover` finds.
 fn linked_with(
-    discover: fn() -> Result<Toolchain, BuildError>,
+    discover: fn() -> Result<LinkTools, BuildError>,
     case: &str,
     profile: ArchiveProfile,
 ) -> Option<&'static Path> {
@@ -106,9 +106,9 @@ fn refused(tree: &Tree, profile: ArchiveProfile) -> Option<PathBuf> {
     std::fs::create_dir_all(&options.work_dir).unwrap();
     let path = options.work_dir.join(OBJECT_FILE);
     std::fs::write(&path, with_the_next_abi(object.into_bytes())).unwrap();
-    let command =
-        link_command(&options.toolchain, &path, &options.archive, &options.output);
-    run_link(&command, &link_environment(&options.work_dir)).unwrap();
+    let tools = &options.toolchain;
+    let command = tools.command(&path, &options.archive, &options.output);
+    run_link(&command, &tools.environment(&options.work_dir)).unwrap();
     Some(options.output)
 }
 
@@ -520,7 +520,9 @@ fn a_refused_descriptor_starts_nothing() {
 }
 
 /// 06 Native execution: "Generated objects link with a static runtime archive".
-/// The object and the directory of the build are gone when the copy runs.
+/// The object and the directory of the build are gone when the executable runs.
+/// It is moved and not copied: a process that writes an executable itself may
+/// find it busy when it starts it, while another thread starts a child.
 #[test]
 fn the_executable_runs_alone_in_an_empty_directory() {
     let build = Tree::new("build");
@@ -528,14 +530,14 @@ fn the_executable_runs_alone_in_an_empty_directory() {
         return;
     };
     let built = build_target(&slice_case(FIXTURE), &options).unwrap();
-    let tree = Tree::new("copied");
+    let tree = Tree::new("moved");
     let home = directory(&tree, "home");
-    let copy = home.join("app.exe");
-    std::fs::copy(&built.executable, &copy).unwrap();
+    let moved = home.join("app.exe");
+    std::fs::rename(&built.executable, &moved).unwrap();
     drop(build);
     assert!(!built.object.exists() && !built.executable.exists());
 
-    let mut command = alone(&copy);
+    let mut command = alone(&moved);
     command.arg(holding(&tree)).current_dir(&home);
     ends(&ended(&mut command, b""), 0, None);
     assert_eq!(std::fs::read_dir(&home).unwrap().count(), 1);
@@ -553,7 +555,7 @@ const CHILD: &str = "VIBRA_BUILD_HIDDEN_TOOLS_CHILD";
 fn atk_native_not_run_reason() {
     let (case, profile) = (FIXTURE, ArchiveProfile::Harness);
     if std::env::var_os(CHILD).is_some() {
-        let hidden = || Toolchain::discover(&Sources::default());
+        let hidden = || LinkTools::discover(&LinkSources::none()?);
         assert!(linked_with(hidden, case, profile).is_none());
         return;
     }
@@ -570,12 +572,19 @@ fn atk_native_not_run_reason() {
     let found = linked(case, profile);
     if native_target().is_ok() {
         assert!(!output.status.success(), "a silent pass:\n{written}");
-        for named in [
-            DiagnosticCode::ToolMissingLinkTool.as_atom(),
-            "no usable MSVC linker was found",
-            "vswhere.exe",
-            "Windows SDK",
-        ] {
+        let tools: &[&str] = match Profile::host().expect("a profile").driver {
+            Driver::Msvc => &[
+                "no usable MSVC linker was found",
+                "vswhere.exe",
+                "Windows SDK",
+            ],
+            Driver::Cc(_) => &[
+                "no usable C compiler driver was found",
+                "a C compiler driver: no place is known",
+            ],
+        };
+        let code = [DiagnosticCode::ToolMissingLinkTool.as_atom()];
+        for named in code.iter().chain(tools) {
             assert!(written.contains(named), "{named}:\n{written}");
         }
         assert!(!written.contains("NOT RUN"), "{written}");
