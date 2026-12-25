@@ -12,7 +12,7 @@
 use std::cell::{Cell as Flag, RefCell};
 use std::convert::Infallible;
 
-use vibra_conformance::differential::counters;
+use vibra_conformance::differential::{Counted, EntryCounters, counters};
 use vibra_conformance::process::{self, Limits};
 use vibra_exec::{FuncId, Program, verified};
 use vibra_host::launch::Watched;
@@ -50,6 +50,8 @@ struct Ran {
     name: String,
     document: String,
     dispatches: Vec<Dispatch>,
+    /// What the harness counted, for a process whose entry ran.
+    counters: Option<EntryCounters>,
 }
 
 impl Ran {
@@ -147,6 +149,7 @@ fn interpreted(
         name: format!("{name} on the interpreter"),
         document: outcome.document(),
         dispatches: watched.dispatches,
+        counters: None,
     }
 }
 
@@ -170,6 +173,7 @@ fn stepped(
         name: format!("{name} on the stepper at {quota}"),
         document: outcome.document(),
         dispatches,
+        counters: None,
     }
 }
 
@@ -222,10 +226,11 @@ fn process(
         .filter(|document| !document.contains('\n') && !document.is_empty())
         .unwrap_or_else(|| panic!("{name}: no document of one line:\n{stdout}{stderr}"))
         .to_owned();
-    let (yields, dispatches) =
+    let Counted { entry, dispatches } =
         counters(&stderr).unwrap_or_else(|reason| panic!("{name}: {reason}\n{stderr}"));
     // The quota the process was given is the one it ran at: a host transfer is a
     // checkpoint, so an entry that dispatched at a quota of one has yielded.
+    let yields = entry.as_ref().map(|entry| entry.yields);
     match quota {
         Quota::Unbounded => assert_eq!(yields.unwrap_or(0), 0, "{name}"),
         Quota::One => assert!(
@@ -238,6 +243,7 @@ fn process(
             name,
             document,
             dispatches,
+            counters: entry,
         },
         ran.status.code().expect("a status"),
     )
@@ -246,8 +252,9 @@ fn process(
 /// A line of counters that is absent, doubled, or cut is no empty list.
 #[test]
 fn a_malformed_line_of_counters_is_no_list() {
-    let line = "counters: yields 3, peak frames 2, tail transfers 0, peak live 9, \
-                live 0; dispatches: [fs.readText 4 100, fs.readText 6 90]";
+    let line = "counters: yields 3, charged 5, peak frames 2, tail transfers 1, \
+                peak live 9, live 8; routines: [nexus_call 4, nexus_ret 7]; \
+                dispatches: [fs.readText 4 100, fs.readText 6 90]";
     let read = |invocation, room| Dispatch {
         op: HostOp::FsReadText,
         invocation,
@@ -255,16 +262,28 @@ fn a_malformed_line_of_counters_is_no_list() {
     };
     assert_eq!(
         counters(&format!("a diagnostic\n{line}\n")),
-        Ok((Some(3), vec![read(4, 100), read(6, 90)]))
+        Ok(Counted {
+            entry: Some(EntryCounters {
+                yields: 3,
+                charged: 5,
+                peak_frames: 2,
+                tail_transfers: 1,
+                peak_live: 9,
+                live: 8,
+                routines: [("nexus_call".to_owned(), 4), ("nexus_ret".to_owned(), 7)]
+                    .into(),
+            }),
+            dispatches: vec![read(4, 100), read(6, 90)],
+        })
     );
-    assert_eq!(
-        counters("counters: the entry did not run; dispatches: []\n"),
-        Ok((None, Vec::new()))
-    );
-    assert_eq!(
-        counters("counters: the entry did not run; dispatches: []\r\n"),
-        Ok((None, Vec::new()))
-    );
+    let none = Counted {
+        entry: None,
+        dispatches: Vec::new(),
+    };
+    for end in ["\n", "\r\n"] {
+        let line = "counters: the entry did not run; routines: []; dispatches: []";
+        assert_eq!(counters(&format!("{line}{end}")), Ok(none.clone()));
+    }
     // A line the process did not end is an incomplete frame, however whole its
     // text looks.
     let cut = counters(&format!("a diagnostic\n{line}"));
@@ -277,6 +296,15 @@ fn a_malformed_line_of_counters_is_no_list() {
         format!("{}\n", line.replace(" 90", "")),
         format!("{}\n", line.replace("fs.readText 6", "fs.readNothing 6")),
         format!("{}\n", line.replace("yields 3", "yields")),
+        format!("{}\n", line.replace(" charged 5,", "")),
+        format!("{}\n", line.replace("live 8", "live 8, live 8")),
+        format!(
+            "{}\n",
+            line.replace(" routines: [nexus_call 4, nexus_ret 7];", "")
+        ),
+        format!("{}\n", line.replace("nexus_call 4", "nexus_call 0")),
+        format!("{}\n", line.replace("nexus_call", "nexus_ret")),
+        format!("{}\n", line.replace("nexus_call", "call")),
     ] {
         assert!(counters(&malformed).is_err(), "{malformed}");
     }
@@ -348,11 +376,17 @@ fn a_native_run_is_held_to_its_quota() {
         failed(&stand_in(errors), quota, reason);
     }
     // An entry that dispatched nothing may have reached no checkpoint.
-    let idle = "counters: yields 0, peak frames 1, tail transfers 0, peak live 9, \
-                live 0; dispatches: []\n";
-    let unentered = "counters: the entry did not run; dispatches: []\n";
+    let idle = "counters: yields 0, charged 0, peak frames 1, tail transfers 0, \
+                peak live 9, live 0; routines: [nexus_ret 1]; dispatches: []\n";
+    let unentered = "counters: the entry did not run; routines: []; dispatches: []\n";
     for errors in [[idle, idle], [unentered, unentered]] {
         assert_eq!(judged(&stand_in(errors)), Judged::Matched, "{errors:?}");
+    }
+    // One that held a second frame or made a tail transfer has passed one.
+    let second_frame = idle.replace("peak frames 1", "peak frames 2");
+    let transferred = idle.replace("tail transfers 0", "tail transfers 1");
+    for passed in [&second_frame, &transferred] {
+        failed(&stand_in([idle, passed]), Quota::One, never);
     }
     std::fs::remove_dir_all(&directory).expect("the stand-ins are removed");
 }
@@ -550,6 +584,8 @@ struct Resumed<'r, 'h> {
     last: Flag<Option<Transfer>>,
     steps: Flag<usize>,
     yields: RefCell<Vec<Yield>>,
+    /// The units charged when each step ended.
+    charged: RefCell<Vec<u64>>,
 }
 
 impl Code for Resumed<'_, '_> {
@@ -571,11 +607,21 @@ impl Code for Resumed<'_, '_> {
         let before = Frames::of(ctx);
         let step = self.code.step(ctx);
         self.steps.set(self.steps.get() + 1);
+        self.charged.borrow_mut().push(ctx.stats().charged);
         if step == Step::Continue {
             self.last.set(Some(transfer(before, ctx, self.globals)));
         }
         step
     }
+}
+
+/// What the entry of [`Stepwise`] left.
+#[derive(Default)]
+struct Left {
+    steps: usize,
+    yields: Vec<Yield>,
+    charged: Vec<u64>,
+    answer: Option<HostCompletion>,
 }
 
 /// The entry of a run on the stepper, one step at a time.
@@ -584,7 +630,7 @@ struct Stepwise<'p> {
     globals: &'p [FuncId],
     copy: Departure,
     stop: Option<usize>,
-    left: Option<(usize, Vec<Yield>, Option<HostCompletion>)>,
+    left: Option<Left>,
 }
 
 impl Entry for Stepwise<'_> {
@@ -615,14 +661,19 @@ impl Entry for Stepwise<'_> {
             last: Flag::new(None),
             steps: Flag::new(0),
             yields: RefCell::new(Vec::new()),
+            charged: RefCell::new(Vec::new()),
         };
         let mut run = Run {
             code: &code,
             ..self.run
         };
         let ended = run.enter(bindings, first_invocation, &mut &shared);
-        let (steps, yields) = (code.steps.get(), code.yields.take());
-        self.left = Some((steps, yields, shared.answer.take()));
+        self.left = Some(Left {
+            steps: code.steps.get(),
+            yields: code.yields.take(),
+            charged: code.charged.take(),
+            answer: shared.answer.take(),
+        });
         ended
     }
 }
@@ -636,6 +687,8 @@ struct Steps {
     /// The steps executed, and zero for an entry that was not entered.
     steps: usize,
     yields: Vec<Yield>,
+    /// The units charged when each step ended.
+    charged: Vec<u64>,
     /// The answer to the second call of [`Departure::DispatchesAgain`].
     answer: Option<HostCompletion>,
 }
@@ -677,16 +730,23 @@ fn stepwise(
     };
     let outcome = target.run_with(&mut WorldDriver::new(world), &mut watched, streams);
     let dispatches = watched.dispatches;
-    let (steps, yields, answer) = entry.left.unwrap_or_default();
+    let Left {
+        steps,
+        yields,
+        charged,
+        answer,
+    } = entry.left.unwrap_or_default();
     Steps {
         ran: Ran {
             name: "the stepper one step at a time".to_owned(),
             document: outcome.document(),
             dispatches,
+            counters: None,
         },
         events: submitted(&outcome.trace.events),
         steps,
         yields,
+        charged,
         answer,
     }
 }
@@ -1110,6 +1170,139 @@ fn a_long_primitive_charges_after_it_completes() {
     }
 }
 
+/// The module of [`READS_TWICE`] whose `main` joins two lists of 32 times the
+/// elements of `seed`, and answers 0 when the result has `length` elements.
+fn joining(source: &str, seed: &str, length: usize) -> String {
+    let start = source.find("proc main").expect("a main");
+    format!(
+        "{}fn doubled
+  takes {{items: List(U8)}}
+  returns twice: List(U8)
+  do
+    return List.concat(items items)
+endfn
+
+proc main
+  takes {{args: EnvReadArgs notes: DirReadText}}
+  returns code: ExitCode
+  performs {{DirReadText}}
+  do
+    let seed: List(U8) be [{seed}] endlet
+    let left be doubled(doubled(doubled(doubled(doubled(seed))))) endlet
+    let right be doubled(doubled(doubled(doubled(doubled(seed))))) endlet
+    let joined be List.concat(left right) endlet
+    if Equatable.equal(List.length(joined) {length}u64) then
+      return ExitCode(0u8)
+    else
+      return ExitCode(1u8)
+    endif
+endproc
+",
+        &source[..start]
+    )
+}
+
+/// 06 Scheduling: a long primitive runs to its end, and "its proportional work
+/// is charged at the next checkpoint". Two lists of 100,000 elements are
+/// concatenated in source. The program charges at least 100,000 units more than
+/// the same program with empty lists, on the stepper and in the linked process,
+/// which charge the same at both quotas. On the stepper the concatenation is one
+/// step, and at a quota that lasts until it, the run yields once, at the
+/// checkpoint that ends that step.
+#[test]
+fn a_long_primitive_charges_its_work() {
+    const ELEMENTS: usize = 100_000;
+    const SEED: usize = ELEMENTS / 32;
+    /// The copies of the ten doublings before the concatenation: each of the
+    /// two lists copies twice, four, eight, 16 and 32 times the seed.
+    const BEFORE: u64 = 2 * 62 * SEED as u64;
+    const COPIED: u64 = 2 * ELEMENTS as u64;
+    let id = READS_TWICE;
+    let cases = corpus_of("long-primitive", id, "matched");
+    let path = cases.join("RUNTIME").join(id).join("tree").join(MAIN);
+    let original = std::fs::read_to_string(&path).expect("the module reads");
+    let native = native_target()
+        .map_err(|reason| not_run("a_long_primitive_charges_its_work", reason))
+        .is_ok();
+    // The run of the program with lists of 32 times `seed` elements: one step
+    // at a time at each of `quotas`, and what each process of it charged.
+    let runs = |seed: usize, quotas: &[u64]| {
+        let source = joining(&original, &vec!["1u8"; seed].join(" "), 64 * seed);
+        std::fs::write(&path, source).expect("the module is written");
+        let corpus = Corpus::discover(&cases).expect("the copy loads");
+        let case = corpus_case(&corpus, id);
+        let (target, world) = (prepared(case), world(case));
+        let reference = interpreted(id, &target, &world, MemoryBudget::DEFAULT.bytes);
+        let run =
+            decode_target_run(None, reference.document.as_bytes()).expect("a run");
+        assert_eq!(run.application_code, Some(0), "{seed} elements");
+        let same = |ran: &Ran| {
+            let difference = compare(&reference.document, &ran.document);
+            assert_eq!(difference, Ok(None), "{}", ran.name);
+        };
+        let steps: Vec<Steps> = quotas
+            .iter()
+            .map(|&quota| {
+                let run = stepwise(&target, &world, quota, Departure::Faithful, None);
+                same(&run.ran);
+                run
+            })
+            .collect();
+        let mut processes = Vec::new();
+        if native {
+            // Each module is built afresh: an executable is kept by the case.
+            let native = Native::new(&format!("long-primitive-{seed}"));
+            let executable = executable(&native, case);
+            let world = case.directory().join("world.vibon");
+            for &quota in Quota::ALL {
+                let (ran, status) = process(id, &executable, &world, quota, None);
+                assert_eq!(status, 0, "{}", ran.name);
+                same(&ran);
+                processes.push(ran.counters.expect("the entry ran"));
+            }
+        }
+        (steps, processes)
+    };
+
+    // It lasts past the doublings, and not past the concatenation. The rest of
+    // the program is far below the margin on either side.
+    let lasting = BEFORE + COPIED / 2;
+    let quotas = [1, lasting, UNBOUNDED];
+    let (long, long_processes) = runs(SEED, &quotas);
+    let (empty, empty_processes) = runs(0, &quotas);
+    let charged = |run: &Steps| *run.charged.last().expect("a step");
+    for (long, empty) in long.iter().zip(&empty) {
+        let more = charged(long) - charged(empty);
+        assert!(more >= ELEMENTS as u64, "{more} units");
+        assert_eq!(more, BEFORE + COPIED, "a unit for each copied element");
+        assert_eq!(long.steps, empty.steps, "a long primitive adds no step");
+    }
+    for (stepped, processes) in [(&long, &long_processes), (&empty, &empty_processes)] {
+        for run in stepped {
+            assert_eq!(charged(run), charged(&stepped[0]), "at every quota");
+        }
+        for process in processes {
+            assert_eq!(process.charged, charged(&stepped[0]), "{process:?}");
+        }
+    }
+
+    // The step of the concatenation is the one that charges the most.
+    let one = &long[0].charged;
+    let before = |step: usize| step.checked_sub(1).map_or(0, |last| one[last]);
+    let step = (0..one.len())
+        .max_by_key(|&step| one[step] - before(step))
+        .expect("a step");
+    assert!(one[step] - before(step) >= COPIED);
+    let yields: Vec<usize> = long[1].yields.iter().map(|at| at.steps).collect();
+    assert_eq!(yields, [step + 1], "at the next checkpoint and no later");
+    assert_eq!(empty[1].yields, [], "the program itself is far below it");
+    uncaptured(&format!(
+        "long primitive: {} units, {} with empty lists, {} processes",
+        charged(&long[0]),
+        charged(&empty[0]),
+        long_processes.len() + empty_processes.len()
+    ));
+}
 // --- Invocation guards ------------------------------------------------------
 
 /// The module of [`READS_TWICE`] with its `main` replaced by `statements` and

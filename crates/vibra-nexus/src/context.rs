@@ -154,6 +154,21 @@ pub struct Stats {
     /// the memory limit and live until the context ends, so a context that
     /// holds nothing else has them live.
     pub type_bytes: u64,
+    /// The units charged for proportional work: what [`Context::add_charge`]
+    /// was given, and not the unit each checkpoint costs. It is the same at
+    /// every quota.
+    #[cfg(feature = "counters")]
+    pub charged: u64,
+}
+
+impl Stats {
+    /// Counts `units` of proportional work. It is never inlined, so that an
+    /// archive that counts has its symbol and one that does not has none.
+    #[cfg(feature = "counters")]
+    #[inline(never)]
+    const fn count_charged(&mut self, units: u64) {
+        self.charged = self.charged.saturating_add(units);
+    }
 }
 
 /// What a running program says of a function that a function value may name:
@@ -391,6 +406,8 @@ impl<'h> Context<'h> {
     /// Charges quota for proportional work inside the step in progress, so a
     /// long primitive is paid for at the next checkpoint.
     pub const fn add_charge(&mut self, units: u64) {
+        #[cfg(feature = "counters")]
+        self.stats.count_charged(units);
         self.charge = self.charge.saturating_add(units);
     }
 

@@ -253,6 +253,38 @@ pub const ROUTINES: &[Routine] = &[
     },
 ];
 
+/// The position of the routine `name` in [`ROUTINES`], by which its calls are
+/// counted. It is evaluated at compile time, where a name that is not in the
+/// list is an error.
+const fn position(name: &str) -> usize {
+    let mut rest = ROUTINES;
+    let mut position = 0;
+    loop {
+        assert!(!rest.is_empty(), "no routine has this name");
+        if let Some((routine, after)) = rest.split_first() {
+            if same(routine.name.as_bytes(), name.as_bytes()) {
+                return position;
+            }
+            rest = after;
+            position += 1;
+        }
+    }
+}
+
+/// Whether two texts are equal, at compile time.
+const fn same(mut left: &[u8], mut right: &[u8]) -> bool {
+    loop {
+        match (left.split_first(), right.split_first()) {
+            (None, None) => return true,
+            (Some((one, ones)), Some((other, others))) if *one == *other => {
+                left = ones;
+                right = others;
+            }
+            _ => return false,
+        }
+    }
+}
+
 /// What a routine can reach: the context and the admitted program. It lives on
 /// the dispatcher's stack for one step, and `*mut NexusContext` is its address.
 pub(crate) struct Session<'a, 'h> {
@@ -409,14 +441,20 @@ struct Shape {
     cases: Vec<(&'static str, u32)>,
 }
 
-/// Turns `ctx` into the session and runs `body` on it; answers the status.
+/// Turns `ctx` into the session and runs `body` on it; answers the status. The
+/// harness counts the call at `position`, that of the routine in [`ROUTINES`],
+/// and the shipped archive counts nothing.
 fn routine(
     ctx: *mut NexusContext,
+    position: usize,
     body: impl FnOnce(&mut Session<'_, '_>) -> Done<u32>,
 ) -> u32 {
     if ctx.is_null() {
         return STATUS_TRAP;
     }
+    #[cfg(feature = "harness")]
+    crate::harness::count_routine(position);
+    let _ = position;
     // SAFETY: every routine is `unsafe` with the precondition that `ctx` is
     // the handle the dispatcher passed to the running step function. The
     // dispatcher made it from `&mut Session` and passes it to no one else, so
@@ -433,10 +471,11 @@ fn routine(
 /// the low 32 bits are the block, the high 32 the status.
 fn selector(
     ctx: *mut NexusContext,
+    position: usize,
     body: impl FnOnce(&mut Session<'_, '_>) -> Done<u32>,
 ) -> u64 {
     let mut block = 0;
-    let status = routine(ctx, |session| {
+    let status = routine(ctx, position, |session| {
         block = body(session)?;
         Ok(STATUS_CONTINUE)
     });
@@ -483,7 +522,7 @@ pub unsafe extern "C" fn nexus_call(
     dst: u32,
     resume: u32,
 ) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_call") }, |session| {
         let args = session.operands(args, argc)?;
         let info = session.direct(function, args.len())?;
         let resume = session.block(resume)?;
@@ -509,7 +548,7 @@ pub unsafe extern "C" fn nexus_call_value(
     resume: u32,
     origin: u32,
 ) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_call_value") }, |session| {
         let origin = session.origin(origin)?;
         let args = session.operands(args, argc)?;
         let resume = session.block(resume)?;
@@ -534,7 +573,7 @@ pub unsafe extern "C" fn nexus_tail_call(
     args: *const u32,
     argc: u32,
 ) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_tail_call") }, |session| {
         let args = session.operands(args, argc)?;
         let info = session.direct(function, args.len())?;
         session.ctx.tail_call(function, info.slots, args)?;
@@ -556,13 +595,17 @@ pub unsafe extern "C" fn nexus_tail_call_value(
     argc: u32,
     origin: u32,
 ) -> u32 {
-    routine(ctx, |session| {
-        let origin = session.origin(origin)?;
-        let args = session.operands(args, argc)?;
-        let program = session.callable();
-        session.ctx.tail_call_value(callee, args, origin, program)?;
-        Ok(STATUS_CONTINUE)
-    })
+    routine(
+        ctx,
+        const { position("nexus_tail_call_value") },
+        |session| {
+            let origin = session.origin(origin)?;
+            let args = session.operands(args, argc)?;
+            let program = session.callable();
+            session.ctx.tail_call_value(callee, args, origin, program)?;
+            Ok(STATUS_CONTINUE)
+        },
+    )
 }
 
 /// An `await` of the plan in the borrowed slot `plan`, at origin ordinal
@@ -583,7 +626,7 @@ pub unsafe extern "C" fn nexus_await(
     dst: u32,
     resume: u32,
 ) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_await") }, |session| {
         let origin = session.origin(origin)?;
         let resume = session.block(resume)?;
         session.ctx.await_plan(plan, origin, dst, resume)?;
@@ -604,7 +647,7 @@ pub unsafe extern "C" fn nexus_tail_await(
     plan: u32,
     origin: u32,
 ) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_tail_await") }, |session| {
         let origin = session.origin(origin)?;
         session.ctx.tail_await(plan, origin)?;
         Ok(STATUS_CONTINUE)
@@ -649,7 +692,7 @@ pub unsafe extern "C" fn nexus_host(
     dst: u32,
     resume: u32,
 ) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_host") }, |session| {
         let args = session.operands(args, count)?;
         let index = usize::try_from(op).unwrap_or(usize::MAX);
         let Some(op) = HOST_OPERATIONS.get(index).copied() else {
@@ -680,7 +723,7 @@ pub unsafe extern "C" fn nexus_host(
 /// The contract of the module.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nexus_ret(ctx: *mut NexusContext, slot: u32) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_ret") }, |session| {
         Ok(if session.ctx.ret(slot)? {
             STATUS_DONE
         } else {
@@ -704,7 +747,7 @@ pub unsafe extern "C" fn nexus_global(
     dst: u32,
     resume: u32,
 ) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_global") }, |session| {
         let index = usize::try_from(global).unwrap_or(usize::MAX);
         let Some(initializer) = session.code.globals.get(index).copied() else {
             return Err(session.defect());
@@ -737,7 +780,7 @@ pub unsafe extern "C" fn nexus_trap(
     code: u32,
     origin: u32,
 ) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_trap") }, |session| {
         let origin = session.origin(origin)?;
         Err(match trap_of_number(code) {
             Some(trap) => session.ctx.trap(trap, origin),
@@ -758,7 +801,7 @@ pub unsafe extern "C" fn nexus_scalar(
     class: u32,
     bits: u64,
 ) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_scalar") }, |session| {
         let Some(class) = scalar_class(class) else {
             return Err(session.defect());
         };
@@ -779,7 +822,7 @@ pub unsafe extern "C" fn nexus_constant(
     dst: u32,
     constant: u32,
 ) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_constant") }, |session| {
         let index = usize::try_from(constant).unwrap_or(usize::MAX);
         let code = session.code;
         match code.constants.get(index) {
@@ -805,7 +848,7 @@ pub unsafe extern "C" fn nexus_constant(
 /// The contract of the module.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nexus_copy(ctx: *mut NexusContext, dst: u32, src: u32) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_copy") }, |session| {
         session.ctx.copy(dst, src)?;
         Ok(STATUS_CONTINUE)
     })
@@ -818,7 +861,7 @@ pub unsafe extern "C" fn nexus_copy(ctx: *mut NexusContext, dst: u32, src: u32) 
 /// The contract of the module.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nexus_move(ctx: *mut NexusContext, dst: u32, src: u32) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_move") }, |session| {
         session.ctx.move_slot(dst, src)?;
         Ok(STATUS_CONTINUE)
     })
@@ -831,7 +874,7 @@ pub unsafe extern "C" fn nexus_move(ctx: *mut NexusContext, dst: u32, src: u32) 
 /// The contract of the module.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nexus_drop(ctx: *mut NexusContext, slot: u32) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_drop") }, |session| {
         session.ctx.drop_slot(slot)?;
         Ok(STATUS_CONTINUE)
     })
@@ -851,7 +894,7 @@ pub unsafe extern "C" fn nexus_op(
     left: u32,
     right: u32,
 ) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_op") }, |session| {
         let Some(op) = decode_scalar_op(op) else {
             return Err(session.defect());
         };
@@ -881,7 +924,7 @@ pub unsafe extern "C" fn nexus_intrinsic(
     dst: u32,
     origin: u32,
 ) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_intrinsic") }, |session| {
         let operands = session.operands(operands, count)?;
         let index = usize::try_from(row).unwrap_or(usize::MAX);
         let Some(row) = INTRINSICS.get(index).copied() else {
@@ -909,7 +952,7 @@ pub unsafe extern "C" fn nexus_build(
     cells: *const u32,
     count: u32,
 ) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_build") }, |session| {
         let cells = session.operands(cells, count)?;
         let Some(kind) = object_kind(kind) else {
             return Err(session.defect());
@@ -932,7 +975,7 @@ pub unsafe extern "C" fn nexus_cell(
     object: u32,
     index: u32,
 ) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_cell") }, |session| {
         session.ctx.cell(dst, object, index)?;
         Ok(STATUS_CONTINUE)
     })
@@ -950,7 +993,7 @@ pub unsafe extern "C" fn nexus_variant(
     dst: u32,
     object: u32,
 ) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_variant") }, |session| {
         session.ctx.variant_of(dst, object)?;
         Ok(STATUS_CONTINUE)
     })
@@ -970,7 +1013,7 @@ pub unsafe extern "C" fn nexus_function(
     captures: *const u32,
     count: u32,
 ) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_function") }, |session| {
         let captures = session.operands(captures, count)?;
         let info = session.function(function)?;
         if !info.env {
@@ -999,7 +1042,7 @@ pub unsafe extern "C" fn nexus_plan(
     captures: *const u32,
     count: u32,
 ) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_plan") }, |session| {
         let captures = session.operands(captures, count)?;
         let info = session.direct(function, captures.len())?;
         session.ctx.plan(dst, function, info.slots, captures)?;
@@ -1020,7 +1063,7 @@ pub unsafe extern "C" fn nexus_type(
     dst: u32,
     index: u32,
 ) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_type") }, |session| {
         session.ctx.type_descriptor(dst, index)?;
         Ok(STATUS_CONTINUE)
     })
@@ -1046,7 +1089,7 @@ pub unsafe extern "C" fn nexus_instantiate(
     args: *const u32,
     count: u32,
 ) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_instantiate") }, |session| {
         let args = session.operands(args, count)?;
         session.ctx.instantiate(dst, index, args)?;
         Ok(STATUS_CONTINUE)
@@ -1068,7 +1111,7 @@ pub unsafe extern "C" fn nexus_branch(
     then_block: u32,
     else_block: u32,
 ) -> u64 {
-    selector(ctx, |session| {
+    selector(ctx, const { position("nexus_branch") }, |session| {
         let block = session.ctx.branch(cond, then_block, else_block)?;
         session.block(block)
     })
@@ -1090,7 +1133,7 @@ pub unsafe extern "C" fn nexus_switch(
     count: u32,
     default: u32,
 ) -> u64 {
-    selector(ctx, |session| {
+    selector(ctx, const { position("nexus_switch") }, |session| {
         let targets = session.list(targets, count, MAX_SWITCH_TARGETS)?;
         let block = session.ctx.switch(value, targets, default)?;
         session.block(block)
@@ -1121,7 +1164,7 @@ pub unsafe extern "C" fn nexus_select(
     args: *const u32,
     count: u32,
 ) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_select") }, |session| {
         let part = match part {
             SELECT_MEMBER => Part::Member(index),
             SELECT_CHOICE => Part::Choice(index),
@@ -1146,7 +1189,7 @@ pub unsafe extern "C" fn nexus_sealed(
     dst: u32,
     object: u32,
 ) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_sealed") }, |session| {
         session.ctx.sealed_of(dst, object)?;
         Ok(STATUS_CONTINUE)
     })
@@ -1166,7 +1209,7 @@ pub unsafe extern "C" fn nexus_world(
     dst: u32,
     resume: u32,
 ) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_world") }, |session| {
         let member = match row.checked_sub(1) {
             None => None,
             Some(i) => Some(
@@ -1194,7 +1237,7 @@ pub unsafe extern "C" fn nexus_world(
 /// The contract of the module.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn nexus_reduce(ctx: *mut NexusContext) -> u32 {
-    routine(ctx, |session| {
+    routine(ctx, const { position("nexus_reduce") }, |session| {
         session.ctx.reduce()?;
         Ok(STATUS_CONTINUE)
     })
