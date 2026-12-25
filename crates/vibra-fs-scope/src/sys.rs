@@ -237,7 +237,8 @@ pub(crate) enum How {
 /// The system calls of the POSIX adapter, one method each.
 pub(crate) trait Calls {
     /// `open(2)` of the root's `path` with `O_RDONLY | O_DIRECTORY |
-    /// O_NOFOLLOW | O_CLOEXEC`.
+    /// O_NOFOLLOW | O_CLOEXEC`. The descriptor is above those of the standard
+    /// streams, also in a process that has one of them closed.
     fn open(&self, path: &Path) -> Result<RawFd, Errno>;
     /// `lstat(2)` of the root's `path`, not following a link.
     fn lstat(&self, path: &Path) -> Result<Stat, Errno>;
@@ -1003,7 +1004,22 @@ mod real {
                 libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
             // SAFETY: `path` is a NUL-terminated string that outlives the
             // call; no mode is passed, since the flags create nothing.
-            checked(unsafe { libc::open(path.as_ptr(), flags) })
+            let fd = checked(unsafe { libc::open(path.as_ptr(), flags) })?;
+            if fd > libc::STDERR_FILENO {
+                return Ok(fd);
+            }
+            // The process was started with a standard stream closed, and
+            // `open` gives the lowest free number. A root held there would be
+            // taken for the stream, which the process does not have.
+            // SAFETY: `fd` is the descriptor opened above, and
+            // `F_DUPFD_CLOEXEC` takes the least number of the copy.
+            let above = checked(unsafe {
+                libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, libc::STDERR_FILENO + 1)
+            });
+            // The copy, or its failure, is the answer; the original is only
+            // read from, so its close has nothing to report.
+            let _ = self.close(fd);
+            above
         }
 
         fn lstat(&self, path: &Path) -> Result<Stat, Errno> {

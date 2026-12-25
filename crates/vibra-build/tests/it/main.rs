@@ -26,6 +26,7 @@ mod targets;
 mod process;
 
 mod adapters;
+mod authority_startup;
 mod command;
 mod depth;
 mod discovery;

@@ -1133,6 +1133,54 @@ mod harness {
                 "`stack` is given twice",
             ),
             (&["one", "stack=65536", "1"], world, "expected a quota"),
+            (&["one", "driver="], world, "names no fault"),
+            (&["one", "driver=none"], world, "names no fault"),
+            (
+                &["one", "driver=observed:fs.readText:1"],
+                world,
+                "names no fault",
+            ),
+            (&["one", "driver=wrongReply"], world, "names no fault"),
+            (
+                &["one", "driver=wrongReply:fs.readText"],
+                world,
+                "names no fault",
+            ),
+            (
+                &["one", "driver=wrongReply:fs.readText:0"],
+                world,
+                "names no fault",
+            ),
+            (
+                &["one", "driver=wrongReply:fs.readText:+1"],
+                world,
+                "names no fault",
+            ),
+            (
+                &["one", "driver=wrongReply:fs.readText:1:1"],
+                world,
+                "names no fault",
+            ),
+            (
+                &["one", "driver=wrongReply:fs.read:1"],
+                world,
+                "names no fault",
+            ),
+            (
+                &["one", "driver=WrongReply:fs.readText:1"],
+                world,
+                "names no fault",
+            ),
+            (
+                &["one", "driver=late:fs.readText:1"],
+                world,
+                "names no fault",
+            ),
+            (
+                &["one", "driver=observed", "driver=observed"],
+                world,
+                "`driver` is given twice",
+            ),
         ] {
             let before = steps();
             let (status, stdout, stderr) =

@@ -9,7 +9,13 @@
 //!   limit of the context in bytes, a decimal number. Without it the limit is
 //!   [`SYSTEM_MEMORY_LIMIT`]. After them come the named controls, `name=value`,
 //!   in any order and each at most once. `stack` is the size in bytes, above
-//!   zero, of the native stack the launch runs on: [`on_stack`].
+//!   zero, of the native stack the launch runs on: [`on_stack`]. `driver` puts
+//!   a driver over that of the world, which writes down what it is asked:
+//!   `observed`, or a fault at one call, `wrongReply:<operation>:<n>` or
+//!   `outcomeUnknown:<operation>:<n>`, where `<operation>` is the wire symbol
+//!   and `<n>` counts the calls of that operation that reach the driver, those
+//!   of startup included, from one. Only a program has a world of its own, so
+//!   an object that holds a root takes no `driver`.
 //! - **Standard input.** One `@hostWorld.v2` document of at most [`MAX_WORLD`]
 //!   bytes.
 //! - **Standard output.** One `@targetRun.v2` document, the one
@@ -18,7 +24,10 @@
 //! - **Standard error.** The lines of [`crate::launch`], and then one line
 //!   with the counters of the context and the dispatches of the entry. The
 //!   conformance harness reads it: the yields show that the run had its quota,
-//!   and the dispatches that no operation was submitted twice.
+//!   and the dispatches that no operation was submitted twice. With the
+//!   control `driver` a last line, `driver: [...]`, has each acquisition, call
+//!   and release that reached the driver, in order, each with the number of its
+//!   resource, and the fault after the call it was injected into.
 //! - **Status.** [`crate::exit_status`] of the ending. An input that is no
 //!   world, or an argument the harness does not know, is no ending of a
 //!   program, since none was launched: the status is [`HARNESS_FAILURE`]. The
@@ -64,13 +73,16 @@
 use std::convert::Infallible;
 use std::ffi::OsString;
 use std::io::{Read, Write};
-use std::num::NonZeroUsize;
+use std::num::{NonZeroU64, NonZeroUsize};
 use std::ops::Range;
 
-use vibra_host::driver::Driver;
+use vibra_host::driver::{
+    Acquire, Action, Completion, Driver, DriverIdentity, Gate, Measured, Progress,
+    Resolved, ResourceId,
+};
 use vibra_host::exit::StatusTarget;
 use vibra_host::launch::{Dispatch, Observation, Watched, document, observed};
-use vibra_host::recipe::BindingPlan;
+use vibra_host::recipe::{BindingPlan, Provider};
 use vibra_host::root_data::{
     Frame, FrameDiagnostic, FrameFailure, NoHost, RootCounters, RootEnding, RootKind,
     RootRecord, TestEnding, TestInput, TestReport, TestTable, encode_frame,
@@ -78,7 +90,10 @@ use vibra_host::root_data::{
 use vibra_host::world::{HostWorld, Output, WorldDriver, decode_world};
 use vibra_ir::arena::tree::{Node, Tree, TypeRow};
 use vibra_ir::authority::HostContext;
-use vibra_ir::authority::{Entered, Entry, GrantToken};
+use vibra_ir::authority::{
+    Entered, Entry, GrantToken, HostErrorCase, HostOk, HostReply,
+};
+use vibra_ir::external::host::{HostOp, HostType, host_row};
 use vibra_ir::{SourceOrigin, Trap};
 use vibra_nexus::entry::{Root, Rooted, Run};
 use vibra_nexus::tree::{NODE_LIMIT, WalkError, walk};
@@ -240,12 +255,152 @@ fn run_admitted<D: Driver>(
     exit
 }
 
+/// A way the driver of a controlled run misbehaves.
+#[derive(Clone, Copy, Debug)]
+enum Fault {
+    /// The action runs, and its reply is of another type than the row's.
+    WrongReply,
+    /// The action runs, and the driver does not know whether it did.
+    OutcomeUnknown,
+}
+
+impl Fault {
+    /// The fault's name in the control `driver`, and in the log.
+    const fn name(self) -> &'static str {
+        match self {
+            Self::WrongReply => "wrongReply",
+            Self::OutcomeUnknown => "outcomeUnknown",
+        }
+    }
+
+    /// `completion` of a call of `op` as this fault leaves it. `None` for a
+    /// call that did not complete: the driver has no reply to spoil.
+    fn spoil(self, op: HostOp, completion: &Completion) -> Option<Completion> {
+        let Completion::Completed { progress, .. } = completion else {
+            return None;
+        };
+        Some(match self {
+            Self::WrongReply => Completion::Completed {
+                reply: HostReply::Ok(match op.row().ok {
+                    HostType::Void => HostOk::U64(0),
+                    _ => HostOk::Void,
+                }),
+                progress: *progress,
+            },
+            Self::OutcomeUnknown => Completion::Completed {
+                reply: HostReply::Err(HostErrorCase::new(
+                    op.row().error,
+                    "outcomeUnknown",
+                )?),
+                progress: Progress {
+                    input: Measured::Uncertain,
+                    output: Measured::Uncertain,
+                },
+            },
+        })
+    }
+}
+
+/// What the control `driver` asks: a fault at the call of an operation with
+/// this number, or none.
+#[derive(Clone, Copy, Debug)]
+struct DriverControl {
+    fault: Option<(Fault, HostOp, NonZeroU64)>,
+}
+
+impl DriverControl {
+    /// The control `value` spells, if it spells one.
+    fn parse(value: &str) -> Option<Self> {
+        if value == "observed" {
+            return Some(Self { fault: None });
+        }
+        let (name, call) = value.split_once(':')?;
+        let (symbol, number) = call.split_once(':')?;
+        let fault = [Fault::WrongReply, Fault::OutcomeUnknown]
+            .into_iter()
+            .find(|fault| fault.name() == name)?;
+        let call = number.parse::<NonZeroU64>().ok()?;
+        // One spelling: no sign and no leading zero.
+        (call.to_string() == number).then_some(())?;
+        Some(Self {
+            fault: Some((fault, host_row(symbol)?.op, call)),
+        })
+    }
+}
+
+/// The driver of a world that writes down what reaches it, and that misbehaves
+/// at the call its control names. It repeats nothing and holds nothing back:
+/// a second submission is a second line of the log.
+#[derive(Debug)]
+struct ControlledDriver<'l> {
+    world: WorldDriver,
+    control: DriverControl,
+    /// The calls of the operation the control names.
+    calls: u64,
+    log: &'l mut Vec<String>,
+}
+
+impl ControlledDriver<'_> {
+    fn output(&self) -> Output<'_> {
+        self.world.output()
+    }
+}
+
+impl Driver for ControlledDriver<'_> {
+    fn identity(&self, provider: Provider) -> Option<DriverIdentity> {
+        self.world.identity(provider)
+    }
+
+    fn acquire(&mut self, provider: Provider, resource: &Resolved) -> Acquire {
+        let acquired = self.world.acquire(provider, resource);
+        let how = match &acquired {
+            Acquire::Acquired(ResourceId(held)) => held.to_string(),
+            Acquire::Refused => "refused".to_owned(),
+            Acquire::Failed(_) => "failed".to_owned(),
+        };
+        self.log.push(format!("acquire {} {how}", provider.atom()));
+        acquired
+    }
+
+    fn release(&mut self, resource: ResourceId) -> Result<(), String> {
+        self.log.push(format!("release {}", resource.0));
+        self.world.release(resource)
+    }
+
+    fn call(
+        &mut self,
+        resource: ResourceId,
+        action: &Action<'_>,
+        gate: &mut dyn Gate,
+    ) -> Completion {
+        let completion = self.world.call(resource, action, gate);
+        let mut line = format!("call {} {}", action.op.symbol(), resource.0);
+        let spoiled = self
+            .control
+            .fault
+            .filter(|(_, op, _)| *op == action.op)
+            .and_then(|(fault, op, call)| {
+                self.calls = self.calls.saturating_add(1);
+                let spoiled = (self.calls == call.get())
+                    .then(|| fault.spoil(op, &completion))
+                    .flatten()?;
+                line.push(' ');
+                line.push_str(fault.name());
+                Some(spoiled)
+            });
+        self.log.push(line);
+        spoiled.unwrap_or(completion)
+    }
+}
+
 /// What the arguments ask of a run.
 struct Controls {
     quota: u64,
     limit: u64,
     /// The bytes of the native stack, or that of the process's first thread.
     stack: Option<NonZeroUsize>,
+    /// The driver over that of the world, or that of the world alone.
+    driver: Option<DriverControl>,
 }
 
 /// The controls the arguments give, or what is wrong with them.
@@ -276,6 +431,7 @@ fn controls(arguments: &[OsString]) -> Result<Controls, String> {
         quota,
         limit,
         stack: None,
+        driver: None,
     };
     let mut given = Vec::new();
     for argument in named {
@@ -297,6 +453,12 @@ fn controls(arguments: &[OsString]) -> Result<Controls, String> {
                     format!("the stack {value:?} is no number of bytes above zero")
                 })?;
                 controls.stack = Some(bytes);
+            }
+            "driver" => {
+                let driver = DriverControl::parse(value).ok_or_else(|| {
+                    format!("the driver control {value:?} names no fault at a call")
+                })?;
+                controls.driver = Some(driver);
             }
             _ => return Err(format!("unknown control `{name}`")),
         }
@@ -704,8 +866,13 @@ pub unsafe fn launch_harness(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> i32 {
-    let controls = match controls(arguments) {
-        Ok(Controls { quota, limit, .. }) => (quota, limit),
+    let (controls, control) = match controls(arguments) {
+        Ok(Controls {
+            quota,
+            limit,
+            driver,
+            ..
+        }) => ((quota, limit), driver),
         Err(reason) => return failed(stderr, &reason),
     };
     // SAFETY: forwarded; the caller's contract is that of admission.
@@ -713,6 +880,9 @@ pub unsafe fn launch_harness(
         // SAFETY: as above.
         Ok(None) => unsafe { admit(program) },
         Ok(Some((image, record))) => {
+            if control.is_some() {
+                return failed(stderr, "a root has no driver to control");
+            }
             let input = match record.root {
                 RootKind::Expression => no_input(stdin).map(|()| TestInput::default()),
                 RootKind::Test => test_input(stdin),
@@ -732,15 +902,33 @@ pub unsafe fn launch_harness(
         Ok(world) => world,
         Err(reason) => return failed(stderr, &reason),
     };
-    let driver = |_: &BindingPlan| WorldDriver::new(&world);
-    exit_status(&run_admitted(
+    let world = WorldDriver::new(&world);
+    let Some(control) = control else {
+        return exit_status(&run_admitted(
+            &program,
+            controls,
+            |_| world,
+            WorldDriver::output,
+            stdout,
+            stderr,
+        ));
+    };
+    let mut log = Vec::new();
+    let exit = run_admitted(
         &program,
         controls,
-        driver,
-        WorldDriver::output,
+        |_| ControlledDriver {
+            world,
+            control,
+            calls: 0,
+            log: &mut log,
+        },
+        ControlledDriver::output,
         stdout,
         stderr,
-    ))
+    );
+    write_line(stderr, &format!("driver: [{}]", log.join(", ")));
+    exit_status(&exit)
 }
 
 /// The mark of the `harness` archive, as `entry::vibra_archive_system` is of the

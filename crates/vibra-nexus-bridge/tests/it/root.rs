@@ -495,6 +495,7 @@ mod harness {
             (&["expression"], b"", "neither `one` nor `unbounded`"),
             (&["one", "@expression"], b"", "no number of bytes"),
             (&["one"], record.as_bytes(), "a root reads no input"),
+            (&["one", "driver=observed"], b"", "a root has no driver"),
             (&["one"], world, "a root reads no input"),
             (&["one"], b"\n", "a root reads no input"),
         ] {
