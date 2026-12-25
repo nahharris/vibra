@@ -132,6 +132,8 @@ its level MUST agree with it.
 | `@tool.unsupportedValue` | `@error` |
 | `@tool.unsupportedTarget` | `@error` |
 | `@tool.missingLinkTool` | `@error` |
+| `@tool.missingSdk` | `@error` |
+| `@tool.incompatibleToolchain` | `@error` |
 | `@tool.linkFailed` | `@error` |
 | `@tool.buildFileFailed` | `@error` |
 | `@tool.incompatibleArtifact` | `@error` |
@@ -448,10 +450,12 @@ change to this table, with a positive case and a nearest negative case.
 | a tool limit reached, with an unknown, incomplete status | `@tool.limitExceeded`; the predicate when the limit stopped an obligation, whose status is then `unknown` and which gets no `@contract.unproved`; for [source nesting](05-tooling.md#program-arguments-execution-and-evaluation), the first token in source order nested more than the limit, the document's only diagnostic; for a test item that exhausts its work, attributed to the item; otherwise no location |
 | a value that cannot be shown: a function, a plan, or a grant, including one an interface value holds | `@tool.unsupportedValue`, the observed expression when one exists; for the root of an [`interpret` case](#case-operations-and-inputs), its whole declaration |
 | a build for a platform the toolchain does not emit | `@tool.unsupportedTarget`, no location |
-| a missing platform linker | `@tool.missingLinkTool`, no location |
-| a failed link step | `@tool.linkFailed`, no location |
+| a missing platform linker, including the Linux compiler driver | `@tool.missingLinkTool`, no location |
+| a required SDK or sysroot absent at discovery, including missing C library startup or link files queried through the Linux compiler driver | `@tool.missingSdk`, no location |
+| an installed SDK, compiler or linker outside its version pin | `@tool.incompatibleToolchain`, no location |
+| a selected linker that fails to start or runs and fails | `@tool.linkFailed`, no location |
 | a file or directory of a build that cannot be read or written | `@tool.buildFileFailed`, no location |
-| an artifact whose ABI, registry, or identities the runtime cannot admit | `@tool.incompatibleArtifact`, no location |
+| a runtime archive declaring another target or launcher profile before linking, or an artifact whose ABI, registry, or identities the runtime cannot admit | `@tool.incompatibleArtifact`, no location |
 | a [conflicting fixture](04-programs-and-packages.md#test-worlds-and-grants) of `TestWorld.directory`: a `files` key that is empty or a proper prefix of another key | `@test.conflictingFixture`, the `await` of the call; the test is `@test.invalid` |
 
 - Both traps mean the toolchain or runtime is wrong, not the program's
@@ -597,6 +601,43 @@ this specification. They are never regenerated from an engine's output.
   example and the nearest failing one.
 - A handler that does not exist is unavailable and fails any gate that needs
   it.
+
+### Controlled driver cases
+
+The test suite MUST read the separate `conformance/driver/<fault>/case.toml`
+corpus. Each case tests the [driver refusal order](05-tooling.md#native-driver-refusals).
+The directory names the rule instance. The closed TOML tables below have
+only required string fields. Reject malformed cases before any build.
+
+- Root fields are `operation = "driverBuild"` and `profile = "nativeV1"`.
+- `[inputs]` has `fixture = "minimalBinary"` and one `fault` matching
+  the directory. The runner supplies its known-good single binary project,
+  host triple and pinned tools. Only the following selectors are valid.
+- `[expect]` is the refusal envelope. It has `code` from the table,
+  `level = "@error"`, `location = "none"` (the diagnostic document's
+  no-location span), `target = "requested"` and `toolchain = "selected"`.
+  Compare exactly one diagnostic, including the actual binary name, requested
+  triple and toolchain identity from the test setup, independent of the
+  driver's output. Never compare free prose or treat an exit status as proof.
+
+| Fault selector | Expected code |
+| --- | --- |
+| `unsupported-target` | `@tool.unsupportedTarget` |
+| `missing-linker` | `@tool.missingLinkTool` |
+| `missing-sdk` | `@tool.missingSdk` |
+| `version-mismatch` | `@tool.incompatibleToolchain` |
+| `file-io` | `@tool.buildFileFailed` |
+| `spawn-failure`, `link-failure` | `@tool.linkFailed` |
+| `incompatible-artifact` | `@tool.incompatibleArtifact` |
+
+Only the test adapter chooses tools and injects the named fault. It MUST
+use fresh private inputs and outputs for each case, isolate child environment
+changes, and discard the fixture after testing. Never accept paths, commands,
+arguments or environment overrides from a case or invoke a shell. Exercise
+the real driver, repair only the injected fault and require a successful
+retry through the failed stage and a valid link. A missing prerequisite
+cannot count as a successful refusal. These cases do not execute user code
+or establish interpreter parity.
 
 ### Persistent observations
 
@@ -1131,7 +1172,7 @@ smaller profile.
 | `staticV2` | `readerV2` plus names, types, guards, effect rows, project and binding validation | `projectDecode`, `sourceGraph`, `resolve`, `workspaceCheck` |
 | `interpreterV2` | `staticV2` plus reference execution, the operation registry, fake and system worlds | `interpret`, `eval`, `workspaceRun`, `workspaceTest` |
 | `toolingV2` | `staticV2` plus the query, edit, schema, CLI, and MCP contracts in the reported inventory | `format`, `query`, `edit` |
-| `nativeV1` | `staticV2` plus verified execution IR, the native runtime, code generation, linking, launch, and native observations | none of its own: it runs the executable cases of `interpreterV2` on native code |
+| `nativeV1` | `staticV2` plus verified execution IR, the native runtime, code generation, linking, launch, and native observations | `driverBuild` (test-only), plus the executable cases of `interpreterV2` on native code |
 | `fullV2` | everything a release requires: language, library, projects, tooling, interpreter, and native targets | none of its own: it includes every profile |
 
 Each [case operation](#case-operations-and-inputs) is the own operation of

@@ -117,7 +117,7 @@ The final row requires every branch of this graph.
 | 08 | X3-21 | [Activation bounds](steps/08.md) | 01 | not started | — |
 | 09 | X3-21 | [Memory events](steps/09.md) | 01 | not started | — |
 | 10 | X3-21 | [Yield and work](steps/10.md) | 15 | not started | — |
-| 11 | X3-21 | [Driver case contract](steps/11.md) | — | in progress | — |
+| 11 | X3-21 | [Driver case contract](steps/11.md) | — | landed | [evidence](evidence/11-driver-case-contract.md) |
 | 12 | X3-21 | [Driver diagnostics](steps/12.md) | 02, 03, 11 | not started | — |
 | 14 | X3-08 | [Mach-O objects](steps/14.md) | 02 | not started | — |
 | 15 | X3-08 | [Host column checks](steps/15.md) | 01 | in progress | — |

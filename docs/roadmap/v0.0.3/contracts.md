@@ -93,15 +93,18 @@ location. Keep the target and toolchain in diagnostic context.
 | Single fault | Diagnostic | Authority |
 | --- | --- | --- |
 | Unsupported triple | `@tool.unsupportedTarget` | 07 |
-| Linker absent | `@tool.missingLinkTool` | 07 |
-| Required SDK absent | `@tool.missingSdk` | Proposed spelling |
+| Linker absent (including Linux compiler driver) | `@tool.missingLinkTool` | 07 |
+| Required SDK absent (including Linux C library startup or link files queried at discovery) | `@tool.missingSdk` | Proposed spelling |
 | Present SDK, compiler or linker fails version pin | `@tool.incompatibleToolchain` | Proposed spelling |
 | Build file or directory cannot be read or written | `@tool.buildFileFailed` | M4 follow-up |
+| Runtime archive declares another target or launcher profile before linking | `@tool.incompatibleArtifact` | Proposed stage |
 | Linker runs and fails | `@tool.linkFailed` | 07 |
 | Runtime refuses incompatible artifact | `@tool.incompatibleArtifact` | 07 |
 
 Distinguish an absent SDK from an unreadable file inside a selected SDK.
-Settle failure precedence and process-spawn errors before implementation.
+C3.2 remains proposed. Review [precedence and spawn failures](../../spec/05-tooling.md#native-driver-refusals)
+and [controlled cases](../../spec/07-diagnostics-and-conformance.md#controlled-driver-cases)
+before implementing driver refusals.
 For each vector repair only the injected fault and require a successful
 retry. Update 05, 07, schema and registry tests together.
 
