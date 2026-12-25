@@ -54,414 +54,414 @@
 #   (crates/vibra-nexus-bridge/src/launcher.rs), is the toolchain's choice. No
 #   chapter states it, so it is no gap and has no row.
 kind	name	windows	linux	macos	owner
-form	Expr::Literal	supported	supported	gap	v0.0.3-m2
-form	Expr::Intrinsic	supported	supported	gap	v0.0.3-m2
-form	Expr::Sequence	supported	supported	gap	v0.0.3-m2
-form	Expr::Variable	supported	supported	gap	v0.0.3-m2
-form	Expr::Global	supported	supported	gap	v0.0.3-m2
-form	Expr::Let	supported	supported	gap	v0.0.3-m2
-form	Expr::LetElse	supported	supported	gap	v0.0.3-m2
-form	Expr::Construct	supported	supported	gap	v0.0.3-m2
-form	Expr::Call	supported	supported	gap	v0.0.3-m2
-form	Expr::TailCall	supported	supported	gap	v0.0.3-m2
-form	Expr::Await	supported	supported	gap	v0.0.3-m2
-form	Expr::Return	supported	supported	gap	v0.0.3-m2
-form	Construction::Tuple	supported	supported	gap	v0.0.3-m2
-form	Construction::Record	supported	supported	gap	v0.0.3-m2
-form	Construction::Wrapper	supported	supported	gap	v0.0.3-m2
-form	Construction::Case	supported	supported	gap	v0.0.3-m2
-form	Construction::List	supported	supported	gap	v0.0.3-m2
-form	CallTarget::Direct	supported	supported	gap	v0.0.3-m2
-form	CallTarget::Contract	supported	supported	gap	v0.0.3-m2
-form	entry guard	supported	supported	gap	v0.0.3-m2
-form	exit guard	supported	supported	gap	v0.0.3-m2
-form	FunctionBody::Expr	supported	supported	gap	v0.0.3-m2
-form	FunctionBody::Intrinsic	supported	supported	gap	v0.0.3-m2
-form	FunctionBody::Host	supported	supported	gap	v0.0.3-m2
-form	entry with parameters	supported	supported	gap	v0.0.3-m2
-form	one-arm irrefutable match	supported	supported	gap	v0.0.3-m2
-form	construction with invariant	supported	supported	gap	v0.0.3-m2
-form	procedure call	supported	supported	gap	v0.0.3-m2
-form	procedure body	supported	supported	gap	v0.0.3-m2
-form	Expr::Function	supported	supported	gap	v0.0.3-m2
-form	Expr::Closure	supported	supported	gap	v0.0.3-m2
-form	Expr::Captured	supported	supported	gap	v0.0.3-m2
-form	Expr::Match	supported	supported	gap	v0.0.3-m2
-form	Expr::If	supported	supported	gap	v0.0.3-m2
-form	Expr::Field	supported	supported	gap	v0.0.3-m2
-form	Expr::Lookup	supported	supported	gap	v0.0.3-m2
-form	Expr::Try	supported	supported	gap	v0.0.3-m2
-form	Expr::WidenToInterface	supported	supported	gap	v0.0.3-m2
-form	Expr::WidenAtom	supported	supported	gap	v0.0.3-m2
-form	Expr::Default	supported	supported	gap	v0.0.3-m2
-form	Construction::Dict	supported	supported	gap	v0.0.3-m2
-form	CallTarget::Value	supported	supported	gap	v0.0.3-m2
-form	plan held in a product	supported	supported	gap	v0.0.3-m2
-form	widening of an open held type	supported	supported	gap	v0.0.3-m2
-form	omitted default of a callable value	supported	supported	gap	v0.0.3-m2
-form	entry parameter that is a record	supported	supported	gap	v0.0.3-m2
-form	assert.equal of another type	supported	supported	gap	v0.0.3-m2
-form	test that takes its world	supported	supported	gap	v0.0.3-m2
-form	Bytes constructor	supported	supported	gap	v0.0.3-m2
-form	Str constructor	supported	supported	gap	v0.0.3-m2
-intrinsic	assert.equal	supported	supported	gap	v0.0.3-m2
-intrinsic	assert.false	supported	supported	gap	v0.0.3-m2
-intrinsic	assert.true	supported	supported	gap	v0.0.3-m2
-intrinsic	bytes.concat	supported	supported	gap	v0.0.3-m2
-intrinsic	bytes.equal	supported	supported	gap	v0.0.3-m2
-intrinsic	bytes.fromList	supported	supported	gap	v0.0.3-m2
-intrinsic	bytes.length	supported	supported	gap	v0.0.3-m2
-intrinsic	bytes.slice	supported	supported	gap	v0.0.3-m2
-intrinsic	bytes.toList	supported	supported	gap	v0.0.3-m2
-intrinsic	char.fromU32	supported	supported	gap	v0.0.3-m2
-intrinsic	char.toU32	supported	supported	gap	v0.0.3-m2
-intrinsic	dict.entries	supported	supported	gap	v0.0.3-m2
-intrinsic	dict.fromList	supported	supported	gap	v0.0.3-m2
-intrinsic	dict.next	supported	supported	gap	v0.0.3-m2
-intrinsic	f32.add	supported	supported	gap	v0.0.3-m2
-intrinsic	f32.compareTotal	supported	supported	gap	v0.0.3-m2
-intrinsic	f32.div	supported	supported	gap	v0.0.3-m2
-intrinsic	f32.equal	supported	supported	gap	v0.0.3-m2
-intrinsic	f32.mul	supported	supported	gap	v0.0.3-m2
-intrinsic	f32.neg	supported	supported	gap	v0.0.3-m2
-intrinsic	f32.parse	supported	supported	gap	v0.0.3-m2
-intrinsic	f32.sub	supported	supported	gap	v0.0.3-m2
-intrinsic	f32.toStr	supported	supported	gap	v0.0.3-m2
-intrinsic	f64.add	supported	supported	gap	v0.0.3-m2
-intrinsic	f64.compareTotal	supported	supported	gap	v0.0.3-m2
-intrinsic	f64.div	supported	supported	gap	v0.0.3-m2
-intrinsic	f64.equal	supported	supported	gap	v0.0.3-m2
-intrinsic	f64.mul	supported	supported	gap	v0.0.3-m2
-intrinsic	f64.neg	supported	supported	gap	v0.0.3-m2
-intrinsic	f64.parse	supported	supported	gap	v0.0.3-m2
-intrinsic	f64.sub	supported	supported	gap	v0.0.3-m2
-intrinsic	f64.toStr	supported	supported	gap	v0.0.3-m2
-intrinsic	fs.validNames	supported	supported	gap	v0.0.3-m2
-intrinsic	grant.limit	supported	supported	gap	v0.0.3-m2
-intrinsic	grant.restrict	supported	supported	gap	v0.0.3-m2
-intrinsic	grant.sub	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.add	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.addChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.compare	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.divChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.equal	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.mul	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.mulChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.neg	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.negChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.parse	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.remChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.shiftLeft	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.shiftLeftChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.shiftRight	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.shiftRightChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.sub	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.subChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.toI32	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.toI64	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.toI8	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.toStr	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.toU16	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.toU32	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.toU64	supported	supported	gap	v0.0.3-m2
-intrinsic	i16.toU8	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.add	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.addChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.compare	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.divChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.equal	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.mul	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.mulChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.neg	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.negChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.parse	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.remChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.shiftLeft	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.shiftLeftChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.shiftRight	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.shiftRightChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.sub	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.subChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.toI16	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.toI64	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.toI8	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.toStr	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.toU16	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.toU32	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.toU64	supported	supported	gap	v0.0.3-m2
-intrinsic	i32.toU8	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.add	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.addChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.compare	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.divChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.equal	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.mul	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.mulChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.neg	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.negChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.parse	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.remChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.shiftLeft	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.shiftLeftChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.shiftRight	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.shiftRightChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.sub	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.subChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.toI16	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.toI32	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.toI8	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.toStr	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.toU16	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.toU32	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.toU64	supported	supported	gap	v0.0.3-m2
-intrinsic	i64.toU8	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.add	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.addChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.compare	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.divChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.equal	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.mul	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.mulChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.neg	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.negChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.parse	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.remChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.shiftLeft	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.shiftLeftChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.shiftRight	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.shiftRightChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.sub	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.subChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.toI16	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.toI32	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.toI64	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.toStr	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.toU16	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.toU32	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.toU64	supported	supported	gap	v0.0.3-m2
-intrinsic	i8.toU8	supported	supported	gap	v0.0.3-m2
-intrinsic	list.append	supported	supported	gap	v0.0.3-m2
-intrinsic	list.concat	supported	supported	gap	v0.0.3-m2
-intrinsic	list.fold	supported	supported	gap	v0.0.3-m2
-intrinsic	list.length	supported	supported	gap	v0.0.3-m2
-intrinsic	list.next	supported	supported	gap	v0.0.3-m2
-intrinsic	list.slice	supported	supported	gap	v0.0.3-m2
-intrinsic	str.concat	supported	supported	gap	v0.0.3-m2
-intrinsic	str.equal	supported	supported	gap	v0.0.3-m2
-intrinsic	str.fromChars	supported	supported	gap	v0.0.3-m2
-intrinsic	str.fromUtf8	supported	supported	gap	v0.0.3-m2
-intrinsic	str.length	supported	supported	gap	v0.0.3-m2
-intrinsic	str.slice	supported	supported	gap	v0.0.3-m2
-intrinsic	str.toChars	supported	supported	gap	v0.0.3-m2
-intrinsic	str.toUtf8	supported	supported	gap	v0.0.3-m2
-intrinsic	u16.add	supported	supported	gap	v0.0.3-m2
-intrinsic	u16.addChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u16.compare	supported	supported	gap	v0.0.3-m2
-intrinsic	u16.divChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u16.equal	supported	supported	gap	v0.0.3-m2
-intrinsic	u16.mul	supported	supported	gap	v0.0.3-m2
-intrinsic	u16.mulChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u16.parse	supported	supported	gap	v0.0.3-m2
-intrinsic	u16.remChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u16.shiftLeft	supported	supported	gap	v0.0.3-m2
-intrinsic	u16.shiftLeftChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u16.shiftRight	supported	supported	gap	v0.0.3-m2
-intrinsic	u16.shiftRightChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u16.sub	supported	supported	gap	v0.0.3-m2
-intrinsic	u16.subChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u16.toI16	supported	supported	gap	v0.0.3-m2
-intrinsic	u16.toI32	supported	supported	gap	v0.0.3-m2
-intrinsic	u16.toI64	supported	supported	gap	v0.0.3-m2
-intrinsic	u16.toI8	supported	supported	gap	v0.0.3-m2
-intrinsic	u16.toStr	supported	supported	gap	v0.0.3-m2
-intrinsic	u16.toU32	supported	supported	gap	v0.0.3-m2
-intrinsic	u16.toU64	supported	supported	gap	v0.0.3-m2
-intrinsic	u16.toU8	supported	supported	gap	v0.0.3-m2
-intrinsic	u32.add	supported	supported	gap	v0.0.3-m2
-intrinsic	u32.addChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u32.compare	supported	supported	gap	v0.0.3-m2
-intrinsic	u32.divChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u32.equal	supported	supported	gap	v0.0.3-m2
-intrinsic	u32.mul	supported	supported	gap	v0.0.3-m2
-intrinsic	u32.mulChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u32.parse	supported	supported	gap	v0.0.3-m2
-intrinsic	u32.remChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u32.shiftLeft	supported	supported	gap	v0.0.3-m2
-intrinsic	u32.shiftLeftChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u32.shiftRight	supported	supported	gap	v0.0.3-m2
-intrinsic	u32.shiftRightChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u32.sub	supported	supported	gap	v0.0.3-m2
-intrinsic	u32.subChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u32.toI16	supported	supported	gap	v0.0.3-m2
-intrinsic	u32.toI32	supported	supported	gap	v0.0.3-m2
-intrinsic	u32.toI64	supported	supported	gap	v0.0.3-m2
-intrinsic	u32.toI8	supported	supported	gap	v0.0.3-m2
-intrinsic	u32.toStr	supported	supported	gap	v0.0.3-m2
-intrinsic	u32.toU16	supported	supported	gap	v0.0.3-m2
-intrinsic	u32.toU64	supported	supported	gap	v0.0.3-m2
-intrinsic	u32.toU8	supported	supported	gap	v0.0.3-m2
-intrinsic	u64.add	supported	supported	gap	v0.0.3-m2
-intrinsic	u64.addChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u64.compare	supported	supported	gap	v0.0.3-m2
-intrinsic	u64.divChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u64.equal	supported	supported	gap	v0.0.3-m2
-intrinsic	u64.mul	supported	supported	gap	v0.0.3-m2
-intrinsic	u64.mulChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u64.parse	supported	supported	gap	v0.0.3-m2
-intrinsic	u64.remChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u64.shiftLeft	supported	supported	gap	v0.0.3-m2
-intrinsic	u64.shiftLeftChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u64.shiftRight	supported	supported	gap	v0.0.3-m2
-intrinsic	u64.shiftRightChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u64.sub	supported	supported	gap	v0.0.3-m2
-intrinsic	u64.subChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u64.toI16	supported	supported	gap	v0.0.3-m2
-intrinsic	u64.toI32	supported	supported	gap	v0.0.3-m2
-intrinsic	u64.toI64	supported	supported	gap	v0.0.3-m2
-intrinsic	u64.toI8	supported	supported	gap	v0.0.3-m2
-intrinsic	u64.toStr	supported	supported	gap	v0.0.3-m2
-intrinsic	u64.toU16	supported	supported	gap	v0.0.3-m2
-intrinsic	u64.toU32	supported	supported	gap	v0.0.3-m2
-intrinsic	u64.toU8	supported	supported	gap	v0.0.3-m2
-intrinsic	u8.add	supported	supported	gap	v0.0.3-m2
-intrinsic	u8.addChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u8.compare	supported	supported	gap	v0.0.3-m2
-intrinsic	u8.divChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u8.equal	supported	supported	gap	v0.0.3-m2
-intrinsic	u8.mul	supported	supported	gap	v0.0.3-m2
-intrinsic	u8.mulChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u8.parse	supported	supported	gap	v0.0.3-m2
-intrinsic	u8.remChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u8.shiftLeft	supported	supported	gap	v0.0.3-m2
-intrinsic	u8.shiftLeftChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u8.shiftRight	supported	supported	gap	v0.0.3-m2
-intrinsic	u8.shiftRightChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u8.sub	supported	supported	gap	v0.0.3-m2
-intrinsic	u8.subChecked	supported	supported	gap	v0.0.3-m2
-intrinsic	u8.toI16	supported	supported	gap	v0.0.3-m2
-intrinsic	u8.toI32	supported	supported	gap	v0.0.3-m2
-intrinsic	u8.toI64	supported	supported	gap	v0.0.3-m2
-intrinsic	u8.toI8	supported	supported	gap	v0.0.3-m2
-intrinsic	u8.toStr	supported	supported	gap	v0.0.3-m2
-intrinsic	u8.toU16	supported	supported	gap	v0.0.3-m2
-intrinsic	u8.toU32	supported	supported	gap	v0.0.3-m2
-intrinsic	u8.toU64	supported	supported	gap	v0.0.3-m2
-nativeRow	i8.toStr	supported	supported	gap	v0.0.3-m2
-nativeRow	i8.parse	supported	supported	gap	v0.0.3-m2
-nativeRow	i16.toStr	supported	supported	gap	v0.0.3-m2
-nativeRow	i16.parse	supported	supported	gap	v0.0.3-m2
-nativeRow	i32.toStr	supported	supported	gap	v0.0.3-m2
-nativeRow	i32.parse	supported	supported	gap	v0.0.3-m2
-nativeRow	i64.toStr	supported	supported	gap	v0.0.3-m2
-nativeRow	i64.parse	supported	supported	gap	v0.0.3-m2
-nativeRow	u8.toStr	supported	supported	gap	v0.0.3-m2
-nativeRow	u8.parse	supported	supported	gap	v0.0.3-m2
-nativeRow	u16.toStr	supported	supported	gap	v0.0.3-m2
-nativeRow	u16.parse	supported	supported	gap	v0.0.3-m2
-nativeRow	u32.toStr	supported	supported	gap	v0.0.3-m2
-nativeRow	u32.parse	supported	supported	gap	v0.0.3-m2
-nativeRow	u64.toStr	supported	supported	gap	v0.0.3-m2
-nativeRow	u64.parse	supported	supported	gap	v0.0.3-m2
-nativeRow	f32.toStr	supported	supported	gap	v0.0.3-m2
-nativeRow	f32.parse	supported	supported	gap	v0.0.3-m2
-nativeRow	f64.toStr	supported	supported	gap	v0.0.3-m2
-nativeRow	f64.parse	supported	supported	gap	v0.0.3-m2
-nativeRow	str.concat	supported	supported	gap	v0.0.3-m2
-nativeRow	str.length	supported	supported	gap	v0.0.3-m2
-nativeRow	str.equal	supported	supported	gap	v0.0.3-m2
-nativeRow	str.slice	supported	supported	gap	v0.0.3-m2
-nativeRow	str.toChars	supported	supported	gap	v0.0.3-m2
-nativeRow	str.fromChars	supported	supported	gap	v0.0.3-m2
-nativeRow	str.toUtf8	supported	supported	gap	v0.0.3-m2
-nativeRow	str.fromUtf8	supported	supported	gap	v0.0.3-m2
-nativeRow	bytes.concat	supported	supported	gap	v0.0.3-m2
-nativeRow	bytes.length	supported	supported	gap	v0.0.3-m2
-nativeRow	bytes.equal	supported	supported	gap	v0.0.3-m2
-nativeRow	bytes.slice	supported	supported	gap	v0.0.3-m2
-nativeRow	bytes.toList	supported	supported	gap	v0.0.3-m2
-nativeRow	bytes.fromList	supported	supported	gap	v0.0.3-m2
-nativeRow	dict.entries	supported	supported	gap	v0.0.3-m2
-nativeRow	list.append	supported	supported	gap	v0.0.3-m2
-nativeRow	list.concat	supported	supported	gap	v0.0.3-m2
-nativeRow	list.slice	supported	supported	gap	v0.0.3-m2
-hostOperation	io.stdinText	supported	supported	gap	v0.0.3-m2
-hostOperation	io.stdinBytes	supported	supported	gap	v0.0.3-m2
-hostOperation	io.stdoutText	supported	supported	gap	v0.0.3-m2
-hostOperation	io.stdoutBytes	supported	supported	gap	v0.0.3-m2
-hostOperation	io.stderrText	supported	supported	gap	v0.0.3-m2
-hostOperation	io.stderrBytes	supported	supported	gap	v0.0.3-m2
-hostOperation	fs.readFile	supported	supported	gap	v0.0.3-m2
-hostOperation	fs.readText	supported	supported	gap	v0.0.3-m2
-hostOperation	fs.readEntries	supported	supported	gap	v0.0.3-m2
-hostOperation	fs.writeFile	supported	supported	gap	v0.0.3-m2
-hostOperation	fs.writeText	supported	supported	gap	v0.0.3-m2
-hostOperation	fs.metadataStat	supported	supported	gap	v0.0.3-m2
-hostOperation	env.readVar	supported	supported	gap	v0.0.3-m2
-hostOperation	env.readArgs	supported	supported	gap	v0.0.3-m2
-hostOperation	time.nowWall	supported	supported	gap	v0.0.3-m2
-hostOperation	time.nowMonotonic	supported	supported	gap	v0.0.3-m2
-hostOperation	random.generateBytes	supported	supported	gap	v0.0.3-m2
-hostOperation	testWorld.directory	supported	supported	gap	v0.0.3-m2
-hostOperation	testWorld.streams	supported	supported	gap	v0.0.3-m2
-hostOperation	testWorld.environment	supported	supported	gap	v0.0.3-m2
-hostOperation	testWorld.clocks	supported	supported	gap	v0.0.3-m2
-hostOperation	testWorld.random	supported	supported	gap	v0.0.3-m2
-hostOperation	testWorld.output	supported	supported	gap	v0.0.3-m2
-interface	@std.io.StdinText	supported	supported	gap	v0.0.3-m2
-interface	@std.io.StdinBytes	supported	supported	gap	v0.0.3-m2
-interface	@std.io.StdoutText	supported	supported	gap	v0.0.3-m2
-interface	@std.io.StdoutBytes	supported	supported	gap	v0.0.3-m2
-interface	@std.io.StderrText	supported	supported	gap	v0.0.3-m2
-interface	@std.io.StderrBytes	supported	supported	gap	v0.0.3-m2
-interface	@std.fs.DirReadBytes	supported	supported	gap	v0.0.3-m2
-interface	@std.fs.DirReadText	supported	supported	gap	v0.0.3-m2
-interface	@std.fs.DirList	supported	supported	gap	v0.0.3-m2
-interface	@std.fs.DirWriteBytes	supported	supported	gap	v0.0.3-m2
-interface	@std.fs.DirWriteText	supported	supported	gap	v0.0.3-m2
-interface	@std.fs.DirStat	supported	supported	gap	v0.0.3-m2
-interface	@std.env.EnvReadVar	supported	supported	gap	v0.0.3-m2
-interface	@std.env.EnvReadArgs	supported	supported	gap	v0.0.3-m2
-interface	@std.time.WallClock	supported	supported	gap	v0.0.3-m2
-interface	@std.time.MonotonicClock	supported	supported	gap	v0.0.3-m2
-interface	@std.random.RandomBytes	supported	supported	gap	v0.0.3-m2
-provider	@host.fs.directory	supported	supported	gap	v0.0.3-m2
-provider	@host.io.stdin	supported	supported	gap	v0.0.3-m2
-provider	@host.io.stdout	supported	supported	gap	v0.0.3-m2
-provider	@host.io.stderr	supported	supported	gap	v0.0.3-m2
-provider	@host.env.vars	supported	supported	gap	v0.0.3-m2
-provider	@host.env.args	supported	supported	gap	v0.0.3-m2
-provider	@host.time.wall	supported	supported	gap	v0.0.3-m2
-provider	@host.time.monotonic	supported	supported	gap	v0.0.3-m2
-provider	@host.random	supported	supported	gap	v0.0.3-m2
-provider	@fixedPath	supported	supported	gap	v0.0.3-m2
-provider	@argumentPath	supported	supported	gap	v0.0.3-m2
-provider	@variablePath	supported	supported	gap	v0.0.3-m2
-provider	@processStream	supported	supported	gap	v0.0.3-m2
-provider	@variableSet	supported	supported	gap	v0.0.3-m2
-provider	@processArguments	supported	supported	gap	v0.0.3-m2
-provider	@systemClock	supported	supported	gap	v0.0.3-m2
-provider	@systemRandom	supported	supported	gap	v0.0.3-m2
-coverage	tailCallDirect	supported	supported	gap	v0.0.3-m2
-coverage	tailCallIndirect	supported	supported	gap	v0.0.3-m2
-coverage	tailCallCrossModule	supported	supported	gap	v0.0.3-m2
-coverage	tailCallClosure	supported	supported	gap	v0.0.3-m2
-coverage	tailCallInterfaceMember	supported	supported	gap	v0.0.3-m2
-coverage	tailCallReturnAwait	supported	supported	gap	v0.0.3-m2
-coverage	nonTailRecursion	supported	supported	gap	v0.0.3-m2
-coverage	memoryHostEvent	supported	supported	gap	v0.0.3-m2
-coverage	iterativeRelease	supported	supported	gap	v0.0.3-m2
-coverage	storageAccounting	supported	supported	gap	v0.0.3-m2
-coverage	moduleValueOnce	supported	supported	gap	v0.0.3-m2
-coverage	pendingEnsuresElse	supported	supported	gap	v0.0.3-m2
-coverage	pendingWidening	supported	supported	gap	v0.0.3-m2
-coverage	exitStatuses	supported	supported	gap	v0.0.3-m2
-coverage	applicationCodes	supported	supported	gap	v0.0.3-m2
-coverage	invocationOrdinals	supported	supported	gap	v0.0.3-m2
-coverage	sourceOrigins	supported	supported	gap	v0.0.3-m2
-coverage	interfaceValueRoundTrip	supported	supported	gap	v0.0.3-m2
-coverage	callableObservationError	supported	supported	gap	v0.0.3-m2
-operation	interpret	supported	supported	gap	v0.0.3-m2
-operation	workspaceRun	supported	supported	gap	v0.0.3-m2
-operation	workspaceTest	supported	supported	gap	v0.0.3-m2
+form	Expr::Literal	supported	supported	supported	
+form	Expr::Intrinsic	supported	supported	supported	
+form	Expr::Sequence	supported	supported	supported	
+form	Expr::Variable	supported	supported	supported	
+form	Expr::Global	supported	supported	supported	
+form	Expr::Let	supported	supported	supported	
+form	Expr::LetElse	supported	supported	supported	
+form	Expr::Construct	supported	supported	supported	
+form	Expr::Call	supported	supported	supported	
+form	Expr::TailCall	supported	supported	supported	
+form	Expr::Await	supported	supported	supported	
+form	Expr::Return	supported	supported	supported	
+form	Construction::Tuple	supported	supported	supported	
+form	Construction::Record	supported	supported	supported	
+form	Construction::Wrapper	supported	supported	supported	
+form	Construction::Case	supported	supported	supported	
+form	Construction::List	supported	supported	supported	
+form	CallTarget::Direct	supported	supported	supported	
+form	CallTarget::Contract	supported	supported	supported	
+form	entry guard	supported	supported	supported	
+form	exit guard	supported	supported	supported	
+form	FunctionBody::Expr	supported	supported	supported	
+form	FunctionBody::Intrinsic	supported	supported	supported	
+form	FunctionBody::Host	supported	supported	supported	
+form	entry with parameters	supported	supported	supported	
+form	one-arm irrefutable match	supported	supported	supported	
+form	construction with invariant	supported	supported	supported	
+form	procedure call	supported	supported	supported	
+form	procedure body	supported	supported	supported	
+form	Expr::Function	supported	supported	supported	
+form	Expr::Closure	supported	supported	supported	
+form	Expr::Captured	supported	supported	supported	
+form	Expr::Match	supported	supported	supported	
+form	Expr::If	supported	supported	supported	
+form	Expr::Field	supported	supported	supported	
+form	Expr::Lookup	supported	supported	supported	
+form	Expr::Try	supported	supported	supported	
+form	Expr::WidenToInterface	supported	supported	supported	
+form	Expr::WidenAtom	supported	supported	supported	
+form	Expr::Default	supported	supported	supported	
+form	Construction::Dict	supported	supported	supported	
+form	CallTarget::Value	supported	supported	supported	
+form	plan held in a product	supported	supported	supported	
+form	widening of an open held type	supported	supported	supported	
+form	omitted default of a callable value	supported	supported	supported	
+form	entry parameter that is a record	supported	supported	supported	
+form	assert.equal of another type	supported	supported	supported	
+form	test that takes its world	supported	supported	supported	
+form	Bytes constructor	supported	supported	supported	
+form	Str constructor	supported	supported	supported	
+intrinsic	assert.equal	supported	supported	supported	
+intrinsic	assert.false	supported	supported	supported	
+intrinsic	assert.true	supported	supported	supported	
+intrinsic	bytes.concat	supported	supported	supported	
+intrinsic	bytes.equal	supported	supported	supported	
+intrinsic	bytes.fromList	supported	supported	supported	
+intrinsic	bytes.length	supported	supported	supported	
+intrinsic	bytes.slice	supported	supported	supported	
+intrinsic	bytes.toList	supported	supported	supported	
+intrinsic	char.fromU32	supported	supported	supported	
+intrinsic	char.toU32	supported	supported	supported	
+intrinsic	dict.entries	supported	supported	supported	
+intrinsic	dict.fromList	supported	supported	supported	
+intrinsic	dict.next	supported	supported	supported	
+intrinsic	f32.add	supported	supported	supported	
+intrinsic	f32.compareTotal	supported	supported	supported	
+intrinsic	f32.div	supported	supported	supported	
+intrinsic	f32.equal	supported	supported	supported	
+intrinsic	f32.mul	supported	supported	supported	
+intrinsic	f32.neg	supported	supported	supported	
+intrinsic	f32.parse	supported	supported	supported	
+intrinsic	f32.sub	supported	supported	supported	
+intrinsic	f32.toStr	supported	supported	supported	
+intrinsic	f64.add	supported	supported	supported	
+intrinsic	f64.compareTotal	supported	supported	supported	
+intrinsic	f64.div	supported	supported	supported	
+intrinsic	f64.equal	supported	supported	supported	
+intrinsic	f64.mul	supported	supported	supported	
+intrinsic	f64.neg	supported	supported	supported	
+intrinsic	f64.parse	supported	supported	supported	
+intrinsic	f64.sub	supported	supported	supported	
+intrinsic	f64.toStr	supported	supported	supported	
+intrinsic	fs.validNames	supported	supported	supported	
+intrinsic	grant.limit	supported	supported	supported	
+intrinsic	grant.restrict	supported	supported	supported	
+intrinsic	grant.sub	supported	supported	supported	
+intrinsic	i16.add	supported	supported	supported	
+intrinsic	i16.addChecked	supported	supported	supported	
+intrinsic	i16.compare	supported	supported	supported	
+intrinsic	i16.divChecked	supported	supported	supported	
+intrinsic	i16.equal	supported	supported	supported	
+intrinsic	i16.mul	supported	supported	supported	
+intrinsic	i16.mulChecked	supported	supported	supported	
+intrinsic	i16.neg	supported	supported	supported	
+intrinsic	i16.negChecked	supported	supported	supported	
+intrinsic	i16.parse	supported	supported	supported	
+intrinsic	i16.remChecked	supported	supported	supported	
+intrinsic	i16.shiftLeft	supported	supported	supported	
+intrinsic	i16.shiftLeftChecked	supported	supported	supported	
+intrinsic	i16.shiftRight	supported	supported	supported	
+intrinsic	i16.shiftRightChecked	supported	supported	supported	
+intrinsic	i16.sub	supported	supported	supported	
+intrinsic	i16.subChecked	supported	supported	supported	
+intrinsic	i16.toI32	supported	supported	supported	
+intrinsic	i16.toI64	supported	supported	supported	
+intrinsic	i16.toI8	supported	supported	supported	
+intrinsic	i16.toStr	supported	supported	supported	
+intrinsic	i16.toU16	supported	supported	supported	
+intrinsic	i16.toU32	supported	supported	supported	
+intrinsic	i16.toU64	supported	supported	supported	
+intrinsic	i16.toU8	supported	supported	supported	
+intrinsic	i32.add	supported	supported	supported	
+intrinsic	i32.addChecked	supported	supported	supported	
+intrinsic	i32.compare	supported	supported	supported	
+intrinsic	i32.divChecked	supported	supported	supported	
+intrinsic	i32.equal	supported	supported	supported	
+intrinsic	i32.mul	supported	supported	supported	
+intrinsic	i32.mulChecked	supported	supported	supported	
+intrinsic	i32.neg	supported	supported	supported	
+intrinsic	i32.negChecked	supported	supported	supported	
+intrinsic	i32.parse	supported	supported	supported	
+intrinsic	i32.remChecked	supported	supported	supported	
+intrinsic	i32.shiftLeft	supported	supported	supported	
+intrinsic	i32.shiftLeftChecked	supported	supported	supported	
+intrinsic	i32.shiftRight	supported	supported	supported	
+intrinsic	i32.shiftRightChecked	supported	supported	supported	
+intrinsic	i32.sub	supported	supported	supported	
+intrinsic	i32.subChecked	supported	supported	supported	
+intrinsic	i32.toI16	supported	supported	supported	
+intrinsic	i32.toI64	supported	supported	supported	
+intrinsic	i32.toI8	supported	supported	supported	
+intrinsic	i32.toStr	supported	supported	supported	
+intrinsic	i32.toU16	supported	supported	supported	
+intrinsic	i32.toU32	supported	supported	supported	
+intrinsic	i32.toU64	supported	supported	supported	
+intrinsic	i32.toU8	supported	supported	supported	
+intrinsic	i64.add	supported	supported	supported	
+intrinsic	i64.addChecked	supported	supported	supported	
+intrinsic	i64.compare	supported	supported	supported	
+intrinsic	i64.divChecked	supported	supported	supported	
+intrinsic	i64.equal	supported	supported	supported	
+intrinsic	i64.mul	supported	supported	supported	
+intrinsic	i64.mulChecked	supported	supported	supported	
+intrinsic	i64.neg	supported	supported	supported	
+intrinsic	i64.negChecked	supported	supported	supported	
+intrinsic	i64.parse	supported	supported	supported	
+intrinsic	i64.remChecked	supported	supported	supported	
+intrinsic	i64.shiftLeft	supported	supported	supported	
+intrinsic	i64.shiftLeftChecked	supported	supported	supported	
+intrinsic	i64.shiftRight	supported	supported	supported	
+intrinsic	i64.shiftRightChecked	supported	supported	supported	
+intrinsic	i64.sub	supported	supported	supported	
+intrinsic	i64.subChecked	supported	supported	supported	
+intrinsic	i64.toI16	supported	supported	supported	
+intrinsic	i64.toI32	supported	supported	supported	
+intrinsic	i64.toI8	supported	supported	supported	
+intrinsic	i64.toStr	supported	supported	supported	
+intrinsic	i64.toU16	supported	supported	supported	
+intrinsic	i64.toU32	supported	supported	supported	
+intrinsic	i64.toU64	supported	supported	supported	
+intrinsic	i64.toU8	supported	supported	supported	
+intrinsic	i8.add	supported	supported	supported	
+intrinsic	i8.addChecked	supported	supported	supported	
+intrinsic	i8.compare	supported	supported	supported	
+intrinsic	i8.divChecked	supported	supported	supported	
+intrinsic	i8.equal	supported	supported	supported	
+intrinsic	i8.mul	supported	supported	supported	
+intrinsic	i8.mulChecked	supported	supported	supported	
+intrinsic	i8.neg	supported	supported	supported	
+intrinsic	i8.negChecked	supported	supported	supported	
+intrinsic	i8.parse	supported	supported	supported	
+intrinsic	i8.remChecked	supported	supported	supported	
+intrinsic	i8.shiftLeft	supported	supported	supported	
+intrinsic	i8.shiftLeftChecked	supported	supported	supported	
+intrinsic	i8.shiftRight	supported	supported	supported	
+intrinsic	i8.shiftRightChecked	supported	supported	supported	
+intrinsic	i8.sub	supported	supported	supported	
+intrinsic	i8.subChecked	supported	supported	supported	
+intrinsic	i8.toI16	supported	supported	supported	
+intrinsic	i8.toI32	supported	supported	supported	
+intrinsic	i8.toI64	supported	supported	supported	
+intrinsic	i8.toStr	supported	supported	supported	
+intrinsic	i8.toU16	supported	supported	supported	
+intrinsic	i8.toU32	supported	supported	supported	
+intrinsic	i8.toU64	supported	supported	supported	
+intrinsic	i8.toU8	supported	supported	supported	
+intrinsic	list.append	supported	supported	supported	
+intrinsic	list.concat	supported	supported	supported	
+intrinsic	list.fold	supported	supported	supported	
+intrinsic	list.length	supported	supported	supported	
+intrinsic	list.next	supported	supported	supported	
+intrinsic	list.slice	supported	supported	supported	
+intrinsic	str.concat	supported	supported	supported	
+intrinsic	str.equal	supported	supported	supported	
+intrinsic	str.fromChars	supported	supported	supported	
+intrinsic	str.fromUtf8	supported	supported	supported	
+intrinsic	str.length	supported	supported	supported	
+intrinsic	str.slice	supported	supported	supported	
+intrinsic	str.toChars	supported	supported	supported	
+intrinsic	str.toUtf8	supported	supported	supported	
+intrinsic	u16.add	supported	supported	supported	
+intrinsic	u16.addChecked	supported	supported	supported	
+intrinsic	u16.compare	supported	supported	supported	
+intrinsic	u16.divChecked	supported	supported	supported	
+intrinsic	u16.equal	supported	supported	supported	
+intrinsic	u16.mul	supported	supported	supported	
+intrinsic	u16.mulChecked	supported	supported	supported	
+intrinsic	u16.parse	supported	supported	supported	
+intrinsic	u16.remChecked	supported	supported	supported	
+intrinsic	u16.shiftLeft	supported	supported	supported	
+intrinsic	u16.shiftLeftChecked	supported	supported	supported	
+intrinsic	u16.shiftRight	supported	supported	supported	
+intrinsic	u16.shiftRightChecked	supported	supported	supported	
+intrinsic	u16.sub	supported	supported	supported	
+intrinsic	u16.subChecked	supported	supported	supported	
+intrinsic	u16.toI16	supported	supported	supported	
+intrinsic	u16.toI32	supported	supported	supported	
+intrinsic	u16.toI64	supported	supported	supported	
+intrinsic	u16.toI8	supported	supported	supported	
+intrinsic	u16.toStr	supported	supported	supported	
+intrinsic	u16.toU32	supported	supported	supported	
+intrinsic	u16.toU64	supported	supported	supported	
+intrinsic	u16.toU8	supported	supported	supported	
+intrinsic	u32.add	supported	supported	supported	
+intrinsic	u32.addChecked	supported	supported	supported	
+intrinsic	u32.compare	supported	supported	supported	
+intrinsic	u32.divChecked	supported	supported	supported	
+intrinsic	u32.equal	supported	supported	supported	
+intrinsic	u32.mul	supported	supported	supported	
+intrinsic	u32.mulChecked	supported	supported	supported	
+intrinsic	u32.parse	supported	supported	supported	
+intrinsic	u32.remChecked	supported	supported	supported	
+intrinsic	u32.shiftLeft	supported	supported	supported	
+intrinsic	u32.shiftLeftChecked	supported	supported	supported	
+intrinsic	u32.shiftRight	supported	supported	supported	
+intrinsic	u32.shiftRightChecked	supported	supported	supported	
+intrinsic	u32.sub	supported	supported	supported	
+intrinsic	u32.subChecked	supported	supported	supported	
+intrinsic	u32.toI16	supported	supported	supported	
+intrinsic	u32.toI32	supported	supported	supported	
+intrinsic	u32.toI64	supported	supported	supported	
+intrinsic	u32.toI8	supported	supported	supported	
+intrinsic	u32.toStr	supported	supported	supported	
+intrinsic	u32.toU16	supported	supported	supported	
+intrinsic	u32.toU64	supported	supported	supported	
+intrinsic	u32.toU8	supported	supported	supported	
+intrinsic	u64.add	supported	supported	supported	
+intrinsic	u64.addChecked	supported	supported	supported	
+intrinsic	u64.compare	supported	supported	supported	
+intrinsic	u64.divChecked	supported	supported	supported	
+intrinsic	u64.equal	supported	supported	supported	
+intrinsic	u64.mul	supported	supported	supported	
+intrinsic	u64.mulChecked	supported	supported	supported	
+intrinsic	u64.parse	supported	supported	supported	
+intrinsic	u64.remChecked	supported	supported	supported	
+intrinsic	u64.shiftLeft	supported	supported	supported	
+intrinsic	u64.shiftLeftChecked	supported	supported	supported	
+intrinsic	u64.shiftRight	supported	supported	supported	
+intrinsic	u64.shiftRightChecked	supported	supported	supported	
+intrinsic	u64.sub	supported	supported	supported	
+intrinsic	u64.subChecked	supported	supported	supported	
+intrinsic	u64.toI16	supported	supported	supported	
+intrinsic	u64.toI32	supported	supported	supported	
+intrinsic	u64.toI64	supported	supported	supported	
+intrinsic	u64.toI8	supported	supported	supported	
+intrinsic	u64.toStr	supported	supported	supported	
+intrinsic	u64.toU16	supported	supported	supported	
+intrinsic	u64.toU32	supported	supported	supported	
+intrinsic	u64.toU8	supported	supported	supported	
+intrinsic	u8.add	supported	supported	supported	
+intrinsic	u8.addChecked	supported	supported	supported	
+intrinsic	u8.compare	supported	supported	supported	
+intrinsic	u8.divChecked	supported	supported	supported	
+intrinsic	u8.equal	supported	supported	supported	
+intrinsic	u8.mul	supported	supported	supported	
+intrinsic	u8.mulChecked	supported	supported	supported	
+intrinsic	u8.parse	supported	supported	supported	
+intrinsic	u8.remChecked	supported	supported	supported	
+intrinsic	u8.shiftLeft	supported	supported	supported	
+intrinsic	u8.shiftLeftChecked	supported	supported	supported	
+intrinsic	u8.shiftRight	supported	supported	supported	
+intrinsic	u8.shiftRightChecked	supported	supported	supported	
+intrinsic	u8.sub	supported	supported	supported	
+intrinsic	u8.subChecked	supported	supported	supported	
+intrinsic	u8.toI16	supported	supported	supported	
+intrinsic	u8.toI32	supported	supported	supported	
+intrinsic	u8.toI64	supported	supported	supported	
+intrinsic	u8.toI8	supported	supported	supported	
+intrinsic	u8.toStr	supported	supported	supported	
+intrinsic	u8.toU16	supported	supported	supported	
+intrinsic	u8.toU32	supported	supported	supported	
+intrinsic	u8.toU64	supported	supported	supported	
+nativeRow	i8.toStr	supported	supported	supported	
+nativeRow	i8.parse	supported	supported	supported	
+nativeRow	i16.toStr	supported	supported	supported	
+nativeRow	i16.parse	supported	supported	supported	
+nativeRow	i32.toStr	supported	supported	supported	
+nativeRow	i32.parse	supported	supported	supported	
+nativeRow	i64.toStr	supported	supported	supported	
+nativeRow	i64.parse	supported	supported	supported	
+nativeRow	u8.toStr	supported	supported	supported	
+nativeRow	u8.parse	supported	supported	supported	
+nativeRow	u16.toStr	supported	supported	supported	
+nativeRow	u16.parse	supported	supported	supported	
+nativeRow	u32.toStr	supported	supported	supported	
+nativeRow	u32.parse	supported	supported	supported	
+nativeRow	u64.toStr	supported	supported	supported	
+nativeRow	u64.parse	supported	supported	supported	
+nativeRow	f32.toStr	supported	supported	supported	
+nativeRow	f32.parse	supported	supported	supported	
+nativeRow	f64.toStr	supported	supported	supported	
+nativeRow	f64.parse	supported	supported	supported	
+nativeRow	str.concat	supported	supported	supported	
+nativeRow	str.length	supported	supported	supported	
+nativeRow	str.equal	supported	supported	supported	
+nativeRow	str.slice	supported	supported	supported	
+nativeRow	str.toChars	supported	supported	supported	
+nativeRow	str.fromChars	supported	supported	supported	
+nativeRow	str.toUtf8	supported	supported	supported	
+nativeRow	str.fromUtf8	supported	supported	supported	
+nativeRow	bytes.concat	supported	supported	supported	
+nativeRow	bytes.length	supported	supported	supported	
+nativeRow	bytes.equal	supported	supported	supported	
+nativeRow	bytes.slice	supported	supported	supported	
+nativeRow	bytes.toList	supported	supported	supported	
+nativeRow	bytes.fromList	supported	supported	supported	
+nativeRow	dict.entries	supported	supported	supported	
+nativeRow	list.append	supported	supported	supported	
+nativeRow	list.concat	supported	supported	supported	
+nativeRow	list.slice	supported	supported	supported	
+hostOperation	io.stdinText	supported	supported	supported	
+hostOperation	io.stdinBytes	supported	supported	supported	
+hostOperation	io.stdoutText	supported	supported	supported	
+hostOperation	io.stdoutBytes	supported	supported	supported	
+hostOperation	io.stderrText	supported	supported	supported	
+hostOperation	io.stderrBytes	supported	supported	supported	
+hostOperation	fs.readFile	supported	supported	supported	
+hostOperation	fs.readText	supported	supported	supported	
+hostOperation	fs.readEntries	supported	supported	supported	
+hostOperation	fs.writeFile	supported	supported	supported	
+hostOperation	fs.writeText	supported	supported	supported	
+hostOperation	fs.metadataStat	supported	supported	supported	
+hostOperation	env.readVar	supported	supported	supported	
+hostOperation	env.readArgs	supported	supported	supported	
+hostOperation	time.nowWall	supported	supported	supported	
+hostOperation	time.nowMonotonic	supported	supported	supported	
+hostOperation	random.generateBytes	supported	supported	supported	
+hostOperation	testWorld.directory	supported	supported	supported	
+hostOperation	testWorld.streams	supported	supported	supported	
+hostOperation	testWorld.environment	supported	supported	supported	
+hostOperation	testWorld.clocks	supported	supported	supported	
+hostOperation	testWorld.random	supported	supported	supported	
+hostOperation	testWorld.output	supported	supported	supported	
+interface	@std.io.StdinText	supported	supported	supported	
+interface	@std.io.StdinBytes	supported	supported	supported	
+interface	@std.io.StdoutText	supported	supported	supported	
+interface	@std.io.StdoutBytes	supported	supported	supported	
+interface	@std.io.StderrText	supported	supported	supported	
+interface	@std.io.StderrBytes	supported	supported	supported	
+interface	@std.fs.DirReadBytes	supported	supported	supported	
+interface	@std.fs.DirReadText	supported	supported	supported	
+interface	@std.fs.DirList	supported	supported	supported	
+interface	@std.fs.DirWriteBytes	supported	supported	supported	
+interface	@std.fs.DirWriteText	supported	supported	supported	
+interface	@std.fs.DirStat	supported	supported	supported	
+interface	@std.env.EnvReadVar	supported	supported	supported	
+interface	@std.env.EnvReadArgs	supported	supported	supported	
+interface	@std.time.WallClock	supported	supported	supported	
+interface	@std.time.MonotonicClock	supported	supported	supported	
+interface	@std.random.RandomBytes	supported	supported	supported	
+provider	@host.fs.directory	supported	supported	supported	
+provider	@host.io.stdin	supported	supported	supported	
+provider	@host.io.stdout	supported	supported	supported	
+provider	@host.io.stderr	supported	supported	supported	
+provider	@host.env.vars	supported	supported	supported	
+provider	@host.env.args	supported	supported	supported	
+provider	@host.time.wall	supported	supported	supported	
+provider	@host.time.monotonic	supported	supported	supported	
+provider	@host.random	supported	supported	supported	
+provider	@fixedPath	supported	supported	supported	
+provider	@argumentPath	supported	supported	supported	
+provider	@variablePath	supported	supported	supported	
+provider	@processStream	supported	supported	supported	
+provider	@variableSet	supported	supported	supported	
+provider	@processArguments	supported	supported	supported	
+provider	@systemClock	supported	supported	supported	
+provider	@systemRandom	supported	supported	supported	
+coverage	tailCallDirect	supported	supported	supported	
+coverage	tailCallIndirect	supported	supported	supported	
+coverage	tailCallCrossModule	supported	supported	supported	
+coverage	tailCallClosure	supported	supported	supported	
+coverage	tailCallInterfaceMember	supported	supported	supported	
+coverage	tailCallReturnAwait	supported	supported	supported	
+coverage	nonTailRecursion	supported	supported	supported	
+coverage	memoryHostEvent	supported	supported	supported	
+coverage	iterativeRelease	supported	supported	supported	
+coverage	storageAccounting	supported	supported	supported	
+coverage	moduleValueOnce	supported	supported	supported	
+coverage	pendingEnsuresElse	supported	supported	supported	
+coverage	pendingWidening	supported	supported	supported	
+coverage	exitStatuses	supported	supported	supported	
+coverage	applicationCodes	supported	supported	supported	
+coverage	invocationOrdinals	supported	supported	supported	
+coverage	sourceOrigins	supported	supported	supported	
+coverage	interfaceValueRoundTrip	supported	supported	supported	
+coverage	callableObservationError	supported	supported	supported	
+operation	interpret	supported	supported	supported	
+operation	workspaceRun	supported	supported	supported	
+operation	workspaceTest	supported	supported	supported	
 command	build	gap	gap	gap	v0.0.3-m3
-suite	the_output_path_may_contain_spaces_and_non_ascii	supported	supported	gap	v0.0.3-m2
+suite	the_output_path_may_contain_spaces_and_non_ascii	supported	supported	supported	

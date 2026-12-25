@@ -10,7 +10,7 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
-use vibra_build::{ArchiveProfile, Profile, build_target};
+use vibra_build::{ArchiveProfile, Target, build_target};
 use vibra_diagnostics::DiagnosticCode;
 use vibra_host::exit::RuntimeEnding;
 use vibra_host::recipe::Provider;
@@ -18,22 +18,14 @@ use vibra_host::recipe::Provider;
 use crate::authority_startup::{arguments, built, directory, recipe};
 use crate::discovery::Tree;
 use crate::executable::ends;
-use crate::linked::{alone, ended, native, not_run, run};
+use crate::linked::{alone, ended, native, run};
+use crate::on_target::on;
 use crate::process;
 use crate::targets::slice_case;
 
-const WINDOWS: &str = "x86_64-pc-windows-msvc";
-const LINUX: &str = "x86_64-unknown-linux-gnu";
-const MACOS: &str = "aarch64-apple-darwin";
-
-/// Runs `aspect` on a host that links for the target `triple`, and says that it
-/// did not run on any other.
-fn on(triple: &str, aspect: fn()) {
-    match Profile::host() {
-        Some(host) if host.target.triple() == triple => aspect(),
-        _ => not_run(&format!("this host does not link for {triple}")),
-    }
-}
+const WINDOWS: Target = Target::WINDOWS_X64;
+const LINUX: Target = Target::LINUX_X64;
+const MACOS: Target = Target::MACOS_ARM64;
 
 #[test]
 fn smoke_windows_paths() {

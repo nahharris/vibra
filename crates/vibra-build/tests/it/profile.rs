@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 
 use vibra_build::{
     ArchiveProfile, BuildError, CcProfile, CcSources, CcToolchain, Driver, LinkTools,
-    PROFILES, Profile, Sysroot, Target, archive, build_object, build_target,
-    cc_command, cc_environment, link_object,
+    PROFILES, Profile, Target, archive, build_object, build_target, cc_command,
+    cc_environment, link_object,
 };
-use vibra_codegen::SUPPORTED_TRIPLES;
+use vibra_codegen::{Architecture, ObjectFormat, SUPPORTED_TRIPLES};
 use vibra_diagnostics::DiagnosticCode;
 
 use crate::discovery::Tree;
@@ -19,20 +19,28 @@ use crate::unsupported::{options, tools};
 
 const FIXTURE: &str = "V2-RUNTIME-slice-reads-twice";
 
-/// The settings of the driver of Linux.
-fn linux() -> &'static CcProfile {
-    let profile = Profile::of(Target::LINUX_X64.triple()).expect("a profile");
+/// The settings of the C compiler driver of `target`.
+fn settings(target: Target) -> &'static CcProfile {
+    let profile = Profile::of(target.triple()).expect("a profile");
     match &profile.driver {
         Driver::Cc(settings) => settings,
-        Driver::Msvc => panic!("Linux links with a C compiler driver"),
+        Driver::Msvc => panic!("{} links with no C compiler driver", target.triple()),
     }
 }
 
-/// A driver of Linux that no discovery found.
-fn driver() -> CcToolchain {
-    match tools(Target::LINUX_X64.triple(), PathBuf::from("<CC>")) {
+fn linux() -> &'static CcProfile {
+    settings(Target::LINUX_X64)
+}
+
+fn macos() -> &'static CcProfile {
+    settings(Target::MACOS_ARM64)
+}
+
+/// A driver of `target` that no discovery found.
+fn driver(target: Target) -> CcToolchain {
+    match tools(target.triple(), PathBuf::from("<CC>")) {
         LinkTools::Cc(toolchain) => toolchain,
-        LinkTools::Msvc(_) => panic!("Linux links with a C compiler driver"),
+        LinkTools::Msvc(_) => panic!("{} has no C driver", target.triple()),
     }
 }
 
@@ -47,17 +55,11 @@ fn arguments(toolchain: &CcToolchain, paths: [&str; 3]) -> Vec<String> {
         .collect()
 }
 
-/// The target the generator emits for and nothing links yet. M2 step 03 adds its
-/// profile and removes this exception.
-const WITHOUT_A_PROFILE: Target = Target::MACOS_ARM64;
-
 #[test]
 fn every_target_the_generator_emits_for_has_one_profile() {
-    assert_eq!(Profile::of(WITHOUT_A_PROFILE.triple()), None);
     let triples = PROFILES
         .iter()
         .map(|profile| profile.target.triple())
-        .chain([WITHOUT_A_PROFILE.triple()])
         .collect::<Vec<_>>();
     assert_eq!(triples, SUPPORTED_TRIPLES);
     for profile in PROFILES {
@@ -69,7 +71,10 @@ fn every_target_the_generator_emits_for_has_one_profile() {
 #[test]
 fn the_link_command_of_linux_is_a_literal_list() {
     assert_eq!(
-        arguments(&driver(), ["w ork/a.obj", "-lib.a", "@out"]),
+        arguments(
+            &driver(Target::LINUX_X64),
+            ["w ork/a.obj", "-lib.a", "@out"]
+        ),
         [
             "-m64",
             "-pie",
@@ -104,6 +109,45 @@ fn the_libraries_of_linux_are_those_rustc_reports_for_the_archive() {
     assert_eq!(linux().libraries, reported);
 }
 
+/// The system root follows its option, before the inputs.
+#[test]
+fn the_link_command_of_macos_is_a_literal_list() {
+    let toolchain = CcToolchain {
+        sysroot: Some(PathBuf::from("<SDK>")),
+        ..driver(Target::MACOS_ARM64)
+    };
+    assert_eq!(
+        arguments(&toolchain, ["w ork/a.obj", "-lib.a", "@out"]),
+        [
+            "-arch",
+            "arm64",
+            "-mmacosx-version-min=11.0",
+            "-isysroot",
+            "<SDK>",
+            "-o",
+            "./@out",
+            "./w ork/a.obj",
+            "./-lib.a",
+            "-liconv",
+            "-lc",
+            "-lm",
+        ]
+    );
+}
+
+/// As for Linux: what the same command prints on macOS arm64, without the library
+/// Apple's driver adds to every link.
+#[test]
+fn the_libraries_of_macos_are_those_rustc_reports_for_the_archive() {
+    const REPORTED: &str = "native-static-libs: -liconv -lSystem -lc -lm";
+    let reported = REPORTED
+        .split_whitespace()
+        .skip(1)
+        .filter(|library| *library != "-lSystem")
+        .collect::<Vec<_>>();
+    assert_eq!(macos().libraries, reported);
+}
+
 /// Nothing of the caller's environment reaches the driver.
 #[test]
 fn the_environment_of_the_driver_is_fixed() {
@@ -115,48 +159,9 @@ fn the_environment_of_the_driver_is_fixed() {
     ]
     .map(|(name, value)| (OsString::from(name), OsString::from(value)));
     assert_eq!(environment, expected);
-}
-
-/// A profile with a system root gives it to the driver before the inputs.
-#[test]
-fn a_system_root_follows_its_option() {
-    static ROOTED: CcProfile = CcProfile {
-        drivers: &[],
-        machine: vibra_build::Machine {
-            architectures: &["arm64"],
-            system: "darwin",
-            refused: &[],
-        },
-        sysroot: Some(Sysroot {
-            option: "-isysroot",
-            query: &["/no/such/query"],
-        }),
-        options: &["-arch", "arm64"],
-        inputs: &[],
-        libraries: &["-lSystem"],
-        linker_version: "-Wl,-v",
-        temporary: "TMPDIR",
-        environment: &[],
-    };
-    let toolchain = CcToolchain {
-        settings: &ROOTED,
-        sysroot: Some(PathBuf::from("<SDK>")),
-        ..driver()
-    };
-    assert_eq!(
-        arguments(&toolchain, ["a.o", "b.a", "c"]),
-        [
-            "-arch",
-            "arm64",
-            "-isysroot",
-            "<SDK>",
-            "-o",
-            "./c",
-            "./a.o",
-            "./b.a",
-            "-lSystem"
-        ]
-    );
+    let environment = cc_environment(macos(), Path::new("work dir"));
+    let expected = [(OsString::from("TMPDIR"), OsString::from("work dir"))];
+    assert_eq!(environment, expected);
 }
 
 #[test]
@@ -184,18 +189,28 @@ fn the_machine_of_a_driver_is_that_of_the_target_or_refused() {
     ] {
         assert!(!machine.is(name), "{name}");
     }
+    let machine = macos().machine;
+    assert!(machine.is("arm64-apple-darwin25.0.0"));
+    for name in ["x86_64-apple-darwin25.0.0", "arm64-apple-ios", "arm64"] {
+        assert!(!machine.is(name), "{name}");
+    }
 }
 
-/// The failure of [`CcToolchain::discover`] with the places `drivers`, held to
-/// its code.
+/// The failure of [`CcToolchain::discover`] on Linux with the places `drivers`,
+/// held to its code.
 fn undiscovered(drivers: Vec<PathBuf>) -> BuildError {
     let sources = CcSources {
         drivers,
         sysroot: None,
     };
-    let error = CcToolchain::discover(Target::LINUX_X64, linux(), &sources)
+    undiscovered_for(Target::LINUX_X64, &sources)
+}
+
+/// The failure of [`CcToolchain::discover`] for `target`, held to its code.
+fn undiscovered_for(target: Target, sources: &CcSources) -> BuildError {
+    let error = CcToolchain::discover(target, settings(target), sources)
         .expect_err("no usable driver");
-    let diagnostic = error.diagnostic("@app", Target::LINUX_X64.triple());
+    let diagnostic = error.diagnostic("@app", target.triple());
     let code = match &error {
         BuildError::MissingLinkFiles { .. } => DiagnosticCode::ToolMissingSdk,
         _ => DiagnosticCode::ToolMissingLinkTool,
@@ -343,6 +358,154 @@ mod scripts {
             [format!("the answer of {answered}: nothing")]
         );
     }
+
+    /// A driver of macOS in `tree`, whose linker answers on standard error.
+    fn apple(tree: &Tree) -> PathBuf {
+        let version = "echo \"@(#)PROGRAM:ld PROJECT:ld-1\nBUILD $1 $PATH\" >&2";
+        let linker = script(tree, "ld", version);
+        let body = format!(
+            "case \"$1\" in
+              -dumpmachine) echo arm64-apple-darwin25.0.0;;
+              -print-prog-name=ld) echo {};;
+              --version) echo Apple clang; echo InstalledDir;;
+              *) exit 9;;
+            esac",
+            linker.display()
+        );
+        script(tree, "clang", &body)
+    }
+
+    /// The linker of macOS is asked itself, and the SDK is a directory with the
+    /// library of the system.
+    #[test]
+    fn a_driver_of_macos_is_found_with_its_linker_and_its_sdk() {
+        let tree = Tree::new("apple");
+        let driver = apple(&tree);
+        let sdk = tree.path("sdk");
+        std::fs::create_dir_all(sdk.join("usr/lib")).unwrap();
+        std::fs::write(sdk.join("usr/lib/libSystem.tbd"), "").unwrap();
+        let sources = CcSources {
+            drivers: vec![driver.clone()],
+            sysroot: Some(sdk.clone()),
+        };
+        let found =
+            CcToolchain::discover(Target::MACOS_ARM64, macos(), &sources).unwrap();
+        assert_eq!((found.driver, found.sysroot), (driver, Some(sdk)));
+        assert_eq!(found.version, "Apple clang");
+        assert_eq!(found.linker, "@(#)PROGRAM:ld PROJECT:ld-1");
+    }
+
+    /// The driver is there and the SDK is not: the query named none, it named a
+    /// directory that is absent, or one that is no SDK. Each is a missing SDK.
+    #[test]
+    fn an_absent_sdk_is_no_absent_driver() {
+        let tree = Tree::new("no-sdk");
+        let drivers = vec![apple(&tree)];
+        let (absent, empty) = (tree.path("absent"), tree.path("empty"));
+        std::fs::create_dir(&empty).unwrap();
+        let library = empty.join("usr/lib/libSystem.tbd");
+        for (sysroot, expected) in [
+            (
+                None,
+                "the system root: `/usr/bin/xcrun --sdk macosx --show-sdk-path` named \
+                 none"
+                    .to_owned(),
+            ),
+            (
+                Some(absent.clone()),
+                format!("the system root: {}", absent.display()),
+            ),
+            (
+                Some(empty.clone()),
+                format!("a file of the system root: {}", library.display()),
+            ),
+        ] {
+            let sources = CcSources {
+                drivers: drivers.clone(),
+                sysroot,
+            };
+            let error = undiscovered_for(Target::MACOS_ARM64, &sources);
+            let BuildError::MissingLinkFiles { searched, .. } = &error else {
+                panic!("{error}")
+            };
+            assert_eq!(*searched, [expected]);
+        }
+    }
+
+    /// `/usr/bin/clang` itself fails where the developer tools have no SDK, with
+    /// the answer below. The driver is there, so the SDK is what is missing.
+    #[test]
+    fn a_driver_that_fails_for_want_of_an_sdk_is_no_absent_driver() {
+        let tree = Tree::new("no-sdk-driver");
+        let answer = "clang: error: unable to locate a suitable SDK for the system";
+        let stub = script(&tree, "clang", &format!("echo \"{answer}\" >&2; exit 1"));
+        let sources = CcSources {
+            drivers: vec![stub.clone()],
+            sysroot: None,
+        };
+        let error = undiscovered_for(Target::MACOS_ARM64, &sources);
+        let BuildError::MissingLinkFiles { driver, searched } = &error else {
+            panic!("{error}")
+        };
+        assert_eq!(*driver, stub);
+        assert_eq!(
+            *searched,
+            [
+                "the system root: `/usr/bin/xcrun --sdk macosx --show-sdk-path` named none"
+            ]
+        );
+        // The same answer means nothing to a profile without a system root.
+        let sources = CcSources {
+            drivers: vec![stub.clone()],
+            sysroot: None,
+        };
+        let error = undiscovered_for(Target::LINUX_X64, &sources);
+        assert!(
+            matches!(error, BuildError::MissingLinkTool { .. }),
+            "{error}"
+        );
+    }
+
+    /// On a Mac without developer tools `/usr/bin/clang` is a program that says
+    /// so and fails. That is an absent driver, though the SDK is absent too. So
+    /// is a driver whose linker is absent.
+    #[test]
+    fn a_driver_of_macos_without_its_tools_is_an_absent_driver() {
+        let tree = Tree::new("stub");
+        let note = "xcode-select: note: No developer tools were found";
+        let stub = script(&tree, "stub", &format!("echo \"{note}\" >&2; exit 1"));
+        let linkless = script(
+            &tree,
+            "linkless",
+            "case \"$1\" in
+              -dumpmachine) echo arm64-apple-darwin25.0.0;;
+              *) echo \"${1#-print-prog-name=}\";;
+            esac",
+        );
+        for (driver, expected) in [
+            (
+                &stub,
+                format!("the answer of {} -dumpmachine: {note}", stub.display()),
+            ),
+            (
+                &linkless,
+                format!(
+                    "the linker ld: in the program directories of {}",
+                    linkless.display()
+                ),
+            ),
+        ] {
+            let sources = CcSources {
+                drivers: vec![driver.clone()],
+                sysroot: None,
+            };
+            let error = undiscovered_for(Target::MACOS_ARM64, &sources);
+            let BuildError::MissingLinkTool { searched, .. } = &error else {
+                panic!("{error}")
+            };
+            assert_eq!(*searched, [expected]);
+        }
+    }
 }
 
 /// Holds the refusal of a link one of whose parts is of another profile to its
@@ -355,19 +518,44 @@ fn mismatched(error: &BuildError, message: &str) {
     assert!(diagnostic.message().contains(message), "{error}");
 }
 
+/// An archive whose symbol table names the profile `System`, and whose one object
+/// is the start of one of `format` for `architecture`, and no more. It is known
+/// for what it is, and no linker links it.
+fn archive_of(format: ObjectFormat, architecture: Architecture) -> Vec<u8> {
+    let arm = architecture == Architecture::Aarch64;
+    let mut object = match format {
+        ObjectFormat::Coff => vec![0x64, if arm { 0xaa } else { 0x86 }],
+        ObjectFormat::Elf => {
+            let mut start = b"\x7fELF\x02\x01\x01\0\0\0\0\0\0\0\0\0\x01\0".to_vec();
+            start.push(if arm { 183 } else { 62 });
+            start
+        }
+        ObjectFormat::MachO => {
+            vec![0xcf, 0xfa, 0xed, 0xfe, if arm { 12 } else { 7 }, 0, 0, 1]
+        }
+    };
+    object.resize(20, 0);
+    let table = b"\0\0\0\0\0\0\0vibra_archive_system\0";
+    let mut bytes = b"!<arch>\n".to_vec();
+    for (name, data) in [("/", &table[..]), ("a.o/", &object)] {
+        bytes.extend(format!("{name:<48}{:<10}`\n", data.len()).bytes());
+        bytes.extend_from_slice(data);
+    }
+    bytes
+}
+
 /// An object, tools, or an archive of another target than the build names is
 /// refused before a linker starts, on every host and in each direction. The
 /// file of an earlier build is gone, as after every failure.
 #[test]
 fn a_part_of_another_profile_is_refused_before_the_link() {
     let prepared = slice_case(FIXTURE);
-    let targets = [Target::WINDOWS_X64, Target::LINUX_X64];
-    // The start of an object of each, padded to the size that identifies one.
-    let elf = b"\x7fELF\x02\x01\x01\0\0\0\0\0\0\0\0\0\x01\0\x3e\0";
-    let coff = b"\x64\x86\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0";
-    for (target, other, foreign, holds) in [
-        (targets[0], targets[1], elf, "ELF objects for x86-64"),
-        (targets[1], targets[0], coff, "COFF objects for x86-64"),
+    let (windows, linux, macos) =
+        (Target::WINDOWS_X64, Target::LINUX_X64, Target::MACOS_ARM64);
+    for (target, other, holds) in [
+        (windows, linux, "ELF objects for x86-64"),
+        (linux, macos, "Mach-O objects for aarch64"),
+        (macos, windows, "COFF objects for x86-64"),
     ] {
         let tree = Tree::new("mismatch");
         let (triple, foreign_triple) = (target.triple(), other.triple());
@@ -377,9 +565,8 @@ fn a_part_of_another_profile_is_refused_before_the_link() {
             output: tree.path("app"),
             ..options(triple)
         };
-        let member = format!("{:<48}{:<10}`\n", "a.o/", foreign.len());
-        let archive = [b"!<arch>\n", member.as_bytes(), foreign].concat();
-        std::fs::write(&options.archive, archive).unwrap();
+        let foreign = archive_of(other.format(), other.architecture());
+        std::fs::write(&options.archive, foreign).unwrap();
 
         let object = build_object(&prepared, foreign_triple).unwrap();
         std::fs::write(&options.output, "an earlier build").unwrap();
@@ -457,6 +644,35 @@ fn a_refused_link_is_followed_by_a_clean_one() {
     let error = build_target(&prepared, &wrong).expect_err("no linker");
     assert!(
         matches!(error, BuildError::LinkFailed { status: None, .. }),
+        "{error}"
+    );
+    assert!(!options.output.exists());
+
+    // An archive of the format of the host for the other architecture, which
+    // starts no linker, and one of its own that the linker runs on and refuses.
+    let (own, other) = match target.architecture() {
+        Architecture::X86_64 => (Architecture::X86_64, Architecture::Aarch64),
+        Architecture::Aarch64 => (Architecture::Aarch64, Architecture::X86_64),
+    };
+    wrong = options.clone();
+    wrong.archive = tree.path("other.a");
+    std::fs::write(&wrong.archive, archive_of(target.format(), other)).unwrap();
+    std::fs::write(&options.output, "an earlier build").unwrap();
+    let error = build_target(&prepared, &wrong).expect_err("the other architecture");
+    let holds = format!("objects for {}", other.baseline());
+    mismatched(&error, &holds);
+    assert!(!options.output.exists());
+    std::fs::write(&wrong.archive, archive_of(target.format(), own)).unwrap();
+    std::fs::write(&options.output, "an earlier build").unwrap();
+    let error = build_target(&prepared, &wrong).expect_err("a broken archive");
+    assert!(
+        matches!(
+            error,
+            BuildError::LinkFailed {
+                status: Some(1..),
+                ..
+            }
+        ),
         "{error}"
     );
     assert!(!options.output.exists());

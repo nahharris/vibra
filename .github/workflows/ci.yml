@@ -118,11 +118,10 @@ jobs:
         run: cargo test --locked --offline --workspace --all-targets --all-features --no-run
 
       # The tests of `vibra-build` link executables against the runtime
-      # archive of each launcher profile, and fail without it on Windows and
-      # Linux, the platforms with a native target. macOS builds the archives
-      # too: the feature `library` leaves `main` out of every other build. Each
-      # build names the bridge alone and has a target directory of its own, so
-      # that no feature of the workspace's build reaches it.
+      # archive of each launcher profile, and fail without it. The feature
+      # `library` leaves `main` out of every other build. Each build names the
+      # bridge alone and has a target directory of its own, so that no feature
+      # of the workspace's build reaches it.
       - name: Runtime archive, system profile
         run: cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
 
@@ -141,8 +140,7 @@ jobs:
   # runs them on Linux alone; `main` runs them on the three platforms.
   # `vibra-conformance` holds the comparison of the executors and the parity and
   # gap inventories, whose answers differ by platform, so a pull request runs it
-  # on the three: on Windows and Linux, the platforms with a native target, it
-  # links and runs executables, and on macOS it says what was not run.
+  # on the three, where it links and runs executables.
   test-suite:
     name: test ${{ matrix.package }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -173,7 +171,7 @@ jobs:
 
       # The executables of the cases are linked against it.
       - name: Runtime archive, harness profile
-        if: matrix.os != 'macos-latest' && matrix.package == 'vibra-conformance'
+        if: matrix.package == 'vibra-conformance'
         run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
 
       - name: Tests
@@ -217,10 +215,9 @@ jobs:
       - name: Fetch locked dependencies
         run: cargo fetch --locked
 
-      # The runner links the executables of the cases against it on Windows and
-      # Linux, the platforms with a native target, and fails without it.
+      # The runner links the executables of the cases against it, and fails
+      # without it.
       - name: Runtime archive, harness profile
-        if: matrix.os != 'macos-latest'
         run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
 
       # This is the internal runner, not a user-facing `vibra` binary. It

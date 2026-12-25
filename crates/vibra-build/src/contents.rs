@@ -217,7 +217,7 @@ mod tests {
 
     /// The targets and profiles `contents` is the archive of.
     fn fits(contents: Contents) -> Vec<(Target, ArchiveProfile)> {
-        [Target::WINDOWS_X64, Target::LINUX_X64]
+        [Target::WINDOWS_X64, Target::LINUX_X64, Target::MACOS_ARM64]
             .into_iter()
             .flat_map(|target| PROFILES.map(|profile| (target, profile)))
             .filter(|(target, profile)| contents.mismatch(*target, *profile).is_none())
@@ -265,8 +265,10 @@ mod tests {
         let macho = archive(&[("#1/12", &symbols.concat()), ("#1/4", &member)]);
         let macho = found(&macho).unwrap();
         assert_eq!(macho.kind.to_string(), "Mach-O objects for aarch64");
-        assert_eq!(macho.profile, Some(ArchiveProfile::Harness));
-        assert_eq!(fits(macho), []);
+        assert_eq!(
+            fits(macho),
+            [(Target::MACOS_ARM64, ArchiveProfile::Harness)]
+        );
     }
 
     /// The right format for another architecture is another platform, and an

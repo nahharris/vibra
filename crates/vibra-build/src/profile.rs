@@ -29,7 +29,7 @@ pub enum Driver {
     /// Windows SDK: [`crate::Toolchain`] and [`crate::link_command`].
     Msvc,
     /// A C compiler driver: [`crate::CcToolchain`] and [`crate::cc_command`].
-    Cc(CcProfile),
+    Cc(&'static CcProfile),
 }
 
 /// The settings of a link by a C compiler driver.
@@ -50,8 +50,8 @@ pub struct CcProfile {
     pub inputs: &'static [&'static str],
     /// The libraries after the object and the archive, in order.
     pub libraries: &'static [&'static str],
-    /// The option that makes the driver's linker state its version.
-    pub linker_version: &'static str,
+    /// How the driver's linker is made to state its version.
+    pub linker_version: LinkerVersion,
     /// The variable that names the directory of temporary files.
     pub temporary: &'static str,
     /// The rest of the environment of the driver.
@@ -84,6 +84,22 @@ impl Machine {
     }
 }
 
+/// How the linker that a C compiler driver runs is made to state its version.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkerVersion {
+    /// By an option of the driver, which hands it to its linker.
+    Option(&'static str),
+    /// By running the linker itself. Apple's driver adds the inputs of a link to
+    /// every call of its linker, which then links and fails for want of a
+    /// program.
+    Program {
+        /// The name the driver states the path of (`-print-prog-name`).
+        name: &'static str,
+        /// The option of the linker.
+        option: &'static str,
+    },
+}
+
 /// How the system root is found and given to the driver.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sysroot {
@@ -91,6 +107,11 @@ pub struct Sysroot {
     pub option: &'static str,
     /// The program, by absolute path, and the arguments that print the path.
     pub query: &'static [&'static str],
+    /// The files it must hold, relative to it.
+    pub files: &'static [&'static str],
+    /// What the driver's answer holds when it fails because the machine has no
+    /// system root, which is no absent driver.
+    pub absent: &'static str,
 }
 
 /// The profile of each target an executable is linked for.
@@ -103,7 +124,12 @@ pub static PROFILES: &[Profile] = &[
     Profile {
         target: Target::LINUX_X64,
         archive_file: "libvibra_nexus_bridge.a",
-        driver: Driver::Cc(LINUX_X64),
+        driver: Driver::Cc(&LINUX_X64),
+    },
+    Profile {
+        target: Target::MACOS_ARM64,
+        archive_file: "libvibra_nexus_bridge.a",
+        driver: Driver::Cc(&MACOS_ARM64),
     },
 ];
 
@@ -113,7 +139,7 @@ pub static PROFILES: &[Profile] = &[
 /// The libraries are those `rustc --print native-static-libs` prints for the
 /// archive. The directories in `PATH` are where the driver looks for the
 /// linker it runs; the `PATH` of the caller is never read.
-const LINUX_X64: CcProfile = CcProfile {
+static LINUX_X64: CcProfile = CcProfile {
     drivers: &["/usr/bin/cc", "/usr/bin/gcc", "/usr/bin/clang"],
     machine: Machine {
         architectures: &["x86_64"],
@@ -132,9 +158,43 @@ const LINUX_X64: CcProfile = CcProfile {
         "-ldl",
         "-lc",
     ],
-    linker_version: "-Wl,--version",
+    linker_version: LinkerVersion::Option("-Wl,--version"),
     temporary: "TMPDIR",
     environment: &[("PATH", "/usr/bin:/bin"), ("LC_ALL", "C")],
+};
+
+/// The link of `aarch64-apple-darwin`: by the compiler driver of the selected
+/// Apple developer tools, against the macOS SDK that `xcrun` names.
+///
+/// `/usr/bin/clang` and `/usr/bin/xcrun` are on every Mac. Without developer
+/// tools each fails and says so, which is an absent driver; with tools and no SDK
+/// `/usr/bin/clang` fails too, and says that. The libraries are those `rustc
+/// --print native-static-libs` prints for the archive without `-lSystem`, which
+/// the driver itself adds to every link: named twice, the linker warns of it. The
+/// oldest system an executable runs on is the one `rustc` builds the archive for,
+/// stated so that the machine that links does not decide it.
+static MACOS_ARM64: CcProfile = CcProfile {
+    drivers: &["/usr/bin/clang"],
+    machine: Machine {
+        architectures: &["arm64"],
+        system: "darwin",
+        refused: &[],
+    },
+    sysroot: Some(Sysroot {
+        option: "-isysroot",
+        query: &["/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-path"],
+        files: &["usr/lib/libSystem.tbd"],
+        absent: "unable to locate a suitable SDK",
+    }),
+    options: &["-arch", "arm64", "-mmacosx-version-min=11.0"],
+    inputs: &[],
+    libraries: &["-liconv", "-lc", "-lm"],
+    linker_version: LinkerVersion::Program {
+        name: "ld",
+        option: "-v",
+    },
+    temporary: "TMPDIR",
+    environment: &[],
 };
 
 impl Profile {
