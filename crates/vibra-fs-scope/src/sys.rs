@@ -864,7 +864,7 @@ mod real {
     //! `unsafe`.
 
     use std::ffi::{CStr, CString};
-    use std::mem::MaybeUninit;
+    use std::mem::{ManuallyDrop, MaybeUninit};
     use std::os::unix::ffi::OsStrExt;
     use std::path::Path;
     use std::ptr::NonNull;
@@ -1206,11 +1206,11 @@ mod real {
 
         fn closedir(&self, stream: Stream) -> Result<(), Errno> {
             let dir = stream.inner.downcast::<Dir>().map_err(|_| Errno::Invalid)?;
-            let pointer = dir.0;
-            std::mem::forget(dir);
-            // SAFETY: `pointer` is the open stream the forgotten value owned,
-            // closed once here, with the descriptor it owns.
-            checked(unsafe { libc::closedir(pointer.as_ptr()) }).map(drop)
+            // Moved out of its box, which is freed; its drop does not run.
+            let dir = ManuallyDrop::new(*dir);
+            // SAFETY: `dir` holds the open stream and is never dropped, so the
+            // stream is closed once here, with the descriptor it owns.
+            checked(unsafe { libc::closedir(dir.0.as_ptr()) }).map(drop)
         }
 
         fn renameat(&self, dir: RawFd, from: &str, to: &str) -> Result<(), Errno> {

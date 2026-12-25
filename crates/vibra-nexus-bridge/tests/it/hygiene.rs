@@ -1000,6 +1000,10 @@ fn every_bridge_unsafe_site_has_an_audit_row() {
         .filter_map(|line| {
             let row = line.strip_prefix("| `")?;
             let (site, fields) = row.split_once("` | ")?;
+            // The other tables of the audit name no site.
+            if !site.contains(".rs#") {
+                return None;
+            }
             let columns: Vec<_> = fields.trim_end_matches('|').split('|').collect();
             assert_eq!(columns.len(), 4, "{site}");
             assert!(
