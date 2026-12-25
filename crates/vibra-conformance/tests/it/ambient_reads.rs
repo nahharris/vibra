@@ -382,5 +382,11 @@ fn the_runner_starts_only_the_executable_of_a_case() {
             users.push(path.clone());
         }
     }
-    assert_eq!(users, [root.join("differential.rs")]);
+    // The separate baseline binary probes the machine and tool versions.
+    // The corpus runner still starts only the case executable.
+    users.sort();
+    assert_eq!(
+        users,
+        [root.join("bin/baseline.rs"), root.join("differential.rs")]
+    );
 }
