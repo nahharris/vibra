@@ -263,7 +263,7 @@ impl Turns {
         }
     }
 
-    /// [`Turns::held_at`] the checkpoints of `quota`.
+    /// `held_at` the checkpoints of `quota`.
     #[must_use]
     pub const fn held_to(self, quota: Quota) -> bool {
         self.held_at(quota.checkpoints())

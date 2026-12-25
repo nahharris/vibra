@@ -174,9 +174,10 @@
 //! which launches an admitted program as [`launch`] does, on a deterministic
 //! world read from standard input after admission, and under a quota. Its
 //! standard output is
-//! one `@targetRun.v2` document, and the counters of the context go to standard
-//! error: see the documentation of the `harness` module. The shipped `system`
-//! launcher does not contain any of it.
+//! one `@targetRun.v2` document, and the counters of the context, the units it
+//! charged and the calls of each routine among them, go to standard error: see
+//! the documentation of the `harness` module. The shipped `system` launcher does
+//! not contain any of it, and its archive counts neither.
 //!
 //! ## The root record and the frame
 //!
