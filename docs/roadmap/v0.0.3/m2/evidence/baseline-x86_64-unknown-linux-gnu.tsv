@@ -1,0 +1,274 @@
+# b4573888fa870aea35e70b5b9267a75fa690f142
+# AMD EPYC 9V74 80-Core Processor
+# Linux 7.0.0-1024-azure
+# rustc 1.96.1 (31fca3adb 2026-06-26)
+# cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+# tool dev, harness release
+# start	buildUs	290509
+# start	startUs	1800
+# effectful-walk	buildUs	310543
+# effectful-walk	runUs	20453
+# float-to-str	buildUs	295475
+# float-to-str	runUs	8012
+# nested-value-5000	buildUs	295500
+# nested-value-5000	runUs	16098
+# array-fold	buildUs	395992
+# array-fold	runUs	52444
+# dict-insert	buildUs	325364
+# dict-insert	runUs	32246
+# non-tail-depth	buildUs	292218
+# non-tail-depth	runUs	72568
+# deep-tail-walk	buildUs	293976
+# deep-tail-walk	runUs	72513
+# m3-demo-tests	buildUs	351527
+# m3-demo-tests	runUs	92763
+# text-concat	buildUs	294184
+# text-concat	runUs	16081
+# tail-loop	buildUs	294336
+# tail-loop	runUs	916353
+array-fold	calls.nexus_branch	1003
+array-fold	calls.nexus_build	2
+array-fold	calls.nexus_call	2
+array-fold	calls.nexus_call_value	2001
+array-fold	calls.nexus_cell	5001
+array-fold	calls.nexus_copy	12003
+array-fold	calls.nexus_drop	11013
+array-fold	calls.nexus_function	1
+array-fold	calls.nexus_instantiate	1000
+array-fold	calls.nexus_intrinsic	2002
+array-fold	calls.nexus_move	2000
+array-fold	calls.nexus_op	1002
+array-fold	calls.nexus_reduce	16015
+array-fold	calls.nexus_ret	2004
+array-fold	calls.nexus_scalar	2005
+array-fold	calls.nexus_select	2001
+array-fold	calls.nexus_tail_call	3001
+array-fold	calls.nexus_tail_call_value	1000
+array-fold	calls.nexus_type	3
+array-fold	calls.nexus_variant	1002
+array-fold	charged	527510
+array-fold	interpreter.allocations	1005
+array-fold	interpreter.peakBytes	50008
+array-fold	interpreter.reductions	16015
+array-fold	objectBytes	319512
+array-fold	peakFrames	3
+array-fold	peakLiveBytes	49640
+deep-tail-walk	calls.nexus_branch	100002
+deep-tail-walk	calls.nexus_build	100002
+deep-tail-walk	calls.nexus_call	200003
+deep-tail-walk	calls.nexus_cell	400001
+deep-tail-walk	calls.nexus_constant	1
+deep-tail-walk	calls.nexus_copy	500002
+deep-tail-walk	calls.nexus_drop	800007
+deep-tail-walk	calls.nexus_intrinsic	200002
+deep-tail-walk	calls.nexus_move	100000
+deep-tail-walk	calls.nexus_op	100001
+deep-tail-walk	calls.nexus_reduce	1600019
+deep-tail-walk	calls.nexus_ret	200004
+deep-tail-walk	calls.nexus_scalar	300007
+deep-tail-walk	calls.nexus_tail_call	100000
+deep-tail-walk	calls.nexus_variant	100001
+deep-tail-walk	charged	0
+deep-tail-walk	interpreter.allocations	200006
+deep-tail-walk	interpreter.peakBytes	6196
+deep-tail-walk	interpreter.reductions	1600019
+deep-tail-walk	objectBytes	14768
+deep-tail-walk	peakFrames	3
+deep-tail-walk	peakLiveBytes	808
+dict-insert	calls.nexus_branch	1656
+dict-insert	calls.nexus_build	203
+dict-insert	calls.nexus_call	4
+dict-insert	calls.nexus_call_value	1254
+dict-insert	calls.nexus_cell	5816
+dict-insert	calls.nexus_drop	20044
+dict-insert	calls.nexus_function	1
+dict-insert	calls.nexus_intrinsic	3912
+dict-insert	calls.nexus_move	1058
+dict-insert	calls.nexus_op	7667
+dict-insert	calls.nexus_reduce	409
+dict-insert	calls.nexus_ret	1259
+dict-insert	calls.nexus_scalar	4307
+dict-insert	calls.nexus_switch	1254
+dict-insert	calls.nexus_tail_call	1254
+dict-insert	calls.nexus_type	3
+dict-insert	calls.nexus_variant	1254
+dict-insert	charged	51822
+dict-insert	interpreter.allocations	5
+dict-insert	interpreter.peakBytes	15600
+dict-insert	interpreter.reductions	409
+dict-insert	objectBytes	153744
+dict-insert	peakFrames	3
+dict-insert	peakLiveBytes	29184
+effectful-walk	calls.nexus_await	3
+effectful-walk	calls.nexus_branch	8
+effectful-walk	calls.nexus_build	12
+effectful-walk	calls.nexus_call_value	4
+effectful-walk	calls.nexus_cell	30
+effectful-walk	calls.nexus_constant	3
+effectful-walk	calls.nexus_copy	20
+effectful-walk	calls.nexus_drop	68
+effectful-walk	calls.nexus_host	3
+effectful-walk	calls.nexus_intrinsic	4
+effectful-walk	calls.nexus_move	13
+effectful-walk	calls.nexus_op	8
+effectful-walk	calls.nexus_plan	7
+effectful-walk	calls.nexus_reduce	54
+effectful-walk	calls.nexus_ret	8
+effectful-walk	calls.nexus_scalar	9
+effectful-walk	calls.nexus_select	4
+effectful-walk	calls.nexus_switch	4
+effectful-walk	calls.nexus_tail_await	4
+effectful-walk	calls.nexus_tail_call	4
+effectful-walk	calls.nexus_type	4
+effectful-walk	calls.nexus_variant	12
+effectful-walk	charged	43
+effectful-walk	interpreter.allocations	24
+effectful-walk	interpreter.peakBytes	2553
+effectful-walk	interpreter.reductions	54
+effectful-walk	objectBytes	92664
+effectful-walk	peakFrames	2
+effectful-walk	peakLiveBytes	1120
+float-to-str	calls.nexus_branch	3002
+float-to-str	calls.nexus_build	1
+float-to-str	calls.nexus_call	9003
+float-to-str	calls.nexus_cell	2000
+float-to-str	calls.nexus_copy	10002
+float-to-str	calls.nexus_drop	12002
+float-to-str	calls.nexus_intrinsic	7002
+float-to-str	calls.nexus_move	2000
+float-to-str	calls.nexus_op	2000
+float-to-str	calls.nexus_reduce	31017
+float-to-str	calls.nexus_ret	9004
+float-to-str	calls.nexus_scalar	7006
+float-to-str	calls.nexus_tail_call	1000
+float-to-str	calls.nexus_variant	2000
+float-to-str	charged	17452
+float-to-str	interpreter.allocations	3003
+float-to-str	interpreter.peakBytes	6376
+float-to-str	interpreter.reductions	31017
+float-to-str	objectBytes	22376
+float-to-str	peakFrames	4
+float-to-str	peakLiveBytes	800
+m3-demo-tests	calls.nexus_branch	100086
+m3-demo-tests	calls.nexus_build	100094
+m3-demo-tests	calls.nexus_call	200042
+m3-demo-tests	calls.nexus_call_value	43
+m3-demo-tests	calls.nexus_cell	400239
+m3-demo-tests	calls.nexus_constant	8
+m3-demo-tests	calls.nexus_copy	500248
+m3-demo-tests	calls.nexus_drop	800641
+m3-demo-tests	calls.nexus_function	9
+m3-demo-tests	calls.nexus_global	7
+m3-demo-tests	calls.nexus_instantiate	16
+m3-demo-tests	calls.nexus_intrinsic	200093
+m3-demo-tests	calls.nexus_move	100081
+m3-demo-tests	calls.nexus_op	100112
+m3-demo-tests	calls.nexus_reduce	1600620
+m3-demo-tests	calls.nexus_ret	200088
+m3-demo-tests	calls.nexus_scalar	300148
+m3-demo-tests	calls.nexus_select	37
+m3-demo-tests	calls.nexus_switch	13
+m3-demo-tests	calls.nexus_tail_call	100065
+m3-demo-tests	calls.nexus_tail_call_value	10
+m3-demo-tests	calls.nexus_type	25
+m3-demo-tests	calls.nexus_variant	100057
+m3-demo-tests	charged	600
+m3-demo-tests	interpreter.allocations	200107
+m3-demo-tests	interpreter.peakBytes	11431
+m3-demo-tests	interpreter.reductions	1600620
+m3-demo-tests	objectBytes	278704
+m3-demo-tests	peakFrames	7
+m3-demo-tests	peakLiveBytes	4176
+nested-value-5000	calls.nexus_branch	35005
+nested-value-5000	calls.nexus_build	25006
+nested-value-5000	calls.nexus_call	30005
+nested-value-5000	calls.nexus_cell	50004
+nested-value-5000	calls.nexus_copy	70006
+nested-value-5000	calls.nexus_drop	175014
+nested-value-5000	calls.nexus_global	1
+nested-value-5000	calls.nexus_intrinsic	35004
+nested-value-5000	calls.nexus_move	20000
+nested-value-5000	calls.nexus_op	25002
+nested-value-5000	calls.nexus_reduce	230036
+nested-value-5000	calls.nexus_ret	30007
+nested-value-5000	calls.nexus_scalar	55008
+nested-value-5000	calls.nexus_tail_call	15000
+nested-value-5000	calls.nexus_variant	10000
+nested-value-5000	charged	0
+nested-value-5000	interpreter.allocations	35008
+nested-value-5000	interpreter.peakBytes	1596032
+nested-value-5000	interpreter.reductions	230036
+nested-value-5000	objectBytes	27968
+nested-value-5000	peakFrames	4
+nested-value-5000	peakLiveBytes	1280784
+non-tail-depth	calls.nexus_branch	100002
+non-tail-depth	calls.nexus_build	1
+non-tail-depth	calls.nexus_call	300003
+non-tail-depth	calls.nexus_copy	200001
+non-tail-depth	calls.nexus_drop	100002
+non-tail-depth	calls.nexus_intrinsic	300002
+non-tail-depth	calls.nexus_reduce	1100016
+non-tail-depth	calls.nexus_ret	300004
+non-tail-depth	calls.nexus_scalar	300005
+non-tail-depth	calls.nexus_tail_call	100001
+non-tail-depth	charged	0
+non-tail-depth	interpreter.allocations	3
+non-tail-depth	interpreter.peakBytes	68961072
+non-tail-depth	interpreter.reductions	1100016
+non-tail-depth	objectBytes	10856
+non-tail-depth	peakFrames	100003
+non-tail-depth	peakLiveBytes	18400424
+start	calls.nexus_build	1
+start	calls.nexus_reduce	3
+start	calls.nexus_ret	1
+start	calls.nexus_scalar	1
+start	charged	0
+start	interpreter.allocations	3
+start	interpreter.peakBytes	1080
+start	interpreter.reductions	3
+start	objectBytes	3016
+start	peakFrames	1
+start	peakLiveBytes	168
+tail-loop	calls.nexus_branch	3000002
+tail-loop	calls.nexus_build	1
+tail-loop	calls.nexus_call	5000003
+tail-loop	calls.nexus_cell	2000000
+tail-loop	calls.nexus_copy	8000002
+tail-loop	calls.nexus_drop	12000002
+tail-loop	calls.nexus_intrinsic	3000002
+tail-loop	calls.nexus_move	2000000
+tail-loop	calls.nexus_op	2000000
+tail-loop	calls.nexus_reduce	24000016
+tail-loop	calls.nexus_ret	5000004
+tail-loop	calls.nexus_scalar	6000005
+tail-loop	calls.nexus_tail_call	1000000
+tail-loop	calls.nexus_variant	2000000
+tail-loop	charged	0
+tail-loop	interpreter.allocations	2000003
+tail-loop	interpreter.peakBytes	6256
+tail-loop	interpreter.reductions	24000016
+tail-loop	objectBytes	18272
+tail-loop	peakFrames	4
+tail-loop	peakLiveBytes	720
+text-concat	calls.nexus_branch	4002
+text-concat	calls.nexus_build	1
+text-concat	calls.nexus_call	8004
+text-concat	calls.nexus_cell	2000
+text-concat	calls.nexus_constant	2001
+text-concat	calls.nexus_copy	10002
+text-concat	calls.nexus_drop	14002
+text-concat	calls.nexus_intrinsic	6003
+text-concat	calls.nexus_move	2000
+text-concat	calls.nexus_op	2000
+text-concat	calls.nexus_reduce	36017
+text-concat	calls.nexus_ret	8005
+text-concat	calls.nexus_scalar	8004
+text-concat	calls.nexus_tail_call	2000
+text-concat	calls.nexus_variant	2000
+text-concat	charged	4002000
+text-concat	interpreter.allocations	6003
+text-concat	interpreter.peakBytes	18600
+text-concat	interpreter.reductions	36017
+text-concat	objectBytes	15680
+text-concat	peakFrames	4
+text-concat	peakLiveBytes	33272
