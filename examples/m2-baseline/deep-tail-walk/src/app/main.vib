@@ -1,0 +1,57 @@
+use @std.process.ExitCode enduse
+
+type Part of {name: Str unitCents: U64 count: U64}
+  impl Priced
+    fn cents
+      takes {value: Self}
+      returns r: U64
+      do
+        return U64.mul(value.unitCents value.count)
+    endfn
+  endimpl
+endtype
+
+interface Priced
+  fn cents
+    takes {value: Self}
+    returns r: U64
+  endfn
+  fn above
+    takes {value: Self limit: U64}
+    returns r: Bool
+    do
+      match Ordered.compare(Priced.cents(value) limit)
+        case Ordering.greater()
+          return true
+        case _
+          return false
+      endmatch
+  endfn
+endinterface
+
+fn walk
+  takes {line: Part rounds: U64}
+  returns r: U64
+  do
+    let Result.ok(value: left) be U64.subChecked(rounds 1u64) else
+      return line.count
+    endlet
+    return walk(
+      Part(name: line.name unitCents: line.unitCents count: U64.add(line.count 1u64))
+      left
+    )
+endfn
+
+proc main
+  returns code: ExitCode
+  visibility @public
+  do
+    if Equatable.equal(
+      walk(Part(name: "bolt" unitCents: 25u64 count: 7u64) 100000u64)
+      100007u64
+    ) then
+      return ExitCode(0u8)
+    else
+      return ExitCode(1u8)
+    endif
+endproc

@@ -490,6 +490,7 @@ impl From<Infallible> for ToolEnding {
 pub struct Interpreter<'a> {
     target: &'a PreparedTarget,
     budget: MemoryBudget,
+    instrumentation: Option<vibra_interp::Instrumentation>,
 }
 
 impl Entry for Interpreter<'_> {
@@ -501,6 +502,7 @@ impl Entry for Interpreter<'_> {
         first_invocation: u64,
         host: &mut dyn HostContext,
     ) -> Result<Entered, Self::Other> {
+        self.instrumentation = None;
         let bound = bindings
             .iter()
             .map(|(leaf, token)| (leaf.as_str(), *token))
@@ -516,17 +518,25 @@ impl Entry for Interpreter<'_> {
                 });
             }
         };
-        self.finish(run_entry(
+        let result = run_entry(
             &self.target.program,
             grants,
             first_invocation,
             host,
             self.budget,
-        ))
+        );
+        self.instrumentation = result.as_ref().ok().map(|run| run.instrumentation);
+        self.finish(result)
     }
 }
 
 impl Interpreter<'_> {
+    /// Measurements of the last successful entry, if it returned.
+    #[must_use]
+    pub fn instrumentation(&self) -> Option<vibra_interp::Instrumentation> {
+        self.instrumentation
+    }
+
     /// The ending of a run of the entry. The interpreter knows the exact
     /// budget and the fixture that conflicts, which the shared ending does
     /// not hold: it leaves that diagnostic with the target as the detail of
@@ -601,6 +611,7 @@ impl PreparedTarget {
         Interpreter {
             target: self,
             budget,
+            instrumentation: None,
         }
     }
 
