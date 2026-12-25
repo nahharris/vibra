@@ -195,9 +195,9 @@ const ITEM_13: &[Part] = &[
             "native_reboxing_and_widening_keep_one_activation",
         ],
     ),
-    Glue("prevents a tail transfer. A built executable on Windows"),
+    Glue("prevents a tail transfer. A built executable"),
     Requirement(
-        "exits with the four fixed statuses for its own endings",
+        "exits with the four fixed statuses of its platform for its own endings",
         "exitStatuses",
         &[
             "atk_native_exit_status_linked",

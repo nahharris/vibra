@@ -3,6 +3,7 @@
 //! refuses it at the fact of the launch record, before any step, and the
 //! `harness` profile runs it and writes one frame.
 
+use vibra_host::exit::RuntimeEnding;
 use vibra_host::root_data::{RootKind, RootRecord, encode_record};
 use vibra_nexus_bridge::{Exit, Fact, Refusal, exit_status};
 
@@ -49,7 +50,10 @@ fn the_system_profile_refuses_the_object_of_a_root_at_its_launch_record() {
         assert!(seen.counters.is_none());
         assert_eq!(refusal.fact(), Fact::LaunchRecord);
         assert!(matches!(refusal, Refusal::LaunchRecord(_)));
-        assert_eq!(exit_status(&seen.exit), 1004);
+        assert_eq!(
+            exit_status(&seen.exit),
+            RuntimeEnding::RefusedAdmission.status()
+        );
         assert_eq!(steps(), before, "no step of a refused object runs");
         assert_eq!(seen.stdout, "");
         let [line] = seen.lines.as_slice() else {
@@ -137,7 +141,11 @@ mod harness {
                 let before = steps();
                 let mut rest = input;
                 let (status, out, lines) = process_from(fixture, &[quota], &mut rest);
-                assert_eq!(status, 1004, "{how}: {lines:?}");
+                assert_eq!(
+                    status,
+                    RuntimeEnding::RefusedAdmission.status(),
+                    "{how}: {lines:?}"
+                );
                 assert_eq!(steps(), before, "{how}");
                 assert!(out.is_empty(), "{how}: {out}");
                 assert_eq!(rest, input, "{how}: a refusal reads no input");
@@ -334,7 +342,7 @@ mod harness {
             for trap in Trap::ALL {
                 let (frame, stderr) = ran(&rooted(fixture::entry_trap(trap)), &[quota]);
                 assert_eq!(frame.ending, RootEnding::Trap);
-                assert_eq!(frame.ending.status(), 1001);
+                assert_eq!(frame.ending.status(), RuntimeEnding::DefectTrap.status());
                 assert_eq!(frame.payload, None);
                 let at = origin("app/main.vib", 3, 9);
                 assert_eq!(frame.diagnostics, [FrameDiagnostic::trap(trap, Some(at))]);
@@ -354,7 +362,10 @@ mod harness {
             let deep = rooted(fixture::deep(100_000));
             let (frame, stderr) = ran(&deep, &[quota, "65536"]);
             assert_eq!(frame.ending, RootEnding::MemoryExhausted);
-            assert_eq!(frame.ending.status(), 1002);
+            assert_eq!(
+                frame.ending.status(),
+                RuntimeEnding::MemoryExhausted.status()
+            );
             assert_eq!(frame.payload, None);
             assert_eq!(frame.diagnostics, [FrameDiagnostic::memory_exhausted()]);
             assert_eq!(stderr.len(), 1, "{stderr:?}");
@@ -446,7 +457,11 @@ mod harness {
             for quota in QUOTAS {
                 let before = steps();
                 let (status, stdout, stderr) = process(&fixture, &[quota], b"");
-                assert_eq!(status, 1004, "{stderr:?}");
+                assert_eq!(
+                    status,
+                    RuntimeEnding::RefusedAdmission.status(),
+                    "{stderr:?}"
+                );
                 assert_eq!(stdout, "", "a refused object writes no frame");
                 assert_eq!(steps(), before, "no step of a refused object runs");
                 let [line] = stderr.as_slice() else {
@@ -680,7 +695,11 @@ mod harness {
             for quota in QUOTAS {
                 let before = steps();
                 let (status, stdout, stderr) = process(&fixture, &[quota], b"");
-                assert_eq!(status, 1004, "{stderr:?}");
+                assert_eq!(
+                    status,
+                    RuntimeEnding::RefusedAdmission.status(),
+                    "{stderr:?}"
+                );
                 assert_eq!(stdout, "");
                 assert_eq!(steps(), before);
                 let [line] = stderr.as_slice() else {

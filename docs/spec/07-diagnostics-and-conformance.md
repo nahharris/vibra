@@ -1100,8 +1100,8 @@ These are minimum obligations. None of these tests exists yet.
     event. Deep release is iterative; live and peak storage are accounted at
     counts that differ by ten; module values initialize once per run. A
     pending `ensures … else` or widening prevents a tail transfer.
-    A built executable on Windows exits with the four fixed statuses for its
-    own endings and passes application codes through; invocation ordinals
+    A built executable exits with the four fixed statuses of its platform for
+    its own endings and passes application codes through; invocation ordinals
     and source origins agree across executors; an interface value round
     trips through `@value.v2` with its held type, and one holding a callable
     gives the observation error.
@@ -1164,6 +1164,14 @@ specification, and not one per backend.
   the executor and the first difference.
 - The executors are the interpreter and native code, with the execution-IR
   stepper used to isolate lowering defects.
+- The harness records how a native run ended, and the comparison reads the
+  ending there. The record holds the application code of an entry that
+  returned, and no code for any other ending, so the two stay distinct where
+  they have the same [exit status](06-runtime.md#entry-outcome). The status
+  MUST be the one the recorded ending has on that platform. It decides an
+  ending by itself only between memory exhaustion and refused admission, when
+  the record is the same for both. A process that a signal terminated has no
+  exit status, and its run fails the comparison, whatever it wrote.
 - Every stepper and native case runs with an unbounded scheduler quota and
   with a quota of one. The observations MUST agree. Equal step counts
   between engines are not required.

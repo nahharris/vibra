@@ -3,49 +3,76 @@
 //! launches are those of `launch`.
 
 use vibra_diagnostics::DiagnosticCode;
+use vibra_host::exit::{RuntimeEnding, StatusTarget};
 use vibra_host::launch::Ending;
-use vibra_nexus_bridge::{Exit, exit_status};
+use vibra_ir::authority::Entered;
+use vibra_nexus_bridge::{Exit, exit_status, exit_status_on};
 
 use crate::fixture;
 use crate::launch::{Line, Profile, Script, launched, positions, profiles};
 
+/// The table of 06 Entry outcome, "Exit status": each ending of the runtime's
+/// own, on Linux and macOS and on Windows. Written here from the
+/// specification, and nowhere else in the tests.
+const SPECIFIED: [(RuntimeEnding, i32, i32); 4] = [
+    (RuntimeEnding::DefectTrap, 101, 1001),
+    (RuntimeEnding::MemoryExhausted, 102, 1002),
+    (RuntimeEnding::FailedStartup, 103, 1003),
+    (RuntimeEnding::RefusedAdmission, 104, 1004),
+];
+
+/// The status the specification gives `ending` on `target`.
+fn specified(target: StatusTarget, ending: Result<u8, RuntimeEnding>) -> i32 {
+    match ending {
+        Ok(code) => i32::from(code),
+        Err(own) => {
+            let row = SPECIFIED.iter().find(|row| row.0 == own).unwrap();
+            match target {
+                StatusTarget::Unix => row.1,
+                StatusTarget::Windows => row.2,
+            }
+        }
+    }
+}
+
 /// The positions of the table whose status under `table` is not the one the
-/// specification gives them, in `profile`.
-fn misplaced(profile: Profile, table: fn(&Exit) -> i32) -> Vec<&'static str> {
+/// specification gives them on `target`, in `profile`.
+fn misplaced(
+    profile: Profile,
+    target: StatusTarget,
+    table: fn(StatusTarget, &Exit) -> i32,
+) -> Vec<&'static str> {
     positions()
         .into_iter()
         .filter(|position| {
             let seen = launched(profile, &(position.program)(), position.script);
-            table(&seen.exit) != position.status
+            table(target, &seen.exit) != specified(target, position.ending)
         })
         .map(|position| position.name)
         .collect()
 }
 
-/// The body of [`exit_status`] in `source`, and everything else of it, without
-/// comments.
-fn split_at_the_table(source: &str) -> (String, String) {
-    let code = source
+/// `source` without its comments.
+fn code_of(source: &str) -> String {
+    source
         .lines()
         .filter(|line| !line.trim_start().starts_with("//"))
         .collect::<Vec<_>>()
-        .join("\n");
-    let start = code.find("pub fn exit_status(").expect("the table");
-    let end = start + code[start..].find("\n}\n").expect("its end");
-    let rest = format!("{}{}", &code[..start], &code[end..]);
-    (code[start..end].to_owned(), rest)
+        .join("\n")
 }
 
-/// The places of `code` that state a status: a number of four digits from 1000
-/// to 1004, or a constant or a binding of the type of one.
+/// The lines of `code` that state a status: a number of the statuses of either
+/// target or of the harness's failure, or a constant or a binding of the type
+/// of one.
 fn statuses(code: &str) -> Vec<&str> {
     code.lines()
         .filter(|line| {
             let number = line
                 .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
                 .any(|word| {
-                    word.parse::<u32>()
-                        .is_ok_and(|status| (1000..=1004).contains(&status))
+                    word.parse::<u32>().is_ok_and(|status| {
+                        (100..=104).contains(&status) || (1000..=1004).contains(&status)
+                    })
                 });
             number || line.contains(": i32")
         })
@@ -53,51 +80,94 @@ fn statuses(code: &str) -> Vec<&str> {
 }
 
 /// 06 Entry outcome: "Memory exhaustion, startup failure, and tool failure
-/// keep their own categories and MUST NOT appear as a returned application
-/// code." One table serves both profiles, and it is the one place a status is
-/// written.
+/// keep their own categories". One table serves both profiles, on each target,
+/// and `vibra_host::exit` is the one place a status is written.
 #[test]
 fn atk_native_exit_status_table() {
-    for profile in profiles() {
-        assert_eq!(
-            misplaced(profile, exit_status),
-            Vec::<&str>::new(),
-            "{profile:?}"
-        );
-        // The table is what decides: one that gives a fault of startup the
-        // status of a stopped startup is wrong at both of those faults.
-        let altered = |exit: &Exit| match exit {
-            Exit::Launched(Ending::StartupFault(_)) => 1003,
-            _ => exit_status(exit),
-        };
-        assert_eq!(
-            misplaced(profile, altered),
-            ["a driver fault at acquisition", "a full grant table"],
-            "{profile:?}"
-        );
+    for target in StatusTarget::ALL {
+        for profile in profiles() {
+            assert_eq!(
+                misplaced(profile, target, exit_status_on),
+                Vec::<&str>::new(),
+                "{profile:?} on {target:?}"
+            );
+            // The table is what decides: one that gives a fault of startup the
+            // status of a stopped startup is wrong at both of those faults.
+            let altered = |target: StatusTarget, exit: &Exit| match exit {
+                Exit::Launched(Ending::StartupFault(_)) => {
+                    target.status(RuntimeEnding::FailedStartup)
+                }
+                _ => exit_status_on(target, exit),
+            };
+            assert_eq!(
+                misplaced(profile, target, altered),
+                ["a driver fault at acquisition", "a full grant table"],
+                "{profile:?} on {target:?}"
+            );
+        }
     }
 
-    let launcher = include_str!("../../src/launcher.rs");
-    let (table, rest) = split_at_the_table(launcher);
-    for status in ["1001", "1002", "1003", "1004"] {
-        assert_eq!(table.matches(status).count(), 1, "{status}");
+    let table = code_of(include_str!("../../../vibra-host/src/exit.rs"));
+    for (_, unix, windows) in SPECIFIED {
+        for status in [unix, windows] {
+            let row = format!("=> {status},");
+            assert_eq!(table.matches(&row).count(), 1, "{status}");
+        }
     }
     assert!(!table.contains("_ =>"), "the table has a wildcard");
-    assert_eq!(statuses(&rest), Vec::<&str>::new());
     for source in [
+        include_str!("../../src/launcher.rs"),
         include_str!("../../src/entry.rs"),
         include_str!("../../src/generated.rs"),
         include_str!("../../src/admission.rs"),
     ] {
-        assert_eq!(statuses(source), Vec::<&str>::new());
+        assert_eq!(statuses(&code_of(source)), Vec::<&str>::new());
     }
     // The scan sees a constant beside the table, and a number in an answer.
-    for line in ["const REFUSED: i32 = 4;", "    return 1004;", "    1003"] {
+    for line in ["const REFUSED: i32 = 4;", "    return 1004;", "    103"] {
         assert_eq!(statuses(line), [line]);
     }
 }
 
-/// The value of the harness's own failure is its module's alone.
+/// 06 Entry outcome: an application code is the status unchanged on every
+/// platform. On Linux and macOS the four statuses of the runtime are codes a
+/// program may return too, so there the status does not say which it was; on
+/// Windows no code is one of them.
+#[test]
+fn every_application_code_is_its_own_status_on_both_targets() {
+    for target in StatusTarget::ALL {
+        let mut shared = Vec::new();
+        for code in 0..=u8::MAX {
+            let exit = Exit::Launched(Ending::Entered(Entered::Returned(code)));
+            let status = exit_status_on(target, &exit);
+            assert_eq!(status, i32::from(code), "{target:?}");
+            shared.extend(
+                RuntimeEnding::ALL
+                    .into_iter()
+                    .filter(|own| target.status(*own) == status),
+            );
+        }
+        let collisions: &[RuntimeEnding] = match target {
+            StatusTarget::Unix => &RuntimeEnding::ALL,
+            StatusTarget::Windows => &[],
+        };
+        assert_eq!(shared, collisions, "{target:?}");
+    }
+}
+
+/// The launcher answers for the platform it is built for.
+#[test]
+fn the_launcher_uses_the_table_of_its_platform() {
+    let expected = if cfg!(windows) {
+        [1001, 1002, 1003, 1004]
+    } else {
+        [101, 102, 103, 104]
+    };
+    assert_eq!(RuntimeEnding::ALL.map(RuntimeEnding::status), expected);
+    let stopped = Exit::Launched(Ending::StartupFailed);
+    assert_eq!(exit_status(&stopped), expected[2]);
+}
+/// Only the harness ends with a failure of its own.
 #[test]
 fn no_source_outside_the_harness_has_its_own_status() {
     let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -105,7 +175,8 @@ fn no_source_outside_the_harness_has_its_own_status() {
     for entry in std::fs::read_dir(source).unwrap() {
         let path = entry.unwrap().path();
         let text = std::fs::read_to_string(&path).unwrap();
-        let named = text.contains("1000") || text.contains("HARNESS_FAILURE");
+        let named =
+            text.contains("harness_failure") || text.contains("HARNESS_FAILURE");
         assert_eq!(named, path.ends_with("harness.rs"), "{}", path.display());
         scanned += 1;
     }
@@ -219,7 +290,8 @@ fn no_variant_of_a_result_decides_how_an_entry_ended() {
         for variant in [0, 1, 2] {
             let fixture = fixture::entry_enum(variant);
             let seen = launched(profile, &fixture, Script::Faithful);
-            assert_eq!(exit_status(&seen.exit), 1001, "variant {variant}");
+            let trap = RuntimeEnding::DefectTrap.status();
+            assert_eq!(exit_status(&seen.exit), trap, "variant {variant}");
             let [line] = seen.lines.as_slice() else {
                 panic!("{:?}", seen.lines);
             };

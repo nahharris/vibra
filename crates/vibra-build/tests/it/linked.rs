@@ -21,6 +21,7 @@ use vibra_exec::{
     Block, FuncId, Function, Inst, ObjectKind, OriginId, Program, ScalarClass, Slot,
     Terminator, verified,
 };
+use vibra_host::exit::{RuntimeEnding, StatusTarget};
 use vibra_host::launch::{DecodedTargetRun, decode_target_run};
 use vibra_host::launch_data::{LaunchRecord, encode, encode_origins, origins_digest};
 use vibra_host::trace::StdlibIdentity;
@@ -271,7 +272,8 @@ fn the_build_links() {
 /// and the launcher."
 #[test]
 fn the_first_executable_exits_with_the_programs_code() {
-    for code in [0, 7, 255] {
+    // On Linux and macOS 102 is the status of memory exhaustion too.
+    for code in [0, 7, 102, 255] {
         let tree = Tree::new("returns");
         for profile in PROFILES {
             let Some(executable) = linked(&tree, profile, &returns(code)) else {
@@ -314,7 +316,12 @@ fn a_linked_executable_ends_in_the_trap_and_the_span_of_its_origin() {
             return;
         };
         let ran = run(&executable, &["one"], WORLD.as_bytes());
-        assert_eq!(ran.status, Some(1001), "{:?}", ran.stderr);
+        assert_eq!(
+            ran.status,
+            Some(RuntimeEnding::DefectTrap.status()),
+            "{:?}",
+            ran.stderr
+        );
         let line = &ran.stderr[0];
         assert!(line.starts_with(&format!("{atom} ")), "{line}");
         assert!(line.ends_with(" app/main.vib:20..34"), "{line}");
@@ -349,7 +356,12 @@ fn the_harness_executable_fails_for_its_own_input() {
         (["many"], WORLD.as_bytes()),
     ] {
         let ran = run(&executable, &arguments, input);
-        assert_eq!(ran.status, Some(1000), "{:?}", ran.stderr);
+        assert_eq!(
+            ran.status,
+            Some(StatusTarget::HOST.harness_failure()),
+            "{:?}",
+            ran.stderr
+        );
         assert_eq!(ran.stdout, "");
         assert_eq!(ran.stderr.len(), 1, "{:?}", ran.stderr);
     }

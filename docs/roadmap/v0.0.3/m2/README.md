@@ -107,7 +107,7 @@ The final row requires every branch of this graph.
 
 | Step | Package | Guide | Blocked by | Status | PR and merge |
 | --- | --- | --- | --- | --- | --- |
-| 01 | X3-08 | [Exit status contract](steps/01.md) | — | in progress | — |
+| 01 | X3-08 | [Exit status contract](steps/01.md) | — | landed | [evidence](evidence/01-exit-status.md) |
 | 02 | X3-08 | [Linux process](steps/02.md) | 01, 15 | in progress | — |
 | 03 | X3-08 | [macOS process](steps/03.md) | 01, 02, 14 | not started | — |
 | 04 | X3-08 | [Platform inventory](steps/04.md) | 02, 03, 15 | not started | — |

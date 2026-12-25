@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use vibra_diagnostics::DiagnosticCode;
+use vibra_host::exit::RuntimeEnding;
 use vibra_host::launch::Ending;
 use vibra_host::launch_data::{self, RecordedLeaf};
 use vibra_host::recipe::{self, LeafName, PROVIDERS};
@@ -105,7 +106,10 @@ fn an_admitted_program_runs_and_its_code_is_the_status() {
             launched_descriptor(profile, &refused.descriptor(), Script::Faithful)
         };
         assert!(matches!(seen.exit, Exit::Refused(_)), "{:?}", seen.exit);
-        assert_eq!(exit_status(&seen.exit), 1004);
+        assert_eq!(
+            exit_status(&seen.exit),
+            RuntimeEnding::RefusedAdmission.status()
+        );
         assert_eq!((seen.log.built, seen.log.calls), (0, 0));
         assert_eq!(steps(), before, "no step function was called");
     }
@@ -251,7 +255,10 @@ fn refused_descriptor(descriptor: *const VibraProgram) -> Refusal {
         let Log { built, calls, .. } = seen.log;
         assert_eq!((built, calls), (0, 0), "no driver was built or called");
         assert_eq!((seen.stdout.as_str(), seen.counters), ("", None));
-        assert_eq!(exit_status(&seen.exit), 1004);
+        assert_eq!(
+            exit_status(&seen.exit),
+            RuntimeEnding::RefusedAdmission.status()
+        );
         let Exit::Refused(refusal) = seen.exit else {
             panic!("expected a refusal, got {:?}", seen.exit);
         };
@@ -266,7 +273,7 @@ fn refused_descriptor(descriptor: *const VibraProgram) -> Refusal {
     let mut stderr = Vec::new();
     // SAFETY: as above.
     let status = unsafe { launch_system(descriptor, Vec::new, &mut stderr) };
-    assert_eq!(status, 1004);
+    assert_eq!(status, RuntimeEnding::RefusedAdmission.status());
     let stderr = String::from_utf8(stderr).unwrap();
     assert_eq!(steps(), 0);
     for line in &reported {

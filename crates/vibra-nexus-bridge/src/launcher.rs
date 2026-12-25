@@ -13,7 +13,8 @@
 //!
 //! `docs/spec/06-runtime.md`, "Entry outcome", fixes the statuses: a built
 //! executable "passes application codes 0 to 255 unchanged and exits with one
-//! of four fixed values for its own endings". [`exit_status`] is that table.
+//! of four fixed values for its own endings". [`exit_status_on`] says which of
+//! the four an ending is, and [`vibra_host::exit`] has their values.
 
 use std::convert::Infallible;
 use std::ffi::OsString;
@@ -21,6 +22,7 @@ use std::io::Write;
 use std::ops::Range;
 
 use vibra_host::driver::Driver;
+use vibra_host::exit::{RuntimeEnding, StatusTarget};
 use vibra_host::launch::{Ending, LaunchInputs, Launched, diagnostic};
 use vibra_host::recipe::{BindingPlan, Provider};
 use vibra_host::startup::StartupRecord;
@@ -52,20 +54,22 @@ pub enum Exit {
     Launched(Ending<Infallible>),
 }
 
-/// The status of the process for each ending, a function of the category of
-/// the ending alone:
-///
-/// | Ending | Status |
-/// | --- | --- |
-/// | the entry returned a code | the code, 0 to 255 |
-/// | a defect trap, of the program or of startup | 1001 |
-/// | memory exhaustion, of the program or of startup | 1002 |
-/// | a leaf stopped startup | 1003 |
-/// | a refused descriptor, or a refused binding plan | 1004 |
+/// The status of the process for each ending, on the platform this crate is
+/// built for: [`exit_status_on`] it.
 #[must_use]
 pub fn exit_status(exit: &Exit) -> i32 {
-    match exit {
-        Exit::Launched(Ending::Entered(Entered::Returned(code))) => i32::from(*code),
+    exit_status_on(StatusTarget::HOST, exit)
+}
+
+/// The status of the process for each ending on `target`, a function of the
+/// target and of the category of the ending alone: the code of an entry that
+/// returned, unchanged, and the target's status of any other ending.
+#[must_use]
+pub fn exit_status_on(target: StatusTarget, exit: &Exit) -> i32 {
+    target.status(match exit {
+        Exit::Launched(Ending::Entered(Entered::Returned(code))) => {
+            return i32::from(*code);
+        }
         Exit::Launched(
             Ending::Entered(Entered::Trap { .. })
             | Ending::StartupFault(
@@ -73,15 +77,17 @@ pub fn exit_status(exit: &Exit) -> i32 {
                 | HostFault::InvalidHostValue(_)
                 | HostFault::ConflictingFixture(_),
             ),
-        ) => 1001,
+        ) => RuntimeEnding::DefectTrap,
         Exit::Launched(
             Ending::Entered(Entered::MemoryExhausted)
             | Ending::StartupFault(HostFault::MemoryExhausted),
-        ) => 1002,
-        Exit::Launched(Ending::StartupFailed) => 1003,
-        Exit::Refused(_) | Exit::Launched(Ending::Refused(_)) => 1004,
+        ) => RuntimeEnding::MemoryExhausted,
+        Exit::Launched(Ending::StartupFailed) => RuntimeEnding::FailedStartup,
+        Exit::Refused(_) | Exit::Launched(Ending::Refused(_)) => {
+            RuntimeEnding::RefusedAdmission
+        }
         Exit::Launched(Ending::Other(never)) => match *never {},
-    }
+    })
 }
 
 /// A launch that ended.

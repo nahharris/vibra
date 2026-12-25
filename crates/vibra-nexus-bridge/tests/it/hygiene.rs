@@ -5,6 +5,7 @@ use std::mem::{align_of, offset_of, size_of};
 use std::path::{Path, PathBuf};
 
 use vibra_diagnostics::DiagnosticCode;
+use vibra_host::exit::RuntimeEnding;
 use vibra_ir::Trap;
 use vibra_nexus::{Outcome, UNBOUNDED};
 use vibra_nexus_bridge::{
@@ -498,7 +499,7 @@ fn atk_native_trap_codes_closed() {
         for profile in profiles() {
             for (build, location) in launches {
                 let seen = launched(profile, &build(trap), Script::Faithful);
-                assert_eq!(exit_status(&seen.exit), 1001);
+                assert_eq!(exit_status(&seen.exit), RuntimeEnding::DefectTrap.status());
                 let [line] = seen.lines.as_slice() else {
                     panic!("{:?}", seen.lines);
                 };

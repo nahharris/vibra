@@ -30,6 +30,7 @@ use vibra_exec::{
     OriginId, Program, ScalarClass, Slot, Terminator, TypeForm, TypeNode, TypeRef,
     verified, verify,
 };
+use vibra_host::exit::RuntimeEnding;
 use vibra_host::root_data::{
     Frame, FrameDiagnostic, FrameDispatch, RootCounters, RootEnding, RootKind,
     RootRecord, decode_frame, encode_frame,
@@ -1605,12 +1606,18 @@ fn an_injected_frame_is_read_under_its_closed_schema() {
         None,
     ));
     assert!(!exhausted_frame.contains("payload"), "{exhausted_frame}");
-    let matched = judged(&exhausted_case, &format!("{exhausted_frame}\n"), 1002);
+    let matched = judged(
+        &exhausted_case,
+        &format!("{exhausted_frame}\n"),
+        RuntimeEnding::MemoryExhausted.status(),
+    );
     assert!(matches!(matched, Judged::Matched), "{matched:?}");
     // The same frame is no match of a case that expects a result,
-    let Judged::Failed(failure) =
-        judged(&seven_case, &format!("{exhausted_frame}\n"), 1002)
-    else {
+    let Judged::Failed(failure) = judged(
+        &seven_case,
+        &format!("{exhausted_frame}\n"),
+        RuntimeEnding::MemoryExhausted.status(),
+    ) else {
         panic!("a failure frame matched a result")
     };
     assert!(failure.reason.contains("result"), "{failure}");
@@ -1653,6 +1660,11 @@ fn an_injected_frame_is_read_under_its_closed_schema() {
     let rejected_payload = "the standard output is no frame: its payload is rejected";
     let rejected_diagnostics =
         "the standard output is no frame: its diagnostics is rejected";
+    let swapped = format!(
+        "the status is {}, and that of the frame's ending, `@memoryExhausted`, is {}",
+        RuntimeEnding::DefectTrap.status(),
+        RuntimeEnding::MemoryExhausted.status()
+    );
     let cases: Vec<(&str, String, i32, &str)> = vec![
         (
             "a missing frame",
@@ -1723,7 +1735,7 @@ fn an_injected_frame_is_read_under_its_closed_schema() {
                 frame.ending = RootEnding::Trap;
                 frame.payload = None;
             }),
-            1001,
+            RuntimeEnding::DefectTrap.status(),
             rejected_diagnostics,
         ),
         (
@@ -1738,7 +1750,7 @@ fn an_injected_frame_is_read_under_its_closed_schema() {
                 frame.ending = RootEnding::Trap;
                 frame.diagnostics = vec![trap.clone()];
             }),
-            1001,
+            RuntimeEnding::DefectTrap.status(),
             rejected_payload,
         ),
         (
@@ -1747,7 +1759,7 @@ fn an_injected_frame_is_read_under_its_closed_schema() {
                 frame.ending = RootEnding::MemoryExhausted;
                 frame.diagnostics = vec![FrameDiagnostic::memory_exhausted()];
             }),
-            1002,
+            RuntimeEnding::MemoryExhausted.status(),
             rejected_payload,
         ),
         (
@@ -1780,8 +1792,8 @@ fn an_injected_frame_is_read_under_its_closed_schema() {
         (
             "the status of another ending",
             format!("{exhausted_frame}\n"),
-            1001,
-            "the status is 1001, and that of the frame's ending, `@memoryExhausted`, is 1002",
+            RuntimeEnding::DefectTrap.status(),
+            &swapped,
         ),
         (
             "a nonempty dispatch list",

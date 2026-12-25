@@ -11,7 +11,7 @@ use vibra_build::{ArchiveProfile, Sources, Toolchain, archive, native_target};
 use vibra_conformance::differential::{
     self, Executables, Executor, ExecutorCounts, ExecutorFailure, ExecutorReport,
     ExecutorStatus, Judged, Observation, Observed, Quota, compare, compare_for,
-    compare_observation, executor_reports_with, judge, run_native, run_stepper,
+    compare_observation, ending, executor_reports_with, judge, run_native, run_stepper,
 };
 use vibra_conformance::parallel;
 use vibra_conformance::parity::{
@@ -25,10 +25,14 @@ use vibra_conformance::{
     ConformanceRunner, Corpus, HandlerError, ProfileDispatcher, ProfileHandler,
     RunReport, Verdict, corpus_root, standard_dispatcher,
 };
+use vibra_diagnostics::DiagnosticCode;
 use vibra_host::driver::{
     Acquire, Action, Completion, Driver, DriverIdentity, Gate, Resolved, ResourceId,
 };
-use vibra_host::launch::{DecodedOrigin, DecodedTrap, Dispatch, decode_target_run};
+use vibra_host::exit::{RuntimeEnding, StatusTarget};
+use vibra_host::launch::{
+    CommandResult, DecodedOrigin, DecodedTrap, Dispatch, decode_target_run,
+};
 use vibra_host::recipe::Provider;
 use vibra_host::trace::{self, Event};
 use vibra_host::world::WorldDriver;
@@ -2813,8 +2817,8 @@ fn check_reductions(ids: &[&str]) {
 }
 
 /// 06 Entry outcome: an executable "passes application codes 0 to 255 unchanged
-/// and exits with one of four fixed values for its own endings", 1003 for a
-/// startup that a leaf stopped. No case of the slice ends otherwise.
+/// and exits with one of four fixed values for its own endings", that of a failed
+/// startup when a leaf stopped it. No case of the slice ends otherwise.
 #[test]
 fn the_status_of_a_native_run_is_the_one_of_its_ending() {
     if let Err(reason) = native_target() {
@@ -2837,7 +2841,7 @@ fn the_status_of_a_native_run_is_the_one_of_its_ending() {
                 let stopped =
                     expected.startup.iter().any(|leaf| leaf.failure.is_some());
                 assert!(stopped, "{id} ends in neither way");
-                1003
+                RuntimeEnding::FailedStartup.status()
             },
             i32::from,
         );
@@ -2851,7 +2855,11 @@ fn the_status_of_a_native_run_is_the_one_of_its_ending() {
             // that dispatched yields at a quota of one, and startup that stopped
             // entered nothing.
             match (quota, process.yields) {
-                (_, None) => assert_eq!(status, 1003, "{id} at {quota}"),
+                (_, None) => assert_eq!(
+                    status,
+                    RuntimeEnding::FailedStartup.status(),
+                    "{id} at {quota}"
+                ),
                 (Quota::Unbounded, Some(yields)) => assert_eq!(yields, 0, "{id}"),
                 (Quota::One, Some(yields)) => {
                     assert!(yields > 0 || !dispatched, "{id}");
@@ -2869,8 +2877,81 @@ fn the_status_of_a_native_run_is_the_one_of_its_ending() {
         }
         statuses.insert(status);
     }
-    assert!(statuses.contains(&0) && statuses.contains(&1003));
+    assert!(
+        statuses.contains(&0)
+            && statuses.contains(&RuntimeEnding::FailedStartup.status())
+    );
     assert!(yielded > 0, "no run at a quota of one yielded");
+}
+
+/// 06 Entry outcome and 07 Differential execution: on Linux and macOS the four
+/// statuses of the runtime are application codes too, and the ending the
+/// harness records tells the two apart. Every application code, and each of the
+/// runtime's endings, on both targets: the same status gives different
+/// endings, and a status that is not the one of its recorded ending is refused.
+#[test]
+fn a_shared_status_is_told_apart_by_the_recorded_ending() {
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let refused = corpus_case(&corpus, "V2-RUNTIME-slice-required-refused");
+    let refused = decode_target_run(None, expected_target_run(refused).as_bytes())
+        .expect("the expectation");
+    assert!(refused.startup.iter().any(|leaf| leaf.failure.is_some()));
+    let recorded = |result: CommandResult, application_code, stopped: bool| {
+        let mut run = refused.clone();
+        if !stopped {
+            run.startup.clear();
+        }
+        run.result = result.as_atom().to_owned();
+        run.application_code = application_code;
+        run
+    };
+    let exhausted = Some(DiagnosticCode::RuntimeMemoryExhausted);
+    let failure = CommandResult::OperationalFailure;
+    let endings = [
+        (RuntimeEnding::DefectTrap, CommandResult::Trap, false, None),
+        (RuntimeEnding::MemoryExhausted, failure, false, exhausted),
+        (RuntimeEnding::FailedStartup, failure, true, None),
+        (RuntimeEnding::RefusedAdmission, failure, false, None),
+        (
+            RuntimeEnding::RefusedAdmission,
+            CommandResult::Unavailable,
+            false,
+            None,
+        ),
+    ];
+    for target in StatusTarget::ALL {
+        for code in 0..=u8::MAX {
+            let result = if code == 0 {
+                CommandResult::Ok
+            } else {
+                CommandResult::ProgramFailed
+            };
+            let run = recorded(result, Some(code), false);
+            let status = i32::from(code);
+            assert_eq!(ending(target, &run, status), Ok((result, None)), "{code}");
+            assert!(ending(target, &run, status + 1).is_err(), "{code}");
+        }
+        for (own, result, stopped, event) in endings {
+            let status = target.status(own);
+            let run = recorded(result, None, stopped);
+            assert_eq!(ending(target, &run, status), Ok((result, event)), "{own:?}");
+            // The same status, of a program that returned it.
+            if let Ok(code) = u8::try_from(status) {
+                let returned =
+                    recorded(CommandResult::ProgramFailed, Some(code), false);
+                assert_eq!(
+                    ending(target, &returned, status),
+                    Ok((CommandResult::ProgramFailed, None)),
+                    "{own:?} on {target:?}"
+                );
+            }
+            // No status of the other target is one of this ending.
+            for other in StatusTarget::ALL {
+                let accepted = ending(target, &run, other.status(own)).is_ok();
+                assert_eq!(accepted, other == target, "{own:?}, {other:?}");
+            }
+        }
+    }
 }
 
 /// The standard error of a harness process that ran the fixture whole, at each

@@ -52,6 +52,7 @@ use vibra_build::{
 use vibra_diagnostics::{Diagnostic, DiagnosticCode};
 use vibra_exec::{HOST_ROWS, verified};
 use vibra_host::driver::Driver;
+use vibra_host::exit::{RuntimeEnding, StatusTarget};
 use vibra_host::launch::{
     CommandResult, DecodedTargetRun, Dispatch, Watched, decode_target_run,
 };
@@ -1356,10 +1357,7 @@ fn root_frame(ran: &Ended, quota: Quota) -> Result<(Frame, i32), String> {
             error.0
         )
     })?;
-    let status = ran
-        .status
-        .code()
-        .ok_or("the process ended without a status")?;
+    let status = ran.exit_status()?;
     if status != frame.ending.status() {
         return Err(format!(
             "the status is {status}, and that of the frame's ending, `{}`, is {}",
@@ -1397,11 +1395,8 @@ fn process_observation(ran: &Ended, quota: Quota) -> Result<Observation, String>
         .filter(|text| !text.contains('\n') && text.ends_with('}'))
         .ok_or("the standard output is not one document on one line")?;
     let run = decode_target_run(Some("<standard output>"), document.as_bytes())?;
-    let status = ran
-        .status
-        .code()
-        .ok_or("the process ended without a status")?;
-    let (result, host_event) = ending(&run, status)?;
+    let status = ran.exit_status()?;
+    let (result, host_event) = ending(StatusTarget::HOST, &run, status)?;
     let stderr = String::from_utf8_lossy(&ran.stderr.bytes).into_owned();
     let (yields, dispatches) = counters(&stderr)?;
     held_to(quota, yields.unwrap_or(0), dispatches.len())?;
@@ -1493,19 +1488,21 @@ pub fn counters(stderr: &str) -> Result<(Option<u64>, Vec<Dispatch>), String> {
 }
 
 /// The result and the host event of the ending `run` records, whose process
-/// ended with `status` (`docs/spec/06-runtime.md`, "Entry outcome"):
+/// ended with `status` on `target` (`docs/spec/06-runtime.md`, "Entry
+/// outcome"): the code of an entry that returned, and [`StatusTarget::status`]
+/// of any other ending.
 ///
-/// | Ending | Status |
-/// | --- | --- |
-/// | the entry returned a code | the code |
-/// | a defect trap | 1001 |
-/// | memory exhaustion | 1002 |
-/// | a leaf stopped startup | 1003 |
-/// | a refused binding plan | 1004 |
+/// The document says whether the entry returned a code, so an application code
+/// with the status of a runtime ending is not taken for it. The document of
+/// memory exhaustion and that of a refused plan have the same `result` and no
+/// field that tells them apart, so between those two the status decides.
 ///
-/// The document of memory exhaustion and that of a refused plan have the same
-/// `result` and no field that tells them apart, so there the status does.
-fn ending(
+/// # Errors
+///
+/// Returns an error message when `run` records no ending of an executable, and
+/// when `status` is not the one of the ending it records.
+pub fn ending(
+    target: StatusTarget,
     run: &DecodedTargetRun,
     status: i32,
 ) -> Result<(CommandResult, Option<DiagnosticCode>), String> {
@@ -1520,14 +1517,21 @@ fn ending(
     .find(|result| result.as_atom() == run.result)
     .ok_or_else(|| format!("no executable ends with the result `{}`", run.result))?;
     let stopped = run.startup.iter().any(|leaf| leaf.failure.is_some());
+    let exhaustion = target.status(RuntimeEnding::MemoryExhausted);
     let statuses = match (result, run.application_code) {
         (CommandResult::Ok | CommandResult::ProgramFailed, Some(code)) => {
             vec![i32::from(code)]
         }
-        (CommandResult::Trap, None) => vec![1001],
-        (CommandResult::OperationalFailure, None) if stopped => vec![1003],
-        (CommandResult::OperationalFailure, None) => vec![1002, 1004],
-        (CommandResult::Unavailable, None) => vec![1004],
+        (CommandResult::Trap, None) => vec![target.status(RuntimeEnding::DefectTrap)],
+        (CommandResult::OperationalFailure, None) if stopped => {
+            vec![target.status(RuntimeEnding::FailedStartup)]
+        }
+        (CommandResult::OperationalFailure, None) => {
+            vec![exhaustion, target.status(RuntimeEnding::RefusedAdmission)]
+        }
+        (CommandResult::Unavailable, None) => {
+            vec![target.status(RuntimeEnding::RefusedAdmission)]
+        }
         (_, code) => {
             return Err(format!(
                 "the document has the result `{}` and the code {code:?}",
@@ -1540,7 +1544,7 @@ fn ending(
             "the status is {status}, and that of the document's ending is {statuses:?}"
         ));
     }
-    let exhausted = status == 1002 && result == CommandResult::OperationalFailure;
+    let exhausted = status == exhaustion && result == CommandResult::OperationalFailure;
     Ok((
         result,
         exhausted.then_some(DiagnosticCode::RuntimeMemoryExhausted),
