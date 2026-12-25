@@ -20,6 +20,8 @@ vibra-workspace.workspace = true
 [dev-dependencies]
 # The tests admit the descriptor of an emitted object.
 vibra-nexus-bridge.workspace = true
+# As in `vibra-codegen`, to read the emitted objects back.
+object = { version = "=0.40.0", default-features = false, features = ["read"] }
 
 [lints]
 workspace = true
