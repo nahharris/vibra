@@ -73,7 +73,8 @@ impl CcToolchain {
     /// 3. The driver and its linker must each state a version.
     /// 4. The system root, when the profile gives one, must be a directory that
     ///    holds [`crate::Sysroot::files`], and the driver must find every file of
-    ///    [`CcProfile::inputs`].
+    ///    [`CcProfile::inputs`]. A driver that fails with the answer
+    ///    [`crate::Sysroot::absent`] fails this rule, and not rule 2.
     ///
     /// # Errors
     ///
@@ -101,8 +102,24 @@ impl CcToolchain {
             }
             return Err(missing(searched));
         };
-        let machine = first_line(settings, driver, "-dumpmachine")
-            .map_err(|line| missing(vec![line]))?;
+        let mut searched = missing_sysroot(settings, sources);
+        let machine = match first_line(settings, driver, "-dumpmachine") {
+            Ok(machine) => machine,
+            Err(line)
+                if settings
+                    .sysroot
+                    .is_some_and(|sysroot| line.contains(sysroot.absent)) =>
+            {
+                if searched.is_empty() {
+                    searched.push(line);
+                }
+                return Err(BuildError::MissingLinkFiles {
+                    driver: driver.clone(),
+                    searched,
+                });
+            }
+            Err(line) => return Err(missing(vec![line])),
+        };
         if !settings.machine.is(&machine) {
             return Err(missing(vec![format!(
                 "a C compiler driver for {}: {} is one for {machine}",
@@ -119,33 +136,6 @@ impl CcToolchain {
                     return Err(missing(failed.collect()));
                 }
             };
-        let mut searched = Vec::new();
-        let sysroot = match settings.sysroot {
-            None => None,
-            Some(sysroot) => {
-                let found = sources.sysroot.clone();
-                match &found {
-                    None => searched.push(format!(
-                        "the system root: `{}` named none",
-                        sysroot.query.join(" ")
-                    )),
-                    Some(path) if !system::is_dir(path) => {
-                        searched.push(format!("the system root: {}", path.display()));
-                    }
-                    Some(path) => searched.extend(
-                        sysroot
-                            .files
-                            .iter()
-                            .map(|file| path.join(file))
-                            .filter(|file| !system::is_file(file))
-                            .map(|file| {
-                                format!("a file of the system root: {}", file.display())
-                            }),
-                    ),
-                }
-                found
-            }
-        };
         let mut inputs = Vec::new();
         for name in settings.inputs {
             let option = format!("-print-file-name={name}");
@@ -174,9 +164,33 @@ impl CcToolchain {
             version,
             machine,
             linker,
-            sysroot,
+            sysroot: settings.sysroot.and(sources.sysroot.clone()),
             inputs,
         })
+    }
+}
+
+/// What the system root of `settings` lacks under `sources`: nothing when the
+/// profile gives none.
+fn missing_sysroot(settings: &CcProfile, sources: &CcSources) -> Vec<String> {
+    let Some(sysroot) = settings.sysroot else {
+        return Vec::new();
+    };
+    match &sources.sysroot {
+        None => vec![format!(
+            "the system root: `{}` named none",
+            sysroot.query.join(" ")
+        )],
+        Some(path) if !system::is_dir(path) => {
+            vec![format!("the system root: {}", path.display())]
+        }
+        Some(path) => sysroot
+            .files
+            .iter()
+            .map(|file| path.join(file))
+            .filter(|file| !system::is_file(file))
+            .map(|file| format!("a file of the system root: {}", file.display()))
+            .collect(),
     }
 }
 

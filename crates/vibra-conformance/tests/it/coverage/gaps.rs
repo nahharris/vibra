@@ -1299,7 +1299,7 @@ fn a_field_read_is_supported() {
     let gaps = parse(&text);
     let row = gaps.get(GapKind::Form, form::FIELD).expect("a row");
     assert_eq!(row.windows, Support::Supported);
-    assert_eq!(row.owner, Some(NATIVE_POSIX_OWNER));
+    assert_eq!(row.owner, None);
     let untrue = inverted(&text, GapKind::Form, form::FIELD, Column::Windows);
     assert_eq!(
         faults(&parse(&untrue), &lists, &truth),
@@ -1323,7 +1323,7 @@ fn a_record_entry_parameter_is_supported() {
     for name in [form::ENTRY_RECORD, form::ENTRY_WITH_PARAMETERS] {
         let row = gaps.get(GapKind::Form, name).expect("a row");
         assert_eq!(row.windows, Support::Supported, "{name}");
-        assert_eq!(row.owner, Some(NATIVE_POSIX_OWNER), "{name}");
+        assert_eq!(row.owner, None, "{name}");
     }
     assert!(!form::REFUSED.contains(&form::ENTRY_RECORD));
     let untrue = inverted(&text, GapKind::Form, form::ENTRY_RECORD, Column::Windows);
@@ -1372,7 +1372,7 @@ fn the_list_and_byte_rows_are_supported_and_their_neighbours_stay_gaps() {
     for (kind, name) in supported {
         let row = gaps.get(kind, name).expect("a row");
         assert_eq!(row.windows, Support::Supported, "{kind} {name}");
-        assert_eq!(row.owner, Some(NATIVE_POSIX_OWNER), "{kind} {name}");
+        assert_eq!(row.owner, None, "{kind} {name}");
         let untrue = inverted(&text, kind, name, Column::Windows);
         assert_eq!(
             faults(&parse(&untrue), &lists, &truth),
@@ -1427,7 +1427,7 @@ fn dict_entries_and_literals_are_supported() {
     ] {
         let row = gaps.get(kind, name).expect("a row");
         assert_eq!(row.windows, Support::Supported, "{kind} {name}");
-        assert_eq!(row.owner, Some(NATIVE_POSIX_OWNER), "{kind} {name}");
+        assert_eq!(row.owner, None, "{kind} {name}");
         let untrue = inverted(&text, kind, name, Column::Windows);
         assert_eq!(
             faults(&parse(&untrue), &lists, &truth),
@@ -1463,7 +1463,7 @@ fn the_text_rows_are_supported() {
     for (kind, name) in cells {
         let row = gaps.get(kind, name).expect("a row");
         assert_eq!(row.windows, Support::Supported, "{kind} {name}");
-        assert_eq!(row.owner, Some(NATIVE_POSIX_OWNER), "{kind} {name}");
+        assert_eq!(row.owner, None, "{kind} {name}");
         let untrue = inverted(&text, kind, name, Column::Windows);
         assert_eq!(
             faults(&parse(&untrue), &lists, &truth),
@@ -1537,7 +1537,7 @@ fn products_with_invariants_and_stored_plans_are_supported() {
     ] {
         let row = gaps.get(GapKind::Form, name).expect("a row");
         assert_eq!(row.windows, Support::Supported, "{name}");
-        assert_eq!(row.owner, Some(NATIVE_POSIX_OWNER), "{name}");
+        assert_eq!(row.owner, None, "{name}");
         let untrue = inverted(&text, GapKind::Form, name, Column::Windows);
         assert_eq!(
             faults(&parse(&untrue), &lists, &truth),
@@ -1824,7 +1824,8 @@ fn every_gap_has_an_owner() {
         ),
     ] {
         let mut row = fields(&text, kind, name);
-        row[5] = owner;
+        // The row has no gap, so the copy is given one.
+        (row[4], row[5]) = ("gap", owner);
         let copy = with_row(&text, kind, name, Some(&row));
         assert_eq!(refusal(&copy), (line, message.to_owned()));
     }
@@ -1860,7 +1861,7 @@ fn every_gap_has_an_owner() {
         let packs = gaps.get(GapKind::Intrinsic, intrinsic).expect("a row");
         assert_eq!(form.windows, packs.windows);
         assert_eq!(form.owner, packs.owner);
-        assert_eq!(form.owner, Some(NATIVE_POSIX_OWNER));
+        assert_eq!(form.owner, None);
     }
 }
 

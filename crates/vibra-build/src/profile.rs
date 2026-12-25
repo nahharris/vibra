@@ -109,6 +109,9 @@ pub struct Sysroot {
     pub query: &'static [&'static str],
     /// The files it must hold, relative to it.
     pub files: &'static [&'static str],
+    /// What the driver's answer holds when it fails because the machine has no
+    /// system root, which is no absent driver.
+    pub absent: &'static str,
 }
 
 /// The profile of each target an executable is linked for.
@@ -164,10 +167,12 @@ static LINUX_X64: CcProfile = CcProfile {
 /// Apple developer tools, against the macOS SDK that `xcrun` names.
 ///
 /// `/usr/bin/clang` and `/usr/bin/xcrun` are on every Mac. Without developer
-/// tools each fails and says so, which is an absent driver. The libraries are
-/// those `rustc --print native-static-libs` prints for the archive. The oldest
-/// system an executable runs on is the one `rustc` builds the archive for, stated
-/// so that the machine that links does not decide it.
+/// tools each fails and says so, which is an absent driver; with tools and no SDK
+/// `/usr/bin/clang` fails too, and says that. The libraries are those `rustc
+/// --print native-static-libs` prints for the archive without `-lSystem`, which
+/// the driver itself adds to every link: named twice, the linker warns of it. The
+/// oldest system an executable runs on is the one `rustc` builds the archive for,
+/// stated so that the machine that links does not decide it.
 static MACOS_ARM64: CcProfile = CcProfile {
     drivers: &["/usr/bin/clang"],
     machine: Machine {
@@ -179,10 +184,11 @@ static MACOS_ARM64: CcProfile = CcProfile {
         option: "-isysroot",
         query: &["/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-path"],
         files: &["usr/lib/libSystem.tbd"],
+        absent: "unable to locate a suitable SDK",
     }),
     options: &["-arch", "arm64", "-mmacosx-version-min=11.0"],
     inputs: &[],
-    libraries: &["-liconv", "-lSystem", "-lc", "-lm"],
+    libraries: &["-liconv", "-lc", "-lm"],
     linker_version: LinkerVersion::Program {
         name: "ld",
         option: "-v",

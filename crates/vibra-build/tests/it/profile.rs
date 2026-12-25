@@ -129,18 +129,22 @@ fn the_link_command_of_macos_is_a_literal_list() {
             "./w ork/a.obj",
             "./-lib.a",
             "-liconv",
-            "-lSystem",
             "-lc",
             "-lm",
         ]
     );
 }
 
-/// As for Linux: what the same command prints on macOS arm64.
+/// As for Linux: what the same command prints on macOS arm64, without the library
+/// Apple's driver adds to every link.
 #[test]
 fn the_libraries_of_macos_are_those_rustc_reports_for_the_archive() {
     const REPORTED: &str = "native-static-libs: -liconv -lSystem -lc -lm";
-    let reported = REPORTED.split_whitespace().skip(1).collect::<Vec<_>>();
+    let reported = REPORTED
+        .split_whitespace()
+        .skip(1)
+        .filter(|library| *library != "-lSystem")
+        .collect::<Vec<_>>();
     assert_eq!(macos().libraries, reported);
 }
 
@@ -426,6 +430,40 @@ mod scripts {
             };
             assert_eq!(*searched, [expected]);
         }
+    }
+
+    /// `/usr/bin/clang` itself fails where the developer tools have no SDK, with
+    /// the answer below. The driver is there, so the SDK is what is missing.
+    #[test]
+    fn a_driver_that_fails_for_want_of_an_sdk_is_no_absent_driver() {
+        let tree = Tree::new("no-sdk-driver");
+        let answer = "clang: error: unable to locate a suitable SDK for the system";
+        let stub = script(&tree, "clang", &format!("echo \"{answer}\" >&2; exit 1"));
+        let sources = CcSources {
+            drivers: vec![stub.clone()],
+            sysroot: None,
+        };
+        let error = undiscovered_for(Target::MACOS_ARM64, &sources);
+        let BuildError::MissingLinkFiles { driver, searched } = &error else {
+            panic!("{error}")
+        };
+        assert_eq!(*driver, stub);
+        assert_eq!(
+            *searched,
+            [
+                "the system root: `/usr/bin/xcrun --sdk macosx --show-sdk-path` named none"
+            ]
+        );
+        // The same answer means nothing to a profile without a system root.
+        let sources = CcSources {
+            drivers: vec![stub.clone()],
+            sysroot: None,
+        };
+        let error = undiscovered_for(Target::LINUX_X64, &sources);
+        assert!(
+            matches!(error, BuildError::MissingLinkTool { .. }),
+            "{error}"
+        );
     }
 
     /// On a Mac without developer tools `/usr/bin/clang` is a program that says
