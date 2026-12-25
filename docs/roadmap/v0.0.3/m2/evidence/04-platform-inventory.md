@@ -103,26 +103,28 @@ them so and a new name would start empty until the milestone merges.
 Minutes of each job, without the wait for a machine. Before:
 [51782324259](https://github.com/nahharris/vibra/actions/runs/51782324259) and
 [51786412174](https://github.com/nahharris/vibra/actions/runs/51786412174). In both
-macOS had no native code. After: the run of the pull request.
+macOS had no native code. After:
+[51799326643](https://github.com/nahharris/vibra/actions/runs/51799326643),
+the first run of the standing branch with this step, in which every job passed.
 
 | Job | 51782324259 | 51786412174 | After |
 | --- | --- | --- | --- |
-| lint, Linux | 1.3 | 1.0 | AFTER |
-| lint, Windows | 1.1 | 1.1 | AFTER |
-| test, Linux | 4.3 | 6.9 | AFTER |
-| test, Windows | 11.9 | 12.3 | AFTER |
-| test vibra-conformance, Linux | 9.0 | 14.6 | AFTER |
-| test vibra-conformance, Windows | 22.7 | 15.8 | AFTER |
-| test vibra-cli, Linux | 3.7 | 3.5 | AFTER |
-| test vibra-workspace, Linux | 4.0 | 5.0 | AFTER |
-| test vibra-types, Linux | 2.2 | 1.9 | AFTER |
-| conformance corpus, Linux | 7.0 | 7.2 | AFTER |
-| conformance corpus, Windows | 9.9 | 8.9 | AFTER |
+| lint, Linux | 1.3 | 1.0 | 1.2 |
+| lint, Windows | 1.1 | 1.1 | 1.1 |
+| test, Linux | 4.3 | 6.9 | 4.3 |
+| test, Windows | 11.9 | 12.3 | 12.3 |
+| test vibra-conformance, Linux | 9.0 | 14.6 | 11.4 |
+| test vibra-conformance, Windows | 22.7 | 15.8 | 16.9 |
+| test vibra-cli, Linux | 3.7 | 3.5 | 2.7 |
+| test vibra-workspace, Linux | 4.0 | 5.0 | 3.7 |
+| test vibra-types, Linux | 2.2 | 1.9 | 1.8 |
+| conformance corpus, Linux | 7.0 | 7.2 | 9.2 |
+| conformance corpus, Windows | 9.9 | 8.9 | 10.2 |
 | macOS: lint | 1.9 | 1.1 | one job |
 | macOS: test | 8.5 | no machine, cancelled after 17 | one job |
 | macOS: test vibra-conformance | no machine, cancelled after 44 | 9.7 | one job |
 | macOS: conformance corpus | 6.1 | 7.6 | one job |
-| macOS: the one job | — | — | AFTER |
+| macOS: the one job | — | — | 21.4 |
 
 The [probe of step 03](https://github.com/nahharris/vibra/actions/runs/51788510323)
 ran most of this in one macOS job, with native code, in 21.6 minutes. A hosted job
@@ -150,4 +152,5 @@ passes again.
 
 `linked::the_build_links`, `linked::the_first_executable_exits_with_the_programs_code`
 and `linked::a_linked_executable_ends_in_the_trap_and_the_span_of_its_origin`, each
-under its own target, in one run: PENDING, the run of the pull request.
+under its own target, passed on Windows, Linux and macOS in one run,
+[51799326643](https://github.com/nahharris/vibra/actions/runs/51799326643).
