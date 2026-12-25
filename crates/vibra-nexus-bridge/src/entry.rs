@@ -35,13 +35,42 @@ pub const PROFILE: &str = if cfg!(feature = "harness") {
 #[unsafe(no_mangle)]
 pub static vibra_archive_system: u8 = 0;
 
+/// Makes a write to a pipe whose reader is gone an error of the write, as it is
+/// on Windows. By default `SIGPIPE` ends the process instead, before the program
+/// can be given the typed `closed` of `docs/spec/06-runtime.md`, "Standard
+/// output and error". The start code of Rust's standard library does the same
+/// and does not run here, because this archive defines `main`.
+///
+/// It holds whatever disposition the parent left, and changes nothing outside
+/// this process. A program image that this one executes would inherit it. The
+/// runtime starts none, and `std::process::Command` gives a child the default.
+#[cfg(all(
+    not(feature = "library"),
+    any(target_os = "linux", target_os = "macos")
+))]
+fn ignore_broken_pipes() {
+    // SAFETY: `SIG_IGN` installs no code to run, and no other thread exists yet
+    // that could change the disposition at the same time.
+    // The call fails only for a number that is no signal or one that cannot be
+    // ignored, so its answer, the previous disposition, is not read.
+    unsafe {
+        libc::signal(libc::SIGPIPE, libc::SIG_IGN);
+    }
+}
+
 /// The process entry point of both profiles. Its own parameters are not read:
 /// on Windows they hold the arguments in the code page of the process, which
 /// has no spelling for every argument.
+///
+/// A standard stream the process was started without stays absent: the leaf of
+/// such a stream is refused (`docs/spec/04-programs-and-packages.md`, "Startup
+/// order"), so nothing is opened in its place.
 #[cfg(not(feature = "library"))]
 #[unsafe(no_mangle)]
 #[inline(never)]
 pub extern "C" fn main(_argc: c_int, _argv: *const *const c_char) -> c_int {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    ignore_broken_pipes();
     // The address alone: the object may be of another version, whose
     // descriptor has another layout, and admission reads the version first.
     let program = || &raw const vibra_program;

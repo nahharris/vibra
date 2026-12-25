@@ -117,7 +117,7 @@ The final row requires every branch of this graph.
 | 02 | X3-08 | [Linux process](steps/02.md) | 01, 15 | landed | [evidence](evidence/02-linux-process.md) |
 | 03 | X3-08 | [macOS process](steps/03.md) | 01, 02, 14 | not started | — |
 | 04 | X3-08 | [Platform inventory](steps/04.md) | 02, 03, 15 | not started | — |
-| 05 | X3-20 | [Process I/O](steps/05.md) | 02, 03 | not started | — |
+| 05 | X3-20 | [Process I/O](steps/05.md) | 02, 03 | in progress | [evidence](evidence/05-process-io.md) |
 | 06 | X3-20 | [Directory authority](steps/06.md) | 02, 03 | in progress | [evidence](evidence/06-directory-authority.md) |
 | 07 | X3-20 | [Startup and broker](steps/07.md) | 02, 03, 08 | in progress | [evidence](evidence/07-startup-broker.md) |
 | 08 | X3-21 | [Activation bounds](steps/08.md) | 01 | landed | [evidence](evidence/08-activation-bounds.md) |

@@ -6,7 +6,7 @@ tests are separate crates. Each source file numbers its unsafe keywords
 from one in reading order, including declarations, function types and
 export attributes. lib.rs has none outside comments. The hygiene test
 `every_bridge_unsafe_site_has_an_audit_row` compares the ordered list with
-the 126 rows below. It uses the existing line-comment convention and counts
+the 127 rows below. It uses the existing line-comment convention and counts
 whole words even in literals or block comments. Review changes within a
 site manually, including replacements that preserve a file's count.
 
@@ -78,6 +78,7 @@ an invalid address. U checks names independently of exercising the body.
 - V — a_descriptor_of_the_old_layout_is_refused_by_its_version and the_first_mismatch_is_the_earlier_fact
 - X — [the_first_executable_exits_with_the_programs_code](../../../../crates/vibra-build/tests/it/linked.rs) in both profiles
 - Y — an_admitted_type_table_is_the_objects_node_for_node
+- Z — [smoke_linux_closed_pipe and smoke_macos_closed_pipe](../../../../crates/vibra-build/tests/it/smoke.rs)
 
 ## Source inventory
 
@@ -130,9 +131,10 @@ an invalid address. U checks names independently of exercising the body.
 | `admission.rs#44` | admit_root → read | MAX_RECORD_BYTES before root recognition | D | H |
 | `entry.rs#1` | main → extern static | one linked descriptor, raw address only | E | X |
 | `entry.rs#2` | build → system mark export | one archive, an immutable byte nothing reads | C | U |
-| `entry.rs#3` | CRT → main export | one archive, C signature, argv unopened | E | X |
-| `entry.rs#4` | main → launch_system | linked prefix and verified steps | E | X |
-| `entry.rs#5` | main → launch_harness | linked prefix and verified steps | E | X |
+| `entry.rs#3` | main → libc signal | SIGPIPE and SIG_IGN alone, no handler; Linux and macOS | first statement of main, before any thread; process-wide until exit | Z |
+| `entry.rs#4` | CRT → main export | one archive, C signature, argv unopened | E | X |
+| `entry.rs#5` | main → launch_system | linked prefix and verified steps | E | X |
+| `entry.rs#6` | main → launch_harness | linked prefix and verified steps | E | X |
 | `generated.rs#1` | dispatcher → Image::step → step | Counts, function lookup and resume below blocks, see finding | S | F |
 | `harness.rs#1` | fixture → run_harness | launcher contract on entry descriptor | R | J |
 | `harness.rs#2` | run_harness → admit | same prefix, then the current object | R | J |
@@ -223,3 +225,7 @@ an invalid address. U checks names independently of exercising the body.
   listed under N. Step 78 moved admission ahead of reading stdin
   ([admission.md](admission.md#admission-before-input)). It added no site
   and does not affect the lifetime of the descriptor.
+- M2 step 05 added `entry.rs#3`. The archive defines the C `main`, so the
+  start code of Rust's standard library does not run, and a write to a
+  closed pipe ended the process by signal
+  ([evidence](../m2/evidence/05-process-io.md#closed-pipe)).

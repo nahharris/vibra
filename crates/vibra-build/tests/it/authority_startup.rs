@@ -31,7 +31,7 @@ const QUOTAS: [&str; 2] = ["one", "unbounded"];
 
 /// The executable of the entry `main`, built in `tree`. `leaves` are the
 /// recipes after the leaf `@args`, which reads the arguments.
-fn built(
+pub(crate) fn built(
     tree: &Tree,
     profile: ArchiveProfile,
     effects: &str,
@@ -44,7 +44,7 @@ fn built(
 }
 
 /// The recipe of the arguments, with `limits`, which is empty or a field.
-fn arguments(limits: &str) -> String {
+pub(crate) fn arguments(limits: &str) -> String {
     format!(
         "@args: {{provider: @host.env.args resource: {{kind: @processArguments}} \
          {limits} after: []}}\n"
@@ -52,7 +52,7 @@ fn arguments(limits: &str) -> String {
 }
 
 /// The recipe of `leaf` over the directory the argument at `index` names.
-fn directory(leaf: &str, index: usize) -> String {
+pub(crate) fn directory(leaf: &str, index: usize) -> String {
     format!(
         "@{leaf}: {{provider: @host.fs.directory
         resource: {{kind: @argumentPath index: {index}u64 source: @args}}
@@ -63,7 +63,7 @@ fn directory(leaf: &str, index: usize) -> String {
 }
 
 /// The recipe of `leaf` over the resource of `provider`.
-fn recipe(leaf: &str, provider: Provider) -> String {
+pub(crate) fn recipe(leaf: &str, provider: Provider) -> String {
     let resource = match provider {
         Provider::FsDirectory => return directory(leaf, 2),
         Provider::IoStdin | Provider::IoStdout | Provider::IoStderr => {
