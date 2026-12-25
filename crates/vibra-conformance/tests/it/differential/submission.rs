@@ -180,7 +180,7 @@ fn stepped(
 // --- The harness executable ------------------------------------------------
 
 /// The executable built of `case`, which is built if it was not yet.
-fn executable(native: &Native, case: &Case) -> PathBuf {
+pub(super) fn executable(native: &Native, case: &Case) -> PathBuf {
     native.ran(case, Quota::Unbounded);
     let suffix = format!("-{}", case.manifest().id);
     let built: Vec<PathBuf> = std::fs::read_dir(&native.directory)
