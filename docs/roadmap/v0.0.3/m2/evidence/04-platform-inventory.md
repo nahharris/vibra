@@ -11,7 +11,7 @@ them all, and the step checked that.
 | File | Rows | State |
 | --- | --- | --- |
 | `native-parity.tsv` | 527 | each cell `matched`: stepper, Windows, Linux, macOS |
-| `native-gaps.tsv` | 447 | `command` `build` is a gap, of v0.0.3-m3. Every other row is supported on the three and has no owner |
+| `native-gaps.tsv` | 411 | `command` `build` is a gap, of v0.0.3-m3. Every other row is supported on the three and has no owner |
 
 ## The complete run
 
