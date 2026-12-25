@@ -117,17 +117,21 @@ fn measure(
     if write {
         let mut builds = [Duration::ZERO; 11];
         let mut runs = builds;
-        for (build_time, run_time) in builds.iter_mut().zip(&mut runs) {
+        // Run the same already validated executable throughout. Re-linking
+        // between samples would give every launch a newly written image.
+        for run_time in &mut runs {
+            let now = Instant::now();
+            let actual = execute(&built.executable, &expected)?;
+            *run_time = now.elapsed();
+            compare(&native, &actual)?;
+        }
+        for build_time in &mut builds {
             let now = Instant::now();
             let built = build()?;
             *build_time = now.elapsed();
             if fs::metadata(&built.object)?.len() != bytes {
                 return Err("object size changed".into());
             }
-            let now = Instant::now();
-            let actual = execute(&built.executable, &expected)?;
-            *run_time = now.elapsed();
-            compare(&native, &actual)?;
         }
         times.insert("buildUs".into(), median(builds));
         times.insert(
@@ -215,8 +219,13 @@ fn metadata(tools: &LinkTools, profile: &str) -> Result<String> {
     };
     let rust = version("rustc", &["--version"])?;
     let commit = version("git", &["rev-parse", "HEAD"])?;
+    let tool = if cfg!(debug_assertions) {
+        "dev"
+    } else {
+        "release"
+    };
     Ok(format!(
-        "# {commit}\n# {cpu}\n# {system}\n# {rust}\n# {linker}\n# harness {profile}\n"
+        "# {commit}\n# {cpu}\n# {system}\n# {rust}\n# {linker}\n# tool {tool}, harness {profile}\n"
     ))
 }
 
@@ -267,6 +276,7 @@ fn run() -> Result<()> {
         output: work_dir.join(format!("program{}", env::consts::EXE_SUFFIX)),
         work_dir,
     };
+    fs::create_dir_all("target")?;
     fs::create_dir(&options.work_dir)?;
     let result = suite(&options, profile, stored, &file);
     fs::remove_dir_all(&options.work_dir)?;
