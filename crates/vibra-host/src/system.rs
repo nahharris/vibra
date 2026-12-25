@@ -16,11 +16,11 @@
 //! first acquires it, a monotonic clock takes its origin when it is
 //! acquired, and a directory is opened once, when it is acquired.
 //!
-//! **Directories on Windows only.** `@host.fs.directory` is the file-scope
-//! adapter of `vibra-fs-scope`, which exists on Windows. On every other
-//! platform [`Driver::identity`] answers `None` for it, so admission refuses
-//! a target that binds it as `@tool.unavailable` before anything is
-//! acquired.
+//! **Directories where there is an adapter.** `@host.fs.directory` is the
+//! file-scope adapter of `vibra-fs-scope`, which exists on Windows, Linux, and
+//! macOS. On every other platform [`Driver::identity`] answers `None` for it,
+//! so admission refuses a target that binds it as `@tool.unavailable` before
+//! anything is acquired.
 //!
 //! **No adapter ends the process.** An operating-system error becomes a typed
 //! reply, a refusal, or a failure to acquire; no adapter calls an exit
