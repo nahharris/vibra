@@ -742,3 +742,10 @@ pub unsafe fn launch_harness(
         stderr,
     ))
 }
+
+/// The mark of the `harness` archive, as `entry::vibra_archive_system` is of the
+/// other: a build looks for its name in the symbol table of an archive.
+#[cfg(not(feature = "library"))]
+#[allow(non_upper_case_globals)]
+#[unsafe(no_mangle)]
+pub static vibra_archive_harness: u8 = 0;

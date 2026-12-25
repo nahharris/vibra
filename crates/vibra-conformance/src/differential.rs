@@ -46,7 +46,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use vibra_build::{
-    ArchiveProfile, BuildError, BuildOptions, Toolchain, archive, build_root,
+    ArchiveProfile, BuildError, BuildOptions, LinkTools, archive, build_root,
     build_target, native_target,
 };
 use vibra_diagnostics::{Diagnostic, DiagnosticCode};
@@ -945,10 +945,10 @@ type Slot = Arc<Mutex<Option<Built>>>;
 #[derive(Debug)]
 pub struct Executables {
     directory: PathBuf,
-    toolchain: fn() -> Result<Toolchain, BuildError>,
+    toolchain: fn() -> Result<LinkTools, BuildError>,
     archive: fn() -> Result<PathBuf, String>,
     /// What the two functions found.
-    tools: Mutex<Option<(Toolchain, PathBuf)>>,
+    tools: Mutex<Option<(LinkTools, PathBuf)>>,
     /// By the directory of the case.
     built: Mutex<BTreeMap<PathBuf, Slot>>,
     /// The number of the next build directory.
@@ -967,7 +967,7 @@ impl Executables {
     /// first build.
     #[must_use]
     pub fn new(directory: PathBuf) -> Self {
-        Self::with_tools(directory, Toolchain::from_machine, || {
+        Self::with_tools(directory, LinkTools::from_machine, || {
             archive(ArchiveProfile::Harness)
         })
     }
@@ -977,7 +977,7 @@ impl Executables {
     #[must_use]
     pub fn with_tools(
         directory: PathBuf,
-        toolchain: fn() -> Result<Toolchain, BuildError>,
+        toolchain: fn() -> Result<LinkTools, BuildError>,
         archive: fn() -> Result<PathBuf, String>,
     ) -> Self {
         Self {
@@ -1055,7 +1055,7 @@ impl Executables {
     }
 
     /// The linker and the archive, looked for until both were found once.
-    fn tools(&self) -> Result<(Toolchain, PathBuf), HandlerError> {
+    fn tools(&self) -> Result<(LinkTools, PathBuf), HandlerError> {
         let mut tools = lock(&self.tools);
         if let Some(tools) = tools.as_ref() {
             return Ok(tools.clone());
@@ -1106,6 +1106,7 @@ impl Executables {
             triple: target.triple().to_owned(),
             toolchain,
             archive,
+            profile: ArchiveProfile::Harness,
             work_dir: directory.join("work"),
             output: directory.join("program.exe"),
         })

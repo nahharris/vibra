@@ -3,8 +3,8 @@
 //! writes. The endings of the fixture itself are in `executable`.
 //!
 //! On a host with no native target each test prints the reason and passes. On
-//! Windows nothing is skipped: a missing archive or a missing tool fails the
-//! test and names the command that provides it.
+//! one with a target nothing is skipped: a missing archive or a missing tool
+//! fails the test and names the command that provides it.
 
 use std::ffi::OsStr;
 use std::io::Write;
@@ -12,10 +12,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use vibra_build::{
-    ArchiveProfile, BuildError, BuildOptions, OBJECT_FILE, Target, Toolchain, archive,
-    build_object, build_target, link_object, native_target,
+    ArchiveProfile, BuildError, BuildOptions, Driver, LinkTools, OBJECT_FILE, Profile,
+    Target, archive, build_object, build_target, link_object, native_target,
 };
-use vibra_codegen::{Inputs, emit};
+use vibra_codegen::{Inputs, ObjectFormat, emit};
 use vibra_diagnostics::{ByteSpan, DiagnosticCode};
 use vibra_exec::{
     Block, FuncId, Function, Inst, ObjectKind, OriginId, Program, ScalarClass, Slot,
@@ -31,9 +31,15 @@ use crate::discovery::Tree;
 use crate::process;
 use crate::targets::slice_case;
 
-/// What provides the MSVC linker and the Windows SDK on a machine that has
-/// neither.
-const TOOLS_COMMAND: &str = "winget install Microsoft.VisualStudio.2022.BuildTools --override \"--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended\"";
+/// What provides the link tools of this host on a machine that has none.
+fn tools_command() -> &'static str {
+    match Profile::host().map(|profile| profile.driver) {
+        Some(Driver::Cc(_)) => "sudo apt-get install gcc libc6-dev",
+        _ => {
+            "winget install Microsoft.VisualStudio.2022.BuildTools --override \"--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended\""
+        }
+    }
+}
 
 /// A world with nothing in it.
 const WORLD: &str = "{format: @hostWorld.v2}";
@@ -126,14 +132,14 @@ pub(crate) fn native(
     directory: &Path,
     profile: ArchiveProfile,
 ) -> Option<(Target, BuildOptions)> {
-    native_with(Toolchain::from_machine, directory, profile)
+    native_with(LinkTools::from_machine, directory, profile)
 }
 
 /// [`native`], with the tools `discover` finds. This is the one place that
 /// decides whether a test that links runs: [`native_target`] answers for the
 /// platform, and on one with a target an absent tool or archive is a failure.
 pub(crate) fn native_with(
-    discover: fn() -> Result<Toolchain, BuildError>,
+    discover: fn() -> Result<LinkTools, BuildError>,
     directory: &Path,
     profile: ArchiveProfile,
 ) -> Option<(Target, BuildOptions)> {
@@ -146,7 +152,10 @@ pub(crate) fn native_with(
     };
     let toolchain = discover().unwrap_or_else(|error| {
         let code = DiagnosticCode::ToolMissingLinkTool.as_atom();
-        panic!("{code} {error}\ninstall the tools with\n  {TOOLS_COMMAND}")
+        panic!(
+            "{code} {error}\ninstall the tools with\n  {}",
+            tools_command()
+        )
     });
     let archive = archive(profile).unwrap_or_else(|command| {
         panic!("the {profile:?} archive is absent; build it with\n  {command}")
@@ -156,6 +165,7 @@ pub(crate) fn native_with(
         triple: target.triple().to_owned(),
         toolchain,
         archive,
+        profile,
         work_dir: directory.join(format!("{name}-work")),
         output: directory.join(format!("{name}.exe")),
     };
@@ -247,7 +257,12 @@ fn the_build_links() {
     let built = build_target(&prepared, &options).unwrap();
     assert_eq!(built.executable, options.output);
     let executable = std::fs::read(&built.executable).unwrap();
-    assert!(executable.starts_with(b"MZ"));
+    let magic: &[u8] = match target.format() {
+        ObjectFormat::Coff => b"MZ",
+        ObjectFormat::Elf => b"\x7fELF",
+        ObjectFormat::MachO => b"\xcf\xfa\xed\xfe",
+    };
+    assert!(executable.starts_with(magic));
     assert_eq!(built.object, options.work_dir.join(OBJECT_FILE));
     let object = std::fs::read(&built.object).unwrap();
     let emitted = build_object(&prepared, target.triple()).unwrap();

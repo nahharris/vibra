@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 
 use vibra_build::{
-    ArchiveProfile, BuildOptions, Toolchain, archive, build_target, native_target,
+    ArchiveProfile, BuildOptions, LinkTools, archive, build_target, native_target,
 };
 use vibra_workspace::run::prepare_target;
 use vibra_workspace::{Discovery, Expectations, WorkspaceCapture};
@@ -25,9 +25,10 @@ fn main() {
         .unwrap_or_else(|outcome| panic!("{outcome:?}"));
     let options = BuildOptions {
         triple: native_target().unwrap().triple().to_owned(),
-        toolchain: Toolchain::from_machine().unwrap(),
+        toolchain: LinkTools::from_machine().unwrap(),
         archive: archive(ArchiveProfile::System)
             .unwrap_or_else(|c| panic!("build the archive: {c}")),
+        profile: ArchiveProfile::System,
         work_dir: std::env::temp_dir().join("vibra-build-work"),
         output,
     };

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use vibra_build::{ArchiveProfile, Toolchain, archive, native_target};
+use vibra_build::{ArchiveProfile, LinkTools, archive, native_target};
 use vibra_conformance::differential::{
     self, Executables, Executor, ExecutorCounts, ExecutorFailure, ExecutorReport,
     ExecutorStatus, Judged, Observation, Observed, Quota, compare, compare_for,
@@ -45,8 +45,8 @@ use vibra_workspace::{
 };
 
 use crate::support::{
-    NOT_OBSERVED, UNAVAILABLE_ROOT, no_link_tools, rules, scratch_directory,
-    shared_executables, unavailable_root, workspace_root, write,
+    NOT_OBSERVED, UNAVAILABLE_ROOT, no_link_tools, quoted, rules, scratch_directory,
+    script, shared_executables, unavailable_root, workspace_root, write,
 };
 
 mod demo;
@@ -3059,16 +3059,15 @@ const COUNTED: [&str; 2] = [
 ];
 
 /// A program that writes `output`, and `errors` to its standard error, the one
-/// of the quota it is given among [`Quota::ALL`], and ends with `status`: a
-/// command file, which the platform with a native target runs.
+/// of the quota it is given among [`Quota::ALL`], and ends with `status`.
 fn stand_in(directory: &Path, output: &str, errors: [&str; 2], status: i32) -> PathBuf {
     behaving(directory, output, errors, Behavior::Ends(status))
 }
 
 /// What a stand-in of [`behaving`] does besides writing its output and its
-/// line of counters. Every behavior runs in the command interpreter itself,
-/// which starts no other process, so a kill of it ends every writer of its
-/// pipes.
+/// line of counters. Every behavior runs in the interpreter of the platform's
+/// scripts itself, which starts no other process, so a kill of it ends every
+/// writer of its pipes.
 #[derive(Clone, Copy)]
 enum Behavior {
     /// It ends with the status.
@@ -3099,7 +3098,7 @@ fn behaving(
     std::fs::write(directory.join("flood.txt"), mebibyte).expect("the flood");
     let frame = "@type \"%~dp0output.txt\"\r\n@type \"%~dp0%~1.txt\" 1>&2\r\n";
     let flood = "@type \"%~dp0flood.txt\" 1>&2\r\n";
-    let text = match behavior {
+    let command = match behavior {
         Behavior::Ends(status) => format!("{frame}@exit /b {status}\r\n"),
         Behavior::FloodsFirst(rounds) => {
             format!("@for /L %%i in (1,1,{rounds}) do {flood}{frame}@exit /b 0\r\n")
@@ -3107,9 +3106,32 @@ fn behaving(
         Behavior::Hangs => format!("{frame}:spin\r\n@goto spin\r\n"),
         Behavior::FloodsForever => format!("{frame}:flood\r\n{flood}@goto flood\r\n"),
     };
-    let program = directory.join("program.cmd");
-    std::fs::write(&program, text).expect("the program");
-    program
+    let written = Quota::ALL
+        .iter()
+        .zip(errors)
+        .map(|(quota, text)| format!("{quota}) printf '%s' {} >&2;; ", quoted(text)));
+    let written = written.collect::<String>();
+    let frame = format!(
+        "printf '%s' {}\ncase \"$1\" in {written}esac\n",
+        quoted(output)
+    );
+    // A line of a kibibyte, doubled ten times.
+    let mebibyte = format!(
+        "x='{}\n'\nfor i in 1 2 3 4 5 6 7 8 9 10; do x=\"$x$x\"; done\n",
+        "e".repeat(1023)
+    );
+    let flood = "printf '%s' \"$x\" >&2";
+    let shell = match behavior {
+        Behavior::Ends(status) => format!("{frame}exit {status}\n"),
+        Behavior::FloodsFirst(rounds) => format!(
+            "{mebibyte}i=0\nwhile [ $i -lt {rounds} ]; do {flood}; i=$((i+1)); done\n{frame}exit 0\n"
+        ),
+        Behavior::Hangs => format!("{frame}while :; do :; done\n"),
+        Behavior::FloodsForever => {
+            format!("{mebibyte}{frame}while :; do {flood}; done\n")
+        }
+    };
+    script(directory, "program", &command, &shell)
 }
 
 /// 06 Native execution, "Profiles", and questions, Q7: the harness writes
@@ -3391,12 +3413,12 @@ fn a_build_without_its_tools_is_a_failure() {
     let no_linker = Executables::with_tools(directory.clone(), no_link_tools, harness)
         .without_cache();
     let no_archive =
-        Executables::with_tools(directory.clone(), Toolchain::from_machine, || {
+        Executables::with_tools(directory.clone(), LinkTools::from_machine, || {
             Err(ArchiveProfile::Harness.build_command())
         })
         .without_cache();
     let gone =
-        Executables::with_tools(directory.clone(), Toolchain::from_machine, || {
+        Executables::with_tools(directory.clone(), LinkTools::from_machine, || {
             Ok(PathBuf::from("no-such-archive"))
         })
         .without_cache();
@@ -3652,8 +3674,9 @@ fn startup_matrix() {
     let native = Native::new("startup-matrix");
     let options = vibra_build::BuildOptions {
         triple,
-        toolchain: Toolchain::from_machine().unwrap(),
+        toolchain: LinkTools::from_machine().unwrap(),
         archive: archive(ArchiveProfile::Harness).unwrap(),
+        profile: ArchiveProfile::Harness,
         work_dir: native.directory.join("work"),
         output: native.directory.join("program.exe"),
     };

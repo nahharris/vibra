@@ -246,7 +246,7 @@ fn the_demo_is_its_template_at_a_thousand_rounds_of_flat_frames() {
     let toolchain = match native_target() {
         Ok(target) => Some((
             target.triple().to_owned(),
-            Toolchain::from_machine().expect("the tools"),
+            LinkTools::from_machine().expect("the tools"),
         )),
         Err(reason) => {
             not_run(
@@ -269,6 +269,7 @@ fn the_demo_is_its_template_at_a_thousand_rounds_of_flat_frames() {
                 triple: triple.clone(),
                 toolchain: toolchain.clone(),
                 archive: archive(ArchiveProfile::Harness).expect("the archive"),
+                profile: ArchiveProfile::Harness,
                 work_dir: directory.join("work"),
                 output: directory.join("program.exe"),
             };

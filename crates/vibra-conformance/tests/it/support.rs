@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use vibra_build::{BuildError, Toolchain};
+use vibra_build::{BuildError, LinkTools};
 use vibra_conformance::differential::Executables;
 
 pub(crate) use vibra_conformance::workspace_root;
@@ -36,6 +36,45 @@ pub(crate) fn scratch_directory(name: &str) -> PathBuf {
     }
     std::fs::create_dir_all(&directory).expect("create a scratch directory");
     directory
+}
+
+/// A script at `name` in `directory` that a process can be started from: a
+/// command file with the text `command` where the platform runs those, and
+/// elsewhere a script of its shell with the text `shell`. Of the shell's, a
+/// child process writes the file that is started: one this process wrote may be
+/// busy, held open by a child another thread is starting.
+pub(crate) fn script(
+    directory: &Path,
+    name: &str,
+    command: &str,
+    shell: &str,
+) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let _ = shell;
+        let program = directory.join(format!("{name}.cmd"));
+        std::fs::write(&program, command).expect("the program");
+        program
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = command;
+        let source = directory.join(format!("{name}.sh"));
+        std::fs::write(&source, format!("#!/bin/sh\n{shell}")).expect("the script");
+        let program = directory.join(name);
+        let installed = std::process::Command::new("/usr/bin/install")
+            .args(["-m", "755"])
+            .args([&source, &program])
+            .status()
+            .expect("`install` starts");
+        assert!(installed.success(), "the script is installed");
+        program
+    }
+}
+
+/// `text` as one word of a shell script.
+pub(crate) fn quoted(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
 }
 
 /// The prefix of the directory of [`shared_executables`].
@@ -90,8 +129,9 @@ fn remove_unowned(scratch: &Path) {
 
 /// The link tools of a machine that has none, which is one answer on every host.
 /// How each host looks for its own is `vibra-build`'s to test.
-pub(crate) fn no_link_tools() -> Result<Toolchain, BuildError> {
+pub(crate) fn no_link_tools() -> Result<LinkTools, BuildError> {
     Err(BuildError::MissingLinkTool {
+        tool: "linker",
         searched: Vec::new(),
     })
 }
