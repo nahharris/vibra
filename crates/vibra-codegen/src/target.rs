@@ -10,8 +10,11 @@ use vibra_nexus_bridge::{AARCH64_BASELINE, ARCHIVE_TRIPLE, X86_64_BASELINE};
 use crate::error::EmitError;
 
 /// The triples [`Target::new`] accepts.
-pub const SUPPORTED_TRIPLES: &[&str] =
-    &["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"];
+pub const SUPPORTED_TRIPLES: &[&str] = &[
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+];
 
 /// The triple this code was built for, supported or not: the one the runtime
 /// archive of the same build states at admission.
@@ -27,8 +30,9 @@ pub const HOST_TRIPLE: &str = ARCHIVE_TRIPLE;
 /// - `is_pic = true`: the object links into a position-independent
 ///   executable on every target.
 /// - `enable_verifier = true`: Cranelift checks every function it is given.
-/// - `unwind_info = true`: the Windows x64 object needs unwind data for the
-///   frames of the step functions.
+/// - `unwind_info = true`: Cranelift describes the frame of each function. The
+///   object writer is not asked to write that down, so no object holds an unwind
+///   section, and none is needed: no panic crosses a step function.
 /// - Every other value restates the default of Cranelift 0.136.2, so a change
 ///   of Cranelift's defaults cannot change the object without a change here.
 const FLAGS: &[(&str, &str)] = &[
@@ -118,6 +122,13 @@ impl Target {
         architecture: Architecture::X86_64,
         abi: "system_v",
     };
+    /// `aarch64-apple-darwin`: a Mach-O object.
+    pub const MACOS_ARM64: Self = Self {
+        triple: "aarch64-apple-darwin",
+        format: ObjectFormat::MachO,
+        architecture: Architecture::Aarch64,
+        abi: "apple_aarch64",
+    };
 
     /// The target named by `triple`.
     ///
@@ -126,7 +137,7 @@ impl Target {
     /// [`EmitError::UnsupportedTarget`] for any triple outside
     /// [`SUPPORTED_TRIPLES`].
     pub fn new(triple: &str) -> Result<Self, EmitError> {
-        [Self::WINDOWS_X64, Self::LINUX_X64]
+        [Self::WINDOWS_X64, Self::LINUX_X64, Self::MACOS_ARM64]
             .into_iter()
             .find(|target| target.triple == triple)
             .ok_or_else(|| EmitError::UnsupportedTarget(triple.to_owned()))

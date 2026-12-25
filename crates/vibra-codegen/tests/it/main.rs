@@ -25,13 +25,24 @@ mod admitted;
 mod clif;
 mod determinism;
 mod image;
+mod macho;
 mod object_shape;
 mod programs;
 mod routine_table;
 mod totality;
 
-/// Both targets the generator emits for.
-pub const TARGETS: [Target; 2] = [Target::WINDOWS_X64, Target::LINUX_X64];
+/// The targets the generator emits for.
+pub const TARGETS: [Target; 3] =
+    [Target::WINDOWS_X64, Target::LINUX_X64, Target::MACOS_ARM64];
+
+/// The CPU baseline the descriptor of an object for `target` names.
+pub fn baseline(target: &Target) -> &'static [u8] {
+    match target.triple() {
+        "x86_64-pc-windows-msvc" | "x86_64-unknown-linux-gnu" => b"x86-64",
+        "aarch64-apple-darwin" => b"aarch64",
+        other => panic!("no baseline is written out for `{other}`"),
+    }
+}
 
 /// A recipe and its identity: `sha256:` and the SHA-256 of the tag
 /// `vibraRecipeIdentityV2`, a zero byte, and the recipe.
