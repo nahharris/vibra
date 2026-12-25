@@ -206,7 +206,6 @@ fn the_linker_is_found_without_path() {
                 let nowhere = Path::new("x");
                 let command = tools.command(nowhere, nowhere, nowhere);
                 println!("DISCOVERY-LINK={}", command.program.display());
-                println!("DISCOVERY-TOOLS={tools:?}");
             }
             Err(error) => println!("DISCOVERY-ERROR={error}"),
         }
@@ -241,12 +240,12 @@ fn the_linker_is_found_without_path() {
         text.contains("DISCOVERY-PATH-EMPTY=true"),
         "the child's PATH was not empty:\n{text}"
     );
-    let reported = |name: &str| text.lines().find_map(|line| line.strip_prefix(name));
-    let link = reported("DISCOVERY-LINK=").unwrap_or_else(|| {
-        panic!("discovery found no linker with an empty PATH:\n{text}")
-    });
-    // The tools of this machine, for a run that is asked for its output.
-    println!("{}", reported("DISCOVERY-TOOLS=").expect("the tools"));
+    let link = text
+        .lines()
+        .find_map(|line| line.strip_prefix("DISCOVERY-LINK="))
+        .unwrap_or_else(|| {
+            panic!("discovery found no linker with an empty PATH:\n{text}")
+        });
     let link = PathBuf::from(link);
     assert!(link.is_absolute() && link.is_file(), "{}", link.display());
     match Profile::host().expect("a profile").driver {
