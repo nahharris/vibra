@@ -153,7 +153,8 @@ run.
   v0.0.2 release gate passes.
 - `docs/roadmap/v0.0.3/m2/performance-baseline.md` records, per target, the
   same metrics as the [M4 baseline](../v0.0.1/m4/performance-baseline.md) for
-  the same programs, with hardware and commit. No threshold is set.
+  the same programs, with hardware and commit. Object bytes, routine calls and
+  charged units replace Wasm fuel and module bytes. No threshold is set.
 - Two written audits in the M2 README: the runtime boundary (every bridge
   routine, what it validates, why each `unsafe` block is sound) and the
   compiler boundary (what `verify` guarantees to the generator, and each

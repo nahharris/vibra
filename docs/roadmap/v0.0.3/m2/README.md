@@ -97,6 +97,12 @@ concurrency. [M3](../m3/README.md) packages what is qualified here.
   assumptions. 13 publishes the numbers and attaches source maps,
   approval/repair regression logs, both suites and the full parity
   inventory. No speed threshold.
+- **Version pins** (owner, 2026-12-25). No project can state a tool version
+  before M3. In M2 the caller of the driver passes the pin, and only the test
+  adapter of [12](steps/12.md) does.
+- **Baseline metrics** (owner, 2026-12-25). Object bytes, bridge routine calls
+  and charged work units take the place of Wasm fuel and module bytes, which
+  have no native equal. [17](steps/17.md) measures with a release archive.
 
 ## Step table
 
