@@ -59,7 +59,7 @@ harness writes nothing. It links one case of each operation.
 | Control: wrong cell | `a_wrong_cell_is_named_by_case_and_column` | `a_pending_cell_of_any_target_is_named_by_target_and_case`, `a_failed_match_fails_the_runner`, `atk_parity_matched_must_match` |
 | Control: quotas that differ | `a_departure_between_the_quotas_is_reported` | the same, and `two_quotas_that_disagree_fail_a_matched_case` |
 | The other tests of `vibra-conformance` | suite, three systems | the same |
-| Native baseline | Windows corpus job, after the corpus | the same |
+| Native baseline | Windows corpus job, after the corpus | the same. Since [13](13-three-target-qualification.md) on Linux too, and in the one job of macOS |
 | Fuzz smoke, formatting, documentation, `check_design.py`, archive isolation | Linux | the same |
 | Lints | three systems | the same, macOS in its one job |
 | Tests of the other crates | `test`, three systems | the same, macOS in its one job |

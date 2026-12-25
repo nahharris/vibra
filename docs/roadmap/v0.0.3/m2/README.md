@@ -1,8 +1,9 @@
 # v0.0.3 M2: three platforms
 
-**In progress** on the integration branch `v0.0.3/m2`. [M1](../m1/README.md) supplies the whole language on native
-code, qualified on Windows. This milestone qualifies real processes on all
-three platforms. It changes no language semantics.
+**Exited.** Real processes match the interpreter on Windows x64, Linux x86-64
+and macOS arm64, with no pending case. The [exit record](exit.md) has the
+evidence. [M1](../m1/README.md) supplied the whole language on native code,
+qualified on Windows. This milestone changed no language semantics.
 
 ## Scope
 
@@ -144,4 +145,4 @@ The final row requires every branch of this graph.
 | 17 | X3-22 | [Baseline tool](steps/17.md) | 10 | landed | [evidence](evidence/17-baseline-tool.md) |
 | 18 | X3-22 | [Audits](steps/18.md) | 05, 06, 07, 10, 12, 16 | landed | [evidence](evidence/18-audits.md) |
 | 19 | X3-22 | [Combined demo](steps/19.md) | 04, 07 | landed | [evidence](evidence/19-combined-demo.md) |
-| 13 | X3-22 | [Three-target qualification](steps/13.md) | 08, 09, 17, 18, 19 | not started | — |
+| 13 | X3-22 | [Three-target qualification](steps/13.md) | 08, 09, 17, 18, 19 | landed | [evidence](evidence/13-three-target-qualification.md) |

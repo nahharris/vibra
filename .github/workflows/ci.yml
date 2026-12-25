@@ -224,8 +224,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-26.04, target: x86_64-unknown-linux-gnu }
-          - { os: windows-2025-vs2026, target: x86_64-pc-windows-msvc }
+          - { os: ubuntu-26.04, target: x86_64-unknown-linux-gnu, archive: libvibra_nexus_bridge.a }
+          - { os: windows-2025-vs2026, target: x86_64-pc-windows-msvc, archive: vibra_nexus_bridge.lib }
     steps:
       - uses: actions/checkout@v5
 
@@ -257,11 +257,13 @@ jobs:
         run: cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases --target ${{ matrix.target }}
 
       # After the corpus, and also when it failed: each says something of its own.
+      # Each target has a stored set (`docs/roadmap/v0.0.3/m2/evidence`), and the
+      # job `macos` compares its own.
       - name: Check native baseline
-        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        if: ${{ !cancelled() }}
         run: >-
           cargo run --locked --offline -p vibra-conformance --bin baseline --
-          --check target/nexus-harness/debug/vibra_nexus_bridge.lib
+          --check target/nexus-harness/debug/${{ matrix.archive }}
 
       - name: Run fuzz smoke
         if: runner.os == 'Linux'
@@ -307,6 +309,12 @@ jobs:
       - name: Run the corpus
         if: ${{ !cancelled() }}
         run: cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases --target aarch64-apple-darwin
+
+      - name: Check native baseline
+        if: ${{ !cancelled() }}
+        run: >-
+          cargo run --locked --offline -p vibra-conformance --bin baseline --
+          --check target/nexus-harness/debug/libvibra_nexus_bridge.a
 
       # One command for the suites of `test` and of `vibra-conformance`, which
       # compiles what they share once.

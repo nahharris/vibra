@@ -1,11 +1,11 @@
 # Step 17 · Native baseline tool
 
-[Guide](../steps/17.md) · [Windows sample](baseline-x86_64-pc-windows-msvc.tsv) ·
+[Guide](../steps/17.md) · [Published numbers](../performance-baseline.md) ·
 [First baseline](../../../v0.0.1/m4/performance-baseline.md)
 
-This is an engineering check for X3-22. The Windows timings were collected
-during concurrent builds and are **not for publication**. Step 13 runs the
-tool on each frozen host and publishes the results. No threshold applies.
+This is an engineering check for X3-22. Step [13](13-three-target-qualification.md)
+ran the tool on each frozen host, stored the three sets and publishes the results.
+No threshold applies.
 
 ## Reproduce from the repository root
 
@@ -25,9 +25,9 @@ release tool add `--release` to both `cargo run` commands before `--`.
 The binary asks `native_target` for the host triple. On a host without a
 native profile it reports NOT RUN and the reason, and exits
 unsuccessfully. A missing file also fails `--check` with the triple and
-path. Only Windows has a stored set and a comparison in the existing
-conformance job. The first write on a new host needs review before enabling
-that host's CI comparison.
+path. Linux, Windows and macOS each have a stored set and a comparison after the
+corpus in CI. The first write on a new host needs review before enabling that
+host's CI comparison.
 
 ## What a row means
 

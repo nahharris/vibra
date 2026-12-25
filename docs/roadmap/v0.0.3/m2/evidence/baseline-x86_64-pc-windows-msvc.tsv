@@ -1,31 +1,31 @@
-# aa45c0d45c56c0e61dfbc40218818ef757672399
-# Intel64 Family 6 Model 170 Stepping 4, GenuineIntel
-# Microsoft Windows NT 10.0.26300.0
+# b4573888fa870aea35e70b5b9267a75fa690f142
+# AMD64 Family 26 Model 2 Stepping 1, AuthenticAMD
+# Microsoft Windows NT 10.0.26100.0
 # rustc 1.96.1 (31fca3adb 2026-06-26)
-# MSVC 14.43.34808 SDK 10.0.22621.0
+# MSVC 14.52.37025 SDK 10.0.26100.0
 # tool dev, harness release
-# start	buildUs	209034
-# start	startUs	22476
-# effectful-walk	buildUs	265754
-# effectful-walk	runUs	51246
-# float-to-str	buildUs	224773
-# float-to-str	runUs	38794
-# nested-value-5000	buildUs	228562
-# nested-value-5000	runUs	59581
-# array-fold	buildUs	1609761
-# array-fold	runUs	139656
-# dict-insert	buildUs	327027
-# dict-insert	runUs	284729
-# non-tail-depth	buildUs	254271
-# non-tail-depth	runUs	145161
-# deep-tail-walk	buildUs	240396
-# deep-tail-walk	runUs	178270
-# m3-demo-tests	buildUs	400386
-# m3-demo-tests	runUs	244603
-# text-concat	buildUs	250818
-# text-concat	runUs	58681
-# tail-loop	buildUs	294155
-# tail-loop	runUs	2445649
+# start	buildUs	100284
+# start	startUs	9721
+# effectful-walk	buildUs	120658
+# effectful-walk	runUs	21965
+# float-to-str	buildUs	107798
+# float-to-str	runUs	18401
+# nested-value-5000	buildUs	107524
+# nested-value-5000	runUs	34761
+# array-fold	buildUs	179464
+# array-fold	runUs	54759
+# dict-insert	buildUs	123397
+# dict-insert	runUs	34385
+# non-tail-depth	buildUs	101947
+# non-tail-depth	runUs	74511
+# deep-tail-walk	buildUs	100969
+# deep-tail-walk	runUs	75146
+# m3-demo-tests	buildUs	147177
+# m3-demo-tests	runUs	95290
+# text-concat	buildUs	104799
+# text-concat	runUs	18343
+# tail-loop	buildUs	104246
+# tail-loop	runUs	844545
 array-fold	calls.nexus_branch	1003
 array-fold	calls.nexus_build	2
 array-fold	calls.nexus_call	2
