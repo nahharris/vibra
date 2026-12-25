@@ -14,8 +14,9 @@ crate-type = ["staticlib", "rlib"]
 [features]
 # The `harness` launcher profile: it runs a program on a world read from
 # standard input under a quota and writes one observation document (N18). It is absent
-# from the default build, so the shipped archive holds none of it.
-harness = []
+# from the default build, so the shipped archive holds none of it. It counts what
+# a run did, the units the runtime charged among them.
+harness = ["vibra-nexus/counters"]
 # The crate is linked into a Rust binary as a library, so the launcher's `main`
 # is left out: that binary has its own. Every crate of the workspace that
 # depends on the bridge enables it. The runtime archive is built without it.

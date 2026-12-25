@@ -180,6 +180,28 @@ fn linked(tree: &Tree, profile: ArchiveProfile, program: &Program) -> Option<Pat
     Some(built.executable)
 }
 
+/// The counters of step 10 are the harness's alone: the archive an executable
+/// is linked against holds neither the function that counts the units charged
+/// nor the one that counts the calls of a routine. The harness archive holds
+/// both, so their names are the ones to look for.
+#[test]
+fn the_system_archive_has_no_counter() {
+    for profile in PROFILES {
+        let tree = Tree::new("counters");
+        let Some((_, options)) = native(&tree.path(""), profile) else {
+            return;
+        };
+        let archive = std::fs::read(&options.archive).expect("the archive reads");
+        for counter in ["count_charged", "count_routine"] {
+            let held = archive
+                .windows(counter.len())
+                .any(|bytes| bytes == counter.as_bytes());
+            let counts = matches!(profile, ArchiveProfile::Harness);
+            assert_eq!(held, counts, "{profile:?}: {counter}");
+        }
+    }
+}
+
 /// How a process ended, and what it wrote.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Ran {

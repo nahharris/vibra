@@ -1068,6 +1068,15 @@ mod harness {
                 "{stderr:?}"
             );
             assert!(stderr[1].contains(", tail transfers 5, "), "{stderr:?}");
+            // `main` makes a value and an operand, calls, and drops the value
+            // and traps. Each of the six activations of the loop compares and
+            // branches, five make the next operand and value, and the last
+            // returns. A yield calls no routine.
+            let routines = "; routines: [nexus_call_value 1, \
+                            nexus_tail_call_value 5, nexus_ret 1, nexus_trap 1, \
+                            nexus_scalar 12, nexus_drop 1, nexus_op 11, \
+                            nexus_function 6, nexus_branch 6]; dispatches: []";
+            assert!(stderr[1].ends_with(routines), "{stderr:?}");
 
             let (status, stdout, stderr) =
                 process(&fixture::entry_code(0), &[quota], WORLD.as_bytes());

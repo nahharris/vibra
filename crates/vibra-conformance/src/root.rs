@@ -50,7 +50,7 @@ use vibra_nexus::entry::{Root, Rooted};
 use vibra_nexus::tree::{NODE_LIMIT, Node, Tree, WalkError, walk};
 use vibra_nexus_eval::Evaluator;
 
-use crate::differential::Observation;
+use crate::differential::{Observation, Turns};
 use crate::interpret::check_verdict;
 use crate::manifest::Verdict;
 
@@ -1272,6 +1272,7 @@ pub fn frame_observation(
         diagnostics: Some(diagnostics),
         document,
         dispatches: None,
+        turns: Some(Turns::of_root(&frame.counters, frame.dispatches.len())),
         process: None,
     })
 }

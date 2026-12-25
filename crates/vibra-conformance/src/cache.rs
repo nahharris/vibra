@@ -20,7 +20,7 @@ use vibra_host::launch::Dispatch;
 
 use crate::HandlerError;
 use crate::corpus::{Case, workspace_root};
-use crate::differential::{Observation, Observed, Process, Quota};
+use crate::differential::{Observation, Observed, Process, Quota, Turns};
 use crate::manifest::Verdict;
 use crate::profile::{CaseObservation, ConformanceOperation, ConformanceProfile};
 use crate::rules::RuleIndex;
@@ -477,6 +477,7 @@ struct StoredObservation {
     diagnostics: Option<Vec<StoredDiagnostic>>,
     document: Option<String>,
     dispatches: Option<Vec<StoredDispatch>>,
+    turns: Option<StoredTurns>,
     process: Option<StoredProcess>,
 }
 
@@ -512,6 +513,12 @@ struct StoredDispatch {
     op: String,
     invocation: u64,
     room: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+struct StoredTurns {
+    yields: u64,
+    checkpoint: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -675,6 +682,10 @@ fn store_observation(observation: &Observation) -> StoredObservation {
                 })
                 .collect()
         }),
+        turns: observation.turns.map(|turns| StoredTurns {
+            yields: turns.yields,
+            checkpoint: turns.checkpoint,
+        }),
         process: observation.process.as_ref().map(|process| StoredProcess {
             status: process.status,
             yields: process.yields,
@@ -721,6 +732,10 @@ fn load_observation(stored: &StoredObservation) -> Option<Observation> {
         diagnostics,
         document: stored.document.clone(),
         dispatches,
+        turns: stored.turns.as_ref().map(|turns| Turns {
+            yields: turns.yields,
+            checkpoint: turns.checkpoint,
+        }),
         process: stored.process.as_ref().map(|process| Process {
             status: process.status,
             yields: process.yields,
@@ -848,6 +863,7 @@ fn interpreter_observed(case: &Case, result: &DispatchResult) -> Option<Observed
                 diagnostics: Some(observation.diagnostics),
                 document,
                 dispatches: None,
+                turns: None,
                 process: None,
             })))
         }
