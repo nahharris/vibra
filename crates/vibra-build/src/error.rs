@@ -124,9 +124,8 @@ impl BuildError {
             Self::Unsupported { .. } | Self::Emit(EmitError::UnsupportedTarget(_)) => {
                 DiagnosticCode::ToolUnsupportedTarget
             }
-            Self::MissingLinkTool { .. } | Self::MissingLinkFiles { .. } => {
-                DiagnosticCode::ToolMissingLinkTool
-            }
+            Self::MissingLinkTool { .. } => DiagnosticCode::ToolMissingLinkTool,
+            Self::MissingLinkFiles { .. } => DiagnosticCode::ToolMissingSdk,
             Self::Mismatch(_) => DiagnosticCode::ToolIncompatibleArtifact,
             Self::LinkFailed { .. } => DiagnosticCode::ToolLinkFailed,
             Self::Lower(LowerError::Refused(..))

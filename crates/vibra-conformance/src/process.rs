@@ -112,6 +112,22 @@ pub struct Ended {
     pub stderr: Captured,
 }
 
+impl Ended {
+    /// The exit status of a child that exited. On Linux and macOS a child that
+    /// a signal terminated did not exit and has none, whatever number a shell
+    /// would show for it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error message, with the signal where the platform names one,
+    /// when the child did not exit.
+    pub fn exit_status(&self) -> Result<i32, String> {
+        self.status
+            .code()
+            .ok_or_else(|| format!("the process did not exit: {}", self.status))
+    }
+}
+
 /// Why a bounded run gave no [`Ended`].
 #[derive(Debug)]
 pub enum RunError {

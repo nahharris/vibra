@@ -4,7 +4,7 @@
 //! run.
 //!
 //! Run them with `cargo test --locked --offline -p vibra-build --all-targets`.
-//! On Windows those two modules need the two runtime archives, which they fail
+//! Where there is a native target those two modules need the two runtime archives, which they fail
 //! without, naming the command that builds the missing one.
 
 #![allow(

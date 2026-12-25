@@ -474,6 +474,10 @@ diagnostic_registry! {
         "the toolchain does not emit for the requested platform";
     ToolMissingLinkTool => "@tool.missingLinkTool", Tool, Error, None,
         "the platform linker is missing";
+    ToolMissingSdk => "@tool.missingSdk", Tool, Error, None,
+        "a required platform SDK is missing";
+    ToolIncompatibleToolchain => "@tool.incompatibleToolchain", Tool, Error, None,
+        "an installed SDK, compiler, or linker fails its version pin";
     ToolLinkFailed => "@tool.linkFailed", Tool, Error, None,
         "a link step failed";
     ToolBuildFileFailed => "@tool.buildFileFailed", Tool, Error, None,
@@ -520,7 +524,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     /// The count of the specification table.
-    const REGISTERED_CODES: usize = 121;
+    const REGISTERED_CODES: usize = 123;
 
     #[test]
     fn the_registry_has_every_code_in_the_specification_table() {

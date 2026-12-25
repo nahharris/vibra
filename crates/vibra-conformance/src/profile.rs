@@ -219,7 +219,7 @@ impl ConformanceOperation {
 
     /// The profile this operation is the own operation of, as the "Case
     /// operations" column of the profile table gives it. A case names exactly
-    /// this profile. `nativeV1` and `fullV2` have no operation of their own.
+    /// this profile. The test-only driver corpus has its own reader outside this enum.
     #[must_use]
     pub const fn profile(self) -> ConformanceProfile {
         match self {

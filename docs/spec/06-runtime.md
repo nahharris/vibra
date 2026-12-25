@@ -1776,23 +1776,35 @@ under the same contract and authority rules as any procedure.
 | `vibra run` | keeps its command statuses 0 to 6. A non-zero code maps to `@command.programFailed`, exit 6, with the actual code in `applicationCode` and no fabricated trap |
 
 Memory exhaustion, startup failure, and tool failure keep their own
-categories and MUST NOT appear as a returned application code. A built
-executable on Windows, whose exit status has 32 bits, passes application
-codes 0 to 255 unchanged and exits with one of four fixed values for its own
-endings, writing the diagnostic to standard error:
+categories and MUST NOT be reported as a returned application code. A built
+executable passes application codes 0 to 255 unchanged and exits with one of
+four fixed values for its own endings, writing the diagnostic to standard
+error:
 
-| Ending of a built executable on Windows | Exit status |
-| --- | --- |
-| a defect trap | 1001 |
-| memory exhaustion | 1002 |
-| a failed startup | 1003 |
-| refused admission | 1004 |
+| Ending of a built executable | Exit status on Linux and macOS | Exit status on Windows |
+| --- | --- | --- |
+| a defect trap | 101 | 1001 |
+| memory exhaustion | 102 | 1002 |
+| a failed startup | 103 | 1003 |
+| refused admission | 104 | 1004 |
 
 The diagnostic is one line: its code, its message, and its location when one
 is known.
 
-Linux and macOS give a process eight bits of exit status; their rule is
-fixed by the native release, v0.0.3, which qualifies those platforms.
+An exit status has 32 bits on Windows, where no ending shares a value with an
+application code. It has eight bits on Linux and macOS, and application codes
+use all 256 values, so there each of the four is also the status of a program
+that returned that code. A program that returns 102 and one that exhausts
+memory both exit with 102. A parent process MUST NOT infer the ending from
+such a status, nor from standard error, which the program can write too. The
+diagnostic is for a person. The conformance harness tells the two apart by the
+[ending it records](07-diagnostics-and-conformance.md#differential-execution).
+
+On Linux and macOS a process that a signal terminated has no exit status: its
+parent reads the signal. That is termination from outside, a
+[host event](#traps), and it MUST NOT be reported as a returned application
+code or as one of the four endings. The number a shell shows for it is the
+shell's own.
 `run`, `test`, and `eval` execute on the interpreter and need no linker.
 
 ## Traps

@@ -4,6 +4,7 @@
 //! chains are counted on the stepper, in `adapters` of `vibra-lower`.
 
 use vibra_build::{ArchiveProfile, build_root};
+use vibra_host::exit::RuntimeEnding;
 use vibra_host::root_data::{RootEnding, RootKind, decode_frame};
 
 use crate::discovery::Tree;
@@ -131,7 +132,11 @@ fn native_exhaustion_inside_a_callback_releases_the_chain() {
         // The control: the limit alone is what ends the other run.
         for (limit, ending, status) in [
             (None, RootEnding::Returned, 0),
-            (Some("65536"), RootEnding::MemoryExhausted, 1002),
+            (
+                Some("65536"),
+                RootEnding::MemoryExhausted,
+                RuntimeEnding::MemoryExhausted.status(),
+            ),
         ] {
             let arguments: Vec<&str> =
                 [Some(quota), limit].into_iter().flatten().collect();

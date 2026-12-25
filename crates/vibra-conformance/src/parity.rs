@@ -88,6 +88,24 @@ impl Column {
             Self::Macos => "macos",
         }
     }
+
+    /// The column of native code on the platform this crate is built for, or
+    /// nothing on a platform that is none of the three.
+    ///
+    /// It says which cell native code answers for, and not that this build has
+    /// native code to ask: `vibra_build::native_target` does.
+    #[must_use]
+    pub const fn host() -> Option<Self> {
+        if cfg!(target_os = "windows") {
+            Some(Self::Windows)
+        } else if cfg!(target_os = "linux") {
+            Some(Self::Linux)
+        } else if cfg!(target_os = "macos") {
+            Some(Self::Macos)
+        } else {
+            None
+        }
+    }
 }
 
 impl fmt::Display for Column {
@@ -253,14 +271,9 @@ impl Row {
     /// is one of the three published platforms.
     #[must_use]
     pub const fn host_native_cell(&self) -> Option<&Cell> {
-        if cfg!(target_os = "windows") {
-            Some(&self.windows)
-        } else if cfg!(target_os = "linux") {
-            Some(&self.linux)
-        } else if cfg!(target_os = "macos") {
-            Some(&self.macos)
-        } else {
-            None
+        match Column::host() {
+            Some(column) => Some(self.cell(column)),
+            None => None,
         }
     }
 }

@@ -1024,11 +1024,19 @@ fn atk_native_exhaustion_kind() {
     for (ran, status) in runs("large.vibon", &large, LIMIT) {
         assert_eq!(refused_for_room(&ran), Ok(()));
         assert!(ran.rooms()[0] < LIMIT, "{}", ran.name);
-        assert!(status.is_none_or(|status| status == 1002), "{status:?}");
+        assert!(
+            status
+                .is_none_or(|status| status == RuntimeEnding::MemoryExhausted.status()),
+            "{status:?}"
+        );
     }
     for (ran, status) in runs("large.vibon", &large, TINY) {
         assert_eq!(compare(EXHAUSTED, &ran.document), Ok(None), "{}", ran.name);
-        assert!(status.is_none_or(|status| status == 1002), "{status:?}");
+        assert!(
+            status
+                .is_none_or(|status| status == RuntimeEnding::MemoryExhausted.status()),
+            "{status:?}"
+        );
         let reason = refused_for_room(&ran).expect_err("nothing was dispatched");
         assert!(reason.ends_with(": 0 dispatches"), "{reason}");
     }

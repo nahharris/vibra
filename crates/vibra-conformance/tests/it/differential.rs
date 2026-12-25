@@ -7,11 +7,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use vibra_build::{ArchiveProfile, LinkSources, LinkTools, archive, native_target};
+use vibra_build::{ArchiveProfile, LinkTools, archive, native_target};
 use vibra_conformance::differential::{
     self, Executables, Executor, ExecutorCounts, ExecutorFailure, ExecutorReport,
     ExecutorStatus, Judged, Observation, Observed, Quota, compare, compare_for,
-    compare_observation, executor_reports_with, judge, run_native, run_stepper,
+    compare_observation, ending, executor_reports_with, judge, run_native, run_stepper,
 };
 use vibra_conformance::parallel;
 use vibra_conformance::parity::{
@@ -25,10 +25,14 @@ use vibra_conformance::{
     ConformanceRunner, Corpus, HandlerError, ProfileDispatcher, ProfileHandler,
     RunReport, Verdict, corpus_root, standard_dispatcher,
 };
+use vibra_diagnostics::DiagnosticCode;
 use vibra_host::driver::{
     Acquire, Action, Completion, Driver, DriverIdentity, Gate, Resolved, ResourceId,
 };
-use vibra_host::launch::{DecodedOrigin, DecodedTrap, Dispatch, decode_target_run};
+use vibra_host::exit::{RuntimeEnding, StatusTarget};
+use vibra_host::launch::{
+    CommandResult, DecodedOrigin, DecodedTrap, Dispatch, decode_target_run,
+};
 use vibra_host::recipe::Provider;
 use vibra_host::trace::{self, Event};
 use vibra_host::world::WorldDriver;
@@ -41,8 +45,8 @@ use vibra_workspace::{
 };
 
 use crate::support::{
-    NOT_OBSERVED, UNAVAILABLE_ROOT, quoted, rules, scratch_directory, script,
-    shared_executables, unavailable_root, workspace_root, write,
+    NOT_OBSERVED, UNAVAILABLE_ROOT, no_link_tools, quoted, rules, scratch_directory,
+    script, shared_executables, unavailable_root, workspace_root, write,
 };
 
 mod demo;
@@ -320,7 +324,8 @@ fn atk_parity_inventory_complete() {
     );
 
     // N-04: the nine M4 slice cases match on the stepper and on Windows, and
-    // are owned by `v0.0.3-m2` on Linux and macOS, bound to `pending_owner`.
+    // are owned by `v0.0.3-m2` where Linux or macOS is pending, bound to
+    // `pending_owner`.
     let slice_rows: Vec<_> = inventory
         .rows()
         .filter(|row| row.case.starts_with("V2-RUNTIME-slice-"))
@@ -334,19 +339,13 @@ fn atk_parity_inventory_complete() {
         assert_eq!(row.stepper, Cell::Matched, "{}", row.case);
         assert_eq!(row.windows, Cell::Matched, "{}", row.case);
         for column in [Column::Linux, Column::Macos] {
-            assert_eq!(
-                row.cell(column),
-                &Cell::Pending {
-                    owner: pending_owner(&row.case, column).to_owned(),
-                },
-                "{}: {column} owner",
-                row.case
-            );
+            assert_eq!(pending_owner(&row.case, column), "v0.0.3-m2");
+            if let Some(owner) = row.cell(column).owner() {
+                assert_eq!(owner, "v0.0.3-m2", "{}: {column} owner", row.case);
+            }
         }
         assert_eq!(pending_owner(&row.case, Column::Stepper), "v0.0.2-m4");
         assert_eq!(pending_owner(&row.case, Column::Windows), "v0.0.2-m4");
-        assert_eq!(row.linux.owner(), Some("v0.0.3-m2"));
-        assert_eq!(row.macos.owner(), Some("v0.0.3-m2"));
     }
 
     // Negative: a slice case left pending on the stepper under `v0.0.3-m1` is
@@ -1365,6 +1364,26 @@ fn the_interpreter_is_run_once() {
     }
 }
 
+/// A parity inventory of the case `id` alone: its cell of the stepper, and a
+/// cell of native code in the column it is given with. Every other cell is
+/// pending with its owner.
+fn inventory_of(id: &str, stepper: &str, native: Option<(Column, &str)>) -> String {
+    let cells: Vec<String> = Column::ALL
+        .iter()
+        .map(|&column| match native {
+            _ if column == Column::Stepper => stepper.to_owned(),
+            Some((chosen, cell)) if chosen == column => cell.to_owned(),
+            _ => format!("pending {}", pending_owner(id, column)),
+        })
+        .collect();
+    format!("{PARITY_HEADER}\n{id}\t{}\n", cells.join("\t"))
+}
+
+/// `cell` in the column of this host, the one the runner holds native code to.
+fn on_host(cell: &str) -> Option<(Column, &str)> {
+    Column::host().map(|column| (column, cell))
+}
+
 /// Builds a tiny synthetic corpus with one accepted `workspaceRun` case (copied
 /// from `V2-RUNTIME-run-hello`) and a matching `native-parity.tsv`.
 fn small_executable_corpus(label: &str) -> PathBuf {
@@ -1374,9 +1393,7 @@ fn small_executable_corpus(label: &str) -> PathBuf {
     write(
         &base,
         "native-parity.tsv",
-        &format!(
-            "{PARITY_HEADER}\n{id}\tmatched\tmatched\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
-        ),
+        &inventory_of(id, "matched", on_host("matched")),
     );
     copy_dir(
         &corpus_root().join("RUNTIME").join(id),
@@ -1625,9 +1642,7 @@ fn runner_command_reports_mismatch_path_and_observation_error() {
     write(
         &base,
         "native-parity.tsv",
-        &format!(
-            "{PARITY_HEADER}\n{id}\tpending v0.0.2-m4\tpending v0.0.2-m4\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
-        ),
+        &inventory_of(id, "pending v0.0.2-m4", None),
     );
     let dst = base.join("cases/RUNTIME").join(id);
     copy_dir(&corpus_root().join("RUNTIME").join(id), &dst);
@@ -1663,9 +1678,7 @@ fn runner_command_reports_mismatch_path_and_observation_error() {
     write(
         &err_base,
         "native-parity.tsv",
-        &format!(
-            "{PARITY_HEADER}\n{id}\tpending v0.0.2-m4\tpending v0.0.2-m4\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
-        ),
+        &inventory_of(id, "pending v0.0.2-m4", None),
     );
     let err_dst = err_base.join("cases/RUNTIME").join(id);
     copy_dir(&corpus_root().join("RUNTIME").join(id), &err_dst);
@@ -2033,27 +2046,118 @@ fn judged_on_stepper(corpus: &Corpus, inventory: &Inventory) -> Vec<(String, Jud
         .collect()
 }
 
-/// The cases whose cell in `column` does not say what its executor did: a match
-/// that is not `matched`, and a refusal that is. A failure is neither.
-fn stale_cells(
+/// How a cell of the parity inventory is wrong.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Wrong {
+    /// Pending, and the executor matched.
+    Stale,
+    /// Matched, and the executor refused the case.
+    Refused,
+    /// Whatever it says, the run failed.
+    Failed,
+}
+
+/// The cells of `column` that do not say what its executor did, each by case
+/// and column.
+fn wrong_cells(
     inventory: &Inventory,
     column: Column,
     judged: &[(String, Judged)],
-) -> Vec<String> {
+) -> Vec<(String, Column, Wrong)> {
     judged
         .iter()
-        .filter(|(id, answer)| {
+        .filter_map(|(id, answer)| {
             let matched = inventory
                 .get(id)
                 .is_some_and(|row| row.cell(column).is_matched());
-            match answer {
-                Judged::Matched => !matched,
-                Judged::Unavailable(_) => matched,
-                Judged::Failed(_) => false,
-            }
+            let wrong = match answer {
+                Judged::Matched => (!matched).then_some(Wrong::Stale),
+                Judged::Unavailable(_) => matched.then_some(Wrong::Refused),
+                Judged::Failed(_) => Some(Wrong::Failed),
+            };
+            wrong.map(|wrong| (id.clone(), column, wrong))
         })
-        .map(|(id, _)| id.clone())
         .collect()
+}
+
+/// `text`, a parity inventory, with the cell `column` of the case `id` written
+/// as `cell`.
+fn with_cell(text: &str, id: &str, column: Column, cell: &str) -> String {
+    let position = PARITY_HEADER
+        .split('\t')
+        .position(|header| header == column.as_str())
+        .expect("the header names the column");
+    let mut found = 0;
+    let lines: Vec<String> = text
+        .lines()
+        .map(|line| {
+            let mut fields: Vec<&str> = line.split('\t').collect();
+            if fields[0] == id {
+                found += 1;
+                fields[position] = cell;
+            }
+            fields.join("\t")
+        })
+        .collect();
+    assert_eq!(found, 1, "one row of `{id}`");
+    format!("{}\n", lines.join("\n"))
+}
+
+/// Each native column is held as the stepper's is. In a copy of the inventory
+/// where the column was measured, the control has no wrong cell; a match left
+/// pending, a matched cell whose run was refused and a matched cell whose run
+/// failed are each named, alone, by case and column.
+#[test]
+fn a_wrong_cell_is_named_by_case_and_column() {
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let (id, other) = (
+        "V2-RUNTIME-slice-reads-twice",
+        "V2-RUNTIME-slice-limit-exact",
+    );
+    let text = std::fs::read_to_string(parity_path()).expect("the inventory reads");
+    let native = |id: &str| {
+        let case = corpus_case(&corpus, id);
+        let answer = judge(case, Executor::Native, |case, _, quota| {
+            observe(case, Executor::Stepper, quota)
+        });
+        (id.to_owned(), answer)
+    };
+    let agreed = [native(id), native(other)];
+    assert!(agreed.iter().all(|(_, answer)| *answer == Judged::Matched));
+    let failed = judge(corpus_case(&corpus, id), Executor::Native, |_, _, _| {
+        Err(HandlerError::new("the run failed"))
+    });
+    assert!(matches!(failed, Judged::Failed(_)), "{failed:?}");
+
+    for &column in Column::ALL {
+        let measured = with_cell(&text, id, column, "matched");
+        let measured = with_cell(&measured, other, column, "matched");
+        let inventory = Inventory::parse(&measured).expect("the copy parses");
+        assert_eq!(wrong_cells(&inventory, column, &agreed), []);
+        let named = |wrong| [(id.to_owned(), column, wrong)];
+
+        let owner = pending_owner(id, column);
+        let pending = with_cell(&measured, id, column, &format!("pending {owner}"));
+        let pending = Inventory::parse(&pending).expect("the copy parses");
+        assert_eq!(wrong_cells(&pending, column, &agreed), named(Wrong::Stale));
+        // The other columns of the same copy are not touched.
+        for &beside in Column::ALL.iter().filter(|&&beside| beside != column) {
+            let cell = |inventory: &Inventory| wrong_cells(inventory, beside, &agreed);
+            assert_eq!(cell(&pending), cell(&inventory), "{column}, {beside}");
+        }
+
+        let refused = [refusal_of(id), agreed[1].clone()];
+        assert_eq!(
+            wrong_cells(&inventory, column, &refused),
+            named(Wrong::Refused)
+        );
+        assert_eq!(wrong_cells(&pending, column, &refused), []);
+        let failed = [(id.to_owned(), failed.clone()), agreed[1].clone()];
+        assert_eq!(
+            wrong_cells(&inventory, column, &failed),
+            named(Wrong::Failed)
+        );
+    }
 }
 
 /// The name the lowering gives a refused form.
@@ -2118,10 +2222,7 @@ fn the_whole_corpus_is_classified() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     let stepper = Column::Stepper;
-    assert_eq!(
-        stale_cells(&inventory, stepper, &judged),
-        Vec::<String>::new()
-    );
+    assert_eq!(wrong_cells(&inventory, stepper, &judged), []);
 
     // Negative: a match left pending, and a refusal marked matched, are each
     // named.
@@ -2133,8 +2234,12 @@ fn the_whole_corpus_is_classified() {
     );
     assert_ne!(pending, text);
     let pending = Inventory::parse(&pending).expect("the copy parses");
-    assert_eq!(stale_cells(&pending, stepper, &judged), [id]);
-    assert_eq!(stale_cells(&inventory, stepper, &[refusal_of(id)]), [id]);
+    let named = |wrong| [(id.to_owned(), stepper, wrong)];
+    assert_eq!(wrong_cells(&pending, stepper, &judged), named(Wrong::Stale));
+    assert_eq!(
+        wrong_cells(&inventory, stepper, &[refusal_of(id)]),
+        named(Wrong::Refused)
+    );
 }
 
 /// The case `id` as an executor that refuses it for a form answers.
@@ -2228,21 +2333,19 @@ fn each_run_has_a_fresh_world() {
 /// A scratch corpus holding a copy of the case `id` alone, whose stepper cell
 /// is `cell` and whose other cells are pending. Answers the root of its cases.
 fn corpus_of(label: &str, id: &str, cell: &str) -> PathBuf {
-    let windows = format!("pending {}", pending_owner(id, Column::Windows));
-    corpus_with_cells(label, id, cell, &windows)
+    corpus_in(label, id, &inventory_of(id, cell, None))
 }
 
-/// [`corpus_of`], whose cell of Windows is `windows`.
-fn corpus_with_cells(label: &str, id: &str, stepper: &str, windows: &str) -> PathBuf {
+/// [`corpus_of`], whose cell of this host's column is `native`.
+fn corpus_with_cells(label: &str, id: &str, stepper: &str, native: &str) -> PathBuf {
+    corpus_in(label, id, &inventory_of(id, stepper, on_host(native)))
+}
+
+/// A scratch corpus holding a copy of the case `id` alone beside `inventory`.
+fn corpus_in(label: &str, id: &str, inventory: &str) -> PathBuf {
     let base = scratch_directory(label);
     write(&base, "rules.tsv", &rules(&[(id, "active")]));
-    write(
-        &base,
-        "native-parity.tsv",
-        &format!(
-            "{PARITY_HEADER}\n{id}\t{stepper}\t{windows}\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
-        ),
-    );
+    write(&base, "native-parity.tsv", inventory);
     // A case lies in the directory of its family.
     let committed = Corpus::discover(corpus_root()).expect("corpus loads");
     let directory = corpus_case(&committed, id).directory();
@@ -2255,16 +2358,12 @@ fn corpus_with_cells(label: &str, id: &str, stepper: &str, windows: &str) -> Pat
 }
 
 /// A scratch corpus holding the case [`UNAVAILABLE_ROOT`] alone, whose cells of
-/// the stepper and of Windows are given. Answers the root of its cases.
-fn unavailable_with_cells(label: &str, stepper: &str, windows: &str) -> PathBuf {
+/// the stepper and of this host's column are given. Answers the root of its
+/// cases.
+fn unavailable_with_cells(label: &str, stepper: &str, native: &str) -> PathBuf {
     let base = scratch_directory(label);
-    write(
-        &base,
-        "native-parity.tsv",
-        &format!(
-            "{PARITY_HEADER}\n{UNAVAILABLE_ROOT}\t{stepper}\t{windows}\tpending v0.0.3-m2\tpending v0.0.3-m2\n"
-        ),
-    );
+    let inventory = inventory_of(UNAVAILABLE_ROOT, stepper, on_host(native));
+    write(&base, "native-parity.tsv", &inventory);
     unavailable_root(&base)
 }
 
@@ -2813,8 +2912,8 @@ fn check_reductions(ids: &[&str]) {
 }
 
 /// 06 Entry outcome: an executable "passes application codes 0 to 255 unchanged
-/// and exits with one of four fixed values for its own endings", 1003 for a
-/// startup that a leaf stopped. No case of the slice ends otherwise.
+/// and exits with one of four fixed values for its own endings", that of a failed
+/// startup when a leaf stopped it. No case of the slice ends otherwise.
 #[test]
 fn the_status_of_a_native_run_is_the_one_of_its_ending() {
     if let Err(reason) = native_target() {
@@ -2837,7 +2936,7 @@ fn the_status_of_a_native_run_is_the_one_of_its_ending() {
                 let stopped =
                     expected.startup.iter().any(|leaf| leaf.failure.is_some());
                 assert!(stopped, "{id} ends in neither way");
-                1003
+                RuntimeEnding::FailedStartup.status()
             },
             i32::from,
         );
@@ -2851,7 +2950,11 @@ fn the_status_of_a_native_run_is_the_one_of_its_ending() {
             // that dispatched yields at a quota of one, and startup that stopped
             // entered nothing.
             match (quota, process.yields) {
-                (_, None) => assert_eq!(status, 1003, "{id} at {quota}"),
+                (_, None) => assert_eq!(
+                    status,
+                    RuntimeEnding::FailedStartup.status(),
+                    "{id} at {quota}"
+                ),
                 (Quota::Unbounded, Some(yields)) => assert_eq!(yields, 0, "{id}"),
                 (Quota::One, Some(yields)) => {
                     assert!(yields > 0 || !dispatched, "{id}");
@@ -2869,8 +2972,81 @@ fn the_status_of_a_native_run_is_the_one_of_its_ending() {
         }
         statuses.insert(status);
     }
-    assert!(statuses.contains(&0) && statuses.contains(&1003));
+    assert!(
+        statuses.contains(&0)
+            && statuses.contains(&RuntimeEnding::FailedStartup.status())
+    );
     assert!(yielded > 0, "no run at a quota of one yielded");
+}
+
+/// 06 Entry outcome and 07 Differential execution: on Linux and macOS the four
+/// statuses of the runtime are application codes too, and the ending the
+/// harness records tells the two apart. Every application code, and each of the
+/// runtime's endings, on both targets: the same status gives different
+/// endings, and a status that is not the one of its recorded ending is refused.
+#[test]
+fn a_shared_status_is_told_apart_by_the_recorded_ending() {
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let refused = corpus_case(&corpus, "V2-RUNTIME-slice-required-refused");
+    let refused = decode_target_run(None, expected_target_run(refused).as_bytes())
+        .expect("the expectation");
+    assert!(refused.startup.iter().any(|leaf| leaf.failure.is_some()));
+    let recorded = |result: CommandResult, application_code, stopped: bool| {
+        let mut run = refused.clone();
+        if !stopped {
+            run.startup.clear();
+        }
+        run.result = result.as_atom().to_owned();
+        run.application_code = application_code;
+        run
+    };
+    let exhausted = Some(DiagnosticCode::RuntimeMemoryExhausted);
+    let failure = CommandResult::OperationalFailure;
+    let endings = [
+        (RuntimeEnding::DefectTrap, CommandResult::Trap, false, None),
+        (RuntimeEnding::MemoryExhausted, failure, false, exhausted),
+        (RuntimeEnding::FailedStartup, failure, true, None),
+        (RuntimeEnding::RefusedAdmission, failure, false, None),
+        (
+            RuntimeEnding::RefusedAdmission,
+            CommandResult::Unavailable,
+            false,
+            None,
+        ),
+    ];
+    for target in StatusTarget::ALL {
+        for code in 0..=u8::MAX {
+            let result = if code == 0 {
+                CommandResult::Ok
+            } else {
+                CommandResult::ProgramFailed
+            };
+            let run = recorded(result, Some(code), false);
+            let status = i32::from(code);
+            assert_eq!(ending(target, &run, status), Ok((result, None)), "{code}");
+            assert!(ending(target, &run, status + 1).is_err(), "{code}");
+        }
+        for (own, result, stopped, event) in endings {
+            let status = target.status(own);
+            let run = recorded(result, None, stopped);
+            assert_eq!(ending(target, &run, status), Ok((result, event)), "{own:?}");
+            // The same status, of a program that returned it.
+            if let Ok(code) = u8::try_from(status) {
+                let returned =
+                    recorded(CommandResult::ProgramFailed, Some(code), false);
+                assert_eq!(
+                    ending(target, &returned, status),
+                    Ok((CommandResult::ProgramFailed, None)),
+                    "{own:?} on {target:?}"
+                );
+            }
+            // No status of the other target is one of this ending.
+            for other in StatusTarget::ALL {
+                let accepted = ending(target, &run, other.status(own)).is_ok();
+                assert_eq!(accepted, other == target, "{own:?}, {other:?}");
+            }
+        }
+    }
 }
 
 /// The standard error of a harness process that ran the fixture whole, at each
@@ -3174,12 +3350,12 @@ fn atk_parity_matched_must_match() {
 }
 
 /// Every row of the parity inventory on native code is a match or a refusal,
-/// and the cell of Windows says which: a match left `pending` is a stale cell,
-/// as a refusal marked `matched` is.
+/// and the cell of this host's column says which: a match left `pending` is a
+/// wrong cell, as a refusal marked `matched` is.
 #[test]
-fn every_windows_cell_says_what_native_code_did() {
+fn every_host_cell_says_what_native_code_did() {
     if let Err(reason) = native_target() {
-        return not_run("every_windows_cell_says_what_native_code_did", reason);
+        return not_run("every_host_cell_says_what_native_code_did", reason);
     }
     let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
     let text = std::fs::read_to_string(parity_path()).expect("the inventory reads");
@@ -3207,22 +3383,19 @@ fn every_windows_cell_says_what_native_code_did() {
         })
         .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    let windows = Column::Windows;
-    assert_eq!(
-        stale_cells(&inventory, windows, &judged),
-        Vec::<String>::new()
-    );
+    let host = Column::host().expect("a native target has a column");
+    assert_eq!(wrong_cells(&inventory, host, &judged), []);
 
     let id = "V2-RUNTIME-slice-reads-twice";
-    let pending = text.replacen(
-        &format!("{id}\tmatched\tmatched"),
-        &format!("{id}\tmatched\tpending v0.0.2-m4"),
-        1,
-    );
-    assert_ne!(pending, text);
+    let owner = pending_owner(id, host);
+    let pending = with_cell(&text, id, host, &format!("pending {owner}"));
     let pending = Inventory::parse(&pending).expect("the copy parses");
-    assert_eq!(stale_cells(&pending, windows, &judged), [id]);
-    assert_eq!(stale_cells(&inventory, windows, &[refusal_of(id)]), [id]);
+    let named = |wrong| [(id.to_owned(), host, wrong)];
+    assert_eq!(wrong_cells(&pending, host, &judged), named(Wrong::Stale));
+    assert_eq!(
+        wrong_cells(&inventory, host, &[refusal_of(id)]),
+        named(Wrong::Refused)
+    );
 }
 
 /// On a platform with a native target, a machine without the linker or without
@@ -3237,12 +3410,8 @@ fn a_build_without_its_tools_is_a_failure() {
     let case = corpus_case(&corpus, "V2-RUNTIME-slice-reads-twice");
     let directory = scratch_directory("no-tools");
     let harness = || archive(ArchiveProfile::Harness);
-    let no_linker = Executables::with_tools(
-        directory.clone(),
-        || LinkTools::discover(&LinkSources::none()?),
-        harness,
-    )
-    .without_cache();
+    let no_linker = Executables::with_tools(directory.clone(), no_link_tools, harness)
+        .without_cache();
     let no_archive =
         Executables::with_tools(directory.clone(), LinkTools::from_machine, || {
             Err(ArchiveProfile::Harness.build_command())
@@ -3250,7 +3419,7 @@ fn a_build_without_its_tools_is_a_failure() {
         .without_cache();
     let gone =
         Executables::with_tools(directory.clone(), LinkTools::from_machine, || {
-            Ok(PathBuf::from("no-such.lib"))
+            Ok(PathBuf::from("no-such-archive"))
         })
         .without_cache();
     for (executables, named) in [

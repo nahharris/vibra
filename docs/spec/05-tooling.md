@@ -1707,6 +1707,36 @@ By default the server reads only and executes no project code.
 - A disconnect or cancellation is an explicit incomplete outcome. It does
   not show that an action already dispatched did not happen.
 
+## Native driver refusals
+
+For a checked binary target, the driver MUST stop at the first failed
+stage in this order. Report one [chapter 07 error](07-diagnostics-and-conformance.md#runtime-and-tool-failures)
+with no location. Its diagnostic message MUST identify the binary target,
+requested triple and toolchain even when discovery fails.
+
+1. Reject an unsupported triple (`@tool.unsupportedTarget`).
+2. Discover the linker (`@tool.missingLinkTool` if absent), then the
+   required SDK or sysroot (`@tool.missingSdk` if absent). On Linux the
+   compiler driver is the link tool. Its absence is `@tool.missingLinkTool`.
+   Missing C library startup or link files queried through that driver
+   during discovery are `@tool.missingSdk`.
+3. Check installed versions in SDK, compiler, linker order. A pin mismatch
+   is `@tool.incompatibleToolchain`.
+4. Prepare build inputs and outputs. At **any** stage a failed driver
+   file or directory read or write, including inside a selected SDK or
+   reading a runtime archive, is `@tool.buildFileFailed`. Stop at that
+   operation, without inferring absence or a version mismatch.
+5. After reading inputs, reject a runtime archive that declares a different
+   target or launcher profile (`@tool.incompatibleArtifact`) before linking.
+6. Start the selected linker. Failure to spawn it (including disappearance
+   after selection), abnormal termination or a nonzero exit is
+   `@tool.linkFailed`. Do not infer a different error from linker text.
+7. At runtime admission reject an incompatible descriptor before startup
+   (`@tool.incompatibleArtifact`).
+
+The [controlled driver cases](07-diagnostics-and-conformance.md#controlled-driver-cases)
+MUST remain test-only. No public command accepts their controls.
+
 ## Schemas, delivery and exclusions
 
 The toolchain MUST publish, and validate its own output against, version 2

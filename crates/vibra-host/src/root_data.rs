@@ -27,6 +27,8 @@ use vibra_syntax::{
     canonical_string, span_record,
 };
 
+use crate::exit::RuntimeEnding;
+
 const RECORD_FORMAT: &str = "@rootRecord.v1";
 const FRAME_FORMAT: &str = "@rootFrame.v4";
 
@@ -209,8 +211,8 @@ impl RootEnding {
     pub const fn status(self) -> i32 {
         match self {
             Self::Returned => 0,
-            Self::Trap => 1001,
-            Self::MemoryExhausted => 1002,
+            Self::Trap => RuntimeEnding::DefectTrap.status(),
+            Self::MemoryExhausted => RuntimeEnding::MemoryExhausted.status(),
         }
     }
 }

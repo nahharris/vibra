@@ -211,7 +211,7 @@
 //! | --- | --- |
 //! | `format` | `@rootFrame.v4` |
 //! | `root` | the `root` of the record |
-//! | `ending` | `@returned`, status 0; `@trap`, 1001; `@memoryExhausted`, 1002 |
+//! | `ending` | `@returned`, status 0; `@trap` and `@memoryExhausted`, the status of that ending on the platform |
 //! | `diagnostics` | a list of `{code level origin}`: the code and its level, and the origin `{sourceId start end}` when the ending has one. Empty for `@returned`; the one of the trap for `@trap`; the one of the host event, without origin, for `@memoryExhausted` |
 //! | `counters` | `{yields peakFrames tailTransfers peakLive live retained}`, each a `u64`: of the context when the run ended and its result was released; `retained` is what the module values keep and the bytes of the type nodes the context interned, which it never frees |
 //! | `dispatches` | a list of `{op invocation room}`: the host operations the run submitted. A root has no host, so the list is empty |

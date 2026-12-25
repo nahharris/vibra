@@ -11,6 +11,7 @@ use vibra_exec::{
     Block, BlockId, Callee, ConstId, Constant, EntryParam, FuncId, Function, GlobalId,
     Inst, ObjectKind, OriginId, Program, ScalarClass, ScalarOp, Slot, Terminator,
 };
+use vibra_host::exit::RuntimeEnding;
 use vibra_ir::authority::{Entered, GrantToken};
 use vibra_ir::external::CompilerIntrinsic;
 use vibra_ir::{SourceOrigin, Trap};
@@ -1152,7 +1153,10 @@ fn the_launcher_refuses_an_entry_that_declares_a_parameter() {
         let before = fixture::steps();
         let seen = launched(profile, &fixture, Script::Faithful);
         assert_eq!(seen.exit, Exit::Refused(refusal.clone()));
-        assert_eq!(exit_status(&seen.exit), 1004);
+        assert_eq!(
+            exit_status(&seen.exit),
+            RuntimeEnding::RefusedAdmission.status()
+        );
         let [line] = seen.lines.as_slice() else {
             panic!("{:?}", seen.lines);
         };

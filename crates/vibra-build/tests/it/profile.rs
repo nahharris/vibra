@@ -190,7 +190,11 @@ fn undiscovered(drivers: Vec<PathBuf>) -> BuildError {
     let error = CcToolchain::discover(Target::LINUX_X64, linux(), &sources)
         .expect_err("no usable driver");
     let diagnostic = error.diagnostic("@app", Target::LINUX_X64.triple());
-    assert_eq!(diagnostic.code(), DiagnosticCode::ToolMissingLinkTool);
+    let code = match &error {
+        BuildError::MissingLinkFiles { .. } => DiagnosticCode::ToolMissingSdk,
+        _ => DiagnosticCode::ToolMissingLinkTool,
+    };
+    assert_eq!(diagnostic.code(), code, "{error}");
     error
 }
 

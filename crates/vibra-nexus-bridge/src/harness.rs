@@ -65,6 +65,7 @@ use std::io::{Read, Write};
 use std::ops::Range;
 
 use vibra_host::driver::Driver;
+use vibra_host::exit::StatusTarget;
 use vibra_host::launch::{Dispatch, Observation, Watched, document, observed};
 use vibra_host::recipe::BindingPlan;
 use vibra_host::root_data::{
@@ -88,10 +89,10 @@ use crate::launcher::{
     write_line,
 };
 
-/// The status of the harness for a failure of its own: outside the
-/// application codes and outside the four statuses of an executable's endings,
-/// so that no reader of a status takes it for either.
-pub const HARNESS_FAILURE: i32 = 1000;
+/// The status of the harness for a failure of its own: none of the four
+/// statuses of an executable's endings. The harness writes no document with it,
+/// so no reader takes it for an application code.
+pub const HARNESS_FAILURE: i32 = StatusTarget::HOST.harness_failure();
 
 /// The most bytes of standard input the harness reads for a world.
 pub const MAX_WORLD: u64 = 64 * 1024 * 1024;
