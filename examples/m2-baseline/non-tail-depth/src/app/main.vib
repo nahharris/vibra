@@ -1,0 +1,29 @@
+use @std.process.ExitCode enduse
+
+fn sum
+  takes {n: I32}
+  returns r: I32
+  do
+    if Equatable.equal(n 0i32) then
+      return 0i32
+    else
+      return I32.add(1i32 sum(I32.sub(n 1i32)))
+    endif
+endfn
+
+fn depth
+  returns r: I32
+  do
+    return sum(100000i32)
+endfn
+
+proc main
+  returns code: ExitCode
+  visibility @public
+  do
+    if Equatable.equal(depth() 100000i32) then
+      return ExitCode(0u8)
+    else
+      return ExitCode(1u8)
+    endif
+endproc

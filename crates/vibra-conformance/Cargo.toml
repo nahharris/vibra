@@ -36,5 +36,9 @@ path = "src/bin/conformance.rs"
 name = "fuzz"
 path = "src/bin/fuzz.rs"
 
+[[bin]]
+name = "baseline"
+path = "src/bin/baseline.rs"
+
 [lints]
 workspace = true

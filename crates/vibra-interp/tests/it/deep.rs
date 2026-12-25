@@ -126,6 +126,20 @@ fn expected_document(depth: u64) -> String {
     text
 }
 
+#[test]
+fn allocation_count_charges_each_new_link_and_list_once() {
+    for depth in [0, 1, 5] {
+        let main = function("main", signature(Vec::new(), chain()), built(depth), 0);
+        let execution = run(
+            &program(set_with_entry(main), BASE + 1),
+            MemoryBudget::DEFAULT,
+        )
+        .unwrap();
+        // The empty end is inline. Each link stores a list and a variant.
+        assert_eq!(execution.instrumentation.allocation_count, 2 * depth);
+    }
+}
+
 /// A result 200,000 levels deep is observed as its neutral value and its
 /// canonical document, both compared with hand-built ones, and then all of
 /// them are dropped.
