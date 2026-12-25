@@ -131,7 +131,7 @@ fn run(
     Ok((completion.reply, due))
 }
 
-fn read(
+pub(super) fn read(
     cx: &mut Context<'_>,
     grant: GrantToken,
     at: &[&str],
@@ -191,7 +191,7 @@ fn invalid(result: Result<(HostReply, bool), HostFault>) -> bool {
 
 // Source policy values, as the interpreter encodes an `FsPolicy`.
 
-fn unit(case: &str) -> Value {
+pub(super) fn unit(case: &str) -> Value {
     variant(case, Vec::new())
 }
 
@@ -203,7 +203,7 @@ fn relative(at: &[&str]) -> Value {
     )))
 }
 
-fn files(prefix: &[&str], actions: &[&str], test: Value) -> Value {
+pub(super) fn files(prefix: &[&str], actions: &[&str], test: Value) -> Value {
     variant(
         "files",
         vec![
@@ -222,12 +222,20 @@ fn suffix(value: &str) -> Value {
     variant("suffix", vec![("value", Value::Str(value.to_owned()))])
 }
 
-fn restrict(cx: &mut Context<'_>, grant: GrantToken, policy: &Value) -> Narrowed {
+pub(super) fn restrict(
+    cx: &mut Context<'_>,
+    grant: GrantToken,
+    policy: &Value,
+) -> Narrowed {
     cx.narrow(NarrowRequest::Restrict { grant, policy })
         .expect("a valid restriction")
 }
 
-fn sub(cx: &mut Context<'_>, grant: GrantToken, prefix: &[&str]) -> Narrowed {
+pub(super) fn sub(
+    cx: &mut Context<'_>,
+    grant: GrantToken,
+    prefix: &[&str],
+) -> Narrowed {
     let prefix = names(prefix);
     cx.narrow(NarrowRequest::Sub {
         grant,
@@ -236,14 +244,18 @@ fn sub(cx: &mut Context<'_>, grant: GrantToken, prefix: &[&str]) -> Narrowed {
     .expect("a valid sub")
 }
 
-fn limit(cx: &mut Context<'_>, grant: GrantToken, limits: GrantLimits) -> GrantToken {
+pub(super) fn limit(
+    cx: &mut Context<'_>,
+    grant: GrantToken,
+    limits: GrantLimits,
+) -> GrantToken {
     granted(
         cx.narrow(NarrowRequest::Limit { grant, limits })
             .expect("a valid limit"),
     )
 }
 
-fn invocations(bound: Option<u64>) -> GrantLimits {
+pub(super) fn invocations(bound: Option<u64>) -> GrantLimits {
     GrantLimits {
         invocations: bound,
         ..GrantLimits::default()

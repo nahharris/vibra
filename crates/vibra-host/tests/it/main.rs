@@ -22,4 +22,5 @@ mod support;
 mod system;
 mod test_world;
 mod trace;
+mod vectors;
 mod world;

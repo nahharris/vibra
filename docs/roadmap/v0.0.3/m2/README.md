@@ -127,7 +127,7 @@ The final row requires every branch of this graph.
 | 12 | X3-21 | [Driver diagnostics](steps/12.md) | 02, 03, 11 | not started | — |
 | 14 | X3-08 | [Mach-O objects](steps/14.md) | 02 | not started | — |
 | 15 | X3-08 | [Host column checks](steps/15.md) | 01 | landed | [evidence](evidence/15-host-column.md) |
-| 16 | X3-20 | [Driver vectors](steps/16.md) | — | not started | — |
+| 16 | X3-20 | [Driver vectors](steps/16.md) | — | landed | [evidence](evidence/16-driver-vectors.md) |
 | 17 | X3-22 | [Baseline tool](steps/17.md) | 10 | not started | — |
 | 18 | X3-22 | [Audits](steps/18.md) | 05, 06, 07, 10, 12, 16 | not started | — |
 | 19 | X3-22 | [Combined demo](steps/19.md) | 04, 07 | not started | — |
