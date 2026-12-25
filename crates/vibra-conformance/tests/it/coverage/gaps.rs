@@ -162,7 +162,11 @@ const ITEM_13: &[Part] = &[
     Requirement(
         "Unbounded recursion ends in the memory host event.",
         "memoryHostEvent",
-        &[],
+        &[
+            "a_recursion_with_no_base_case_is_the_host_event_natively",
+            "finite_recursion_recovers_with_more_memory_natively",
+            "an_allocating_loop_keeps_live_and_peak_storage_constant_natively",
+        ],
     ),
     Requirement(
         "Deep release is iterative;",
@@ -175,7 +179,10 @@ const ITEM_13: &[Part] = &[
     Requirement(
         "live and peak storage are accounted at counts that differ by ten;",
         "storageAccounting",
-        &["an_allocating_loop_has_a_live_size_that_does_not_grow_with_its_iterations"],
+        &[
+            "an_allocating_loop_has_a_live_size_that_does_not_grow_with_its_iterations",
+            "an_allocating_loop_keeps_live_and_peak_storage_constant_natively",
+        ],
     ),
     Requirement(
         "module values initialize once per run.",
@@ -1776,14 +1783,11 @@ fn line_of(text: &str, kind: GapKind, name: &str) -> usize {
 }
 
 /// The rows whose Windows gap is v0.0.3-m2's and not v0.0.3-m1's: each needs a
-/// second platform or a host event.
-const WINDOWS_GAPS_OF_M2: &[(GapKind, &str)] = &[
-    (GapKind::Coverage, "memoryHostEvent"),
-    (
-        GapKind::Suite,
-        "the_output_path_may_contain_spaces_and_non_ascii",
-    ),
-];
+/// second platform.
+const WINDOWS_GAPS_OF_M2: &[(GapKind, &str)] = &[(
+    GapKind::Suite,
+    "the_output_path_may_contain_spaces_and_non_ascii",
+)];
 
 /// Every row whose owner is not the one its kind and cells call for: the
 /// command waits for the build's milestone, a row supported on Windows for the

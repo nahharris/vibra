@@ -36,6 +36,7 @@ mod fixtures;
 mod guards;
 mod image;
 mod linked;
+mod memory;
 mod object;
 mod refusal;
 mod root;
