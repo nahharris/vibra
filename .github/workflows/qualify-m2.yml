@@ -88,7 +88,7 @@ jobs:
           }
           sha() { if command -v sha256sum > /dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
           machine() {
-            echo "image $ImageOS $ImageVersion"
+            echo "image ${ImageOS:-} ${ImageVersion:-}"
             case "$TARGET" in
               *linux*)
                 uname -srm; grep -m1 'model name' /proc/cpuinfo; echo "processors $(nproc)"
