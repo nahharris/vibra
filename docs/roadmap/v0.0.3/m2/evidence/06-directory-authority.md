@@ -44,3 +44,9 @@ failed or ignored, 83 filtered out. No adapter change or new unsafe code.
 
 Linux and macOS process results, full suites and corpus await CI. No change
 to the 527 parity rows or 411 capability rows. No new language behavior.
+
+## Results on the other platforms
+
+The six tests passed on Linux in the
+[run of the standing branch](https://github.com/nahharris/vibra/actions/runs/51786412174) and on macOS in the
+[run of step 03](03-macos-process.md#measurement). The mutation of the link check was not repeated there.

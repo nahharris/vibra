@@ -65,3 +65,8 @@ Full verification including Linux and macOS is pending on the step draft PR.
 The inventory is unchanged. All 527 parity rows match on the stepper and
 Windows and remain pending on Linux and macOS. Of 411 capability rows,
 4 have a Windows gap and all 411 have Linux and macOS gaps.
+
+## Results on the other platforms
+
+The suite of `vibra-host` passed on Windows, Linux and macOS in the
+[run of the standing branch](https://github.com/nahharris/vibra/actions/runs/51782324259).

@@ -71,3 +71,9 @@ Windows x86_64-pc-windows-msvc, both archives. On Windows the closed-stream test
 prints NOT RUN: `std` cannot start a process without a standard stream. The host
 test `stream_absent` covers the outcome there with a replaced driver input, not a
 process. No inventory cell moved, on any platform.
+
+## Results on the other platforms
+
+The nine tests of `authority_startup` passed on Linux in the
+[run of the standing branch](https://github.com/nahharris/vibra/actions/runs/51782324259) and on macOS in the
+[run of step 03](03-macos-process.md#measurement), the closed stream included.

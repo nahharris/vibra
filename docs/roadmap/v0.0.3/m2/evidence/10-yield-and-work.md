@@ -74,3 +74,9 @@ its own: `a_departure_between_the_quotas_is_reported`,
 `every_value_kind_compares_and_renders_on_every_executor`.
 
 Linux and macOS: not run here. No cell of the inventory moves with this step.
+
+## Results on the other platforms
+
+`yield_everywhere` compared all 527 rows of the stepper and of native code with
+no difference on Windows, on Linux, and on macOS in the
+[run of step 03](03-macos-process.md#measurement).

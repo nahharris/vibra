@@ -67,3 +67,8 @@ cargo clippy --locked --offline -p vibra-build -p vibra-conformance --all-target
 cargo fmt --all --check
 git diff --check
 ~~~
+
+## Results on the other platforms
+
+The macOS cell moved with step 03: the three `memory::` tests passed in the
+[run of step 03](03-macos-process.md#measurement).
