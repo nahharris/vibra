@@ -49,5 +49,7 @@ as a limit.
 ## What was measured
 
 The Windows cell of `nonTailRecursion` moved to `supported`, from linked processes
-on Windows x64. The Linux and macOS cells did not move. The tests ask
+on Windows x64. The Linux cell moved after the three `depth::` tests passed
+on `ubuntu-latest`, in the [test job](https://github.com/nahharris/vibra/actions/runs/51779482288/job/160075334029) of
+#462. The macOS cell did not move. The tests ask
 `native_target()`, so they run there without a change once the target exists.

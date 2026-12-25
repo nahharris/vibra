@@ -447,8 +447,8 @@ coverage	tailCallCrossModule	supported	supported	gap	v0.0.3-m2
 coverage	tailCallClosure	supported	supported	gap	v0.0.3-m2
 coverage	tailCallInterfaceMember	supported	supported	gap	v0.0.3-m2
 coverage	tailCallReturnAwait	supported	supported	gap	v0.0.3-m2
-coverage	nonTailRecursion	supported	gap	gap	v0.0.3-m2
-coverage	memoryHostEvent	supported	gap	gap	v0.0.3-m2
+coverage	nonTailRecursion	supported	supported	gap	v0.0.3-m2
+coverage	memoryHostEvent	supported	supported	gap	v0.0.3-m2
 coverage	iterativeRelease	supported	supported	gap	v0.0.3-m2
 coverage	storageAccounting	supported	supported	gap	v0.0.3-m2
 coverage	moduleValueOnce	supported	supported	gap	v0.0.3-m2

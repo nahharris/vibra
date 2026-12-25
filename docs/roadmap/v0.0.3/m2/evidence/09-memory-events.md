@@ -46,8 +46,11 @@ field. Both launchers must give `RuntimeEnding::MemoryExhausted.status()`.
 
 ## Accounting and verification
 
-Only the Windows `memoryHostEvent` cell moves. Windows gaps fall from
-three to two of 411. Linux and macOS each keep 411 gaps. All 527 parity
+The step moved the Windows `memoryHostEvent` cell alone. Windows gaps fell
+from three to two of 411. The Linux cell moved after step 02, once the three
+`memory::` tests had passed on `ubuntu-latest` in the
+[test job](https://github.com/nahharris/vibra/actions/runs/51779482288/job/160075334029)
+of #462. macOS keeps its 411 gaps. All 527 parity
 rows remain matched on Windows and the stepper and pending on both other
 hosts. Existing case `V2-RUNTIME-memory-exhausted` is unchanged. No runtime,
 language, schema, manual or diagnostic change.
