@@ -899,12 +899,15 @@ fn atk_native_bridge_no_ambient() {
         .map(|(_, code)| code.trim())
         .collect::<String>();
     let (_, body) = code.split_once("-> c_int {").expect("the entry");
-    // The whole body: the address of the descriptor, the arguments, and one call in each
-    // profile, whose status is the answer.
+    // The whole body: the disposition of a broken pipe before anything else, the
+    // address of the descriptor, the arguments, and one call in each profile,
+    // whose status is the answer.
     let dense = body.split_whitespace().collect::<String>();
     assert_eq!(
         dense,
         concat!(
+            "#[cfg(any(target_os=\"linux\",target_os=\"macos\"))]",
+            "ignore_broken_pipes();",
             "letprogram=||&rawconstvibra_program;",
             "letarguments=||std::env::args_os().skip(1).collect::<Vec<_>>();",
             "#[cfg(not(feature=\"harness\"))]",

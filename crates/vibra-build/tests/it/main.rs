@@ -42,6 +42,7 @@ mod object;
 mod profile;
 mod refusal;
 mod root;
+mod smoke;
 mod tail_matrix;
 mod tail_values;
 // The programs of the tail matrix, stepped by the tests of `vibra-lower`.

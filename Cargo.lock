@@ -1269,6 +1269,7 @@ dependencies = [
 name = "vibra-nexus-bridge"
 version = "0.0.1"
 dependencies = [
+ "libc",
  "vibra-diagnostics",
  "vibra-exec",
  "vibra-host",

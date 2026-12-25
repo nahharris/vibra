@@ -211,8 +211,8 @@
 //!   descriptor"; `O_PATH` "Obtain a file descriptor that can be used for
 //!   two purposes: to indicate a location in the filesystem tree and to
 //!   perform operations that act purely at the file descriptor level".
-//! - `fcntl(2)`, the root's descriptor when `open` gave the number of a closed
-//!   standard stream: `F_DUPFD_CLOEXEC`, as `F_DUPFD`, "Duplicate the file
+//! - `fcntl(2)`, a descriptor to which `open` or `openat` gave the number of a
+//!   closed standard stream: `F_DUPFD_CLOEXEC`, as `F_DUPFD`, "Duplicate the file
 //!   descriptor fd using the lowest-numbered available file descriptor greater
 //!   than or equal to arg". macOS has the same command; Apple's page was not
 //!   checked for it.

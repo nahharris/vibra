@@ -26,6 +26,10 @@ vibra-host.workspace = true
 vibra-ir.workspace = true
 vibra-nexus.workspace = true
 
+# The start of the process on Linux and macOS, as in `vibra-fs-scope`.
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+libc = "0.2.189"
+
 [dev-dependencies]
 # The crate's own integration tests link it as a library.
 vibra-nexus-bridge = { path = ".", features = ["library"] }
