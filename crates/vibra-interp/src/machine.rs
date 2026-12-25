@@ -662,7 +662,7 @@ impl<'a> Machine<'a> {
     /// budget.
     pub(crate) fn allocated(&mut self, value: &Val<'a>) -> Result<(), Halt> {
         if let Some((_, bytes)) = value.storage() {
-            self.stats.allocation_count += u64::from(as_u64(bytes) > 0);
+            self.stats.allocation_count += u64::from(bytes > 0);
             self.allocated_bytes = self.allocated_bytes.saturating_add(as_u64(bytes));
             self.reserve(0, std::slice::from_ref(value))?;
         }
@@ -675,7 +675,7 @@ impl<'a> Machine<'a> {
     pub(crate) fn allocated_whole(&mut self, value: &Val<'a>) -> Result<(), Halt> {
         let bytes = whole_bytes(value);
         if bytes > 0 {
-            self.stats.allocation_count += u64::from(bytes > 0);
+            self.stats.allocation_count += 1;
             self.allocated_bytes = self.allocated_bytes.saturating_add(bytes);
             self.reserve(0, std::slice::from_ref(value))?;
         }
