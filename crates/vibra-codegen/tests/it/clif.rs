@@ -544,8 +544,8 @@ fn an_await_is_followed_by_the_return_to_the_dispatcher() {
         }
     }
     // Three of the entry's are not in tail position; its last one is, and so
-    // is the one of the plan that holds a plan. Each for two targets.
-    assert_eq!(seen, [6, 4]);
+    // is the one of the plan that holds a plan. Each for every target.
+    assert_eq!(seen, [3, 2].map(|count| count * TARGETS.len()));
 }
 
 #[test]

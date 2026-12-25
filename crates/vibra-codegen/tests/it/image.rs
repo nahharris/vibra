@@ -5,8 +5,8 @@ use std::collections::{BTreeSet, HashMap};
 use std::mem::offset_of;
 
 use object::{
-    Object, ObjectSection, ObjectSymbol, RelocationTarget, SectionKind, SymbolKind,
-    SymbolSection,
+    BinaryFormat, Object, ObjectSection, ObjectSymbol, RelocationTarget, SectionKind,
+    SymbolKind, SymbolSection,
 };
 use vibra_nexus_bridge::VibraTable;
 
@@ -22,6 +22,19 @@ pub struct Image {
 
 pub fn parse(bytes: &[u8]) -> object::File<'_> {
     object::File::parse(bytes).expect("an object file")
+}
+
+/// The name of `symbol` in C. A symbol of Mach-O has one `_` before it, and one
+/// without it is a fault of the object.
+pub fn name_of(file: &object::File<'_>, symbol: &object::Symbol<'_, '_>) -> String {
+    let name = symbol.name().expect("a name");
+    let name = match file.format() {
+        BinaryFormat::MachO => name
+            .strip_prefix('_')
+            .unwrap_or_else(|| panic!("`{name}` has no leading `_`")),
+        _ => name,
+    };
+    name.to_owned()
 }
 
 fn place_of_symbol(
@@ -40,7 +53,7 @@ fn place_of_symbol(
 /// The place of the defined symbol `name`.
 pub fn symbol_place(file: &object::File<'_>, name: &str) -> Option<Place> {
     file.symbols()
-        .find(|symbol| symbol.name() == Ok(name))
+        .find(|symbol| name_of(file, symbol) == name)
         .and_then(|symbol| place_of_symbol(file, &symbol))
 }
 
@@ -52,7 +65,7 @@ pub fn defined_globals(file: &object::File<'_>) -> BTreeSet<String> {
                 && !symbol.is_undefined()
                 && !matches!(symbol.kind(), SymbolKind::Section | SymbolKind::File)
         })
-        .map(|symbol| symbol.name().expect("a name").to_owned())
+        .map(|symbol| name_of(file, &symbol))
         .collect()
 }
 
@@ -60,7 +73,7 @@ pub fn defined_globals(file: &object::File<'_>) -> BTreeSet<String> {
 pub fn undefined(file: &object::File<'_>) -> BTreeSet<String> {
     file.symbols()
         .filter(|symbol| symbol.is_undefined())
-        .map(|symbol| symbol.name().expect("a name").to_owned())
+        .map(|symbol| name_of(file, &symbol))
         .collect()
 }
 
@@ -72,7 +85,7 @@ pub fn locals(file: &object::File<'_>) -> BTreeSet<String> {
                 && !symbol.is_undefined()
                 && !matches!(symbol.kind(), SymbolKind::Section | SymbolKind::File)
         })
-        .map(|symbol| symbol.name().expect("a name").to_owned())
+        .map(|symbol| name_of(file, &symbol))
         .collect()
 }
 
@@ -98,7 +111,7 @@ pub fn code(file: &object::File<'_>) -> Vec<(Vec<u8>, Vec<Relocation>)> {
                     let name = match relocation.target() {
                         RelocationTarget::Symbol(index) => {
                             let symbol = file.symbol_by_index(index).expect("a symbol");
-                            symbol.name().expect("a name").to_owned()
+                            name_of(file, &symbol)
                         }
                         other => format!("{other:?}"),
                     };

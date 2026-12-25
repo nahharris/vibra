@@ -16,7 +16,7 @@ use crate::linked::not_run;
 use crate::targets::{
     REFUSED, REFUSED_TYPE, directories, project, refusing, slice_case, target,
 };
-use crate::unsupported::{foreign, host_triple, options, tools};
+use crate::unsupported::{host_triple, options, tools};
 
 const WINDOWS: &str = Target::WINDOWS_X64.triple();
 
@@ -221,7 +221,8 @@ fn file_failure_removing_the_previous_executable() {
 #[test]
 fn a_triple_that_is_not_built_is_an_unsupported_target() {
     let prepared = slice_case("V2-RUNTIME-slice-reads-twice");
-    for triple in ["riscv64-unknown-none", "", foreign().triple()] {
+    let emitted = crate::unsupported::unlinked().map(|target| target.triple());
+    for triple in ["riscv64-unknown-none", ""].into_iter().chain(emitted) {
         let tree = Tree::new("triple");
         let options = over_a_stale_output(&tree, triple);
         let error = build_target(&prepared, &options).expect_err("unsupported");

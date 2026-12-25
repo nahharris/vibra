@@ -119,14 +119,16 @@ fn the_inputs_reach_the_object_and_only_they_and_the_program_and_target_do() {
             "{inputs:?}"
         );
     }
-    assert_ne!(reference, object(&base, &Target::LINUX_X64));
+    let [windows, linux, macos] = TARGETS.map(|target| object(&base, &target));
+    assert_eq!(windows, reference);
+    assert!(windows != linux && linux != macos && macos != windows);
 }
 
 #[test]
 fn an_unsupported_triple_is_an_error() {
     for triple in [
-        "aarch64-apple-darwin",
         "x86_64-apple-darwin",
+        "aarch64-unknown-linux-gnu",
         "i686-pc-windows-msvc",
         "",
     ] {

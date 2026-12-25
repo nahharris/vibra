@@ -47,11 +47,17 @@ fn arguments(toolchain: &CcToolchain, paths: [&str; 3]) -> Vec<String> {
         .collect()
 }
 
+/// The target the generator emits for and nothing links yet. M2 step 03 adds its
+/// profile and removes this exception.
+const WITHOUT_A_PROFILE: Target = Target::MACOS_ARM64;
+
 #[test]
 fn every_target_the_generator_emits_for_has_one_profile() {
+    assert_eq!(Profile::of(WITHOUT_A_PROFILE.triple()), None);
     let triples = PROFILES
         .iter()
         .map(|profile| profile.target.triple())
+        .chain([WITHOUT_A_PROFILE.triple()])
         .collect::<Vec<_>>();
     assert_eq!(triples, SUPPORTED_TRIPLES);
     for profile in PROFILES {

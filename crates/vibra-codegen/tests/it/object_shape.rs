@@ -4,7 +4,10 @@
 use std::collections::BTreeSet;
 use std::mem::{align_of, offset_of, size_of};
 
-use object::{BinaryFormat, Object, ObjectSection, ObjectSymbol, RelocationTarget};
+use object::{
+    BinaryFormat, Object, ObjectSection, ObjectSymbol, RelocationFlags,
+    RelocationTarget, elf, macho, pe,
+};
 use vibra_codegen::Target;
 use vibra_exec::{Constant, MAX_SLOTS, Program, Terminator, verified};
 use vibra_nexus_bridge::{
@@ -16,7 +19,7 @@ use vibra_nexus_bridge::{
 use crate::admitted::read_descriptor;
 use crate::image::{self, Image, Place};
 use crate::programs::{self, block, function, program, ret, scalar};
-use crate::{TARGETS, emitted, inputs};
+use crate::{TARGETS, baseline, emitted, inputs};
 
 fn routine_names() -> BTreeSet<&'static str> {
     ROUTINES.iter().map(|routine| routine.name).collect()
@@ -210,10 +213,10 @@ fn no_generated_function_calls_another_generated_function() {
                     match relocation.target() {
                         RelocationTarget::Symbol(index) => {
                             let symbol = file.symbol_by_index(index).expect("a symbol");
-                            let name_of = symbol.name().expect("a name");
+                            let name_of = image::name_of(&file, &symbol);
                             if symbol.is_undefined() {
                                 assert!(
-                                    routines.contains(name_of),
+                                    routines.contains(name_of.as_str()),
                                     "{name}: code relocates to `{name_of}`, which is no routine"
                                 );
                                 to_routines += 1;
@@ -271,13 +274,149 @@ fn no_generated_function_calls_another_generated_function() {
 #[test]
 fn the_object_is_in_the_format_of_its_target() {
     let program = programs::demo(1, false);
-    let windows = emitted(&program, &TARGETS[0]);
-    assert_eq!(
-        image::parse(windows.as_bytes()).format(),
-        BinaryFormat::Coff
-    );
-    let linux = emitted(&program, &TARGETS[1]);
-    assert_eq!(image::parse(linux.as_bytes()).format(), BinaryFormat::Elf);
+    let formats = [BinaryFormat::Coff, BinaryFormat::Elf, BinaryFormat::MachO];
+    for (target, format) in TARGETS.iter().zip(formats) {
+        let object = emitted(&program, target);
+        assert_eq!(image::parse(object.as_bytes()).format(), format);
+    }
+}
+
+/// The name of a relocation the objects may hold. Any other fails the test that
+/// reads it: what a linker does with it has not been looked at.
+fn relocation_kind(flags: RelocationFlags) -> &'static str {
+    match flags {
+        RelocationFlags::Coff { typ } => match typ {
+            pe::IMAGE_REL_AMD64_ADDR64 => return "ADDR64",
+            pe::IMAGE_REL_AMD64_REL32 => return "REL32",
+            _ => {}
+        },
+        RelocationFlags::Elf { r_type } => match r_type {
+            elf::R_X86_64_64 => return "64",
+            elf::R_X86_64_GOTPCREL => return "GOTPCREL",
+            _ => {}
+        },
+        // The width is a power of two of bytes: an instruction, or a pointer.
+        RelocationFlags::MachO {
+            r_type,
+            r_pcrel,
+            r_length,
+        } => match (r_type, r_pcrel, r_length) {
+            (macho::ARM64_RELOC_UNSIGNED, false, 3) => return "UNSIGNED",
+            (macho::ARM64_RELOC_GOT_LOAD_PAGE21, true, 2) => {
+                return "GOT_LOAD_PAGE21";
+            }
+            (macho::ARM64_RELOC_GOT_LOAD_PAGEOFF12, false, 2) => {
+                return "GOT_LOAD_PAGEOFF12";
+            }
+            _ => {}
+        },
+        _ => {}
+    }
+    panic!("an unknown relocation kind: {flags:?}")
+}
+
+/// The relocations of each object, by name: those of code reach a routine or a
+/// list through a pointer, and those of data are pointers.
+#[test]
+fn the_relocation_kinds_of_each_target_are_known() {
+    let expected: [(&[&str], &[&str]); 3] = [
+        (&["REL32"], &["ADDR64"]),
+        (&["GOTPCREL"], &["64"]),
+        (&["GOT_LOAD_PAGE21", "GOT_LOAD_PAGEOFF12"], &["UNSIGNED"]),
+    ];
+    for (target, (in_code, in_data)) in TARGETS.iter().zip(expected) {
+        let (mut code, mut data) = (BTreeSet::new(), BTreeSet::new());
+        for (_, program) in programs::all() {
+            let object = emitted(&program, target);
+            let file = image::parse(object.as_bytes());
+            for section in file.sections() {
+                let kinds = match section.kind() {
+                    object::SectionKind::Text => &mut code,
+                    _ => &mut data,
+                };
+                kinds.extend(
+                    section
+                        .relocations()
+                        .map(|(_, relocation)| relocation_kind(relocation.flags())),
+                );
+            }
+        }
+        let context = target.triple();
+        assert_eq!(code, in_code.iter().copied().collect(), "{context}");
+        assert_eq!(data, in_data.iter().copied().collect(), "{context}");
+    }
+}
+
+#[test]
+#[should_panic(expected = "an unknown relocation kind")]
+fn an_unknown_relocation_kind_is_a_failure() {
+    relocation_kind(RelocationFlags::MachO {
+        r_type: macho::ARM64_RELOC_BRANCH26,
+        r_pcrel: true,
+        r_length: 2,
+    });
+}
+
+/// The sections of each object, by name. None holds unwind data (`.pdata` and
+/// `.xdata`, `.eh_frame`, `__compact_unwind` and `__eh_frame`): no panic crosses
+/// a step function.
+#[test]
+fn the_sections_of_each_object_are_known_and_none_holds_unwind_data() {
+    let expected: [&[&str]; 3] = [
+        &[".rdata", ".rdata$.refptr", ".text"],
+        &[
+            ".data.rel.ro",
+            ".note.GNU-stack",
+            ".rela.data.rel.ro",
+            ".rela.text",
+            ".rodata",
+            ".shstrtab",
+            ".strtab",
+            ".symtab",
+            ".text",
+        ],
+        &["__DATA,__const", "__TEXT,__const", "__TEXT,__text"],
+    ];
+    for (target, expected) in TARGETS.iter().zip(expected) {
+        for (name, program) in programs::all() {
+            let object = emitted(&program, target);
+            let file = image::parse(object.as_bytes());
+            let found = file
+                .sections()
+                .map(|section| {
+                    let name = section.name().expect("a name");
+                    match section.segment_name().expect("a segment") {
+                        Some(segment) => format!("{segment},{name}"),
+                        None => name.to_owned(),
+                    }
+                })
+                .collect::<BTreeSet<_>>();
+            let expected = expected.iter().map(|name| (*name).to_owned()).collect();
+            assert_eq!(found, expected, "{name} for {}", target.triple());
+        }
+    }
+}
+
+/// Apple's convention differs from that of the architecture for integers
+/// narrower than 32 bits, for variable arguments, and for arguments on the
+/// stack, which begin with the ninth. No routine has any.
+#[test]
+fn the_routines_have_no_parameter_on_which_the_conventions_differ() {
+    for routine in ROUTINES {
+        let text = routine.signature;
+        let (head, rest) = text.split_once('(').expect("a parameter list");
+        let returned = head.split_whitespace().next();
+        assert!(matches!(returned, Some("uint32_t" | "uint64_t")), "{text}");
+        let parameters = rest.strip_suffix(')').expect("its end");
+        let parameters = parameters.split(',').map(str::trim).collect::<Vec<_>>();
+        assert!(parameters.len() <= 8, "{text}");
+        for parameter in parameters {
+            let integer = ["uint32_t ", "uint64_t "]
+                .iter()
+                .any(|integer| parameter.starts_with(integer));
+            assert!(integer || parameter.contains('*'), "{text}: `{parameter}`");
+        }
+    }
 }
 
 #[test]
@@ -465,7 +604,7 @@ fn check_descriptor(label: &str, program: &Program, target: &Target, bytes: &[u8
     // The target, the origins with their digest, and the launch record.
     let descriptor = read_descriptor(bytes);
     assert_eq!(descriptor.triple, target.triple().as_bytes(), "{label}");
-    assert_eq!(descriptor.baseline, b"x86-64", "{label}");
+    assert_eq!(descriptor.baseline, baseline(target), "{label}");
     assert_eq!(descriptor.origins, given.origins, "{label}");
     assert_eq!(
         launch_data::decode_origins(&descriptor.origins).expect("an origin table"),

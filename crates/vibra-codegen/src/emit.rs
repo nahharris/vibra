@@ -15,7 +15,7 @@ use crate::services::{Imports, Lists, Services, backend};
 use crate::target::Target;
 
 /// The object file a program was emitted to: PE/COFF for Windows, ELF for
-/// Linux.
+/// Linux, and Mach-O for macOS.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Object {
     target: Target,
