@@ -3,7 +3,7 @@
 use serde::Deserialize;
 use vibra_diagnostics::DiagnosticCode;
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Fault {
     UnsupportedTarget,
     MissingLinker,
@@ -81,6 +81,8 @@ fn read_case(directory: &str, text: &str) -> Result<(Fault, DiagnosticCode), Str
     Ok((fault, code))
 }
 
+mod adapter;
+
 const VALID: &str =
     include_str!("../../../../conformance/driver/missing-sdk/case.toml");
 
@@ -112,6 +114,10 @@ fn malformed_cases_do_not_affect_a_clean_retry() {
         assert!(read_case("missing-sdk", &invalid).is_err(), "{invalid}");
         assert!(read_case("missing-sdk", VALID).is_ok());
     }
+}
+
+#[test]
+fn unknown_selector_with_matching_directory_is_rejected() {
     let external = VALID.replace("missing-sdk", "run-tool");
     assert!(read_case("run-tool", &external).is_err());
 }

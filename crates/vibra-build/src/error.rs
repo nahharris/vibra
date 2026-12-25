@@ -68,6 +68,8 @@ pub enum BuildError {
     /// [`crate::ArchiveProfile`]. No linker was started. The text names what
     /// disagrees.
     Mismatch(String),
+    /// The runtime refused the linked descriptor before startup.
+    Admission(String),
     /// The linker ran and failed, or could not be started.
     LinkFailed {
         /// The command that was run.
@@ -141,7 +143,9 @@ impl BuildError {
             }
             Self::MissingLinkTool { .. } => DiagnosticCode::ToolMissingLinkTool,
             Self::MissingLinkFiles { .. } => DiagnosticCode::ToolMissingSdk,
-            Self::Mismatch(_) => DiagnosticCode::ToolIncompatibleArtifact,
+            Self::Mismatch(_) | Self::Admission(_) => {
+                DiagnosticCode::ToolIncompatibleArtifact
+            }
             Self::LinkFailed { .. } => DiagnosticCode::ToolLinkFailed,
             Self::Lower(LowerError::Refused(..))
             | Self::Emit(
@@ -179,10 +183,24 @@ impl BuildError {
             Self::Lower(LowerError::Refused(_, origin)) => Some(origin),
             _ => None,
         };
+        // Io already carries the target and toolchain for its Display form.
+        let message = match self {
+            Self::Io {
+                action,
+                path,
+                message,
+                ..
+            } => build_message(
+                target,
+                triple,
+                format_args!("cannot {action} `{}`: {message}", path.display()),
+            ),
+            _ => build_message(target, triple, format_args!("{profile}{self}")),
+        };
         let diagnostic = Diagnostic::new(
             code,
             origin.map_or(ByteSpan::empty_at(0), vibra_ir::SourceOrigin::span),
-            build_message(target, triple, format_args!("{profile}{self}")),
+            message,
         );
         match origin {
             Some(origin) => diagnostic.with_source_id(origin.source_id()),
@@ -225,7 +243,7 @@ impl fmt::Display for BuildError {
                 expected,
                 found,
             } => write!(formatter, "expected {component} {expected}, found {found}"),
-            Self::Mismatch(what) => formatter.write_str(what),
+            Self::Mismatch(what) | Self::Admission(what) => formatter.write_str(what),
             Self::LinkFailed {
                 command,
                 status,

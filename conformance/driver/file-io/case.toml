@@ -1,0 +1,13 @@
+operation = "driverBuild"
+profile = "nativeV1"
+
+[inputs]
+fixture = "minimalBinary"
+fault = "file-io"
+
+[expect]
+code = "@tool.buildFileFailed"
+level = "@error"
+location = "none"
+target = "requested"
+toolchain = "selected"

@@ -200,6 +200,26 @@ fn missing_libraries_follow_linker_discovery() {
     Toolchain::discover(&sources).unwrap();
 }
 
+#[test]
+fn an_unreadable_toolset_file_does_not_select_another_version() {
+    let tree = Tree::new("default-file");
+    toolset(&tree, "vs", "14.1");
+    sdk(&tree, "kits", "10.1");
+    let sources = sources(&tree, "vs", "kits");
+    let path = tree.path("vs/VC/Auxiliary/Build/Microsoft.VCToolsVersion.default.txt");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, [0xff]).unwrap();
+    let error = Toolchain::discover(&sources).unwrap_err();
+    assert_eq!(
+        error
+            .diagnostic("@app", vibra_build::Target::WINDOWS_X64.triple())
+            .code(),
+        vibra_diagnostics::DiagnosticCode::ToolBuildFileFailed
+    );
+    std::fs::write(path, "14.1").unwrap();
+    Toolchain::discover(&sources).unwrap();
+}
+
 /// The marker that makes the test below run as its own child.
 const CHILD: &str = "VIBRA_BUILD_DISCOVERY_CHILD";
 

@@ -40,5 +40,9 @@ path = "src/bin/fuzz.rs"
 name = "baseline"
 path = "src/bin/baseline.rs"
 
+[dev-dependencies]
+# Locate the descriptor in the linked admission test's intermediate object.
+object = { version = "=0.40.0", default-features = false, features = ["read"] }
+
 [lints]
 workspace = true

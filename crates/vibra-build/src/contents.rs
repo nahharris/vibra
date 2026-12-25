@@ -232,6 +232,28 @@ mod tests {
         bytes
     }
 
+    #[test]
+    fn a_failed_read_is_not_an_unknown_format() {
+        let mut input = std::io::Cursor::new(Vec::<u8>::new());
+        // A short input is for the linker, an OS failure is for the driver.
+        assert_eq!(contents(&mut input).unwrap(), None);
+        struct Failed;
+        impl Read for Failed {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                Err(std::io::ErrorKind::PermissionDenied.into())
+            }
+        }
+        impl Seek for Failed {
+            fn seek(&mut self, _: SeekFrom) -> std::io::Result<u64> {
+                unreachable!()
+            }
+        }
+        assert_eq!(
+            contents(&mut Failed).unwrap_err().kind(),
+            std::io::ErrorKind::PermissionDenied
+        );
+    }
+
     fn found(bytes: &[u8]) -> Option<Contents> {
         contents(&mut Cursor::new(bytes)).unwrap()
     }
