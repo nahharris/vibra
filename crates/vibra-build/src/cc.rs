@@ -90,8 +90,14 @@ impl CcToolchain {
             tool: "C compiler driver",
             searched,
         };
-        let Some(driver) = sources.drivers.iter().find(|path| system::is_file(path))
-        else {
+        let mut selected = None;
+        for path in &sources.drivers {
+            if system::file(path)? {
+                selected = Some(path);
+                break;
+            }
+        }
+        let Some(driver) = selected else {
             let mut searched = sources
                 .drivers
                 .iter()
@@ -102,7 +108,7 @@ impl CcToolchain {
             }
             return Err(missing(searched));
         };
-        let mut searched = missing_sysroot(settings, sources);
+
         let machine = match first_line(settings, driver, "-dumpmachine") {
             Ok(machine) => machine,
             Err(line)
@@ -110,6 +116,7 @@ impl CcToolchain {
                     .sysroot
                     .is_some_and(|sysroot| line.contains(sysroot.absent)) =>
             {
+                let mut searched = missing_sysroot(settings, sources)?;
                 if searched.is_empty() {
                     searched.push(line);
                 }
@@ -127,21 +134,16 @@ impl CcToolchain {
                 driver.display()
             )]));
         }
-        let states = |option| first_line(settings, driver, option);
-        let (version, linker) =
-            match (states("--version"), linker_version(settings, driver)) {
-                (Ok(version), Ok(linker)) => (version, linker),
-                (version, linker) => {
-                    let failed = [version, linker].into_iter().filter_map(Result::err);
-                    return Err(missing(failed.collect()));
-                }
-            };
+        let version = first_line(settings, driver, "--version")
+            .map_err(|line| missing(vec![line]))?;
+        let linker = linker_version(settings, driver)?;
+        let mut searched = missing_sysroot(settings, sources)?;
         let mut inputs = Vec::new();
         for name in settings.inputs {
             let option = format!("-print-file-name={name}");
             // A driver prints the bare name of a file it does not find.
             match first_line(settings, driver, &option).map(PathBuf::from) {
-                Ok(path) if path.is_absolute() && system::is_file(&path) => {
+                Ok(path) if path.is_absolute() && system::readable(&path)? => {
                     inputs.push(path);
                 }
                 Ok(_) => searched.push(format!(
@@ -172,25 +174,53 @@ impl CcToolchain {
 
 /// What the system root of `settings` lacks under `sources`: nothing when the
 /// profile gives none.
-fn missing_sysroot(settings: &CcProfile, sources: &CcSources) -> Vec<String> {
+fn missing_sysroot(
+    settings: &CcProfile,
+    sources: &CcSources,
+) -> Result<Vec<String>, BuildError> {
     let Some(sysroot) = settings.sysroot else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
-    match &sources.sysroot {
-        None => vec![format!(
+    let Some(path) = &sources.sysroot else {
+        return Ok(vec![format!(
             "the system root: `{}` named none",
             sysroot.query.join(" ")
-        )],
-        Some(path) if !system::is_dir(path) => {
-            vec![format!("the system root: {}", path.display())]
+        )]);
+    };
+    if !system::directory(path)? {
+        return Ok(vec![format!("the system root: {}", path.display())]);
+    }
+    let mut missing = Vec::new();
+    for name in sysroot.files {
+        let file = path.join(name);
+        if !system::readable(&file)? {
+            missing.push(format!("a file of the system root: {}", file.display()));
         }
-        Some(path) => sysroot
-            .files
-            .iter()
-            .map(|file| path.join(file))
-            .filter(|file| !system::is_file(file))
-            .map(|file| format!("a file of the system root: {}", file.display()))
-            .collect(),
+    }
+    Ok(missing)
+}
+
+impl CcToolchain {
+    pub(crate) fn sdk_version(&self) -> Result<String, BuildError> {
+        let result = if let Some(root) = &self.sysroot {
+            ask(
+                self.settings,
+                Path::new("/usr/bin/xcrun"),
+                &["--sdk", &root.to_string_lossy(), "--show-sdk-version"],
+            )
+        } else {
+            ask(
+                self.settings,
+                Path::new("/usr/bin/getconf"),
+                &["GNU_LIBC_VERSION"],
+            )
+        };
+        result.map(|v| v.trim().to_owned()).map_err(|line| {
+            BuildError::MissingLinkTool {
+                tool: "SDK version query",
+                searched: vec![line],
+            }
+        })
     }
 }
 
@@ -231,20 +261,27 @@ fn first_line(
 }
 
 /// The first line the linker of `driver` states as its version.
-fn linker_version(settings: &CcProfile, driver: &Path) -> Result<String, String> {
+fn linker_version(settings: &CcProfile, driver: &Path) -> Result<String, BuildError> {
+    let missing = |line| BuildError::MissingLinkTool {
+        tool: "C compiler driver",
+        searched: vec![line],
+    };
     match settings.linker_version {
-        LinkerVersion::Option(option) => first_line(settings, driver, option),
+        LinkerVersion::Option(option) => {
+            first_line(settings, driver, option).map_err(missing)
+        }
         LinkerVersion::Program { name, option } => {
             let query = format!("-print-prog-name={name}");
             // A driver prints the bare name of a program it does not find.
-            let linker = PathBuf::from(first_line(settings, driver, &query)?);
-            if !(linker.is_absolute() && system::is_file(&linker)) {
-                return Err(format!(
+            let linker =
+                PathBuf::from(first_line(settings, driver, &query).map_err(missing)?);
+            if !(linker.is_absolute() && system::file(&linker)?) {
+                return Err(missing(format!(
                     "the linker {name}: in the program directories of {}",
                     driver.display()
-                ));
+                )));
             }
-            first_line(settings, &linker, option)
+            first_line(settings, &linker, option).map_err(missing)
         }
     }
 }

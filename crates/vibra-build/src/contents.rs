@@ -77,49 +77,73 @@ const START: usize = 20;
 
 /// The kind of the first object of `archive`, or nothing when it is no archive
 /// or holds no object that is known: what it is then is for the linker to say.
-pub(crate) fn contents(archive: &mut (impl Read + Seek)) -> Option<Contents> {
-    let mut magic = [0; MAGIC.len()];
-    archive.read_exact(&mut magic).ok()?;
-    if &magic != MAGIC {
+pub(crate) fn contents(
+    archive: &mut (impl Read + Seek),
+) -> std::io::Result<Option<Contents>> {
+    match inspect(archive) {
+        // A short or unrecognized input is for the linker to diagnose.
+        Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => Ok(None),
+        result => result,
+    }
+}
+
+fn member(header: &[u8; 60]) -> Option<(&str, u64, u64)> {
+    let header = std::str::from_utf8(header).ok()?;
+    let name = header.get(..16)?.trim_end();
+    let size = header.get(48..58)?.trim_end().parse().ok()?;
+    if header.get(58..)? != "`\n" {
         return None;
+    }
+    let named = match name.strip_prefix("#1/") {
+        Some(length) => length.parse().ok()?,
+        None => 0,
+    };
+    Some((name, size, named))
+}
+
+fn inspect(archive: &mut (impl Read + Seek)) -> std::io::Result<Option<Contents>> {
+    let mut magic = [0; MAGIC.len()];
+    archive.read_exact(&mut magic)?;
+    if &magic != MAGIC {
+        return Ok(None);
     }
     let mut at = 8_u64;
     let mut profile = None;
     loop {
-        archive.seek(SeekFrom::Start(at)).ok()?;
+        archive.seek(SeekFrom::Start(at))?;
         let mut header = [0; 60];
-        archive.read_exact(&mut header).ok()?;
-        let header = std::str::from_utf8(&header).ok()?;
-        let name = header.get(..16)?.trim_end();
-        let size: u64 = header.get(48..58)?.trim_end().parse().ok()?;
-        if header.get(58..)? != "`\n" {
-            return None;
-        }
-        // The BSD layout writes a long name before the member, in its size.
-        let named = match name.strip_prefix("#1/") {
-            Some(length) => length.parse().ok()?,
-            None => 0,
+        archive.read_exact(&mut header)?;
+        let Some((name, size, named)) = member(&header) else {
+            return Ok(None);
         };
         let mut long = Vec::new();
-        archive.take(named).read_to_end(&mut long).ok()?;
-        let rest = size.checked_sub(named)?;
+        archive.take(named).read_to_end(&mut long)?;
+        let Some(rest) = size.checked_sub(named) else {
+            return Ok(None);
+        };
         let symbols = matches!(name, "/" | "/SYM64/")
             || name.starts_with("__.SYMDEF")
             || long.starts_with(b"__.SYMDEF");
         if symbols {
             let mut table = Vec::new();
-            archive.take(rest).read_to_end(&mut table).ok()?;
+            archive.take(rest).read_to_end(&mut table)?;
             profile = profile.or_else(|| exported(&table));
         } else if name != "//" && rest >= START as u64 {
             // Not the table of the long names, so an object or another file.
             let mut start = [0; START];
-            archive.read_exact(&mut start).ok()?;
+            archive.read_exact(&mut start)?;
             if let Some(kind) = identify(&start) {
-                return Some(Contents { kind, profile });
+                return Ok(Some(Contents { kind, profile }));
             }
         }
-        at = at.checked_add(HEADER)?.checked_add(size)?;
-        at = at.checked_add(at % 2)?;
+        let Some(next) = at
+            .checked_add(HEADER)
+            .and_then(|n| n.checked_add(size))
+            .and_then(|n| n.checked_add(n % 2))
+        else {
+            return Ok(None);
+        };
+        at = next;
     }
 }
 
@@ -208,8 +232,30 @@ mod tests {
         bytes
     }
 
+    #[test]
+    fn a_failed_read_is_not_an_unknown_format() {
+        let mut input = std::io::Cursor::new(Vec::<u8>::new());
+        // A short input is for the linker, an OS failure is for the driver.
+        assert_eq!(contents(&mut input).unwrap(), None);
+        struct Failed;
+        impl Read for Failed {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                Err(std::io::ErrorKind::PermissionDenied.into())
+            }
+        }
+        impl Seek for Failed {
+            fn seek(&mut self, _: SeekFrom) -> std::io::Result<u64> {
+                unreachable!()
+            }
+        }
+        assert_eq!(
+            contents(&mut Failed).unwrap_err().kind(),
+            std::io::ErrorKind::PermissionDenied
+        );
+    }
+
     fn found(bytes: &[u8]) -> Option<Contents> {
-        contents(&mut Cursor::new(bytes))
+        contents(&mut Cursor::new(bytes)).unwrap()
     }
 
     const PROFILES: [ArchiveProfile; 2] =

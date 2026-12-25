@@ -148,12 +148,11 @@ fn the_missing_tool_error_says_what_was_looked_for_and_where() {
     let BuildError::MissingLinkTool { searched, .. } = &error else {
         panic!("not a missing tool: {error}");
     };
-    assert_eq!(searched.len(), 2, "{searched:#?}");
+    assert_eq!(searched.len(), 1, "{searched:#?}");
     assert!(
         searched[0].contains("vswhere.exe reported none"),
         "{searched:#?}"
     );
-    assert!(searched[1].contains("Windows SDK root"), "{searched:#?}");
 
     // Everything named and nothing there: the same lines every time.
     let nowhere = Sources {
@@ -167,9 +166,9 @@ fn the_missing_tool_error_says_what_was_looked_for_and_where() {
     let BuildError::MissingLinkTool { searched, .. } = &first else {
         panic!("not a missing tool: {first}");
     };
-    assert_eq!(searched.len(), 2, "{searched:#?}");
+    assert_eq!(searched.len(), 1, "{searched:#?}");
     assert!(searched[0].contains("Microsoft.VCToolsVersion.default.txt"));
-    assert!(searched[1].contains("ucrt\\x64\\ucrt.lib"));
+
     assert!(
         first
             .to_string()
@@ -186,6 +185,39 @@ fn the_missing_tool_error_says_what_was_looked_for_and_where() {
     assert_eq!(searched.len(), 1, "{searched:#?}");
     assert!(searched[0].starts_with("link.exe: "), "{searched:#?}");
     assert!(searched[0].ends_with("link.exe"), "{searched:#?}");
+}
+
+#[test]
+fn missing_libraries_follow_linker_discovery() {
+    let tree = Tree::new("sdk");
+    toolset(&tree, "vs", "14.1");
+    let sources = sources(&tree, "vs", "kits");
+    assert!(matches!(
+        Toolchain::discover(&sources),
+        Err(BuildError::MissingLinkFiles { .. })
+    ));
+    sdk(&tree, "kits", "10.1");
+    Toolchain::discover(&sources).unwrap();
+}
+
+#[test]
+fn an_unreadable_toolset_file_does_not_select_another_version() {
+    let tree = Tree::new("default-file");
+    toolset(&tree, "vs", "14.1");
+    sdk(&tree, "kits", "10.1");
+    let sources = sources(&tree, "vs", "kits");
+    let path = tree.path("vs/VC/Auxiliary/Build/Microsoft.VCToolsVersion.default.txt");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, [0xff]).unwrap();
+    let error = Toolchain::discover(&sources).unwrap_err();
+    assert_eq!(
+        error
+            .diagnostic("@app", vibra_build::Target::WINDOWS_X64.triple())
+            .code(),
+        vibra_diagnostics::DiagnosticCode::ToolBuildFileFailed
+    );
+    std::fs::write(path, "14.1").unwrap();
+    Toolchain::discover(&sources).unwrap();
 }
 
 /// The marker that makes the test below run as its own child.

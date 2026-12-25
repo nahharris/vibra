@@ -73,24 +73,34 @@ impl Toolchain {
     ///
     /// # Errors
     ///
-    /// [`BuildError::MissingLinkTool`], listing everything that was looked for
-    /// and where, when the linker or any library directory is missing.
+    /// Missing linker, missing link files, or a failed filesystem operation.
     pub fn discover(sources: &Sources) -> Result<Self, BuildError> {
         let mut searched = Vec::new();
-        let msvc = find_msvc(sources, &mut searched);
-        let sdk = find_sdk(sources, &mut searched);
-        match (msvc, sdk) {
-            (Some(msvc), Some(sdk)) => Ok(Self {
-                link: msvc.link,
-                library_dirs: vec![msvc.library_dir, sdk.ucrt, sdk.um],
-                msvc_version: msvc.version,
-                sdk_version: sdk.version,
-            }),
-            _ => Err(BuildError::MissingLinkTool {
+        let Some(msvc) = find_msvc(sources, &mut searched)? else {
+            return Err(BuildError::MissingLinkTool {
                 tool: "MSVC linker",
                 searched,
-            }),
-        }
+            });
+        };
+        let runtime = msvc.library_dir.join("msvcrt.lib");
+        let sdk = if system::readable(&runtime)? {
+            find_sdk(sources, &mut searched)?
+        } else {
+            searched.push(format!("msvcrt.lib: {}", runtime.display()));
+            None
+        };
+        let Some(sdk) = sdk else {
+            return Err(BuildError::MissingLinkFiles {
+                driver: msvc.link,
+                searched,
+            });
+        };
+        Ok(Self {
+            link: msvc.link,
+            library_dirs: vec![msvc.library_dir, sdk.ucrt, sdk.um],
+            msvc_version: msvc.version,
+            sdk_version: sdk.version,
+        })
     }
 
     /// Discovers the toolchain of this machine: [`Sources::from_machine`] and
@@ -124,25 +134,27 @@ fn version_key(name: &str) -> Option<Vec<u64>> {
         .collect()
 }
 
-/// The entry of `names` with the highest version, compared numerically, among
-/// those `keep` accepts.
-fn highest(names: &[String], keep: impl Fn(&str) -> bool) -> Option<String> {
-    names
-        .iter()
-        .filter(|name| keep(name))
-        .filter_map(|name| version_key(name).map(|key| (key, name)))
-        .max()
-        .map(|(_, name)| name.clone())
+/// Numeric version directories, newest first.
+fn versions(root: &Path) -> Result<Vec<String>, BuildError> {
+    let mut versions = system::entry_names(root)?
+        .into_iter()
+        .filter_map(|name| version_key(&name).map(|key| (key, name)))
+        .collect::<Vec<_>>();
+    versions.sort_unstable();
+    Ok(versions.into_iter().rev().map(|(_, name)| name).collect())
 }
 
-fn find_msvc(sources: &Sources, searched: &mut Vec<String>) -> Option<Msvc> {
+fn find_msvc(
+    sources: &Sources,
+    searched: &mut Vec<String>,
+) -> Result<Option<Msvc>, BuildError> {
     let Some(install) = &sources.visual_studio else {
         searched.push(
             "a Visual Studio installation with the component \
              Microsoft.VisualStudio.Component.VC.Tools.x86.x64: vswhere.exe reported none"
                 .to_owned(),
         );
-        return None;
+        return Ok(None);
     };
     let tools = install.join("VC").join("Tools").join("MSVC");
     let default_file = install
@@ -150,14 +162,21 @@ fn find_msvc(sources: &Sources, searched: &mut Vec<String>) -> Option<Msvc> {
         .join("Auxiliary")
         .join("Build")
         .join("Microsoft.VCToolsVersion.default.txt");
-    let named = system::read_text(&default_file)
-        .map(|text| text.trim().to_owned())
-        .filter(|version| !version.is_empty() && system::is_dir(&tools.join(version)));
-    let version = named.or_else(|| {
-        highest(&system::entry_names(&tools), |name| {
-            system::is_dir(&tools.join(name))
-        })
-    });
+    let mut version = None;
+    if let Some(text) = system::read_text(&default_file)? {
+        let name = text.trim();
+        if !name.is_empty() && system::directory(&tools.join(name))? {
+            version = Some(name.to_owned());
+        }
+    }
+    if version.is_none() {
+        for name in versions(&tools)? {
+            if system::directory(&tools.join(&name))? {
+                version = Some(name);
+                break;
+            }
+        }
+    }
     let Some(version) = version else {
         searched.push(format!(
             "the default MSVC toolset: {} (absent or naming no directory), then the highest \
@@ -165,7 +184,7 @@ fn find_msvc(sources: &Sources, searched: &mut Vec<String>) -> Option<Msvc> {
             default_file.display(),
             tools.display()
         ));
-        return None;
+        return Ok(None);
     };
     let toolset = tools.join(&version);
     let link = toolset
@@ -174,24 +193,21 @@ fn find_msvc(sources: &Sources, searched: &mut Vec<String>) -> Option<Msvc> {
         .join("x64")
         .join("link.exe");
     let library_dir = toolset.join("lib").join("x64");
-    let mut complete = true;
-    if !system::is_file(&link) {
+    if !system::file(&link)? {
         searched.push(format!("link.exe: {}", link.display()));
-        complete = false;
+        return Ok(None);
     }
-    let msvcrt = library_dir.join("msvcrt.lib");
-    if !system::is_file(&msvcrt) {
-        searched.push(format!("msvcrt.lib: {}", msvcrt.display()));
-        complete = false;
-    }
-    complete.then_some(Msvc {
+    Ok(Some(Msvc {
         link,
         library_dir,
         version,
-    })
+    }))
 }
 
-fn find_sdk(sources: &Sources, searched: &mut Vec<String>) -> Option<Sdk> {
+fn find_sdk(
+    sources: &Sources,
+    searched: &mut Vec<String>,
+) -> Result<Option<Sdk>, BuildError> {
     let root = sources.kits_root.clone().or_else(|| {
         sources
             .program_files_x86
@@ -204,28 +220,22 @@ fn find_sdk(sources: &Sources, searched: &mut Vec<String>) -> Option<Sdk> {
              ProgramFiles(x86) directory is known"
                 .to_owned(),
         );
-        return None;
+        return Ok(None);
     };
     let lib = root.join("Lib");
-    let holds_libraries = |version: &str| sdk_libraries(&lib.join(version)).is_some();
-    let version = highest(&system::entry_names(&lib), holds_libraries);
-    let Some(version) = version else {
-        searched.push(format!(
-            "a Windows SDK version under {} holding um\\x64\\kernel32.lib and ucrt\\x64\\ucrt.lib",
-            lib.display()
-        ));
-        return None;
-    };
-    let (ucrt, um) = sdk_libraries(&lib.join(&version))?;
-    Some(Sdk { ucrt, um, version })
-}
-
-/// The `ucrt\x64` and `um\x64` directories of an SDK version when each holds
-/// the library that proves it.
-fn sdk_libraries(version_dir: &Path) -> Option<(PathBuf, PathBuf)> {
-    let ucrt = version_dir.join("ucrt").join("x64");
-    let um = version_dir.join("um").join("x64");
-    (system::is_file(&ucrt.join("ucrt.lib"))
-        && system::is_file(&um.join("kernel32.lib")))
-    .then_some((ucrt, um))
+    for version in versions(&lib)? {
+        let base = lib.join(&version);
+        if !system::directory(&base)? {
+            continue;
+        }
+        let ucrt = base.join("ucrt").join("x64");
+        let um = base.join("um").join("x64");
+        if system::readable(&ucrt.join("ucrt.lib"))?
+            && system::readable(&um.join("kernel32.lib"))?
+        {
+            return Ok(Some(Sdk { ucrt, um, version }));
+        }
+    }
+    searched.push(format!("a Windows SDK version under {} holding um/x64/kernel32.lib and ucrt/x64/ucrt.lib",lib.display()));
+    Ok(None)
 }

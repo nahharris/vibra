@@ -124,7 +124,7 @@ The final row requires every branch of this graph.
 | 09 | X3-21 | [Memory events](steps/09.md) | 01 | landed | [evidence](evidence/09-memory-events.md) |
 | 10 | X3-21 | [Yield and work](steps/10.md) | 15 | landed | [evidence](evidence/10-yield-and-work.md) |
 | 11 | X3-21 | [Driver case contract](steps/11.md) | — | landed | [evidence](evidence/11-driver-case-contract.md) |
-| 12 | X3-21 | [Driver diagnostics](steps/12.md) | 02, 03, 11 | not started | — |
+| 12 | X3-21 | [Driver diagnostics](steps/12.md) | 02, 03, 11 | landed | [evidence](evidence/12-driver-diagnostics.md) |
 | 14 | X3-08 | [Mach-O objects](steps/14.md) | 02 | landed | [evidence](evidence/14-mach-o-objects.md) |
 | 15 | X3-08 | [Host column checks](steps/15.md) | 01 | landed | [evidence](evidence/15-host-column.md) |
 | 16 | X3-20 | [Driver vectors](steps/16.md) | — | landed | [evidence](evidence/16-driver-vectors.md) |

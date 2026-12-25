@@ -3,7 +3,7 @@
 use std::fmt;
 use std::path::PathBuf;
 
-use vibra_codegen::{EmitError, SUPPORTED_TRIPLES};
+use vibra_codegen::EmitError;
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 use vibra_exec::VerifyErrorKind;
 use vibra_lower::LowerError;
@@ -28,7 +28,7 @@ pub enum BuildError {
         /// The triple that was asked for.
         target: String,
     },
-    /// No linker, or no library the linker needs, was found.
+    /// No usable linker was found.
     MissingLinkTool {
         /// What the host links with.
         tool: &'static str,
@@ -36,7 +36,7 @@ pub enum BuildError {
         /// looks, each as one line of text.
         searched: Vec<String>,
     },
-    /// The C compiler driver of the host is there, and the files of the system
+    /// The link driver of the host is there, and the files of the system
     /// it links with are not: the system root, the startup files of the C
     /// library, or a library. It is what a missing SDK is on this host, and is
     /// apart from [`BuildError::MissingLinkTool`] because another package
@@ -47,13 +47,30 @@ pub enum BuildError {
         /// What was looked for and where, each as one line of text.
         searched: Vec<String>,
     },
+    /// A file operation during discovery failed before a project was supplied.
+    DiscoveryIo {
+        /// The file or directory being inspected.
+        path: PathBuf,
+        /// The operating system's error.
+        error: std::io::Error,
+    },
+    /// A selected tool disagrees with a caller's version pin.
+    Version {
+        /// Which pin failed first.
+        component: &'static str,
+        /// Expected version.
+        expected: String,
+        /// Installed version.
+        found: String,
+    },
     /// The object, the runtime archive, and the link tools are not all those of
     /// the build: one is of another target, or the archive is of the other
     /// [`crate::ArchiveProfile`]. No linker was started. The text names what
     /// disagrees.
     Mismatch(String),
-    /// The linker ran and failed, or could not be started, or was not started
-    /// because there is no runtime archive to give it.
+    /// The runtime refused the linked descriptor before startup.
+    Admission(String),
+    /// The linker ran and failed, or could not be started.
     LinkFailed {
         /// The command that was run.
         command: LinkCommand,
@@ -126,7 +143,9 @@ impl BuildError {
             }
             Self::MissingLinkTool { .. } => DiagnosticCode::ToolMissingLinkTool,
             Self::MissingLinkFiles { .. } => DiagnosticCode::ToolMissingSdk,
-            Self::Mismatch(_) => DiagnosticCode::ToolIncompatibleArtifact,
+            Self::Mismatch(_) | Self::Admission(_) => {
+                DiagnosticCode::ToolIncompatibleArtifact
+            }
             Self::LinkFailed { .. } => DiagnosticCode::ToolLinkFailed,
             Self::Lower(LowerError::Refused(..))
             | Self::Emit(
@@ -150,7 +169,10 @@ impl BuildError {
                 | EmitError::Backend(_)
                 | EmitError::Contract(_),
             ) => DiagnosticCode::RuntimeInvalidCheckedProgram,
-            Self::Io { .. } => DiagnosticCode::ToolBuildFileFailed,
+            Self::Version { .. } => DiagnosticCode::ToolIncompatibleToolchain,
+            Self::DiscoveryIo { .. } | Self::Io { .. } => {
+                DiagnosticCode::ToolBuildFileFailed
+            }
         };
         let profile = if code == DiagnosticCode::ToolUnavailable {
             format!("outside the profile `{PROFILE}`: ")
@@ -161,10 +183,24 @@ impl BuildError {
             Self::Lower(LowerError::Refused(_, origin)) => Some(origin),
             _ => None,
         };
+        // Io already carries the target and toolchain for its Display form.
+        let message = match self {
+            Self::Io {
+                action,
+                path,
+                message,
+                ..
+            } => build_message(
+                target,
+                triple,
+                format_args!("cannot {action} `{}`: {message}", path.display()),
+            ),
+            _ => build_message(target, triple, format_args!("{profile}{self}")),
+        };
         let diagnostic = Diagnostic::new(
             code,
             origin.map_or(ByteSpan::empty_at(0), vibra_ir::SourceOrigin::span),
-            build_message(target, triple, format_args!("{profile}{self}")),
+            message,
         );
         match origin {
             Some(origin) => diagnostic.with_source_id(origin.source_id()),
@@ -185,8 +221,7 @@ impl fmt::Display for BuildError {
             Self::Unsupported { host, target } => write!(
                 formatter,
                 "cannot build for `{target}` on a `{host}` host: an executable is \
-                 linked only on the platform it targets, one of {}",
-                SUPPORTED_TRIPLES.join(", ")
+                 linked only on the platform it targets"
             ),
             Self::MissingLinkTool { tool, searched } => {
                 write!(formatter, "no usable {tool} was found; searched:")?;
@@ -200,7 +235,15 @@ impl fmt::Display for BuildError {
                 )?;
                 lines(formatter, searched)
             }
-            Self::Mismatch(what) => formatter.write_str(what),
+            Self::DiscoveryIo { path, error } => {
+                write!(formatter, "cannot inspect `{}`: {error}", path.display())
+            }
+            Self::Version {
+                component,
+                expected,
+                found,
+            } => write!(formatter, "expected {component} {expected}, found {found}"),
+            Self::Mismatch(what) | Self::Admission(what) => formatter.write_str(what),
             Self::LinkFailed {
                 command,
                 status,

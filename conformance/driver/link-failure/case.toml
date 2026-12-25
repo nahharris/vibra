@@ -1,0 +1,13 @@
+operation = "driverBuild"
+profile = "nativeV1"
+
+[inputs]
+fixture = "minimalBinary"
+fault = "link-failure"
+
+[expect]
+code = "@tool.linkFailed"
+level = "@error"
+location = "none"
+target = "requested"
+toolchain = "selected"

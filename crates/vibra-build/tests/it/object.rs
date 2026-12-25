@@ -113,7 +113,7 @@ fn atk_native_object_deterministic() {
         options.work_dir = tree.path(&format!("work {index}"));
         options.output = tree.path(&format!("{index}.exe"));
         let error = link_object("@app", &object, &options).expect_err("no archive");
-        assert!(matches!(error, BuildError::LinkFailed { .. }), "{error}");
+        assert!(matches!(error, BuildError::Io { .. }), "{error}");
         let written = std::fs::read(options.work_dir.join(OBJECT_FILE)).unwrap();
         assert!(written == object.as_bytes(), "the file is the object");
         objects.push(written);
