@@ -157,7 +157,7 @@ const ITEM_13: &[Part] = &[
         "Non-tail recursion 100,000 deep completes within context memory, with no \
          native stack frame per activation.",
         "nonTailRecursion",
-        &[],
+        &["non_tail_recursion_a_hundred_thousand_deep_completes_natively"],
     ),
     Requirement(
         "Unbounded recursion ends in the memory host event.",
@@ -167,7 +167,10 @@ const ITEM_13: &[Part] = &[
     Requirement(
         "Deep release is iterative;",
         "iterativeRelease",
-        &["a_value_nested_a_hundred_thousand_deep_releases_without_stack"],
+        &[
+            "a_value_nested_a_hundred_thousand_deep_releases_without_stack",
+            "a_value_nested_a_hundred_thousand_deep_is_dropped_natively",
+        ],
     ),
     Requirement(
         "live and peak storage are accounted at counts that differ by ten;",
@@ -1775,7 +1778,6 @@ fn line_of(text: &str, kind: GapKind, name: &str) -> usize {
 /// The rows whose Windows gap is v0.0.3-m2's and not v0.0.3-m1's: each needs a
 /// second platform or a host event.
 const WINDOWS_GAPS_OF_M2: &[(GapKind, &str)] = &[
-    (GapKind::Coverage, "nonTailRecursion"),
     (GapKind::Coverage, "memoryHostEvent"),
     (
         GapKind::Suite,
@@ -2020,12 +2022,13 @@ fn the_owner_moves_to_m2_with_the_windows_cell() {
         assert_eq!(misowned(&parse(&copy)), expected, "{windows} {owner}");
     }
 
-    let (kind, name) = (GapKind::Coverage, "nonTailRecursion");
-    let mut row = fields(&text, kind, name);
-    assert_eq!(row[5], NATIVE_POSIX_OWNER);
-    row[5] = NATIVE_WINDOWS_OWNER;
-    let copy = with_row(&text, kind, name, Some(&row));
-    assert_eq!(misowned(&parse(&copy)), [(kind, name.to_owned())]);
+    for &(kind, name) in WINDOWS_GAPS_OF_M2 {
+        let mut row = fields(&text, kind, name);
+        assert_eq!(row[5], NATIVE_POSIX_OWNER);
+        row[5] = NATIVE_WINDOWS_OWNER;
+        let copy = with_row(&text, kind, name, Some(&row));
+        assert_eq!(misowned(&parse(&copy)), [(kind, name.to_owned())]);
+    }
 }
 
 /// What the lowering of the previous checked IR admitted or refused by name,
