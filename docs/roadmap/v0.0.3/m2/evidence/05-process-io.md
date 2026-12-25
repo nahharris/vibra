@@ -99,7 +99,7 @@ row. `WINDOWS_GAPS_OF_M2` had no other row and is gone.
 | --- | --- | --- |
 | Windows | supported | `smoke_windows_paths`, local run |
 | Linux | supported | `smoke_linux_paths`, the run above |
-| macOS | gap | not measured |
+| macOS | supported | `smoke_macos_paths`, [run of step 03](03-macos-process.md#measurement) |
 
 ## What was measured
 
@@ -107,4 +107,4 @@ row. `WINDOWS_GAPS_OF_M2` had no other row and is gone.
 | --- | --- |
 | Windows x86-64 | the five aspects passed |
 | Linux x86-64 | the five aspects, the closed-stream test of step 07 and the suite of `vibra-fs-scope` passed in the run above |
-| macOS arm64 | pending. The five tests print NOT RUN until [03](../steps/03.md) lands |
+| macOS arm64 | the five aspects passed in the [run of step 03](03-macos-process.md#measurement) |

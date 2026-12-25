@@ -22,8 +22,8 @@ release. The build driver verifies the harness flavor. The tool reports its
 own profile from debug assertions under the workspace defaults. For a
 release tool add `--release` to both `cargo run` commands before `--`.
 
-The binary asks `native_target` for the host triple. Without a native
-profile (currently macOS) it reports NOT RUN and the reason, and exits
+The binary asks `native_target` for the host triple. On a host without a
+native profile it reports NOT RUN and the reason, and exits
 unsuccessfully. A missing file also fails `--check` with the triple and
 path. Only Windows has a stored set and a comparison in the existing
 conformance job. The first write on a new host needs review before enabling
