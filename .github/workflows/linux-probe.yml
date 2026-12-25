@@ -1,0 +1,81 @@
+# Temporary, for step 02 of v0.0.3 M2: what the Linux runner's tools are and
+# which cases agree there. Removed before the step is reported done.
+name: Linux probe
+
+on:
+  pull_request:
+    branches: [v0.0.3/m2]
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  VIBRA_CONFORMANCE_NO_CACHE: "1"
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: workspace-ubuntu-latest
+          save-if: false
+      - run: cargo fetch --locked
+      - name: Tools
+        run: |
+          cat /etc/os-release | head -3
+          ls -l /usr/bin/cc /usr/bin/gcc /usr/bin/clang || true
+          cc --version | head -1; cc -dumpmachine; cc -Wl,--version | head -1; ldd --version | head -1
+          for f in Scrt1.o crti.o crtn.o libc.so libgcc_s.so; do cc -print-file-name=$f; done
+      - name: Native static libraries
+        run: |
+          cargo rustc --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system -- --print native-static-libs
+          cargo rustc --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness -- --print native-static-libs
+      - name: Discovered tools and focused tests
+        if: always()
+        run: |
+          cargo test --locked --offline -p vibra-build --test it -- --exact discovery::the_linker_is_found_without_path --nocapture
+          cargo test --locked --offline -p vibra-build -p vibra-codegen --all-targets --no-fail-fast
+      - name: A write to a closed pipe
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/pipe/src/app"
+          cat > "$RUNNER_TEMP/pipe/project.vibon" <<'EOF'
+          {format: @project.v2 package: {name: "app" version: "0.1.0"} targets: [{name: @app kind: @bin root: "src/app" entry: @app.main.main effects: [@std.io.StdoutText] grants: [@out: {provider: @host.io.stdout resource: {kind: @processStream} after: []}]}] dependencies: [:]}
+          EOF
+          cat > "$RUNNER_TEMP/pipe/src/app/main.vib" <<'EOF'
+          use @std.io.StdoutText enduse
+
+          use @std.process.ExitCode enduse
+
+          proc main
+            takes {out: StdoutText}
+            returns code: ExitCode
+            performs {StdoutText}
+            do
+              let Result.ok(value: _) be await StdoutText.write(out "hello\n") else
+                return ExitCode(7u8)
+              endlet
+              return ExitCode(0u8)
+          endproc
+          EOF
+          cargo run --locked --offline -p vibra-build --example build_project -- "$RUNNER_TEMP/pipe" "$RUNNER_TEMP/pipe.out"
+          set +e +o pipefail
+          "$RUNNER_TEMP/pipe.out"; echo "open pipe: status $?"
+          { sleep 1; "$RUNNER_TEMP/pipe.out"; echo "closed pipe: status $? (7 is the typed error, 141 is SIGPIPE)" >&2; } | true
+          file "$RUNNER_TEMP/pipe.out"; ldd "$RUNNER_TEMP/pipe.out"
+      # With every Linux cell read as measured, a case that does not agree is a
+      # failure by name and every other case agrees.
+      - name: Cases that do not agree
+        if: always()
+        run: |
+          awk -F'\t' -v OFS='\t' '!/^#/ && $2=="matched" {$4="matched"} {print}' conformance/native-parity.tsv > p && mv p conformance/native-parity.tsv
+          grep -c "$(printf 'matched\tmatched\tmatched\t')" conformance/native-parity.tsv
+          cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases > corpus.log || echo "status $?"
+          grep -v '^PASS' corpus.log || true
+      - name: Gap cells
+        if: always()
+        run: |
+          awk -F'\t' -v OFS='\t' '!/^#/ && $3=="supported" {$4="supported"} {print}' conformance/native-gaps.tsv > g && mv g conformance/native-gaps.tsv
+          cargo test --locked --offline -p vibra-conformance --test it -- coverage::gaps::atk_native_gaps_complete_and_true every_host_cell_says
