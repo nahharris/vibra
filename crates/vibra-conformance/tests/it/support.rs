@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use vibra_build::{BuildError, Toolchain};
 use vibra_conformance::differential::Executables;
 
 pub(crate) use vibra_conformance::workspace_root;
@@ -85,6 +86,14 @@ fn remove_unowned(scratch: &Path) {
             let _ = std::fs::remove_dir_all(entry.path());
         }
     }
+}
+
+/// The link tools of a machine that has none, which is one answer on every host.
+/// How each host looks for its own is `vibra-build`'s to test.
+pub(crate) fn no_link_tools() -> Result<Toolchain, BuildError> {
+    Err(BuildError::MissingLinkTool {
+        searched: Vec::new(),
+    })
 }
 
 /// Writes `contents` at `relative` below `root`, creating directories.
