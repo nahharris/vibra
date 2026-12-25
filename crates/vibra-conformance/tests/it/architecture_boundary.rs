@@ -1957,12 +1957,15 @@ fn the_bridge_carries_no_compiler_ir() {
     assert_eq!(
         section("dependencies"),
         BTreeSet::from([
+            // On Linux and macOS, for what the start of the process asks of the
+            // system.
+            "libc".to_owned(),
             "vibra-host".to_owned(),
             "vibra-ir".to_owned(),
             "vibra-nexus".to_owned(),
         ]),
         "the archive's dependencies are the runtime, the vocabulary of `vibra-ir`, \
-         and `vibra-host`"
+         `vibra-host`, and the system's C library"
     );
     assert!(section("build-dependencies").is_empty());
     assert!(

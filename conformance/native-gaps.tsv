@@ -464,4 +464,4 @@ operation	interpret	supported	supported	gap	v0.0.3-m2
 operation	workspaceRun	supported	supported	gap	v0.0.3-m2
 operation	workspaceTest	supported	supported	gap	v0.0.3-m2
 command	build	gap	gap	gap	v0.0.3-m3
-suite	the_output_path_may_contain_spaces_and_non_ascii	supported	gap	gap	v0.0.3-m2
+suite	the_output_path_may_contain_spaces_and_non_ascii	supported	supported	gap	v0.0.3-m2

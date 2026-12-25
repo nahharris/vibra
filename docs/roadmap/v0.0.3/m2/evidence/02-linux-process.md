@@ -53,9 +53,11 @@ A built executable is a position-independent ELF file for x86-64. It loads
 
 ## Closed pipe
 
-A program that writes to a closed standard output pipe gets the typed error and
-returns its own status, 7. `SIGPIPE` does not end it. No test holds this yet:
-[05](../steps/05.md) owns it.
+A program that writes to a closed standard output pipe got the typed error and
+returned its own status, 7, in this run. That says nothing of an ordinary shell:
+the runner starts its steps with `SIGPIPE` ignored, and the program inherited it.
+Under the default disposition the signal ended the same runtime.
+[Step 05](05-process-io.md#closed-pipe) measured both and repaired it.
 
 ## Cells
 
