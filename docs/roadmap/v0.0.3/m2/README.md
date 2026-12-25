@@ -119,7 +119,7 @@ The final row requires every branch of this graph.
 | 04 | X3-08 | [Platform inventory](steps/04.md) | 02, 03, 15 | not started | — |
 | 05 | X3-20 | [Process I/O](steps/05.md) | 02, 03 | not started | — |
 | 06 | X3-20 | [Directory authority](steps/06.md) | 02, 03 | not started | — |
-| 07 | X3-20 | [Startup and broker](steps/07.md) | 02, 03, 08 | not started | — |
+| 07 | X3-20 | [Startup and broker](steps/07.md) | 02, 03, 08 | in progress | [evidence](evidence/07-startup-broker.md) |
 | 08 | X3-21 | [Activation bounds](steps/08.md) | 01 | landed | [evidence](evidence/08-activation-bounds.md) |
 | 09 | X3-21 | [Memory events](steps/09.md) | 01 | landed | [evidence](evidence/09-memory-events.md) |
 | 10 | X3-21 | [Yield and work](steps/10.md) | 15 | landed | [evidence](evidence/10-yield-and-work.md) |

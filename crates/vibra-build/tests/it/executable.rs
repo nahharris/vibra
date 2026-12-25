@@ -282,6 +282,17 @@ fn atk_native_system_ignores_environment() {
         run(harness, &["one", "1"], &world).status,
         Some(RuntimeEnding::MemoryExhausted.status())
     );
+    const FAULT: &str = "driver=wrongReply:fs.readText:1";
+    assert_eq!(
+        run(harness, &["one", FAULT], &world).status,
+        Some(RuntimeEnding::DefectTrap.status())
+    );
+    // The text of a refused `driver` control, which the shipped archive lacks.
+    let has_control = |executable: &Path| {
+        let bytes = std::fs::read(executable).unwrap();
+        String::from_utf8_lossy(&bytes).contains("names no fault at a call")
+    };
+    assert_eq!([harness, system].map(has_control), [true, false]);
 
     let alone_ran = run(system, &[&holding], b"");
     let expected = Ran {
@@ -294,7 +305,7 @@ fn atk_native_system_ignores_environment() {
     // The harness fails for a stack of no bytes.
     command
         .arg(&holding)
-        .args(["one", "1", "stack=0"])
+        .args(["one", "1", "stack=0", FAULT])
         .current_dir(&empty);
     for prefix in ["", "VIBRA_", "NEXUS_"] {
         for (name, value) in [
@@ -304,6 +315,7 @@ fn atk_native_system_ignores_environment() {
             ("MEMORY_LIMIT", "1"),
             ("WORLD", std::str::from_utf8(&world).unwrap()),
             ("ARGS", empty.to_str().unwrap()),
+            ("DRIVER", "wrongReply:fs.readText:1"),
         ] {
             command.env(format!("{prefix}{name}"), value);
         }
