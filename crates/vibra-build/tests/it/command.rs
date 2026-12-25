@@ -116,14 +116,15 @@ fn an_archive_is_a_path_or_the_command_that_builds_it() {
     }
 }
 
-/// The answer is the host's: one target on Windows, and elsewhere the reason a
-/// row that links nothing prints.
+/// The answer is the host's: one target on Windows x64, on Linux x86-64, and on
+/// macOS arm64, and elsewhere the reason a row that links nothing prints.
 #[test]
 fn a_host_has_a_native_target_or_the_reason_it_has_none() {
-    let expected = if cfg!(windows) {
-        Ok("x86_64-pc-windows-msvc")
-    } else {
-        Err("no native target on this platform")
+    let expected = match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("windows", "x86_64") => Ok("x86_64-pc-windows-msvc"),
+        ("linux", "x86_64") => Ok("x86_64-unknown-linux-gnu"),
+        ("macos", "aarch64") => Ok("aarch64-apple-darwin"),
+        _ => Err("no native target on this platform"),
     };
     assert_eq!(native_target().map(|target| target.triple()), expected);
 }

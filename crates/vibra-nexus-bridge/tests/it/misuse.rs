@@ -14,7 +14,7 @@ use vibra_nexus::{Cell, Code, Context, Outcome, Step, Trap, UNBOUNDED};
 use vibra_nexus_bridge::{
     CLASS_I32, CONSTANT_ATOM, CONSTANT_BYTES, CONSTANT_STR, Generated, HOST_OPERATIONS,
     KIND_INTERFACE, KIND_LIST, KIND_RECORD, KIND_TUPLE, KIND_VARIANT, KIND_WRAPPER,
-    MAX_SWITCH_TARGETS, STATUS_CONTINUE, STATUS_FAILED, STATUS_TRAP,
+    MAX_SWITCH_TARGETS, ROUTINES, STATUS_CONTINUE, STATUS_FAILED, STATUS_TRAP,
     TRAP_INVALID_CHECKED_PROGRAM, TRAP_INVALID_HOST_VALUE, admit, int_op_code,
     trap_number, trap_of_number,
 };
@@ -55,6 +55,8 @@ thread_local! {
     static CALLS: Counter<u64> = const { Counter::new(0) };
     static STEPS: Counter<u64> = const { Counter::new(0) };
     static BAD: Counter<u64> = const { Counter::new(0) };
+    /// The arms of `fuzz_step` that ran, one bit each.
+    static ARMS: Counter<u32> = const { Counter::new(0) };
 }
 
 /// xorshift64*, deterministic.
@@ -126,7 +128,9 @@ extern "C" fn fuzz_step(ctx: Ctx, _resume: u32) -> u32 {
     };
     for _ in 0..8 {
         let count = below(12);
-        match below(27) {
+        let arm = below(31);
+        ARMS.with(|arms| arms.set(arms.get() | 1 << arm));
+        match arm {
             0 => note(sys::call(ctx, below(6), list(count), slot(), block())),
             1 => note(sys::call_value(ctx, slot(), list(count), slot(), block())),
             2 => note(sys::tail_call(ctx, below(6), list(count))),
@@ -153,6 +157,17 @@ extern "C" fn fuzz_step(ctx: Ctx, _resume: u32) -> u32 {
             23 => note(fuzz_host(ctx, list(count), &operands)),
             24 => note(sys::type_descriptor(ctx, slot(), below(6))),
             25 => note(sys::instantiate(ctx, slot(), below(6), list(count))),
+            26 => note(sys::select(
+                ctx,
+                slot(),
+                below(3),
+                (below(3), below(3)),
+                slot(),
+                list(count),
+            )),
+            27 => note(sys::sealed(ctx, slot(), slot())),
+            28 => note(sys::reduce(ctx)),
+            29 => note(sys::world(ctx, below(9), list(count), slot(), block())),
             _ => note(sys::ret(std::ptr::null_mut(), 0)),
         }
     }
@@ -440,6 +455,11 @@ fn random_misuse_never_panics_and_leaves_the_context_consistent() {
         "every step made routine calls, each of which answered"
     );
     assert_eq!(BAD.with(Counter::get), 0, "every answer was a status");
+    // One arm for each routine, and one for the null handle.
+    assert_eq!(
+        ARMS.with(Counter::get).count_ones() as usize,
+        ROUTINES.len() + 1
+    );
     assert!(
         outcomes.len() >= 2,
         "the fuzz reached several outcomes: {outcomes:?}"

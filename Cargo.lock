@@ -1118,6 +1118,7 @@ version = "0.0.1"
 name = "vibra-build"
 version = "0.0.1"
 dependencies = [
+ "object",
  "vibra-codegen",
  "vibra-diagnostics",
  "vibra-exec",
@@ -1159,6 +1160,7 @@ dependencies = [
 name = "vibra-conformance"
 version = "0.0.1"
 dependencies = [
+ "object",
  "serde",
  "serde_json",
  "sha2",
@@ -1268,6 +1270,7 @@ dependencies = [
 name = "vibra-nexus-bridge"
 version = "0.0.1"
 dependencies = [
+ "libc",
  "vibra-diagnostics",
  "vibra-exec",
  "vibra-host",

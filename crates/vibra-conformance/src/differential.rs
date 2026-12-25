@@ -37,7 +37,8 @@
 //! checked type, so a value has one reading whichever executor made it. The
 //! standard error of such a process is kept for a person and never parsed.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::convert::Infallible;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -46,21 +47,24 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use vibra_build::{
-    ArchiveProfile, BuildError, BuildOptions, Toolchain, archive, build_root,
+    ArchiveProfile, BuildError, BuildOptions, LinkTools, archive, build_root,
     build_target, native_target,
 };
 use vibra_diagnostics::{Diagnostic, DiagnosticCode};
 use vibra_exec::{HOST_ROWS, verified};
 use vibra_host::driver::Driver;
+use vibra_host::exit::{RuntimeEnding, StatusTarget};
 use vibra_host::launch::{
     CommandResult, DecodedTargetRun, Dispatch, Watched, decode_target_run,
 };
-use vibra_host::root_data::{Frame, RootKind, decode_frame};
+use vibra_host::root_data::{Frame, RootCounters, RootKind, decode_frame};
 use vibra_host::world::WorldDriver;
 use vibra_interp::MemoryBudget;
 use vibra_ir::CheckedProgram;
+use vibra_ir::authority::{Entered, Entry, GrantToken, HostContext};
 use vibra_lower::{LowerError, Refusal, lower_with_leaves};
-use vibra_nexus::UNBOUNDED;
+use vibra_nexus::entry::Run;
+use vibra_nexus::{Context, Stats, UNBOUNDED};
 use vibra_nexus_eval::Evaluator;
 use vibra_syntax::{DataNode, DataValue};
 use vibra_workspace::run::{PreparedTarget, RunOutcome, prepare_target};
@@ -70,7 +74,7 @@ use crate::corpus::{Case, Corpus};
 use crate::interpret::{INTERPRET_BUDGET, InterpretHandler, case_entry};
 use crate::manifest::{ExpectedDiagnostic, Verdict};
 use crate::observation;
-use crate::parity::{Cell, ExecutableIndex, Inventory, Row};
+use crate::parity::{Cell, Column, ExecutableIndex, Inventory, Row};
 use crate::process::{self, Ended, Limits, RunError, SHOWN_TAIL};
 use crate::profile::{
     CaseObservation, ConformanceOperation, HandlerError, ProfileHandler,
@@ -180,9 +184,14 @@ pub struct Observation {
     /// the run produced one.
     pub document: Option<String>,
     /// Every host dispatch of the entry, in order, refused ones included and
-    /// the reads of startup not. `None` for an executor that records none.
-    /// What an executor measures of itself is no part of the comparison.
+    /// the reads of startup not. `None` for an executor that records none, and
+    /// for a table of tests, whose reports are held to their dispatches each.
+    /// What an executor measures of itself is no part of the comparison with an
+    /// expectation.
     pub dispatches: Option<Vec<Dispatch>>,
+    /// What the scheduler did. `None` for an executor without one, and for a
+    /// run whose entry was not entered.
+    pub turns: Option<Turns>,
     /// How the process of an executable ended. `None` for an executor that runs
     /// in this process.
     pub process: Option<Process>,
@@ -202,6 +211,65 @@ pub struct Process {
     pub stderr: String,
 }
 
+/// What the scheduler did in a run: how often it took its turn back, and
+/// whether there was a checkpoint to take it at. It holds a run to the quota it
+/// was asked for, and is no part of an expectation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Turns {
+    /// How often the run yielded.
+    pub yields: u64,
+    /// Whether it is known to have passed a checkpoint: it held a second frame,
+    /// made a tail transfer, or dispatched a host operation, each of which is
+    /// one. A run that did none may have passed a checkpoint all the same.
+    pub checkpoint: bool,
+}
+
+impl Turns {
+    /// The turns of a run that yielded `yields` times, held at most
+    /// `peak_frames` frames, and made `tail_transfers` tail transfers and
+    /// `dispatches` host dispatches.
+    pub(crate) const fn of(
+        yields: u64,
+        peak_frames: u64,
+        tail_transfers: u64,
+        dispatches: usize,
+    ) -> Self {
+        Self {
+            yields,
+            checkpoint: peak_frames > 1 || tail_transfers > 0 || dispatches > 0,
+        }
+    }
+
+    /// The turns of the root whose context counted `counters` and that made
+    /// `dispatches` host dispatches.
+    pub(crate) const fn of_root(counters: &RootCounters, dispatches: usize) -> Self {
+        let RootCounters {
+            yields,
+            peak_frames,
+            tail_transfers,
+            ..
+        } = *counters;
+        Self::of(yields, peak_frames, tail_transfers, dispatches)
+    }
+
+    /// Whether they are those of a run of `checkpoints` checkpoints for one
+    /// call of the dispatcher: an unbounded run never yields, and a run at one
+    /// yields at each checkpoint it passes.
+    pub(crate) const fn held_at(self, checkpoints: u64) -> bool {
+        match checkpoints {
+            UNBOUNDED => self.yields == 0,
+            1 => self.yields > 0 || !self.checkpoint,
+            _ => true,
+        }
+    }
+
+    /// `held_at` the checkpoints of `quota`.
+    #[must_use]
+    pub const fn held_to(self, quota: Quota) -> bool {
+        self.held_at(quota.checkpoints())
+    }
+}
+
 impl Observation {
     fn from_case_observation(
         observation: CaseObservation,
@@ -213,13 +281,18 @@ impl Observation {
             diagnostics: Some(observation.diagnostics),
             document,
             dispatches: None,
+            turns: None,
             process: None,
         }
     }
 
     /// What a run of a target observed, read as the `workspaceRun` handler
     /// reads the interpreter's.
-    fn from_outcome(outcome: RunOutcome, dispatches: Vec<Dispatch>) -> Self {
+    fn from_outcome(
+        outcome: RunOutcome,
+        dispatches: Vec<Dispatch>,
+        turns: Option<Turns>,
+    ) -> Self {
         let exhausted = outcome.limits_reached.iter().any(|limit| limit == "memory");
         Self {
             verdict: verdict(outcome.result),
@@ -227,6 +300,7 @@ impl Observation {
             document: Some(outcome.document()),
             diagnostics: Some(outcome.diagnostics),
             dispatches: Some(dispatches),
+            turns,
             process: None,
         }
     }
@@ -351,7 +425,9 @@ pub struct ExecutorFailure {
 }
 
 impl ExecutorFailure {
-    fn from_mismatch(case_id: String, mismatch: Mismatch) -> Self {
+    /// The failure of the case `case_id` that `mismatch` names.
+    #[must_use]
+    pub fn from_mismatch(case_id: String, mismatch: Mismatch) -> Self {
         let reason = format!("first difference at {}", mismatch.difference);
         Self {
             case_id,
@@ -362,7 +438,10 @@ impl ExecutorFailure {
         }
     }
 
-    fn from_error(
+    /// The failure of the case `case_id` whose run at `quota` could not be
+    /// compared, for `reason`.
+    #[must_use]
+    pub fn from_error(
         case_id: String,
         executor: Executor,
         quota: Quota,
@@ -398,6 +477,9 @@ pub struct ExecutorReport {
     /// Every failed match or observation error for this executor, in case
     /// order.
     pub failures: Vec<ExecutorFailure>,
+    /// How many of the matched cases yielded at a quota of one, or `None` when
+    /// the quotas were not compared: only [`executor_reports`] does.
+    pub yielded: Option<usize>,
 }
 
 impl ExecutorReport {
@@ -437,6 +519,106 @@ fn missing_reason(executor: Executor) -> Option<&'static str> {
         Executor::Interpreter | Executor::Stepper => None,
         Executor::Native => native_target().err(),
     }
+}
+
+/// The target a host of `system` and `architecture` must run native code of, as
+/// [`std::env::consts`] spells the two, or `None` for a host that is none of the
+/// three supported ones.
+///
+/// It is stated here and is not asked of the build, which is what would be
+/// wrong if such a host answered that it has no target.
+#[must_use]
+pub fn required_target(system: &str, architecture: &str) -> Option<&'static str> {
+    match (system, architecture) {
+        ("windows", "x86_64") => Some("x86_64-pc-windows-msvc"),
+        ("linux", "x86_64") => Some("x86_64-unknown-linux-gnu"),
+        ("macos", "aarch64") => Some("aarch64-apple-darwin"),
+        _ => None,
+    }
+}
+
+/// The line of what did not run for `reason` on a host that `required` says
+/// must run native code: the failure, which names the target. On another host
+/// native code may be missing, and there is none.
+#[must_use]
+pub fn missing_target(required: Option<&str>, reason: &str) -> Option<String> {
+    required.map(|triple| {
+        format!("target `{triple}`: native code did not run on its own host: {reason}")
+    })
+}
+
+/// Whether the host whose target is `host` can qualify the target `triple`.
+///
+/// # Errors
+///
+/// What names the target, when it is no supported one or the host links for
+/// another or for none.
+pub fn hosted_target(
+    triple: &str,
+    host: Result<&str, &'static str>,
+) -> Result<Column, String> {
+    let column = Column::of_target(triple)
+        .ok_or_else(|| format!("target `{triple}`: not a supported target"))?;
+    match host {
+        Ok(host) if host == triple => Ok(column),
+        Ok(host) => Err(format!("target `{triple}`: this host links for `{host}`")),
+        Err(reason) => Err(format!("target `{triple}`: {reason}")),
+    }
+}
+
+/// Why the run of the corpus that `reports` say does not qualify the target
+/// `triple`, whose column is `column`, each reason by the target and, where it
+/// is one case's, by the case. None qualifies it: every executor ran and
+/// matched every row of `inventory`, no cell of the stepper or of the target is
+/// pending, and the two quotas of each case were compared.
+#[must_use]
+pub fn unqualified(
+    triple: &str,
+    column: Column,
+    inventory: &Inventory,
+    reports: &[ExecutorReport],
+) -> Vec<String> {
+    let mut faults = Vec::new();
+    if inventory.is_empty() {
+        faults.push("the parity inventory has no row".to_owned());
+    }
+    for held in [Column::Stepper, column] {
+        for row in inventory.rows() {
+            let cell = row.cell(held);
+            if !cell.is_matched() {
+                faults.push(format!("{}: the cell `{held}` is `{cell}`", row.case));
+            }
+        }
+    }
+    for &executor in Executor::ALL {
+        let Some(report) = reports.iter().find(|report| report.executor == executor)
+        else {
+            faults.push(format!("executor `{executor}` has no report"));
+            continue;
+        };
+        faults.extend(report.failures.iter().map(ToString::to_string));
+        match &report.status {
+            ExecutorStatus::Missing { reason } => {
+                faults.push(format!("executor `{executor}` is missing: {reason}"));
+                continue;
+            }
+            ExecutorStatus::Available(counts) if counts.matched != inventory.len() => {
+                faults.push(format!(
+                    "executor `{executor}` matched {} of {} rows",
+                    counts.matched,
+                    inventory.len()
+                ));
+            }
+            ExecutorStatus::Available(_) => {}
+        }
+        if executor != Executor::Interpreter && report.yielded.unwrap_or(0) == 0 {
+            faults.push(format!("executor `{executor}` yielded in no case"));
+        }
+    }
+    faults
+        .into_iter()
+        .map(|fault| format!("target `{triple}`: {fault}"))
+        .collect()
 }
 
 /// Runs `case` on `executor` at `quota` and returns its observation (verdict,
@@ -573,7 +755,7 @@ fn observe_stepper(case: &Case, quota: Quota) -> Result<Observed, HandlerError> 
                     MemoryBudget::DEFAULT,
                     world,
                 )
-                .map(|executed| (executed, None))
+                .map(|(executed, turns)| (executed, turns, None))
             });
         }
         _ => {}
@@ -582,7 +764,7 @@ fn observe_stepper(case: &Case, quota: Quota) -> Result<Observed, HandlerError> 
         return Ok(unavailable);
     }
     let target = prepare(case)?;
-    let ran = run_stepper(
+    let ran = run_stepper_counted(
         &target,
         &mut WorldDriver::new(&case.host_world()?),
         quota,
@@ -593,8 +775,8 @@ fn observe_stepper(case: &Case, quota: Quota) -> Result<Observed, HandlerError> 
         },
     );
     match ran {
-        Ok((outcome, dispatches)) => Ok(Observed::Observation(Box::new(
-            Observation::from_outcome(outcome, dispatches),
+        Ok((outcome, dispatches, turns)) => Ok(Observed::Observation(Box::new(
+            Observation::from_outcome(outcome, dispatches, turns),
         ))),
         Err(StepperError::Refused(refusal)) => {
             Ok(Observed::Unavailable(refusal.to_string()))
@@ -630,8 +812,8 @@ fn observe_stepper_root(case: &Case, quota: Quota) -> Result<Observed, HandlerEr
 /// The answer of an executor other than the interpreter for a `workspaceTest`
 /// case: the runner discovers, selects and checks the tests as for the
 /// interpreter and writes the `@testRun.v2` document, and `execute` runs the
-/// checked tests, answering how each ended and the process that ran them, if
-/// one did. A case the executor refuses whole is unavailable, by its reason.
+/// checked tests, answering how each ended, the turns of them all, and the
+/// process that ran them, if one did. A case the executor refuses whole is unavailable, by its reason.
 ///
 /// # Errors
 ///
@@ -640,7 +822,12 @@ fn observe_stepper_root(case: &Case, quota: Quota) -> Result<Observed, HandlerEr
 /// an observation nor unavailable.
 fn observe_tests(
     case: &Case,
-    execute: impl FnOnce(&Suite<'_>) -> Result<(Vec<Executed>, Option<Process>), RootError>,
+    execute: impl FnOnce(
+        &Suite<'_>,
+    ) -> Result<
+        (Vec<Executed>, Option<Turns>, Option<Process>),
+        RootError,
+    >,
 ) -> Result<Observed, HandlerError> {
     let snapshot = match case.snapshot()? {
         Ok(snapshot) => snapshot,
@@ -654,12 +841,14 @@ fn observe_tests(
         }
     };
     let mut process = None;
+    let mut turns = None;
     let ran = run_tests_with(
         &snapshot,
         None,
         &vibra_workspace::Expectations::default(),
         |suite| {
-            execute(suite).map(|(executed, ran)| {
+            execute(suite).map(|(executed, taken, ran)| {
+                turns = taken;
                 process = ran;
                 executed
             })
@@ -671,6 +860,7 @@ fn observe_tests(
             let document = observation.test_run.take();
             let mut observation =
                 Observation::from_case_observation(observation, document);
+            observation.turns = turns;
             observation.process = process;
             Ok(Observed::Observation(Box::new(observation)))
         }
@@ -693,7 +883,7 @@ fn observe_native_tests(
 ) -> Result<Observed, HandlerError> {
     observe_tests(case, |suite| {
         let Some(plan) = test_root::plan(suite)? else {
-            return Ok((Vec::new(), None));
+            return Ok((Vec::new(), None, None));
         };
         let failed = |error: HandlerError| RootError::Defect(error.to_string());
         let executable = executables
@@ -729,16 +919,12 @@ fn observe_native_tests(
                 process.status, process.stderr
             ))
         })?;
-        let yields = frame
-            .tests
-            .iter()
-            .flat_map(|tests| &tests.reports)
-            .map(|report| report.counters.yields)
-            .sum();
+        let turns = test_root::turns(&frame);
         Ok((
             executed,
+            Some(turns),
             Some(Process {
-                yields: Some(yields),
+                yields: Some(turns.yields),
                 ..process
             }),
         ))
@@ -805,6 +991,42 @@ pub fn run_stepper<D: Driver>(
     budget: MemoryBudget,
     output: impl FnOnce(&D) -> (Vec<u8>, Vec<u8>),
 ) -> Result<(RunOutcome, Vec<Dispatch>), StepperError> {
+    run_stepper_counted(target, driver, quota, budget, output)
+        .map(|(outcome, dispatches, _)| (outcome, dispatches))
+}
+
+/// The run of an entry on the stepper that keeps what its context counted, as
+/// the harness archive's does.
+struct Counting<'p> {
+    run: Run<'p>,
+    stats: Option<Stats>,
+}
+
+impl Entry for Counting<'_> {
+    type Other = Infallible;
+
+    fn enter(
+        &mut self,
+        bindings: &[(String, Option<GrantToken>)],
+        first_invocation: u64,
+        host: &mut dyn HostContext,
+    ) -> Result<Entered, Self::Other> {
+        let globals = usize::try_from(self.run.globals).unwrap_or(usize::MAX);
+        let mut ctx = Context::new(self.run.limit, globals, host);
+        let entered = self.run.enter_in_at(&mut ctx, bindings, first_invocation);
+        self.stats = Some(ctx.stats());
+        Ok(entered)
+    }
+}
+
+/// [`run_stepper`], with the turns of the entry, if it was entered.
+fn run_stepper_counted<D: Driver>(
+    target: &PreparedTarget,
+    driver: &mut D,
+    quota: Quota,
+    budget: MemoryBudget,
+    output: impl FnOnce(&D) -> (Vec<u8>, Vec<u8>),
+) -> Result<(RunOutcome, Vec<Dispatch>, Option<Turns>), StepperError> {
     let leaves: Vec<&str> = target
         .shape
         .leaves
@@ -827,12 +1049,26 @@ pub fn run_stepper<D: Driver>(
         StepperError::Defect(format!("the stepper rejects the program: {error:?}"))
     })?;
     let params = code.entry_params();
+    let mut entry = Counting {
+        run: code.entry(&params, quota.checkpoints(), budget.bytes),
+        stats: None,
+    };
     let mut watched = Watched {
-        entry: &mut code.entry(&params, quota.checkpoints(), budget.bytes),
+        entry: &mut entry,
         dispatches: Vec::new(),
     };
     let outcome = target.run_with(driver, &mut watched, output);
-    Ok((outcome, watched.dispatches))
+    let dispatches = watched.dispatches;
+    let turns = entry.stats.map(|stats| {
+        let peak_frames = u64::try_from(stats.max_depth).unwrap_or(u64::MAX);
+        Turns::of(
+            stats.yields,
+            peak_frames,
+            stats.tail_transfers,
+            dispatches.len(),
+        )
+    });
+    Ok((outcome, dispatches, turns))
 }
 
 /// The native arm of [`observe`].
@@ -944,10 +1180,10 @@ type Slot = Arc<Mutex<Option<Built>>>;
 #[derive(Debug)]
 pub struct Executables {
     directory: PathBuf,
-    toolchain: fn() -> Result<Toolchain, BuildError>,
+    toolchain: fn() -> Result<LinkTools, BuildError>,
     archive: fn() -> Result<PathBuf, String>,
     /// What the two functions found.
-    tools: Mutex<Option<(Toolchain, PathBuf)>>,
+    tools: Mutex<Option<(LinkTools, PathBuf)>>,
     /// By the directory of the case.
     built: Mutex<BTreeMap<PathBuf, Slot>>,
     /// The number of the next build directory.
@@ -966,7 +1202,7 @@ impl Executables {
     /// first build.
     #[must_use]
     pub fn new(directory: PathBuf) -> Self {
-        Self::with_tools(directory, Toolchain::from_machine, || {
+        Self::with_tools(directory, LinkTools::from_machine, || {
             archive(ArchiveProfile::Harness)
         })
     }
@@ -976,7 +1212,7 @@ impl Executables {
     #[must_use]
     pub fn with_tools(
         directory: PathBuf,
-        toolchain: fn() -> Result<Toolchain, BuildError>,
+        toolchain: fn() -> Result<LinkTools, BuildError>,
         archive: fn() -> Result<PathBuf, String>,
     ) -> Self {
         Self {
@@ -1054,7 +1290,7 @@ impl Executables {
     }
 
     /// The linker and the archive, looked for until both were found once.
-    fn tools(&self) -> Result<(Toolchain, PathBuf), HandlerError> {
+    fn tools(&self) -> Result<(LinkTools, PathBuf), HandlerError> {
         let mut tools = lock(&self.tools);
         if let Some(tools) = tools.as_ref() {
             return Ok(tools.clone());
@@ -1105,6 +1341,7 @@ impl Executables {
             triple: target.triple().to_owned(),
             toolchain,
             archive,
+            profile: ArchiveProfile::Harness,
             work_dir: directory.join("work"),
             output: directory.join("program.exe"),
         })
@@ -1356,10 +1593,7 @@ fn root_frame(ran: &Ended, quota: Quota) -> Result<(Frame, i32), String> {
             error.0
         )
     })?;
-    let status = ran
-        .status
-        .code()
-        .ok_or("the process ended without a status")?;
+    let status = ran.exit_status()?;
     if status != frame.ending.status() {
         return Err(format!(
             "the status is {status}, and that of the frame's ending, `{}`, is {}",
@@ -1367,7 +1601,10 @@ fn root_frame(ran: &Ended, quota: Quota) -> Result<(Frame, i32), String> {
             frame.ending.status()
         ));
     }
-    held_to(quota, frame.counters.yields, frame.dispatches.len())?;
+    held_to(
+        quota,
+        Turns::of_root(&frame.counters, frame.dispatches.len()),
+    )?;
     Ok((frame, status))
 }
 
@@ -1397,46 +1634,81 @@ fn process_observation(ran: &Ended, quota: Quota) -> Result<Observation, String>
         .filter(|text| !text.contains('\n') && text.ends_with('}'))
         .ok_or("the standard output is not one document on one line")?;
     let run = decode_target_run(Some("<standard output>"), document.as_bytes())?;
-    let status = ran
-        .status
-        .code()
-        .ok_or("the process ended without a status")?;
-    let (result, host_event) = ending(&run, status)?;
+    let status = ran.exit_status()?;
+    let (result, host_event) = ending(StatusTarget::HOST, &run, status)?;
     let stderr = String::from_utf8_lossy(&ran.stderr.bytes).into_owned();
-    let (yields, dispatches) = counters(&stderr)?;
-    held_to(quota, yields.unwrap_or(0), dispatches.len())?;
+    let Counted { entry, dispatches } = counters(&stderr)?;
+    let turns = entry.map(|entry| {
+        let EntryCounters {
+            yields,
+            peak_frames,
+            tail_transfers,
+            ..
+        } = entry;
+        Turns::of(yields, peak_frames, tail_transfers, dispatches.len())
+    });
+    let held = turns.unwrap_or(Turns {
+        yields: 0,
+        checkpoint: !dispatches.is_empty(),
+    });
+    held_to(quota, held)?;
     Ok(Observation {
         verdict: verdict(result),
         host_event,
         diagnostics: None,
         document: Some(document.to_owned()),
-        dispatches: None,
+        dispatches: Some(dispatches),
+        turns,
         process: Some(Process {
             status,
-            yields,
+            yields: turns.map(|turns| turns.yields),
             stderr,
         }),
     })
 }
 
-/// Holds an entry that yielded `yields` times and dispatched `dispatches` host
-/// operations to a run at `quota`. An unbounded run never yields. A host
-/// transfer is a checkpoint, so an entry that dispatched at a quota of one has
-/// yielded; one that dispatched nothing may have reached no checkpoint.
-fn held_to(quota: Quota, yields: u64, dispatches: usize) -> Result<(), String> {
-    let held = match quota {
-        Quota::Unbounded => yields == 0,
-        Quota::One => yields > 0 || dispatches == 0,
-    };
-    held.then_some(()).ok_or_else(|| {
+/// Holds the `turns` of an entry to a run at `quota` ([`Turns::held_to`]).
+fn held_to(quota: Quota, turns: Turns) -> Result<(), String> {
+    turns.held_to(quota).then_some(()).ok_or_else(|| {
+        let Turns { yields, checkpoint } = turns;
+        let passed = if checkpoint { "a" } else { "no known" };
         format!(
             "it did not run at the quota `{quota}` the process was given: yields \
-             {yields}, dispatches {dispatches}"
+             {yields}, and it passed {passed} checkpoint"
         )
     })
 }
 
-/// The yields, absent when the entry did not run, and the dispatches that the
+/// What the harness counted of one entry, as its line of counters says it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EntryCounters {
+    /// How often the entry yielded to the scheduler.
+    pub yields: u64,
+    /// The units charged for proportional work, without the unit each
+    /// checkpoint costs.
+    pub charged: u64,
+    /// The most frames the context held.
+    pub peak_frames: u64,
+    /// The tail transfers.
+    pub tail_transfers: u64,
+    /// The most bytes of values and frames the context held.
+    pub peak_live: u64,
+    /// The bytes it held when the entry ended.
+    pub live: u64,
+    /// The calls of each bridge routine that was called, by its symbol.
+    pub routines: BTreeMap<String, u64>,
+}
+
+/// What one line of counters says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Counted {
+    /// The counters of the entry, absent when it did not run.
+    pub entry: Option<EntryCounters>,
+    /// The host dispatches of the entry, in order.
+    pub dispatches: Vec<Dispatch>,
+}
+
+/// The counters, absent when the entry did not run, and the dispatches that the
 /// one line of counters in the standard error of a harness process holds.
 ///
 /// # Errors
@@ -1444,7 +1716,7 @@ fn held_to(quota: Quota, yields: u64, dispatches: usize) -> Result<(), String> {
 /// Returns an error message when there is no such line or more than one, when
 /// the line is malformed, and when it is cut: a line the process did not end
 /// with its line feed is an incomplete frame, whatever it holds.
-pub fn counters(stderr: &str) -> Result<(Option<u64>, Vec<Dispatch>), String> {
+pub fn counters(stderr: &str) -> Result<Counted, String> {
     let lines: Vec<&str> = stderr
         .split_inclusive('\n')
         .filter_map(|line| line.strip_prefix("counters: "))
@@ -1458,54 +1730,92 @@ pub fn counters(stderr: &str) -> Result<(Option<u64>, Vec<Dispatch>), String> {
     else {
         return Err(format!("the line of counters is cut: {line}"));
     };
-    let malformed = || format!("the line of counters is malformed: {line}");
-    let number = |text: &str| text.parse::<u64>().map_err(|_| malformed());
-    let (counted, list) = line.split_once("; dispatches: [").ok_or_else(malformed)?;
-    let list = list.strip_suffix(']').ok_or_else(malformed)?;
-    let yields = match counted {
-        "the entry did not run" => None,
-        counted => Some(number(
-            counted
-                .strip_prefix("yields ")
-                .and_then(|rest| rest.split_once(", "))
-                .ok_or_else(malformed)?
-                .0,
-        )?),
-    };
-    let mut dispatches = Vec::new();
-    for item in list.split(", ").filter(|item| !item.is_empty()) {
-        let parts: Vec<&str> = item.split(' ').collect();
-        let [symbol, invocation, room] = parts.as_slice() else {
-            return Err(malformed());
-        };
-        dispatches.push(Dispatch {
-            // A verified program dispatches no other operation.
-            op: HOST_ROWS
-                .iter()
-                .copied()
-                .find(|op| op.symbol() == *symbol)
-                .ok_or_else(malformed)?,
-            invocation: number(invocation)?,
-            room: number(room)?,
-        });
-    }
-    Ok((yields, dispatches))
+    parsed_counters(line)
+        .ok_or_else(|| format!("the line of counters is malformed: {line}"))
 }
 
+/// The counters of `line`, without its prefix and its end, when it is whole.
+fn parsed_counters(line: &str) -> Option<Counted> {
+    let (counted, lists) = line.split_once("; routines: [")?;
+    let (called, dispatched) = lists.split_once("]; dispatches: [")?;
+    let dispatched = dispatched.strip_suffix(']')?;
+    let items = |list: &'_ str| -> Vec<String> {
+        list.split(", ")
+            .filter(|item| !item.is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+
+    let mut routines = BTreeMap::new();
+    for item in items(called) {
+        let (name, calls) = item.split_once(' ')?;
+        let calls = calls.parse::<u64>().ok().filter(|calls| *calls > 0)?;
+        let known = name.starts_with("nexus_");
+        if !known || routines.insert(name.to_owned(), calls).is_some() {
+            return None;
+        }
+    }
+
+    let entry = if counted == "the entry did not run" {
+        if !routines.is_empty() {
+            return None;
+        }
+        None
+    } else {
+        let counted = items(counted);
+        let mut counted = counted.iter();
+        // Each counter once, in the order the harness writes them.
+        let mut next = |name: &str| {
+            let value = counted.next()?.strip_prefix(name)?.strip_prefix(' ')?;
+            value.parse::<u64>().ok()
+        };
+        let entry = EntryCounters {
+            yields: next("yields")?,
+            charged: next("charged")?,
+            peak_frames: next("peak frames")?,
+            tail_transfers: next("tail transfers")?,
+            peak_live: next("peak live")?,
+            live: next("live")?,
+            routines,
+        };
+        if counted.next().is_some() {
+            return None;
+        }
+        Some(entry)
+    };
+
+    let mut dispatches = Vec::new();
+    for item in items(dispatched) {
+        let mut parts = item.split(' ');
+        let (symbol, invocation, room) = (parts.next()?, parts.next()?, parts.next()?);
+        if parts.next().is_some() {
+            return None;
+        }
+        dispatches.push(Dispatch {
+            // A verified program dispatches no other operation.
+            op: HOST_ROWS.iter().copied().find(|op| op.symbol() == symbol)?,
+            invocation: invocation.parse().ok()?,
+            room: room.parse().ok()?,
+        });
+    }
+    Some(Counted { entry, dispatches })
+}
 /// The result and the host event of the ending `run` records, whose process
-/// ended with `status` (`docs/spec/06-runtime.md`, "Entry outcome"):
+/// ended with `status` on `target` (`docs/spec/06-runtime.md`, "Entry
+/// outcome"): the code of an entry that returned, and [`StatusTarget::status`]
+/// of any other ending.
 ///
-/// | Ending | Status |
-/// | --- | --- |
-/// | the entry returned a code | the code |
-/// | a defect trap | 1001 |
-/// | memory exhaustion | 1002 |
-/// | a leaf stopped startup | 1003 |
-/// | a refused binding plan | 1004 |
+/// The document says whether the entry returned a code, so an application code
+/// with the status of a runtime ending is not taken for it. The document of
+/// memory exhaustion and that of a refused plan have the same `result` and no
+/// field that tells them apart, so between those two the status decides.
 ///
-/// The document of memory exhaustion and that of a refused plan have the same
-/// `result` and no field that tells them apart, so there the status does.
-fn ending(
+/// # Errors
+///
+/// Returns an error message when `run` records no ending of an executable, and
+/// when `status` is not the one of the ending it records.
+pub fn ending(
+    target: StatusTarget,
     run: &DecodedTargetRun,
     status: i32,
 ) -> Result<(CommandResult, Option<DiagnosticCode>), String> {
@@ -1520,14 +1830,21 @@ fn ending(
     .find(|result| result.as_atom() == run.result)
     .ok_or_else(|| format!("no executable ends with the result `{}`", run.result))?;
     let stopped = run.startup.iter().any(|leaf| leaf.failure.is_some());
+    let exhaustion = target.status(RuntimeEnding::MemoryExhausted);
     let statuses = match (result, run.application_code) {
         (CommandResult::Ok | CommandResult::ProgramFailed, Some(code)) => {
             vec![i32::from(code)]
         }
-        (CommandResult::Trap, None) => vec![1001],
-        (CommandResult::OperationalFailure, None) if stopped => vec![1003],
-        (CommandResult::OperationalFailure, None) => vec![1002, 1004],
-        (CommandResult::Unavailable, None) => vec![1004],
+        (CommandResult::Trap, None) => vec![target.status(RuntimeEnding::DefectTrap)],
+        (CommandResult::OperationalFailure, None) if stopped => {
+            vec![target.status(RuntimeEnding::FailedStartup)]
+        }
+        (CommandResult::OperationalFailure, None) => {
+            vec![exhaustion, target.status(RuntimeEnding::RefusedAdmission)]
+        }
+        (CommandResult::Unavailable, None) => {
+            vec![target.status(RuntimeEnding::RefusedAdmission)]
+        }
         (_, code) => {
             return Err(format!(
                 "the document has the result `{}` and the code {code:?}",
@@ -1540,7 +1857,7 @@ fn ending(
             "the status is {status}, and that of the document's ending is {statuses:?}"
         ));
     }
-    let exhausted = status == 1002 && result == CommandResult::OperationalFailure;
+    let exhausted = status == exhaustion && result == CommandResult::OperationalFailure;
     Ok((
         result,
         exhausted.then_some(DiagnosticCode::RuntimeMemoryExhausted),
@@ -1749,6 +2066,136 @@ pub fn compare_observation(
     difference.map_or(Ok(None), mismatch)
 }
 
+/// Compares the two runs of one case on `executor`, the one at an unbounded
+/// quota and the one at a quota of one, which must agree: the verdict, the host
+/// event, the diagnostics with a trap's origin, the document with its events,
+/// the dispatches with the room of each, and the status of a process. No
+/// expectation takes part. Each run is first held to its quota
+/// ([`Turns::held_to`]) and to one dispatch for each invocation, so that two
+/// runs that ignored their quota or both submitted twice do not agree.
+#[must_use]
+pub fn compare_quotas(
+    executor: Executor,
+    unbounded: &Observation,
+    one: &Observation,
+) -> Option<Mismatch> {
+    let at = |quota, path: String, expected, observed| {
+        Some(Mismatch {
+            executor,
+            quota,
+            difference: Difference {
+                path,
+                expected,
+                observed,
+            },
+        })
+    };
+    for (quota, run) in [(Quota::Unbounded, unbounded), (Quota::One, one)] {
+        if let Some(turns) = run.turns.filter(|turns| !turns.held_to(quota)) {
+            let expected = match quota {
+                Quota::Unbounded => "0",
+                Quota::One => "one for each checkpoint",
+            };
+            return at(
+                quota,
+                "yields".to_owned(),
+                Some(expected.to_owned()),
+                Some(turns.yields.to_string()),
+            );
+        }
+        let mut seen = BTreeSet::new();
+        for (index, dispatch) in run.dispatches.iter().flatten().enumerate() {
+            if !seen.insert(dispatch.invocation) {
+                return at(
+                    quota,
+                    format!("dispatches[{index}]"),
+                    None,
+                    Some(shown_dispatch(dispatch)),
+                );
+            }
+        }
+    }
+
+    let differs =
+        |path: String, expected, observed| at(Quota::One, path, expected, observed);
+    if unbounded.verdict != one.verdict {
+        return differs(
+            "verdict".to_owned(),
+            Some(unbounded.verdict.to_string()),
+            Some(one.verdict.to_string()),
+        );
+    }
+    if unbounded.host_event != one.host_event {
+        let shown = |run: &Observation| run.host_event.map(|c| c.as_atom().to_owned());
+        return differs("hostEvent".to_owned(), shown(unbounded), shown(one));
+    }
+    if unbounded.diagnostics != one.diagnostics {
+        let shown = |run: &Observation| {
+            run.diagnostics
+                .as_ref()
+                .map(|diagnostics| format!("{diagnostics:?}"))
+        };
+        return differs("diagnostics".to_owned(), shown(unbounded), shown(one));
+    }
+    match (&unbounded.document, &one.document) {
+        (left, right) if left == right => {}
+        (Some(left), Some(right)) => {
+            let Difference {
+                path,
+                expected,
+                observed,
+            } = first_difference(left, right);
+            return differs(path, expected, observed);
+        }
+        (left, right) => {
+            let shown = |document: &Option<String>| {
+                document.as_ref().map(|_| "<a document>".to_owned())
+            };
+            return differs("document".to_owned(), shown(left), shown(right));
+        }
+    }
+    if unbounded.dispatches != one.dispatches {
+        let (left, right) = (listed(unbounded), listed(one));
+        let index = (0..left.len().max(right.len()))
+            .find(|&index| left.get(index) != right.get(index))
+            .unwrap_or(0);
+        return differs(
+            format!("dispatches[{index}]"),
+            left.get(index).cloned(),
+            right.get(index).cloned(),
+        );
+    }
+    let status = |run: &Observation| run.process.as_ref().map(|ran| ran.status);
+    if status(unbounded) != status(one) {
+        let shown = |run: &Observation| status(run).map(|status| status.to_string());
+        return differs("status".to_owned(), shown(unbounded), shown(one));
+    }
+    if unbounded.turns.is_some() != one.turns.is_some() {
+        let shown = |run: &Observation| run.turns.map(|turns| turns.yields.to_string());
+        return differs("yields".to_owned(), shown(unbounded), shown(one));
+    }
+    None
+}
+
+/// The dispatches of `run`, each as [`shown_dispatch`] writes it.
+fn listed(run: &Observation) -> Vec<String> {
+    run.dispatches
+        .iter()
+        .flatten()
+        .map(shown_dispatch)
+        .collect()
+}
+
+/// `dispatch` as the line of counters writes it.
+fn shown_dispatch(dispatch: &Dispatch) -> String {
+    let Dispatch {
+        op,
+        invocation,
+        room,
+    } = dispatch;
+    format!("{} {invocation} {room}", op.symbol())
+}
+
 /// The first place where the diagnostics of a run differ from those its case
 /// expects.
 fn first_diagnostic_difference(
@@ -1862,7 +2309,8 @@ fn first_diagnostic_difference(
 /// The cases are judged on every thread of the machine, each case on one
 /// executor at all its quotas by one thread, and the reports are made from the
 /// answers in the order of the inventory: they are those of
-/// [`executor_reports_with`] given [`observe`].
+/// [`executor_reports_with`] given [`observe`], but that a case whose two quotas
+/// disagree fails too ([`judge_quotas`]).
 #[must_use]
 pub fn executor_reports(
     corpus: &Corpus,
@@ -1884,16 +2332,20 @@ pub fn executor_reports(
         }
     }
     let answers = crate::parallel::in_order(&runs, |&(executor, case)| {
-        judge(case, executor, |case, executor, quota| {
+        judge_quotas(case, executor, |case, executor, quota| {
             observe(case, executor, quota, executables)
         })
     });
+    let mut yielded: BTreeMap<Executor, usize> = BTreeMap::new();
     let mut answers: BTreeMap<(Executor, String), Judged> = runs
         .iter()
-        .map(|&(executor, case)| (executor, case.manifest().id.clone()))
         .zip(answers)
+        .map(|(&(executor, case), (judged, yields))| {
+            *yielded.entry(executor).or_default() += usize::from(yields);
+            ((executor, case.manifest().id.clone()), judged)
+        })
         .collect();
-    executor_reports_judged(
+    let mut reports = executor_reports_judged(
         report,
         inventory,
         &executable,
@@ -1915,7 +2367,11 @@ pub fn executor_reports(
                     ))
                 })
         },
-    )
+    );
+    for report in &mut reports {
+        report.yielded = yielded.get(&report.executor).copied();
+    }
+    reports
 }
 
 /// The cases of `corpus` by their identity.
@@ -2009,6 +2465,7 @@ where
                     reason: reason.to_owned(),
                 },
                 failures: Vec::new(),
+                yielded: None,
             },
             None => summarize_executor(
                 executor,
@@ -2068,6 +2525,7 @@ where
             executor,
             status: ExecutorStatus::Available(counts),
             failures,
+            yielded: None,
         };
     }
 
@@ -2136,6 +2594,7 @@ where
         executor,
         status: ExecutorStatus::Available(counts),
         failures,
+        yielded: None,
     }
 }
 
@@ -2198,6 +2657,39 @@ where
         Some(reason) => Judged::Unavailable(reason),
         None => Judged::Matched,
     }
+}
+
+/// [`judge`], and then the comparison of the two runs of a case that matched
+/// with each other ([`compare_quotas`]): 07 "Differential execution", "The
+/// observations MUST agree", which holds what no expectation states, such as the
+/// dispatches. Answers beside it whether the run at a quota of one yielded.
+pub fn judge_quotas<F>(
+    case: &Case,
+    executor: Executor,
+    mut observer: F,
+) -> (Judged, bool)
+where
+    F: FnMut(&Case, Executor, Quota) -> Result<Observed, HandlerError>,
+{
+    let mut runs = BTreeMap::new();
+    let judged = judge(case, executor, |case, executor, quota| {
+        let answer = observer(case, executor, quota);
+        if let Ok(Observed::Observation(run)) = &answer {
+            runs.insert(quota, (**run).clone());
+        }
+        answer
+    });
+    let (Judged::Matched, Some(unbounded), Some(one)) =
+        (&judged, runs.get(&Quota::Unbounded), runs.get(&Quota::One))
+    else {
+        return (judged, false);
+    };
+    if let Some(mismatch) = compare_quotas(executor, unbounded, one) {
+        let id = case.manifest().id.clone();
+        let failure = ExecutorFailure::from_mismatch(id, mismatch);
+        return (Judged::Failed(failure), false);
+    }
+    (judged, one.turns.is_some_and(|turns| turns.yields > 0))
 }
 
 /// The key under which a case of this operation declares the document of its

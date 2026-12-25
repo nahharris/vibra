@@ -140,7 +140,7 @@ cargo test --locked --offline -p vibra-build --all-features
 cargo test --locked --offline -p vibra-conformance --all-features differential
 cargo test --locked --offline -p vibra-conformance --all-features coverage
 cargo test --locked --offline --workspace --all-targets --all-features
-cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases
+cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases --target x86_64-pc-windows-msvc
 ```
 
 Also run the [lint, documentation and boundary checks](../nexus/validation.md#before-merging-a-package).

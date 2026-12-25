@@ -19,6 +19,7 @@
 
 pub mod broker;
 pub mod driver;
+pub mod exit;
 pub mod launch;
 pub mod launch_data;
 pub mod path;

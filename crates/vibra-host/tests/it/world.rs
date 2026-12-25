@@ -41,11 +41,11 @@ const W: &str = r#"{
   random: {seed: 42u64}
 }"#;
 
-fn decoded(text: &str) -> HostWorld {
+pub(super) fn decoded(text: &str) -> HostWorld {
     decode_world(Some("world.vibon"), text.as_bytes()).expect("a valid world")
 }
 
-fn w() -> HostWorld {
+pub(super) fn w() -> HostWorld {
     decoded(W)
 }
 
@@ -73,7 +73,7 @@ fn acquired(
     }
 }
 
-fn directory(driver: &mut dyn Driver, path: &str) -> ResourceId {
+pub(super) fn directory(driver: &mut dyn Driver, path: &str) -> ResourceId {
     acquired(
         driver,
         Provider::FsDirectory,
@@ -124,14 +124,14 @@ fn acquire_all(driver: &mut dyn Driver, notes: bool) -> Ids {
 }
 
 /// A file rule over the whole held directory with `actions` and `test`.
-fn files_rule(actions: &str, test: &str) -> Policy {
+pub(super) fn files_rule(actions: &str, test: &str) -> Policy {
     policy(&format!(
         "{{kind: @fileRule root: @testWorld prefix: [] depth: @tree actions: [{actions}] \
          names: {test}}}"
     ))
 }
 
-fn root_grant(
+pub(super) fn root_grant(
     cx: &mut Context<'_>,
     interface: HostInterface,
     resource: ResourceId,
@@ -160,7 +160,7 @@ fn grant(
 }
 
 /// Calls and commits: the reply, and whether an event was due.
-fn run(
+pub(super) fn run(
     cx: &mut Context<'_>,
     op: HostOp,
     grant: GrantToken,

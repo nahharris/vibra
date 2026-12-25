@@ -1,8 +1,8 @@
-# 66 · Verifier audit
+# Verifier audit
 
-**No finding is open.** Steps 79, 80 and 81 closed the audit's
-[findings](#findings). This is an exit
-audit of ABI 28, root frame v4, against [06 Native execution](../../../spec/06-runtime.md#native-execution).
+**No finding is open.** Steps 79, 80 and 81 of M1 closed the audit's
+[findings](#findings), and M2 step 18 compared every row below with the code
+again. This is the audit of ABI 28, root frame v4, for all three targets, against [06 Native execution](../../../spec/06-runtime.md#native-execution).
 It adds no execution semantics.
 
 ## How to read the tables
@@ -171,6 +171,62 @@ random and output R each, counting the receiver. Each answers O.
 `every_world_row_requires_the_receiver_and_labelled_arguments` removes
 one argument per member. W substitutes a scalar for the receiver.
 
+## What the generator rests on
+
+[emit_with_listing](../../../../crates/vibra-codegen/src/emit.rs) takes a
+`Verified` and nothing else, so no program reaches it unverified. Memory safety
+does not rest on the verifier. A step function loads and stores through no value
+of the program and calls no other step. It calls routines, compares and shifts
+integers, and jumps. Each place that relies on a rule, and what stands behind it
+when the rule is wrong:
+
+| Place in the generator | Relies on | When the rule is wrong |
+| --- | --- | --- |
+| `Translator::label` in [function.rs](../../../../crates/vibra-codegen/src/function.rs), every jump, branch, switch and resume | V3, the block exists | `EmitError::Contract`, no object |
+| the arm of `Inst::Op` | V4, exactly two operands | `EmitError::Contract` |
+| `shape_words`, `operation_number` | V3 and V4, a registered row and a whole reply shape | `EmitError::Contract` |
+| `Imports::get`, the arity of each call of a routine | the table `ROUTINES`, not the verifier | `EmitError::Contract` |
+| the immediates of slots, constants, functions, globals, types and origins | V2, V3 | the generator does not look again: the bridge checks each at the call and answers the defect trap ([what each routine checks](bridge-audit.md#what-each-routine-checks)) |
+| the entry of a step, `br_table` on the resume block | the dispatcher passes a block below the count | the default target of the table calls `nexus_trap` with the defect |
+| the selector of a branch or a switch, the bits of a scalar | V4, and typed lowering where V4 has no evidence (*Limits of V4*) | a wrong value or a wrong arm, never a wild access: a branch goes to one of its two labels, and a switch through `nexus_switch` to a block of the function |
+| the frame of a step | V2, `MAX_SLOTS`. The slots are in the runtime, and the native frame holds none | nothing: the native frame does not grow with the slots |
+
+The generator decides three things by itself, since the verifier says nothing of
+them: that it has every kind and every row (`refuse_unsupported`,
+`refuse_unlisted`), that a switch has at most `MAX_SWITCH_TARGETS` targets, and
+that the descriptor stays within the limits of admission (`limit`, `decodable`).
+In [the generator's tests](../../../../crates/vibra-codegen/tests/it),
+`every_kind_emits_or_is_rejected_by_name`,
+`every_arm_calls_exactly_the_routines_the_table_lists_for_its_kind` and
+`no_generated_function_calls_another_generated_function` hold the table.
+No test reaches an `EmitError::Contract`: a verified program has none, and an
+unverified one cannot be passed.
+
+## What arm64 changes
+
+One generator serves the three targets, and the program verified is the same. The
+guarantees above name no target. What differs in the object of
+`aarch64-apple-darwin`:
+
+- **Calls.** All arguments are in `x0` to `x7`. Windows passes up to four on the
+  stack and Linux up to two. `every_signature_is_of_apples_convention_and_has_wide_integers`.
+- **Addresses.** A routine or a list is loaded through the global offset table by
+  a pair, `adrp` and `ldr`, where x86-64 has one relocation. The page is 4 KiB in
+  the instruction whatever the system's page is, so 16 KiB pages change nothing.
+  `each_relocation_is_at_the_instruction_or_the_pointer_it_is_for`.
+- **Frames.** Each step saves the frame pointer and the return address, because it
+  makes calls. Cranelift cannot emit a stack probe there
+  (`enable_probestack` is off for all targets), so a frame must stay below the
+  guard page. `the_native_frame_of_a_step_is_smaller_than_a_guard_page`.
+- **Switches.** The jump table lies in the text section and is read relative to
+  the instruction. It holds the blocks of the one function, so its default covers
+  every other value, as on x86-64.
+- **Memory order.** The generator emits no atomic instruction and no fence, and
+  needs none: a step and its routines run on one thread.
+- **Instruction memory.** The code is loaded by the system from a signed file and
+  is never written, so nothing flushes an instruction cache. The signature is an
+  [assumption](../m2/driver-audit.md#assumptions).
+
 ## Findings
 
 * **Closed by 79, missing rule: 24 Instantiate, 30 Select, 46 TestWorld, and
@@ -222,7 +278,8 @@ one argument per member. W substitutes a scalar for the receiver.
 
 ## Verification
 
-Exit evidence on `m1/66-verifier-audit`, tested at f2d16f12e3b65c1ab085859da0aac504b6becdf7 over base
+The evidence of M2 is in [18](../m2/evidence/18-audits.md). That of M1, on
+`m1/66-verifier-audit`, tested at f2d16f12e3b65c1ab085859da0aac504b6becdf7 over base
 cf596384, which was the tip of origin/v0.0.3/m1 at the merge. Windows
 x86_64-pc-windows-msvc, Rust 1.96.1, ABI 27, root frame v4. The commit
 that adds this section and the logs changes no code.

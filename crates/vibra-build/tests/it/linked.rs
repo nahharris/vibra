@@ -3,8 +3,8 @@
 //! writes. The endings of the fixture itself are in `executable`.
 //!
 //! On a host with no native target each test prints the reason and passes. On
-//! Windows nothing is skipped: a missing archive or a missing tool fails the
-//! test and names the command that provides it.
+//! one with a target nothing is skipped: a missing archive or a missing tool
+//! fails the test and names the command that provides it.
 
 use std::ffi::OsStr;
 use std::io::Write;
@@ -12,27 +12,38 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use vibra_build::{
-    ArchiveProfile, BuildError, BuildOptions, OBJECT_FILE, Target, Toolchain, archive,
-    build_object, build_target, link_object, native_target,
+    ArchiveProfile, BuildError, BuildOptions, Driver, LinkTools, OBJECT_FILE, Profile,
+    Target, archive, build_object, build_target, link_object, native_target,
 };
-use vibra_codegen::{Inputs, emit};
+use vibra_codegen::{Inputs, ObjectFormat, emit};
 use vibra_diagnostics::{ByteSpan, DiagnosticCode};
 use vibra_exec::{
     Block, FuncId, Function, Inst, ObjectKind, OriginId, Program, ScalarClass, Slot,
     Terminator, verified,
 };
+use vibra_host::exit::{RuntimeEnding, StatusTarget};
 use vibra_host::launch::{DecodedTargetRun, decode_target_run};
 use vibra_host::launch_data::{LaunchRecord, encode, encode_origins, origins_digest};
 use vibra_host::trace::StdlibIdentity;
 use vibra_ir::{Row, SourceOrigin, Trap};
 
 use crate::discovery::Tree;
+use crate::on_target::on_each_target;
 use crate::process;
 use crate::targets::slice_case;
 
-/// What provides the MSVC linker and the Windows SDK on a machine that has
-/// neither.
-const TOOLS_COMMAND: &str = "winget install Microsoft.VisualStudio.2022.BuildTools --override \"--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended\"";
+/// What provides the link tools of this host on a machine that has none.
+fn tools_command() -> &'static str {
+    match Profile::host().map(|profile| profile.driver) {
+        Some(Driver::Cc(settings)) if settings.sysroot.is_some() => {
+            "xcode-select --install"
+        }
+        Some(Driver::Cc(_)) => "sudo apt-get install gcc libc6-dev",
+        _ => {
+            "winget install Microsoft.VisualStudio.2022.BuildTools --override \"--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended\""
+        }
+    }
+}
 
 /// A world with nothing in it.
 const WORLD: &str = "{format: @hostWorld.v2}";
@@ -125,14 +136,14 @@ pub(crate) fn native(
     directory: &Path,
     profile: ArchiveProfile,
 ) -> Option<(Target, BuildOptions)> {
-    native_with(Toolchain::from_machine, directory, profile)
+    native_with(LinkTools::from_machine, directory, profile)
 }
 
 /// [`native`], with the tools `discover` finds. This is the one place that
 /// decides whether a test that links runs: [`native_target`] answers for the
 /// platform, and on one with a target an absent tool or archive is a failure.
 pub(crate) fn native_with(
-    discover: fn() -> Result<Toolchain, BuildError>,
+    discover: fn() -> Result<LinkTools, BuildError>,
     directory: &Path,
     profile: ArchiveProfile,
 ) -> Option<(Target, BuildOptions)> {
@@ -145,7 +156,10 @@ pub(crate) fn native_with(
     };
     let toolchain = discover().unwrap_or_else(|error| {
         let code = DiagnosticCode::ToolMissingLinkTool.as_atom();
-        panic!("{code} {error}\ninstall the tools with\n  {TOOLS_COMMAND}")
+        panic!(
+            "{code} {error}\ninstall the tools with\n  {}",
+            tools_command()
+        )
     });
     let archive = archive(profile).unwrap_or_else(|command| {
         panic!("the {profile:?} archive is absent; build it with\n  {command}")
@@ -155,6 +169,7 @@ pub(crate) fn native_with(
         triple: target.triple().to_owned(),
         toolchain,
         archive,
+        profile,
         work_dir: directory.join(format!("{name}-work")),
         output: directory.join(format!("{name}.exe")),
     };
@@ -177,6 +192,28 @@ fn linked(tree: &Tree, profile: ArchiveProfile, program: &Program) -> Option<Pat
     let built = link_object("@app", &object, &options).unwrap();
     assert_eq!(built.executable, options.output);
     Some(built.executable)
+}
+
+/// The counters of step 10 are the harness's alone: the archive an executable
+/// is linked against holds neither the function that counts the units charged
+/// nor the one that counts the calls of a routine. The harness archive holds
+/// both, so their names are the ones to look for.
+#[test]
+fn the_system_archive_has_no_counter() {
+    for profile in PROFILES {
+        let tree = Tree::new("counters");
+        let Some((_, options)) = native(&tree.path(""), profile) else {
+            return;
+        };
+        let archive = std::fs::read(&options.archive).expect("the archive reads");
+        for counter in ["count_charged", "count_routine"] {
+            let held = archive
+                .windows(counter.len())
+                .any(|bytes| bytes == counter.as_bytes());
+            let counts = matches!(profile, ArchiveProfile::Harness);
+            assert_eq!(held, counts, "{profile:?}: {counter}");
+        }
+    }
 }
 
 /// How a process ended, and what it wrote.
@@ -233,104 +270,126 @@ pub(crate) fn decoded(stdout: &str) -> DecodedTargetRun {
     decode_target_run(None, stdout.trim_end().as_bytes()).unwrap()
 }
 
-/// The fixture through the whole pipeline. The build writes the object and the
-/// linker's files in the work directory, and the executable, and no more.
-#[test]
-fn the_build_links() {
-    let tree = Tree::new("fixture");
-    let Some((target, options)) = native(&tree.path(""), ArchiveProfile::Harness)
-    else {
-        return;
-    };
-    let prepared = slice_case("V2-RUNTIME-slice-reads-twice");
-    let built = build_target(&prepared, &options).unwrap();
-    assert_eq!(built.executable, options.output);
-    let executable = std::fs::read(&built.executable).unwrap();
-    assert!(executable.starts_with(b"MZ"));
-    assert_eq!(built.object, options.work_dir.join(OBJECT_FILE));
-    let object = std::fs::read(&built.object).unwrap();
-    let emitted = build_object(&prepared, target.triple()).unwrap();
-    assert!(object == emitted.as_bytes(), "the object is the pipeline's");
-    let mut written = std::fs::read_dir(tree.path(""))
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .collect::<Vec<_>>();
-    written.sort();
-    let mut expected = [options.work_dir, options.output];
-    expected.sort();
-    assert_eq!(written, expected);
-    println!(
-        "object: {} bytes, executable: {} bytes",
-        object.len(),
-        executable.len()
-    );
+on_each_target! {
+    /// The fixture through the whole pipeline. The build writes the object and the
+    /// linker's files in the work directory, and the executable, and no more.
+    #[test]
+    fn the_build_links() {
+        let tree = Tree::new("fixture");
+        let Some((target, options)) = native(&tree.path(""), ArchiveProfile::Harness)
+        else {
+            return;
+        };
+        let prepared = slice_case("V2-RUNTIME-slice-reads-twice");
+        let built = build_target(&prepared, &options).unwrap();
+        assert_eq!(built.executable, options.output);
+        let executable = std::fs::read(&built.executable).unwrap();
+        let magic: &[u8] = match target.format() {
+            ObjectFormat::Coff => b"MZ",
+            ObjectFormat::Elf => b"\x7fELF",
+            ObjectFormat::MachO => b"\xcf\xfa\xed\xfe",
+        };
+        assert!(executable.starts_with(magic));
+        // The linker of macOS warns of what it assumes of an object, on a link that
+        // succeeds.
+        if target.format() == ObjectFormat::MachO {
+            assert_eq!(built.link_output, "", "{}", built.command);
+        }
+        assert_eq!(built.object, options.work_dir.join(OBJECT_FILE));
+        let object = std::fs::read(&built.object).unwrap();
+        let emitted = build_object(&prepared, target.triple()).unwrap();
+        assert!(object == emitted.as_bytes(), "the object is the pipeline's");
+        let mut written = std::fs::read_dir(tree.path(""))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .collect::<Vec<_>>();
+        written.sort();
+        let mut expected = [options.work_dir, options.output];
+        expected.sort();
+        assert_eq!(written, expected);
+        println!(
+            "object: {} bytes, executable: {} bytes",
+            object.len(),
+            executable.len()
+        );
+    }
 }
 
-/// 06 Native execution: "Generated objects link with a static runtime archive
-/// that contains the Nexus kernel, the shared host and native implementations,
-/// and the launcher."
-#[test]
-fn the_first_executable_exits_with_the_programs_code() {
-    for code in [0, 7, 255] {
-        let tree = Tree::new("returns");
-        for profile in PROFILES {
-            let Some(executable) = linked(&tree, profile, &returns(code)) else {
-                return;
-            };
-            if profile == ArchiveProfile::System {
-                // Arguments and input are nothing to a program with no leaf.
-                let ran = run(&executable, &["one", "two"], b"input");
-                assert_eq!(ran.status, Some(i32::from(code)));
-                assert_eq!((ran.stdout.as_str(), ran.stderr.len()), ("", 0));
-                continue;
-            }
-            let documents = ["one", "unbounded"].map(|quota| {
-                let ran = run(&executable, &[quota], WORLD.as_bytes());
-                assert_eq!(ran.status, Some(i32::from(code)), "{:?}", ran.stderr);
-                let document = decoded(&ran.stdout);
-                assert_eq!(document.application_code, Some(code));
-                assert_eq!(document.trap, None);
-                let [counters] = ran.stderr.as_slice() else {
-                    panic!("{:?}", ran.stderr);
+on_each_target! {
+    /// 06 Native execution: "Generated objects link with a static runtime archive
+    /// that contains the Nexus kernel, the shared host and native implementations,
+    /// and the launcher."
+    #[test]
+    fn the_first_executable_exits_with_the_programs_code() {
+        // On Linux and macOS 102 is the status of memory exhaustion too.
+        for code in [0, 7, 102, 255] {
+            let tree = Tree::new("returns");
+            for profile in PROFILES {
+                let Some(executable) = linked(&tree, profile, &returns(code)) else {
+                    return;
                 };
-                assert!(counters.starts_with("counters: "), "{counters}");
-                ran.stdout
-            });
-            assert_eq!(documents[0], documents[1]);
+                if profile == ArchiveProfile::System {
+                    // Arguments and input are nothing to a program with no leaf.
+                    let ran = run(&executable, &["one", "two"], b"input");
+                    assert_eq!(ran.status, Some(i32::from(code)));
+                    assert_eq!((ran.stdout.as_str(), ran.stderr.len()), ("", 0));
+                    continue;
+                }
+                let documents = ["one", "unbounded"].map(|quota| {
+                    let ran = run(&executable, &[quota], WORLD.as_bytes());
+                    assert_eq!(ran.status, Some(i32::from(code)), "{:?}", ran.stderr);
+                    let document = decoded(&ran.stdout);
+                    assert_eq!(document.application_code, Some(code));
+                    assert_eq!(document.trap, None);
+                    let [counters] = ran.stderr.as_slice() else {
+                        panic!("{:?}", ran.stderr);
+                    };
+                    assert!(counters.starts_with("counters: "), "{counters}");
+                    ran.stdout
+                });
+                assert_eq!(documents[0], documents[1]);
+            }
         }
     }
 }
 
-/// 06 Traps: "The observation holds the exact trap code and the source origin
-/// record, or no origin when none is known, and every executor MUST agree on
-/// them." The origin of the program is the second of its table, so an ordinal
-/// would be seen.
-#[test]
-fn a_linked_executable_ends_in_the_trap_and_the_span_of_its_origin() {
-    let tree = Tree::new("traps");
-    let atom = Trap::InvalidHostValue.atom();
-    for profile in PROFILES {
-        let Some(executable) = linked(&tree, profile, &traps()) else {
-            return;
-        };
-        let ran = run(&executable, &["one"], WORLD.as_bytes());
-        assert_eq!(ran.status, Some(1001), "{:?}", ran.stderr);
-        let line = &ran.stderr[0];
-        assert!(line.starts_with(&format!("{atom} ")), "{line}");
-        assert!(line.ends_with(" app/main.vib:20..34"), "{line}");
-        if profile == ArchiveProfile::System {
-            assert_eq!((ran.stdout.as_str(), ran.stderr.len()), ("", 1));
-            continue;
+on_each_target! {
+    /// 06 Traps: "The observation holds the exact trap code and the source origin
+    /// record, or no origin when none is known, and every executor MUST agree on
+    /// them." The origin of the program is the second of its table, so an ordinal
+    /// would be seen.
+    #[test]
+    fn a_linked_executable_ends_in_the_trap_and_the_span_of_its_origin() {
+        let tree = Tree::new("traps");
+        let atom = Trap::InvalidHostValue.atom();
+        for profile in PROFILES {
+            let Some(executable) = linked(&tree, profile, &traps()) else {
+                return;
+            };
+            let ran = run(&executable, &["one"], WORLD.as_bytes());
+            assert_eq!(
+                ran.status,
+                Some(RuntimeEnding::DefectTrap.status()),
+                "{:?}",
+                ran.stderr
+            );
+            let line = &ran.stderr[0];
+            assert!(line.starts_with(&format!("{atom} ")), "{line}");
+            assert!(line.ends_with(" app/main.vib:20..34"), "{line}");
+            if profile == ArchiveProfile::System {
+                assert_eq!((ran.stdout.as_str(), ran.stderr.len()), ("", 1));
+                continue;
+            }
+            assert_eq!(ran.stderr.len(), 2, "{:?}", ran.stderr);
+            assert!(ran.stderr[1].starts_with("counters: "), "{:?}", ran.stderr);
+            let trap = decoded(&ran.stdout).trap.expect("a trap");
+            assert_eq!(trap.trap_code, atom);
+            let origin = trap.origin.expect("an origin");
+            assert_eq!(origin.source_id, "app/main.vib");
+            assert_eq!((origin.start, origin.end), (20, 34));
+            let record = "origin: {sourceId: \"app/main.vib\" start: 20u64 end: 34u64}";
+            assert!(ran.stdout.contains(record), "{}", ran.stdout);
         }
-        assert_eq!(ran.stderr.len(), 2, "{:?}", ran.stderr);
-        assert!(ran.stderr[1].starts_with("counters: "), "{:?}", ran.stderr);
-        let trap = decoded(&ran.stdout).trap.expect("a trap");
-        assert_eq!(trap.trap_code, atom);
-        let origin = trap.origin.expect("an origin");
-        assert_eq!(origin.source_id, "app/main.vib");
-        assert_eq!((origin.start, origin.end), (20, 34));
-        let record = "origin: {sourceId: \"app/main.vib\" start: 20u64 end: 34u64}";
-        assert!(ran.stdout.contains(record), "{}", ran.stdout);
     }
 }
 
@@ -349,7 +408,12 @@ fn the_harness_executable_fails_for_its_own_input() {
         (["many"], WORLD.as_bytes()),
     ] {
         let ran = run(&executable, &arguments, input);
-        assert_eq!(ran.status, Some(1000), "{:?}", ran.stderr);
+        assert_eq!(
+            ran.status,
+            Some(StatusTarget::HOST.harness_failure()),
+            "{:?}",
+            ran.stderr
+        );
         assert_eq!(ran.stdout, "");
         assert_eq!(ran.stderr.len(), 1, "{:?}", ran.stderr);
     }

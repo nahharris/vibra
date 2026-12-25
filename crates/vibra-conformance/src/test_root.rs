@@ -42,6 +42,7 @@ use vibra_workspace::{
     Executed, FailureKind, Limit, Planned, Suite, TestAssertionFailure, TestOutcome,
 };
 
+use crate::differential::Turns;
 use crate::root::{Rendering, RootError, stepper_tests_in};
 
 /// The tests of a suite as one table of roots, lowered: what every executor
@@ -146,6 +147,20 @@ pub fn run_stepper_tests(
         budget,
         vibra_host::world::HostWorld::default(),
     )
+    .map(|(executed, _)| executed)
+}
+
+/// The turns of the tests of `frame` together: every yield, and whether any test
+/// passed a checkpoint. Each test alone is held to its quota by [`executed`].
+pub(crate) fn turns(frame: &Frame) -> Turns {
+    let reports = frame.tests.iter().flat_map(|tests| &tests.reports);
+    reports.fold(Turns::default(), |all, report| {
+        let own = Turns::of_root(&report.counters, report.dispatches.len());
+        Turns {
+            yields: all.yields.saturating_add(own.yields),
+            checkpoint: all.checkpoint || own.checkpoint,
+        }
+    })
 }
 
 pub(crate) fn run_stepper_tests_in(
@@ -153,9 +168,9 @@ pub(crate) fn run_stepper_tests_in(
     quota: u64,
     budget: MemoryBudget,
     world: vibra_host::world::HostWorld,
-) -> Result<Vec<Executed>, RootError> {
+) -> Result<(Vec<Executed>, Option<Turns>), RootError> {
     let Some(plan) = plan(suite)? else {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), None));
     };
     let lowered = verified(&plan.lowered).map_err(|error| {
         RootError::Defect(format!("the lowered program does not verify: {error:?}"))
@@ -169,6 +184,7 @@ pub(crate) fn run_stepper_tests_in(
     };
     let frame = stepper_tests_in(&code, &plan.table(), quota, budget, &input)?;
     executed(&frame, &plan, suite, quota)
+        .map(|executed| (executed, Some(turns(&frame))))
 }
 
 /// Reads the frame of the test table of `plan` as the runner reads the
@@ -182,7 +198,8 @@ pub(crate) fn run_stepper_tests_in(
 /// [`RootError::Frame`] for a frame of another root or of another table, one
 /// with a report too few or too many, a report with inconsistent dispatches, whose
 /// run left more live than its module values and interned types keep, or
-/// that yielded in a run without a quota, and a failure with no origin or whose call compares at no
+/// that yielded in a run without a quota or passed a checkpoint at a quota of
+/// one without yielding, and a failure with no origin or whose call compares at no
 /// type the plan knows; [`RootError::Misfit`] for a tree that is no value of
 /// that type.
 pub fn executed(
@@ -269,10 +286,12 @@ fn outcome(
             "a test left {live} bytes live, and its module values and interned types keep {retained}"
         ));
     }
-    if quota == vibra_nexus::UNBOUNDED && yields != 0 {
-        return fault(format!(
-            "a test yielded {yields} times in a run without a quota"
-        ));
+    if !Turns::of_root(&report.counters, report.dispatches.len()).held_at(quota) {
+        return fault(if quota == vibra_nexus::UNBOUNDED {
+            format!("a test yielded {yields} times in a run without a quota")
+        } else {
+            "a test passed a checkpoint at a quota of one and did not yield".to_owned()
+        });
     }
     Ok(
         match (

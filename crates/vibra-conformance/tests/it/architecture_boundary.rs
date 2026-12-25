@@ -1636,9 +1636,12 @@ const PLATFORM_LINES: &[(&str, &str, &str)] = &[
         "the file name of a static archive",
     ),
     (
-        "crates/vibra-build/tests/it/command.rs",
-        concat!("let expected = if cfg!", "(windows) {"),
-        "the expected answer of the capability function itself",
+        "crates/vibra-conformance/tests/it/differential/demo.rs",
+        concat!(
+            "const DEFECT_STATUS: i32 = if cfg!",
+            "(windows) { 1001 } else { 101 };"
+        ),
+        "the exit status chapter 06 states for each platform",
     ),
 ];
 
@@ -1964,12 +1967,15 @@ fn the_bridge_carries_no_compiler_ir() {
     assert_eq!(
         section("dependencies"),
         BTreeSet::from([
+            // On Linux and macOS, for what the start of the process asks of the
+            // system.
+            "libc".to_owned(),
             "vibra-host".to_owned(),
             "vibra-ir".to_owned(),
             "vibra-nexus".to_owned(),
         ]),
         "the archive's dependencies are the runtime, the vocabulary of `vibra-ir`, \
-         and `vibra-host`"
+         `vibra-host`, and the system's C library"
     );
     assert!(section("build-dependencies").is_empty());
     assert!(

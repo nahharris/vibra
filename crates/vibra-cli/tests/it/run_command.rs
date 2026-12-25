@@ -760,6 +760,7 @@ fn only_caller_of_the_system_launch() {
         "crates/vibra-nexus-bridge/src/launcher.rs",
         "crates/vibra-host/tests/it/fs.rs",
         "crates/vibra-host/tests/it/system.rs",
+        "crates/vibra-host/tests/it/vectors.rs",
     ];
     let launchers = process_launchers();
     assert!(

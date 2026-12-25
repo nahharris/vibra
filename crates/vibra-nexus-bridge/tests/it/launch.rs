@@ -14,6 +14,7 @@ use vibra_diagnostics::DiagnosticCode;
 use vibra_host::driver::{
     Acquire, Action, Completion, Driver, DriverIdentity, Gate, Resolved, ResourceId,
 };
+use vibra_host::exit::RuntimeEnding;
 use vibra_host::launch::Ending;
 use vibra_host::launch_data::{self, RecordedLeaf};
 use vibra_host::recipe::{self, BindingPlan, LeafName, Limits, Provider, Resource};
@@ -394,7 +395,8 @@ pub struct Position {
     /// functions read from the thread.
     pub program: fn() -> Fixture,
     pub script: Script,
-    pub status: i32,
+    /// The returned code, or the ending of the runtime's own.
+    pub ending: Result<u8, RuntimeEnding>,
     /// How many grants the launch acquires.
     pub acquired: usize,
     pub line: Option<Line>,
@@ -402,7 +404,7 @@ pub struct Position {
     pub entered: bool,
 }
 
-/// The positions of the table, with the statuses
+/// The positions of the table, with the endings
 /// `docs/spec/06-runtime.md`, "Entry outcome", gives them.
 pub fn positions() -> Vec<Position> {
     let line = |code, message, location| {
@@ -412,36 +414,44 @@ pub fn positions() -> Vec<Position> {
             location,
         })
     };
-    let returned = |name, program, status| Position {
+    let returned = |name, program, ending| Position {
         name,
         program,
         script: Script::Faithful,
-        status,
+        ending,
         acquired: 2,
         line: None,
         entered: true,
     };
     let bound = || bound_entry(Then::Returns(0));
-    let stopped = |name, script, status, acquired, line| Position {
+    let stopped = |name, script, ending, acquired, line| Position {
         name,
         program: bound,
         script,
-        status,
+        ending,
         acquired,
         line,
         entered: false,
     };
     vec![
-        returned("a returned 0", || bound_entry(Then::Returns(0)), 0),
-        returned("a returned 7", || bound_entry(Then::Returns(7)), 7),
-        returned("a returned 255", || bound_entry(Then::Returns(255)), 255),
+        returned("a returned 0", || bound_entry(Then::Returns(0)), Ok(0)),
+        returned("a returned 7", || bound_entry(Then::Returns(7)), Ok(7)),
+        returned(
+            "a returned 255",
+            || bound_entry(Then::Returns(255)),
+            Ok(255),
+        ),
         Position {
             line: line(
                 DiagnosticCode::RuntimeInvalidCheckedProgram,
                 "the program stopped",
                 Some("app/main.vib:10..11"),
             ),
-            ..returned("a defect trap", || bound_entry(Then::Traps), 1001)
+            ..returned(
+                "a defect trap",
+                || bound_entry(Then::Traps),
+                Err(RuntimeEnding::DefectTrap),
+            )
         },
         Position {
             line: line(
@@ -452,7 +462,7 @@ pub fn positions() -> Vec<Position> {
             ..returned(
                 "a step that claims a return",
                 || bound_entry(Then::Claims),
-                1001,
+                Err(RuntimeEnding::DefectTrap),
             )
         },
         Position {
@@ -460,34 +470,34 @@ pub fn positions() -> Vec<Position> {
             ..returned(
                 "exhaustion of the program",
                 || bound_entry(Then::Exhausts),
-                1002,
+                Err(RuntimeEnding::MemoryExhausted),
             )
         },
         stopped(
             "a driver fault at acquisition",
             Script::Forgets(Provider::IoStdout),
-            1001,
+            Err(RuntimeEnding::DefectTrap),
             2,
             line(DiagnosticCode::RuntimeInvalidHostValue, "startup", None),
         ),
         stopped(
             "a full grant table",
             Script::FillsTheTable,
-            1002,
+            Err(RuntimeEnding::MemoryExhausted),
             1,
             line(DiagnosticCode::RuntimeMemoryExhausted, "startup", None),
         ),
         stopped(
             "a refused required leaf",
             Script::Refuses(Provider::IoStdout),
-            1003,
+            Err(RuntimeEnding::FailedStartup),
             1,
             line(DiagnosticCode::GrantRequiredUnavailable, "`@out`", None),
         ),
         stopped(
             "a failed acquisition",
             Script::Fails(Provider::IoStdout),
-            1003,
+            Err(RuntimeEnding::FailedStartup),
             1,
             line(
                 DiagnosticCode::GrantAcquisitionFailed,
@@ -503,7 +513,7 @@ pub fn positions() -> Vec<Position> {
                 fixture
             },
             script: Script::Faithful,
-            status: 1004,
+            ending: Err(RuntimeEnding::RefusedAdmission),
             acquired: 0,
             line: line(
                 DiagnosticCode::ToolIncompatibleArtifact,
@@ -515,7 +525,7 @@ pub fn positions() -> Vec<Position> {
         stopped(
             "a provider with no driver",
             Script::Lacks(Provider::IoStdout),
-            1004,
+            Err(RuntimeEnding::RefusedAdmission),
             0,
             line(
                 DiagnosticCode::ToolUnavailable,
@@ -551,9 +561,10 @@ fn atk_native_release_every_ending() {
 #[test]
 fn a_failed_release_is_a_line_after_the_endings_and_changes_no_status() {
     for profile in profiles() {
-        for (then, status, ending) in
-            [(Then::Returns(7), 7, None), (Then::Traps, 1001, Some(()))]
-        {
+        for (then, status, ending) in [
+            (Then::Returns(7), 7, None),
+            (Then::Traps, RuntimeEnding::DefectTrap.status(), Some(())),
+        ] {
             let fixture = bound_entry(then);
             let seen = launched(profile, &fixture, Script::FailsRelease);
             assert_eq!(exit_status(&seen.exit), status, "{then:?}");
@@ -632,7 +643,10 @@ fn failed_releases_preserve_the_startup_failure() {
                 launched(profile, &fixture, Script::StopAndFailRelease { refused });
             for seen in [&clean, &failed] {
                 assert_eq!(seen.exit, Exit::Launched(Ending::StartupFailed));
-                assert_eq!(exit_status(&seen.exit), 1003);
+                assert_eq!(
+                    exit_status(&seen.exit),
+                    RuntimeEnding::FailedStartup.status()
+                );
                 assert_eq!(seen.steps, 0);
                 assert_eq!(
                     seen.log.attempts,
@@ -673,7 +687,11 @@ fn atk_native_admission_before_startup() {
                     panic!("{name}, {how}: {:?}", seen.exit);
                 };
                 assert_eq!(refusal.fact(), fact, "{name}, {how}");
-                assert_eq!(exit_status(&seen.exit), 1004, "{name}, {how}");
+                assert_eq!(
+                    exit_status(&seen.exit),
+                    RuntimeEnding::RefusedAdmission.status(),
+                    "{name}, {how}"
+                );
                 let code = DiagnosticCode::ToolIncompatibleArtifact.as_atom();
                 assert_eq!(seen.lines.len(), 1, "{name}, {how}");
                 assert!(
@@ -710,7 +728,10 @@ fn a_provider_the_driver_lacks_is_refused_at_the_targets_name() {
                 Provider::IoStdout
             ])))
         );
-        assert_eq!(exit_status(&seen.exit), 1004);
+        assert_eq!(
+            exit_status(&seen.exit),
+            RuntimeEnding::RefusedAdmission.status()
+        );
         assert_eq!(seen.lines.len(), 1, "{:?}", seen.lines);
         let code = DiagnosticCode::ToolUnavailable.as_atom();
         assert!(seen.lines[0].starts_with(&format!("{code} ")));
@@ -778,7 +799,11 @@ fn a_plan_with_no_startup_order_is_refused_by_startup_admission() {
                 "{before}: {:?}",
                 seen.exit
             );
-            assert_eq!(exit_status(&seen.exit), 1004, "{before}");
+            assert_eq!(
+                exit_status(&seen.exit),
+                RuntimeEnding::RefusedAdmission.status(),
+                "{before}"
+            );
             assert_eq!(seen.lines.len(), 1, "{before}: {:?}", seen.lines);
             let start = format!("{} ", code.as_atom());
             assert!(seen.lines[0].starts_with(&start), "{:?}", seen.lines);
@@ -826,7 +851,7 @@ fn a_step_that_claims_a_return_is_the_defect_trap() {
             panic!("{:?}", seen.exit);
         };
         assert_eq!((*trap, origin), (Trap::InvalidCheckedProgram, &None));
-        assert_eq!(exit_status(&seen.exit), 1001);
+        assert_eq!(exit_status(&seen.exit), RuntimeEnding::DefectTrap.status());
         assert_eq!(seen.steps, 1);
     }
 }
@@ -896,7 +921,7 @@ fn atk_native_origin_record() {
                 (fixture::entry_trap_without_origin, None),
             ] {
                 let seen = launched(profile, &build(trap), Script::Faithful);
-                assert_eq!(exit_status(&seen.exit), 1001);
+                assert_eq!(exit_status(&seen.exit), RuntimeEnding::DefectTrap.status());
                 let [line] = seen.lines.as_slice() else {
                     panic!("{:?}", seen.lines);
                 };
@@ -931,6 +956,7 @@ mod harness {
     use std::ffi::OsString;
 
     use std::convert::Infallible;
+    use vibra_host::exit::StatusTarget;
     use vibra_host::launch::{DecodedTargetRun, decode_target_run};
     use vibra_host::policy;
     use vibra_host::trace::{Event, Phase};
@@ -940,7 +966,9 @@ mod harness {
     use vibra_ir::authority::{Entry, GrantToken, HostContext};
     use vibra_nexus::entry::Run;
     use vibra_nexus::{Code, Context, Step, UNBOUNDED};
-    use vibra_nexus_bridge::harness::{HARNESS_FAILURE, MAX_WORLD, launch_harness};
+    use vibra_nexus_bridge::harness::{
+        HARNESS_FAILURE, MAX_WORLD, launch_harness, on_stack,
+    };
     use vibra_nexus_bridge::{Mismatch, Refusal, SYSTEM_MEMORY_LIMIT, launch};
 
     use super::*;
@@ -1026,7 +1054,7 @@ mod harness {
             let fixture = fixture::demo(5, true);
             let (status, stdout, stderr) =
                 process(&fixture, &[quota], WORLD.as_bytes());
-            assert_eq!(status, 1001);
+            assert_eq!(status, RuntimeEnding::DefectTrap.status());
             let trap = decoded(&stdout).trap.unwrap();
             assert_eq!(trap.trap_code, Trap::InvalidHostValue.atom());
             let at = trap.origin.unwrap();
@@ -1043,6 +1071,15 @@ mod harness {
                 "{stderr:?}"
             );
             assert!(stderr[1].contains(", tail transfers 5, "), "{stderr:?}");
+            // `main` makes a value and an operand, calls, and drops the value
+            // and traps. Each of the six activations of the loop compares and
+            // branches, five make the next operand and value, and the last
+            // returns. A yield calls no routine.
+            let routines = "; routines: [nexus_call_value 1, \
+                            nexus_tail_call_value 5, nexus_ret 1, nexus_trap 1, \
+                            nexus_scalar 12, nexus_drop 1, nexus_op 11, \
+                            nexus_function 6, nexus_branch 6]; dispatches: []";
+            assert!(stderr[1].ends_with(routines), "{stderr:?}");
 
             let (status, stdout, stderr) =
                 process(&fixture::entry_code(0), &[quota], WORLD.as_bytes());
@@ -1060,11 +1097,11 @@ mod harness {
         let deep = || fixture::deep(100_000);
         let (status, stdout, _) =
             process(&deep(), &["unbounded", "65536"], WORLD.as_bytes());
-        assert_eq!(status, 1002);
+        assert_eq!(status, RuntimeEnding::MemoryExhausted.status());
         assert_eq!(decoded(&stdout).result, "@command.operationalFailure");
         // Without it the program ends: its result is no `ExitCode`.
         let (status, stdout, _) = process(&deep(), &["unbounded"], WORLD.as_bytes());
-        assert_eq!(status, 1001);
+        assert_eq!(status, RuntimeEnding::DefectTrap.status());
         assert_eq!(decoded(&stdout).result, "@command.trap");
     }
 
@@ -1073,7 +1110,14 @@ mod harness {
     /// the status is none of a program or of its endings.
     #[test]
     fn the_harnesss_own_failure_is_no_ending_of_a_program() {
-        assert_eq!(HARNESS_FAILURE, 1000);
+        for target in StatusTarget::ALL {
+            let failure = target.harness_failure();
+            assert!(
+                RuntimeEnding::ALL
+                    .iter()
+                    .all(|own| target.status(*own) != failure)
+            );
+        }
         let long = vec![b' '; usize::try_from(MAX_WORLD).unwrap() + 1];
         let world = WORLD.as_bytes();
         for (arguments, input, reason) in [
@@ -1086,6 +1130,67 @@ mod harness {
             (&["one", "much"], world, "no number of bytes"),
             (&["one", "-1"], world, "no number of bytes"),
             (&["one", "1", "2"], world, "expected a quota"),
+            (&["stack=65536"], world, "neither `one` nor `unbounded`"),
+            (&["one", "=1"], world, "unknown control ``"),
+            (&["one", "Stack=65536"], world, "unknown control `Stack`"),
+            (&["one", "1", "heap=1"], world, "unknown control `heap`"),
+            (&["one", "stack=0"], world, "no number of bytes"),
+            (&["one", "stack=-1"], world, "no number of bytes"),
+            (&["one", "stack=64 KiB"], world, "no number of bytes"),
+            (
+                &["one", "stack=65536", "stack=65536"],
+                world,
+                "`stack` is given twice",
+            ),
+            (&["one", "stack=65536", "1"], world, "expected a quota"),
+            (&["one", "driver="], world, "names no fault"),
+            (&["one", "driver=none"], world, "names no fault"),
+            (
+                &["one", "driver=observed:fs.readText:1"],
+                world,
+                "names no fault",
+            ),
+            (&["one", "driver=wrongReply"], world, "names no fault"),
+            (
+                &["one", "driver=wrongReply:fs.readText"],
+                world,
+                "names no fault",
+            ),
+            (
+                &["one", "driver=wrongReply:fs.readText:0"],
+                world,
+                "names no fault",
+            ),
+            (
+                &["one", "driver=wrongReply:fs.readText:+1"],
+                world,
+                "names no fault",
+            ),
+            (
+                &["one", "driver=wrongReply:fs.readText:1:1"],
+                world,
+                "names no fault",
+            ),
+            (
+                &["one", "driver=wrongReply:fs.read:1"],
+                world,
+                "names no fault",
+            ),
+            (
+                &["one", "driver=WrongReply:fs.readText:1"],
+                world,
+                "names no fault",
+            ),
+            (
+                &["one", "driver=late:fs.readText:1"],
+                world,
+                "names no fault",
+            ),
+            (
+                &["one", "driver=observed", "driver=observed"],
+                world,
+                "`driver` is given twice",
+            ),
         ] {
             let before = steps();
             let (status, stdout, stderr) =
@@ -1095,6 +1200,63 @@ mod harness {
             assert_eq!(stderr.len(), 1, "{stderr:?}");
             assert!(stderr[0].contains(reason), "{stderr:?}");
             assert_eq!(steps(), before, "{arguments:?}");
+        }
+    }
+
+    /// The launch runs on a thread of its own exactly when the arguments ask
+    /// for a stack, and does not run when the system has none of that size.
+    /// Arguments the harness refuses reach the launch, which reports them.
+    #[test]
+    fn a_stack_control_gives_the_launch_its_own_thread() {
+        let caller = std::thread::current().id();
+        let run = |arguments: &[&str]| {
+            let arguments = arguments.iter().map(OsString::from).collect::<Vec<_>>();
+            let (mut stderr, mut ran_on) = (Vec::new(), None);
+            let status = on_stack(&arguments, &mut stderr, || {
+                ran_on = Some(std::thread::current().id());
+                7
+            });
+            (status, ran_on, String::from_utf8(stderr).unwrap())
+        };
+        for arguments in [
+            &["one"][..],
+            &["one", "65536"],
+            &["one", "stack=0"],
+            &["one", "stack=65536", "heap=1"],
+        ] {
+            assert_eq!(run(arguments), (7, Some(caller), String::new()));
+        }
+        for arguments in [
+            &["one", "stack=262144"][..],
+            &["unbounded", "65536", "stack=262144"],
+        ] {
+            let (status, ran_on, stderr) = run(arguments);
+            assert_eq!((status, stderr.as_str()), (7, ""));
+            assert!(ran_on.is_some_and(|thread| thread != caller));
+        }
+        // An exbibyte.
+        let (status, ran_on, stderr) = run(&["one", "stack=1152921504606846976"]);
+        assert_eq!((status, ran_on), (HARNESS_FAILURE, None));
+        assert!(stderr.contains("no thread with a stack of"), "{stderr}");
+    }
+
+    /// 06 Entry outcome: "passes application codes 0 to 255 unchanged". Each
+    /// code comes out of the launch as itself, also those that are the status
+    /// of a runtime ending, and the document has the code.
+    #[test]
+    fn every_application_code_is_the_status_and_is_recorded() {
+        for code in 0..=u8::MAX {
+            let (status, stdout, _) =
+                process(&fixture::entry_code(code), &["one"], WORLD.as_bytes());
+            assert_eq!(status, i32::from(code));
+            let document = decoded(&stdout);
+            assert_eq!(document.application_code, Some(code));
+            let result = if code == 0 {
+                "@command.ok"
+            } else {
+                "@command.programFailed"
+            };
+            assert_eq!(document.result, result, "{code}");
         }
     }
 
@@ -1125,7 +1287,11 @@ mod harness {
                             )
                         };
                         let stderr = String::from_utf8(stderr).unwrap();
-                        assert_eq!(status, 1004, "{name}, {how}: {stderr}");
+                        assert_eq!(
+                            status,
+                            RuntimeEnding::RefusedAdmission.status(),
+                            "{name}, {how}: {stderr}"
+                        );
                         assert_eq!(steps(), before, "{name}, {how}");
                         assert!(stdout.is_empty(), "{name}, {how}");
                         assert_eq!(rest, input, "{name}, {how}");
@@ -1274,7 +1440,10 @@ mod harness {
             assert_eq!(failed.lines.len(), 2);
             let stopped =
                 launched(profile, &fixture, Script::Refuses(Provider::FsDirectory));
-            assert_eq!(exit_status(&stopped.exit), 1003);
+            assert_eq!(
+                exit_status(&stopped.exit),
+                RuntimeEnding::FailedStartup.status()
+            );
             assert_eq!(stopped.steps, 0);
             assert_eq!(stopped.log.actions, ["env.readArgs"]);
             assert_eq!(stopped.log.acquired.len(), 1);
@@ -1301,7 +1470,11 @@ mod harness {
                     ))),
                     "{list:?}"
                 );
-                assert_eq!(exit_status(&seen.exit), 1004, "{list:?}");
+                assert_eq!(
+                    exit_status(&seen.exit),
+                    RuntimeEnding::RefusedAdmission.status(),
+                    "{list:?}"
+                );
                 assert_eq!((seen.log.built, seen.log.calls), (0, 0), "{list:?}");
                 assert_eq!(seen.steps, 0, "{list:?}");
             }
@@ -1317,7 +1490,7 @@ mod harness {
         for quota in QUOTAS {
             let (status, stdout, stderr) =
                 process(&program, &[quota], WORLD.as_bytes());
-            assert_eq!(status, 1001, "{stderr:?}");
+            assert_eq!(status, RuntimeEnding::DefectTrap.status(), "{stderr:?}");
             let defect = Trap::InvalidCheckedProgram.atom();
             assert!(stderr[0].starts_with(&format!("{defect} ")), "{stderr:?}");
             let run = decoded(&stdout);

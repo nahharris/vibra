@@ -1,0 +1,13 @@
+operation = "driverBuild"
+profile = "nativeV1"
+
+[inputs]
+fixture = "minimalBinary"
+fault = "version-mismatch"
+
+[expect]
+code = "@tool.incompatibleToolchain"
+level = "@error"
+location = "none"
+target = "requested"
+toolchain = "selected"

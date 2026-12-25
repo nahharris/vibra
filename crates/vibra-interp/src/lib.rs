@@ -154,6 +154,8 @@ pub struct Instrumentation {
     /// How many checked nodes were evaluated, and in a test body the
     /// reductions charged for the operations of its world.
     pub reduction_count: u64,
+    /// New storage-bearing values and whole imports charged by the machine.
+    pub allocation_count: u64,
     /// How many module-value initializers started: each module value read
     /// at all is initialized once per execution.
     pub module_value_initializations: u64,

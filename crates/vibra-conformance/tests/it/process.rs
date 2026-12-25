@@ -11,6 +11,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use vibra_conformance::process::{self, Captured, Limits, RunError};
+use vibra_host::exit::RuntimeEnding;
 
 /// The variable that makes this binary a child, and names its role.
 const ROLE: &str = "VIBRA_PROCESS_TEST_CHILD";
@@ -61,7 +62,14 @@ fn child() {
             stdout.write_all(&input).unwrap();
             stderr.write_all(b"echoed\n").unwrap();
         }
-        other => panic!("no role {other:?}"),
+        Some("abort") => std::process::abort(),
+        Some(role) => {
+            let status = role
+                .strip_prefix("exit ")
+                .and_then(|code| code.parse().ok());
+            std::process::exit(status.unwrap_or_else(|| panic!("no role {role}")))
+        }
+        None => panic!("no role {role:?}"),
     }
     stdout.flush().unwrap();
     stderr.flush().unwrap();
@@ -194,4 +202,39 @@ fn an_absent_program_does_not_start() {
         .expect_err("no such program");
     assert!(matches!(error, RunError::Start(_)), "{error:?}");
     assert!(error.to_string().contains("did not start"), "{error}");
+}
+
+/// A parent reads the status a child exits with unchanged: the ends of the
+/// application codes, the statuses the runtime's endings have here, and the
+/// numbers a shell shows for a termination by a signal, 128 and more.
+#[test]
+fn a_parent_reads_the_status_a_child_exits_with() {
+    let codes = [0, 1, 101, 102, 103, 104, 127, 128, 134, 137, 255];
+    for status in codes
+        .into_iter()
+        .chain(RuntimeEnding::ALL.map(RuntimeEnding::status))
+    {
+        let ended = ran(&format!("exit {status}"), b"", Limits::default())
+            .expect("the child ends");
+        assert_eq!(ended.exit_status(), Ok(status));
+    }
+}
+
+/// 06 Entry outcome: on Linux and macOS "a process that a signal terminated has
+/// no exit status". Its parent reads the signal, never the status of an ending
+/// or the application code a shell would show for it.
+#[cfg(unix)]
+#[test]
+fn a_signal_termination_is_no_exit_status() {
+    use std::os::unix::process::ExitStatusExt;
+
+    let ended = ran("abort", b"", Limits::default()).expect("the child ends");
+    assert_eq!(ended.status.code(), None, "{ended:?}");
+    assert_eq!(ended.status.signal(), Some(6), "SIGABRT: {ended:?}");
+    let reason = ended.exit_status().expect_err("it did not exit");
+    assert!(reason.contains("did not exit: signal: 6"), "{reason}");
+
+    let exited = ran("exit 134", b"", Limits::default()).expect("the child ends");
+    assert_eq!(exited.status.signal(), None, "{exited:?}");
+    assert_eq!(exited.exit_status(), Ok(134));
 }

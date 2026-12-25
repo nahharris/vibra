@@ -281,6 +281,29 @@ fn atk_posix_exclusive_create() {
     assert_eq!(sandbox.outside_snapshot(), outside, "{row}: the outside");
 }
 
+/// The mode a creation passes is the mode the entry gets, less the process's
+/// mask, which an entry of the standard library shows. `openat` takes the mode
+/// as a variadic argument, which Apple's convention for arm64 passes on the
+/// stack and the others in a register.
+#[test]
+fn a_created_entry_has_the_mode_the_call_passes() {
+    let sandbox = Sandbox::new("mode");
+    let mode = |name: &str| {
+        let entry = fs::metadata(sandbox.inside().join(name)).unwrap();
+        entry.permissions().mode() & 0o7777
+    };
+    fs::write(sandbox.inside().join("masked"), "").unwrap();
+    fs::create_dir(sandbox.inside().join("masked.d")).unwrap();
+    let root = sandbox.root();
+    let parent = root.open_parent(&[]).unwrap();
+    parent.create_new("new").unwrap();
+    parent.create_for_publish("staged").unwrap();
+    parent.create_directory("made.d").unwrap();
+    assert_eq!(mode("new"), 0o644 & mode("masked"));
+    assert_eq!(mode("staged"), 0o644 & mode("masked"));
+    assert_eq!(mode("made.d"), 0o755 & mode("masked.d"));
+}
+
 // Row `ATK-posix-rename-replaces`: the publish sequence with a second
 // descriptor holding `main.vib` open.
 #[test]

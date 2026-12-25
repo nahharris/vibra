@@ -6,6 +6,7 @@
 //! after the call grows with its depth.
 
 use vibra_build::{ArchiveProfile, build_root};
+use vibra_host::exit::RuntimeEnding;
 use vibra_host::root_data::{
     RootCounters as Counters, RootEnding, RootKind, decode_frame,
 };
@@ -126,14 +127,26 @@ const PENDING: &[(&str, &str)] = &[
     ),
 ];
 
-/// The counters of the root `modules`, which performs `effects`, at `depth`, built in `tree`, run at a
-/// quota of one and unbounded: the two runs return `ExitCode(0)` with the
-/// same counters but the yields, and hold no more than they retain.
+/// [`counters_under`] no control.
 pub(crate) fn counters(
     tree: &Tree,
     effects: &str,
     modules: &[(&str, &str)],
     depth: u32,
+) -> Option<Counters> {
+    counters_under(tree, effects, modules, depth, &[])
+}
+
+/// The counters of the root `modules`, which performs `effects`, at `depth`,
+/// built in `tree`, run under the named `controls` of the harness at a quota of
+/// one and unbounded: the two runs return `ExitCode(0)` with the same counters
+/// but the yields, and hold no more than they retain.
+pub(crate) fn counters_under(
+    tree: &Tree,
+    effects: &str,
+    modules: &[(&str, &str)],
+    depth: u32,
+    controls: &[&str],
 ) -> Option<Counters> {
     let sources: Vec<(&str, String)> = modules
         .iter()
@@ -149,7 +162,7 @@ pub(crate) fn counters(
     let built = build_root(&prepared.program, RootKind::Expression, "root", &options)
         .unwrap_or_else(|error| panic!("{sources:?}: {error}"));
     let [one, unbounded] = ["one", "unbounded"].map(|quota| {
-        let ran = run(&built.executable, &[quota], b"");
+        let ran = run(&built.executable, &[&[quota], controls].concat(), b"");
         assert_eq!(ran.status, Some(0), "{quota}: {:?}", ran.stderr);
         let line = ran.stdout.strip_suffix('\n').expect("an ended line");
         let frame = decode_frame(line.as_bytes()).unwrap();
@@ -237,7 +250,11 @@ fn registry_fold_in_a_linked_root() {
             build_root(&program, RootKind::Expression, "fold", &options).unwrap();
         for quota in ["one", "unbounded"] {
             let ran = run(&built.executable, &[quota], b"");
-            let status = if expected.is_some() { 0 } else { 1001 };
+            let status = if expected.is_some() {
+                0
+            } else {
+                RuntimeEnding::DefectTrap.status()
+            };
             assert_eq!(ran.status, Some(status), "{quota}: {:?}", ran.stderr);
             let frame = decode_frame(ran.stdout.trim_end().as_bytes()).unwrap();
             if let Some(n) = expected {

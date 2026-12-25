@@ -19,7 +19,7 @@ separately from owner decisions.
 | C4 | accepted | — | Version the expanded manifest and retain the portable preimage. The closed v2 record lacks required provenance. | M3 01–03 |
 | C6.1 | accepted | C6 | Use 101–104 on Linux and macOS. Keep Windows at 1001–1004. | M2 01 |
 | C3.1 | accepted | C3 | Report a missing SDK separately from an installed but incompatible toolchain. | M2 11 |
-| C3.2 | proposed | C3.1 | Review the two new spellings, process-spawn classification and controlled case fields. | M2 11 |
+| C3.2 | accepted | C3.1 | Accepted as drafted on 2026-12-25: the two new spellings, the refusal order, archive and process-spawn classification, and the controlled case fields. | M2 11 |
 | C4.1 | accepted | C4, C3 | Use `@build.v3` with target evidence and platform provenance. Preserve the last valid generation. | M3 01–03 |
 | C4.2 | proposed | C4.1 | Freeze ordering, preimages, output selection and publication recovery vectors. | M3 01 |
 | C5 | waiting | T1, C6.1, C3.2, C4.2 | Review cutover with actual target and install evidence. | M3 08–11 |
@@ -29,7 +29,7 @@ separately from owner decisions.
 [M3](m3/README.md#step-table) drafts for step size, missing edges and
 splits. Review M1 03’s private observation protocol and M3 02’s publication
 scope first. No step is approved for implementation by this record.
-C3.2 and C4.2 remain specification drafting work. C5 needs measured evidence.
+C4.2 remains specification drafting work. C5 needs measured evidence.
 
 ## C1 Inventory
 
@@ -86,22 +86,25 @@ returns, all four failures, deliberate collisions and signal termination.
 **M2 prerequisite for build failure cases, M3 for publication.**
 [Chapter 07](../../spec/07-diagnostics-and-conformance.md#diagnostics-are-a-language-surface)
 and the M4 rulings cover the existing cases. The owner chose separate
-categories for a missing SDK and an incompatible version. C3.2 proposes
-the spellings below. Both new entries would be `@error` without a source
+categories for a missing SDK and an incompatible version. C3.2 fixes
+the spellings below. Both new entries are `@error` without a source
 location. Keep the target and toolchain in diagnostic context.
 
 | Single fault | Diagnostic | Authority |
 | --- | --- | --- |
 | Unsupported triple | `@tool.unsupportedTarget` | 07 |
-| Linker absent | `@tool.missingLinkTool` | 07 |
-| Required SDK absent | `@tool.missingSdk` | Proposed spelling |
-| Present SDK, compiler or linker fails version pin | `@tool.incompatibleToolchain` | Proposed spelling |
+| Linker absent (including Linux compiler driver) | `@tool.missingLinkTool` | 07 |
+| Required SDK absent (including Linux C library startup or link files queried at discovery) | `@tool.missingSdk` | 07 |
+| Present SDK, compiler or linker fails version pin | `@tool.incompatibleToolchain` | 07 |
 | Build file or directory cannot be read or written | `@tool.buildFileFailed` | M4 follow-up |
+| Runtime archive declares another target or launcher profile before linking | `@tool.incompatibleArtifact` | 05, 07 |
 | Linker runs and fails | `@tool.linkFailed` | 07 |
 | Runtime refuses incompatible artifact | `@tool.incompatibleArtifact` | 07 |
 
 Distinguish an absent SDK from an unreadable file inside a selected SDK.
-Settle failure precedence and process-spawn errors before implementation.
+Chapters 05 and 07 hold the accepted contract. Read [precedence and spawn failures](../../spec/05-tooling.md#native-driver-refusals)
+and [controlled cases](../../spec/07-diagnostics-and-conformance.md#controlled-driver-cases)
+before implementing driver refusals.
 For each vector repair only the injected fault and require a successful
 retry. Update 05, 07, schema and registry tests together.
 

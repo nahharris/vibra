@@ -2,6 +2,7 @@
 //! bytes its encoder writes and no others.
 
 use vibra_diagnostics::{ByteSpan, DiagnosticCode, Level};
+use vibra_host::exit::RuntimeEnding;
 use vibra_host::launch_data;
 use vibra_host::root_data::{
     Frame, FrameDiagnostic, FrameDispatch, FrameError, FrameFailure,
@@ -284,7 +285,11 @@ fn the_interned_nodes_of_a_frame_are_read_as_written() {
 fn the_status_of_an_ending_is_fixed() {
     assert_eq!(
         RootEnding::ALL.map(RootEnding::status),
-        [0, 1001, 1002],
+        [
+            0,
+            RuntimeEnding::DefectTrap.status(),
+            RuntimeEnding::MemoryExhausted.status()
+        ],
         "a root that returned, a trap, memory exhaustion"
     );
     let exhausted = FrameDiagnostic::memory_exhausted();

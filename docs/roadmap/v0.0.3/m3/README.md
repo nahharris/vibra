@@ -79,7 +79,9 @@ registry, a debugger, and service recovery.
   content digest and build profile, including harness versus system, even
   with a newer timestamp (M4 B-11). Resolve [C4](../contracts.md#c4-build-record-and-publication)
   before exposing any new fields. Keep the CLI usable without link tools
-  for interpreter operations.
+  for interpreter operations. Make the paths of the command line absolute
+  before they reach the driver: `link.exe` reads an argument that starts
+  with `@` as a file of options.
 - **04–06** compare raw bytes of the executable and manifest separately.
   After dependency fetch, disable network access, isolate output and cache
   roots, change checkout lengths and rebuild from scratch. Record the first

@@ -43,26 +43,60 @@ pub(crate) fn is_file(path: &Path) -> bool {
     path.is_file()
 }
 
-pub(crate) fn is_dir(path: &Path) -> bool {
-    path.is_dir()
+/// Only an absent candidate permits discovery to continue.
+fn candidate<T>(
+    path: &Path,
+    result: std::io::Result<T>,
+) -> Result<Option<T>, BuildError> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(BuildError::DiscoveryIo {
+            path: path.to_owned(),
+            error,
+        }),
+    }
 }
 
-/// The text of a file, or `None` when it cannot be read.
-pub(crate) fn read_text(path: &Path) -> Option<String> {
-    std::fs::read_to_string(path).ok()
+pub(crate) fn file(path: &Path) -> Result<bool, BuildError> {
+    Ok(candidate(path, std::fs::metadata(path))?.is_some_and(|m| m.is_file()))
 }
 
-/// The names of the entries of a directory, sorted; empty when it cannot be
-/// read.
-pub(crate) fn entry_names(path: &Path) -> Vec<String> {
-    let mut names = std::fs::read_dir(path)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .filter_map(|entry| entry.file_name().into_string().ok())
-        .collect::<Vec<_>>();
+pub(crate) fn directory(path: &Path) -> Result<bool, BuildError> {
+    Ok(candidate(path, std::fs::metadata(path))?.is_some_and(|m| m.is_dir()))
+}
+
+pub(crate) fn readable(path: &Path) -> Result<bool, BuildError> {
+    if !file(path)? {
+        return Ok(false);
+    }
+    std::fs::File::open(path)
+        .map(|_| true)
+        .map_err(|error| BuildError::DiscoveryIo {
+            path: path.to_owned(),
+            error,
+        })
+}
+
+pub(crate) fn read_text(path: &Path) -> Result<Option<String>, BuildError> {
+    candidate(path, std::fs::read_to_string(path))
+}
+
+pub(crate) fn entry_names(path: &Path) -> Result<Vec<String>, BuildError> {
+    let mut names = Vec::new();
+    if let Some(entries) = candidate(path, std::fs::read_dir(path))? {
+        for entry in entries {
+            let entry = entry.map_err(|error| BuildError::DiscoveryIo {
+                path: path.to_owned(),
+                error,
+            })?;
+            if let Ok(name) = entry.file_name().into_string() {
+                names.push(name);
+            }
+        }
+    }
     names.sort();
-    names
+    Ok(names)
 }
 
 /// The target whose build owns these filesystem operations.
@@ -87,6 +121,15 @@ impl BuildFiles<'_> {
         }
     }
 
+    pub(crate) fn archive(
+        &self,
+        path: &Path,
+    ) -> Result<Option<crate::contents::Contents>, BuildError> {
+        std::fs::File::open(path)
+            .and_then(|mut file| crate::contents::contents(&mut file))
+            .map_err(|error| self.io_error("read the runtime archive", path, &error))
+    }
+
     pub(crate) fn create_dir_all(&self, path: &Path) -> Result<(), BuildError> {
         std::fs::create_dir_all(path)
             .map_err(|error| self.io_error("create the directory", path, &error))
@@ -103,11 +146,27 @@ impl BuildFiles<'_> {
 
     /// Removes a file; a file that is not there is not an error.
     pub(crate) fn remove_file(&self, path: &Path) -> Result<(), BuildError> {
-        match std::fs::remove_file(path) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(self.io_error("remove the file", path, &error)),
-        }
+        removed(path).map_err(|error| self.io_error("remove the file", path, &error))
+    }
+}
+
+/// Removes the output of a link that ended with `failure`, and answers the
+/// error of the build: `failure`, which names the output where it remains.
+pub(crate) fn without_output(path: &Path, failure: BuildError) -> BuildError {
+    match removed(path) {
+        Ok(()) => failure,
+        Err(error) => BuildError::OutputRemains {
+            failure: Box::new(failure),
+            path: path.to_owned(),
+            message: error.to_string(),
+        },
+    }
+}
+
+fn removed(path: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
     }
 }
 

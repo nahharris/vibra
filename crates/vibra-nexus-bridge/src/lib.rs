@@ -174,9 +174,10 @@
 //! which launches an admitted program as [`launch`] does, on a deterministic
 //! world read from standard input after admission, and under a quota. Its
 //! standard output is
-//! one `@targetRun.v2` document, and the counters of the context go to standard
-//! error: see the documentation of the `harness` module. The shipped `system`
-//! launcher does not contain any of it.
+//! one `@targetRun.v2` document, and the counters of the context, the units it
+//! charged and the calls of each routine among them, go to standard error: see
+//! the documentation of the `harness` module. The shipped `system` launcher does
+//! not contain any of it, and its archive counts neither.
 //!
 //! ## The root record and the frame
 //!
@@ -211,7 +212,7 @@
 //! | --- | --- |
 //! | `format` | `@rootFrame.v4` |
 //! | `root` | the `root` of the record |
-//! | `ending` | `@returned`, status 0; `@trap`, 1001; `@memoryExhausted`, 1002 |
+//! | `ending` | `@returned`, status 0; `@trap` and `@memoryExhausted`, the status of that ending on the platform |
 //! | `diagnostics` | a list of `{code level origin}`: the code and its level, and the origin `{sourceId start end}` when the ending has one. Empty for `@returned`; the one of the trap for `@trap`; the one of the host event, without origin, for `@memoryExhausted` |
 //! | `counters` | `{yields peakFrames tailTransfers peakLive live retained}`, each a `u64`: of the context when the run ended and its result was released; `retained` is what the module values keep and the bytes of the type nodes the context interned, which it never frees |
 //! | `dispatches` | a list of `{op invocation room}`: the host operations the run submitted. A root has no host, so the list is empty |
@@ -247,12 +248,15 @@
 //!
 //! # Safety argument
 //!
-//! `unsafe` is used for four things only, each a single operation with a
+//! `unsafe` is used for five things only, each a single operation with a
 //! `// SAFETY:` comment: (a) turning the handle generated code passes back
 //! into the session, (b) reading the descriptor (its version first, through its
 //! address), its tables, a list of indices, and a reply shape with explicit
-//! lengths, (c) calling a step function through its pointer, and (d) declaring
-//! `#[unsafe(no_mangle)] extern "C"` items and the one extern static. No pointer into the value store or the cell stack crosses the
+//! lengths, (c) calling a step function through its pointer, (d) declaring
+//! `#[unsafe(no_mangle)] extern "C"` items and the one extern static, and (e)
+//! ignoring `SIGPIPE` on Linux and macOS, in `main`. The audit of every site is
+//! `docs/roadmap/v0.0.3/m1/bridge-audit.md`. No pointer into the value store or
+//! the cell stack crosses the
 //! boundary, and no routine panics: a routine that is misused records the
 //! toolchain-defect trap and answers a status. The archive is built with the
 //! workspace profile, in which a panic would unwind; Cargo cannot set

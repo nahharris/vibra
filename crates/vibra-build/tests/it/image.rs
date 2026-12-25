@@ -1,19 +1,20 @@
-//! The descriptor of an emitted Windows object, read back from its bytes: the
-//! COFF sections, symbols, and 64-bit absolute relocations it needs, and the
-//! tables of the bridge's `VibraProgram`.
+//! The descriptor of an emitted object, read back from its bytes: the sections,
+//! symbols, and 64-bit absolute relocations it needs, and the tables of the
+//! bridge's `VibraProgram`. An address is an offset in the file, so that a test
+//! can write to one.
 
 use std::collections::HashMap;
 use std::mem::{offset_of, size_of};
 
+use object::{
+    BinaryFormat, File, Object, ObjectSection, ObjectSymbol, RelocationKind,
+    RelocationTarget, Symbol,
+};
 use vibra_nexus_bridge::{
     ABI_VERSION, NexusContext, OwnedProgram, PROGRAM_SYMBOL, STATUS_WAIT,
     VibraConstant, VibraFunction, VibraImplementation, VibraParam, VibraProgram,
     VibraTable, VibraType,
 };
-
-/// `IMAGE_REL_AMD64_ADDR64`: the 64-bit address of the symbol plus the value
-/// that stands in the field.
-const ADDR64: u16 = 1;
 
 /// The bytes of an object. Every address below is an offset in them, and
 /// `pointers` gives the address each relocated field holds.
@@ -27,20 +28,12 @@ impl Image<'_> {
         self.bytes[at..at + N].try_into().expect("a field")
     }
 
-    fn u16(&self, at: usize) -> u16 {
-        u16::from_le_bytes(self.field(at))
-    }
-
     fn u32(&self, at: usize) -> u32 {
         u32::from_le_bytes(self.field(at))
     }
 
     fn u64(&self, at: usize) -> u64 {
         u64::from_le_bytes(self.field(at))
-    }
-
-    fn size(&self, at: usize) -> usize {
-        usize::try_from(self.u32(at)).expect("an offset")
     }
 
     /// The addresses of the rows of the table at `at`, each of `size` bytes.
@@ -60,63 +53,71 @@ impl Image<'_> {
     }
 }
 
-/// Reads the object, and finds the address of the descriptor in it.
+/// The address in the file of the place `symbol` names, for one defined in a
+/// section. A function of the runtime has no address before the link.
+fn place(file: &File<'_>, symbol: &Symbol<'_, '_>) -> Option<u64> {
+    let section = file.section_by_index(symbol.section_index()?).ok()?;
+    let (start, _) = section.file_range()?;
+    Some(start + (symbol.address() - section.address()))
+}
+
+/// Reads the object, and finds the address of the descriptor in it. Nothing
+/// here asks for the format: what differs between two is the reader's to know,
+/// but for the `_` a Mach-O object writes before each name.
 fn read(bytes: &[u8]) -> (Image<'_>, usize) {
+    let file = File::parse(bytes).expect("an object file");
     let mut image = Image {
         bytes,
         pointers: HashMap::new(),
     };
-    assert_eq!(image.u16(0), 0x8664, "an object for x86-64");
-    let headers = 20 + usize::from(image.u16(16));
-    let sections = (0..usize::from(image.u16(2)))
-        .map(|index| headers + 40 * index)
-        .collect::<Vec<_>>();
-    let symbols = image.size(8);
-    let strings = symbols + 18 * image.size(12);
-
-    // The address a symbol names, for one defined in a section.
-    let place = |image: &Image<'_>, index: usize| {
-        let symbol = symbols + 18 * index;
-        let section = usize::from(image.u16(symbol + 12)).checked_sub(1)?;
-        Some(image.size(*sections.get(section)? + 20) + image.size(symbol + 8))
-    };
-
-    let mut pointers = HashMap::new();
-    for &section in &sections {
-        let (base, relocations) = (image.size(section + 20), image.size(section + 24));
-        let count = image.u16(section + 32);
-        assert!(count < u16::MAX, "the count is in the header");
-        for index in 0..usize::from(count) {
-            let relocation = relocations + 10 * index;
-            if image.u16(relocation + 8) != ADDR64 {
+    let address = |at: u64| usize::try_from(at).expect("an address");
+    for section in file.sections() {
+        let Some((start, _)) = section.file_range() else {
+            continue;
+        };
+        for (offset, relocation) in section.relocations() {
+            if relocation.size() != 64 || relocation.kind() != RelocationKind::Absolute
+            {
                 continue;
             }
-            let at = base + image.size(relocation);
-            // A function of the runtime has no address before the link.
-            if let Some(target) = place(&image, image.size(relocation + 4)) {
-                let addend = usize::try_from(image.u64(at)).expect("an addend");
-                pointers.insert(at, target + addend);
+            let target = match relocation.target() {
+                RelocationTarget::Symbol(index) => {
+                    place(&file, &file.symbol_by_index(index).expect("a symbol"))
+                }
+                RelocationTarget::Section(index) => file
+                    .section_by_index(index)
+                    .expect("a section")
+                    .file_range()
+                    .map(|(start, _)| start),
+                _ => None,
+            };
+            let at = address(start + offset);
+            // COFF and Mach-O keep the addend in the field, and ELF beside it.
+            let in_field = if relocation.has_implicit_addend() {
+                i64::try_from(image.u64(at)).expect("an addend")
+            } else {
+                0
+            };
+            if let Some(target) = target {
+                let addend = relocation.addend() + in_field;
+                let target = target.checked_add_signed(addend).expect("an address");
+                image.pointers.insert(at, address(target));
             }
         }
     }
-    image.pointers = pointers;
-
-    let mut index = 0;
-    while symbols + 18 * index < strings {
-        let symbol = symbols + 18 * index;
-        let name = if image.u32(symbol) == 0 {
-            let at = strings + image.size(symbol + 4);
-            bytes[at..].split(|byte| *byte == 0).next()
-        } else {
-            bytes[symbol..symbol + 8].split(|byte| *byte == 0).next()
-        };
-        if name == Some(PROGRAM_SYMBOL.as_bytes()) {
-            let at = place(&image, index).expect("the descriptor is defined");
-            return (image, at);
-        }
-        index += 1 + usize::from(bytes[symbol + 17]);
-    }
-    panic!("the object defines no descriptor")
+    let descriptor = file
+        .symbols()
+        .find(|symbol| {
+            let name = symbol.name().expect("a name");
+            let written = match file.format() {
+                BinaryFormat::MachO => name.strip_prefix('_'),
+                _ => Some(name),
+            };
+            written == Some(PROGRAM_SYMBOL) && symbol.is_definition()
+        })
+        .expect("the object defines a descriptor");
+    let at = place(&file, &descriptor).expect("the descriptor is defined");
+    (image, address(at))
 }
 
 /// The object in `bytes`, whose descriptor states the version of the runtime ABI
@@ -266,5 +267,27 @@ pub(crate) fn descriptor(bytes: &[u8]) -> OwnedProgram {
         .into_iter()
         .map(|row| image.u32(row))
         .collect(),
+    }
+}
+
+/// The descriptor of each format is found, and the edit of its version changes
+/// that word and no other byte. It reads and writes objects alone, so it holds
+/// for every target on every host.
+#[test]
+fn the_version_of_an_object_is_edited_in_every_format() {
+    let prepared = crate::targets::slice_case("V2-RUNTIME-slice-reads-twice");
+    for triple in vibra_codegen::SUPPORTED_TRIPLES {
+        let object = vibra_build::build_object(&prepared, triple).unwrap();
+        let before = object.into_bytes();
+        let after = with_the_next_abi(before.clone());
+        assert_eq!(before.len(), after.len(), "{triple}");
+        let (one, other) = (descriptor(&before), descriptor(&after));
+        assert_eq!(one.head.abi, ABI_VERSION, "{triple}");
+        assert_eq!(other.head.abi, ABI_VERSION + 1, "{triple}");
+        assert_eq!(one.triple, triple.as_bytes());
+        assert!(one.functions.iter().all(|row| row.step.is_some()));
+        assert!(!one.functions.is_empty() && !one.launch_record.is_empty());
+        let changed = (0..before.len()).filter(|&at| before[at] != after[at]);
+        assert_eq!(changed.count(), 1, "{triple}");
     }
 }

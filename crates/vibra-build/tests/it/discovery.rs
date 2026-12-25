@@ -5,7 +5,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use vibra_build::{BuildError, Sources, Toolchain, native_target};
+use vibra_build::{
+    BuildError, Driver, LinkSources, LinkTools, Profile, Sources, Toolchain,
+    native_target,
+};
 
 use crate::linked::not_run;
 
@@ -142,15 +145,14 @@ fn the_missing_tool_error_says_what_was_looked_for_and_where() {
     let tree = Tree::new("missing");
     // Nothing known at all.
     let error = Toolchain::discover(&Sources::default()).expect_err("nothing");
-    let BuildError::MissingLinkTool { searched } = &error else {
+    let BuildError::MissingLinkTool { searched, .. } = &error else {
         panic!("not a missing tool: {error}");
     };
-    assert_eq!(searched.len(), 2, "{searched:#?}");
+    assert_eq!(searched.len(), 1, "{searched:#?}");
     assert!(
         searched[0].contains("vswhere.exe reported none"),
         "{searched:#?}"
     );
-    assert!(searched[1].contains("Windows SDK root"), "{searched:#?}");
 
     // Everything named and nothing there: the same lines every time.
     let nowhere = Sources {
@@ -161,12 +163,12 @@ fn the_missing_tool_error_says_what_was_looked_for_and_where() {
     let first = Toolchain::discover(&nowhere).expect_err("nothing there");
     let second = Toolchain::discover(&nowhere).expect_err("nothing there");
     assert_eq!(first.to_string(), second.to_string());
-    let BuildError::MissingLinkTool { searched } = &first else {
+    let BuildError::MissingLinkTool { searched, .. } = &first else {
         panic!("not a missing tool: {first}");
     };
-    assert_eq!(searched.len(), 2, "{searched:#?}");
+    assert_eq!(searched.len(), 1, "{searched:#?}");
     assert!(searched[0].contains("Microsoft.VCToolsVersion.default.txt"));
-    assert!(searched[1].contains("ucrt\\x64\\ucrt.lib"));
+
     assert!(
         first
             .to_string()
@@ -177,12 +179,45 @@ fn the_missing_tool_error_says_what_was_looked_for_and_where() {
     tree.file("vs/VC/Tools/MSVC/14.1.0/lib/x64/msvcrt.lib");
     sdk(&tree, "kits", "10.0.1.0");
     let error = Toolchain::discover(&nowhere).expect_err("no link.exe");
-    let BuildError::MissingLinkTool { searched } = &error else {
+    let BuildError::MissingLinkTool { searched, .. } = &error else {
         panic!("not a missing tool: {error}");
     };
     assert_eq!(searched.len(), 1, "{searched:#?}");
     assert!(searched[0].starts_with("link.exe: "), "{searched:#?}");
     assert!(searched[0].ends_with("link.exe"), "{searched:#?}");
+}
+
+#[test]
+fn missing_libraries_follow_linker_discovery() {
+    let tree = Tree::new("sdk");
+    toolset(&tree, "vs", "14.1");
+    let sources = sources(&tree, "vs", "kits");
+    assert!(matches!(
+        Toolchain::discover(&sources),
+        Err(BuildError::MissingLinkFiles { .. })
+    ));
+    sdk(&tree, "kits", "10.1");
+    Toolchain::discover(&sources).unwrap();
+}
+
+#[test]
+fn an_unreadable_toolset_file_does_not_select_another_version() {
+    let tree = Tree::new("default-file");
+    toolset(&tree, "vs", "14.1");
+    sdk(&tree, "kits", "10.1");
+    let sources = sources(&tree, "vs", "kits");
+    let path = tree.path("vs/VC/Auxiliary/Build/Microsoft.VCToolsVersion.default.txt");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, [0xff]).unwrap();
+    let error = Toolchain::discover(&sources).unwrap_err();
+    assert_eq!(
+        error
+            .diagnostic("@app", vibra_build::Target::WINDOWS_X64.triple())
+            .code(),
+        vibra_diagnostics::DiagnosticCode::ToolBuildFileFailed
+    );
+    std::fs::write(path, "14.1").unwrap();
+    Toolchain::discover(&sources).unwrap();
 }
 
 /// The marker that makes the test below run as its own child.
@@ -198,8 +233,12 @@ fn the_linker_is_found_without_path() {
         // The child: `PATH` is empty. Report what discovery finds.
         let path = std::env::var_os("PATH").unwrap_or_default();
         println!("DISCOVERY-PATH-EMPTY={}", path.is_empty());
-        match Toolchain::from_machine() {
-            Ok(toolchain) => println!("DISCOVERY-LINK={}", toolchain.link.display()),
+        match LinkTools::from_machine() {
+            Ok(tools) => {
+                let nowhere = Path::new("x");
+                let command = tools.command(nowhere, nowhere, nowhere);
+                println!("DISCOVERY-LINK={}", command.program.display());
+            }
             Err(error) => println!("DISCOVERY-ERROR={error}"),
         }
         return;
@@ -241,19 +280,32 @@ fn the_linker_is_found_without_path() {
         });
     let link = PathBuf::from(link);
     assert!(link.is_absolute() && link.is_file(), "{}", link.display());
-    assert_eq!(
-        link.file_name().and_then(|name| name.to_str()),
-        Some("link.exe")
-    );
-    assert!(
-        link.components().any(|c| c.as_os_str() == "MSVC"),
-        "the linker is the MSVC one: {}",
-        link.display()
-    );
+    match Profile::host().expect("a profile").driver {
+        Driver::Msvc => {
+            assert_eq!(
+                link.file_name().and_then(|name| name.to_str()),
+                Some("link.exe")
+            );
+            assert!(
+                link.components().any(|c| c.as_os_str() == "MSVC"),
+                "the linker is the MSVC one: {}",
+                link.display()
+            );
+        }
+        Driver::Cc(settings) => {
+            assert!(
+                settings
+                    .drivers
+                    .iter()
+                    .any(|driver| link == Path::new(driver))
+            );
+        }
+    }
 
     // With every source removed, the missing-tool error of X3-S1 names what was
     // looked for.
-    let error = Toolchain::discover(&Sources::default()).expect_err("no sources");
+    let error = LinkTools::discover(&LinkSources::none().expect("a profile"))
+        .expect_err("no sources");
     assert!(
         matches!(error, BuildError::MissingLinkTool { .. }),
         "{error}"

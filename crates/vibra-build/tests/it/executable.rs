@@ -15,10 +15,11 @@ use std::sync::OnceLock;
 use std::time::SystemTime;
 
 use vibra_build::{
-    ArchiveProfile, BuildError, OBJECT_FILE, Sources, Toolchain, build_object,
-    build_target, link_command, link_environment, native_target, run_link,
+    ArchiveProfile, BuildError, Driver, LinkSources, LinkTools, OBJECT_FILE, Profile,
+    build_object, build_target, native_target, run_link,
 };
 use vibra_diagnostics::DiagnosticCode;
+use vibra_host::exit::RuntimeEnding;
 use vibra_host::launch::{DecodedTargetRun, decode_target_run};
 
 use crate::discovery::Tree;
@@ -36,12 +37,12 @@ const QUOTAS: [&str; 2] = ["one", "unbounded"];
 /// for the process of the tests. Answers nothing, after printing the reason, on
 /// a host with no native target.
 fn linked(case: &str, profile: ArchiveProfile) -> Option<&'static Path> {
-    linked_with(Toolchain::from_machine, case, profile)
+    linked_with(LinkTools::from_machine, case, profile)
 }
 
 /// [`linked`], with the tools `discover` finds.
 fn linked_with(
-    discover: fn() -> Result<Toolchain, BuildError>,
+    discover: fn() -> Result<LinkTools, BuildError>,
     case: &str,
     profile: ArchiveProfile,
 ) -> Option<&'static Path> {
@@ -105,9 +106,9 @@ fn refused(tree: &Tree, profile: ArchiveProfile) -> Option<PathBuf> {
     std::fs::create_dir_all(&options.work_dir).unwrap();
     let path = options.work_dir.join(OBJECT_FILE);
     std::fs::write(&path, with_the_next_abi(object.into_bytes())).unwrap();
-    let command =
-        link_command(&options.toolchain, &path, &options.archive, &options.output);
-    run_link(&command, &link_environment(&options.work_dir)).unwrap();
+    let tools = &options.toolchain;
+    let command = tools.command(&path, &options.archive, &options.output);
+    run_link(&command, &tools.environment(&options.work_dir)).unwrap();
     Some(options.output)
 }
 
@@ -115,7 +116,7 @@ fn refused(tree: &Tree, profile: ArchiveProfile) -> Option<PathBuf> {
 /// or to none for a returned code. The harness writes the line of its counters
 /// last, beside its document.
 #[track_caller]
-fn ends(ran: &Ran, status: i32, code: Option<DiagnosticCode>) {
+pub(crate) fn ends(ran: &Ran, status: i32, code: Option<DiagnosticCode>) {
     let diagnostics = match ran.stderr.split_last() {
         Some((counters, lines)) if !ran.stdout.is_empty() => {
             assert!(counters.starts_with("counters: "), "{ran:?}");
@@ -127,18 +128,21 @@ fn ends(ran: &Ran, status: i32, code: Option<DiagnosticCode>) {
         (None, []) => {}
         (Some(code), [line]) => {
             assert!(line.starts_with(&format!("{} ", code.as_atom())), "{line}");
-            let application = (0..=255).contains(&ran.status.unwrap());
-            assert!(!application, "an application code: {ran:?}");
+            // On Linux and macOS the status may be that of an application code
+            // too: the document says that the entry returned none.
+            if !ran.stdout.is_empty() {
+                assert_eq!(decoded(&ran.stdout).application_code, None, "{ran:?}");
+            }
         }
         _ => panic!("{ran:?}"),
     }
     assert_eq!(ran.status, Some(status), "{ran:?}");
 }
 
-/// 06 Entry outcome: "A built executable on Windows, whose exit status has 32
-/// bits, passes application codes 0 to 255 unchanged and exits with one of four
-/// fixed values for its own endings, writing the diagnostic to standard error".
-/// The linked trap, 1001, is that of `linked`.
+/// 06 Entry outcome: "A built executable passes application codes 0 to 255
+/// unchanged and exits with one of four fixed values for its own endings,
+/// writing the diagnostic to standard error". The linked trap is that of
+/// `linked`.
 #[test]
 fn atk_native_exit_status_linked() {
     let tree = Tree::new("endings");
@@ -163,11 +167,17 @@ fn atk_native_exit_status_linked() {
             failed,
         ),
         // No frame fits in one byte.
-        (FIXTURE, Some("1"), 1002, Some(exhausted), stopped),
+        (
+            FIXTURE,
+            Some("1"),
+            RuntimeEnding::MemoryExhausted.status(),
+            Some(exhausted),
+            stopped,
+        ),
         (
             "V2-RUNTIME-slice-required-refused",
             None,
-            1003,
+            RuntimeEnding::FailedStartup.status(),
             Some(unavailable),
             stopped,
         ),
@@ -185,7 +195,11 @@ fn atk_native_exit_status_linked() {
     let executable = refused(&tree, harness).unwrap();
     for quota in QUOTAS {
         let ran = run(&executable, &[quota], &world(FIXTURE));
-        ends(&ran, 1004, Some(incompatible));
+        ends(
+            &ran,
+            RuntimeEnding::RefusedAdmission.status(),
+            Some(incompatible),
+        );
         assert_eq!(
             ran.stdout, "",
             "nothing was launched, so nothing is observed"
@@ -199,8 +213,18 @@ fn atk_native_exit_status_linked() {
     let absent = tree.path("absent");
     for (executable, argument, status, code) in [
         (built, &holding, 0, None),
-        (built, &absent, 1003, Some(unavailable)),
-        (&refused, &holding, 1004, Some(incompatible)),
+        (
+            built,
+            &absent,
+            RuntimeEnding::FailedStartup.status(),
+            Some(unavailable),
+        ),
+        (
+            &refused,
+            &holding,
+            RuntimeEnding::RefusedAdmission.status(),
+            Some(incompatible),
+        ),
     ] {
         let ran = run(executable, &[argument], b"");
         assert_eq!(ran.stdout, "");
@@ -209,14 +233,14 @@ fn atk_native_exit_status_linked() {
 }
 
 /// The status 06 gives the ending `expected` records: the code of a return, and
-/// 1003 for a startup that a leaf stopped. No case of the slice ends otherwise.
+/// that of a failed startup when a leaf stopped it. No case of the slice ends otherwise.
 fn status_of(case: &str, expected: &DecodedTargetRun) -> i32 {
     if let Some(code) = expected.application_code {
         return i32::from(code);
     }
     let stopped = expected.startup.iter().any(|leaf| leaf.failure.is_some());
     assert!(stopped, "{case} ends in neither way");
-    1003
+    RuntimeEnding::FailedStartup.status()
 }
 
 #[test]
@@ -254,7 +278,21 @@ fn atk_native_system_ignores_environment() {
     // frame fits in the limit.
     let harness = linked(FIXTURE, ArchiveProfile::Harness).unwrap();
     assert_eq!(run(harness, &["one"], &world).status, Some(3));
-    assert_eq!(run(harness, &["one", "1"], &world).status, Some(1002));
+    assert_eq!(
+        run(harness, &["one", "1"], &world).status,
+        Some(RuntimeEnding::MemoryExhausted.status())
+    );
+    const FAULT: &str = "driver=wrongReply:fs.readText:1";
+    assert_eq!(
+        run(harness, &["one", FAULT], &world).status,
+        Some(RuntimeEnding::DefectTrap.status())
+    );
+    // The text of a refused `driver` control, which the shipped archive lacks.
+    let has_control = |executable: &Path| {
+        let bytes = std::fs::read(executable).unwrap();
+        String::from_utf8_lossy(&bytes).contains("names no fault at a call")
+    };
+    assert_eq!([harness, system].map(has_control), [true, false]);
 
     let alone_ran = run(system, &[&holding], b"");
     let expected = Ran {
@@ -264,7 +302,11 @@ fn atk_native_system_ignores_environment() {
     };
     assert_eq!(alone_ran, expected);
     let mut command = alone(system);
-    command.arg(&holding).args(["one", "1"]).current_dir(&empty);
+    // The harness fails for a stack of no bytes.
+    command
+        .arg(&holding)
+        .args(["one", "1", "stack=0", FAULT])
+        .current_dir(&empty);
     for prefix in ["", "VIBRA_", "NEXUS_"] {
         for (name, value) in [
             ("PROFILE", "harness"),
@@ -273,6 +315,7 @@ fn atk_native_system_ignores_environment() {
             ("MEMORY_LIMIT", "1"),
             ("WORLD", std::str::from_utf8(&world).unwrap()),
             ("ARGS", empty.to_str().unwrap()),
+            ("DRIVER", "wrongReply:fs.readText:1"),
         ] {
             command.env(format!("{prefix}{name}"), value);
         }
@@ -450,8 +493,8 @@ fn state(directory: &Path) -> Vec<(PathBuf, Vec<u8>, SystemTime)> {
 
 /// 06 Native execution: "Before startup or any program action, the runtime MUST
 /// check the runtime ABI". An argument that names no directory shows the order:
-/// a startup that reached it would end in 1003, as that of the same program with
-/// the right version does. The directory is unchanged; that no driver is called
+/// a startup that reached it would end as a failed startup, as that of the same
+/// program with the right version does. The directory is unchanged; that no driver is called
 /// is the bridge's `atk_native_admission_before_startup`, since a file opened for
 /// reading leaves no mark to see from outside.
 #[test]
@@ -464,7 +507,10 @@ fn a_refused_descriptor_starts_nothing() {
     let watched = holding(&tree);
     let absent = tree.path("absent");
     let before = state(&watched);
-    for (argument, unrefused) in [(&watched, 0), (&absent, 1003)] {
+    for (argument, unrefused) in [
+        (&watched, 0),
+        (&absent, RuntimeEnding::FailedStartup.status()),
+    ] {
         let run_in = |executable| {
             ended(
                 alone(executable).arg(argument).current_dir(&watched),
@@ -473,7 +519,11 @@ fn a_refused_descriptor_starts_nothing() {
         };
         assert_eq!(run_in(admitted).status, Some(unrefused));
         let ran = run_in(&refused);
-        ends(&ran, 1004, Some(DiagnosticCode::ToolIncompatibleArtifact));
+        ends(
+            &ran,
+            RuntimeEnding::RefusedAdmission.status(),
+            Some(DiagnosticCode::ToolIncompatibleArtifact),
+        );
         assert!(ran.stderr[0].contains("runtime ABI"), "{ran:?}");
         assert_eq!(ran.stdout, "");
     }
@@ -482,7 +532,9 @@ fn a_refused_descriptor_starts_nothing() {
 }
 
 /// 06 Native execution: "Generated objects link with a static runtime archive".
-/// The object and the directory of the build are gone when the copy runs.
+/// The object and the directory of the build are gone when the executable runs.
+/// It is moved and not copied: a process that writes an executable itself may
+/// find it busy when it starts it, while another thread starts a child.
 #[test]
 fn the_executable_runs_alone_in_an_empty_directory() {
     let build = Tree::new("build");
@@ -490,14 +542,14 @@ fn the_executable_runs_alone_in_an_empty_directory() {
         return;
     };
     let built = build_target(&slice_case(FIXTURE), &options).unwrap();
-    let tree = Tree::new("copied");
+    let tree = Tree::new("moved");
     let home = directory(&tree, "home");
-    let copy = home.join("app.exe");
-    std::fs::copy(&built.executable, &copy).unwrap();
+    let moved = home.join("app.exe");
+    std::fs::rename(&built.executable, &moved).unwrap();
     drop(build);
     assert!(!built.object.exists() && !built.executable.exists());
 
-    let mut command = alone(&copy);
+    let mut command = alone(&moved);
     command.arg(holding(&tree)).current_dir(&home);
     ends(&ended(&mut command, b""), 0, None);
     assert_eq!(std::fs::read_dir(&home).unwrap().count(), 1);
@@ -515,7 +567,7 @@ const CHILD: &str = "VIBRA_BUILD_HIDDEN_TOOLS_CHILD";
 fn atk_native_not_run_reason() {
     let (case, profile) = (FIXTURE, ArchiveProfile::Harness);
     if std::env::var_os(CHILD).is_some() {
-        let hidden = || Toolchain::discover(&Sources::default());
+        let hidden = || LinkTools::discover(&LinkSources::none()?);
         assert!(linked_with(hidden, case, profile).is_none());
         return;
     }
@@ -532,12 +584,15 @@ fn atk_native_not_run_reason() {
     let found = linked(case, profile);
     if native_target().is_ok() {
         assert!(!output.status.success(), "a silent pass:\n{written}");
-        for named in [
-            DiagnosticCode::ToolMissingLinkTool.as_atom(),
-            "no usable MSVC linker was found",
-            "vswhere.exe",
-            "Windows SDK",
-        ] {
+        let tools: &[&str] = match Profile::host().expect("a profile").driver {
+            Driver::Msvc => &["no usable MSVC linker was found", "vswhere.exe"],
+            Driver::Cc(_) => &[
+                "no usable C compiler driver was found",
+                "a C compiler driver: no place is known",
+            ],
+        };
+        let code = [DiagnosticCode::ToolMissingLinkTool.as_atom()];
+        for named in code.iter().chain(tools) {
             assert!(written.contains(named), "{named}:\n{written}");
         }
         assert!(!written.contains("NOT RUN"), "{written}");

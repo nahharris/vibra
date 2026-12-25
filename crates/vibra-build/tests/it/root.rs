@@ -11,6 +11,7 @@ use vibra_codegen::{Inputs, emit};
 use vibra_exec::{
     Block, FuncId, Function, Inst, Program, ScalarClass, Slot, Terminator, verified,
 };
+use vibra_host::exit::{RuntimeEnding, StatusTarget};
 use vibra_host::launch::LaunchInputs;
 use vibra_host::launch_data::{LaunchRecord, encode, encode_origins, origins_digest};
 use vibra_host::root_data::{
@@ -110,7 +111,8 @@ fn a_program_that_is_no_root_has_no_root_object() {
 
     // A build for a triple this host links nothing for writes nothing.
     let tree = Tree::new("root-unsupported");
-    let mut options = crate::unsupported::options("x86_64-unknown-linux-gnu");
+    let mut options =
+        crate::unsupported::options(crate::unsupported::foreign().triple());
     options.work_dir = tree.path("work");
     options.output = tree.path("root.exe");
     let prepared = rooted("return ExitCode(0u8)");
@@ -180,7 +182,12 @@ fn a_linked_root_is_refused_by_the_system_archive_and_run_by_the_harness() {
         [(&[][..], &b""[..]), (&["one"], b"{format: @hostWorld.v2}")]
     {
         let ran = run(&built.executable, arguments, input);
-        assert_eq!(ran.status, Some(1004), "{:?}", ran.stderr);
+        assert_eq!(
+            ran.status,
+            Some(RuntimeEnding::RefusedAdmission.status()),
+            "{:?}",
+            ran.stderr
+        );
         assert_eq!(ran.stdout, "");
         let [line] = ran.stderr.as_slice() else {
             panic!("{:?}", ran.stderr);
@@ -220,7 +227,12 @@ fn a_linked_root_is_refused_by_the_system_archive_and_run_by_the_harness() {
         (&["one"], b"{format: @hostWorld.v2}"),
     ] {
         let ran = run(&built.executable, arguments, input);
-        assert_eq!(ran.status, Some(1000), "{arguments:?}: {:?}", ran.stderr);
+        assert_eq!(
+            ran.status,
+            Some(StatusTarget::HOST.harness_failure()),
+            "{arguments:?}: {:?}",
+            ran.stderr
+        );
         assert_eq!(ran.stdout, "", "{arguments:?}");
     }
 
@@ -228,7 +240,12 @@ fn a_linked_root_is_refused_by_the_system_archive_and_run_by_the_harness() {
     // argument, and one byte holds no result.
     for quota in ["one", "unbounded"] {
         let ran = run(&built.executable, &[quota, "1"], b"");
-        assert_eq!(ran.status, Some(1002), "{:?}", ran.stderr);
+        assert_eq!(
+            ran.status,
+            Some(RuntimeEnding::MemoryExhausted.status()),
+            "{:?}",
+            ran.stderr
+        );
         let frame = frame(&ran.stdout);
         assert_eq!(frame.ending, RootEnding::MemoryExhausted);
         assert_eq!(frame.payload, None);
@@ -282,7 +299,12 @@ fn a_test_table_is_refused_by_the_system_archive_and_run_by_the_harness() {
     };
     let built = build_root_program(&program, &record, "tests", &options).unwrap();
     let ran = run(&built.executable, &["one"], b"");
-    assert_eq!(ran.status, Some(1004), "{:?}", ran.stderr);
+    assert_eq!(
+        ran.status,
+        Some(RuntimeEnding::RefusedAdmission.status()),
+        "{:?}",
+        ran.stderr
+    );
     assert_eq!(ran.stdout, "");
     let [line] = ran.stderr.as_slice() else {
         panic!("{:?}", ran.stderr);
@@ -322,7 +344,12 @@ fn a_test_table_is_refused_by_the_system_archive_and_run_by_the_harness() {
         ),
     ] {
         let ran = run(&built.executable, arguments, input);
-        assert_eq!(ran.status, Some(1000), "{arguments:?}: {:?}", ran.stderr);
+        assert_eq!(
+            ran.status,
+            Some(StatusTarget::HOST.harness_failure()),
+            "{arguments:?}: {:?}",
+            ran.stderr
+        );
         assert_eq!(ran.stdout, "", "{arguments:?}");
     }
 

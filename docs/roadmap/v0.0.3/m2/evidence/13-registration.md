@@ -1,0 +1,176 @@
+# Step 13: the registered sweep
+
+The registration of step [13](../steps/13.md), committed before any command
+below ran at this commit. It fixes what the run is and what its outcome means.
+Its form is that of [M1](../../m1/evidence/60-registration.md).
+
+| | |
+| --- | --- |
+| Freeze commit | `e6c702e24fb86f775e8c8e9cb860541f6241b09b`, the tip of `v0.0.3/m2` |
+| Frozen until the run is recorded | `crates`, `stdlib`, `conformance`, `examples`, `docs/spec`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.cargo`, `.github/workflows/ci.yml` |
+| Machines | GitHub's hosted runners, one job for each target: `ubuntu-26.04`, `windows-2025-vs2026`, `macos-26` |
+| Workflow | `.github/workflows/qualify-m2.yml`, temporary, on the branch of this step alone, with read permission and no cache. It is removed with the record |
+
+The sweep runs at the commit that adds this file and the workflow. The job
+compares the frozen paths with the freeze commit and fails when one differs.
+
+## What was known before
+
+The outcome is not unknown. The code of the freeze commit is that of
+`fe16ab5c3`, for which every job of
+[51802305818](https://github.com/nahharris/vibra/actions/runs/51802305818)
+passed. A pull request runs `vibra-cli`, `vibra-workspace` and `vibra-types` on
+Linux alone, so for those three:
+
+- Windows: [51353471395](https://github.com/nahharris/vibra/actions/runs/51353471395),
+  at `451c0336`, the exit of M1. Since then the tests of the three changed by one
+  line of a list.
+- macOS: [50509366122](https://github.com/nahharris/vibra/actions/runs/50509366122),
+  at `53b3299c`, before the exit of M1. No macOS machine ran them later. The
+  number expected is that of Linux today.
+
+The replay (17) and the seed check (16) were tried once on a Windows machine with
+an older binary, to test the script of the replay. Both passed. The controls (13)
+and the stand-ins (14) last ran for v0.0.2, on Windows alone. No repair script has
+run on Linux or macOS before.
+
+## What is compared
+
+The 527 executable cases of `conformance/native-parity.tsv`, each against its own
+expectation:
+
+| Executor | Quotas | Observations on each target |
+| --- | --- | ---: |
+| interpreter | one run: it has no scheduler | 527 |
+| reference stepper | unbounded, one | 1,054 |
+| linked process of the target, profile `harness` | unbounded, one | 1,054 |
+
+Each process has the runner's default deadline of 120 seconds.
+
+## The commands
+
+In this order in each job, one at a time, on a fresh checkout with nothing built.
+A command that fails does not stop the next. The environment is that of `ci.yml`:
+`RUSTFLAGS=-D warnings`, `VIBRA_CONFORMANCE_NO_CACHE=1`,
+`CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_PROFILE_DEV_OPT_LEVEL=1`. `<T>` is the triple,
+`<lib>` the archive's file and `<vibra>` the binary of command 12.
+
+| # | Command | Expected |
+| --- | --- | --- |
+| 1 | `cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system` | exit 0 |
+| 2 | `cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness` | exit 0 |
+| 3 | `cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases --target <T> --no-cache` | exit 0; 1,929 passed, 0 failed, unknown or unavailable; each executor 527 matched, 0 pending, unavailable or failed |
+| 4 | `cargo test --locked --offline --workspace --all-targets --all-features --no-fail-fast` | exit 0; the [counts](#counts) and only the lines [below](#not-run) |
+| 5 | `cargo test --locked --offline -p vibra-workspace --test it -- stack::`, `CARGO_PROFILE_TEST_OPT_LEVEL=0` | exit 0; 1 passed, 2 ignored |
+| 6 | `cargo clippy --locked --offline --workspace --all-targets --all-features -- -D warnings` | exit 0 |
+| 7 | `cargo fmt --all --check` | exit 0 |
+| 8 | `cargo doc --locked --offline --workspace --no-deps --all-features`, `RUSTDOCFLAGS=-D warnings` | exit 0 |
+| 9 | `python3 docs/roadmap/check_design.py`, Linux alone | exit 0 |
+| 10 | `cargo test --locked --offline -p vibra-workspace --all-features --test it -- approval:: approve_write::` | exit 0; 44 passed |
+| 11 | `cargo test --locked --offline -p vibra-cli --all-features --test it -- approval:: approve_write::` | exit 0; 52 passed |
+| 12 | `cargo build --locked --offline -p vibra-cli` | exit 0 |
+| 13 | `pwsh -NoProfile -File examples/repair/controls.ps1 -Vibra <vibra>` | exit 0; `26 of 26 controls as registered` |
+| 14 | `pwsh -NoProfile -File examples/repair/standins.ps1 -Vibra <vibra>` | exit 0; `5 of 5 stand-ins as expected` |
+| 15 | `pwsh -NoProfile -File examples/repair/invented.ps1` | exit 0; `8 of 8 rows as the guide expects` |
+| 16 | `examples/repair/seedcheck.ps1` on the recorded seeded commit and selector | exit 0; `5 of 5 rows ok` |
+| 17 | [the replay](#the-repair-scenario) | exit 0; `replay: 0 departures` |
+| 18 | `cargo build --locked --offline -p vibra-nexus-bridge --features harness --release --target-dir target/nexus-harness-release` | exit 0 |
+| 19 | `cargo run --locked --offline -p vibra-conformance --bin baseline -- --check target/nexus-harness/debug/<lib>`, Windows alone, against its stored set | exit 0 |
+| 20 | the same tool, `--write target/nexus-harness-release/release/<lib>` | exit 0 |
+| 21 | the same tool, `--check target/nexus-harness/debug/<lib>`, against the set of 20 | exit 0 |
+
+Before 1 the job installs the pinned toolchain, records the machine and its tools, compares
+the frozen paths and fetches the locked dependencies (`00` in the logs). After 2 and 18 it
+records the SHA-256 of the archives, and at the end the state of the checkout, where only
+the baseline file may differ.
+
+Commands 19 to 21 leave out `CARGO_PROFILE_DEV_OPT_LEVEL`, so that the tool has the
+profile of [17](17-baseline-tool.md). M1 ran the `differential` and `coverage` tests
+again alone. They are part of 4, and are counted there.
+
+### Counts
+
+Of command 4. Derived from the runs named above, not from the specification.
+
+| Target | Passed | Failed | Ignored |
+| --- | ---: | ---: | ---: |
+| Linux | 4,299 | 0 | 6 |
+| Windows | 4,278 | 0 | 6 |
+| macOS | 4,299 | 0 | 6 |
+
+The six ignored: `no_handle_kept_child`, `recursion::child` and `stack::probe`,
+which another test starts as a child; `recursion_probes` and `stack_per_level`,
+probes that take minutes and print a table; and
+`recording_the_facts_costs_less_than_a_fifth`, a bound on times that is run alone.
+
+### NOT RUN
+
+Every line that command 4 may print, by its test or row. A line that is not here is
+a failure of the condition, and so is a listed row that prints another reason.
+
+On each target, 18 lines for the executables of the other two, which run on their
+own platforms: the three tests of `linked` (`the_build_links`,
+`the_first_executable_exits_with_the_programs_code`,
+`a_linked_executable_ends_in_the_trap_and_the_span_of_its_origin`),
+`on_target::a_test_runs_for_the_target_of_the_host_alone`, and the five of `smoke`
+(`arguments`, `closed_pipe`, `paths`, `status`, `streams`). None may name the host's
+own target. One line more on each, of `vibra-cli`: `directory target, other
+platforms`, since each platform has a driver.
+
+| Reason | Targets | Rows |
+| --- | --- | --- |
+| a junction is a Windows object | Linux, macOS | `a root that is a junction` (twice), `ATK-fs-create-parent-swapped`, `ATK-fs-junction`, `ATK-fs-swapped-junction`, `create below a link`, `junction component`, `list through a junction` |
+| a short name is a Windows alias | Linux, macOS | `ATK-fs-short-name`, `ATK-publish-alias-refused, short name`, `create below a short-name parent`, `existence below a short name`, `short name`, `ATK-run-alias-denied`, and `the volume keeps no short name` of `edit_apply` |
+| a UNC path, or the read-only attribute, is of Windows | Linux, macOS | `ATK-run-unc-root`, `the read-only attribute is a Windows destination refusal` |
+| no NFS or SMB mount is reachable | Linux, macOS | `a_root_on_a_remote_volume_is_unsupported`, `ATK-posix-remote-volume-refused` |
+| no second device below a temporary root without privilege | Linux, macOS | `ATK-posix-cross-device-refused, a real second device` |
+| the volume is case-sensitive | Linux | `a failed walk, the case alias`, `alias that passes`, `ATK-fs-alias-name`, `ATK-fs-case-alias`, `ATK-fs-create-denied-on-real-parent`, `ATK-fs-create-over-alias, the case alias`, `ATK-posix-real-name`, `ATK-publish-alias-refused, case`, `ATK-publish-directory-created-once, a case alias`, `create over an alias`, `existence below a case alias`, `list a subdirectory, the case alias`, `opens nested directories, the case alias`, `the parent is reported before creation, the case alias`, `ATK-run-create-denied-leaves-directory`, and `the volume has no case alias` of `edit_apply` |
+| the volume is not case-sensitive | macOS | `list sorted`, `list sorted (b, A, a)`, `dual: listing` |
+| macOS has no mount identifier | macOS | `ATK-posix-seam-every-branch, the mount identifier`, `ATK-posix-uncertain-name-fails-closed, a mount identifier the kernel does not give` |
+| the volume refuses a name that is not UTF-8 | macOS | `ATK-posix-seam-every-branch, a name that is not UTF-8` |
+| the adapter makes no POSIX call | Windows | `ATK-posix-create-no-replace`, `-cross-device-refused`, `-durability-calls`, `-exchange-undetected-recorded`, `-independent-scan`, `-remove-swapped-entry`, `-rename-needs-publish-creation`, `-reserved-source-exchanged-identity`, `-seam-every-branch`, `-uncertain-name-fails-closed` |
+| no process starts without a standard stream here | Windows | `authority_startup::a_stream_the_process_lacks_is_refused_after_a_directory_is_held` |
+| Windows refuses the rename of what is held open | Windows | `the destination cannot be exchanged while the staged file is open` of `edit_apply`, `atk_fix_edit_junction_after_the_replay` |
+
+That is 55 lines on Linux, 45 on macOS and 32 on Windows. The two rows of
+`edit_apply` in the last line depend on timing or on the machine: that they run
+instead is no failure.
+
+A conformance case, an executor or an executable of the host's own target may
+never be `NOT RUN`.
+
+## The repair scenario
+
+The run of v0.0.2 asked a model for each line. It is not repeated, and no model or
+person takes part here. What is deterministic is run: the controls, the stand-ins,
+the invented rows, the check of the seed, and a replay. The replay gives the
+wrapper the eleven committed completions of
+[the recorded run](../../../v0.0.2/m3/repair/observation.md), on a new copy of the
+seeded commit, and passes when each line has the committed decision and exit code,
+the two listings equal the committed ones, and the grade is `repaired`. The grader's
+clause F11, which reads the commits of that run, is skipped.
+
+The clause of the README rests on 10, 11, 13 and 17 on each target. The scripts
+were written for Windows. If one of 13 to 17 fails on Linux or macOS, the record
+says whether the tool or the script departed, and shows it.
+
+## What comes from where
+
+| Condition | Source |
+| --- | --- |
+| zero failed, pending and unavailable, both quotas, no gap but `command build` | the [exit evidence](../README.md#exit-evidence) and the [guide](../steps/13.md) |
+| lints, documentation, formatting, `check_design.py` | [handoff](../../handoff.md#verification-and-handback) |
+| the number of cases, 1,929 and 527 | the corpus and the inventory at the freeze commit |
+| the counts of tests, the `NOT RUN` rows, the ignored tests | earlier runs, named above |
+| the outcomes of 13 to 17 | [the record of v0.0.2](../../../v0.0.2/m3/exit.md) |
+| the baselines of Linux and macOS | nothing: they are measured here for the first time, and reviewed against those of Windows |
+
+Times are recorded and are no condition.
+
+## Failure
+
+Any other exit, count or `NOT RUN` line, or a change under a frozen path, is a
+failure and goes to the step that owns it. A job that found no machine, or lost it,
+is run again whole, and both are recorded. A case that reaches the deadline is run
+alone once, and both runs are recorded. No expectation, inventory cell or deadline
+changes here.

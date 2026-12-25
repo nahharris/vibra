@@ -4,7 +4,9 @@
 //! run.
 //!
 //! Run them with `cargo test --locked --offline -p vibra-build --all-targets`.
-//! On Windows those two modules need the two runtime archives, which they fail
+//! A test written with `on_each_target` is one test for each target, and prints
+//! `NOT RUN` for those of other platforms.
+//! Where there is a native target those two modules need the two runtime archives, which they fail
 //! without, naming the command that builds the missing one.
 
 #![allow(
@@ -26,7 +28,10 @@ mod targets;
 mod process;
 
 mod adapters;
+mod authority;
+mod authority_startup;
 mod command;
+mod depth;
 mod discovery;
 mod executable;
 #[allow(dead_code)]
@@ -35,9 +40,13 @@ mod fixtures;
 mod guards;
 mod image;
 mod linked;
+mod memory;
 mod object;
+mod on_target;
+mod profile;
 mod refusal;
 mod root;
+mod smoke;
 mod tail_matrix;
 mod tail_values;
 // The programs of the tail matrix, stepped by the tests of `vibra-lower`.

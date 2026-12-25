@@ -16,9 +16,10 @@ use vibra_workspace::identity::build::{reachable_symbols, required_symbols};
 use vibra_workspace::run::PreparedTarget;
 
 use crate::error::BuildError;
-use crate::link::{LinkCommand, link_command, link_environment, run_link};
+use crate::link::{ArchiveProfile, LinkCommand, run_link};
 use crate::system;
-use crate::toolchain::{Toolchain, native_target};
+use crate::toolchain::native_target;
+use crate::tools::LinkTools;
 
 /// The file name of the object inside the work directory.
 pub const OBJECT_FILE: &str = "vibra-program.obj";
@@ -29,10 +30,12 @@ pub struct BuildOptions {
     /// The platform triple. Only the one [`native_target`] answers can be
     /// linked.
     pub triple: String,
-    /// The linker and libraries, from [`Toolchain::discover`].
-    pub toolchain: Toolchain,
+    /// The linker and libraries, from [`LinkTools::from_machine`].
+    pub toolchain: LinkTools,
     /// The runtime archive, such as the one [`crate::archive`] finds.
     pub archive: PathBuf,
+    /// The profile the archive must be of.
+    pub profile: ArchiveProfile,
     /// A directory the build may create and write into: the object file and the
     /// linker's temporary files go here and nowhere else.
     pub work_dir: PathBuf,
@@ -67,15 +70,13 @@ pub fn build_target(
     options: &BuildOptions,
 ) -> Result<Built, BuildError> {
     let target = &prepared.plan().target;
+    require_host(&options.triple)?;
     system::BuildFiles {
         target,
         triple: &options.triple,
     }
     .remove_file(&options.output)?;
     let object = build_object(prepared, &options.triple)?;
-    if native_target().map(|target| target.triple()) != Ok(options.triple.as_str()) {
-        return Err(unsupported(&options.triple));
-    }
     link_object(target, &object, options)
 }
 
@@ -249,15 +250,13 @@ pub fn build_root(
     name: &str,
     options: &BuildOptions,
 ) -> Result<Built, BuildError> {
+    require_host(&options.triple)?;
     system::BuildFiles {
         target: name,
         triple: &options.triple,
     }
     .remove_file(&options.output)?;
     let object = build_root_object(program, root, &options.triple)?;
-    if native_target().map(|target| target.triple()) != Ok(options.triple.as_str()) {
-        return Err(unsupported(&options.triple));
-    }
     link_object(name, &object, options)
 }
 
@@ -273,15 +272,13 @@ pub fn build_root_program(
     name: &str,
     options: &BuildOptions,
 ) -> Result<Built, BuildError> {
+    require_host(&options.triple)?;
     system::BuildFiles {
         target: name,
         triple: &options.triple,
     }
     .remove_file(&options.output)?;
     let object = root_program_object(program, record, &options.triple)?;
-    if native_target().map(|target| target.triple()) != Ok(options.triple.as_str()) {
-        return Err(unsupported(&options.triple));
-    }
     link_object(name, &object, options)
 }
 
@@ -339,9 +336,13 @@ fn origin_table(origins: &[SourceOrigin]) -> Result<Vec<u8>, BuildError> {
 ///
 /// # Errors
 ///
-/// [`BuildError::LinkFailed`] when there is no archive or the linker fails, and
-/// [`BuildError::Io`] when a file cannot be written or removed. An output
-/// can remain if removal itself fails, before linking or during cleanup.
+/// [`BuildError::Mismatch`] when the object, the archive, or the tools are of
+/// another target than `options` names, or the archive is of another profile,
+/// which is found before the linker starts; [`BuildError::LinkFailed`] when
+/// the linker fails to start or complete; and
+/// [`BuildError::Io`] when a file cannot be read, written or removed. A link
+/// that fails and whose output cannot be removed either is
+/// [`BuildError::OutputRemains`], which holds the first of the two errors.
 pub fn link_object(
     target: &str,
     object: &Object,
@@ -352,11 +353,8 @@ pub fn link_object(
         triple: &options.triple,
     };
     files.remove_file(&options.output)?;
-    let result = write_and_link(&files, object, options);
-    if result.is_err() {
-        files.remove_file(&options.output)?;
-    }
-    result
+    write_and_link(&files, object, options)
+        .map_err(|failure| system::without_output(&options.output, failure))
 }
 
 fn write_and_link(
@@ -367,34 +365,54 @@ fn write_and_link(
     let BuildOptions {
         toolchain,
         archive,
+        profile,
         work_dir,
         output,
         ..
     } = options;
+
+    for (what, target) in [
+        ("object", object.target()),
+        ("link tools", toolchain.target()),
+    ] {
+        if target.triple() != files.triple {
+            return Err(BuildError::Mismatch(format!(
+                "the {what} of a build for `{}` must be for it, and is for `{}`",
+                files.triple,
+                target.triple()
+            )));
+        }
+    }
     files.create_dir_all(work_dir)?;
     if let Some(parent) = output.parent().filter(|p| !p.as_os_str().is_empty()) {
         files.create_dir_all(parent)?;
     }
     let object_path = work_dir.join(OBJECT_FILE);
     files.write_file(&object_path, object.as_bytes())?;
-    let command = link_command(toolchain, &object_path, archive, output);
-    // `link.exe` does not report a missing library given by a `\\?\` path: it
-    // drops it and fails later with unresolved symbols. So the archive is
-    // looked for here, where the cause is known.
-    if !system::is_file(archive) {
-        return Err(BuildError::LinkFailed {
-            command,
-            status: None,
-            output: format!("there is no runtime archive at `{}`", archive.display()),
-        });
+    let command = toolchain.command(&object_path, archive, output);
+    let found = files.archive(archive)?;
+    if let Some(what) =
+        found.and_then(|found| found.mismatch(object.target(), *profile))
+    {
+        return Err(BuildError::Mismatch(format!(
+            "the runtime archive at `{}` {what}",
+            archive.display()
+        )));
     }
-    let link_output = run_link(&command, &link_environment(work_dir))?;
+    let link_output = run_link(&command, &toolchain.environment(work_dir))?;
     Ok(Built {
         executable: output.clone(),
         object: object_path,
         command,
         link_output,
     })
+}
+
+pub(crate) fn require_host(triple: &str) -> Result<(), BuildError> {
+    if native_target().map(|target| target.triple()) != Ok(triple) {
+        return Err(unsupported(triple));
+    }
+    Ok(())
 }
 
 fn unsupported(triple: &str) -> BuildError {

@@ -4,8 +4,8 @@
 //! A prepared target of a closed snapshot goes through
 //! [`vibra_lower::lower_with_leaves`], [`vibra_exec::verified`], and
 //! [`vibra_codegen::emit`] to an object, which carries the target's launch
-//! record and origin table, and the MSVC `link.exe` joins that object with the
-//! runtime archive into an executable. [`build_target`] does all of it:
+//! record and origin table, and the linker of the host joins that object with
+//! the runtime archive into an executable. [`build_target`] does all of it:
 //! [`build_object`], which writes nothing, and [`link_object`].
 //!
 //! A harness root has no target to prepare: [`build_root_object`] lowers a
@@ -14,15 +14,25 @@
 //! links it. Only the `harness` archive runs such an object, and only the
 //! toolchain's own tests build one.
 //!
+//! - A [`Profile`] is everything the build of one target depends on, as data:
+//!   [`PROFILES`] has one for `x86_64-pc-windows-msvc`, linked by the MSVC
+//!   `link.exe`, and two linked by the C compiler driver of the machine: one for
+//!   `x86_64-unknown-linux-gnu`, and one for `aarch64-apple-darwin`, against the
+//!   macOS SDK.
+//! - [`LinkTools`] is the tools of a profile, whichever its driver:
+//!   [`LinkTools::from_machine`] finds those of this host. An object, an
+//!   archive, or tools of another target are refused before the link.
 //! - [`Sources`] holds the ambient facts discovery starts from, and
 //!   [`Sources::from_machine`] is the one function that reads them.
 //!   [`Toolchain::discover`] is a function of a `Sources` and the filesystem.
 //! - [`link_command`] builds the link command as a value, from a
 //!   [`Toolchain`] and three paths; the linker runs without a shell, in the
 //!   environment of [`link_environment`].
-//! - Only `x86_64-pc-windows-msvc` on a Windows host is implemented. On any
-//!   other host or target the driver answers [`BuildError::Unsupported`]. The
-//!   crate compiles everywhere.
+//! - [`CcSources`], [`CcToolchain`], [`cc_command`], and [`cc_environment`]
+//!   are the same for a C compiler driver.
+//! - A host links for its own target. On a host with no profile, and for any
+//!   other target, the driver answers [`BuildError::Unsupported`]. The crate
+//!   compiles everywhere.
 //! - [`native_target`] answers the target this host links for, or the reason
 //!   it has none.
 //! - The runtime archive is an input: [`BuildOptions::archive`]. [`archive`]
@@ -35,12 +45,16 @@
 //! Every failure is a [`BuildError`], and [`BuildError::diagnostic`] is its
 //! diagnostic.
 
+mod cc;
+mod contents;
 mod error;
 mod link;
 mod pipeline;
+mod profile;
 mod sources;
 mod system;
 mod toolchain;
+mod tools;
 
 // Prepared targets, shared with the tests of `vibra-lower`. Declared at the
 // crate root: a path under an inline module resolves through a directory named
@@ -50,6 +64,7 @@ mod toolchain;
 #[path = "../../vibra-lower/tests/support/targets.rs"]
 mod targets;
 
+pub use cc::{CcSources, CcToolchain, cc_command, cc_environment};
 pub use error::BuildError;
 pub use link::{
     ArchiveProfile, LinkCommand, SYSTEM_LIBRARIES, archive, link_command,
@@ -59,6 +74,10 @@ pub use pipeline::{
     BuildOptions, Built, OBJECT_FILE, build_object, build_root, build_root_object,
     build_root_program, build_target, link_object, root_program_object,
 };
+pub use profile::{
+    CcProfile, Driver, LinkerVersion, Machine, PROFILES, Profile, Sysroot,
+};
 pub use sources::{Sources, parse_installation_path, parse_kits_root};
 pub use toolchain::{Toolchain, native_target};
+pub use tools::{LinkSources, LinkTools, Versions};
 pub use vibra_codegen::{Object, Target};

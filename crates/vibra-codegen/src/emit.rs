@@ -15,13 +15,20 @@ use crate::services::{Imports, Lists, Services, backend};
 use crate::target::Target;
 
 /// The object file a program was emitted to: PE/COFF for Windows, ELF for
-/// Linux.
+/// Linux, and Mach-O for macOS.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Object {
+    target: Target,
     bytes: Vec<u8>,
 }
 
 impl Object {
+    /// The target the object was emitted for.
+    #[must_use]
+    pub const fn target(&self) -> Target {
+        self.target
+    }
+
     /// The bytes of the file.
     #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
@@ -47,6 +54,9 @@ pub struct Listing {
     /// The operand list or the reply shape each global value (`gv<n>`) of each
     /// step function addresses, by position of the function.
     pub lists: Vec<BTreeMap<u32, Vec<u32>>>,
+    /// The bytes of the native frame of each step function, without the saved
+    /// frame pointer and the return address.
+    pub frames: Vec<u32>,
 }
 
 /// Emits `program` for `target`.
@@ -214,6 +224,7 @@ fn build(
     let mut callees = Callees::new();
     let mut texts = Vec::new();
     let mut lists = Vec::new();
+    let mut frames = Vec::new();
     for (function, id) in program.functions.iter().zip(&steps) {
         let mut context = services.module.make_context();
         context.func.signature = step.clone();
@@ -232,6 +243,13 @@ fn build(
             .module
             .define_function(*id, &mut context)
             .map_err(backend)?;
+        if keep_listing {
+            let layout = context
+                .compiled_code()
+                .and_then(|code| code.buffer.frame_layout())
+                .ok_or_else(|| EmitError::Contract("no frame layout".to_owned()))?;
+            frames.push(layout.frame_to_fp_offset);
+        }
         services.module.clear_context(&mut context);
     }
     drop(services);
@@ -243,6 +261,11 @@ fn build(
         functions: texts,
         routines: callees,
         lists,
+        frames,
     });
-    Ok((Object { bytes }, listing))
+    let object = Object {
+        target: *target,
+        bytes,
+    };
+    Ok((object, listing))
 }

@@ -62,4 +62,4 @@ pub use descriptor::Inputs;
 pub use emit::{GENERATED, Listing, Object, emit, emit_with_listing};
 pub use error::EmitError;
 pub use function::{CALLS, op_code};
-pub use target::{SUPPORTED_TRIPLES, Target};
+pub use target::{Architecture, HOST_TRIPLE, ObjectFormat, SUPPORTED_TRIPLES, Target};

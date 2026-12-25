@@ -1,9 +1,21 @@
 name: CI
 
 # The roadmap requires both suites to run from a clean checkout without
-# network access after dependencies are synced. The conformance job below is
-# an internal corpus entrypoint, independent of the Rust host-language tests,
-# and runs in parallel with them: the two jobs share no step and no result.
+# network access after dependencies are synced. The runner of the conformance
+# corpus is an entrypoint of its own, independent of the Rust host-language
+# tests, and neither reads a result of the other.
+#
+# The corpus runs once for each supported target and push, whole, by
+# `vibra-conformance --target <triple>`: every executor at every quota. The
+# suite of the crate `vibra-conformance` tests that runner and does not repeat
+# its run.
+#
+# Linux and Windows machines are plenty, so their checks run in parallel jobs.
+# macOS machines are scarce, and GitHub cancels a job that waited for one too
+# long, so one job does every check of macOS.
+#
+# An image is named by its version: a new one comes with a change of this file.
+# The caches keep the names under which `main` first saved them.
 
 # Checks run on pull requests. A milestone integration branch keeps a standing
 # draft pull request into main, so pushes to it are already covered and need no
@@ -16,7 +28,10 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A push to a standing milestone branch (`v0.0.3/m2`) lets the run in progress
+  # finish and queues only the newest push, so its validation is not lost. Any
+  # other branch cancels the run its new push makes stale.
+  cancel-in-progress: ${{ !startsWith(github.head_ref, 'v0.0.') }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -36,45 +51,50 @@ env:
 jobs:
   # Formatting, lints and documentation. Each platform has code of its own:
   # `cfg(windows)`, `cfg(target_os = "linux")`, and `cfg(target_os = "macos")`
-  # items of the file-scope adapter. So the lints run on all three.
+  # items of the file-scope adapter. So the lints run on all three, those of
+  # macOS in its one job.
   lint:
     name: lint (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-26.04, windows-2025-vs2026]
     steps:
       - uses: actions/checkout@v5
 
       # rust-toolchain.toml pins the version; this action honours it.
       - name: Install pinned toolchain
-        run: rustup toolchain install
+        run: |
+          rustup toolchain install
+          echo "image $ImageOS $ImageVersion"
+          rustc -vV
+        shell: bash
 
       # A lint build holds metadata only, so it has a cache of its own.
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: lint-${{ matrix.os }}
+          shared-key: lint-${{ runner.os == 'Linux' && 'ubuntu-latest' || 'windows-latest' }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Fetch locked dependencies
         run: cargo fetch --locked
 
       - name: Check release design handoffs
-        if: matrix.os == 'ubuntu-latest'
+        if: runner.os == 'Linux'
         run: python3 docs/roadmap/check_design.py
 
       # Formatting and documentation do not depend on the platform, so one
       # operating system checks them.
       - name: Formatting
-        if: matrix.os == 'ubuntu-latest'
+        if: runner.os == 'Linux'
         run: cargo fmt --all --check
 
       - name: Lints
         run: cargo clippy --locked --offline --workspace --all-targets --all-features -- -D warnings
 
       - name: Documentation
-        if: matrix.os == 'ubuntu-latest'
+        if: runner.os == 'Linux'
         run: cargo doc --locked --offline --workspace --no-deps --all-features
         env:
           RUSTDOCFLAGS: -D warnings
@@ -82,7 +102,7 @@ jobs:
   # The host tests of every crate but the four whose suites take minutes.
   # They hold all the code that differs by platform (the file-scope adapter,
   # the host, native code generation), so they run on the three platforms on
-  # every pull request.
+  # every pull request, those of macOS in its one job.
   #
   # This job saves the build cache the test jobs and the conformance job of
   # the same operating system restore, and only `main` saves it: a pull
@@ -95,16 +115,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-26.04, windows-2025-vs2026]
     steps:
       - uses: actions/checkout@v5
 
       - name: Install pinned toolchain
-        run: rustup toolchain install
+        run: |
+          rustup toolchain install
+          echo "image $ImageOS $ImageVersion"
+          rustc -vV
+        shell: bash
 
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: workspace-${{ matrix.os }}
+          shared-key: workspace-${{ runner.os == 'Linux' && 'ubuntu-latest' || 'windows-latest' }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Fetch locked dependencies
@@ -115,11 +139,10 @@ jobs:
         run: cargo test --locked --offline --workspace --all-targets --all-features --no-run
 
       # The tests of `vibra-build` link executables against the runtime
-      # archive of each launcher profile, and fail without it on Windows, the
-      # one platform with a native target. The other platforms build the
-      # archives too: the feature `library` leaves `main` out of every other
-      # build. Each build names the bridge alone and has a target directory of
-      # its own, so that no feature of the workspace's build reaches it.
+      # archive of each launcher profile, and fail without it. The feature
+      # `library` leaves `main` out of every other build. Each build names the
+      # bridge alone and has a target directory of its own, so that no feature
+      # of the workspace's build reaches it.
       - name: Runtime archive, system profile
         run: cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
 
@@ -136,33 +159,35 @@ jobs:
   # long as the slowest of them and not their sum. Three of them drive the
   # engine through code that does not differ by platform, so a pull request
   # runs them on Linux alone; `main` runs them on the three platforms.
-  # `vibra-conformance` holds the comparison of the executors and the parity and
-  # gap inventories, whose answers differ by platform, so a pull request runs it
-  # on the three: on Windows, the one platform with a native target, it links
-  # and runs executables, and on the others it says what was not run.
+  # `vibra-conformance` holds the controls of the comparison of the executors and
+  # of the parity and gap inventories, whose answers differ by platform, so a
+  # pull request runs it on the three, where it links and runs executables. The
+  # job `macos` does all of this for macOS.
   test-suite:
     name: test ${{ matrix.package }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-26.04", "windows-2025-vs2026"]' || '["ubuntu-26.04"]') }}
         package: [vibra-cli, vibra-workspace, vibra-conformance, vibra-types]
-        # On `main` these combinations exist already and nothing is added.
+        # On `main` this combination exists already and nothing is added.
         include:
-          - os: windows-latest
-            package: vibra-conformance
-          - os: macos-latest
+          - os: windows-2025-vs2026
             package: vibra-conformance
     steps:
       - uses: actions/checkout@v5
 
       - name: Install pinned toolchain
-        run: rustup toolchain install
+        run: |
+          rustup toolchain install
+          echo "image $ImageOS $ImageVersion"
+          rustc -vV
+        shell: bash
 
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: workspace-${{ matrix.os }}
+          shared-key: workspace-${{ runner.os == 'Linux' && 'ubuntu-latest' || 'windows-latest' }}
           save-if: false
 
       - name: Fetch locked dependencies
@@ -170,7 +195,7 @@ jobs:
 
       # The executables of the cases are linked against it.
       - name: Runtime archive, harness profile
-        if: matrix.os == 'windows-latest' && matrix.package == 'vibra-conformance'
+        if: matrix.package == 'vibra-conformance'
         run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
 
       - name: Tests
@@ -185,55 +210,131 @@ jobs:
         env:
           CARGO_PROFILE_TEST_OPT_LEVEL: 0
 
-  # The conformance corpus is a separate job from the host-language tests, and
-  # it runs on the three platforms the toolchain must build on. It does not
-  # wait for the test jobs: they run in parallel. On a cold cache each job
-  # compiles its dependencies for itself; on a warm one all restore the build
-  # that `main` saved under the shared key. This job never saves that cache,
-  # because it builds less than `test` does and its smaller build must not
-  # take the key from the fuller one. The host tests run in the test jobs,
-  # so this job does not repeat them.
+  # The conformance corpus: the one complete run of each target, a job of its own
+  # on Linux and on Windows and the first tests of the job `macos`. It fails when
+  # the machine is not the target's, when native code is missing, and when a row
+  # of the parity inventory is not matched by every executor, and it names the
+  # target and the case. This job never saves the build cache, because it builds
+  # less than `test` does and its smaller build must not take the key from the
+  # fuller one.
   conformance:
     name: conformance corpus (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          - { os: ubuntu-26.04, target: x86_64-unknown-linux-gnu, archive: libvibra_nexus_bridge.a }
+          - { os: windows-2025-vs2026, target: x86_64-pc-windows-msvc, archive: vibra_nexus_bridge.lib }
     steps:
       - uses: actions/checkout@v5
 
       - name: Install pinned toolchain
-        run: rustup toolchain install
+        run: |
+          rustup toolchain install
+          echo "image $ImageOS $ImageVersion"
+          rustc -vV
+        shell: bash
 
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: workspace-${{ matrix.os }}
+          shared-key: workspace-${{ runner.os == 'Linux' && 'ubuntu-latest' || 'windows-latest' }}
           save-if: false
 
       - name: Fetch locked dependencies
         run: cargo fetch --locked
 
-      # The runner links the executables of the cases against it on Windows,
-      # the one platform with a native target, and fails without it.
+      # The runner links the executables of the cases against it, and fails
+      # without it.
       - name: Runtime archive, harness profile
-        if: matrix.os == 'windows-latest'
         run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
 
       # This is the internal runner, not a user-facing `vibra` binary. It
       # executes the checked-in cases through the real handlers and exits
-      # nonzero on a failed or unavailable case. It prints the counts by
-      # profile.
+      # nonzero on a failed or unavailable case. It prints the link tools it
+      # found and the counts by profile and by executor.
       - name: Run the corpus
-        run: cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases
+        run: cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases --target ${{ matrix.target }}
+
+      # After the corpus, and also when it failed: each says something of its own.
+      # Each target has a stored set (`docs/roadmap/v0.0.3/m2/evidence`), and the
+      # job `macos` compares its own.
+      - name: Check native baseline
+        if: ${{ !cancelled() }}
+        run: >-
+          cargo run --locked --offline -p vibra-conformance --bin baseline --
+          --check target/nexus-harness/debug/${{ matrix.archive }}
 
       - name: Run fuzz smoke
-        if: matrix.os == 'ubuntu-latest'
+        if: runner.os == 'Linux'
         run: cargo run --locked --offline -p vibra-conformance --bin fuzz -- --profile ci-smoke
+
+  # Every check of macOS in one job, so that a push waits for one machine. A
+  # check that fails does not keep the next from running. A pull request leaves
+  # out the three suites that `test-suite` runs on Linux alone.
+  macos:
+    name: macos (macos-26)
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install pinned toolchain
+        run: |
+          rustup toolchain install
+          echo "image $ImageOS $ImageVersion"
+          rustc -vV
+          xcodebuild -version
+          echo "SDK $(xcrun --sdk macosx --show-sdk-version)"
+
+      # It builds what `test` builds on the other systems, and saves it as `test`
+      # does.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: workspace-macos-latest
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Fetch locked dependencies
+        run: cargo fetch --locked
+
+      - name: Runtime archive, system profile
+        run: cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
+
+      - name: Runtime archive, harness profile
+        run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
+
+      - name: Lints
+        if: ${{ !cancelled() }}
+        run: cargo clippy --locked --offline --workspace --all-targets --all-features -- -D warnings
+
+      - name: Run the corpus
+        if: ${{ !cancelled() }}
+        run: cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases --target aarch64-apple-darwin
+
+      - name: Check native baseline
+        if: ${{ !cancelled() }}
+        run: >-
+          cargo run --locked --offline -p vibra-conformance --bin baseline --
+          --check target/nexus-harness/debug/libvibra_nexus_bridge.a
+
+      # One command for the suites of `test` and of `vibra-conformance`, which
+      # compiles what they share once.
+      - name: Tests
+        if: ${{ !cancelled() }}
+        run: >-
+          cargo test --locked --offline --workspace --all-targets --all-features
+          --no-fail-fast
+          ${{ github.event_name != 'push' && '--exclude vibra-cli --exclude vibra-workspace --exclude vibra-types' || '' }}
+
+      # As in `test-suite`.
+      - name: Stack budget in an unoptimized build
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        run: "cargo test --locked --offline -p vibra-workspace --test it -- stack::"
+        env:
+          CARGO_PROFILE_TEST_OPT_LEVEL: 0
 
   archive-isolation:
     name: archive stays out of the build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
 

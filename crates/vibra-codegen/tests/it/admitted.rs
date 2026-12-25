@@ -13,7 +13,7 @@ use vibra_nexus_bridge::{
 
 use crate::image::{self, Image, Place};
 use crate::programs;
-use crate::{ARGS, NOTES, TARGETS, emitted, inputs, record};
+use crate::{ARGS, NOTES, TARGETS, baseline, emitted, inputs, record};
 
 /// `place`, `offset` bytes on.
 fn on(place: Place, offset: usize) -> Place {
@@ -188,7 +188,7 @@ pub fn read_descriptor(bytes: &[u8]) -> OwnedProgram {
 fn for_this_host(bytes: &[u8], target: &Target) -> OwnedProgram {
     let mut descriptor = read_descriptor(bytes);
     assert_eq!(descriptor.triple, target.triple().as_bytes());
-    assert_eq!(descriptor.baseline, b"x86-64");
+    assert_eq!(descriptor.baseline, baseline(target));
     if target.triple() != ARCHIVE_TRIPLE {
         let refusal = descriptor.admit().expect_err("another target");
         assert_eq!(refusal.fact(), Fact::Target, "{refusal}");

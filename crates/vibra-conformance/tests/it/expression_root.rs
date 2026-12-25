@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use vibra_build::{
-    ArchiveProfile, BuildOptions, Toolchain, archive, build_root_program, native_target,
+    ArchiveProfile, BuildOptions, LinkTools, archive, build_root_program, native_target,
 };
 use vibra_conformance::differential::{
     self, Executables, Executor, Judged, Observation, Observed, Quota,
@@ -30,6 +30,7 @@ use vibra_exec::{
     OriginId, Program, ScalarClass, Slot, Terminator, TypeForm, TypeNode, TypeRef,
     verified, verify,
 };
+use vibra_host::exit::RuntimeEnding;
 use vibra_host::root_data::{
     Frame, FrameDiagnostic, FrameDispatch, RootCounters, RootEnding, RootKind,
     RootRecord, decode_frame, encode_frame,
@@ -1522,13 +1523,15 @@ fn native_code_refuses_a_root_as_the_stepper_does_and_builds_nothing() {
 }
 
 /// A program that writes `output` and ends with `status`, whatever it is
-/// given: a command file, which the platform with a native target runs.
+/// given.
 fn stand_in(directory: &std::path::Path, output: &str, status: i32) -> PathBuf {
     std::fs::write(directory.join("output.txt"), output).expect("the output");
-    let text = format!("@type \"%~dp0output.txt\"\r\n@exit /b {status}\r\n");
-    let program = directory.join("program.cmd");
-    std::fs::write(&program, text).expect("the program");
-    program
+    let command = format!("@type \"%~dp0output.txt\"\r\n@exit /b {status}\r\n");
+    let shell = format!(
+        "printf '%s' {}\nexit {status}\n",
+        crate::support::quoted(output)
+    );
+    crate::support::script(directory, "program", &command, &shell)
 }
 
 /// The frame of the literal-suffix root, written by hand in the one layout.
@@ -1605,12 +1608,18 @@ fn an_injected_frame_is_read_under_its_closed_schema() {
         None,
     ));
     assert!(!exhausted_frame.contains("payload"), "{exhausted_frame}");
-    let matched = judged(&exhausted_case, &format!("{exhausted_frame}\n"), 1002);
+    let matched = judged(
+        &exhausted_case,
+        &format!("{exhausted_frame}\n"),
+        RuntimeEnding::MemoryExhausted.status(),
+    );
     assert!(matches!(matched, Judged::Matched), "{matched:?}");
     // The same frame is no match of a case that expects a result,
-    let Judged::Failed(failure) =
-        judged(&seven_case, &format!("{exhausted_frame}\n"), 1002)
-    else {
+    let Judged::Failed(failure) = judged(
+        &seven_case,
+        &format!("{exhausted_frame}\n"),
+        RuntimeEnding::MemoryExhausted.status(),
+    ) else {
         panic!("a failure frame matched a result")
     };
     assert!(failure.reason.contains("result"), "{failure}");
@@ -1653,6 +1662,11 @@ fn an_injected_frame_is_read_under_its_closed_schema() {
     let rejected_payload = "the standard output is no frame: its payload is rejected";
     let rejected_diagnostics =
         "the standard output is no frame: its diagnostics is rejected";
+    let swapped = format!(
+        "the status is {}, and that of the frame's ending, `@memoryExhausted`, is {}",
+        RuntimeEnding::DefectTrap.status(),
+        RuntimeEnding::MemoryExhausted.status()
+    );
     let cases: Vec<(&str, String, i32, &str)> = vec![
         (
             "a missing frame",
@@ -1723,7 +1737,7 @@ fn an_injected_frame_is_read_under_its_closed_schema() {
                 frame.ending = RootEnding::Trap;
                 frame.payload = None;
             }),
-            1001,
+            RuntimeEnding::DefectTrap.status(),
             rejected_diagnostics,
         ),
         (
@@ -1738,7 +1752,7 @@ fn an_injected_frame_is_read_under_its_closed_schema() {
                 frame.ending = RootEnding::Trap;
                 frame.diagnostics = vec![trap.clone()];
             }),
-            1001,
+            RuntimeEnding::DefectTrap.status(),
             rejected_payload,
         ),
         (
@@ -1747,7 +1761,7 @@ fn an_injected_frame_is_read_under_its_closed_schema() {
                 frame.ending = RootEnding::MemoryExhausted;
                 frame.diagnostics = vec![FrameDiagnostic::memory_exhausted()];
             }),
-            1002,
+            RuntimeEnding::MemoryExhausted.status(),
             rejected_payload,
         ),
         (
@@ -1780,8 +1794,8 @@ fn an_injected_frame_is_read_under_its_closed_schema() {
         (
             "the status of another ending",
             format!("{exhausted_frame}\n"),
-            1001,
-            "the status is 1001, and that of the frame's ending, `@memoryExhausted`, is 1002",
+            RuntimeEnding::DefectTrap.status(),
+            &swapped,
         ),
         (
             "a nonempty dispatch list",
@@ -2943,7 +2957,7 @@ fn linked_hand_built_roots_agree_with_the_stepper() {
             );
         }
     };
-    let toolchain = Toolchain::from_machine().expect("the linker of this machine");
+    let toolchain = LinkTools::from_machine().expect("the linker of this machine");
     let archive = archive(ArchiveProfile::Harness).expect("the harness archive");
     let directory = scratch_directory("hand-built-roots");
     let mut endings = BTreeSet::new();
@@ -2953,6 +2967,7 @@ fn linked_hand_built_roots_agree_with_the_stepper() {
             triple: target.triple().to_owned(),
             toolchain: toolchain.clone(),
             archive: archive.clone(),
+            profile: ArchiveProfile::Harness,
             work_dir: directory.join(format!("{index}-work")),
             output: directory.join(format!("{index}.exe")),
         };
@@ -3113,13 +3128,14 @@ fn a_hand_built_root_that_traps_is_unknown_on_the_stepper_and_windows() {
             );
         }
     };
-    let toolchain = Toolchain::from_machine().expect("the linker of this machine");
+    let toolchain = LinkTools::from_machine().expect("the linker of this machine");
     let archive = archive(ArchiveProfile::Harness).expect("the harness archive");
     let directory = scratch_directory("hand-built-trap-root");
     let options = BuildOptions {
         triple: target.triple().to_owned(),
         toolchain,
         archive,
+        profile: ArchiveProfile::Harness,
         work_dir: directory.join("work"),
         output: directory.join("trap.exe"),
     };

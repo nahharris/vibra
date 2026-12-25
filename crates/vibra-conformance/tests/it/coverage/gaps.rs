@@ -9,22 +9,22 @@
 //! Two kinds have no list in the code. The requirements of item 13 of chapter
 //! 07's required coverage are the parts of [`ITEM_13`], whose text must be the
 //! item's, word for word. The tests of the remainder list come from its
-//! document, and [`HOMES`] names the successors of those that have one.
+//! document, [`HOMES`] names the successors of those that have one, and
+//! [`TARGET_HOMES`] those of a test that every platform must pass for itself.
 //!
 //! A form the lowering refuses is no gap of a program: no source has one.
 //! [`DEFENSIVE`] names each with the tests that construct it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
-use vibra_build::{
-    BuildError, BuildOptions, Target, Toolchain, build_target, native_target,
-};
+use vibra_build::{BuildError, Target, build_object, native_target};
 use vibra_conformance::differential::{self, Executables, Executor, Observed, Quota};
 use vibra_conformance::parity::{
     Column, ExecutableIndex, GAP_OWNERS, GAPS_HEADER, GapConflict, GapKind, Gaps,
     Inventory, NATIVE_BUILD_OWNER, NATIVE_POSIX_OWNER, NATIVE_WINDOWS_OWNER,
-    ParityError, Support, gaps_path, parity_path,
+    PARITY_HEADER, ParityError, Support, gaps_path, parity_path, pending_owner,
 };
 use vibra_conformance::{Case, ConformanceOperation, Corpus, workspace_root};
 use vibra_exec::INTRINSIC_ROWS;
@@ -37,7 +37,9 @@ use vibra_workspace::run::prepare_target;
 use vibra_workspace::{Discovery, Expectations, Mode, RealTree, SourceSnapshot};
 
 use super::{World, coverage_item, read};
-use crate::support::{NOT_OBSERVED, scratch_directory, unavailable_root};
+use crate::support::{
+    NOT_OBSERVED, no_link_tools, scratch_directory, unavailable_root,
+};
 use crate::targets::{leaves, project, target};
 
 /// A case every executor runs.
@@ -86,7 +88,7 @@ enum Part {
     /// Words that state no requirement of their own.
     Glue(&'static str),
     /// The words of one requirement, its row, and the tests that meet it on
-    /// Windows. None means that the row is a gap there.
+    /// each platform with native code. None means that the row is a gap there.
     Requirement(&'static str, &'static str, &'static [&'static str]),
 }
 
@@ -156,22 +158,32 @@ const ITEM_13: &[Part] = &[
         "Non-tail recursion 100,000 deep completes within context memory, with no \
          native stack frame per activation.",
         "nonTailRecursion",
-        &[],
+        &["non_tail_recursion_a_hundred_thousand_deep_completes_natively"],
     ),
     Requirement(
         "Unbounded recursion ends in the memory host event.",
         "memoryHostEvent",
-        &[],
+        &[
+            "a_recursion_with_no_base_case_is_the_host_event_natively",
+            "finite_recursion_recovers_with_more_memory_natively",
+            "an_allocating_loop_keeps_live_and_peak_storage_constant_natively",
+        ],
     ),
     Requirement(
         "Deep release is iterative;",
         "iterativeRelease",
-        &["a_value_nested_a_hundred_thousand_deep_releases_without_stack"],
+        &[
+            "a_value_nested_a_hundred_thousand_deep_releases_without_stack",
+            "a_value_nested_a_hundred_thousand_deep_is_dropped_natively",
+        ],
     ),
     Requirement(
         "live and peak storage are accounted at counts that differ by ten;",
         "storageAccounting",
-        &["an_allocating_loop_has_a_live_size_that_does_not_grow_with_its_iterations"],
+        &[
+            "an_allocating_loop_has_a_live_size_that_does_not_grow_with_its_iterations",
+            "an_allocating_loop_keeps_live_and_peak_storage_constant_natively",
+        ],
     ),
     Requirement(
         "module values initialize once per run.",
@@ -195,9 +207,9 @@ const ITEM_13: &[Part] = &[
             "native_reboxing_and_widening_keep_one_activation",
         ],
     ),
-    Glue("prevents a tail transfer. A built executable on Windows"),
+    Glue("prevents a tail transfer. A built executable"),
     Requirement(
-        "exits with the four fixed statuses for its own endings",
+        "exits with the four fixed statuses of its platform for its own endings",
         "exitStatuses",
         &[
             "atk_native_exit_status_linked",
@@ -418,7 +430,7 @@ const HOMES: &[(&str, &[&str])] = &[
     ),
     (
         "every_lowered_program_verifies",
-        &["the_whole_corpus_is_classified"],
+        &["atk_differential_no_regeneration"],
     ),
     (
         "lowering_is_deterministic",
@@ -497,11 +509,11 @@ const HOMES: &[(&str, &[&str])] = &[
     ),
     (
         "every_windows_row_matches_its_linked_executable",
-        &["every_windows_cell_says_what_native_code_did"],
+        &["a_run_qualifies_the_target_of_this_host_alone"],
     ),
     (
         "a_cell_that_matches_but_is_marked_pending_fails",
-        &["the_whole_corpus_is_classified"],
+        &["a_pending_cell_of_any_target_is_named_by_target_and_case"],
     ),
     // The interpreter has code of its own for a native, so both are held to the
     // same independent vectors (06 "Native implementations"): its half is the
@@ -598,6 +610,18 @@ const HOMES: &[(&str, &[&str])] = &[
         &["the_typed_division_variant_differs_only_in_the_test_of_its_loop"],
     ),
 ];
+
+/// The tests of the remainder list whose successor is one test for each target,
+/// which says nothing of a target it did not run on. Each keeps a row, whose
+/// cell a run on that platform closes.
+const TARGET_HOMES: &[(&str, &[&str])] = &[(
+    "the_output_path_may_contain_spaces_and_non_ascii",
+    &[
+        "smoke_windows_paths",
+        "smoke_linux_paths",
+        "smoke_macos_paths",
+    ],
+)];
 
 /// The tests of the remainder list, in its order.
 fn remainder() -> Vec<String> {
@@ -727,25 +751,34 @@ struct Truth {
     operations: BTreeMap<&'static str, bool>,
     /// The host operations a program of the slice can perform.
     performed: BTreeSet<&'static str>,
-    /// The platforms the build refuses to link for, whatever the program.
+    /// The platform the executor answers for: the host's, when the host has a
+    /// native target.
+    native: Option<Column>,
+    /// The platforms the build refuses ([`refused`]).
     refused: Vec<Column>,
 }
 
 impl Truth {
-    /// Asks native code, or the stepper on a host without a native target.
+    /// Asks native code about the column of this host. A host without a native
+    /// target has no such column: its build refuses its own platform.
     fn new() -> Self {
-        Self::asking(if native_target().is_ok() {
-            Executor::Native
-        } else {
-            Executor::Stepper
-        })
+        match native_target() {
+            Ok(_) => Self::of(Executor::Native, Column::host(), true),
+            Err(_) => Self::of(Executor::Stepper, Column::host(), false),
+        }
+    }
+
+    /// Asks `executor` as a host of `column` that has a native target does.
+    fn asking(executor: Executor, column: Column) -> Self {
+        Self::of(executor, Some(column), true)
     }
 
     /// Asks `executor` for the operations it runs. The stepper answers for
     /// native code: the two run the same operations, each the control case of
     /// its operation, and refuse every other in one place, before either looks
-    /// at the case.
-    fn asking(executor: Executor) -> Self {
+    /// at the case. `host` is the column of the host, and `linked` says whether
+    /// it has a native target.
+    fn of(executor: Executor, host: Option<Column>, linked: bool) -> Self {
         let directory = scratch_directory("operations");
         let executables = Executables::new(directory.clone()).without_cache();
         let operations = executable_operations()
@@ -761,23 +794,23 @@ impl Truth {
             commands: build_commands(),
             operations,
             performed: performed(),
-            refused: refused_platforms(),
+            native: host.filter(|_| linked),
+            refused: refused(host, linked, emitted_platforms()),
         }
     }
 
     /// Whether native code supports the element `name` of `kind` on `column`,
-    /// or `None` when this host cannot tell.
+    /// or `None` when this host cannot tell: the platform is another one, whose
+    /// own host links for it.
     fn supported(&self, kind: GapKind, name: &str, column: Column) -> Option<bool> {
-        match column {
-            Column::Stepper => None,
-            Column::Windows => self.on_windows(kind, name),
-            Column::Linux | Column::Macos => {
-                self.refused.contains(&column).then_some(false)
-            }
+        if self.native == Some(column) {
+            self.on_native(kind, name)
+        } else {
+            self.refused.contains(&column).then_some(false)
         }
     }
 
-    fn on_windows(&self, kind: GapKind, name: &str) -> Option<bool> {
+    fn on_native(&self, kind: GapKind, name: &str) -> Option<bool> {
         match kind {
             GapKind::Form => Some(form::SLICE.contains(&name)),
             GapKind::Intrinsic => CompilerIntrinsic::all()
@@ -804,7 +837,7 @@ impl Truth {
             ),
             GapKind::Operation => self.operations.get(name).copied(),
             GapKind::Command => self.commands.get(name).copied(),
-            GapKind::Suite => Some(false),
+            GapKind::Suite => Some(TARGET_HOMES.iter().any(|(old, _)| *old == name)),
         }
     }
 }
@@ -880,8 +913,8 @@ fn is_written(ty: HostType) -> bool {
 
 /// Whether the launcher admits a leaf of a provider `chosen` picks: it refuses
 /// the plan of a provider that has no driver. The answer is that of this host,
-/// so the want of a driver says nothing of Windows on a host that native code
-/// does not run on.
+/// so the want of a driver says nothing of another platform on a host that
+/// native code does not run on.
 fn launched(chosen: impl Fn(Provider) -> bool) -> Option<bool> {
     let mut providers = PROVIDERS.iter().map(|row| row.provider);
     let admitted = providers.any(|provider| chosen(provider) && has_driver(provider));
@@ -909,49 +942,62 @@ fn runs(
     }
 }
 
-/// The platforms other than Windows that `vibra-build` links for on no host.
-fn refused_platforms() -> Vec<Column> {
-    let tree = case(RUN_CASE)
-        .tree_directory()
-        .expect("a tree")
-        .expect("a tree");
-    let captured = SourceSnapshot::capture(
-        &RealTree::new(),
-        &tree,
-        Discovery::Exact,
-        Mode::Shared,
-    );
-    if let Some(hold) = captured.hold {
-        hold.release();
+/// The triple of the platform `column`.
+fn triple(column: Column) -> &'static str {
+    match column {
+        Column::Stepper => panic!("the stepper is no platform"),
+        Column::Windows => Target::WINDOWS_X64.triple(),
+        Column::Linux => Target::LINUX_X64.triple(),
+        Column::Macos => Target::MACOS_ARM64.triple(),
     }
-    let snapshot = captured.snapshot.expect("the tree captures");
-    let target = prepare_target(&snapshot, None, &Expectations::default())
-        .expect("the target is prepared");
-    [
-        (Column::Linux, Target::LINUX_X64.triple()),
-        (Column::Macos, "aarch64-apple-darwin"),
-    ]
-    .into_iter()
-    .filter(|(_, triple)| {
-        let options = BuildOptions {
-            triple: (*triple).to_owned(),
-            toolchain: Toolchain {
-                link: PathBuf::from("no-such-linker"),
-                library_dirs: Vec::new(),
-                msvc_version: String::new(),
-                sdk_version: String::new(),
-            },
-            archive: PathBuf::from("no-such-archive"),
-            work_dir: PathBuf::from("no-such-work"),
-            output: PathBuf::from("no-such-output"),
-        };
-        matches!(
-            build_target(&target, &options),
-            Err(BuildError::Unsupported { .. })
-        )
+}
+
+/// The platforms `vibra-build` makes an object for, which it does on any host.
+fn emitted_platforms() -> &'static [Column] {
+    static EMITTED: OnceLock<Vec<Column>> = OnceLock::new();
+    EMITTED.get_or_init(|| {
+        let tree = case(RUN_CASE)
+            .tree_directory()
+            .expect("a tree")
+            .expect("a tree");
+        let captured = SourceSnapshot::capture(
+            &RealTree::new(),
+            &tree,
+            Discovery::Exact,
+            Mode::Shared,
+        );
+        if let Some(hold) = captured.hold {
+            hold.release();
+        }
+        let snapshot = captured.snapshot.expect("the tree captures");
+        let target = prepare_target(&snapshot, None, &Expectations::default())
+            .expect("the target is prepared");
+        PLATFORMS
+            .into_iter()
+            .filter(|&column| match build_object(&target, triple(column)) {
+                Ok(_) => true,
+                Err(BuildError::Unsupported { .. }) => false,
+                Err(error) => panic!("{column}: {error}"),
+            })
+            .collect()
     })
-    .map(|(column, _)| column)
-    .collect()
+}
+
+/// The platforms the build refuses, as a host of the column `host` finds: its
+/// own when it has no native target (`linked`), and another when the build makes
+/// no object for it (`emitted`). An object for another platform decides nothing,
+/// because an executable is linked on its own platform alone.
+fn refused(host: Option<Column>, linked: bool, emitted: &[Column]) -> Vec<Column> {
+    PLATFORMS
+        .into_iter()
+        .filter(|column| {
+            if host == Some(*column) {
+                !linked
+            } else {
+                !emitted.contains(column)
+            }
+        })
+        .collect()
 }
 
 /// One difference between the file and the code.
@@ -1026,19 +1072,68 @@ fn with_row(text: &str, kind: GapKind, name: &str, fields: Option<&[&str]>) -> S
     text.replacen(&old, &new, 1)
 }
 
+/// The position of the cell `column` among the fields of a row.
+fn position(column: Column) -> usize {
+    GAPS_HEADER
+        .split('\t')
+        .position(|header| header == column.as_str())
+        .expect("a platform has a column")
+}
+
+/// The fields of a row with the owner its cells call for where the reader
+/// wants another: none without a gap, and the platforms' milestone for a gap
+/// of a row that had none.
+fn owned(mut fields: Vec<&str>) -> Vec<&str> {
+    if !fields[2..5].contains(&Support::Gap.as_str()) {
+        fields[5] = "";
+    } else if fields[5].is_empty() {
+        fields[5] = NATIVE_POSIX_OWNER;
+    }
+    fields
+}
+
 /// `text` with the cell `column` of one row inverted.
 fn inverted(text: &str, kind: GapKind, name: &str, column: Column) -> String {
     let mut fields = fields(text, kind, name);
-    let position = GAPS_HEADER
-        .split('\t')
-        .position(|header| header == column.as_str())
-        .expect("a platform has a column");
+    let position = position(column);
     fields[position] = if fields[position] == Support::Gap.as_str() {
         Support::Supported.as_str()
     } else {
         Support::Gap.as_str()
     };
-    with_row(text, kind, name, Some(&fields))
+    with_row(text, kind, name, Some(&owned(fields)))
+}
+
+/// `text` with the cell `column` of every row that of `cell`, which is given
+/// the fields of the row.
+fn with_column<'t>(
+    text: &'t str,
+    column: Column,
+    cell: impl Fn(&[&'t str]) -> &'t str,
+) -> String {
+    let (notes, rows) = text
+        .split_once(&format!("{GAPS_HEADER}\n"))
+        .expect("the file has its header");
+    let rows: String = rows
+        .lines()
+        .map(|line| {
+            let mut fields: Vec<&str> = line.split('\t').collect();
+            fields[position(column)] = cell(&fields);
+            format!("{}\n", owned(fields).join("\t"))
+        })
+        .collect();
+    format!("{notes}{GAPS_HEADER}\n{rows}")
+}
+
+/// `text` as it is when `column` is measured and has what Windows has.
+fn measured(text: &str, column: Column) -> String {
+    let windows = position(Column::Windows);
+    with_column(text, column, |fields| fields[windows])
+}
+
+/// `text` where `column` is a gap in every row.
+fn unsupported(text: &str, column: Column) -> String {
+    with_column(text, column, |_| Support::Gap.as_str())
 }
 
 /// `ATK-native-gaps-complete`: the file has one row for each element of each
@@ -1047,37 +1142,105 @@ fn inverted(text: &str, kind: GapKind, name: &str, column: Column) -> String {
 /// alone, by kind and name.
 #[test]
 fn atk_native_gaps_complete_and_true() {
-    let text = text();
-    let lists = lists();
     let truth = Truth::new();
-    assert_eq!(truth.refused, [Column::Linux, Column::Macos]);
-    assert_eq!(faults(&parse(&text), &lists, &truth), []);
+    let (host, linked) = (Column::host(), native_target().is_ok());
+    assert_eq!(truth.native, host.filter(|_| linked));
+    assert_eq!(
+        host.is_some_and(|host| truth.refused.contains(&host)),
+        !linked && host.is_some()
+    );
+    each_fault_is_reported(&text(), &truth);
+}
+
+/// The host decides which column is asked, so each is asked here as its own
+/// host would: with a native target its cells are those of the run, and a cell
+/// left at `gap` is reported; without one each of them is a gap.
+#[test]
+fn each_column_is_held_as_on_its_own_host() {
+    let lists = lists();
+    for column in PLATFORMS {
+        let mut truth = Truth::asking(Executor::Stepper, column);
+        let measured = measured(&text(), column);
+        each_fault_is_reported(&measured, &truth);
+
+        // What no step moved after the platform was turned on is each reported.
+        let stale: Vec<Fault> = parse(&measured)
+            .rows()
+            .filter(|row| row.cell(column) == Some(Support::Supported))
+            .map(|row| Fault::Untrue(row.kind, row.name.clone(), column))
+            .collect();
+        assert!(!stale.is_empty());
+        let unmeasured = unsupported(&text(), column);
+        assert_eq!(faults(&parse(&unmeasured), &lists, &truth), stale);
+
+        // The same host without a native target.
+        truth.native = None;
+        truth.refused = refused(Some(column), false, emitted_platforms());
+        assert!(truth.refused.contains(&column), "{column}");
+        assert_eq!(faults(&parse(&unmeasured), &lists, &truth), []);
+        assert_eq!(faults(&parse(&measured), &lists, &truth), stale);
+    }
+}
+
+/// A platform is refused by its own host when that links nothing, and by
+/// another host when the build makes no object for it. What another host links
+/// is not known here. The build of this workspace answers for this host.
+#[test]
+fn a_platform_is_refused_by_what_the_build_answers() {
+    use Column::{Linux, Macos, Windows};
+    for host in PLATFORMS {
+        let others: Vec<Column> = PLATFORMS
+            .into_iter()
+            .filter(|other| *other != host)
+            .collect();
+        assert_eq!(refused(Some(host), true, &PLATFORMS), [], "{host}");
+        assert_eq!(refused(Some(host), false, &PLATFORMS), [host], "{host}");
+        assert_eq!(refused(Some(host), true, &[host]), others, "{host}");
+        assert_eq!(refused(Some(host), false, &[]), PLATFORMS, "{host}");
+    }
+    assert_eq!(refused(None, false, &[Windows, Linux]), [Macos]);
+
+    if let Ok(target) = native_target() {
+        let host = Column::host().expect("a native target has a column");
+        assert_eq!(triple(host), target.triple());
+        assert!(emitted_platforms().contains(&host));
+    }
+}
+
+/// `text` has no fault, and each way to break it is reported, alone. A cell of
+/// a platform `truth` cannot tell of is not.
+fn each_fault_is_reported(text: &str, truth: &Truth) {
+    let lists = lists();
+    assert_eq!(faults(&parse(text), &lists, truth), []);
 
     for &kind in GapKind::ALL {
         let names = &lists[&kind];
         let name = names
             .iter()
-            .find(|name| truth.on_windows(kind, name).is_some())
+            .find(|name| truth.on_native(kind, name).is_some())
             .unwrap_or_else(|| panic!("no {kind} is decided on this host"));
 
-        let removed = with_row(&text, kind, name, None);
+        let removed = with_row(text, kind, name, None);
         assert_eq!(
-            faults(&parse(&removed), &lists, &truth),
+            faults(&parse(&removed), &lists, truth),
             [Fault::Missing(kind, name.clone())]
         );
 
         let invented = format!("{text}{kind}\tinvented\tgap\tgap\tgap\tv0.0.3-m1\n");
         assert_eq!(
-            faults(&parse(&invented), &lists, &truth),
+            faults(&parse(&invented), &lists, truth),
             [Fault::Invented(kind, "invented".to_owned())]
         );
 
         for column in PLATFORMS {
-            let untrue = inverted(&text, kind, name, column);
-            assert_eq!(
-                faults(&parse(&untrue), &lists, &truth),
-                [Fault::Untrue(kind, name.clone(), column)]
-            );
+            let untrue = inverted(text, kind, name, column);
+            let expected =
+                if truth.native == Some(column) || truth.refused.contains(&column) {
+                    vec![Fault::Untrue(kind, name.clone(), column)]
+                } else {
+                    Vec::new()
+                };
+            assert_eq!(faults(&parse(&untrue), &lists, truth), expected);
         }
 
         let mut longer = lists.clone();
@@ -1086,7 +1249,7 @@ fn atk_native_gaps_complete_and_true() {
             .or_default()
             .insert("addedVariant".to_owned());
         assert_eq!(
-            faults(&parse(&text), &longer, &truth),
+            faults(&parse(text), &longer, truth),
             [Fault::Missing(kind, "addedVariant".to_owned())]
         );
     }
@@ -1098,7 +1261,7 @@ fn atk_native_gaps_complete_and_true() {
 fn a_form_is_supported_exactly_when_the_slice_has_it() {
     let text = text();
     let lists = lists();
-    let truth = Truth::new();
+    let truth = Truth::asking(Executor::Stepper, Column::Windows);
     let gaps = parse(&text);
     for name in [form::LITERAL, form::IF, form::MATCH, form::LOOKUP] {
         assert_eq!(
@@ -1128,7 +1291,7 @@ fn every_refused_form_is_constructed_and_reached_by_no_case() {
     let text = text();
     let gaps = parse(&text);
     let lists = lists();
-    let truth = Truth::asking(Executor::Stepper);
+    let truth = Truth::asking(Executor::Stepper, Column::Windows);
     for (name, witnesses) in DEFENSIVE {
         assert!(!witnesses.is_empty(), "`{name}` has a witness");
         assert_eq!(unknown_tests(witnesses), [""; 0], "{name}");
@@ -1155,11 +1318,11 @@ fn every_refused_form_is_constructed_and_reached_by_no_case() {
 fn a_field_read_is_supported() {
     let text = text();
     let lists = lists();
-    let truth = Truth::asking(Executor::Stepper);
+    let truth = Truth::asking(Executor::Stepper, Column::Windows);
     let gaps = parse(&text);
     let row = gaps.get(GapKind::Form, form::FIELD).expect("a row");
     assert_eq!(row.windows, Support::Supported);
-    assert_eq!(row.owner, Some(NATIVE_POSIX_OWNER));
+    assert_eq!(row.owner, None);
     let untrue = inverted(&text, GapKind::Form, form::FIELD, Column::Windows);
     assert_eq!(
         faults(&parse(&untrue), &lists, &truth),
@@ -1178,12 +1341,12 @@ fn a_field_read_is_supported() {
 fn a_record_entry_parameter_is_supported() {
     let text = text();
     let lists = lists();
-    let truth = Truth::asking(Executor::Stepper);
+    let truth = Truth::asking(Executor::Stepper, Column::Windows);
     let gaps = parse(&text);
     for name in [form::ENTRY_RECORD, form::ENTRY_WITH_PARAMETERS] {
         let row = gaps.get(GapKind::Form, name).expect("a row");
         assert_eq!(row.windows, Support::Supported, "{name}");
-        assert_eq!(row.owner, Some(NATIVE_POSIX_OWNER), "{name}");
+        assert_eq!(row.owner, None, "{name}");
     }
     assert!(!form::REFUSED.contains(&form::ENTRY_RECORD));
     let untrue = inverted(&text, GapKind::Form, form::ENTRY_RECORD, Column::Windows);
@@ -1204,7 +1367,7 @@ fn a_record_entry_parameter_is_supported() {
 fn the_list_and_byte_rows_are_supported_and_their_neighbours_stay_gaps() {
     let text = text();
     let lists = lists();
-    let truth = Truth::asking(Executor::Stepper);
+    let truth = Truth::asking(Executor::Stepper, Column::Windows);
     let gaps = parse(&text);
     let supported = [
         (GapKind::Intrinsic, "list.length"),
@@ -1232,7 +1395,7 @@ fn the_list_and_byte_rows_are_supported_and_their_neighbours_stay_gaps() {
     for (kind, name) in supported {
         let row = gaps.get(kind, name).expect("a row");
         assert_eq!(row.windows, Support::Supported, "{kind} {name}");
-        assert_eq!(row.owner, Some(NATIVE_POSIX_OWNER), "{kind} {name}");
+        assert_eq!(row.owner, None, "{kind} {name}");
         let untrue = inverted(&text, kind, name, Column::Windows);
         assert_eq!(
             faults(&parse(&untrue), &lists, &truth),
@@ -1276,7 +1439,7 @@ fn the_list_and_byte_rows_are_supported_and_their_neighbours_stay_gaps() {
 fn dict_entries_and_literals_are_supported() {
     let text = text();
     let lists = lists();
-    let truth = Truth::asking(Executor::Stepper);
+    let truth = Truth::asking(Executor::Stepper, Column::Windows);
     let gaps = parse(&text);
     for (kind, name) in [
         (GapKind::Intrinsic, "dict.entries"),
@@ -1287,7 +1450,7 @@ fn dict_entries_and_literals_are_supported() {
     ] {
         let row = gaps.get(kind, name).expect("a row");
         assert_eq!(row.windows, Support::Supported, "{kind} {name}");
-        assert_eq!(row.owner, Some(NATIVE_POSIX_OWNER), "{kind} {name}");
+        assert_eq!(row.owner, None, "{kind} {name}");
         let untrue = inverted(&text, kind, name, Column::Windows);
         assert_eq!(
             faults(&parse(&untrue), &lists, &truth),
@@ -1304,7 +1467,7 @@ fn dict_entries_and_literals_are_supported() {
 fn the_text_rows_are_supported() {
     let text = text();
     let lists = lists();
-    let truth = Truth::asking(Executor::Stepper);
+    let truth = Truth::asking(Executor::Stepper, Column::Windows);
     let gaps = parse(&text);
     let rows = [
         "str.concat",
@@ -1323,7 +1486,7 @@ fn the_text_rows_are_supported() {
     for (kind, name) in cells {
         let row = gaps.get(kind, name).expect("a row");
         assert_eq!(row.windows, Support::Supported, "{kind} {name}");
-        assert_eq!(row.owner, Some(NATIVE_POSIX_OWNER), "{kind} {name}");
+        assert_eq!(row.owner, None, "{kind} {name}");
         let untrue = inverted(&text, kind, name, Column::Windows);
         assert_eq!(
             faults(&parse(&untrue), &lists, &truth),
@@ -1387,7 +1550,7 @@ fn products_with_invariants_and_stored_plans_are_supported() {
 
     let text = text();
     let lists = lists();
-    let truth = Truth::asking(Executor::Stepper);
+    let truth = Truth::asking(Executor::Stepper, Column::Windows);
     let gaps = parse(&text);
     for name in [
         form::CONSTRUCTION_TUPLE,
@@ -1397,7 +1560,7 @@ fn products_with_invariants_and_stored_plans_are_supported() {
     ] {
         let row = gaps.get(GapKind::Form, name).expect("a row");
         assert_eq!(row.windows, Support::Supported, "{name}");
-        assert_eq!(row.owner, Some(NATIVE_POSIX_OWNER), "{name}");
+        assert_eq!(row.owner, None, "{name}");
         let untrue = inverted(&text, GapKind::Form, name, Column::Windows);
         assert_eq!(
             faults(&parse(&untrue), &lists, &truth),
@@ -1452,7 +1615,7 @@ fn products_with_invariants_and_stored_plans_are_supported() {
 /// control case of its operation.
 #[test]
 fn the_cells_are_true_where_the_stepper_is_asked() {
-    let truth = Truth::asking(Executor::Stepper);
+    let truth = Truth::asking(Executor::Stepper, Column::Windows);
     assert_eq!(faults(&parse(&text()), &lists(), &truth), []);
     let operations = BTreeMap::from([
         (ROOT_OPERATION, true),
@@ -1471,19 +1634,19 @@ fn the_cells_are_true_where_the_stepper_is_asked() {
     assert_eq!(controls["workspaceRun"].manifest().id, RUN_CASE);
     assert_eq!(controls["workspaceTest"].manifest().id, TEST_CASE);
     if native_target().is_ok() {
-        let native = Truth::asking(Executor::Native);
+        let native = Truth::new();
+        let host = Column::host().expect("a native target has a column");
         assert_eq!(native.operations, operations);
         assert_eq!(faults(&parse(&text()), &lists(), &native), []);
         // The row of the operation is held both ways: a gap where native code
         // runs the root is as untrue as support where it does not.
-        let gap =
-            inverted(&text(), GapKind::Operation, ROOT_OPERATION, Column::Windows);
+        let gap = inverted(&text(), GapKind::Operation, ROOT_OPERATION, host);
         assert_eq!(
             faults(&parse(&gap), &lists(), &native),
             [Fault::Untrue(
                 GapKind::Operation,
                 ROOT_OPERATION.to_owned(),
-                Column::Windows
+                host
             )]
         );
     }
@@ -1495,7 +1658,7 @@ fn the_cells_are_true_where_the_stepper_is_asked() {
 /// supported, and the bytes of a write come from a file that was read.
 #[test]
 fn a_host_operation_is_supported_exactly_when_a_program_can_perform_it() {
-    let truth = Truth::asking(Executor::Stepper);
+    let truth = Truth::asking(Executor::Stepper, Column::Windows);
     let lowered = |effects: &str, stream: &str, body: &str| {
         let directory = "@notes: {provider: @host.fs.directory
             resource: {kind: @fixedPath path: \"data\"}
@@ -1578,12 +1741,8 @@ fn a_host_operation_is_supported_exactly_when_a_program_can_perform_it() {
 #[test]
 fn what_is_no_answer_for_an_operation_is_an_error() {
     let no_tools = || {
-        Executables::with_tools(
-            PathBuf::new(),
-            || Toolchain::discover(&vibra_build::Sources::default()),
-            || Err(String::new()),
-        )
-        .without_cache()
+        Executables::with_tools(PathBuf::new(), no_link_tools, || Err(String::new()))
+            .without_cache()
     };
     let reason = native_target().err().unwrap_or("@tool.missingLinkTool");
     let error = runs(case(RUN_CASE), Executor::Native, &no_tools())
@@ -1636,22 +1795,10 @@ fn line_of(text: &str, kind: GapKind, name: &str) -> usize {
         .expect("the row is a line")
 }
 
-/// The rows whose Windows gap is v0.0.3-m2's and not v0.0.3-m1's: each needs a
-/// second platform or a host event.
-const WINDOWS_GAPS_OF_M2: &[(GapKind, &str)] = &[
-    (GapKind::Coverage, "nonTailRecursion"),
-    (GapKind::Coverage, "memoryHostEvent"),
-    (
-        GapKind::Suite,
-        "the_output_path_may_contain_spaces_and_non_ascii",
-    ),
-];
-
 /// Every row whose owner is not the one its kind and cells call for: the
 /// command waits for the build's milestone, a row supported on Windows for the
-/// platforms', and a Windows gap is v0.0.3-m1's unless [`WINDOWS_GAPS_OF_M2`]
-/// gives it to the platforms'. A row with no gap has no owner, as the reader
-/// holds.
+/// platforms', and a Windows gap is v0.0.3-m1's. A row with no gap has no owner,
+/// as the reader holds.
 fn misowned(gaps: &Gaps) -> Vec<(GapKind, String)> {
     gaps.rows()
         .filter(|row| {
@@ -1660,9 +1807,7 @@ fn misowned(gaps: &Gaps) -> Vec<(GapKind, String)> {
             };
             let expected = if row.kind == GapKind::Command {
                 NATIVE_BUILD_OWNER
-            } else if row.windows == Support::Supported
-                || WINDOWS_GAPS_OF_M2.contains(&(row.kind, row.name.as_str()))
-            {
+            } else if row.windows == Support::Supported {
                 NATIVE_POSIX_OWNER
             } else {
                 NATIVE_WINDOWS_OWNER
@@ -1688,7 +1833,8 @@ fn every_gap_has_an_owner() {
         ),
     ] {
         let mut row = fields(&text, kind, name);
-        row[5] = owner;
+        // The row has no gap, so the copy is given one.
+        (row[4], row[5]) = ("gap", owner);
         let copy = with_row(&text, kind, name, Some(&row));
         assert_eq!(refusal(&copy), (line, message.to_owned()));
     }
@@ -1710,12 +1856,7 @@ fn every_gap_has_an_owner() {
     // that packs it.
     let gaps = parse(&text);
     assert_eq!(misowned(&gaps), []);
-    for &(kind, name) in WINDOWS_GAPS_OF_M2 {
-        assert!(
-            gaps.get(kind, name).is_some(),
-            "a row for the {kind} `{name}`"
-        );
-    }
+
     for (constructor, intrinsic) in [
         (form::BYTES_CONSTRUCTOR, "bytes.fromList"),
         (form::STR_CONSTRUCTOR, "str.fromChars"),
@@ -1724,7 +1865,7 @@ fn every_gap_has_an_owner() {
         let packs = gaps.get(GapKind::Intrinsic, intrinsic).expect("a row");
         assert_eq!(form.windows, packs.windows);
         assert_eq!(form.owner, packs.owner);
-        assert_eq!(form.owner, Some(NATIVE_POSIX_OWNER));
+        assert_eq!(form.owner, None);
     }
 }
 
@@ -1856,9 +1997,8 @@ fn a_completed_row_round_trips_with_an_empty_owner() {
 
 /// C1 of the v0.0.3 decisions: when a step closes a row's Windows gap, the row
 /// passes to v0.0.3-m2, which owes Linux and macOS. A row left with
-/// v0.0.3-m1, a Windows gap of v0.0.3-m1 given to v0.0.3-m2, a gap of
-/// [`WINDOWS_GAPS_OF_M2`] given to v0.0.3-m1, and a row supported on Windows
-/// given back to v0.0.3-m1 are each reported, alone, by kind and name.
+/// v0.0.3-m1, a Windows gap of v0.0.3-m1 given to v0.0.3-m2, and a row supported
+/// on Windows given back to v0.0.3-m1 are each reported, alone, by kind and name.
 #[test]
 fn the_owner_moves_to_m2_with_the_windows_cell() {
     let text = text();
@@ -1867,7 +2007,7 @@ fn the_owner_moves_to_m2_with_the_windows_cell() {
 
     let (kind, name) = (GapKind::Form, form::LITERAL);
     let old = fields(&text, kind, name);
-    assert_eq!(old[2..], [supported, gap, gap, NATIVE_POSIX_OWNER]);
+    assert_eq!(old[2], supported);
     for (windows, owner, reported) in [
         (gap, NATIVE_WINDOWS_OWNER, false),
         (supported, NATIVE_WINDOWS_OWNER, true),
@@ -1883,13 +2023,6 @@ fn the_owner_moves_to_m2_with_the_windows_cell() {
         };
         assert_eq!(misowned(&parse(&copy)), expected, "{windows} {owner}");
     }
-
-    let (kind, name) = (GapKind::Coverage, "nonTailRecursion");
-    let mut row = fields(&text, kind, name);
-    assert_eq!(row[5], NATIVE_POSIX_OWNER);
-    row[5] = NATIVE_WINDOWS_OWNER;
-    let copy = with_row(&text, kind, name, Some(&row));
-    assert_eq!(misowned(&parse(&copy)), [(kind, name.to_owned())]);
 }
 
 /// What the lowering of the previous checked IR admitted or refused by name,
@@ -2116,7 +2249,7 @@ fn item_13_is_itemised() {
 }
 
 /// Every test of the remainder list is a row or has a successor that exists,
-/// and never both.
+/// and never both. One with a successor for each target is a row.
 #[test]
 fn every_test_of_the_remainder_list_is_a_row_or_has_a_home() {
     let remainder = remainder();
@@ -2129,6 +2262,12 @@ fn every_test_of_the_remainder_list_is_a_row_or_has_a_home() {
         assert!(names.contains(old), "{REMAINDER} has no `{old}`");
         assert!(!successors.is_empty(), "`{old}` names a successor");
         assert_eq!(unknown_tests(successors), [""; 0], "{old}");
+    }
+    for (old, successors) in TARGET_HOMES {
+        assert!(names.contains(old), "{REMAINDER} has no `{old}`");
+        assert_eq!(successors.len(), PLATFORMS.len(), "{old}");
+        assert_eq!(unknown_tests(successors), [""; 0], "{old}");
+        assert!(gaps.get(GapKind::Suite, old).is_some(), "a row for `{old}`");
     }
     for name in names {
         assert_ne!(
@@ -2160,6 +2299,23 @@ fn marked(id: &str, columns: &[Column]) -> Inventory {
         .collect();
     assert!(found, "the inventory lists `{id}`");
     Inventory::parse(&format!("{}\n", lines.join("\n"))).expect("the copy parses")
+}
+
+/// The parity inventory of `id` alone, `matched` in `column` and pending in
+/// every other.
+fn matched_only(id: &str, column: Column) -> Inventory {
+    let cells: Vec<String> = Column::ALL
+        .iter()
+        .map(|&other| {
+            if other == column {
+                "matched".to_owned()
+            } else {
+                format!("pending {}", pending_owner(id, other))
+            }
+        })
+        .collect();
+    Inventory::parse(&format!("{PARITY_HEADER}\n{id}\t{}\n", cells.join("\t")))
+        .expect("the row parses")
 }
 
 /// No `matched` cell of the parity inventory is contradicted. A copy that marks
@@ -2228,25 +2384,31 @@ fn parity_agrees_with_the_gaps() {
         .map(|(kind, name)| conflict(several, Column::Windows, kind, name))
     );
 
+    let all_gaps = |column| parse(&unsupported(&text(), column));
+
     // The stepper is no platform, so its column is not read.
     let stepper = marked(omits, &[Column::Stepper]);
     assert_eq!(stepper.conflicts_with(&gaps, &index), []);
 
     // Every kind a target uses is read: on a platform where all is a gap, each
     // is named.
-    let conflicts = marked(RUN_CASE, &[Column::Linux]).conflicts_with(&gaps, &index);
-    for (kind, name) in [
-        (GapKind::Operation, "workspaceRun"),
-        (GapKind::Form, form::AWAIT),
-        (GapKind::HostOperation, "fs.readText"),
-        (GapKind::Interface, "@std.fs.DirReadText"),
-        (GapKind::Provider, "@host.fs.directory"),
-        (GapKind::Provider, "@argumentPath"),
-        // Startup alone reads the argument.
-        (GapKind::HostOperation, "env.readArgs"),
-    ] {
-        let expected = conflict(RUN_CASE, Column::Linux, kind, name);
-        assert!(conflicts.contains(&expected), "{expected}: {conflicts:?}");
+    for column in PLATFORMS {
+        let conflicts =
+            matched_only(RUN_CASE, column).conflicts_with(&all_gaps(column), &index);
+        assert!(conflicts.iter().all(|conflict| conflict.column == column));
+        for (kind, name) in [
+            (GapKind::Operation, "workspaceRun"),
+            (GapKind::Form, form::AWAIT),
+            (GapKind::HostOperation, "fs.readText"),
+            (GapKind::Interface, "@std.fs.DirReadText"),
+            (GapKind::Provider, "@host.fs.directory"),
+            (GapKind::Provider, "@argumentPath"),
+            // Startup alone reads the argument.
+            (GapKind::HostOperation, "env.readArgs"),
+        ] {
+            let expected = conflict(RUN_CASE, column, kind, name);
+            assert!(conflicts.contains(&expected), "{expected}: {conflicts:?}");
+        }
     }
 
     // A `workspaceTest` case uses its operation and what its tests reach:
@@ -2262,13 +2424,17 @@ fn parity_agrees_with_the_gaps() {
         marked(TEST_CASE, &[Column::Windows]).conflicts_with(&gaps, &index),
         []
     );
-    let conflicts = marked(TEST_CASE, &[Column::Linux]).conflicts_with(&gaps, &index);
-    for (kind, name) in [
-        (GapKind::Operation, operation.as_str()),
-        (GapKind::Intrinsic, "assert.true"),
-    ] {
-        let expected = conflict(TEST_CASE, Column::Linux, kind, name);
-        assert!(conflicts.contains(&expected), "{expected}: {conflicts:?}");
+    for column in PLATFORMS {
+        let conflicts =
+            matched_only(TEST_CASE, column).conflicts_with(&all_gaps(column), &index);
+        assert!(conflicts.iter().all(|conflict| conflict.column == column));
+        for (kind, name) in [
+            (GapKind::Operation, operation.as_str()),
+            (GapKind::Intrinsic, "assert.true"),
+        ] {
+            let expected = conflict(TEST_CASE, column, kind, name);
+            assert!(conflicts.contains(&expected), "{expected}: {conflicts:?}");
+        }
     }
 
     let fixtures = "V2-RUNTIME-test-world-fixtures";
@@ -2337,13 +2503,17 @@ fn parity_agrees_with_the_gaps() {
         assert!(conflicts.contains(&expected), "{expected}: {conflicts:?}");
     }
     // On a platform where all is a gap, both are named.
-    let conflicts = marked(ROOT_CASE, &[Column::Linux]).conflicts_with(&gaps, &index);
-    for (kind, name) in [
-        (GapKind::Operation, ROOT_OPERATION),
-        (GapKind::Form, form::LITERAL),
-    ] {
-        let expected = conflict(ROOT_CASE, Column::Linux, kind, name);
-        assert!(conflicts.contains(&expected), "{expected}: {conflicts:?}");
+    for column in PLATFORMS {
+        let conflicts =
+            matched_only(ROOT_CASE, column).conflicts_with(&all_gaps(column), &index);
+        assert!(conflicts.iter().all(|conflict| conflict.column == column));
+        for (kind, name) in [
+            (GapKind::Operation, ROOT_OPERATION),
+            (GapKind::Form, form::LITERAL),
+        ] {
+            let expected = conflict(ROOT_CASE, column, kind, name);
+            assert!(conflicts.contains(&expected), "{expected}: {conflicts:?}");
+        }
     }
 
     // A use the gap inventory does not list is no support.

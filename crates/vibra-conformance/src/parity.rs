@@ -19,6 +19,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use vibra_build::Target;
 use vibra_ir::{Body, CheckedProgram, FunctionBody, HostBinding};
 
 use vibra_workspace::identity::build::{reachable_symbols, required_symbols};
@@ -87,6 +88,37 @@ impl Column {
             Self::Linux => "linux",
             Self::Macos => "macos",
         }
+    }
+
+    /// The column of native code on the platform this crate is built for, or
+    /// nothing on a platform that is none of the three.
+    ///
+    /// It says which cell native code answers for, and not that this build has
+    /// native code to ask: `vibra_build::native_target` does.
+    #[must_use]
+    pub const fn host() -> Option<Self> {
+        if cfg!(target_os = "windows") {
+            Some(Self::Windows)
+        } else if cfg!(target_os = "linux") {
+            Some(Self::Linux)
+        } else if cfg!(target_os = "macos") {
+            Some(Self::Macos)
+        } else {
+            None
+        }
+    }
+
+    /// The column of native code for the target `triple`, or nothing for a
+    /// triple that is none of the three supported ones.
+    #[must_use]
+    pub fn of_target(triple: &str) -> Option<Self> {
+        [
+            (Target::WINDOWS_X64, Self::Windows),
+            (Target::LINUX_X64, Self::Linux),
+            (Target::MACOS_ARM64, Self::Macos),
+        ]
+        .into_iter()
+        .find_map(|(target, column)| (target.triple() == triple).then_some(column))
     }
 }
 
@@ -253,14 +285,9 @@ impl Row {
     /// is one of the three published platforms.
     #[must_use]
     pub const fn host_native_cell(&self) -> Option<&Cell> {
-        if cfg!(target_os = "windows") {
-            Some(&self.windows)
-        } else if cfg!(target_os = "linux") {
-            Some(&self.linux)
-        } else if cfg!(target_os = "macos") {
-            Some(&self.macos)
-        } else {
-            None
+        match Column::host() {
+            Some(column) => Some(self.cell(column)),
+            None => None,
         }
     }
 }
