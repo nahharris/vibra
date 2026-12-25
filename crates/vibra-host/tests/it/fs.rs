@@ -204,7 +204,7 @@ fn a_driver_where_the_adapter_is() {
 #[path = "../../../vibra-fs-scope/tests/it/windows.rs"]
 mod windows;
 
-mod on_disk {
+pub(super) mod on_disk {
     use std::collections::BTreeMap;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -238,12 +238,12 @@ mod on_disk {
 
     /// A fresh directory holding the root `r` and a sibling `outside`. It is
     /// removed on drop; removal does not follow links.
-    struct Sandbox {
+    pub(crate) struct Sandbox {
         base: PathBuf,
     }
 
     impl Sandbox {
-        fn new(row: &str) -> Self {
+        pub(crate) fn new(row: &str) -> Self {
             let base = std::env::temp_dir().join(format!(
                 "vibra-host-fs-{row}-{}-{}",
                 std::process::id(),
@@ -256,7 +256,7 @@ mod on_disk {
         }
 
         /// The held root `r`.
-        fn r(&self) -> PathBuf {
+        pub(crate) fn r(&self) -> PathBuf {
             self.base.join("r")
         }
 
@@ -1703,7 +1703,7 @@ mod on_disk {
     /// Whether this process holds the directory `path` open: on Windows an
     /// open with no sharing fails while any other handle is open on it.
     #[cfg(windows)]
-    fn held_open(path: &Path) -> bool {
+    pub(crate) fn held_open(path: &Path) -> bool {
         use std::os::windows::fs::OpenOptionsExt;
         // FILE_FLAG_BACKUP_SEMANTICS, which opening a directory needs.
         fs::OpenOptions::new()
@@ -1718,7 +1718,7 @@ mod on_disk {
     /// descriptors names it, read from `/proc/self/fd` on Linux and from
     /// `lsof` on macOS.
     #[cfg(unix)]
-    fn held_open(path: &Path) -> bool {
+    pub(crate) fn held_open(path: &Path) -> bool {
         let wanted = fs::canonicalize(path).unwrap();
         if let Ok(descriptors) = fs::read_dir("/proc/self/fd") {
             return descriptors

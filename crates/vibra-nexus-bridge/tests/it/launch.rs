@@ -965,7 +965,9 @@ mod harness {
     use vibra_ir::authority::{Entry, GrantToken, HostContext};
     use vibra_nexus::entry::Run;
     use vibra_nexus::{Code, Context, Step, UNBOUNDED};
-    use vibra_nexus_bridge::harness::{HARNESS_FAILURE, MAX_WORLD, launch_harness};
+    use vibra_nexus_bridge::harness::{
+        HARNESS_FAILURE, MAX_WORLD, launch_harness, on_stack,
+    };
     use vibra_nexus_bridge::{Mismatch, Refusal, SYSTEM_MEMORY_LIMIT, launch};
 
     use super::*;
@@ -1068,6 +1070,15 @@ mod harness {
                 "{stderr:?}"
             );
             assert!(stderr[1].contains(", tail transfers 5, "), "{stderr:?}");
+            // `main` makes a value and an operand, calls, and drops the value
+            // and traps. Each of the six activations of the loop compares and
+            // branches, five make the next operand and value, and the last
+            // returns. A yield calls no routine.
+            let routines = "; routines: [nexus_call_value 1, \
+                            nexus_tail_call_value 5, nexus_ret 1, nexus_trap 1, \
+                            nexus_scalar 12, nexus_drop 1, nexus_op 11, \
+                            nexus_function 6, nexus_branch 6]; dispatches: []";
+            assert!(stderr[1].ends_with(routines), "{stderr:?}");
 
             let (status, stdout, stderr) =
                 process(&fixture::entry_code(0), &[quota], WORLD.as_bytes());
@@ -1118,6 +1129,67 @@ mod harness {
             (&["one", "much"], world, "no number of bytes"),
             (&["one", "-1"], world, "no number of bytes"),
             (&["one", "1", "2"], world, "expected a quota"),
+            (&["stack=65536"], world, "neither `one` nor `unbounded`"),
+            (&["one", "=1"], world, "unknown control ``"),
+            (&["one", "Stack=65536"], world, "unknown control `Stack`"),
+            (&["one", "1", "heap=1"], world, "unknown control `heap`"),
+            (&["one", "stack=0"], world, "no number of bytes"),
+            (&["one", "stack=-1"], world, "no number of bytes"),
+            (&["one", "stack=64 KiB"], world, "no number of bytes"),
+            (
+                &["one", "stack=65536", "stack=65536"],
+                world,
+                "`stack` is given twice",
+            ),
+            (&["one", "stack=65536", "1"], world, "expected a quota"),
+            (&["one", "driver="], world, "names no fault"),
+            (&["one", "driver=none"], world, "names no fault"),
+            (
+                &["one", "driver=observed:fs.readText:1"],
+                world,
+                "names no fault",
+            ),
+            (&["one", "driver=wrongReply"], world, "names no fault"),
+            (
+                &["one", "driver=wrongReply:fs.readText"],
+                world,
+                "names no fault",
+            ),
+            (
+                &["one", "driver=wrongReply:fs.readText:0"],
+                world,
+                "names no fault",
+            ),
+            (
+                &["one", "driver=wrongReply:fs.readText:+1"],
+                world,
+                "names no fault",
+            ),
+            (
+                &["one", "driver=wrongReply:fs.readText:1:1"],
+                world,
+                "names no fault",
+            ),
+            (
+                &["one", "driver=wrongReply:fs.read:1"],
+                world,
+                "names no fault",
+            ),
+            (
+                &["one", "driver=WrongReply:fs.readText:1"],
+                world,
+                "names no fault",
+            ),
+            (
+                &["one", "driver=late:fs.readText:1"],
+                world,
+                "names no fault",
+            ),
+            (
+                &["one", "driver=observed", "driver=observed"],
+                world,
+                "`driver` is given twice",
+            ),
         ] {
             let before = steps();
             let (status, stdout, stderr) =
@@ -1128,6 +1200,43 @@ mod harness {
             assert!(stderr[0].contains(reason), "{stderr:?}");
             assert_eq!(steps(), before, "{arguments:?}");
         }
+    }
+
+    /// The launch runs on a thread of its own exactly when the arguments ask
+    /// for a stack, and does not run when the system has none of that size.
+    /// Arguments the harness refuses reach the launch, which reports them.
+    #[test]
+    fn a_stack_control_gives_the_launch_its_own_thread() {
+        let caller = std::thread::current().id();
+        let run = |arguments: &[&str]| {
+            let arguments = arguments.iter().map(OsString::from).collect::<Vec<_>>();
+            let (mut stderr, mut ran_on) = (Vec::new(), None);
+            let status = on_stack(&arguments, &mut stderr, || {
+                ran_on = Some(std::thread::current().id());
+                7
+            });
+            (status, ran_on, String::from_utf8(stderr).unwrap())
+        };
+        for arguments in [
+            &["one"][..],
+            &["one", "65536"],
+            &["one", "stack=0"],
+            &["one", "stack=65536", "heap=1"],
+        ] {
+            assert_eq!(run(arguments), (7, Some(caller), String::new()));
+        }
+        for arguments in [
+            &["one", "stack=262144"][..],
+            &["unbounded", "65536", "stack=262144"],
+        ] {
+            let (status, ran_on, stderr) = run(arguments);
+            assert_eq!((status, stderr.as_str()), (7, ""));
+            assert!(ran_on.is_some_and(|thread| thread != caller));
+        }
+        // An exbibyte.
+        let (status, ran_on, stderr) = run(&["one", "stack=1152921504606846976"]);
+        assert_eq!((status, ran_on), (HARNESS_FAILURE, None));
+        assert!(stderr.contains("no thread with a stack of"), "{stderr}");
     }
 
     /// 06 Entry outcome: "passes application codes 0 to 255 unchanged". Each

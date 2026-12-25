@@ -1,0 +1,207 @@
+use @std.process.ExitCode enduse
+
+type Part of {name: Str unitCents: U64 count: U64}
+  impl Priced
+    fn cents
+      takes {value: Self}
+      returns r: U64
+      do
+        return U64.mul(value.unitCents value.count)
+    endfn
+  endimpl
+endtype
+
+interface Priced
+  fn cents
+    takes {value: Self}
+    returns r: U64
+  endfn
+  fn above
+    takes {value: Self limit: U64}
+    returns r: Bool
+    do
+      match Ordered.compare(Priced.cents(value) limit)
+        case Ordering.greater()
+          return true
+        case _
+          return false
+      endmatch
+  endfn
+endinterface
+
+fn walk
+  takes {line: Part rounds: U64}
+  returns r: U64
+  do
+    let Result.ok(value: left) be U64.subChecked(rounds 1u64) else
+      return line.count
+    endlet
+    return walk(
+      Part(name: line.name unitCents: line.unitCents count: U64.add(line.count 1u64))
+      left
+    )
+endfn
+
+type Service of {name: Str hours: U64}
+  impl Priced
+    fn cents
+      takes {value: Self}
+      returns r: U64
+      do
+        return U64.mul(value.hours 9000u64)
+    endfn
+  endimpl
+endtype
+
+fn total(T)
+  takes {items: List(T)}
+  returns r: U64
+  given {T: Priced}
+  do
+    return Iter.fold(
+      items
+      0u64
+      fn
+        takes {sum: U64 item: T}
+        returns r: U64
+        do
+          return U64.add(sum Priced.cents(item))
+      endfn
+    )
+endfn
+
+type Sku of U32
+  impl Ordered
+    fn compare
+      takes {left: Self right: Self}
+      returns r: Ordering
+      do
+        let Sku(a) be left endlet
+        let Sku(b) be right endlet
+        return Ordered.compare(b a)
+    endfn
+  endimpl
+  impl Equatable
+    fn equal
+      takes {left: Self right: Self}
+      returns r: Bool
+      do
+        let Sku(a) be left endlet
+        let Sku(b) be right endlet
+        return Equatable.equal(a b)
+    endfn
+  endimpl
+endtype
+
+type StockError
+  case unknown {key: Sku}
+  case short {key: Sku held: U64 wanted: U64}
+endtype
+
+fn reserve
+  takes {stock: Dict(Sku U64) key: Sku wanted: U64}
+  returns r: Result(U64 StockError)
+  do
+    let Option.some(value: held) be stock(key) else
+      return Result.err(error: StockError.unknown(key: key))
+    endlet
+    let Result.ok(value: left) be U64.subChecked(held wanted) else
+      return Result.err(error: StockError.short(key: key held: held wanted: wanted))
+    endlet
+    return Result.ok(value: left)
+endfn
+
+type Stack of {items: List(Part)}
+  impl Iter
+    type Item of Part endtype
+    fn next
+      takes {value: Self}
+      returns r: Option({Part Self})
+      do
+        let Result.ok(value: last) be U64.subChecked(List.length(value.items) 1u64) else
+          return Option.none()
+        endlet
+        let Option.some(value: top) be value.items(last) else
+          return Option.none()
+        endlet
+        let Option.some(value: rest) be List.slice(value.items 0u64 last) else
+          return Option.none()
+        endlet
+        return Option.some(value: {top Stack(items: rest)})
+    endfn
+  endimpl
+endtype
+
+fn push
+  takes {s: Stack p: Part}
+  returns r: Stack
+  do
+    return Stack(items: List.append(s.items p))
+endfn
+
+fn demo
+  returns r: Bool
+  do
+    let bolt be Part(name: "bolt" unitCents: 25u64 count: 40u64) endlet
+    let gear be Part(name: "gear" unitCents: 1200u64 count: 2u64) endlet
+    let nut be Part(name: "nut" unitCents: 5u64 count: 10u64) endlet
+    if Bool.not(
+      Equatable.equal(
+        {total([bolt gear]) total([Service(name: "fitting" hours: 3u64)])}
+        {3400u64 27000u64}
+      )
+    ) then
+      return false
+    endif
+    if Bool.not(Priced.above(bolt 999u64)) then return false endif
+    if Priced.above(Service(name: "survey" hours: 0u64) 0u64) then return false endif
+    let [{Sku(12u32) 9u64} {Sku(9u32) 1u64} {Sku(7u32) 4u64}] be
+      Dict.entries([Sku(7u32): 4u64 Sku(12u32): 9u64 Sku(9u32): 1u64]) else
+      return false
+    endlet
+    let Result.ok(value: 1u64) be reserve([Sku(7u32): 4u64] Sku(7u32) 3u64) else
+      return false
+    endlet
+    let Result.err(error: StockError.unknown(key: Sku(8u32))) be
+      reserve([Sku(7u32): 4u64] Sku(8u32) 1u64) else
+      return false
+    endlet
+    let Result.err(error: StockError.short(key: Sku(7u32) held: 4u64 wanted: 5u64)) be
+      reserve([Sku(7u32): 4u64] Sku(7u32) 5u64) else
+      return false
+    endlet
+    let stack be push(push(push(Stack(items: []) bolt) nut) gear) endlet
+    let names be
+      Iter.collect(
+        Iter.map(
+          Iter.filter(
+            stack
+            fn
+              takes {p: Part}
+              returns r: Bool
+              do
+                return Priced.above(p 500u64)
+            endfn
+          )
+          fn
+            takes {p: Part}
+            returns r: Str
+            do
+              return p.name
+          endfn
+        )
+      )
+    endlet
+    let ["gear" "bolt"] be names else return false endlet
+    return Equatable.equal(
+      walk(Part(name: "bolt" unitCents: 25u64 count: 7u64) 100000u64)
+      100007u64
+    )
+endfn
+
+proc main
+  returns code: ExitCode
+  visibility @public
+  do
+    if demo() then return ExitCode(0u8) else return ExitCode(1u8) endif
+endproc

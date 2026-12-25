@@ -447,8 +447,8 @@ coverage	tailCallCrossModule	supported	supported	gap	v0.0.3-m2
 coverage	tailCallClosure	supported	supported	gap	v0.0.3-m2
 coverage	tailCallInterfaceMember	supported	supported	gap	v0.0.3-m2
 coverage	tailCallReturnAwait	supported	supported	gap	v0.0.3-m2
-coverage	nonTailRecursion	gap	gap	gap	v0.0.3-m2
-coverage	memoryHostEvent	gap	gap	gap	v0.0.3-m2
+coverage	nonTailRecursion	supported	supported	gap	v0.0.3-m2
+coverage	memoryHostEvent	supported	supported	gap	v0.0.3-m2
 coverage	iterativeRelease	supported	supported	gap	v0.0.3-m2
 coverage	storageAccounting	supported	supported	gap	v0.0.3-m2
 coverage	moduleValueOnce	supported	supported	gap	v0.0.3-m2
@@ -464,4 +464,4 @@ operation	interpret	supported	supported	gap	v0.0.3-m2
 operation	workspaceRun	supported	supported	gap	v0.0.3-m2
 operation	workspaceTest	supported	supported	gap	v0.0.3-m2
 command	build	gap	gap	gap	v0.0.3-m3
-suite	the_output_path_may_contain_spaces_and_non_ascii	gap	gap	gap	v0.0.3-m2
+suite	the_output_path_may_contain_spaces_and_non_ascii	supported	supported	gap	v0.0.3-m2

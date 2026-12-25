@@ -5,13 +5,15 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use vibra_build::{ArchiveProfile, LinkTools, archive, native_target};
 use vibra_conformance::differential::{
     self, Executables, Executor, ExecutorCounts, ExecutorFailure, ExecutorReport,
     ExecutorStatus, Judged, Observation, Observed, Quota, compare, compare_for,
-    compare_observation, ending, executor_reports_with, judge, run_native, run_stepper,
+    compare_observation, compare_quotas, ending, executor_reports_with, judge,
+    run_native, run_stepper,
 };
 use vibra_conformance::parallel;
 use vibra_conformance::parity::{
@@ -1740,6 +1742,7 @@ fn runner_command_reports_mismatch_path_and_observation_error() {
                     Quota::One => bad_doc.clone(),
                 }),
                 dispatches: None,
+                turns: None,
                 process: None,
             }))),
             Executor::Native => unreachable!("a missing executor is not observed"),
@@ -2030,22 +2033,220 @@ fn atk_native_trap_origin() {
     }
 }
 
-/// Judges every row of `inventory` on the stepper, in parallel, in the order
-/// of the rows.
-fn judged_on_stepper(corpus: &Corpus, inventory: &Inventory) -> Vec<(String, Judged)> {
-    let rows: Vec<&Case> = inventory
-        .rows()
-        .map(|row| corpus_case(corpus, &row.case))
-        .collect();
-    let answers =
-        parallel::in_order(&rows, |case| judge(case, Executor::Stepper, observe));
-    inventory
-        .rows()
-        .map(|row| row.case.clone())
-        .zip(answers)
+/// One row of the parity inventory as an executor answered it at each of
+/// [`Quota::ALL`].
+struct Swept {
+    case_id: String,
+    unbounded: Result<Observed, HandlerError>,
+    one: Result<Observed, HandlerError>,
+}
+
+impl Swept {
+    fn at(&self, quota: Quota) -> &Result<Observed, HandlerError> {
+        match quota {
+            Quota::Unbounded => &self.unbounded,
+            Quota::One => &self.one,
+        }
+    }
+}
+
+/// Every row of the committed parity inventory on `executor`, the stepper or
+/// native code, at both quotas, in the order of the rows. It is observed once
+/// for the whole run of the tests, by the test that asks first: the corpus is
+/// run at a quota of one nowhere else.
+fn swept(executor: Executor) -> &'static [Swept] {
+    static STEPPER: OnceLock<Vec<Swept>> = OnceLock::new();
+    static NATIVE: OnceLock<Vec<Swept>> = OnceLock::new();
+    let kept = match executor {
+        Executor::Stepper => &STEPPER,
+        Executor::Native => &NATIVE,
+        Executor::Interpreter => panic!("the interpreter has no quota"),
+    };
+    kept.get_or_init(|| {
+        let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+        let inventory = parity::read(parity_path()).expect("the inventory reads");
+        let rows: Vec<&Case> = inventory
+            .rows()
+            .map(|row| corpus_case(&corpus, &row.case))
+            .collect();
+        parallel::in_order(&rows, |case| Swept {
+            case_id: case.manifest().id.clone(),
+            unbounded: Shared.observe(case, executor, Quota::Unbounded),
+            one: Shared.observe(case, executor, Quota::One),
+        })
+    })
+}
+
+/// Judges every row of the committed inventory on `executor`, from what
+/// [`swept`] observed, in the order of the rows.
+fn judged_in_sweep(corpus: &Corpus, executor: Executor) -> Vec<(String, Judged)> {
+    swept(executor)
+        .iter()
+        .map(|row| {
+            let case = corpus_case(corpus, &row.case_id);
+            let answer = judge(case, executor, |_, _, quota| row.at(quota).clone());
+            (row.case_id.clone(), answer)
+        })
         .collect()
 }
 
+/// What comparing the quotas of some rows found.
+#[derive(Debug, Default)]
+struct Compared {
+    /// The rows whose two runs were compared.
+    ran: usize,
+    /// Of those, the ones that yielded at a quota of one.
+    yielded: usize,
+    /// The rows the executor refused at both quotas, for one reason.
+    refused: usize,
+    failures: Vec<ExecutorFailure>,
+}
+
+/// Compares the two quotas of each of `rows` on `executor`, with no expectation.
+fn quotas_of(executor: Executor, rows: &[Swept]) -> Compared {
+    let mut compared = Compared::default();
+    for row in rows {
+        let id = row.case_id.clone();
+        match (&row.unbounded, &row.one) {
+            (Ok(Observed::Observation(unbounded)), Ok(Observed::Observation(one))) => {
+                compared.ran += 1;
+                let yields = one.turns.map_or(0, |turns| turns.yields);
+                compared.yielded += usize::from(yields > 0);
+                if let Some(mismatch) = compare_quotas(executor, unbounded, one) {
+                    let failure = ExecutorFailure::from_mismatch(id, mismatch);
+                    compared.failures.push(failure);
+                }
+            }
+            (Ok(Observed::Unavailable(left)), Ok(Observed::Unavailable(right)))
+                if left == right =>
+            {
+                compared.refused += 1;
+            }
+            (Err(error), _) => compared.failures.push(ExecutorFailure::from_error(
+                id,
+                executor,
+                Quota::Unbounded,
+                error.to_string(),
+            )),
+            (_, Err(error)) => compared.failures.push(ExecutorFailure::from_error(
+                id,
+                executor,
+                Quota::One,
+                error.to_string(),
+            )),
+            (unbounded, one) => compared.failures.push(ExecutorFailure::from_error(
+                id,
+                executor,
+                Quota::One,
+                format!("the quotas have different answers: {unbounded:?}, {one:?}"),
+            )),
+        }
+    }
+    compared
+}
+
+/// 07 Differential execution: "Every stepper and native case runs with an
+/// unbounded scheduler quota and with a quota of one. The observations MUST
+/// agree." Every row of the parity inventory, on the stepper and in this host's
+/// linked process: the two runs are compared with each other and not with an
+/// expectation, on the result, the trap and its origin, the events and the
+/// dispatches. A run at one that is known to pass a checkpoint must yield.
+/// What this reports is shown by `a_departure_between_the_quotas_is_reported`.
+#[test]
+fn yield_everywhere() {
+    let rows = parity::read(parity_path())
+        .expect("the inventory reads")
+        .len();
+    for executor in [Executor::Stepper, Executor::Native] {
+        if let (Executor::Native, Err(reason)) = (executor, native_target()) {
+            not_run("yield_everywhere", reason);
+            continue;
+        }
+        let swept = swept(executor);
+        let compared = quotas_of(executor, swept);
+        let Compared {
+            ran,
+            yielded,
+            refused,
+            failures,
+        } = &compared;
+        uncaptured(&format!(
+            "yield_everywhere: {executor}: {ran} compared, {yielded} yielded at one, \
+             {refused} refused, {} differ",
+            failures.len()
+        ));
+        let shown: Vec<String> = failures.iter().map(ToString::to_string).collect();
+        assert!(shown.is_empty(), "{}", shown.join("\n"));
+        assert_eq!(ran + refused, rows, "{executor}: every row is compared");
+        assert!(*yielded > 0, "{executor}: no run yielded");
+    }
+}
+
+/// A run that ignored its quota, one that lost its last event, and one that
+/// submitted an operation twice are each reported by case, executor and quota.
+/// The runs they are made of are not.
+#[test]
+fn a_departure_between_the_quotas_is_reported() {
+    let id = "V2-RUNTIME-slice-reads-twice";
+    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let case = corpus_case(&corpus, id);
+    for executor in [Executor::Stepper, Executor::Native] {
+        if let (Executor::Native, Err(reason)) = (executor, native_target()) {
+            not_run("a_departure_between_the_quotas_is_reported", reason);
+            continue;
+        }
+        let observed = |quota| match Shared.observe(case, executor, quota) {
+            Ok(Observed::Observation(observation)) => *observation,
+            other => panic!("{id} at {quota}: {other:?}"),
+        };
+        let (unbounded, one) = (observed(Quota::Unbounded), observed(Quota::One));
+        let against = |unbounded: &Observation, one: &Observation| {
+            let answer =
+                |run: &Observation| Ok(Observed::Observation(Box::new(run.clone())));
+            let row = Swept {
+                case_id: id.to_owned(),
+                unbounded: answer(unbounded),
+                one: answer(one),
+            };
+            quotas_of(executor, &[row]).failures
+        };
+        assert_eq!(against(&unbounded, &one), [], "{executor}: the control");
+
+        let mut dropped = one.clone();
+        let document = dropped.document.as_deref().expect("a document");
+        dropped.document = Some(without_last_event(document));
+        let mut twice = one.clone();
+        let dispatches = twice.dispatches.as_mut().expect("the dispatches");
+        dispatches.push(*dispatches.last().expect("a dispatch"));
+        let events =
+            decode_target_run(None, one.document.as_deref().unwrap().as_bytes())
+                .expect("a document")
+                .audit_trace
+                .events
+                .len();
+        for (unbounded, one, quota, path) in [
+            (&unbounded, &unbounded, Quota::One, "yields".to_owned()),
+            (&one, &one, Quota::Unbounded, "yields".to_owned()),
+            (
+                &unbounded,
+                &dropped,
+                Quota::One,
+                format!("auditTrace.events[{}]", events - 1),
+            ),
+            (&unbounded, &twice, Quota::One, "dispatches[2]".to_owned()),
+        ] {
+            let failures = against(unbounded, one);
+            let [failure] = failures.as_slice() else {
+                panic!("{executor}: {path}: {failures:?}")
+            };
+            assert_eq!(failure.case_id, id);
+            assert_eq!(failure.executor, executor, "{failure}");
+            assert_eq!(failure.quota, quota, "{failure}");
+            let difference = failure.difference.as_ref().expect("a difference");
+            assert_eq!(difference.path, path, "{failure}");
+        }
+    }
+}
 /// How a cell of the parity inventory is wrong.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Wrong {
@@ -2178,7 +2379,7 @@ fn the_whole_corpus_is_classified() {
     let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
     let text = std::fs::read_to_string(parity_path()).expect("the inventory reads");
     let inventory = Inventory::parse(&text).expect("the inventory parses");
-    let judged = judged_on_stepper(&corpus, &inventory);
+    let judged = judged_in_sweep(&corpus, Executor::Stepper);
     assert_eq!(judged.len(), inventory.len());
 
     let mut refusals: BTreeMap<String, usize> = BTreeMap::new();
@@ -3052,10 +3253,12 @@ fn a_shared_status_is_told_apart_by_the_recorded_ending() {
 /// The standard error of a harness process that ran the fixture whole, at each
 /// of [`Quota::ALL`]: it yields at a quota of one and at no other.
 const COUNTED: [&str; 2] = [
-    "counters: yields 0, peak frames 4, tail transfers 1, peak live 900, live 0; \
-     dispatches: [fs.readText 4 100, fs.readText 6 90]\n",
-    "counters: yields 28, peak frames 4, tail transfers 1, peak live 900, live 0; \
-     dispatches: [fs.readText 4 100, fs.readText 6 90]\n",
+    "counters: yields 0, charged 7, peak frames 4, tail transfers 1, peak live 900, \
+     live 0; routines: [nexus_host 2]; dispatches: [fs.readText 4 100, \
+     fs.readText 6 90]\n",
+    "counters: yields 28, charged 7, peak frames 4, tail transfers 1, peak live 900, \
+     live 0; routines: [nexus_host 2]; dispatches: [fs.readText 4 100, \
+     fs.readText 6 90]\n",
 ];
 
 /// A program that writes `output`, and `errors` to its standard error, the one
@@ -3360,21 +3563,8 @@ fn every_host_cell_says_what_native_code_did() {
     let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
     let text = std::fs::read_to_string(parity_path()).expect("the inventory reads");
     let inventory = Inventory::parse(&text).expect("the inventory parses");
-    let native = Shared;
-    let rows: Vec<&Case> = inventory
-        .rows()
-        .map(|row| corpus_case(&corpus, &row.case))
-        .collect();
-    let answers = parallel::in_order(&rows, |case| {
-        judge(case, Executor::Native, |case, executor, quota| {
-            native.observe(case, executor, quota)
-        })
-    });
-    let judged: Vec<(String, Judged)> = inventory
-        .rows()
-        .map(|row| row.case.clone())
-        .zip(answers)
-        .collect();
+    let judged = judged_in_sweep(&corpus, Executor::Native);
+
     let failures: Vec<String> = judged
         .iter()
         .filter_map(|(_, answer)| match answer {
@@ -3685,9 +3875,9 @@ fn startup_matrix() {
         let seen =
             run_native(&built.executable, input, quota, DEFAULT_DEADLINE).unwrap();
         let process = seen.process.unwrap();
-        let (yields, dispatches) = differential::counters(&process.stderr).unwrap();
-        assert!(yields.is_some(), "the entry must run");
-        assert!(dispatches.is_empty());
+        let counted = differential::counters(&process.stderr).unwrap();
+        assert!(counted.entry.is_some(), "the entry must run");
+        assert!(counted.dispatches.is_empty());
         let document = seen.document.unwrap();
         check(&document);
         assert_eq!(compare(&reference, &document), Ok(None));

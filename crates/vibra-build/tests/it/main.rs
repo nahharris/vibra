@@ -28,7 +28,10 @@ mod targets;
 mod process;
 
 mod adapters;
+mod authority;
+mod authority_startup;
 mod command;
+mod depth;
 mod discovery;
 mod executable;
 #[allow(dead_code)]
@@ -37,11 +40,13 @@ mod fixtures;
 mod guards;
 mod image;
 mod linked;
+mod memory;
 mod object;
 mod on_target;
 mod profile;
 mod refusal;
 mod root;
+mod smoke;
 mod tail_matrix;
 mod tail_values;
 // The programs of the tail matrix, stepped by the tests of `vibra-lower`.

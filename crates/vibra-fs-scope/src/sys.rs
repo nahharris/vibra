@@ -237,11 +237,13 @@ pub(crate) enum How {
 /// The system calls of the POSIX adapter, one method each.
 pub(crate) trait Calls {
     /// `open(2)` of the root's `path` with `O_RDONLY | O_DIRECTORY |
-    /// O_NOFOLLOW | O_CLOEXEC`.
+    /// O_NOFOLLOW | O_CLOEXEC`. The descriptor is above those of the standard
+    /// streams, also in a process that has one of them closed.
     fn open(&self, path: &Path) -> Result<RawFd, Errno>;
     /// `lstat(2)` of the root's `path`, not following a link.
     fn lstat(&self, path: &Path) -> Result<Stat, Errno>;
-    /// `openat(2)` of the one name `name` relative to `dir`.
+    /// `openat(2)` of the one name `name` relative to `dir`. The descriptor is
+    /// above those of the standard streams, as that of `open`.
     fn openat(&self, dir: RawFd, name: &str, how: How) -> Result<RawFd, Errno>;
     /// `fstat(2)` of `fd`.
     fn fstat(&self, fd: RawFd) -> Result<Stat, Errno>;
@@ -995,6 +997,28 @@ mod real {
         }
     }
 
+    impl Real {
+        /// `fd`, just opened, or a copy above the standard streams that takes
+        /// its place. An open gives the lowest free number, so in a process
+        /// started without a standard stream it gives the stream's. A root held
+        /// there would be taken for the stream, and what the process writes to
+        /// the stream would go into a file opened there.
+        fn above_the_streams(&self, fd: RawFd) -> Result<RawFd, Errno> {
+            if fd > libc::STDERR_FILENO {
+                return Ok(fd);
+            }
+            // SAFETY: `fd` is the descriptor the caller has just opened, and
+            // `F_DUPFD_CLOEXEC` takes the least number of the copy.
+            let above = checked(unsafe {
+                libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, libc::STDERR_FILENO + 1)
+            });
+            // The copy, or its failure, is the answer; nothing was written
+            // through the original, so its close has nothing to report.
+            let _ = self.close(fd);
+            above
+        }
+    }
+
     impl Calls for Real {
         fn open(&self, path: &Path) -> Result<RawFd, Errno> {
             let path = CString::new(path.as_os_str().as_bytes())
@@ -1003,7 +1027,8 @@ mod real {
                 libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
             // SAFETY: `path` is a NUL-terminated string that outlives the
             // call; no mode is passed, since the flags create nothing.
-            checked(unsafe { libc::open(path.as_ptr(), flags) })
+            let fd = checked(unsafe { libc::open(path.as_ptr(), flags) })?;
+            self.above_the_streams(fd)
         }
 
         fn lstat(&self, path: &Path) -> Result<Stat, Errno> {
@@ -1024,9 +1049,10 @@ mod real {
             // call, and `dir` is a descriptor the caller holds open. The mode
             // is passed as the `unsigned int` the variadic argument expects;
             // the call reads it only with `O_CREAT`.
-            checked(unsafe {
+            let fd = checked(unsafe {
                 libc::openat(dir, name.as_ptr(), flags(how), permissions)
-            })
+            })?;
+            self.above_the_streams(fd)
         }
 
         fn fstat(&self, fd: RawFd) -> Result<Stat, Errno> {
@@ -1281,6 +1307,64 @@ mod real {
             // SAFETY: `fd` is a descriptor the caller owned and gives up
             // here; nothing uses it afterwards.
             checked(unsafe { libc::close(fd) }).map(drop)
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        #![expect(
+            clippy::unwrap_used,
+            reason = "tests assert by panicking on the fixtures they build"
+        )]
+
+        use std::process::Command;
+
+        use super::{Calls, How, Real, checked};
+
+        /// The marker that makes the test below run as its own child.
+        const CHILD: &str = "VIBRA_FS_SCOPE_CLOSED_STREAM_CHILD";
+
+        /// What the process opens while it lacks a standard stream takes the
+        /// number of none. The stream is closed in a child that runs this test
+        /// alone, since no other test may lose it.
+        #[test]
+        fn an_open_never_takes_the_number_of_a_closed_stream() {
+            const NAME: &str =
+                "sys::real::tests::an_open_never_takes_the_number_of_a_closed_stream";
+            if std::env::var_os(CHILD).is_none() {
+                let output = Command::new(std::env::current_exe().unwrap())
+                    .args(["--exact", NAME])
+                    .env(CHILD, "1")
+                    .output()
+                    .unwrap();
+                let written = String::from_utf8_lossy(&output.stdout);
+                assert!(output.status.success(), "{written}");
+                assert!(written.contains("1 passed"), "{written}");
+                return;
+            }
+            let directory = std::env::temp_dir()
+                .join(format!("vibra-fs-scope-streams-{}", std::process::id()));
+            std::fs::create_dir(&directory).unwrap();
+            // SAFETY: nothing else in this process uses the standard input.
+            checked(unsafe { libc::close(libc::STDIN_FILENO) }).unwrap();
+            // The control: an open that does nothing about it takes the number.
+            // SAFETY: the path is a NUL-terminated string.
+            let lowest = unsafe { libc::open(c"/dev/null".as_ptr(), libc::O_RDONLY) };
+            assert_eq!(lowest, libc::STDIN_FILENO);
+            Real.close(lowest).unwrap();
+
+            let root = Real.open(&directory).unwrap();
+            assert!(root > libc::STDERR_FILENO, "{root}");
+            for how in [How::Create, How::Write, How::Read, How::Inspect] {
+                let file = Real.openat(root, "file", how).unwrap();
+                assert!(file > libc::STDERR_FILENO, "{how:?}: {file}");
+                Real.close(file).unwrap();
+            }
+            let walked = Real.openat(root, ".", How::Directory).unwrap();
+            assert!(walked > libc::STDERR_FILENO, "{walked}");
+            // Nothing is left at the number, so the stream is still absent.
+            assert!(Real.fstat(libc::STDIN_FILENO).is_err());
+            std::fs::remove_dir_all(&directory).unwrap();
         }
     }
 }

@@ -21,7 +21,7 @@ vibra-host.workspace = true
 vibra-interp.workspace = true
 vibra-ir.workspace = true
 vibra-lower.workspace = true
-vibra-nexus.workspace = true
+vibra-nexus = { workspace = true, features = ["counters"] }
 vibra-nexus-eval.workspace = true
 vibra-resolve.workspace = true
 vibra-syntax.workspace = true
@@ -35,6 +35,10 @@ path = "src/bin/conformance.rs"
 [[bin]]
 name = "fuzz"
 path = "src/bin/fuzz.rs"
+
+[[bin]]
+name = "baseline"
+path = "src/bin/baseline.rs"
 
 [lints]
 workspace = true

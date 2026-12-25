@@ -1,0 +1,28 @@
+use @std.process.ExitCode enduse
+
+fn lower
+  takes {n: U64}
+  returns r: U64
+  do
+    let Result.ok(value: v) be U64.subChecked(n 1u64) else return 0u64 endlet
+    return v
+endfn
+
+fn grow
+  takes {n: U64 acc: Str}
+  returns r: Str
+  do
+    if Equatable.equal(n 0u64) then return acc endif
+    return grow(lower(n) Str.concat(acc "ab"))
+endfn
+
+proc main
+  returns code: ExitCode
+  visibility @public
+  do
+    if Equatable.equal(Str.length(grow(2000u64 "")) 4000u64) then
+      return ExitCode(0u8)
+    else
+      return ExitCode(1u8)
+    endif
+endproc

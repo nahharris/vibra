@@ -125,6 +125,52 @@ fn the_routine_table_is_the_set_of_exported_symbols() {
     assert_eq!(unique, table, "no routine is listed twice");
 }
 
+/// The name each exported routine of `source` gives for its place in the
+/// table, by routine.
+fn counted_as(source: &str) -> Vec<(String, Vec<String>)> {
+    let code = code_lines(source)
+        .map(|(_, code)| code)
+        .collect::<Vec<_>>()
+        .join("\n");
+    code.split("#[unsafe(no_mangle)]")
+        .skip(1)
+        .map(|item| {
+            let name = item
+                .split("fn ")
+                .nth(1)
+                .and_then(|rest| rest.split('(').next())
+                .expect("a function after no_mangle");
+            let body = item.split("\n}").next().unwrap_or(item);
+            let given = body
+                .split("position(\"")
+                .skip(1)
+                .filter_map(|rest| rest.split('"').next())
+                .map(str::to_owned)
+                .collect();
+            (name.trim().to_owned(), given)
+        })
+        .collect()
+}
+
+/// Each routine counts its calls under its own name.
+#[test]
+fn each_routine_is_counted_as_itself() {
+    let (_, source) = sources()
+        .into_iter()
+        .find(|(path, _)| path.file_name().is_some_and(|name| name == "routines.rs"))
+        .expect("the routines' source");
+    let itself = ROUTINES
+        .iter()
+        .map(|routine| (routine.name.to_owned(), vec![routine.name.to_owned()]))
+        .collect::<Vec<_>>();
+    assert_eq!(counted_as(&source), itself);
+
+    let altered =
+        source.replace("position(\"nexus_copy\")", "position(\"nexus_call\")");
+    assert_ne!(altered, source);
+    assert_ne!(counted_as(&altered), itself);
+}
+
 /// The methods of the context each exported routine of `source` calls on its
 /// session, in the order it first calls them, by routine.
 fn routine_methods(source: &str) -> Vec<(String, Vec<String>)> {
@@ -899,21 +945,26 @@ fn atk_native_bridge_no_ambient() {
         .map(|(_, code)| code.trim())
         .collect::<String>();
     let (_, body) = code.split_once("-> c_int {").expect("the entry");
-    // The whole body: the address of the descriptor, the arguments, and one call in each
-    // profile, whose status is the answer.
+    // The whole body: the disposition of a broken pipe before anything else, the
+    // address of the descriptor, the arguments, and one call in each profile,
+    // whose status is the answer.
     let dense = body.split_whitespace().collect::<String>();
     assert_eq!(
         dense,
         concat!(
-            "letprogram=&rawconstvibra_program;",
+            "#[cfg(any(target_os=\"linux\",target_os=\"macos\"))]",
+            "ignore_broken_pipes();",
+            "letprogram=||&rawconstvibra_program;",
             "letarguments=||std::env::args_os().skip(1).collect::<Vec<_>>();",
             "#[cfg(not(feature=\"harness\"))]",
             "letstatus=unsafe{crate::launcher::launch_system(",
-            "program,arguments,&mutstd::io::stderr())};",
+            "program(),arguments,&mutstd::io::stderr())};",
             "#[cfg(feature=\"harness\")]",
-            "letstatus=unsafe{crate::harness::launch_harness(",
-            "program,&arguments(),&mutstd::io::stdin(),",
-            "&mutstd::io::stdout(),&mutstd::io::stderr(),)};",
+            "letstatus=crate::harness::on_stack(",
+            "&arguments(),&mutstd::io::stderr(),||unsafe{",
+            "crate::harness::launch_harness(",
+            "program(),&arguments(),&mutstd::io::stdin(),",
+            "&mutstd::io::stdout(),&mutstd::io::stderr(),)});",
             "status}",
         )
     );

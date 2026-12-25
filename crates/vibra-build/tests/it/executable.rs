@@ -116,7 +116,7 @@ fn refused(tree: &Tree, profile: ArchiveProfile) -> Option<PathBuf> {
 /// or to none for a returned code. The harness writes the line of its counters
 /// last, beside its document.
 #[track_caller]
-fn ends(ran: &Ran, status: i32, code: Option<DiagnosticCode>) {
+pub(crate) fn ends(ran: &Ran, status: i32, code: Option<DiagnosticCode>) {
     let diagnostics = match ran.stderr.split_last() {
         Some((counters, lines)) if !ran.stdout.is_empty() => {
             assert!(counters.starts_with("counters: "), "{ran:?}");
@@ -282,6 +282,17 @@ fn atk_native_system_ignores_environment() {
         run(harness, &["one", "1"], &world).status,
         Some(RuntimeEnding::MemoryExhausted.status())
     );
+    const FAULT: &str = "driver=wrongReply:fs.readText:1";
+    assert_eq!(
+        run(harness, &["one", FAULT], &world).status,
+        Some(RuntimeEnding::DefectTrap.status())
+    );
+    // The text of a refused `driver` control, which the shipped archive lacks.
+    let has_control = |executable: &Path| {
+        let bytes = std::fs::read(executable).unwrap();
+        String::from_utf8_lossy(&bytes).contains("names no fault at a call")
+    };
+    assert_eq!([harness, system].map(has_control), [true, false]);
 
     let alone_ran = run(system, &[&holding], b"");
     let expected = Ran {
@@ -291,7 +302,11 @@ fn atk_native_system_ignores_environment() {
     };
     assert_eq!(alone_ran, expected);
     let mut command = alone(system);
-    command.arg(&holding).args(["one", "1"]).current_dir(&empty);
+    // The harness fails for a stack of no bytes.
+    command
+        .arg(&holding)
+        .args(["one", "1", "stack=0", FAULT])
+        .current_dir(&empty);
     for prefix in ["", "VIBRA_", "NEXUS_"] {
         for (name, value) in [
             ("PROFILE", "harness"),
@@ -300,6 +315,7 @@ fn atk_native_system_ignores_environment() {
             ("MEMORY_LIMIT", "1"),
             ("WORLD", std::str::from_utf8(&world).unwrap()),
             ("ARGS", empty.to_str().unwrap()),
+            ("DRIVER", "wrongReply:fs.readText:1"),
         ] {
             command.env(format!("{prefix}{name}"), value);
         }

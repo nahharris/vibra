@@ -97,6 +97,12 @@ concurrency. [M3](../m3/README.md) packages what is qualified here.
   assumptions. 13 publishes the numbers and attaches source maps,
   approval/repair regression logs, both suites and the full parity
   inventory. No speed threshold.
+- **Version pins** (owner, 2026-12-25). No project can state a tool version
+  before M3. In M2 the caller of the driver passes the pin, and only the test
+  adapter of [12](steps/12.md) does.
+- **Baseline metrics** (owner, 2026-12-25). Object bytes, bridge routine calls
+  and charged work units take the place of Wasm fuel and module bytes, which
+  have no native equal. [17](steps/17.md) measures with a release archive.
 
 ## Step table
 
@@ -108,21 +114,21 @@ The final row requires every branch of this graph.
 | Step | Package | Guide | Blocked by | Status | PR and merge |
 | --- | --- | --- | --- | --- | --- |
 | 01 | X3-08 | [Exit status contract](steps/01.md) | — | landed | [evidence](evidence/01-exit-status.md) |
-| 02 | X3-08 | [Linux process](steps/02.md) | 01, 15 | in progress | — |
+| 02 | X3-08 | [Linux process](steps/02.md) | 01, 15 | landed | [evidence](evidence/02-linux-process.md) |
 | 03 | X3-08 | [macOS process](steps/03.md) | 01, 02, 14 | not started | — |
 | 04 | X3-08 | [Platform inventory](steps/04.md) | 02, 03, 15 | not started | — |
-| 05 | X3-20 | [Process I/O](steps/05.md) | 02, 03 | not started | — |
-| 06 | X3-20 | [Directory authority](steps/06.md) | 02, 03 | not started | — |
-| 07 | X3-20 | [Startup and broker](steps/07.md) | 02, 03, 08 | not started | — |
-| 08 | X3-21 | [Activation bounds](steps/08.md) | 01 | not started | — |
-| 09 | X3-21 | [Memory events](steps/09.md) | 01 | not started | — |
-| 10 | X3-21 | [Yield and work](steps/10.md) | 15 | not started | — |
+| 05 | X3-20 | [Process I/O](steps/05.md) | 02, 03 | in progress | [evidence](evidence/05-process-io.md) |
+| 06 | X3-20 | [Directory authority](steps/06.md) | 02, 03 | in progress | [evidence](evidence/06-directory-authority.md) |
+| 07 | X3-20 | [Startup and broker](steps/07.md) | 02, 03, 08 | in progress | [evidence](evidence/07-startup-broker.md) |
+| 08 | X3-21 | [Activation bounds](steps/08.md) | 01 | landed | [evidence](evidence/08-activation-bounds.md) |
+| 09 | X3-21 | [Memory events](steps/09.md) | 01 | landed | [evidence](evidence/09-memory-events.md) |
+| 10 | X3-21 | [Yield and work](steps/10.md) | 15 | landed | [evidence](evidence/10-yield-and-work.md) |
 | 11 | X3-21 | [Driver case contract](steps/11.md) | — | landed | [evidence](evidence/11-driver-case-contract.md) |
 | 12 | X3-21 | [Driver diagnostics](steps/12.md) | 02, 03, 11 | not started | — |
-| 14 | X3-08 | [Mach-O objects](steps/14.md) | 02 | not started | — |
+| 14 | X3-08 | [Mach-O objects](steps/14.md) | 02 | landed | [evidence](evidence/14-mach-o-objects.md) |
 | 15 | X3-08 | [Host column checks](steps/15.md) | 01 | landed | [evidence](evidence/15-host-column.md) |
-| 16 | X3-20 | [Driver vectors](steps/16.md) | — | not started | — |
-| 17 | X3-22 | [Baseline tool](steps/17.md) | 10 | not started | — |
+| 16 | X3-20 | [Driver vectors](steps/16.md) | — | landed | [evidence](evidence/16-driver-vectors.md) |
+| 17 | X3-22 | [Baseline tool](steps/17.md) | 10 | landed | [evidence](evidence/17-baseline-tool.md) |
 | 18 | X3-22 | [Audits](steps/18.md) | 05, 06, 07, 10, 12, 16 | not started | — |
 | 19 | X3-22 | [Combined demo](steps/19.md) | 04, 07 | not started | — |
 | 13 | X3-22 | [Three-target qualification](steps/13.md) | 08, 09, 17, 18, 19 | not started | — |

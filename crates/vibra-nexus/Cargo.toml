@@ -8,6 +8,11 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[features]
+# Counters of a run that a test or a baseline reads and the shipped runtime
+# archive does not hold. The bridge's `harness` profile enables it.
+counters = []
+
 [dependencies]
 vibra-ir.workspace = true
 vibra-native.workspace = true

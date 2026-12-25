@@ -9,7 +9,8 @@
 //! Two kinds have no list in the code. The requirements of item 13 of chapter
 //! 07's required coverage are the parts of [`ITEM_13`], whose text must be the
 //! item's, word for word. The tests of the remainder list come from its
-//! document, and [`HOMES`] names the successors of those that have one.
+//! document, [`HOMES`] names the successors of those that have one, and
+//! [`TARGET_HOMES`] those of a test that every platform must pass for itself.
 //!
 //! A form the lowering refuses is no gap of a program: no source has one.
 //! [`DEFENSIVE`] names each with the tests that construct it.
@@ -157,22 +158,32 @@ const ITEM_13: &[Part] = &[
         "Non-tail recursion 100,000 deep completes within context memory, with no \
          native stack frame per activation.",
         "nonTailRecursion",
-        &[],
+        &["non_tail_recursion_a_hundred_thousand_deep_completes_natively"],
     ),
     Requirement(
         "Unbounded recursion ends in the memory host event.",
         "memoryHostEvent",
-        &[],
+        &[
+            "a_recursion_with_no_base_case_is_the_host_event_natively",
+            "finite_recursion_recovers_with_more_memory_natively",
+            "an_allocating_loop_keeps_live_and_peak_storage_constant_natively",
+        ],
     ),
     Requirement(
         "Deep release is iterative;",
         "iterativeRelease",
-        &["a_value_nested_a_hundred_thousand_deep_releases_without_stack"],
+        &[
+            "a_value_nested_a_hundred_thousand_deep_releases_without_stack",
+            "a_value_nested_a_hundred_thousand_deep_is_dropped_natively",
+        ],
     ),
     Requirement(
         "live and peak storage are accounted at counts that differ by ten;",
         "storageAccounting",
-        &["an_allocating_loop_has_a_live_size_that_does_not_grow_with_its_iterations"],
+        &[
+            "an_allocating_loop_has_a_live_size_that_does_not_grow_with_its_iterations",
+            "an_allocating_loop_keeps_live_and_peak_storage_constant_natively",
+        ],
     ),
     Requirement(
         "module values initialize once per run.",
@@ -600,6 +611,18 @@ const HOMES: &[(&str, &[&str])] = &[
     ),
 ];
 
+/// The tests of the remainder list whose successor is one test for each target,
+/// which says nothing of a target it did not run on. Each keeps a row, whose
+/// cell a run on that platform closes.
+const TARGET_HOMES: &[(&str, &[&str])] = &[(
+    "the_output_path_may_contain_spaces_and_non_ascii",
+    &[
+        "smoke_windows_paths",
+        "smoke_linux_paths",
+        "smoke_macos_paths",
+    ],
+)];
+
 /// The tests of the remainder list, in its order.
 fn remainder() -> Vec<String> {
     let names: Vec<String> = read(REMAINDER)
@@ -814,7 +837,7 @@ impl Truth {
             ),
             GapKind::Operation => self.operations.get(name).copied(),
             GapKind::Command => self.commands.get(name).copied(),
-            GapKind::Suite => Some(HOMES.iter().any(|(old, _)| *old == name)),
+            GapKind::Suite => Some(TARGET_HOMES.iter().any(|(old, _)| *old == name)),
         }
     }
 }
@@ -1772,22 +1795,10 @@ fn line_of(text: &str, kind: GapKind, name: &str) -> usize {
         .expect("the row is a line")
 }
 
-/// The rows whose Windows gap is v0.0.3-m2's and not v0.0.3-m1's: each needs a
-/// second platform or a host event.
-const WINDOWS_GAPS_OF_M2: &[(GapKind, &str)] = &[
-    (GapKind::Coverage, "nonTailRecursion"),
-    (GapKind::Coverage, "memoryHostEvent"),
-    (
-        GapKind::Suite,
-        "the_output_path_may_contain_spaces_and_non_ascii",
-    ),
-];
-
 /// Every row whose owner is not the one its kind and cells call for: the
 /// command waits for the build's milestone, a row supported on Windows for the
-/// platforms', and a Windows gap is v0.0.3-m1's unless [`WINDOWS_GAPS_OF_M2`]
-/// gives it to the platforms'. A row with no gap has no owner, as the reader
-/// holds.
+/// platforms', and a Windows gap is v0.0.3-m1's. A row with no gap has no owner,
+/// as the reader holds.
 fn misowned(gaps: &Gaps) -> Vec<(GapKind, String)> {
     gaps.rows()
         .filter(|row| {
@@ -1796,9 +1807,7 @@ fn misowned(gaps: &Gaps) -> Vec<(GapKind, String)> {
             };
             let expected = if row.kind == GapKind::Command {
                 NATIVE_BUILD_OWNER
-            } else if row.windows == Support::Supported
-                || WINDOWS_GAPS_OF_M2.contains(&(row.kind, row.name.as_str()))
-            {
+            } else if row.windows == Support::Supported {
                 NATIVE_POSIX_OWNER
             } else {
                 NATIVE_WINDOWS_OWNER
@@ -1847,12 +1856,7 @@ fn every_gap_has_an_owner() {
     // that packs it.
     let gaps = parse(&text);
     assert_eq!(misowned(&gaps), []);
-    for &(kind, name) in WINDOWS_GAPS_OF_M2 {
-        assert!(
-            gaps.get(kind, name).is_some(),
-            "a row for the {kind} `{name}`"
-        );
-    }
+
     for (constructor, intrinsic) in [
         (form::BYTES_CONSTRUCTOR, "bytes.fromList"),
         (form::STR_CONSTRUCTOR, "str.fromChars"),
@@ -1993,9 +1997,8 @@ fn a_completed_row_round_trips_with_an_empty_owner() {
 
 /// C1 of the v0.0.3 decisions: when a step closes a row's Windows gap, the row
 /// passes to v0.0.3-m2, which owes Linux and macOS. A row left with
-/// v0.0.3-m1, a Windows gap of v0.0.3-m1 given to v0.0.3-m2, a gap of
-/// [`WINDOWS_GAPS_OF_M2`] given to v0.0.3-m1, and a row supported on Windows
-/// given back to v0.0.3-m1 are each reported, alone, by kind and name.
+/// v0.0.3-m1, a Windows gap of v0.0.3-m1 given to v0.0.3-m2, and a row supported
+/// on Windows given back to v0.0.3-m1 are each reported, alone, by kind and name.
 #[test]
 fn the_owner_moves_to_m2_with_the_windows_cell() {
     let text = text();
@@ -2020,13 +2023,6 @@ fn the_owner_moves_to_m2_with_the_windows_cell() {
         };
         assert_eq!(misowned(&parse(&copy)), expected, "{windows} {owner}");
     }
-
-    let (kind, name) = (GapKind::Coverage, "nonTailRecursion");
-    let mut row = fields(&text, kind, name);
-    assert_eq!(row[5], NATIVE_POSIX_OWNER);
-    row[5] = NATIVE_WINDOWS_OWNER;
-    let copy = with_row(&text, kind, name, Some(&row));
-    assert_eq!(misowned(&parse(&copy)), [(kind, name.to_owned())]);
 }
 
 /// What the lowering of the previous checked IR admitted or refused by name,
@@ -2253,7 +2249,7 @@ fn item_13_is_itemised() {
 }
 
 /// Every test of the remainder list is a row or has a successor that exists,
-/// and never both.
+/// and never both. One with a successor for each target is a row.
 #[test]
 fn every_test_of_the_remainder_list_is_a_row_or_has_a_home() {
     let remainder = remainder();
@@ -2266,6 +2262,12 @@ fn every_test_of_the_remainder_list_is_a_row_or_has_a_home() {
         assert!(names.contains(old), "{REMAINDER} has no `{old}`");
         assert!(!successors.is_empty(), "`{old}` names a successor");
         assert_eq!(unknown_tests(successors), [""; 0], "{old}");
+    }
+    for (old, successors) in TARGET_HOMES {
+        assert!(names.contains(old), "{REMAINDER} has no `{old}`");
+        assert_eq!(successors.len(), PLATFORMS.len(), "{old}");
+        assert_eq!(unknown_tests(successors), [""; 0], "{old}");
+        assert!(gaps.get(GapKind::Suite, old).is_some(), "a row for `{old}`");
     }
     for name in names {
         assert_ne!(
