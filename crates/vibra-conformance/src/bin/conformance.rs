@@ -1,5 +1,6 @@
 //! The conformance runner's command line:
-//! `vibra-conformance [--root <dir>] [--deadline <seconds>] [--no-cache]`.
+//! `vibra-conformance [--root <dir>] [--target <triple>] [--deadline <seconds>]
+//! [--no-cache]`.
 //!
 //! It runs every case of the corpus, prints one line per case, one count line
 //! per profile, one per executor of the differential harness, the total, and one
@@ -7,6 +8,12 @@
 //! case passed and no executor failed a case. It is a CI adapter, not the
 //! user-facing `vibra` command, and it has no option that writes an
 //! expectation.
+//!
+//! With `--target` the run is the complete one of that target, and qualifies it
+//! or fails: this host must be the target's, and every executor must match every
+//! row of the parity inventory, with no cell pending. It names the link tools it
+//! found, and each failure by target and case. Without it, native code may be
+//! missing on a host that is none of the supported ones, and on no other.
 //!
 //! On a platform with a native target it links the executables of the cases the
 //! lowering accepts, which needs the linker and the `harness` archive: without
@@ -20,7 +27,11 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use vibra_conformance::differential::{self, Executables, ExecutorReport};
+use vibra_build::{LinkTools, native_target};
+use vibra_conformance::differential::{
+    self, Executables, ExecutorReport, ExecutorStatus, hosted_target, missing_target,
+    required_target, unqualified,
+};
 use vibra_conformance::parity::{self, Inventory, PARITY_FILE_NAME, ParityError};
 use vibra_conformance::process;
 use vibra_conformance::{CaseStatus, ConformanceRunner, Corpus, standard_dispatcher};
@@ -45,9 +56,21 @@ fn main() -> ExitCode {
 fn run() -> Result<(), String> {
     let Options {
         root,
+        target,
         deadline,
         no_cache,
     } = parse_options(std::env::args_os().skip(1))?;
+    let target = match target {
+        Some(triple) => {
+            let host = native_target().map(|target| target.triple());
+            let column = hosted_target(&triple, host)?;
+            let tools = LinkTools::from_machine()
+                .map_err(|error| format!("target `{triple}`: {error}"))?;
+            println!("target {triple}: {}", tools_line(&tools));
+            Some((triple, column))
+        }
+        None => None,
+    };
     if no_cache {
         vibra_conformance::cache::disable_cache();
     }
@@ -89,10 +112,37 @@ fn run() -> Result<(), String> {
         println!("{executor}");
     }
     println!("conformance total: {}", report.total());
+    for executor in &executors {
+        if let Some(yielded) = executor.yielded {
+            println!(
+                "quotas of {}: agree in every match, {yielded} yielded at one",
+                executor.executor
+            );
+        }
+    }
     for line in vibra_conformance::cache::cache_report().lines() {
         println!("{line}");
     }
     println!("{NOT_COMPARED_ON_NATIVE}");
+    let faults = match &target {
+        Some((triple, column)) => unqualified(triple, *column, &inventory, &executors),
+        None => executors
+            .iter()
+            .filter_map(|report| match &report.status {
+                ExecutorStatus::Missing { reason } => missing_target(
+                    required_target(std::env::consts::OS, std::env::consts::ARCH),
+                    reason,
+                ),
+                ExecutorStatus::Available(_) => None,
+            })
+            .collect(),
+    };
+    for fault in &faults {
+        println!("TARGET FAIL {fault}");
+    }
+    if let Some(first) = faults.first() {
+        return Err(format!("{first} ({} in all)", faults.len()));
+    }
     let executor_failed = executors.iter().any(ExecutorReport::has_failures);
     if report.is_success() && !executor_failed {
         Ok(())
@@ -100,6 +150,29 @@ fn run() -> Result<(), String> {
         Err("one or more differential executor matches failed".to_owned())
     } else {
         Err("one or more cases did not pass".to_owned())
+    }
+}
+
+/// The tools the executables of this run are linked with, on one line.
+fn tools_line(tools: &LinkTools) -> String {
+    match tools {
+        LinkTools::Msvc(found) => format!(
+            "{}, MSVC {}, Windows SDK {}",
+            found.link.display(),
+            found.msvc_version,
+            found.sdk_version
+        ),
+        LinkTools::Cc(found) => format!(
+            "{}, {}, {}, linker {}, system root {}",
+            found.driver.display(),
+            found.version,
+            found.machine,
+            found.linker,
+            found.sysroot.as_ref().map_or_else(
+                || "the driver's own".to_owned(),
+                |root| root.display().to_string()
+            )
+        ),
     }
 }
 
@@ -164,6 +237,8 @@ struct Options {
     /// The corpus root: the one `--root <dir>` option, or the workspace's
     /// corpus.
     root: PathBuf,
+    /// The triple the run must qualify: the one `--target <triple>` option.
+    target: Option<String>,
     /// How long one linked executable may run: the one `--deadline <seconds>`
     /// option, or [`process::DEFAULT_DEADLINE`].
     deadline: Duration,
@@ -177,6 +252,7 @@ where
     I: Iterator<Item = std::ffi::OsString>,
 {
     let mut root = None;
+    let mut target = None;
     let mut deadline = None;
     let mut no_cache = false;
     while let Some(argument) = arguments.next() {
@@ -195,6 +271,15 @@ where
                 return Err("--deadline is given more than once".to_owned());
             }
             deadline = Some(Duration::from_secs(seconds));
+        } else if argument == "--target" {
+            let triple = arguments
+                .next()
+                .and_then(|triple| triple.into_string().ok())
+                .ok_or("--target requires a triple")?;
+            if target.is_some() {
+                return Err("--target is given more than once".to_owned());
+            }
+            target = Some(triple);
         } else if argument == "--root" {
             let Some(path) = arguments.next() else {
                 return Err("--root requires a path".to_owned());
@@ -214,6 +299,7 @@ where
     }
     Ok(Options {
         root: root.unwrap_or_else(vibra_conformance::corpus_root),
+        target,
         deadline: deadline.unwrap_or(process::DEFAULT_DEADLINE),
         no_cache,
     })

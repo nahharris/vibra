@@ -51,10 +51,14 @@ cargo fmt --all --check
 cargo clippy --locked --offline --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --offline --workspace --all-targets --all-features
 cargo doc --locked --offline --workspace --no-deps --all-features
-cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases
+cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases --target x86_64-pc-windows-msvc
 cargo test --locked --offline -p vibra-conformance --test it -- architecture_boundary:: diagnostic_registry:: evidence:: ambient_reads::
 git diff --check
 ```
+
+The corpus runs whole for the target of the machine, whose triple follows `--target`.
+It fails when a row of the parity inventory is pending or not matched there. The
+suite of `vibra-conformance` tests that runner and does not repeat the run.
 
 Focused runs while working:
 
