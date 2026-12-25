@@ -58,6 +58,19 @@ pass on a platform. A platform without a runner stays pending.
 Yielding must not repeat a host action. That is not a promise of
 exactly-once external behavior or of durability across a crash.
 
+## Audits
+
+What the trusted code requires, who guarantees it on each target, and the test
+that holds it. A site of `unsafe` without a row fails a test.
+
+- [Bridge](../m1/bridge-audit.md): the routines, the admission of a descriptor,
+  the launchers, the three C conventions and the start on POSIX.
+- [Verifier](../m1/verifier-audit.md): what `verify` guarantees, what the
+  generator rests on, and what arm64 changes.
+- [Filesystem](filesystem-audit.md): the system calls of `vibra-fs-scope`.
+- [Build driver and host assumptions](driver-audit.md): what reaches the linker,
+  and the table of what was tested on each host and what is trusted.
+
 ## Not in this milestone
 
 Remote targets, cross-compilation as a product, an optimizer, and
