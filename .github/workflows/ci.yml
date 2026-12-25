@@ -223,18 +223,19 @@ jobs:
         if: matrix.os != 'macos-latest'
         run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
 
-      - name: Check native baseline
-        if: matrix.os == 'windows-latest'
-        run: >-
-          cargo run --locked --offline -p vibra-conformance --bin baseline --
-          --check target/nexus-harness/debug/vibra_nexus_bridge.lib
-
       # This is the internal runner, not a user-facing `vibra` binary. It
       # executes the checked-in cases through the real handlers and exits
       # nonzero on a failed or unavailable case. It prints the counts by
       # profile.
       - name: Run the corpus
         run: cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases
+
+      # After the corpus, and also when it failed: each says something of its own.
+      - name: Check native baseline
+        if: ${{ !cancelled() && matrix.os == 'windows-latest' }}
+        run: >-
+          cargo run --locked --offline -p vibra-conformance --bin baseline --
+          --check target/nexus-harness/debug/vibra_nexus_bridge.lib
 
       - name: Run fuzz smoke
         if: matrix.os == 'ubuntu-latest'
