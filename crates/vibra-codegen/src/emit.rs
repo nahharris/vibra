@@ -54,6 +54,9 @@ pub struct Listing {
     /// The operand list or the reply shape each global value (`gv<n>`) of each
     /// step function addresses, by position of the function.
     pub lists: Vec<BTreeMap<u32, Vec<u32>>>,
+    /// The bytes of the native frame of each step function, without the saved
+    /// frame pointer and the return address.
+    pub frames: Vec<u32>,
 }
 
 /// Emits `program` for `target`.
@@ -221,6 +224,7 @@ fn build(
     let mut callees = Callees::new();
     let mut texts = Vec::new();
     let mut lists = Vec::new();
+    let mut frames = Vec::new();
     for (function, id) in program.functions.iter().zip(&steps) {
         let mut context = services.module.make_context();
         context.func.signature = step.clone();
@@ -239,6 +243,13 @@ fn build(
             .module
             .define_function(*id, &mut context)
             .map_err(backend)?;
+        if keep_listing {
+            let layout = context
+                .compiled_code()
+                .and_then(|code| code.buffer.frame_layout())
+                .ok_or_else(|| EmitError::Contract("no frame layout".to_owned()))?;
+            frames.push(layout.frame_to_fp_offset);
+        }
         services.module.clear_context(&mut context);
     }
     drop(services);
@@ -250,6 +261,7 @@ fn build(
         functions: texts,
         routines: callees,
         lists,
+        frames,
     });
     let object = Object {
         target: *target,
