@@ -433,7 +433,7 @@ impl Driver for Faulty {
 struct Driven {
     name: String,
     run: DecodedTargetRun,
-    /// The operation and the ordinal of each dispatch of the entry.
+    /// The ordinal and the operation of each dispatch of the entry.
     dispatches: Vec<(u64, &'static str)>,
     /// What reached the driver, in order.
     log: Vec<String>,
@@ -462,7 +462,10 @@ fn driven_here(
         calls: 0,
         log: Vec::new(),
     };
-    let driven = |name: String, outcome: &RunOutcome, dispatches, driver: Faulty| {
+    let driven = |name: String,
+                  outcome: &RunOutcome,
+                  dispatches: &[Dispatch],
+                  driver: Faulty| {
         let document = outcome.document();
         Driven {
             name,
@@ -649,8 +652,8 @@ fn a_wrong_reply_in_the_demo_is_the_same_trap_on_every_executor() {
         hold(&runs, &expected, call + 1, true, DEFECT_STATUS);
         for ran in &runs {
             uncaptured(&format!(
-                "demo trap: {op} {number}: {}: {:?}, status {:?}",
-                ran.name, ran.run.trap, ran.status
+                "demo trap: {op} {number}: {}: {start}..{end}, status {:?}",
+                ran.name, ran.status
             ));
         }
     }
