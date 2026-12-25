@@ -1,7 +1,7 @@
 //! Why a build produces no executable.
 
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use vibra_codegen::EmitError;
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
@@ -15,8 +15,8 @@ use crate::link::LinkCommand;
 /// (`docs/spec/07-diagnostics-and-conformance.md`, "Conformance profiles").
 const PROFILE: &str = "nativeV1";
 
-/// Why [`crate::build_target`] or one of its steps failed. An output may
-/// remain if the operating system refused to remove it.
+/// Why [`crate::build_target`] or one of its steps failed. An output remains
+/// only where the operating system refused to remove it, and the error names it.
 #[derive(Debug)]
 pub enum BuildError {
     /// The generator emits nothing for the target, or the host links nothing
@@ -115,6 +115,16 @@ pub enum BuildError {
         /// The operating system's message.
         message: String,
     },
+    /// A link failed, and the output could not be removed after it. The build
+    /// has the one diagnostic of the failure, whose message says so.
+    OutputRemains {
+        /// Why the link failed.
+        failure: Box<BuildError>,
+        /// The output.
+        path: PathBuf,
+        /// The operating system's message for the removal.
+        message: String,
+    },
 }
 
 fn build_message(target: &str, triple: &str, detail: fmt::Arguments<'_>) -> String {
@@ -124,6 +134,14 @@ fn build_message(target: &str, triple: &str, detail: fmt::Arguments<'_>) -> Stri
         |record| String::from_utf8_lossy(record.bytes()),
     );
     format!("cannot build `{target}` for `{triple}`: {detail}\ntoolchain: {toolchain}")
+}
+
+/// The text of a failure whose output remains.
+fn remaining(failure: &str, path: &Path, message: &str) -> String {
+    format!(
+        "{failure}\nthe output `{}` remains: {message}",
+        path.display()
+    )
 }
 
 impl BuildError {
@@ -138,6 +156,20 @@ impl BuildError {
     #[must_use]
     pub fn diagnostic(&self, target: &str, triple: &str) -> Diagnostic {
         let code = match self {
+            Self::OutputRemains {
+                failure,
+                path,
+                message,
+            } => {
+                let first = failure.diagnostic(target, triple);
+                let text = remaining(first.message(), path, message);
+                let diagnostic =
+                    Diagnostic::new(first.code(), first.primary_span(), text);
+                return match first.source_id() {
+                    Some(source) => diagnostic.with_source_id(source),
+                    None => diagnostic,
+                };
+            }
             Self::Unsupported { .. } | Self::Emit(EmitError::UnsupportedTarget(_)) => {
                 DiagnosticCode::ToolUnsupportedTarget
             }
@@ -286,6 +318,11 @@ impl fmt::Display for BuildError {
                 triple,
                 format_args!("cannot {action} `{}`: {message}", path.display()),
             )),
+            Self::OutputRemains {
+                failure,
+                path,
+                message,
+            } => formatter.write_str(&remaining(&failure.to_string(), path, message)),
         }
     }
 }

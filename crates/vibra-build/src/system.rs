@@ -146,11 +146,27 @@ impl BuildFiles<'_> {
 
     /// Removes a file; a file that is not there is not an error.
     pub(crate) fn remove_file(&self, path: &Path) -> Result<(), BuildError> {
-        match std::fs::remove_file(path) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(self.io_error("remove the file", path, &error)),
-        }
+        removed(path).map_err(|error| self.io_error("remove the file", path, &error))
+    }
+}
+
+/// Removes the output of a link that ended with `failure`, and answers the
+/// error of the build: `failure`, which names the output where it remains.
+pub(crate) fn without_output(path: &Path, failure: BuildError) -> BuildError {
+    match removed(path) {
+        Ok(()) => failure,
+        Err(error) => BuildError::OutputRemains {
+            failure: Box::new(failure),
+            path: path.to_owned(),
+            message: error.to_string(),
+        },
+    }
+}
+
+fn removed(path: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
     }
 }
 

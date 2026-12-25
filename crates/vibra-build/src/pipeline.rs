@@ -340,8 +340,9 @@ fn origin_table(origins: &[SourceOrigin]) -> Result<Vec<u8>, BuildError> {
 /// another target than `options` names, or the archive is of another profile,
 /// which is found before the linker starts; [`BuildError::LinkFailed`] when
 /// the linker fails to start or complete; and
-/// [`BuildError::Io`] when a file cannot be read, written or removed. An output
-/// can remain if removal itself fails, before linking or during cleanup.
+/// [`BuildError::Io`] when a file cannot be read, written or removed. A link
+/// that fails and whose output cannot be removed either is
+/// [`BuildError::OutputRemains`], which holds the first of the two errors.
 pub fn link_object(
     target: &str,
     object: &Object,
@@ -352,11 +353,8 @@ pub fn link_object(
         triple: &options.triple,
     };
     files.remove_file(&options.output)?;
-    let result = write_and_link(&files, object, options);
-    if result.is_err() {
-        let _ = files.remove_file(&options.output);
-    }
-    result
+    write_and_link(&files, object, options)
+        .map_err(|failure| system::without_output(&options.output, failure))
 }
 
 fn write_and_link(
