@@ -248,12 +248,15 @@
 //!
 //! # Safety argument
 //!
-//! `unsafe` is used for four things only, each a single operation with a
+//! `unsafe` is used for five things only, each a single operation with a
 //! `// SAFETY:` comment: (a) turning the handle generated code passes back
 //! into the session, (b) reading the descriptor (its version first, through its
 //! address), its tables, a list of indices, and a reply shape with explicit
-//! lengths, (c) calling a step function through its pointer, and (d) declaring
-//! `#[unsafe(no_mangle)] extern "C"` items and the one extern static. No pointer into the value store or the cell stack crosses the
+//! lengths, (c) calling a step function through its pointer, (d) declaring
+//! `#[unsafe(no_mangle)] extern "C"` items and the one extern static, and (e)
+//! ignoring `SIGPIPE` on Linux and macOS, in `main`. The audit of every site is
+//! `docs/roadmap/v0.0.3/m1/bridge-audit.md`. No pointer into the value store or
+//! the cell stack crosses the
 //! boundary, and no routine panics: a routine that is misused records the
 //! toolchain-defect trap and answers a status. The archive is built with the
 //! workspace profile, in which a panic would unwind; Cargo cannot set

@@ -21,6 +21,7 @@
 )]
 
 mod attacks;
+mod audit;
 mod children;
 mod controls;
 #[cfg(any(target_os = "linux", target_os = "macos"))]

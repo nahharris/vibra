@@ -14,7 +14,7 @@ use vibra_diagnostics::DiagnosticCode;
 use vibra_host::driver::{
     Acquire, Action, Completion, Driver, DriverIdentity, Gate, Resolved, ResourceId,
 };
-use vibra_host::exit::{RuntimeEnding, StatusTarget};
+use vibra_host::exit::RuntimeEnding;
 use vibra_host::launch::Ending;
 use vibra_host::launch_data::{self, RecordedLeaf};
 use vibra_host::recipe::{self, BindingPlan, LeafName, Limits, Provider, Resource};
@@ -956,6 +956,7 @@ mod harness {
     use std::ffi::OsString;
 
     use std::convert::Infallible;
+    use vibra_host::exit::StatusTarget;
     use vibra_host::launch::{DecodedTargetRun, decode_target_run};
     use vibra_host::policy;
     use vibra_host::trace::{Event, Phase};

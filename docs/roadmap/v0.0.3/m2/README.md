@@ -58,6 +58,19 @@ pass on a platform. A platform without a runner stays pending.
 Yielding must not repeat a host action. That is not a promise of
 exactly-once external behavior or of durability across a crash.
 
+## Audits
+
+What the trusted code requires, who guarantees it on each target, and the test
+that holds it. A site of `unsafe` without a row fails a test.
+
+- [Bridge](../m1/bridge-audit.md): the routines, the admission of a descriptor,
+  the launchers, the three C conventions and the start on POSIX.
+- [Verifier](../m1/verifier-audit.md): what `verify` guarantees, what the
+  generator rests on, and what arm64 changes.
+- [Filesystem](filesystem-audit.md): the system calls of `vibra-fs-scope`.
+- [Build driver and host assumptions](driver-audit.md): what reaches the linker,
+  and the table of what was tested on each host and what is trusted.
+
 ## Not in this milestone
 
 Remote targets, cross-compilation as a product, an optimizer, and
@@ -129,6 +142,6 @@ The final row requires every branch of this graph.
 | 15 | X3-08 | [Host column checks](steps/15.md) | 01 | landed | [evidence](evidence/15-host-column.md) |
 | 16 | X3-20 | [Driver vectors](steps/16.md) | — | landed | [evidence](evidence/16-driver-vectors.md) |
 | 17 | X3-22 | [Baseline tool](steps/17.md) | 10 | landed | [evidence](evidence/17-baseline-tool.md) |
-| 18 | X3-22 | [Audits](steps/18.md) | 05, 06, 07, 10, 12, 16 | not started | — |
+| 18 | X3-22 | [Audits](steps/18.md) | 05, 06, 07, 10, 12, 16 | landed | [evidence](evidence/18-audits.md) |
 | 19 | X3-22 | [Combined demo](steps/19.md) | 04, 07 | landed | [evidence](evidence/19-combined-demo.md) |
 | 13 | X3-22 | [Three-target qualification](steps/13.md) | 08, 09, 17, 18, 19 | not started | — |

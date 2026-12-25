@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use vibra_codegen::emit_with_listing;
-use vibra_exec::{Callee, Function, Inst, Terminator, verified};
+use vibra_exec::{Callee, Function, Inst, ObjectKind, Terminator, verified};
 use vibra_ir::Trap;
 use vibra_ir::external::CompilerIntrinsic;
 use vibra_nexus_bridge::trap_of_number;
@@ -466,6 +466,35 @@ fn a_plan_is_one_call_with_its_function_and_its_captures() {
         for index in 1..program.functions.len() {
             assert_eq!(of(index), [], "{}", target.triple());
         }
+    }
+}
+
+/// No step function probes the stack (`enable_probestack = false`), so its
+/// native frame must be smaller than the smallest guard page, 4 KiB. It holds
+/// the context, the saved registers and the arguments of one routine call,
+/// however many slots and instructions the function has.
+#[test]
+fn the_native_frame_of_a_step_is_smaller_than_a_guard_page() {
+    let cells = (0..1_000).collect::<Vec<_>>();
+    let mut insts = cells
+        .iter()
+        .map(|slot| programs::scalar(*slot, u64::from(*slot)))
+        .collect::<Vec<_>>();
+    insts.push(programs::build(1_000, ObjectKind::List, 0, &cells));
+    let body = vec![programs::block(insts, programs::ret(1_000))];
+    let wide = programs::function("wide", 0, false, 1_001, body);
+    let mut programs = programs::all();
+    programs.push(("wide", programs::program(vec![wide])));
+    for target in TARGETS {
+        let mut most = 0;
+        for (name, program) in &programs {
+            let proof = verified(program).expect("verified");
+            let (_, listing) =
+                emit_with_listing(proof, &target, &inputs(program)).expect("listing");
+            assert_eq!(listing.frames.len(), program.functions.len(), "{name}");
+            most = most.max(listing.frames.into_iter().max().unwrap_or(0));
+        }
+        assert!(most <= 256, "{}: {most} bytes", target.triple());
     }
 }
 

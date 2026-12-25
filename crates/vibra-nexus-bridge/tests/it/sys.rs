@@ -194,6 +194,44 @@ pub fn switch(ctx: Ctx, value: u32, targets: &[u32], default: u32) -> u64 {
     unsafe { bridge::nexus_switch(ctx, value, ptr(targets), count(targets), default) }
 }
 
+pub fn select(
+    ctx: Ctx,
+    dst: u32,
+    interface: u32,
+    part: (u32, u32),
+    receiver: u32,
+    args: &[u32],
+) -> u32 {
+    let (part, index) = part;
+    let (args, count) = (ptr(args), count(args));
+    // SAFETY: `ctx` is the running step's handle; `args` outlives the call.
+    unsafe {
+        bridge::nexus_select(ctx, dst, interface, part, index, receiver, args, count)
+    }
+}
+
+pub fn sealed(ctx: Ctx, dst: u32, object: u32) -> u32 {
+    // SAFETY: `ctx` is the running step's handle.
+    unsafe { bridge::nexus_sealed(ctx, dst, object) }
+}
+
+pub fn reduce(ctx: Ctx) -> u32 {
+    // SAFETY: `ctx` is the running step's handle.
+    unsafe { bridge::nexus_reduce(ctx) }
+}
+
+#[cfg(feature = "harness")]
+pub fn world(ctx: Ctx, row: u32, args: &[u32], dst: u32, resume: u32) -> u32 {
+    // SAFETY: `ctx` is the running step's handle; `args` outlives the call.
+    unsafe { bridge::nexus_world(ctx, row, ptr(args), count(args), dst, resume) }
+}
+
+/// The `system` profile has no `nexus_world`; the call answers as a refused one.
+#[cfg(not(feature = "harness"))]
+pub fn world(_: Ctx, _: u32, _: &[u32], _: u32, _: u32) -> u32 {
+    bridge::STATUS_TRAP
+}
+
 /// `Ok` for `STATUS_CONTINUE`, and the status otherwise, so a step can use `?`.
 pub fn ok(status: u32) -> Result<(), u32> {
     if status == bridge::STATUS_CONTINUE {

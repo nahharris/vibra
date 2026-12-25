@@ -864,7 +864,7 @@ mod real {
     //! `unsafe`.
 
     use std::ffi::{CStr, CString};
-    use std::mem::MaybeUninit;
+    use std::mem::{ManuallyDrop, MaybeUninit};
     use std::os::unix::ffi::OsStrExt;
     use std::path::Path;
     use std::ptr::NonNull;
@@ -1189,13 +1189,16 @@ mod real {
                 let raw = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
                 return if raw == 0 { Ok(None) } else { Err(last()) };
             };
-            // SAFETY: `entry` points at the `struct dirent` the call returned,
-            // whose `d_name` is NUL-terminated.
+            let entry = entry.as_ptr();
+            // SAFETY: `entry` points at the record the call returned, whose
+            // `d_name` is NUL-terminated. The record is as long as its name, and
+            // may end before a whole `struct dirent` does, so the two fields are
+            // read through the pointer and no reference to the structure is made.
             let (name, ino) = unsafe {
-                let entry = entry.as_ref();
+                let name = (&raw const (*entry).d_name).cast::<libc::c_char>();
                 (
-                    CStr::from_ptr(entry.d_name.as_ptr()).to_bytes().to_vec(),
-                    wide(entry.d_ino),
+                    CStr::from_ptr(name).to_bytes().to_vec(),
+                    wide((*entry).d_ino),
                 )
             };
             Ok(Some(Entry { name, ino }))
@@ -1203,11 +1206,11 @@ mod real {
 
         fn closedir(&self, stream: Stream) -> Result<(), Errno> {
             let dir = stream.inner.downcast::<Dir>().map_err(|_| Errno::Invalid)?;
-            let pointer = dir.0;
-            std::mem::forget(dir);
-            // SAFETY: `pointer` is the open stream the forgotten value owned,
-            // closed once here, with the descriptor it owns.
-            checked(unsafe { libc::closedir(pointer.as_ptr()) }).map(drop)
+            // Moved out of its box, which is freed; its drop does not run.
+            let dir = ManuallyDrop::new(*dir);
+            // SAFETY: `dir` holds the open stream and is never dropped, so the
+            // stream is closed once here, with the descriptor it owns.
+            checked(unsafe { libc::closedir(dir.0.as_ptr()) }).map(drop)
         }
 
         fn renameat(&self, dir: RawFd, from: &str, to: &str) -> Result<(), Errno> {

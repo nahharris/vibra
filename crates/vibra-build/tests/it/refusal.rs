@@ -299,6 +299,49 @@ fn a_link_that_fails_has_its_status_and_output_and_leaves_no_executable() {
     assert_eq!(entries(&tree), ["broken.lib", "work"]);
 }
 
+/// 05 Native driver refusals: "Report one chapter 07 error". A cleanup that
+/// fails after a failed link keeps the code of the failure and adds the output
+/// that remains to its message. The work directory stands at the output path
+/// here, and no platform removes a directory as a file.
+#[test]
+fn an_output_that_cannot_be_removed_is_named_in_the_one_error() {
+    let object =
+        build_object(&slice_case("V2-RUNTIME-slice-reads-twice"), WINDOWS).unwrap();
+    let tree = Tree::new("remains");
+    let options = BuildOptions {
+        archive: tree.path("broken.lib"),
+        work_dir: tree.path("app.exe"),
+        output: tree.path("app.exe"),
+        toolchain: tools(WINDOWS, tree.path("no-such-linker.exe")),
+        ..options(WINDOWS)
+    };
+    for (archive, code, reason) in [
+        (
+            None,
+            DiagnosticCode::ToolBuildFileFailed,
+            "read the runtime archive",
+        ),
+        (
+            Some("no archive"),
+            DiagnosticCode::ToolLinkFailed,
+            "the process did not start",
+        ),
+    ] {
+        if let Some(text) = archive {
+            std::fs::write(&options.archive, text).unwrap();
+        }
+        let error = link_object("@app", &object, &options).expect_err(reason);
+        assert!(options.output.is_dir(), "{reason}");
+        let remains = format!("\nthe output `{}` remains: ", options.output.display());
+        let message = diagnosed(&error, WINDOWS, code);
+        for text in [message, error.to_string()] {
+            assert!(text.contains(reason), "{reason}: {text}");
+            assert_eq!(text.matches(&remains).count(), 1, "{reason}: {text}");
+        }
+        std::fs::remove_dir_all(&options.output).unwrap();
+    }
+}
+
 /// 06 Traps: "impossible typed IR, descriptor, or continuation, or another
 /// toolchain failure". None of these is a refusal of the program. A size over a
 /// bound is 07's "a tool limit reached".
