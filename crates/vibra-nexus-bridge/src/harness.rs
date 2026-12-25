@@ -7,7 +7,9 @@
 //!
 //! - **Arguments.** The quota, `one` or `unbounded`, and then, optionally, the
 //!   limit of the context in bytes, a decimal number. Without it the limit is
-//!   [`SYSTEM_MEMORY_LIMIT`].
+//!   [`SYSTEM_MEMORY_LIMIT`]. After them come the named controls, `name=value`,
+//!   in any order and each at most once. `stack` is the size in bytes, above
+//!   zero, of the native stack the launch runs on: [`on_stack`].
 //! - **Standard input.** One `@hostWorld.v2` document of at most [`MAX_WORLD`]
 //!   bytes.
 //! - **Standard output.** One `@targetRun.v2` document, the one
@@ -27,7 +29,7 @@
 //!
 //! An object whose record field holds a root record is no program to launch:
 //! it has no startup or target bindings. The harness admits it
-//! (`admit_root`), runs its root functions as [`Root`]s under the same two
+//! (`admit_root`), runs its root functions as [`Root`]s under the same
 //! arguments, and says what the run did in one frame. Which root an object
 //! holds, and for a test table which tests it runs, is read from its record
 //! and from nothing else: no argument selects a root or a test, and the
@@ -62,6 +64,7 @@
 use std::convert::Infallible;
 use std::ffi::OsString;
 use std::io::{Read, Write};
+use std::num::NonZeroUsize;
 use std::ops::Range;
 
 use vibra_host::driver::Driver;
@@ -237,17 +240,21 @@ fn run_admitted<D: Driver>(
     exit
 }
 
-/// The quota and the limit the arguments give, or what is wrong with them.
-fn controls(arguments: &[OsString]) -> Result<(u64, u64), String> {
-    let (quota, limit) = match arguments {
-        [quota] => (quota, None),
-        [quota, limit] => (quota, Some(limit)),
-        _ => {
-            return Err(format!(
-                "expected a quota and an optional limit, got {} arguments",
-                arguments.len()
-            ));
-        }
+/// What the arguments ask of a run.
+struct Controls {
+    quota: u64,
+    limit: u64,
+    /// The bytes of the native stack, or that of the process's first thread.
+    stack: Option<NonZeroUsize>,
+}
+
+/// The controls the arguments give, or what is wrong with them.
+fn controls(arguments: &[OsString]) -> Result<Controls, String> {
+    let is_named = |argument: &OsString| argument.to_string_lossy().contains('=');
+    let (quota, limit, named) = match arguments {
+        [quota, limit, rest @ ..] if !is_named(limit) => (quota, Some(limit), rest),
+        [quota, rest @ ..] => (quota, None, rest),
+        [] => return Err("expected a quota".to_owned()),
     };
     let quota = match quota.to_str() {
         Some("one") => 1,
@@ -265,7 +272,72 @@ fn controls(arguments: &[OsString]) -> Result<(u64, u64), String> {
             .and_then(|limit| limit.parse().ok())
             .ok_or_else(|| format!("the limit {limit:?} is no number of bytes"))?,
     };
-    Ok((quota, limit))
+    let mut controls = Controls {
+        quota,
+        limit,
+        stack: None,
+    };
+    let mut given = Vec::new();
+    for argument in named {
+        let Some((name, value)) =
+            argument.to_str().and_then(|text| text.split_once('='))
+        else {
+            return Err(format!(
+                "expected a quota, an optional limit and then `name=value`, \
+                 got {argument:?}"
+            ));
+        };
+        if given.contains(&name) {
+            return Err(format!("the control `{name}` is given twice"));
+        }
+        given.push(name);
+        match name {
+            "stack" => {
+                let bytes = value.parse().map_err(|_| {
+                    format!("the stack {value:?} is no number of bytes above zero")
+                })?;
+                controls.stack = Some(bytes);
+            }
+            _ => return Err(format!("unknown control `{name}`")),
+        }
+    }
+    Ok(controls)
+}
+
+/// Writes why the harness ran no program, and answers its own status.
+fn failed(stderr: &mut dyn Write, reason: &str) -> i32 {
+    write_line(stderr, &format!("the harness ran no program: {reason}"));
+    HARNESS_FAILURE
+}
+
+/// Runs `launch`, a [`launch_harness`] of `arguments`, on a thread with the
+/// stack their control `stack` asks for, and answers its status. Without that
+/// control, or with arguments [`launch_harness`] refuses, it runs on the
+/// caller's thread. A stack the system does not give is a failure of the
+/// harness, and `launch` does not run.
+pub fn on_stack(
+    arguments: &[OsString],
+    stderr: &mut dyn Write,
+    launch: impl FnOnce() -> i32 + Send,
+) -> i32 {
+    let Ok(Controls {
+        stack: Some(bytes), ..
+    }) = controls(arguments)
+    else {
+        return launch();
+    };
+    std::thread::scope(|scope| {
+        let thread = std::thread::Builder::new().stack_size(bytes.get());
+        match thread.spawn_scoped(scope, launch) {
+            Ok(running) => running
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+            Err(error) => failed(
+                stderr,
+                &format!("no thread with a stack of {bytes} bytes: {error}"),
+            ),
+        }
+    })
 }
 
 /// The world `input` holds, or why it holds none.
@@ -619,7 +691,8 @@ fn run_root(
 /// of the process: a program in the world `stdin` holds, an expression root
 /// with an empty `stdin`, and a test table with its test input. `stdin` is
 /// read only after admission. `arguments` are those of the process without the
-/// path of the executable.
+/// path of the executable. It runs on the caller's stack: [`on_stack`] gives it
+/// the one `arguments` ask for.
 ///
 /// # Safety
 ///
@@ -631,13 +704,9 @@ pub unsafe fn launch_harness(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> i32 {
-    let failed = |stderr: &mut dyn Write, reason: String| {
-        write_line(stderr, &format!("the harness ran no program: {reason}"));
-        HARNESS_FAILURE
-    };
     let controls = match controls(arguments) {
-        Ok(controls) => controls,
-        Err(reason) => return failed(stderr, reason),
+        Ok(Controls { quota, limit, .. }) => (quota, limit),
+        Err(reason) => return failed(stderr, &reason),
     };
     // SAFETY: forwarded; the caller's contract is that of admission.
     let program = match unsafe { admit_root(program) } {
@@ -651,7 +720,7 @@ pub unsafe fn launch_harness(
             let ran = input.and_then(|input| {
                 run_root(&image, &record, &input, controls, stdout, stderr)
             });
-            return ran.unwrap_or_else(|reason| failed(stderr, reason));
+            return ran.unwrap_or_else(|reason| failed(stderr, &reason));
         }
         Err(refusal) => Err(refusal),
     };
@@ -661,7 +730,7 @@ pub unsafe fn launch_harness(
     };
     let world = match read_world(stdin) {
         Ok(world) => world,
-        Err(reason) => return failed(stderr, reason),
+        Err(reason) => return failed(stderr, &reason),
     };
     let driver = |_: &BindingPlan| WorldDriver::new(&world);
     exit_status(&run_admitted(

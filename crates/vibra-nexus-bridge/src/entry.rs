@@ -36,25 +36,26 @@ pub const PROFILE: &str = if cfg!(feature = "harness") {
 pub extern "C" fn main(_argc: c_int, _argv: *const *const c_char) -> c_int {
     // The address alone: the object may be of another version, whose
     // descriptor has another layout, and admission reads the version first.
-    let program = &raw const vibra_program;
+    let program = || &raw const vibra_program;
     let arguments = || std::env::args_os().skip(1).collect::<Vec<_>>();
     // SAFETY: the code generator emitted the descriptor, which begins with its
     // version, and its tables as read-only data, and step functions that follow
     // the contract of the routines, which is the contract of `launch_system`.
     #[cfg(not(feature = "harness"))]
     let status = unsafe {
-        crate::launcher::launch_system(program, arguments, &mut std::io::stderr())
+        crate::launcher::launch_system(program(), arguments, &mut std::io::stderr())
     };
     // SAFETY: as above; the contract of `launch_harness` is the same.
     #[cfg(feature = "harness")]
-    let status = unsafe {
-        crate::harness::launch_harness(
-            program,
-            &arguments(),
-            &mut std::io::stdin(),
-            &mut std::io::stdout(),
-            &mut std::io::stderr(),
-        )
-    };
+    let status =
+        crate::harness::on_stack(&arguments(), &mut std::io::stderr(), || unsafe {
+            crate::harness::launch_harness(
+                program(),
+                &arguments(),
+                &mut std::io::stdin(),
+                &mut std::io::stdout(),
+                &mut std::io::stderr(),
+            )
+        });
     status
 }

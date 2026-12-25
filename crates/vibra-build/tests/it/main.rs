@@ -27,6 +27,7 @@ mod process;
 
 mod adapters;
 mod command;
+mod depth;
 mod discovery;
 mod executable;
 #[allow(dead_code)]

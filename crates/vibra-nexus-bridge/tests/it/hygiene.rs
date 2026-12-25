@@ -905,15 +905,17 @@ fn atk_native_bridge_no_ambient() {
     assert_eq!(
         dense,
         concat!(
-            "letprogram=&rawconstvibra_program;",
+            "letprogram=||&rawconstvibra_program;",
             "letarguments=||std::env::args_os().skip(1).collect::<Vec<_>>();",
             "#[cfg(not(feature=\"harness\"))]",
             "letstatus=unsafe{crate::launcher::launch_system(",
-            "program,arguments,&mutstd::io::stderr())};",
+            "program(),arguments,&mutstd::io::stderr())};",
             "#[cfg(feature=\"harness\")]",
-            "letstatus=unsafe{crate::harness::launch_harness(",
-            "program,&arguments(),&mutstd::io::stdin(),",
-            "&mutstd::io::stdout(),&mutstd::io::stderr(),)};",
+            "letstatus=crate::harness::on_stack(",
+            "&arguments(),&mutstd::io::stderr(),||unsafe{",
+            "crate::harness::launch_harness(",
+            "program(),&arguments(),&mutstd::io::stdin(),",
+            "&mutstd::io::stdout(),&mutstd::io::stderr(),)});",
             "status}",
         )
     );

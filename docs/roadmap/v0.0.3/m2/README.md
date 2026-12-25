@@ -120,7 +120,7 @@ The final row requires every branch of this graph.
 | 05 | X3-20 | [Process I/O](steps/05.md) | 02, 03 | not started | — |
 | 06 | X3-20 | [Directory authority](steps/06.md) | 02, 03 | not started | — |
 | 07 | X3-20 | [Startup and broker](steps/07.md) | 02, 03, 08 | not started | — |
-| 08 | X3-21 | [Activation bounds](steps/08.md) | 01 | not started | — |
+| 08 | X3-21 | [Activation bounds](steps/08.md) | 01 | landed | [evidence](evidence/08-activation-bounds.md) |
 | 09 | X3-21 | [Memory events](steps/09.md) | 01 | not started | — |
 | 10 | X3-21 | [Yield and work](steps/10.md) | 15 | not started | — |
 | 11 | X3-21 | [Driver case contract](steps/11.md) | — | landed | [evidence](evidence/11-driver-case-contract.md) |

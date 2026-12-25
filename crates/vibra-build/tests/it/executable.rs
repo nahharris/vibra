@@ -291,7 +291,11 @@ fn atk_native_system_ignores_environment() {
     };
     assert_eq!(alone_ran, expected);
     let mut command = alone(system);
-    command.arg(&holding).args(["one", "1"]).current_dir(&empty);
+    // The harness fails for a stack of no bytes.
+    command
+        .arg(&holding)
+        .args(["one", "1", "stack=0"])
+        .current_dir(&empty);
     for prefix in ["", "VIBRA_", "NEXUS_"] {
         for (name, value) in [
             ("PROFILE", "harness"),
