@@ -16,9 +16,16 @@
 //!   [`vibra_host::launch::document`] writes for every executor, and nothing
 //!   else. A refused descriptor has none: nothing of it was launched.
 //! - **Standard error.** The lines of [`crate::launch`], and then one line
-//!   with the counters of the context and the dispatches of the entry. The
-//!   conformance harness reads it: the yields show that the run had its quota,
-//!   and the dispatches that no operation was submitted twice.
+//!   with the counters of the context, the calls of each routine and the
+//!   dispatches of the entry. The conformance harness reads it: the yields show
+//!   that the run had its quota, and the dispatches that no operation was
+//!   submitted twice. The line is
+//!   `counters: yields 2, charged 7, peak frames 2, tail transfers 0, peak live
+//!   96, live 0; routines: [nexus_call 1, nexus_ret 2]; dispatches: []`, where
+//!   `charged` is the units charged for proportional work, without the unit of
+//!   each checkpoint, and `routines` holds those of [`ROUTINES`] that were
+//!   called, in its order. For an entry that did not run, the counters are the
+//!   words `the entry did not run`.
 //! - **Status.** [`crate::exit_status`] of the ending. An input that is no
 //!   world, or an argument the harness does not know, is no ending of a
 //!   program, since none was launched: the status is [`HARNESS_FAILURE`]. The
@@ -61,6 +68,7 @@
 //!   a store the harness cannot read are failures of the harness:
 //!   [`HARNESS_FAILURE`], and no frame.
 
+use std::cell::Cell as Flag;
 use std::convert::Infallible;
 use std::ffi::OsString;
 use std::io::{Read, Write};
@@ -91,6 +99,7 @@ use crate::launcher::{
     Ended, Exit, Left, SYSTEM_MEMORY_LIMIT, exit_status, launch_admitted, refused,
     write_line,
 };
+use crate::routines::ROUTINES;
 
 /// The status of the harness for a failure of its own: none of the four
 /// statuses of an executable's endings. The harness writes no document with it,
@@ -99,6 +108,31 @@ pub const HARNESS_FAILURE: i32 = StatusTarget::HOST.harness_failure();
 
 /// The most bytes of standard input the harness reads for a world.
 pub const MAX_WORLD: u64 = 64 * 1024 * 1024;
+
+thread_local! {
+    /// The calls of each routine on this thread since a run began, by its
+    /// position in [`ROUTINES`]. A run is on one thread, and each run of an
+    /// entry begins at zero.
+    static CALLS: [Flag<u64>; ROUTINES.len()] =
+        const { [const { Flag::new(0) }; ROUTINES.len()] };
+}
+
+/// Counts a call of the routine at `position` in [`ROUTINES`]. It is never
+/// inlined, so that an archive that counts has its symbol and one that does not
+/// has none.
+#[inline(never)]
+pub(crate) fn count_routine(position: usize) {
+    CALLS.with(|calls| {
+        if let Some(count) = calls.get(position) {
+            count.set(count.get().saturating_add(1));
+        }
+    });
+}
+
+/// The calls counted on this thread, by position, and none from now on.
+fn take_calls() -> [u64; ROUTINES.len()] {
+    CALLS.with(|calls| std::array::from_fn(|at| calls.get(at).map_or(0, Flag::take)))
+}
 
 /// The run of an entry that keeps what its context counted.
 #[derive(Debug)]
@@ -113,6 +147,8 @@ struct Counters {
     stats: Stats,
     peak: u64,
     live: u64,
+    /// The calls of each routine, by its position in [ROUTINES].
+    calls: [u64; ROUTINES.len()],
 }
 
 impl Entry for Counted<'_> {
@@ -126,25 +162,38 @@ impl Entry for Counted<'_> {
     ) -> Result<Entered, Self::Other> {
         let globals = usize::try_from(self.run.globals).unwrap_or(usize::MAX);
         let mut ctx = Context::new(self.run.limit, globals, host);
+        take_calls();
         let entered = self.run.enter_in_at(&mut ctx, bindings, first_invocation);
         self.counters = Some(Counters {
             stats: ctx.stats(),
             peak: ctx.peak_size(),
             live: ctx.live_size(),
+            calls: take_calls(),
         });
         Ok(entered)
     }
 }
 
-/// The line of the counters and of the dispatches, each as its operation, its
-/// ordinal, and its room.
+/// The line of the counters, of the routines that were called, each as its name
+/// and its calls, and of the dispatches, each as its operation, its ordinal, and
+/// its room.
 fn counted(counters: Option<Counters>, dispatches: &[Dispatch]) -> String {
+    let routines = counters
+        .iter()
+        .flat_map(|counters| ROUTINES.iter().zip(counters.calls))
+        .filter(|(_, calls)| *calls > 0)
+        .map(|(routine, calls)| format!("{} {calls}", routine.name))
+        .collect::<Vec<_>>()
+        .join(", ");
     let counters = counters.map_or_else(
         || "the entry did not run".to_owned(),
-        |Counters { stats, peak, live }| {
+        |Counters {
+             stats, peak, live, ..
+         }| {
             format!(
-                "yields {}, peak frames {}, tail transfers {}, peak live {peak}, live {live}",
-                stats.yields, stats.max_depth, stats.tail_transfers
+                "yields {}, charged {}, peak frames {}, tail transfers {}, peak live \
+                 {peak}, live {live}",
+                stats.yields, stats.charged, stats.max_depth, stats.tail_transfers
             )
         },
     );
@@ -159,7 +208,7 @@ fn counted(counters: Option<Counters>, dispatches: &[Dispatch]) -> String {
         )
         .collect::<Vec<_>>()
         .join(", ");
-    format!("counters: {counters}; dispatches: [{dispatches}]")
+    format!("counters: {counters}; routines: [{routines}]; dispatches: [{dispatches}]")
 }
 
 /// The `harness` profile on the driver `driver` builds, whose program wrote

@@ -122,7 +122,7 @@ The final row requires every branch of this graph.
 | 07 | X3-20 | [Startup and broker](steps/07.md) | 02, 03, 08 | not started | — |
 | 08 | X3-21 | [Activation bounds](steps/08.md) | 01 | landed | [evidence](evidence/08-activation-bounds.md) |
 | 09 | X3-21 | [Memory events](steps/09.md) | 01 | landed | [evidence](evidence/09-memory-events.md) |
-| 10 | X3-21 | [Yield and work](steps/10.md) | 15 | not started | — |
+| 10 | X3-21 | [Yield and work](steps/10.md) | 15 | landed | [evidence](evidence/10-yield-and-work.md) |
 | 11 | X3-21 | [Driver case contract](steps/11.md) | — | landed | [evidence](evidence/11-driver-case-contract.md) |
 | 12 | X3-21 | [Driver diagnostics](steps/12.md) | 02, 03, 11 | not started | — |
 | 14 | X3-08 | [Mach-O objects](steps/14.md) | 02 | landed | [evidence](evidence/14-mach-o-objects.md) |

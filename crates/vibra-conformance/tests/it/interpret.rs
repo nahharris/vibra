@@ -231,6 +231,7 @@ fn an_interpret_run_that_traps_is_unknown_with_the_trap_diagnostic() {
             diagnostics: Some(observation.diagnostics.clone()),
             document: observation.result.clone(),
             dispatches: None,
+            turns: None,
             process: None,
         };
         let mismatch = compare_observation(
