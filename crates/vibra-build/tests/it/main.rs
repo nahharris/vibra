@@ -4,6 +4,8 @@
 //! run.
 //!
 //! Run them with `cargo test --locked --offline -p vibra-build --all-targets`.
+//! A test written with `on_each_target` is one test for each target, and prints
+//! `NOT RUN` for those of other platforms.
 //! Where there is a native target those two modules need the two runtime archives, which they fail
 //! without, naming the command that builds the missing one.
 
@@ -36,6 +38,7 @@ mod guards;
 mod image;
 mod linked;
 mod object;
+mod on_target;
 mod profile;
 mod refusal;
 mod root;

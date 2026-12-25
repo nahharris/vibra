@@ -7,7 +7,7 @@ use vibra_codegen::Target;
 
 use crate::error::BuildError;
 use crate::link::LinkCommand;
-use crate::profile::CcProfile;
+use crate::profile::{CcProfile, LinkerVersion};
 use crate::system;
 
 /// The ambient facts the discovery of a C compiler driver starts from.
@@ -71,8 +71,9 @@ impl CcToolchain {
     /// 2. The machine it states must be [`CcProfile::machine`]: a driver for
     ///    another architecture or C library is refused and no other is tried.
     /// 3. The driver and its linker must each state a version.
-    /// 4. The system root, when the profile gives one, must be a directory, and
-    ///    the driver must find every file of [`CcProfile::inputs`].
+    /// 4. The system root, when the profile gives one, must be a directory that
+    ///    holds [`crate::Sysroot::files`], and the driver must find every file of
+    ///    [`CcProfile::inputs`].
     ///
     /// # Errors
     ///
@@ -111,7 +112,7 @@ impl CcToolchain {
         }
         let states = |option| first_line(settings, driver, option);
         let (version, linker) =
-            match (states("--version"), states(settings.linker_version)) {
+            match (states("--version"), linker_version(settings, driver)) {
                 (Ok(version), Ok(linker)) => (version, linker),
                 (version, linker) => {
                     let failed = [version, linker].into_iter().filter_map(Result::err);
@@ -121,13 +122,26 @@ impl CcToolchain {
         let mut searched = Vec::new();
         let sysroot = match settings.sysroot {
             None => None,
-            Some(_) => {
+            Some(sysroot) => {
                 let found = sources.sysroot.clone();
-                if !found.as_deref().is_some_and(system::is_dir) {
-                    searched.push(match &found {
-                        Some(path) => format!("the system root: {}", path.display()),
-                        None => "the system root: its query named none".to_owned(),
-                    });
+                match &found {
+                    None => searched.push(format!(
+                        "the system root: `{}` named none",
+                        sysroot.query.join(" ")
+                    )),
+                    Some(path) if !system::is_dir(path) => {
+                        searched.push(format!("the system root: {}", path.display()));
+                    }
+                    Some(path) => searched.extend(
+                        sysroot
+                            .files
+                            .iter()
+                            .map(|file| path.join(file))
+                            .filter(|file| !system::is_file(file))
+                            .map(|file| {
+                                format!("a file of the system root: {}", file.display())
+                            }),
+                    ),
                 }
                 found
             }
@@ -199,6 +213,25 @@ fn first_line(
             "the answer of {} {option}: nothing",
             driver.display()
         )),
+    }
+}
+
+/// The first line the linker of `driver` states as its version.
+fn linker_version(settings: &CcProfile, driver: &Path) -> Result<String, String> {
+    match settings.linker_version {
+        LinkerVersion::Option(option) => first_line(settings, driver, option),
+        LinkerVersion::Program { name, option } => {
+            let query = format!("-print-prog-name={name}");
+            // A driver prints the bare name of a program it does not find.
+            let linker = PathBuf::from(first_line(settings, driver, &query)?);
+            if !(linker.is_absolute() && system::is_file(&linker)) {
+                return Err(format!(
+                    "the linker {name}: in the program directories of {}",
+                    driver.display()
+                ));
+            }
+            first_line(settings, &linker, option)
+        }
     }
 }
 

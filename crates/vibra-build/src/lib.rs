@@ -16,8 +16,9 @@
 //!
 //! - A [`Profile`] is everything the build of one target depends on, as data:
 //!   [`PROFILES`] has one for `x86_64-pc-windows-msvc`, linked by the MSVC
-//!   `link.exe`, and one for `x86_64-unknown-linux-gnu`, linked by the C
-//!   compiler driver of the machine.
+//!   `link.exe`, and two linked by the C compiler driver of the machine: one for
+//!   `x86_64-unknown-linux-gnu`, and one for `aarch64-apple-darwin`, against the
+//!   macOS SDK.
 //! - [`LinkTools`] is the tools of a profile, whichever its driver:
 //!   [`LinkTools::from_machine`] finds those of this host. An object, an
 //!   archive, or tools of another target are refused before the link.
@@ -73,7 +74,9 @@ pub use pipeline::{
     BuildOptions, Built, OBJECT_FILE, build_object, build_root, build_root_object,
     build_root_program, build_target, link_object, root_program_object,
 };
-pub use profile::{CcProfile, Driver, Machine, PROFILES, Profile, Sysroot};
+pub use profile::{
+    CcProfile, Driver, LinkerVersion, Machine, PROFILES, Profile, Sysroot,
+};
 pub use sources::{Sources, parse_installation_path, parse_kits_root};
 pub use toolchain::{Toolchain, native_target};
 pub use tools::{LinkSources, LinkTools};

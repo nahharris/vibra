@@ -925,7 +925,7 @@ fn triple(column: Column) -> &'static str {
         Column::Stepper => panic!("the stepper is no platform"),
         Column::Windows => Target::WINDOWS_X64.triple(),
         Column::Linux => Target::LINUX_X64.triple(),
-        Column::Macos => "aarch64-apple-darwin",
+        Column::Macos => Target::MACOS_ARM64.triple(),
     }
 }
 

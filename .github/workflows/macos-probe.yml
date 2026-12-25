@@ -1,0 +1,175 @@
+# Temporary, for step 03 of v0.0.3 M2: what the macOS runner's tools are, how the
+# object links, and which cases agree there. Removed before the step is reported.
+name: macOS probe
+
+on:
+  push:
+    branches: [step/m2-03-macos-process]
+
+concurrency:
+  group: macos-probe
+  cancel-in-progress: true
+
+# As in ci.yml, so that the cache `main` saved is restored.
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  VIBRA_CONFORMANCE_NO_CACHE: "1"
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: workspace-macos-latest
+          save-if: false
+      - run: cargo fetch --locked
+
+      - name: Tools
+        run: |
+          set +e
+          sw_vers; uname -m; sysctl -n machdep.cpu.brand_string hw.ncpu
+          xcode-select -p; ls -d /Applications/Xcode* /Library/Developer/CommandLineTools
+          ls -l /usr/bin/clang /usr/bin/xcrun /usr/bin/ld
+          echo "--- SDK"
+          /usr/bin/xcrun --sdk macosx --show-sdk-path; /usr/bin/xcrun --sdk macosx --show-sdk-version
+          /usr/bin/xcrun --sdk macosx --show-sdk-build-version
+          ls -l "$(/usr/bin/xcrun --sdk macosx --show-sdk-path)/usr/lib/libSystem.tbd"
+          echo "--- driver"
+          /usr/bin/clang --version; /usr/bin/clang -dumpmachine
+          echo "--- linker"
+          ld="$(/usr/bin/clang -print-prog-name=ld)"; echo "$ld"
+          "$ld" -v; echo "status $?"
+          echo "--- the driver with the linker's option alone"
+          (cd "$RUNNER_TEMP" && /usr/bin/clang -Wl,-v); echo "status $?"
+
+      - name: What the environment of the driver must hold
+        run: |
+          set +e
+          cd "$RUNNER_TEMP"; echo 'int main(void){return 0;}' > a.c; /usr/bin/clang -arch arm64 -c a.c -o a.o
+          echo "--- nothing"
+          env -i /usr/bin/xcrun --sdk macosx --show-sdk-path; echo "xcrun status $?"
+          env -i /usr/bin/clang -dumpmachine; echo "clang status $?"
+          sdk="$(env -i /usr/bin/xcrun --sdk macosx --show-sdk-path)"
+          env -i /usr/bin/clang -arch arm64 -mmacosx-version-min=11.0 -isysroot "$sdk" -o a.out a.o; bare=$?; echo "link status $bare"
+          ./a.out; echo "run status $?"
+          if [ -z "$sdk" ] || [ "$bare" != 0 ]; then
+            echo "::warning::the bare environment is not enough: PATH is added for the rest of this job"
+            sed -i '' 's|^    environment: &\[\],|    environment: \&[("PATH", "/usr/bin:/bin"), ("LC_ALL", "C")],|' "$GITHUB_WORKSPACE/crates/vibra-build/src/profile.rs"
+          fi
+
+      - name: Runtime archives and their native static libraries
+        if: always()
+        run: |
+          cargo rustc --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system -- --print native-static-libs > system.log 2>&1 & one=$!
+          cargo rustc --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness -- --print native-static-libs > harness.log 2>&1 & two=$!
+          status=0; wait $one || status=1; wait $two || status=1
+          tail -5 system.log harness.log; ls -l target/nexus-*/debug/*.a; exit $status
+
+      - name: The first link
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/pipe/src/app"
+          cat > "$RUNNER_TEMP/pipe/project.vibon" <<'EOF'
+          {format: @project.v2 package: {name: "app" version: "0.1.0"} targets: [{name: @app kind: @bin root: "src/app" entry: @app.main.main effects: [@std.io.StdoutText] grants: [@out: {provider: @host.io.stdout resource: {kind: @processStream} after: []}]}] dependencies: [:]}
+          EOF
+          cat > "$RUNNER_TEMP/pipe/src/app/main.vib" <<'EOF'
+          use @std.io.StdoutText enduse
+
+          use @std.process.ExitCode enduse
+
+          proc main
+            takes {out: StdoutText}
+            returns code: ExitCode
+            performs {StdoutText}
+            do
+              let Result.ok(value: _) be await StdoutText.write(out "hello\n") else
+                return ExitCode(7u8)
+              endlet
+              return ExitCode(0u8)
+          endproc
+          EOF
+          cargo build --locked --offline -p vibra-build --example build_project
+          target/debug/examples/build_project "$RUNNER_TEMP/pipe" "$RUNNER_TEMP/pipe.out"
+
+      - name: The same link by hand, its output, and the facts of the file
+        if: always()
+        run: |
+          set +e
+          object="$(find "${TMPDIR:-/tmp}" -name vibra-program.obj 2>/dev/null | sed -n 1p)"; echo "$object"
+          sdk="$(/usr/bin/xcrun --sdk macosx --show-sdk-path)"; archive=target/nexus-system/debug/libvibra_nexus_bridge.a
+          link() { out="$1"; shift; env -i TMPDIR="$RUNNER_TEMP" /usr/bin/clang -arch arm64 "$@" -isysroot "$sdk" -o "$out" "$object" "$archive" -liconv -lSystem -lc -lm; echo "status $? for: $*"; }
+          cd "$GITHUB_WORKSPACE"
+          echo "--- as the profile"; link "$RUNNER_TEMP/one" -mmacosx-version-min=11.0
+          echo "--- again, in the same place"; cp "$RUNNER_TEMP/one" "$RUNNER_TEMP/first"; link "$RUNNER_TEMP/one" -mmacosx-version-min=11.0; cmp "$RUNNER_TEMP/first" "$RUNNER_TEMP/one" && echo identical
+          echo "--- no minimum system"; link "$RUNNER_TEMP/two"
+          echo "--- with dead stripping"; link "$RUNNER_TEMP/three" -mmacosx-version-min=11.0 -Wl,-dead_strip; "$RUNNER_TEMP/three"; echo "run status $?"
+          echo "--- verbose"; link "$RUNNER_TEMP/four" -mmacosx-version-min=11.0 -v
+          ls -l "$RUNNER_TEMP"/{one,two,three}
+          echo "--- the object"; otool -l "$object" | grep -A5 LC_BUILD_VERSION; otool -rv "$object" | sed -n 1,20p
+          echo "--- the executable"; file "$RUNNER_TEMP/pipe.out"; otool -L "$RUNNER_TEMP/pipe.out"
+          for f in pipe.out two; do otool -l "$RUNNER_TEMP/$f" | grep -A5 LC_BUILD_VERSION; done
+          otool -l "$RUNNER_TEMP/pipe.out" | grep ' cmd '
+          echo "--- the signature"; codesign -dv --verbose=4 "$RUNNER_TEMP/pipe.out"; codesign --verify --verbose "$RUNNER_TEMP/pipe.out"
+          echo "--- one byte changed, then signed again"
+          cp "$RUNNER_TEMP/pipe.out" "$RUNNER_TEMP/changed"
+          printf 'X' | dd of="$RUNNER_TEMP/changed" bs=1 seek=20000 conv=notrunc 2>/dev/null
+          cmp "$RUNNER_TEMP/pipe.out" "$RUNNER_TEMP/changed"; codesign --verify "$RUNNER_TEMP/changed"; "$RUNNER_TEMP/changed"; echo "changed: status $?"
+          cp "$RUNNER_TEMP/pipe.out" "$RUNNER_TEMP/signed"; codesign --force --sign - "$RUNNER_TEMP/signed"; "$RUNNER_TEMP/signed"; echo "signed again: status $?"
+
+      - name: A write to a closed pipe
+        if: always()
+        run: |
+          set +e +o pipefail
+          "$RUNNER_TEMP/pipe.out"; echo "open pipe: status $?"
+          { sleep 1; "$RUNNER_TEMP/pipe.out"; echo "closed pipe: status $? (7 is the typed error, 141 is SIGPIPE)" >&2; } | true
+
+      - name: Tests of the generator and of the build
+        if: always()
+        run: cargo test --locked --offline -p vibra-build -p vibra-codegen --all-targets --all-features --no-fail-fast
+
+      # With every macOS cell read as measured, a case that does not agree is a
+      # failure by name and every other case agrees.
+      - name: Cells read as measured
+        if: always()
+        run: |
+          awk -F'\t' -v OFS='\t' '!/^#/ && $3=="matched" {$5="matched"} {print}' conformance/native-parity.tsv > p && mv p conformance/native-parity.tsv
+          awk -F'\t' -v OFS='\t' '!/^#/ && $3=="supported" {$5="supported"; if ($4=="supported") $6=""} {print}' conformance/native-gaps.tsv > g && mv g conformance/native-gaps.tsv
+          git diff --stat; grep -c "$(printf 'matched\tmatched\tmatched\tmatched')" conformance/native-parity.tsv
+          grep -c "$(printf 'supported\tsupported\tsupported\t$')" conformance/native-gaps.tsv
+      - name: Corpus
+        if: always()
+        run: |
+          status=0
+          cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases > corpus.log || status=$?
+          grep -v '^PASS' corpus.log | tail -200 || true; exit $status
+      - name: Tests of the conformance crate, with the gap and parity inventories
+        if: always()
+        run: cargo test --locked --offline -p vibra-conformance --all-targets --all-features --no-fail-fast
+
+      # The machine is thrown away after the job. Everything moved is put back,
+      # since the steps after this one may need it.
+      - name: A machine without the SDK, and one without developer tools
+        if: always()
+        run: |
+          set +e
+          build() { rm -f "$RUNNER_TEMP/none"; perl -e 'alarm 60; exec @ARGV' target/debug/examples/build_project "$RUNNER_TEMP/pipe" "$RUNNER_TEMP/none"; echo "status $?"; ls "$RUNNER_TEMP/none"; }
+          developer="$(xcode-select -p)"; sdks="$(dirname "$(/usr/bin/xcrun --sdk macosx --show-sdk-path)")"; echo "$sdks"
+          echo "--- without the SDK"
+          sudo mv "$sdks" "$sdks.hidden"; /usr/bin/xcrun --sdk macosx --show-sdk-path; echo "xcrun status $?"; build; sudo mv "$sdks.hidden" "$sdks"
+          echo "--- without developer tools"
+          sudo mkdir /Applications/hidden; sudo mv /Applications/Xcode* /Applications/hidden/
+          sudo mv /Library/Developer/CommandLineTools /Library/Developer/hidden; sudo xcode-select --reset
+          xcode-select -p; perl -e 'alarm 60; exec @ARGV' /usr/bin/clang -dumpmachine; echo "clang status $?"; build
+          sudo mv /Applications/hidden/* /Applications/; sudo mv /Library/Developer/hidden /Library/Developer/CommandLineTools
+          sudo xcode-select --switch "$developer"; echo "--- with them again"; build
