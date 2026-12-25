@@ -135,9 +135,9 @@ jobs:
           "$RUNNER_TEMP/pipe.out"; echo "open pipe: status $?"
           { sleep 1; "$RUNNER_TEMP/pipe.out"; echo "closed pipe: status $? (7 is the typed error, 141 is SIGPIPE)" >&2; } | true
 
-      - name: Tests of the generator and of the build
+      - name: Tests of the build, the runtime, the host and the file scope
         if: always()
-        run: cargo test --locked --offline -p vibra-build -p vibra-codegen --all-targets --all-features --no-fail-fast
+        run: cargo test --locked --offline -p vibra-build -p vibra-codegen -p vibra-nexus -p vibra-nexus-bridge -p vibra-host -p vibra-fs-scope --all-targets --all-features --no-fail-fast
 
       # With every macOS cell read as measured, a case that does not agree is a
       # failure by name and every other case agrees.
@@ -148,6 +148,7 @@ jobs:
           awk -F'\t' -v OFS='\t' '!/^#/ && $3=="supported" {$5="supported"; if ($4=="supported") $6=""} {print}' conformance/native-gaps.tsv > g && mv g conformance/native-gaps.tsv
           git diff --stat; grep -c "$(printf 'matched\tmatched\tmatched\tmatched')" conformance/native-parity.tsv
           grep -c "$(printf 'supported\tsupported\tsupported\t$')" conformance/native-gaps.tsv
+          awk -F'\t' '!/^#/ && $5=="gap"' conformance/native-gaps.tsv
       - name: Corpus
         if: always()
         run: |
