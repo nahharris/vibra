@@ -430,7 +430,7 @@ const HOMES: &[(&str, &[&str])] = &[
     ),
     (
         "every_lowered_program_verifies",
-        &["the_whole_corpus_is_classified"],
+        &["atk_differential_no_regeneration"],
     ),
     (
         "lowering_is_deterministic",
@@ -509,11 +509,11 @@ const HOMES: &[(&str, &[&str])] = &[
     ),
     (
         "every_windows_row_matches_its_linked_executable",
-        &["every_host_cell_says_what_native_code_did"],
+        &["a_run_qualifies_the_target_of_this_host_alone"],
     ),
     (
         "a_cell_that_matches_but_is_marked_pending_fails",
-        &["the_whole_corpus_is_classified"],
+        &["a_pending_cell_of_any_target_is_named_by_target_and_case"],
     ),
     // The interpreter has code of its own for a native, so both are held to the
     // same independent vectors (06 "Native implementations"): its half is the

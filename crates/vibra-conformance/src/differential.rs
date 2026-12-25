@@ -74,7 +74,7 @@ use crate::corpus::{Case, Corpus};
 use crate::interpret::{INTERPRET_BUDGET, InterpretHandler, case_entry};
 use crate::manifest::{ExpectedDiagnostic, Verdict};
 use crate::observation;
-use crate::parity::{Cell, ExecutableIndex, Inventory, Row};
+use crate::parity::{Cell, Column, ExecutableIndex, Inventory, Row};
 use crate::process::{self, Ended, Limits, RunError, SHOWN_TAIL};
 use crate::profile::{
     CaseObservation, ConformanceOperation, HandlerError, ProfileHandler,
@@ -477,6 +477,9 @@ pub struct ExecutorReport {
     /// Every failed match or observation error for this executor, in case
     /// order.
     pub failures: Vec<ExecutorFailure>,
+    /// How many of the matched cases yielded at a quota of one, or `None` when
+    /// the quotas were not compared: only [`executor_reports`] does.
+    pub yielded: Option<usize>,
 }
 
 impl ExecutorReport {
@@ -516,6 +519,106 @@ fn missing_reason(executor: Executor) -> Option<&'static str> {
         Executor::Interpreter | Executor::Stepper => None,
         Executor::Native => native_target().err(),
     }
+}
+
+/// The target a host of `system` and `architecture` must run native code of, as
+/// [`std::env::consts`] spells the two, or `None` for a host that is none of the
+/// three supported ones.
+///
+/// It is stated here and is not asked of the build, which is what would be
+/// wrong if such a host answered that it has no target.
+#[must_use]
+pub fn required_target(system: &str, architecture: &str) -> Option<&'static str> {
+    match (system, architecture) {
+        ("windows", "x86_64") => Some("x86_64-pc-windows-msvc"),
+        ("linux", "x86_64") => Some("x86_64-unknown-linux-gnu"),
+        ("macos", "aarch64") => Some("aarch64-apple-darwin"),
+        _ => None,
+    }
+}
+
+/// The line of what did not run for `reason` on a host that `required` says
+/// must run native code: the failure, which names the target. On another host
+/// native code may be missing, and there is none.
+#[must_use]
+pub fn missing_target(required: Option<&str>, reason: &str) -> Option<String> {
+    required.map(|triple| {
+        format!("target `{triple}`: native code did not run on its own host: {reason}")
+    })
+}
+
+/// Whether the host whose target is `host` can qualify the target `triple`.
+///
+/// # Errors
+///
+/// What names the target, when it is no supported one or the host links for
+/// another or for none.
+pub fn hosted_target(
+    triple: &str,
+    host: Result<&str, &'static str>,
+) -> Result<Column, String> {
+    let column = Column::of_target(triple)
+        .ok_or_else(|| format!("target `{triple}`: not a supported target"))?;
+    match host {
+        Ok(host) if host == triple => Ok(column),
+        Ok(host) => Err(format!("target `{triple}`: this host links for `{host}`")),
+        Err(reason) => Err(format!("target `{triple}`: {reason}")),
+    }
+}
+
+/// Why the run of the corpus that `reports` say does not qualify the target
+/// `triple`, whose column is `column`, each reason by the target and, where it
+/// is one case's, by the case. None qualifies it: every executor ran and
+/// matched every row of `inventory`, no cell of the stepper or of the target is
+/// pending, and the two quotas of each case were compared.
+#[must_use]
+pub fn unqualified(
+    triple: &str,
+    column: Column,
+    inventory: &Inventory,
+    reports: &[ExecutorReport],
+) -> Vec<String> {
+    let mut faults = Vec::new();
+    if inventory.is_empty() {
+        faults.push("the parity inventory has no row".to_owned());
+    }
+    for held in [Column::Stepper, column] {
+        for row in inventory.rows() {
+            let cell = row.cell(held);
+            if !cell.is_matched() {
+                faults.push(format!("{}: the cell `{held}` is `{cell}`", row.case));
+            }
+        }
+    }
+    for &executor in Executor::ALL {
+        let Some(report) = reports.iter().find(|report| report.executor == executor)
+        else {
+            faults.push(format!("executor `{executor}` has no report"));
+            continue;
+        };
+        faults.extend(report.failures.iter().map(ToString::to_string));
+        match &report.status {
+            ExecutorStatus::Missing { reason } => {
+                faults.push(format!("executor `{executor}` is missing: {reason}"));
+                continue;
+            }
+            ExecutorStatus::Available(counts) if counts.matched != inventory.len() => {
+                faults.push(format!(
+                    "executor `{executor}` matched {} of {} rows",
+                    counts.matched,
+                    inventory.len()
+                ));
+            }
+            ExecutorStatus::Available(_) => {}
+        }
+        if executor != Executor::Interpreter && report.yielded.unwrap_or(0) == 0 {
+            faults.push(format!("executor `{executor}` yielded in no case"));
+        }
+    }
+    faults
+        .into_iter()
+        .map(|fault| format!("target `{triple}`: {fault}"))
+        .collect()
 }
 
 /// Runs `case` on `executor` at `quota` and returns its observation (verdict,
@@ -2206,7 +2309,8 @@ fn first_diagnostic_difference(
 /// The cases are judged on every thread of the machine, each case on one
 /// executor at all its quotas by one thread, and the reports are made from the
 /// answers in the order of the inventory: they are those of
-/// [`executor_reports_with`] given [`observe`].
+/// [`executor_reports_with`] given [`observe`], but that a case whose two quotas
+/// disagree fails too ([`judge_quotas`]).
 #[must_use]
 pub fn executor_reports(
     corpus: &Corpus,
@@ -2228,16 +2332,20 @@ pub fn executor_reports(
         }
     }
     let answers = crate::parallel::in_order(&runs, |&(executor, case)| {
-        judge(case, executor, |case, executor, quota| {
+        judge_quotas(case, executor, |case, executor, quota| {
             observe(case, executor, quota, executables)
         })
     });
+    let mut yielded: BTreeMap<Executor, usize> = BTreeMap::new();
     let mut answers: BTreeMap<(Executor, String), Judged> = runs
         .iter()
-        .map(|&(executor, case)| (executor, case.manifest().id.clone()))
         .zip(answers)
+        .map(|(&(executor, case), (judged, yields))| {
+            *yielded.entry(executor).or_default() += usize::from(yields);
+            ((executor, case.manifest().id.clone()), judged)
+        })
         .collect();
-    executor_reports_judged(
+    let mut reports = executor_reports_judged(
         report,
         inventory,
         &executable,
@@ -2259,7 +2367,11 @@ pub fn executor_reports(
                     ))
                 })
         },
-    )
+    );
+    for report in &mut reports {
+        report.yielded = yielded.get(&report.executor).copied();
+    }
+    reports
 }
 
 /// The cases of `corpus` by their identity.
@@ -2353,6 +2465,7 @@ where
                     reason: reason.to_owned(),
                 },
                 failures: Vec::new(),
+                yielded: None,
             },
             None => summarize_executor(
                 executor,
@@ -2412,6 +2525,7 @@ where
             executor,
             status: ExecutorStatus::Available(counts),
             failures,
+            yielded: None,
         };
     }
 
@@ -2480,6 +2594,7 @@ where
         executor,
         status: ExecutorStatus::Available(counts),
         failures,
+        yielded: None,
     }
 }
 
@@ -2542,6 +2657,39 @@ where
         Some(reason) => Judged::Unavailable(reason),
         None => Judged::Matched,
     }
+}
+
+/// [`judge`], and then the comparison of the two runs of a case that matched
+/// with each other ([`compare_quotas`]): 07 "Differential execution", "The
+/// observations MUST agree", which holds what no expectation states, such as the
+/// dispatches. Answers beside it whether the run at a quota of one yielded.
+pub fn judge_quotas<F>(
+    case: &Case,
+    executor: Executor,
+    mut observer: F,
+) -> (Judged, bool)
+where
+    F: FnMut(&Case, Executor, Quota) -> Result<Observed, HandlerError>,
+{
+    let mut runs = BTreeMap::new();
+    let judged = judge(case, executor, |case, executor, quota| {
+        let answer = observer(case, executor, quota);
+        if let Ok(Observed::Observation(run)) = &answer {
+            runs.insert(quota, (**run).clone());
+        }
+        answer
+    });
+    let (Judged::Matched, Some(unbounded), Some(one)) =
+        (&judged, runs.get(&Quota::Unbounded), runs.get(&Quota::One))
+    else {
+        return (judged, false);
+    };
+    if let Some(mismatch) = compare_quotas(executor, unbounded, one) {
+        let id = case.manifest().id.clone();
+        let failure = ExecutorFailure::from_mismatch(id, mismatch);
+        return (Judged::Failed(failure), false);
+    }
+    (judged, one.turns.is_some_and(|turns| turns.yields > 0))
 }
 
 /// The key under which a case of this operation declares the document of its

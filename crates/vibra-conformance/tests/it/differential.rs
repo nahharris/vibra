@@ -5,15 +5,15 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use vibra_build::{ArchiveProfile, LinkTools, archive, native_target};
 use vibra_conformance::differential::{
     self, Executables, Executor, ExecutorCounts, ExecutorFailure, ExecutorReport,
     ExecutorStatus, Judged, Observation, Observed, Quota, compare, compare_for,
-    compare_observation, compare_quotas, ending, executor_reports_with, judge,
-    run_native, run_stepper,
+    compare_observation, compare_quotas, ending, executor_reports_with, hosted_target,
+    judge, judge_quotas, missing_target, required_target, run_native, run_stepper,
+    unqualified,
 };
 use vibra_conformance::parallel;
 use vibra_conformance::parity::{
@@ -51,11 +51,18 @@ use crate::support::{
     script, shared_executables, unavailable_root, workspace_root, write,
 };
 
+mod complete;
 mod demo;
 mod submission;
 
-/// What a test that needs an executable writes on a platform without one.
+/// What a test that needs an executable writes on a platform without one. On a
+/// supported platform there must be one, so there the test fails and names the
+/// target.
 pub(crate) fn not_run(what: &str, reason: &str) {
+    let required = required_target(std::env::consts::OS, std::env::consts::ARCH);
+    if let Some(failure) = missing_target(required, reason) {
+        panic!("{what}: {failure}");
+    }
     uncaptured(&format!("{what}: NOT RUN: {reason}"));
 }
 
@@ -2033,155 +2040,6 @@ fn atk_native_trap_origin() {
     }
 }
 
-/// One row of the parity inventory as an executor answered it at each of
-/// [`Quota::ALL`].
-struct Swept {
-    case_id: String,
-    unbounded: Result<Observed, HandlerError>,
-    one: Result<Observed, HandlerError>,
-}
-
-impl Swept {
-    fn at(&self, quota: Quota) -> &Result<Observed, HandlerError> {
-        match quota {
-            Quota::Unbounded => &self.unbounded,
-            Quota::One => &self.one,
-        }
-    }
-}
-
-/// Every row of the committed parity inventory on `executor`, the stepper or
-/// native code, at both quotas, in the order of the rows. It is observed once
-/// for the whole run of the tests, by the test that asks first: the corpus is
-/// run at a quota of one nowhere else.
-fn swept(executor: Executor) -> &'static [Swept] {
-    static STEPPER: OnceLock<Vec<Swept>> = OnceLock::new();
-    static NATIVE: OnceLock<Vec<Swept>> = OnceLock::new();
-    let kept = match executor {
-        Executor::Stepper => &STEPPER,
-        Executor::Native => &NATIVE,
-        Executor::Interpreter => panic!("the interpreter has no quota"),
-    };
-    kept.get_or_init(|| {
-        let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
-        let inventory = parity::read(parity_path()).expect("the inventory reads");
-        let rows: Vec<&Case> = inventory
-            .rows()
-            .map(|row| corpus_case(&corpus, &row.case))
-            .collect();
-        parallel::in_order(&rows, |case| Swept {
-            case_id: case.manifest().id.clone(),
-            unbounded: Shared.observe(case, executor, Quota::Unbounded),
-            one: Shared.observe(case, executor, Quota::One),
-        })
-    })
-}
-
-/// Judges every row of the committed inventory on `executor`, from what
-/// [`swept`] observed, in the order of the rows.
-fn judged_in_sweep(corpus: &Corpus, executor: Executor) -> Vec<(String, Judged)> {
-    swept(executor)
-        .iter()
-        .map(|row| {
-            let case = corpus_case(corpus, &row.case_id);
-            let answer = judge(case, executor, |_, _, quota| row.at(quota).clone());
-            (row.case_id.clone(), answer)
-        })
-        .collect()
-}
-
-/// What comparing the quotas of some rows found.
-#[derive(Debug, Default)]
-struct Compared {
-    /// The rows whose two runs were compared.
-    ran: usize,
-    /// Of those, the ones that yielded at a quota of one.
-    yielded: usize,
-    /// The rows the executor refused at both quotas, for one reason.
-    refused: usize,
-    failures: Vec<ExecutorFailure>,
-}
-
-/// Compares the two quotas of each of `rows` on `executor`, with no expectation.
-fn quotas_of(executor: Executor, rows: &[Swept]) -> Compared {
-    let mut compared = Compared::default();
-    for row in rows {
-        let id = row.case_id.clone();
-        match (&row.unbounded, &row.one) {
-            (Ok(Observed::Observation(unbounded)), Ok(Observed::Observation(one))) => {
-                compared.ran += 1;
-                let yields = one.turns.map_or(0, |turns| turns.yields);
-                compared.yielded += usize::from(yields > 0);
-                if let Some(mismatch) = compare_quotas(executor, unbounded, one) {
-                    let failure = ExecutorFailure::from_mismatch(id, mismatch);
-                    compared.failures.push(failure);
-                }
-            }
-            (Ok(Observed::Unavailable(left)), Ok(Observed::Unavailable(right)))
-                if left == right =>
-            {
-                compared.refused += 1;
-            }
-            (Err(error), _) => compared.failures.push(ExecutorFailure::from_error(
-                id,
-                executor,
-                Quota::Unbounded,
-                error.to_string(),
-            )),
-            (_, Err(error)) => compared.failures.push(ExecutorFailure::from_error(
-                id,
-                executor,
-                Quota::One,
-                error.to_string(),
-            )),
-            (unbounded, one) => compared.failures.push(ExecutorFailure::from_error(
-                id,
-                executor,
-                Quota::One,
-                format!("the quotas have different answers: {unbounded:?}, {one:?}"),
-            )),
-        }
-    }
-    compared
-}
-
-/// 07 Differential execution: "Every stepper and native case runs with an
-/// unbounded scheduler quota and with a quota of one. The observations MUST
-/// agree." Every row of the parity inventory, on the stepper and in this host's
-/// linked process: the two runs are compared with each other and not with an
-/// expectation, on the result, the trap and its origin, the events and the
-/// dispatches. A run at one that is known to pass a checkpoint must yield.
-/// What this reports is shown by `a_departure_between_the_quotas_is_reported`.
-#[test]
-fn yield_everywhere() {
-    let rows = parity::read(parity_path())
-        .expect("the inventory reads")
-        .len();
-    for executor in [Executor::Stepper, Executor::Native] {
-        if let (Executor::Native, Err(reason)) = (executor, native_target()) {
-            not_run("yield_everywhere", reason);
-            continue;
-        }
-        let swept = swept(executor);
-        let compared = quotas_of(executor, swept);
-        let Compared {
-            ran,
-            yielded,
-            refused,
-            failures,
-        } = &compared;
-        uncaptured(&format!(
-            "yield_everywhere: {executor}: {ran} compared, {yielded} yielded at one, \
-             {refused} refused, {} differ",
-            failures.len()
-        ));
-        let shown: Vec<String> = failures.iter().map(ToString::to_string).collect();
-        assert!(shown.is_empty(), "{}", shown.join("\n"));
-        assert_eq!(ran + refused, rows, "{executor}: every row is compared");
-        assert!(*yielded > 0, "{executor}: no run yielded");
-    }
-}
-
 /// A run that ignored its quota, one that lost its last event, and one that
 /// submitted an operation twice are each reported by case, executor and quota.
 /// The runs they are made of are not.
@@ -2201,14 +2059,10 @@ fn a_departure_between_the_quotas_is_reported() {
         };
         let (unbounded, one) = (observed(Quota::Unbounded), observed(Quota::One));
         let against = |unbounded: &Observation, one: &Observation| {
-            let answer =
-                |run: &Observation| Ok(Observed::Observation(Box::new(run.clone())));
-            let row = Swept {
-                case_id: id.to_owned(),
-                unbounded: answer(unbounded),
-                one: answer(one),
-            };
-            quotas_of(executor, &[row]).failures
+            compare_quotas(executor, unbounded, one)
+                .map(|mismatch| ExecutorFailure::from_mismatch(id.to_owned(), mismatch))
+                .into_iter()
+                .collect::<Vec<_>>()
         };
         assert_eq!(against(&unbounded, &one), [], "{executor}: the control");
 
@@ -2247,40 +2101,6 @@ fn a_departure_between_the_quotas_is_reported() {
         }
     }
 }
-/// How a cell of the parity inventory is wrong.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Wrong {
-    /// Pending, and the executor matched.
-    Stale,
-    /// Matched, and the executor refused the case.
-    Refused,
-    /// Whatever it says, the run failed.
-    Failed,
-}
-
-/// The cells of `column` that do not say what its executor did, each by case
-/// and column.
-fn wrong_cells(
-    inventory: &Inventory,
-    column: Column,
-    judged: &[(String, Judged)],
-) -> Vec<(String, Column, Wrong)> {
-    judged
-        .iter()
-        .filter_map(|(id, answer)| {
-            let matched = inventory
-                .get(id)
-                .is_some_and(|row| row.cell(column).is_matched());
-            let wrong = match answer {
-                Judged::Matched => (!matched).then_some(Wrong::Stale),
-                Judged::Unavailable(_) => matched.then_some(Wrong::Refused),
-                Judged::Failed(_) => Some(Wrong::Failed),
-            };
-            wrong.map(|wrong| (id.clone(), column, wrong))
-        })
-        .collect()
-}
-
 /// `text`, a parity inventory, with the cell `column` of the case `id` written
 /// as `cell`.
 fn with_cell(text: &str, id: &str, column: Column, cell: &str) -> String {
@@ -2302,151 +2122,6 @@ fn with_cell(text: &str, id: &str, column: Column, cell: &str) -> String {
         .collect();
     assert_eq!(found, 1, "one row of `{id}`");
     format!("{}\n", lines.join("\n"))
-}
-
-/// Each native column is held as the stepper's is. In a copy of the inventory
-/// where the column was measured, the control has no wrong cell; a match left
-/// pending, a matched cell whose run was refused and a matched cell whose run
-/// failed are each named, alone, by case and column.
-#[test]
-fn a_wrong_cell_is_named_by_case_and_column() {
-    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
-    let (id, other) = (
-        "V2-RUNTIME-slice-reads-twice",
-        "V2-RUNTIME-slice-limit-exact",
-    );
-    let text = std::fs::read_to_string(parity_path()).expect("the inventory reads");
-    let native = |id: &str| {
-        let case = corpus_case(&corpus, id);
-        let answer = judge(case, Executor::Native, |case, _, quota| {
-            observe(case, Executor::Stepper, quota)
-        });
-        (id.to_owned(), answer)
-    };
-    let agreed = [native(id), native(other)];
-    assert!(agreed.iter().all(|(_, answer)| *answer == Judged::Matched));
-    let failed = judge(corpus_case(&corpus, id), Executor::Native, |_, _, _| {
-        Err(HandlerError::new("the run failed"))
-    });
-    assert!(matches!(failed, Judged::Failed(_)), "{failed:?}");
-
-    for &column in Column::ALL {
-        let measured = with_cell(&text, id, column, "matched");
-        let measured = with_cell(&measured, other, column, "matched");
-        let inventory = Inventory::parse(&measured).expect("the copy parses");
-        assert_eq!(wrong_cells(&inventory, column, &agreed), []);
-        let named = |wrong| [(id.to_owned(), column, wrong)];
-
-        let owner = pending_owner(id, column);
-        let pending = with_cell(&measured, id, column, &format!("pending {owner}"));
-        let pending = Inventory::parse(&pending).expect("the copy parses");
-        assert_eq!(wrong_cells(&pending, column, &agreed), named(Wrong::Stale));
-        // The other columns of the same copy are not touched.
-        for &beside in Column::ALL.iter().filter(|&&beside| beside != column) {
-            let cell = |inventory: &Inventory| wrong_cells(inventory, beside, &agreed);
-            assert_eq!(cell(&pending), cell(&inventory), "{column}, {beside}");
-        }
-
-        let refused = [refusal_of(id), agreed[1].clone()];
-        assert_eq!(
-            wrong_cells(&inventory, column, &refused),
-            named(Wrong::Refused)
-        );
-        assert_eq!(wrong_cells(&pending, column, &refused), []);
-        let failed = [(id.to_owned(), failed.clone()), agreed[1].clone()];
-        assert_eq!(
-            wrong_cells(&inventory, column, &failed),
-            named(Wrong::Failed)
-        );
-    }
-}
-
-/// The name the lowering gives a refused form.
-fn refused_form(reason: &str) -> Option<&'static str> {
-    let reason = reason.strip_prefix("not lowered: ")?;
-    form::REFUSED.iter().copied().find(|&name| name == reason)
-}
-
-/// How the answer of a table of tests starts one of whose tests is
-/// unavailable.
-const UNAVAILABLE_TEST: &str = "the test `";
-
-/// Every row of the parity inventory on the stepper is a match, a refusal by
-/// a name of the lowering's own list, or a root whose result type is not
-/// rendered; none fails, and each cell says which.
-#[test]
-fn the_whole_corpus_is_classified() {
-    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
-    let text = std::fs::read_to_string(parity_path()).expect("the inventory reads");
-    let inventory = Inventory::parse(&text).expect("the inventory parses");
-    let judged = judged_in_sweep(&corpus, Executor::Stepper);
-    assert_eq!(judged.len(), inventory.len());
-
-    let mut refusals: BTreeMap<String, usize> = BTreeMap::new();
-    let mut failures = Vec::new();
-    for (id, answer) in &judged {
-        match answer {
-            Judged::Matched => {}
-            Judged::Failed(failure) => failures.push(failure.to_string()),
-            Judged::Unavailable(reason) => {
-                let operation = corpus_case(&corpus, id).manifest().operation;
-                match operation {
-                    ConformanceOperation::WorkspaceRun => {
-                        assert!(refused_form(reason).is_some(), "{id}: {reason}");
-                    }
-                    // A root is refused as a target is, or for the type of a
-                    // result that is not rendered yet.
-                    ConformanceOperation::Interpret => assert!(
-                        refused_form(reason).is_some()
-                            || reason.starts_with(NOT_OBSERVED),
-                        "{id}: {reason}"
-                    ),
-                    // A table of tests is refused whole when one of its
-                    // tests is unavailable or reaches a refused form.
-                    ConformanceOperation::WorkspaceTest => assert!(
-                        refused_form(reason).is_some()
-                            || reason.starts_with(UNAVAILABLE_TEST),
-                        "{id}: {reason}"
-                    ),
-                    _ => assert_eq!(
-                        reason,
-                        &format!("the stepper does not run operation `{operation}`"),
-                        "{id}"
-                    ),
-                }
-                *refusals.entry(reason.clone()).or_default() += 1;
-            }
-        }
-    }
-    for (reason, count) in &refusals {
-        println!("{count} unavailable: {reason}");
-    }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-    let stepper = Column::Stepper;
-    assert_eq!(wrong_cells(&inventory, stepper, &judged), []);
-
-    // Negative: a match left pending, and a refusal marked matched, are each
-    // named.
-    let id = "V2-RUNTIME-slice-reads-twice";
-    let pending = text.replacen(
-        &format!("{id}\tmatched"),
-        &format!("{id}\tpending v0.0.2-m4"),
-        1,
-    );
-    assert_ne!(pending, text);
-    let pending = Inventory::parse(&pending).expect("the copy parses");
-    let named = |wrong| [(id.to_owned(), stepper, wrong)];
-    assert_eq!(wrong_cells(&pending, stepper, &judged), named(Wrong::Stale));
-    assert_eq!(
-        wrong_cells(&inventory, stepper, &[refusal_of(id)]),
-        named(Wrong::Refused)
-    );
-}
-
-/// The case `id` as an executor that refuses it for a form answers.
-fn refusal_of(id: &str) -> (String, Judged) {
-    let reason = format!("not lowered: {}", form::OTHER_LITERAL);
-    (id.to_owned(), Judged::Unavailable(reason))
 }
 
 /// A form the lowering refuses, which only constructed IR has, is a refusal of
@@ -3549,42 +3224,6 @@ fn atk_parity_matched_must_match() {
     assert!(
         stdout.contains("native: 0 matched, 0 pending, 0 unavailable, 1 failed"),
         "{stdout}"
-    );
-}
-
-/// Every row of the parity inventory on native code is a match or a refusal,
-/// and the cell of this host's column says which: a match left `pending` is a
-/// wrong cell, as a refusal marked `matched` is.
-#[test]
-fn every_host_cell_says_what_native_code_did() {
-    if let Err(reason) = native_target() {
-        return not_run("every_host_cell_says_what_native_code_did", reason);
-    }
-    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
-    let text = std::fs::read_to_string(parity_path()).expect("the inventory reads");
-    let inventory = Inventory::parse(&text).expect("the inventory parses");
-    let judged = judged_in_sweep(&corpus, Executor::Native);
-
-    let failures: Vec<String> = judged
-        .iter()
-        .filter_map(|(_, answer)| match answer {
-            Judged::Failed(failure) => Some(failure.to_string()),
-            Judged::Matched | Judged::Unavailable(_) => None,
-        })
-        .collect();
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-    let host = Column::host().expect("a native target has a column");
-    assert_eq!(wrong_cells(&inventory, host, &judged), []);
-
-    let id = "V2-RUNTIME-slice-reads-twice";
-    let owner = pending_owner(id, host);
-    let pending = with_cell(&text, id, host, &format!("pending {owner}"));
-    let pending = Inventory::parse(&pending).expect("the copy parses");
-    let named = |wrong| [(id.to_owned(), host, wrong)];
-    assert_eq!(wrong_cells(&pending, host, &judged), named(Wrong::Stale));
-    assert_eq!(
-        wrong_cells(&inventory, host, &[refusal_of(id)]),
-        named(Wrong::Refused)
     );
 }
 

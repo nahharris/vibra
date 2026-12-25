@@ -19,6 +19,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use vibra_build::Target;
 use vibra_ir::{Body, CheckedProgram, FunctionBody, HostBinding};
 
 use vibra_workspace::identity::build::{reachable_symbols, required_symbols};
@@ -105,6 +106,19 @@ impl Column {
         } else {
             None
         }
+    }
+
+    /// The column of native code for the target `triple`, or nothing for a
+    /// triple that is none of the three supported ones.
+    #[must_use]
+    pub fn of_target(triple: &str) -> Option<Self> {
+        [
+            (Target::WINDOWS_X64, Self::Windows),
+            (Target::LINUX_X64, Self::Linux),
+            (Target::MACOS_ARM64, Self::Macos),
+        ]
+        .into_iter()
+        .find_map(|(target, column)| (target.triple() == triple).then_some(column))
     }
 }
 
