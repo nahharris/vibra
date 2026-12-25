@@ -59,17 +59,23 @@ struct Held {
 }
 
 #[derive(Clone, Default)]
-struct Source(Rc<RefCell<Held>>);
+pub(super) struct Source(Rc<RefCell<Held>>);
 
 impl Source {
-    fn pipe(bytes: &[u8]) -> Self {
+    pub(super) fn failing() -> Self {
+        let source = Self::pipe(b"abc");
+        source.0.borrow_mut().fail_after = Some(1);
+        source
+    }
+
+    pub(super) fn pipe(bytes: &[u8]) -> Self {
         Self(Rc::new(RefCell::new(Held {
             bytes: bytes.to_vec(),
             ..Held::default()
         })))
     }
 
-    fn file(bytes: &[u8]) -> Self {
+    pub(super) fn file(bytes: &[u8]) -> Self {
         let source = Self::pipe(bytes);
         source.0.borrow_mut().sized = true;
         source
@@ -114,7 +120,7 @@ impl InputSource for Source {
 
 /// What a test sink does with one write.
 #[derive(Clone, Copy, Debug)]
-enum Behaviour {
+pub(super) enum Behaviour {
     /// Delivers the whole value.
     Accept,
     /// A broken pipe, nothing written.
@@ -132,16 +138,16 @@ struct SinkState {
 }
 
 #[derive(Clone, Default)]
-struct Sink(Rc<RefCell<SinkState>>);
+pub(super) struct Sink(Rc<RefCell<SinkState>>);
 
 impl Sink {
-    fn scripted(script: &[Behaviour]) -> Self {
+    pub(super) fn scripted(script: &[Behaviour]) -> Self {
         let sink = Self::default();
         sink.0.borrow_mut().script = script.iter().copied().collect();
         sink
     }
 
-    fn held(&self) -> Vec<u8> {
+    pub(super) fn held(&self) -> Vec<u8> {
         self.0.borrow().held.clone()
     }
 }
@@ -281,7 +287,7 @@ fn watched(inputs: SystemInputs) -> (Watched, Rc<RefCell<Watch>>) {
     (driver, watch)
 }
 
-fn resolved(provider: Provider) -> Resolved {
+pub(super) fn resolved(provider: Provider) -> Resolved {
     match provider {
         Provider::IoStdin | Provider::IoStdout | Provider::IoStderr => {
             Resolved::ProcessStream
@@ -741,13 +747,13 @@ fn stream_absent() {
 // --- Environment and arguments -------------------------------------------
 
 #[cfg(unix)]
-fn not_unicode() -> OsString {
+pub(super) fn not_unicode() -> OsString {
     use std::os::unix::ffi::OsStringExt;
     OsString::from_vec(vec![b'f', 0xFF])
 }
 
 #[cfg(windows)]
-fn not_unicode() -> OsString {
+pub(super) fn not_unicode() -> OsString {
     use std::os::windows::ffi::OsStringExt;
     OsString::from_wide(&[u16::from(b'f'), 0xD800])
 }

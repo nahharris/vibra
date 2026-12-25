@@ -204,7 +204,7 @@ fn a_driver_where_the_adapter_is() {
 #[path = "../../../vibra-fs-scope/tests/it/windows.rs"]
 mod windows;
 
-mod on_disk {
+pub(super) mod on_disk {
     use std::collections::BTreeMap;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -238,12 +238,12 @@ mod on_disk {
 
     /// A fresh directory holding the root `r` and a sibling `outside`. It is
     /// removed on drop; removal does not follow links.
-    struct Sandbox {
+    pub(crate) struct Sandbox {
         base: PathBuf,
     }
 
     impl Sandbox {
-        fn new(row: &str) -> Self {
+        pub(crate) fn new(row: &str) -> Self {
             let base = std::env::temp_dir().join(format!(
                 "vibra-host-fs-{row}-{}-{}",
                 std::process::id(),
@@ -256,7 +256,7 @@ mod on_disk {
         }
 
         /// The held root `r`.
-        fn r(&self) -> PathBuf {
+        pub(crate) fn r(&self) -> PathBuf {
             self.base.join("r")
         }
 
