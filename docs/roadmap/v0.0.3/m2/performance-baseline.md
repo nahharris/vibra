@@ -1,24 +1,25 @@
 # Performance baseline
 
-**Draft: the macOS cells wait for its job.** The numbers that the tool of
+The numbers that the tool of
 [step 17](evidence/17-baseline-tool.md) measured in the [sweep](exit.md#the-sweep) of
 M2. No threshold is set and no speedup is claimed. That document says what each
 program does and what each number counts.
 
-The whole sets are [Linux](evidence/baseline-x86_64-unknown-linux-gnu.tsv) and
-[Windows](evidence/baseline-x86_64-pc-windows-msvc.tsv). The Windows set replaces that
+The whole sets are [Linux](evidence/baseline-x86_64-unknown-linux-gnu.tsv),
+[Windows](evidence/baseline-x86_64-pc-windows-msvc.tsv) and
+[macOS](evidence/baseline-aarch64-apple-darwin.tsv). The Windows set replaces that
 of step 17, whose times were taken beside other builds and were not for publication.
 
 ## Where
 
 | | Linux | Windows | macOS |
 | --- | --- | --- | --- |
-| Image | `ubuntu26` 20261214.36.1 | `win25-vs2026` 20261213.340.1 | waiting |
-| System | Linux 7.0.0-1024-azure, glibc 2.43 | Windows NT 10.0.26100.0 | waiting |
-| Processor | AMD EPYC 9V74, 4 processors | AMD EPYC 9V45, 4 processors | waiting |
-| Memory | 16,366,604 kB | 17,174,360,064 bytes | waiting |
-| Linker | GNU ld 2.46, by `cc` 15.2.0 | MSVC 14.52.37025, SDK 10.0.26100.0 | waiting |
-| Release harness archive, SHA-256 | `636fbe0d7bd5a6c1eb811337619266e9fe94027982de430a1bbaa9921e5500c5` | `34dc4671af3877fdacf6d1017163aba572d0e1537ce413a8a4510a4bfb1ce0ac` | waiting |
+| Image | `ubuntu26` 20261214.36.1 | `win25-vs2026` 20261213.340.1 | `macos26` 20261215.0569.1 |
+| System | Linux 7.0.0-1024-azure, glibc 2.43 | Windows NT 10.0.26100.0 | macOS 26.7.3, Darwin 25.6.0 |
+| Processor | AMD EPYC 9V74, 4 processors | AMD EPYC 9V45, 4 processors | Apple M1 (Virtual), 3 processors |
+| Memory | 16,366,604 kB | 17,174,360,064 bytes | 7,516,192,768 bytes |
+| Linker | GNU ld 2.46, by `cc` 15.2.0 | MSVC 14.52.37025, SDK 10.0.26100.0 | ld-1267, by Apple clang 21.0.0, SDK 26.5 |
+| Release harness archive, SHA-256 | `636fbe0d7bd5a6c1eb811337619266e9fe94027982de430a1bbaa9921e5500c5` | `34dc4671af3877fdacf6d1017163aba572d0e1537ce413a8a4510a4bfb1ce0ac` | `c698ff0168a0644207852467fd523510b0370227f8258ed1eef875540c5ff32a` |
 
 Each with `rustc` 1.96.1 at `b4573888f`, whose frozen paths are those of the freeze
 commit `e6c702e24`. The archive is in release. The tool is in dev, its own crates
@@ -26,7 +27,7 @@ unoptimized, as in step 17, so a build time is that of an unoptimized compiler.
 
 ## What the engine decides
 
-Equal on Linux and Windows, all 235 rows, those of each routine included. macOS waits.
+Equal on the three targets, all 235 rows, those of each routine included.
 
 | Program | Reductions | Allocations | Interpreter peak, bytes | Peak frames | Peak live, bytes | Bridge calls | Charged |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -51,22 +52,23 @@ The one metric that differs, in all eleven programs.
 
 | Program | Windows | Linux | macOS |
 | --- | ---: | ---: | ---: |
-| start | 2,573 | 3,016 | waiting |
-| effectful-walk | 87,147 | 92,664 | waiting |
-| float-to-str | 21,734 | 22,376 | waiting |
-| nested-value-5000 | 26,663 | 27,968 | waiting |
-| array-fold | 287,228 | 319,512 | waiting |
-| dict-insert | 155,300 | 153,744 | waiting |
-| non-tail-depth | 10,647 | 10,856 | waiting |
-| deep-tail-walk | 14,487 | 14,768 | waiting |
-| m3-demo-tests | 258,110 | 278,704 | waiting |
-| text-concat | 15,553 | 15,680 | waiting |
-| tail-loop | 17,601 | 18,272 | waiting |
+| start | 2,573 | 3,016 | 2,384 |
+| effectful-walk | 87,147 | 92,664 | 83,040 |
+| float-to-str | 21,734 | 22,376 | 19,816 |
+| nested-value-5000 | 26,663 | 27,968 | 24,968 |
+| array-fold | 287,228 | 319,512 | 293,280 |
+| dict-insert | 155,300 | 153,744 | 139,488 |
+| non-tail-depth | 10,647 | 10,856 | 9,456 |
+| deep-tail-walk | 14,487 | 14,768 | 12,976 |
+| m3-demo-tests | 258,110 | 278,704 | 250,984 |
+| text-concat | 15,553 | 15,680 | 13,760 |
+| tail-loop | 17,601 | 18,272 | 16,192 |
 
-The object is COFF on Windows and ELF on Linux. The two differ in the size of a
-relocation and of a symbol, and the code in its calling convention
-([bridge audit](../m1/bridge-audit.md)). The share of each was not measured. That the
-code does the same work is shown by the equal calls, frames and units.
+The object is COFF on Windows, ELF on Linux and Mach-O on macOS. The formats differ in
+the size of a relocation and of a symbol, and the code in its calling convention
+([bridge audit](../m1/bridge-audit.md)), that of macOS also in its instruction set. The
+share of each was not measured. That the code does the same work is shown by the equal
+calls, frames and units.
 
 ## Times
 
@@ -76,17 +78,17 @@ that returns at once.
 
 | Program | Linux build | Linux run | Windows build | Windows run | macOS build | macOS run |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| start | 290.5 | 1.8 | 100.3 | 9.7 | waiting | waiting |
-| effectful-walk | 310.5 | 20.5 | 120.7 | 22.0 | waiting | waiting |
-| float-to-str | 295.5 | 8.0 | 107.8 | 18.4 | waiting | waiting |
-| nested-value-5000 | 295.5 | 16.1 | 107.5 | 34.8 | waiting | waiting |
-| array-fold | 396.0 | 52.4 | 179.5 | 54.8 | waiting | waiting |
-| dict-insert | 325.4 | 32.2 | 123.4 | 34.4 | waiting | waiting |
-| non-tail-depth | 292.2 | 72.6 | 101.9 | 74.5 | waiting | waiting |
-| deep-tail-walk | 294.0 | 72.5 | 101.0 | 75.1 | waiting | waiting |
-| m3-demo-tests | 351.5 | 92.8 | 147.2 | 95.3 | waiting | waiting |
-| text-concat | 294.2 | 16.1 | 104.8 | 18.3 | waiting | waiting |
-| tail-loop | 294.3 | 916.4 | 104.2 | 844.5 | waiting | waiting |
+| start | 290.5 | 1.8 | 100.3 | 9.7 | 74.1 | 13.0 |
+| effectful-walk | 310.5 | 20.5 | 120.7 | 22.0 | 99.4 | 34.9 |
+| float-to-str | 295.5 | 8.0 | 107.8 | 18.4 | 86.1 | 10.8 |
+| nested-value-5000 | 295.5 | 16.1 | 107.5 | 34.8 | 78.3 | 24.6 |
+| array-fold | 396.0 | 52.4 | 179.5 | 54.8 | 170.8 | 63.3 |
+| dict-insert | 325.4 | 32.2 | 123.4 | 34.4 | 107.3 | 29.7 |
+| non-tail-depth | 292.2 | 72.6 | 101.9 | 74.5 | 85.0 | 69.9 |
+| deep-tail-walk | 294.0 | 72.5 | 101.0 | 75.1 | 85.0 | 99.1 |
+| m3-demo-tests | 351.5 | 92.8 | 147.2 | 95.3 | 131.9 | 116.9 |
+| text-concat | 294.2 | 16.1 | 104.8 | 18.3 | 80.0 | 30.5 |
+| tail-loop | 294.3 | 916.4 | 104.2 | 844.5 | 90.4 | 1175.5 |
 
 They are of one run on hosted virtual machines that share their hardware with others.
 The machines are not alike, so a column says nothing of another. They are no bound,
@@ -98,6 +100,8 @@ and no check reads them.
 cargo run --locked --offline -p vibra-conformance --bin baseline -- --check target/nexus-harness/debug/<archive>
 ```
 
-In the sweep the check against the dev archive passed on both targets after the write.
+In the sweep the check against the dev archive passed on each target after the write.
 On Windows it passed before it too, against the set that step 17 had stored on another
 machine with another linker: all 246 rows are the same.
+
+CI compares the 246 rows of each target on every pull request.
