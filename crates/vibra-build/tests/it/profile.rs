@@ -620,10 +620,7 @@ fn a_refused_link_is_followed_by_a_clean_one() {
     let mut wrong = options.clone();
     wrong.archive = tree.path("absent");
     let error = build_target(&prepared, &wrong).expect_err("no archive");
-    assert!(
-        matches!(error, BuildError::LinkFailed { status: None, .. }),
-        "{error}"
-    );
+    assert!(matches!(error, BuildError::Io { .. }), "{error}");
     // The archive of the other launcher, which would link.
     wrong = options.clone();
     wrong.archive = archive(ArchiveProfile::Harness).unwrap();

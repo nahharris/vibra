@@ -585,11 +585,7 @@ fn atk_native_not_run_reason() {
     if native_target().is_ok() {
         assert!(!output.status.success(), "a silent pass:\n{written}");
         let tools: &[&str] = match Profile::host().expect("a profile").driver {
-            Driver::Msvc => &[
-                "no usable MSVC linker was found",
-                "vswhere.exe",
-                "Windows SDK",
-            ],
+            Driver::Msvc => &["no usable MSVC linker was found", "vswhere.exe"],
             Driver::Cc(_) => &[
                 "no usable C compiler driver was found",
                 "a C compiler driver: no place is known",

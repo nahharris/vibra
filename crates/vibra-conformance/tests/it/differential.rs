@@ -3615,7 +3615,7 @@ fn a_build_without_its_tools_is_a_failure() {
     for (executables, named) in [
         (no_linker, "@tool.missingLinkTool"),
         (no_archive, "-p vibra-nexus-bridge --features harness"),
-        (gone, "@tool.linkFailed"),
+        (gone, "@tool.buildFileFailed"),
     ] {
         let judged = judge(case, Executor::Native, |case, executor, quota| {
             differential::observe(case, executor, quota, &executables)

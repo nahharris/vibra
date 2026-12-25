@@ -15,7 +15,6 @@ use vibra_lower::{lower_root, lower_tests, lower_with_leaves};
 use vibra_workspace::identity::build::{reachable_symbols, required_symbols};
 use vibra_workspace::run::PreparedTarget;
 
-use crate::contents::contents;
 use crate::error::BuildError;
 use crate::link::{ArchiveProfile, LinkCommand, run_link};
 use crate::system;
@@ -71,15 +70,13 @@ pub fn build_target(
     options: &BuildOptions,
 ) -> Result<Built, BuildError> {
     let target = &prepared.plan().target;
+    require_host(&options.triple)?;
     system::BuildFiles {
         target,
         triple: &options.triple,
     }
     .remove_file(&options.output)?;
     let object = build_object(prepared, &options.triple)?;
-    if native_target().map(|target| target.triple()) != Ok(options.triple.as_str()) {
-        return Err(unsupported(&options.triple));
-    }
     link_object(target, &object, options)
 }
 
@@ -253,15 +250,13 @@ pub fn build_root(
     name: &str,
     options: &BuildOptions,
 ) -> Result<Built, BuildError> {
+    require_host(&options.triple)?;
     system::BuildFiles {
         target: name,
         triple: &options.triple,
     }
     .remove_file(&options.output)?;
     let object = build_root_object(program, root, &options.triple)?;
-    if native_target().map(|target| target.triple()) != Ok(options.triple.as_str()) {
-        return Err(unsupported(&options.triple));
-    }
     link_object(name, &object, options)
 }
 
@@ -277,15 +272,13 @@ pub fn build_root_program(
     name: &str,
     options: &BuildOptions,
 ) -> Result<Built, BuildError> {
+    require_host(&options.triple)?;
     system::BuildFiles {
         target: name,
         triple: &options.triple,
     }
     .remove_file(&options.output)?;
     let object = root_program_object(program, record, &options.triple)?;
-    if native_target().map(|target| target.triple()) != Ok(options.triple.as_str()) {
-        return Err(unsupported(&options.triple));
-    }
     link_object(name, &object, options)
 }
 
@@ -346,8 +339,8 @@ fn origin_table(origins: &[SourceOrigin]) -> Result<Vec<u8>, BuildError> {
 /// [`BuildError::Mismatch`] when the object, the archive, or the tools are of
 /// another target than `options` names, or the archive is of another profile,
 /// which is found before the linker starts; [`BuildError::LinkFailed`] when
-/// there is no archive or the linker fails; and
-/// [`BuildError::Io`] when a file cannot be written or removed. An output
+/// the linker fails to start or complete; and
+/// [`BuildError::Io`] when a file cannot be read, written or removed. An output
 /// can remain if removal itself fails, before linking or during cleanup.
 pub fn link_object(
     target: &str,
@@ -361,7 +354,7 @@ pub fn link_object(
     files.remove_file(&options.output)?;
     let result = write_and_link(&files, object, options);
     if result.is_err() {
-        files.remove_file(&options.output)?;
+        let _ = files.remove_file(&options.output);
     }
     result
 }
@@ -399,19 +392,7 @@ fn write_and_link(
     let object_path = work_dir.join(OBJECT_FILE);
     files.write_file(&object_path, object.as_bytes())?;
     let command = toolchain.command(&object_path, archive, output);
-    // `link.exe` does not report a missing library given by a `\\?\` path: it
-    // drops it and fails later with unresolved symbols. So the archive is
-    // looked for here, where the cause is known.
-    if !system::is_file(archive) {
-        return Err(BuildError::LinkFailed {
-            command,
-            status: None,
-            output: format!("there is no runtime archive at `{}`", archive.display()),
-        });
-    }
-    // Nor does a linker name an archive of another platform, and it links that
-    // of another profile in silence.
-    let found = system::open(archive).and_then(|mut file| contents(&mut file));
+    let found = files.archive(archive)?;
     if let Some(what) =
         found.and_then(|found| found.mismatch(object.target(), *profile))
     {
@@ -427,6 +408,13 @@ fn write_and_link(
         command,
         link_output,
     })
+}
+
+pub(crate) fn require_host(triple: &str) -> Result<(), BuildError> {
+    if native_target().map(|target| target.triple()) != Ok(triple) {
+        return Err(unsupported(triple));
+    }
+    Ok(())
 }
 
 fn unsupported(triple: &str) -> BuildError {

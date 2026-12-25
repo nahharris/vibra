@@ -54,7 +54,7 @@ impl Sources {
             .join("Microsoft Visual Studio")
             .join("Installer")
             .join("vswhere.exe");
-        let visual_studio = system::is_file(&vswhere)
+        let visual_studio = system::file(&vswhere)?
             .then(|| system::query_vswhere(&vswhere))
             .flatten()
             .and_then(|text| parse_installation_path(&text));

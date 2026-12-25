@@ -67,7 +67,70 @@ pub enum LinkTools {
     Cc(CcToolchain),
 }
 
+/// The versions expected by a caller. MSVC supplies both compiler and linker
+/// in the selected toolset. Linux identifies its SDK by the host GNU libc.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Versions {
+    /// SDK or C library version.
+    pub sdk: String,
+    /// Compiler or MSVC toolset version.
+    pub compiler: String,
+    /// Linker or MSVC toolset version.
+    pub linker: String,
+}
+
 impl LinkTools {
+    /// Selects tools for a native build and checks any caller-supplied pins.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported target, discovery failure or the first version mismatch.
+    pub fn select(
+        triple: &str,
+        sources: &LinkSources,
+        pins: Option<&Versions>,
+    ) -> Result<Self, BuildError> {
+        crate::pipeline::require_host(triple)?;
+        let tools = Self::discover(sources)?;
+        if let Some(expected) = pins {
+            let actual = tools.versions()?;
+            for (component, expected, found) in [
+                ("SDK", &expected.sdk, actual.sdk),
+                ("compiler", &expected.compiler, actual.compiler),
+                ("linker", &expected.linker, actual.linker),
+            ] {
+                if *expected != found {
+                    return Err(BuildError::Version {
+                        component,
+                        expected: expected.clone(),
+                        found,
+                    });
+                }
+            }
+        }
+        Ok(tools)
+    }
+
+    /// Versions of the selected tools.
+    ///
+    /// # Errors
+    ///
+    /// When the host cannot report the SDK version.
+    pub fn versions(&self) -> Result<Versions, BuildError> {
+        Ok(match self {
+            Self::Msvc(t) => Versions {
+                sdk: t.sdk_version.clone(),
+                compiler: t.msvc_version.clone(),
+                linker: t.msvc_version.clone(),
+            },
+            Self::Cc(t) => Versions {
+                sdk: t.sdk_version()?,
+                compiler: t.version.clone(),
+                linker: t.linker.clone(),
+            },
+        })
+    }
+
     /// Finds the tools of the profile of `sources`.
     ///
     /// # Errors
@@ -90,7 +153,7 @@ impl LinkTools {
     ///
     /// Those of the two.
     pub fn from_machine() -> Result<Self, BuildError> {
-        Self::discover(&LinkSources::from_machine()?)
+        Self::select(HOST_TRIPLE, &LinkSources::from_machine()?, None)
     }
 
     /// The target the tools link for.
