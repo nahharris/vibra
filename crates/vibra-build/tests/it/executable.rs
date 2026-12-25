@@ -116,7 +116,7 @@ fn refused(tree: &Tree, profile: ArchiveProfile) -> Option<PathBuf> {
 /// or to none for a returned code. The harness writes the line of its counters
 /// last, beside its document.
 #[track_caller]
-fn ends(ran: &Ran, status: i32, code: Option<DiagnosticCode>) {
+pub(crate) fn ends(ran: &Ran, status: i32, code: Option<DiagnosticCode>) {
     let diagnostics = match ran.stderr.split_last() {
         Some((counters, lines)) if !ran.stdout.is_empty() => {
             assert!(counters.starts_with("counters: "), "{ran:?}");
