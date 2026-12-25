@@ -1,7 +1,6 @@
 //! One expectation per request. Only the fixtures named in Fixture may
 //! select a single driver. See M2 evidence 16 for uninjectable OS faults.
 use std::fs;
-use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use vibra_host::broker::Context;
@@ -17,11 +16,11 @@ use vibra_ir::authority::{
 use vibra_ir::external::host::HostOp;
 
 use crate::broker::{files, invocations, limit, read, restrict, sub, unit};
-use crate::fs::on_disk::Sandbox;
+use crate::fs::on_disk::{Sandbox, held_open};
 use crate::support::{VOID, bytes, entity, err, granted, names, suffix, text};
 use crate::system::{Behaviour, Sink, Source, not_unicode, resolved};
 use crate::trace::header;
-use crate::world::{decoded, directory, files_rule, root_grant, w};
+use crate::world::{decoded, directory, files_rule, root_grant, run, w};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Fixture {
@@ -29,7 +28,10 @@ enum Fixture {
     BadInput,
     ReadOnly,
     // System only. Virtual names have no native length bound, virtual
-    // strings are Unicode and virtual streams cannot fail.
+    // strings are Unicode and virtual streams cannot fail. The virtual
+    // tree has neither hard links nor OS permissions.
+    HardLink,
+    Unwritable,
     LongName,
     NonUnicode,
     ReadFailure,
@@ -186,6 +188,13 @@ fn driver_vectors() {
                     FsReadEntries => Some(failure(&file, "notADirectory")),
                     _ => Some(failure(&[], "notAFile")),
                 };
+
+                if writing {
+                    let linked = failure(&file, "denied").with(Fixture::HardLink);
+                    let unwritable =
+                        failure(&file, "permissionDenied").with(Fixture::Unwritable);
+                    rows.extend([linked, unwritable]);
+                }
                 rows.extend([absent, below, invalid]);
                 rows.extend(wrong);
             }
@@ -217,6 +226,13 @@ fn driver_vectors() {
         )
         .with(Fixture::LastTick),
     ]);
+    assert!(rows.iter().all(|row| {
+        PROVIDERS
+            .iter()
+            .filter(|p| p.grant_types.contains(&row.op.interface()))
+            .count()
+            == 1
+    }));
     for (index, row) in rows.iter().enumerate() {
         let label =
             format!("row {index} {:?} {:?} {:?}", row.op, row.fixture, row.args);
@@ -244,7 +260,9 @@ fn driver_vectors() {
                     &format!("{label} world"),
                 );
             }
-            Fixture::LongName
+            Fixture::HardLink
+            | Fixture::Unwritable
+            | Fixture::LongName
             | Fixture::NonUnicode
             | Fixture::ReadFailure
             | Fixture::BrokenPipe
@@ -262,6 +280,28 @@ fn on_system(row: &Row<'_>, world: &HostWorld, label: &str) {
     for (path, data) in world.filesystem().files() {
         fs::write(root.join(&path[1]), data).unwrap();
     }
+    let target = root.join("a.txt");
+    if row.fixture == Fixture::HardLink {
+        fs::hard_link(&target, tree.r().with_file_name("alias")).unwrap();
+    }
+    let original = if row.fixture == Fixture::Unwritable {
+        let permissions = target.metadata().unwrap().permissions();
+        let mut locked = permissions.clone();
+        locked.set_readonly(true);
+        fs::set_permissions(&target, locked).unwrap();
+        match fs::OpenOptions::new().write(true).open(&target) {
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {}
+            Ok(_) => {
+                fs::set_permissions(&target, permissions).unwrap();
+                eprintln!("NOT RUN {label} process can write read-only files");
+                return;
+            }
+            Err(e) => panic!("{label} preparing permissions: {e}"),
+        }
+        Some(permissions)
+    } else {
+        None
+    };
     let source = if row.fixture == Fixture::ReadFailure {
         Source::failing()
     } else {
@@ -293,6 +333,9 @@ fn on_system(row: &Row<'_>, world: &HostWorld, label: &str) {
     }
     let mut driver = SystemDriver::new(inputs);
     exercise(row, &mut driver, Some(root.to_str().unwrap()), label);
+    if let Some(permissions) = original {
+        fs::set_permissions(&target, permissions).unwrap();
+    }
     check_output(row, &stdout.held(), &stderr.held(), label);
     if row.provider() == Provider::FsDirectory {
         let changed = row.reply == VOID;
@@ -478,6 +521,33 @@ fn exercise(row: &Row<'_>, driver: &mut dyn Driver, root: Option<&str>, label: &
             );
         }
     }
+    if row.op == HostOp::IoStdinText && row.reply == err(row.op, "unsupported") {
+        assert_eq!(
+            run(&mut cx, row.op, grant, &[HostArgument::Count(8)]),
+            Ok((text("x\ny"), true)),
+            "{label} clean retry"
+        );
+    }
+    // A successful write must be visible through a new grant over the
+    // same resource, including when the filesystem lives only in memory.
+    if row.reply == VOID && provider == Provider::FsDirectory {
+        let [path, payload] = row.args.as_slice() else {
+            panic!("{label} write arguments")
+        };
+        let expected = match payload {
+            HostArgument::Bytes(b) => bytes(b),
+            HostArgument::Text(t) => bytes(t.as_bytes()),
+            _ => panic!("{label} write payload"),
+        };
+        let op = HostOp::FsReadFile;
+        let reader =
+            root_grant(&mut cx, op.interface(), id, None, None, Limits::default());
+        assert_eq!(
+            run(&mut cx, op, reader, &[*path]),
+            Ok((expected, true)),
+            "{label} read back"
+        );
+    }
 }
 
 fn reader(cx: &mut Context<'_>, id: vibra_host::driver::ResourceId) -> GrantToken {
@@ -550,55 +620,8 @@ fn system_grants() {
     assert_eq!(cx.trace().events.len(), 2);
 }
 
-#[cfg(windows)]
-fn handles() -> usize {
-    let output = Command::new("powershell")
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            &format!("(Get-Process -Id {}).HandleCount", std::process::id()),
-        ])
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    String::from_utf8(output.stdout)
-        .unwrap()
-        .trim()
-        .parse()
-        .unwrap()
-}
-
-#[cfg(unix)]
-fn handles() -> usize {
-    fs::read_dir("/proc/self/fd")
-        .or_else(|_| fs::read_dir("/dev/fd"))
-        .unwrap()
-        .count()
-}
-
 #[test]
 fn system_handles() {
-    // Isolate the process-wide count from the rest of the test harness.
-    const CHILD: &str = "VIBRA_HOST_VECTOR_CHILD";
-    if std::env::var_os(CHILD).is_none() {
-        let output = Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "vectors::system_handles",
-                "--test-threads=1",
-                "--nocapture",
-            ])
-            .env(CHILD, "1")
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success()
-                && String::from_utf8_lossy(&output.stdout).contains("checked handles"),
-            "{output:?}"
-        );
-        return;
-    }
     let tree = Sandbox::new("handles");
     let root = tree.r();
     fs::create_dir_all(root.join("d/e")).unwrap();
@@ -614,22 +637,25 @@ fn system_handles() {
         None,
         Limits::default(),
     );
-    handles();
-    let before = handles();
-    for _ in 0..64 {
-        assert_eq!(
-            read(&mut cx, grant, &["d", "e", "a"]),
-            Ok((text("ok"), true))
-        );
-        assert_eq!(
-            read(&mut cx, grant, &["d", "missing", "a"]),
-            Ok((err(HostOp::FsReadText, "notFound"), true))
-        );
-    }
-    assert_eq!(handles(), before, "root alone between calls");
+    let check = || {
+        assert!(held_open(&root));
+        assert!(!held_open(&root.join("d")));
+        assert!(!held_open(&root.join("d/e")));
+    };
     assert_eq!(
         read(&mut cx, grant, &["d", "e", "a"]),
         Ok((text("ok"), true))
     );
-    println!("checked handles");
+    check();
+    assert_eq!(
+        read(&mut cx, grant, &["d", "missing", "a"]),
+        Ok((err(HostOp::FsReadText, "notFound"), true))
+    );
+    check();
+    assert_eq!(
+        read(&mut cx, grant, &["d", "e", "a"]),
+        Ok((text("ok"), true))
+    );
+    cx.release_for_tests(id).unwrap();
+    assert!(!held_open(&root));
 }

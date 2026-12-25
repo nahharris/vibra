@@ -160,7 +160,7 @@ fn grant(
 }
 
 /// Calls and commits: the reply, and whether an event was due.
-fn run(
+pub(super) fn run(
     cx: &mut Context<'_>,
     op: HostOp,
     grant: GrantToken,

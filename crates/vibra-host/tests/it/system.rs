@@ -68,7 +68,7 @@ impl Source {
         source
     }
 
-    pub(super) fn pipe(bytes: &[u8]) -> Self {
+    fn pipe(bytes: &[u8]) -> Self {
         Self(Rc::new(RefCell::new(Held {
             bytes: bytes.to_vec(),
             ..Held::default()

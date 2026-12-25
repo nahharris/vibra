@@ -1703,7 +1703,7 @@ pub(super) mod on_disk {
     /// Whether this process holds the directory `path` open: on Windows an
     /// open with no sharing fails while any other handle is open on it.
     #[cfg(windows)]
-    fn held_open(path: &Path) -> bool {
+    pub(crate) fn held_open(path: &Path) -> bool {
         use std::os::windows::fs::OpenOptionsExt;
         // FILE_FLAG_BACKUP_SEMANTICS, which opening a directory needs.
         fs::OpenOptions::new()
@@ -1718,7 +1718,7 @@ pub(super) mod on_disk {
     /// descriptors names it, read from `/proc/self/fd` on Linux and from
     /// `lsof` on macOS.
     #[cfg(unix)]
-    fn held_open(path: &Path) -> bool {
+    pub(crate) fn held_open(path: &Path) -> bool {
         let wanted = fs::canonicalize(path).unwrap();
         if let Ok(descriptors) = fs::read_dir("/proc/self/fd") {
             return descriptors
