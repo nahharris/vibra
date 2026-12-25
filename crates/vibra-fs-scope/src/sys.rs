@@ -1189,13 +1189,16 @@ mod real {
                 let raw = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
                 return if raw == 0 { Ok(None) } else { Err(last()) };
             };
-            // SAFETY: `entry` points at the `struct dirent` the call returned,
-            // whose `d_name` is NUL-terminated.
+            let entry = entry.as_ptr();
+            // SAFETY: `entry` points at the record the call returned, whose
+            // `d_name` is NUL-terminated. The record is as long as its name, and
+            // may end before a whole `struct dirent` does, so the two fields are
+            // read through the pointer and no reference to the structure is made.
             let (name, ino) = unsafe {
-                let entry = entry.as_ref();
+                let name = (&raw const (*entry).d_name).cast::<libc::c_char>();
                 (
-                    CStr::from_ptr(entry.d_name.as_ptr()).to_bytes().to_vec(),
-                    wide(entry.d_ino),
+                    CStr::from_ptr(name).to_bytes().to_vec(),
+                    wide((*entry).d_ino),
                 )
             };
             Ok(Some(Entry { name, ino }))

@@ -4,6 +4,7 @@
 use std::fs;
 use std::process::Command;
 
+use vibra_fs_scope::sys::{Call, Errno, Script, When};
 use vibra_fs_scope::{
     EntryKind, Metadata, ScopeError, ScopedDir, WalkError, check_name,
 };
@@ -201,6 +202,22 @@ fn list_a_subdirectory() {
             .unwrap()
             .is_empty()
     );
+}
+
+// Every entry of a directory whose names fill more than one buffer of the
+// system's answer: 64 KiB on Windows, where a record holds 12 bytes and the
+// name in UTF-16.
+#[test]
+fn a_listing_longer_than_a_buffer_is_whole() {
+    let sandbox = Sandbox::new("listlong");
+    let names: Vec<String> = (0..700).map(|index| format!("{index:0100}")).collect();
+    let bytes: usize = names.iter().map(|name| 12 + 2 * name.len()).sum();
+    assert!(bytes > 2 * 64 * 1024, "{bytes} bytes fill two buffers");
+    for name in &names {
+        fs::write(sandbox.inside().join(name), b"").unwrap();
+    }
+    let listed = sandbox.root().list(&[]).unwrap().entries().unwrap();
+    assert_eq!(listed, names);
 }
 
 // Rows "stat a file" and "stat a directory".
@@ -528,6 +545,14 @@ fn no_handle_kept_child() {
             create(&root, &["d", "e", "a.txt"]),
             Err(ScopeError::AlreadyExists)
         ));
+        // A stream whose close answers a failure before the system is asked
+        // is closed when it is dropped. Windows has no stream and no seam.
+        let listing = root.list(&["d", "e"]).unwrap();
+        let failing = Script::new().fail(When::call(Call::Closedir), Errno::Access);
+        if let Some(installed) = failing.install() {
+            assert!(matches!(listing.entries(), Err(ScopeError::Io(_))));
+            drop(installed);
+        }
     };
     // The first round creates `made.txt` and warms every lazy initialization.
     operations(0);
