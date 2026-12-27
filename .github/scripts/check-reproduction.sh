@@ -15,13 +15,23 @@ case "$RUNNER_OS" in
         grep -F "certificate bytes = 0" "$log"
         grep -F "reproducible link entries = 1" "$log"
         ;;
-    Linux)
-        triple=x86_64-unknown-linux-gnu
+    Linux|macOS)
+        if [[ "$RUNNER_OS" == Linux ]]; then
+            triple=x86_64-unknown-linux-gnu
+        else
+            triple=aarch64-apple-darwin
+        fi
         bash .github/scripts/offline.sh "$installation" | tee "$log"
         grep -F "offline control: " "$log"
-        grep -F "CC sysroot " "$log"
-        grep -F "Linux driver order: " "$log"
-        grep -F "ELF build IDs " "$log" | grep -F "ordered libraries"
+        grep -F "Driver order: " "$log"
+        if [[ "$RUNNER_OS" == Linux ]]; then
+            grep -F "CC sysroot " "$log"
+            grep -F "ELF build IDs " "$log" | grep -F "ordered libraries"
+        else
+            grep -F "Mach-O UUID " "$log" | grep -F " CDHash "
+            grep -F "Mach-O linker signature " "$log"
+            grep -F "Mach-O ordered libraries " "$log"
+        fi
         ;;
     *) echo "No reproduction checks for $RUNNER_OS" >&2; exit 1 ;;
 esac

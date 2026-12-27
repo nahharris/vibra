@@ -264,6 +264,8 @@ def two_clean_offline_builds_from_different_paths_are_byte_identical(cli, triple
         if sys.platform == "linux":
             require(driver_inputs == reports["linux_inputs"](), "inputs changed during first link")
             reports["linux_link_order"](first[3])
+        elif sys.platform == "darwin":
+            reports["macos_link_order"](first[3])
         # Ensure a whole-second timestamp cannot agree by accident.
         time.sleep(2)
         if sys.platform == "linux":
@@ -273,6 +275,8 @@ def two_clean_offline_builds_from_different_paths_are_byte_identical(cli, triple
         if sys.platform == "linux":
             require(driver_inputs == reports["linux_inputs"](), "inputs changed during second link")
             reports["linux_link_order"](second[3])
+        elif sys.platform == "darwin":
+            reports["macos_link_order"](second[3])
         exe = compare("executable", first[1], second[1])
         manifest = compare("manifest", first[2], second[2])
         if os.name == "nt":
@@ -283,8 +287,9 @@ def two_clean_offline_builds_from_different_paths_are_byte_identical(cli, triple
                             "-RightStart", str(second[4][0]), "-RightEnd", str(second[4][1])],
                            check=True, timeout=60)
         else:
-            first_info = reports["elf"](first[0])
-            second_info = reports["elf"](second[0])
+            inspect = reports[{"linux": "elf", "darwin": "macho"}[sys.platform]]
+            first_info = inspect(first[0])
+            second_info = inspect(second[0])
             require(first_info == second_info, "image metadata differs")
         for checkout, install, product in ((left, a, first), (right, b, second)):
             prefixes = {str(checkout), str(install[0].parent), install[2]["TMP"],
@@ -304,6 +309,10 @@ def two_clean_offline_builds_from_different_paths_are_byte_identical(cli, triple
             destination.mkdir()
             moved = Path(shutil.copy2(product[0], destination / product[0].name))
             require(moved.read_bytes() == product[1], "relocation changed the bytes")
+            if sys.platform == "darwin":
+                # Verify the actual standalone file, with the linker's signature intact.
+                subprocess.run(["/usr/bin/codesign", "--verify", "--strict", moved],
+                               check=True, timeout=60)
             require(run([moved], destination, os.environ.copy(), 7) == b"", "unexpected stdout")
             launched = moved.read_bytes()
             require(launched == product[1], "standalone program changed during launch")
@@ -315,7 +324,7 @@ def two_clean_offline_builds_from_different_paths_are_byte_identical(cli, triple
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cli", type=Path)
-    parser.add_argument("triple", choices=["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"])
+    parser.add_argument("triple", choices=["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-apple-darwin"])
     parser.add_argument("left", type=Path)
     parser.add_argument("right", type=Path)
     args = parser.parse_args()
