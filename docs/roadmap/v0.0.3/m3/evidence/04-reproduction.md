@@ -278,6 +278,15 @@ passed 378 tests with one ignored, including a passing command inventory
 check. The first [macOS attempt](https://github.com/nahharris/vibra/actions/runs/52166442441/job/161311300148)
 was cancelled before any step ran. Only that job was retried.
 
+The [macOS retry](https://github.com/nahharris/vibra/actions/runs/52166442441/job/161325458352)
+on `macos26 20261215.0569.1` passed all eight selected CLI integration
+tests and confirmed both limits on arm64. The conformance integration
+suite passed 378 tests with one ignored. The installed inventory check
+ran. The corpus passed 1,940 cases including all 11 public builds, and
+each executor matched all 527 cases with zero pending, unavailable or
+failed. The [workflow for `5b432c7d9`](https://github.com/nahharris/vibra/actions/runs/52166442441)
+passed all 13 checks.
+
 ## Integration with the identity audit
 
 The [Windows ABI trial in step 03](https://github.com/nahharris/vibra/blob/f4b802b49e493ad977601da9b66d92362288e9ac/docs/roadmap/v0.0.3/m3/evidence/03-identity.md#windows-x64)
