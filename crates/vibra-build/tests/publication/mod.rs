@@ -138,10 +138,21 @@ fn drop_dir(path: &Path) {
     std::fs::remove_dir(path).unwrap_or_else(|error| lost(path, &error));
 }
 
-/// Whether the entry `from` was moved to `to`: a host may refuse to move
-/// what another handle holds.
+/// Only Windows may prevent the substitution while a handle is open.
+/// Distinguish access denied (5) and sharing violation (32) from a
+/// fixture error, which must fail even on that host.
 fn renamed(from: &Path, to: &Path) -> bool {
-    std::fs::rename(from, to).is_ok()
+    match std::fs::rename(from, to) {
+        Ok(()) => true,
+        Err(error) => {
+            if crate::native_target() == Ok(crate::Target::WINDOWS_X64)
+                && matches!(error.raw_os_error(), Some(5 | 32))
+            {
+                return false;
+            }
+            lost(from, &error)
+        }
+    }
 }
 
 /// The names in the directory `path`, sorted; none where there is none.
