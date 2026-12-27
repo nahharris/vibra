@@ -243,3 +243,56 @@ fresh copy of the test executable with `ETXTBSY` before either limit
 was exercised. Commit `92ac4180b` runs the same assertions directly in
 the test binary. All three hosts already install a pinned system archive
 beside it. The output limit is local to the test thread.
+
+## Repeat after the CLI test change
+
+The [Linux CLI job](https://github.com/nahharris/vibra/actions/runs/52166442441/job/161311300473)
+at `5b432c7d9` passed all 426 CLI and 99 schema integration tests.
+The [Windows host job](https://github.com/nahharris/vibra/actions/runs/52166442441/job/161311300407)
+passed the eight selected CLI integration tests and repeated both
+tool refusals and restorations. The logs on both hosts include
+`installed_command_enforces_both_limits_before_selection` and the
+observation for both `nativeBuildSize` and `outputBytes`.
+
+The [Windows corpus job](https://github.com/nahharris/vibra/actions/runs/52166442441/job/161311300569)
+checked out merge `473c02470` on `win25-vs2026 20261213.340.1`.
+All 1,940 cases passed, including 11 public builds. The interpreter,
+stepper and native executor each matched 527 cases with zero pending,
+unavailable or failed. The [conformance integration suite](https://github.com/nahharris/vibra/actions/runs/52166442441/job/161311300461)
+passed 377 tests with one ignored. The installed command inventory ran.
+
+The two clean builds and the archive repair again produced the
+[executable and manifest hashes above](#windows-comparison-with-brepro).
+Both standalone copies exited 7 with empty streams. The object and
+system archive hashes also matched across jobs. The debug CLI itself
+had SHA-256 `36ee026b410c562ddd7775e8ec10e748ab953654de3a7fc8ea3703ef4b0c4d78`
+in this run. Each job used a fixed installation for its own comparisons.
+This experiment establishes reproducibility of the output pair for
+the fixed project. It makes no claim about rebuilding the compiler.
+
+The [Linux corpus](https://github.com/nahharris/vibra/actions/runs/52166442441/job/161311300691)
+also passed 1,940 cases, including all 11 public build cases. Each
+executor matched 527 cases with no pending, unavailable or failed cases.
+The [Linux conformance integration suite](https://github.com/nahharris/vibra/actions/runs/52166442441/job/161311300717)
+passed 378 tests with one ignored, including a passing command inventory
+check. The first [macOS attempt](https://github.com/nahharris/vibra/actions/runs/52166442441/job/161311300148)
+was cancelled before any step ran. Only that job was retried.
+
+The [macOS retry](https://github.com/nahharris/vibra/actions/runs/52166442441/job/161325458352)
+on `macos26 20261215.0569.1` passed all eight selected CLI integration
+tests and confirmed both limits on arm64. The conformance integration
+suite passed 378 tests with one ignored. The installed inventory check
+ran. The corpus passed 1,940 cases including all 11 public builds, and
+each executor matched all 527 cases with zero pending, unavailable or
+failed. The [workflow for `5b432c7d9`](https://github.com/nahharris/vibra/actions/runs/52166442441)
+passed all 13 checks.
+
+## Integration with the identity audit
+
+The [Windows ABI trial in step 03](https://github.com/nahharris/vibra/blob/f4b802b49e493ad977601da9b66d92362288e9ac/docs/roadmap/v0.0.3/m3/evidence/03-identity.md#windows-x64)
+recovered exit 0 but produced different executable bytes after restoring
+the object. With `/Brepro` enabled, require the unchanged repeat and
+the link after restoring the object to match the original link byte
+for byte on Windows. Retain the intervening refusal of ABI 29 by ABI 28
+with status 1004. This checks restoration separately from the clean
+checkout comparison.
