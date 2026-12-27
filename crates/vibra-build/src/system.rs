@@ -82,6 +82,10 @@ pub(crate) fn read_text(path: &Path) -> Result<Option<String>, BuildError> {
     candidate(path, std::fs::read_to_string(path))
 }
 
+pub(crate) fn archive_pin(path: &Path) -> Result<Option<Vec<u8>>, BuildError> {
+    candidate(path, std::fs::read(path))
+}
+
 pub(crate) fn entry_names(path: &Path) -> Result<Vec<String>, BuildError> {
     let mut names = Vec::new();
     if let Some(entries) = candidate(path, std::fs::read_dir(path))? {
@@ -106,6 +110,46 @@ pub(crate) struct BuildFiles<'a> {
 }
 
 impl BuildFiles<'_> {
+    pub(crate) fn installation(&self) -> Result<PathBuf, BuildError> {
+        let path = std::env::current_exe().map_err(|error| {
+            self.io_error("locate the toolchain", Path::new("vibra"), &error)
+        })?;
+        Ok(path.with_file_name("vibra-toolchain").join(self.triple))
+    }
+
+    /// Create exactly one private directory. Never adopt an existing tree.
+    pub(crate) fn fresh_dir(&self, path: &Path) -> Result<PathBuf, BuildError> {
+        let absolute = std::path::absolute(path)
+            .map_err(|error| self.io_error("resolve staging", path, &error))?;
+        let mut builder = std::fs::DirBuilder::new();
+        builder.recursive(false);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        builder
+            .create(&absolute)
+            .map_err(|error| self.io_error("create staging", &absolute, &error))?;
+        Ok(absolute)
+    }
+
+    pub(crate) fn read(&self, path: &Path) -> Result<Vec<u8>, BuildError> {
+        std::fs::read(path).map_err(|error| self.io_error("read", path, &error))
+    }
+
+    pub(crate) fn create_file(
+        &self,
+        path: &Path,
+        bytes: &[u8],
+    ) -> Result<(), BuildError> {
+        use std::io::Write;
+
+        std::fs::File::create_new(path)
+            .and_then(|mut file| file.write_all(bytes))
+            .map_err(|error| self.io_error("write a new file", path, &error))
+    }
+
     fn io_error(
         &self,
         action: &'static str,

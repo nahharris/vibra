@@ -1118,14 +1118,18 @@ version = "0.0.1"
 name = "vibra-build"
 version = "0.0.1"
 dependencies = [
+ "memchr",
  "object",
+ "sha2",
  "vibra-codegen",
  "vibra-diagnostics",
  "vibra-exec",
+ "vibra-fmt",
  "vibra-host",
  "vibra-ir",
  "vibra-lower",
  "vibra-nexus-bridge",
+ "vibra-syntax",
  "vibra-workspace",
 ]
 

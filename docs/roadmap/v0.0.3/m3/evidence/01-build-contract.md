@@ -130,6 +130,7 @@ includes both the inventory fix and the native size cases.
 | [Windows host tests](https://github.com/nahharris/vibra/actions/runs/52095418317/job/161083860796) and [runner](https://github.com/nahharris/vibra/actions/runs/52095418317/job/161083860592) | All 99 schema tests passed. The runner had 368 passing and one ignored integration test. |
 | [Windows corpus](https://github.com/nahharris/vibra/actions/runs/52095418317/job/161083860652) | All 1,929 cases passed and each executor matched 527 cases. |
 
-The third selection and reader retirement vector came after this run.
-Use the [hosted checks of #504](https://github.com/nahharris/vibra/pull/504/checks)
-for the final head. No local test execution.
+The [final run on 83bab8e97](https://github.com/nahharris/vibra/actions/runs/52098227237)
+included the third selection and reader retirement vector. All 13 jobs
+passed, including macOS. [#504](https://github.com/nahharris/vibra/pull/504)
+merged as `b5565d348`. No local test execution.

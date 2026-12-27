@@ -1,0 +1,229 @@
+//! Production of a private system executable and its chapter 04 manifest.
+//! Selection and retention belong to the publisher.
+
+use std::io::Cursor;
+use std::path::{Path, PathBuf};
+
+use sha2::{Digest, Sha256};
+use vibra_codegen::{GENERATOR_VERSION, Inputs, RUNTIME_ABI};
+use vibra_syntax::canonical_string as quote;
+use vibra_workspace::SourceSnapshot;
+use vibra_workspace::run::PreparedTarget;
+
+use crate::link::MSVC_OPTIONS;
+use crate::pipeline::{require_host, target_object};
+use crate::system::{self, BuildFiles};
+use crate::{
+    ArchiveProfile, BuildError, BuildOptions, Driver, LinkSources, LinkTools, Object,
+    Profile, SYSTEM_LIBRARIES, Target, Versions, contents, link_object, manifest,
+};
+
+/// A verified private pair. No path here is a published selection.
+#[derive(Debug)]
+pub struct StagedPair {
+    /// Absolute path to the system executable.
+    pub executable: PathBuf,
+    /// Absolute path to its laid-out manifest.
+    pub manifest: PathBuf,
+    /// Canonical text for the result envelope.
+    pub canonical: String,
+    /// Hash of the portable record, independent of the linker.
+    pub semantic_identity: String,
+    /// Hash of the exact bytes the linker emitted.
+    pub artifact_identity: String,
+    /// Hash of the laid-out file, including its final LF.
+    pub manifest_digest: String,
+}
+
+fn digest(bytes: &[u8]) -> String {
+    format!("sha256:{:x}", Sha256::digest(bytes))
+}
+
+fn mismatch(message: &str) -> BuildError {
+    BuildError::Mismatch(message.to_owned())
+}
+
+/// Only the package assembler writes the pin. Match the entire canonical
+/// document, including the triple and major, before copying bytes to link.
+fn checked_archive(
+    profile: &Profile,
+    pin: Option<&[u8]>,
+    bytes: &[u8],
+) -> Result<String, BuildError> {
+    let found = contents::contents(&mut Cursor::new(bytes))
+        .map_err(|error| mismatch(&error.to_string()))?
+        .ok_or_else(|| mismatch("unrecognized system archive"))?;
+    if let Some(reason) = found.mismatch(profile.target, ArchiveProfile::System) {
+        return Err(BuildError::Mismatch(reason));
+    }
+    let hash = digest(bytes);
+    let triple = profile.target.triple();
+    let expected = format!(
+        "{{\n  format: @archivePin.v1\n  triple: \"{triple}\"\n  \
+         digest: \"{hash}\"\n}}\n"
+    );
+    if pin != Some(expected.as_bytes()) {
+        return Err(mismatch("system archive disagrees with the installed pin"));
+    }
+    Ok(hash)
+}
+
+fn platform(
+    profile: &Profile,
+    versions: &Versions,
+    object: &Object,
+    inputs: &Inputs,
+    archive: &str,
+) -> String {
+    let target = profile.target;
+    let cpu = quote(target.baseline());
+    let convention = quote(target.abi());
+    let mut flags = target.flags().to_vec();
+    flags.sort_unstable();
+    let settings = flags
+        .into_iter()
+        .map(|(key, value)| format!("{}: {}", quote(key), quote(value)))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let (options, libraries) = match profile.driver {
+        Driver::Msvc => (MSVC_OPTIONS, SYSTEM_LIBRARIES.as_slice()),
+        Driver::Cc(cc) => (cc.options, cc.libraries),
+    };
+    let options = options
+        .iter()
+        .map(|option| quote(option))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let object = digest(object.as_bytes());
+    let mut links = format!(
+        "{{kind: @object digest: \"{object}\"}} \
+         {{kind: @archive profile: @system digest: \"{archive}\"}}"
+    );
+    for library in libraries {
+        let argument = quote(library);
+        links.push_str(&format!(" {{kind: @library argument: {argument}}}"));
+    }
+    let sdk = quote(&versions.sdk);
+    let compiler = quote(&versions.compiler);
+    let linker = quote(&versions.linker);
+    let launch = digest(&inputs.launch_record);
+    let origins = &inputs.origins_digest;
+    format!(
+        "{{cpu: {cpu} callingConvention: {convention} \
+         generator: {{name: \"cranelift\" version: \"{GENERATOR_VERSION}\" \
+         settings: [{settings}]}} descriptor: {{runtimeAbi: {RUNTIME_ABI}u32 \
+         launchRecord: \"{launch}\" origins: \"{origins}\"}} \
+         sdk: {sdk} compiler: {compiler} linker: {linker} \
+         options: [{options}] inputs: [{links}]}}"
+    )
+}
+
+/// Check the emitted byte strings survived the link. Admission of the
+/// relocated descriptor itself remains the system launcher's job.
+fn embedded(bytes: &[u8], inputs: &Inputs) -> Result<(), BuildError> {
+    for expected in [
+        inputs.launch_record.as_slice(),
+        inputs.origins.as_slice(),
+        inputs.origins_digest.as_bytes(),
+    ] {
+        if expected.is_empty() || memchr::memmem::find(bytes, expected).is_none() {
+            return Err(mismatch("linked output lost a descriptor input"));
+        }
+    }
+    Ok(())
+}
+
+/// Produce an unpublished generation from the original checked snapshot.
+/// The caller supplies an unused scratch name under a private directory.
+/// The returned pair is in its own subdirectory, separate from link inputs.
+///
+/// # Errors
+///
+/// Refuses unsupported triples, absent or incompatible installed tools,
+/// mismatched snapshots, link failures and unverifiable output. Never
+/// adopts or overwrites an existing scratch directory.
+pub fn produce_pair(
+    snapshot: &SourceSnapshot,
+    prepared: &PreparedTarget,
+    triple: &str,
+    scratch: &Path,
+) -> Result<StagedPair, BuildError> {
+    require_host(triple)?;
+    let sources = LinkSources::from_machine()?;
+    let profile = sources.profile;
+    let versions = profile.pins();
+    let toolchain = LinkTools::select(triple, &sources, Some(&versions))?;
+    let files = BuildFiles {
+        target: &prepared.plan().target,
+        triple,
+    };
+    let (identity, evidence) = prepared.build_evidence(snapshot).map_err(mismatch)?;
+    let (object, inputs) = target_object(prepared, triple)?;
+    let installed = files.installation()?;
+    let pin = system::archive_pin(&installed.join("archive.vibon"))?;
+    let work_dir = files.fresh_dir(scratch)?;
+    let archive = work_dir.join(profile.archive_file);
+    let pair = files.fresh_dir(&work_dir.join("pair"))?;
+    let output = pair.join(if profile.target == Target::WINDOWS_X64 {
+        "program.exe"
+    } else {
+        "program"
+    });
+    let manifest = pair.join("program.build.vibon");
+    let archive_hash = {
+        let bytes = files.read(&installed.join(profile.archive_file))?;
+        let hash = checked_archive(profile, pin.as_deref(), &bytes)?;
+        files.create_file(&archive, &bytes)?;
+        hash
+    };
+    let options = BuildOptions {
+        triple: triple.to_owned(),
+        toolchain,
+        archive,
+        profile: ArchiveProfile::System,
+        work_dir,
+        output: output.clone(),
+    };
+    let finish = || {
+        let built = link_object(files.target, &object, &options)?;
+        let bytes = files.read(&output)?;
+        embedded(&bytes, &inputs)?;
+        if files.read(&built.object)? != object.as_bytes()
+            || digest(&files.read(&options.archive)?) != archive_hash
+        {
+            return Err(mismatch("link inputs changed in staging"));
+        }
+        let provenance = platform(profile, &versions, &object, &inputs, &archive_hash);
+        let file = manifest::assemble(
+            &identity.record,
+            &identity.semantic_identity,
+            &evidence,
+            &provenance,
+            triple,
+            &bytes,
+        )
+        .map_err(mismatch)?;
+        files.create_file(&manifest, file.as_bytes())?;
+        let read_back = files.read(&manifest)?;
+        if read_back != file.as_bytes() || files.read(&output)? != bytes {
+            return Err(mismatch("staged files changed on reopen"));
+        }
+        let canonical = manifest::verify(&read_back, &bytes, files.target, triple)
+            .map_err(mismatch)?;
+        Ok(StagedPair {
+            executable: output.clone(),
+            manifest: manifest.clone(),
+            canonical,
+            semantic_identity: identity.semantic_identity,
+            artifact_identity: digest(&bytes),
+            manifest_digest: digest(&read_back),
+        })
+    };
+    let result = finish();
+    let cleanup = files.remove_file(&options.archive);
+    result
+        .and_then(|pair| cleanup.map(|()| pair))
+        .map_err(|error| {
+            system::without_output(&manifest, system::without_output(&output, error))
+        })
+}

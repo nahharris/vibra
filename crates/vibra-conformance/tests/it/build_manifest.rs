@@ -238,10 +238,18 @@ fn names() -> Slot {
     ])
 }
 
+fn declaration_seed(text: &str) -> Option<&'static str> {
+    match text.split_once('.') {
+        None => digest_form(text),
+        Some((block, name)) if vibra_syntax::is_identifier(name) => digest_form(block),
+        Some(_) => Some("expected an implementation member name"),
+    }
+}
+
 fn evidence() -> Slot {
     let declaration = record(vec![
         required("path", atom()),
-        required("seed", digest()),
+        required("seed", Slot::Str(Some(declaration_seed))),
         optional("claim", digest()),
         optional("witness", digest()),
     ]);
@@ -823,6 +831,31 @@ fn written_order_is_layout_and_not_value() {
         assert_ne!(written, canonical);
         let decoded = read_manifest(written.as_bytes()).expect("the same value");
         assert_eq!(decoded.canonical(), canonical);
+    }
+}
+
+#[test]
+fn an_implementation_member_has_a_compound_seed() {
+    let manifest = read(&FIRST);
+    let declarations = items(manifest.document.root(), "evidence.declarations");
+    let entry = manifest.text("evidence.entry");
+    let seed = declarations
+        .iter()
+        .map(|item| text(item, "seed"))
+        .find(|seed| *seed != entry)
+        .expect("a dependency");
+    let field = format!("seed: \"{seed}\"");
+    for (suffix, valid) in [
+        (".equal", true),
+        (".Item", true),
+        (".", false),
+        (".a.b", false),
+        (".1", false),
+    ] {
+        let member = format!("seed: \"{seed}{suffix}\"");
+        let value = manifest.canonical().replacen(&field, &member, 1);
+        assert_ne!(value, manifest.canonical());
+        assert_eq!(read_manifest(value.as_bytes()).is_ok(), valid, "{suffix}");
     }
 }
 

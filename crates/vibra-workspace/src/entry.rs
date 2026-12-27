@@ -31,6 +31,7 @@
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
 use vibra_host::recipe::BindingPlan;
 use vibra_ir::{EntityRef, Row};
+use vibra_resolve::{Resolution, ResolvedDeclaration};
 use vibra_types::{DataReference, EntryLeaf, EntrySignature, TargetCheck, TargetEntry};
 
 use crate::binding;
@@ -87,6 +88,25 @@ impl EntryFacts {
     #[must_use]
     pub fn ceiling_entries(&self) -> &[(EntityRef, ByteSpan)] {
         &self.ceiling
+    }
+
+    /// The entry in `resolution`: the innermost top-level declaration around
+    /// the entry's name.
+    pub(crate) fn declaration<'r>(
+        &self,
+        resolution: &'r Resolution,
+    ) -> Option<&'r ResolvedDeclaration> {
+        let name = self.signature.declaration();
+        resolution
+            .declarations()
+            .iter()
+            .filter(|declaration| {
+                declaration.source_id() == self.signature.source_id()
+                    && declaration.anchor().owner().is_empty()
+                    && declaration.span().start() <= name.start()
+                    && name.end() <= declaration.span().end()
+            })
+            .min_by_key(|declaration| declaration.span().len())
     }
 }
 

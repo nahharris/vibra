@@ -95,6 +95,14 @@ pub fn build_object(
     prepared: &PreparedTarget,
     triple: &str,
 ) -> Result<Object, BuildError> {
+    target_object(prepared, triple).map(|(object, _)| object)
+}
+
+/// Return the exact descriptor inputs given to this emission.
+pub(crate) fn target_object(
+    prepared: &PreparedTarget,
+    triple: &str,
+) -> Result<(Object, Inputs), BuildError> {
     let target = Target::new(triple).map_err(|_| unsupported(triple))?;
     let leaves = prepared
         .shape
@@ -135,7 +143,8 @@ pub fn build_object(
         origins_digest: origins_digest(&origins),
         origins,
     };
-    emit(proof, &target, &inputs).map_err(BuildError::Emit)
+    let object = emit(proof, &target, &inputs).map_err(BuildError::Emit)?;
+    Ok((object, inputs))
 }
 
 /// The object of a harness root for `triple`: `program`, the checked program

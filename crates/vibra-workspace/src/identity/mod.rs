@@ -10,6 +10,7 @@
 
 pub mod build;
 pub mod claim;
+pub(crate) mod evidence;
 pub mod witness;
 
 use std::collections::BTreeMap;
@@ -95,6 +96,38 @@ impl std::fmt::Display for IdentityError {
 
 impl std::error::Error for IdentityError {}
 
+/// The witnesses of `input` as `resolution` resolved it and `checked` checked
+/// it, settled: a group with a member that is not sound has none.
+///
+/// # Errors
+///
+/// As [`witness::witnesses`].
+fn settled_witnesses(
+    input: &ResolveInput,
+    resolution: &Resolution,
+    checked: &CheckResult,
+) -> Result<witness::Witnesses, witness::WitnessError> {
+    let mut witnesses = witness::witnesses(input, resolution, checked.checked_edges())?;
+    let facts = checked.facts();
+    let spans = resolution
+        .declarations()
+        .iter()
+        .map(|declaration| {
+            (
+                declaration.identity().as_str(),
+                (declaration.source_id(), declaration.span()),
+            )
+        })
+        .collect::<BTreeMap<_, _>>();
+    witnesses.settle(|member| {
+        let (source_id, span) = spans.get(member)?;
+        (!facts.sound(source_id, *span)).then(|| {
+            "the check found an error in it or in what it reads, so its body is not checked to the end".to_owned()
+        })
+    });
+    Ok(witnesses)
+}
+
 /// The identities of every declaration of every unit of `snapshot`, local
 /// and dependency, in identity order, as `resolution` resolved `input` and
 /// the checker checked it: `check` is its result, `None` when nothing was
@@ -122,25 +155,8 @@ pub fn identities(
     covered: &[String],
 ) -> Result<Identities, IdentityError> {
     let checked = check.ok_or(IdentityError::Unchecked)?;
-    let mut witnesses = witness::witnesses(input, resolution, checked.checked_edges())
+    let witnesses = settled_witnesses(input, resolution, checked)
         .map_err(IdentityError::Witness)?;
-    let facts = checked.facts();
-    let spans = resolution
-        .declarations()
-        .iter()
-        .map(|declaration| {
-            (
-                declaration.identity().as_str(),
-                (declaration.source_id(), declaration.span()),
-            )
-        })
-        .collect::<BTreeMap<_, _>>();
-    witnesses.settle(|member| {
-        let (source_id, span) = spans.get(member)?;
-        (!facts.sound(source_id, *span)).then(|| {
-            "the check found an error in it or in what it reads, so its body is not checked to the end".to_owned()
-        })
-    });
     let inputs = claim::ClaimInputs::new(snapshot, resolution, Some(checked), entries)
         .covering(covered);
     let mut declarations = BTreeMap::new();
