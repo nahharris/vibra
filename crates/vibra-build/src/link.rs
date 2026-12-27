@@ -129,13 +129,15 @@ impl fmt::Display for LinkCommand {
     }
 }
 
+// Without /Brepro link.exe stamps both the COFF header and the debug
+// directory with the link time. Keep these options in the manifest too.
 pub(crate) const MSVC_OPTIONS: &[&str] =
-    &["/NOLOGO", "/MACHINE:X64", "/SUBSYSTEM:CONSOLE"];
+    &["/NOLOGO", "/MACHINE:X64", "/SUBSYSTEM:CONSOLE", "/Brepro"];
 
 /// The link command for `object` and `archive` into `output`:
 ///
 /// ```text
-/// <link.exe> /NOLOGO /MACHINE:X64 /SUBSYSTEM:CONSOLE /OUT:<output> <object> <archive>
+/// <link.exe> /NOLOGO /MACHINE:X64 /SUBSYSTEM:CONSOLE /Brepro /OUT:<output> <object> <archive>
 ///     /LIBPATH:<msvc lib\x64> /LIBPATH:<sdk ucrt\x64> /LIBPATH:<sdk um\x64>
 ///     kernel32.lib ntdll.lib userenv.lib ws2_32.lib dbghelp.lib /defaultlib:msvcrt
 /// ```

@@ -89,7 +89,12 @@ on Windows. A different triple gives `@tool.unsupportedTarget`.
 
 The [installed profile](../../crates/vibra-build/src/profile.rs) checks
 the exact version strings, including the compiler build. The CLI also
-needs the matching runtime archive and its digest. If you're working
+needs the matching runtime archive and its digest. On Windows, Vibra
+passes `/Brepro` to the linker and records that option in the manifest.
+Use the manifest's `artifactIdentity` to compare executables. The PE
+timestamp fields are unreliable as build dates.
+
+If you're working
 from source, run these commands from a fresh repository checkout with
 Python 3 available. Use `python3` on systems where that is its name.
 

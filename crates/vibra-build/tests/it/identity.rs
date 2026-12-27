@@ -457,7 +457,9 @@ control!(
             "unchanged ABI links on {} identical {stable}",
             profile.target.triple()
         );
-        if profile.target == Target::LINUX_X64 {
+        let reproducible =
+            matches!(profile.target, Target::LINUX_X64 | Target::WINDOWS_X64);
+        if reproducible {
             assert!(stable, "uncontrolled difference on repeat");
         }
         let good = run(&path, &[] as &[&str], &[]);
@@ -483,7 +485,7 @@ control!(
         let (path, restored_bytes) = sample.relink(profile, root, &sample.object, None);
         assert_ne!(digest(&restored_bytes), digest(&other));
         let restored_identical = restored_bytes == baseline;
-        if profile.target == Target::LINUX_X64 {
+        if reproducible {
             assert!(restored_identical, "restored link differs from baseline");
         }
         let restored = run(&path, &[] as &[&str], &[]);

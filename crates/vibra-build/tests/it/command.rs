@@ -1,6 +1,5 @@
 //! The link command is a value: a pure function of the toolchain and three
-//! paths, equal to the command the feasibility record observed to link
-//! (`docs/roadmap/v0.0.3/m1/feasibility.md`, "The link and run").
+//! paths. M3 adds reproducible linking to the initial feasibility command.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -46,6 +45,7 @@ fn the_link_command_is_the_recorded_literal_list() {
             "/NOLOGO",
             "/MACHINE:X64",
             "/SUBSYSTEM:CONSOLE",
+            "/Brepro",
             "/OUT:<OUT>",
             "<OBJECT>",
             "<ARCHIVE>",

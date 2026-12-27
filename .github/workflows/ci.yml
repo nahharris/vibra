@@ -169,6 +169,11 @@ jobs:
         shell: bash
         run: bash .github/scripts/check-build.sh
 
+      - name: Refuse substituted Windows SDK and compiler versions
+        if: runner.os == 'Windows'
+        shell: bash
+        run: bash .github/scripts/check-substitutions.sh
+
       - name: Record publication, filesystem coverage and relocated exit
         shell: bash
         run: |
@@ -330,6 +335,21 @@ jobs:
       - name: Run fuzz smoke
         if: runner.os == 'Linux'
         run: cargo run --locked --offline -p vibra-conformance --bin fuzz -- --profile ci-smoke
+
+      - name: Compare two offline Windows builds at different paths
+        id: compare_pairs
+        if: runner.os == 'Windows'
+        shell: bash
+        run: bash .github/scripts/check-reproduction.sh target/debug
+
+      - name: Retain raw output pairs after a failed comparison
+        if: failure() && steps.compare_pairs.outcome == 'failure' && steps.compare_pairs.outputs.pairs != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: compared-pairs-${{ runner.os }}-${{ github.run_attempt }}
+          path: ${{ steps.compare_pairs.outputs.pairs }}
+          if-no-files-found: warn
+          retention-days: 7
 
   # Every check of macOS in one job, so that a push waits for one machine. A
   # check that fails does not keep the next from running. A pull request leaves
