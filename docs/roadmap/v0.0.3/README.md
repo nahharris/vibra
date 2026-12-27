@@ -1,28 +1,23 @@
 # Vibra v0.0.3
 
-**Planned pre-alpha release.** Vibra compiles the whole supported language to
-native executables on Windows, Linux, and macOS, and `vibra build` ships. The
-interpreter is the semantic reference and the engine of `run`, `test`, and
-`eval`.
+**Pre-alpha, M3 in preparation.** M1 and M2 established native parity for
+the executable corpus on Windows, Linux and macOS. The public `vibra build`
+command remains unavailable. The interpreter is the semantic reference
+and the engine of `run`, `test` and `eval`.
 
 | Order | Milestone | Evidence |
 | --- | --- | --- |
-| M1 | [The whole language on native code](m1/README.md) | Every executable case agrees across the interpreter, the stepper, and a linked Windows executable. |
-| M2 | [Three platforms](m2/README.md) | Real processes on Windows x64, Linux x86-64, and macOS arm64 match the interpreter, with no pending case. |
+| M1 | [The whole language on native code](m1/README.md) | [Exited](m1/exit.md) with parity across the interpreter, stepper and linked Windows processes. |
+| M2 | [Three platforms](m2/README.md) | [Exited](m2/exit.md) with 527 executable cases matched on each of Windows x64, Linux x86-64 and macOS arm64. |
 | M3 | [Build, distribution, and cutover](m3/README.md) | `vibra build` with a manifest, byte-identical rebuilds, a clean-machine install, and native execution as a qualified profile. |
 
 ## Design handoff
 
-**Step breakdown open for review.** Start with the [user stories and design](design.md).
-Resume decisions in the [contract queue](contracts.md). Use the
-[implementation handoff](handoff.md) for accepted work. Track each PR in its milestone table.
-The Nexus numbers map those steps back to the original packages.
-
-| Planned integration branch | First assignment |
-| --- | --- |
-| [v0.0.3/m1](m1/README.md#step-table) | Review inherited M4 obligations and bound the native test process |
-| [v0.0.3/m2](m2/README.md#step-table) | Settle eight-bit process outcomes before porting |
-| [v0.0.3/m3](m3/README.md#step-table) | Freeze build provenance and publication |
+Resume at [M3 step 01](m3/steps/01.md) on the `v0.0.3/m3` integration
+line. Review C4.2 in the [contract queue](contracts.md) before
+implementing the manifest, publication or CLI. The [M3 table](m3/README.md#step-table)
+tracks blockers and evidence. See the [design](design.md) for user outcomes
+and the [handoff](handoff.md) for the baseline and checks.
 
 ## Starting point
 
@@ -91,5 +86,5 @@ toolchain and runtime; it is not operating-system confinement of foreign
 machine code.
 
 Each milestone needs an approved contract and a step plan under the
-[execution model](../execution.md) before its implementation begins. No gate
-of this release is evidenced yet.
+[execution model](../execution.md) before its implementation begins.
+The release gate stays open through [M3's final audit](m3/steps/11.md).

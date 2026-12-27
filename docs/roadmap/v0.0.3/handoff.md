@@ -1,6 +1,6 @@
 # v0.0.3 implementation handoff
 
-**Proposed design for review.** The release [gate](README.md#release-gate)
+**Resume at M3.** The release [gate](README.md#release-gate)
 and the three milestone READMEs define scope. Each tracking row links to a
 guide. Read the brief, the common procedure below and the corresponding
 [Nexus validation lines](../nexus/plan-v0.0.3.md) together. Step numbers
@@ -8,13 +8,55 @@ are local to a milestone. X3 numbers remain stable across the release.
 
 ## Resume design
 
-Draft based on main at `23e6d6e1`. The owner accepted the [test seams](design.md#testing-decisions)
-and left all three breakdowns open for review. Resume at the
-[decision round](contracts.md#decision-round). Check M1 03 and M3 02
-for scope, then verify the graph with `python docs/roadmap/check_design.py`.
-After scope and breakdown approval, [M1](m1/README.md#step-table) 01 checks
-the M4 rulings against the integration base. Step 02 is independent test
-infrastructure. Nothing in this draft starts implementation.
+**Base checked 2026-12-27.** `origin/main` at `73eee2b79` includes
+[M1](m1/exit.md) via [#452](https://github.com/nahharris/vibra/pull/452)
+and [M2](m2/exit.md) via [#454](https://github.com/nahharris/vibra/pull/454).
+The merge tree matches `f592a5598`, the M2 exit commit. The registered
+[three-host sweep](m2/exit.md#the-sweep) tested `e6c702e24`. Only CI and
+M2 records changed between that freeze and the merge. The
+[logs](m2/evidence/13-logs.zip) show 1,929 passing corpus cases on each
+host and 527 matches per executor, with no pending, unavailable or failed
+execution. These counts describe M2.
+
+**Next assignment.** Review [M3 01](m3/steps/01.md) against the
+[five owner answers](contracts.md#decision-round) and the
+[accepted test seams](design.md#testing-decisions). Draft the exact
+C4.2 rules and independent vectors together. Resolve outstanding choices
+with the owner before landing normative changes. Keep `build` unavailable
+until the public step. [The M3 table](m3/README.md#step-table) places
+pair production (12) and publication (13) after 01 and before 02.
+The cutover decision C5 waits for audit, reproduction and install evidence.
+
+From the repository root, check the design and the inherited portable
+identity first. The last command should select the `build_identity` tests
+(15 at this base). Run the linked checks below after building both archives.
+
+```powershell
+git merge-base --is-ancestor f592a5598 HEAD
+python docs/roadmap/check_design.py
+git diff --check
+cargo test --locked --offline -p vibra-workspace --test it -- build_identity::
+```
+
+### Windows baseline on 2026-12-27
+
+Local `x86_64-pc-windows-msvc`, Rust 1.96.1, code at `73eee2b79`.
+The two [archive builds](#verification-and-handback) and the following
+checks exited 0. The first attempt to run a conformance integration test
+while the corpus was active failed before testing. Windows denied Cargo's
+attempt to replace the running executable. The retry ran after it exited.
+
+| Check | Observed |
+| --- | --- |
+| `build_identity::` above | 15 passed |
+| `cargo test --locked --offline -p vibra-build --all-features --test it -- discovery:: refusal:: profile::` | 26 passed |
+| `cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases --no-cache` | 1,929 passed, zero failed, unknown or unavailable. Interpreter, stepper and native each matched 527. Both quotas agreed, with 472 yielding at one. |
+| `cargo test --locked --offline -p vibra-conformance --all-features --test it -- driver:: architecture_boundary:: coverage::gaps:: diagnostic_registry:: spec_examples:: --nocapture` | 68 passed, including the eight controlled refusals and successful retries |
+| `cargo test --locked --offline -p vibra-schema --all-features` | 82 passed for the existing schemas |
+
+These were focused host tests and the independent corpus without a
+qualification target. The full workspace and the three-target sweep were
+not repeated. No M3 capability changed.
 
 ## Start a session
 
@@ -22,15 +64,14 @@ infrastructure. Nothing in this draft starts implementation.
    [execution model](../execution.md), [Nexus design](../nexus/design.md),
    [decisions](../nexus/decisions.md) and [review queue](contracts.md).
    Check the current spec and integration tip against the linked guide.
-2. Start with [M1](m1/README.md#step-table), then [M2](m2/README.md#step-table),
-   then [M3](m3/README.md#step-table). Require approved milestone scope
-   and the prior exit on refreshed main. Use the table’s direct blockers
-   and contract queue. Check actual PRs and ancestry. Work within a milestone
-   may overlap where prerequisites permit. Recheck shared inventory and
-   verifier edits after merging. Only X3-08 investigation may overlap M1
-   across milestones.
-3. Use one branch and PR per step from refreshed `origin/v0.0.3/mN`.
-   Follow the execution model for bootstrap, standing draft and integration.
+2. Refresh main and verify the M2 exit is an ancestor of the M3 base.
+   Check actual PRs, the table's direct blockers and the contract queue.
+   Work within M3 may overlap where prerequisites permit. Recheck shared
+   inventory and verifier edits after merging.
+3. Bootstrap `v0.0.3/m3` from refreshed main with planning files only.
+   Once published, use one branch and PR per step from refreshed
+   `origin/v0.0.3/m3`. Open the standing draft into main when the first
+   step lands, following the [execution model](../execution.md#branch-and-pull-request-model).
    Mark the row in progress with branch and PR. In the completing PR mark
    landed conditional on merge, then backfill the actual merge SHA at the
    next update. Never infer exit from a full table.
@@ -76,8 +117,7 @@ Apply the relevant rows of this matrix.
   independently so identical output cannot conceal a repeated write.
   Registry changes also run the four paths of the shared vectors in
   `ir/external/vectors.rs` and the named Nexus family test.
-- **Publication.** M1 and M2 use existing source diagnostics and public
-  schemas. Private observation changes need version checks, malformed and
+- **Publication.** Private observation changes need version checks, malformed and
   truncated input tests. Changes to observable contracts follow the review
   queue. Update canonical prose, [manual and feature map](../../manual/features.md)
   for programmer-visible changes, schemas and CLI inventory together.
@@ -86,12 +126,11 @@ Apply the relevant rows of this matrix.
 
 ## Accounting
 
-At [M4 exit](../v0.0.2/m4/exit.md#handoff-to-v003-m1), 19 of 361 executable
-cases matched on Windows and the stepper. Of 425 capability rows, 336 had
-M1 as first owner, 88 M2 and one M3. The [M4 follow-up](https://github.com/nahharris/vibra/pull/450)
-removes the cleanup row, yielding 424 total and 335 M1 at `c3bb8b20`.
-Recount at every handoff. These are
-different denominators. Neither count is a coverage target.
+At [M2 exit](m2/exit.md#the-inventories) all 527 parity rows matched in
+all four columns. Of 411 capability rows, 410 were supported everywhere.
+Only `command` / `build` has three gaps, owned by `v0.0.3-m3`. Recount at
+every handoff. The eight [driver cases](../../../conformance/driver) have
+their own test adapter and contribute to neither count.
 
 - [Parity](../../../conformance/native-parity.tsv) follows accepted
   `interpret`, `workspaceRun` and `workspaceTest` programs, including failed
@@ -105,28 +144,13 @@ different denominators. Neither count is a coverage target.
   Check each distinction with a negative mutation.
 - Promote only measured cells. A feature used by several cases can leave
   some pending on another feature. Run `Inventory::conflicts_with` and the
-  inverse coverage checks. Transfer remaining platform debt to M2. Before
-  closing any row completely, use the existing all-supported
+  inverse coverage checks. When closing a row, use the all-supported
   representation in [C1](contracts.md#c1-inventory). Track newly exposed
   gaps by capability and named step in the PR. Exit sweeps include new rows.
 
-### Partial capabilities
-
-At M4, `parity.rs` collects detailed usage mainly for workspace runs.
-For each new root collect the actual reachable uses from checked evidence.
-Treat missing preparation evidence as a failed comparison. Cover the
-stepper separately. A pending cell with an agreeing run stays pending
-until the inventory is updated. A mismatch still fails.
-
-In M1 03 extend the coverage audit so a supported subcase can be measured
-while the residual refusal remains explicit. Give accepted and residual
-subcases distinct tested predicates and keys if the old key conflates them.
-Preserve the old obligation and account for both directions in the audit.
-For example, constructing a scalar record at 09 does not prove a record
-holding a plan at 55. A probe of the latter must still fail closed until
-that step. Likewise test the later interface-plan and closure combinations.
-Recompute operation reachability whenever an argument type becomes available.
-Update the frozen M4 truth checks alongside each change.
+The command audit reads the CLI inventory in `coverage/gaps.rs`. Keep
+the unsupported row until 02 can demonstrate the real command on each
+host. A matched harness process alone cannot close that row.
 
 ## Verification and handback
 
@@ -136,13 +160,17 @@ archives before running linked tests. Check each exit status individually.
 ```powershell
 cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
 cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
+cargo test --locked --offline -p vibra-conformance --all-features --test it -- driver:: architecture_boundary:: coverage::gaps:: --nocapture
 cargo test --locked --offline -p vibra-build --all-features
 cargo test --locked --offline -p vibra-conformance --all-features differential
 cargo test --locked --offline -p vibra-conformance --all-features coverage
 cargo test --locked --offline --workspace --all-targets --all-features
-cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases --target x86_64-pc-windows-msvc
+cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases --target x86_64-pc-windows-msvc --no-cache
 ```
 
+Use the actual [host triple](README.md#supported-targets) in the last
+command. Run the Cargo commands in sequence. On Windows a running corpus
+executable can prevent Cargo replacing it for an integration test.
 Also run the [lint, documentation and boundary checks](../nexus/validation.md#before-merging-a-package).
 Record nonempty focused selections. A zero exit with missing native lines
 cannot qualify a platform. Preserve raw logs for each gate under the

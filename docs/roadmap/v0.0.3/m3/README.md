@@ -1,8 +1,22 @@
 # v0.0.3 M3: build, distribution, and cutover
 
-**Planned.** [M2](../m2/README.md) qualifies all three platforms. This
-milestone ships `vibra build`, makes builds reproducible, proves a clean
-install, and makes native execution a qualified profile of the release.
+**In preparation.** [M2 exited](../m2/exit.md) on all three platforms.
+The owner confirmed the scope and split on 2026-12-27. Start with
+[01](steps/01.md), the specification prerequisite. [C4.2](../contracts.md#c4-build-record-and-publication)
+still needs an exact contract. No M3 step has landed.
+
+## Starting evidence
+
+The [handoff](../handoff.md#resume-design) records the integration base.
+Use these distinctions when reviewing the first changes.
+
+| What exists at M2 exit | What M3 must demonstrate |
+| --- | --- |
+| [527 executable cases](../m2/exit.md#the-inventories) matched per platform. The only open capability row is `command build`. | 02 demonstrates the public command on each host before promoting its cell. The eight [controlled driver cases](../m2/evidence/12-driver-diagnostics.md) stay separate from parity. |
+| [Portable identity tests](../../../../crates/vibra-workspace/tests/it/build_identity.rs) cover sources, dependency content, startup symbols and snapshot pairing. | 01 fixes the external record and 12 binds actual emitted bytes to those inputs. |
+| [Discovery](../../../../crates/vibra-build/src/tools.rs) can check caller-supplied versions. [Archive inspection](../../../../crates/vibra-build/src/contents.rs) recognizes target and launcher profile. | 12 enforces installed pins, including the archive digest. 04–06 reproduce the pair. 07 delivers the same profiles. |
+| [The link pipeline](../../../../crates/vibra-build/src/pipeline.rs) removes an existing output before linking. | 12 links only to private staging. 13 preserves a previously selected pair even if a new link fails. |
+| [The CLI inventory](../../../../crates/vibra-cli/src/inventory.rs) recognizes `build` as unavailable. [Architecture tests](../../../../crates/vibra-conformance/tests/it/architecture_boundary.rs) forbid the CLI and workspace from reaching any native crate. | 02 isolates the build dependency, keeps the workspace independent of the backend and proves interpreter commands work without link tools. |
 
 ## Scope
 
@@ -39,10 +53,11 @@ The work packages are X3-23 to X3-27 of the
 
 ## Manifest and admission
 
-- **Three identities, kept apart.** A source change moves the portable input
-  identity. A target, link, or ABI change moves the artifact identity. A
-  change of authority policy is visible by itself, so it can be reviewed
-  without reading either of the other two.
+- **Separate identities.** The selected binary and workspace revision
+  participate in the portable identity. The platform triple and pins
+  belong to provenance. Only a change in executable bytes moves the
+  artifact digest. Policy and approval identities are independently
+  reviewable even though their documents also affect the revision.
 - **Admission before the entry.** The descriptor and manifest checks cover
   the ABI, the registry, and the driver, world, and policy requirements. The
   static effect and guard reports stay bound to the exact code, even though
@@ -52,8 +67,8 @@ The work packages are X3-23 to X3-27 of the
 - **No hash cycle.** Identities are computed in prerequisite order: inputs,
   object, executable, manifest payload, signature. A payload excludes its
   own hash and signature. Signing comes after the reproducibility
-  comparison. Changed pinned tooling is a changed identity, never a cache
-  hit.
+  comparison. A change to pinned tooling changes provenance and invalidates
+  reuse even if the executable bytes happen to match.
 
 ## Exit evidence
 
@@ -72,32 +87,36 @@ registry, a debugger, and service recovery.
 
 ## Design decisions and gate map
 
-- **01–03** start at `workspace::run::prepare_target` in the workspace
-  crate. Pair the resulting checked target with its original snapshot in
-  `PreparedBuild`. Pass immutable data to `build_object`. Only the driver
-  discovers tools and calls `link_object`. Reject the wrong archive by
-  content digest and build profile, including harness versus system, even
-  with a newer timestamp (M4 B-11). Resolve [C4](../contracts.md#c4-build-record-and-publication)
-  before exposing any new fields. Keep the CLI usable without link tools
-  for interpreter operations. Make the paths of the command line absolute
-  before they reach the driver: `link.exe` reads an argument that starts
-  with `@` as a file of options.
+- **Steps 01, 12, 13, 02 and 03.** The owner split the original 02 so a
+  failed link and an interrupted publication have independent tests.
+  01 gives both steps the same canonical pair and refusal vectors. 12
+  produces a pair from a checked target. 13 can exercise replacement and
+  recovery using the fixed pairs from 01 without a linker. 02 needs both
+  to report success through the real CLI. 03 audits that result against
+  independent inputs and embedded admission data.
 - **04–06** compare raw bytes of the executable and manifest separately.
   After dependency fetch, disable network access, isolate output and cache
   roots, change checkout lengths and rebuild from scratch. Record the first
   differing offset, object and archive hashes and resolved inputs on
-  mismatch. Never normalize the files being compared. If signing changes
-  bytes, identify the signed distribution separately in release evidence.
+  mismatch. Never normalize the files being compared. M2 observed an
+  [ad hoc linker signature](../m2/evidence/03-macos-process.md#signature)
+  on macOS. 06 must demonstrate the pre-signing comparison and separately
+  identify and run the signed deliverable.
 - **07** starts from the [v0.0.2 gate](../../v0.0.2/README.md#release-gate).
   Preserve its failing test, query, preview, apply, retest and negative
   approval controls. Build the repaired target offline. Move the product
   to a clean Windows runtime location without the source or toolchain.
   Check arguments, redirected streams, files, required refusal, optional
   absence, typed failure and process exit against frozen expectations.
-- **08–11** require the matrix before qualification, then repeat it on the
-  final candidate. Publish per-target logs, both suite counts, manifest
-  round-trips, byte comparisons, clean-machine transcript and audit links
-  here. Verify claims against the installed command inventory.
+- **08–11** require [C5](../contracts.md#c5-qualification) after the
+  identity audit and install evidence, then repeat the matrix on the
+  final candidate. 09 enforces the qualified profiles. 10 checks the
+  installed inventory against that requirement. 11 records both suites,
+  raw comparisons, the clean-machine run and the audit of every
+  [M2 assumption](../m2/exit.md#open-and-trusted). Revisit the
+  [Linux random source](../m2/driver-audit.md#the-random-source) explicitly.
+  The inventory does not exercise the fallback when a standard stream
+  was closed.
 
 ### Identity checks
 
@@ -110,6 +129,7 @@ Distribution verification checks the file against the manifest independently.
 | --- | --- |
 | Move checkout only | Same revision, portable identity and output bytes |
 | Edit a contributing comment | Revision and semantic identity change. Check the exact emitted bytes independently. |
+| Change an unused helper in a contributing module | The source digest and revision move. The helper stays outside the entry's dependency evidence. |
 | Change a target pin or ABI alone | Portable inputs unchanged. Platform provenance changes. A changed binary has a different artifact digest. |
 | Change a policy or approval file | Its own identity and workspace revision change, so semantic identity also changes. Verify admission again. |
 | Tamper with one executable byte | Digest mismatch before distribution. Do not execute the damaged file. |
@@ -121,15 +141,18 @@ cannot change the binary digest.
 
 ## Step table
 
-Draft for `v0.0.3/m3`. [Session procedure](../handoff.md#start-a-session)
-and [decision state](../contracts.md) apply. IDs are stable references.
-Use the first eligible row, including when its blockers have higher IDs.
-The final row requires every branch of this graph.
+Integration branch `v0.0.3/m3`. Follow the [session procedure](../handoff.md#start-a-session)
+and [decision state](../contracts.md). IDs stay stable. Steps 12 and 13
+were split from 02. Use the lowest eligible ID. Steps 03–06 can run
+independently after 02. Step 07 needs reproducible builds from all
+three hosts. Step 08 needs both 03 and 07, plus the C5 decision.
 
 | Step | Package | Guide | Blocked by | Status | PR and merge |
 | --- | --- | --- | --- | --- | --- |
 | 01 | X3-23 | [Freeze the build contract](steps/01.md) | — | not started | — |
-| 02 | X3-23 | [Build a binary](steps/02.md) | 01 | not started | — |
+| 12 | X3-23 | [Produce a pinned executable and manifest](steps/12.md) | 01 | not started | — |
+| 13 | X3-23 | [Publish and recover a generation](steps/13.md) | 01 | not started | — |
+| 02 | X3-23 | [Build a binary](steps/02.md) | 12, 13 | not started | — |
 | 03 | X3-23 | [Identity and admission audit](steps/03.md) | 02 | not started | — |
 | 04 | X3-24 | [Windows reproduction](steps/04.md) | 02 | not started | — |
 | 05 | X3-24 | [Linux reproduction](steps/05.md) | 02 | not started | — |
