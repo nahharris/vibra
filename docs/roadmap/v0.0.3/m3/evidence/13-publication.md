@@ -1,6 +1,6 @@
 # M3 step 13 · Publication and recovery
 
-**Verification pending.** [Step 13](../steps/13.md) starts at
+**Verified on all three hosts.** [Step 13](../steps/13.md) starts at
 `dc8b9d31a` on `v003-m3/13-publication` in
 [#506](https://github.com/nahharris/vibra/pull/506). The expected
 observations below were recorded at `afa417cf` from the merged
@@ -247,9 +247,9 @@ cargo test --locked --offline -p vibra-build --all-features --test it -- pair:: 
 ```
 
 The macOS job includes conformance in its workspace selection, replacing
-`--exclude vibra-conformance` with `--no-fail-fast`. Windows also ran the
-following command with exit 0, passing three unit and 24 integration
-tests without a failure or ignored test.
+`--exclude vibra-conformance` with `--no-fail-fast`. Windows and macOS
+also ran the following command with exit 0. Each passed three unit and
+24 integration tests without a failure or ignored test.
 
 ```sh
 cargo test --locked --offline -p vibra-workspace --all-features --lib --test it -- build_identity:: build_evidence:: identity::evidence::
@@ -261,6 +261,7 @@ cargo test --locked --offline -p vibra-workspace --all-features --lib --test it 
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Linux | 7 | 4 | 6 | 4 | 14 | 10 | 21 | 66 |
 | Windows | 7 | 4 | 6 | 4 | 12 | 10 | 18 | 61 |
+| macOS | 7 | 4 | 6 | 4 | 14 | 10 | 21 | 66 |
 
 The [Ubuntu job](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161182858169)
 on image `20261214.36.1` again passed all 66 publication tests. All
@@ -291,6 +292,19 @@ manifest sha256:e7f918ceeb3419fe6644c409e7012aa86d3531298b1f6184883f590b74e184d2
 GitHub cancelled the [first macOS attempt](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161182858209)
 before assigning an ARM64 runner. The job produced no test observations.
 
+The [macOS retry](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161190075954)
+on image `macos26 20261215.0569.1` passed 66 publication tests,
+including all 109 writer interruptions and 107 injected failures.
+The executable, output root and coordination file substitutions ran.
+The five filesystem tests passed, including both case alias checks.
+Both pair tests passed and the program exited 7.
+
+```text
+verified system pair aarch64-apple-darwin Versions { sdk: "26.5", compiler: "Apple clang version 21.0.0 (clang-2100.1.1.101)", linker: "@(#)PROGRAM:ld PROJECT:ld-1267" } archive sha256:c56d8259ffbf8d0e1e2a392d7f442344adcfd12121e1b2dd342b86eb6099ca39
+object sha256:961fbd6e2988981d7657d0bec33672a2e52b19d67a0760f3d2f20f2ca78bb187 executable sha256:83bb32682e2e7d11f5d2a0f7fe050ca6dbb2acaf0bed96b9e4b790266fee17ac
+manifest sha256:d239cc008042e01128599056888f7967675cb2fea390499ede2ba8a5529ef25a exit 7
+```
+
 ### Regression checks
 
 The [run on `f7e0c2258`](https://github.com/nahharris/vibra/actions/runs/52126365279)
@@ -306,7 +320,8 @@ tests were the recursion and stack measurement probes and their two
 child entry points.
 
 The conformance integration suites reported
-[371 passes on Linux](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161182858268)
+[371 passes on Linux](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161182858268),
+[371 on macOS](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161190075954)
 and [370 on Windows](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161182858482)
 with zero failures. On each host the [timing measurement](../../../../../crates/vibra-conformance/tests/it/facts_cost.rs)
 was ignored because it requires an isolated run. All six `driver::`
@@ -329,13 +344,14 @@ owned by M3. These counts describe the tables at this commit.
 
 ### Hosted corpus
 
-The [Windows corpus](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161182858336)
-and [Linux corpus](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161182858404)
+The [Windows](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161182858336),
+[Linux](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161182858404)
+and [macOS](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161190075954) runs
 on `f7e0c2258` each passed 1,929 cases, with zero failed, unknown or
 unavailable. The profile counts were 181 reader, 873 static, 566
 interpreter and 309 tooling cases. The interpreter, stepper and native
 executor each matched 527 cases, with zero pending, unavailable or
 failed. The stepper and native executor agreed across quotas, each
-yielding at quota one in 472 cases. Both native baseline checks passed.
+yielding at quota one in 472 cases. All three native baseline checks passed.
 The Linux fuzz smoke run reported zero findings in 6,500 iterations
 across four targets at depth limit 256.
