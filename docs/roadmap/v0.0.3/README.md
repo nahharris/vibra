@@ -1,6 +1,6 @@
 # Vibra v0.0.3
 
-**Pre-alpha, M3 in preparation.** M1 and M2 established native parity for
+**Pre-alpha, M3 in progress.** M1 and M2 established native parity for
 the executable corpus on Windows, Linux and macOS. The public `vibra build`
 command remains unavailable. The interpreter is the semantic reference
 and the engine of `run`, `test` and `eval`.

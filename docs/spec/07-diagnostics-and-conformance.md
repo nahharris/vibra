@@ -449,13 +449,13 @@ change to this table, with a positive case and a nearest negative case.
 | an MCP or tool action the server's permissions, or an approval the caller pinned, deny | `@tool.actionDenied`, no location; for a pinned approval, related to every voiding cause in the order of the approval's `causes` list |
 | a tool limit reached, with an unknown, incomplete status | `@tool.limitExceeded`; the predicate when the limit stopped an obligation, whose status is then `unknown` and which gets no `@contract.unproved`; for [source nesting](05-tooling.md#program-arguments-execution-and-evaluation), the first token in source order nested more than the limit, the document's only diagnostic; for a test item that exhausts its work, attributed to the item; otherwise no location |
 | a value that cannot be shown: a function, a plan, or a grant, including one an interface value holds | `@tool.unsupportedValue`, the observed expression when one exists; for the root of an [`interpret` case](#case-operations-and-inputs), its whole declaration |
-| a build for a platform the toolchain does not emit | `@tool.unsupportedTarget`, no location |
+| an unsupported or non-host build triple | `@tool.unsupportedTarget`, no location |
 | a missing platform linker, including the Linux compiler driver | `@tool.missingLinkTool`, no location |
 | a required SDK or sysroot absent at discovery, including missing C library startup or link files queried through the Linux compiler driver | `@tool.missingSdk`, no location |
-| an installed SDK, compiler or linker outside its version pin | `@tool.incompatibleToolchain`, no location |
+| a missing SDK, compiler or linker version pin, unrecognized installed version or version mismatch | `@tool.incompatibleToolchain`, no location |
 | a selected linker that fails to start or runs and fails | `@tool.linkFailed`, no location |
-| a file or directory of a build that cannot be read or written | `@tool.buildFileFailed`, no location |
-| a runtime archive declaring another target or launcher profile before linking, or an artifact whose ABI, registry, or identities the runtime cannot admit | `@tool.incompatibleArtifact`, no location |
+| a failed build file or directory operation, unsafe destination or publication lock timeout | `@tool.buildFileFailed`, no location |
+| a pre-link archive target or launcher mismatch, missing or mismatched archive digest pin, build pair verification mismatch, or an artifact whose ABI, registry, or identities the runtime cannot admit | `@tool.incompatibleArtifact`, no location |
 | a [conflicting fixture](04-programs-and-packages.md#test-worlds-and-grants) of `TestWorld.directory`: a `files` key that is empty or a proper prefix of another key | `@test.conflictingFixture`, the `await` of the call; the test is `@test.invalid` |
 
 - Both traps mean the toolchain or runtime is wrong, not the program's
@@ -529,6 +529,7 @@ this specification. They are never regenerated from an engine's output.
 | `eval` | one confined tree with its `project.vibon`, a subject, `arguments`: files each holding one `@value.v2` document | the canonical result document, or an observation error, or the diagnostics of a refused or limited evaluation |
 | `workspaceRun` | the same tree, one binary target | one `@targetRun.v2` document: startup, the entry's result, and the ordered audit trace in the supplied world |
 | `workspaceTest` | the same tree | one suite result with each test's trace, each test in a fresh world |
+| [`workspaceBuild`](#public-build-cases) | one confined tree, optional target and platform selectors | the public build response and the selected pair, without execution |
 
 - A case with several kinds of input states its operation.
 - A case names its inputs with the keys `source` (a source document),
@@ -601,6 +602,38 @@ this specification. They are never regenerated from an engine's output.
   example and the nearest failing one.
 - A handler that does not exist is unavailable and fails any gate that needs
   it.
+
+### Public build cases
+
+A `workspaceBuild` case MUST name the `nativeV1` profile. Its closed
+`[inputs]` table contains `tree` and optionally `target` and `triple`.
+Each selector is one nonempty string argument. Omission leaves the
+argument out. In `triple` only, the case spelling `host` supplies the
+runner's exact host triple to `--target`. All other arguments pass
+literally, including invalid selectors. The adapter MUST use the
+installed driver on a fresh private copy of the captured tree. It takes
+no tools, fault selectors, output paths or worlds from the case.
+
+Alongside the usual verdict and diagnostic expectations, `[expect]`
+names `commandResult`, the exact command result atom as a string. Only
+success requires and permits `target` and `semanticIdentity`, the selected
+binary atom and independently calculated portable digest as strings.
+Success is `accepted`, invalid input and a refuted check are `refuted`,
+and an incomplete check or operational refusal is `unknown`. A trap or
+unavailable command fails the case. A runner lacking required host
+prerequisites MUST report the missing coverage even if the expected
+result is a refusal.
+
+Validate the [response](05-tooling.md#build-results), exit, status,
+revision, approval facts, diagnostics and payload against the inputs and
+expectations. On success independently resolve the [selection](05-tooling.md#build-publication),
+recompute the slot and both file digests, decode and re-encode the
+manifest and compare its evidence, executable path and identities with
+the capture, installed profile, files and response. On a selector or
+pre-publication refusal the fresh tree MUST have no selected pair.
+The adapter MUST NOT launch the executable. A public case never counts
+as a differential execution or a runtime admission observation.
+The controlled cases below exercise failures unavailable through source.
 
 ### Controlled driver cases
 
@@ -1172,7 +1205,7 @@ smaller profile.
 | `staticV2` | `readerV2` plus names, types, guards, effect rows, project and binding validation | `projectDecode`, `sourceGraph`, `resolve`, `workspaceCheck` |
 | `interpreterV2` | `staticV2` plus reference execution, the operation registry, fake and system worlds | `interpret`, `eval`, `workspaceRun`, `workspaceTest` |
 | `toolingV2` | `staticV2` plus the query, edit, schema, CLI, and MCP contracts in the reported inventory | `format`, `query`, `edit` |
-| `nativeV1` | `staticV2` plus verified execution IR, the native runtime, code generation, linking, launch, and native observations | `driverBuild` (test-only), plus the executable cases of `interpreterV2` on native code |
+| `nativeV1` | `staticV2` plus verified execution IR, the native runtime, code generation, linking, launch, and native observations | `workspaceBuild`, `driverBuild` (test-only), plus the executable cases of `interpreterV2` on native code |
 | `fullV2` | everything a release requires: language, library, projects, tooling, interpreter, and native targets | none of its own: it includes every profile |
 
 Each [case operation](#case-operations-and-inputs) is the own operation of

@@ -8,6 +8,7 @@ use serde::Serialize;
 
 use crate::SCHEMA_VERSION;
 use crate::approve_payload::ApprovePayload;
+use crate::build_payload::BuildPayload;
 use crate::capability::CommandCapability;
 use crate::diagnostic::{DiagnosticDocument, SpanDocument};
 use crate::edit_plan::EditPayload;
@@ -271,9 +272,9 @@ pub struct ApprovalRecord {
 
 /// The payload, keyed by the command, each published by its own schema
 /// under `schemas/v2/payloads/`. The `help`, `fmt`, `check`, `test`, `run`,
-/// `query`, `eval`, `edit`, `lint`, and `reference` payloads carry their
-/// fields; the others are the empty object until their commands are
-/// supported.
+/// `build`, `query`, `eval`, `edit`, `approve`, `lint`, and `reference`
+/// payloads carry their fields; the others are the empty object until their
+/// commands are supported.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum Payload {
@@ -289,6 +290,8 @@ pub enum Payload {
     Test(TestPayload),
     /// The payload of `run` once its target was selected.
     Run(Box<RunPayload>),
+    /// The payload of `build` once its target was selected.
+    Build(Box<BuildPayload>),
     /// The payload of `query`.
     Query(Box<QueryPayload>),
     /// The payload of `eval`.
@@ -312,7 +315,8 @@ impl Payload {
     /// `test` payload's counts, which are neither lists nor strings. Nothing
     /// in it grows with the input but the fields its schema requires to name
     /// the command's subject: `fmt`'s `path`, `run`'s `target`, and
-    /// `approve`'s `target` and `path`. The help
+    /// `approve`'s `target` and `path`. The exhausted `build` payload names
+    /// no target and no triple, and states no output. The help
     /// payload belongs to a successful help only, so its exhausted form is
     /// the empty payload.
     #[must_use]
@@ -357,6 +361,7 @@ impl Payload {
                 },
                 trap: None,
             })),
+            Self::Build(build) => Self::Build(Box::new(build.exhausted())),
             Self::Query(query) => Self::Query(Box::new(query.exhausted())),
             Self::Eval(eval) => Self::Eval(Box::new(eval.exhausted())),
             Self::Edit(edit) => Self::Edit(Box::new(edit.exhausted())),

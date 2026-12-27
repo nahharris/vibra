@@ -74,6 +74,7 @@ short, preferably one word: `edit imports` organizes imports.
 | `GLOBAL` | `--format human\|json` (default `human`) and `--workspace PATH` (default: the current directory), each at most once, before the command |
 | `PATH`, `DEST` | a workspace-relative path, written with `/` in results, confined beneath the workspace root |
 | `TARGET` | the atom naming one validated local target, such as `@app`; never a file path |
+| `TRIPLE` | a nonempty Unicode argument naming a platform, compared exactly. A name outside the host's supported profile is an unsupported target. |
 | `DATA` | one canonical VIBON value holding the complete typed target or dependency record |
 | `NAME` | the name of a target, or the key of a dependency, which is the name of the library it binds |
 | `SUBJECT` | a [query subject](#workspace-queries): one atom, a position, or `@workspace` |
@@ -116,8 +117,8 @@ short, preferably one word: `edit imports` organizes imports.
   target, or a library given to `run` or `build`, is invalid input. So is a
   `TARGET` that is not an atom, as in `run tool`, or that names no local
   target, as in `check @nope`: the result is `@command.invalidInput`, with
-  no diagnostic. `run` selects its target before it checks anything and
-  then checks that target, so a selector that names no binary target is
+  no diagnostic. `run` and `build` select the target before checking source
+  and then check that target, so a selector that names no binary target is
   answered with no diagnostic whatever the sources hold.
 - An operand of `--expect-approval` or `--expect-revision` that is not a
   `DIGEST` can equal no identity: on every supported command that takes the
@@ -166,8 +167,19 @@ arguments. The argument operation observes exactly these values. An argument
 that is not Unicode is that operation's typed error, not malformed command
 input. A test takes no program arguments; its world supplies them.
 
-**Run and test** execute on the reference interpreter and MUST NOT need a
+**Run, test and eval** execute on the reference interpreter and MUST NOT need a
 linker.
+
+**Build** checks one binary with the same workspace engine as `run`.
+Omitting `--target` selects the host triple. An explicit triple MUST
+select the same platform as the host. No fallback, cross-link, network
+fetch, project tool override or test launcher is permitted. The driver
+MUST use the original immutable snapshot and the preparation made from
+it. The publication of [build products](04-programs-and-packages.md#build-products)
+does not edit the input tree. The edit options `--write`,
+`--expect-revision` and `--expect-approval` do not apply to `build`.
+Building neither acquires the target's grants nor runs its startup or
+entry. The public command has no MCP counterpart.
 
 **Run** validates the target's binding recipes, acquires its grants in the
 [startup order](04-programs-and-packages.md#startup-order) the programs
@@ -493,7 +505,9 @@ Every structured response is a closed object with these fields:
 | `@command.trap` | 5 | `unknown` | a registered toolchain or runtime defect |
 | `@command.programFailed` | 6 | `unknown` | the program returned a non-zero `ExitCode` |
 
-A mutating command's outcome is one of these; `written`, per document,
+Publication of build products has its own [result rules](#build-results).
+It does not mutate workspace inputs. A mutating command's outcome is
+one of these. The field `written`, per document,
 states the commit and the result states the verdict. `fmt` and `approve`
 write one document and carry `written` beside `path`; an edit plan carries
 `written` in each entry of `documents`, and its `applied` is `true` exactly
@@ -1707,6 +1721,158 @@ By default the server reads only and executes no project code.
 - A disconnect or cancellation is an explicit incomplete outcome. It does
   not show that an action already dispatched did not happen.
 
+## Build results
+
+The version 2 [command envelope](#versioned-envelope-and-results) and
+the six [build payload fields](#command-payloads) apply. The manifest
+in the payload is the canonical text of the typed `@build.v3` record,
+without layout or a final LF. Its file uses the [document layout](04-programs-and-packages.md#decoded-values-and-canonical-bytes).
+The command MUST validate both and check that they encode the same
+record. The identities, target and triple MUST agree with that record.
+The executable path uses project-relative components and `/` separators.
+Human success prints that path and one LF. Human failures print no path
+on stdout. The full envelope is validated and budgeted in either format.
+
+Until the tool supports the command the ordinary unavailable rule applies.
+Once supported, the first applicable outcome below decides the response.
+In the table an empty response payload is `{}` with no revision and no
+approvals. Separately, if the tool cannot validate its own response,
+its fallback trap carries `{}`, no approvals and any captured revision.
+After selection, keep the captured revision and approval facts. A failed
+selection of a binary is invalid input. A **failed build payload** gives
+the selected target and requested or default triple with `executable`,
+`manifest`, `semanticIdentity` and `artifactIdentity` all null. The four
+fields MUST be present and non-null together on success only.
+
+| Ending | Result, exit and status | Payload and diagnostics |
+| --- | --- | --- |
+| Malformed arguments before capture | `@command.invalidInput`, 2, `unknown` | Empty, no diagnostic |
+| Package hold refused | `@command.operationalFailure`, 3, `unknown` | Empty, `@project.busy` |
+| Project capture failed | `@command.diagnostics`, 1, `refuted` | Empty, capture diagnostics |
+| Absent, ambiguous or non-binary selection | `@command.invalidInput`, 2, `unknown` | Empty, no diagnostic |
+| Check prevents admission | `@command.diagnostics`, 1, `refuted` or `unknown` under the ordinary limit and obligation rules | Failed build payload, check diagnostics |
+| Invalid checked program detected by the toolchain | `@command.trap`, 5, `unknown` | Failed build payload, `@runtime.invalidCheckedProgram` |
+| [Driver refusal](#native-driver-refusals), including a failed reopen after publication | `@command.operationalFailure`, 3, `unknown` | Failed build payload, the first driver error |
+| Complete pair published and verified on reopen | `@command.ok`, 0, `passed` | Full build payload for this generation |
+
+Keep check warnings in order. The ordinary limit rules override the
+table. Before moving a selection record, the tool MUST budget the largest
+complete response it can return, including any failure after a move.
+Count the compact UTF-8 JSON bytes including one final LF. Equality with
+`outputBytes` fits. One byte over MUST prevent selection and produce
+the exhausted envelope with `@tool.limitExceeded`, `unknown` and
+`complete: false`. The exhausted build payload uses empty strings for
+`target` and `triple` and four nulls. An empty payload stays empty.
+An otherwise successful build then returns `@command.diagnostics`, exit 1.
+An already greater failure keeps its result and exit. A failure after
+selection MUST set `complete: false`. No failure returns an earlier
+generation's path as this attempt's output.
+
+## Build publication
+
+One **generation** is an immutable pair of files in its own directory.
+One **selection** identifies a generation that was published. The
+following protocol applies to the driver and readers of build products.
+The system launcher reads neither selection nor manifest.
+
+### Names and confinement
+
+The slot for one binary and platform is `.vibra-build/K` inside the
+project. `K` is the 64 lower-case hexadecimal digits of SHA-256 over
+the UTF-8 bytes of `vibraBuildSlotV1`, one zero byte, the selected atom
+including `@`, one zero byte and the triple. A generation name is `g`
+and 32 lower-case hexadecimal digits chosen by the driver. The driver
+MUST exclusively create a fresh directory of that name directly in the
+slot. A collision permits a fresh name or a file failure, never reuse.
+The files inside it are `program.exe` on Windows or `program` elsewhere,
+and `program.build.vibon`. Linker scratch files belong outside the pair.
+Neither the slot nor the generation name enters either file.
+
+The driver MUST refuse an output root overlapping a source root, a
+dependency package, or a captured input. It MUST work on one supported
+local volume through held directories and verify exact names, object
+identity and containment before use and after replacement. Refuse links,
+aliases, mount crossings, non-regular files, multiple links to a file,
+a substituted parent or a collision with an unrelated entry at a
+reserved name. Never recursively replace or clear an existing tree.
+An operation that cannot enforce these rules fails closed.
+
+### Selection records
+
+`current.vibon` and `previous.vibon` in the slot each hold one closed
+record. The fields below are required in schema order. Use the
+[canonical file layout](04-programs-and-packages.md#decoded-values-and-canonical-bytes).
+
+| Field | Type and value |
+| --- | --- |
+| `format` | `@buildSelection.v1` |
+| `target` | The selected binary atom |
+| `triple` | `Str`, the supported platform triple |
+| `generation` | `Str`, one generation name in this slot |
+| `executableDigest` | `Str`, the digest of the exact executable file |
+| `manifestDigest` | `Str`, the digest of the exact manifest file including layout and LF |
+
+Each digest is `sha256:` followed by 64 lower-case hexadecimal digits.
+To verify a selection, decode it, match the requested target and triple,
+open both files from its one named directory, compare both raw digests,
+decode and validate the manifest and match its target, triple, output name
+and artifact identity. Check the portable preimage from its recorded
+fields. A match on executable bytes alone MUST NOT admit a substituted
+manifest. The selection serves local consistency. It conveys no grant and
+does not authenticate a distributor.
+
+### Commit and recovery
+
+1. Finish shared package capture and release the package holds before
+   taking a publication lock. Stage in a new generation, flush the two
+   files and their directory, verify them and budget the response.
+   Staging MUST NOT alter any selection or any earlier pair.
+2. Cooperating processes MUST share one persistent `publish.lock` file
+   per slot. Use the [package lock](#transactional-edit-plans) handle and
+   identity rules with a two-second acquisition bound. Readers hold it
+   shared through selection and verification. Writers hold it exclusive
+   from reading the prior selection through final verification. Writers
+   serialize in lock order, with no second snapshot or edit lock.
+3. Resolve current once. If absent or invalid, only a separately verified
+   previous selection may substitute. Treat absent or corrupt records or
+   pairs as ineligible. A permission, confinement or other I/O failure
+   stops the operation. If neither is eligible a reader gets no pair and
+   a writer starts fresh. Never select a directory found by scanning,
+   by age, or by the mere presence of two valid files.
+4. If current verified, first install its record as previous. When
+   recovering from previous leave it intact. Install the fresh selection
+   as current only after the pair and any updated previous record have
+   been verified. For each installation exclusively stage a sibling
+   regular file, flush it, atomically rename it over the destination,
+   check the installed object, flush the directory and reopen. The
+   successful rename of current is the single publication point.
+5. Read back current and its pair under the writer lock and verify the
+   exact new generation before reporting success. Do not fall back for
+   this check. A post-commit error reports failure without a second
+   publication or a rollback. A later reader applies rule 3. A writer
+   may discard only its own unselected scratch data. Published generation
+   paths stay usable until explicitly removed by their owner.
+
+Use a single same-directory rename by handle with replace semantics
+on Windows and `renameat` for replacement on Linux and macOS. Use
+`FlushFileBuffers` for regular files on Windows and `fsync` for files
+and directories on Unix, with the additional macOS full flush where
+supported. Windows relies on the local filesystem's metadata ordering
+where directory flush is unavailable. The interruption table concerns
+process termination. Power-loss durability depends on those filesystem
+and storage assumptions.
+
+| Last operation before interruption | First publication | Replacement with a verified old pair |
+| --- | --- | --- |
+| Either file written or flushed, directory flushed, pair verified or budget checked | None | Old |
+| Previous staged, flushed, renamed or reopened, or new current staged or flushed | None | Old |
+| Current renamed, before directory flush or reopen | New if valid, else none | New if valid, else verified previous |
+| Reopen, release of the hold or scratch cleanup | New if valid, else none | New if valid, else verified previous |
+
+If the process dies no response is inferred. On a first build interrupted
+before the rename a retry MUST produce a fresh generation even when the
+abandoned pair is byte-identical.
+
 ## Native driver refusals
 
 For a checked binary target, the driver MUST stop at the first failed
@@ -1714,25 +1880,38 @@ stage in this order. Report one [chapter 07 error](07-diagnostics-and-conformanc
 with no location. Its diagnostic message MUST identify the binary target,
 requested triple and toolchain even when discovery fails.
 
-1. Reject an unsupported triple (`@tool.unsupportedTarget`).
+1. Reject an unsupported or non-host triple (`@tool.unsupportedTarget`).
 2. Discover the linker (`@tool.missingLinkTool` if absent), then the
    required SDK or sysroot (`@tool.missingSdk` if absent). On Linux the
    compiler driver is the link tool. Its absence is `@tool.missingLinkTool`.
    Missing C library startup or link files queried through that driver
    during discovery are `@tool.missingSdk`.
-3. Check installed versions in SDK, compiler, linker order. A pin mismatch
-   is `@tool.incompatibleToolchain`.
+3. Check installed versions in SDK, compiler, linker order against the
+   exact versions supplied by the installed Vibra profile for that triple.
+   A missing required pin, unrecognized version or mismatch is
+   `@tool.incompatibleToolchain`. The version discovered on this machine
+   MUST NOT supply its own expected value.
 4. Prepare build inputs and outputs. At **any** stage a failed driver
    file or directory read or write, including inside a selected SDK or
    reading a runtime archive, is `@tool.buildFileFailed`. Stop at that
    operation, without inferring absence or a version mismatch.
 5. After reading inputs, reject a runtime archive that declares a different
    target or launcher profile (`@tool.incompatibleArtifact`) before linking.
+   For a public build also require the system launcher and match the exact
+   archive bytes to the installed profile's SHA-256 digest. A missing digest
+   or mismatch is `@tool.incompatibleArtifact`. A newer timestamp gives no
+   exemption. Link the verified inputs. Supply absolute file arguments so
+   a caller path beginning with `@` cannot be read as a response file.
 6. Start the selected linker. Failure to spawn it (including disappearance
    after selection), abnormal termination or a nonzero exit is
    `@tool.linkFailed`. Do not infer a different error from linker text.
-7. At runtime admission reject an incompatible descriptor before startup
-   (`@tool.incompatibleArtifact`).
+7. Verify and [publish](#build-publication) the completed pair. A digest,
+   identity or record mismatch is `@tool.incompatibleArtifact`. An unsafe
+   destination, lock timeout or failed file operation at this stage is
+   `@tool.buildFileFailed`. A failed cleanup retains the first error.
+
+Separately, at runtime admission reject an incompatible descriptor before
+startup (`@tool.incompatibleArtifact`). A build cannot observe this ending.
 
 The [controlled driver cases](07-diagnostics-and-conformance.md#controlled-driver-cases)
 MUST remain test-only. No public command accepts their controls.

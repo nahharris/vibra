@@ -203,6 +203,7 @@ fn every_exhausted_form_fits_and_validates() {
             }),
         ),
         ("run", Payload::Run(Box::new(run))),
+        ("build", Payload::Build(Box::default())),
         ("query", Payload::Query(Box::default())),
         ("eval", Payload::Eval(Box::default())),
         ("edit imports", Payload::Edit(Box::default())),

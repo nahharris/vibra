@@ -18,15 +18,19 @@ M2 records changed between that freeze and the merge. The
 host and 527 matches per executor, with no pending, unavailable or failed
 execution. These counts describe M2.
 
-**Next assignment.** Review [M3 01](m3/steps/01.md) against the
-[five owner answers](contracts.md#decision-round) and the
-[accepted test seams](design.md#testing-decisions). Draft the exact
-C4.2 rules and independent vectors together. Resolve outstanding choices
-with the owner before landing normative changes. Keep `build` unavailable
+**Current assignment.** [Standing PR #503](https://github.com/nahharris/vibra/pull/503)
+collects the M3 step PRs. [M3 01](m3/steps/01.md) reviews the
+[owner answers](contracts.md#decision-round) and the
+[accepted test seams](design.md#testing-decisions) against the
+[draft and independent vectors](m3/evidence/01-build-contract.md).
+Resolve outstanding choices with the owner before landing normative changes.
+Keep `build` unavailable
 until the public step. [The M3 table](m3/README.md#step-table) places
 pair production (12) and publication (13) after 01 and before 02.
 The cutover decision C5 waits for audit, reproduction and install evidence.
 
+For M3 use GitHub-hosted checks for all test execution. The following
+commands describe runner work and the earlier baseline.
 From the repository root, check the design and the inherited portable
 identity first. The last command should select the `build_identity` tests
 (15 at this base). Run the linked checks below after building both archives.
@@ -70,8 +74,8 @@ not repeated. No M3 capability changed.
    inventory and verifier edits after merging.
 3. Bootstrap `v0.0.3/m3` from refreshed main with planning files only.
    Once published, use one branch and PR per step from refreshed
-   `origin/v0.0.3/m3`. Open the standing draft into main when the first
-   step lands, following the [execution model](../execution.md#branch-and-pull-request-model).
+   `origin/v0.0.3/m3`. Keep the standing draft into main open throughout
+   M3, following the [execution model](../execution.md#branch-and-pull-request-model).
    Mark the row in progress with branch and PR. In the completing PR mark
    landed conditional on merge, then backfill the actual merge SHA at the
    next update. Never infer exit from a full table.

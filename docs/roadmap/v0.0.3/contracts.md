@@ -26,6 +26,9 @@ separately from owner decisions.
 | C4.2b | accepted | C4.1 | Select claims and witnesses for the entry and its transitive dependencies. The workspace revision still covers the snapshot. | M3 01, 12, 03 |
 | C4.2c | accepted | C3.2, C4.1 | Ship the platform pins with Vibra. Keep them outside the project's portable inputs. | M3 01, 12, 04–07 |
 | C4.2d | accepted | C4.2a | Recover only a verified current or previous selection. Ignore unselected staging directories. | M3 01, 13, 02 |
+| C4.2e | proposed | C4.2a–d | Settle technical details within these decisions in the step PR. Return scope changes and conflicts to the owner. | M3 01 |
+| C4.2f | proposed | C4.1 | Keep the existing six-field JSON v2 build payload. Version the embedded VIBON independently. | M3 01, 02 |
+| C4.2g | proposed | C4.2a, C4.2d | Keep published pairs until deliberately removed so a returned path outlives later builds. | M3 01, 13 |
 | C4.2 | proposed | C4.2a–d | Freeze the exact records, ordering, preimages, command results and publication recovery vectors. | M3 01 |
 | C5 | waiting | T1, C6.1, C3.2, C4.2 | Review cutover with actual target and install evidence. | M3 08–11 |
 
@@ -33,8 +36,9 @@ separately from owner decisions.
 C4.2a and C4.2b in questions 1–3 respectively, then C4.2c and C4.2d in
 questions 4 and 5. [M1](m1/exit.md) and [M2](m2/exit.md) have exited.
 The [M3 table](m3/README.md#step-table) keeps the earlier IDs.
-Exact record formats and filesystem rules still need
-[step 01](m3/steps/01.md) review. C5 waits for measured evidence.
+Questions 6–8 cover C4.2e–g respectively. These choices are still open.
+The [step 01 draft](m3/evidence/01-build-contract.md) records proposed
+rules and fixtures separately. C5 waits for measured evidence.
 
 ## C1 Inventory
 
@@ -120,14 +124,20 @@ admission on the launched process. Keep the fault controls test-only.
 
 ## C4 Build record and publication
 
-**M3 01, the specification prerequisite for X3-23.** [04 Build products](../../spec/04-programs-and-packages.md#build-products)
-says every emitted file enters outputs. Its example lists only the binary.
-Including the manifest would require its own digest. Resolve this explicitly
-as final payload files only, excluding the manifest, scratch files and
-post-build signatures. Pin the output root, relative names, collisions,
-replacement, interrupted publication and nullable failure fields in 04/05.
-Preserve the last valid generation until its replacement is complete.
-Reject a mixed pair on recovery.
+**M3 01, the specification prerequisite for X3-23.** The former rule
+covering every emitted file would require a manifest to hash itself.
+[04 Build products](../../spec/04-programs-and-packages.md#build-products)
+covers only the executable in outputs. The [selection](../../spec/05-tooling.md#build-publication)
+binds the digest of the laid-out manifest separately. A mixed pair fails.
+
+**C4.2e–g, proposals.** Use the PR to review implementation details
+under the five owner rulings. Escalate changes to those decisions before
+landing. A separate JSON major would make all command consumers change
+for a payload that already specifies canonical manifest text. Keep the
+existing [result](../../spec/05-tooling.md#build-results) and change
+only the VIBON major. Retaining just two generations could invalidate
+the first path before its caller opens it after two more builds. Without
+a reader lease, preserve each published pair at the cost of disk space.
 
 **C4.2a.** A fixed executable path could name different bytes by the time
 the caller reads its manifest. The command returns the path inside the
