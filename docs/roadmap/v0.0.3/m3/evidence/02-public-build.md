@@ -122,6 +122,15 @@ and host triple. Expect one current record and no previous record. Hold
 the generation while comparing the response to the two files. No corpus
 case launches a program or counts toward differential execution.
 
+Add a separate CLI control, `installed_build::relocate_the_inferred_binary`,
+for the `V2-TOOL-build-default` row. Invoke `build` with both selectors
+omitted. Require the revision and identity above and verify the selected
+pair. Copy its executable while holding the reader. Release it and remove
+both project and installation before launching the copy. Require exit 0
+and two empty streams. Check the launch marker on every host. The
+`ambiguous` case adds a second binary to the same project and must
+refuse the same command without selecting a generation.
+
 In a **separate CLI integration test**, repeat the last two builds in
 one project. Require two distinct slots and unchanged bytes in the first
 slot after the second build. Copy both programs outside the project
@@ -478,3 +487,14 @@ The repeated `@app` builds had one semantic identity across all three
 hosts. Executable bytes varied on Windows and macOS. These trials do
 not isolate the cause. [04](../steps/04.md) through [06](../steps/06.md)
 require separate clean offline comparisons of both raw files.
+
+### After inventory promotion
+
+[Run 52146569882](https://github.com/nahharris/vibra/actions/runs/52146569882)
+checks `0da92838e`, including the three supported cells and the
+assertion that only `build` advertises `workspaceBuild`.
+The [Linux CLI and schema job](https://github.com/nahharris/vibra/actions/runs/52146569882/job/161247497729)
+again passed 425 and 99 integration tests respectively, including the
+relocation and limit controls. The test for a host without a directory
+driver printed `NOT RUN` because this host has one. The totals do not
+establish coverage of that configuration.
