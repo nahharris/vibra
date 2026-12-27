@@ -12,6 +12,7 @@ an outcome unknown. [Machine contracts](../spec/05-tooling.md#machine-contracts)
 | Check or lint a specific target | `vibra check @gate`, `vibra lint @gate` |
 | Preview or apply canonical formatting | `vibra fmt src/gate/main.vib`, then add `--write` to apply |
 | Run tests or an entry point | `vibra test`, `vibra run @gate -- notes` |
+| [Build a native executable](projects.md#build-a-native-executable) | `vibra build @gate` |
 | Inspect a declaration | `vibra query @gate.tally.readNote --include signature,type,effects` |
 | Inspect a target's approval and grant policies | `vibra approve @gate` |
 | Read supported commands or checked syntax | `vibra reference commands`, `vibra reference card` |

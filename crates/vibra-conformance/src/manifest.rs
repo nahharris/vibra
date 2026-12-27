@@ -137,6 +137,10 @@ pub struct CaseInputs {
     /// module `@app.main` with no parameters, written as an atom, such as
     /// `@app.main.main`.
     pub entry: Option<String>,
+    /// Literal binary selector for `workspaceBuild`, even when malformed.
+    pub target: Option<String>,
+    /// Platform argument. Only `host` is expanded by the runner.
+    pub triple: Option<String>,
 }
 
 /// One expected related span of a diagnostic.
@@ -180,12 +184,25 @@ pub struct ExpectedFix {
     pub expected_revision: Option<String>,
 }
 
+/// The public command facts compared independently of the linked bytes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BuildFacts {
+    /// The command result atom.
+    pub command_result: String,
+    /// Selected target on success.
+    pub target: Option<String>,
+    /// Portable identity on success.
+    pub semantic_identity: Option<String>,
+}
+
 /// The expected observations of a case. Every snapshot is a case-relative
 /// path.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CaseExpectations {
     /// The expected verdict.
     pub verdict: Verdict,
+    /// Only a public build case has command facts.
+    pub build: Option<BuildFacts>,
     /// Diagnostics, in emission order.
     pub diagnostics: Vec<ExpectedDiagnostic>,
     /// The `@tree.v2` snapshot.
@@ -326,16 +343,20 @@ impl TryFrom<RawCaseManifest> for CaseManifest {
             )));
         }
 
+        let public_build = operation == ConformanceOperation::WorkspaceBuild;
+        raw.inputs.check_build_keys(public_build)?;
         let inputs = CaseInputs {
+            target: raw.inputs.target,
+            triple: raw.inputs.triple,
             source: raw.inputs.source,
             project: raw.inputs.project,
-            data: raw.inputs.data,
+            data: raw.inputs.data.unwrap_or_default(),
             tree: raw.inputs.tree,
             host_world: raw.inputs.host_world,
             subject: raw.inputs.subject,
-            include: raw.inputs.include,
-            expand: raw.inputs.expand,
-            arguments: raw.inputs.arguments,
+            include: raw.inputs.include.unwrap_or_default(),
+            expand: raw.inputs.expand.unwrap_or_default(),
+            arguments: raw.inputs.arguments.unwrap_or_default(),
             operations: raw.inputs.operations,
             entry: raw.inputs.entry,
         };
@@ -346,6 +367,19 @@ impl TryFrom<RawCaseManifest> for CaseManifest {
         }
 
         let expectations = decode_expectations(raw.expect)?;
+        if public_build != expectations.build.is_some() {
+            return Err(ManifestError::Invalid(
+                "only workspaceBuild requires a commandResult".to_owned(),
+            ));
+        }
+        if public_build
+            && (expectations.host_event.is_some()
+                || !expectations.snapshots().is_empty())
+        {
+            return Err(ManifestError::Invalid(
+                "workspaceBuild has no execution or snapshot expectations".to_owned(),
+            ));
+        }
         check_expectation_keys(operation, &expectations)?;
         for diagnostic in &expectations.diagnostics {
             let sources = std::iter::once(diagnostic.source_id.as_deref()).chain(
@@ -424,6 +458,7 @@ const fn input_shape(operation: ConformanceOperation) -> [(&'static str, Presenc
         | ConformanceOperation::Edit
         | ConformanceOperation::Eval
         | ConformanceOperation::WorkspaceRun
+        | ConformanceOperation::WorkspaceBuild
         | ConformanceOperation::WorkspaceTest => {
             [Required, Required, Forbidden, Forbidden]
         }
@@ -771,8 +806,15 @@ fn decode_expectations(
             })
         })
         .transpose()?;
+    let build = build_facts(
+        verdict,
+        raw.command_result,
+        raw.target,
+        raw.semantic_identity,
+    )?;
     Ok(CaseExpectations {
         verdict,
+        build,
         diagnostics,
         tree: raw.tree,
         formatted: raw.formatted,
@@ -789,6 +831,76 @@ fn decode_expectations(
         edit: raw.edit,
         host_event,
     })
+}
+
+impl RawInputs {
+    fn check_build_keys(&self, build: bool) -> Result<(), ManifestError> {
+        // Check presence before empty lists collapse to their defaults.
+        if build
+            && (self.data.is_some()
+                || self.include.is_some()
+                || self.expand.is_some()
+                || self.arguments.is_some())
+        {
+            return Err(ManifestError::Invalid(
+                "workspaceBuild accepts no input lists".to_owned(),
+            ));
+        }
+        for value in [&self.target, &self.triple].into_iter().flatten() {
+            if !build || value.is_empty() {
+                return Err(ManifestError::Invalid(
+                    "only workspaceBuild takes nonempty target and triple arguments"
+                        .to_owned(),
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn build_facts(
+    verdict: Verdict,
+    command: Option<String>,
+    target: Option<String>,
+    identity: Option<String>,
+) -> Result<Option<BuildFacts>, ManifestError> {
+    let invalid = || ManifestError::Invalid("invalid public build expectations".into());
+    let Some(command_result) = command else {
+        if target.is_some() || identity.is_some() {
+            return Err(invalid());
+        }
+        return Ok(None);
+    };
+    let valid = match (command_result.as_str(), verdict) {
+        ("@command.ok", Verdict::Accepted) => {
+            target
+                .as_deref()
+                .is_some_and(vibra_workspace::is_target_atom)
+                && identity
+                    .as_deref()
+                    .and_then(|value| value.strip_prefix("sha256:"))
+                    .is_some_and(|hex| {
+                        hex.len() == 64
+                            && hex.bytes().all(|byte| {
+                                byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()
+                            })
+                    })
+        }
+        ("@command.invalidInput", Verdict::Refuted)
+        | ("@command.diagnostics", Verdict::Refuted | Verdict::Unknown)
+        | ("@command.operationalFailure", Verdict::Unknown) => {
+            target.is_none() && identity.is_none()
+        }
+        _ => false,
+    };
+    if !valid {
+        return Err(invalid());
+    }
+    Ok(Some(BuildFacts {
+        command_result,
+        target,
+        semantic_identity: identity,
+    }))
 }
 
 fn decode_diagnostic(
@@ -883,24 +995,22 @@ struct RawCaseManifest {
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct RawInputs {
+    target: Option<String>,
+    triple: Option<String>,
     #[serde(default)]
     source: Option<String>,
     #[serde(default)]
     project: Option<String>,
-    #[serde(default)]
-    data: Vec<String>,
+    data: Option<Vec<String>>,
     #[serde(default)]
     tree: Option<String>,
     #[serde(default)]
     host_world: Option<String>,
     #[serde(default)]
     subject: Option<String>,
-    #[serde(default)]
-    include: Vec<String>,
-    #[serde(default)]
-    expand: Vec<String>,
-    #[serde(default)]
-    arguments: Vec<String>,
+    include: Option<Vec<String>>,
+    expand: Option<Vec<String>>,
+    arguments: Option<Vec<String>>,
     #[serde(default)]
     operations: Option<String>,
     #[serde(default)]
@@ -910,6 +1020,9 @@ struct RawInputs {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct RawExpectations {
+    command_result: Option<String>,
+    target: Option<String>,
+    semantic_identity: Option<String>,
     verdict: String,
     #[serde(default)]
     diagnostics: Vec<RawExpectedDiagnostic>,

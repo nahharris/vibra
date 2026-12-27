@@ -177,18 +177,20 @@ impl ConformanceRunner {
     #[must_use]
     pub fn run_case(&self, case: &Case) -> CaseReport {
         let case_id = case.manifest().id.clone();
-        let dispatched = if self.use_cache
-            && let Some(hit) = crate::cache::lookup_runner(case)
-        {
+        // Each build must check the current installation, publish into
+        // a fresh tree and verify the selected files on this runner.
+        let cache = self.use_cache
+            && case.manifest().operation != crate::ConformanceOperation::WorkspaceBuild;
+        let dispatched = if cache && let Some(hit) = crate::cache::lookup_runner(case) {
             crate::cache::note_runner(true);
             crate::cache::remember_interpreter(case, &hit, true);
             hit
         } else {
-            if self.use_cache {
+            if cache {
                 crate::cache::note_runner(false);
             }
             let result = self.dispatcher.dispatch(case);
-            if self.use_cache {
+            if cache {
                 crate::cache::store_runner(case, &result);
                 crate::cache::remember_interpreter(case, &result, false);
             }
@@ -264,6 +266,12 @@ fn matches(
             expected.verdict, observation.verdict
         ));
     }
+    if expected.build != observation.build {
+        return Err(format!(
+            "build facts mismatch: expected {:?}, got {:?}",
+            expected.build, observation.build
+        ));
+    }
     if expected.host_event != observation.host_event {
         return Err(format!(
             "host event mismatch: expected {:?}, got {:?}",
@@ -298,7 +306,8 @@ fn matches(
                 actual.level()
             ));
         }
-        if expected.source_id.is_some()
+        if (case.manifest().operation == crate::ConformanceOperation::WorkspaceBuild
+            || expected.source_id.is_some())
             && expected.source_id.as_deref() != actual.source_id()
         {
             return Err(format!(

@@ -1,13 +1,13 @@
 //! The `vibra` command line: the argument grammar of the whole command
-//! surface, `help`, `fmt`, `check`, `test`, `run`, the support inventory,
+//! surface, `help`, `fmt`, `check`, `test`, `run`, `build`, the support inventory,
 //! invalid input, and the unavailable outcome of every command no step has
 //! landed yet. Every command with a module of its own states its support in
 //! the module's `SUPPORTED`, which the inventory reads.
 //!
 //! `docs/spec/05-tooling.md`, "Command surface" and "Versioned envelope and
-//! results", are the normative definitions. [`run()`] is a pure function of its
-//! arguments, working directory, and two writers; the process entry point in
-//! `main.rs` only supplies the process's own.
+//! results", are the normative definitions. [`run()`] receives the arguments,
+//! working directory and two writers from `main.rs`. Only `build` asks the
+//! native driver to inspect the installed toolchain and publish a generation.
 
 // Tests assert by panicking and index fixtures they just built. The library
 // itself is still checked against these lints, because clippy builds the lib
@@ -24,6 +24,7 @@
 
 pub mod approve;
 pub mod args;
+pub mod build;
 pub mod check;
 pub mod edit;
 pub mod eval;
@@ -165,6 +166,13 @@ fn unheld(response: Response) -> Response {
 
 /// The response to a well-formed command line.
 fn execute(invocation: &Invocation) -> Response {
+    dispatch(invocation, build::run)
+}
+
+fn dispatch(
+    invocation: &Invocation,
+    native: impl FnOnce(&Invocation) -> Response,
+) -> Response {
     let line = invocation.line;
     let format = invocation.globals.format;
     match line.words {
@@ -181,6 +189,7 @@ fn execute(invocation: &Invocation) -> Response {
         ["check"] => check::run(invocation),
         ["test"] => test::run(invocation),
         ["run"] => run::run(invocation),
+        ["build"] => native(invocation),
         ["lint"] => lint::run(invocation),
         ["approve"] => approve::run(invocation),
         ["eval"] => eval::run(invocation),

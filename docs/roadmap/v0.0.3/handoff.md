@@ -26,9 +26,14 @@ collects the M3 step PRs. [M3 01](m3/steps/01.md) records the
 the [three private builds](m3/evidence/12-pinned-pair.md) and merged as
 `dc8b9d31a`. [#506](https://github.com/nahharris/vibra/pull/506) covers
 [publication](m3/steps/13.md) and its [recovery matrix](m3/evidence/13-publication.md).
-After that merge start [02](m3/steps/02.md) from the updated standing branch.
-Preserve the [test seams](design.md#testing-decisions).
-Keep `build` unavailable until 02 exposes it.
+It merged as `6eb494a80`. [02](m3/steps/02.md) exposes `vibra build` in
+[#507](https://github.com/nahharris/vibra/pull/507). The eleven
+[public cases](m3/evidence/02-public-build.md#hosted-observations)
+passed on all three hosts. The [updated inventory and relocated binaries](m3/evidence/02-public-build.md#after-inventory-promotion)
+passed on all three hosts at `5cb0f512b`. After #507 merges, record
+the merge commit and start [03](m3/steps/03.md). Preserve the
+[test seams](design.md#testing-decisions). Steps 04–06 must account
+for the executable differences observed on Windows and macOS.
 The cutover decision C5 waits for audit, reproduction and install evidence.
 
 For M3 use GitHub-hosted checks for all test execution. The following
@@ -134,8 +139,10 @@ Apply the relevant rows of this matrix.
 
 At [M2 exit](m2/exit.md#the-inventories) all 527 parity rows matched in
 all four columns. Of 411 capability rows, 410 were supported everywhere.
-Only `command` / `build` has three gaps, owned by `v0.0.3-m3`. Recount at
-every handoff. The eight [driver cases](../../../conformance/driver) have
+The three remaining gaps were the `command` / `build` cells. In M3 step
+02 the installed command ran on each host. The inventory now records
+411 supported rows, zero gaps per host and 527 unchanged parity rows.
+Recount at every handoff. The eight [driver cases](../../../conformance/driver) have
 their own test adapter and contribute to neither count.
 
 - [Parity](../../../conformance/native-parity.tsv) follows accepted
@@ -154,18 +161,24 @@ their own test adapter and contribute to neither count.
   representation in [C1](contracts.md#c1-inventory). Track newly exposed
   gaps by capability and named step in the PR. Exit sweeps include new rows.
 
-The command audit reads the CLI inventory in `coverage/gaps.rs`. Keep
-the unsupported row until 02 can demonstrate the real command on each
-host. A matched harness process alone cannot close that row.
+The [command audit](../../../crates/vibra-conformance/tests/it/coverage/gaps.rs)
+checks the command table, reads the installed CLI's JSON help, and runs
+a fresh public case. Only a native host can verify its own build cell.
 
 ## Verification and handback
 
-From a clean repo root with pinned dependencies available, build separate
-archives before running linked tests. Check each exit status individually.
+From a clean hosted checkout with pinned dependencies available, build
+separate archives. The public CLI and in-process tests each need a
+sibling system archive and pin. As in the [installation step](../../../.github/scripts/install-cli.sh),
+use fresh destinations. Never refresh a pin in an existing installation.
+Check each exit status individually.
 
 ```powershell
 cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
 cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
+cargo build --locked --offline -p vibra-cli --bin vibra
+python crates/vibra-build/package_archive.py target/nexus-system/debug target/debug
+python crates/vibra-build/package_archive.py target/nexus-system/debug target/debug/deps
 cargo test --locked --offline -p vibra-conformance --all-features --test it -- driver:: architecture_boundary:: coverage::gaps:: --nocapture
 cargo test --locked --offline -p vibra-build --all-features
 cargo test --locked --offline -p vibra-conformance --all-features differential
@@ -174,6 +187,7 @@ cargo test --locked --offline --workspace --all-targets --all-features
 cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases --target x86_64-pc-windows-msvc --no-cache
 ```
 
+On Linux and macOS use `python3` for the packaging commands.
 Use the actual [host triple](README.md#supported-targets) in the last
 command. Run the Cargo commands in sequence. On Windows a running corpus
 executable can prevent Cargo replacing it for an integration test.

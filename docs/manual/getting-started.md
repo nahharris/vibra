@@ -11,6 +11,11 @@ $Vibra = Resolve-Path target/debug/vibra.exe
 
 The commands check the library and its tests, then run the two greeting tests on the interpreter. On Unix, use `target/debug/vibra` in place of the PowerShell invocation. In the following chapters, `vibra` means this binary on your PATH.
 
+The hello project declares a library. To build a native program, use a
+binary target and a CLI packaged with the system runtime for your host.
+See [Build a native executable](projects.md#build-a-native-executable)
+for a small program and the additional setup.
+
 ## Read the project
 
 Open `src/hello/greeting.vib`. The type declares two ways to make a greeting,

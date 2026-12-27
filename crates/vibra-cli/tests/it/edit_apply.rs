@@ -473,6 +473,17 @@ const BUSY_FORMS: &[Forms] = &[
         free: &[],
     },
     Forms {
+        command: "build",
+        captured: &[
+            &[],
+            &["@gate"],
+            &["@nope"],
+            &["--target", "unlisted-vibra-platform"],
+        ],
+        spelled: &[&["gate"], &["--target", ""]],
+        free: &[],
+    },
+    Forms {
         command: "run",
         captured: &[
             &[],

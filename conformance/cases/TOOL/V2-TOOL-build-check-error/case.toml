@@ -1,0 +1,20 @@
+id = "V2-TOOL-build-check-error"
+rule = "V2-TOOL-build-check-error"
+profile = "nativeV1"
+operation = "workspaceBuild"
+description = "05-tooling.md#build-results: Selecting a declared binary exposes the unresolved name in its entry."
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+target = "@app"
+
+[expect]
+verdict = "refuted"
+commandResult = "@command.diagnostics"
+
+[[expect.diagnostics]]
+code = "@name.unknownSymbol"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 89, end = 96 }

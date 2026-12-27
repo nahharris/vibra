@@ -59,6 +59,7 @@ const OWN_PROFILES: &[(&str, &str)] = &[
     ("eval", "interpreterV2"),
     ("workspaceRun", "interpreterV2"),
     ("workspaceTest", "interpreterV2"),
+    ("workspaceBuild", "nativeV1"),
 ];
 
 /// The profile `operation` belongs to.
@@ -132,7 +133,7 @@ fn manifest_another_profile() {
 }
 
 #[test]
-fn manifest_a_profile_with_no_operation_of_its_own() {
+fn interpret_is_not_a_case_of_the_full_or_native_profile() {
     for profile in ["fullV2", "nativeV1"] {
         let error = error_of(&manifest_naming("interpret", profile));
         assert!(
@@ -155,6 +156,13 @@ fn a_kebab_case_profile_is_an_unknown_profile() {
 
 /// A manifest of `operation` with the inputs its shape requires.
 fn manifest_of_operation(operation: &str) -> String {
+    if operation == "workspaceBuild" {
+        return include_str!(concat!(
+            "../../../../conformance/cases/TOOL/",
+            "V2-TOOL-build-default/case.toml"
+        ))
+        .to_owned();
+    }
     let inputs = match operation {
         "reader" => "data = [\"input.vibon\"]",
         "projectDecode" => "project = \"project.vibon\"",
@@ -201,6 +209,7 @@ fn every_operation_spelling_is_accepted() {
         "eval",
         "workspaceRun",
         "workspaceTest",
+        "workspaceBuild",
     ];
     for spelling in spellings {
         let case = CaseManifest::from_str(&manifest_of_operation(spelling))
@@ -214,6 +223,97 @@ fn every_operation_spelling_is_accepted() {
             .collect::<Vec<_>>(),
         spellings
     );
+}
+
+/// A public case supplies selectors, never installation or launch options.
+/// A syntactically invalid selector still reaches the command as written.
+#[test]
+fn build_inputs_are_closed_even_for_empty_lists() {
+    let case = manifest_of_operation("workspaceBuild");
+    let add = |row: &str| case.replace("[inputs]\n", &format!("[inputs]\n{row}\n"));
+    for row in [
+        "target = 'app'",
+        "target = 'host'",
+        "triple = 'host'",
+        "triple = 'unsupported-triple'",
+        "target = '@app'\ntriple = 'host'",
+    ] {
+        let input = add(row);
+        CaseManifest::from_str(&input).unwrap_or_else(|err| panic!("{row}: {err}"));
+    }
+    for row in [
+        "target = ''",
+        "triple = ''",
+        "target = ['@app']",
+        "triple = 7",
+        "data = []",
+        "include = []",
+        "expand = []",
+        "arguments = []",
+        "source = 'tree/src/app/main.vib'",
+        "entry = '@app.main.main'",
+        "hostWorld = 'world.vibon'",
+        "linker = 'ld'",
+        "output = 'program'",
+        "fault = 'missingSdk'",
+    ] {
+        assert!(CaseManifest::from_str(&add(row)).is_err(), "{row}");
+    }
+    for bad in [
+        case.replace("tree/project.vibon", "other/project.vibon"),
+        case.replace("tree = \"tree\"\n", ""),
+        case.replace("project = \"tree/project.vibon\"\n", ""),
+    ] {
+        assert!(CaseManifest::from_str(&bad).is_err(), "{bad}");
+    }
+}
+
+/// Only successful commands can supply a selected target and portable digest
+/// in the expectation. An invalid selector has no successful build payload.
+#[test]
+fn build_expectations_require_all_and_only_the_success_fields() {
+    let case = manifest_of_operation("workspaceBuild");
+    let (head, _) = case.split_once("[expect]").unwrap();
+    let success = "verdict = 'accepted'\ncommandResult = '@command.ok'";
+    let refusal = "verdict = 'refuted'\ncommandResult = '@command.invalidInput'";
+    let target = "target = '@app'";
+    let digest = format!("semanticIdentity = 'sha256:{}'", "a".repeat(64));
+    let both = format!("{target}\n{digest}");
+    let accepted = |fields: &str| {
+        let text = format!("{head}[expect]\n{fields}\n");
+        CaseManifest::from_str(&text).is_ok()
+    };
+    assert!(accepted(&format!("{success}\n{both}")));
+    assert!(accepted(refusal));
+    assert!(!accepted("verdict = 'refuted'"));
+    assert!(!accepted(&format!("verdict = 'accepted'\n{both}")));
+    assert!(!accepted(success));
+    for partial in [target, digest.as_str()] {
+        assert!(!accepted(&format!("{success}\n{partial}")));
+        assert!(!accepted(&format!("{refusal}\n{partial}")));
+    }
+    assert!(!accepted(&format!("{refusal}\n{both}")));
+    for bad in ["abcd", "sha256:0", &format!("sha256:{}", "F".repeat(64))] {
+        let fields = format!("{success}\n{target}\nsemanticIdentity = '{bad}'");
+        assert!(!accepted(&fields), "{bad}");
+    }
+}
+
+#[test]
+fn a_check_case_cannot_request_a_build_or_assert_its_outputs() {
+    let case = manifest_of_operation("workspaceCheck");
+    for key in ["target = '@app'", "triple = 'host'"] {
+        let text = case.replace("[inputs]\n", &format!("[inputs]\n{key}\n"));
+        assert!(CaseManifest::from_str(&text).is_err(), "{key}");
+    }
+    for key in [
+        "target = '@app'",
+        "commandResult = '@command.ok'",
+        &format!("semanticIdentity = 'sha256:{}'", "a".repeat(64)),
+    ] {
+        let text = format!("{case}{key}\n");
+        assert!(CaseManifest::from_str(&text).is_err(), "{key}");
+    }
 }
 
 #[test]

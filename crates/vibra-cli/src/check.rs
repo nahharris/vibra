@@ -82,7 +82,7 @@ fn checked(
 
 /// The obligation records of `obligations`, whose spans are rendered over
 /// the source texts `sources`, by source identity.
-fn records(
+pub(crate) fn records(
     obligations: &[Obligation],
     sources: &BTreeMap<String, String>,
 ) -> Vec<ObligationRecord> {

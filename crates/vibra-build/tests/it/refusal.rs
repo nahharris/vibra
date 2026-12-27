@@ -369,6 +369,8 @@ fn a_defect_of_the_toolchain_is_no_refusal() {
         diagnosed(&defect, WINDOWS, code);
     }
     for bound in [
+        BuildError::Lower(LowerError::FrameTooLarge),
+        BuildError::Lower(LowerError::IndexTooLarge),
         BuildError::Emit(EmitError::TooLarge("x")),
         BuildError::Verify(VerifyError {
             function: None,

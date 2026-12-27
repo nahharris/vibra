@@ -5,6 +5,8 @@
 //! stored observation through the same comparison as a miss, so a stale
 //! expectation still fails. Entries live under `target/conformance-cache/`.
 //! `--no-cache` and `VIBRA_CONFORMANCE_NO_CACHE` bypass the cache.
+//! Public builds always bypass it because they observe the installed
+//! toolchain and verify the selected files on each invocation.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -641,6 +643,7 @@ fn load_case_observation(stored: &StoredCaseObservation) -> Option<CaseObservati
         diagnostics.push(load_diagnostic(item)?);
     }
     Some(CaseObservation {
+        build: None,
         verdict: parse_verdict(&stored.verdict)?,
         diagnostics,
         tree: stored.tree.clone(),
@@ -806,7 +809,9 @@ fn write_entry(
 
 /// Looks up a stored runner dispatch, or `None` on a miss.
 pub fn lookup_runner(case: &Case) -> Option<DispatchResult> {
-    if !cache_enabled() {
+    if case.manifest().operation == ConformanceOperation::WorkspaceBuild
+        || !cache_enabled()
+    {
         return None;
     }
     let case_key = case_key(case, None);
@@ -891,7 +896,9 @@ pub fn remember_interpreter(case: &Case, result: &DispatchResult, from_hit: bool
 
 /// Records a complete runner dispatch. Failures are not stored.
 pub fn store_runner(case: &Case, result: &DispatchResult) {
-    if !cache_enabled() {
+    if case.manifest().operation == ConformanceOperation::WorkspaceBuild
+        || !cache_enabled()
+    {
         return;
     }
     let payload = match result {

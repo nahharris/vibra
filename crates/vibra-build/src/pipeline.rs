@@ -334,7 +334,9 @@ fn registry_minor(symbols: &[&str]) -> u32 {
 /// runtime reads. The generator bounds its bytes.
 fn origin_table(origins: &[SourceOrigin]) -> Result<Vec<u8>, BuildError> {
     if origins.len() > MAX_ORIGINS {
-        return Err(BuildError::Emit(EmitError::TooLarge("the origin table")));
+        return Err(BuildError::Emit(EmitError::TooLarge(
+            "the origin row count",
+        )));
     }
     Ok(encode_origins(origins).into_bytes())
 }
@@ -550,9 +552,14 @@ mod tests {
     fn an_origin_table_the_runtime_does_not_read_is_refused() {
         let origins = |rows| vec![SourceOrigin::new("a", ByteSpan::new(0, 1)); rows];
         assert!(origin_table(&origins(MAX_ORIGINS)).is_ok());
-        assert!(matches!(
-            origin_table(&origins(MAX_ORIGINS + 1)),
-            Err(BuildError::Emit(EmitError::TooLarge("the origin table")))
-        ));
+        let error = origin_table(&origins(MAX_ORIGINS + 1))
+            .expect_err("the runtime cannot decode this many rows");
+        let diagnostic = error.diagnostic("@app", "x86_64-pc-windows-msvc");
+        assert_eq!(
+            diagnostic.code(),
+            vibra_diagnostics::DiagnosticCode::ToolLimitExceeded
+        );
+        assert!(diagnostic.message().contains("origin row count"));
+        assert!(diagnostic.source_id().is_none());
     }
 }

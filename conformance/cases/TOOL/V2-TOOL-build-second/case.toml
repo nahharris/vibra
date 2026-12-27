@@ -1,0 +1,16 @@
+id = "V2-TOOL-build-second"
+rule = "V2-TOOL-build-second"
+profile = "nativeV1"
+operation = "workspaceBuild"
+description = "05-tooling.md#build-results: Selecting the second binary changes the portable identity of the same snapshot."
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+target = "@other"
+
+[expect]
+verdict = "accepted"
+commandResult = "@command.ok"
+target = "@other"
+semanticIdentity = "sha256:dc4edfbf988bbc62235bb52a61f3fc1cd21ad3e78d831074a105b7c976617fa8"

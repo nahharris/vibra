@@ -81,7 +81,7 @@ pub use link::{
     ArchiveProfile, LinkCommand, SYSTEM_LIBRARIES, archive, link_command,
     link_environment, run_link,
 };
-pub use pair::{StagedPair, produce_pair};
+pub use pair::{StagedPair, checked_archive, produce_pair};
 pub use pipeline::{
     BuildOptions, Built, OBJECT_FILE, build_object, build_root, build_root_object,
     build_root_program, build_target, link_object, root_program_object,
@@ -91,6 +91,7 @@ pub use profile::{
 };
 pub use sources::{Sources, parse_installation_path, parse_kits_root};
 pub use system::publication::{Reader as BuildReader, Slot as BuildSlot};
+pub use system::publish_target;
 pub use toolchain::{Toolchain, native_target};
 pub use tools::{LinkSources, LinkTools, Versions};
 pub use vibra_codegen::{Object, Target};

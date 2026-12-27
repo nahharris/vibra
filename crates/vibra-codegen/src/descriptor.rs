@@ -190,7 +190,11 @@ pub(crate) fn define_program(
     limit(inputs.symbols.len(), "the symbol table")?;
     limit(program.types.len(), "the type table")?;
     limit(program.implementations.len(), "the implementation table")?;
-    decodable(inputs.origins.len(), MAX_ORIGIN_BYTES, "the origin table")?;
+    decodable(
+        inputs.origins.len(),
+        MAX_ORIGIN_BYTES,
+        "the encoded origin byte count",
+    )?;
     decodable(
         inputs.launch_record.len(),
         MAX_RECORD_BYTES,

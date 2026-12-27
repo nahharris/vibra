@@ -41,7 +41,11 @@ for Nexus, rules of [AGENTS.md](../../../AGENTS.md) and the
 
 ## Before merging a package
 
-From the repository root, with the pinned toolchain. Check every exit status:
+Use a fresh checkout with the pinned toolchain and locked dependencies
+available. Before the linked suites, follow the [v0.0.3 setup](../v0.0.3/handoff.md#verification-and-handback)
+through both archive builds, the CLI build and both packaging commands.
+The installed command and the in-process tests each need the system
+profile beside their executable. Check every exit status individually.
 PowerShell does not stop on a failing native command by itself.
 
 ```powershell

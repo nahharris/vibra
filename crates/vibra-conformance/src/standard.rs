@@ -190,16 +190,16 @@ pub enum DispatchResult {
 /// Every handler the workspace has, registered under its profile.
 ///
 /// The reader runs under `readerV2`; the project decoder, the source graph,
-/// resolution, and the workspace check run under `staticV2`; `interpret`,
-/// `workspaceRun`, and `workspaceTest` run under `interpreterV2`; `format`
-/// runs under `toolingV2`. The `query` and `edit` handlers, under
-/// `toolingV2`, and the `eval` handler, under `interpreterV2`, answer every
-/// case unavailable until their operations are supported.
+/// resolution, and the workspace check run under `staticV2`. The interpreter
+/// handles `interpret`, `eval`, `workspaceRun` and `workspaceTest` under
+/// `interpreterV2`. The `format`, `query` and `edit` handlers use `toolingV2`.
+/// Only `workspaceBuild` invokes the installed CLI under `nativeV1`.
 /// The binary and the host tests build this one dispatcher, so the two cannot
 /// disagree about which handlers exist.
 #[must_use]
 pub fn standard_dispatcher() -> ProfileDispatcher {
     ProfileDispatcher::new()
+        .with_handler(ConformanceProfile::NativeV1, crate::WorkspaceBuildHandler)
         .with_handler(ConformanceProfile::ReaderV2, ReaderV2Handler)
         .with_handler(ConformanceProfile::StaticV2, ProjectDecodeHandler)
         .with_handler(ConformanceProfile::StaticV2, SourceGraphHandler)

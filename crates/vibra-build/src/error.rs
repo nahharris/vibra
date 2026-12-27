@@ -183,7 +183,8 @@ impl BuildError {
             | Self::Emit(
                 EmitError::Unsupported(_) | EmitError::UnsupportedIntrinsic(_),
             ) => DiagnosticCode::ToolUnavailable,
-            Self::Emit(EmitError::TooLarge(_)) => DiagnosticCode::ToolLimitExceeded,
+            Self::Lower(LowerError::FrameTooLarge | LowerError::IndexTooLarge)
+            | Self::Emit(EmitError::TooLarge(_)) => DiagnosticCode::ToolLimitExceeded,
             Self::Verify(error) if error.kind == VerifyErrorKind::FrameTooLarge => {
                 DiagnosticCode::ToolLimitExceeded
             }

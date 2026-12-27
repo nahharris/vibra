@@ -347,6 +347,99 @@ fn status_under(
 }
 
 #[test]
+fn a_warm_reader_cache_still_observes_the_installed_build_command() {
+    // Enable caching only in two child runners over this disposable corpus.
+    // The CI corpus itself always runs with caches disabled.
+    let root = one_reader_case("");
+    let id = "V2-TOOL-build-unsupported-triple";
+    write(
+        root.parent().unwrap(),
+        "rules.tsv",
+        &rules(&[("V2-SRC-READER-x", "active"), (id, "active")]),
+    );
+    copy_directory(
+        &corpus_root().join("TOOL").join(id),
+        &root.join("TOOL").join(id),
+    );
+    let run = || {
+        let output = Command::new(env!("CARGO_BIN_EXE_vibra-conformance"))
+            .env_remove(vibra_conformance::cache::NO_CACHE_ENV)
+            .arg("--root")
+            .arg(&root)
+            .output()
+            .expect("the runner starts");
+        let stdout = text(&output.stdout);
+        assert!(
+            output.status.success(),
+            "{stdout}\n{}",
+            text(&output.stderr)
+        );
+        assert!(stdout.contains(&format!("PASS {id}")), "{stdout}");
+        stdout
+    };
+    run();
+    let warm = run();
+    // Exactly the reader is replayed. Even a refused build bypasses lookup.
+    assert!(
+        warm.lines()
+            .any(|line| line == "cache runner: 1 hits, 0 misses"),
+        "{warm}"
+    );
+}
+
+#[test]
+fn public_build_cases_never_replay_or_join_the_execution_inventory() {
+    use vibra_conformance::{ConformanceOperation, cache, parity};
+
+    let corpus = Corpus::discover(corpus_root()).unwrap();
+    let mut results = [0; 3];
+    for case in corpus.cases() {
+        if case.manifest().operation != ConformanceOperation::WorkspaceBuild {
+            continue;
+        }
+        assert!(!parity::is_executable_case(case));
+        assert!(cache::lookup_runner(case).is_none());
+        let expected = &case.manifest().expectations;
+        match expected.verdict {
+            Verdict::Accepted => results[0] += 1,
+            Verdict::Refuted => results[1] += 1,
+            Verdict::Unknown => results[2] += 1,
+            Verdict::Unsupported => panic!("public builds must be observed"),
+        }
+    }
+    assert_eq!(results, [3, 7, 1]);
+    let case = corpus
+        .cases()
+        .iter()
+        .find(|case| case.manifest().id == "V2-TOOL-build-unsupported-triple")
+        .unwrap();
+    let mut observed = CaseObservation::new(Verdict::Unknown);
+    observed.build = Some(vibra_conformance::BuildFacts {
+        command_result: "@command.operationalFailure".into(),
+        target: None,
+        semantic_identity: None,
+    });
+    let driver = Diagnostic::new(
+        DiagnosticCode::ToolUnsupportedTarget,
+        ByteSpan::empty_at(0),
+        "unsupported platform",
+    );
+    observed.diagnostics.push(driver.clone());
+    let run = |observation| {
+        let dispatcher = ProfileDispatcher::new()
+            .with_handler(ConformanceProfile::NativeV1, Fixed(observation));
+        ConformanceRunner::new(dispatcher).run_case(case).status
+    };
+    assert_eq!(run(observed.clone()), CaseStatus::Passed);
+    assert!(cache::lookup_runner(case).is_none());
+    let mut wrong = observed.clone();
+    wrong.build.as_mut().unwrap().command_result = "@command.diagnostics".into();
+    assert!(matches!(run(wrong), CaseStatus::Failed { .. }));
+    observed.diagnostics = vec![driver.with_source_id("src/app/main.vib")];
+    assert!(matches!(run(observed), CaseStatus::Failed { .. }));
+}
+
+#[test]
 fn a_matching_observation_passes_and_counts_as_passed() {
     let root = one_reader_case("");
     let corpus = Corpus::discover(&root).expect("the corpus loads");

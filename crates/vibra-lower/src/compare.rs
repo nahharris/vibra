@@ -37,7 +37,7 @@ use super::LowerError::{self, Malformed};
 type Result<T> = std::result::Result<T, LowerError>;
 
 fn index(value: usize) -> Result<u32> {
-    u32::try_from(value).map_err(|_| Malformed("index exceeds the execution IR range"))
+    u32::try_from(value).map_err(|_| LowerError::IndexTooLarge)
 }
 
 /// A type that conforms to `Equatable` and `Ordered` structurally, as the key

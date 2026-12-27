@@ -339,6 +339,21 @@ pub fn prepare_target(
     target: Option<&str>,
     expectations: &Expectations,
 ) -> Result<PreparedTarget, Box<RunOutcome>> {
+    prepare_observing(snapshot, target, expectations, |_| {})
+}
+
+/// Prepare as in [`prepare_target`], exposing the same check to commands
+/// that report its obligations, warnings and approval decisions.
+///
+/// # Errors
+///
+/// As for [`prepare_target`]. Invalid selection never calls `observe`.
+pub fn prepare_observing(
+    snapshot: &SourceSnapshot,
+    target: Option<&str>,
+    expectations: &Expectations,
+    observe: impl FnOnce(&WorkspaceCheck),
+) -> Result<PreparedTarget, Box<RunOutcome>> {
     let revision: &str =
         &workspace_revision(&snapshot.revision_records()).unwrap_or_default();
     let project = snapshot.project().project();
@@ -368,6 +383,7 @@ pub fn prepare_target(
     let selected = selected.ok_or_else(invalid)?;
     let name = selected.name();
     let check = check_snapshot(snapshot, Some(name), expectations);
+    observe(&check);
     let diagnostics = check.diagnostics().to_vec();
     let approvals = check.approvals().to_vec();
     // Every ending after the check states the approvals it saw.
