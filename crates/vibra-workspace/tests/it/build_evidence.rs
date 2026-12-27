@@ -82,10 +82,7 @@ impl Evidence {
                         "approval",
                         of(vec![
                             required("identity", string()),
-                            required(
-                                "state",
-                                Slot::AtomOf(vec!["@current", "@stale"]),
-                            ),
+                            required("state", Slot::AtomOf(vec!["@current", "@stale"])),
                         ]),
                     ),
                 ]),
@@ -283,7 +280,9 @@ fn the_fixed_tree_states_its_closure_and_its_bindings() {
         let text = &PROJECT[from..from + length];
         hash(format!("vibraRecipeIdentityV2\0{text}").as_bytes())
     };
-    let from = PROJECT.find("{format: @scopePolicy.v1").expect("the policy");
+    let from = PROJECT
+        .find("{format: @scopePolicy.v1")
+        .expect("the policy");
     let length = PROJECT[from..].find(" after:").expect("its end");
     assert_eq!(
         evidence.bindings,
@@ -292,7 +291,7 @@ fn the_fixed_tree_states_its_closure_and_its_bindings() {
             (
                 "@notes".to_owned(),
                 recipe("@notes: ", "]}] dependencies:"),
-                Some(hash(PROJECT[from..from + length].as_bytes())),
+                Some(hash(&PROJECT.as_bytes()[from..from + length])),
             ),
         ]
     );
@@ -567,9 +566,8 @@ fn the_approval_of_the_target_alone_is_stated() {
 
     let identity = approve("@app", "approvals/app.vibon");
     let (_, current) = build(&tree);
-    let stated = |state: ApprovalStatus| {
-        Some((identity.clone(), state.as_atom().to_owned()))
-    };
+    let stated =
+        |state: ApprovalStatus| Some((identity.clone(), state.as_atom().to_owned()));
     assert_eq!(current.approval, stated(ApprovalStatus::Current));
     assert_eq!(
         current.text,

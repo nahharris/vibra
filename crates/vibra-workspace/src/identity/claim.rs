@@ -830,7 +830,8 @@ impl<'a> LibraryInputs<'a> {
         }
         let anchor = declaration.anchor();
         if anchor.kind() == DeclarationKind::Interface {
-            let interface = self.interface(anchor, anchor.name()).ok_or_else(unknown)?;
+            let interface =
+                self.interface(anchor, anchor.name()).ok_or_else(unknown)?;
             return binders_signature(interface_binders(interface)?);
         }
         // An abstract member has no function of its own.

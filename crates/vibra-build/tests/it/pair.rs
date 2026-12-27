@@ -161,7 +161,10 @@ fn exercise_installation(profile: &Profile) {
     {
         use std::io::Write;
 
-        let mut changed = fs::OpenOptions::new().append(true).open(&installed).unwrap();
+        let mut changed = fs::OpenOptions::new()
+            .append(true)
+            .open(&installed)
+            .unwrap();
         changed.write_all(b"newer").unwrap();
         let later = fs::metadata(&system).unwrap().modified().unwrap();
         let newer = later + std::time::Duration::from_secs(60);

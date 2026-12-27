@@ -110,9 +110,10 @@ fn closure(
         )
     })?;
     let resolution = vibra_resolve::resolve(&input);
-    let witnesses = settled_witnesses(&input, &resolution, checked).map_err(|error| {
-        EvidenceError::new("the witnesses are not decided", error.to_string())
-    })?;
+    let witnesses =
+        settled_witnesses(&input, &resolution, checked).map_err(|error| {
+            EvidenceError::new("the witnesses are not decided", error.to_string())
+        })?;
     let inputs = ClaimInputs::new(
         prepared.snapshot,
         &resolution,
