@@ -1732,6 +1732,10 @@ without layout or a final LF. Its file uses the [document layout](04-programs-an
 The command MUST validate both and check that they encode the same
 record. The identities, target and triple MUST agree with that record.
 The executable path uses project-relative components and `/` separators.
+It identifies this generation at publication. The path alone does not
+reserve the files. A caller that needs them across later builds MUST
+[hold the generation](#reader-lifetime-and-retirement) or copy the pair
+while held.
 Human success prints that path and one LF. Human failures print no path
 on stdout. The full envelope is validated and budgeted in either format.
 
@@ -1797,6 +1801,8 @@ including `@`, one zero byte and the triple. A generation name is `g`
 and 32 lower-case hexadecimal digits chosen by the driver. The driver
 MUST exclusively create a fresh directory of that name directly in the
 slot. A collision permits a fresh name or a file failure, never reuse.
+An outstanding retirement record reserves its generation name even if
+the directory has already been removed.
 The files inside it are `program.exe` on Windows or `program` elsewhere,
 and `program.build.vibon`. Linker scratch files belong outside the pair.
 Neither the slot nor the generation name enters either file.
@@ -1856,9 +1862,10 @@ does not authenticate a distributor.
    report a file failure if a selection exists and no pair otherwise.
    Use the [package lock](#transactional-edit-plans) handle and identity
    rules with a two-second acquisition bound. Readers hold a shared lock
-   through selection and verification. Writers hold an exclusive lock
-   from reading the prior selection through final verification. They
-   serialize in lock order, with no second snapshot or edit lock.
+   through selection, verification and acquisition of the generation
+   hold. Writers hold an exclusive lock from reading the prior selection
+   through final verification and retirement cleanup. They serialize in
+   lock order, with no second snapshot or edit lock.
 3. Resolve current once. If absent or invalid, only a separately verified
    previous selection may substitute. Treat absent or corrupt records or
    pairs as ineligible. A permission, confinement or other I/O failure
@@ -1868,7 +1875,8 @@ does not authenticate a distributor.
    is eligible a reader gets no pair and a writer starts fresh. Never
    select a directory found by scanning, by age, or by the mere presence
    of two valid files.
-4. If current verified, first install its record as previous. When
+4. If current verified, first [record any retirement](#reader-lifetime-and-retirement)
+   and install current's record as previous. When
    recovering from previous leave it intact. Install the fresh selection
    as current only after the pair and any updated previous record have
    been verified. For each installation exclusively stage a sibling
@@ -1879,8 +1887,8 @@ does not authenticate a distributor.
    exact new generation before reporting success. Do not fall back for
    this check. A post-commit error reports failure without a second
    publication or a rollback. A later reader applies rule 3. A writer
-   may discard only its own unselected scratch data. Published generation
-   paths stay usable until explicitly removed by their owner.
+   may discard its own unselected scratch data. Only the retirement
+   procedure below can remove a published generation.
 
 Use a single same-directory rename by handle with replace semantics
 on Windows and `renameat` for replacement on Linux and macOS. Use
@@ -1894,13 +1902,72 @@ and storage assumptions.
 | Last operation before interruption | First publication | Replacement with a verified old pair |
 | --- | --- | --- |
 | Either file written or flushed, directory flushed, pair verified or budget checked | None | Old |
-| Previous staged, flushed, renamed or reopened, or new current staged or flushed | None | Old |
+| Retirement record installed, previous staged, flushed, renamed or reopened, or new current staged or flushed | None | Old |
 | Current renamed, before directory flush or reopen | New if valid, else none | New if valid, else verified previous |
 | Reopen, release of the hold or scratch cleanup | New if valid, else none | New if valid, else verified previous |
 
 If the process dies no response is inferred. On a first build interrupted
 before the rename a retry MUST produce a fresh generation even when the
 abandoned pair is byte-identical.
+
+### Reader lifetime and retirement
+
+The slot retains **current and previous only**, plus older generations
+while readers hold them. A reader MUST take a shared file lock on the
+verified manifest through its open handle before releasing the shared
+slot lock. Keep the manifest locked through the last use of either file,
+including copying or launching from the generation. Use the same
+handle lifetime and lock primitives as for the slot. This lets a writer
+publish while readers use earlier pairs. A reader opening a returned
+path MUST match its generation to a verified current or previous record
+under the slot lock. If neither matches, the path has expired. Never
+substitute the newer executable. A path string, an idle process and a
+directory found on disk confer no hold.
+
+Before displacing a verified previous generation distinct from current,
+the writer MUST durably install a copy of its verified selection record
+as `retired-G.vibon` in the slot, where `G` is that generation name.
+Use the same staging, flush and reopen rules as for a selection. Create
+without replacement. Reuse only an identical record. A missing or corrupt
+pair cannot authorize deletion. A retirement record is **never** a
+selection, even if both selections are missing.
+
+Under the exclusive slot lock, a writer MUST process pending retirements
+before updating selections and again after the final reopen. A reader
+releases the generation lock **before** taking the exclusive slot lock
+to process its pending retirement. No process waits for a generation
+lock while holding the exclusive slot lock. On reader death the OS
+releases its lock. The next writer retries unfinished cleanup, including
+after process interruption or a release that timed out.
+
+1. Consider only canonical retirement records matching the slot and
+   filename. Inspect both selection records again. Never remove a
+   generation named by either. If retirement was interrupted before
+   replacing previous and its verified record still matches the
+   retirement record, remove only the redundant retirement record.
+   If a damaged selection makes the names uncertain, defer cleanup
+   until valid selections have been restored. This cannot prevent
+   recovery under rule 3 above.
+2. Try to lock the retired manifest exclusively without waiting. A
+   conflicting reader leaves both files and the record intact. With
+   the lock, verify the held directory, both names and both digests
+   against the retirement record. Refuse substitutions and extra entries.
+   Never use byte equality with another generation to decide ownership.
+3. Remove the verified executable first, then the manifest, then the
+   empty directory, then the retirement record. Flush the held parent
+   after each removal. On retry accept only a missing prefix of that
+   removal sequence. Recheck every remaining file and its identity
+   before removal. With no manifest only an empty or already absent
+   directory permits completion. An unexpected entry or mismatched
+   record is an unsafe destination. A file error stops cleanup and follows
+   the [driver refusal rules](#native-driver-refusals). After publication
+   this cannot roll back current. No cleanup step elects a generation.
+
+For example, publish A, B and C while two readers hold A. C is current
+and B previous. Both readers can still read A. The first release leaves
+A intact. The last release removes A, even if C has identical bytes.
+If the last reader dies, the next writer removes A. Damage to C permits
+only B as fallback throughout. Neither A nor an abandoned stage can win.
 
 ## Native driver refusals
 

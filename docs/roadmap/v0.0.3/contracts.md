@@ -26,21 +26,20 @@ separately from owner decisions.
 | C4.2b | accepted | C4.1 | Select claims and witnesses for the entry and its transitive dependencies. The workspace revision still covers the snapshot. | M3 01, 12, 03 |
 | C4.2c | accepted | C3.2, C4.1 | Ship the platform pins with Vibra. Keep them outside the project's portable inputs. | M3 01, 12, 04–07 |
 | C4.2d | accepted | C4.2a | Recover only a verified current or previous selection. Ignore unselected staging directories. | M3 01, 13, 02 |
-| C4.2e | existing | C4.2a–d | The step brief assigns the record and protocol details to 01. Scope changes and unresolved choices follow the design workflow. | M3 01 |
-| C4.2f | existing | C4.1 | Chapter 05 specifies the six-field JSON v2 build payload. The embedded VIBON has its own major. | M3 01, 02 |
-| C4.2g | proposed | C4.2a, C4.2d | Keep published pairs until deliberately removed so a returned path outlives later builds. | M3 01, 13 |
-| C4.2 | proposed | C4.2a–d | Freeze the exact records, ordering, preimages, command results and publication recovery vectors. | M3 01 |
+| C4.2e | accepted | C4.2a–d | Settle details in 01 with specifications and tests. Return scope changes or conflicts to the owner. | M3 01 |
+| C4.2f | accepted | C4.1 | No backward compatibility requirement. Choose one result contract on its merits. | M3 01, 02 |
+| C4.2g | accepted | C4.2a, C4.2d | Retain only current and previous after readers finish. | M3 01, 13, 02 |
+| C4.2 | accepted | C4.2a–g | Freeze the records, ordering, preimages, results and recovery vectors in [01](m3/evidence/01-build-contract.md). | M3 01 |
 | C5 | waiting | T1, C6.1, C3.2, C4.2 | Review cutover with actual target and install evidence. | M3 08–11 |
 
 **M3 preparation, owner answers on 2026-12-27.** The owner accepted M3.1,
 C4.2a and C4.2b in questions 1–3 respectively, then C4.2c and C4.2d in
 questions 4 and 5. [M1](m1/exit.md) and [M2](m2/exit.md) have exited.
 The [M3 table](m3/README.md#step-table) keeps the earlier IDs.
-Review of questions 6 and 7 identified existing requirements in the
-[01 brief](m3/steps/01.md) and the [command payloads](../../spec/05-tooling.md#command-payloads).
-Question 8 on retention remains open.
-The [step 01 draft](m3/evidence/01-build-contract.md) records proposed
-rules and fixtures separately. C5 waits for measured evidence.
+In answers 6–8 the owner delegated the remaining details, excluded
+backward compatibility as a constraint and chose bounded retention.
+The [step 01 evidence](m3/evidence/01-build-contract.md) separates
+the resulting technical choices from the tests. C5 waits for measured evidence.
 
 ## C1 Inventory
 
@@ -132,24 +131,24 @@ covering every emitted file would require a manifest to hash itself.
 covers only the executable in outputs. The [selection](../../spec/05-tooling.md#build-publication)
 binds the digest of the laid-out manifest separately. A mixed pair fails.
 
-**C4.2e–f.** The [design workflow](../design.md) already separates
-the owner rulings from the normative diff. The [v2 envelope](../../spec/05-tooling.md#versioned-envelope-and-results)
-already specifies canonical VIBON text in `manifest`. Changing the closed
-record inside that text requires a new VIBON major under C4.1. The JSON
-field keeps its type and meaning.
+**C4.2e–f.** Under the delegated decision, use the six fields of the
+[v2 envelope](../../spec/05-tooling.md#versioned-envelope-and-results).
+They identify the request, path, canonical manifest and two identities.
+The JSON fields retain their meaning. The closed VIBON record changes
+shape, so only `@build.v3` is valid. No alternate writer or reader.
 
-**C4.2g, proposal.** Retaining just two generations could invalidate
-the first path before its caller opens it after two more builds. The
-command has no reader lease. Preserve each published pair until the
-owner removes it, at the cost of disk space. Only current and previous
-remain eligible for recovery, regardless of how many pairs exist.
+**C4.2g.** Unbounded retention would grow disk use on every build.
+Removing the oldest directory during a third publication could break a
+reader holding the first pair. [Hold the manifest](../../spec/05-tooling.md#reader-lifetime-and-retirement)
+for the lifetime of the read. A bare path can expire. Pending retirement
+records allow interrupted cleanup to resume without adding a recovery source.
 
 **C4.2a.** A fixed executable path could name different bytes by the time
 the caller reads its manifest. The command returns the path inside the
 selected generation. The two paths stay paired across a later publication.
 The local generation name stays out of the reproducible bytes.
 
-**Proposed mechanism for review.** Use a confined directory per
+**Publication mechanism.** Use a confined directory per
 target and triple. Stage both files in a private generation on the same
 volume, verify both, then publish a single generation selection under a
 writer lock. Readers resolve the selection once and validate both digests
@@ -158,8 +157,8 @@ Test failure after each write and rename, a stale previous pair,
 concurrent builders and a substituted parent.
 Before selection changes, a reader must still see the previous pair.
 Afterwards it must see the complete new pair. Keep a reader’s generation
-alive until it releases it. Specify the target-specific selection primitive,
-retention rules and observable failure results in the contract PR.
+alive until it releases it. The [commit rules](../../spec/05-tooling.md#commit-and-recovery)
+specify platform operations and the observable failure results.
 Two independent file renames cannot establish this property.
 
 **C4.2d.** Validate the current selection and its pair. If damaged, only

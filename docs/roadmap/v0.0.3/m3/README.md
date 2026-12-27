@@ -149,7 +149,7 @@ three hosts. Step 08 needs both 03 and 07, plus the C5 decision.
 
 | Step | Package | Guide | Blocked by | Status | PR and merge |
 | --- | --- | --- | --- | --- | --- |
-| 01 | X3-23 | [Freeze the build contract](steps/01.md) | — | in progress | [#504](https://github.com/nahharris/vibra/pull/504) · [vectors](evidence/01-build-contract.md) · `v003-m3/01-build-contract` |
+| 01 | X3-23 | [Freeze the build contract](steps/01.md) | — | landed | [#504](https://github.com/nahharris/vibra/pull/504) on merge · [vectors](evidence/01-build-contract.md) · `v003-m3/01-build-contract` |
 | 12 | X3-23 | [Produce a pinned executable and manifest](steps/12.md) | 01 | not started | — |
 | 13 | X3-23 | [Publish and recover a generation](steps/13.md) | 01 | not started | — |
 | 02 | X3-23 | [Build a binary](steps/02.md) | 12, 13 | not started | — |

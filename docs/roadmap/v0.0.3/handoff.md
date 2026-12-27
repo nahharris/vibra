@@ -19,14 +19,13 @@ host and 527 matches per executor, with no pending, unavailable or failed
 execution. These counts describe M2.
 
 **Current assignment.** [Standing PR #503](https://github.com/nahharris/vibra/pull/503)
-collects the M3 step PRs. [M3 01](m3/steps/01.md) reviews the
+collects the M3 step PRs. [M3 01](m3/steps/01.md) records the
 [owner answers](contracts.md#decision-round) and the
-[accepted test seams](design.md#testing-decisions) against the
-[draft and independent vectors](m3/evidence/01-build-contract.md).
-Resolve outstanding choices with the owner before landing normative changes.
-Keep `build` unavailable
-until the public step. [The M3 table](m3/README.md#step-table) places
-pair production (12) and publication (13) after 01 and before 02.
+[independent vectors](m3/evidence/01-build-contract.md). After
+[#504](https://github.com/nahharris/vibra/pull/504) merges, start
+[pair production](m3/steps/12.md) and [publication](m3/steps/13.md)
+from the updated standing branch. Preserve the [test seams](design.md#testing-decisions).
+Keep `build` unavailable until both land and [02](m3/steps/02.md) exposes it.
 The cutover decision C5 waits for audit, reproduction and install evidence.
 
 For M3 use GitHub-hosted checks for all test execution. The following

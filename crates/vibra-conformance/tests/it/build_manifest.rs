@@ -405,7 +405,7 @@ fn at<'a>(node: &'a TypedNode, path: &str) -> &'a TypedNode {
 }
 
 /// The string or the atom at `path`.
-fn text<'a>(node: &'a TypedNode, path: &str) -> &'a str {
+pub(crate) fn text<'a>(node: &'a TypedNode, path: &str) -> &'a str {
     let value = at(node, path);
     value
         .as_str()

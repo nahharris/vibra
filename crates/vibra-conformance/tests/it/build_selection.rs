@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use vibra_fmt::format_document;
 use vibra_syntax::{FieldSchema, Schema, Slot, decode, parse_data};
 
-use crate::build_manifest::{FIRST, SECOND, digest};
+use crate::build_manifest::{FIRST, SECOND, digest, text};
 
 const SLOT: &str = "53fc6656ece69166bb6204439cc6590ea8548d3c65b499de02d1b2d95a8d67ce";
 
@@ -33,14 +33,15 @@ fn selection() -> Schema {
     )
 }
 
+const A: &str = include_str!("../fixtures/build/first.vibon");
+const B: &str = include_str!("../fixtures/build/second.vibon");
+const C: &str = include_str!("../fixtures/build/third.vibon");
+
 #[test]
 fn the_same_slot_selects_two_distinct_pairs() {
     let key = b"vibraBuildSlotV1\0@hello\0x86_64-pc-windows-msvc";
     assert_eq!(format!("{:x}", Sha256::digest(key)), SLOT);
-    let pairs = [
-        (1, include_str!("../fixtures/build/first.vibon"), &FIRST),
-        (2, include_str!("../fixtures/build/second.vibon"), &SECOND),
-    ];
+    let pairs = [(1, A, &FIRST), (2, B, &SECOND), (3, C, &FIRST)];
     for (generation, record, pair) in pairs {
         let decoded = decode(&selection(), None, record.as_bytes());
         let document = decoded.into_parts().0.expect("typed selection");
@@ -67,8 +68,43 @@ fn the_same_slot_selects_two_distinct_pairs() {
 }
 
 #[test]
+fn retirement_tracks_names_even_when_the_pair_bytes_repeat() {
+    let [first, second, third] = [A, B, C].map(|record| {
+        let decoded = decode(&selection(), None, record.as_bytes());
+        decoded.into_parts().0.expect("typed selection")
+    });
+    for field in ["executableDigest", "manifestDigest"] {
+        assert_eq!(text(first.root(), field), text(third.root(), field));
+    }
+    let a = text(first.root(), "generation");
+    let b = text(second.root(), "generation");
+    let c = text(third.root(), "generation");
+    assert_ne!(a, c);
+    let retired = format!("retired-{a}.vibon");
+    assert_eq!(retired, "retired-g00000000000000000000000000000001.vibon");
+
+    // A's record was saved before the previous selection moved. Two
+    // readers outlive that move. A complete abandoned stage has no record.
+    let stage = "g00000000000000000000000000000004";
+    for (current, previous, readers, remove_a) in [
+        (b, a, 0, false),
+        (b, b, 2, false),
+        (c, b, 2, false),
+        (c, b, 1, false),
+        (c, b, 0, true),
+    ] {
+        let selected = [current, previous];
+        for name in [a, b, c, stage] {
+            let recorded = format!("retired-{name}.vibon") == retired;
+            let remove = recorded && !selected.contains(&name) && readers == 0;
+            assert_eq!(remove, name == a && remove_a, "{name}");
+        }
+    }
+}
+
+#[test]
 fn malformed_selections_are_refused_before_opening_a_generation() {
-    let good = include_str!("../fixtures/build/first.vibon");
+    let good = A;
     let name = "g00000000000000000000000000000001";
     let schema = selection();
     for (from, to) in [

@@ -42,6 +42,25 @@ use first as old and second as new. A corrupt second selection permits
 first only through a verified previous record. Corrupt both records and
 neither directory is eligible, even with both files intact.
 
+For [retirement](../../../../spec/05-tooling.md#reader-lifetime-and-retirement),
+publish A (first), B (second) and [C](../../../../../crates/vibra-conformance/tests/fixtures/build/third.vibon)
+in order. C uses fresh copies of A's two files. Its selection changes
+only the generation name. The retirement record for A has the exact
+bytes of `first.vibon`. The fixture test derives the following outcomes
+from the names, selections and reader counts. Step 13 exercises the
+locks and removals in separate processes.
+
+| Current | Previous | A readers | Cleanup of A |
+| --- | --- | --- | --- |
+| B | A | 0 | Keep A, remove its redundant retirement record |
+| B | B | 2 | Keep A for both readers across interruption before C commits |
+| C | B | 2 or 1 | Keep A, deny new opens of the expired path |
+| C | B | 0 | Remove A and its retirement record. Keep C despite identical bytes |
+
+Repeat with an unselected stage lacking a retirement record. No row
+authorizes deletion or selection of that stage. Damage to C permits B,
+even if A remains held. With both C and B damaged there is no selection.
+
 The [JSON tests](../../../../../crates/vibra-schema/tests/it/build_payload.rs)
 use short records for shape mutations. The
 [renderer test](../../../../../crates/vibra-cli/src/render.rs)
@@ -106,6 +125,11 @@ includes both the inventory fix and the native size cases.
 | [Ubuntu host tests](https://github.com/nahharris/vibra/actions/runs/52095418317/job/161083860735) | All 99 schema integration tests passed, including 17 build payload tests covering driver locations and both size limits. |
 | [Ubuntu workspace](https://github.com/nahharris/vibra/actions/runs/52095418317/job/161083860661) | All 15 portable build identity tests passed, including local dependency membership, startup symbols and unrelated bodies. |
 | [Ubuntu CLI](https://github.com/nahharris/vibra/actions/runs/52095418317/job/161083861039) | All 9 unit and 418 integration tests passed. The byte-bound test includes escaped UTF-8 and the final LF. The inventory comparison that failed on `a300e4ca8` passed. |
+| [Ubuntu conformance runner](https://github.com/nahharris/vibra/actions/runs/52095418317/job/161083860680) | All 13 manifest and 2 selection tests passed, including mixed pairs, malformed selections and preimage reconstruction. All 6 driver, 5 diagnostic registry and 4 specification example tests passed. |
+| [Ubuntu corpus](https://github.com/nahharris/vibra/actions/runs/52095418317/job/161083860498) | All 1,929 cases passed. Interpreter, stepper and native each matched 527 executable cases with zero pending, unavailable or failed. These are the inherited cases. Public build cases start in 02. |
+| [Windows host tests](https://github.com/nahharris/vibra/actions/runs/52095418317/job/161083860796) and [runner](https://github.com/nahharris/vibra/actions/runs/52095418317/job/161083860592) | All 99 schema tests passed. The runner had 368 passing and one ignored integration test. |
+| [Windows corpus](https://github.com/nahharris/vibra/actions/runs/52095418317/job/161083860652) | All 1,929 cases passed and each executor matched 527 cases. |
 
+The third selection and reader retirement vector came after this run.
 Use the [hosted checks of #504](https://github.com/nahharris/vibra/pull/504/checks)
 for the final head. No local test execution.

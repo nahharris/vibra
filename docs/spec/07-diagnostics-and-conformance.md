@@ -633,7 +633,8 @@ check that the emitted `primarySpan.sourceId` is null as well as checking
 both byte offsets. A zero-width span in a source file would be a location.
 
 On success independently resolve the [selection](05-tooling.md#build-publication),
-recompute the slot and both file digests, decode and re-encode the
+hold the generation through the last read, recompute the slot and both
+file digests, decode and re-encode the
 manifest and compare its evidence, executable path and identities with
 the capture, installed profile, files and response. On a selector or
 pre-publication refusal the fresh tree MUST have no selected pair.
