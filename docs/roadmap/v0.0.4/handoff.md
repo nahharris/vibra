@@ -5,8 +5,8 @@
 
 ## Start here
 
-Read the [owner decisions](contracts.md) before selecting work. This is a
-design handoff. All 100 rows start unimplemented.
+The owner approved the seven-milestone, 100-step plan for specification work
+in [decision P4](contracts.md#library-expansion). All rows start unimplemented.
 The numbered tables own live status. The specification prerequisites own
 the observable decisions. Start with [M1 01](m1/steps/01.md) at integration.
 Then [02](m1/steps/02.md) and [08](m1/steps/08.md) can progress independently.

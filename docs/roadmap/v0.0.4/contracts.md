@@ -33,7 +33,7 @@ a spelling, schema, command or implementation. No v0.0.4 gate is evidenced.
 | P3 | Owner, planning 8 | P2 | Insert libraries after branched repair. Keeping them last would postpone the integrated consumer until after native worker qualification. Preserve existing step IDs within M6 and M7. | M5–M7 |
 | F0 | Owner, planning 9 | P3 | Require the nine [library areas](libraries.md#m5-library-profiles) and an offline program. Include a documented YAML 1.2 subset and DEFLATE/zlib. A format name alone cannot tell a caller whether aliases or dynamic blocks work. | M5 |
 | L0 | Owner, planning 10 | L1 | Use the same independently maintained CBOR library for the upgrade and offline program. An unrelated codec would leave the real migration untested. Avoid dependence on later M5 primitives. | M1 48–50, 06–07 and 45, M3 47, M4 44, M5 20–21 |
-| P4 | Awaiting owner review, planning 11 | F0, L0, T1 | Review the three new CBOR steps, 21 library steps, dependency edges and test boundaries. | Seven milestones, 100 steps |
+| P4 | Owner approved, planning 11 | F0, L0, T1 | The expanded plan at `7631a266f` is approved for specification work, including step sizes, dependencies and acceptance tests for [M1 48–50](m1/README.md#step-table) and [M5 01–21](m5/README.md#step-table). | Seven milestones, 100 steps |
 
 ## Specification queue
 

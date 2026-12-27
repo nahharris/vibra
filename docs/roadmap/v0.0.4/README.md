@@ -16,10 +16,10 @@ in a fresh run. Programs gain bounded local concurrency on several CPU workers.
 
 ## Design handoff
 
-**Library scope approved. The expanded step breakdown is pending review.**
+**The owner approved all seven milestones and 100 steps for specification work.**
 Read the [stories and test boundaries](design.md), [contract queue](contracts.md)
-and [implementation handoff](handoff.md). The seven milestones have 100 planned merge units. Start with
-[M1 01](m1/steps/01.md). Specification prerequisites remain open.
+and [implementation handoff](handoff.md). Start with [M1 01](m1/steps/01.md)
+at integration. The specification prerequisites remain open.
 
 ## What programmers can build
 
