@@ -1,9 +1,10 @@
 # M3 step 03 · Identity and admission controls
 
-These are expectations for [step 03](../steps/03.md). They claim no run.
-Use the [X3-23 names](../../../nexus/plan-v0.0.3.md#x3-23--vibra-build-and-the-manifest)
-so the hosted logs identify each comparison. Leave the 527 execution
-cases unchanged. These controls examine the compiler and installed pairs.
+The [step 03](../steps/03.md) controls examine the compiler and installed
+pairs. [Commit `44b7c75f3`](https://github.com/nahharris/vibra/blob/44b7c75f3a12782815b8c6d60bf8cf0cee1d61fc/docs/roadmap/v0.0.3/m3/evidence/03-identity.md)
+registered the expectations before measurement. The [hosted observations](#hosted-observations)
+use the [X3-23 names](../../../nexus/plan-v0.0.3.md#x3-23--vibra-build-and-the-manifest).
+The 527 execution cases are unchanged.
 
 ## What to measure
 
@@ -153,9 +154,16 @@ independent version lines for comparison with the package and manifest.
 | Linux | C library version from `ldd --version` | Ask `cc` and `ld` separately. Do not use the driver's forwarded linker query. |
 | macOS | Read the selected SDK's `Version` from `SDKSettings.plist` | Ask the selected developer tools for the Clang and ld banners using `xcrun`. |
 
-Record the tested revision, runner image, exact commands, selected test
-counts, field deltas, process endings and job links for each applicable
-host. Keep failed controls and any unobserved comparison explicit.
+The [workflow](https://github.com/nahharris/vibra/blob/05c927c291c5fdf9b8621d7bfa575ad180e70bc5/.github/workflows/ci.yml)
+ran on [#509](https://github.com/nahharris/vibra/pull/509) from base
+`7259c882e` on `v0.0.3/m3`. After building both archive profiles,
+each host ran `cargo test --locked --offline -p vibra-build --all-features
+--test it -- pair:: --show-output` and the
+[identity script](../../../../../.github/scripts/check-identity.sh).
+The latter selects `identity::` with the same arguments and requires a
+verification line from every child process. The inventory still contains
+411 supported capabilities on each host and 527 matches per executor,
+with no gaps or pending rows.
 
 ### First isolation attempt
 
@@ -166,3 +174,84 @@ probe uses system Python's `os.chroot`, changes directory to the new
 root, clears supplementary groups and checks the real, effective and
 saved user and group IDs before replacing itself with the CLI. The
 expected commands, diagnostics, revision and results are unchanged.
+
+### Linux x86-64
+
+The [host job](https://github.com/nahharris/vibra/actions/runs/52161619468/job/161295752041)
+ran `bash .github/scripts/check-identity.sh` at `05c927c29` on
+`ubuntu26 20261214.36.1`. All eight tests passed. The independent
+reports gave glibc 2.43, `cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0` and
+`GNU ld (GNU Binutils for Ubuntu) 2.46`. Discovery refused the changed
+linker pin and accepted the restored one. The separate `pair::pinned_pair`
+test passed with the harness substitution.
+
+The control linked the original object twice, then changed one option
+at a time. The bytes matched the producer's executable, the repeat
+and the link with `-Wl,--fatal-warnings`. Selecting build ID
+`11223344556677889900aabbccddeeff10203040` changed the ELF note and
+the executable digest. Neither option changed the portable identity.
+
+| Observation | SHA-256 |
+| --- | --- |
+| Portable identity | `af3553428cc18f7e482ef86b3320b1799e406a033ac238bf2468ad867cb82897` |
+| Object | `69b9556ad5e49312be816bb9e925834188a695daea6d6cf267ed7ba42dce6ef8` |
+| System archive | `6fabf11d798fe34142704d4142989060b441e22d8f201691dc17cafcf28c873a` |
+| Baseline, repeat and diagnostic flag | `80612b5ca52b79f3b62baa42fab8f36174dcd0d76caf1e96fe15f03d9e46f88f` |
+| Explicit ELF build ID | `6c1c388fbc2d0e63c8ed505412ea443f6d680d16313b6307d50e30810cce8e60` |
+
+Runtime ABI 28 refused ABI 29 with status 104. Restoring the object
+restored the original bytes and exit 0. The policy change moved the
+entry claim and the notes binding and changed exit 0 to 3. Approval
+alone changed the revision and semantic identity with both exits 0.
+The resolved choice changed the implementation, caller and entry
+witnesses. Both recursive rows stayed unchanged. The dependency
+baseline, reached edit and unimported edit exited 0, 7 and 0.
+The origin substitution, swapped pairs and damaged files were refused.
+The 0 and 7 programs retained their exits without a sidecar and with
+a foreign one. Publishing one staged pair twice changed only its path.
+
+The [CLI and schema job](https://github.com/nahharris/vibra/actions/runs/52161619468/job/161295751845)
+ran `bash .github/scripts/check-build.sh`. All 426 CLI and 99 schema
+integration tests passed. In the restricted root on revision
+`sha256:3729296b9741bd468009b6f7585ac8133a960fbf5f56d76a8a9d1a24a3bfaad3`,
+`build` reported `@tool.missingLinkTool` with exit 3, `run` exited 0,
+`test` passed its one test and `eval` returned `42i32`. No output
+directory appeared.
+
+### Windows x64
+
+The [host job](https://github.com/nahharris/vibra/actions/runs/52161619468/job/161295751797)
+ran `bash .github/scripts/check-identity.sh` at `05c927c29` on
+`win25-vs2026 20261213.340.1`. All seven tests passed. The independent
+reports gave SDK `10.0.26100.0` and MSVC `14.52.37025` for both compiler
+and linker. Discovery refused the altered linker pin, then accepted the
+original. The separate `pair::pinned_pair` test passed with system archive
+SHA-256 `5ec1780b96546fd787e3f605499a8f4055ea5b087311f026968d0be91d70c108`.
+
+The zero-returning program had the same portable identity as on Linux.
+The object digest was `0fed60a1471981ab997c0eb21d31026f22605b051b481215eb27907c8a284476`.
+The two initial ABI links matched. ABI 28 refused 29 with status 1004.
+Restoring the object restored exit 0 but produced different bytes.
+Publishing the same staged pair twice preserved both files. These are
+separate observations. [Step 04](https://github.com/nahharris/vibra/blob/5b432c7d9b2c82c8fa11dc14b3514c75298e5163/docs/roadmap/v0.0.3/m3/evidence/04-reproduction.md#windows-baseline)
+traces the linker timestamps in a separate experiment. The policy, approval, dependency,
+choice, origin, damaged pair and sidecar controls all gave the same
+results as on Linux.
+
+### Linux and Windows suites
+
+The [Linux](https://github.com/nahharris/vibra/actions/runs/52161619468/job/161295751889)
+and [Windows](https://github.com/nahharris/vibra/actions/runs/52161619468/job/161295751808)
+corpus jobs each passed 1,940 cases, including 11 public build cases.
+Each executor matched 527 cases with zero pending, unavailable or failed.
+
+The [Linux](https://github.com/nahharris/vibra/actions/runs/52161619468/job/161295751933)
+and [Windows](https://github.com/nahharris/vibra/actions/runs/52161619468/job/161295752059)
+conformance integration suites passed 378 and 377 tests respectively,
+with one ignored on each. The installed inventory check ran and both
+architecture checks passed.
+
+### macOS arm64
+
+The [first macOS job](https://github.com/nahharris/vibra/actions/runs/52161619468/job/161295751698)
+was cancelled in the queue before any step ran. Only that job was retried.
