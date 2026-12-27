@@ -4,8 +4,9 @@
 The [standing draft](https://github.com/nahharris/vibra/pull/503) collects
 the steps below. [01](steps/01.md) specifies the build contract.
 [02](steps/02.md) verifies the [public command](evidence/02-public-build.md)
-on all three hosts. After it merges, [03](steps/03.md) audits identity
-and admission, and steps 04–06 compare clean offline builds.
+on all three hosts. [03](steps/03.md) records the
+[identity and admission audit](evidence/03-identity.md#hosted-observations).
+Steps 04–06 compare clean offline builds.
 
 ## Starting evidence
 
@@ -154,9 +155,9 @@ three hosts. Step 08 needs both 03 and 07, plus the C5 decision.
 | 01 | X3-23 | [Freeze the build contract](steps/01.md) | — | landed | [#504](https://github.com/nahharris/vibra/pull/504) · `b5565d348` · [vectors](evidence/01-build-contract.md) |
 | 12 | X3-23 | [Produce a pinned executable and manifest](steps/12.md) | 01 | landed | [#505](https://github.com/nahharris/vibra/pull/505) · `dc8b9d31a` · [hosted evidence](evidence/12-pinned-pair.md) |
 | 13 | X3-23 | [Publish and recover a generation](steps/13.md) | 01 | landed | [#506](https://github.com/nahharris/vibra/pull/506) · `6eb494a80` · [hosted evidence](evidence/13-publication.md) |
-| 02 | X3-23 | [Build a binary](steps/02.md) | 12, 13 | landed | On merge of [#507](https://github.com/nahharris/vibra/pull/507) · [hosted evidence](evidence/02-public-build.md) |
-| 03 | X3-23 | [Identity and admission audit](steps/03.md) | 02 | not started | — |
-| 04 | X3-24 | [Windows reproduction](steps/04.md) | 02 | not started | — |
+| 02 | X3-23 | [Build a binary](steps/02.md) | 12, 13 | landed | [#507](https://github.com/nahharris/vibra/pull/507) · `7259c882e` · [hosted evidence](evidence/02-public-build.md) |
+| 03 | X3-23 | [Identity and admission audit](steps/03.md) | 02 | landed | On merge of [#509](https://github.com/nahharris/vibra/pull/509) · [hosted evidence](evidence/03-identity.md#hosted-observations) |
+| 04 | X3-24 | [Windows reproduction](steps/04.md) | 02 | in progress | [#510](https://github.com/nahharris/vibra/pull/510) · `v003-m3/04-windows-reproduction` |
 | 05 | X3-24 | [Linux reproduction](steps/05.md) | 02 | not started | — |
 | 06 | X3-24 | [macOS reproduction](steps/06.md) | 02 | not started | — |
 | 07 | X3-25 | [Package and install](steps/07.md) | 04, 05, 06 | not started | — |

@@ -30,10 +30,14 @@ It merged as `6eb494a80`. [02](m3/steps/02.md) exposes `vibra build` in
 [#507](https://github.com/nahharris/vibra/pull/507). The eleven
 [public cases](m3/evidence/02-public-build.md#hosted-observations)
 passed on all three hosts. The [updated inventory and relocated binaries](m3/evidence/02-public-build.md#after-inventory-promotion)
-passed on all three hosts at `5cb0f512b`. After #507 merges, record
-the merge commit and start [03](m3/steps/03.md). Preserve the
-[test seams](design.md#testing-decisions). Steps 04–06 must account
-for the executable differences observed on Windows and macOS.
+passed on all three hosts at `5cb0f512b`. After [final verification](m3/evidence/02-public-build.md#final-verification)
+#507 merged as `7259c882e`. [03](m3/steps/03.md) records the
+[identity and admission results](m3/evidence/03-identity.md#hosted-observations)
+on all three hosts at `05c927c29` in [#509](https://github.com/nahharris/vibra/pull/509).
+Preserve the [test seams](design.md#testing-decisions).
+[04](m3/steps/04.md) investigates Windows linker timestamps in
+[#510](https://github.com/nahharris/vibra/pull/510). Steps 05–06 repeat
+the clean comparison on Linux and macOS.
 The cutover decision C5 waits for audit, reproduction and install evidence.
 
 For M3 use GitHub-hosted checks for all test execution. The following
