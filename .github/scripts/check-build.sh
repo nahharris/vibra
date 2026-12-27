@@ -19,6 +19,8 @@ fi
 for group in build::dispatch build::driver build_refusals installed_build standalone; do
     grep -F "test ${group}::" "$log" | grep -F " ... ok"
 done
+grep -F "test build::dispatch::only_build_requests_the_native_service ... ok" "$log"
+grep -F "test standalone::standalone_interpreter_commands_need_no_installed_toolchain ... ok" "$log"
 for entry in @app @other; do
     grep -F "verified selected $entry on " "$log"
 done
@@ -30,3 +32,6 @@ for code in 0 7; do
 done
 grep -F "relocated inferred binary on " "$log" | grep -F "exit 0, empty streams"
 grep -F "verified nativeBuildSize and outputBytes on " "$log"
+if [[ "$RUNNER_OS" == Linux ]]; then
+    python3 -I -B .github/scripts/no-linker.py
+fi
