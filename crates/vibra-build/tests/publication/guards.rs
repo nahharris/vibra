@@ -117,7 +117,10 @@ fn acquiring_the_manifest_hold_rechecks_the_verified_executable() {
     });
     let result = slot.read(None);
     drop(guard);
-    if moved.get().expect("reader must reach the substitution point") {
+    if moved
+        .get()
+        .expect("reader must reach the substitution point")
+    {
         println!("Substituted the verified executable");
         assert_eq!(code(&result.unwrap_err()), FILE_FAILED);
         assert_eq!(contents(&program), contents(&old));
