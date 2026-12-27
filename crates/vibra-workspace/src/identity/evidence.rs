@@ -275,6 +275,7 @@ mod tests {
     use vibra_resolve::Resolution;
 
     use super::super::settled_witnesses;
+    use crate::approval::Expectations;
     use crate::identity::claim::{ClaimInputs, claim_of};
     use crate::resolve::resolve_input;
     use crate::semantic::check_snapshot;
@@ -292,7 +293,7 @@ mod tests {
         let snapshot = tree.snapshot().expect("the tree captures");
         let input = resolve_input(&snapshot).expect("the library loads");
         let resolution = vibra_resolve::resolve(&input);
-        let check = check_snapshot(&snapshot, None, &crate::Expectations::default());
+        let check = check_snapshot(&snapshot, None, &Expectations::default());
         let checked = check.check().expect("the tree is checked");
         let witnesses =
             settled_witnesses(&input, &resolution, checked).expect("the witnesses");
@@ -403,7 +404,7 @@ mod tests {
         let snapshot = tree.snapshot().expect("the tree captures");
         let input = resolve_input(&snapshot).expect("the library loads");
         let resolution = vibra_resolve::resolve(&input);
-        let check = check_snapshot(&snapshot, None, &crate::Expectations::default());
+        let check = check_snapshot(&snapshot, None, &Expectations::default());
         let inputs = ClaimInputs::new(&snapshot, &resolution, check.check(), &[]);
         assert!(
             resolution
