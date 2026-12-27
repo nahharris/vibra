@@ -21,6 +21,8 @@
 //! in the system's temporary directory, which is removed at the end. Each
 //! process of them that runs longer than the deadline, 120 seconds unless
 //! `--deadline` gives another, is killed and fails its case on `native`.
+//! A corpus with `workspaceBuild` cases also needs the sibling `vibra` CLI
+//! and its pinned system archive. These cases never launch their products.
 
 use std::io::ErrorKind;
 use std::path::PathBuf;

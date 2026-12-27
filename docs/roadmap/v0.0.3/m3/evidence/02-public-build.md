@@ -29,6 +29,13 @@ disagree. Simulated columns supply no build evidence for another host.
 When all three hosts have run, the completed row must have six fields
 and an empty owner. Keep the 527 execution rows unchanged.
 
+The [runner controls](../../../../../crates/vibra-conformance/tests/it/runner.rs)
+also run a disposable two-case corpus twice with caching enabled in
+the child process. On the second invocation the reader must be a hit.
+The unsupported-platform build must still check its installation and
+refuse the request, contributing neither a hit nor a miss. The full
+hosted corpus keeps caching disabled.
+
 The [diagnostic audit](../../../../../crates/vibra-conformance/tests/it/coverage/m4.rs)
 must now find `@tool.unsupportedTarget` in the public corpus. Keeping
 it on the host-only list as well would be a duplicate classification.

@@ -352,9 +352,16 @@ fn approvals(states: &[vibra_workspace::approval::ApprovalState]) -> Value {
         states
             .iter()
             .map(|item| {
-                let causes: Vec<_> = item.causes.iter().map(|cause| {
-            json!({"kind": cause.kind.as_atom(), "subject": cause.subject})
-        }).collect();
+                let causes: Vec<_> = item
+                    .causes
+                    .iter()
+                    .map(|cause| {
+                        json!({
+                            "kind": cause.kind.as_atom(),
+                            "subject": cause.subject,
+                        })
+                    })
+                    .collect();
                 json!({
                     "target": item.target,
                     "identity": item.identity,

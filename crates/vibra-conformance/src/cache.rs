@@ -5,6 +5,8 @@
 //! stored observation through the same comparison as a miss, so a stale
 //! expectation still fails. Entries live under `target/conformance-cache/`.
 //! `--no-cache` and `VIBRA_CONFORMANCE_NO_CACHE` bypass the cache.
+//! Public builds always bypass it because they observe the installed
+//! toolchain and verify the selected files on each invocation.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;

@@ -347,6 +347,47 @@ fn status_under(
 }
 
 #[test]
+fn a_warm_reader_cache_still_observes_the_installed_build_command() {
+    // Enable caching only in two child runners over this disposable corpus.
+    // The CI corpus itself always runs with caches disabled.
+    let root = one_reader_case("");
+    let id = "V2-TOOL-build-unsupported-triple";
+    write(
+        root.parent().unwrap(),
+        "rules.tsv",
+        &rules(&[("V2-SRC-READER-x", "active"), (id, "active")]),
+    );
+    copy_directory(
+        &corpus_root().join("TOOL").join(id),
+        &root.join("TOOL").join(id),
+    );
+    let run = || {
+        let output = Command::new(env!("CARGO_BIN_EXE_vibra-conformance"))
+            .env_remove(vibra_conformance::cache::NO_CACHE_ENV)
+            .arg("--root")
+            .arg(&root)
+            .output()
+            .expect("the runner starts");
+        let stdout = text(&output.stdout);
+        assert!(
+            output.status.success(),
+            "{stdout}\n{}",
+            text(&output.stderr)
+        );
+        assert!(stdout.contains(&format!("PASS {id}")), "{stdout}");
+        stdout
+    };
+    run();
+    let warm = run();
+    // Exactly the reader is replayed. Even a refused build bypasses lookup.
+    assert!(
+        warm.lines()
+            .any(|line| line == "cache runner: 1 hits, 0 misses"),
+        "{warm}"
+    );
+}
+
+#[test]
 fn public_build_cases_never_replay_or_join_the_execution_inventory() {
     use vibra_conformance::{ConformanceOperation, cache, parity};
 
