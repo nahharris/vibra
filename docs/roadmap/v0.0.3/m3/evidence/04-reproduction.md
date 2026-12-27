@@ -317,3 +317,8 @@ The [Linux CLI job](https://github.com/nahharris/vibra/actions/runs/52176403541/
 passed 426 CLI and 99 schema integration tests. Without a linker it
 observed `@tool.missingLinkTool` on build, exit 0 on run, one passing
 test and `42i32` from eval.
+
+All [13 checks](https://github.com/nahharris/vibra/actions/runs/52176403541)
+passed on `54c6df5ec`. The [Linux corpus](https://github.com/nahharris/vibra/actions/runs/52176403541/job/161343350529)
+also passed all 1,940 cases, including 11 public builds and 527 matches
+per executor. Step 04 merged into the standing branch as `bce27af08`.
