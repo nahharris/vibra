@@ -296,3 +296,24 @@ the link after restoring the object to match the original link byte
 for byte on Windows. Retain the intervening refusal of ABI 29 by ABI 28
 with status 1004. This checks restoration separately from the clean
 checkout comparison.
+
+The [integrated Windows comparison](https://github.com/nahharris/vibra/actions/runs/52176403541/job/161343350176)
+on `win25-vs2026 20261213.340.1` tested `54c6df5ec` merged with
+`32c93ad35` at `9c26e7d8a`. It reproduced the executable and manifest
+digests from the [first successful comparison](#windows-comparison-with-brepro).
+The COFF and both debug stamps were `0xf5b5f723`. Neither build
+interval contained that value. The certificate table remained empty.
+Both standalone programs exited 7 with empty streams. Repair after the
+archive refusal reproduced both files. All 1,940 cases passed. The
+three executors matched all 527 cases and both scheduled executors
+yielded in 472 at quota one.
+
+The [Windows identity trial](https://github.com/nahharris/vibra/actions/runs/52176403541/job/161343349909)
+passed all seven controls. Both unchanged links were identical.
+ABI 28 refused ABI 29 with status 1004. Restoring the original object
+recovered exit 0 and the exact executable bytes. The [macOS trial](https://github.com/nahharris/vibra/actions/runs/52176403541/job/161343350225)
+also reproduced the original bytes after refusal with status 104.
+The [Linux CLI job](https://github.com/nahharris/vibra/actions/runs/52176403541/job/161343350266)
+passed 426 CLI and 99 schema integration tests. Without a linker it
+observed `@tool.missingLinkTool` on build, exit 0 on run, one passing
+test and `42i32` from eval.
