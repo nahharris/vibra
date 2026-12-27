@@ -190,6 +190,26 @@ jobs:
         shell: bash
         run: bash .github/scripts/check-identity.sh
 
+  # The clean install consumes only the release bundle and trial inputs.
+  # Build them alongside the host suites so a repair failure is visible
+  # without waiting for the development-profile tests to finish.
+  package:
+    name: Release package (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025-vs2026, ubuntu-26.04]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install pinned toolchain and fetch locked dependencies
+        shell: bash
+        run: |
+          rustup toolchain install
+          rustc -vV
+          cargo fetch --locked
+
       - name: Build and inspect the release bundle
         shell: bash
         run: bash .github/scripts/package.sh "v0.0.3-ci.$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
@@ -557,7 +577,7 @@ jobs:
   # Both jobs start from fresh images. Neither uses checkout or a build cache.
   install-clean:
     name: Install and repair without Rust
-    needs: test
+    needs: package
     runs-on: windows-2025-vs2026
     outputs:
       identity: ${{ steps.repair.outputs.identity }}

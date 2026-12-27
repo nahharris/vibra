@@ -20,6 +20,10 @@ and raw digests of the executable and manifest. Require the exact record,
 no previous selection and both identities in the response manifest.
 Copy the compact manifest from the JSON response to a separate scratch
 directory. Preview `vibra fmt response.vibon` there without writing.
+This is a [syntax-only preview](../../../../spec/05-tooling.md#formatting)
+outside a project. Require `limits.complete` true, a null workspace
+revision, `payload.complete` false, no voided approvals, `changed` true
+and both `written` and `durable` false.
 Require the preview's exact UTF-8 bytes, including the final LF, to
 match the selected manifest. Preserve the original compact input and
 retain the preview envelope and selected bytes with the repair evidence.
@@ -67,3 +71,24 @@ The absent and present rows leave six and seven files respectively.
 The usage and refusal rows leave only the five inputs.
 Standard error is empty except on the required refusal. Recheck the
 program's digest and its directory contents after every run.
+
+## First repair trial
+
+The [Windows job on `657e00bd4`](https://github.com/nahharris/vibra/actions/runs/52185814455/job/161388805517)
+used PowerShell 7.6.11 on `win25-vs2026 20261213.340.1`. The profile
+and original search path checks passed. The ZIP digest matched the
+[Windows bundle](07-package.md#windows-bundle). Under the outbound block,
+requirements exited 0, the missing linker gave exit 1 before a write
+and installation after restoration exited 0.
+
+Both test selections reproduced the seeded log error. The queries and
+preview succeeded. The wrong approval, stale revision and changed test
+were refused without writing. Apply changed only the registered span.
+The selected test, all seven tests, check and build then exited 0.
+The trial verified the current selection and both digests.
+
+The [saved envelopes](https://github.com/nahharris/vibra/actions/runs/52185814455/artifacts/18008905860)
+show a successful formatter preview with no project snapshot. The trial
+incorrectly required a complete approval assessment and stopped before
+comparing bytes or distributing the program. Repeat with the syntax-only
+checks above and preserve the selected manifest before comparison.

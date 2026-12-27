@@ -179,6 +179,7 @@ $exeBytes = [IO.File]::ReadAllBytes($file)
 $identity = 'sha256:' + (Get-Sha256Hex $exeBytes)
 $manifestBytes = [IO.File]::ReadAllBytes($manifest)
 $manifestHash = 'sha256:' + (Get-Sha256Hex $manifestBytes)
+Write-Bytes (Join-Path $root 'evidence/program.build.vibon') $manifestBytes
 $generation = Split-Path -Leaf (Split-Path -Parent $file)
 $selection = @(
     '{'
@@ -203,13 +204,22 @@ $previewRoot = Join-Path $root 'manifest preview'
 $compact = Join-Path $previewRoot 'response.vibon'
 Write-Text $compact $pair.manifest
 $layout = Invoke-VibraObservation 'manifest-preview' @('fmt', 'response.vibon') -Directory $previewRoot
-if (!$layout.payload.complete -or $layout.payload.written -or !$layout.payload.text -or
-    ![Linq.Enumerable]::SequenceEqual[byte]($Utf8.GetBytes($layout.payload.text), $manifestBytes) -or
-    !(Read-Text $compact).Equals($pair.manifest, [StringComparison]::Ordinal)) {
-    throw 'The selected manifest differs from the formatting preview of the build response.'
+# Chapter 05 Formatting. The scratch directory has no snapshot, so the
+# approval assessment is incomplete even though limits.complete is true.
+$preview = $layout.payload
+if ($null -ne $layout.workspaceRevision -or $preview.complete -or $preview.voids.Count -or
+    $preview.path -cne 'response.vibon' -or !$preview.changed -or $preview.written -or
+    $preview.durable -or !$preview.text) {
+    throw 'Expected a syntax-only preview with no revision, write or approval effects.'
+}
+if (!(Read-Text $compact).Equals($pair.manifest, [StringComparison]::Ordinal)) {
+    throw 'The preview changed the compact input.'
+}
+$formatted = $Utf8.GetBytes($preview.text)
+if (![Linq.Enumerable]::SequenceEqual[byte]($formatted, $manifestBytes)) {
+    throw "Manifest $manifestHash differs from the preview sha256:$(Get-Sha256Hex $formatted)."
 }
 Write-Output "Verified the response manifest against $($manifestBytes.Length) published bytes."
 Write-Bytes (Join-Path $root 'distribution/gate.exe') $exeBytes
 Write-Text (Join-Path $root 'evidence/artifact.txt') $identity
-Write-Bytes (Join-Path $root 'evidence/program.build.vibon') $manifestBytes
 Write-Output "Verified repair and build $identity $manifestHash"
