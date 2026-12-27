@@ -6,17 +6,28 @@ in a fresh run. Programs gain bounded local concurrency on several CPU workers.
 
 | Order | Milestone | Evidence |
 | --- | --- | --- |
-| M1 | [Libraries, MCP and agent debugging](m1/README.md) | Trace a failed upgrade to its cause, inspect exact bytes, replay, fork with a checked edit and verify the repair. MCP and the machine CLI agree. |
-| M2 | [Concurrency semantics and simulation](m2/README.md) | Scoped children, a bounded parallel map, and receive-loop actors run on the interpreter under recorded, replayable schedules. |
-| M3 | [Native workers](m3/README.md) | The same semantics on native code, with two workers making progress at the same time. |
+| M1 | [Libraries and MCP](m1/README.md) | Upgrade and repair a real dependency through ordinary tools and preserve the failure. |
+| M2 | [Interactive programming and simulated worlds](m2/README.md) | Revise a helper and compare isolated worlds in one session. |
+| M3 | [Interpreter debugging and time travel](m3/README.md) | Explain a bad byte and replay every supported host operation in isolation. |
+| M4 | [Branched experiments and repair](m4/README.md) | Compare checked fixes, reopen the investigation and verify the selected repair. |
+| M5 | [Concurrency semantics and simulation](m5/README.md) | Replay bounded children, ordered parallel map and receive loops. |
+| M6 | [Native workers](m6/README.md) | Match schedules on three targets and demonstrate real two-worker overlap. |
+
+## Design handoff
+
+**Scope, test boundaries and step breakdown approved on 2026-12-27.**
+Read the [stories and test boundaries](design.md), [contract queue](contracts.md)
+and [implementation handoff](handoff.md). The 76 merge units include three
+new exit checks from splitting the original first milestone. Start with
+[M1 01](m1/steps/01.md). Specification prerequisites remain open.
 
 ## What an agent can investigate
 
-M1 targets the interpreter only. An agent can ask which input produced a
+The M2–M4 sessions target the interpreter only. An agent can ask which input produced a
 wrong byte, which decision let it through and whether a different function
 body would have prevented it. It can revisit the failure after trying the
-edit. The original recording remains intact. The [debugging proposal](../scratchpad/agent-tooling/debugger.md)
-separates the approved direction from open protocol and capture choices.
+edit. The original recording remains intact. The [research notes](../scratchpad/agent-tooling/debugger.md)
+collect comparisons with other tools. The release owns scope and decisions.
 
 ## What concurrency looks like
 
@@ -40,18 +51,22 @@ Host grants and closed effect ceilings exist from
 checked by the kernel when a message is dispatched; it is not the language's
 first capability.
 
-M1 needs only the snapshots and tooling of v0.0.2 and does not wait for
-native code. M2 runs on the interpreter and the backend-neutral kernel. M3
+M1 reuses the snapshots and tooling of v0.0.2. Its integration baseline
+includes the v0.0.3 build and dependency identity rules, though M2–M4
+need no native execution. M5 runs on the interpreter and the shared kernel. M6
 needs the qualified native execution of [v0.0.3](../v0.0.3/README.md) M2.
-Work that overlaps an unfinished release is recorded as such, and nothing
-incomplete is advertised.
+Design may overlap v0.0.3 M3. Follow the execution model for integration
+branches and milestone exits.
 
 The concurrency design and its work packages are in the
 [Nexus plan](../nexus/plan-v0.0.4.md).
 
 ## Specification first
 
-Before any concurrency code, the specification gains the exact library and
+Each session capability needs its own prerequisite in the [specification queue](contracts.md#specification-queue).
+Reconcile the tooling exclusions before exposing persistent evaluation.
+Keep one-shot eval fresh and pure. Before concurrency implementation,
+the specification gains the exact library and
 source shapes, diagnostics, and schemas, in one reviewed change (package
 X4-S1). The first choice is library types and operation interfaces over the
 existing forms; a new keyword needs its own justification. An implementation
@@ -79,9 +94,16 @@ package does not invent a name the specification left open.
 
 ## Release gate
 
-**Libraries.** A real dependency is integrated and then upgraded. The record
+**Libraries.** Integrate and upgrade a separately maintained binary-data
+library across two exact revisions. The record
 states the costs of conversion, of modelling its behavior, and of the
 assurance it needed, and where its authority begins and ends.
+
+**Interactive sessions.** Across CLI and MCP, retain typed results, redefine a
+helper, inspect a past frame and compare candidates in independent simulated
+worlds. Inject a declared fault. Save, restart and reopen the investigation.
+Export a reproducible fixture and promote an example into a test. Show that
+the workspace changes only through an explicitly selected, checked plan.
 
 **Agent debugging.** Reproduce a protected test failure after the upgrade.
 Use the interpreter recording to follow an output byte back to its source,
@@ -89,7 +111,9 @@ step backward and try a checked change at a compatible call boundary. Show
 the first divergence, replay the unchanged original and pass the protected
 test from a clean start. Replay and branching cause no duplicate host effect.
 The CLI and MCP expose the same evidence. This gate requires no editor,
-native debugger or actor scheduler.
+native debugger or actor scheduler. Demonstrate a visible storage stop,
+explicit extension and complete isolated replay coverage for all supported
+real interpreter host operations in addition to the simulated exercise.
 
 **Concurrency.** Cases cover nested bounded fan-out, an early failure,
 cancellation before and after dispatch, a late reply, backpressure, a

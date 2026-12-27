@@ -1,9 +1,11 @@
 # Debugging Vibra programs with agents
 
-[Planned scope in v0.0.4 M1](../../v0.0.4/m1/README.md) ·
+[Release design for M2–M4](../../v0.0.4/design.md) ·
 [Release gate](../../v0.0.4/README.md#release-gate)
 
-Research and decision record, 2026-12-27. No debugger API, encoding, command
+Historical proposal, 2026-12-27. The original M1 was split into four
+milestones. See the [release register](../../v0.0.4/contracts.md) for current
+decisions including the later D04 and D05 rulings. No debugger API, encoding, command
 or implementation is approved here. The previous proposal waited for native
 execution and actors. The interpreter can demonstrate the investigation below
 before either is needed.
@@ -11,8 +13,7 @@ before either is needed.
 ## Owner direction
 
 These decisions come from the M1 scope request and the two answers in the
-same design session. Carry the IDs into the release contract queue when the
-[v0.0.4 sketch becomes a step plan](../../design.md).
+same design session. The release register preserves these IDs.
 
 | ID | Status and source | Scope and reason |
 | --- | --- | --- |
@@ -115,7 +116,7 @@ Compare with an ordinary run and a build without instrumentation.
 | [OpenTelemetry tracing](https://opentelemetry.io/docs/specs/otel/trace/api/) and [OTLP](https://opentelemetry.io/docs/specs/otlp/) | Optional export of spans, links, events and metrics for correlation. Sampling can remove evidence needed for replay. |
 | [Perfetto Trace Processor](https://perfetto.dev/docs/analysis/trace-processor) | Optional timeline and SQL analysis of calls, allocations and waits. Keep the recording authoritative if an export loses detail. |
 
-## Open decisions for the release design
+## Earlier proposals superseded by the release register
 
 Both depend on D01–D03. They are recommendations for review.
 

@@ -3,7 +3,7 @@
 ## Live debugging
 
 The [debugger proposal](debugger.md) records the interpreter debugging scope
-for [v0.0.4 M1](../../v0.0.4/m1/README.md), standards and open questions.
+for [v0.0.4 M2–M4](../../v0.0.4/README.md), standards and open questions.
 Native and actor debugging remain future research.
 
 ## Beyond the local codebase

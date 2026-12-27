@@ -1,72 +1,39 @@
-# v0.0.4 M2: concurrency semantics and simulation
+# v0.0.4 M2 · Interactive programming and simulated worlds
 
-**Planned.** Concurrency is specified, then built on the interpreter and a
-shared kernel, under a deterministic scheduler whose schedules can be
-recorded and replayed.
+Keep a typed interpreter environment across CLI and MCP requests. Evaluate
+expressions, bind results, inspect values without serialization, create
+temporary declarations and redefine a helper without editing the project.
+Fork provider state, restore a checkpoint, compare outcomes, inject a
+declared fault and export a reproducible fixture. This milestone uses pure
+evaluation and isolated providers. Recording real operations follows in M3.
+Saving a complete investigation across a service restart follows in M4.
 
-The work packages are X4-S1 and X4-01 to X4-04 of the
-[Nexus plan](../../nexus/plan-v0.0.4.md). Part of the kernel (mailboxes,
-lifecycle, reply slots, the scheduler core) is already in the workspace. It
-is a starting point, not evidence for this milestone.
+## Gate map
 
-## The specification comes first
+Enter `v0.0.4/m2` after [M1](../m1/README.md#gate-map). Its local protocol,
+permission model and paired harness are prerequisites. Read [D04–D06 and S1](../contracts.md).
 
-Package X4-S1 is one reviewed change to the specification. It defines:
+| Gate | Stories | Steps and evidence |
+| --- | --- | --- |
+| Interactive evaluation | 3 | 14–17 demonstrate retained bindings and a reversible draft |
+| Isolated state | 4 | 18–22 fork a world without sharing mutations or resetting a grant limit |
+| Exit | 3–4 | 46 demonstrates a two-client session, private state and unchanged files |
 
-- scoped start, join, cancel, and what a scope does at its exit;
-- the bounded, ordered parallel map;
-- the lifetime of a receive-loop actor;
-- which values, captures, and grants may cross to another context;
-- the operation set of an endpoint type;
-- mailbox bounds and order; a send that is refused, or that meets a full or
-  closed mailbox;
-- reply slots and a duplicate reply; exit while a caller waits; timeouts; a
-  run in which nothing can proceed;
-- admission by the target of the host operations of every body a program
-  can start;
-- the report of the causal path from a send, through a handler, to a host
-  operation.
+## Step table
 
-No placeholder API is advertised before that change is approved.
+One merge unit per row. IDs are stable across the split. The table
+lists local blockers. Prior milestones are required in full. See the
+[implementation handoff](../handoff.md) for validation and evidence.
 
-## Scope, in slices
-
-1. **Kernel and simulation.** Bounded mailboxes, first-in first-out per
-   sender and receiver. One owner per activation. Virtual time.
-   Deterministic actions. Each waiter is resolved at most once.
-2. **Scoped children and join.** Nested scopes, a bound on admission,
-   cleanup on failure and on exit, cancellation before and after a
-   submission, and late outcomes. No child is left running after its scope
-   has completed.
-3. **Typed protocols and authority.** Sending an operation the endpoint
-   type does not admit is a type error. A request outside the endpoint's
-   scope is denied by the kernel. Host grants and endpoints are disjoint
-   kinds. Narrowing never widens rights or scope, and never resets an
-   inherited limit.
-4. **The parallel map.** Results correspond to inputs in order. The
-   configured bound holds. The sequential fallback gives the same result.
-   The callback and its captures cross under the checked rule. The empty
-   input and an early failure are covered.
-5. **Interpreter and replay.** Real source parks at kernel actions.
-   Outcomes and origins are as expected. A schedule that is impossible, cut
-   short, or has decisions left over is a replay error, not a program
-   failure.
-
-## Exit evidence
-
-- Each kernel rule has a source-level case that succeeds and one that is
-  rejected or fails with a typed outcome.
-- The cases include a send to oneself, a full and a closed mailbox, a
-  duplicate reply, an actor exit, a timeout, a blocked run, and a program
-  with no actor at all, which must behave as before.
-- Seeded schedule campaigns state their finite domains and assumptions.
-  They do not claim to cover every interleaving.
-- Both suites, the schemas, and the diagnostics pass for the supported
-  profile.
-
-Passing this milestone says nothing about service recovery.
-
-## Not in this milestone
-
-Distribution, any claim about native-worker speed, a durable journal,
-revocation, linear ownership of a reply, and rollback of an external effect.
+| Step | Package | Guide | Blocked by | Status | PR and merge |
+| --- | --- | --- | --- | --- | --- |
+| 14 | Session | [Specify checked interactive evaluation](steps/14.md) | — | not started | — |
+| 15 | Session | [Open a pinned session and evaluate a form](steps/15.md) | 14 | not started | — |
+| 16 | Session | [Retain and explore typed results](steps/16.md) | 15 | not started | — |
+| 17 | Session | [Define and revise temporary declarations](steps/17.md) | 16 | not started | — |
+| 18 | World | [Specify experiment worlds and recordings](steps/18.md) | — | not started | — |
+| 19 | World | [Run an experiment against a simulated world](steps/19.md) | 18, 15 | not started | — |
+| 20 | World | [Snapshot and fork a simulated world](steps/20.md) | 19 | not started | — |
+| 21 | World | [Inspect and export world changes](steps/21.md) | 20 | not started | — |
+| 22 | World | [Inject a declared simulated failure](steps/22.md) | 20 | not started | — |
+| 46 | Evidence | [Demonstrate an isolated interactive session](steps/46.md) | 17, 21, 22 | not started | — |

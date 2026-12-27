@@ -1,68 +1,48 @@
-# v0.0.4 M1: libraries, MCP and agent debugging
+# v0.0.4 M1 · Libraries and MCP
 
-**Planned.** A program depends on real code written by someone else. An
-agent can debug that program through the interpreter, inspect its history
-and test a change without losing the failure.
+Integrate a separately maintained binary-data library through explicit
+types and conversions. Pin two immutable revisions. Upgrade, classify changes
+to public claims, nominal types and authority, reject stale approval, and
+repair a failing protected test through ordinary tools. Preserve the failed
+revision and observations for later investigations.
 
-It needs the snapshots, protected approval, and the query, evaluation, test,
-and edit engine of [v0.0.2](../../v0.0.2/README.md). M1 needs neither native
-code nor the actor scheduler. The [debugging research and decisions](../../scratchpad/agent-tooling/debugger.md)
-record the owner direction, candidate interfaces and unresolved choices.
+Path inputs are fingerprinted on every capture. Git dependencies require
+the exact lock and a verified vendor tree. Only sync acquires dependencies.
+Keep query, pure eval, test, run, edit and sync on one workspace engine,
+with a versioned stdio MCP adapter and the machine CLI. Refuse unauthorized,
+malformed, stale or unbounded requests. No editor, registry, version solver,
+lifecycle scripts, foreign interface or automatic trust in drivers.
 
-## Scope, in slices
+## Gate map
 
-1. **Exact dependencies.** Local and Git dependencies with a lock. Each
-   package and unit has a canonical identity, and revisions are exact. A
-   package or import cycle is rejected. A stale, missing, or tampered lock
-   is refused. Paths stay inside the dependency. A second resolution offline
-   gives the same result.
-2. **One dependency worth having.** A real library is integrated through
-   explicit types and conversions, with a stated boundary for its authority
-   and for how its behavior is modelled in tests. Its failures are typed,
-   and the driver and policy it runs under are recorded.
-3. **Upgrade and repair.** The pinned revision changes. The tooling
-   classifies what changed in public claims, nominal types, and authority. A
-   stale approval is rejected. A real failing protected test is repaired,
-   and the effort is recorded.
-4. **A thin MCP adapter.** It returns the same pinned query, evaluation,
-   test, edit and debug facts, statuses, and revision preconditions as the machine
-   CLI. Malformed, stale, and denied requests, and bounded output, are
-   covered.
-5. **Interactive interpreter sessions.** Launch a named run or test in
-   debug mode. Pause, step, set conditional breakpoints and watches, and
-   inspect logical frames, typed values, exact bytes, effects and drivers.
-6. **Queryable execution history.** Record control flow, value origins
-   and host interactions. Find the first wrong byte and its producers,
-   search past decisions, step backward and replay to a selected event.
-   Report missing evidence and capture limits explicitly.
-7. **Branch and edit.** Preserve the recording. Try an alternative input
-   or checked code change in an isolated branch at a compatible call
-   boundary. Replay from an earlier point when needed. Compare the branches,
-   preview a revision-checked workspace edit and rerun the protected tests.
+Enter `v0.0.4/m1` from refreshed main after v0.0.3 exit. Read [L1 and S1](../contracts.md).
+The library identity, provenance and two pins are inputs to 06.
 
-## Exit evidence
+| Gate | Stories | Steps and evidence |
+| --- | --- | --- |
+| Upgrade | 1 | 01–07 verify lock, offline repeat, cycles, integration cost, protected oracle and changed authority |
+| Access | 2 | 08–13 compare paired requests, revision pins, permission failures and recovery |
+| Exit | 1–2 | 45 repairs the upgrade without a debugger and preserves the failing fixture |
 
-- A real dependency is used, pinned, inspected, upgraded, and repaired under
-  the supported offline and local story.
-- The test oracle is protected: test bodies, fixtures, selection, and the
-  runner are pinned for each run, separately from the candidate code.
-- The record states the integration, conversion, and modelling costs and
-  the features that are unsupported. It does not claim an ecosystem.
-- An agent traces a failed upgrade from a differing byte through a callee
-  to the responsible input and decision, replays the failure, compares a
-  checked repair branch and verifies the repair in a fresh ordinary run.
-  Both histories remain inspectable. Experimental results cannot approve a change.
-- Exercise stale handles, invalid edits, incomplete recordings, denied
-  inspection and a divergent host request. A replay or branch never repeats
-  a real write. Inspect the same evidence through MCP and the machine CLI,
-  with matching identities, schemas and diagnostics from one engine.
-- Record the cost of capture, storage, seeking and answering agent queries.
-  Run the same workload with debugging enabled and disabled.
-- Both suites pass.
+## Step table
 
-## Not in this milestone
+One merge unit per row. IDs are stable across the split. The table
+lists local blockers. Prior milestones are required in full. See the
+[implementation handoff](../handoff.md) for validation and evidence.
 
-A package registry, version-range solving, dependency lifecycle scripts, a
-foreign function interface, automatic trust in a driver, an editor client,
-native debugging, actor scheduling, arbitrary replacement of active frames
-and a publish workflow backed by a database.
+| Step | Package | Guide | Blocked by | Status | PR and merge |
+| --- | --- | --- | --- | --- | --- |
+| 01 | Entry | [Reconcile the integration base](steps/01.md) | — | not started | — |
+| 02 | Library | [Settle acquisition and upgrade contracts](steps/02.md) | 01 | not started | — |
+| 03 | Library | [Consume a verified offline vendor tree](steps/03.md) | 02 | not started | — |
+| 04 | Library | [Acquire and publish one exact Git revision](steps/04.md) | 03 | not started | — |
+| 05 | Library | [Synchronize a mixed dependency graph](steps/05.md) | 04 | not started | — |
+| 06 | Library | [Register the real library and failing upgrade](steps/06.md) | 02 | not started | — |
+| 07 | Library | [Explain a dependency upgrade](steps/07.md) | 05, 06 | not started | — |
+| 08 | Protocol | [Freeze the local session and adapter contract](steps/08.md) | 01 | not started | — |
+| 09 | Protocol | [Run paired command and MCP transcripts](steps/09.md) | 08 | not started | — |
+| 10 | Protocol | [Serve a read-only workspace query](steps/10.md) | 09 | not started | — |
+| 11 | Protocol | [Expose evaluation and protected execution](steps/11.md) | 10 | not started | — |
+| 12 | Protocol | [Apply a reviewed plan through MCP](steps/12.md) | 10 | not started | — |
+| 13 | Protocol | [Expose dependency sync through MCP](steps/13.md) | 05, 10 | not started | — |
+| 45 | Evidence | [Verify offline upgrade and adapter parity](steps/45.md) | 07, 11, 12, 13 | not started | — |

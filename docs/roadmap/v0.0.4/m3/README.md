@@ -1,54 +1,43 @@
-# v0.0.4 M3: native workers
+# v0.0.4 M3 · Interpreter debugging and time travel
 
-**Planned.** The semantics of [M2](../m2/README.md) run on native code, and
-contexts run on several CPU workers.
+Record a run or test, pause, inspect exact bytes and typed locals, search
+the past and find the input and decision responsible for a bad result.
+Support reverse execution and retrospective breakpoints. Qualify every
+supported real interpreter operation with isolated replay. Pause visibly at
+the storage bound. No native debugging, concurrent scheduling or replacement
+of active frames.
 
-It needs M2 and the qualified native execution of
-[v0.0.3](../../v0.0.3/README.md) M2. The work packages are X4-05 to X4-09 of
-the [Nexus plan](../../nexus/plan-v0.0.4.md). The runtime already has
-contexts and a reserved waiting status; those are where the work starts, not
-a qualified scheduler.
+## Gate map
 
-## Scope, in slices
+Enter `v0.0.4/m3` after [M2](../m2/README.md#gate-map). Require its scoped
+environment and isolated worlds plus the M1 host inventory and failure pair.
+Read [D02–D06](../contracts.md).
 
-1. **The kernel on the native runtime.** A parked activation keeps its
-   state in its context's frames. It resumes once, with the kernel's answer.
-   Origins are kept. The ABI version is bumped and an older descriptor is
-   refused.
-2. **Transfer and delegation.** A copied message shares no arena block with
-   its source: releasing the sender leaves the receiver intact. A deep copy
-   uses no native recursion. A grant is delegated through the broker, never
-   as a stored offset. The parallel map's callback crosses with its code
-   identity and captures.
-3. **Fixed workers and placement.** Placement is chosen before
-   initialization. Contexts are pinned. Debug builds check that a context
-   has one owner. No migration and no stealing. Placement is visible to
-   tooling, and an address does not depend on it.
-4. **Parity and stress.** The same simulation schedule on the interpreter,
-   the stepper, and the native targets. Bounded actor and mailbox stress.
-   Race instrumentation where the platform supports it; a check that could
-   not run is reported as not run.
-5. **Overlap and cost.** CPU-bound work makes progress on two real workers
-   at once. The record states the hardware, the intervals, the comparison
-   with one worker, the overhead of copying and of parked memory, and the
-   bounds.
+| Gate | Stories | Steps and evidence |
+| --- | --- | --- |
+| Inspection | 5–6 | 23–31 cover stops, historical eval, backward queries, dataflow, budgets and profiles |
+| Real capture | 7 | 32–35 reconcile all supported operations and startup on applicable hosts |
+| Exit | 5–7 | 47 explains the upgrade failure and verifies zero live calls during replay |
 
-## Exit evidence
+## Step table
 
-- Both suites pass.
-- Scope cleanup, lifetimes, ordering, backpressure, typed outcomes, and
-  authority hold on the interpreter and on native code.
-- A context has exclusive access, and no arena offset crosses the broker.
-- Replay is defined at kernel actions, not at instruction or quota counts.
-  A production run on several workers need not have one global event order.
-- The runtime, `unsafe`, and broker boundaries are reviewed. The event and
-  schedule schemas are versioned.
-- Instrumentation that was not run is not a proof of race freedom.
-- The release gate needs a useful library integration and bounded
-  concurrency evidence. Neither follows from the fact that workers compile.
+One merge unit per row. IDs are stable across the split. The table
+lists local blockers. Prior milestones are required in full. See the
+[implementation handoff](../handoff.md) for validation and evidence.
 
-## Not in this milestone
-
-A shared arena, migration, stealing, a remote transport, and hard real-time
-scheduling. Durable and slow service behavior is
-[v0.0.5](../../v0.0.5/README.md).
+| Step | Package | Guide | Blocked by | Status | PR and merge |
+| --- | --- | --- | --- | --- | --- |
+| 23 | History | [Specify stop points and historical queries](steps/23.md) | — | not started | — |
+| 24 | History | [Record a simulated run or protected test](steps/24.md) | 23 | not started | — |
+| 25 | History | [Control a live interpreted execution](steps/25.md) | 24 | not started | — |
+| 26 | History | [Inspect frames and byte ranges](steps/26.md) | 25 | not started | — |
+| 27 | History | [Seek and reverse a completed run](steps/27.md) | 24 | not started | — |
+| 28 | History | [Evaluate at a historical frame](steps/28.md) | 26, 27 | not started | — |
+| 29 | History | [Search with conditional watches](steps/29.md) | 28 | not started | — |
+| 30 | History | [Explain data and control dependencies](steps/30.md) | 29 | not started | — |
+| 31 | History | [Profile a recorded investigation](steps/31.md) | 24 | not started | — |
+| 32 | Capture | [Record startup and stream interactions](steps/32.md) | 27 | not started | — |
+| 33 | Capture | [Replay process inputs and nondeterminism](steps/33.md) | 32 | not started | — |
+| 34 | Capture | [Record directory operations and failures](steps/34.md) | 32 | not started | — |
+| 35 | Capture | [Audit the complete host inventory](steps/35.md) | 33, 34 | not started | — |
+| 47 | Evidence | [Qualify recorded investigations](steps/47.md) | 30, 31, 35 | not started | — |
