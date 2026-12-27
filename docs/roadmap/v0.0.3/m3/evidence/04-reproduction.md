@@ -196,3 +196,50 @@ The next comparison requires the [PE reproducibility entry](https://learn.micros
 and records the offset of each debug stamp separately from its data
 pointer. The pass condition still requires the full bytes of both
 files to match, followed by both launches and archive refusal and repair.
+
+## Windows comparison with `/Brepro`
+
+At `6b0b8a25a` the [Windows corpus job](https://github.com/nahharris/vibra/actions/runs/52164826663/job/161306053395)
+ran the comparison on merge `448b5fd52`, image `win25-vs2026 20261213.340.1`.
+All 1,940 cases passed, including 11 public build cases. The interpreter,
+stepper and native executor each matched 527 cases with zero pending,
+unavailable or failed.
+
+`bash .github/scripts/check-reproduction.sh target/debug` ran the two
+builds as the temporary account covered by the outbound block. The clean
+paths had lengths 27 and 41. Both `current.vibon` records verified against
+their own generation and the two files. Neither had a previous selection.
+The object and archive hashes matched the baseline above. Both manifests
+recorded `/Brepro`. The raw files compared equal without normalization.
+
+| File | Bytes | SHA-256 |
+| --- | ---: | --- |
+| Installed CLI | — | `353e5650d68a6f2a523b9e00a50bc3a271f79887e22a603a0ccceb656c6bb9eb` |
+| Executable | 1,890,816 | `9040c1e27c7bf269f2c4b8336c37da3968d8e0405bc8486adec8116e32b9b7d6` |
+| Manifest | 27,474 | `e027833d2f339af8ed0cc3a173382236da0bbd9d74db1e9beb909074f425a246` |
+
+The COFF stamp at `0xf8` and the debug stamps at `0x180bb4` and
+`0x180bd0` all read `0xf5b5f723` in both images. That value fell outside
+both build intervals, 1798402863–1798402865 and 1798402867–1798402868.
+Each file contained one reproducibility entry and no certificate bytes.
+Both relocated executables exited 7 with empty streams. A changed system
+archive produced `@tool.incompatibleArtifact` and no output. Repairing it
+reproduced both original files in a third checkout.
+
+The [Windows host job](https://github.com/nahharris/vibra/actions/runs/52164826663/job/161306053607)
+ran `bash .github/scripts/check-substitutions.sh` on the same image.
+The single selected test, `discovery::substituted_windows_tools_are_refused_before_linking`,
+passed. The SDK fixture reported `10.0.99999.0` and the MSVC fixture
+reported `14.99.99999`. Each produced `@tool.incompatibleToolchain` for
+the changed component before linking. Restoring each discovery root
+recovered the original selection with SDK `10.0.26100.0` and MSVC
+`14.52.37025`.
+
+### CLI test setup
+
+The [Linux CLI job](https://github.com/nahharris/vibra/actions/runs/52164826663/job/161306053810)
+at the same head passed 425 tests. The remaining test failed to launch a
+fresh copy of the test executable with `ETXTBSY` before either limit
+was exercised. Commit `92ac4180b` runs the same assertions directly in
+the test binary. All three hosts already install a pinned system archive
+beside it. The output limit is local to the test thread.
