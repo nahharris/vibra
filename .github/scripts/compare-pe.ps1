@@ -37,9 +37,18 @@ function Read-VibraPeFields {
                 'certificate bytes' = $pe.CertificateTableDirectory.Size
                 'debug directory bytes' = $pe.DebugTableDirectory.Size
             }
+            [int]$debugOffset = 0
+            if (!$headers.TryGetDirectoryOffset($pe.DebugTableDirectory, [ref]$debugOffset)) {
+                throw "Cannot locate the debug directory in $File"
+            }
             $index = 0
+            $repro = 0
             foreach ($entry in $reader.ReadDebugDirectory()) {
                 $id = "debug[$index] $($entry.Type)"
+                # Each IMAGE_DEBUG_DIRECTORY contains its stamp four
+                # bytes into the 28-byte record, separate from the payload.
+                $fields["$id stamp offset"] = ('0x{0:x}' -f ($debugOffset + 28 * $index + 4))
+                if ([int]$entry.Type -eq 16) { $repro += 1 }
                 $fields["$id stamp"] = ('0x{0:x8}' -f $entry.Stamp)
                 $fields["$id offset"] = ('0x{0:x}' -f $entry.DataPointer)
                 $fields["$id size"] = $entry.DataSize
@@ -51,6 +60,8 @@ function Read-VibraPeFields {
                 }
                 $index += 1
             }
+            if ($repro -ne 1) { throw "Expected one IMAGE_DEBUG_TYPE_REPRO entry in $File" }
+            $fields['reproducible link entries'] = $repro
             foreach ($section in $headers.SectionHeaders) {
                 $id = "$($section.Name) at 0x$('{0:x}' -f $section.PointerToRawData)"
                 $bytes = [byte[]]::new($section.SizeOfRawData)

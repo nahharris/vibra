@@ -159,3 +159,40 @@ release bundle.
 The [step 12 observations](12-pinned-pair.md#final-verification) justify
 investigating Windows and macOS differences. Those runs were independent
 CI observations. They do not identify the differing field or prove a cause.
+
+## Windows baseline
+
+The [Windows corpus job](https://github.com/nahharris/vibra/actions/runs/52161945709/job/161296685389)
+for `5ce05d69b` checked out the PR merge `b1a636bd7` on
+`win25-vs2026 20261213.340.1`. All 1,940 cases passed. The subsequent
+`bash .github/scripts/check-reproduction.sh target/debug` failed the
+raw comparison. Actions retained the [two output pairs](https://github.com/nahharris/vibra/actions/runs/52161945709/artifacts/17996799035)
+for seven days. The temporary account matched the effective outbound
+block. The checkout paths had lengths 27 and 41. Both selections
+verified. The comparison stopped before standalone execution or repair.
+
+Both builds used SDK `10.0.26100.0` and MSVC `14.52.37025`. The
+CLI, object and system archive had these SHA-256 digests in both builds.
+
+| Input | SHA-256 |
+| --- | --- |
+| CLI | `c0ac51314b02968d1d07de3406aa801ada4623c34c5a833b3b354a73d9cc3f02` |
+| Object | `9939f1d8c60418939401e3588e3f50d4f749d2ec5fa1d4a235502cd3c6788a83` |
+| System archive | `5ec1780b96546fd787e3f605499a8f4055ea5b087311f026968d0be91d70c108` |
+
+The two unsigned 1,890,816-byte PE files differed at just two byte
+positions, `0xf8` and `0x180bb4`. The first begins the COFF timestamp.
+The second lies in `.rdata`. The only debug directory entry was type
+13. Its timestamp and the COFF timestamp both read `0x6b316fee` on the
+first link and `0x6b316ff1` on the second. Both stamps matched their
+link's exact Unix second, 1798402030 and 1798402033. Those values differ
+only in their low byte, accounting for both offsets. The 27,464-byte
+manifests first differed at `0x6a3e`. The differing executable digests
+appeared in both `outputs` and `artifactIdentity`. The semantic identity
+remained fixed.
+
+Use `/Brepro` in the shared MSVC command and the manifest option list.
+The next comparison requires the [PE reproducibility entry](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#debug-type)
+and records the offset of each debug stamp separately from its data
+pointer. The pass condition still requires the full bytes of both
+files to match, followed by both launches and archive refusal and repair.

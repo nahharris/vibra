@@ -13,6 +13,7 @@ case "$RUNNER_OS" in
         grep -F "Offline comparison identity " "$log"
         grep -F "COFF stamp " "$log" | grep -F " within ["
         grep -F "certificate bytes = 0" "$log"
+        grep -F "reproducible link entries = 1" "$log"
         ;;
     *) echo "No reproduction checks for $RUNNER_OS" >&2; exit 1 ;;
 esac

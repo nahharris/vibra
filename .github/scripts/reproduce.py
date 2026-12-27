@@ -125,6 +125,9 @@ def build(checkout, install, triple, fixed):
             "selection disagrees with the generation or one of the raw files")
     require(not previous.exists() and not previous.is_symlink(), "unexpected previous build")
     require(payload["artifactIdentity"] == digest(exe), "wrong executable digest")
+    if os.name == "nt":
+        options = 'options: ["/NOLOGO" "/MACHINE:X64" "/SUBSYSTEM:CONSOLE" "/Brepro"]'
+        require(payload["manifest"].count(options) == 1, "missing reproducible MSVC options")
     runtime = digest(archive.read_bytes())
     archive_input = f'{{kind: @archive profile: @system digest: "{runtime}"}}'
     linked = re.search(r' inputs: \[\{kind: @object digest: "(sha256:[0-9a-f]{64})"\} '
