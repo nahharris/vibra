@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -234,7 +235,11 @@ def keep_pair(directory, product):
 
 
 def two_clean_offline_builds_from_different_paths_are_byte_identical(cli, triple, left, right):
-    require(os.name == "nt", "expected a Windows runner")
+    if os.name != "nt":
+        probe = Path(__file__).with_name("network-control.py")
+        subprocess.run([sys.executable, "-I", "-B", probe], check=True, timeout=30)
+        import runpy
+        reports = runpy.run_path(str(Path(__file__).with_name("images.py")))
     require(left != right and len(str(left)) != len(str(right)), "use different checkout lengths")
     require(not left.is_relative_to(right) and not right.is_relative_to(left), "nested checkouts")
     require(left.parent == right.parent, "expected two checkouts in the same job directory")
@@ -252,20 +257,35 @@ def two_clean_offline_builds_from_different_paths_are_byte_identical(cli, triple
         fixed = inputs(left / CASE, a)
         require(inputs(right / CASE, b) == fixed, "unequal project or installation inputs")
         print("fixed project and installation digests", json.dumps(fixed, sort_keys=True), flush=True)
+        if sys.platform == "linux":
+            driver_inputs = reports["linux_inputs"]()
         first = build(left, a, triple, fixed)
         keep_pair(copies / "first", first)
+        if sys.platform == "linux":
+            require(driver_inputs == reports["linux_inputs"](), "inputs changed during first link")
+            reports["linux_link_order"](first[3])
         # Ensure a whole-second timestamp cannot agree by accident.
         time.sleep(2)
+        if sys.platform == "linux":
+            require(driver_inputs == reports["linux_inputs"](), "Linux toolchain inputs changed")
         second = build(right, b, triple, fixed)
         keep_pair(copies / "second", second)
+        if sys.platform == "linux":
+            require(driver_inputs == reports["linux_inputs"](), "inputs changed during second link")
+            reports["linux_link_order"](second[3])
         exe = compare("executable", first[1], second[1])
         manifest = compare("manifest", first[2], second[2])
-        inspector = Path(__file__).with_name("compare-pe.ps1")
-        subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", "-File", inspector,
-                        "-Left", first[0], "-Right", second[0],
-                        "-LeftStart", str(first[4][0]), "-LeftEnd", str(first[4][1]),
-                        "-RightStart", str(second[4][0]), "-RightEnd", str(second[4][1])],
-                       check=True, timeout=60)
+        if os.name == "nt":
+            inspector = Path(__file__).with_name("compare-pe.ps1")
+            subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", "-File", inspector,
+                            "-Left", first[0], "-Right", second[0],
+                            "-LeftStart", str(first[4][0]), "-LeftEnd", str(first[4][1]),
+                            "-RightStart", str(second[4][0]), "-RightEnd", str(second[4][1])],
+                           check=True, timeout=60)
+        else:
+            first_info = reports["elf"](first[0])
+            second_info = reports["elf"](second[0])
+            require(first_info == second_info, "image metadata differs")
         for checkout, install, product in ((left, a, first), (right, b, second)):
             prefixes = {str(checkout), str(install[0].parent), install[2]["TMP"],
                         install[2]["TEMP"], install[2]["TMPDIR"]}
@@ -295,7 +315,7 @@ def two_clean_offline_builds_from_different_paths_are_byte_identical(cli, triple
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cli", type=Path)
-    parser.add_argument("triple", choices=["x86_64-pc-windows-msvc"])
+    parser.add_argument("triple", choices=["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"])
     parser.add_argument("left", type=Path)
     parser.add_argument("right", type=Path)
     args = parser.parse_args()
