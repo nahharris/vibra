@@ -69,6 +69,9 @@ event is a failed test. A dash means the writer must skip that operation.
 | Manifest flushed | none | A | A |
 | Generation directory flushed | none | A | A |
 | Both files verified | none | A | A |
+| Response budget accepted | none | A | A |
+| Lock created, before slot flush | none | — | — |
+| Lock creation flushed | none | — | — |
 | Writer lock acquired | none | A | A |
 | Previous staged | — | A | — |
 | Previous flushed | — | A | — |
@@ -80,8 +83,8 @@ event is a failed test. A dash means the writer must skip that operation.
 | Current renamed | B | B | B |
 | Current directory flush returned | B | B | B |
 | Current and pair reopened | B | B | B |
-| Lock released | B | B | B |
 | Cleanup finished | B | B | B |
+| Lock released | B | B | B |
 
 The table assumes undamaged new bytes. On the last five rows, repeat
 with a corrupted B manifest before opening the reader. Expect `none`, A

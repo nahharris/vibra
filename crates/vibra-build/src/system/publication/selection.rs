@@ -191,6 +191,16 @@ impl Directory<'_> {
 
         let renamed = format!("{label}.renamed");
         before(&renamed)?;
+        // An intact generation at staging time is insufficient. A fault
+        // during the selection write must not displace a usable selection.
+        self.require_pair(record)?;
+        let mut staged = self
+            .file(&temp)?
+            .ok_or_else(|| slot.error("lost staged selection"))?;
+        if self.read(&mut staged, &temp)? != bytes.as_bytes() {
+            return Err(BuildError::Mismatch("changed staged selection".into()));
+        }
+        drop(staged);
         self.check_file(lock, LOCK)?;
         self.check_file(&file, &temp)?;
         let mode = if let Some(old) = destination {

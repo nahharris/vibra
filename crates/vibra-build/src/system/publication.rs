@@ -252,10 +252,15 @@ impl Slot {
             let file = match dir.file(LOCK)? {
                 Some(file) => file,
                 None if create => {
+                    before("lock.created")?;
+                    dir.check()?;
                     match dir.held.create_new(LOCK) {
                         Ok(file) => {
+                            event("lock.created")?;
+                            before("lock.synced")?;
                             dir.check_file(&file, LOCK)?;
                             dir.flush()?;
+                            event("lock.synced")?;
                             file
                         }
                         Err(ScopeError::AlreadyExists) => continue,
@@ -278,6 +283,7 @@ impl Slot {
             if file.size() != 0 {
                 return Err(self.error("unexpected contents in publication lock"));
             }
+            before("lock.acquired")?;
             match file.lock(mode) {
                 Ok(()) => {
                     event("lock.acquired")?;
@@ -457,6 +463,7 @@ impl Slot {
         dir.check_file(&lock, LOCK)?;
         event("writer.reopened")?;
         dir.cleanup(&lock, None)?;
+        event("writer.cleaned")?;
         dir.check_file(&lock, LOCK)?;
         drop(lock);
         event("writer.released")?;

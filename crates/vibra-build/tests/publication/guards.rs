@@ -3,6 +3,102 @@
 
 use super::*;
 
+/// The crash and refusal sweeps discover their events from one good run.
+/// Independently require each boundary in the publication table, so that
+/// removing a hook cannot silently shrink the sweeps.
+#[test]
+fn each_publication_path_exposes_its_interruption_points_in_order() {
+    use Start::{Current, Damaged, Displacing, Empty};
+
+    for start in [Empty, Current, Damaged, Displacing] {
+        let mut expected = Vec::new();
+        if start == Empty {
+            expected.extend(["root.created", "root.synced", "slot.created", "slot.synced"]);
+        }
+        expected.extend([
+            "generation.created",
+            "generation.synced",
+            "executable.written",
+            "executable.flushed",
+            "manifest.written",
+            "manifest.flushed",
+            "pair.synced",
+            "pair.verified",
+            "budget.checked",
+        ]);
+        if start == Empty {
+            expected.extend(["lock.created", "lock.synced"]);
+        }
+        expected.extend(["lock.opened", "lock.acquired", "writer.locked"]);
+        if start == Displacing {
+            expected.extend([
+                "retired.staged",
+                "retired.flushed",
+                "retired.renamed",
+                "retired.synced",
+                "retired.reopened",
+            ]);
+        }
+        if matches!(start, Current | Displacing) {
+            expected.extend([
+                "previous.staged",
+                "previous.flushed",
+                "previous.renamed",
+                "previous.synced",
+                "previous.reopened",
+            ]);
+        }
+        expected.extend([
+            "current.staged",
+            "current.flushed",
+            "current.renamed",
+            "current.synced",
+            "current.reopened",
+            "writer.reopened",
+        ]);
+        if start == Displacing {
+            expected.extend([
+                "executable.removed",
+                "executable.synced",
+                "manifest.removed",
+                "manifest.synced",
+                "generation.removed",
+                "generation.parent-synced",
+                "retired.removed",
+                "retired.parent-synced",
+            ]);
+        }
+        expected.extend(["writer.cleaned", "writer.released"]);
+        let events = undisturbed(start);
+        let mut completed = Vec::new();
+        for event in &events {
+            if event.starts_with("before.") {
+                continue;
+            }
+            if !matches!(event.as_str(), "writer.cleaned" | "writer.released") {
+                let before = format!("before.{event}");
+                assert!(position(&events, &before) < position(&events, event));
+            }
+            completed.push(event.as_str());
+        }
+        assert_eq!(completed, expected, "{start:?}");
+    }
+}
+
+#[test]
+fn a_pair_changed_during_selection_staging_cannot_replace_current() {
+    let project = Project::new("staging-corruption");
+    let attempt = Start::Current.prepare(&project);
+    let manifest = project.manifest(&attempt.name);
+    let damage = move || put(&manifest, GARBAGE);
+    let (result, fired) = interfered(&project, &attempt, "current.flushed", damage);
+    assert!(fired);
+    assert_eq!(code(&result.unwrap_err()), INCOMPATIBLE);
+    assert_eq!(project.reads("damaged stage"), attempt.old);
+    assert_eq!(contents(&project.current()), contents(&project.previous()));
+    retried(&project, &attempt, "restored");
+}
+
 #[test]
 fn acquiring_the_manifest_hold_rechecks_the_verified_executable() {
     let project = replaced("reader-program-swap");
