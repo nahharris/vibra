@@ -1,7 +1,9 @@
 # M3 step 02 · Public build cases
 
 **Independent expectations.** These are inputs for [step 02](../steps/02.md),
-registered after the publisher landed. No run or parity credit is claimed.
+registered after the publisher landed in
+[`09c35a564`](https://github.com/nahharris/vibra/commit/09c35a564f2696d8443425665410776f78e6923e).
+See [hosted observations](#hosted-observations) for the results.
 Use `workspaceBuild` on `nativeV1`. All three hosts should produce the
 same portable identity for each of the three successful cases.
 
@@ -18,8 +20,8 @@ boundary. On Unix invoke a symlink outside the installation and verify
 the selected pair. The link directory has no archive or pins.
 
 Start each job from its own checkout. In the [workflow](../../../../../.github/workflows/ci.yml)
-the Linux and Windows corpus jobs currently build just the harness
-archive. Build the system archive separately with the locked offline
+the Linux and Windows corpus jobs entered this step with just the
+harness archive. Build the system archive separately with the locked offline
 command in the [handoff](../../handoff.md#verification-and-handback).
 Place the CLI and [packaged archive](../../../../../crates/vibra-build/package_archive.py)
 beside the conformance runner before running the corpus. The same
@@ -33,6 +35,7 @@ must run the default case through the standard dispatcher without a
 cache. Require a passing `nativeV1` observation on this host and a
 single supported build capability in the installed CLI's schema-validated
 JSON help, with operation `workspaceBuild` and profile `nativeV1`.
+No other command, including `mcp`, may advertise that operation.
 Flip the observed command to
 unsupported in a copy. Only the host's `command build` cell should
 disagree. Simulated columns supply no build evidence for another host.
@@ -106,7 +109,7 @@ and the compact preimage without a trailing LF. These answers were
 calculated from the literal inputs with .NET SHA-256 independently of
 Vibra. A toolchain change requires a new calculation.
 
-| Proposed rule | Target and triple arguments | Revision | Semantic identity |
+| Rule | Target and triple arguments | Revision | Semantic identity |
 | --- | --- | --- | --- |
 | `V2-TOOL-build-default` | Both omitted | `sha256:a613fb77f997f2ba7002e5a9be99366217d830c6993cbb2c936db7153d5d389e` | `sha256:af3553428cc18f7e482ef86b3320b1799e406a033ac238bf2468ad867cb82897` |
 | `V2-TOOL-build-selected` | `@app`, explicit host | `sha256:5995d4b853c0b16a0e7fbd98d2eba60be085325b1dc025879ed5b29408ce5c40` | `sha256:324b72086b79a39ee65c3839084032bcaef398b815ee3082881666bc9d3bbb31` |
@@ -390,3 +393,48 @@ code = "@tool.unsupportedTarget"
 level = "@error"
 span = { start = 0, end = 0 }
 ```
+
+## Hosted observations
+
+[Run 52143998387](https://github.com/nahharris/vibra/actions/runs/52143998387)
+tested `1e31a1b46` with all three build cells still marked `gap`.
+The [Windows lint failure](https://github.com/nahharris/vibra/actions/runs/52143392021/job/161237438139)
+exposed errors in the CLI tests. The [next Linux lint run](https://github.com/nahharris/vibra/actions/runs/52143724364/job/161238496545)
+caught a borrow across a mutation in the diagnostic control. Both
+lint jobs passed after separating the borrow from the mutation.
+
+The [host script](../../../../../.github/scripts/check-build.sh) ran
+`cargo test --locked --offline -p vibra-cli -p vibra-schema --all-features`
+in two parts on Ubuntu 26.04, with `--all-targets -- --show-output`
+and then `--doc`. The [CLI and schema job](https://github.com/nahharris/vibra/actions/runs/52143998387/job/161239366244)
+reported 425 CLI and 99 schema integration passes, with zero failures
+or ignored tests in either set. It observed both approval states,
+the separate and combined size refusals and the two selected identities
+above. After release of the last reader, the CLI test found only the
+current and previous generations. The relocated programs exited 0 and
+7 with empty streams after removal of the installation and project.
+
+The [Linux corpus](https://github.com/nahharris/vibra/actions/runs/52143998387/job/161239366264)
+ran `cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases --target x86_64-unknown-linux-gnu`.
+All 1,940 cases passed, including 11 on `nativeV1`. The other profiles
+contributed 181 reader, 873 static, 566 interpreter and 309 tooling
+cases. Each executor matched 527 cases. The stepper and native executor
+agreed across quotas and each yielded in 472 cases at quota one.
+
+The [Linux host suite](https://github.com/nahharris/vibra/actions/runs/52143998387/job/161239366419)
+reported 366 passes, 12 failures and one ignored test in the conformance
+integration binary. Every failed comparison included exactly one extra
+disagreement for `command build`. The native audit checked the Linux
+installation. The other comparisons used a synthetic Windows column,
+which cannot establish support on Windows.
+
+The [Windows](https://github.com/nahharris/vibra/actions/runs/52143998387/job/161239366431)
+and [macOS](https://github.com/nahharris/vibra/actions/runs/52143998387/job/161239366222)
+corpus steps passed the same command with `x86_64-pc-windows-msvc`
+and `aarch64-apple-darwin`, respectively. Each exercised its own
+installation. On that evidence the [inventory](../../../../../conformance/native-gaps.tsv)
+changes from one gap to zero per host across 411 rows. The sixth
+field of the build row is now empty. The audit still inverts the
+observed result and also checks for another command claiming the same
+operation. The [parity table](../../../../../conformance/native-parity.tsv)
+is unchanged.

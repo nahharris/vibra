@@ -680,16 +680,25 @@ fn assert_installed_build_inventory() {
     assert!(output.status.success(), "{output:?}");
     let doc: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     vibra_schema::validate_command_result(&doc).unwrap();
-    let mut builds = doc["payload"]["capabilities"]
+    let capabilities = doc["payload"]["capabilities"]
         .as_array()
-        .expect("capabilities")
-        .iter()
-        .filter(|row| row["command"] == "build");
+        .expect("capabilities");
+    let mut builds = capabilities.iter().filter(|row| row["command"] == "build");
     let build = builds.next().expect("build capability");
     assert!(builds.next().is_none(), "duplicate build capability");
     assert_eq!(build["supported"], true);
     assert_eq!(build["operations"], serde_json::json!(["workspaceBuild"]));
     assert_eq!(build["profiles"], serde_json::json!(["nativeV1"]));
+    // The public build operation has no MCP counterpart or command alias.
+    for row in capabilities {
+        let operations = row["operations"].as_array().expect("operations");
+        if operations
+            .iter()
+            .any(|operation| operation == "workspaceBuild")
+        {
+            assert_eq!(row["command"], "build", "{row}");
+        }
+    }
 }
 
 /// The commands that make an executable for a target triple, each with whether
