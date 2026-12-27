@@ -84,6 +84,7 @@ impl CopyTree {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let base = std::env::temp_dir().canonicalize().map_err(error)?;
         let mut builder = fs::DirBuilder::new();
+        builder.recursive(false);
         #[cfg(unix)]
         {
             use std::os::unix::fs::DirBuilderExt;
@@ -171,8 +172,11 @@ fn invoke(
     )?;
     let doc: Value = serde_json::from_slice(output).map_err(error)?;
     vibra_schema::validate_command_result(&doc).map_err(error)?;
-    require(doc["command"] == "build", "wrong command")?;
-    let code = match doc["result"].as_str() {
+    require(
+        doc.get("command").and_then(Value::as_str) == Some("build"),
+        "wrong command",
+    )?;
+    let code = match doc.get("result").and_then(Value::as_str) {
         Some("@command.ok") => 0,
         Some("@command.diagnostics") => 1,
         Some("@command.invalidInput") => 2,
@@ -400,7 +404,8 @@ fn ending(
     };
     let mut observation = CaseObservation::new(verdict);
     let field = |name: &str| {
-        doc["payload"][name]
+        doc.get("payload")?
+            .get(name)?
             .as_str()
             .filter(|_| verdict == Verdict::Accepted)
             .map(str::to_owned)
@@ -570,8 +575,9 @@ fn observe(
     if doc["result"] == "@command.ok" {
         require(
             triple == host
-                && doc["payload"]["target"] == *selected
-                && doc["payload"]["triple"] == host,
+                && doc.pointer("/payload/target").and_then(Value::as_str)
+                    == Some(selected.as_str())
+                && doc.pointer("/payload/triple").and_then(Value::as_str) == Some(host),
             "wrong selection or platform",
         )?;
         verify_pair(installed, snapshot, &prepared, &doc["payload"])?;

@@ -43,8 +43,8 @@ fn refusing_a_selector_still_requires_the_installed_profile() -> Checked<()> {
         .map(Some)
     );
     let reply = invoke(&inputs, &installed, &tree.0)?;
-    assert_eq!(reply["result"], "@command.invalidInput");
-    assert!(reply["workspaceRevision"].is_null());
+    assert_eq!(reply.get("result"), Some(&json!("@command.invalidInput")));
+    assert_eq!(reply.get("workspaceRevision"), Some(&Value::Null));
     no_selection(&tree.0)?;
     run_installed(&case, Ok(installed))?;
     Ok(())
@@ -60,13 +60,20 @@ fn a_zero_width_source_location_is_not_an_unlocated_driver_error() -> Checked<()
     let mut reply = invoke(&case.manifest().inputs, &installed, &tree.0)?;
     let check = |doc| observe(&case, &installed, &tree.0, &capture, doc);
     check(&reply)?;
-    let span = &mut reply["diagnostics"][0]["primarySpan"];
-    assert_eq!(span["start"], 0);
-    assert_eq!(span["end"], 0);
-    assert_eq!(span.get("sourceId"), Some(&Value::Null));
-    span["sourceId"] = json!("src/app/main.vib");
+    let span = reply
+        .pointer_mut("/diagnostics/0/primarySpan")
+        .ok_or_else(|| error("missing primary span"))?;
+    assert_eq!(span.get("start"), Some(&json!(0)));
+    assert_eq!(span.get("end"), Some(&json!(0)));
+    let location = span
+        .get_mut("sourceId")
+        .ok_or_else(|| error("missing sourceId"))?;
+    assert_eq!(*location, Value::Null);
+    *location = json!("src/app/main.vib");
     assert!(check(&reply).is_err_and(|e| e.message().contains("must be unlocated")));
-    reply["diagnostics"][0]["primarySpan"]["sourceId"] = Value::Null;
+    *reply
+        .pointer_mut("/diagnostics/0/primarySpan/sourceId")
+        .ok_or_else(|| error("missing sourceId"))? = Value::Null;
     check(&reply)?;
     Ok(())
 }
@@ -86,13 +93,18 @@ fn response_must_name_this_selection_and_preserve_the_manifest_bytes() -> Checke
     let check = |candidate| observe(&case, &installed, &first.0, &capture, candidate);
     check(&doc)?;
     let mut swapped = doc.clone();
-    swapped["payload"]["executable"] = other["payload"]["executable"].clone();
+    let key = "/payload/executable";
+    *swapped.pointer_mut(key).ok_or_else(|| error(key))? =
+        other.pointer(key).ok_or_else(|| error(key))?.clone();
     assert!(check(&swapped).is_err_and(|e| e.message() == "wrong executable path"));
-    let manifest = doc["payload"]["manifest"]
-        .as_str()
+    let manifest = doc
+        .pointer("/payload/manifest")
+        .and_then(Value::as_str)
         .ok_or_else(|| error("manifest"))?;
     let mut reformatted = doc.clone();
-    reformatted["payload"]["manifest"] = json!(format!("{manifest}\n"));
+    *reformatted
+        .pointer_mut("/payload/manifest")
+        .ok_or_else(|| error("manifest"))? = json!(format!("{manifest}\n"));
     assert!(check(&reformatted).is_err_and(|e| e.message().starts_with("manifest,")));
     // Also change the file layout and update the selection's digest to
     // agree. A correct hash alone cannot make a noncanonical file valid.

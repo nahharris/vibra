@@ -58,7 +58,7 @@ fn run_with(
         return refusal(
             format,
             invocation.line.name(),
-            "expected a nonempty platform triple",
+            &"expected a nonempty platform triple",
         );
     };
     let capture = check::capture(invocation);
@@ -100,7 +100,7 @@ fn run_with(
                 return refusal(
                     format,
                     invocation.line.name(),
-                    "expected one local binary target",
+                    &"expected one local binary target",
                 );
             };
             response.payload = failed(&selected, triple);
