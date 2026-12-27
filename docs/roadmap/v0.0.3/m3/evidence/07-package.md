@@ -90,3 +90,34 @@ individual observations. Retain the job logs and report missing runs.
    artifact and the observer as another. The distribution job receives
    neither the installer nor the repair data. Verify the digest before
    launching the executable and again after the last process exits.
+
+## First package results
+
+The [Windows](https://github.com/nahharris/vibra/actions/runs/52176690089/job/161344408638)
+and [Linux](https://github.com/nahharris/vibra/actions/runs/52176690089/job/161344409102)
+jobs tested `231686598` at merge `c4fec5ca2` on `win25-vs2026 20261213.340.1`
+and `ubuntu26 20261214.36.1`. Both checked the prerequisite text, refused
+the changed pin and archive with exit 1, installed after each restoration
+with exit 0 and refused to overwrite the destination with exit 1.
+Text and JSON help each exited 0 from both installations.
+
+| SHA-256 | Windows x64 | Linux x86-64 |
+| --- | --- | --- |
+| Bundle | `69c92aa65fabd2b64eaa0e32914d783aa4412392acf366005f938d375276e79f` | `0cd45240dcb4ae42ca568bcd5c05ba96907d7b2c158a4e4f089be8308361f40a` |
+| Installed CLI | `9b2c4f237a923951ae5570a7cdc3dd1aa077f38fc0cd954aca0df1f10cd5b0b0` | `6582470079941ac04496d4e9984e45235668e814d00aa1dc862396c56ce056f0` |
+| Object | `9939f1d8c60418939401e3588e3f50d4f749d2ec5fa1d4a235502cd3c6788a83` | `744cfb9f3a61b5de2ff4a71906e6d4a36cd57e8de70036c2747b0f57ae006c3b` |
+| System archive | `89fb2845c29cd69c81e466890e48dfd4c0d2f47812ea8029be4064182f3feb2d` | `e204a8ae2b508ad32369c53e55afafd6a78c7b848feab1d0665350ee19f40c67` |
+| Executable | `06112c486d3d1142d26172da1ea25968abd1bc35e7a5d987cb4bd37babc9e399` | `e37605c6c7ae9023d7b665500a74c73990a93b2641745b2fe4d3135c936f964a` |
+| Manifest | `a1c5bcfcc3630b2d50371ed0275feda86fcca097ee4f581e7576cbb08c8f05b5` | `7501632dcc1f06392746e87172b0394546739bef3cc30ea60a4b81693fa4cc80` |
+
+Each host produced identical files in two clean offline builds. The
+Windows executable and manifest measured 1,512,448 and 27,474 bytes.
+The Linux pair measured 10,437,696 and 27,471 bytes. All four relocated
+copies exited 7 with empty streams. Both hosts refused the damaged
+archive with `@tool.incompatibleArtifact` and no output. Restoring the
+archive reproduced the original files.
+
+The [macOS job](https://github.com/nahharris/vibra/actions/runs/52176690089/job/161344409246)
+stopped before packaging. It repeated the [step 06 failures](06-macos.md#first-hosted-comparison)
+in SDK classification and image metadata. Repeat the package trial
+with the SDK lookup and debug map changes from `9a95a1b1a`.
