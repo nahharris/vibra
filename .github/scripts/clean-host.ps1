@@ -16,8 +16,7 @@ foreach ($name in '.git','Cargo.toml','crates','target') {
         throw "Unexpected checkout entry $name"
     }
 }
-# Remove only the invoking account's installation on the disposable
-# image. Any other installed toolchain prevents the trial from starting.
+# Remove the invoking account's installation on the disposable image.
 # Do not infer absence from a restricted PATH in the child.
 $manager = Get-Command rustup.exe -CommandType Application -ErrorAction SilentlyContinue
 if ($manager) {
@@ -39,8 +38,25 @@ if ($manager) {
     }
 }
 $profiles = Join-Path $env:SystemDrive 'Users'
-$defaultCompiler = Join-Path $profiles 'Default\.cargo\bin\rustc.exe'
-Write-Output "Default profile compiler present: $(Test-Path -LiteralPath $defaultCompiler)"
+# The image also provisions Rust in the template used to create accounts.
+# Remove only its two tool directories before the offline account exists.
+# Reject redirects and unexpected roots, and leave other profiles alone.
+if ($profiles -ine 'C:\Users') { throw "Unexpected profile root $profiles" }
+foreach ($tools in 'C:\Users\Default\.cargo\bin', 'C:\Users\Default\.rustup\toolchains') {
+    if (!(Test-Path -LiteralPath $tools)) { continue }
+    $directory = Get-Item -LiteralPath $tools -Force
+    if (!$directory.PSIsContainer -or $directory.FullName -ine $tools) {
+        throw "Unexpected Default profile location $tools"
+    }
+    for ($part = $directory; $null -ne $part; $part = $part.Parent) {
+        if ($part.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "Refusing a redirected profile path $($part.FullName)"
+        }
+    }
+    Write-Output "Removing disposable image tools at $tools"
+    Remove-Item -LiteralPath $tools -Recurse -Force
+    if (Test-Path -LiteralPath $tools) { throw "Tools remain at $tools" }
+}
 foreach ($folder in Get-ChildItem -LiteralPath $profiles -Directory -Force) {
     # Skip Windows profile aliases such as "Default User" pointing at "Default".
     if ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }

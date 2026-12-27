@@ -587,7 +587,7 @@ jobs:
         with:
           name: repair-observations
           path: ${{ runner.temp }}/vibra-install-trial/trial/evidence
-          if-no-files-found: error
+          if-no-files-found: ${{ steps.repair.outcome == 'success' && 'error' || 'warn' }}
           overwrite: true
 
   run-distribution:

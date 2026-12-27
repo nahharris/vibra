@@ -75,6 +75,9 @@ individual observations. Retain the job logs and report missing runs.
    restored build cache. Record the image and PowerShell versions. If
    rustup is present, uninstall the disposable runner account's Rust
    tools and allow up to 15 seconds for the manager to remove itself.
+   Before creating an account, remove the Default profile's Cargo binary
+   and rustup toolchain directories on the disposable VM. Refuse redirected
+   paths. Leave every other account unchanged.
    Reject remaining files in Cargo binary or rustup toolchain directories
    of local profiles, including Default. Check the original search path
    for Cargo, rustc, rustup and Vibra. A restricted
@@ -121,3 +124,11 @@ The [macOS job](https://github.com/nahharris/vibra/actions/runs/52176690089/job/
 stopped before packaging. It repeated the [step 06 failures](06-macos.md#first-hosted-comparison)
 in SDK classification and image metadata. Repeat the package trial
 with the SDK lookup and debug map changes from `9a95a1b1a`.
+
+The [first clean Windows job](https://github.com/nahharris/vibra/actions/runs/52176690089/job/161369824471)
+used PowerShell 7.6.11 on the same Windows image. The runner's own
+Rust installation was removed, but `C:\Users\Default\.cargo\bin\rustc.exe`
+remained in the profile template. The inventory check stopped the job
+before extraction, so no repair or standalone execution took place.
+Repeat on fresh VMs with the template cleanup above and the same checks
+of all profiles and the original search path.
