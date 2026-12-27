@@ -51,7 +51,8 @@ reporting. Step 02 checks that exhaustion also prevents publication.
 
 ## Verification
 
-Use the hosted checks of the step PR for the exact tested head. Required
+Use the [hosted checks of #504](https://github.com/nahharris/vibra/pull/504/checks)
+for the exact tested head. Required
 coverage includes design consistency, formatting, lints, schema and
 conformance integration tests, and the independent corpus on Windows,
 Linux and macOS. No local test execution.
