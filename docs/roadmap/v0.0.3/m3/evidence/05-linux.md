@@ -140,3 +140,13 @@ filesystem checks and a case requiring a platform without a directory
 driver. These include the two new retirement checks for case aliases.
 The ordinary job captures some passing tests' output. The release audit
 must collect that output too.
+
+### Final checks
+
+The [macOS job](https://github.com/nahharris/vibra/actions/runs/52176610262/job/161344035236)
+passed all 1,940 cases, including the 11 builds and 527 matches per
+executor. It checked the installed pins and ABI refusal. The macOS
+offline comparison belongs to [step 06](06-macos.md).
+All [13 checks](https://github.com/nahharris/vibra/actions/runs/52176610262)
+passed. The merge into M3 at `27db89c07` had the tested tree
+`7bfd160f357118591eb51934bc7772293ed42941`.

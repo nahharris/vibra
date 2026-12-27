@@ -42,6 +42,7 @@ The 13 checks passed and #510 merged as `bce27af08`.
 [05](m3/steps/05.md) in [#511](https://github.com/nahharris/vibra/pull/511)
 repeated the [Linux comparison](m3/evidence/05-linux.md#hosted-observations)
 with only loopback available and verified compiler selection after repair.
+It merged as `27db89c07` after all 13 checks passed.
 [Stack #515](https://github.com/nahharris/vibra/stack/515) continues with
 macOS (#513) and installation (#514). Merge each step into
 the standing branch once verified. Preserve the [test seams](design.md#testing-decisions).
