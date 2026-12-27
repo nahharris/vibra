@@ -606,7 +606,8 @@ this specification. They are never regenerated from an engine's output.
 ### Public build cases
 
 A `workspaceBuild` case MUST name the `nativeV1` profile. Its closed
-`[inputs]` table contains `tree` and optionally `target` and `triple`.
+`[inputs]` table contains `tree`, `project` equal to `<tree>/project.vibon`,
+and optionally `target` and `triple`.
 Each selector is one nonempty string argument. Omission leaves the
 argument out. In `triple` only, the case spelling `host` supplies the
 runner's exact host triple to `--target`. All other arguments pass
@@ -626,7 +627,12 @@ result is a refusal.
 
 Validate the [response](05-tooling.md#build-results), exit, status,
 revision, approval facts, diagnostics and payload against the inputs and
-expectations. On success independently resolve the [selection](05-tooling.md#build-publication),
+expectations. A [driver refusal](05-tooling.md#native-driver-refusals)
+expects no `source` and `span = { start = 0, end = 0 }`. The adapter MUST
+check that the emitted `primarySpan.sourceId` is null as well as checking
+both byte offsets. A zero-width span in a source file would be a location.
+
+On success independently resolve the [selection](05-tooling.md#build-publication),
 recompute the slot and both file digests, decode and re-encode the
 manifest and compare its evidence, executable path and identities with
 the capture, installed profile, files and response. On a selector or

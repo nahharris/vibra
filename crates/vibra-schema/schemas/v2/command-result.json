@@ -447,9 +447,45 @@
             "not": {
               "enum": ["@command.testFailed", "@command.programFailed"]
             }
+          },
+          "diagnostics": {
+            "items": {
+              "if": { "$ref": "#/$defs/driverError" },
+              "then": {
+                "properties": {
+                  "level": { "const": "@error" },
+                  "primarySpan": {
+                    "const": {
+                      "sourceId": null,
+                      "start": 0,
+                      "end": 0,
+                      "startPosition": { "line": 1, "column": 1 },
+                      "endPosition": { "line": 1, "column": 1 }
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "allOf": [
+          {
+            "if": {
+              "properties": {
+                "diagnostics": { "contains": { "$ref": "#/$defs/driverError" } }
+              }
+            },
+            "then": {
+              "properties": {
+                "result": { "const": "@command.operationalFailure" },
+                "workspaceRevision": { "type": "string" },
+                "diagnostics": {
+                  "contains": { "$ref": "#/$defs/driverError" },
+                  "maxContains": 1
+                }
+              }
+            }
+          },
           {
             "if": {
               "properties": { "result": { "const": "@command.ok" } },
@@ -825,6 +861,23 @@
       },
       "required": ["command", "result"],
       "not": { "$ref": "#/$defs/refusedHold" }
+    },
+    "driverError": {
+      "description": "The first failed stage of a checked binary build, with no source location.",
+      "required": ["code"],
+      "properties": {
+        "code": {
+          "enum": [
+            "@tool.unsupportedTarget",
+            "@tool.missingLinkTool",
+            "@tool.missingSdk",
+            "@tool.incompatibleToolchain",
+            "@tool.linkFailed",
+            "@tool.buildFileFailed",
+            "@tool.incompatibleArtifact"
+          ]
+        }
+      }
     },
     "buildResponse": {
       "description": "A build that selected its target: one that states the revision of its snapshot and is neither unavailable nor a refused hold.",

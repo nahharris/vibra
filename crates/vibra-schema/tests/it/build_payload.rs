@@ -287,6 +287,44 @@ fn a_selected_failure_carries_its_diagnostics() {
 }
 
 #[test]
+fn driver_refusals_are_single_errors_without_a_location() {
+    let outcome = CommandOutcome::OperationalFailure;
+    for code in [
+        DiagnosticCode::ToolUnsupportedTarget,
+        DiagnosticCode::ToolMissingLinkTool,
+        DiagnosticCode::ToolMissingSdk,
+        DiagnosticCode::ToolIncompatibleToolchain,
+        DiagnosticCode::ToolLinkFailed,
+        DiagnosticCode::ToolBuildFileFailed,
+        DiagnosticCode::ToolIncompatibleArtifact,
+    ] {
+        let mut good = build(outcome, not_built());
+        let warning = diagnostic(DiagnosticCode::StyleCasing);
+        let refusal = diagnostic(code);
+        good["diagnostics"] = json!([warning, refusal]);
+        accepted(&good, "a warning followed by the first driver error");
+        for (field, wrong) in [
+            ("sourceId", json!("src/hello/main.vib")),
+            ("start", json!(1)),
+            ("end", json!(1)),
+            ("startPosition", json!({"line": 1, "column": 2})),
+            ("endPosition", json!({"line": 2, "column": 1})),
+        ] {
+            let mut changed = good.clone();
+            changed["diagnostics"][1]["primarySpan"][field] = wrong;
+            rejected(&changed, field);
+        }
+        let mut doubled = good.clone();
+        doubled["diagnostics"] = json!([refusal, refusal]);
+        rejected(&doubled, "a second driver refusal");
+        let mut wrong = success();
+        wrong["diagnostics"] = json!([refusal]);
+        rejected(&wrong, "success after a driver error");
+        accepted(&good, "the restored diagnostic");
+    }
+}
+
+#[test]
 fn a_successful_build_passes_and_names_its_snapshot() {
     for status in ["refuted", "unknown", "unsupported"] {
         let mut document = success();

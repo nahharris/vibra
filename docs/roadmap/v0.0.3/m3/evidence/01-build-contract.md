@@ -49,6 +49,12 @@ measures the validated UTF-8 string plus one LF independently of the
 counting sink, then lowers the bound by one byte. These tests exercise
 reporting. Step 02 checks that exhaustion also prevents publication.
 
+For every driver code the schema tests accept a check warning followed
+by one refusal without a location. They change each span field, add a
+second refusal and attach a refusal to a successful result. The generic
+case matcher compares source identifiers only when an expected source
+is present. The build response must also prove absence of a source.
+
 ## Producer handoff
 
 The [portable producer](../../../../../crates/vibra-workspace/src/identity/build.rs)
@@ -75,8 +81,10 @@ and refuse a mismatch even when the file looks newer.
 
 ## Verification
 
-Use the [hosted checks of #504](https://github.com/nahharris/vibra/pull/504/checks)
-for the exact tested head. Required
-coverage includes design consistency, formatting, lints, schema and
+The [Ubuntu suite on b67c50b8a](https://github.com/nahharris/vibra/actions/runs/52093648984/job/161078160809)
+passed 97 schema integration tests before the driver-location mutations
+were added. Use the [hosted checks of #504](https://github.com/nahharris/vibra/pull/504/checks)
+for the exact tested head. Required coverage includes design consistency,
+formatting, lints, schema and
 conformance integration tests, and the independent corpus on Windows,
 Linux and macOS. No local test execution.
