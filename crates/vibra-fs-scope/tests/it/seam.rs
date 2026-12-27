@@ -1357,14 +1357,16 @@ fn atk_posix_remove_empty_branches() {
     for (entry, label) in [(true, "with an entry"), (false, "empty")] {
         let generation = held();
         let (from, to) = (directory.clone(), app.join("moved"));
-        let installed =
-            install(Script::new().before(When::call(Call::RemoveDirectory), move || {
+        let installed = install(Script::new().before(
+            When::call(Call::RemoveDirectory),
+            move || {
                 fs::rename(&from, &to).unwrap();
                 fs::create_dir(&from).unwrap();
                 if entry {
                     fs::write(from.join("arrival"), OLD).unwrap();
                 }
-            }));
+            },
+        ));
         let removed = parent.remove_empty("g", generation);
         drop(installed);
         if entry {
