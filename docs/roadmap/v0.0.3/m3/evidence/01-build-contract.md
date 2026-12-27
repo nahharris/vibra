@@ -49,6 +49,30 @@ measures the validated UTF-8 string plus one LF independently of the
 counting sink, then lowers the bound by one byte. These tests exercise
 reporting. Step 02 checks that exhaustion also prevents publication.
 
+## Producer handoff
+
+The [portable producer](../../../../../crates/vibra-workspace/src/identity/build.rs)
+already checks the target against the binding plan and recomputes the
+snapshot revision. Its symbol set includes startup operations. Keep that
+preimage independent of the new declaration list.
+
+The [preparation](../../../../../crates/vibra-workspace/src/run.rs)
+retains a checked program and entry facts but drops the workspace check.
+Step 12 needs the check's resolved references and choices before that
+point. The [witness graph](../../../../../crates/vibra-workspace/src/identity/witness.rs)
+already includes embedded library declarations and implementation blocks.
+The [declaration map](../../../../../crates/vibra-workspace/src/identity/mod.rs)
+filters its claim inputs to snapshot modules. A lookup miss there cannot
+decide that an embedded declaration has no claim. Exercise an entry that
+calls a library member and an entry that only binds a startup resource.
+The second must add the startup symbol without inventing a declaration.
+
+The [driver](../../../../../crates/vibra-build/src/tools.rs) checks
+SDK, compiler and linker versions in that order when supplied. Its
+`from_machine` path passes no expected versions. The public producer
+must supply the installed profile, including the separate archive digest,
+and refuse a mismatch even when the file looks newer.
+
 ## Verification
 
 Use the [hosted checks of #504](https://github.com/nahharris/vibra/pull/504/checks)

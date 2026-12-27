@@ -700,11 +700,8 @@ fn each_digest_has_its_stated_preimage() {
         records.push([b"source", b"src/hello/main.vib", &source]);
         records.push([b"toolchain", b"@toolchain", toolchain.as_bytes()]);
         let count = u64::try_from(records.len()).expect("a count");
-        let revision = framed(
-            "vibraWorkspaceRevisionV2",
-            Some(count),
-            &records.concat(),
-        );
+        let revision =
+            framed("vibraWorkspaceRevisionV2", Some(count), &records.concat());
         assert_eq!(revision, vector.revision);
         assert_eq!(manifest.text("revision"), vector.revision);
 
