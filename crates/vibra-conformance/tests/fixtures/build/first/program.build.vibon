@@ -1,0 +1,142 @@
+{
+  format: @build.v3
+  toolchain: {
+    format: @toolchain.v2
+    version: "0.0.2"
+    grammar: "sourceV2"
+    checker: "staticV2"
+    stdlib: "sha256:7ce9b965dd2a2ba41bd518dcd13fb6b057cc97fecfd40aa691c49c3ff3ccf453"
+    drivers: "systemV2"
+    policy: "scopePolicyV1"
+    registry: {major: 2u32 minor: 0u32}
+  }
+  revision: "sha256:c017fb5445c251e6a68139630a989ef4f8ec0c49551b8690bb57ea613faafaa0"
+  target: @hello
+  triple: "x86_64-pc-windows-msvc"
+  sources: [
+    {
+      sourceId: "src/hello/main.vib"
+      digest: "sha256:eefce06ed62f5cd32de3240a7c5f252fef9f9eb65caf1c93efd0fa2e232d0d84"
+    }
+  ]
+  dependencies: []
+  effects: [
+    {
+      path: @std.fs.DirReadText
+      seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"
+    }
+    {
+      path: @std.io.StdoutText
+      seed: "sha256:fe4d0fcafb6fef90ff00bf30700b9d76346269c0f4a5d1c919bda5399decda11"
+    }
+  ]
+  grants: [
+    @notes: {
+      provider: @host.fs.directory
+      resource: {kind: @fixedPath path: "notes"}
+      policy: {
+        format: @scopePolicy.v1
+        family: @filesystem
+        expression: {
+          kind: @fileRule
+          root: @notes
+          prefix: []
+          depth: @tree
+          actions: [@read]
+          names: {kind: @suffix value: ".txt"}
+        }
+      }
+      after: []
+    }
+    @out: {provider: @host.io.stdout resource: {kind: @processStream} after: []}
+  ]
+  registry: {major: 2u32 minor: 0u32 symbols: ["fs.readText" "io.stdoutText"]}
+  evidence: {
+    entry: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+    declarations: [
+      {
+        path: @hello.main.Note.impl."Equatable"
+        seed: "sha256:fdad42b2ac200b8a3e71629ee08f88b7a2671c1e857af793c5469a259c4698cb"
+        witness: "sha256:38d00c12c990a85a927c9e07364dd65e4f8668b93c80e948ba2571f6c1bd88a0"
+      }
+      {
+        path: @hello.main.main
+        seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+        claim: "sha256:d09c7cab65d00ecec3402464992a7e76834a31dea32395c5b21699cb7cbecebb"
+        witness: "sha256:6093e26299057731696668db54029912590f8392ad4c04e2afa8a9adfade8b5c"
+      }
+      {
+        path: @std.fs.DirReadText
+        seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"
+        claim: "sha256:2b8860b7ed264fd82863b08c5de8208d7a97ae8651efdc8370d5207773c90ef7"
+        witness: "sha256:59df1beb8dea9d49a616eb922cf04c8e33125534c3bde659776292c41e27132e"
+      }
+      {
+        path: @std.io.StdoutText
+        seed: "sha256:fe4d0fcafb6fef90ff00bf30700b9d76346269c0f4a5d1c919bda5399decda11"
+        claim: "sha256:6ff200b05a0df5897928d37bfc360033eed9bb424f1e7debf26f94d5889696f9"
+        witness: "sha256:40e1c0e82b616019479086925d4c9e7181c396cb017d5592772b729e35daa87c"
+      }
+      {
+        path: @std.process.ExitCode
+        seed: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+        claim: "sha256:5b6752c0cbc5961f9eb93b69916cff5abe283687b5151d18db4544f212eb3a16"
+        witness: "sha256:dd8dfc99736bb9fcb37ae93226b7c1e4c62c1f68d6106b6de2511c8680576546"
+      }
+    ]
+    bindings: [
+      {
+        leaf: @notes
+        recipe: "sha256:cc04a4289e461c462862713fedef7c25c80f99cd9501967f4b7ab1427a5ab047"
+        policy: "sha256:7c5a3b882cc9519c712c1bc358509980e5278c00c8e146869f454cbaf61d2b2f"
+      }
+      {
+        leaf: @out
+        recipe: "sha256:c04d73b45a27fb886443acf450affe9dabbb976b10970e5fbcb0728e6d591fcb"
+      }
+    ]
+    approval: {
+      identity: "sha256:5a20c2aed655e3ec17ec444592fd385c5a7135abdb2ee2f1b52ba5655f2327d0"
+      state: @current
+    }
+  }
+  platform: {
+    cpu: "x86-64"
+    callingConvention: "windows_fastcall"
+    generator: {
+      name: "cranelift"
+      version: "0.136.2"
+      settings: ["enable_verifier": "true" "is_pic": "true" "opt_level": "none"]
+    }
+    descriptor: {
+      runtimeAbi: 28u32
+      launchRecord: "sha256:c7b5282e37cbf7560eae42c25048abe629e1c3a8581400b85a4753214ab375c6"
+      origins: "sha256:5deb9601fbc4f7fa9b3fb50594e85d34b6c5368add93bd1155d342b9934388c2"
+    }
+    sdk: "10.0.22621.0"
+    compiler: "14.43.34808"
+    linker: "14.43.34808"
+    options: ["/NOLOGO" "/MACHINE:X64" "/SUBSYSTEM:CONSOLE"]
+    inputs: [
+      {
+        kind: @object
+        digest: "sha256:c5e8063e3356285929e99da68f009d29267a6da2de1c2cc6551e25d6a860c65e"
+      }
+      {
+        kind: @archive
+        profile: @system
+        digest: "sha256:58a2b94946578e74c783026a5ca8813d57be893e3ce5d48977ce7945147846de"
+      }
+      {kind: @library argument: "kernel32.lib"}
+      {kind: @library argument: "/defaultlib:msvcrt"}
+    ]
+  }
+  outputs: [
+    {
+      path: "program.exe"
+      digest: "sha256:c4eb738fc8fbb6120ed9e3e539dde0bfef83ed892ae22c5fad2da161fc050412"
+    }
+  ]
+  semanticIdentity: "sha256:4368c09a5404d3854f60291b424417ad5e35b404cefe49dd1565c8ede67ccecc"
+  artifactIdentity: "sha256:c4eb738fc8fbb6120ed9e3e539dde0bfef83ed892ae22c5fad2da161fc050412"
+}
