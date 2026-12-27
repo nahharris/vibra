@@ -414,10 +414,10 @@ fn closure_unparsed(
     false
 }
 
-/// The entry declaration of `facts` in `resolution`, the innermost top-level
-/// declaration around the entry's name, and its claim identity under
-/// `inputs`, when it has a claim ([`claim_of`]) and its closure in `snapshot`
-/// holds no module that does not parse (Q67).
+/// The entry declaration of `facts` in `resolution`
+/// ([`EntryFacts::declaration`]) and its claim identity under `inputs`, when
+/// it has a claim ([`claim_of`]) and its closure in `snapshot` holds no
+/// module that does not parse (Q67).
 pub(crate) fn entry_claim<'r>(
     snapshot: &SourceSnapshot,
     resolution: &'r Resolution,
@@ -427,17 +427,7 @@ pub(crate) fn entry_claim<'r>(
     if closure_unparsed(snapshot, resolution, facts) {
         return None;
     }
-    let name = facts.signature().declaration();
-    let declaration = resolution
-        .declarations()
-        .iter()
-        .filter(|declaration| {
-            declaration.source_id() == facts.signature().source_id()
-                && declaration.anchor().owner().is_empty()
-                && declaration.span().start() <= name.start()
-                && name.end() <= declaration.span().end()
-        })
-        .min_by_key(|declaration| declaration.span().len())?;
+    let declaration = facts.declaration(resolution)?;
     let record = claim_of(declaration, inputs).ok()?;
     Some((declaration, record.identity()))
 }
