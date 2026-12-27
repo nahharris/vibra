@@ -124,7 +124,7 @@ fn u64() -> Slot {
     Slot::Integer(IntegerSuffix::U64)
 }
 
-fn digest() -> Slot {
+pub(super) fn digest() -> Slot {
     Slot::Str(Some(digest_form))
 }
 

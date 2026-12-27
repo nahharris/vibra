@@ -1788,6 +1788,11 @@ The files inside it are `program.exe` on Windows or `program` elsewhere,
 and `program.build.vibon`. Linker scratch files belong outside the pair.
 Neither the slot nor the generation name enters either file.
 
+On Linux and macOS the executable MUST have owner execute permission
+before publication. A copy of the bytes into a data file can have the
+right digest and still lack that permission. Check it on reopen, too.
+Neither the manifest nor a selection file needs execute permission.
+
 The driver MUST refuse an output root overlapping a source root, a
 dependency package, or a captured input. It MUST work on one supported
 local volume through held directories and verify exact names, object
@@ -1813,8 +1818,10 @@ record. The fields below are required in schema order. Use the
 | `manifestDigest` | `Str`, the digest of the exact manifest file including layout and LF |
 
 Each digest is `sha256:` followed by 64 lower-case hexadecimal digits.
-To verify a selection, decode it, match the requested target and triple,
-open both files from its one named directory, compare both raw digests,
+To verify a selection, decode it and check the canonical file layout.
+Match the requested target and triple and validate the generation as one
+component before opening any path it names. Open both files from its
+one named directory, compare both raw digests,
 decode and validate the manifest and match its target, triple, output name
 and artifact identity. Check the portable preimage from its recorded
 fields. A match on executable bytes alone MUST NOT admit a substituted
@@ -1826,19 +1833,28 @@ does not authenticate a distributor.
 1. Finish shared package capture and release the package holds before
    taking a publication lock. Stage in a new generation, flush the two
    files and their directory, verify them and budget the response.
+   For every newly created directory also flush its held parent after
+   creation, including the slot after creating the generation.
    Staging MUST NOT alter any selection or any earlier pair.
 2. Cooperating processes MUST share one persistent `publish.lock` file
-   per slot. Use the [package lock](#transactional-edit-plans) handle and
-   identity rules with a two-second acquisition bound. Readers hold it
-   shared through selection and verification. Writers hold it exclusive
-   from reading the prior selection through final verification. Writers
+   per slot. A writer creates it exclusively if absent. A reader finding
+   no lock checks for either selection and rechecks lock absence. If the
+   lock appeared, retry acquisition within the same bound. If still absent,
+   report a file failure if a selection exists and no pair otherwise.
+   Use the [package lock](#transactional-edit-plans) handle and identity
+   rules with a two-second acquisition bound. Readers hold a shared lock
+   through selection and verification. Writers hold an exclusive lock
+   from reading the prior selection through final verification. They
    serialize in lock order, with no second snapshot or edit lock.
 3. Resolve current once. If absent or invalid, only a separately verified
    previous selection may substitute. Treat absent or corrupt records or
    pairs as ineligible. A permission, confinement or other I/O failure
-   stops the operation. If neither is eligible a reader gets no pair and
-   a writer starts fresh. Never select a directory found by scanning,
-   by age, or by the mere presence of two valid files.
+   stops the operation. A digest mismatch on an old pair makes it
+   ineligible. A mismatch on the pair this writer is publishing fails
+   the attempt, including at the final reopen. If neither prior selection
+   is eligible a reader gets no pair and a writer starts fresh. Never
+   select a directory found by scanning, by age, or by the mere presence
+   of two valid files.
 4. If current verified, first install its record as previous. When
    recovering from previous leave it intact. Install the fresh selection
    as current only after the pair and any updated previous record have
