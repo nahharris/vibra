@@ -299,6 +299,57 @@ mod scripts {
         assert_eq!(found.inputs, vec![input; linux().inputs.len()]);
     }
 
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    #[test]
+    fn changing_the_first_linux_driver_cannot_replace_the_pinned_compiler() {
+        let tree = Tree::new("pinned-driver");
+        let mut sources = vibra_build::LinkSources::from_machine().unwrap();
+        let triple = sources.profile.target.triple();
+        let pins = sources.profile.pins();
+        let select = |sources: &vibra_build::LinkSources| {
+            LinkTools::select(triple, sources, Some(&pins))
+        };
+        let native = select(&sources).unwrap();
+        let LinkTools::Cc(cc) = &native else {
+            panic!("Linux must select a C driver");
+        };
+        assert_eq!(cc.driver, Path::new("/usr/bin/cc"));
+        // Keep the actual machine, input paths and linker. Vary only the
+        // first driver's compiler banner. Never forward a link command.
+        let substitute = script(
+            &tree,
+            "another-cc",
+            r#"
+        case "$1" in
+            --version) echo "unlisted Linux compiler";;
+            -dumpmachine|-print-file-name=*|-Wl,--version) exec /usr/bin/cc "$@";;
+            *) exit 91;;
+        esac"#,
+        );
+        sources.cc.drivers = vec![tree.path("absent"), cc.driver.clone(), substitute];
+        assert_eq!(select(&sources).unwrap(), native);
+        sources.cc.drivers.swap(1, 2);
+        let error = select(&sources).unwrap_err();
+        assert_eq!(
+            error.diagnostic("@other", triple).code(),
+            DiagnosticCode::ToolIncompatibleToolchain
+        );
+        let BuildError::Version {
+            component,
+            expected,
+            found,
+        } = error
+        else {
+            panic!("substituted compiler did not reach the version check");
+        };
+        assert_eq!(component, "compiler");
+        assert_eq!(expected, pins.compiler);
+        assert_eq!(found, "unlisted Linux compiler");
+        sources.cc.drivers.swap(1, 2);
+        assert_eq!(select(&sources).unwrap(), native);
+        println!("Linux discovery order: {found} refused, {expected} restored");
+    }
+
     /// A driver of another machine is refused, and a later one is not chosen in
     /// silence.
     #[test]
