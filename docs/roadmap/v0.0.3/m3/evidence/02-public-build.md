@@ -428,13 +428,53 @@ disagreement for `command build`. The native audit checked the Linux
 installation. The other comparisons used a synthetic Windows column,
 which cannot establish support on Windows.
 
+The [Windows host suite](https://github.com/nahharris/vibra/actions/runs/52143998387/job/161239366367)
+reported 365 passes, 12 failures and one ignored test. The extra
+disagreement in each comparison was the Windows build cell, including
+the audit of the installed command. Both hosts passed the public case
+and warm reader cache controls. Both omitted the timing measurement
+that requires an isolated run.
+
 The [Windows](https://github.com/nahharris/vibra/actions/runs/52143998387/job/161239366431)
 and [macOS](https://github.com/nahharris/vibra/actions/runs/52143998387/job/161239366222)
 corpus steps passed the same command with `x86_64-pc-windows-msvc`
 and `aarch64-apple-darwin`, respectively. Each exercised its own
-installation. On that evidence the [inventory](../../../../../conformance/native-gaps.tsv)
+installation. Both reported the same 1,940 passes, all 11 build
+cases and 527 matches per executor as Linux. The macOS conformance
+integration binary had 366 passes, the same 12 inventory failures and
+one ignored timing test. Its native audit flagged the macOS build cell.
+On that evidence the
+[inventory](../../../../../conformance/native-gaps.tsv)
 changes from one gap to zero per host across 411 rows. The sixth
 field of the build row is now empty. The audit still inverts the
 observed result and also checks for another command claiming the same
 operation. The [parity table](../../../../../conformance/native-parity.tsv)
 is unchanged.
+
+### Installed programs
+
+The [Windows](https://github.com/nahharris/vibra/actions/runs/52143998387/job/161239366325)
+and [macOS](https://github.com/nahharris/vibra/actions/runs/52143998387/job/161239366222)
+jobs ran the following focused CLI command. Each passed three library
+and seven integration controls. Both observed the same approval states,
+limit refusals, portable identities and relocated exits as Linux.
+
+```sh
+cargo test --locked --offline -p vibra-cli --all-features --lib --test it -- \
+    build:: build_refusals:: installed_build:: standalone:: --show-output
+```
+
+The table gives distinct executable SHA-256 prefixes from the selected
+two-target builds. The job logs contain the full digests. Each build
+verified its own bytes against the selected manifest.
+
+| Hosted image | `@app` (exit 0) | `@other` (exit 7) |
+| --- | --- | --- |
+| Ubuntu 26.04 `20261214.36` | `4370fd4dfda6` | `72cbf538012a` |
+| Windows 2025 VS 2026 `20261213.340` | `38b86a510dcb`, `54bc04904b99` | `3b7f5ae068fa` |
+| macOS 26 arm64 `20261215.0569` | `c249fa06d5b4`, `449c657e321c` | `2d941364f017` |
+
+The repeated `@app` builds had one semantic identity across all three
+hosts. Executable bytes varied on Windows and macOS. These trials do
+not isolate the cause. [04](../steps/04.md) through [06](../steps/06.md)
+require separate clean offline comparisons of both raw files.
