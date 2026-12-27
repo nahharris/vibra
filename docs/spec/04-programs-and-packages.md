@@ -180,8 +180,10 @@ Every identity hash defined over a record covers its canonical bytes. The
 hashes of exact input bytes are deliberate exceptions: the
 [workspace revision](05-tooling.md#snapshot-claim-and-witness-identity),
 the lock's `project` digest, the [content hash](#content-hash) of a file
-tree, the source and output digests of a build record, and the artifact
-identity. They cover the bytes as captured and canonicalize nothing.
+tree, the artifact identity and the file, launch record and origin table
+digests of [build products](#build-products). These cover the bytes as
+captured, including the layout and final LF of a manifest file when
+hashing it for a [selection](05-tooling.md#selection-records).
 
 A file the toolchain writes for a document with no human author (a lock
 file, a build record, a snapshot) is the document's canonical text laid out

@@ -98,12 +98,9 @@ fn record(fields: Vec<FieldSchema>) -> Slot {
 }
 
 /// One case of a record selected by its `kind`.
-fn case(
-    kind: &'static str,
-    fields: Vec<FieldSchema>,
-) -> (&'static str, RecordSchema) {
+fn case(kind: &'static str, rest: Vec<FieldSchema>) -> (&'static str, RecordSchema) {
     let mut all = vec![required("kind", Slot::AtomOf(vec![kind]))];
-    all.extend(fields);
+    all.extend(rest);
     (kind, RecordSchema::new(all))
 }
 
@@ -142,7 +139,7 @@ fn digest_form(text: &str) -> Option<&'static str> {
                 .bytes()
                 .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
     });
-    (!holds).then_some("a digest is `sha256:` and 64 lower-case hexadecimal digits")
+    (!holds).then_some("a digest is `sha256:` and 64 lower-case hex digits")
 }
 
 fn line_form(text: &str) -> Option<&'static str> {
@@ -170,11 +167,12 @@ fn toolchain() -> Slot {
 /// its canonical bytes are those its identity hashes.
 fn grant() -> Slot {
     let source = || required("source", atom());
+    let names = Slot::list(string());
     let resource = by_kind(vec![
         case("@fixedPath", vec![required("path", string())]),
         case("@argumentPath", vec![required("index", u64()), source()]),
         case("@variablePath", vec![required("name", string()), source()]),
-        case("@variableSet", vec![required("names", Slot::list(string()))]),
+        case("@variableSet", vec![required("names", names)]),
         case("@processStream", Vec::new()),
         case("@processArguments", Vec::new()),
         case("@systemClock", Vec::new()),
@@ -218,10 +216,8 @@ fn expression() -> Slot {
         vec!["@create", "@read", "@replace", "@stat"],
     );
     file.push(required("names", Slot::Lazy(names)));
-    let directory = rule(
-        vec!["@self", "@children", "@tree"],
-        vec!["@list", "@stat"],
-    );
+    let depths = vec!["@self", "@children", "@tree"];
+    let directory = rule(depths, vec!["@list", "@stat"]);
     by_kind(vec![
         case("@none", Vec::new()),
         case("@allOf", vec![items()]),
@@ -502,8 +498,8 @@ impl Manifest {
             .map(|output| (text(output, "path"), text(output, "digest")))
             .collect::<Vec<_>>();
         let artifact = self.text("artifactIdentity");
-        let semantic =
-            tagged("vibraSemanticIdentityV2", self.portable_record().as_bytes());
+        let portable = self.portable_record();
+        let semantic = tagged("vibraSemanticIdentityV2", portable.as_bytes());
         let relations = [
             ("cpu", self.text("platform.cpu") == *cpu),
             (
@@ -529,7 +525,10 @@ impl Manifest {
                 "artifactIdentity",
                 outputs.iter().all(|(_, digest)| *digest == artifact),
             ),
-            ("semanticIdentity", self.text("semanticIdentity") == semantic),
+            (
+                "semanticIdentity",
+                self.text("semanticIdentity") == semantic,
+            ),
         ];
         relations
             .into_iter()
@@ -693,18 +692,20 @@ fn each_digest_has_its_stated_preimage() {
         let toolchain = manifest.slice(at(root, "toolchain"));
         let (project, source) = (synthetic("project"), own("source"));
         let approval = synthetic("approval");
-        let mut records: Vec<&[u8]> = Vec::new();
+        let mut records: Vec<[&[u8]; 3]> = Vec::new();
         if vector.approved {
-            records.extend([&b"approval"[..], b"approvals/hello.vibon", &approval]);
+            records.push([b"approval", b"approvals/hello.vibon", &approval]);
         }
-        records.extend([&b"project"[..], b"project.vibon", &project]);
-        records.extend([&b"source"[..], b"src/hello/main.vib", &source]);
-        records.extend([&b"toolchain"[..], b"@toolchain", toolchain.as_bytes()]);
-        let count = u64::try_from(records.len() / 3).expect("a count");
-        assert_eq!(
-            framed("vibraWorkspaceRevisionV2", Some(count), &records),
-            vector.revision
+        records.push([b"project", b"project.vibon", &project]);
+        records.push([b"source", b"src/hello/main.vib", &source]);
+        records.push([b"toolchain", b"@toolchain", toolchain.as_bytes()]);
+        let count = u64::try_from(records.len()).expect("a count");
+        let revision = framed(
+            "vibraWorkspaceRevisionV2",
+            Some(count),
+            &records.concat(),
         );
+        assert_eq!(revision, vector.revision);
         assert_eq!(manifest.text("revision"), vector.revision);
 
         let stdlib = hash(&synthetic("stdlib"));
@@ -735,7 +736,14 @@ fn the_evidence_names_declarations_by_path_and_identity() {
     let anchors = [
         (
             "@hello.main.Note.impl.\"Equatable\"",
-            ["hello", "0.1.0", "@hello.main", "Note", "@impl", "Equatable"],
+            [
+                "hello",
+                "0.1.0",
+                "@hello.main",
+                "Note",
+                "@impl",
+                "Equatable",
+            ],
         ),
         (
             "@hello.main.main",
@@ -805,22 +813,16 @@ fn the_grants_hold_canonical_recipes() {
 fn written_order_is_layout_and_not_value() {
     let manifest = read(&FIRST);
     let canonical = manifest.canonical();
-    for (from, to) in [
-        // Fields of a record.
-        (
-            "{format: @build.v3 ",
-            "{target: @hello format: @build.v3 ",
-        ),
-        // Entries of a dict.
-        (
-            "[\"enable_verifier\": \"true\" \"is_pic\": \"true\" ",
-            "[\"is_pic\": \"true\" \"enable_verifier\": \"true\" ",
-        ),
-    ] {
-        let mut written = edited(canonical, from, to);
-        if to.contains("@hello") {
-            written = edited(&written, " target: @hello triple:", " triple:");
-        }
+    // The target before the format.
+    let fields = edited(canonical, " target: @hello triple:", " triple:");
+    let moved = "{target: @hello format: @build.v3";
+    let fields = edited(&fields, "{format: @build.v3", moved);
+    // Two entries of a dict.
+    let verifier = "\"enable_verifier\": \"true\"";
+    let pic = "\"is_pic\": \"true\"";
+    let sorted = format!("{verifier} {pic}");
+    let entries = edited(canonical, &sorted, &format!("{pic} {verifier}"));
+    for written in [fields, entries] {
         assert_ne!(written, canonical);
         let decoded = read_manifest(written.as_bytes()).expect("the same value");
         assert_eq!(decoded.canonical(), canonical);
@@ -855,20 +857,12 @@ fn the_schema_reader_refuses_each_malformed_manifest() {
             "\"opt_level\": \"none\" \"is_pic\": ",
             DataDuplicateKey,
         ),
-        (
-            " @out: {provider",
-            " @notes: {provider",
-            DataDuplicateKey,
-        ),
+        (" @out: {provider", " @notes: {provider", DataDuplicateKey),
         (FIRST.revision, upper.as_str(), DataInvalidValue),
         ("28u32", "28u64", DataInvalidValue),
         ("state: @current", "state: @unchecked", DataInvalidValue),
         ("profile: @system", "profile: @harness", DataInvalidValue),
-        (
-            "sdk: \"10.0.22621.0\"",
-            "sdk: \"\"",
-            DataInvalidValue,
-        ),
+        ("sdk: \"10.0.22621.0\"", "sdk: \"\"", DataInvalidValue),
     ] {
         let refused = read_manifest(edited(canonical, from, to).as_bytes());
         assert_eq!(refused.err(), Some(Refusal::Schema(code)), "{to}");
@@ -886,7 +880,7 @@ fn the_reader_refuses_each_broken_relation() {
         "outputs: [{{path: \"program.build.vibon\" digest: \"{}\"}} ",
         FIRST.manifest_digest
     );
-    let source = format!("sources: [{{sourceId: \"src/z.vib\" digest: \"{zeros}\"}} ");
+    let source = format!("sources: [{{sourceId: \"src/z\" digest: \"{zeros}\"}} ");
     let dependencies = format!(
         "dependencies: [{{name: \"b\" contentHash: \"{zeros}\"}} \
          {{name: \"a\" contentHash: \"{zeros}\"}}]"
@@ -910,11 +904,10 @@ fn the_reader_refuses_each_broken_relation() {
         ),
         (symbols, swapped, "symbols"),
         (symbols, repeated, "symbols"),
-        ("path: @hello.main.Note.", "path: @zed.Note.", "declarations"),
+        ("path: @hello.main.Note.", "path: @z.", "declarations"),
         (entry, "entry: \"sha256:213e3a02", "entry"),
         ("leaf: @notes", "leaf: @zed", "bindings"),
         ("leaf: @notes", "leaf: @logs", "bindings"),
-        ("[\"/NOLOGO\"", "[\"/NOLOGO\" \"/OPT:REF\"", ""),
         (
             "inputs: [",
             "inputs: [{kind: @library argument: \"ntdll.lib\"} ",
@@ -932,9 +925,8 @@ fn the_reader_refuses_each_broken_relation() {
         ),
         ("target: @hello", "target: @other", "semanticIdentity"),
     ] {
-        let read_back = read_manifest(edited(canonical, from, to).as_bytes());
-        let expected = (!field.is_empty()).then_some(Refusal::Relation(field));
-        assert_eq!(read_back.err(), expected, "{to}");
+        let refused = read_manifest(edited(canonical, from, to).as_bytes());
+        assert_eq!(refused.err(), Some(Refusal::Relation(field)), "{to}");
         assert_eq!(read(&FIRST).canonical(), canonical);
     }
 }

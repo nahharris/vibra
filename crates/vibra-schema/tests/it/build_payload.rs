@@ -221,15 +221,17 @@ fn a_successful_build_of_each_supported_triple_validates() {
         assert_eq!(document["status"], "passed");
         assert_eq!(document["workspaceRevision"], json!(digest("0")));
     }
-    let mut warned = selected(
-        CommandOutcome::Ok,
-        Payload::Build(Box::new(built(WINDOWS))),
-    );
+    let mut warned =
+        selected(CommandOutcome::Ok, Payload::Build(Box::new(built(WINDOWS))));
     warned
         .diagnostics
         .push(diagnostic(DiagnosticCode::StyleCasing));
     accepted(&value(&warned), "the diagnostics of the check are kept");
-    for triple in ["bogus", "x86_64-unknown-linux-musl", "x86_64-pc-windows-gnu"] {
+    for triple in [
+        "bogus",
+        "x86_64-unknown-linux-musl",
+        "x86_64-pc-windows-gnu",
+    ] {
         let mut unsupported = built(LINUX);
         unsupported.triple = triple.to_owned();
         rejected(
@@ -356,7 +358,10 @@ fn a_build_that_selected_nothing_keeps_the_empty_payload() {
     exhausted.payload = Payload::Build(Box::default());
     rejected(&value(&exhausted), "nothing was selected");
     uncaptured.payload = Payload::Build(Box::new(not_built()));
-    rejected(&value(&uncaptured), "a build with no revision selected none");
+    rejected(
+        &value(&uncaptured),
+        "a build with no revision selected none",
+    );
 
     let mut busy = bare(CommandOutcome::OperationalFailure);
     busy.diagnostics
@@ -562,10 +567,8 @@ fn the_exhausted_build_names_nothing_and_states_no_output() {
         "semanticIdentity": null,
         "artifactIdentity": null
     });
-    let fitting = selected(
-        CommandOutcome::Ok,
-        Payload::Build(Box::new(built(WINDOWS))),
-    );
+    let fitting =
+        selected(CommandOutcome::Ok, Payload::Build(Box::new(built(WINDOWS))));
     let exhausted = fitting.exhausted("outputBytes", limit_exceeded());
     let document = exhausted.to_validated_value().expect("validates");
     assert_eq!(document["payload"], nothing);
@@ -582,7 +585,11 @@ fn the_exhausted_build_names_nothing_and_states_no_output() {
             .to_validated_value()
             .expect("validates");
         assert_eq!(document["payload"], nothing);
-        assert_eq!(document["result"], result.as_atom(), "a greater result stays");
+        assert_eq!(
+            document["result"],
+            result.as_atom(),
+            "a greater result stays"
+        );
     }
 
     let mut named = document.clone();

@@ -398,18 +398,18 @@ Every native and stepper comparison runs twice: unbounded, and with quota 1.
 
 ## 9. Build products (M3)
 
-`vibra build --target <triple>` writes the executable and
-`<target>.build.vibon`. The manifest's two identities are separate by
-construction: the **semantic input identity** comes from a closed source
-snapshot with its pinned dependency, claim, witness, and policy identities
-(N48) and does not see the target; the **artifact identity** hashes the
-executable and records the triple, CPU baseline, Cranelift and linker
-versions, normalized flags, `ABI_VERSION`, the registry version and symbols,
-the admission ceiling and grant bindings, and the origin table's hash.
-Identities are computed in prerequisite order (inputs, object, executable,
-manifest payload, signature), and a payload never includes its own hash. Reproducibility is byte
-equality of both files across two clean offline builds in different checkout
-paths on one target.
+`vibra build [TARGET] [--target TRIPLE]` publishes one [generation](../../spec/05-tooling.md#build-publication)
+containing the executable and `program.build.vibon`. The [manifest](../../spec/04-programs-and-packages.md#build-products)
+gives the semantic input identity of the selected binary and its closed
+snapshot independently of the platform. The artifact identity hashes the
+exact executable. The manifest separately records the entry's transitive
+evidence (N48), binding and approval identities, registry, platform pins,
+ordered link inputs and embedded descriptor digests.
+
+Compute the portable identity, object, executable and manifest in that
+order. The selection holds the manifest's digest. Compare both files
+byte for byte across two clean offline builds in different checkout
+paths on the same platform, before any later signing.
 
 ## 10. The actor layer (v0.0.4)
 
