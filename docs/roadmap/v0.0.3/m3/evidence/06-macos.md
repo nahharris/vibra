@@ -50,3 +50,36 @@ code and streams after relocation.
 
 Record the run, revision, image, tools, input hashes, measurements and
 failures here. The public build fixture leaves the inventory unchanged.
+
+## First hosted comparison
+
+The [macOS job on `37c6a680c`](https://github.com/nahharris/vibra/actions/runs/52176645756/job/161344244568)
+tested merge `40bbb2f9d` on `macos26 20261215.0569.1`. Two controls
+failed. The substitution failed both in the host suite and in isolation.
+The selected SDK was 26.5 under Xcode 26.6. The alternate was the
+unversioned `MacOSX.sdk` directory of Xcode 26.0.1. Its version was
+readable with `plutil`, but the driver returned `@tool.missingLinkTool`
+before comparing versions. Read the version of the selected root from
+its own `SDKSettings.plist`. Cross-check the default SDK separately
+against the version that `xcrun` reports. Keep the exact refusal and
+restoration requirements above.
+
+The sandbox denied a listener. Both builds used object SHA-256
+`00d7bba5cbde733cc6afc7d550d821dec04b6fb7b6bc4e229f902b138b5bede8`
+and archive SHA-256
+`c56d8259ffbf8d0e1e2a392d7f442344adcfd12121e1b2dd342b86eb6099ca39`.
+The [original pairs](https://github.com/nahharris/vibra/actions/runs/52176645756/artifacts/18003818526)
+had identical `__TEXT,__text` bytes but their lengths differed by 160
+bytes (8,135,960 and 8,136,120). The first difference was at `0x6c0`.
+The `__LINKEDIT` string tables named archive members under different
+temporary roots, including each build's random staging name. The
+signature offsets were `0x7b2e40` and `0x7b2ee0`. Both signatures
+verified but the UUIDs and CDHashes differed. The only differences
+in the 27,335-byte manifests were the output and artifact digests.
+The comparison stopped before relocation or repair.
+
+For the retry add `-Wl,-S` after the minimum OS option in the driver
+arguments and manifest. Suppress the linker's debug map when producing
+the executable. Reject any remaining staged archive member path in the
+raw file. Keep the source origin table, UUID, entire signature and all
+existing byte comparisons.

@@ -203,10 +203,14 @@ fn missing_sysroot(
 impl CcToolchain {
     pub(crate) fn sdk_version(&self) -> Result<String, BuildError> {
         let result = if let Some(root) = &self.sysroot {
+            // xcrun locates the default SDK, but querying a root under
+            // another Xcode can fail even when its SDK is installed.
+            // Inspect the same directory we pass to -isysroot.
+            let settings = root.join("SDKSettings.plist");
             ask(
                 self.settings,
-                Path::new("/usr/bin/xcrun"),
-                &["--sdk", &root.to_string_lossy(), "--show-sdk-version"],
+                Path::new("/usr/bin/plutil"),
+                &["-extract", "Version", "raw", &settings.to_string_lossy()],
             )
         } else {
             ask(
