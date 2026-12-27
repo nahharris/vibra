@@ -132,3 +132,73 @@ remained in the profile template. The inventory check stopped the job
 before extraction, so no repair or standalone execution took place.
 Repeat on fresh VMs with the template cleanup above and the same checks
 of all profiles and the original search path.
+
+## Three installed packages
+
+At head `657e00bd4` the
+[Windows](https://github.com/nahharris/vibra/actions/runs/52185814455/job/161373731403),
+[Linux](https://github.com/nahharris/vibra/actions/runs/52185814455/job/161373731451) and
+[macOS](https://github.com/nahharris/vibra/actions/runs/52185814455/job/161373731632)
+jobs tested merge `e3342422f`, tree `7502b13a2`. The images were
+`win25-vs2026 20261213.340.1`, `ubuntu26 20261214.36.1` and
+`macos26 20261215.0569.1`. All three jobs verified the release archive
+and installed files, checked both help formats and exercised the pin,
+archive and overwrite refusals. Each used the installed CLI and its
+system archive for both clean builds.
+
+### Windows bundle
+
+Target `x86_64-pc-windows-msvc`. Both builds produced an executable of
+1,512,448 bytes and a manifest of 27,474 bytes.
+
+| File | SHA-256 |
+| --- | --- |
+| Bundle | `ca18176ad7146cac82b42c2263d647d4bfbb1320a1e3c5a15084b319e9c930a1` |
+| Installed CLI | `b19043eff5abb682fc2f7767bce6ee120f6c1f789360f5c82d969b51c792429d` |
+| Object | `9939f1d8c60418939401e3588e3f50d4f749d2ec5fa1d4a235502cd3c6788a83` |
+| System archive | `89fb2845c29cd69c81e466890e48dfd4c0d2f47812ea8029be4064182f3feb2d` |
+| Executable | `06112c486d3d1142d26172da1ea25968abd1bc35e7a5d987cb4bd37babc9e399` |
+| Manifest | `a1c5bcfcc3630b2d50371ed0275feda86fcca097ee4f581e7576cbb08c8f05b5` |
+
+### Linux bundle
+
+Target `x86_64-unknown-linux-gnu`. Both builds produced an executable of
+10,437,696 bytes and a manifest of 27,471 bytes.
+
+| File | SHA-256 |
+| --- | --- |
+| Bundle | `d885488acf13d959e3ac2d80be11d97f9d08f13958215ef515f2da020f09dcc0` |
+| Installed CLI | `82c8523a395d8c10f177b580f15bdc1e399738b6ef1a59a4202d44d4842f4847` |
+| Object | `744cfb9f3a61b5de2ff4a71906e6d4a36cd57e8de70036c2747b0f57ae006c3b` |
+| System archive | `e204a8ae2b508ad32369c53e55afafd6a78c7b848feab1d0665350ee19f40c67` |
+| Executable | `e37605c6c7ae9023d7b665500a74c73990a93b2641745b2fe4d3135c936f964a` |
+| Manifest | `7501632dcc1f06392746e87172b0394546739bef3cc30ea60a4b81693fa4cc80` |
+
+### macOS bundle
+
+Target `aarch64-apple-darwin`. Both builds produced an executable of
+5,934,616 bytes and a manifest of 27,344 bytes.
+
+| File | SHA-256 |
+| --- | --- |
+| Bundle | `b179f525fafac2e9c74212b654324ff67180fb61529e47dbb315d073e098b34c` |
+| Installed CLI | `c6e82f71a94eedddf0f20b95633992f1b2fd8a221dee72f6af9c51e494bb4e1d` |
+| Object | `00d7bba5cbde733cc6afc7d550d821dec04b6fb7b6bc4e229f902b138b5bede8` |
+| System archive | `51ecbdaf354c84f25d59ac8742303b4d84bd1e97448622e14f5f06011cde89c9` |
+| Executable | `0d51ea452808dcc49e713f20a0f6857340e66c89cb2824d8a8187ec1544ec0ec` |
+| Manifest | `be4df542ec52ff2f6fd914c12ace7196e0c1483c0f8f7e01eb51f4de4c327448` |
+
+The Mac rejected SDK 26.0 and restored 26.5. Its release builds had UUID
+`7918C45A-D71A-3953-9F09-2BE0FD2D74C0` and CDHash
+`24f08fff9b4587a70d9a5bd289f44b0b6582b9ce`. The full linker signature
+at `[0x59d9e0, 0x5a8e18)` had SHA-256
+`bab8cb8810aadd3e09fddcf84b3fdeaa20544f89843804281a7e565cdb631fbc`.
+
+### Outcomes
+
+Both files matched byte for byte within each host. All six relocated
+executables exited 7 with empty streams. On every host a changed archive
+gave `@tool.incompatibleArtifact` and no output. Each restored archive
+reproduced both files. The Windows and Linux outputs also matched the
+earlier trial despite different packaged CLI digests. Only equivalence
+with a fixed installation within each trial is required.
