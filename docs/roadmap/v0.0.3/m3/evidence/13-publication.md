@@ -130,7 +130,8 @@ reopening current and reverifying the pair. Failure injection precedes
 operations. It includes attempts to create the root and slot even when
 they exist, and excludes the final cleanup and lock release notifications.
 The separate reader and interrupted retirement tests are outside these
-counts. These are required counts pending observation on each host.
+counts. The [host observations](#hosted-observations) report where
+these assertions have passed.
 
 ## Reader cases
 
@@ -226,3 +227,56 @@ verified system pair x86_64-unknown-linux-gnu Versions { sdk: "glibc 2.43", comp
 object sha256:e21054d4dbf256d37a8ebdb2d6451f74bf36110ad4145161521b996a0bf5b4d5 executable sha256:8d2d9c3d93f53df62e83fabe3d5e88e663ce6505c46326d80596833709d76818
 manifest sha256:20dbe294a05e10d4a4e5c2749908c96fa0fba48f71823fcc0699e76cfb3dfe1b exit 7
 ```
+
+### Publication results on `f7e0c2258`
+
+The [Ubuntu job](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161182858169)
+on image `20261214.36.1` again passed all 66 publication tests. All
+four interruption sweeps and four writer failure sweeps passed the
+per-path assertions above, covering 109 process stops and 107 failures.
+The three substitution probes moved the executable, output root and
+coordination file successfully. The five filesystem tests passed with
+the same two case-alias exclusions. Both pair tests passed. The four
+digests and exit 7 matched the first Linux run. These runs do not
+establish the [clean checkout comparison](../steps/05.md).
+
+### Regression checks
+
+The [run on `f7e0c2258`](https://github.com/nahharris/vibra/actions/runs/52126365279)
+includes the per-path count assertions and reports blocked substitutions.
+The [Ubuntu lint job](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161182857933)
+checked 114 briefs and their prerequisites, formatting, Clippy and
+documentation. [Windows Clippy](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161182858231)
+passed as well.
+
+The [Ubuntu workspace suite](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161182858332)
+reported 621 integration tests passed and zero failed. Its four ignored
+tests were the recursion and stack measurement probes and their two
+child entry points.
+
+The [Ubuntu CLI suite](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161182858201)
+reported 418 integration tests passed, zero failed and zero ignored.
+The [case for a host without a directory driver](https://github.com/nahharris/vibra/blob/f7e0c22580844957086ed3858667f03ba6a392ed/crates/vibra-cli/tests/it/run_command.rs#L582)
+reported `NOT RUN` within its test because Ubuntu supplies that driver.
+The [unavailable command test](https://github.com/nahharris/vibra/blob/f7e0c22580844957086ed3858667f03ba6a392ed/crates/vibra-cli/tests/it/unavailable.rs#L9)
+still observes exit 4,
+`@command.unavailable` and an empty payload for `vibra build`. This
+step changes neither corpus cases nor the parity and gap inventories.
+The [parity table](../../../../../conformance/native-parity.tsv) still
+has 527 rows marked matched in all four columns. Of the 411 rows in
+the [capability inventory](../../../../../conformance/native-gaps.tsv),
+410 are supported on all three hosts. The remaining row is `command build`,
+owned by M3. These counts describe the tables at this commit.
+
+### Hosted corpus
+
+The [Windows corpus](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161182858336)
+and [Linux corpus](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161182858404)
+on `f7e0c2258` each passed 1,929 cases, with zero failed, unknown or
+unavailable. The profile counts were 181 reader, 873 static, 566
+interpreter and 309 tooling cases. The interpreter, stepper and native
+executor each matched 527 cases, with zero pending, unavailable or
+failed. The stepper and native executor agreed across quotas, each
+yielding at quota one in 472 cases. Both native baseline checks passed.
+The Linux fuzz smoke run reported zero findings in 6,500 iterations
+across four targets at depth limit 256.
