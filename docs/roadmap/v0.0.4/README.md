@@ -10,16 +10,25 @@ in a fresh run. Programs gain bounded local concurrency on several CPU workers.
 | M2 | [Interactive programming and simulated worlds](m2/README.md) | Revise a helper and compare isolated worlds in one session. |
 | M3 | [Interpreter debugging and time travel](m3/README.md) | Explain a bad byte and replay every supported host operation in isolation. |
 | M4 | [Branched experiments and repair](m4/README.md) | Compare checked fixes, reopen the investigation and verify the selected repair. |
-| M5 | [Concurrency semantics and simulation](m5/README.md) | Replay bounded children, ordered parallel map and receive loops. |
-| M6 | [Native workers](m6/README.md) | Match schedules on three targets and demonstrate real two-worker overlap. |
+| M5 | [Foundational libraries](m5/README.md) | Combine nine library areas with CBOR in a working offline packer. |
+| M6 | [Concurrency semantics and simulation](m6/README.md) | Replay bounded children, ordered parallel map and receive loops. |
+| M7 | [Native workers](m7/README.md) | Match schedules on three targets and demonstrate real two-worker overlap. |
 
 ## Design handoff
 
-**Scope, test boundaries and step breakdown approved on 2026-12-27.**
+**Library scope approved. The expanded step breakdown is pending review.**
 Read the [stories and test boundaries](design.md), [contract queue](contracts.md)
-and [implementation handoff](handoff.md). The 76 merge units include three
-new exit checks from splitting the original first milestone. Start with
+and [implementation handoff](handoff.md). The seven milestones have 100 planned merge units. Start with
 [M1 01](m1/steps/01.md). Specification prerequisites remain open.
+
+## What programmers can build
+
+A separately maintained CBOR package provides the first two-revision
+upgrade in M1. M5 adds bits, binary, math, encoding, parsing, JSON, a
+YAML 1.2 configuration subset, checksums and DEFLATE/zlib compression.
+The [library plan](libraries.md) covers scope, quality criteria and later
+candidates. The M5 example reads sensor captures and produces an archive
+that another implementation can unpack.
 
 ## What an agent can investigate
 
@@ -53,7 +62,7 @@ first capability.
 
 M1 reuses the snapshots and tooling of v0.0.2. Its integration baseline
 includes the v0.0.3 build and dependency identity rules, though M2–M4
-need no native execution. M5 runs on the interpreter and the shared kernel. M6
+need no native execution. M6 runs on the interpreter and the shared kernel. M7
 needs the qualified native execution of [v0.0.3](../v0.0.3/README.md) M2.
 Design may overlap v0.0.3 M3. Follow the execution model for integration
 branches and milestone exits.
@@ -94,7 +103,7 @@ package does not invent a name the specification left open.
 
 ## Release gate
 
-**Libraries.** Integrate and upgrade a separately maintained binary-data
+**Libraries.** Integrate and upgrade a separately maintained CBOR
 library across two exact revisions. The record
 states the costs of conversion, of modelling its behavior, and of the
 assurance it needed, and where its authority begins and ends.
@@ -114,6 +123,11 @@ The CLI and MCP expose the same evidence. This gate requires no editor,
 native debugger or actor scheduler. Demonstrate a visible storage stop,
 explicit extension and complete isolated replay coverage for all supported
 real interpreter host operations in addition to the simulated exercise.
+
+**Foundational libraries.** Require [M5 quality evidence](libraries.md#quality-gate)
+for each area. Build the packer offline from exact inputs. Demonstrate
+equivalent JSON and YAML configuration, cross-read compressed data,
+verify original bytes and report damage or limits without silent loss.
 
 **Concurrency.** Cases cover nested bounded fan-out, an early failure,
 cancellation before and after dispatch, a late reply, backpressure, a

@@ -1,4 +1,4 @@
-# Interactive development and bounded concurrency
+# Interactive development, foundational libraries and bounded concurrency
 
 [Release gates](README.md#release-gate) · [Decisions](contracts.md) · [Handoff](handoff.md)
 
@@ -15,7 +15,7 @@ Each row names the smallest end-to-end outcome and the gate that verifies it.
 
 | ID | As a Vibra programmer or agent, I can… | Gate and steps |
 | --- | --- | --- |
-| 1 | Pin a library offline, explain an upgrade and repair the consumer without moving the protected oracle. | [M1](m1/README.md#gate-map) 01–07, 45 |
+| 1 | Pin a library offline, explain an upgrade and repair the consumer without moving the protected oracle. | [M1](m1/README.md#gate-map) 01–07, 48–50, 45 |
 | 2 | Use the same query, evaluation, execution, edit and sync facts through either client. | [M1](m1/README.md#gate-map) 08–13, 45 |
 | 3 | Evaluate a form in its module, bind a result and revise a temporary definition without writing a file. | [M2](m2/README.md#gate-map) 14–17, 46 |
 | 4 | Fork an isolated world, inject one failure, compare effects and export the inputs. | [M2](m2/README.md#gate-map) 18–22, 46 |
@@ -25,11 +25,15 @@ Each row names the smallest end-to-end outcome and the gate that verifies it.
 | 8 | Try alternative inputs and checked implementations at a past call and compare evidence. | [M4](m4/README.md#gate-map) 36–38, 44 |
 | 9 | Save explicitly, reopen after restart and share only authorized evidence. | [M4](m4/README.md#gate-map) 39–40, 44 |
 | 10 | Promote an example into a test and verify selected declarations in a fresh run. | [M4](m4/README.md#gate-map) 41–44 |
-| 11 | Join bounded children, cancel them safely and map a pure callback in input order. | [M5](m5/README.md#gate-map) 01–07, 15 |
-| 12 | Use a typed endpoint, handle backpressure and observe a caller's fate if a handler exits. | [M5](m5/README.md#gate-map) 08–12, 15 |
-| 13 | Reproduce an interleaving and connect a send to a handler and host effect. | [M5](m5/README.md#gate-map) 13–15 |
-| 14 | Run the same schedule on the stepper and three linked targets with matching observations. | [M6](m6/README.md#gate-map) 01–09, 12, 14 |
-| 15 | See two real workers progress together and measure their overhead. | [M6](m6/README.md#gate-map) 10–11, 13–14 |
+| 11 | Join bounded children, cancel them safely and map a pure callback in input order. | [M6](m6/README.md#gate-map) 01–07, 15 |
+| 12 | Use a typed endpoint, handle backpressure and observe a caller's fate if a handler exits. | [M6](m6/README.md#gate-map) 08–12, 15 |
+| 13 | Reproduce an interleaving and connect a send to a handler and host effect. | [M6](m6/README.md#gate-map) 13–15 |
+| 14 | Run the same schedule on the stepper and three linked targets with matching observations. | [M7](m7/README.md#gate-map) 01–09, 12, 14 |
+| 15 | See two real workers progress together and measure their overhead. | [M7](m7/README.md#gate-map) 10–11, 13–14 |
+| 16 | Read and write portable binary data and encode it for text transport. | [M5](m5/README.md#gate-map) 01–05, 09, 20–21 |
+| 17 | Compute a measurement summary with documented numerical errors and limits. | [M5](m5/README.md#gate-map) 06–08, 20–21 |
+| 18 | Load JSON or YAML into the same typed configuration with useful source errors. | [M5](m5/README.md#gate-map) 10–14, 20–21 |
+| 19 | Exchange bounded compressed data and diagnose corruption in another program. | [M5](m5/README.md#gate-map) 15–21 |
 
 ## Implementation decisions
 
@@ -122,10 +126,23 @@ program resource limits separate from debug storage and query quotas.
    Apply under the exact revision and rerun from entry outside the session.
    A branch passing under an injected response cannot qualify the repair.
 
+### Libraries as independent consumers of the language
+
+Use [CBOR and the offline packer](libraries.md) to exercise the language
+through published packages. The application owns grants. The package
+boundary takes values and returns values or typed errors.
+
+| Caller and owner | Operation and invariant | Failure and private choices |
+| --- | --- | --- |
+| Packer and codec clients → binary, bits and encoding | Read a bounded field or render bytes with explicit order | Report the offending range. Keep cursor and buffer layout private. |
+| Measurement code → math | Evaluate with declared rounding and domain limits | Preserve defined special values. Keep approximations internal and check accuracy independently. |
+| Configuration loader → parser, JSON and YAML | Decode the same record from either profile | Identify syntax spans and conversion paths. Hide parser strategy. |
+| Archive reader and writer → checksums, compression and CBOR | Frame metadata and payload, then verify declared sizes and original data | Distinguish bad header, limit, malformed payload and checksum failure. Keep tables and window storage private. |
+
 ### Concurrency and native execution
 
-Follow [X4-S1 through X4-09](../nexus/plan-v0.0.4.md). M5 introduces source
-behavior and deterministic simulation at kernel actions. M6 brings the same
+Follow [X4-S1 through X4-09](../nexus/plan-v0.0.4.md). M6 introduces source
+behavior and deterministic simulation at kernel actions. M7 brings the same
 actions to the native runtime, with pinned contexts, neutral messages and
 broker-mediated delegation. The scheduler's decision document cannot replace
 an interpreter recording. The release requires causal queries and schedule
@@ -144,6 +161,7 @@ cannot make two clients agree on the wrong answer.
 | Independently authored Vibra programs and world fixtures | Preserve the original failing upgrade and a clean passing repair. Include invalid UTF-8 and a changed authority requirement. |
 | Rust tests under the public surface | Inject interrupted publication, stale handles, ledger corruption, partial copy and duplicate wake where source cannot directly force the internal state. |
 | Provider counts and replay observation | One authorized original write, zero live replay calls. Change one request and verify no real fallback. |
+| Independent format readers, frozen vectors and offline consumer | Change ordering, break a checksum, exceed a bound and compare with original bytes. A self-round-trip alone is insufficient. |
 | Kernel model and source cases | Pair an invariant failure with a source witness. Report seeded domains and assumptions. |
 | Linked native processes and real hardware | Compare schedule bytes, origins and outcomes against the independent corpus. Reject a serialized overlap control. |
 

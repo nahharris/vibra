@@ -9,9 +9,9 @@ is a scoped child with join and a bounded, ordered parallel map; long-lived
 actors are receive loops with explicit lifetimes (N50). An address is a
 grant of the actor-endpoint kind.
 
-These packages are milestones M5 (stages 1 and 2) and M6 (stage 3 and the
-gate) of [v0.0.4](../v0.0.4/README.md). M1–M4 cover dependencies, MCP,
-interactive sessions and interpreter debugging. M3 recording does not satisfy the
+These packages are milestones M6 (stages 1 and 2) and M7 (stage 3 and the
+gate) of [v0.0.4](../v0.0.4/README.md). M1–M5 cover dependencies, MCP,
+interactive sessions, interpreter debugging and foundational libraries. M3 recording does not satisfy the
 concurrent schedule replay gate.
 
 v0.0.4's concurrency is specified before it is built. Until X4-S1 is

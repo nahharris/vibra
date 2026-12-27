@@ -5,12 +5,12 @@
 
 ## Start here
 
-The owner approved the split, step sizes, dependencies and test boundaries
-on 2026-12-27. This is a design handoff. All 76 rows start unimplemented.
+Read the [owner decisions](contracts.md) before selecting work. This is a
+design handoff. All 100 rows start unimplemented.
 The numbered tables own live status. The specification prerequisites own
 the observable decisions. Start with [M1 01](m1/steps/01.md) at integration.
 Then [02](m1/steps/02.md) and [08](m1/steps/08.md) can progress independently.
-Do not wait on the library choice to review the session contract.
+The session contract can progress independently of the CBOR pins.
 
 Design base was refreshed main `73eee2b79` plus the initial scope commit
 `afc5442c3`. At inspection, the separate v0.0.3 M3 branch at `dc8b9d31a`
@@ -41,15 +41,29 @@ technical edge. Keep unrelated changes outside the branch.
 | v0.0.4/m2 | M1 exit → [14](m2/steps/14.md) and [18](m2/steps/18.md) | [46](m2/steps/46.md) interactive drafts and world isolation |
 | v0.0.4/m3 | M2 exit → [23](m3/steps/23.md) | [47](m3/steps/47.md) byte investigation and full host inventory |
 | v0.0.4/m4 | M3 exit → [36](m4/steps/36.md) | [44](m4/steps/44.md) repair with branches, restart and promotion |
-| v0.0.4/m5 | M4 exit → [01](m5/steps/01.md) | [15](m5/steps/15.md) schedule and source coverage |
-| v0.0.4/m6 | M5 exit and qualified native baseline → [01](m6/steps/01.md) | [14](m6/steps/14.md) all release gates |
+| v0.0.4/m5 | M4 exit and M1 CBOR pair → [01](m5/steps/01.md) | [21](m5/steps/21.md) offline consumer and library quality matrix |
+| v0.0.4/m6 | M5 exit → [01](m6/steps/01.md) | [15](m6/steps/15.md) schedule and source coverage |
+| v0.0.4/m7 | M6 exit and qualified native baseline → [01](m7/steps/01.md) | [14](m7/steps/14.md) all release gates |
 
 Local tables keep the original 01–44 IDs for the first four milestones
-and add 45–47 for their new evidence checks. References always include the
+and add 45–47 for their new evidence checks. M1 48–50 qualify the CBOR
+releases before 06. Original M5 and M6 moved to M6 and M7 with local IDs
+unchanged. References always include the
 milestone. Earlier milestone inputs appear in the guide instead of the local
 blocker column. Nexus package numbers remain unchanged. Treat its stage
-numbers as architecture references. The approved milestone tables govern
+numbers as architecture references. The milestone tables govern
 merge order and group checker and executor work by source behavior.
+
+## Library delivery
+
+Use the [package boundaries and quality gate](libraries.md) for M1 48–50
+and M5. Test package changes in their owning checkout. Register the exact
+package pin and independent consumer in Vibra only after that release is
+available. Freeze package commands and corpus inputs at the contract step.
+Validate actual sync once with an approved source, then disconnect for
+the consumer build, tests and run. Before M5 exit exercise both configuration
+formats and the independent reader on every target. Archive the registered
+precision, size and runtime budgets with their measurements.
 
 ## Vertical slices
 
@@ -73,13 +87,13 @@ merge order and group checker and executor work by source behavior.
    denied authority, cancellation, pagination and completeness. For each
    concurrent source operation include static admission, dynamic outcomes,
    trace and replay. Keep unused profiles unavailable with honest diagnostics.
-   M6 also requires verifier, lowering, stepper, code generation, linked
+   M7 also requires verifier, lowering, stepper, code generation, linked
    runtime and negative IR controls for each instruction family.
 5. Update canonical prose, rule IDs, diagnostics, schemas, capability
    inventory, [manual and feature map](../../manual/features.md) and relevant
    gate evidence in the same change. Use the native parity inventory for
    accepted executable programs, including new cases. Track unqualified
-   native behavior explicitly until M6. Never erase an earlier obligation.
+   native behavior explicitly until M7. Never erase an earlier obligation.
 6. Infrastructure and evidence exceptions cannot change user behavior.
    Run focused harness regressions for infrastructure. Freeze expected
    outcomes before evidence sweeps and preserve discrepancies.
@@ -117,7 +131,7 @@ on those hosts. Refresh commands against the closing v0.0.3 release.
 Before any milestone exit require both full suites and relevant platform,
 schema, approval, diagnostic and boundary regressions. Real provider runs
 use isolated disposable resources, separate from offline deterministic
-cases. For M5 and M6 attach the named [Nexus validation](../nexus/plan-v0.0.4.md)
+cases. For M6 and M7 attach the named [Nexus validation](../nexus/plan-v0.0.4.md)
 per package. Record unavailable tooling and any skipped checks explicitly.
 
 ## Handback
@@ -130,5 +144,7 @@ the actual SHA. Record the next eligible step or exact blocker.
 
 For the upgrade pair retain the failing consumer and original protected
 selection separately from its repaired successor. M3 and M4 need that same
-failure even after M1 passes. No library pair has been selected yet.
+failure even after M1 passes. The selected library is CBOR. Record the actual upstream and both
+release hashes in [M1 48–50](m1/steps/48.md) before 06. The independent
+package must bootstrap without the M5 libraries.
 No technical behavior or release exit was verified by this planning change.

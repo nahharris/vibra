@@ -5,7 +5,7 @@
 | [v0.0.1](v0.0.1/README.md) | Pre-alpha, shipped | Checked language in the earlier S-expression surface, interpreter, effects, and conformance | [M4 exit evidence](v0.0.1/m4/exit-evidence.md) |
 | [v0.0.2](v0.0.2/README.md) | Pre-alpha, in progress | The language of the active specification on the interpreter, grants, an agent repair loop, and a first native slice | [Repair a seeded defect and run one native fixture](v0.0.2/README.md#release-gate) |
 | [v0.0.3](v0.0.3/README.md) | Pre-alpha, planned | Native executables on Windows, Linux, and macOS; `vibra build` | [Interpreter parity and reproducible artifacts on all three targets](v0.0.3/README.md#release-gate) |
-| [v0.0.4](v0.0.4/README.md) | Pre-alpha, planned | Dependencies, interactive interpreter sessions, agent debugging, MCP and bounded local concurrency | [Fork and repair a failed upgrade, then exercise two workers](v0.0.4/README.md#release-gate) |
+| [v0.0.4](v0.0.4/README.md) | Pre-alpha, planned | Dependencies, interactive sessions, agent debugging, MCP, foundational libraries and bounded local concurrency | [Repair an upgrade, run an offline data packer and exercise two workers](v0.0.4/README.md#release-gate) |
 | [v0.0.5](v0.0.5/README.md) | Pre-alpha, planned | Service behavior and selected recovery profiles | [The pending-save service case under failure injection](v0.0.5/README.md#release-gate) |
 | Later v0.0.x | Pre-alpha | Scope assigned as proposals mature | |
 | v0.1.0 | First alpha | Goal to be defined during pre-alpha | |

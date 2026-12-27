@@ -88,8 +88,8 @@ when the package merges.
 | [v0.0.3 M1](../v0.0.3/m1/README.md): the whole language | X3-10 to X3-19, X3-28, X3-29 | Inventory rows `matched` on the stepper and Windows, twice |
 | [v0.0.3 M2](../v0.0.3/m2/README.md): three platforms | X3-08, X3-20, X3-21, X3-22 | A linked executable per target; `smoke_<target>_<aspect>` tests; zero pending cells; the baseline; two audits |
 | [v0.0.3 M3](../v0.0.3/m3/README.md): build and cutover | X3-23 to X3-27 | Schema-validated build results; identity tests; byte-equal builds; the clean-machine job; the audit record |
-| [v0.0.4 M5](../v0.0.4/m5/README.md): semantics and simulation | X4-S1, X4-01 to X4-04 | The approved specification change; kernel tests with their source-level cases; the causal-path query |
-| [v0.0.4 M6](../v0.0.4/m6/README.md): native workers | X4-05 to X4-09 | Kernel tests on the Nexus executor; the replay inventory; the ownership and placement tests; the X4-08 table; overlap intervals with the hardware recorded |
+| [v0.0.4 M6](../v0.0.4/m6/README.md): semantics and simulation | X4-S1, X4-01 to X4-04 | The approved specification change; kernel tests with their source-level cases; the causal-path query |
+| [v0.0.4 M7](../v0.0.4/m7/README.md): native workers | X4-05 to X4-09 | Kernel tests on the Nexus executor; the replay inventory; the ownership and placement tests; the X4-08 table; overlap intervals with the hardware recorded |
 
 ## Reporting
 
