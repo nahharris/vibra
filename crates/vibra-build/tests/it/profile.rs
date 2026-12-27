@@ -410,6 +410,83 @@ mod scripts {
         );
     }
 
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[test]
+    fn a_different_macos_sdk_is_refused_with_the_original_driver_and_pins() {
+        let mut sources = vibra_build::LinkSources::from_machine().unwrap();
+        let triple = sources.profile.target.triple();
+        let pins = sources.profile.pins();
+        let select = |sources: &vibra_build::LinkSources| {
+            LinkTools::select(triple, sources, Some(&pins))
+        };
+        let native = select(&sources).unwrap();
+        let original = sources.cc.sysroot.clone().expect("selected macOS SDK");
+        let mut roots = vec![PathBuf::from("/Library/Developer/CommandLineTools/SDKs")];
+        for entry in std::fs::read_dir("/Applications").unwrap() {
+            let app = entry.unwrap();
+            if app.file_name().to_string_lossy().starts_with("Xcode") {
+                roots.push(
+                    app.path()
+                        .join("Contents/Developer/Platforms/MacOSX.platform")
+                        .join("Developer/SDKs"),
+                );
+            }
+        }
+        // The unversioned MacOSX.sdk can be an alias for just one version.
+        let mut candidates = std::collections::BTreeSet::new();
+        for root in roots.iter().filter(|root| root.is_dir()) {
+            for entry in std::fs::read_dir(root).unwrap() {
+                let sdk = entry.unwrap().path();
+                if sdk.join("usr/lib/libSystem.tbd").is_file() {
+                    candidates.insert(sdk.canonicalize().unwrap());
+                }
+            }
+        }
+        let alternative = candidates.iter().find_map(|sdk| {
+            let result = Command::new("/usr/bin/plutil")
+                .args(["-extract", "Version", "raw"])
+                .arg(sdk.join("SDKSettings.plist"))
+                .output()
+                .unwrap();
+            let version = String::from_utf8(result.stdout).unwrap().trim().to_owned();
+            (result.status.success() && !version.is_empty() && version != pins.sdk)
+                .then_some((sdk, version))
+        });
+        let Some((sdk, version)) = alternative else {
+            assert!(
+                std::env::var_os("GITHUB_ACTIONS").is_none(),
+                "no different macOS SDK for the required control: {candidates:?}"
+            );
+            eprintln!("NOT RUN: only one macOS SDK version installed");
+            return;
+        };
+        println!(
+            "macOS SDK control: {} -> {}",
+            original.display(),
+            sdk.display()
+        );
+        sources.cc.sysroot = Some(sdk.clone());
+        let error = select(&sources).unwrap_err();
+        assert_eq!(
+            error.diagnostic("@other", triple).code(),
+            DiagnosticCode::ToolIncompatibleToolchain
+        );
+        let BuildError::Version {
+            component,
+            expected,
+            found,
+        } = error
+        else {
+            panic!("the alternate SDK did not reach the version check");
+        };
+        assert_eq!(component, "SDK");
+        assert_eq!(expected, pins.sdk);
+        assert_eq!(found, version);
+        sources.cc.sysroot = Some(original);
+        assert_eq!(select(&sources).unwrap(), native);
+        println!("macOS SDK substitution: {found} refused, {expected} restored");
+    }
+
     /// A driver of macOS in `tree`, whose linker answers on standard error.
     fn apple(tree: &Tree) -> PathBuf {
         let version = "echo \"@(#)PROGRAM:ld PROJECT:ld-1\nBUILD $1 $PATH\" >&2";
