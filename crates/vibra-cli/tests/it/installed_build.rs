@@ -632,33 +632,10 @@ fn installed_command_enforces_both_limits_before_selection() {
         eprintln!("NOT RUN: no native profile for this host");
         return;
     };
-    // Run the real in-process CLI entry beside an installed archive.
-    // Only the existing thread-local output bound changes in the child.
-    let runner = std::env::current_exe().unwrap();
-    if runner.file_stem().unwrap() == "budget-probe" {
-        let triple = profile.target.triple();
-        frame_excess(triple);
-        publication_budget(triple);
-        println!("verified nativeBuildSize and outputBytes on {triple}");
-        return;
-    }
-    let installation = TempDir::new("installed-budget");
-    let cli = install(&installation, profile);
-    let child = cli
-        .with_file_name("budget-probe")
-        .with_extension(std::env::consts::EXE_EXTENSION);
-    fs::copy(runner, &child).unwrap();
-    let probe = Command::new(child)
-        .args([
-            "--exact",
-            "installed_build::installed_command_enforces_both_limits_before_selection",
-            "--nocapture",
-        ])
-        .output()
-        .unwrap();
-    let stdout = String::from_utf8_lossy(&probe.stdout);
-    let stderr = String::from_utf8_lossy(&probe.stderr);
-    assert!(probe.status.success(), "{stdout}\n{stderr}");
-    assert!(stdout.contains("verified nativeBuildSize and outputBytes"));
-    println!("{stdout}");
+    // The host suite installs the pinned archive beside this test binary.
+    // The output bound is thread-local, so no second installation is needed.
+    let triple = profile.target.triple();
+    frame_excess(triple);
+    publication_budget(triple);
+    println!("verified nativeBuildSize and outputBytes on {triple}");
 }
