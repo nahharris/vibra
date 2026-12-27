@@ -155,13 +155,24 @@ jobs:
           --exclude vibra-cli --exclude vibra-workspace
           --exclude vibra-conformance --exclude vibra-types
 
+      # The full workspace suite runs on Linux and on pushes to main.
+      - name: Check portable identity and entry evidence
+        if: runner.os == 'Windows' && github.event_name == 'pull_request'
+        run: >-
+          cargo test --locked --offline -p vibra-workspace --all-features
+          --lib --test it -- build_identity:: build_evidence:: identity::evidence::
+
       - name: Record pinned system pair and relocated exit
-        run: cargo test --locked --offline -p vibra-build --all-features --test it -- pair::pinned_pair --exact --show-output
+        shell: bash
+        run: |
+          echo "image $ImageOS $ImageVersion"
+          cargo test --locked --offline -p vibra-build --all-features --test it -- pair:: --show-output
 
   # The four suites that take minutes, one job each, so the pipeline takes as
   # long as the slowest of them and not their sum. Three of them drive the
-  # engine through code that does not differ by platform, so a pull request
-  # runs them on Linux alone; `main` runs them on the three platforms.
+  # engine through code that does not differ by platform. A pull request
+  # runs those suites in full on Linux and the build identity and evidence
+  # tests on all three platforms. `main` runs every suite on each platform.
   # `vibra-conformance` holds the controls of the comparison of the executors and
   # of the parity and gap inventories, whose answers differ by platform, so a
   # pull request runs it on the three, where it links and runs executables. The
@@ -328,8 +339,17 @@ jobs:
           --no-fail-fast
           ${{ github.event_name != 'push' && '--exclude vibra-cli --exclude vibra-workspace --exclude vibra-types' || '' }}
 
+      - name: Check portable identity and entry evidence
+        if: github.event_name == 'pull_request'
+        run: >-
+          cargo test --locked --offline -p vibra-workspace --all-features
+          --lib --test it -- build_identity:: build_evidence:: identity::evidence::
+
       - name: Record pinned system pair and relocated exit
-        run: cargo test --locked --offline -p vibra-build --all-features --test it -- pair::pinned_pair --exact --show-output
+        shell: bash
+        run: |
+          echo "image $ImageOS $ImageVersion"
+          cargo test --locked --offline -p vibra-build --all-features --test it -- pair:: --show-output
 
       # As in `test-suite`.
       - name: Stack budget in an unoptimized build

@@ -21,10 +21,11 @@ execution. These counts describe M2.
 **Current assignment.** [Standing PR #503](https://github.com/nahharris/vibra/pull/503)
 collects the M3 step PRs. [M3 01](m3/steps/01.md) records the
 [owner answers](contracts.md#decision-round) and the
-[independent vectors](m3/evidence/01-build-contract.md). After
-[#504](https://github.com/nahharris/vibra/pull/504) merges, start
-[pair production](m3/steps/12.md) and [publication](m3/steps/13.md)
-from the updated standing branch. Preserve the [test seams](design.md#testing-decisions).
+[independent vectors](m3/evidence/01-build-contract.md) and merged as
+`b5565d348`. [#505](https://github.com/nahharris/vibra/pull/505) records
+the [three private builds](m3/evidence/12-pinned-pair.md). After it merges,
+start [publication](m3/steps/13.md) from the updated standing branch.
+Preserve the [test seams](design.md#testing-decisions).
 Keep `build` unavailable until both land and [02](m3/steps/02.md) exposes it.
 The cutover decision C5 waits for audit, reproduction and install evidence.
 
