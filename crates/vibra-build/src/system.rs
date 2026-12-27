@@ -12,6 +12,18 @@ use std::process::{Command, Stdio};
 
 use crate::error::BuildError;
 
+pub(crate) mod publication;
+
+fn nonce() -> Result<String, String> {
+    let mut bytes = [0; 16];
+    getrandom::fill(&mut bytes).map_err(|error| error.to_string())?;
+    Ok(format!("{:032x}", u128::from_be_bytes(bytes)))
+}
+
+fn clock() -> std::time::Instant {
+    std::time::Instant::now()
+}
+
 /// How a process ended: its exit code if it had one, and its output.
 pub(crate) struct Ran {
     /// The exit code; `None` when the process did not start or was ended by a

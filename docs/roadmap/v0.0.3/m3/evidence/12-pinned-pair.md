@@ -171,3 +171,23 @@ workflow also selects the 15 portable identity tests, nine entry evidence
 integration tests and three library claim tests on Windows and macOS.
 It records both `pair::` tests with the image version. The offline
 two-checkout comparisons belong to 04–06.
+
+### Final verification
+
+[All 13 checks](https://github.com/nahharris/vibra/actions/runs/52110909589)
+passed on `3dbf85d94`, merged as `dc8b9d31a`. Both pair tests passed on
+[Ubuntu 20261214.36.1](https://github.com/nahharris/vibra/actions/runs/52110909589/job/161133459985),
+[Windows 20261213.340.1](https://github.com/nahharris/vibra/actions/runs/52110909589/job/161133459941)
+and [macOS 20261215.0569.1](https://github.com/nahharris/vibra/actions/runs/52110909589/job/161133459652).
+Windows and macOS each passed all three focused unit and 24 integration
+tests. All three programs again exited 7.
+
+Across these CI runs the Windows and macOS object and archive digests
+matched, but the executable and manifest digests changed. The second
+Windows executable had SHA-256
+`93c87368f373c0abef8b93c023e81cb8faa232f7f70f5d392c85bac7069d289a`
+and the second macOS executable
+`b90db17c4c15c1d15d308e8e3fd30a84d09307fea3b9dcf68111bba3be778780`.
+Investigate the link outputs in [04](../steps/04.md) and
+[06](../steps/06.md). These were separate CI revisions, so they do
+not establish reproducibility on any platform.

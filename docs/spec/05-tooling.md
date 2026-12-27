@@ -1943,8 +1943,12 @@ after process interruption or a release that timed out.
 1. Consider only canonical retirement records matching the slot and
    filename. Inspect both selection records again. Never remove a
    generation named by either. If retirement was interrupted before
-   replacing previous and its verified record still matches the
-   retirement record, remove only the redundant retirement record.
+   replacing previous and its canonical selection record still matches
+   the retirement record exactly, cleanup MUST remove only the
+   redundant retirement record. The matching records establish that
+   displacement did not happen even if a file of the pair is now
+   missing or corrupt. Leave the pair untouched. A confinement or
+   I/O failure still stops cleanup.
    If a damaged selection makes the names uncertain, defer cleanup
    until valid selections have been restored. This cannot prevent
    recovery under rule 3 above.

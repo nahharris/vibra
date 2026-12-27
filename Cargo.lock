@@ -1118,6 +1118,7 @@ version = "0.0.1"
 name = "vibra-build"
 version = "0.0.1"
 dependencies = [
+ "getrandom",
  "memchr",
  "object",
  "sha2",
@@ -1125,6 +1126,7 @@ dependencies = [
  "vibra-diagnostics",
  "vibra-exec",
  "vibra-fmt",
+ "vibra-fs-scope",
  "vibra-host",
  "vibra-ir",
  "vibra-lower",

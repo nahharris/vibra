@@ -9,12 +9,14 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+getrandom.workspace = true
 memchr = "2"
 sha2.workspace = true
 vibra-codegen.workspace = true
 vibra-diagnostics.workspace = true
 vibra-exec.workspace = true
 vibra-fmt.workspace = true
+vibra-fs-scope.workspace = true
 vibra-host.workspace = true
 vibra-ir.workspace = true
 vibra-lower.workspace = true

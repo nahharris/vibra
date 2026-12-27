@@ -81,7 +81,7 @@ seen by the check and needs a reader.
 | `sys.rs#23` | `renameat`: `renameat` | the directory is held, once for both names | D, N | `atk_posix_rename_replaces` |
 | `sys.rs#24` | `rename_exclusive`: `renameat2`, Linux | the same, and a flag the call documents | D, N | `atk_posix_create_no_replace`, `atk_publish_rename_no_replace` |
 | `sys.rs#25` | `rename_exclusive`: `renameatx_np`, macOS | the same, and a flag the call documents | D, N | `atk_posix_create_no_replace`, `atk_publish_rename_no_replace` |
-| `sys.rs#26` | `unlinkat`: `unlinkat` | the directory is held; without a flag it removes no directory | D, N | `reserved_name_exists`, `atk_posix_remove_swapped_entry` |
+| `sys.rs#26` | `unlinkat`: `unlinkat` | the parent is held. Flags zero exclude directories and `AT_REMOVEDIR` removes only an empty directory | D, N | `reserved_name_exists`, `atk_posix_remove_swapped_entry`, `atk_posix_remove_empty_branches` |
 | `sys.rs#27` | `mkdirat`: `mkdirat` | the directory is held; the mode is a fixed parameter of type `mode_t`, which is 16 bits on macOS | D, N | `a_created_entry_has_the_mode_the_call_passes`, `atk_publish_directory_created_once` |
 | `sys.rs#28` | `fsync`: `fsync` | the descriptor is open | D | `atk_posix_durability_calls`: the order of the calls, not durability |
 | `sys.rs#29` | `full_fsync`: `fcntl` `F_FULLFSYNC`, macOS | the descriptor is open; the command takes no third argument | D | `atk_posix_durability_calls`: the order of the calls, not durability |
@@ -89,7 +89,7 @@ seen by the check and needs a reader.
 | `sys.rs#31` | `close`: `close` | the caller owned the number and gave it up; a failed close is not tried again, since the number may be another's by then | D | `no_handle_kept` |
 | `sys.rs#32` | `an_open_never_takes_the_number_of_a_closed_stream`: `close` | nothing else in the child process uses standard input | D | `an_open_never_takes_the_number_of_a_closed_stream` |
 | `sys.rs#33` | `an_open_never_takes_the_number_of_a_closed_stream`: `open` | the path is a C literal | N | `an_open_never_takes_the_number_of_a_closed_stream` |
-| `windows.rs#1` | `remove_file`: `SetFileInformationByHandle` | the handle is owned and was opened with `DELETE`; the structure is that of the class, with its size | D, L | `reserved_name_exists`, `atk_publish_remove_follows_no_link` |
+| `windows.rs#1` | `dispose`: `SetFileInformationByHandle` | the caller owns the handle opened with `DELETE` and passes the structure and size of its class | D, L | `reserved_name_exists`, `atk_publish_remove_follows_no_link`, `atk_retire_remove_empty`, `atk_retire_remove_held`, `atk_retire_locked_manifest` |
 | `windows.rs#2` | `flush`: `FlushFileBuffers` | the handle is owned by the file | D | `directory_flush`, `publish_replaces`: that the call succeeds, not durability |
 | `windows.rs#3` | `rename_into`: `NtSetInformationFile` | the file and the directory are held; the buffer is aligned to eight bytes and holds the name with its length | D, N, L | `publish_replaces`, `atk_publish_rename_no_replace` |
 | `windows.rs#4` | `lock`: `LockFileEx` | the handle is synchronous, so the system is done with `OVERLAPPED` when the call returns | D, O | `atk_publish_lock_shared_exclusive` |

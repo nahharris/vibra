@@ -7,8 +7,8 @@ use std::process::Command;
 
 use sha2::{Digest, Sha256};
 use vibra_build::{
-    ArchiveProfile, BuildError, LinkSources, LinkTools, OBJECT_FILE, Profile, Target,
-    archive, manifest, native_target, produce_pair,
+    ArchiveProfile, BuildError, BuildSlot, LinkSources, LinkTools, OBJECT_FILE,
+    Profile, Target, archive, manifest, native_target, produce_pair,
 };
 use vibra_diagnostics::DiagnosticCode;
 use vibra_workspace::edit::staged::StagedTree;
@@ -221,6 +221,37 @@ fn exercise_installation(profile: &Profile) {
     }
     assert!(manifest::verify(&file, b"wrong", "@app", triple).is_err());
     assert!(manifest::verify(&file, &exe, "@other", triple).is_err());
+    let slot = BuildSlot::for_snapshot(snapshot, "@app", triple).unwrap();
+    assert!(slot.read(None).unwrap().is_none());
+    for (path, original) in [(&pair.manifest, &file), (&pair.executable, &exe)] {
+        fs::write(path, b"changed after production").unwrap();
+        let changed = slot.publish(&pair, |_| panic!("budgeted a changed pair"));
+        assert!(matches!(changed, Err(BuildError::Mismatch(_))));
+        assert!(!slot.path().exists());
+        fs::write(path, original).unwrap();
+    }
+    let published = slot
+        .publish(&pair, |path| {
+            assert!(path.starts_with(slot.path()));
+            assert_eq!(fs::read(path).unwrap(), exe);
+            Ok(())
+        })
+        .unwrap();
+    let reader = slot.read(None).unwrap().unwrap();
+    assert_eq!(reader.executable(), published);
+    let selected = run(reader.executable(), &[] as &[&str], &[]);
+    assert_eq!(selected.status, Some(7), "{selected:?}");
+    reader.release().unwrap();
+    let mut budgeted = false;
+    let rejected = slot.publish(&pair, |path| {
+        assert_ne!(path, published);
+        budgeted = true;
+        Err(BuildError::Mismatch("test response exceeds budget".into()))
+    });
+    assert!(budgeted && matches!(rejected, Err(BuildError::Mismatch(_))));
+    let retained = slot.read(None).unwrap().unwrap();
+    assert_eq!(retained.executable(), published);
+    retained.release().unwrap();
     let relocated = root.join(pair.executable.file_name().unwrap());
     fs::rename(&pair.executable, &relocated).unwrap();
     fs::remove_file(pair.manifest).unwrap();

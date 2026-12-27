@@ -150,10 +150,12 @@ jobs:
         run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
 
       - name: Tests
+        shell: bash
         run: >-
           cargo test --locked --offline --workspace --all-targets --all-features
           --exclude vibra-cli --exclude vibra-workspace
           --exclude vibra-conformance --exclude vibra-types
+          | tee "$RUNNER_TEMP/host-tests.log"
 
       # The full workspace suite runs on Linux and on pushes to main.
       - name: Check portable identity and entry evidence
@@ -162,10 +164,17 @@ jobs:
           cargo test --locked --offline -p vibra-workspace --all-features
           --lib --test it -- build_identity:: build_evidence:: identity::evidence::
 
-      - name: Record pinned system pair and relocated exit
+      - name: Record publication, filesystem coverage and relocated exit
         shell: bash
         run: |
           echo "image $ImageOS $ImageVersion"
+          for group in contention crash faults guards reader retirement writer; do
+            grep -F "system::publication::tests::${group}::" "$RUNNER_TEMP/host-tests.log"
+          done
+          # Keep per-volume NOT RUN explanations visible even when all Rust tests pass.
+          cargo test --locked --offline -p vibra-build --all-features --lib -- \
+            writer::a_substituted_ guards::acquiring_the_manifest_hold --show-output
+          cargo test --locked --offline -p vibra-fs-scope --all-features --test it -- retire:: --show-output
           cargo test --locked --offline -p vibra-build --all-features --test it -- pair:: --show-output
 
   # The four suites that take minutes, one job each, so the pipeline takes as
@@ -334,10 +343,12 @@ jobs:
       # compiles what they share once.
       - name: Tests
         if: ${{ !cancelled() }}
+        shell: bash
         run: >-
           cargo test --locked --offline --workspace --all-targets --all-features
           --no-fail-fast
           ${{ github.event_name != 'push' && '--exclude vibra-cli --exclude vibra-workspace --exclude vibra-types' || '' }}
+          | tee "$RUNNER_TEMP/host-tests.log"
 
       - name: Check portable identity and entry evidence
         if: github.event_name == 'pull_request'
@@ -345,10 +356,17 @@ jobs:
           cargo test --locked --offline -p vibra-workspace --all-features
           --lib --test it -- build_identity:: build_evidence:: identity::evidence::
 
-      - name: Record pinned system pair and relocated exit
+      - name: Record publication, filesystem coverage and relocated exit
         shell: bash
         run: |
           echo "image $ImageOS $ImageVersion"
+          for group in contention crash faults guards reader retirement writer; do
+            grep -F "system::publication::tests::${group}::" "$RUNNER_TEMP/host-tests.log"
+          done
+          # Keep per-volume NOT RUN explanations visible even when all Rust tests pass.
+          cargo test --locked --offline -p vibra-build --all-features --lib -- \
+            writer::a_substituted_ guards::acquiring_the_manifest_hold --show-output
+          cargo test --locked --offline -p vibra-fs-scope --all-features --test it -- retire:: --show-output
           cargo test --locked --offline -p vibra-build --all-features --test it -- pair:: --show-output
 
       # As in `test-suite`.

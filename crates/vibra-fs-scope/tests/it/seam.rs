@@ -25,8 +25,8 @@ use vibra_fs_scope::{
 use crate::{
     APP, NEW, OLD, Sandbox, app_dir, assert_denied, create, is_already_exists,
     is_denied, is_denied_name, is_denied_reparse, is_io, is_not_a_directory,
-    is_not_a_file, is_not_found, is_unsupported, main_vib, not_run, publish_bytes,
-    reserved, symlink_dir, symlink_file, workspace,
+    is_not_a_file, is_not_empty, is_not_found, is_unsupported, main_vib, not_run,
+    publish_bytes, reserved, symlink_dir, symlink_file, workspace,
 };
 
 /// Whether the adapter of this build makes its calls through the seam;
@@ -1234,6 +1234,279 @@ fn atk_posix_seam_every_branch() {
     drop(installed);
     branches.answered("is_regular_file: fstat fails", "false");
     not_unicode(&mut branches, &sandbox, &root);
+}
+
+/// A script, the refusal it leads to, and what it stands for.
+type Refused = (Script, fn(&ScopeError) -> bool, &'static str);
+
+/// The scripts both removals of a held object refuse in the same way, each
+/// failing before the removal is asked of the system.
+fn refused_before_the_removal() -> Vec<Refused> {
+    let look = || When::call(Call::Fstatat);
+    let mut cases: Vec<Refused> = vec![
+        (
+            Script::new().fail(When::call(Call::Fstat), Errno::Access),
+            is_io as fn(&ScopeError) -> bool,
+            "fstat of the held object fails",
+        ),
+        (
+            Script::new().fail(When::call(Call::Fdopendir), Errno::Access),
+            is_io,
+            "the scan fails",
+        ),
+        (
+            Script::new().fail(look(), Errno::Access),
+            is_io,
+            "fstatat fails",
+        ),
+        (
+            Script::new().fail(look(), Errno::NoEntry),
+            is_not_found,
+            "absent",
+        ),
+        (
+            Script::new().other_inode(look()),
+            is_denied,
+            "another object",
+        ),
+        (
+            Script::new().other_device(look()),
+            is_denied_reparse,
+            "another device",
+        ),
+    ];
+    if mount_ids() {
+        cases.push((
+            Script::new().other_mount(When::call(Call::Statx)),
+            is_denied_reparse,
+            "another mount",
+        ));
+        cases.push((
+            Script::new().without_mount_id(),
+            is_unsupported,
+            "no STATX_MNT_ID",
+        ));
+    }
+    cases
+}
+
+// Row `ATK-posix-remove-empty-branches`: every refusal of the removal of a
+// held directory, and what an exchange before the call leaves.
+#[test]
+fn atk_posix_remove_empty_branches() {
+    let row = "ATK-posix-remove-empty-branches";
+    if !seam_here(row) {
+        return;
+    }
+    let mut branches = Branches::default();
+    let sandbox = workspace("removeemptybranches");
+    let app = app_dir(&sandbox);
+    let directory = app.join("g");
+    fs::create_dir(&directory).unwrap();
+    let root = sandbox.root();
+    let parent = root.open_parent(&APP).unwrap();
+    let held = || root.open_parent(&["src", "app", "g"]).unwrap();
+
+    for (script, expected, label) in refused_before_the_removal() {
+        let generation = held();
+        let installed = install(script);
+        let removed = parent.remove_empty("g", generation);
+        let log = installed.log();
+        drop(installed);
+        branches.refused(&format!("remove_empty: {label}"), removed, expected);
+        assert_eq!(count(&log, Call::RemoveDirectory), 0, "{row}: {label}");
+    }
+    for (errno, expected, label) in [
+        (
+            Errno::NotEmpty,
+            is_not_empty as fn(&ScopeError) -> bool,
+            "remove_empty: ENOTEMPTY",
+        ),
+        (Errno::Exists, is_not_empty, "remove_empty: EEXIST"),
+        (
+            Errno::NotDirectory,
+            is_not_a_directory,
+            "remove_empty: ENOTDIR",
+        ),
+        (Errno::Access, is_io, "remove_empty: EACCES"),
+    ] {
+        let generation = held();
+        let installed =
+            install(Script::new().fail(When::call(Call::RemoveDirectory), errno));
+        let removed = parent.remove_empty("g", generation);
+        drop(installed);
+        branches.refused(label, removed, expected);
+    }
+    assert!(directory.is_dir(), "{row}: nothing removed");
+
+    // Renamed between the scan and the look: the object is the held one, and
+    // the stored name the scan read is not the one asked for.
+    let generation = held();
+    let (from, to) = (directory.clone(), app.join("h"));
+    let installed =
+        install(Script::new().before(When::call(Call::Fstatat), move || {
+            fs::rename(&from, &to).unwrap();
+        }));
+    let removed = parent.remove_empty("h", generation);
+    drop(installed);
+    branches.refused("remove_empty: another stored name", removed, is_denied_name);
+    fs::rename(app.join("h"), &directory).unwrap();
+
+    // Exchanged before the call for a directory with an entry, which stays,
+    // and for an empty one, which goes: the recorded window.
+    for (entry, label) in [(true, "with an entry"), (false, "empty")] {
+        let generation = held();
+        let (from, to) = (directory.clone(), app.join("moved"));
+        let installed = install(Script::new().before(
+            When::call(Call::RemoveDirectory),
+            move || {
+                fs::rename(&from, &to).unwrap();
+                fs::create_dir(&from).unwrap();
+                if entry {
+                    fs::write(from.join("arrival"), OLD).unwrap();
+                }
+            },
+        ));
+        let removed = parent.remove_empty("g", generation);
+        drop(installed);
+        if entry {
+            branches.refused("remove_empty: exchanged", removed, is_not_empty);
+            assert_eq!(fs::read(directory.join("arrival")).unwrap(), OLD, "{row}");
+            fs::remove_dir_all(&directory).unwrap();
+        } else {
+            removed.unwrap();
+            branches.answered("remove_empty: exchanged for an empty one", "removed");
+            assert!(!directory.exists(), "{row}: {label}");
+        }
+        assert!(app.join("moved").is_dir(), "{row}: {label}: the held one");
+        fs::rename(app.join("moved"), &directory).unwrap();
+    }
+}
+
+// Row `ATK-posix-remove-held-branches`: every refusal of the removal of a
+// verified file, and an exchange before the call.
+#[test]
+fn atk_posix_remove_held_branches() {
+    let row = "ATK-posix-remove-held-branches";
+    if !seam_here(row) {
+        return;
+    }
+    let mut branches = Branches::default();
+    let sandbox = workspace("removeheldbranches");
+    let app = app_dir(&sandbox);
+    let main = main_vib(&sandbox);
+    let root = sandbox.root();
+    let parent = root.open_parent(&APP).unwrap();
+    let held = || root.open_read(&["src", "app", "main.vib"]).unwrap();
+
+    for (script, expected, label) in refused_before_the_removal() {
+        let file = held();
+        let installed = install(script);
+        let removed = file.remove_held(&parent, "main.vib");
+        let log = installed.log();
+        drop(installed);
+        branches.refused(&format!("remove_held: {label}"), removed, expected);
+        assert_eq!(count(&log, Call::Unlinkat), 0, "{row}: {label}");
+    }
+    let file = held();
+    let installed =
+        install(Script::new().fail(When::call(Call::Unlinkat), Errno::Access));
+    let removed = file.remove_held(&parent, "main.vib");
+    drop(installed);
+    branches.refused("remove_held: unlinkat EACCES", removed, is_io);
+    let created = parent.create_new("made").unwrap();
+    let installed = install(Script::new());
+    let removed = created.remove_held(&parent, "made");
+    let log = installed.log();
+    drop(installed);
+    branches.refused("remove_held: a created file", removed, is_denied);
+    assert_eq!(log, Vec::new(), "{row}: no call made");
+    assert_eq!(fs::read(&main).unwrap(), OLD, "{row}: nothing removed");
+
+    let file = held();
+    let (from, to) = (main.clone(), app.join("moved.vib"));
+    let installed =
+        install(Script::new().before(When::call(Call::Fstatat), move || {
+            fs::rename(&from, &to).unwrap();
+        }));
+    let removed = file.remove_held(&parent, "moved.vib");
+    drop(installed);
+    branches.refused("remove_held: another stored name", removed, is_denied_name);
+    fs::rename(app.join("moved.vib"), &main).unwrap();
+
+    // Exchanged before the call for an empty directory, which stays.
+    let file = held();
+    let (from, to) = (main.clone(), app.join("moved.vib"));
+    let installed =
+        install(Script::new().before(When::call(Call::Unlinkat), move || {
+            fs::rename(&from, &to).unwrap();
+            fs::create_dir(&from).unwrap();
+        }));
+    let removed = file.remove_held(&parent, "main.vib");
+    drop(installed);
+    assert!(removed.is_err(), "{row}: a directory is no file");
+    assert!(main.is_dir(), "{row}: the directory kept");
+    assert_eq!(fs::read(app.join("moved.vib")).unwrap(), OLD, "{row}");
+}
+
+// Row `ATK-posix-held-state-branches`: the failures of the execute
+// permission and of the comparison of two directories.
+#[test]
+fn atk_posix_held_state_branches() {
+    let row = "ATK-posix-held-state-branches";
+    if !seam_here(row) {
+        return;
+    }
+    let mut branches = Branches::default();
+    let sandbox = workspace("heldstatebranches");
+    let root = sandbox.root();
+    let parent = root.open_parent(&APP).unwrap();
+    let program = parent.create_new("program").unwrap();
+    for (call, label) in [
+        (Call::Fstat, "make_executable: fstat fails"),
+        (Call::Fchmod, "make_executable: fchmod fails"),
+    ] {
+        let installed = install(Script::new().fail(When::call(call), Errno::Access));
+        let made = program.make_executable();
+        drop(installed);
+        branches.refused(label, made, is_io);
+        assert!(!program.owner_executable().unwrap(), "{row}: {label}");
+    }
+    let installed = install(Script::new());
+    program.make_executable().unwrap();
+    assert_eq!(installed.calls(), [Call::Fstat, Call::Fchmod], "{row}");
+    drop(installed);
+    let read = root.open_read(&["src", "app", "main.vib"]).unwrap();
+    let installed = install(Script::new());
+    let made = read.make_executable();
+    let log = installed.log();
+    drop(installed);
+    branches.refused("make_executable: an opened file", made, is_denied);
+    assert_eq!(log, Vec::new(), "{row}: no call made");
+    let installed = install(Script::new().fail(When::call(Call::Fstat), Errno::Access));
+    let answer = program.owner_executable();
+    drop(installed);
+    branches.refused("owner_executable: fstat fails", answer, is_io);
+
+    let fresh = root.open_parent(&APP).unwrap();
+    for nth in [1, 2] {
+        let look = || When::call(Call::Fstat).nth(nth);
+        let installed = install(Script::new().fail(look(), Errno::Access));
+        let answer = parent.same_directory(&fresh);
+        drop(installed);
+        branches.refused("same_directory: fstat fails", answer, is_io);
+        for script in [
+            Script::new().other_inode(look()),
+            Script::new().other_device(look()),
+        ] {
+            let installed = install(script);
+            let answer = parent.same_directory(&fresh);
+            drop(installed);
+            assert!(!answer.unwrap(), "{row}: another object");
+        }
+    }
+    branches.answered("same_directory: another inode or device", "false");
+    assert!(parent.same_directory(&fresh).unwrap(), "{row}: untouched");
 }
 
 /// The listing of a directory holding a name that is not UTF-8, which Linux
