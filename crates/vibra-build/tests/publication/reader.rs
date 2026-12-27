@@ -89,7 +89,7 @@ fn vectors() -> (Seen, Seen) {
 fn sealed(path: &Path) -> Option<Box<dyn FnOnce()>> {
     use std::os::unix::fs::PermissionsExt;
 
-    let closed = std::fs::Permissions::from_mode(0);
+    let closed = std::fs::Permissions::from_mode(0o000);
     std::fs::set_permissions(path, closed).unwrap();
     if std::fs::File::open(path).is_ok() {
         plain(path);
