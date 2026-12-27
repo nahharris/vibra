@@ -65,7 +65,10 @@ Repeat with `dist/installed` in step 07.
 [Linux corpus and offline builds](https://github.com/nahharris/vibra/actions/runs/52176610262/job/161344035051)
 ran on `ubuntu26 20261214.36.1` at GitHub's merge commit
 `cc45e45ffeb864011ff4b812c37738eae58a9ca7` for head `cfe010389`
-and base `54c6df5ec`. The [registered procedure](https://github.com/nahharris/vibra/blob/7eb1135a6d6d2aa1adb034cfcc5ce341af5a8f9d/docs/roadmap/v0.0.3/m3/evidence/05-linux.md)
+and temporary stack base `9c26e7d8a`. That base, the Windows head
+`54c6df5ec` and the standing merge `bce27af08` all had tree `a4a93c44a`.
+The tested merge and Linux head both had tree `7bfd160f3`.
+The [registered procedure](https://github.com/nahharris/vibra/blob/7eb1135a6d6d2aa1adb034cfcc5ce341af5a8f9d/docs/roadmap/v0.0.3/m3/evidence/05-linux.md)
 preceded both builds. All 1,940 cases passed, including 11 public
 builds. The interpreter, stepper and native executor each matched 527
 cases with zero pending, unavailable or failed.
@@ -118,3 +121,22 @@ on the macOS branch at `37c6a680c` repeated all 1,940 cases and matched
 both digests and the ELF build ID above. With the shared driver check
 enabled it observed the same flags and input order. Both relocated
 programs again exited 7 with empty streams.
+
+### Host totals on Linux
+
+| Job | Binaries | Passed | Failed | Ignored |
+| --- | ---: | ---: | ---: | ---: |
+| [Workspace except the four separate suites](https://github.com/nahharris/vibra/actions/runs/52176610262/job/161344035201) | 35 | 2,614 | 0 | 1 |
+| [CLI](https://github.com/nahharris/vibra/actions/runs/52176610262/job/161344035216) | 3 | 438 | 0 | 0 |
+| [Workspace engine](https://github.com/nahharris/vibra/actions/runs/52176610262/job/161344035170) | 2 | 654 | 0 | 4 |
+| [Types](https://github.com/nahharris/vibra/actions/runs/52176610262/job/161344035128) | 2 | 381 | 0 | 0 |
+| [Conformance runner](https://github.com/nahharris/vibra/actions/runs/52176610262/job/161344035234) | 5 | 383 | 0 | 1 |
+| Total | 47 | 4,470 | 0 | 6 |
+
+Count the schema suite once, in the first job. Exclude focused reruns.
+The totals include tests that report platform-specific omissions. The
+57 visible `NOT RUN` notices covered 18 checks of other targets, 38
+filesystem checks and a case requiring a platform without a directory
+driver. These include the two new retirement checks for case aliases.
+The ordinary job captures some passing tests' output. The release audit
+must collect that output too.
