@@ -405,6 +405,12 @@ span = { start = 0, end = 0 }
 
 ## Hosted observations
 
+The [integration base](https://github.com/nahharris/vibra/actions/runs/52142373583)
+at `6eb494a80` passed 13 checks. The first macOS job could not acquire
+a runner. The [retry](https://github.com/nahharris/vibra/actions/runs/52142373583/job/161245010385)
+passed 1,929 cases and 527 comparisons per executor before the public
+build cases were added.
+
 [Run 52143998387](https://github.com/nahharris/vibra/actions/runs/52143998387)
 tested `1e31a1b46` with all three build cells still marked `gap`.
 The [Windows lint failure](https://github.com/nahharris/vibra/actions/runs/52143392021/job/161237438139)
@@ -488,6 +494,30 @@ hosts. Executable bytes varied on Windows and macOS. These trials do
 not isolate the cause. [04](../steps/04.md) through [06](../steps/06.md)
 require separate clean offline comparisons of both raw files.
 
+### Driver and installation checks
+
+The conformance jobs at `1e31a1b46` packaged the following system
+archives for the public command. In each job the CLI installation
+and the in-process test installation reported the same SHA-256.
+The [platform pins](12-pinned-pair.md#independent-observations) apply
+to the SDK, compiler and linker. The archive digest belongs to the
+specific package under test.
+
+| Job | System archive SHA-256 |
+| --- | --- |
+| [Linux](https://github.com/nahharris/vibra/actions/runs/52143998387/job/161239366419) | `6fabf11d798fe34142704d4142989060b441e22d8f201691dc17cafcf28c873a` |
+| [Windows](https://github.com/nahharris/vibra/actions/runs/52143998387/job/161239366367) | `5ec1780b96546fd787e3f605499a8f4055ea5b087311f026968d0be91d70c108` |
+| [macOS](https://github.com/nahharris/vibra/actions/runs/52143998387/job/161239366222) | `c56d8259ffbf8d0e1e2a392d7f442344adcfd12121e1b2dd342b86eb6099ca39` |
+
+Each job passed all three [adapter controls](../../../../../crates/vibra-conformance/src/workspace_build/controls.rs).
+They required an installed profile even for a selector refusal,
+rejected a location on a driver error and rejected a different
+generation's path or changed manifest layout. The
+[dependency test](../../../../../crates/vibra-conformance/tests/it/architecture_boundary.rs)
+and all six `driver::` tests passed on each platform. The controlled
+driver tests use the harness archive for their link attempts and
+repairs. They add no public build or parity cases.
+
 ### After inventory promotion
 
 [Run 52146569882](https://github.com/nahharris/vibra/actions/runs/52146569882)
@@ -498,3 +528,5 @@ again passed 425 and 99 integration tests respectively, including the
 relocation and limit controls. The test for a host without a directory
 driver printed `NOT RUN` because this host has one. The totals do not
 establish coverage of that configuration.
+The workflow was superseded before the three inventory audits finished
+so the next run could also exercise the inferred binary after relocation.

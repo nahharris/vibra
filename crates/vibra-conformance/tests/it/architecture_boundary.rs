@@ -215,9 +215,9 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
     ),
     // The build driver: toolchain discovery and the link driver (X3-07). It
     // takes a prepared target from `vibra-workspace`, encodes its launch record
-    // through `vibra-host`, lowers, verifies, generates, and links. It is not
-    // a semantic crate: it reads the environment, starts the linker, and
-    // writes files, in one module (`system`). No command depends on it yet.
+    // through `vibra-host`, lowers, verifies, generates, and links. Its
+    // `system` module reads the environment, starts the linker and writes
+    // files. Only the CLI's `build` path may call the driver.
     // Only its tests name the bridge, to admit the descriptor of an object.
     (
         "vibra-build",
