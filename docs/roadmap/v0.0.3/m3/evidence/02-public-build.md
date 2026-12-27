@@ -539,7 +539,22 @@ omitted both selectors, verified the pair, removed the installation and
 project, and observed exit 0 with empty streams from the relocated file.
 The two explicitly selected binaries again exited 0 and 7.
 
-The [Windows corpus](https://github.com/nahharris/vibra/actions/runs/52147747101/job/161251388959)
-passed 1,940 cases, including all 11 `nativeV1` cases, with zero failed,
+The [Windows](https://github.com/nahharris/vibra/actions/runs/52147747101/job/161251388959)
+and [Linux](https://github.com/nahharris/vibra/actions/runs/52147747101/job/161251389041)
+corpus jobs each passed 1,940 cases, including all 11 `nativeV1` cases, with zero failed,
 unknown or unavailable. The interpreter, stepper and native executor
 each matched all 527 execution cases.
+
+The [inventory](../../../../../conformance/native-gaps.tsv) has 411 data
+rows. Changing only the `command build` row moved each platform from
+410 supported and one gap to 411 supported and zero gaps. The last
+field of the row is empty. The [audit](../../../../../crates/vibra-conformance/tests/it/coverage/gaps.rs)
+checks the host column against the installed CLI, then removes build
+support in a copy and requires exactly one disagreement in that column.
+
+The conformance integration suites passed
+[378 tests on Linux](https://github.com/nahharris/vibra/actions/runs/52147747101/job/161251388840)
+and [377 on Windows](https://github.com/nahharris/vibra/actions/runs/52147747101/job/161251388991).
+Each reported zero failures, no filter and one ignored timing test
+that requires an isolated run. The previous 12 mismatches on each
+host are resolved.

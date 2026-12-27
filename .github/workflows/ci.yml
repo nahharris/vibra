@@ -236,8 +236,15 @@ jobs:
         run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
 
       - name: Tests
-        if: ${{ matrix.package != 'vibra-cli' || runner.os != 'Linux' }}
+        if: ${{ matrix.package != 'vibra-conformance' && (matrix.package != 'vibra-cli' || runner.os != 'Linux') }}
         run: cargo test --locked --offline -p ${{ matrix.package }} --all-targets --all-features
+
+      - name: Run the conformance suite and confirm the installed command inventory ran
+        if: matrix.package == 'vibra-conformance'
+        shell: bash
+        run: |
+          cargo test --locked --offline -p vibra-conformance --all-targets --all-features | tee "$RUNNER_TEMP/host-tests.log"
+          grep -F 'test coverage::gaps::atk_native_gaps_complete_and_true ... ok' "$RUNNER_TEMP/host-tests.log"
 
       - name: Run the full CLI and schema suites and record installed builds
         if: ${{ matrix.package == 'vibra-cli' && runner.os == 'Linux' }}
@@ -363,7 +370,11 @@ jobs:
 
       - name: Run the corpus
         if: ${{ !cancelled() }}
-        run: cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases --target aarch64-apple-darwin
+        shell: bash
+        run: >-
+          cargo run --locked --offline -p vibra-conformance --bin vibra-conformance --
+          --root conformance/cases --target aarch64-apple-darwin
+          | tee "$RUNNER_TEMP/corpus.log"
 
       - name: Check native baseline
         if: ${{ !cancelled() }}
@@ -405,6 +416,14 @@ jobs:
             writer::a_substituted_ guards::acquiring_the_manifest_hold --show-output
           cargo test --locked --offline -p vibra-fs-scope --all-features --test it -- retire:: --show-output
           cargo test --locked --offline -p vibra-build --all-features --test it -- pair:: --show-output
+
+      - name: Confirm the installed command inventory ran and record the corpus totals
+        shell: bash
+        run: |
+          grep -F 'test coverage::gaps::atk_native_gaps_complete_and_true ... ok' "$RUNNER_TEMP/host-tests.log"
+          grep -F 'nativeV1 conformance:' "$RUNNER_TEMP/corpus.log"
+          grep -F ' matched, ' "$RUNNER_TEMP/corpus.log"
+          grep -F 'conformance total:' "$RUNNER_TEMP/corpus.log"
 
       # As in `test-suite`.
       - name: Stack budget in an unoptimized build
