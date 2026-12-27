@@ -59,3 +59,62 @@ The commands are `bash .github/scripts/check-substitutions.sh` and
 `bash .github/scripts/check-reproduction.sh target/debug`. Record
 the exact job, image, commit, all comparisons and failures here.
 Repeat with `dist/installed` in step 07.
+
+## Hosted observations
+
+[Linux corpus and offline builds](https://github.com/nahharris/vibra/actions/runs/52176610262/job/161344035051)
+ran on `ubuntu26 20261214.36.1` at GitHub's merge commit
+`cc45e45ffeb864011ff4b812c37738eae58a9ca7` for head `cfe010389`
+and base `54c6df5ec`. The [registered procedure](https://github.com/nahharris/vibra/blob/7eb1135a6d6d2aa1adb034cfcc5ce341af5a8f9d/docs/roadmap/v0.0.3/m3/evidence/05-linux.md)
+preceded both builds. All 1,940 cases passed, including 11 public
+builds. The interpreter, stepper and native executor each matched 527
+cases with zero pending, unavailable or failed.
+
+UID 1001 saw only `lo`. The checkouts had path lengths 48 and 81.
+The driver reported the host default sysroot and `x86_64-linux-gnu`.
+All four readings agreed on the compiler, linker, startup objects and
+library paths and digests. The platform pins and library argument
+order matched the table and procedure above.
+
+The [Linux host job](https://github.com/nahharris/vibra/actions/runs/52176610262/job/161344035201)
+passed all 136 build integration tests. The isolated discovery filter
+selected one test with 135 filtered out. It skipped an absent candidate,
+refused `unlisted Linux compiler` before linking and recovered
+`cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0` after restoration. The identity
+checks rejected foreign origins and swapped files. ABI 28 refused
+ABI 29 with status 104. Restoring the object reproduced the executable
+and recovered exit 0.
+
+Both current selections verified. The two executables matched across
+all 12,354,584 bytes and the two manifests across all 27,471 bytes.
+
+| Input or output | SHA-256 |
+| --- | --- |
+| Compiler package | `5be50466b069396b9606dab24e4867063396bd35ad8da8d1f9e4d80fa151588c` |
+| Object | `744cfb9f3a61b5de2ff4a71906e6d4a36cd57e8de70036c2747b0f57ae006c3b` |
+| System archive | `6fabf11d798fe34142704d4142989060b441e22d8f201691dc17cafcf28c873a` |
+| Executable | `72cbf538012a832e414c9f9f5b513eed0975fc5aae7b63f58190fd3beaf10601` |
+| Manifest | `b2d38c7d6c5b73df719c1d41e33a3d555a45012d0438463f6ce323d725118b12` |
+
+Each ELF64 x86-64 DYN image had build ID
+`d387ca4381923155d85bf2c846aba915c4fef604` and neither RPATH nor
+RUNPATH. Both listed `libgcc_s.so.1`, `libc.so.6` and
+`ld-linux-x86-64.so.2` in that order. The loader appeared alongside
+the two required libraries. Both standalone copies exited 7 with
+empty streams. Corrupting the archive gave `@tool.incompatibleArtifact`
+without an output pair. Restoring the byte reproduced both files.
+
+The [Linux conformance integration suite](https://github.com/nahharris/vibra/actions/runs/52176610262/job/161344035234)
+passed 378 tests including the installed command inventory. The
+standalone timing benchmark was ignored on both Linux and Windows.
+The [Windows integration suite](https://github.com/nahharris/vibra/actions/runs/52176610262/job/161344035133)
+passed 377 tests with one timing benchmark ignored. It exercised
+the installed command inventory. The [Windows corpus and comparison](https://github.com/nahharris/vibra/actions/runs/52176610262/job/161344034719)
+passed all 1,940 cases and reproduced both original files, including
+after archive repair.
+
+The [next Linux run](https://github.com/nahharris/vibra/actions/runs/52176645756/job/161344244662)
+on the macOS branch at `37c6a680c` repeated all 1,940 cases and matched
+both digests and the ELF build ID above. With the shared driver check
+enabled it observed the same flags and input order. Both relocated
+programs again exited 7 with empty streams.
