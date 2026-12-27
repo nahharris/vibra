@@ -269,3 +269,21 @@ had SHA-256 `36ee026b410c562ddd7775e8ec10e748ab953654de3a7fc8ea3703ef4b0c4d78`
 in this run. Each job used a fixed installation for its own comparisons.
 This experiment establishes reproducibility of the output pair for
 the fixed project. It makes no claim about rebuilding the compiler.
+
+The [Linux corpus](https://github.com/nahharris/vibra/actions/runs/52166442441/job/161311300691)
+also passed 1,940 cases, including all 11 public build cases. Each
+executor matched 527 cases with no pending, unavailable or failed cases.
+The [Linux conformance integration suite](https://github.com/nahharris/vibra/actions/runs/52166442441/job/161311300717)
+passed 378 tests with one ignored, including a passing command inventory
+check. The first [macOS attempt](https://github.com/nahharris/vibra/actions/runs/52166442441/job/161311300148)
+was cancelled before any step ran. Only that job was retried.
+
+## Integration with the identity audit
+
+The [Windows ABI trial in step 03](https://github.com/nahharris/vibra/blob/f4b802b49e493ad977601da9b66d92362288e9ac/docs/roadmap/v0.0.3/m3/evidence/03-identity.md#windows-x64)
+recovered exit 0 but produced different executable bytes after restoring
+the object. With `/Brepro` enabled, require the unchanged repeat and
+the link after restoring the object to match the original link byte
+for byte on Windows. Retain the intervening refusal of ABI 29 by ABI 28
+with status 1004. This checks restoration separately from the clean
+checkout comparison.
