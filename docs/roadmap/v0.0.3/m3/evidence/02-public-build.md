@@ -530,3 +530,16 @@ driver printed `NOT RUN` because this host has one. The totals do not
 establish coverage of that configuration.
 The workflow was superseded before the three inventory audits finished
 so the next run could also exercise the inferred binary after relocation.
+
+[Run 52147747101](https://github.com/nahharris/vibra/actions/runs/52147747101)
+at `5cb0f512b` includes the separate inferred-binary launch added in
+`9878a2cd8`. The [Linux CLI and schema job](https://github.com/nahharris/vibra/actions/runs/52147747101/job/161251388948)
+passed 426 CLI and 99 schema integration tests. The additional test
+omitted both selectors, verified the pair, removed the installation and
+project, and observed exit 0 with empty streams from the relocated file.
+The two explicitly selected binaries again exited 0 and 7.
+
+The [Windows corpus](https://github.com/nahharris/vibra/actions/runs/52147747101/job/161251388959)
+passed 1,940 cases, including all 11 `nativeV1` cases, with zero failed,
+unknown or unavailable. The interpreter, stepper and native executor
+each matched all 527 execution cases.
