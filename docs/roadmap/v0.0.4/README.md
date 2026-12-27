@@ -1,14 +1,22 @@
 # Vibra v0.0.4
 
-**Planned pre-alpha release.** Vibra programs use real dependencies, agents
-reach the toolchain through thin adapters, and programs run bounded local
-concurrency on several CPU workers.
+**Planned pre-alpha release.** Vibra programs use real dependencies. Agents
+can investigate a recorded failure, try a repair on a branch and verify it
+in a fresh run. Programs gain bounded local concurrency on several CPU workers.
 
 | Order | Milestone | Evidence |
 | --- | --- | --- |
-| M1 | [Libraries and tool adapters](m1/README.md) | A real typed dependency is pinned, inspected, integrated, upgraded, and repaired. The adapters return the same facts as the machine CLI. |
+| M1 | [Libraries, MCP and agent debugging](m1/README.md) | Trace a failed upgrade to its cause, inspect exact bytes, replay, fork with a checked edit and verify the repair. MCP and the machine CLI agree. |
 | M2 | [Concurrency semantics and simulation](m2/README.md) | Scoped children, a bounded parallel map, and receive-loop actors run on the interpreter under recorded, replayable schedules. |
 | M3 | [Native workers](m3/README.md) | The same semantics on native code, with two workers making progress at the same time. |
+
+## What an agent can investigate
+
+M1 targets the interpreter only. An agent can ask which input produced a
+wrong byte, which decision let it through and whether a different function
+body would have prevented it. It can revisit the failure after trying the
+edit. The original recording remains intact. The [debugging proposal](../scratchpad/agent-tooling/debugger.md)
+separates the approved direction from open protocol and capture choices.
 
 ## What concurrency looks like
 
@@ -74,6 +82,14 @@ package does not invent a name the specification left open.
 **Libraries.** A real dependency is integrated and then upgraded. The record
 states the costs of conversion, of modelling its behavior, and of the
 assurance it needed, and where its authority begins and ends.
+
+**Agent debugging.** Reproduce a protected test failure after the upgrade.
+Use the interpreter recording to follow an output byte back to its source,
+step backward and try a checked change at a compatible call boundary. Show
+the first divergence, replay the unchanged original and pass the protected
+test from a clean start. Replay and branching cause no duplicate host effect.
+The CLI and MCP expose the same evidence. This gate requires no editor,
+native debugger or actor scheduler.
 
 **Concurrency.** Cases cover nested bounded fan-out, an early failure,
 cancellation before and after dispatch, a late reply, backpressure, a

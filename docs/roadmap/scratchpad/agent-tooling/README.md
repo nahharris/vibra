@@ -2,8 +2,9 @@
 
 ## Live debugging
 
-The [debugger proposal](debugger.md) covers MCP and DAP over one stop and
-inspection contract after the native and actor runtime releases.
+The [debugger proposal](debugger.md) records the interpreter debugging scope
+for [v0.0.4 M1](../../v0.0.4/m1/README.md), standards and open questions.
+Native and actor debugging remain future research.
 
 ## Beyond the local codebase
 

@@ -1,11 +1,13 @@
-# v0.0.4 M1: libraries and tool adapters
+# v0.0.4 M1: libraries, MCP and agent debugging
 
-**Planned.** A program depends on real code written by someone else, and an
-agent reaches the toolchain without a shell.
+**Planned.** A program depends on real code written by someone else. An
+agent can debug that program through the interpreter, inspect its history
+and test a change without losing the failure.
 
 It needs the snapshots, protected approval, and the query, evaluation, test,
-and edit engine of [v0.0.2](../../v0.0.2/README.md). It does not need native
-code: resolving a library and serving an adapter involve no code generation.
+and edit engine of [v0.0.2](../../v0.0.2/README.md). M1 needs neither native
+code nor the actor scheduler. The [debugging research and decisions](../../scratchpad/agent-tooling/debugger.md)
+record the owner direction, candidate interfaces and unresolved choices.
 
 ## Scope, in slices
 
@@ -23,13 +25,20 @@ code: resolving a library and serving an adapter involve no code generation.
    stale approval is rejected. A real failing protected test is repaired,
    and the effort is recorded.
 4. **A thin MCP adapter.** It returns the same pinned query, evaluation,
-   test, and edit facts, statuses, and revision preconditions as the machine
+   test, edit and debug facts, statuses, and revision preconditions as the machine
    CLI. Malformed, stale, and denied requests, and bounded output, are
    covered.
-5. **One editor client.** Over the same engine: go to a failure, inspect a
-   callee with its effect row and driver, preview an edit that checks the
-   revision, and run the selected tests again. A further client is added
-   only with evidence that it is used.
+5. **Interactive interpreter sessions.** Launch a named run or test in
+   debug mode. Pause, step, set conditional breakpoints and watches, and
+   inspect logical frames, typed values, exact bytes, effects and drivers.
+6. **Queryable execution history.** Record control flow, value origins
+   and host interactions. Find the first wrong byte and its producers,
+   search past decisions, step backward and replay to a selected event.
+   Report missing evidence and capture limits explicitly.
+7. **Branch and edit.** Preserve the recording. Try an alternative input
+   or checked code change in an isolated branch at a compatible call
+   boundary. Replay from an earlier point when needed. Compare the branches,
+   preview a revision-checked workspace edit and rerun the protected tests.
 
 ## Exit evidence
 
@@ -39,12 +48,21 @@ code: resolving a library and serving an adapter involve no code generation.
   runner are pinned for each run, separately from the candidate code.
 - The record states the integration, conversion, and modelling costs and
   the features that are unsupported. It does not claim an ecosystem.
-- Schemas, diagnostics, and source and version identities agree between the
-  adapters and the CLI. No adapter checks source with its own checker.
+- An agent traces a failed upgrade from a differing byte through a callee
+  to the responsible input and decision, replays the failure, compares a
+  checked repair branch and verifies the repair in a fresh ordinary run.
+  Both histories remain inspectable. Experimental results cannot approve a change.
+- Exercise stale handles, invalid edits, incomplete recordings, denied
+  inspection and a divergent host request. A replay or branch never repeats
+  a real write. Inspect the same evidence through MCP and the machine CLI,
+  with matching identities, schemas and diagnostics from one engine.
+- Record the cost of capture, storage, seeking and answering agent queries.
+  Run the same workload with debugging enabled and disabled.
 - Both suites pass.
 
 ## Not in this milestone
 
 A package registry, version-range solving, dependency lifecycle scripts, a
-foreign function interface, automatic trust in a driver, a set of five
-editors, live redefinition, and a publish workflow backed by a database.
+foreign function interface, automatic trust in a driver, an editor client,
+native debugging, actor scheduling, arbitrary replacement of active frames
+and a publish workflow backed by a database.
