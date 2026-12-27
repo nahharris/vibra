@@ -26,7 +26,7 @@ fn exit_table() {
 fn json_single_document() {
     for arguments in [
         &["--format", "json", "help"][..],
-        &["--format", "json", "build"],
+        &["--format", "json", "project", "inspect"],
         &[
             "--format",
             "json",
@@ -55,7 +55,11 @@ fn the_binary_writes_one_envelope_and_exits_with_its_result() {
     let binary = env!("CARGO_BIN_EXE_vibra");
     for (arguments, code, result) in [
         (&["--format", "json", "help"][..], 0, "@command.ok"),
-        (&["--format", "json", "build"], 4, "@command.unavailable"),
+        (
+            &["--format", "json", "project", "inspect"],
+            4,
+            "@command.unavailable",
+        ),
         (
             &["--format", "json", "frobnicate"],
             2,

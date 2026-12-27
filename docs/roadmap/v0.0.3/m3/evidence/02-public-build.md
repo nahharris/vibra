@@ -1,0 +1,375 @@
+# M3 step 02 · Public build cases
+
+**Independent expectations.** These are inputs for [step 02](../steps/02.md),
+registered after the publisher landed. No run or parity credit is claimed.
+Use `workspaceBuild` on `nativeV1`. All three hosts should produce the
+same portable identity for each of the three successful cases.
+
+## Hosted prerequisites
+
+Start each job from its own checkout. In the [workflow](../../../../../.github/workflows/ci.yml)
+the Linux and Windows corpus jobs currently build just the harness
+archive. Build the system archive separately with the locked offline
+command in the [handoff](../../handoff.md#verification-and-handback).
+Place the CLI and [packaged archive](../../../../../crates/vibra-build/package_archive.py)
+beside the conformance runner before running the corpus. The same
+installation is required for the command inventory checks. The macOS
+job already builds both archives. Package for its corpus and reuse
+the installation for the host checks. Never use the harness archive
+as the public system archive.
+
+The [capability audit](../../../../../crates/vibra-conformance/tests/it/coverage/gaps.rs)
+must run the default case through the standard dispatcher without a
+cache. Require a passing `nativeV1` observation on this host and a
+single supported build capability in the installed CLI's schema-validated
+JSON help, with operation `workspaceBuild` and profile `nativeV1`.
+Flip the observed command to
+unsupported in a copy. Only the host's `command build` cell should
+disagree. Simulated columns supply no build evidence for another host.
+When all three hosts have run, the completed row must have six fields
+and an empty owner. Keep the 527 execution rows unchanged.
+
+The [diagnostic audit](../../../../../crates/vibra-conformance/tests/it/coverage/m4.rs)
+must now find `@tool.unsupportedTarget` in the public corpus. Keeping
+it on the host-only list as well would be a duplicate classification.
+The controls that remove link tools or alter an installed runtime stay
+in the host tests.
+
+The separate CLI suite needs the system archive for disposable
+installations. Run its installed build, refusal and interpreter tests
+also on Windows and macOS, where the pull request matrix omits the
+full CLI suite. Confirm each filter selected tests. A passing harness
+or a package built in another job does not establish these prerequisites.
+
+## Portable input fixtures
+
+Write each file in UTF-8 with one LF at the end and no leading blank
+line. The one-target project is 179 bytes. Its `src/app/main.vib` is 111
+bytes and has digest `sha256:fe99fd487adf5d968ee8250b16d271b3d789509a2e6355f416baf803033f68db`.
+
+```vibon
+{format: @project.v2 package: {name: "hello" version: "0.1.0"} targets: [{name: @app kind: @bin root: "src/app" entry: @app.main.main effects: [] grants: [:]}] dependencies: [:]}
+```
+
+```vibra
+use @std.process.ExitCode enduse
+
+proc main returns code: ExitCode performs {} do return ExitCode(0u8) endproc
+```
+
+The two-target project is 271 bytes. Keep the original module and add
+`src/other/main.vib` with exactly the same bytes except for changing
+`0u8` to `7u8`. Its digest is
+`sha256:a62470930e6f390af54866ccd6114b0a47b348a71614247ff2403582a41e40d2`.
+
+```vibon
+{format: @project.v2 package: {name: "hello" version: "0.1.0"} targets: [{name: @app kind: @bin root: "src/app" entry: @app.main.main effects: [] grants: [:]} {name: @other kind: @bin root: "src/other" entry: @other.main.main effects: [] grants: [:]}] dependencies: [:]}
+```
+
+## Calculation
+
+Use the fixed toolchain record of the existing
+[identity test](../../../../../crates/vibra-workspace/tests/it/build_identity.rs).
+For the [workspace revision](../../../../spec/05-tooling.md#snapshot-claim-and-witness-identity),
+hash the tag `vibraWorkspaceRevisionV2`, one zero byte, a big-endian
+eight-byte record count and the following records. Each of the three
+fields per record has its own big-endian eight-byte byte length.
+
+| Kind | Identifier | Contents |
+| --- | --- | --- |
+| project | `project.vibon` | The chosen project file |
+| source | `src/app/main.vib` | The app module |
+| source | `src/other/main.vib` | Only for the two-target tree |
+| toolchain | `@toolchain` | The compact toolchain record, no LF |
+
+The [portable preimage](../../../../spec/04-programs-and-packages.md#portable-inputs)
+has one source in each case, no dependencies, effects, bindings or host
+symbols, and registry 2.0. Hash `vibraSemanticIdentityV2`, one zero byte
+and the compact preimage without a trailing LF. These answers were
+calculated from the literal inputs with .NET SHA-256 independently of
+Vibra. A toolchain change requires a new calculation.
+
+| Proposed rule | Target and triple arguments | Revision | Semantic identity |
+| --- | --- | --- | --- |
+| `V2-TOOL-build-default` | Both omitted | `sha256:a613fb77f997f2ba7002e5a9be99366217d830c6993cbb2c936db7153d5d389e` | `sha256:af3553428cc18f7e482ef86b3320b1799e406a033ac238bf2468ad867cb82897` |
+| `V2-TOOL-build-selected` | `@app`, explicit host | `sha256:5995d4b853c0b16a0e7fbd98d2eba60be085325b1dc025879ed5b29408ce5c40` | `sha256:324b72086b79a39ee65c3839084032bcaef398b815ee3082881666bc9d3bbb31` |
+| `V2-TOOL-build-second` | `@other`, host omitted | `sha256:5995d4b853c0b16a0e7fbd98d2eba60be085325b1dc025879ed5b29408ce5c40` | `sha256:dc4edfbf988bbc62235bb52a61f3fc1cd21ad3e78d831074a105b7c976617fa8` |
+
+Give each [public corpus case](../../../../spec/07-diagnostics-and-conformance.md#public-build-cases)
+its own fresh copy. Require the installed host prerequisites even for a
+refusal. On success independently derive the slot from the selected atom
+and host triple. Expect one current record and no previous record. Hold
+the generation while comparing the response to the two files. No corpus
+case launches a program or counts toward differential execution.
+
+In a **separate CLI integration test**, repeat the last two builds in
+one project. Require two distinct slots and unchanged bytes in the first
+slot after the second build. Copy both programs outside the project
+while holding their respective readers. The build commands both exit 0.
+Damage the installed archive without updating its pin. Require
+`@tool.incompatibleArtifact`, four null output fields and the original
+selection. Restore only the archive and retry the same JSON command.
+Publish a third app generation in human mode and compare its only
+stdout line to the selected relative path. The original reader can still copy
+the first executable. After release require exactly two generation
+directories and the lock and two selection files. Remove the temporary
+installation and project before launching either relocated program.
+The relocated programs exit 0 and 7 respectively with empty standard
+streams. This distinguishes target selection from always building the
+first declared binary.
+
+## Approval facts after selection
+
+Use a separate one-target tree. Write its approval and check the current
+state. Add only a new pinned file, `tests/support.vib`, to make the
+same approval stale. Compare each build with `check @app`, including
+the revision, diagnostics and complete causes. The manifest states the
+selected approval's identity and state. Expect the revision and portable
+identity to change and the declaration list to stay fixed. For each
+state invoke the same target with an unsupported triple. Require exit 3,
+all approval facts, four null output fields and an unchanged host selection.
+
+## Interpreter independence
+
+Copy just the CLI to a fresh directory with no installed runtime. In a
+second directory use a binary returning 0, a public function returning
+`42i32` and one test of that function. Clear the command search path in
+each child. Require `run` to report application code 0, `test` to select
+and pass exactly one test and `eval` to return the canonical I32 value
+42. All three must pass schema validation, report the same revision and
+leave the project without a build slot.
+
+The [discovery test](../../../../../crates/vibra-build/tests/it/discovery.rs)
+demonstrates that an empty search path can still leave the linker
+discoverable. Separately test the dispatcher with no native service.
+Require those three commands to succeed without invoking the service,
+then dispatch `build` as a positive control and observe exactly one
+request. In the dependency graph, removing the single CLI edge to the
+driver must leave no path to a native crate. The workspace must have
+no such path even before removing the edge. Exercise a synthetic
+transitive bypass through the workspace, a driver alias outside the
+build module and a dispatch arm changed to select the wrong command.
+
+## Driver refusal controls
+
+Keep the [eight controlled cases](../../../../../conformance/driver) and
+their [real link and repair checks](../../../../../crates/vibra-conformance/tests/it/driver/adapter.rs).
+The controlled adapter uses the harness archive. It can produce failures
+that a valid public project on an installed machine cannot request.
+Exercise the CLI response to each failure separately, using the one-target
+project and test-only driver inputs. A command response alone cannot
+establish that the linker actually failed.
+
+| Failure in order of precedence | Expected diagnostic |
+| --- | --- |
+| Unsupported triple, also no linker | `@tool.unsupportedTarget` |
+| No linker, also no SDK | `@tool.missingLinkTool` |
+| Missing SDK, also wrong pin | `@tool.missingSdk` |
+| Different SDK, compiler or linker version | `@tool.incompatibleToolchain` |
+| File read fails before the archive can be inspected | `@tool.buildFileFailed` |
+| Wrong archive profile or stale archive pin | `@tool.incompatibleArtifact` |
+| Selected linker disappears before spawn | `@tool.linkFailed` |
+| Linker starts and exits nonzero | `@tool.linkFailed` |
+
+Each response must have exit 3, `@command.operationalFailure`,
+`unknown`, the captured revision, the selected binary and requested
+triple, four present null outputs and exactly one unlocated error.
+Check that the message identifies the target, triple and embedded
+toolchain record independently of its free text. Preserve the first
+diagnostic if removing the failed attempt also fails. An invalid
+checked program is a separate control with exit 5, `@command.trap`
+and `@runtime.invalidCheckedProgram`. Never expose an injection
+option or a tool path through a public case.
+
+Repeat the unsupported triple and stale archive cases through the
+installed CLI. Restore the host triple or the original archive alone.
+Require a successful build and verify its new selection. The descriptor
+admission refusal after launch belongs to the process tests.
+
+## Output limits and failure ordering
+
+Use the [build result table](../../../../spec/05-tooling.md#build-results).
+Calculate the compact validated JSON lengths including each final LF
+outside the publisher's budget callback. Count bytes after escaping.
+Use the same fixed pair for each trial, changing only the output limit.
+
+| Control | Expected observation |
+| --- | --- |
+| Limit equals the larger of the success and largest post-selection failure envelopes | Success in both human and JSON modes, with a fresh path |
+| One byte less, with an earlier verified pair | Exit 1, `["outputBytes"]`, empty target and triple, four null outputs, and both prior selection files unchanged |
+| One byte less, on a first build | Same response, neither selection present |
+| Check passes, native size exceeded | Exit 1, `["nativeBuildSize"]`, selected target and triple, four null outputs and one unlocated limit diagnostic |
+| Same native excess and output too large | Exit 1, `["nativeBuildSize", "outputBytes"]`, empty target and triple, four null outputs and both limit diagnostics in order |
+| Current rename succeeds, final reopen fails | Exit 3, incomplete, four null outputs. Reopen independently and accept the new pair only if it verifies. |
+
+For each limit refusal require `unknown` and `complete: false`. Check
+the payload against the schema even in human mode. Exercise test-only
+faults through the host suite and keep the public command free of
+injection options. A successful retry must select a new generation.
+
+Also inspect the in-process build response before rendering at a bound
+of 1,536 bytes. Require a diagnostics result, an exhausted payload and
+one reached limit, `outputBytes`. Rendering must produce exactly one
+limit diagnostic and leave the slot unselected.
+
+Use a separate installed probe to exercise the real lowerer. In the
+one-target tree, replace both `@app` atoms with `@app` followed by 1,024
+lowercase `x` characters. Leave the directory and entry source path
+alone. Insert `let _ be [`, 65,537 copies of `0u8 ` and `] endlet `
+immediately before the return. The flat list avoids a source nesting
+limit. The [operand staging code](../../../../../crates/vibra-lower/src/emit.rs)
+reserves a slot for each list element before evaluating any of them.
+Those operands alone exceed 65,536 slots. This must be a frame limit
+even if it is detected before the execution verifier sees the frame.
+
+The [row limit](../../../../../crates/vibra-build/src/pipeline.rs)
+and [byte limit](../../../../../crates/vibra-codegen/tests/it/admitted.rs)
+apply to different properties of the origin table. Accept 65,536 rows
+and reject 65,537 with a diagnostic naming the origin row count.
+Accept 16 MiB of encoded origins and reject one byte more with a
+diagnostic naming the encoded origin byte count. Both refusals use
+`nativeBuildSize`. A message naming only the table cannot distinguish
+which input to reduce.
+
+Measure the first native refusal including the LF and repeat with a
+bound one byte smaller. Dropping the long target from the payload
+leaves room for the second diagnostic. Keep the original limit
+diagnostic unchanged in first position. Neither trial may select a pair.
+For the small successful program also repeat with the exact measured
+JSON length and one byte less, using fresh names of the same width.
+
+## Corpus reader and adapter controls
+
+Use the [closed case contract](../../../../spec/07-diagnostics-and-conformance.md#public-build-cases)
+and change one field of a valid case per test. The existing
+[manifest reader](../../../../../crates/vibra-conformance/src/manifest.rs)
+defaults absent lists to empty lists. Check which keys were written
+before applying those defaults. A wrong key with an empty list still
+violates the input contract.
+
+| Mutation | Expected observation |
+| --- | --- |
+| Use `toolingV2` or `fullV2` instead of `nativeV1` | Malformed case before invoking the driver |
+| Replace `project` by a different tree's project or omit `tree` | Malformed case |
+| Add `data = []`, `include = []`, `expand = []` or `arguments = []` | Malformed case for each added key |
+| Supply a host world, link tool, output path or injection option | Malformed case |
+| Empty string for either selector | Malformed case |
+| Use `app` for `target` | Pass it literally to the CLI and observe invalid input |
+| Use `host` for `target` | Pass it literally to the CLI. Only `triple` expands `host`. |
+| Omit `commandResult` or give a successful case just one of `target` and `semanticIdentity` | Malformed case |
+| Add either success field to a refusal | Malformed case |
+| Remove the installed profile before a selector refusal | Report missing coverage even though the command can refuse the selector without linking |
+| Substitute another complete generation's response path or change only the manifest's raw layout | Reject the observation even if its executable digest matches |
+
+Keep these as host-language controls. None contributes to the count of
+registered public cases. The cache must not supply a previous observation
+in place of checking this installation and a fresh tree.
+
+## Confined output controls
+
+Start with the one-target fixture and a matching installed profile. Run
+the ordinary check before each build. These trees must pass capture and
+checking so the test reaches the [output rule](../../../../spec/05-tooling.md#names-and-confinement).
+The [target root check](../../../../../crates/vibra-workspace/src/snapshot.rs)
+allows a leading dot in a directory above a module. Keep the file name
+`main.vib` and the entry atom unchanged.
+
+| Variant | Input change | Expected build |
+| --- | --- | --- |
+| Equal | Move `src/app` to `.vibra-build` and update the target root | Refuse |
+| Descendant | Make the same move to `.vibra-build/app` | Refuse |
+| Unselected | Add an unselected library target with root `.vibra-build/auxiliary` | Refuse |
+| Package | Add the local package below, even though the entry imports nothing from it | Refuse |
+| Prefix only | Move the binary root to `.vibra-build-input/app` | Publish |
+| Repeat | Rebuild the prefix-only project without deleting the first output | Publish another generation with the same workspace revision |
+
+For the unselected variant add `{name: @helper kind: @lib root: ".vibra-build/auxiliary"}`.
+For the package variant replace the dependency dictionary with
+`["helper": {kind: @path path: ".vibra-build/helper"}]` and write this
+project to `.vibra-build/helper/project.vibon`.
+
+```vibon
+{format: @project.v2 package: {name: "helper" version: "0.1.0"} targets: [{name: @helper kind: @lib root: "src"}] dependencies: [:]}
+```
+
+In either library root put `fn value returns n: U8 visibility @public do return 0u8 endfn`
+in `value.vib`. Each refusal must preserve every input byte and create
+no slot, lock or generation. Expect `@command.operationalFailure`, exit 3,
+`unknown`, the checked revision, one unlocated `@tool.buildFileFailed`,
+`@app`, the host triple and four null outputs. Move only the conflicting
+directory and update the matching project field, then require success.
+For the prefix control retain the first pair and compare its hashes
+after the second build. Use a new project for each other row.
+
+## Refusals
+
+Each form below must leave the fresh output unselected. Use the common
+`V2-TOOL-build-` prefix. The selector cases expect `@command.invalidInput`,
+exit 2, no revision, no diagnostics and an empty payload. The invalid
+source control distinguishes selection from source checking.
+
+| Suffix | Change to the fixture |
+| --- | --- |
+| `ambiguous` | Omit the selector from the two-target case |
+| `no-binary` | Use only a library with no entry, effects or grants |
+| `library` | Make the second target a library and select it by name |
+| `unknown` | Request `@absent` on the one-target tree |
+| `malformed` | Pass `app` without the leading `@` |
+| `selection-first` | Request `@absent` and replace the entry's return expression with `missing` |
+
+For `V2-TOOL-build-check-error` use the same erroneous tree as
+`selection-first` and change only the selector to `@app`. Require
+`@command.diagnostics`, exit 1, a captured revision, `refuted` and
+a failed build payload naming `@app` and the host triple. The ASCII
+prefix ending in `return ` occupies 89 bytes. The seven bytes of
+`missing` give the following expectation.
+
+```toml
+[expect]
+verdict = "refuted"
+commandResult = "@command.diagnostics"
+
+[[expect.diagnostics]]
+code = "@name.unknownSymbol"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 89, end = 96 }
+```
+
+Across these eleven cases expect three accepted, seven refuted and
+one unknown verdict. The three cells of `command build` in
+[the gap inventory](../../../../../conformance/native-gaps.tsv)
+stay open until the respective installed commands have been observed.
+
+For `unsupported-triple` keep the valid one-target tree and use
+`unlisted-vibra-platform`. Expect `@command.operationalFailure`, exit 3,
+the captured revision, `@tool.unsupportedTarget` without a source location,
+the selected target, the requested triple and four null output fields.
+Keep the control that changes only the triple back to the host.
+
+The existing [diagnostic matcher](../../../../../crates/vibra-conformance/src/runner.rs)
+compares a source identifier only when the case supplies one. Also
+mutate the driver response to name `src/app/main.vib` at `0..0` and
+require the build adapter to reject it. The following case uses the
+one-target tree.
+
+```toml
+id = "V2-TOOL-build-unsupported-triple"
+rule = "V2-TOOL-build-unsupported-triple"
+operation = "workspaceBuild"
+profile = "nativeV1"
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+triple = "unlisted-vibra-platform"
+
+[expect]
+verdict = "unknown"
+commandResult = "@command.operationalFailure"
+
+[[expect.diagnostics]]
+code = "@tool.unsupportedTarget"
+level = "@error"
+span = { start = 0, end = 0 }
+```

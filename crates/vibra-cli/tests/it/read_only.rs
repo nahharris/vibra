@@ -45,7 +45,7 @@ const LINES: &[&[&str]] = &[
 
 /// Every entry beneath `directory`, by its path with `/` separators: a
 /// directory as `None`, a file as its bytes.
-fn contents(directory: &Path) -> BTreeMap<String, Option<Vec<u8>>> {
+pub(super) fn contents(directory: &Path) -> BTreeMap<String, Option<Vec<u8>>> {
     let mut found = BTreeMap::new();
     let mut pending = vec![directory.to_path_buf()];
     while let Some(next) = pending.pop() {

@@ -1,0 +1,14 @@
+id = "V2-TOOL-build-selection-first"
+rule = "V2-TOOL-build-selection-first"
+profile = "nativeV1"
+operation = "workspaceBuild"
+description = "05-tooling.md#build-results: An unknown binary fails before the unresolved name in the source is checked."
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+target = "@absent"
+
+[expect]
+verdict = "refuted"
+commandResult = "@command.invalidInput"

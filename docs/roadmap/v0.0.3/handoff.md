@@ -26,9 +26,10 @@ collects the M3 step PRs. [M3 01](m3/steps/01.md) records the
 the [three private builds](m3/evidence/12-pinned-pair.md) and merged as
 `dc8b9d31a`. [#506](https://github.com/nahharris/vibra/pull/506) covers
 [publication](m3/steps/13.md) and its [recovery matrix](m3/evidence/13-publication.md).
-After that merge start [02](m3/steps/02.md) from the updated standing branch.
-Preserve the [test seams](design.md#testing-decisions).
-Keep `build` unavailable until 02 exposes it.
+It merged as `6eb494a80`. [02](m3/steps/02.md) now exposes `vibra build`.
+Verify the [public cases](m3/evidence/02-public-build.md) on all three
+hosts before closing the capability row. Preserve the
+[test seams](design.md#testing-decisions).
 The cutover decision C5 waits for audit, reproduction and install evidence.
 
 For M3 use GitHub-hosted checks for all test execution. The following

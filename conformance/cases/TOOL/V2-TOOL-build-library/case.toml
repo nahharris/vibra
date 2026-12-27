@@ -1,0 +1,14 @@
+id = "V2-TOOL-build-library"
+rule = "V2-TOOL-build-library"
+profile = "nativeV1"
+operation = "workspaceBuild"
+description = "05-tooling.md#build-results: A named library cannot be built as a binary."
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+target = "@other"
+
+[expect]
+verdict = "refuted"
+commandResult = "@command.invalidInput"

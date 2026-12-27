@@ -1,0 +1,15 @@
+id = "V2-TOOL-build-default"
+rule = "V2-TOOL-build-default"
+profile = "nativeV1"
+operation = "workspaceBuild"
+description = "05-tooling.md#build-results: One binary builds with both selectors omitted."
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"
+commandResult = "@command.ok"
+target = "@app"
+semanticIdentity = "sha256:af3553428cc18f7e482ef86b3320b1799e406a033ac238bf2468ad867cb82897"

@@ -1,0 +1,3 @@
+use @std.process.ExitCode enduse
+
+proc main returns code: ExitCode performs {} do return missing endproc

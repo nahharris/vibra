@@ -93,6 +93,13 @@ const EDIT_UNAVAILABLE: &str = "an edit states the check of its result in the pl
 /// Every pair of a supported command and a result that no line reaches,
 /// with the sentence that makes it so.
 const UNREACHABLE: &[(&str, &str, &str)] = &[
+    ("build", "@command.testFailed", ONLY_TEST),
+    ("build", "@command.programFailed", ONLY_RUN),
+    (
+        "build",
+        "@command.unavailable",
+        "05 Build results gives a supported build a check diagnostic or a driver refusal",
+    ),
     ("help", "@command.testFailed", ONLY_TEST),
     ("help", "@command.programFailed", ONLY_RUN),
     ("help", "@command.operationalFailure", NO_WORKSPACE_FAILURE),
@@ -503,6 +510,7 @@ fn ok_lines() -> Vec<(&'static str, Tree, Vec<String>)> {
         ("check", Tree::Lib, vec!["check"]),
         ("test", Tree::Lib, vec!["test"]),
         ("run", Tree::Bin, vec!["run"]),
+        ("build", Tree::Bin, vec!["build"]),
         ("lint", Tree::Lib, vec!["lint"]),
         ("approve", Tree::Bin, vec!["approve", "@app"]),
         (
@@ -621,6 +629,14 @@ fn rows() -> Vec<Row> {
         (Tree::Broken, vec!["check"], "@command.diagnostics"),
         (Tree::BrokenTest, vec!["test"], "@command.diagnostics"),
         (Tree::BinBroken, vec!["run"], "@command.diagnostics"),
+        (Tree::BinBroken, vec!["build"], "@command.diagnostics"),
+        (Tree::GitBin, vec!["build"], "@command.diagnostics"),
+        (Tree::Lib, vec!["build"], "@command.invalidInput"),
+        (
+            Tree::Bin,
+            vec!["build", "--target", "unlisted-vibra-platform"],
+            "@command.operationalFailure",
+        ),
         (Tree::Broken, vec!["lint"], "@command.diagnostics"),
         (
             Tree::BinBroken,
@@ -992,6 +1008,7 @@ fn dispatch(invocation: &Invocation) -> Response {
         ["check"] => vibra_cli::check::run(invocation),
         ["test"] => vibra_cli::test::run(invocation),
         ["run"] => vibra_cli::run::run(invocation),
+        ["build"] => vibra_cli::build::run(invocation),
         ["lint"] => vibra_cli::lint::run(invocation),
         ["approve"] => vibra_cli::approve::run(invocation),
         ["eval"] => vibra_cli::eval::run(invocation),
@@ -1703,11 +1720,10 @@ const PREVIEWS: &[&[&str]] = &[
     &["project", "add", "dependency", "other"],
     &["project", "remove", "dependency", "gatePure"],
     &["project", "sync"],
-    &["build"],
     &["mcp"],
 ];
 
-/// The one line of the surface that is not a preview, with its sentence.
+/// Running the entry can change the tree. Build also writes, by publishing a pair.
 const NOT_A_PREVIEW: (&str, &str) = (
     "run",
     "`run` runs the target's program, whose grants may write: it previews \
@@ -1717,11 +1733,17 @@ const NOT_A_PREVIEW: (&str, &str) = (
 /// The read-only comparison of step 19 (Q17) over every preview the surface
 /// has at the exit: each line answers, and the listing and every byte of
 /// the gate tree, a leftover reserved file and the coordination files
-/// included, are as they were; every line of the surface but `run` has a
+/// included, are as they were. Every line except `run` and `build` has a
 /// line here.
 #[test]
 fn every_preview_at_the_exit_leaves_the_tree() {
     for line in LINES.iter().filter(|line| !line.words.is_empty()) {
+        if line.words == ["build"] {
+            // Build has no preview. See installed_build for both a
+            // selected generation and a refused publication.
+            assert!(!line.options.iter().any(|option| option.name == "--write"));
+            continue;
+        }
         if line.name() == NOT_A_PREVIEW.0 {
             assert!(!NOT_A_PREVIEW.1.is_empty());
             continue;

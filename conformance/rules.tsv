@@ -289,6 +289,17 @@ V2-RUNTIME-memory-exhausted	active	06-runtime.md#activations-and-memory
 V2-PROJECT-workspace-check-library	active	05-tooling.md#command-surface
 V2-PROJECT-workspace-check-bin-unavailable	retired	05-tooling.md#command-surface
 V2-TOOL-unavailable-proc	retired	07-diagnostics-and-conformance.md#runtime-and-tool-failures
+V2-TOOL-build-default	active	05-tooling.md#build-results
+V2-TOOL-build-selected	active	05-tooling.md#build-results
+V2-TOOL-build-second	active	05-tooling.md#build-results
+V2-TOOL-build-ambiguous	active	05-tooling.md#build-results
+V2-TOOL-build-no-binary	active	05-tooling.md#build-results
+V2-TOOL-build-library	active	05-tooling.md#build-results
+V2-TOOL-build-unknown	active	05-tooling.md#build-results
+V2-TOOL-build-malformed	active	05-tooling.md#build-results
+V2-TOOL-build-selection-first	active	05-tooling.md#build-results
+V2-TOOL-build-check-error	active	05-tooling.md#build-results
+V2-TOOL-build-unsupported-triple	active	05-tooling.md#build-results
 V2-TOOL-format-module	active	05-tooling.md#formatting
 V2-TOOL-format-canonical	active	05-tooling.md#formatting
 V2-TOOL-format-recovered	active	07-diagnostics-and-conformance.md#recovery

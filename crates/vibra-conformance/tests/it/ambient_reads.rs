@@ -364,10 +364,10 @@ fn atk_read_after_a_test_only_item() {
     );
 }
 
-/// The runner judges every case through an in-process handler. The one process
-/// it starts is the linked executable of a case, in `differential.rs`.
+/// Only the differential harness launches a compiled case. Public builds
+/// may invoke the installed CLI, never the selected executable.
 #[test]
-fn the_runner_starts_only_the_executable_of_a_case() {
+fn the_runner_starts_only_the_installed_cli_and_differential_cases() {
     let root = workspace_root()
         .join("crates")
         .join("vibra-conformance")
@@ -378,15 +378,23 @@ fn the_runner_starts_only_the_executable_of_a_case() {
     assert!(!sources.is_empty(), "vibra-conformance has no sources");
     for path in sources {
         let source = std::fs::read_to_string(&path).expect("readable source");
+        if path == root.join("workspace_build.rs") {
+            assert!(source.contains("Command::new(&installed.cli)"));
+            assert!(source.contains("process::run(&mut command,"));
+        }
         for _ in source.matches("Command::new") {
             users.push(path.clone());
         }
     }
     // The separate baseline binary probes the machine and tool versions.
-    // The corpus runner still starts only the case executable.
+    // Each caller constructs exactly one command.
     users.sort();
     assert_eq!(
         users,
-        [root.join("bin/baseline.rs"), root.join("differential.rs")]
+        [
+            root.join("bin/baseline.rs"),
+            root.join("differential.rs"),
+            root.join("workspace_build.rs"),
+        ]
     );
 }

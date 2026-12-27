@@ -1,0 +1,17 @@
+id = "V2-TOOL-build-selected"
+rule = "V2-TOOL-build-selected"
+profile = "nativeV1"
+operation = "workspaceBuild"
+description = "05-tooling.md#build-results: An explicit binary and the host platform select one target among two."
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+target = "@app"
+triple = "host"
+
+[expect]
+verdict = "accepted"
+commandResult = "@command.ok"
+target = "@app"
+semanticIdentity = "sha256:324b72086b79a39ee65c3839084032bcaef398b815ee3082881666bc9d3bbb31"
