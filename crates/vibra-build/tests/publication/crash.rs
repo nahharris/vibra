@@ -29,8 +29,8 @@ fn interrupted(start: Start) {
         let attempt = start.prepare(&project);
         let ended = ran(&mut attempting(&project, &attempt, Some(&stop)));
         assert_eq!(ended.status, Some(CRASHED), "{context}: {}", ended.shown);
-        let announced = format!("at {stop}");
-        assert!(ended.report.contains(&announced), "{context}: {}", ended.shown);
+        let told = ended.report.contains(&format!("at {stop}"));
+        assert!(told, "{context}: {}", ended.shown);
 
         let pair = named(attempt.pair);
         let new = Some(Seen::of(&attempt.name, &pair));

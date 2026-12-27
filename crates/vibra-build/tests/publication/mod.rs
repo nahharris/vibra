@@ -14,8 +14,7 @@
     clippy::expect_used,
     clippy::indexing_slicing,
     clippy::panic,
-    clippy::unwrap_used,
-    dead_code
+    clippy::unwrap_used
 )]
 
 use std::cell::{Cell, RefCell};
@@ -30,13 +29,17 @@ use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 
-use super::{Outcome, Slot, force_generation, hook};
+use super::{Outcome, Reader, Slot, force_generation, hook};
 
 use crate::BuildError;
 
+mod contention;
 mod crash;
 mod faults;
 mod guards;
+mod reader;
+mod retirement;
+mod writer;
 
 /// The binary of the fixed pairs.
 const TARGET: &str = "@hello";
@@ -76,6 +79,18 @@ const PORTABLE: [&str; 8] = [
     "registry",
 ];
 
+/// The operations that remove a retired pair and then its record, in order.
+const REMOVAL: [&str; 8] = [
+    "executable.removed",
+    "executable.synced",
+    "manifest.removed",
+    "manifest.synced",
+    "generation.removed",
+    "generation.parent-synced",
+    "retired.removed",
+    "retired.parent-synced",
+];
+
 // ---------------------------------------------------------------------------
 // Files.
 
@@ -106,11 +121,6 @@ fn found(path: &Path) -> Option<Vec<u8>> {
 /// Writes the file `path`.
 fn put(path: &Path, bytes: &[u8]) {
     std::fs::write(path, bytes).unwrap_or_else(|error| lost(path, &error));
-}
-
-/// Whether writing the file `path` succeeded.
-fn overwrites(path: &Path, bytes: &[u8]) -> bool {
-    std::fs::write(path, bytes).is_ok()
 }
 
 /// Removes the file `path`.
@@ -393,6 +403,14 @@ fn code(error: &BuildError) -> &'static str {
     error.diagnostic(TARGET, TRIPLE).code().as_atom()
 }
 
+/// Holds `result` to a refusal under the code `expected`.
+fn refused<T: std::fmt::Debug>(result: Outcome<T>, expected: &str, context: &str) {
+    match result {
+        Ok(value) => panic!("{context}: not refused: {value:?}"),
+        Err(error) => assert_eq!(code(&error), expected, "{context}: {error}"),
+    }
+}
+
 // ---------------------------------------------------------------------------
 // A scratch project.
 
@@ -523,6 +541,28 @@ impl Project {
     fn outside_is_intact(&self) {
         assert_eq!(contents(&self.base.join("outside.txt")), OUTSIDE);
     }
+}
+
+/// What a reader of this process that asks for the generation `name` is
+/// given.
+fn requested(project: &Project, name: &str) -> Option<Seen> {
+    let slot = project.slot();
+    let reader = slot.read(Some(name)).unwrap()?;
+    let seen = Seen::at(reader.executable());
+    reader.release().unwrap();
+    Some(seen)
+}
+
+/// A project where a reader holds the first pair in generation one while
+/// it is retired: B is previous in generation two, and A's bytes are
+/// current in generation three.
+fn retired(label: &str) -> (Project, Reader) {
+    let project = Project::new(label);
+    project.publishes(&first(), 1);
+    let reader = project.slot().read(None).unwrap().unwrap();
+    project.publishes(&second(), 2);
+    project.publishes(&first(), 3);
+    (project, reader)
 }
 
 impl Drop for Project {
@@ -1123,15 +1163,36 @@ fn published(ended: &Ended) -> Option<PathBuf> {
     paths.next().map(PathBuf::from)
 }
 
-/// What a fresh process reading the slot of `project` is given. A refusal
-/// fails the test.
-fn observed(project: &Project) -> Option<Seen> {
-    let ended = ran(&mut child_of("read", project, "observer"));
+/// What a reading child reported: its pair, no pair, or the code of its
+/// refusal, be it of the read or of the release.
+fn outcome(ended: &Ended) -> Result<Option<Seen>, String> {
     assert_eq!(ended.status, Some(0), "{}", ended.shown);
-    let refused = ended.report.iter().any(|line| line.contains("refused"));
-    assert!(!refused, "{}", ended.shown);
+    let mut lines = ended.report.iter();
+    let refusal = lines.find_map(|line| line.split_once("refused "));
+    if let Some((_, why)) = refusal {
+        return Err(why.to_owned());
+    }
     let seen = stated(&ended.report, "pair ");
     let none = ended.report.iter().any(|line| line == "none");
     assert!(seen.is_some() != none, "{}", ended.shown);
-    seen
+    Ok(seen)
+}
+
+/// What a fresh process reading the slot of `project` reports, of the
+/// generation `name` when one is given.
+fn asked(project: &Project, name: Option<&str>) -> Result<Option<Seen>, String> {
+    let mut command = child_of("read", project, "observer");
+    if let Some(name) = name {
+        command.env(NAME, name);
+    }
+    outcome(&ran(&mut command))
+}
+
+/// What a fresh process reading the slot of `project` is given. A refusal
+/// fails the test.
+fn observed(project: &Project) -> Option<Seen> {
+    match asked(project, None) {
+        Ok(seen) => seen,
+        Err(why) => panic!("a fresh reader refused: {why}"),
+    }
 }

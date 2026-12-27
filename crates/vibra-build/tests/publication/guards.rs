@@ -13,7 +13,8 @@ fn each_publication_path_exposes_its_interruption_points_in_order() {
     for start in [Empty, Current, Damaged, Displacing] {
         let mut expected = Vec::new();
         if start == Empty {
-            expected.extend(["root.created", "root.synced", "slot.created", "slot.synced"]);
+            expected.extend(["root.created", "root.synced"]);
+            expected.extend(["slot.created", "slot.synced"]);
         }
         expected.extend([
             "generation.created",
@@ -57,16 +58,7 @@ fn each_publication_path_exposes_its_interruption_points_in_order() {
             "writer.reopened",
         ]);
         if start == Displacing {
-            expected.extend([
-                "executable.removed",
-                "executable.synced",
-                "manifest.removed",
-                "manifest.synced",
-                "generation.removed",
-                "generation.parent-synced",
-                "retired.removed",
-                "retired.parent-synced",
-            ]);
+            expected.extend(REMOVAL);
         }
         expected.extend(["writer.cleaned", "writer.released"]);
         let events = undisturbed(start);
@@ -121,6 +113,7 @@ fn acquiring_the_manifest_hold_rechecks_the_verified_executable() {
     });
     let result = slot.read(None);
     drop(guard);
+    assert!(moved.get() || cfg!(windows), "open program did not move");
     if moved.get() {
         assert_eq!(code(&result.unwrap_err()), FILE_FAILED);
         assert_eq!(contents(&program), contents(&old));
