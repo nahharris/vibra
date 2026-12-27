@@ -255,3 +255,29 @@ architecture checks passed.
 
 The [first macOS job](https://github.com/nahharris/vibra/actions/runs/52161619468/job/161295751698)
 was cancelled in the queue before any step ran. Only that job was retried.
+
+The [retry](https://github.com/nahharris/vibra/actions/runs/52161619468/job/161310085699)
+ran on `macos26 20261215.0569.1`. All seven identity tests passed.
+The independent reports gave SDK `26.5`, `Apple clang version 21.0.0
+(clang-2100.1.1.101)` and `@(#)PROGRAM:ld PROJECT:ld-1267`. The changed
+linker pin was refused and the original accepted. The system archive
+SHA-256 was `c56d8259ffbf8d0e1e2a392d7f442344adcfd12121e1b2dd342b86eb6099ca39`.
+The separate harness substitution control passed.
+
+The zero-returning program had the same portable identity as on Linux
+and Windows. The object SHA-256 was
+`ce00c732904e5a92e49ca2f2cc5855133e8db3d7df056cc310996eb875be93b0`.
+The unchanged ABI links matched. ABI 28 refused 29 with status 104.
+Restoring the original object restored the baseline bytes and exit 0.
+The policy, approval, recursive group, resolved choice, dependency,
+generation and negative controls agreed with Linux. Both relocated
+programs retained their exits with a foreign sidecar and without one.
+The repeated links used the same path. Step 06 must compare fresh
+builds at different paths with their ad hoc signatures intact.
+
+The conformance integration suite passed 378 tests with one ignored,
+including successful inventory and interpreter boundary checks. The
+corpus passed all 1,940 cases, including 11 public builds. Interpreter,
+stepper and native each matched 527 cases with zero pending, unavailable
+or failed. All 13 [checks at `05c927c29`](https://github.com/nahharris/vibra/actions/runs/52161619468)
+passed after the retry.
