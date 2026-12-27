@@ -16,6 +16,8 @@ mod targets;
 
 mod ambient_reads;
 mod architecture_boundary;
+mod build_manifest;
+mod build_selection;
 mod cache;
 mod coverage;
 mod deep_nesting;

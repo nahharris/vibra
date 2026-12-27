@@ -1,9 +1,9 @@
 # v0.0.3 M3: build, distribution, and cutover
 
-**In preparation.** [M2 exited](../m2/exit.md) on all three platforms.
-The owner confirmed the scope and split on 2026-12-27. Start with
-[01](steps/01.md), the specification prerequisite. [C4.2](../contracts.md#c4-build-record-and-publication)
-still needs an exact contract. No M3 step has landed.
+**In progress.** [M2 exited](../m2/exit.md) on all three platforms.
+The [standing draft](https://github.com/nahharris/vibra/pull/503) collects
+the steps below. [01](steps/01.md) specifies the build contract. The
+command remains unavailable until [02](steps/02.md).
 
 ## Starting evidence
 
@@ -149,7 +149,7 @@ three hosts. Step 08 needs both 03 and 07, plus the C5 decision.
 
 | Step | Package | Guide | Blocked by | Status | PR and merge |
 | --- | --- | --- | --- | --- | --- |
-| 01 | X3-23 | [Freeze the build contract](steps/01.md) | — | not started | — |
+| 01 | X3-23 | [Freeze the build contract](steps/01.md) | — | landed | [#504](https://github.com/nahharris/vibra/pull/504) on merge · [vectors](evidence/01-build-contract.md) · `v003-m3/01-build-contract` |
 | 12 | X3-23 | [Produce a pinned executable and manifest](steps/12.md) | 01 | not started | — |
 | 13 | X3-23 | [Publish and recover a generation](steps/13.md) | 01 | not started | — |
 | 02 | X3-23 | [Build a binary](steps/02.md) | 12, 13 | not started | — |

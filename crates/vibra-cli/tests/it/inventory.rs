@@ -139,7 +139,8 @@ fn specified_profiles() -> Vec<(String, String)> {
 #[test]
 fn the_operation_table_is_the_profile_table_of_the_chapter_and_help() {
     let mut expected = specified_profiles();
-    assert_eq!(expected.len(), 12, "{expected:?}");
+    assert_eq!(expected.len(), 13, "{expected:?}");
+    assert_eq!(profile_of("workspaceBuild"), Some("nativeV1"));
     expected.push(("help".to_owned(), "toolingV2".to_owned()));
     expected.push(("reference".to_owned(), "toolingV2".to_owned()));
     let mut table = OPERATION_PROFILES

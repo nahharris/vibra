@@ -362,7 +362,7 @@ pub fn help_line() -> &'static Line {
 /// and `reference` offer their own names, which the same chapter gives
 /// `toolingV2`, whose CLI contract covers them. No row of [`LINES`] names a
 /// profile.
-pub static OPERATION_PROFILES: [(&str, &str); 14] = [
+pub static OPERATION_PROFILES: [(&str, &str); 15] = [
     ("reader", "readerV2"),
     ("projectDecode", "staticV2"),
     ("sourceGraph", "staticV2"),
@@ -375,6 +375,7 @@ pub static OPERATION_PROFILES: [(&str, &str); 14] = [
     ("format", "toolingV2"),
     ("query", "toolingV2"),
     ("edit", "toolingV2"),
+    ("workspaceBuild", "nativeV1"),
     ("help", "toolingV2"),
     ("reference", "toolingV2"),
 ];

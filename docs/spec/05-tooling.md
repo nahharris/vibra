@@ -74,6 +74,7 @@ short, preferably one word: `edit imports` organizes imports.
 | `GLOBAL` | `--format human\|json` (default `human`) and `--workspace PATH` (default: the current directory), each at most once, before the command |
 | `PATH`, `DEST` | a workspace-relative path, written with `/` in results, confined beneath the workspace root |
 | `TARGET` | the atom naming one validated local target, such as `@app`; never a file path |
+| `TRIPLE` | a nonempty Unicode argument naming a platform, compared exactly. A name outside the host's supported profile is an unsupported target. |
 | `DATA` | one canonical VIBON value holding the complete typed target or dependency record |
 | `NAME` | the name of a target, or the key of a dependency, which is the name of the library it binds |
 | `SUBJECT` | a [query subject](#workspace-queries): one atom, a position, or `@workspace` |
@@ -116,8 +117,8 @@ short, preferably one word: `edit imports` organizes imports.
   target, or a library given to `run` or `build`, is invalid input. So is a
   `TARGET` that is not an atom, as in `run tool`, or that names no local
   target, as in `check @nope`: the result is `@command.invalidInput`, with
-  no diagnostic. `run` selects its target before it checks anything and
-  then checks that target, so a selector that names no binary target is
+  no diagnostic. `run` and `build` select the target before checking source
+  and then check that target, so a selector that names no binary target is
   answered with no diagnostic whatever the sources hold.
 - An operand of `--expect-approval` or `--expect-revision` that is not a
   `DIGEST` can equal no identity: on every supported command that takes the
@@ -166,8 +167,19 @@ arguments. The argument operation observes exactly these values. An argument
 that is not Unicode is that operation's typed error, not malformed command
 input. A test takes no program arguments; its world supplies them.
 
-**Run and test** execute on the reference interpreter and MUST NOT need a
+**Run, test and eval** execute on the reference interpreter and MUST NOT need a
 linker.
+
+**Build** checks one binary with the same workspace engine as `run`.
+Omitting `--target` selects the host triple. An explicit triple MUST
+select the same platform as the host. No fallback, cross-link, network
+fetch, project tool override or test launcher is permitted. The driver
+MUST use the original immutable snapshot and the preparation made from
+it. The publication of [build products](04-programs-and-packages.md#build-products)
+does not edit the input tree. The edit options `--write`,
+`--expect-revision` and `--expect-approval` do not apply to `build`.
+Building neither acquires the target's grants nor runs its startup or
+entry. The public command has no MCP counterpart.
 
 **Run** validates the target's binding recipes, acquires its grants in the
 [startup order](04-programs-and-packages.md#startup-order) the programs
@@ -211,7 +223,9 @@ limit a command reaches is `@tool.limitExceeded` and is named in
 `limits.reached`: the reduction limit of a compile-time evaluation is
 `compileTimeReductions`, of an `eval` `evalReductions`, and of one test item
 `testReductions`; the derivation limit of the discharge of an obligation is
-`proofDerivations`; the bound on the JSON envelope is `outputBytes`.
+`proofDerivations`. The bound on the JSON envelope is `outputBytes`.
+The [native representation limits](#build-results) share the name
+`nativeBuildSize`.
 `m1Default` allows an `eval` 10,000,000 reductions, a test item 100,000,000,
 and an envelope 16 MiB, and charges an operation of the test world 1,024
 reductions and one more per byte it moves. The data an operation moves is
@@ -438,7 +452,7 @@ Every structured response is a closed object with these fields:
   and engine version. `reached` lists the names of the limits reached, in order:
   `"memory"` for the memory limit, and `"sourceNesting"`,
   `"compileTimeReductions"`, `"evalReductions"`, `"testReductions"`,
-  `"proofDerivations"`, and `"outputBytes"` for the limits of
+  `"proofDerivations"`, `"nativeBuildSize"`, and `"outputBytes"` for the limits of
   [Program arguments, execution and evaluation](#program-arguments-execution-and-evaluation).
   `complete` is `false` after truncation or exhaustion.
 - `approvals` lists `{target, identity, state, causes}` for every approval
@@ -493,7 +507,9 @@ Every structured response is a closed object with these fields:
 | `@command.trap` | 5 | `unknown` | a registered toolchain or runtime defect |
 | `@command.programFailed` | 6 | `unknown` | the program returned a non-zero `ExitCode` |
 
-A mutating command's outcome is one of these; `written`, per document,
+Publication of build products has its own [result rules](#build-results).
+It does not mutate workspace inputs. A mutating command's outcome is
+one of these. The field `written`, per document,
 states the commit and the result states the verdict. `fmt` and `approve`
 write one document and carry `written` beside `path`; an edit plan carries
 `written` in each entry of `documents`, and its `applied` is `true` exactly
@@ -1707,6 +1723,252 @@ By default the server reads only and executes no project code.
 - A disconnect or cancellation is an explicit incomplete outcome. It does
   not show that an action already dispatched did not happen.
 
+## Build results
+
+The version 2 [command envelope](#versioned-envelope-and-results) and
+the six [build payload fields](#command-payloads) apply. The manifest
+in the payload is the canonical text of the typed `@build.v3` record,
+without layout or a final LF. Its file uses the [document layout](04-programs-and-packages.md#decoded-values-and-canonical-bytes).
+The command MUST validate both and check that they encode the same
+record. The identities, target and triple MUST agree with that record.
+The executable path uses project-relative components and `/` separators.
+It identifies this generation at publication. The path alone does not
+reserve the files. A caller that needs them across later builds MUST
+[hold the generation](#reader-lifetime-and-retirement) or copy the pair
+while held.
+Human success prints that path and one LF. Human failures print no path
+on stdout. The full envelope is validated and budgeted in either format.
+
+Until the tool supports the command the ordinary unavailable rule applies.
+Once supported, the first applicable outcome below decides the response.
+In the table an empty response payload is `{}` with no revision and no
+approvals. Separately, if the tool cannot validate its own response,
+its fallback trap carries `{}`, no approvals and any captured revision.
+After selection, keep the captured revision and approval facts. A failed
+selection of a binary is invalid input. A **failed build payload** gives
+the selected target and requested or default triple with `executable`,
+`manifest`, `semanticIdentity` and `artifactIdentity` all null. The four
+fields MUST be present and non-null together on success only.
+
+| Ending | Result, exit and status | Payload and diagnostics |
+| --- | --- | --- |
+| Malformed arguments before capture | `@command.invalidInput`, 2, `unknown` | Empty, no diagnostic |
+| Package hold refused | `@command.operationalFailure`, 3, `unknown` | Empty, `@project.busy` |
+| Project capture failed | `@command.diagnostics`, 1, `refuted` | Empty, capture diagnostics |
+| Absent, ambiguous or non-binary selection | `@command.invalidInput`, 2, `unknown` | Empty, no diagnostic |
+| Check prevents admission | `@command.diagnostics`, 1, `refuted` or `unknown` under the ordinary limit and obligation rules | Failed build payload, check diagnostics |
+| Checked program exceeds a native representation limit | `@command.diagnostics`, 1, `unknown` | Failed build payload, one `@tool.limitExceeded` without a location |
+| Invalid checked program detected by the toolchain | `@command.trap`, 5, `unknown` | Failed build payload, `@runtime.invalidCheckedProgram` |
+| [Driver refusal](#native-driver-refusals), including a failed reopen after publication | `@command.operationalFailure`, 3, `unknown` | Failed build payload, the first driver error |
+| Complete pair published and verified on reopen | `@command.ok`, 0, `passed` | Full build payload for this generation |
+
+After a successful check, `m1Default` allows 65,536 slots per native
+function frame, 65,536 origin rows, 16 MiB of encoded origins, 1 MiB
+of launch record, 1,024 entry parameters, 2²⁴ entries per descriptor
+table and 1 GiB per byte or string constant. A count or offset must
+also fit its native representation. Equality fits. On the first excess
+the tool MUST stop before linking, report which bound it reached, set
+`limits.reached` to `["nativeBuildSize"]` and set `complete` to `false`.
+Keep the selected target and triple. If the response also exceeds the
+output bound, append `outputBytes` and use the exhausted payload below.
+
+Keep check warnings in order. The ordinary limit rules override the
+table. Before moving a selection record, the tool MUST budget the largest
+complete response it can return, including any failure after a move.
+Count the compact UTF-8 JSON bytes including one final LF. Equality with
+`outputBytes` fits. One byte over MUST prevent selection and produce
+the exhausted envelope with `@tool.limitExceeded`, `unknown` and
+`complete: false`. The exhausted build payload uses empty strings for
+`target` and `triple` and four nulls. An empty payload stays empty.
+An otherwise successful build then returns `@command.diagnostics`, exit 1.
+An already greater failure keeps its result and exit. A failure after
+selection MUST set `complete: false`. No failure returns an earlier
+generation's path as this attempt's output.
+
+## Build publication
+
+One **generation** is an immutable pair of files in its own directory.
+One **selection** identifies a generation that was published. The
+following protocol applies to the driver and readers of build products.
+The system launcher reads neither selection nor manifest.
+
+### Names and confinement
+
+The slot for one binary and platform is `.vibra-build/K` inside the
+project. `K` is the 64 lower-case hexadecimal digits of SHA-256 over
+the UTF-8 bytes of `vibraBuildSlotV1`, one zero byte, the selected atom
+including `@`, one zero byte and the triple. A generation name is `g`
+and 32 lower-case hexadecimal digits chosen by the driver. The driver
+MUST exclusively create a fresh directory of that name directly in the
+slot. A collision permits a fresh name or a file failure, never reuse.
+An outstanding retirement record reserves its generation name even if
+the directory has already been removed.
+The files inside it are `program.exe` on Windows or `program` elsewhere,
+and `program.build.vibon`. Linker scratch files belong outside the pair.
+Neither the slot nor the generation name enters either file.
+
+On Linux and macOS the executable MUST have owner execute permission
+before publication. A copy of the bytes into a data file can have the
+right digest and still lack that permission. Check it on reopen, too.
+Neither the manifest nor a selection file needs execute permission.
+
+The driver MUST refuse an output root overlapping a source root, a
+dependency package, or a captured input. It MUST work on one supported
+local volume through held directories and verify exact names, object
+identity and containment before use and after replacement. Refuse links,
+aliases, mount crossings, non-regular files, multiple links to a file,
+a substituted parent or a collision with an unrelated entry at a
+reserved name. Never recursively replace or clear an existing tree.
+An operation that cannot enforce these rules fails closed.
+
+### Selection records
+
+`current.vibon` and `previous.vibon` in the slot each hold one closed
+record. The fields below are required in schema order. Use the
+[canonical file layout](04-programs-and-packages.md#decoded-values-and-canonical-bytes).
+
+| Field | Type and value |
+| --- | --- |
+| `format` | `@buildSelection.v1` |
+| `target` | The selected binary atom |
+| `triple` | `Str`, the supported platform triple |
+| `generation` | `Str`, one generation name in this slot |
+| `executableDigest` | `Str`, the digest of the exact executable file |
+| `manifestDigest` | `Str`, the digest of the exact manifest file including layout and LF |
+
+Each digest is `sha256:` followed by 64 lower-case hexadecimal digits.
+To verify a selection, decode it and check the canonical file layout.
+Match the requested target and triple and validate the generation as one
+component before opening any path it names. Open both files from its
+one named directory, compare both raw digests,
+decode and validate the manifest and match its target, triple, output name
+and artifact identity. Check the portable preimage from its recorded
+fields. A match on executable bytes alone MUST NOT admit a substituted
+manifest. The selection serves local consistency. It conveys no grant and
+does not authenticate a distributor.
+
+### Commit and recovery
+
+1. Finish shared package capture and release the package holds before
+   taking a publication lock. Stage in a new generation, flush the two
+   files and their directory, verify them and budget the response.
+   For every newly created directory also flush its held parent after
+   creation, including the slot after creating the generation.
+   Staging MUST NOT alter any selection or any earlier pair.
+2. Cooperating processes MUST share one persistent `publish.lock` file
+   per slot. A writer creates it exclusively if absent. A reader finding
+   no lock checks for either selection and rechecks lock absence. If the
+   lock appeared, retry acquisition within the same bound. If still absent,
+   report a file failure if a selection exists and no pair otherwise.
+   Use the [package lock](#transactional-edit-plans) handle and identity
+   rules with a two-second acquisition bound. Readers hold a shared lock
+   through selection, verification and acquisition of the generation
+   hold. Writers hold an exclusive lock from reading the prior selection
+   through final verification and retirement cleanup. They serialize in
+   lock order, with no second snapshot or edit lock.
+3. Resolve current once. If absent or invalid, only a separately verified
+   previous selection may substitute. Treat absent or corrupt records or
+   pairs as ineligible. A permission, confinement or other I/O failure
+   stops the operation. A digest mismatch on an old pair makes it
+   ineligible. A mismatch on the pair this writer is publishing fails
+   the attempt, including at the final reopen. If neither prior selection
+   is eligible a reader gets no pair and a writer starts fresh. Never
+   select a directory found by scanning, by age, or by the mere presence
+   of two valid files.
+4. If current verified, first [record any retirement](#reader-lifetime-and-retirement)
+   and install current's record as previous. When
+   recovering from previous leave it intact. Install the fresh selection
+   as current only after the pair and any updated previous record have
+   been verified. For each installation exclusively stage a sibling
+   regular file, flush it, atomically rename it over the destination,
+   check the installed object, flush the directory and reopen. The
+   successful rename of current is the single publication point.
+5. Read back current and its pair under the writer lock and verify the
+   exact new generation before reporting success. Do not fall back for
+   this check. A post-commit error reports failure without a second
+   publication or a rollback. A later reader applies rule 3. A writer
+   may discard its own unselected scratch data. Only the retirement
+   procedure below can remove a published generation.
+
+Use a single same-directory rename by handle with replace semantics
+on Windows and `renameat` for replacement on Linux and macOS. Use
+`FlushFileBuffers` for regular files on Windows and `fsync` for files
+and directories on Unix, with the additional macOS full flush where
+supported. Windows relies on the local filesystem's metadata ordering
+where directory flush is unavailable. The interruption table concerns
+process termination. Power-loss durability depends on those filesystem
+and storage assumptions.
+
+| Last operation before interruption | First publication | Replacement with a verified old pair |
+| --- | --- | --- |
+| Either file written or flushed, directory flushed, pair verified or budget checked | None | Old |
+| Retirement record installed, previous staged, flushed, renamed or reopened, or new current staged or flushed | None | Old |
+| Current renamed, before directory flush or reopen | New if valid, else none | New if valid, else verified previous |
+| Reopen, release of the hold or scratch cleanup | New if valid, else none | New if valid, else verified previous |
+
+If the process dies no response is inferred. On a first build interrupted
+before the rename a retry MUST produce a fresh generation even when the
+abandoned pair is byte-identical.
+
+### Reader lifetime and retirement
+
+The slot retains **current and previous only**, plus older generations
+while readers hold them. A reader MUST take a shared file lock on the
+verified manifest through its open handle before releasing the shared
+slot lock. Keep the manifest locked through the last use of either file,
+including copying or launching from the generation. Use the same
+handle lifetime and lock primitives as for the slot. This lets a writer
+publish while readers use earlier pairs. A reader opening a returned
+path MUST match its generation to a verified current or previous record
+under the slot lock. If neither matches, the path has expired. Never
+substitute the newer executable. A path string, an idle process and a
+directory found on disk confer no hold.
+
+Before displacing a verified previous generation distinct from current,
+the writer MUST durably install a copy of its verified selection record
+as `retired-G.vibon` in the slot, where `G` is that generation name.
+Use the same staging, flush and reopen rules as for a selection. Create
+without replacement. Reuse only an identical record. A missing or corrupt
+pair cannot authorize deletion. A retirement record is **never** a
+selection, even if both selections are missing.
+
+Under the exclusive slot lock, a writer MUST process pending retirements
+before updating selections and again after the final reopen. A reader
+releases the generation lock **before** taking the exclusive slot lock
+to process its pending retirement. No process waits for a generation
+lock while holding the exclusive slot lock. On reader death the OS
+releases its lock. The next writer retries unfinished cleanup, including
+after process interruption or a release that timed out.
+
+1. Consider only canonical retirement records matching the slot and
+   filename. Inspect both selection records again. Never remove a
+   generation named by either. If retirement was interrupted before
+   replacing previous and its verified record still matches the
+   retirement record, remove only the redundant retirement record.
+   If a damaged selection makes the names uncertain, defer cleanup
+   until valid selections have been restored. This cannot prevent
+   recovery under rule 3 above.
+2. Try to lock the retired manifest exclusively without waiting. A
+   conflicting reader leaves both files and the record intact. With
+   the lock, verify the held directory, both names and both digests
+   against the retirement record. Refuse substitutions and extra entries.
+   Never use byte equality with another generation to decide ownership.
+3. Remove the verified executable first, then the manifest, then the
+   empty directory, then the retirement record. Flush the held parent
+   after each removal. On retry accept only a missing prefix of that
+   removal sequence. Recheck every remaining file and its identity
+   before removal. With no manifest only an empty or already absent
+   directory permits completion. An unexpected entry or mismatched
+   record is an unsafe destination. A file error stops cleanup and follows
+   the [driver refusal rules](#native-driver-refusals). After publication
+   this cannot roll back current. No cleanup step elects a generation.
+
+For example, publish A, B and C while two readers hold A. C is current
+and B previous. Both readers can still read A. The first release leaves
+A intact. The last release removes A, even if C has identical bytes.
+If the last reader dies, the next writer removes A. Damage to C permits
+only B as fallback throughout. Neither A nor an abandoned stage can win.
+
 ## Native driver refusals
 
 For a checked binary target, the driver MUST stop at the first failed
@@ -1714,25 +1976,38 @@ stage in this order. Report one [chapter 07 error](07-diagnostics-and-conformanc
 with no location. Its diagnostic message MUST identify the binary target,
 requested triple and toolchain even when discovery fails.
 
-1. Reject an unsupported triple (`@tool.unsupportedTarget`).
+1. Reject an unsupported or non-host triple (`@tool.unsupportedTarget`).
 2. Discover the linker (`@tool.missingLinkTool` if absent), then the
    required SDK or sysroot (`@tool.missingSdk` if absent). On Linux the
    compiler driver is the link tool. Its absence is `@tool.missingLinkTool`.
    Missing C library startup or link files queried through that driver
    during discovery are `@tool.missingSdk`.
-3. Check installed versions in SDK, compiler, linker order. A pin mismatch
-   is `@tool.incompatibleToolchain`.
+3. Check installed versions in SDK, compiler, linker order against the
+   exact versions supplied by the installed Vibra profile for that triple.
+   A missing required pin, unrecognized version or mismatch is
+   `@tool.incompatibleToolchain`. The version discovered on this machine
+   MUST NOT supply its own expected value.
 4. Prepare build inputs and outputs. At **any** stage a failed driver
    file or directory read or write, including inside a selected SDK or
    reading a runtime archive, is `@tool.buildFileFailed`. Stop at that
    operation, without inferring absence or a version mismatch.
 5. After reading inputs, reject a runtime archive that declares a different
    target or launcher profile (`@tool.incompatibleArtifact`) before linking.
+   For a public build also require the system launcher and match the exact
+   archive bytes to the installed profile's SHA-256 digest. A missing digest
+   or mismatch is `@tool.incompatibleArtifact`. A newer timestamp gives no
+   exemption. Link the verified inputs. Supply absolute file arguments so
+   a caller path beginning with `@` cannot be read as a response file.
 6. Start the selected linker. Failure to spawn it (including disappearance
    after selection), abnormal termination or a nonzero exit is
    `@tool.linkFailed`. Do not infer a different error from linker text.
-7. At runtime admission reject an incompatible descriptor before startup
-   (`@tool.incompatibleArtifact`).
+7. Verify and [publish](#build-publication) the completed pair. A digest,
+   identity or record mismatch is `@tool.incompatibleArtifact`. An unsafe
+   destination, lock timeout or failed file operation at this stage is
+   `@tool.buildFileFailed`. A failed cleanup retains the first error.
+
+Separately, at runtime admission reject an incompatible descriptor before
+startup (`@tool.incompatibleArtifact`). A build cannot observe this ending.
 
 The [controlled driver cases](07-diagnostics-and-conformance.md#controlled-driver-cases)
 MUST remain test-only. No public command accepts their controls.

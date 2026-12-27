@@ -378,10 +378,11 @@ fn each_payload_and_member_is_its_own_schema() {
         "checkPayload",
         "testPayload",
         "runPayload",
+        "buildPayload",
     ] {
         assert!(root["$defs"].get(inline).is_none(), "{inline} moved out");
     }
-    for command in ["help", "fmt", "check", "test", "run"] {
+    for command in ["help", "fmt", "check", "test", "run", "build"] {
         let reference = format!("\"$ref\": \"urn:vibra:schema:v2:{command}\"");
         assert!(COMMAND_RESULT_SCHEMA.contains(&reference), "{command}");
     }
