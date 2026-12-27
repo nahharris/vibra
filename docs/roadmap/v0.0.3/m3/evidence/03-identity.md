@@ -156,3 +156,13 @@ independent version lines for comparison with the package and manifest.
 Record the tested revision, runner image, exact commands, selected test
 counts, field deltas, process endings and job links for each applicable
 host. Keep failed controls and any unobserved comparison explicit.
+
+### First isolation attempt
+
+At `98b8d11f0` the [Linux CLI job](https://github.com/nahharris/vibra/actions/runs/52160958975/job/161293533452)
+passed 426 CLI and 99 schema integration tests. The isolated process
+never started. The runner lacked `/usr/sbin/chroot`. The revised
+probe uses system Python's `os.chroot`, changes directory to the new
+root, clears supplementary groups and checks the real, effective and
+saved user and group IDs before replacing itself with the CLI. The
+expected commands, diagnostics, revision and results are unchanged.

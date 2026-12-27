@@ -43,20 +43,37 @@ def stage(root):
     )
 
 
+# The runner's coreutils layout varies. Use the kernel operation directly
+# from isolated system Python. Replace the helper with the CLI only after
+# dropping all supplementary groups and returning to the runner's IDs.
+ENTER = """
+import os, sys
+root, uid, gid, *command = sys.argv[1:]
+uid, gid = int(uid), int(gid)
+os.chroot(root)
+os.chdir("/")
+os.setgroups([])
+os.setgid(gid)
+os.setuid(uid)
+if not uid or os.getresuid() != (uid,) * 3 or os.getresgid() != (gid,) * 3 or os.getgroups():
+    raise RuntimeError("failed to drop privileges")
+os.execve(command[0], command, {"PATH": "", "LC_ALL": "C"})
+"""
+
+
 def exercise(root):
-    # Only chroot needs privilege. Drop to the original runner account
-    # before starting the CLI, with no supplementary group beyond its own.
     command = [
-        "sudo", "-n", "/usr/sbin/chroot",
-        f"--userspec={os.getuid()}:{os.getgid()}", f"--groups={os.getgid()}",
-        str(root), "/vibra", "--format", "json", "--workspace", "/project",
+        "sudo", "-n", "/usr/bin/python3", "-I", "-S", "-B", "-c", ENTER,
+        str(root), str(os.getuid()), str(os.getgid()),
+        "/vibra", "--format", "json", "--workspace", "/project",
     ]
     revisions = set()
 
     def observe(*args, status=0):
         child = subprocess.run(command + list(args), stdin=subprocess.DEVNULL,
                                capture_output=True, timeout=90, check=False)
-        require(child.returncode == status and not child.stderr, child)
+        require(child.returncode == status and not child.stderr,
+                (args, child.returncode, child.stdout, child.stderr))
         doc = json.loads(child.stdout)
         require(doc["command"] == args[0] and doc["limits"]["complete"], doc)
         revisions.add(doc["workspaceRevision"])
