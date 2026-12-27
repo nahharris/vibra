@@ -240,6 +240,22 @@ the same two case-alias exclusions. Both pair tests passed. The four
 digests and exit 7 matched the first Linux run. These runs do not
 establish the [clean checkout comparison](../steps/05.md).
 
+The [Windows job](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161182858213)
+on image `win25-vs2026 20261213.340.1` passed 61 publication tests.
+It covered all 109 writer interruptions and 107 injected failures.
+The Unix-only tests account for the difference from Linux, with two
+owner execute checks and three link or root alias checks. The volume
+allowed substitution of the verified executable and coordination file.
+It prevented output root substitution, so that injection did not run.
+All five filesystem tests passed, including both case alias checks.
+Both pair tests passed and the program exited 7.
+
+```text
+verified system pair x86_64-pc-windows-msvc Versions { sdk: "10.0.26100.0", compiler: "14.52.37025", linker: "14.52.37025" } archive sha256:5ec1780b96546fd787e3f605499a8f4055ea5b087311f026968d0be91d70c108
+object sha256:16ff40493704e7017fd7d65d14eebfb6ccb44c8f3d04c5698f0bd90e8b9937bb executable sha256:254531d1045a0b9826f0d6db93b9226c74f28f2eb75c68bf541dd67bf6d6e339
+manifest sha256:e7f918ceeb3419fe6644c409e7012aa86d3531298b1f6184883f590b74e184d2 exit 7
+```
+
 ### Regression checks
 
 The [run on `f7e0c2258`](https://github.com/nahharris/vibra/actions/runs/52126365279)
@@ -253,6 +269,14 @@ The [Ubuntu workspace suite](https://github.com/nahharris/vibra/actions/runs/521
 reported 621 integration tests passed and zero failed. Its four ignored
 tests were the recursion and stack measurement probes and their two
 child entry points.
+
+The conformance integration suites reported
+[371 passes on Linux](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161182858268)
+and [370 on Windows](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161182858482)
+with zero failures. On each host the [timing measurement](../../../../../crates/vibra-conformance/tests/it/facts_cost.rs)
+was ignored because it requires an isolated run. All six `driver::`
+tests passed, including the eight controlled refusals and their repaired
+links. These harness checks are separate from the system pair tests.
 
 The [Ubuntu CLI suite](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161182858201)
 reported 418 integration tests passed, zero failed and zero ignored.
