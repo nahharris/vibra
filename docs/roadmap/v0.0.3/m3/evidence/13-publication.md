@@ -228,7 +228,39 @@ object sha256:e21054d4dbf256d37a8ebdb2d6451f74bf36110ad4145161521b996a0bf5b4d5 e
 manifest sha256:20dbe294a05e10d4a4e5c2749908c96fa0fba48f71823fcc0699e76cfb3dfe1b exit 7
 ```
 
+### Hosted commands on `f7e0c2258`
+
+The [workflow at the tested commit](https://github.com/nahharris/vibra/blob/f7e0c22580844957086ed3858667f03ba6a392ed/.github/workflows/ci.yml)
+fetches the locked dependencies first. The Linux and Windows host jobs
+ran the following commands with exit 0. The workspace selection includes
+both `vibra-build` and `vibra-fs-scope`. The three focused repetitions
+expose the filesystem probes and output digests. They do not add to
+the publication counts.
+
+```sh
+cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
+cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
+cargo test --locked --offline --workspace --all-targets --all-features --exclude vibra-cli --exclude vibra-workspace --exclude vibra-conformance --exclude vibra-types
+cargo test --locked --offline -p vibra-build --all-features --lib -- writer::a_substituted_ guards::acquiring_the_manifest_hold --show-output
+cargo test --locked --offline -p vibra-fs-scope --all-features --test it -- retire:: --show-output
+cargo test --locked --offline -p vibra-build --all-features --test it -- pair:: --show-output
+```
+
+The macOS job includes conformance in its workspace selection, replacing
+`--exclude vibra-conformance` with `--no-fail-fast`. Windows also ran the
+following command with exit 0, passing three unit and 24 integration
+tests without a failure or ignored test.
+
+```sh
+cargo test --locked --offline -p vibra-workspace --all-features --lib --test it -- build_identity:: build_evidence:: identity::evidence::
+```
+
 ### Publication results on `f7e0c2258`
+
+| Host | Contention | Crash | Faults | Guards | Reader | Retirement | Writer | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Linux | 7 | 4 | 6 | 4 | 14 | 10 | 21 | 66 |
+| Windows | 7 | 4 | 6 | 4 | 12 | 10 | 18 | 61 |
 
 The [Ubuntu job](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161182858169)
 on image `20261214.36.1` again passed all 66 publication tests. All
@@ -255,6 +287,9 @@ verified system pair x86_64-pc-windows-msvc Versions { sdk: "10.0.26100.0", comp
 object sha256:16ff40493704e7017fd7d65d14eebfb6ccb44c8f3d04c5698f0bd90e8b9937bb executable sha256:254531d1045a0b9826f0d6db93b9226c74f28f2eb75c68bf541dd67bf6d6e339
 manifest sha256:e7f918ceeb3419fe6644c409e7012aa86d3531298b1f6184883f590b74e184d2 exit 7
 ```
+
+GitHub cancelled the [first macOS attempt](https://github.com/nahharris/vibra/actions/runs/52126365279/job/161182858209)
+before assigning an ARM64 runner. The job produced no test observations.
 
 ### Regression checks
 
