@@ -243,3 +243,29 @@ fresh copy of the test executable with `ETXTBSY` before either limit
 was exercised. Commit `92ac4180b` runs the same assertions directly in
 the test binary. All three hosts already install a pinned system archive
 beside it. The output limit is local to the test thread.
+
+## Repeat after the CLI test change
+
+The [Linux CLI job](https://github.com/nahharris/vibra/actions/runs/52166442441/job/161311300473)
+at `5b432c7d9` passed all 426 CLI and 99 schema integration tests.
+The [Windows host job](https://github.com/nahharris/vibra/actions/runs/52166442441/job/161311300407)
+passed the eight selected CLI integration tests and repeated both
+tool refusals and restorations. The logs on both hosts include
+`installed_command_enforces_both_limits_before_selection` and the
+observation for both `nativeBuildSize` and `outputBytes`.
+
+The [Windows corpus job](https://github.com/nahharris/vibra/actions/runs/52166442441/job/161311300569)
+checked out merge `473c02470` on `win25-vs2026 20261213.340.1`.
+All 1,940 cases passed, including 11 public builds. The interpreter,
+stepper and native executor each matched 527 cases with zero pending,
+unavailable or failed. The [conformance integration suite](https://github.com/nahharris/vibra/actions/runs/52166442441/job/161311300461)
+passed 377 tests with one ignored. The installed command inventory ran.
+
+The two clean builds and the archive repair again produced the
+[executable and manifest hashes above](#windows-comparison-with-brepro).
+Both standalone copies exited 7 with empty streams. The object and
+system archive hashes also matched across jobs. The debug CLI itself
+had SHA-256 `36ee026b410c562ddd7775e8ec10e748ab953654de3a7fc8ea3703ef4b0c4d78`
+in this run. Each job used a fixed installation for its own comparisons.
+This experiment establishes reproducibility of the output pair for
+the fixed project. It makes no claim about rebuilding the compiler.
