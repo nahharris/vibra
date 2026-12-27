@@ -63,13 +63,13 @@ impl Directory<'_> {
                 Ok(())
             };
             if names(&previous) {
-                // The writer stopped before the previous rename. Only
-                // the redundant record can go, never the selected pair.
-                if !matches!(&previous, Record::Valid(s) if *s == record)
-                    || self.verify(&record)?.is_none()
-                {
-                    continue;
+                if !matches!(&previous, Record::Valid(s) if *s == record) {
+                    return Err(self.slot.error("conflicting retirement record"));
                 }
+                // Matching records prove the previous rename never happened.
+                // Propagate I/O and confinement errors, but a damaged pair
+                // cannot turn this abandoned intent into a pending removal.
+                drop(self.verify(&record)?);
             } else if !self.remove_pair(&record, &mut authorize)? {
                 continue;
             }

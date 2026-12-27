@@ -34,6 +34,14 @@ Windows uses handle operations and relies on local filesystem ordering
 for directory metadata. A subprocess interruption tests process death,
 without simulating a power failure or dishonest storage.
 
+On Windows, starting an executable by its bare path leaves no reader
+hold. A running image can prevent the operating system from deleting
+the file. The [Windows adapter](../../../../../crates/vibra-fs-scope/src/windows.rs)
+reports that failure. The pending retirement is retried by the next
+writer. This can delay builds until the process exits. The linked test
+holds its generation through process exit and does not exercise removal
+of a running image without a reader.
+
 ## Fixture and observation
 
 Use [A](../../../../../crates/vibra-conformance/tests/fixtures/build/first.vibon)
@@ -123,6 +131,14 @@ and reopen successfully. For the linker mutation use a valid manifest
 with a different pin and leave the selection's raw digest untouched.
 
 ## Coordination and failed operations
+
+- Stop the writer at `retired.reopened` with B current and A previous.
+  Leave the two matching records for A intact. In separate runs corrupt
+  its manifest, corrupt its executable and remove just its executable.
+  Expect B to remain readable. Publish twice. The redundant retirement
+  record must disappear and the remaining files of A must be unchanged.
+  A missing executable here cannot be the first step of a removal
+  because previous still names A when cleanup starts.
 
 - Use [C](../../../../../crates/vibra-conformance/tests/fixtures/build/third.vibon)
   with fresh copies of A's files. Start two readers of A. Drop their

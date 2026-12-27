@@ -122,6 +122,69 @@ fn a_retirement_record_of_a_pair_that_is_still_previous_removes_only_the_record(
 }
 
 #[test]
+fn a_crash_before_displacement_cannot_authorize_removing_a_damaged_pair() {
+    for fault in ["manifest", "program", "missing-program"] {
+        let project = Project::new(fault);
+        let attempt = Start::Displacing.prepare(&project);
+        let point = "retired.reopened#1";
+        let ended = ran(&mut attempting(&project, &attempt, Some(point)));
+        assert_eq!(ended.status, Some(CRASHED), "{}", ended.shown);
+        assert!(ended.report.contains(&format!("at {point}")));
+        let name = g(1);
+        let record = project.retired(&name);
+        assert_eq!(contents(&record), fixture("first.vibon"));
+        assert_eq!(contents(&record), contents(&project.previous()));
+
+        let program = project.executable(&name);
+        match fault {
+            "manifest" => put(&project.manifest(&name), GARBAGE),
+            "program" => put(&program, GARBAGE),
+            _ => erase(&program),
+        }
+        let directory = project.generation(&name);
+        let remaining = snapshot(&directory);
+        let b = Seen::of(&g(2), &second());
+        assert_eq!(observed(&project), Some(b.clone()));
+        project.publishes(&first(), 4);
+        assert!(!record.exists(), "{fault}");
+        assert_eq!(snapshot(&directory), remaining, "{fault}");
+        assert_eq!(requested(&project, &g(2)), Some(b));
+        project.publishes(&second(), 5);
+        assert_eq!(snapshot(&directory), remaining, "{fault}");
+        assert_eq!(requested(&project, &name), None);
+        assert_eq!(observed(&project), Some(Seen::of(&g(5), &second())));
+    }
+}
+
+#[test]
+fn cancelling_an_interrupted_retirement_still_checks_files_and_records() {
+    let project = replaced("cancel-retirement");
+    let name = g(1);
+    let record = project.retired(&name);
+    let previous = contents(&project.previous());
+    let current = contents(&project.current());
+    let extra = project.generation(&name).join("extra.txt");
+    put(&record, &previous);
+    put(&extra, OUTSIDE);
+    let result = project.publish(&first(), None);
+    refused(result, FILE_FAILED, "extra entry");
+    assert_eq!(contents(&record), previous);
+    assert_eq!(contents(&extra), OUTSIDE);
+    erase(&extra);
+
+    let conflict = selection(&name, &repinned());
+    put(&record, conflict.as_bytes());
+    let result = project.publish(&first(), None);
+    refused(result, FILE_FAILED, "different record");
+    assert_eq!(contents(&record), conflict.as_bytes());
+    assert_eq!(contents(&project.previous()), previous);
+    assert_eq!(contents(&project.current()), current);
+    put(&record, &previous);
+    project.publishes(&first(), 3);
+    assert!(!record.exists());
+}
+
+#[test]
 fn a_retirement_record_of_a_selected_generation_removes_no_pair() {
     let project = replaced("selected-record");
     let (a, b) = (first(), second());
