@@ -19,6 +19,7 @@ use super::*;
 fn interrupted(start: Start) {
     let events = undisturbed(start);
     let point = position(&events, "current.renamed");
+    let mut stops = (0, 0);
     for (index, event) in events.iter().enumerate() {
         if event.starts_with("before.") {
             continue;
@@ -35,6 +36,11 @@ fn interrupted(start: Start) {
         let pair = named(attempt.pair);
         let new = Some(Seen::of(&attempt.name, &pair));
         let published = index >= point;
+        if published {
+            stops.1 += 1;
+        } else {
+            stops.0 += 1;
+        }
         let now = if published { &new } else { &attempt.old };
         assert_eq!(observed(&project).as_ref(), now.as_ref(), "{context}");
         if published {
@@ -57,6 +63,13 @@ fn interrupted(start: Start) {
         start.settled(&project, published, &context);
         project.outside_is_intact();
     }
+    let expected = match start {
+        Start::Empty => (20, 6),
+        Start::Current => (19, 6),
+        Start::Damaged => (14, 6),
+        Start::Displacing => (24, 14),
+    };
+    assert_eq!(stops, expected, "{start:?}: stops before and from rename");
 }
 
 #[test]

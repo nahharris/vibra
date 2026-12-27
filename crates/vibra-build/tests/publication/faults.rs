@@ -14,6 +14,7 @@ use super::*;
 fn failed(start: Start) {
     let events = undisturbed(start);
     let point = position(&events, "current.renamed");
+    let mut injected = 0;
     for (index, event) in events.iter().enumerate() {
         if !event.starts_with("before.") {
             continue;
@@ -25,6 +26,7 @@ fn failed(start: Start) {
         let run = || attempted(&project, &attempt);
         let (result, fired) = failing(event, nth, run);
         assert!(fired, "{context}: not announced");
+        injected += 1;
         let error = match result {
             Ok(path) => panic!("{context}: published {}", path.display()),
             Err(error) => error,
@@ -40,6 +42,13 @@ fn failed(start: Start) {
         start.settled(&project, published, &context);
         project.outside_is_intact();
     }
+    let expected = match start {
+        Start::Empty => 24,
+        Start::Current => 25,
+        Start::Damaged => 20,
+        Start::Displacing => 38,
+    };
+    assert_eq!(injected, expected, "{start:?}: injected failures");
 }
 
 #[test]

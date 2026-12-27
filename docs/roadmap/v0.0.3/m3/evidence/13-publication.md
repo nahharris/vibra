@@ -107,6 +107,31 @@ and A respectively. When a first build leaves a complete, unselected B,
 retry with the same bytes and require a fresh path. When previous is the
 only usable selection, a writer must never copy damaged current onto it.
 
+### Required sweep counts per host
+
+The [crash sweep](../../../../../crates/vibra-build/tests/publication/crash.rs)
+counts stops after completed events. The second column ends just before
+the current rename. The third includes that rename and every later event.
+Each stop in the third column also requires corruption and repair of
+the selected manifest. In the last row the writer publishes C, a new
+generation of A's bytes, displacing A while keeping B as previous.
+
+| Initial state | Before rename | From rename | [Injected failures](../../../../../crates/vibra-build/tests/publication/faults.rs) |
+| --- | ---: | ---: | ---: |
+| Empty | 20 | 6 | 24 |
+| A current | 19 | 6 | 25 |
+| Damaged current, A previous | 14 | 6 | 20 |
+| B current, A previous | 24 | 14 | 38 |
+| Total | 77 | 32 | 107 |
+
+The [ordered boundary test](../../../../../crates/vibra-build/tests/publication/guards.rs)
+distinguishes opening and acquiring the lock, entering the writer,
+reopening current and reverifying the pair. Failure injection precedes
+operations. It includes attempts to create the root and slot even when
+they exist, and excludes the final cleanup and lock release notifications.
+The separate reader and interrupted retirement tests are outside these
+counts. These are required counts pending observation on each host.
+
 ## Reader cases
 
 Each row also has a complete unselected pair in another directory.
