@@ -201,3 +201,28 @@ with a different pin and leave the selection's raw digest untouched.
 - Record unsupported filesystem assumptions and skipped injections by
   host. A Windows directory flush returning success in the adapter is
   a no-op. The process tests make no assertion about power loss.
+
+## Hosted observations
+
+### First Linux run
+
+The [Ubuntu 26.04 job](https://github.com/nahharris/vibra/actions/runs/52124468739/job/161176788845)
+tested `4ebcbb259` on image `20261214.36.1`. All 66 tests in the seven
+publication groups passed. The log lists seven contention tests, four
+writer interruption sweeps, six failure tests, four boundary checks,
+14 reader tests, ten retirement tests and 21 writer tests. This run
+predates the explicit sweep counts and substitution reporting.
+
+All five focused filesystem tests passed. The case-sensitive volume
+could not exercise two case aliases, one each in `remove_empty` and
+`remove_held`. Both focused pair tests passed. The program ran with a
+reader hold and exited 7. Rejecting the next response budget preserved
+the selected path. The relocated staging executable also exited 7 with
+empty standard streams. These are driver observations, with no public
+CLI or parity credit.
+
+```text
+verified system pair x86_64-unknown-linux-gnu Versions { sdk: "glibc 2.43", compiler: "cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0", linker: "GNU ld (GNU Binutils for Ubuntu) 2.46" } archive sha256:6fabf11d798fe34142704d4142989060b441e22d8f201691dc17cafcf28c873a
+object sha256:e21054d4dbf256d37a8ebdb2d6451f74bf36110ad4145161521b996a0bf5b4d5 executable sha256:8d2d9c3d93f53df62e83fabe3d5e88e663ce6505c46326d80596833709d76818
+manifest sha256:20dbe294a05e10d4a4e5c2749908c96fa0fba48f71823fcc0699e76cfb3dfe1b exit 7
+```
