@@ -105,14 +105,6 @@ For both checkouts check the executable and manifest bytes for local
 project, installation and temporary directory paths, including escaped
 backslashes in Windows paths.
 
-On Windows keep the profile pins fixed. Starting with the verified
-machine installation, substitute just the SDK search root with a fixture
-containing another complete version. In a separate trial substitute
-just the Visual Studio root with a different toolset. Require the SDK
-and compiler mismatches respectively before any link. MSVC supplies
-both compiler and linker from that toolset, and the compiler version
-is compared first. Verify the original selection after each trial.
-
 On Linux and macOS use two local clones detached at the job's commit.
 Require a clean tree in each. Run the comparison in a fresh Linux
 network namespace after dropping privilege, or under a macOS profile

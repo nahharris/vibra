@@ -323,3 +323,47 @@ fn the_linker_is_found_without_path() {
         "{error}"
     );
 }
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[test]
+fn substituted_windows_tools_are_refused_before_linking() {
+    let tree = Tree::new("changed-windows-tools");
+    let installed = LinkSources::from_machine().unwrap();
+    let triple = installed.profile.target.triple();
+    let pins = installed.profile.pins();
+    let select = |inputs: &LinkSources| LinkTools::select(triple, inputs, Some(&pins));
+    let original = select(&installed).unwrap();
+    let other_sdk = "10.0.99999.0";
+    let other_tools = "14.99.99999";
+    sdk(&tree, "other-kits", other_sdk);
+    toolset(&tree, "other-vs", other_tools);
+    for (name, pin, replacement) in [
+        ("SDK", pins.sdk.as_str(), other_sdk),
+        ("compiler", pins.compiler.as_str(), other_tools),
+    ] {
+        let mut changed = installed.clone();
+        if name == "SDK" {
+            changed.msvc.kits_root = Some(tree.path("other-kits"));
+        } else {
+            changed.msvc.visual_studio = Some(tree.path("other-vs"));
+        }
+        let error = select(&changed).unwrap_err();
+        assert_eq!(
+            error.diagnostic("@other", triple).code(),
+            vibra_diagnostics::DiagnosticCode::ToolIncompatibleToolchain
+        );
+        let BuildError::Version {
+            component,
+            expected,
+            found,
+        } = error
+        else {
+            panic!("expected a version refusal for {name}");
+        };
+        assert_eq!(component, name);
+        assert_eq!(expected, pin);
+        assert_eq!(found, replacement);
+        assert_eq!(select(&installed).unwrap(), original);
+        println!("Windows {name} substitution: {found} refused, {expected} restored");
+    }
+}
