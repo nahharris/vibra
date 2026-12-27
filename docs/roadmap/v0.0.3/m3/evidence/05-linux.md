@@ -76,6 +76,15 @@ All four readings agreed on the compiler, linker, startup objects and
 library paths and digests. The platform pins and library argument
 order matched the table and procedure above.
 
+The [Linux host job](https://github.com/nahharris/vibra/actions/runs/52176610262/job/161344035201)
+passed all 136 build integration tests. The isolated discovery filter
+selected one test with 135 filtered out. It skipped an absent candidate,
+refused `unlisted Linux compiler` before linking and recovered
+`cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0` after restoration. The identity
+checks rejected foreign origins and swapped files. ABI 28 refused
+ABI 29 with status 104. Restoring the object reproduced the executable
+and recovered exit 0.
+
 Both current selections verified. The two executables matched across
 all 12,354,584 bytes and the two manifests across all 27,471 bytes.
 
@@ -95,6 +104,9 @@ the two required libraries. Both standalone copies exited 7 with
 empty streams. Corrupting the archive gave `@tool.incompatibleArtifact`
 without an output pair. Restoring the byte reproduced both files.
 
+The [Linux conformance integration suite](https://github.com/nahharris/vibra/actions/runs/52176610262/job/161344035234)
+passed 378 tests including the installed command inventory. The
+standalone timing benchmark was ignored on both Linux and Windows.
 The [Windows integration suite](https://github.com/nahharris/vibra/actions/runs/52176610262/job/161344035133)
 passed 377 tests with one timing benchmark ignored. It exercised
 the installed command inventory. The [Windows corpus and comparison](https://github.com/nahharris/vibra/actions/runs/52176610262/job/161344034719)

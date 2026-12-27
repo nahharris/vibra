@@ -38,8 +38,11 @@ It merged as `32c93ad35`. [04](m3/steps/04.md) removes Windows linker
 timestamp variability in [#510](https://github.com/nahharris/vibra/pull/510).
 The [Windows comparison](m3/evidence/04-reproduction.md#windows-comparison-with-brepro)
 matched both files across clean checkouts and after archive repair.
+[05](m3/steps/05.md) in [#511](https://github.com/nahharris/vibra/pull/511)
+repeated the [Linux comparison](m3/evidence/05-linux.md#hosted-observations)
+with only loopback available and verified compiler selection after repair.
 [Stack #512](https://github.com/nahharris/vibra/stack/512) continues with
-Linux (#511), macOS (#513) and installation (#514). Merge each step into
+macOS (#513) and installation (#514). Merge each step into
 the standing branch once verified. Preserve the [test seams](design.md#testing-decisions).
 The cutover decision C5 waits for audit, reproduction and install evidence.
 
