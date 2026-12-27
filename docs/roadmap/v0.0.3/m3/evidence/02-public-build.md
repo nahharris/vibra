@@ -580,3 +580,20 @@ and [377 on Windows](https://github.com/nahharris/vibra/actions/runs/52147747101
 Each reported zero failures, no filter and one ignored timing test
 that requires an isolated run. The previous 12 mismatches on each
 host are resolved.
+
+The [macOS job](https://github.com/nahharris/vibra/actions/runs/52147747101/job/161251388505)
+on image `20261215.0569.1` passed the corpus, native baseline and
+workspace suites, including the inventory audit. Its three selected CLI
+library tests and eight integration tests passed. The inferred binary
+exited 0 after relocation. The explicitly selected binaries exited 0
+and 7. All had empty streams. The job confirmed both approval states,
+the size refusals and all three substitution controls. Its system
+archive digest and pinned versions matched the earlier macOS run.
+
+All 13 checks passed on `5cb0f512b`. The retained macOS log excerpt
+covers the focused CLI and publication tests but omits the earlier
+aggregate counts. The macOS counts under [hosted observations](#hosted-observations)
+belong to `1e31a1b46`. The follow-up workflow prints the inventory
+test result at the end of each host's suite and repeats the macOS
+corpus totals from the same run. Reproducibility and release
+qualification remain separate gates.

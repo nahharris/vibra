@@ -29,9 +29,11 @@ the [three private builds](m3/evidence/12-pinned-pair.md) and merged as
 It merged as `6eb494a80`. [02](m3/steps/02.md) exposes `vibra build` in
 [#507](https://github.com/nahharris/vibra/pull/507). The eleven
 [public cases](m3/evidence/02-public-build.md#hosted-observations)
-passed on all three hosts. Verify the promoted inventory and the
-relocated inferred binary on each host before merging. Preserve the
-[test seams](design.md#testing-decisions).
+passed on all three hosts. The [updated inventory and relocated binaries](m3/evidence/02-public-build.md#after-inventory-promotion)
+passed on all three hosts at `5cb0f512b`. After #507 merges, record
+the merge commit and start [03](m3/steps/03.md). Preserve the
+[test seams](design.md#testing-decisions). Steps 04–06 must account
+for the executable differences observed on Windows and macOS.
 The cutover decision C5 waits for audit, reproduction and install evidence.
 
 For M3 use GitHub-hosted checks for all test execution. The following

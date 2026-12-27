@@ -2,9 +2,10 @@
 
 **In progress.** [M2 exited](../m2/exit.md) on all three platforms.
 The [standing draft](https://github.com/nahharris/vibra/pull/503) collects
-the steps below. [01](steps/01.md) specifies the build contract. The
-command and its [public cases](evidence/02-public-build.md) are under
-verification in [02](steps/02.md).
+the steps below. [01](steps/01.md) specifies the build contract.
+[02](steps/02.md) verifies the [public command](evidence/02-public-build.md)
+on all three hosts. After it merges, [03](steps/03.md) audits identity
+and admission, and steps 04–06 compare clean offline builds.
 
 ## Starting evidence
 
@@ -153,7 +154,7 @@ three hosts. Step 08 needs both 03 and 07, plus the C5 decision.
 | 01 | X3-23 | [Freeze the build contract](steps/01.md) | — | landed | [#504](https://github.com/nahharris/vibra/pull/504) · `b5565d348` · [vectors](evidence/01-build-contract.md) |
 | 12 | X3-23 | [Produce a pinned executable and manifest](steps/12.md) | 01 | landed | [#505](https://github.com/nahharris/vibra/pull/505) · `dc8b9d31a` · [hosted evidence](evidence/12-pinned-pair.md) |
 | 13 | X3-23 | [Publish and recover a generation](steps/13.md) | 01 | landed | [#506](https://github.com/nahharris/vibra/pull/506) · `6eb494a80` · [hosted evidence](evidence/13-publication.md) |
-| 02 | X3-23 | [Build a binary](steps/02.md) | 12, 13 | in progress | [#507](https://github.com/nahharris/vibra/pull/507) · `v003-m3/02-public-build` · [public cases](evidence/02-public-build.md) |
+| 02 | X3-23 | [Build a binary](steps/02.md) | 12, 13 | landed | On merge of [#507](https://github.com/nahharris/vibra/pull/507) · [hosted evidence](evidence/02-public-build.md) |
 | 03 | X3-23 | [Identity and admission audit](steps/03.md) | 02 | not started | — |
 | 04 | X3-24 | [Windows reproduction](steps/04.md) | 02 | not started | — |
 | 05 | X3-24 | [Linux reproduction](steps/05.md) | 02 | not started | — |
