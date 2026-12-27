@@ -1,6 +1,6 @@
 # Vibra
 
-Shared vocabulary for discussing native execution and distribution.
+Shared vocabulary for discussing execution, tooling and distribution.
 The [specification](docs/index.md#normative-specification) defines behavior.
 
 ## Execution
@@ -22,6 +22,25 @@ the actual target. Producing an object for that target establishes less.
 
 **Binding recipe** describes how startup requests a **grant**.
 _Avoid_ calling the recipe itself a grant.
+
+## Interactive programming
+
+**Session** is a workspace-scoped interpreter environment pinned to a
+**workspace revision**. A **draft** holds checked experimental changes
+that have not been applied to the workspace.
+
+**Recording** is the history of one execution and the inputs needed to
+revisit its points. An audit trace alone records fewer observations.
+
+**Checkpoint** is saved state used to resume or reconstruct a point.
+A **branch** preserves its parent history and records the intervention
+that starts an alternative execution.
+
+**Simulated world** is isolated provider state. A world document describes
+inputs. **TestWorld** is the test runner's root grant for a test.
+
+**Schedule** records choices at concurrency kernel actions. It can explain
+ordering without recording every expression evaluated by a child.
 
 ## Builds
 
