@@ -29,6 +29,10 @@ case "$RUNNER_OS" in
                  --reuid="$(id -u)" --regid="$(id -g)" --clear-groups
                  --no-new-privs -- /usr/bin/env "HOME=$HOME" "PATH=$PATH" "TMPDIR=$root")
         ;;
+    macOS)
+        triple=aarch64-apple-darwin
+        isolate=(/usr/bin/sandbox-exec -p '(version 1) (allow default) (deny network*)')
+        ;;
     *) echo "No Unix offline gate for $RUNNER_OS" >&2; exit 1 ;;
 esac
 

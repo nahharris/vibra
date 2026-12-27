@@ -103,8 +103,9 @@ registry, a debugger, and service recovery.
   differing offset, object and archive hashes and resolved inputs on
   mismatch. Never normalize the files being compared. M2 observed an
   [ad hoc linker signature](../m2/evidence/03-macos-process.md#signature)
-  on macOS. 06 must demonstrate the pre-signing comparison and separately
-  identify and run the signed deliverable.
+  on macOS. 06 compares the complete linker output with that signature
+  intact before any later signing. Verify the signature and run each
+  relocated copy.
 - **07** starts from the [v0.0.2 gate](../../v0.0.2/README.md#release-gate).
   Preserve its failing test, query, preview, apply, retest and negative
   approval controls. Build the repaired target offline. Move the product
@@ -159,7 +160,7 @@ three hosts. Step 08 needs both 03 and 07, plus the C5 decision.
 | 03 | X3-23 | [Identity and admission audit](steps/03.md) | 02 | landed | [#509](https://github.com/nahharris/vibra/pull/509) · `32c93ad35` · [hosted evidence](evidence/03-identity.md#hosted-observations) |
 | 04 | X3-24 | [Windows reproduction](steps/04.md) | 02 | landed | On merge of [#510](https://github.com/nahharris/vibra/pull/510) · [hosted evidence](evidence/04-reproduction.md#windows-comparison-with-brepro) |
 | 05 | X3-24 | [Linux reproduction](steps/05.md) | 02 | in progress | [#511](https://github.com/nahharris/vibra/pull/511) · `v003-m3/05-linux-reproduction` · [registered observations](evidence/05-linux.md) |
-| 06 | X3-24 | [macOS reproduction](steps/06.md) | 02 | not started | — |
+| 06 | X3-24 | [macOS reproduction](steps/06.md) | 02 | in progress | [#513](https://github.com/nahharris/vibra/pull/513) · `v003-m3/06-macos-reproduction` · [registered observations](evidence/06-macos.md) |
 | 07 | X3-25 | [Package and install](steps/07.md) | 04, 05, 06 | not started | — |
 | 08 | X3-26 | [Qualification text](steps/08.md) | 03, 07 | not started | — |
 | 09 | X3-26 | [Required jobs](steps/09.md) | 08 | not started | — |

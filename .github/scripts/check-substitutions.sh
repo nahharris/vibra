@@ -12,6 +12,10 @@ case "$RUNNER_OS" in
         probe=profile::scripts::changing_the_first_linux_driver_cannot_replace_the_pinned_compiler
         markers=("Linux discovery order")
         ;;
+    macOS)
+        probe=profile::scripts::a_different_macos_sdk_is_refused_with_the_original_driver_and_pins
+        markers=("macOS SDK substitution")
+        ;;
     *) echo "No tool substitution probe for $RUNNER_OS" >&2; exit 1 ;;
 esac
 cargo test --locked --offline -p vibra-build --all-features --test it -- \

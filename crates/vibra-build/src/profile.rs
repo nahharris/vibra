@@ -199,7 +199,9 @@ static MACOS_ARM64: CcProfile = CcProfile {
         files: &["usr/lib/libSystem.tbd"],
         absent: "unable to locate a suitable SDK",
     }),
-    options: &["-arch", "arm64", "-mmacosx-version-min=11.0"],
+    // Omit the debug map at link time. Its archive member names embed
+    // the private staging directory in the signed Mach-O string table.
+    options: &["-arch", "arm64", "-mmacosx-version-min=11.0", "-Wl,-S"],
     inputs: &[],
     libraries: &["-liconv", "-lc", "-lm"],
     linker_version: LinkerVersion::Program {
