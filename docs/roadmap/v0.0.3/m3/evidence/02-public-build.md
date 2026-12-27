@@ -539,6 +539,28 @@ omitted both selectors, verified the pair, removed the installation and
 project, and observed exit 0 with empty streams from the relocated file.
 The two explicitly selected binaries again exited 0 and 7.
 
+The [Windows host job](https://github.com/nahharris/vibra/actions/runs/52147747101/job/161251388733)
+passed three selected CLI library tests and eight integration tests.
+The inferred binary exited 0 after relocation. The explicit binaries
+exited 0 and 7. All three had empty streams. The job also confirmed
+both approval states and the native and output size refusals.
+
+The [command control](../../../../../crates/vibra-cli/src/build/driver.rs)
+first rejects an over-budget response and an error before selection.
+It then injects an error after a real move, repeats with a damaged
+executable and retries successfully. It checks the response and
+the independently reopened slot separately. The [writer interruption
+matrix](13-publication.md#publication-results-on-f7e0c2258) covers
+process termination during publication. The CLI exposes no fault switch.
+
+Windows and the [Linux host job](https://github.com/nahharris/vibra/actions/runs/52147747101/job/161251389115)
+both exercised substitution of the verified executable and coordination
+file. Linux also exercised output root substitution. Windows prevented
+the rename, so its [writer test](../../../../../crates/vibra-build/tests/publication/writer.rs)
+checked ordinary publication instead. Linux skipped the two case alias
+retirement controls on its case-sensitive volume. Both hosts reported
+the same pinned versions and archive digests as their earlier runs.
+
 The [Windows](https://github.com/nahharris/vibra/actions/runs/52147747101/job/161251388959)
 and [Linux](https://github.com/nahharris/vibra/actions/runs/52147747101/job/161251389041)
 corpus jobs each passed 1,940 cases, including all 11 `nativeV1` cases, with zero failed,
