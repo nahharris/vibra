@@ -63,3 +63,8 @@ pub use emit::{GENERATED, Listing, Object, emit, emit_with_listing};
 pub use error::EmitError;
 pub use function::{CALLS, op_code};
 pub use target::{Architecture, HOST_TRIPLE, ObjectFormat, SUPPORTED_TRIPLES, Target};
+
+/// Version of the generator that emitted the object.
+pub const GENERATOR_VERSION: &str = cranelift_codegen::VERSION;
+/// ABI written in every generated program descriptor.
+pub const RUNTIME_ABI: u32 = vibra_nexus_bridge::ABI_VERSION;

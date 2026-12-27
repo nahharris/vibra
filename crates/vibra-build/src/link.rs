@@ -129,6 +129,9 @@ impl fmt::Display for LinkCommand {
     }
 }
 
+pub(crate) const MSVC_OPTIONS: &[&str] =
+    &["/NOLOGO", "/MACHINE:X64", "/SUBSYSTEM:CONSOLE"];
+
 /// The link command for `object` and `archive` into `output`:
 ///
 /// ```text
@@ -145,11 +148,7 @@ pub fn link_command(
     archive: &Path,
     output: &Path,
 ) -> LinkCommand {
-    let mut args: Vec<OsString> = vec![
-        "/NOLOGO".into(),
-        "/MACHINE:X64".into(),
-        "/SUBSYSTEM:CONSOLE".into(),
-    ];
+    let mut args = MSVC_OPTIONS.iter().map(OsString::from).collect::<Vec<_>>();
     args.push(prefixed("/OUT:", output));
     args.push(object.into());
     args.push(archive.into());

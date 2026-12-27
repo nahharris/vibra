@@ -155,6 +155,9 @@ jobs:
           --exclude vibra-cli --exclude vibra-workspace
           --exclude vibra-conformance --exclude vibra-types
 
+      - name: Record pinned system pair and relocated exit
+        run: cargo test --locked --offline -p vibra-build --all-features --test it -- pair::pinned_pair --exact --show-output
+
   # The four suites that take minutes, one job each, so the pipeline takes as
   # long as the slowest of them and not their sum. Three of them drive the
   # engine through code that does not differ by platform, so a pull request
@@ -324,6 +327,9 @@ jobs:
           cargo test --locked --offline --workspace --all-targets --all-features
           --no-fail-fast
           ${{ github.event_name != 'push' && '--exclude vibra-cli --exclude vibra-workspace --exclude vibra-types' || '' }}
+
+      - name: Record pinned system pair and relocated exit
+        run: cargo test --locked --offline -p vibra-build --all-features --test it -- pair::pinned_pair --exact --show-output
 
       # As in `test-suite`.
       - name: Stack budget in an unoptimized build

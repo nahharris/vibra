@@ -1018,8 +1018,9 @@ defines selection, confinement and the lifetime of a returned path.
 
 Every field is required, except where a table of this section says that a
 field is omitted. A digest or an identity is `sha256:` and 64 lower-case
-hexadecimal digits. Text is sorted by its UTF-8 bytes, and a sorted list has
-no repeated key.
+hexadecimal digits, except for the compound declaration identities in
+[target evidence](#target-evidence). Text is sorted by its UTF-8 bytes,
+and a sorted list has no repeated key.
 
 An output's `path` is relative to the generation directory, so it is the
 executable's file name alone. `outputs` does not list the manifest, whose
@@ -1091,7 +1092,9 @@ embedded standard library.
 
 - `path` and `seed` are the canonical path and the identity the witness
   record gives the declaration. An `impl` block that a choice names is listed
-  by its own.
+  by its own. For a member of an `impl` block, including an associated
+  type choice, `seed` MUST be the block's identity followed by `.` and
+  the member's identifier, as in the [index](05-tooling.md#index-records).
 - A recursive group is reached whole, since each member reaches every other,
   and its members have one `witness`.
 - A module is no entry of the list. It has neither a claim nor a witness.

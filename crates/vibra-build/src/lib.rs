@@ -8,6 +8,10 @@
 //! the runtime archive into an executable. [`build_target`] does all of it:
 //! [`build_object`], which writes nothing, and [`link_object`].
 //!
+//! [`produce_pair`] requires the installed profile, verifies a private
+//! copy of the exact system archive and reopens both staged files. It
+//! does not select a generation or run the program.
+//!
 //! A harness root has no target to prepare: [`build_root_object`] lowers a
 //! checked program whose entry is the root and emits it with a root record
 //! where the object of a target holds its launch record, and [`build_root`]
@@ -49,6 +53,8 @@ mod cc;
 mod contents;
 mod error;
 mod link;
+pub mod manifest;
+mod pair;
 mod pipeline;
 mod profile;
 mod sources;
@@ -70,6 +76,7 @@ pub use link::{
     ArchiveProfile, LinkCommand, SYSTEM_LIBRARIES, archive, link_command,
     link_environment, run_link,
 };
+pub use pair::{StagedPair, produce_pair};
 pub use pipeline::{
     BuildOptions, Built, OBJECT_FILE, build_object, build_root, build_root_object,
     build_root_program, build_target, link_object, root_program_object,

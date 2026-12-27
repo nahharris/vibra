@@ -1,9 +1,8 @@
 # M3 step 12 · Pinned executable and manifest
 
-**Preflight only.** [Step 12](../steps/12.md) depends on the merged
-[build contract](01-build-contract.md). This record identifies the prior
-observations, intended controls and gaps. No M3 toolchain, archive or
-launch is qualified here. The public `command build` gap stays open.
+**In progress.** [Step 12](../steps/12.md) follows the merged
+[build contract](01-build-contract.md) at `b5565d348`. The public
+`command build` gap stays open.
 
 ## Independent observations
 
@@ -40,14 +39,50 @@ manifest. A changed archive cannot supply its own new expected digest.
 | `archivePin` | The exact system archive reaches the linker | Refuse an unreadable archive, a same-target harness, an unrecognized archive and a modified system archive with a newer timestamp |
 | `embeddedInputs` | Read back ABI, registry, launch record and origin table against the checked target | Swap the origin table or the launch requirements while keeping the executable digest consistent with the supplied bytes |
 
-The [existing link path](../../../../../crates/vibra-build/src/pipeline.rs)
-lets an unrecognized archive reach the linker. The public producer needs
-positive identification before link. Keep the observed bytes paired
-with what the linker reads, including when the installed file is replaced
-between inspection and link. The existing
-[object producer](../../../../../crates/vibra-codegen/src/emit.rs)
-returns only the object and its target. Retain the exact launch and
-origin bytes from emission for an independent read-back comparison.
+## Checked declarations and manifest
+
+[Entry evidence](../../../../../crates/vibra-workspace/src/identity/evidence.rs)
+walks the checked witness records through uses and choices, including
+the embedded library. The [workspace cases](../../../../../crates/vibra-workspace/tests/it/build_evidence.rs)
+also compare with the whole snapshot and exercise changes outside the
+entry's dependencies. Compiler-owned types with no written fields or
+cases have an empty order. A signature without a represented type
+states its binders alone, following chapter 05.
+
+The [manifest reader](../../../../../crates/vibra-build/src/manifest.rs)
+checks the typed record, the exact file layout, the cross-field relations
+and the executable digest. The two fixed pairs have only bare digest
+seeds. An implementation member in a real build has a compound seed
+such as a block digest followed by `.equal`, as the index requires.
+Chapter 04 and both readers now distinguish these seeds from the hashes
+in the other fields. The real fixture calls `Equatable.equal` on `U8`.
+
+## Staging and package controls
+
+The [package assembler](../../../../../crates/vibra-build/package_archive.py)
+copies the completed system archive into a fresh
+`vibra-toolchain/<triple>/` beside the binary. It supplies the archive
+digest in `archive.vibon`, a closed `@archivePin.v1` record with `triple`
+and `digest`. The installed [profiles](../../../../../crates/vibra-build/src/profile.rs)
+carry the three expected tool versions. Neither discovery nor project
+input can choose a new expected value.
+
+The [producer](../../../../../crates/vibra-build/src/pair.rs) hashes and
+identifies one buffer and links a private copy. It retains the exact
+descriptor inputs passed to emission, checks those bytes in the linked
+output, then reopens the pair. Byte presence does not establish the
+descriptor's pointer relationships. The [process test](../../../../../crates/vibra-build/tests/it/pair.rs)
+also follows the relocations in the object, exercises admission with
+changed launch and origin bytes, and runs the relocated executable after
+removing its manifest. The later independent audit is [03](../steps/03.md).
+
+The test installs a copy of the test runner in an isolated directory
+and uses Python 3 on the packaging host. It restores the original
+packaged archive after mutations. The tested driver discovers its
+installation from its own executable. The launched program needs
+neither Python nor Rust. The test's intended exit is 7 with both streams
+empty. CI repeats `pair::pinned_pair` with `--exact --show-output` to
+record the tool versions and digests from each job.
 
 ## Hosted evidence still required
 
