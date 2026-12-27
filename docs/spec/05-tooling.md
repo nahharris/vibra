@@ -1757,9 +1757,10 @@ fields MUST be present and non-null together on success only.
 | Project capture failed | `@command.diagnostics`, 1, `refuted` | Empty, capture diagnostics |
 | Absent, ambiguous or non-binary selection | `@command.invalidInput`, 2, `unknown` | Empty, no diagnostic |
 | Check prevents admission | `@command.diagnostics`, 1, `refuted` or `unknown` under the ordinary limit and obligation rules | Failed build payload, check diagnostics |
+| Unsupported or non-host triple | `@command.operationalFailure`, 3, `unknown` | Failed build payload, `@tool.unsupportedTarget` |
 | Checked program exceeds a native representation limit | `@command.diagnostics`, 1, `unknown` | Failed build payload, one `@tool.limitExceeded` without a location |
 | Invalid checked program detected by the toolchain | `@command.trap`, 5, `unknown` | Failed build payload, `@runtime.invalidCheckedProgram` |
-| [Driver refusal](#native-driver-refusals), including a failed reopen after publication | `@command.operationalFailure`, 3, `unknown` | Failed build payload, the first driver error |
+| Remaining [driver refusal](#native-driver-refusals), including a failed reopen after publication | `@command.operationalFailure`, 3, `unknown` | Failed build payload, the first driver error |
 | Complete pair published and verified on reopen | `@command.ok`, 0, `passed` | Full build payload for this generation |
 
 After a successful check, `m1Default` allows 65,536 slots per native
@@ -1981,6 +1982,10 @@ with no location. Its diagnostic message MUST identify the binary target,
 requested triple and toolchain even when discovery fails.
 
 1. Reject an unsupported or non-host triple (`@tool.unsupportedTarget`).
+   For a supported host, the tool MUST check the [native representation
+   limits](#build-results) before discovering link tools or preparing
+   output paths. A function that exceeds the backend's code size or
+   representation limit counts as `nativeBuildSize`.
 2. Discover the linker (`@tool.missingLinkTool` if absent), then the
    required SDK or sysroot (`@tool.missingSdk` if absent). On Linux the
    compiler driver is the link tool. Its absence is `@tool.missingLinkTool`.
@@ -1988,6 +1993,8 @@ requested triple and toolchain even when discovery fails.
    during discovery are `@tool.missingSdk`.
 3. Check installed versions in SDK, compiler, linker order against the
    exact versions supplied by the installed Vibra profile for that triple.
+   A CLI invoked through a symbolic link MUST locate its installation
+   beside the resolved executable.
    A missing required pin, unrecognized version or mismatch is
    `@tool.incompatibleToolchain`. The version discovered on this machine
    MUST NOT supply its own expected value.

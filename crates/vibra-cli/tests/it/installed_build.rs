@@ -270,6 +270,14 @@ fn installed_build_selects_both_entries_and_retires_after_release() {
     assert_eq!(bad["payload"]["triple"], unsupported);
     assert_eq!(bad["payload"]["target"], "@app");
     assert!(!root.join(".vibra-build").exists());
+    #[cfg(unix)]
+    let first = {
+        let alias = tree.join("vibra-link");
+        std::os::unix::fs::symlink(&cli, &alias).unwrap();
+        let response = invoke(&alias, &tree, &args, 0);
+        selected(&app, &root, &response, "@app", triple, identity)
+    };
+    #[cfg(not(unix))]
     let first = build();
     let original = fs::read(first.executable()).unwrap();
     let current = app.path().join("current.vibon");
@@ -510,6 +518,24 @@ fn frame_excess(triple: &str) {
     let second = both["diagnostics"][1]["message"].as_str().unwrap();
     assert!(second.contains("outputBytes"));
     unselected(&slot);
+
+    let (exit, foreign) = envelope_in(
+        tree.path(),
+        &["--format", "json", "build", "--target", "unsupported"],
+    );
+    assert_eq!(exit, 3, "{foreign}");
+    assert_eq!(codes(&foreign), ["@tool.unsupportedTarget"]);
+    unselected(&slot);
+
+    let overlap = TempDir::project(
+        "frame-before-output",
+        &project.replace("src/app", ".vibra-build/app"),
+        &[(".vibra-build/app/main.vib", &source)],
+    );
+    let before = contents(overlap.path());
+    let (limited, _) = budgeted(&overlap, OUTPUT_LIMIT, 1);
+    limit_response(&limited, &["nativeBuildSize"], &target, triple);
+    assert_eq!(contents(overlap.path()), before);
 }
 
 fn publication_budget(triple: &str) {

@@ -269,3 +269,15 @@ fn build(
     };
     Ok((object, listing))
 }
+
+#[test]
+fn native_function_limits_are_distinct_from_backend_defects() {
+    use cranelift_codegen::CodegenError;
+    use cranelift_module::ModuleError::Compilation;
+
+    for limit in [CodegenError::CodeTooLarge, CodegenError::ImplLimitExceeded] {
+        assert!(matches!(function_error(Compilation(limit)), EmitError::TooLarge(_)));
+    }
+    let other = CodegenError::Unsupported("unknown instruction".into());
+    assert!(matches!(function_error(Compilation(other)), EmitError::Backend(_)));
+}

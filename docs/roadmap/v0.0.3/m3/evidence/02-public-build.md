@@ -7,6 +7,16 @@ same portable identity for each of the three successful cases.
 
 ## Hosted prerequisites
 
+The [response order](../../../../spec/05-tooling.md#build-results) and
+[driver order](../../../../spec/05-tooling.md#native-driver-refusals)
+meet at the host check. An unsupported triple has no native representation
+to measure. On a supported host the checked program's size is observable
+before discovery and staging. Exercise both outcomes with one oversized
+frame, including a conflicting output root. Separately inject the two
+typed backend size errors and an unrelated backend error at the conversion
+boundary. On Unix invoke a symlink outside the installation and verify
+the selected pair. The link directory has no archive or pins.
+
 Start each job from its own checkout. In the [workflow](../../../../../.github/workflows/ci.yml)
 the Linux and Windows corpus jobs currently build just the harness
 archive. Build the system archive separately with the locked offline
