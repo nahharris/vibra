@@ -287,6 +287,46 @@ fn a_selected_failure_carries_its_diagnostics() {
 }
 
 #[test]
+fn a_native_size_limit_keeps_the_selection_until_output_exhaustion() {
+    let mut failed = bare(CommandOutcome::Diagnostics);
+    failed.workspace_revision = Some(digest("0"));
+    failed.payload = Payload::Build(Box::new(not_built()));
+    failed.status = Status::Unknown;
+    failed.limits.complete = false;
+    failed.limits.reached.push("nativeBuildSize".to_owned());
+    let warning = diagnostic(DiagnosticCode::StyleCasing);
+    let limit = diagnostic(DiagnosticCode::ToolLimitExceeded);
+    failed.diagnostics = vec![warning, limit];
+    let good = failed.to_validated_value().expect("native size limit");
+    assert_eq!(good["payload"]["target"], "@hello");
+    assert_eq!(good["payload"]["triple"], WINDOWS);
+    let mut wrong = good.clone();
+    wrong["limits"]["complete"] = json!(true);
+    rejected(&wrong, "a complete observation");
+    wrong = good.clone();
+    wrong["status"] = json!("refuted");
+    rejected(&wrong, "a refutation");
+    wrong = good.clone();
+    wrong["diagnostics"][1]["primarySpan"]["sourceId"] = json!("src/main.vib");
+    rejected(&wrong, "a source location");
+    wrong = good.clone();
+    wrong["diagnostics"] = json!([good["diagnostics"][0]]);
+    rejected(&wrong, "a warning alone");
+    accepted(&good, "the restored size limit");
+
+    let over = failed.exhausted("outputBytes", limit_exceeded());
+    let both = over.to_validated_value().expect("both limits");
+    let reached = json!(["nativeBuildSize", "outputBytes"]);
+    assert_eq!(both["limits"]["reached"], reached);
+    assert_eq!(both["payload"]["target"], "");
+    assert_eq!(both["payload"]["triple"], "");
+    let mut missing = both.clone();
+    missing["diagnostics"] = json!([both["diagnostics"][0]]);
+    rejected(&missing, "two limits need two diagnostics");
+    accepted(&both, "the restored exhausted response");
+}
+
+#[test]
 fn driver_refusals_are_single_errors_without_a_location() {
     let outcome = CommandOutcome::OperationalFailure;
     for code in [

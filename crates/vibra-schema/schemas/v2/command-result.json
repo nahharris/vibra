@@ -451,24 +451,57 @@
           "diagnostics": {
             "items": {
               "if": { "$ref": "#/$defs/driverError" },
-              "then": {
-                "properties": {
-                  "level": { "const": "@error" },
-                  "primarySpan": {
-                    "const": {
-                      "sourceId": null,
-                      "start": 0,
-                      "end": 0,
-                      "startPosition": { "line": 1, "column": 1 },
-                      "endPosition": { "line": 1, "column": 1 }
-                    }
-                  }
-                }
-              }
+              "then": { "$ref": "#/$defs/unlocatedBuildError" }
             }
           }
         },
         "allOf": [
+          {
+            "if": {
+              "properties": {
+                "limits": {
+                  "properties": { "reached": { "contains": { "const": "nativeBuildSize" } } }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "result": { "const": "@command.diagnostics" },
+                "status": { "const": "unknown" },
+                "workspaceRevision": { "type": "string" },
+                "limits": {
+                  "properties": {
+                    "reached": { "enum": [["nativeBuildSize"], ["nativeBuildSize", "outputBytes"]] },
+                    "complete": { "const": false }
+                  }
+                },
+                "diagnostics": {
+                  "items": {
+                    "if": { "$ref": "#/$defs/limitError" },
+                    "then": { "$ref": "#/$defs/unlocatedBuildError" },
+                    "else": { "properties": { "level": { "const": "@warning" } } }
+                  }
+                }
+              },
+              "if": { "$ref": "#/$defs/exhausted" },
+              "then": {
+                "properties": {
+                  "diagnostics": {
+                    "minItems": 2, "maxItems": 2,
+                    "items": { "$ref": "#/$defs/limitError" }
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "diagnostics": {
+                    "contains": { "$ref": "#/$defs/limitError" },
+                    "maxContains": 1
+                  }
+                }
+              }
+            }
+          },
           {
             "if": {
               "properties": {
@@ -861,6 +894,24 @@
       },
       "required": ["command", "result"],
       "not": { "$ref": "#/$defs/refusedHold" }
+    },
+    "limitError": {
+      "required": ["code"],
+      "properties": { "code": { "const": "@tool.limitExceeded" } }
+    },
+    "unlocatedBuildError": {
+      "properties": {
+        "level": { "const": "@error" },
+        "primarySpan": {
+          "const": {
+            "sourceId": null,
+            "start": 0,
+            "end": 0,
+            "startPosition": { "line": 1, "column": 1 },
+            "endPosition": { "line": 1, "column": 1 }
+          }
+        }
+      }
     },
     "driverError": {
       "description": "The first failed stage of a checked binary build, with no source location.",

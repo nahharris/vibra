@@ -55,6 +55,18 @@ second refusal and attach a refusal to a successful result. The generic
 case matcher compares source identifiers only when an expected source
 is present. The build response must also prove absence of a source.
 
+The [native refusal tests](../../../../../crates/vibra-build/tests/it/refusal.rs)
+classify an oversized frame or emitted table as `@tool.limitExceeded`.
+A valid check followed by 65,537 origin rows would otherwise have no
+result in the table. The schema vector keeps the selected target on
+`nativeBuildSize`, then forces `outputBytes` and requires both limit
+diagnostics with no output or target in the exhausted payload.
+
+The [operation inventory](../../../../../crates/vibra-cli/tests/it/inventory.rs)
+compares all 13 public case operations with chapter 07. Registering
+`workspaceBuild` under `nativeV1` leaves the unsupported command's
+capability lists empty until step 02.
+
 ## Producer handoff
 
 The [portable producer](../../../../../crates/vibra-workspace/src/identity/build.rs)

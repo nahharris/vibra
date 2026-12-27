@@ -223,7 +223,9 @@ limit a command reaches is `@tool.limitExceeded` and is named in
 `limits.reached`: the reduction limit of a compile-time evaluation is
 `compileTimeReductions`, of an `eval` `evalReductions`, and of one test item
 `testReductions`; the derivation limit of the discharge of an obligation is
-`proofDerivations`; the bound on the JSON envelope is `outputBytes`.
+`proofDerivations`. The bound on the JSON envelope is `outputBytes`.
+The [native representation limits](#build-results) share the name
+`nativeBuildSize`.
 `m1Default` allows an `eval` 10,000,000 reductions, a test item 100,000,000,
 and an envelope 16 MiB, and charges an operation of the test world 1,024
 reductions and one more per byte it moves. The data an operation moves is
@@ -450,7 +452,7 @@ Every structured response is a closed object with these fields:
   and engine version. `reached` lists the names of the limits reached, in order:
   `"memory"` for the memory limit, and `"sourceNesting"`,
   `"compileTimeReductions"`, `"evalReductions"`, `"testReductions"`,
-  `"proofDerivations"`, and `"outputBytes"` for the limits of
+  `"proofDerivations"`, `"nativeBuildSize"`, and `"outputBytes"` for the limits of
   [Program arguments, execution and evaluation](#program-arguments-execution-and-evaluation).
   `complete` is `false` after truncation or exhaustion.
 - `approvals` lists `{target, identity, state, causes}` for every approval
@@ -1751,9 +1753,20 @@ fields MUST be present and non-null together on success only.
 | Project capture failed | `@command.diagnostics`, 1, `refuted` | Empty, capture diagnostics |
 | Absent, ambiguous or non-binary selection | `@command.invalidInput`, 2, `unknown` | Empty, no diagnostic |
 | Check prevents admission | `@command.diagnostics`, 1, `refuted` or `unknown` under the ordinary limit and obligation rules | Failed build payload, check diagnostics |
+| Checked program exceeds a native representation limit | `@command.diagnostics`, 1, `unknown` | Failed build payload, one `@tool.limitExceeded` without a location |
 | Invalid checked program detected by the toolchain | `@command.trap`, 5, `unknown` | Failed build payload, `@runtime.invalidCheckedProgram` |
 | [Driver refusal](#native-driver-refusals), including a failed reopen after publication | `@command.operationalFailure`, 3, `unknown` | Failed build payload, the first driver error |
 | Complete pair published and verified on reopen | `@command.ok`, 0, `passed` | Full build payload for this generation |
+
+After a successful check, `m1Default` allows 65,536 slots per native
+function frame, 65,536 origin rows, 16 MiB of encoded origins, 1 MiB
+of launch record, 1,024 entry parameters, 2²⁴ entries per descriptor
+table and 1 GiB per byte or string constant. A count or offset must
+also fit its native representation. Equality fits. On the first excess
+the tool MUST stop before linking, report which bound it reached, set
+`limits.reached` to `["nativeBuildSize"]` and set `complete` to `false`.
+Keep the selected target and triple. If the response also exceeds the
+output bound, append `outputBytes` and use the exhausted payload below.
 
 Keep check warnings in order. The ordinary limit rules override the
 table. Before moving a selection record, the tool MUST budget the largest
