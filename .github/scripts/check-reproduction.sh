@@ -15,6 +15,14 @@ case "$RUNNER_OS" in
         grep -F "certificate bytes = 0" "$log"
         grep -F "reproducible link entries = 1" "$log"
         ;;
+    Linux)
+        triple=x86_64-unknown-linux-gnu
+        bash .github/scripts/offline.sh "$installation" | tee "$log"
+        grep -F "offline control: " "$log"
+        grep -F "CC sysroot " "$log"
+        grep -F "Linux driver order: " "$log"
+        grep -F "ELF build IDs " "$log" | grep -F "ordered libraries"
+        ;;
     *) echo "No reproduction checks for $RUNNER_OS" >&2; exit 1 ;;
 esac
 grep -F "fixed project and installation digests " "$log"

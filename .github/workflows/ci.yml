@@ -169,8 +169,7 @@ jobs:
         shell: bash
         run: bash .github/scripts/check-build.sh
 
-      - name: Refuse substituted Windows SDK and compiler versions
-        if: runner.os == 'Windows'
+      - name: Refuse substituted tools and restore the pinned selection
         shell: bash
         run: bash .github/scripts/check-substitutions.sh
 
@@ -331,9 +330,8 @@ jobs:
         if: runner.os == 'Linux'
         run: cargo run --locked --offline -p vibra-conformance --bin fuzz -- --profile ci-smoke
 
-      - name: Compare two offline Windows builds at different paths
+      - name: Compare two offline builds at different paths
         id: compare_pairs
-        if: runner.os == 'Windows'
         shell: bash
         run: bash .github/scripts/check-reproduction.sh target/debug
 

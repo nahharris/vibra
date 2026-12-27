@@ -157,7 +157,7 @@ three hosts. Step 08 needs both 03 and 07, plus the C5 decision.
 | 02 | X3-23 | [Build a binary](steps/02.md) | 12, 13 | landed | On merge of [#507](https://github.com/nahharris/vibra/pull/507) · [hosted evidence](evidence/02-public-build.md) |
 | 03 | X3-23 | [Identity and admission audit](steps/03.md) | 02 | not started | — |
 | 04 | X3-24 | [Windows reproduction](steps/04.md) | 02 | in progress | [#510](https://github.com/nahharris/vibra/pull/510) · `v003-m3/04-windows-reproduction` · [Windows observations](evidence/04-reproduction.md#windows-baseline) |
-| 05 | X3-24 | [Linux reproduction](steps/05.md) | 02 | not started | — |
+| 05 | X3-24 | [Linux reproduction](steps/05.md) | 02 | in progress | `v003-m3/05-linux-reproduction` · [registered observations](evidence/05-linux.md) |
 | 06 | X3-24 | [macOS reproduction](steps/06.md) | 02 | not started | — |
 | 07 | X3-25 | [Package and install](steps/07.md) | 04, 05, 06 | not started | — |
 | 08 | X3-26 | [Qualification text](steps/08.md) | 03, 07 | not started | — |

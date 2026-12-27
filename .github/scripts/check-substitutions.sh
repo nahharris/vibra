@@ -8,6 +8,10 @@ case "$RUNNER_OS" in
         probe=discovery::substituted_windows_tools_are_refused_before_linking
         markers=("Windows SDK substitution" "Windows compiler substitution")
         ;;
+    Linux)
+        probe=profile::scripts::changing_the_first_linux_driver_cannot_replace_the_pinned_compiler
+        markers=("Linux discovery order")
+        ;;
     *) echo "No tool substitution probe for $RUNNER_OS" >&2; exit 1 ;;
 esac
 cargo test --locked --offline -p vibra-build --all-features --test it -- \
