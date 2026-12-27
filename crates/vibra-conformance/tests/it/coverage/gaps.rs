@@ -690,6 +690,10 @@ fn assert_installed_build_inventory() {
     assert_eq!(build["operations"], serde_json::json!(["workspaceBuild"]));
     assert_eq!(build["profiles"], serde_json::json!(["nativeV1"]));
     // The public build operation has no MCP counterpart or command alias.
+    let mut servers = capabilities.iter().filter(|row| row["command"] == "mcp");
+    let server = servers.next().expect("mcp capability");
+    assert!(servers.next().is_none(), "duplicate mcp capability");
+    assert_eq!(server["operations"], serde_json::json!([]));
     for row in capabilities {
         let operations = row["operations"].as_array().expect("operations");
         if operations

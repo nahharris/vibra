@@ -186,6 +186,10 @@ jobs:
           cargo test --locked --offline -p vibra-fs-scope --all-features --test it -- retire:: --show-output
           cargo test --locked --offline -p vibra-build --all-features --test it -- pair:: --show-output
 
+      - name: Verify build identities, installed pins and runtime admission
+        shell: bash
+        run: bash .github/scripts/check-identity.sh
+
   # The four suites that take minutes, one job each, so the pipeline takes as
   # long as the slowest of them and not their sum. Three of them drive the
   # engine through code that does not differ by platform. A pull request
@@ -249,6 +253,7 @@ jobs:
         run: |
           cargo test --locked --offline -p vibra-conformance --all-targets --all-features | tee "$RUNNER_TEMP/host-tests.log"
           grep -F 'test coverage::gaps::atk_native_gaps_complete_and_true ... ok' "$RUNNER_TEMP/host-tests.log"
+          bash .github/scripts/check-boundaries.sh
 
       - name: Run the full CLI and schema suites and record installed builds
         if: ${{ matrix.package == 'vibra-cli' && runner.os == 'Linux' }}
@@ -435,10 +440,15 @@ jobs:
           cargo test --locked --offline -p vibra-fs-scope --all-features --test it -- retire:: --show-output
           cargo test --locked --offline -p vibra-build --all-features --test it -- pair:: --show-output
 
+      - name: Verify build identities, installed pins and runtime admission
+        shell: bash
+        run: bash .github/scripts/check-identity.sh
+
       - name: Confirm the installed command inventory ran and record the corpus totals
         shell: bash
         run: |
           grep -F 'test coverage::gaps::atk_native_gaps_complete_and_true ... ok' "$RUNNER_TEMP/host-tests.log"
+          bash .github/scripts/check-boundaries.sh
           grep -F 'nativeV1 conformance:' "$RUNNER_TEMP/corpus.log"
           grep -F ' matched, ' "$RUNNER_TEMP/corpus.log"
           grep -F 'conformance total:' "$RUNNER_TEMP/corpus.log"

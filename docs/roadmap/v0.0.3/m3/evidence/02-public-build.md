@@ -597,3 +597,21 @@ belong to `1e31a1b46`. The follow-up workflow prints the inventory
 test result at the end of each host's suite and repeats the macOS
 corpus totals from the same run. Reproducibility and release
 qualification remain separate gates.
+
+### Final verification
+
+The [final workflow](https://github.com/nahharris/vibra/actions/runs/52153294511)
+ran on `b10c49212`. GitHub cancelled the first [macOS attempt](https://github.com/nahharris/vibra/actions/runs/52153294511/job/161269024027)
+before assigning a runner. The following observations come from the retry.
+
+| Host | Installed inventory audit | Public build cases and full corpus | Relocated launches |
+| --- | --- | --- | --- |
+| Linux x86-64 | [378 passed, one ignored](https://github.com/nahharris/vibra/actions/runs/52153294511/job/161276843501) | [11 and 1,940 passed](https://github.com/nahharris/vibra/actions/runs/52153294511/job/161276822311) | [Explicit 0 and 7, inferred 0](https://github.com/nahharris/vibra/actions/runs/52153294511/job/161276821139) |
+| Windows x64 | [377 passed, one ignored](https://github.com/nahharris/vibra/actions/runs/52153294511/job/161276816905) | [11 and 1,940 passed](https://github.com/nahharris/vibra/actions/runs/52153294511/job/161276829134) | [Explicit 0 and 7, inferred 0](https://github.com/nahharris/vibra/actions/runs/52153294511/job/161276843293) |
+| macOS arm64 | [Inventory passed](https://github.com/nahharris/vibra/actions/runs/52153294511/job/161276775203) | [11 and 1,940 passed](https://github.com/nahharris/vibra/actions/runs/52153294511/job/161276775203) | [Explicit 0 and 7, inferred 0](https://github.com/nahharris/vibra/actions/runs/52153294511/job/161276775203) |
+
+The 1,940 cases include the 11 public build cases. All hosts reported
+zero failures, unknowns or unavailable cases. Each execution engine
+matched all 527 cases per host with zero pending, unavailable or failed.
+All 13 checks passed. [#507](https://github.com/nahharris/vibra/pull/507)
+merged into M3 as `7259c882e`.
