@@ -119,9 +119,15 @@ Vibra source, and holds data only.
 ## Try the pre-alpha
 
 The language is specified in [the documentation](docs/index.md) and is being
-implemented for [v0.0.2](docs/roadmap/v0.0.2/README.md). The
+implemented for [v0.0.3](docs/roadmap/v0.0.3/README.md). The
 [v0.0.1 binaries](https://github.com/nahharris/vibra/releases) run the
-earlier S-expression syntax, not this one.
+earlier S-expression syntax.
+
+With a [native build package](docs/manual/getting-started.md#install-a-native-build-package)
+for Windows x64, Linux x86-64 or macOS arm64, run `vibra-install --requirements`
+to check which system tools to install. The package includes the compiler,
+standard library and pinned runtime. See [Build a native executable](docs/manual/projects.md#build-a-native-executable)
+for a complete example.
 
 To build the CLI from source with the pinned Rust toolchain:
 

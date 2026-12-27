@@ -159,8 +159,8 @@ three hosts. Step 08 needs both 03 and 07, plus the C5 decision.
 | 03 | X3-23 | [Identity and admission audit](steps/03.md) | 02 | not started | — |
 | 04 | X3-24 | [Windows reproduction](steps/04.md) | 02 | in progress | [#510](https://github.com/nahharris/vibra/pull/510) · `v003-m3/04-windows-reproduction` · [Windows observations](evidence/04-reproduction.md#windows-baseline) |
 | 05 | X3-24 | [Linux reproduction](steps/05.md) | 02 | in progress | [#511](https://github.com/nahharris/vibra/pull/511) · `v003-m3/05-linux-reproduction` · [registered observations](evidence/05-linux.md) |
-| 06 | X3-24 | [macOS reproduction](steps/06.md) | 02 | in progress | `v003-m3/06-macos-reproduction` · [registered observations](evidence/06-macos.md) |
-| 07 | X3-25 | [Package and install](steps/07.md) | 04, 05, 06 | not started | — |
+| 06 | X3-24 | [macOS reproduction](steps/06.md) | 02 | in progress | [#513](https://github.com/nahharris/vibra/pull/513) · `v003-m3/06-macos-reproduction` · [registered observations](evidence/06-macos.md) |
+| 07 | X3-25 | [Package and install](steps/07.md) | 04, 05, 06 | in progress | `v003-m3/07-package-install` · [package controls](evidence/07-package.md) · [runtime controls](evidence/07-runtime.md) |
 | 08 | X3-26 | [Qualification text](steps/08.md) | 03, 07 | not started | — |
 | 09 | X3-26 | [Required jobs](steps/09.md) | 08 | not started | — |
 | 10 | X3-26 | [Published inventory](steps/10.md) | 09 | not started | — |
