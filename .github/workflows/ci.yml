@@ -164,11 +164,15 @@ jobs:
           cargo test --locked --offline -p vibra-workspace --all-features
           --lib --test it -- build_identity:: build_evidence:: identity::evidence::
 
-      - name: Record pinned system pair and relocated exit
+      - name: Record publication, filesystem coverage and relocated exit
         shell: bash
         run: |
           echo "image $ImageOS $ImageVersion"
-          grep -F 'system::publication::tests::' "$RUNNER_TEMP/host-tests.log"
+          for group in contention crash faults guards reader retirement writer; do
+            grep -F "system::publication::tests::${group}::" "$RUNNER_TEMP/host-tests.log"
+          done
+          # Keep per-volume NOT RUN explanations visible even when all Rust tests pass.
+          cargo test --locked --offline -p vibra-fs-scope --all-features --test it -- retire:: --show-output
           cargo test --locked --offline -p vibra-build --all-features --test it -- pair:: --show-output
 
   # The four suites that take minutes, one job each, so the pipeline takes as
@@ -350,11 +354,15 @@ jobs:
           cargo test --locked --offline -p vibra-workspace --all-features
           --lib --test it -- build_identity:: build_evidence:: identity::evidence::
 
-      - name: Record pinned system pair and relocated exit
+      - name: Record publication, filesystem coverage and relocated exit
         shell: bash
         run: |
           echo "image $ImageOS $ImageVersion"
-          grep -F 'system::publication::tests::' "$RUNNER_TEMP/host-tests.log"
+          for group in contention crash faults guards reader retirement writer; do
+            grep -F "system::publication::tests::${group}::" "$RUNNER_TEMP/host-tests.log"
+          done
+          # Keep per-volume NOT RUN explanations visible even when all Rust tests pass.
+          cargo test --locked --offline -p vibra-fs-scope --all-features --test it -- retire:: --show-output
           cargo test --locked --offline -p vibra-build --all-features --test it -- pair:: --show-output
 
       # As in `test-suite`.
