@@ -38,7 +38,7 @@ pub fn publish_target(
     triple: &str,
     budget: impl FnOnce(&StagedPair, &Path) -> Result<(), BuildError>,
 ) -> Result<PathBuf, BuildError> {
-    let installed = pair::select(triple)?;
+    let plan = pair::plan_link(prepared, triple)?;
     let target = &prepared.plan().target;
     let slot = BuildSlot::for_snapshot(snapshot, target, triple)?;
     let files = BuildFiles { target, triple };
@@ -54,8 +54,8 @@ pub fn publish_target(
     // producer's scratch directory or traverse arbitrary contents.
     let root = files.fresh_dir(&temp.join(format!("vibra-{id}")))?;
     let work = root.join("link");
-    let archive = installed.profile.archive_file;
-    let result = pair::produce_with(snapshot, prepared, triple, &work, installed)
+    let archive = plan.profile.archive_file;
+    let result = pair::produce_with(snapshot, &work, plan)
         .and_then(|pair| slot.publish(&pair, |path| budget(&pair, path)));
     let cleanup = files.clear_stage(&root, &work, archive);
     result.and_then(|path| cleanup.map(|()| path))
@@ -198,7 +198,12 @@ impl BuildFiles<'_> {
         let path = std::env::current_exe().map_err(|error| {
             self.io_error("locate the toolchain", Path::new("vibra"), &error)
         })?;
-        Ok(path.with_file_name("vibra-toolchain").join(self.triple))
+        let executable = path.canonicalize().map_err(|error| {
+            self.io_error("resolve the installed executable", &path, &error)
+        })?;
+        Ok(executable
+            .with_file_name("vibra-toolchain")
+            .join(self.triple))
     }
 
     /// Create exactly one private directory. Never adopt an existing tree.

@@ -102,6 +102,8 @@ python crates/vibra-build/package_archive.py target/nexus-system/debug target/de
 The packaging command creates a new platform directory under
 `target/debug/vibra-toolchain`. It refuses to overwrite an existing
 installation. Keep that directory beside the CLI when you move it.
+If you put a symbolic link to the CLI on your PATH, leave the toolchain
+beside the original executable.
 Put the checkout's `target/debug` on your PATH for the example below.
 
 ### Build and launch a program

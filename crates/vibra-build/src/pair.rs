@@ -152,22 +152,35 @@ pub fn produce_pair(
     triple: &str,
     scratch: &Path,
 ) -> Result<StagedPair, BuildError> {
-    produce_with(snapshot, prepared, triple, scratch, select(triple)?)
+    let plan = plan_link(prepared, triple)?;
+    produce_with(snapshot, scratch, plan)
 }
 
-pub(crate) struct Installed {
+pub(crate) struct LinkPlan<'a> {
+    prepared: &'a PreparedTarget,
+    object: Object,
+    inputs: Inputs,
     pub(crate) profile: &'static Profile,
     versions: Versions,
     toolchain: LinkTools,
 }
 
-pub(crate) fn select(triple: &str) -> Result<Installed, BuildError> {
+pub(crate) fn plan_link<'a>(
+    prepared: &'a PreparedTarget,
+    triple: &str,
+) -> Result<LinkPlan<'a>, BuildError> {
     require_host(triple)?;
+    // Check representation limits before probing the machine. Keep the
+    // same object for linking, descriptor verification and provenance.
+    let (object, inputs) = target_object(prepared, triple)?;
     let sources = LinkSources::from_machine()?;
     let profile = sources.profile;
     let versions = profile.pins();
     let toolchain = LinkTools::select(triple, &sources, Some(&versions))?;
-    Ok(Installed {
+    Ok(LinkPlan {
+        prepared,
+        object,
+        inputs,
         profile,
         versions,
         toolchain,
@@ -176,22 +189,23 @@ pub(crate) fn select(triple: &str) -> Result<Installed, BuildError> {
 
 pub(crate) fn produce_with(
     snapshot: &SourceSnapshot,
-    prepared: &PreparedTarget,
-    triple: &str,
     scratch: &Path,
-    installed: Installed,
+    plan: LinkPlan<'_>,
 ) -> Result<StagedPair, BuildError> {
-    let Installed {
+    let LinkPlan {
+        prepared,
+        object,
+        inputs,
         profile,
         versions,
         toolchain,
-    } = installed;
+    } = plan;
+    let triple = profile.target.triple();
     let files = BuildFiles {
         target: &prepared.plan().target,
         triple,
     };
     let (identity, evidence) = prepared.build_evidence(snapshot).map_err(mismatch)?;
-    let (object, inputs) = target_object(prepared, triple)?;
     let installed = files.installation()?;
     let pin = system::archive_pin(&installed.join("archive.vibon"))?;
     let work_dir = files.fresh_dir(scratch)?;
