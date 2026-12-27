@@ -304,6 +304,42 @@ fn a_created_entry_has_the_mode_the_call_passes() {
     assert_eq!(mode("made.d"), 0o755 & mode("masked.d"));
 }
 
+/// Only the file asked for gets the execute permission, within what the
+/// process's mask left it, and a held file answers for its mode of the
+/// moment. The bytes decide nothing: a copy of them is not executable.
+#[test]
+fn only_the_file_made_executable_is_executable() {
+    let sandbox = Sandbox::new("executable");
+    let path = |name: &str| sandbox.inside().join(name);
+    let mode = |name: &str| {
+        let entry = fs::metadata(path(name)).unwrap();
+        entry.permissions().mode() & 0o7777
+    };
+    let root = sandbox.root();
+    let parent = root.open_parent(&[]).unwrap();
+    let mut program = parent.create_for_publish("program").unwrap();
+    let mut copy = parent.create_new("copy").unwrap();
+    program.write_all(NEW).unwrap();
+    copy.write_all(NEW).unwrap();
+    let before = mode("program");
+    assert!(!program.owner_executable().unwrap());
+    program.make_executable().unwrap();
+    assert!(program.owner_executable().unwrap());
+    assert_eq!(mode("program"), before | 0o100 | ((before & 0o044) >> 2));
+    assert!(!copy.owner_executable().unwrap());
+    assert_eq!(mode("copy"), before);
+
+    let held = root.open_read(&["program"]).unwrap();
+    assert!(held.owner_executable().unwrap());
+    // The group's and the others' permission is not the owner's.
+    for cleared in [0o644, 0o655] {
+        fs::set_permissions(path("program"), fs::Permissions::from_mode(cleared))
+            .unwrap();
+        assert!(!held.owner_executable().unwrap(), "{cleared:o}");
+    }
+    assert_eq!(fs::read(path("program")).unwrap(), NEW);
+}
+
 // Row `ATK-posix-rename-replaces`: the publish sequence with a second
 // descriptor holding `main.vib` open.
 #[test]

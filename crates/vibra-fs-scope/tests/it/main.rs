@@ -9,6 +9,7 @@
 //! standard error and returns; a NOT RUN case is never counted as passed.
 //! `posix` holds the rows of the POSIX adapter on the real filesystem, and
 //! `seam` the rows that drive it through the scripted system-call seam.
+//! `retire` holds the rows of a published directory and its removal.
 //! Every child process starts through `start_child`, which `children`
 //! checks.
 
@@ -27,6 +28,7 @@ mod controls;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod posix;
 mod publish;
+mod retire;
 mod seam;
 mod windows;
 
@@ -222,6 +224,12 @@ pub fn is_denied(error: &ScopeError) -> bool {
 
 pub fn is_io(error: &ScopeError) -> bool {
     matches!(error, ScopeError::Io(_))
+}
+
+/// The refusal to remove a directory that holds entries.
+pub fn is_not_empty(error: &ScopeError) -> bool {
+    matches!(error, ScopeError::Io(error)
+        if error.kind() == std::io::ErrorKind::DirectoryNotEmpty)
 }
 
 /// The bytes of `src/app/main.vib` before a publication of the POSIX rows.

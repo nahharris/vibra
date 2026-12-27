@@ -3,8 +3,9 @@
 //! Every system call the POSIX adapter makes goes through the one trait
 //! `Calls`, with one method per call: `open` and `openat`, `lstat`, `fstat`
 //! and `fstatat`, `statx`, `fstatfs`, `fdopendir`, `readdir`, and `closedir`,
-//! `renameat` and the no-replace rename, `unlinkat`, `mkdirat`, `fsync`, the
-//! `fcntl` of `F_FULLFSYNC`, `flock`, and `close`. Its real implementation is
+//! `renameat` and the no-replace rename, `unlinkat` of a file and of an empty
+//! directory, `mkdirat`, `fchmod`, `fsync`, the `fcntl` of `F_FULLFSYNC`,
+//! `flock`, and `close`. Its real implementation is
 //! the only code of the adapter that calls `libc`, and it exists on Linux and
 //! macOS only. Every method takes a descriptor and at most one name, never a
 //! path with a separator, except `open`, which acquires the root once, and
@@ -24,6 +25,7 @@
 use std::any::Any;
 use std::cell::RefCell;
 use std::fmt;
+use std::fs::File;
 use std::io;
 use std::path::Path;
 use std::rc::Rc;
@@ -71,6 +73,8 @@ pub enum Errno {
     NotSupported,
     /// `ENAMETOOLONG`: the name is too long.
     NameTooLong,
+    /// `ENOTEMPTY`: the directory holds entries.
+    NotEmpty,
     /// Any other value.
     Other(i32),
 }
@@ -86,6 +90,7 @@ impl Errno {
             Self::WouldBlock => io::ErrorKind::WouldBlock,
             Self::Invalid => io::ErrorKind::InvalidInput,
             Self::NotSupported => io::ErrorKind::Unsupported,
+            Self::NotEmpty => io::ErrorKind::DirectoryNotEmpty,
             Self::Loop
             | Self::NotDirectory
             | Self::IsDirectory
@@ -126,8 +131,13 @@ pub enum Call {
     RenameExclusive,
     /// `unlinkat(2)` of one name, without `AT_REMOVEDIR`.
     Unlinkat,
+    /// `unlinkat(2)` of one name with `AT_REMOVEDIR`, which removes an empty
+    /// directory and nothing else.
+    RemoveDirectory,
     /// `mkdirat(2)` of one name.
     Mkdirat,
+    /// `fchmod(2)` of a descriptor.
+    Fchmod,
     /// `fsync(2)` of a descriptor.
     Fsync,
     /// `fcntl(2)` with `F_FULLFSYNC` (macOS).
@@ -178,6 +188,8 @@ pub(crate) struct Stat {
     pub(crate) nlink: u64,
     /// `st_size`, the byte length of a regular file.
     pub(crate) size: u64,
+    /// The nine permission bits of `st_mode`.
+    pub(crate) permissions: u32,
 }
 
 /// What `fstatfs` says of the volume a descriptor is on.
@@ -234,6 +246,16 @@ pub(crate) enum How {
     Create,
 }
 
+/// What `unlinkat` removes. The other kind in the name's place fails the
+/// call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Remove {
+    /// An entry that is no directory: flags 0.
+    File,
+    /// An empty directory: `AT_REMOVEDIR`.
+    Directory,
+}
+
 /// The system calls of the POSIX adapter, one method each.
 pub(crate) trait Calls {
     /// `open(2)` of the root's `path` with `O_RDONLY | O_DIRECTORY |
@@ -267,10 +289,13 @@ pub(crate) trait Calls {
     /// nothing: `renameat2(2)` with `RENAME_NOREPLACE` on Linux,
     /// `renameatx_np(2)` with `RENAME_EXCL` on macOS.
     fn rename_exclusive(&self, dir: RawFd, from: &str, to: &str) -> Result<(), Errno>;
-    /// `unlinkat(2)` of `name` relative to `dir`, flags 0.
-    fn unlinkat(&self, dir: RawFd, name: &str) -> Result<(), Errno>;
+    /// `unlinkat(2)` of `name` relative to `dir`, with the flags of `what`.
+    fn unlinkat(&self, dir: RawFd, name: &str, what: Remove) -> Result<(), Errno>;
     /// `mkdirat(2)` of `name` relative to `dir`, mode `0o755`.
     fn mkdirat(&self, dir: RawFd, name: &str) -> Result<(), Errno>;
+    /// `fchmod(2)` of the descriptor of `file` to `permissions`. It takes the
+    /// file, not its number, so that the real call is the standard library's.
+    fn fchmod(&self, file: &File, permissions: u32) -> Result<(), Errno>;
     /// `fsync(2)` of `fd`.
     fn fsync(&self, fd: RawFd) -> Result<(), Errno>;
     /// `fcntl(2)` of `fd` with `F_FULLFSYNC` (macOS).
@@ -729,12 +754,22 @@ impl Calls for Scripted {
         })
     }
 
-    fn unlinkat(&self, dir: RawFd, name: &str) -> Result<(), Errno> {
-        self.plain(Call::Unlinkat, dir, name, || self.inner.unlinkat(dir, name))
+    fn unlinkat(&self, dir: RawFd, name: &str, what: Remove) -> Result<(), Errno> {
+        let call = match what {
+            Remove::File => Call::Unlinkat,
+            Remove::Directory => Call::RemoveDirectory,
+        };
+        self.plain(call, dir, name, || self.inner.unlinkat(dir, name, what))
     }
 
     fn mkdirat(&self, dir: RawFd, name: &str) -> Result<(), Errno> {
         self.plain(Call::Mkdirat, dir, name, || self.inner.mkdirat(dir, name))
+    }
+
+    fn fchmod(&self, file: &File, permissions: u32) -> Result<(), Errno> {
+        self.plain(Call::Fchmod, fd_of(file), "", || {
+            self.inner.fchmod(file, permissions)
+        })
     }
 
     fn fsync(&self, fd: RawFd) -> Result<(), Errno> {
@@ -812,10 +847,13 @@ impl Calls for Absent {
     fn rename_exclusive(&self, _: RawFd, _: &str, _: &str) -> Result<(), Errno> {
         Err(Errno::NotSupported)
     }
-    fn unlinkat(&self, _: RawFd, _: &str) -> Result<(), Errno> {
+    fn unlinkat(&self, _: RawFd, _: &str, _: Remove) -> Result<(), Errno> {
         Err(Errno::NotSupported)
     }
     fn mkdirat(&self, _: RawFd, _: &str) -> Result<(), Errno> {
+        Err(Errno::NotSupported)
+    }
+    fn fchmod(&self, _: &File, _: u32) -> Result<(), Errno> {
         Err(Errno::NotSupported)
     }
     fn fsync(&self, _: RawFd) -> Result<(), Errno> {
@@ -850,6 +888,12 @@ pub(crate) fn fd_of(file: &std::fs::File) -> RawFd {
     file.as_raw_fd()
 }
 
+/// No file has a descriptor here, and no script is installed to log one.
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn fd_of(_file: &File) -> RawFd {
+    -1
+}
+
 /// The descriptor of `file`, which the caller owns from now on.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) fn release(file: std::fs::File) -> Owned {
@@ -864,12 +908,14 @@ mod real {
     //! `unsafe`.
 
     use std::ffi::{CStr, CString};
+    use std::fs::{File, Permissions};
     use std::mem::{ManuallyDrop, MaybeUninit};
     use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
     use std::ptr::NonNull;
 
-    use super::{Calls, Entry, Errno, How, Kind, RawFd, Stat, Stream, Volume};
+    use super::{Calls, Entry, Errno, How, Kind, RawFd, Remove, Stat, Stream, Volume};
     use crate::LockMode;
 
     /// The calls of the running system.
@@ -892,15 +938,21 @@ mod real {
         (libc::EOPNOTSUPP, Errno::NotSupported),
         (libc::ENOSYS, Errno::NotSupported),
         (libc::ENAMETOOLONG, Errno::NameTooLong),
+        (libc::ENOTEMPTY, Errno::NotEmpty),
     ];
 
-    /// The failure of the call that just failed.
-    fn last() -> Errno {
-        let raw = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
+    /// The failure `error` reports, by its `errno` value.
+    fn named(error: &std::io::Error) -> Errno {
+        let raw = error.raw_os_error().unwrap_or(0);
         NAMED
             .iter()
             .find(|(value, _)| *value == raw)
             .map_or(Errno::Other(raw), |(_, errno)| *errno)
+    }
+
+    /// The failure of the call that just failed.
+    fn last() -> Errno {
+        named(&std::io::Error::last_os_error())
     }
 
     /// The answer of a call that returns `-1` on failure.
@@ -946,6 +998,7 @@ mod real {
             ino: wide(stat.st_ino),
             nlink: wide(stat.st_nlink),
             size: u64::try_from(stat.st_size).unwrap_or(0),
+            permissions: mode(stat.st_mode) & 0o777,
         }
     }
 
@@ -1265,11 +1318,15 @@ mod real {
             .map(drop)
         }
 
-        fn unlinkat(&self, dir: RawFd, name: &str) -> Result<(), Errno> {
+        fn unlinkat(&self, dir: RawFd, name: &str, what: Remove) -> Result<(), Errno> {
             let name = c_name(name)?;
+            let flags = match what {
+                Remove::File => 0,
+                Remove::Directory => libc::AT_REMOVEDIR,
+            };
             // SAFETY: `name` is a NUL-terminated string that outlives the
             // call, and `dir` is a descriptor the caller holds open.
-            checked(unsafe { libc::unlinkat(dir, name.as_ptr(), 0) }).map(drop)
+            checked(unsafe { libc::unlinkat(dir, name.as_ptr(), flags) }).map(drop)
         }
 
         fn mkdirat(&self, dir: RawFd, name: &str) -> Result<(), Errno> {
@@ -1278,6 +1335,11 @@ mod real {
             // SAFETY: `name` is a NUL-terminated string that outlives the
             // call, and `dir` is a descriptor the caller holds open.
             checked(unsafe { libc::mkdirat(dir, name.as_ptr(), permissions) }).map(drop)
+        }
+
+        fn fchmod(&self, file: &File, permissions: u32) -> Result<(), Errno> {
+            file.set_permissions(Permissions::from_mode(permissions))
+                .map_err(|error| named(&error))
         }
 
         fn fsync(&self, fd: RawFd) -> Result<(), Errno> {

@@ -22,9 +22,10 @@ use std::fs::File;
 use std::io;
 use std::path::Path;
 
-use crate::sys::{self, Calls, Errno, How, Kind, Owned, RawFd, Stat, Volume};
+use crate::sys::{self, Calls, Errno, How, Kind, Owned, RawFd, Remove, Stat, Volume};
 use crate::{
-    EntryKind, LockMode, Metadata, RenameMode, ScopeError, ScopedFile, WalkError, name,
+    EntryKind, LockMode, Metadata, Origin, RenameMode, ScopeError, ScopedFile,
+    WalkError, name,
 };
 
 /// Whether this build has a scoped directory adapter: on Linux and macOS it
@@ -112,6 +113,21 @@ fn rename_error(errno: Errno) -> ScopeError {
     }
 }
 
+/// The failure of the removal of a directory. POSIX lets a system answer
+/// `EEXIST` for `ENOTEMPTY`, and nothing was to be created here.
+fn remove_directory_error(errno: Errno) -> ScopeError {
+    match errno {
+        Errno::Exists => io_error(Errno::NotEmpty),
+        other => mapped(other),
+    }
+}
+
+/// Whether two looks saw one object. The numbers identify it while one of
+/// the two is held open: the system gives them to no other object meanwhile.
+fn same_object(one: &Stat, other: &Stat) -> bool {
+    one.dev == other.dev && one.ino == other.ino
+}
+
 /// The failure `error`, decided below the directories whose real names
 /// begin `real_names`.
 fn below(error: ScopeError, real_names: &[String]) -> WalkError {
@@ -181,14 +197,14 @@ impl ScopedDir {
     /// Opens an existing file below the root for reading. Nothing is read.
     /// The empty path names the root, so it is [`ScopeError::NotAFile`].
     pub fn open_read(&self, names: &[&str]) -> Result<ScopedFile, WalkError> {
-        self.open_file(names, How::Read)
+        self.open_file(names, How::Read, Origin::Read)
     }
 
     /// Opens an existing file below the root for a later replacement. The
     /// open does not change the file; [`ScopedFile::replace_contents`] does.
     /// The empty path names the root, so it is [`ScopeError::NotAFile`].
     pub fn open_for_replace(&self, names: &[&str]) -> Result<ScopedFile, WalkError> {
-        self.open_file(names, How::Write)
+        self.open_file(names, How::Write, Origin::Replace)
     }
 
     /// Opens the directory `names` for listing; no names is the root. No
@@ -241,7 +257,12 @@ impl ScopedDir {
     /// Opens the file `names` as `how`. The empty path names the root, a
     /// directory, so it is [`ScopeError::NotAFile`]; the root is reopened
     /// only to read its metadata.
-    fn open_file(&self, names: &[&str], how: How) -> Result<ScopedFile, WalkError> {
+    fn open_file(
+        &self,
+        names: &[&str],
+        how: How,
+        origin: Origin,
+    ) -> Result<ScopedFile, WalkError> {
         name::check_each(names)?;
         let calls = sys::active();
         let how = if names.is_empty() { How::Inspect } else { how };
@@ -252,6 +273,7 @@ impl ScopedDir {
             real_names,
             opened.stat.size,
             links,
+            origin,
         ))
     }
 
@@ -505,7 +527,7 @@ impl ScopedParent<'_> {
     /// The crate never renames the file: [`ScopedFile::rename_into`] of it
     /// is [`ScopeError::Denied`].
     pub fn create_new(&self, leaf: &str) -> Result<ScopedFile, ScopeError> {
-        self.create(leaf, false)
+        self.create(leaf, Origin::Created)
     }
 
     /// Creates the staged file of a publication, `leaf` in the held
@@ -515,12 +537,12 @@ impl ScopedParent<'_> {
     /// difference in the file it returns. The caller names the file (its
     /// reserved name); the crate decides no name.
     pub fn create_for_publish(&self, leaf: &str) -> Result<ScopedFile, ScopeError> {
-        self.create(leaf, true)
+        self.create(leaf, Origin::Staged)
     }
 
     /// The one creation of a file: `leaf` exclusively in the held directory,
-    /// renamable by [`ScopedFile::rename_into`] when `renamable`.
-    fn create(&self, leaf: &str, renamable: bool) -> Result<ScopedFile, ScopeError> {
+    /// recorded as `origin`.
+    fn create(&self, leaf: &str, origin: Origin) -> Result<ScopedFile, ScopeError> {
         name::check_name(leaf)?;
         let calls = sys::active();
         let fd = calls
@@ -528,10 +550,8 @@ impl ScopedParent<'_> {
             .map_err(mapped)?;
         let mut real_names = self.real_names.clone();
         real_names.push(leaf.to_owned());
-        let mut file =
-            ScopedFile::new(sys::into_file(Owned::new(fd)), real_names, 0, 1);
-        file.renamable = renamable;
-        Ok(file)
+        let file = sys::into_file(Owned::new(fd));
+        Ok(ScopedFile::new(file, real_names, 0, 1, origin))
     }
 
     /// Removes the regular file `leaf` of the held directory: `fstatat` of
@@ -553,7 +573,88 @@ impl ScopedParent<'_> {
             Kind::Link => return Err(ScopeError::DeniedReparse),
             Kind::Directory | Kind::Other => return Err(ScopeError::NotAFile),
         }
-        calls.unlinkat(self.base(), leaf).map_err(mapped)
+        calls
+            .unlinkat(self.base(), leaf, Remove::File)
+            .map_err(mapped)
+    }
+
+    /// Whether this and `other` hold one directory object: `fstat` of the two
+    /// descriptors gives one `st_dev` and `st_ino`, and the roots they were
+    /// walked from are on one mount. The caller walks the path afresh with
+    /// [`ScopedDir::open_parent`] and asks whether it still leads to the
+    /// directory it holds. The answer is of the objects only: the names on
+    /// the way are in [`ScopedParent::real_names`] of the fresh walk, which
+    /// the caller compares itself.
+    pub fn same_directory(&self, other: &ScopedParent<'_>) -> Result<bool, ScopeError> {
+        let calls = sys::active();
+        let mine = calls.fstat(self.base()).map_err(io_error)?;
+        let theirs = calls.fstat(other.base()).map_err(io_error)?;
+        Ok(same_object(&mine, &theirs) && self.root.mount == other.root.mount)
+    }
+
+    /// Removes the empty directory `leaf` of the held directory, which must
+    /// be the one `expected` holds: `unlinkat(dir, leaf, AT_REMOVEDIR)`, after
+    /// a look at `leaf` that follows no link. An absent `leaf` is
+    /// [`ScopeError::NotFound`], a link or an entry across a mount
+    /// [`ScopeError::DeniedReparse`], another kind
+    /// [`ScopeError::NotADirectory`], another directory
+    /// [`ScopeError::Denied`], and a `leaf` that is not the name the
+    /// filesystem stores [`ScopeError::DeniedName`]. A directory that holds
+    /// entries is [`ScopeError::Io`] of kind
+    /// [`std::io::ErrorKind::DirectoryNotEmpty`], which the system decides in
+    /// the removal itself. None of these removes anything, and no entry is
+    /// ever removed to make a directory empty.
+    ///
+    /// `unlinkat` acts on the name: a directory exchanged for another empty
+    /// one between the look and the call is what it removes, inside the held
+    /// directory, as [`ScopedParent::remove_file`] states of a file.
+    /// `expected` is closed when this returns.
+    pub fn remove_empty(
+        &self,
+        leaf: &str,
+        expected: ScopedParent<'_>,
+    ) -> Result<(), ScopeError> {
+        name::check_name(leaf)?;
+        let calls = sys::active();
+        let held = calls.fstat(expected.base()).map_err(io_error)?;
+        self.names_held(&*calls, leaf, &held)?;
+        calls
+            .unlinkat(self.base(), leaf, Remove::Directory)
+            .map_err(remove_directory_error)
+    }
+
+    /// Refuses unless `leaf` is the exact name, in this directory, of the
+    /// open object `held` describes, and a file's only name. The scan for the
+    /// stored name comes first and the look at `leaf` after it, so that the
+    /// caller's removal follows the look closely; the look's refusal is the
+    /// one reported when both have one.
+    fn names_held(
+        &self,
+        calls: &dyn Calls,
+        leaf: &str,
+        held: &Stat,
+    ) -> Result<(), ScopeError> {
+        let stored = self.root.real_name(calls, self.base(), held);
+        let found = calls.fstatat(self.base(), leaf).map_err(mapped)?;
+        if found.kind == Kind::Link {
+            return Err(ScopeError::DeniedReparse);
+        }
+        if found.kind != held.kind {
+            return Err(if held.kind == Kind::Directory {
+                ScopeError::NotADirectory
+            } else {
+                ScopeError::NotAFile
+            });
+        }
+        self.root.same_mount(calls, self.base(), leaf, &found)?;
+        if !same_object(held, &found) || (found.kind == Kind::File && found.nlink != 1)
+        {
+            return Err(ScopeError::Denied);
+        }
+        if stored? != leaf {
+            return Err(ScopeError::DeniedName);
+        }
+        Ok(())
     }
 
     /// Creates the directory `leaf` in the held directory, exclusively:
@@ -653,7 +754,7 @@ impl ScopedFile {
         leaf: &str,
         mode: RenameMode,
     ) -> Result<(), ScopeError> {
-        if !self.renamable {
+        if !self.renamable() {
             return Err(ScopeError::Denied);
         }
         name::check_name(leaf)?;
@@ -699,6 +800,71 @@ impl ScopedFile {
             Err(Errno::WouldBlock) => Err(ScopeError::Busy),
             Err(other) => Err(io_error(other)),
         }
+    }
+
+    /// Lets the owner execute this file, which the crate just created:
+    /// `fchmod` of the descriptor to the mode it has, with the owner's execute
+    /// bit, and that of the group and of others where they may read. So the
+    /// process mask that limited the creation limits this too. A creation
+    /// itself never grants the permission.
+    ///
+    /// A file the crate opened and did not create is [`ScopeError::Denied`]
+    /// before any call. The mode is metadata that [`ScopedFile::flush`]
+    /// writes, so the caller flushes after this.
+    pub fn make_executable(&self) -> Result<(), ScopeError> {
+        if !matches!(self.origin, Origin::Created | Origin::Staged) {
+            return Err(ScopeError::Denied);
+        }
+        let calls = sys::active();
+        let held = calls
+            .fstat(sys::fd_of(&self.file))
+            .map_err(io_error)?
+            .permissions;
+        let granted = held | 0o100 | ((held & 0o044) >> 2);
+        calls.fchmod(&self.file, granted).map_err(io_error)
+    }
+
+    /// Whether the owner's execute bit of this file is set now, by `fstat` of
+    /// the descriptor. Any opened file can be asked. Neither who the owner is
+    /// nor whether the volume permits execution is looked at.
+    pub fn owner_executable(&self) -> Result<bool, ScopeError> {
+        let stat = sys::active()
+            .fstat(sys::fd_of(&self.file))
+            .map_err(io_error)?;
+        Ok(stat.permissions & 0o100 != 0)
+    }
+
+    /// Removes `leaf` of `parent`, which must be this file: the one the caller
+    /// opened with [`ScopedDir::open_read`] and verified through this
+    /// descriptor. A file opened or created another way is
+    /// [`ScopeError::Denied`] before any call. An absent `leaf` is
+    /// [`ScopeError::NotFound`], a link or an entry across a mount
+    /// [`ScopeError::DeniedReparse`], another kind [`ScopeError::NotAFile`],
+    /// another file or one with a second link [`ScopeError::Denied`], and a
+    /// `leaf` that is not the name the filesystem stores
+    /// [`ScopeError::DeniedName`]. None of these removes anything.
+    ///
+    /// `unlinkat` acts on the name: a file exchanged for this one between the
+    /// look and the call is what it removes, inside the held directory, as
+    /// [`ScopedParent::remove_file`] states.
+    ///
+    /// The descriptor, and a lock taken on it, is held through the removal and
+    /// closed when this returns, whether it removed the file or not.
+    pub fn remove_held(
+        self,
+        parent: &ScopedParent<'_>,
+        leaf: &str,
+    ) -> Result<(), ScopeError> {
+        if self.origin != Origin::Read {
+            return Err(ScopeError::Denied);
+        }
+        name::check_name(leaf)?;
+        let calls = sys::active();
+        let held = calls.fstat(sys::fd_of(&self.file)).map_err(io_error)?;
+        parent.names_held(&*calls, leaf, &held)?;
+        calls
+            .unlinkat(parent.base(), leaf, Remove::File)
+            .map_err(mapped)
     }
 
     /// Whether this descriptor still is the object the name `leaf` of
