@@ -1140,6 +1140,7 @@ name = "vibra-cli"
 version = "0.0.1"
 dependencies = [
  "serde_json",
+ "vibra-build",
  "vibra-diagnostics",
  "vibra-fs-scope",
  "vibra-schema",
@@ -1182,6 +1183,7 @@ dependencies = [
  "vibra-nexus",
  "vibra-nexus-eval",
  "vibra-resolve",
+ "vibra-schema",
  "vibra-syntax",
  "vibra-types",
  "vibra-workspace",

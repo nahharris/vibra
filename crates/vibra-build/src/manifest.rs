@@ -505,6 +505,13 @@ impl Manifest {
         self.part(path).ok()
     }
 
+    /// Digest of the system archive immediately after the object.
+    #[must_use]
+    pub fn archive_digest(&self) -> Option<&str> {
+        let inputs = items(self.document.root(), "platform.inputs").ok()?;
+        text(inputs.get(1)?, "digest")
+    }
+
     /// The canonical bytes of one value.
     fn bytes(&self, node: &TypedNode) -> Checked<&str> {
         node.span().text(&self.canonical).ok_or(RECORD)

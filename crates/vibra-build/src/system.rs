@@ -10,7 +10,11 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use vibra_workspace::SourceSnapshot;
+use vibra_workspace::run::PreparedTarget;
+
 use crate::error::BuildError;
+use crate::{BuildSlot, OBJECT_FILE, StagedPair, pair};
 
 pub(crate) mod publication;
 
@@ -18,6 +22,43 @@ fn nonce() -> Result<String, String> {
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes).map_err(|error| error.to_string())?;
     Ok(format!("{:032x}", u128::from_be_bytes(bytes)))
+}
+
+/// Build and publish a system executable for a previously checked target.
+/// The budget callback receives the exact candidate path before any
+/// selection moves. The caller must validate every possible response.
+///
+/// # Errors
+///
+/// Returns the first driver, budget or publication error. If cleanup fails
+/// after publication, the new selection can already be current.
+pub fn publish_target(
+    snapshot: &SourceSnapshot,
+    prepared: &PreparedTarget,
+    triple: &str,
+    budget: impl FnOnce(&StagedPair, &Path) -> Result<(), BuildError>,
+) -> Result<PathBuf, BuildError> {
+    let installed = pair::select(triple)?;
+    let target = &prepared.plan().target;
+    let slot = BuildSlot::for_snapshot(snapshot, target, triple)?;
+    let files = BuildFiles { target, triple };
+    let temp = std::env::temp_dir();
+    let id = nonce().map_err(|message| BuildError::Io {
+        target: target.clone(),
+        triple: triple.to_owned(),
+        action: "name the staging directory",
+        path: temp.clone(),
+        message,
+    })?;
+    // Only clean up a root this attempt created. Never adopt another
+    // producer's scratch directory or traverse arbitrary contents.
+    let root = files.fresh_dir(&temp.join(format!("vibra-{id}")))?;
+    let work = root.join("link");
+    let archive = installed.profile.archive_file;
+    let result = pair::produce_with(snapshot, prepared, triple, &work, installed)
+        .and_then(|pair| slot.publish(&pair, |path| budget(&pair, path)));
+    let cleanup = files.clear_stage(&root, &work, archive);
+    result.and_then(|path| cleanup.map(|()| path))
 }
 
 fn clock() -> std::time::Instant {
@@ -122,6 +163,37 @@ pub(crate) struct BuildFiles<'a> {
 }
 
 impl BuildFiles<'_> {
+    fn clear_stage(
+        &self,
+        root: &Path,
+        work: &Path,
+        archive: &str,
+    ) -> Result<(), BuildError> {
+        let pair = work.join("pair");
+        let program = if host_is_windows() {
+            "program.exe"
+        } else {
+            "program"
+        };
+        let mut result = Ok(());
+        for file in [
+            pair.join(program),
+            pair.join("program.build.vibon"),
+            work.join(OBJECT_FILE),
+            work.join(archive),
+        ] {
+            result = result.and(self.remove_file(&file));
+        }
+        for dir in [pair.as_path(), work, root] {
+            if let Err(error) = std::fs::remove_dir(dir)
+                && error.kind() != std::io::ErrorKind::NotFound
+            {
+                result = result.and(Err(self.io_error("remove staging", dir, &error)));
+            }
+        }
+        result
+    }
+
     pub(crate) fn installation(&self) -> Result<PathBuf, BuildError> {
         let path = std::env::current_exe().map_err(|error| {
             self.io_error("locate the toolchain", Path::new("vibra"), &error)

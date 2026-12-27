@@ -67,6 +67,77 @@ approval-covered input makes it stale, review the preview before installing
 a new approval. Use JSON output to inspect the application exit code,
 startup, and completed host calls separately. [Tooling](tooling.md)
 
+## Build a native executable
+
+Use `vibra build` to compile a project with one binary target. If the
+project declares several binaries, name one, as in `vibra build @app`.
+The command checks that target and prints the executable's path relative
+to the project root. It does not run the program. Use `vibra run` to
+execute on the interpreter without a native linker.
+
+### Set up the build tools
+
+Vibra builds for the current host. You can spell out the same host
+with `--target`, for example `vibra build @app --target x86_64-pc-windows-msvc`
+on Windows. A different triple gives `@tool.unsupportedTarget`.
+
+| Host | Triple | Required system tools |
+| --- | --- | --- |
+| Windows x64 | `x86_64-pc-windows-msvc` | MSVC 14.52.37025 and Windows SDK 10.0.26100.0 |
+| Linux x86-64 | `x86_64-unknown-linux-gnu` | Ubuntu cc 15.2.0, GNU ld 2.46 and glibc 2.43 development files |
+| macOS arm64 | `aarch64-apple-darwin` | Apple clang 21.0.0, ld-1267 and macOS SDK 26.5 |
+
+The [installed profile](../../crates/vibra-build/src/profile.rs) checks
+the exact version strings, including the compiler build. The CLI also
+needs the matching runtime archive and its digest. If you're working
+from source, run these commands from a fresh repository checkout with
+Python 3 available. Use `python3` on systems where that is its name.
+
+```text
+cargo build --locked -p vibra-cli --bin vibra
+cargo build --locked -p vibra-nexus-bridge --target-dir target/nexus-system
+python crates/vibra-build/package_archive.py target/nexus-system/debug target/debug
+```
+
+The packaging command creates a new platform directory under
+`target/debug/vibra-toolchain`. It refuses to overwrite an existing
+installation. Keep that directory beside the CLI when you move it.
+Put the checkout's `target/debug` on your PATH for the example below.
+
+### Build and launch a program
+
+Make a working copy of the [one-binary project](../../conformance/cases/TOOL/V2-TOOL-build-default/tree).
+Its entry returns exit code 0. In PowerShell, from the copy's root, run
+
+```powershell
+$build = vibra --format json build '@app' | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or $build.result -ne '@command.ok' -or
+    -not $build.limits.complete) {
+  $build.diagnostics
+  throw 'Build failed'
+}
+$program = Join-Path $PWD $build.payload.executable
+& $program
+$LASTEXITCODE
+```
+
+The executable and `program.build.vibon` share a generation directory
+under `.vibra-build`. Leave that output directory separate from source
+roots and dependencies. The executable runs on its own. The manifest
+records the full workspace revision, evidence for the chosen entry and
+its dependencies, and the tool versions. In the [JSON result](../spec/05-tooling.md#build-results),
+`semanticIdentity` identifies the portable inputs and `artifactIdentity`
+identifies the exact executable bytes.
+
+A later build of the same target and platform can retire an older path.
+Vibra keeps the current and previous generations and waits for active
+[readers](../spec/05-tooling.md#reader-lifetime-and-retirement) before
+removing older ones. A path saved in a script does not hold a generation.
+If you need a lasting copy, copy both files before allowing another
+build to start, or use a reader that holds the generation while copying.
+After a failure, check the diagnostics and retry. An old program left on
+disk cannot tell you whether this attempt succeeded.
+
 ## Write and select tests
 
 Each test starts with 100,000,000 reductions. Evaluating a checked expression

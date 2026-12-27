@@ -334,7 +334,9 @@ fn registry_minor(symbols: &[&str]) -> u32 {
 /// runtime reads. The generator bounds its bytes.
 fn origin_table(origins: &[SourceOrigin]) -> Result<Vec<u8>, BuildError> {
     if origins.len() > MAX_ORIGINS {
-        return Err(BuildError::Emit(EmitError::TooLarge("the origin table")));
+        return Err(BuildError::Emit(EmitError::TooLarge(
+            "the origin row count",
+        )));
     }
     Ok(encode_origins(origins).into_bytes())
 }

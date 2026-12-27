@@ -781,7 +781,9 @@ fn observe_stepper(case: &Case, quota: Quota) -> Result<Observed, HandlerError> 
         Err(StepperError::Refused(refusal)) => {
             Ok(Observed::Unavailable(refusal.to_string()))
         }
-        Err(StepperError::Defect(reason)) => Err(HandlerError::new(reason)),
+        Err(StepperError::BuildLimit(reason) | StepperError::Defect(reason)) => {
+            Err(HandlerError::new(reason))
+        }
     }
 }
 
@@ -957,6 +959,8 @@ fn expression_root(
 /// Why the stepper did not run a target.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StepperError {
+    /// A representation limit prevented lowering the checked program.
+    BuildLimit(String),
     /// The lowering refused the program; the refusal names the form.
     Refused(Refusal),
     /// The lowering accepted the program and what it produced cannot be
@@ -968,7 +972,9 @@ impl fmt::Display for StepperError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Refused(refusal) => refusal.fmt(formatter),
-            Self::Defect(reason) => formatter.write_str(reason),
+            Self::BuildLimit(reason) | Self::Defect(reason) => {
+                formatter.write_str(reason)
+            }
         }
     }
 }
@@ -1036,6 +1042,9 @@ fn run_stepper_counted<D: Driver>(
     let program =
         lower_with_leaves(&target.program, &leaves).map_err(|error| match error {
             LowerError::Refused(refusal, _) => StepperError::Refused(refusal),
+            LowerError::FrameTooLarge | LowerError::IndexTooLarge => {
+                StepperError::BuildLimit(error.to_string())
+            }
             LowerError::LeafCount { .. }
             | LowerError::LeafName { .. }
             | LowerError::Malformed(_) => {

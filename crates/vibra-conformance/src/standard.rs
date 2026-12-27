@@ -200,6 +200,7 @@ pub enum DispatchResult {
 #[must_use]
 pub fn standard_dispatcher() -> ProfileDispatcher {
     ProfileDispatcher::new()
+        .with_handler(ConformanceProfile::NativeV1, crate::WorkspaceBuildHandler)
         .with_handler(ConformanceProfile::ReaderV2, ReaderV2Handler)
         .with_handler(ConformanceProfile::StaticV2, ProjectDecodeHandler)
         .with_handler(ConformanceProfile::StaticV2, SourceGraphHandler)

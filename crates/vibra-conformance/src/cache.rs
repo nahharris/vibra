@@ -641,6 +641,7 @@ fn load_case_observation(stored: &StoredCaseObservation) -> Option<CaseObservati
         diagnostics.push(load_diagnostic(item)?);
     }
     Some(CaseObservation {
+        build: None,
         verdict: parse_verdict(&stored.verdict)?,
         diagnostics,
         tree: stored.tree.clone(),
@@ -806,7 +807,9 @@ fn write_entry(
 
 /// Looks up a stored runner dispatch, or `None` on a miss.
 pub fn lookup_runner(case: &Case) -> Option<DispatchResult> {
-    if !cache_enabled() {
+    if case.manifest().operation == ConformanceOperation::WorkspaceBuild
+        || !cache_enabled()
+    {
         return None;
     }
     let case_key = case_key(case, None);
@@ -891,7 +894,9 @@ pub fn remember_interpreter(case: &Case, result: &DispatchResult, from_hit: bool
 
 /// Records a complete runner dispatch. Failures are not stored.
 pub fn store_runner(case: &Case, result: &DispatchResult) {
-    if !cache_enabled() {
+    if case.manifest().operation == ConformanceOperation::WorkspaceBuild
+        || !cache_enabled()
+    {
         return;
     }
     let payload = match result {

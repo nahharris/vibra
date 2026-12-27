@@ -1,9 +1,10 @@
 # Vibra language manual
 
-This manual is for people writing Vibra programs with the v0.0.2 toolchain
-after M3 and before M4. It covers writing, checking, testing, and running
-programs on the reference interpreter. Use the feature map to find the
-scope and evidence for each implemented area. [Feature map](features.md)
+This manual covers the development toolchain in this checkout. You can
+write, check, test and run a program on the reference interpreter. With
+the matching system tools installed, you can also
+[build a native executable](projects.md#build-a-native-executable).
+See the [feature map](features.md) for supported platforms and limits.
 
 ## Start writing
 

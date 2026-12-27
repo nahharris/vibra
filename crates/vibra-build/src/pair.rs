@@ -45,7 +45,11 @@ fn mismatch(message: &str) -> BuildError {
 
 /// Only the package assembler writes the pin. Match the entire canonical
 /// document, including the triple and major, before copying bytes to link.
-fn checked_archive(
+///
+/// # Errors
+///
+/// Returns the first profile, format or digest mismatch.
+pub fn checked_archive(
     profile: &Profile,
     pin: Option<&[u8]>,
     bytes: &[u8],
@@ -148,11 +152,40 @@ pub fn produce_pair(
     triple: &str,
     scratch: &Path,
 ) -> Result<StagedPair, BuildError> {
+    produce_with(snapshot, prepared, triple, scratch, select(triple)?)
+}
+
+pub(crate) struct Installed {
+    pub(crate) profile: &'static Profile,
+    versions: Versions,
+    toolchain: LinkTools,
+}
+
+pub(crate) fn select(triple: &str) -> Result<Installed, BuildError> {
     require_host(triple)?;
     let sources = LinkSources::from_machine()?;
     let profile = sources.profile;
     let versions = profile.pins();
     let toolchain = LinkTools::select(triple, &sources, Some(&versions))?;
+    Ok(Installed {
+        profile,
+        versions,
+        toolchain,
+    })
+}
+
+pub(crate) fn produce_with(
+    snapshot: &SourceSnapshot,
+    prepared: &PreparedTarget,
+    triple: &str,
+    scratch: &Path,
+    installed: Installed,
+) -> Result<StagedPair, BuildError> {
+    let Installed {
+        profile,
+        versions,
+        toolchain,
+    } = installed;
     let files = BuildFiles {
         target: &prepared.plan().target,
         triple,

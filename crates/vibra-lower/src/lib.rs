@@ -250,6 +250,10 @@ pub enum LowerError {
         /// The name given there.
         leaf: String,
     },
+    /// The checked function needs more than [`vibra_exec::MAX_SLOTS`] slots.
+    FrameTooLarge,
+    /// A count or position cannot be represented by an execution IR index.
+    IndexTooLarge,
     /// The program is not what the checker produces; the text names how.
     Malformed(&'static str),
 }
@@ -288,6 +292,14 @@ impl fmt::Display for LowerError {
                 formatter,
                 "the grant leaf named at position {position}, `{leaf}`, is not the entry's leaf there"
             ),
+            Self::FrameTooLarge => write!(
+                formatter,
+                "the execution frame exceeds {} slots",
+                vibra_exec::MAX_SLOTS
+            ),
+            Self::IndexTooLarge => {
+                formatter.write_str("index exceeds the execution IR range")
+            }
             Self::Malformed(what) => {
                 write!(formatter, "malformed checked program: {what}")
             }
@@ -364,8 +376,9 @@ pub fn lower_root(program: &CheckedProgram) -> Result<(Program, TypeRef), LowerE
 /// [`Refusal::NotLowered`] for every other form.
 /// [`LowerError::LeafCount`] when `leaves` does not name each leaf,
 /// [`LowerError::LeafName`] when a name is not that of the leaf at its
-/// position, and
-/// [`LowerError::Malformed`] if an invariant of checked IR is violated.
+/// position, [`LowerError::FrameTooLarge`] or [`LowerError::IndexTooLarge`]
+/// when a representation limit is reached, and [`LowerError::Malformed`]
+/// if an invariant of checked IR is violated.
 pub fn lower_with_leaves(
     program: &CheckedProgram,
     leaves: &[&str],

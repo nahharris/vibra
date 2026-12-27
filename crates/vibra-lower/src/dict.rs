@@ -291,18 +291,17 @@ fn stamp(
         let first = origins.len();
         for (offset, inst) in block.insts.iter_mut().enumerate() {
             if let Inst::Intrinsic { origin, .. } = inst {
-                *origin =
-                    OriginId(u32::try_from(first + offset + 1).map_err(|_| {
-                        Malformed("index exceeds the execution IR range")
-                    })?);
+                *origin = OriginId(
+                    u32::try_from(first + offset + 1)
+                        .map_err(|_| LowerError::IndexTooLarge)?,
+                );
             }
         }
         // The span of the terminator is the last of the block.
         let spans = block.insts.len() + 1;
         if let Terminator::Trap { origin, .. } = &mut block.term {
             *origin = OriginId(
-                u32::try_from(first + spans)
-                    .map_err(|_| Malformed("index exceeds the execution IR range"))?,
+                u32::try_from(first + spans).map_err(|_| LowerError::IndexTooLarge)?,
             );
         }
         origins.extend(std::iter::repeat_n(origin.clone(), spans));

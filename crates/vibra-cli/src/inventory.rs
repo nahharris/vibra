@@ -229,6 +229,9 @@ pub static LINES: [Line; 24] = [
             takes_value: true,
             repeatable: false,
         }],
+        supported: crate::build::SUPPORTED,
+        operations: &["workspaceBuild"],
+        schema_ids: &[COMMAND_RESULT_SCHEMA_ID, DIAGNOSTIC_SCHEMA_ID],
         ..UNSUPPORTED
     },
     Line {

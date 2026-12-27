@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 serde_json.workspace = true
+vibra-build.workspace = true
 vibra-diagnostics.workspace = true
 vibra-schema.workspace = true
 vibra-workspace.workspace = true

@@ -31,7 +31,7 @@ use super::{
 type Result<T> = std::result::Result<T, LowerError>;
 
 fn index(value: usize) -> Result<u32> {
-    u32::try_from(value).map_err(|_| Malformed("index exceeds the execution IR range"))
+    u32::try_from(value).map_err(|_| LowerError::IndexTooLarge)
 }
 
 /// Only reachable module values have an entry in the execution context.
@@ -92,10 +92,7 @@ struct Extra {
 impl Extra {
     fn push(&mut self, unit: Unit) -> Result<FuncId> {
         let id = FuncId(self.next);
-        self.next = self
-            .next
-            .checked_add(1)
-            .ok_or(Malformed("index exceeds the execution IR range"))?;
+        self.next = self.next.checked_add(1).ok_or(LowerError::IndexTooLarge)?;
         self.pending.push_back(unit);
         Ok(id)
     }
@@ -179,9 +176,7 @@ pub(super) fn program(
             }
             Body::Closure(_) => continue,
         }
-        count = count
-            .checked_add(1)
-            .ok_or(Malformed("index exceeds the execution IR range"))?;
+        count = count.checked_add(1).ok_or(LowerError::IndexTooLarge)?;
     }
     let mut extra = Extra {
         next: count,
@@ -353,10 +348,8 @@ impl Built {
                     .map(|(_, field)| self.cell(field))
                     .collect::<Result<Vec<_>>>()?;
                 let dst = Slot(self.slots);
-                self.slots = self
-                    .slots
-                    .checked_add(1)
-                    .ok_or(Malformed("index exceeds the execution IR range"))?;
+                self.slots =
+                    self.slots.checked_add(1).ok_or(LowerError::IndexTooLarge)?;
                 self.insts.push(Inst::Build {
                     dst,
                     kind: ObjectKind::Record,
@@ -625,7 +618,7 @@ impl<'a> Frame<'a> {
         carrier: Option<(u32, u32, bool)>,
     ) -> Result<Self> {
         if taken > vibra_exec::MAX_SLOTS {
-            return Err(Malformed("execution frame too large"));
+            return Err(LowerError::FrameTooLarge);
         }
         let Shared {
             program,
@@ -688,9 +681,7 @@ impl<'a> Frame<'a> {
             labels: index(callee.defaults.len())?,
             captures: descriptors,
         };
-        let taken = params
-            .checked_add(1)
-            .ok_or(Malformed("execution frame too large"))?;
+        let taken = params.checked_add(1).ok_or(LowerError::FrameTooLarge)?;
         let name = format!("{} as a value", callee.name);
         let mut frame =
             Frame::new(shared, name, Scope::default(), Some(env), taken, None)?;
@@ -704,7 +695,7 @@ impl<'a> Frame<'a> {
                 index: FUNCTION_HEADER
                     .checked_add(env.labels)
                     .and_then(|first| first.checked_add(position))
-                    .ok_or(Malformed("index exceeds the execution IR range"))?,
+                    .ok_or(LowerError::IndexTooLarge)?,
             });
             args.push(dst);
         }
@@ -770,7 +761,7 @@ impl<'a> Frame<'a> {
     ) -> Result<Function> {
         let taken = index(count)?
             .checked_add(1)
-            .ok_or(Malformed("execution frame too large"))?;
+            .ok_or(LowerError::FrameTooLarge)?;
         let name = format!("apply a procedure value to {count}");
         let mut frame = Frame::new(shared, name, Scope::default(), None, taken, None)?;
         frame.end(
@@ -797,7 +788,7 @@ impl<'a> Frame<'a> {
     ) -> Result<Function> {
         let taken = index(count)?
             .checked_add(2)
-            .ok_or(Malformed("execution frame too large"))?;
+            .ok_or(LowerError::FrameTooLarge)?;
         let name = format!("rebox the result of a procedure member of {count}");
         let mut frame = Frame::new(shared, name, Scope::default(), None, taken, None)?;
         let dst = frame.slot()?;
@@ -838,9 +829,7 @@ impl<'a> Frame<'a> {
             labels: index(closure.defaults.len())?,
             captures: index(closure.captures.len())?,
         };
-        let taken = params
-            .checked_add(1)
-            .ok_or(Malformed("execution frame too large"))?;
+        let taken = params.checked_add(1).ok_or(LowerError::FrameTooLarge)?;
         let carrier = layout::carrier(set, &closure.value_type);
         let frame = Frame::new(shared, name, scope, Some(env), taken, carrier)?;
         frame.body(
@@ -923,7 +912,7 @@ impl<'a> Frame<'a> {
         let taken = descriptors
             .checked_add(params)
             .filter(|taken| *taken <= vibra_exec::MAX_SLOTS)
-            .ok_or(Malformed("execution frame too large"))?;
+            .ok_or(LowerError::FrameTooLarge)?;
         let mut frame = Frame::new(shared, name.clone(), scope, None, taken, carrier)?;
         if let Some(origin) = world {
             frame.entry = 0;
@@ -1155,7 +1144,7 @@ impl<'a> Frame<'a> {
             return Ok(slot);
         }
         if self.slots >= vibra_exec::MAX_SLOTS {
-            return Err(Malformed("execution frame too large"));
+            return Err(LowerError::FrameTooLarge);
         }
         let slot = Slot(self.slots);
         self.slots += 1;
@@ -2752,7 +2741,7 @@ impl<'a> Frame<'a> {
                     .checked_add(env.labels)
                     .and_then(|first| first.checked_add(env.captures))
                     .and_then(|first| first.checked_add(position))
-                    .ok_or(Malformed("index exceeds the execution IR range"))?,
+                    .ok_or(LowerError::IndexTooLarge)?,
             },
         };
         self.emit(node, inst);

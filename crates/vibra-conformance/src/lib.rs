@@ -25,7 +25,8 @@
 //! [`WorkspaceRunHandler`], [`WorkspaceTestHandler`], and [`EvalHandler`]
 //! run `interpret`, `workspaceRun`, `workspaceTest`, and `eval` under
 //! `interpreterV2`; [`FormatHandler`], [`QueryHandler`], and
-//! [`EditHandler`] run `format`, `query`, and `edit` under `toolingV2`, and
+//! [`EditHandler`] run `format`, `query`, and `edit` under `toolingV2`.
+//! [`WorkspaceBuildHandler`] verifies `workspaceBuild` under `nativeV1`.
 //! [`projection`] is the VIBON projection the `query` and `edit`
 //! expectations are compared through. Every other case is unavailable until
 //! the step that makes its observations exist registers a handler.
@@ -53,6 +54,7 @@ mod rules;
 pub mod runner;
 mod standard;
 pub mod test_root;
+mod workspace_build;
 mod workspace_check;
 mod workspace_run;
 mod workspace_test;
@@ -65,9 +67,9 @@ pub use interpret::{
     INTERPRET_BUDGET, InterpretHandler, case_entry, observe_interpretation,
 };
 pub use manifest::{
-    CaseExpectations, CaseInputs, CaseManifest, ENTRY_MODULE, ExpectedDiagnostic,
-    ExpectedFix, ExpectedRelatedSpan, MANIFEST_FILE_NAME, ManifestError, Verdict,
-    entry_name,
+    BuildFacts, CaseExpectations, CaseInputs, CaseManifest, ENTRY_MODULE,
+    ExpectedDiagnostic, ExpectedFix, ExpectedRelatedSpan, MANIFEST_FILE_NAME,
+    ManifestError, Verdict, entry_name,
 };
 pub use profile::{
     CaseObservation, ConformanceOperation, ConformanceProfile, HandlerError,
@@ -83,6 +85,7 @@ pub use rules::{
 };
 pub use runner::{CaseReport, CaseStatus, ConformanceRunner, ProfileCounts, RunReport};
 pub use standard::{DispatchResult, ProfileDispatcher, standard_dispatcher};
+pub use workspace_build::WorkspaceBuildHandler;
 pub use workspace_check::WorkspaceCheckHandler;
 pub use workspace_run::WorkspaceRunHandler;
 pub use workspace_test::WorkspaceTestHandler;

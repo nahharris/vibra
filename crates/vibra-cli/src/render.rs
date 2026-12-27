@@ -130,7 +130,9 @@ fn bounded(envelope: Envelope, exhausted: bool) -> Result<Envelope, String> {
     // A writing command, its preview included, sizes the largest result its
     // write can end with (Q58), and says so.
     let limit = output_limit();
-    let message = if exhausted {
+    let message = if exhausted && envelope.command == "build" {
+        format!("publication would exceed `{OUTPUT_LIMIT_NAME}`, {limit} bytes")
+    } else if exhausted {
         format!(
             "the largest result the write can end with would exceed \
              `{OUTPUT_LIMIT_NAME}`, {limit} bytes, so nothing is written \
@@ -351,7 +353,7 @@ fn limits() -> Limits {
 /// # Errors
 ///
 /// Fails when a diagnostic cannot be rendered.
-fn envelope(response: &Response) -> Result<Envelope, String> {
+pub(crate) fn envelope(response: &Response) -> Result<Envelope, String> {
     let mut envelope = Envelope::new(
         env!("CARGO_PKG_VERSION"),
         response.command.clone(),
@@ -564,7 +566,43 @@ pub fn emit<W: Write, E: Write>(
             }
         }
         OutputFormat::Human => {
+            if response.command == "build" {
+                let document = envelope(response)
+                    .and_then(|value| bounded(value, response.exhausted))
+                    .and_then(|value| {
+                        serialize(&value)
+                            .map(|_| value)
+                            .map_err(|error| error.to_string())
+                    });
+                let value = match document {
+                    Ok(value) => value,
+                    Err(message) => {
+                        let _ = writeln!(stderr, "internal error: {message}");
+                        return exit_code(CommandOutcome::Trap);
+                    }
+                };
+                if value
+                    .limits
+                    .reached
+                    .iter()
+                    .any(|name| name == OUTPUT_LIMIT_NAME)
+                {
+                    for diagnostic in value.diagnostics {
+                        let _ = writeln!(
+                            stderr,
+                            "{}: {}",
+                            diagnostic.code, diagnostic.message
+                        );
+                    }
+                    return exit_code(value.result);
+                }
+            }
             match &response.payload {
+                Payload::Build(pair) => {
+                    if let Some(path) = &pair.executable {
+                        let _ = writeln!(stdout, "{path}");
+                    }
+                }
                 Payload::Help(help) => {
                     let _ = write!(stdout, "{}", help.usage);
                 }
