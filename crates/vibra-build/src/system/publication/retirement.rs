@@ -4,8 +4,9 @@
 
 use super::selection::digest;
 use super::{
-    CURRENT, Directory, LOCK, LockMode, MANIFEST, Outcome, PREVIOUS, Record, RenameMode,
-    ScopeError, ScopedFile, Selection, before, event, generation_name, manifest,
+    CURRENT, Directory, LOCK, LockMode, MANIFEST, Outcome, PREVIOUS, Record,
+    RenameMode, ScopeError, ScopedFile, Selection, before, event, generation_name,
+    manifest,
 };
 
 impl Directory<'_> {
@@ -46,9 +47,7 @@ impl Directory<'_> {
             {
                 continue;
             }
-            let names = |record: &Record| {
-                matches!(record, Record::Valid(s) if s.generation == generation)
-            };
+            let names = |record: &Record| matches!(record, Record::Valid(s) if s.generation == generation);
             if names(&current) {
                 continue;
             }

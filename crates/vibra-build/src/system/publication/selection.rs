@@ -155,7 +155,9 @@ impl Directory<'_> {
 
     pub(super) fn require_pair(&self, record: &Selection) -> Outcome<()> {
         if self.verify(record)?.is_none() {
-            return Err(BuildError::Mismatch("generation failed verification".into()));
+            return Err(BuildError::Mismatch(
+                "generation failed verification".into(),
+            ));
         }
         Ok(())
     }

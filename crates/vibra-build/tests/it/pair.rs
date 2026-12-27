@@ -7,8 +7,8 @@ use std::process::Command;
 
 use sha2::{Digest, Sha256};
 use vibra_build::{
-    ArchiveProfile, BuildError, BuildSlot, LinkSources, LinkTools, OBJECT_FILE, Profile,
-    Target, archive, manifest, native_target, produce_pair,
+    ArchiveProfile, BuildError, BuildSlot, LinkSources, LinkTools, OBJECT_FILE,
+    Profile, Target, archive, manifest, native_target, produce_pair,
 };
 use vibra_diagnostics::DiagnosticCode;
 use vibra_workspace::edit::staged::StagedTree;

@@ -995,7 +995,11 @@ fn reading(slot: &Slot, name: Option<&str>, signals: &Path) {
         Err(error) => return say(&format!("refused {}", code(&error))),
     };
     let path = reader.executable().to_owned();
-    say(&format!("pair {} {}", Seen::at(&path).line(), path.display()));
+    say(&format!(
+        "pair {} {}",
+        Seen::at(&path).line(),
+        path.display()
+    ));
     if std::env::var_os(HOLD).is_some() {
         signal(&signals.join("held"));
         resumed(&signals.join("release"));

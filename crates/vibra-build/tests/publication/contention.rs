@@ -55,7 +55,10 @@ fn held_writer(project: &Project) -> Running {
     project.publishes(&first(), 1);
     let mut command = child_of("publish", project, "first");
     let pause = "writer.reopened#1";
-    command.env(PAIR, "second").env(NAME, g(2)).env(PAUSE, pause);
+    command
+        .env(PAIR, "second")
+        .env(NAME, g(2))
+        .env(PAUSE, pause);
     let mut running = started(&mut command);
     running.reaches(&mark(project, "first", "paused"));
     running

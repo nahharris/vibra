@@ -193,7 +193,11 @@ fn an_incomplete_or_mixed_current_pair_gives_the_previous_one() {
         ("B missing manifest", &manifest, None),
         ("B with A's executable", &program, Some(&a.executable)),
         ("B with A's manifest", &manifest, Some(&a.manifest)),
-        ("B with another linker pin", &manifest, Some(&pinned.manifest)),
+        (
+            "B with another linker pin",
+            &manifest,
+            Some(&pinned.manifest),
+        ),
     ];
     for (row, path, bytes) in rows {
         let bytes = bytes.map(Vec::as_slice);
@@ -212,10 +216,16 @@ fn a_record_of_another_slot_or_with_a_path_in_its_name_is_damaged() {
     let nested = format!("{name}/.");
     let rows = [
         ("another target", record.replace(TARGET, "@other")),
-        ("another triple", record.replace(TRIPLE, "x86_64-unknown-linux-gnu")),
+        (
+            "another triple",
+            record.replace(TRIPLE, "x86_64-unknown-linux-gnu"),
+        ),
         ("a parent in the name", record.replace(&name, &walked)),
         ("a directory in the name", record.replace(&name, &nested)),
-        ("an upper case name", record.replace(&name, &name.to_uppercase())),
+        (
+            "an upper case name",
+            record.replace(&name, &name.to_uppercase()),
+        ),
         ("a trailing space", format!("{record} ")),
         ("no final newline", record.trim_end().to_owned()),
     ];
@@ -239,8 +249,16 @@ fn a_modified_previous_pair_is_no_fallback() {
     longer.push(0);
     let garbage = GARBAGE.to_vec();
     let rows = [
-        ("damaged, A with a longer executable", &program, Some(&longer)),
-        ("damaged, A with a damaged manifest", &manifest, Some(&garbage)),
+        (
+            "damaged, A with a longer executable",
+            &program,
+            Some(&longer),
+        ),
+        (
+            "damaged, A with a damaged manifest",
+            &manifest,
+            Some(&garbage),
+        ),
         ("damaged, A with no manifest", &manifest, None),
         ("damaged, A with no executable", &program, None),
     ];

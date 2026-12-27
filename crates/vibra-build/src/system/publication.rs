@@ -268,8 +268,8 @@ impl Slot {
                     }
                 }
                 None => {
-                    let selected = dir.file(CURRENT)?.is_some()
-                        || dir.file(PREVIOUS)?.is_some();
+                    let selected =
+                        dir.file(CURRENT)?.is_some() || dir.file(PREVIOUS)?.is_some();
                     if dir.file(LOCK)?.is_some() {
                         continue;
                     }
