@@ -93,10 +93,19 @@ and refuse a mismatch even when the file looks newer.
 
 ## Verification
 
-The [Ubuntu suite on b67c50b8a](https://github.com/nahharris/vibra/actions/runs/52093648984/job/161078160809)
-passed 97 schema integration tests before the driver-location mutations
-were added. Use the [hosted checks of #504](https://github.com/nahharris/vibra/pull/504/checks)
-for the exact tested head. Required coverage includes design consistency,
-formatting, lints, schema and
-conformance integration tests, and the independent corpus on Windows,
-Linux and macOS. No local test execution.
+The [Ubuntu CLI suite on a300e4ca8](https://github.com/nahharris/vibra/actions/runs/52094674957/job/161081437145)
+found 13 case operations in the specification and only 12 in the
+inventory. The fix registers the profile without enabling the command.
+
+The [hosted run on 0e8ce0079](https://github.com/nahharris/vibra/actions/runs/52095418317)
+includes both the inventory fix and the native size cases.
+
+| Job | Observed result |
+| --- | --- |
+| [Ubuntu lint](https://github.com/nahharris/vibra/actions/runs/52095418317/job/161083860780) | Verified 114 briefs and blockers. Formatting and Clippy with warnings denied passed. |
+| [Ubuntu host tests](https://github.com/nahharris/vibra/actions/runs/52095418317/job/161083860735) | All 99 schema integration tests passed, including 17 build payload tests covering driver locations and both size limits. |
+| [Ubuntu workspace](https://github.com/nahharris/vibra/actions/runs/52095418317/job/161083860661) | All 15 portable build identity tests passed, including local dependency membership, startup symbols and unrelated bodies. |
+| [Ubuntu CLI](https://github.com/nahharris/vibra/actions/runs/52095418317/job/161083861039) | All 9 unit and 418 integration tests passed. The byte-bound test includes escaped UTF-8 and the final LF. The inventory comparison that failed on `a300e4ca8` passed. |
+
+Use the [hosted checks of #504](https://github.com/nahharris/vibra/pull/504/checks)
+for the final head. No local test execution.
