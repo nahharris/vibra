@@ -122,6 +122,7 @@ fn the_link_command_of_macos_is_a_literal_list() {
             "-arch",
             "arm64",
             "-mmacosx-version-min=11.0",
+            "-Wl,-S",
             "-isysroot",
             "<SDK>",
             "-o",
@@ -469,7 +470,9 @@ mod scripts {
         let error = select(&sources).unwrap_err();
         assert_eq!(
             error.diagnostic("@other", triple).code(),
-            DiagnosticCode::ToolIncompatibleToolchain
+            DiagnosticCode::ToolIncompatibleToolchain,
+            "installed SDK {version} at {}: {error}",
+            sdk.display()
         );
         let BuildError::Version {
             component,

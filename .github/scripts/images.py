@@ -64,7 +64,7 @@ def linux_link_order(manifest):
 def macos_link_order(manifest):
     versions = (' sdk: "26.5" compiler: "Apple clang version 21.0.0 (clang-2100.1.1.101)"'
                 ' linker: "@(#)PROGRAM:ld PROJECT:ld-1267"')
-    options = ["-arch", "arm64", "-mmacosx-version-min=11.0"]
+    options = ["-arch", "arm64", "-mmacosx-version-min=11.0", "-Wl,-S"]
     link_order(manifest, versions, options, ["-liconv", "-lc", "-lm"])
 
 
@@ -132,6 +132,8 @@ def mach_ranges(path, commands):
 
 
 def macho(path):
+    require(b"/link/libvibra_nexus_bridge.a(" not in path.read_bytes(),
+            "Mach-O debug map contains the staged runtime archive path")
     header = report("/usr/bin/otool", "-hv", path)
     print(header, flush=True)
     require(re.search(r"(?m)^\s*MH_MAGIC_64\s+ARM64\b.*\bEXECUTE\b", header),

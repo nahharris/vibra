@@ -47,11 +47,16 @@ fn installed() -> [String; 3] {
 fn installed() -> [String; 3] {
     let sdk = first("/usr/bin/xcrun", &["--sdk", "macosx", "--show-sdk-path"]);
     let plist = Path::new(&sdk).join("SDKSettings.plist");
-    [
+    let version = first("/usr/bin/xcrun", &["--sdk", "macosx", "--show-sdk-version"]);
+    assert_eq!(
+        version,
         first(
             "/usr/bin/plutil",
             &["-extract", "Version", "raw", plist.to_str().unwrap()],
-        ),
+        )
+    );
+    [
+        version,
         first("/usr/bin/xcrun", &["clang", "--version"]),
         first("/usr/bin/xcrun", &["ld", "-v"]),
     ]
