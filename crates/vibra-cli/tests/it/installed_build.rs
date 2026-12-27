@@ -125,6 +125,51 @@ fn relocate(tree: &TempDir, held: &BuildReader, name: &str) -> PathBuf {
     path
 }
 
+fn run_relocated(destination: &TempDir, program: &Path, code: i32) {
+    let ran = Command::new(program)
+        .current_dir(destination.path())
+        .output()
+        .unwrap();
+    assert_eq!(ran.status.code(), Some(code), "{ran:?}");
+    assert!(ran.stdout.is_empty() && ran.stderr.is_empty(), "{ran:?}");
+}
+
+#[test]
+fn relocate_the_inferred_binary() {
+    let Some(profile) = Profile::host() else {
+        assert!(std::env::var_os("GITHUB_ACTIONS").is_none());
+        eprintln!("NOT RUN: no native profile for this host");
+        return;
+    };
+    let triple = profile.target.triple();
+    let installation = TempDir::new("inferred-install");
+    let cli = install(&installation, profile);
+    let project =
+        TempDir::project("inferred", &format!("{BINARY}\n"), &[(MAIN, ENTRY)]);
+    let root = project.path().to_owned();
+    let response = command(&cli, &root, &["build"], 0);
+    assert_eq!(
+        response["workspaceRevision"],
+        "sha256:a613fb77f997f2ba7002e5a9be99366217d830c6993cbb2c936db7153d5d389e"
+    );
+    let slot = build_slot(&project, "@app", triple);
+    let held = selected(
+        &slot,
+        &root,
+        &response,
+        "@app",
+        triple,
+        "sha256:af3553428cc18f7e482ef86b3320b1799e406a033ac238bf2468ad867cb82897",
+    );
+    let destination = TempDir::new("inferred-copy");
+    let program = relocate(&destination, &held, "inferred");
+    held.release().unwrap();
+    drop((slot, project, installation));
+    assert!(!root.exists() && !cli.exists());
+    run_relocated(&destination, &program, 0);
+    println!("relocated inferred binary on {triple} exit 0, empty streams");
+}
+
 fn checked_build(cli: &Path, tree: &TempDir, exit: i32) -> Value {
     let (code, checked) = envelope_in(tree.path(), &["--format", "json", "check"]);
     assert_eq!(code, 0, "{checked}");
@@ -349,12 +394,7 @@ fn installed_build_selects_both_entries_and_retires_after_release() {
     drop(tree);
     assert!(!root.exists() && !cli.exists());
     for (program, code) in [(zero, 0), (seven, 7)] {
-        let ran = Command::new(&program)
-            .current_dir(destination.path())
-            .output()
-            .unwrap();
-        assert_eq!(ran.status.code(), Some(code), "{ran:?}");
-        assert!(ran.stdout.is_empty() && ran.stderr.is_empty(), "{ran:?}");
+        run_relocated(&destination, &program, code);
         println!("relocated {triple} exit {code}, empty streams");
     }
 }

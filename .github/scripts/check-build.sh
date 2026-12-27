@@ -26,6 +26,7 @@ for state in @current @stale; do
     grep -F "verified build approval $state on " "$log"
 done
 for code in 0 7; do
-    grep -F "relocated " "$log" | grep -F "exit $code, empty streams"
+    grep -E "^relocated [^ ]+ exit $code, empty streams" "$log"
 done
+grep -F "relocated inferred binary on " "$log" | grep -F "exit 0, empty streams"
 grep -F "verified nativeBuildSize and outputBytes on " "$log"
