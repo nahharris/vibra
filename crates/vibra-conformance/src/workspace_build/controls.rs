@@ -57,10 +57,11 @@ fn a_zero_width_source_location_is_not_an_unlocated_driver_error() -> Checked<()
     let installed = Installation::locate()?;
     let tree = CopyTree::new(&case)?;
     let capture = WorkspaceCapture::capture(&tree.0, Discovery::Exact);
-    let mut reply = invoke(&case.manifest().inputs, &installed, &tree.0)?;
-    let check = |doc| observe(&case, &installed, &tree.0, &capture, doc);
+    let reply = invoke(&case.manifest().inputs, &installed, &tree.0)?;
+    let check = |doc: &Value| observe(&case, &installed, &tree.0, &capture, doc);
     check(&reply)?;
-    let span = reply
+    let mut located = reply.clone();
+    let span = located
         .pointer_mut("/diagnostics/0/primarySpan")
         .ok_or_else(|| error("missing primary span"))?;
     assert_eq!(span.get("start"), Some(&json!(0)));
@@ -70,10 +71,7 @@ fn a_zero_width_source_location_is_not_an_unlocated_driver_error() -> Checked<()
         .ok_or_else(|| error("missing sourceId"))?;
     assert_eq!(*location, Value::Null);
     *location = json!("src/app/main.vib");
-    assert!(check(&reply).is_err_and(|e| e.message().contains("must be unlocated")));
-    *reply
-        .pointer_mut("/diagnostics/0/primarySpan/sourceId")
-        .ok_or_else(|| error("missing sourceId"))? = Value::Null;
+    assert!(check(&located).is_err_and(|e| e.message().contains("must be unlocated")));
     check(&reply)?;
     Ok(())
 }
@@ -90,7 +88,8 @@ fn response_must_name_this_selection_and_preserve_the_manifest_bytes() -> Checke
     let doc = invoke(&case.manifest().inputs, &installed, &first.0)?;
     let other = invoke(&case.manifest().inputs, &installed, &second.0)?;
     observe(&case, &installed, &second.0, &other_capture, &other)?;
-    let check = |candidate| observe(&case, &installed, &first.0, &capture, candidate);
+    let check =
+        |candidate: &Value| observe(&case, &installed, &first.0, &capture, candidate);
     check(&doc)?;
     let mut swapped = doc.clone();
     let key = "/payload/executable";
