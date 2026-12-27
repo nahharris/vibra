@@ -97,29 +97,35 @@ fn acquiring_the_manifest_hold_rechecks_the_verified_executable() {
     let slot = project.slot();
     let program = project.executable(&g(2));
     let old = project.base.join("saved-program");
-    let moved = Rc::new(Cell::new(false));
+    let moved = Rc::new(Cell::new(None));
     let swapped = Rc::clone(&moved);
     let source = program.clone();
     let saved = old.clone();
     let guard = hooked(move |event| {
-        if event == "reader.verified" && renamed(&source, &saved) {
+        if event == "reader.verified" {
+            let replaced = renamed(&source, &saved);
+            swapped.set(Some(replaced));
+            if !replaced {
+                return Ok(());
+            }
             // Keep the bytes and permissions. The file identity alone
             // distinguishes this arrival from what the reader verified.
             put(&source, &contents(&saved));
             runnable(&source);
-            swapped.set(true);
         }
         Ok(())
     });
     let result = slot.read(None);
     drop(guard);
-    if moved.get() {
+    if moved.get().expect("reader must reach the substitution point") {
+        println!("Substituted the verified executable");
         assert_eq!(code(&result.unwrap_err()), FILE_FAILED);
         assert_eq!(contents(&program), contents(&old));
         erase(&program);
         assert!(renamed(&old, &program));
     } else {
         // Some filesystems prevent the rename while a handle is open.
+        println!("NOT RUN: filesystem prevented executable substitution");
         let reader = result.unwrap().unwrap();
         assert_eq!(reader.executable(), program);
         reader.release().unwrap();

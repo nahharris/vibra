@@ -172,6 +172,8 @@ jobs:
             grep -F "system::publication::tests::${group}::" "$RUNNER_TEMP/host-tests.log"
           done
           # Keep per-volume NOT RUN explanations visible even when all Rust tests pass.
+          cargo test --locked --offline -p vibra-build --all-features --lib -- \
+            writer::a_substituted_ guards::acquiring_the_manifest_hold --show-output
           cargo test --locked --offline -p vibra-fs-scope --all-features --test it -- retire:: --show-output
           cargo test --locked --offline -p vibra-build --all-features --test it -- pair:: --show-output
 
@@ -362,6 +364,8 @@ jobs:
             grep -F "system::publication::tests::${group}::" "$RUNNER_TEMP/host-tests.log"
           done
           # Keep per-volume NOT RUN explanations visible even when all Rust tests pass.
+          cargo test --locked --offline -p vibra-build --all-features --lib -- \
+            writer::a_substituted_ guards::acquiring_the_manifest_hold --show-output
           cargo test --locked --offline -p vibra-fs-scope --all-features --test it -- retire:: --show-output
           cargo test --locked --offline -p vibra-build --all-features --test it -- pair:: --show-output
 

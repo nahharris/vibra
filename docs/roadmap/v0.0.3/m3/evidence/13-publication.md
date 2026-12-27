@@ -34,6 +34,13 @@ Windows uses handle operations and relies on local filesystem ordering
 for directory metadata. A subprocess interruption tests process death,
 without simulating a power failure or dishonest storage.
 
+The [host jobs](../../../../../.github/workflows/ci.yml) repeat three
+substitutions with captured test output visible. Record each successful
+injection separately. If the filesystem prevents moving a held executable,
+coordination file or output root, the test checks ordinary operation and
+reports the substitution as `NOT RUN`. The executable probe must reach
+the point between verification and acquisition of the reader hold.
+
 On Windows, starting an executable by its bare path leaves no reader
 hold. A running image can prevent the operating system from deleting
 the file. The [Windows adapter](../../../../../crates/vibra-fs-scope/src/windows.rs)

@@ -431,6 +431,7 @@ fn a_substituted_coordination_file_is_left_as_it_arrived() {
     let (result, done) = interfered(&project, &attempt, "lock.opened", swap);
     assert!(done, "the lock is announced");
     if !moved.exists() {
+        println!("NOT RUN: filesystem prevented lock substitution");
         // Nothing was substituted on this host: an ordinary publication.
         assert_eq!(result.unwrap(), project.executable(&attempt.name));
         return;
@@ -439,6 +440,7 @@ fn a_substituted_coordination_file_is_left_as_it_arrived() {
     // The writer may take the arrival for the coordination file, which it
     // is, or refuse. It neither removes the arrival nor writes to it, and
     // the file it opened first is no stage of its own.
+    println!("Substituted the coordination file");
     let new = Some(Seen::of(&attempt.name, &named(attempt.pair)));
     match result {
         Ok(path) => {
@@ -493,6 +495,7 @@ fn a_substituted_output_root_is_neither_written_nor_removed() {
     let (result, done) = interfered(&project, &attempt, "pair.verified", swap);
     assert!(done, "the verification is announced");
     if !moved.exists() {
+        println!("NOT RUN: filesystem prevented output root substitution");
         // Nothing was substituted on this host: an ordinary publication.
         assert_eq!(result.unwrap(), project.executable(&attempt.name));
         return;
@@ -500,6 +503,7 @@ fn a_substituted_output_root_is_neither_written_nor_removed() {
 
     // The writer refuses. The arrival is as it came, and the directory the
     // writer staged in is whole where it was moved to.
+    println!("Substituted the output root");
     refused(result, FILE_FAILED, "a substituted output root");
     assert_eq!(names(&output), ["arrival.txt"]);
     assert_eq!(contents(&arrival), OUTSIDE);
