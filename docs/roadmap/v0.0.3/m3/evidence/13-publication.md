@@ -1,9 +1,38 @@
 # M3 step 13 · Publication and recovery
 
-**Expected observations only.** [Step 13](../steps/13.md) depends on the
-merged [build contract](01-build-contract.md). These are hand-derived
-cases for the private process tests. No step 13 result or CLI support is
-claimed here.
+**Verification pending.** [Step 13](../steps/13.md) starts at
+`dc8b9d31a` on `v003-m3/13-publication` in
+[#506](https://github.com/nahharris/vibra/pull/506). The expected
+observations below were recorded at `afa417cf` from the merged
+[build contract](01-build-contract.md). The three `command build`
+gaps remain open. No parity row changes in this step.
+
+## Implementation and limits
+
+The [slot](../../../../../crates/vibra-build/src/system/publication.rs)
+checks source roots, dependency directories and revision inputs before
+creating output. The project handle anchors walks. The driver checks
+the held directories against a fresh walk and validates file names,
+link counts and identity. Production names use 16 random bytes and
+exclusive creation. The [selection reader](../../../../../crates/vibra-build/src/system/publication/selection.rs)
+decodes a typed record, checks the canonical file layout and verifies
+both files. A budget callback sees the actual absolute executable path
+before the slot lock. The [real pair test](../../../../../crates/vibra-build/tests/it/pair.rs)
+also launches from a held generation and refuses the next budget.
+
+The [retirement procedure](../../../../../crates/vibra-build/src/system/publication/retirement.rs)
+uses the selection digests and a nonblocking lock on the retired
+manifest. A reader should call `release` to see cleanup errors. Dropping
+the reader also attempts cleanup. A later writer retries pending work.
+Incomplete attempts can leave unselected stages. They never participate
+in recovery or authorize removal. No cleanup recursively clears a tree.
+
+The [filesystem adapter](../../../../../crates/vibra-fs-scope/src/lib.rs)
+states the remaining POSIX interval between a final name check and
+`renameat` or `unlinkat`. The writer lock serializes cooperating processes.
+Windows uses handle operations and relies on local filesystem ordering
+for directory metadata. A subprocess interruption tests process death,
+without simulating a power failure or dishonest storage.
 
 ## Fixture and observation
 

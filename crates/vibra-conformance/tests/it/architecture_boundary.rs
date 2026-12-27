@@ -224,6 +224,7 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
             "vibra-diagnostics",
             "vibra-exec",
             "vibra-fmt",
+            "vibra-fs-scope",
             "vibra-host",
             "vibra-ir",
             "vibra-lower",
@@ -233,8 +234,8 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
         ],
     ),
     // The file-scope adapter, on Windows, Linux, and macOS. It knows no
-    // language: it opens files below a held directory handle. Only
-    // `vibra-host` and `vibra-workspace` depend on it, and the tests of
+    // language: it opens files below a held directory handle. Its users
+    // are the host, workspace, build publisher and the tests of
     // `vibra-cli`, which read its capability.
     ("vibra-fs-scope", &[]),
 ];

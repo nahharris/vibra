@@ -150,10 +150,12 @@ jobs:
         run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
 
       - name: Tests
+        shell: bash
         run: >-
           cargo test --locked --offline --workspace --all-targets --all-features
           --exclude vibra-cli --exclude vibra-workspace
           --exclude vibra-conformance --exclude vibra-types
+          | tee "$RUNNER_TEMP/host-tests.log"
 
       # The full workspace suite runs on Linux and on pushes to main.
       - name: Check portable identity and entry evidence
@@ -166,6 +168,7 @@ jobs:
         shell: bash
         run: |
           echo "image $ImageOS $ImageVersion"
+          grep -F 'system::publication::tests::' "$RUNNER_TEMP/host-tests.log"
           cargo test --locked --offline -p vibra-build --all-features --test it -- pair:: --show-output
 
   # The four suites that take minutes, one job each, so the pipeline takes as
@@ -334,10 +337,12 @@ jobs:
       # compiles what they share once.
       - name: Tests
         if: ${{ !cancelled() }}
+        shell: bash
         run: >-
           cargo test --locked --offline --workspace --all-targets --all-features
           --no-fail-fast
           ${{ github.event_name != 'push' && '--exclude vibra-cli --exclude vibra-workspace --exclude vibra-types' || '' }}
+          | tee "$RUNNER_TEMP/host-tests.log"
 
       - name: Check portable identity and entry evidence
         if: github.event_name == 'pull_request'
@@ -349,6 +354,7 @@ jobs:
         shell: bash
         run: |
           echo "image $ImageOS $ImageVersion"
+          grep -F 'system::publication::tests::' "$RUNNER_TEMP/host-tests.log"
           cargo test --locked --offline -p vibra-build --all-features --test it -- pair:: --show-output
 
       # As in `test-suite`.

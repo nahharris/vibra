@@ -151,7 +151,7 @@ three hosts. Step 08 needs both 03 and 07, plus the C5 decision.
 | --- | --- | --- | --- | --- | --- |
 | 01 | X3-23 | [Freeze the build contract](steps/01.md) | — | landed | [#504](https://github.com/nahharris/vibra/pull/504) · `b5565d348` · [vectors](evidence/01-build-contract.md) |
 | 12 | X3-23 | [Produce a pinned executable and manifest](steps/12.md) | 01 | landed | [#505](https://github.com/nahharris/vibra/pull/505) · `dc8b9d31a` · [hosted evidence](evidence/12-pinned-pair.md) |
-| 13 | X3-23 | [Publish and recover a generation](steps/13.md) | 01 | in progress | `v003-m3/13-publication` · [controls](evidence/13-publication.md) |
+| 13 | X3-23 | [Publish and recover a generation](steps/13.md) | 01 | in progress | [#506](https://github.com/nahharris/vibra/pull/506) · `v003-m3/13-publication` · [controls](evidence/13-publication.md) |
 | 02 | X3-23 | [Build a binary](steps/02.md) | 12, 13 | not started | — |
 | 03 | X3-23 | [Identity and admission audit](steps/03.md) | 02 | not started | — |
 | 04 | X3-24 | [Windows reproduction](steps/04.md) | 02 | not started | — |
