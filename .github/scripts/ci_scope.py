@@ -142,9 +142,12 @@ def check_test_consumers(consumer, source):
 
 def main():
     if sys.argv[1:] == ["--check-graph"]:
-        check_graph(subprocess.check_output(
+        from ci_suites import verify_graph
+        metadata = subprocess.check_output(
             ["cargo", "metadata", "--locked", "--offline", "--format-version", "1", "--no-deps"]
-        ).decode("utf-8"))
+        ).decode("utf-8")
+        check_graph(metadata)
+        verify_graph(json.loads(metadata))
         for file in git("ls-files", "-z", "--", "crates/*/*.rs").decode().split("\0"):
             if file:
                 path = Path(file)

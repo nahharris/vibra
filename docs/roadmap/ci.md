@@ -20,7 +20,9 @@ runner load. Keep failures and all-revision timing visible too.
 and [measurement](../../.github/scripts/ci_latency.py) controls in the plan job.
 On PRs it compares the entire checked merge tree with the exact base parent,
 checks both parent IDs and logs every path. Renames count as removal and
-addition. The job summary explains the selected scope.
+addition. The job summary explains the selected scope. In both host and
+full PR matrices the [long host suites](#long-host-suites) follow their
+dependencies.
 
 | Scope | Inputs and checks |
 | --- | --- |
@@ -45,6 +47,27 @@ matches nothing must fail the [source audits](../../.github/scripts/check-source
 selected ref. A push to main always runs all three hosts. A PR scope
 cannot establish a release gate. Record all required results against the
 same candidate before claiming [full conformance](../spec/07-diagnostics-and-conformance.md#full-conformance-gate).
+
+### Long host suites
+
+For PRs on the host or full path editing existing Rust source files
+or ordinary integration modules, the [suite planner](../../.github/scripts/ci_suites.py)
+walks Cargo.lock from the changed source crates to every consumer,
+including development and platform-specific dependencies. Each changed
+test module also selects its own crate. Only the type checker and workspace
+can drop out of the long suite matrix. CLI and conformance have repository-wide
+readers. Accompanying manual and milestone evidence or rule and parity
+tables have no readers in these two suites and retain their own checks.
+The Linux graph check compares the locked edges with Cargo metadata.
+Missing data, changed manifests, shared module roots, other files and main
+keep all four suites. Packaging and independent language qualification
+still run on the full path.
+
+When the workspace suite drops out, its launch and reachability source
+checks run with the Linux CLI job. The [named source checks](../../.github/scripts/check-source-inputs.sh)
+also cover actor source edits, host and filesystem test inventories, child
+process launches and bridge hygiene on focused PRs. Each expected test
+must pass by name.
 
 ## What can be reused
 
@@ -80,7 +103,7 @@ when available. A missing workflow cannot count as green. It does not include
 review time. A push to main measures integrated qualification separately.
 
 For local analysis with GitHub read access, run the following from the
-repository root with Python 3.10+ and an authenticated environment.
+repository root with Python 3.11+ and an authenticated environment.
 
 ```sh
 python .github/scripts/ci_latency.py --repo nahharris/vibra --days 7 --limit 60

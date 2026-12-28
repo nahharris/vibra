@@ -55,6 +55,7 @@ jobs:
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-26.04
     outputs:
+      suites: ${{ steps.suites.outputs.suites }}
       scope: ${{ steps.select.outputs.scope }}
       packages: ${{ steps.select.outputs.packages }}
     steps:
@@ -73,6 +74,13 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 .github/scripts/ci_scope.py
+      - name: Select long host suites from the locked Cargo graph
+        id: suites
+        if: steps.select.outputs.scope == 'full' || steps.select.outputs.scope == 'host'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/scripts/ci_suites.py
       - name: Reject missing or invalid plans
         env:
           SCOPE: ${{ steps.select.outputs.scope }}
@@ -137,6 +145,11 @@ jobs:
           shared-key: workspace-ubuntu-latest
           save-if: false
       - run: cargo fetch --locked
+      - name: Check source readers outside the affected crates
+        if: needs.plan.outputs.scope == 'focused'
+        env:
+          PACKAGES: ${{ needs.plan.outputs.packages }}
+        run: bash .github/scripts/check-source-inputs.sh
       - name: Check cross-crate source and coverage contracts
         shell: bash
         run: bash .github/scripts/check-source-audits.sh
@@ -374,7 +387,7 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-26.04", "windows-2025-vs2026"]' || '["ubuntu-26.04"]') }}
-        package: [vibra-cli, vibra-workspace, vibra-conformance, vibra-types]
+        package: ${{ fromJSON(needs.plan.outputs.suites || '["vibra-cli","vibra-workspace","vibra-conformance","vibra-types"]') }}
         # On `main` this combination exists already and nothing is added.
         include:
           - os: windows-2025-vs2026
@@ -429,6 +442,10 @@ jobs:
         if: ${{ matrix.package == 'vibra-cli' && runner.os == 'Linux' }}
         shell: bash
         run: bash .github/scripts/check-build.sh
+
+      - name: Check the workspace readers of other crates' sources
+        if: matrix.package == 'vibra-cli' && runner.os == 'Linux' && !contains(needs.plan.outputs.suites, 'vibra-workspace')
+        run: bash .github/scripts/check-source-inputs.sh workspace
 
       # `COMMAND_STACK` is sized from the stack an unoptimized build needs
       # (`vibra-workspace`, `nesting.rs`), and the optimized test build needs
