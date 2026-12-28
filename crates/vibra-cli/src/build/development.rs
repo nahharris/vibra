@@ -45,7 +45,7 @@ fn run() -> Result<i32, String> {
             [atom] if atom.to_str().is_some_and(is_target_atom) => atom.to_str(),
             _ => return Err("usage: vibra-dev --session [TARGET]".to_owned()),
         };
-        return session::serve(&root, selector);
+        return vibra_build::with_function_cache(|| session::serve(&root, selector));
     }
     let (target, tail) = parse(&args)?;
     let capture = WorkspaceCapture::capture(&root, Discovery::Search);

@@ -175,3 +175,79 @@ fn an_unsupported_triple_is_an_error() {
         assert_eq!(Target::new(triple).expect("supported").triple(), *triple);
     }
 }
+
+/// Changing the first list shifts the data id used by later functions. Adding
+/// a function shifts every imported routine. Change a literal in the middle
+/// batch independently of either shift.
+#[test]
+fn cached_batches_match_clean_bytes_after_edits_and_renumbering() {
+    use vibra_exec::ObjectKind;
+    let make = |count: usize, reverse: bool, literal: u64| {
+        programs::program(
+            (0..count)
+                .map(|n| {
+                    let cells = if reverse && n == 0 { [1, 0] } else { [0, 1] };
+                    let value = if n == 70 { literal } else { 1 };
+                    programs::function(
+                        &format!("step{n}"),
+                        0,
+                        false,
+                        3,
+                        vec![programs::block(
+                            vec![
+                                programs::scalar(0, value),
+                                programs::scalar(1, 2),
+                                programs::build(2, ObjectKind::Tuple, 0, &cells),
+                            ],
+                            programs::ret(2),
+                        )],
+                    )
+                })
+                .collect(),
+        )
+    };
+    let versions = [
+        make(131, false, 1),
+        make(131, false, 2),
+        make(131, true, 2),
+        make(132, true, 2),
+    ];
+    vibra_codegen::with_function_cache(|| {
+        for target in TARGETS {
+            for i in [0, 0, 1, 2, 3, 0] {
+                let program = &versions[i];
+                let proof = verified(program).unwrap();
+                let metadata = inputs(program);
+                let (serial, _) =
+                    vibra_codegen::emit_with_listing(proof, &target, &metadata)
+                        .unwrap();
+                let cached = emit(proof, &target, &metadata).unwrap();
+                assert_eq!(cached, serial, "version {i} on {}", target.triple());
+            }
+        }
+    });
+}
+
+#[test]
+fn cached_functions_still_require_current_metadata_and_host_coverage() {
+    let program = programs::host_transfers();
+    let proof = verified(&program).unwrap();
+    let base = inputs(&program);
+    let mut changed = base.clone();
+    changed.launch_record.push(b' ');
+    let mut missing = base.clone();
+    missing.symbols.clear();
+    for target in TARGETS {
+        let reference = emit(proof, &target, &base).unwrap();
+        let updated = emit(proof, &target, &changed).unwrap();
+        assert_ne!(reference, updated);
+        let error = emit(proof, &target, &missing).unwrap_err();
+        assert!(matches!(error, EmitError::UnlistedOperation(_)));
+        vibra_codegen::with_function_cache(|| {
+            assert_eq!(emit(proof, &target, &base).unwrap(), reference);
+            assert_eq!(emit(proof, &target, &changed).unwrap(), updated);
+            assert_eq!(emit(proof, &target, &missing), Err(error));
+            assert_eq!(emit(proof, &target, &base).unwrap(), reference);
+        });
+    }
+}

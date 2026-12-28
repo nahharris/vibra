@@ -9,6 +9,7 @@ use cranelift_module::{FuncId, Linkage, Module, ModuleError};
 use cranelift_object::{ObjectBuilder, ObjectModule};
 use vibra_exec::{Inst, InstKind, Program, Verified};
 
+use crate::cache::{self, Reuse, Slot};
 use crate::descriptor::{Inputs, define_program};
 use crate::error::EmitError;
 use crate::function::{Callees, row_number, translate};
@@ -91,7 +92,9 @@ pub fn emit(
     target: &Target,
     inputs: &Inputs,
 ) -> Result<Object, EmitError> {
-    build(program, target, inputs, false).map(|(object, _)| object)
+    cache::with_slots(program.program().functions.len(), |slots| {
+        build(program, target, inputs, false, slots).map(|(object, _)| object)
+    })
 }
 
 /// As [`emit`], and the Cranelift IR of every function as well.
@@ -105,7 +108,7 @@ pub fn emit_with_listing(
     target: &Target,
     inputs: &Inputs,
 ) -> Result<(Object, Listing), EmitError> {
-    build(program, target, inputs, true).and_then(|(object, listing)| {
+    build(program, target, inputs, true, &mut []).and_then(|(object, listing)| {
         listing
             .map(|listing| (object, listing))
             .ok_or_else(|| EmitError::Contract("no listing was kept".to_owned()))
@@ -203,7 +206,8 @@ fn refuse_unlisted(program: &Program, inputs: &Inputs) -> Result<(), EmitError> 
 const BATCH: usize = 64;
 const WORKERS: usize = 4;
 
-struct Pending {
+struct Pending<'a> {
+    reuse: Reuse<'a>,
     id: FuncId,
     context: cranelift_codegen::Context,
     result: Option<Result<(), EmitError>>,
@@ -211,41 +215,60 @@ struct Pending {
 
 fn flush(
     module: &mut ObjectModule,
-    pending: &mut Vec<Pending>,
+    pending: &mut Vec<Pending<'_>>,
+    parallel: bool,
 ) -> Result<(), EmitError> {
     if pending.is_empty() {
         return Ok(());
     }
     let isa = module.isa();
-    let width = pending.len().div_ceil(WORKERS);
-    std::thread::scope(|scope| {
-        for chunk in pending.chunks_mut(width) {
-            // If a worker cannot start, its contexts are still fresh and
-            // the committing thread uses the regular module path for them.
-            let _worker = std::thread::Builder::new()
-                .stack_size(8 * 1024 * 1024)
-                .spawn_scoped(scope, move || {
-                    for job in chunk {
-                        job.result = Some(
-                            job.context
-                                .compile(isa, &mut Default::default())
-                                .map(|_| ())
-                                .map_err(|error| {
-                                    function_error(ModuleError::Compilation(
-                                        error.inner,
-                                    ))
-                                }),
-                        );
-                    }
-                });
+    let compile = |job: &mut Pending<'_>| {
+        job.result = Some(
+            job.context
+                .compile(isa, &mut Default::default())
+                .map(|_| ())
+                .map_err(|error| function_error(ModuleError::Compilation(error.inner))),
+        );
+    };
+    if parallel {
+        let width = pending.len().div_ceil(WORKERS);
+        std::thread::scope(|scope| {
+            for chunk in pending.chunks_mut(width) {
+                if chunk.iter().all(|job| matches!(job.reuse, Reuse::Hit(_))) {
+                    continue;
+                }
+                // Failed spawns leave fresh contexts for the module path below.
+                let _worker = std::thread::Builder::new()
+                    .stack_size(8 * 1024 * 1024)
+                    .spawn_scoped(scope, move || {
+                        for job in chunk {
+                            if !matches!(job.reuse, Reuse::Hit(_)) {
+                                compile(job);
+                            }
+                        }
+                    });
+            }
+        });
+    } else {
+        for job in pending.iter_mut() {
+            if matches!(job.reuse, Reuse::Save(..)) {
+                compile(job);
+            }
         }
-    });
+    }
     for Pending {
+        reuse,
         id,
         mut context,
         result,
     } in pending.drain(..)
     {
+        if let Reuse::Hit(entry) = reuse {
+            module
+                .define_function_bytes(id, entry.alignment, &entry.bytes, &entry.relocs)
+                .map_err(function_error)?;
+            continue;
+        }
         let Some(result) = result else {
             module
                 .define_function(id, &mut context)
@@ -272,6 +295,9 @@ fn flush(
                 &relocs,
             )
             .map_err(function_error)?;
+        if let Reuse::Save(slot, key) = reuse {
+            slot.save(*key, u64::from(buffer.alignment), buffer.data(), relocs);
+        }
     }
     Ok(())
 }
@@ -281,6 +307,7 @@ fn build(
     target: &Target,
     inputs: &Inputs,
     keep_listing: bool,
+    slots: &mut [Slot],
 ) -> Result<(Object, Option<Listing>), EmitError> {
     let program = verified.program();
     refuse_unsupported(program)?;
@@ -319,6 +346,7 @@ fn build(
     let mut frames = Vec::new();
     let parallel = !keep_listing && steps.len() >= 32;
     let mut pending = Vec::new();
+    let mut slots = slots.iter_mut();
     for (function, id) in program.functions.iter().zip(&steps) {
         let mut context = services.module.make_context();
         context.func.signature = step.clone();
@@ -331,18 +359,22 @@ fn build(
         ) {
             Ok(operands) => operands,
             Err(error) => {
-                flush(services.module, &mut pending)?;
+                flush(services.module, &mut pending, parallel)?;
                 return Err(error);
             }
         };
-        if parallel {
+        let reuse = slots
+            .next()
+            .map_or(Reuse::Skip, |slot| slot.lookup(*target, *id, &context.func));
+        if parallel || !matches!(reuse, Reuse::Skip) {
             pending.push(Pending {
+                reuse,
                 id: *id,
                 context,
                 result: None,
             });
-            if pending.len() == BATCH {
-                flush(services.module, &mut pending)?;
+            if !parallel || pending.len() == BATCH {
+                flush(services.module, &mut pending, parallel)?;
             }
             continue;
         }
@@ -363,7 +395,7 @@ fn build(
         }
         services.module.clear_context(&mut context);
     }
-    flush(services.module, &mut pending)?;
+    flush(services.module, &mut pending, parallel)?;
     drop(services);
 
     define_program(&mut module, program, target, inputs, &steps)?;

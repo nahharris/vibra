@@ -51,6 +51,7 @@
 //!
 //! This crate links nothing and runs nothing.
 
+mod cache;
 mod descriptor;
 mod emit;
 mod error;
@@ -58,6 +59,7 @@ mod function;
 mod services;
 mod target;
 
+pub use cache::with_function_cache;
 pub use descriptor::Inputs;
 pub use emit::{GENERATED, Listing, Object, emit, emit_with_listing};
 pub use error::EmitError;
