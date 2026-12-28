@@ -1,6 +1,6 @@
 # What makes FTLC fast, and what transfers to Vibra
 
-Research only · 28 December 2026 · [Methods, raw data and rerun](reproduce.md)
+Measurements and implementation · 28 December 2026 · [Methods, raw data and rerun](reproduce.md)
 
 **[Latest measurements of the M3 CLI](m3/README.md)** cover first builds,
 replacements, failed edits, allocation counts and the cost of verifying
@@ -16,6 +16,16 @@ measures repeated symbol lookup, function reuse after an edit and the
 linker's internal work. It updates the priority of the experiments below.
 Shared library syntax and parallel compilation remain useful. A new
 backend would leave the two largest costs of a tiny build untouched.
+
+## Implemented in the compiler
+
+The first change indexes external symbols, shares clean syntax within a
+command, partitions disjoint overlap candidates and propagates direct
+constant aliases through a work list. Publication can reuse one validated
+manifest per slot. Every selection still reads the current files and
+checks the current executable. No persistent cache or relaxed verifier
+is involved. The timings below belong to the experiments at the named
+revisions. They are not an estimate of the sum of these changes.
 
 ## What we measured
 

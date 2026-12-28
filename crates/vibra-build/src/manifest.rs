@@ -669,12 +669,50 @@ pub fn verify(
     triple: &str,
 ) -> Result<String, &'static str> {
     let manifest = read(file)?;
+    verify_image(&manifest, executable, target, triple)?;
+    Ok(manifest.canonical)
+}
+
+/// One validated parse for a publication slot. Files are always reopened,
+/// compared byte for byte, and bound to the current image and requested target.
+#[derive(Debug, Default)]
+pub(crate) struct LastManifest(std::sync::Mutex<Option<(Vec<u8>, Manifest)>>);
+
+impl LastManifest {
+    pub(crate) fn verify(
+        &self,
+        file: &[u8],
+        executable: &[u8],
+        target: &str,
+        triple: &str,
+    ) -> Result<(), &'static str> {
+        let mut slot = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((bytes, parsed)) = slot.as_ref()
+            && bytes == file
+        {
+            return verify_image(parsed, executable, target, triple);
+        }
+        let parsed = read(file)?;
+        verify_image(&parsed, executable, target, triple)?;
+        *slot = Some((file.to_vec(), parsed));
+        Ok(())
+    }
+}
+
+fn verify_image(
+    manifest: &Manifest,
+    executable: &[u8],
+    target: &str,
+    triple: &str,
+) -> Result<(), &'static str> {
     holds(manifest.text("target") == Some(target), "target")?;
     holds(manifest.text("triple") == Some(triple), "triple")?;
     let artifact = sha256(executable);
     let named = manifest.text("artifactIdentity");
-    holds(named == Some(artifact.as_str()), "executable")?;
-    Ok(manifest.canonical)
+    holds(named == Some(artifact.as_str()), "executable")
 }
 
 // ---------------------------------------------------------------------------
@@ -992,6 +1030,25 @@ mod tests {
         let canonical = second.expect("a valid pair");
         let artifact = format!("artifactIdentity: \"{}\"", SECOND.executable_digest);
         assert!(canonical.contains(&artifact));
+    }
+
+    #[test]
+    fn cached_manifest_rechecks_bytes_target_and_executable() {
+        let cache = super::LastManifest::default();
+        let check = |file: &[u8], executable: &[u8], target: &str| {
+            cache.verify(file, executable, target, TRIPLE)
+        };
+        assert_eq!(check(FIRST.manifest, FIRST.executable, TARGET), Ok(()));
+        assert_eq!(
+            check(FIRST.manifest, SECOND.executable, TARGET),
+            Err("executable")
+        );
+        assert_eq!(
+            check(FIRST.manifest, FIRST.executable, "@other"),
+            Err("target")
+        );
+        assert!(check(b"{}", FIRST.executable, TARGET).is_err());
+        assert_eq!(check(FIRST.manifest, FIRST.executable, TARGET), Ok(()));
     }
 
     #[test]
