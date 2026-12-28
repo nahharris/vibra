@@ -60,6 +60,15 @@ time but Cargo still compiles the integration binary and its dependencies.
 The selector has a separate lockfile and builds offline from dependencies
 already fetched for the workspace. Keep their versions aligned.
 
+An edit confined to one existing top-level conformance integration module
+also takes this path. Both hosts first build the system and harness archives
+and install the public CLI. In addition to any selected tests, both CLI
+architecture checks and the installed command inventory must pass by name.
+For example, an isolated test-body edit outside the index walk need not
+inspect every project tree. On an ambiguous body edit the whole conformance
+host crate runs. Shared module roots, mixed changes and language cases keep
+their broader routes. These host tests provide no language qualification.
+
 This optimization assumes independent tests. Review new indirect readers,
 macro-generated calls and shared state when changing test infrastructure.
 Unknown inputs, including new proof definitions or tools, require full CI.

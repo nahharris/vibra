@@ -44,3 +44,32 @@ sed -i 's/helper(), 1/helper(), 3/' "$file"
 snapshot
 if bash "$script" > absent.log 2>&1; then exit 1; fi
 grep -F 'Missing passing result for cases::selected' absent.log
+
+# A single conformance test still needs both architecture checks and
+# the installed command inventory. Exercise the full-suite fallback too.
+export PACKAGES=vibra-conformance
+dir=crates/vibra-conformance/tests/it
+mkdir -p "$dir"
+sed -i 's/sample/vibra-conformance/g' Cargo.toml
+sed 's/sample/vibra-conformance/g' crates/sample/Cargo.toml > crates/vibra-conformance/Cargo.toml
+file="$dir/cases.rs"
+cat > "$dir/main.rs" <<'EOF'
+mod cases;
+mod architecture_boundary {
+    #[test] fn the_cli_does_not_depend_on_codegen_for_run_or_test() {}
+    #[test] fn interpreter_commands_cannot_select_the_build_driver() {}
+}
+mod coverage { mod gaps { #[test] fn atk_native_gaps_complete_and_true() {} } }
+EOF
+echo '#[test] fn edited() { assert_eq!(2 + 2, 3); }' > "$file"
+echo '#[test] fn expensive() {}' >> "$file"
+cargo generate-lockfile --offline
+snapshot
+sed -i 's/2, 3/2, 4/' "$file"
+snapshot
+bash "$script" > installed.log
+grep -F '4 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out' installed.log
+sed -i 's/atk_native_gaps_complete_and_true/renamed/' "$dir/main.rs"
+snapshot
+if bash "$script" > missing.log 2>&1; then exit 1; fi
+grep -F 'Missing passing result for coverage::gaps::atk_native_gaps_complete_and_true' missing.log

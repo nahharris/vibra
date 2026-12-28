@@ -107,6 +107,13 @@ jobs:
           shared-key: workspace-${{ runner.os == 'Linux' && 'ubuntu-latest' || 'windows-latest' }}
           save-if: false
       - run: cargo fetch --locked
+      - name: Install both launch profiles and CLI for runner tests
+        if: needs.plan.outputs.packages == 'vibra-conformance'
+        shell: bash
+        run: |
+          bash .github/scripts/build-runtime.sh system
+          bash .github/scripts/install-cli.sh
+          bash .github/scripts/build-runtime.sh harness
       - name: Check the selected crates
         shell: bash
         env:

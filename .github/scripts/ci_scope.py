@@ -53,6 +53,10 @@ def select(changes):
             continue
         test = MODULE.fullmatch(path)
         if status == "M" and test and test[2] not in {"main", "mod", "support", "fixtures"}:
+            # The focused job installs both archives and the CLI for this
+            # package alone. Mixed edits keep all normal host controls.
+            if len(changes) == 1 and test[1] == "conformance":
+                return "focused", ["vibra-conformance"], "installed runner tests and source audits"
             if test[1] in HOST or test.groups() in HOST_MODULES:
                 host = True
                 continue

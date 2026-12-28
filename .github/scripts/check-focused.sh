@@ -14,20 +14,30 @@ if [[ ${#names[@]} == 1 ]] &&
         -- "${names[0]}" "$path")
 fi
 
+controls=()
+if [[ $PACKAGES == vibra-conformance ]]; then
+    controls=(
+        architecture_boundary::the_cli_does_not_depend_on_codegen_for_run_or_test
+        architecture_boundary::interpreter_commands_cannot_select_the_build_driver
+        coverage::gaps::atk_native_gaps_complete_and_true
+    )
+fi
+log="$RUNNER_TEMP/exact-tests.log"
 if [[ -n $filters ]]; then
     read -ra tests <<< "$filters"
-    echo "Exact integration tests for $PACKAGES: $filters" | tee -a "$GITHUB_STEP_SUMMARY"
+    tests+=("${controls[@]}")
+    echo "Exact integration tests for $PACKAGES: ${tests[*]}" | tee -a "$GITHUB_STEP_SUMMARY"
     cargo clippy "${common[@]}" --test it -- -D warnings
-    log="$RUNNER_TEMP/exact-tests.log"
     cargo test "${common[@]}" --test it -- --exact --color never "${tests[@]}" | tee "$log"
-    for test in "${tests[@]}"; do
-        grep -Fxq "test $test ... ok" "$log" || {
-            echo "Missing passing result for $test" >&2
-            exit 1
-        }
-    done
 else
     echo "All test targets for $PACKAGES" | tee -a "$GITHUB_STEP_SUMMARY"
     cargo clippy "${common[@]}" --all-targets -- -D warnings
-    cargo test "${common[@]}" --all-targets
+    tests=("${controls[@]}")
+    cargo test "${common[@]}" --all-targets -- --color never | tee "$log"
 fi
+for test in "${tests[@]}"; do
+    grep -Fxq "test $test ... ok" "$log" || {
+        echo "Missing passing result for $test" >&2
+        exit 1
+    }
+done
