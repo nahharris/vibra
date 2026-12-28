@@ -42,10 +42,10 @@ for path in sorted(Path(__file__).parent.glob('*.csv')):
               f'{median(x/y for x,y in pairs):.3f}x',
               f'{median(100*(x-y)/x for x,y in pairs):.1f}% paired saving',
               f'{sum(x>y for x,y in pairs)}/{len(pairs)} wins')
-        if path.name.startswith(("07-", "08-", "09-", "10-")):
+        if path.name.startswith(("07-", "08-", "09-", "10-", "11-")):
             print("  mean", f"{mean(a):.4f} -> {mean(b):.4f} ms",
                   f"{100*(1-sum(b)/sum(a)):.1f}% saved")
-        if path.name.startswith("10-") or path.name in {"08-balanced.csv", "08-local.csv", "09-direct.csv",
+        if path.name.startswith(("10-", "11-")) or path.name in {"08-balanced.csv", "08-local.csv", "09-direct.csv",
                          "09-all-worker.csv", "09-all-edit.csv"}:
             assert len(pairs) % 2 == 0
             groups = []

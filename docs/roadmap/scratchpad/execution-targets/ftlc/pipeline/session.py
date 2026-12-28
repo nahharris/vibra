@@ -17,14 +17,19 @@ rng = random.Random(533)
 with output.open("x", newline="", encoding="utf8") as f:
     rows = csv.writer(f, lineterminator="\n")
     rows.writerow(["case","block","arm","request","ns","exit","reused"])
-    for case in ("start","tree511"):
+    for case in (sys.argv[8:] or ["start","tree511"]):
+        assert case in ("start","tree31","tree127","tree511","tree1023")
         with tempfile.TemporaryDirectory(dir=output.parent) as path, ExitStack() as stack:
             root = Path(path)
             shutil.copytree(fixtures / case / "src", root / "src")
             shutil.copyfile(fixtures / case / "project.vibon", root / "project.vibon")
             file = root / "src/app/main.vib"
             original = file.read_bytes()
-            changed = original.replace(b"0u8", b"1u8") if case=="start" else original.replace(b"x 511u64", b"x 510u64")
+            if case=="start":
+                changed = original.replace(b"0u8", b"1u8")
+            else:
+                leaf = int(case[4:])
+                changed = original.replace(f"x {leaf}u64".encode(), f"x {leaf-1}u64".encode())
             assert changed != original
             servers = {}
             for arm, exe in (("parent", parent),("current", current)):
@@ -40,7 +45,7 @@ with output.open("x", newline="", encoding="utf8") as f:
                 order = ["parent", "current"]
                 # Optional counterbalance for noisy short requests. Reverse
                 # order for the second pair in each randomized two-pair block.
-                if sys.argv[7:] == ["balanced"] and block:
+                if sys.argv[7:8] == ["balanced"] and block:
                     if block % 2:
                         reverse = rng.choice((True, False))
                     if reverse == bool(block % 2):
