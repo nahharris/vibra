@@ -7,7 +7,8 @@ targets: `x86_64-pc-windows-msvc`, `x86_64-unknown-linux-gnu` and
 from one in reading order, including declarations, function types and
 export attributes. lib.rs has none outside comments. The hygiene test
 `every_bridge_unsafe_site_has_an_audit_row` compares the ordered list with
-the 127 rows below. It uses the existing line-comment convention and counts
+the rows below, including the Windows-only development runtime and its
+[entry shim](../../../../crates/vibra-nexus-bridge/worker_main.rs). It uses the existing line-comment convention and counts
 whole words even in literals or block comments. Review changes within a
 site manually, including replacements that preserve a file's count.
 
@@ -44,7 +45,9 @@ the runtime trusts of the host is in the
   after its join. The raw address of the descriptor is computed on the thread
   that uses it, and no borrow crosses.
 - **E** — R for process life. One linked object supplies the static and
-  one non-library archive defines main. No reference to a current layout
+  one non-library archive defines main. In the Windows development
+  worker only, the entry object defines main and the pinned DLL supplies
+  the launcher and bridge routines in the same fresh process. No reference to a current layout
   is needed to take the raw address. No unwind through the CRT. On POSIX the
   start code of Rust's standard library does not run, because the archive
   defines the C `main`: see [The start on POSIX](#the-start-on-posix).
@@ -156,6 +159,9 @@ names independently of exercising the body.
 | `entry.rs#4` | CRT → main export | one archive, C signature, argv unopened | E | X |
 | `entry.rs#5` | main → launch_system | linked prefix and verified steps | E | X |
 | `entry.rs#6` | main, through on_stack → launch_harness | linked prefix and verified steps | E, R for the thread | X, G |
+| `entry.rs#7` | CRT shim to development launcher export | Windows x64 C signature in pinned DLL only | E | X |
+| `entry.rs#8` | development launcher contract | one call with a generated descriptor and matching live functions | D, E | X |
+| `entry.rs#9` | development launcher to launch_system | full admission in a fresh child, never calls the harness | E | X |
 | `generated.rs#1` | dispatcher → Image::step → step | Counts, function lookup and resume below blocks, see finding | S | F |
 | `harness.rs#1` | fixture → run_harness | launcher contract on entry descriptor | R | J |
 | `harness.rs#2` | run_harness → admit | same prefix, then the current object | R | J |
@@ -232,6 +238,9 @@ names independently of exercising the body.
 | `routines.rs#60` | TestWorld → nexus_world body | harness row, W arity, destination and resume | W | M, N |
 | `routines.rs#61` | Reduce → nexus_reduce export | unique ROUTINES symbol and C signature | C | U, M, N |
 | `routines.rs#62` | Reduce → nexus_reduce body | live running frame and reduction counter | S | M, N |
+| `worker_main.rs#1` | development entry imports | generated descriptor and pinned runtime import library, address only | D, E | X |
+| `worker_main.rs#2` | CRT to main export | private executable only, C signature and unopened argv | E | X |
+| `worker_main.rs#3` | main to vibra_dev_launch | matching pinned DLL beside the image, process lifetime | D, E | X |
 
 ## What each routine checks
 

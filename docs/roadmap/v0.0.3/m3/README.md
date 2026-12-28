@@ -212,3 +212,7 @@ runnable command results. It is independent of native execution.
 
 Gate development sessions on a capture per request, edit and error recovery,
 fresh execution and no change to the selected build generation.
+
+Gate the optional Windows development runtime on a fresh child, normal
+admission, rejection of changed package inputs, cleanup and matching exits
+after valid and invalid edits. Keep the static release and harness gates.

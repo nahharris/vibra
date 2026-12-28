@@ -1867,7 +1867,12 @@ transfers: Call, TailCall, Return, Host, and Global.
   settings.
 - Generated objects link with a static runtime archive that contains the
   Nexus kernel, the shared host and native implementations, and the
-  launcher.
+  launcher. Only the Windows x64 [development worker](05-tooling.md#local-native-development)
+  MAY link the program to an import library for a prelinked DLL of the
+  same system runtime. Its entry shim MUST pass the generated descriptor
+  address to the system launcher exactly once in a fresh process. All
+  admission and execution requirements apply. Published builds and the
+  test harness MUST retain their static archives.
 - The bridge and the file-scope adapter are the only places in the
   workspace's source that contain unsafe or foreign-ABI operations. This
   restriction is not a proof that dependencies, the linker, the operating

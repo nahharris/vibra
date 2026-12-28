@@ -1,0 +1,66 @@
+"""Installed worker integration test. Use a disposable copy of a trusted install."""
+from pathlib import Path
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+exe, fixture = (Path(arg).resolve() for arg in sys.argv[1:])
+triple = 'x86_64-pc-windows-msvc'
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    binary = root / 'vibra-dev.exe'
+    shutil.copyfile(exe, binary)
+    source = exe.parent / 'vibra-toolchain' / triple
+    install = root / 'vibra-toolchain' / triple
+    worker = install / 'worker'
+    shutil.copytree(source / 'worker', worker)
+    shutil.copyfile(source / 'archive.vibon', install / 'archive.vibon')
+    project = root / 'project'
+    shutil.copytree(fixture, project)
+    main = project / 'src/app/main.vib'
+    original = main.read_bytes()
+    stage = root / 'stage'
+    stage.mkdir()
+    env = dict(os.environ, TMP=str(stage), TEMP=str(stage))
+    with subprocess.Popen([binary, '--session', '@app'], cwd=project, env=env,
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
+        def ask():
+            process.stdin.write(b'worker\n')
+            process.stdin.flush()
+            reply = json.loads(process.stdout.readline())
+            assert not list(stage.glob('vibra-*')), list(stage.iterdir())
+            assert not (project / '.vibra-build').exists()
+            return reply
+
+        first = ask()
+        assert first['exit'] == 7 and not first['reused'], first
+        again = ask()
+        assert again['exit'] == 7 and again['reused'], again
+        for path in sorted(worker.iterdir()) + [install / 'archive.vibon']:
+            data = path.read_bytes()
+            path.write_bytes(data + b'!')
+            refused = ask()
+            assert not refused['ok'] and 'pin' in refused['error'], refused
+            path.write_bytes(data)
+        main.write_bytes(original.replace(b'7u8', b'false'))
+        assert not ask()['ok']
+        main.write_bytes(original.replace(b'7u8', b'0u8'))
+        restored = ask()
+        assert restored['exit'] == 0 and not restored['reused'], restored
+        process.stdin.close()
+        assert process.wait(timeout=30) == 0
+    granted = fixture.parents[1] / 'V2-TOOL-claim-binding-changes' / 'tree'
+    probe = subprocess.run([binary, '--session', '@app'], cwd=granted, env=env,
+                           input=b'prepare\ninterpret\nnative\nworker\n',
+                           capture_output=True, check=True, timeout=30)
+    replies = [json.loads(line) for line in probe.stdout.splitlines()]
+    assert len(replies) == 4 and replies[0]['ok'], replies
+    assert all(not r['ok'] and 'grant-free' in r['error'] for r in replies[1:]), replies
+    for bad in (b'!' * 64 + b'\n', b'\xff\n'):
+        failed = subprocess.run([binary,'--session','@app'], cwd=project, env=env,
+                                input=bad, capture_output=True, timeout=30)
+        assert failed.returncode == 1 and failed.stderr and not failed.stdout, failed
+print('worker passed repeated launch, five pin mismatches, bad edit, recovery, grant refusals, malformed requests and cleanup')

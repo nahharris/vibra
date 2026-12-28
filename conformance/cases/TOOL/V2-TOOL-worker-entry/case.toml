@@ -1,0 +1,12 @@
+id = "V2-TOOL-worker-entry"
+rule = "V2-TOOL-worker-entry"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#local-native-development: worker_test.py exercises this grant-free entry with a prelinked runtime, pin mismatches and invalidation."
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

@@ -96,3 +96,30 @@ pub extern "C" fn main(_argc: c_int, _argv: *const *const c_char) -> c_int {
         });
     status
 }
+
+/// Launch a compiler-produced descriptor from a temporary development executable.
+///
+/// # Safety
+///
+/// The caller must provide a generated program and matching routines with
+/// the same lifetime and ABI required by `launch_system`. Called once in
+/// a fresh grant-free child process.
+#[cfg(all(
+    feature = "dev-runtime",
+    target_os = "windows",
+    not(feature = "harness")
+))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vibra_dev_launch(
+    program: *const crate::abi::VibraProgram,
+) -> i32 {
+    // SAFETY: the private executable links the generator's descriptor and
+    // functions, live for the entire process, as required of the caller.
+    unsafe {
+        crate::launcher::launch_system(
+            program,
+            || std::env::args_os().skip(1).collect::<Vec<_>>(),
+            &mut std::io::stderr(),
+        )
+    }
+}

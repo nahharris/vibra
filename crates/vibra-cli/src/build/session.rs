@@ -11,8 +11,8 @@ fn request(
     root: &Path,
     command: &str,
 ) -> Result<Value, String> {
-    if !matches!(command, "prepare" | "interpret" | "native") {
-        return Err("expected prepare, interpret or native".into());
+    if !matches!(command, "prepare" | "interpret" | "native" | "worker") {
+        return Err("expected prepare, interpret, native or worker".into());
     }
     let capture = WorkspaceCapture::capture(root, Discovery::Search);
     let snapshot = capture
@@ -34,8 +34,12 @@ fn request(
                     outcome.application_code.ok_or_else(|| outcome.document())?,
                 ))
             } else {
-                let status = vibra_build::run_development(target, &[])
-                    .map_err(|e| e.to_string())?;
+                let status = if command == "worker" {
+                    vibra_build::run_worker(target)
+                } else {
+                    vibra_build::run_development(target, &[])
+                }
+                .map_err(|e| e.to_string())?;
                 Some(status.code().ok_or_else(|| {
                     "program terminated without an exit code".to_owned()
                 })?)

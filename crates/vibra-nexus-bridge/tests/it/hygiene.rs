@@ -107,7 +107,12 @@ fn the_routine_table_is_the_set_of_exported_symbols() {
     table.sort();
     // The exports that are no routine: the launcher, and the mark of the
     // archive of each profile.
-    for name in ["main", "vibra_archive_system", "vibra_archive_harness"] {
+    for name in [
+        "main",
+        "vibra_archive_system",
+        "vibra_archive_harness",
+        "vibra_dev_launch",
+    ] {
         let found = in_sources.iter().position(|export| export == name);
         in_sources.remove(found.unwrap_or_else(|| panic!("no export `{name}`")));
     }
@@ -966,6 +971,12 @@ fn atk_native_bridge_no_ambient() {
             "program(),&arguments(),&mutstd::io::stdin(),",
             "&mutstd::io::stdout(),&mutstd::io::stderr(),)});",
             "status}",
+            "#[cfg(all(feature=\"dev-runtime\",target_os=\"windows\",not(feature=\"harness\")))]",
+            "#[unsafe(no_mangle)]",
+            "pubunsafeextern\"C\"fnvibra_dev_launch(program:*constcrate::abi::VibraProgram,)->i32{",
+            "unsafe{crate::launcher::launch_system(",
+            "program,||std::env::args_os().skip(1).collect::<Vec<_>>(),",
+            "&mutstd::io::stderr(),)}}",
         )
     );
 }
@@ -994,6 +1005,10 @@ fn every_bridge_unsafe_site_has_an_audit_row() {
             .replace('\\', "/");
         sites.extend(unsafe_sites(&file, &source));
     }
+    let worker = include_str!("../../worker_main.rs");
+    assert_eq!(exported(worker), ["main"]);
+    assert!(ambient(worker).is_empty());
+    sites.extend(unsafe_sites("worker_main.rs", worker));
     let audit = include_str!("../../../../docs/roadmap/v0.0.3/m1/bridge-audit.md");
     let rows: Vec<_> = audit
         .lines()

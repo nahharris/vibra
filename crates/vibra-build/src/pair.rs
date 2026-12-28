@@ -312,3 +312,81 @@ fn link_checked<T>(
             system::without_output(&manifest, system::without_output(&output, error))
         })
 }
+
+/// The development package is installed with the compiler. Its pin binds
+/// the three worker inputs to the exact installed system archive pin.
+pub(crate) fn worker_image(
+    scratch: &Path,
+    plan: LinkPlan<'_>,
+) -> Result<PathBuf, BuildError> {
+    let LinkPlan {
+        prepared,
+        object,
+        inputs,
+        profile,
+        toolchain,
+        ..
+    } = plan;
+    let triple = profile.target.triple();
+    if profile.target != Target::WINDOWS_X64
+        || object.target() != profile.target
+        || toolchain.target() != profile.target
+    {
+        return Err(mismatch("development worker requires Windows x64 MSVC"));
+    }
+    let files = BuildFiles {
+        target: &prepared.plan().target,
+        triple,
+    };
+    let installed = files.installation()?;
+    let source = installed.join("worker");
+    let archive_pin = files.read(&installed.join("archive.vibon"))?;
+    let dll = files.read(&source.join(WORKER_DLL))?;
+    let imports = files.read(&source.join(WORKER_IMPORTS))?;
+    let entry = files.read(&source.join(WORKER_ENTRY))?;
+    let pin = format!(
+        "{{\n  format: @developmentRuntime.v1\n  archivePin: \"{}\"\n  \
+         runtime: \"{}\"\n  imports: \"{}\"\n  entry: \"{}\"\n}}\n",
+        digest(&archive_pin),
+        digest(&dll),
+        digest(&imports),
+        digest(&entry)
+    );
+    if files.read(&source.join("runtime.vibon"))? != pin.as_bytes() {
+        return Err(mismatch("development runtime disagrees with installed pin"));
+    }
+    let work = files.fresh_dir(scratch)?;
+    let pair = files.fresh_dir(&work.join("pair"))?;
+    let output = pair.join("program.exe");
+    let generated = work.join(crate::OBJECT_FILE);
+    let library = work.join(WORKER_IMPORTS);
+    let shim = work.join(WORKER_ENTRY);
+    let runtime = pair.join(WORKER_DLL);
+    let staged = [
+        (&generated, object.as_bytes()),
+        (&library, imports.as_slice()),
+        (&shim, entry.as_slice()),
+        (&runtime, dll.as_slice()),
+    ];
+    for (path, bytes) in staged {
+        files.create_file(path, bytes)?;
+    }
+    let mut command = toolchain.command(&generated, &library, &output);
+    command.args.push(shim.clone().into_os_string());
+    crate::run_link(&command, &toolchain.environment(&work))?;
+    let image = files.read(&output)?;
+    embedded(&image, &inputs)?;
+    for (path, bytes) in staged {
+        if files.read(path)? != bytes {
+            return Err(mismatch("worker inputs changed in staging"));
+        }
+    }
+    if files.read(&output)? != image {
+        return Err(mismatch("worker executable changed on reopen"));
+    }
+    Ok(output)
+}
+
+pub(crate) const WORKER_DLL: &str = "vibra_nexus_bridge.dll";
+pub(crate) const WORKER_IMPORTS: &str = "vibra_nexus_bridge.dll.lib";
+pub(crate) const WORKER_ENTRY: &str = "entry.obj";
