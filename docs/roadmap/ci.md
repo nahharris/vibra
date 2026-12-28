@@ -70,6 +70,46 @@ them whenever a test reads a new input or imports another crate's helpers.
 A new or deleted Rust module requires full CI. A renamed test filter that
 matches nothing must fail the [source audits](../../.github/scripts/check-source-audits.sh).
 
+### Individual tests
+
+For one modified integration module in one focused crate, the
+[selector](../../.github/ci-tests/src/main.rs) parses both Git blobs as Rust.
+It compares the bytes outside existing private `#[test]` bodies, including
+the signatures, attributes, imports and helpers. It requires an unconditional
+module declaration and a unique spelling for each changed test in that
+crate's Rust sources. Ambiguous edits, potential crate-wide declarations,
+and changes to shared helpers keep the crate suite. Multi-crate changes
+keep the union of suites.
+
+The [runner](../../.github/scripts/check-focused.sh) lints the integration
+target and runs the selected names with libtest's `--exact` on both hosts.
+Every name must have a passing result. The job summary records the selection.
+The Linux source audits still read the test sources. This saves test execution
+time but Cargo still compiles the integration binary and its dependencies.
+The selector has a separate lockfile and builds offline from dependencies
+already fetched for the workspace. Keep their versions aligned.
+
+For one exact lowering test, Cargo builds the test profile at optimization
+level 0. The interpreter and runtime keep their package-specific settings.
+Multiple tests, whole-crate runs and qualification keep the usual profile.
+
+An edit confined to one existing top-level conformance integration module
+also takes this path. Both CLI architecture checks must pass by name on
+each host. Exact tests in the runner's list of in-process readers can
+skip installation. All other modules and whole-crate runs build both
+runtime profiles, install the CLI and verify the installed command inventory.
+Review this list when adding an external process or native dependency.
+For example, an isolated test-body edit outside the index walk need not
+inspect every project tree. On an ambiguous body edit the whole conformance
+host crate runs. Shared module roots, mixed changes and language cases keep
+their broader routes. These host tests provide no language qualification.
+
+This optimization assumes independent tests. Review new indirect readers,
+macro-generated calls and shared state when changing test infrastructure.
+Unknown inputs, including new proof definitions or tools, require full CI.
+New proof runners need an explicit full job and reviewed input dependencies
+before their work can be selected.
+
 [Manual macOS checks](execution.md#branch-and-pull-request-model) use the
 selected ref. A push to main always runs all three hosts. A PR scope
 cannot establish a release gate. Record all required results against the

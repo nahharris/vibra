@@ -98,8 +98,14 @@ class ScopeTests(unittest.TestCase):
     def test_host_controls_keep_all_host_consumers(self):
         files = [("M", "crates/vibra-conformance/tests/it/differential.rs"),
                  ("M", "crates/vibra-syntax/tests/it/examples.rs")]
+        self.assertEqual(ci_scope.select(files[:1])[:2], ("focused", ["vibra-conformance"]))
         self.assertEqual(ci_scope.select(files)[:2], ("host", []))
         self.assertEqual(ci_scope.select(files + [("M", "crates/vibra-cli/src/lib.rs")])[0], "full")
+        for name in ("main", "support", "ambient_reads/scan"):
+            self.assertEqual(ci_scope.select([
+                ("M", f"crates/vibra-conformance/tests/it/{name}.rs")])[0], "full")
+        for status in ("A", "D"):
+            self.assertEqual(ci_scope.select([(status, files[0][1])])[0], "full")
 
     def test_platform_suites_and_test_consumers(self):
         def selected(crate, module):
