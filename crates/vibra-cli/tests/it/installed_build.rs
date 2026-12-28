@@ -178,12 +178,9 @@ fn development_run_never_changes_the_published_pair() {
     };
     let installation = TempDir::new("dev-install");
     let cli = install(&installation, profile);
-    let runner = cli.with_file_name(if cfg!(windows) {
-        "vibra-dev.exe"
-    } else {
-        "vibra-dev"
-    });
-    fs::copy(env!("CARGO_BIN_EXE_vibra-dev"), &runner).unwrap();
+    let companion = Path::new(env!("CARGO_BIN_EXE_vibra-dev"));
+    let runner = cli.with_file_name(companion.file_name().unwrap());
+    fs::copy(companion, &runner).unwrap();
     let project = TempDir::project(
         "dev-local",
         include_str!(
