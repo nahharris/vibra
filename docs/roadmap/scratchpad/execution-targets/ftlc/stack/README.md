@@ -4,6 +4,8 @@
 
 [2. Local development execution and the cost of language analyses](development.md)
 
+[3. Optimization levels and backend replacement](backend.md)
+
 ## 1. Schedule independent work after a successful check
 
 **Advance the overlap experiment. Defer retaining resolution by default.**

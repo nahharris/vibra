@@ -8,6 +8,40 @@ use vibra_exec::verified;
 use crate::programs;
 use crate::{TARGETS, emitted, inputs};
 
+#[test]
+fn batched_emission_matches_serial_including_relocations_and_tail_batch() {
+    let functions = (0..131)
+        .map(|n| {
+            programs::function(
+                &format!("step{n}"),
+                0,
+                false,
+                1,
+                vec![programs::block(
+                    vec![programs::scalar(0, n)],
+                    programs::ret(0),
+                )],
+            )
+        })
+        .collect();
+    let program = programs::program(functions);
+    for target in TARGETS {
+        let (serial, _) = vibra_codegen::emit_with_listing(
+            verified(&program).unwrap(),
+            &target,
+            &inputs(&program),
+        )
+        .unwrap();
+        let parallel = emitted(&program, &target);
+        assert_eq!(
+            serial.as_bytes(),
+            parallel.as_bytes(),
+            "{}",
+            target.triple()
+        );
+    }
+}
+
 const CHILD: &str = "VIBRA_CODEGEN_DETERMINISM_CHILD";
 const BEGIN: &str = "EMISSIONS-BEGIN";
 const END: &str = "EMISSIONS-END";
