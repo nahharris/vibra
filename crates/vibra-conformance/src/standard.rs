@@ -74,8 +74,18 @@ impl ProfileDispatcher {
     /// never a choice.
     #[must_use]
     pub fn dispatch(&self, case: &Case) -> DispatchResult {
+        self.dispatch_under(case, None)
+    }
+
+    /// During qualification only an interpreter handler can supply
+    /// the reference observation. Native execution is scheduled separately.
+    pub(crate) fn dispatch_under(
+        &self,
+        case: &Case,
+        exact: Option<ConformanceProfile>,
+    ) -> DispatchResult {
         let required = case.manifest().profile;
-        let selection = match self.best_handler(required, case) {
+        let selection = match self.best_handler(required, case, exact) {
             Ok(selection) => selection,
             Err((provided, reason)) => {
                 return DispatchResult::Failed {
@@ -116,11 +126,13 @@ impl ProfileDispatcher {
         &self,
         required: ConformanceProfile,
         case: &Case,
+        exact: Option<ConformanceProfile>,
     ) -> HandlerSelection<'_> {
         let candidates = self
             .handlers
             .iter()
             .filter(|(profile, _)| profile.supports(required))
+            .filter(|(profile, _)| exact.is_none_or(|selected| selected == **profile))
             .flat_map(|(profile, handlers)| {
                 handlers
                     .iter()

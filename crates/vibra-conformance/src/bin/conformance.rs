@@ -73,7 +73,7 @@ fn run() -> Result<(), String> {
         }
         None => None,
     };
-    if no_cache {
+    if no_cache || target.is_some() {
         vibra_conformance::cache::disable_cache();
     }
     let corpus = Corpus::discover(&root).map_err(|error| error.to_string())?;
@@ -81,9 +81,14 @@ fn run() -> Result<(), String> {
         return Err("corpus is empty".to_owned());
     }
     let inventory = read_inventory(corpus.root())?;
-    let report = ConformanceRunner::new(standard_dispatcher()).run(&corpus);
+    let runner = ConformanceRunner::new(standard_dispatcher());
+    let report = if target.is_some() {
+        runner.without_cache().run_qualification(&corpus)
+    } else {
+        runner.run(&corpus)
+    };
     let work = WorkDirectory::create()?;
-    let executors = differential::executor_reports(
+    let (executors, gaps) = differential::executor_reports(
         &corpus,
         &report,
         &inventory,
@@ -114,6 +119,13 @@ fn run() -> Result<(), String> {
         println!("{executor}");
     }
     println!("conformance total: {}", report.total());
+    if let Some((triple, _)) = &target {
+        for report in &executors {
+            if let Some(profile) = report.executor.profile() {
+                println!("execution {triple} {profile}: {report}");
+            }
+        }
+    }
     for executor in &executors {
         if let Some(yielded) = executor.yielded {
             println!(
@@ -127,7 +139,11 @@ fn run() -> Result<(), String> {
     }
     println!("{NOT_COMPARED_ON_NATIVE}");
     let faults = match &target {
-        Some((triple, column)) => unqualified(triple, *column, &inventory, &executors),
+        Some((triple, column)) => {
+            let mut faults = unqualified(triple, *column, &inventory, &executors);
+            faults.extend(gaps.iter().map(|gap| format!("target `{triple}`: {gap}")));
+            faults
+        }
         None => executors
             .iter()
             .filter_map(|report| match &report.status {

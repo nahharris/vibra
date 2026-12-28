@@ -157,7 +157,7 @@ fn executor_reports(
     inventory: &Inventory,
 ) -> Vec<ExecutorReport> {
     let native = Native::new("reports");
-    differential::executor_reports(corpus, report, inventory, &native.executables)
+    differential::executor_reports(corpus, report, inventory, &native.executables).0
 }
 
 /// `ATK-parity-inventory-complete`: `conformance/native-parity.tsv` lists
@@ -1470,7 +1470,8 @@ fn a_missing_executor_is_reported() {
         "{stdout}"
     );
     let native = match native_target() {
-        Ok(_) => "native: 1 matched, 0 pending, 0 unavailable, 0 failed".to_owned(),
+        Ok(_) => "native: 1 matched, 0 pending, 0 unavailable, 0 failed, 0 unknown"
+            .to_owned(),
         Err(reason) => format!("native: missing ({reason})"),
     };
     assert!(stdout.lines().any(|line| line == native), "{stdout}");
@@ -2285,7 +2286,7 @@ fn a_failed_match_fails_the_runner() {
         "{failure}"
     );
     assert!(
-        stdout.contains("stepper: 0 matched, 0 pending, 0 unavailable, 1 failed"),
+        stdout.contains("stepper: 0 matched, 0 pending, 1 unavailable, 0 failed"),
         "{stdout}"
     );
 }
@@ -2350,7 +2351,7 @@ fn a_cell_is_held_to_what_the_stepper_did() {
 
 /// The runner's count line of `executor` for one case it failed.
 fn one_failed(executor: Executor) -> String {
-    format!("{executor}: 0 matched, 0 pending, 0 unavailable, 1 failed")
+    format!("{executor}: 0 matched, 0 pending, 0 unavailable, 1 failed, 0 unknown")
 }
 
 /// The executors beside the interpreter that exist on this platform.
@@ -2462,6 +2463,7 @@ fn a_run_without_a_document_to_compare_is_no_match() {
                 assert!(failure.reason.contains("no `expect.result`"), "{failure}");
             }
             Judged::Unavailable(reason) => panic!("{reason}"),
+            Judged::Unknown(failure) => panic!("{failure}"),
         }
     }
 }
@@ -3191,7 +3193,7 @@ fn atk_parity_matched_must_match() {
     assert!(failure.contains("marked matched"), "{failure}");
     assert!(failure.contains(NOT_OBSERVED), "{failure}");
     assert!(
-        stdout.contains("native: 0 matched, 0 pending, 0 unavailable, 1 failed"),
+        stdout.contains("native: 0 matched, 0 pending, 1 unavailable, 0 failed"),
         "{stdout}"
     );
     // Nothing else of that run failed, so the status is native code's.
