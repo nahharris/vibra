@@ -20,7 +20,7 @@ use vibra_conformance::differential::{
 use vibra_conformance::process::DEFAULT_DEADLINE;
 use vibra_conformance::root::{Rendering, RootError, stepper_test_frame};
 use vibra_conformance::test_root::{executed, plan, run_stepper_tests};
-use vibra_conformance::{Case, Corpus, HandlerError, INTERPRET_BUDGET, corpus_root};
+use vibra_conformance::{Case, Corpus, HandlerError, INTERPRET_BUDGET};
 use vibra_diagnostics::ByteSpan;
 use vibra_exec::{
     Block, FuncId, Function, Inst, ObjectKind, OriginId, Program, ScalarClass, Slot,
@@ -41,17 +41,14 @@ use vibra_workspace::{
     workspace_revision,
 };
 
-use crate::support::{rules, scratch_directory, write};
+use crate::support::{committed_corpus, rules, scratch_directory, write};
 use crate::targets::{REFUSED, REFUSED_TYPE, refusing_set};
 
 const PROJECT: &str = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}";
 const BOOL_TYPE: &str = "{kind: @declared path: @std.bool.Bool seed: \"sha256:4268661a9b49c6b0bb8e217b87210f192a927e613ae076c3286270365f3334c7\" arguments: []}";
 #[test]
 fn world_fixtures_and_conflict_are_isolated() {
-    let corpus = Corpus::discover(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../conformance/cases"),
-    )
-    .unwrap();
+    let corpus = committed_corpus();
     let case = corpus
         .cases()
         .iter()
@@ -911,7 +908,7 @@ fn every_type_the_process_compares_is_one_it_renders() {
 /// the revision, which is the snapshot's.
 #[test]
 fn every_value_kind_compares_and_renders_on_every_executor() {
-    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let corpus = committed_corpus();
     let case = corpus
         .cases()
         .iter()
@@ -1134,10 +1131,7 @@ fn refused_read_has_a_dispatch_but_only_the_retry_on_the_parent_has_an_event() {
 }
 
 fn rejects_replay(id: &str, label: &str, expected: &[(&str, u64)]) {
-    let corpus = Corpus::discover(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../conformance/cases"),
-    )
-    .unwrap();
+    let corpus = committed_corpus();
     let case = corpus
         .cases()
         .iter()

@@ -7,8 +7,36 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use vibra_build::{BuildError, LinkTools};
 use vibra_conformance::differential::Executables;
+use vibra_conformance::parity::ExecutableIndex;
+use vibra_conformance::{Corpus, corpus_root};
 
 pub(crate) use vibra_conformance::workspace_root;
+
+/// The committed corpus as its discovery gives it. It is discovered once in
+/// this process, whichever test asks first: discovery resolves every declared
+/// file of every case, and no test changes a committed case, so each further
+/// discovery would read the same files to the same answer.
+fn discovered() -> &'static Corpus {
+    static COMMITTED: OnceLock<Corpus> = OnceLock::new();
+    COMMITTED.get_or_init(|| {
+        Corpus::discover(corpus_root()).expect("the committed corpus loads")
+    })
+}
+
+/// The committed corpus: a copy of the one discovery of this process
+/// ([`discovered`]). A corpus a test writes is discovered by that test.
+pub(crate) fn committed_corpus() -> Corpus {
+    discovered().clone()
+}
+
+/// Which cases of the committed corpus are executable, and what each case a
+/// test asked about uses. Every candidate case is checked once in this process
+/// and each executable case is lowered once, whichever tests ask: both answers
+/// depend on the committed files alone.
+pub(crate) fn committed_index() -> &'static ExecutableIndex<'static> {
+    static INDEX: OnceLock<ExecutableIndex<'static>> = OnceLock::new();
+    INDEX.get_or_init(|| ExecutableIndex::from_corpus(discovered()))
+}
 
 /// Every `.rs` file below `directory`, appended to `found`.
 pub(crate) fn rust_sources(directory: &Path, found: &mut Vec<PathBuf>) {
