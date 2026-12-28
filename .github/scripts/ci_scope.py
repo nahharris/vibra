@@ -140,6 +140,26 @@ def check_test_consumers(consumer, source):
             raise ValueError(f"{consumer} reads {path} outside its selected test suites")
 
 
+def stack_plan(env):
+    # Always evaluate the normal plan first, including input validation.
+    selected = plan(env)
+    role = env.get("STACK_ROLE")
+    if role == "standalone":
+        return selected
+    if role != "lower":
+        return "full", [], "unpruned integration matrix"
+    if selected[0] != "full":
+        return selected
+    from ci_suites import layer_inputs, locked_graph
+    try:
+        changes = changed_files(env["BASE_SHA"], env["HEAD_SHA"], env["GITHUB_SHA"])
+        if layer_inputs(changes, locked_graph()):
+            return "host", [], "affected host suites here, integration at stack tip"
+    except (KeyError, ValueError, OSError, subprocess.CalledProcessError):
+        pass
+    return selected
+
+
 def main():
     if sys.argv[1:] == ["--check-graph"]:
         from ci_suites import check_host_inputs, verify_graph
@@ -157,7 +177,7 @@ def main():
         return
     if sys.argv[1:]:
         raise SystemExit("expected no arguments or --check-graph")
-    scope, packages, reason = plan(os.environ)
+    scope, packages, reason = stack_plan(os.environ)
     names = " ".join(packages)
     message = f"CI scope **{scope}** — {reason}. {names}"
     print(message)

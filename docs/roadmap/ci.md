@@ -48,6 +48,38 @@ selected ref. A push to main always runs all three hosts. A PR scope
 cannot establish a release gate. Record all required results against the
 same candidate before claiming [full conformance](../spec/07-diagnostics-and-conformance.md#full-conformance-gate).
 
+### Stacked pull requests
+
+The [stack planner](../../.github/scripts/ci_stack.py) reads one snapshot
+of open PRs. A child targets its parent's branch in the same repository.
+Drafts count. Standing milestone branches such as `v0.0.3/m2` integrate
+independent steps, so the milestone and an ordinary step each keep their
+normal checks. A stack can start at a step.
+
+* A **tip** runs the full Linux and Windows PR matrix, even on a prose
+  change. All host targets, both language runs, both bundles and clean
+  installation stay enabled.
+* A **lower PR** keeps the ordinary selection for its own merge diff.
+  For edits to existing Rust sources, optionally with their integration
+  tests, planning prose and execution-target experiments, it runs the
+  dependency-selected host matrix. The tip covers the independent language
+  corpus, release bundles and clean installation. Manifests, installer
+  edits, new language cases, new source files and unknown inputs keep
+  their normal broader checks.
+* To defer integration the planner must find one path to a tip whose
+  head contains the current head. It records that PR and SHA in the job
+  summary. A fork, stale comparison, ambiguous path, missing parent,
+  snapshot of 100 or more PRs or API error keeps unpruned integration.
+
+The role is a snapshot at planning time. A new revision or base change
+supersedes an older run on the same PR, including standing drafts. Title
+and body edits consume no runner and supply no latency sample. Opening
+a child does not cancel work already running on its parent. If a tip is
+abandoned or moved to another stack without a push to the former parent,
+re-run all jobs on the newly exposed tip before accepting the stack.
+Check the full result on the current tip as well as each layer's own
+checks. A green lower PR alone supplies no stack integration evidence.
+
 ### Shared Linux and Windows host job
 
 For a PR that needs the host matrix, the [suite planner](../../.github/scripts/ci_suites.py)

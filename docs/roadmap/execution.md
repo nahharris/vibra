@@ -147,6 +147,8 @@ needed for the integration branch, and none is configured: the draft pull
 request already covers it, and a second trigger would only duplicate runs.
 
 Pull requests must pass the [affected checks](ci.md) on Linux and Windows.
+For a [stack](ci.md#stacked-pull-requests), also verify the full PR
+matrix on the current tip before integrating the stack.
 macOS is optional for PR
 feedback. To check it, choose **Actions → CI → Run workflow** and select
 the branch. This runs the complete macOS suite alone on that ref. Record

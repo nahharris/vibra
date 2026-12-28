@@ -1,5 +1,5 @@
 name: CI
-run-name: CI ${{ github.event_name }} · ${{ github.sha }}
+run-name: CI ${{ github.event.action == 'edited' && !github.event.changes.base && 'metadata' || github.event_name }} · ${{ github.sha }}
 
 # The roadmap requires both suites to run from a clean checkout without
 # network access after dependencies are synced. The runner of the conformance
@@ -25,15 +25,14 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
 concurrency:
-  # A manual macOS run must never supersede main's three-host run.
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  # A push to a standing milestone branch (`v0.0.3/m2`) lets the run in progress
-  # finish and queues only the newest push, so its validation is not lost. Any
-  # other branch cancels the run its new push makes stale.
-  cancel-in-progress: ${{ !startsWith(github.head_ref, 'v0.0.') }}
+  # Title and description edits must not displace a real run. Retargeting
+  # changes the comparison and supersedes the old run, even on a milestone.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.action == 'edited' && !github.event.changes.base && github.run_id || github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -52,7 +51,10 @@ env:
 
 jobs:
   plan:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name != 'workflow_dispatch' && (github.event.action != 'edited' || github.event.changes.base)
+    permissions:
+      contents: read
+      pull-requests: read
     runs-on: ubuntu-26.04
     outputs:
       exclude: ${{ steps.suites.outputs.exclude }}
@@ -70,9 +72,18 @@ jobs:
           python3 docs/roadmap/check_design.py
           python3 -B -m unittest discover -s .github/scripts -p 'test_ci_*.py'
           bash .github/scripts/test-host-observations.sh
+      - name: Identify the stack tip
+        id: stack
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/scripts/ci_stack.py
       - name: Select checks for this revision
         id: select
         env:
+          STACK_ROLE: ${{ steps.stack.outputs.role }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 .github/scripts/ci_scope.py
@@ -80,6 +91,7 @@ jobs:
         id: suites
         if: steps.select.outputs.scope == 'full' || steps.select.outputs.scope == 'host'
         env:
+          STACK_ROLE: ${{ steps.stack.outputs.role }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 .github/scripts/ci_suites.py
