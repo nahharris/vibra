@@ -52,7 +52,7 @@ fn files(case: &Case) -> BTreeMap<String, Vec<u8>> {
 /// The two worlds run one program: the world alone decides what differs.
 #[test]
 fn the_two_worlds_of_the_demo_run_one_program() {
-    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let corpus = committed_corpus();
     let [granted, refused] = [GRANTED, REFUSED].map(|id| corpus_case(&corpus, id));
     let tree = files(granted);
     assert_eq!(tree.len(), 3, "a project and two modules");
@@ -76,7 +76,7 @@ fn the_typed_division_variant_differs_only_in_the_test_of_its_loop() {
         return round.run(round U64.sub(remaining 1u64))
     endmatch
 ";
-    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let corpus = committed_corpus();
     let [demo, variant] = [GRANTED, DIVISION].map(|id| corpus_case(&corpus, id));
     for file in ["project.vibon", MAIN] {
         assert_eq!(text(demo, file), text(variant, file), "{file}");
@@ -129,7 +129,7 @@ fn the_demo_matches_in_both_worlds_on_every_executor() {
         (12, Some(4), "fs.readText"),
     ];
     let mirrored = (13, Some(4), "fs.writeText");
-    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let corpus = committed_corpus();
     let native = native_target()
         .map_err(|reason| {
             not_run("the_demo_matches_in_both_worlds_on_every_executor", reason);
@@ -594,7 +594,7 @@ fn hold(
 /// demo is its expectation.
 #[test]
 fn a_wrong_reply_in_the_demo_is_the_same_trap_on_every_executor() {
-    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let corpus = committed_corpus();
     let case = corpus_case(&corpus, GRANTED);
     let source = text(case, MAIN);
     assert_eq!(text(case, TICKS).matches("await").count(), 0);
