@@ -1,0 +1,52 @@
+# Linux random source and closed streams
+
+The [M2 driver audit](../../m2/driver-audit.md#the-random-source) identified
+a possible collision between a persistent fallback descriptor and a missing
+standard stream. This is a host startup control for [step 11](../steps/11.md).
+It adds no executable parity row. No observation has yet been made.
+
+## Expected observations
+
+Use the Linux x86-64 system archive, one required `@entropy` leaf and a
+second leaf `@first` for stdin, stdout or stderr. Both are ready at startup,
+so [the byte ordering rule](../../../../spec/04-programs-and-packages.md#startup-order)
+selects the random source first. Run the linked program in a new process
+for every trial. The entry requires a successful one-byte draw before
+reporting whether the stream is present.
+
+| Input | Expected observation |
+| --- | --- |
+| All three streams present | Exit 0, empty streams |
+| Selected stream closed, optional | Exit 5, empty streams |
+| Selected stream closed, required | Failed startup with `@grant.requiredUnavailable` on `@first`. If stderr itself is closed, require the same status without a diagnostic. |
+
+Run the control with the normal system call and with the Linux runner's
+`strace` returning `ENOSYS` and `EPERM` separately for `getrandom` in
+the child. Inspect only calls after the executable replaces the shell.
+Require the pinned library's zero-length probe to fail, followed by the
+readiness open and close of `/dev/random` and a successful open of
+`/dev/urandom` that stays open. Check the descriptor returned to
+the child. It must exceed 2, including when the stream is closed.
+An unavailable random source, a missing tracer or a failure to trace
+does not establish this result. Leave the host policy unchanged.
+
+Separately exercise the reservation helper with scripted descriptor numbers
+for all eight combinations of missing streams. Require release on an open
+error. If the process has no free descriptor (`EMFILE`), keep any numbers
+already held until the probe returns. A system call can still provide
+randomness without opening a file. These are scripted inputs, not a test
+of kernel behavior under descriptor exhaustion.
+
+Run `bash .github/scripts/check-random.sh` on the Linux host job after
+building both runtime archives. Require all twelve ordinary launches and
+24 forced trials in `a_random_source_never_supplies_a_missing_stream`.
+The script checks the distinct combinations of provider, availability,
+optionality and error. The missing required stream has Linux status 103.
+Require three named reservation tests as well. A zero-test selection
+cannot satisfy either check.
+
+Capture the kernel, runner image, tracer and dependency versions, the
+original failure and the clean retry. Keep the control separate from
+the [existing directory test](../../../../../crates/vibra-build/tests/it/authority_startup.rs).
+This measures startup and the length of a draw. The quality of the
+operating system's randomness remains a trusted assumption.
