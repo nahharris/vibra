@@ -1774,6 +1774,36 @@ returning its exit code. `reused` indicates a prepared-target hit.
 Unknown commands and preparation or execution errors return an error
 reply. This protocol does not change the version 2 command envelope.
 
+The separate session request `worker` is opt-in and requires Windows x64
+MSVC and a locally installed development runtime. It MUST use the same
+grant-free target preparation, verified execution IR, code generation and
+pinned linker selection as `native`. It MUST verify the installed
+development runtime pin against the installed archive pin bytes, runtime
+DLL, import library and entry object, stage private copies, link only
+the current program and entry against the import library, check the
+embedded descriptor inputs and reopen the output and staged inputs.
+The pin is a UTF-8 record with LF endings and a final LF. Use this form,
+replacing A, D, I and E by lowercase SHA-256 hex of those four inputs in
+order.
+
+```text
+{
+  format: @developmentRuntime.v1
+  archivePin: "sha256:A"
+  runtime: "sha256:D"
+  imports: "sha256:I"
+  entry: "sha256:E"
+}
+```
+
+Each request MUST start a fresh child with the staged DLL beside the
+executable, no arguments, null stdin and stdout and inherited stderr.
+Return its exit code and attempt cleanup as for local development. Report
+an error on an unsupported host, missing or mismatched package, or failed
+link, launch or cleanup. Never fall back to an earlier image. This mode
+assumes a trusted installation and private staging. It MUST NOT accept
+an object path or publish a build.
+
 ## Build results
 
 The version 2 [command envelope](#versioned-envelope-and-results) and

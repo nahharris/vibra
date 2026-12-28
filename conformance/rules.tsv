@@ -1911,4 +1911,5 @@ V2-TYPE-INTERFACE-bound-nothing-implements	active	02-type-system.md#bounds
 V2-SRC-EXPR-match-function-subject	active	01-source-language.md#if-match-do
 V2-TOOL-dev-preserve-build	active	05-tooling.md#local-native-development
 V2-TOOL-session-recapture	active	05-tooling.md#local-native-development
+V2-TOOL-worker-entry	active	05-tooling.md#local-native-development
 V2-TOOL-feedback-constant-guard	active	05-tooling.md#diagnostic-feedback

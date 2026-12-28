@@ -26,7 +26,7 @@ for path in sorted(Path(__file__).parent.glob('*.csv')):
         assert arm in (old,new) and arm not in pair and int(row['ns']) > 0, (path,row)
         pair[arm] = row
         if 'exit' in row:
-            expected = 0 if row.get('request') in (None,'run') or path.name == '02-session.csv' else block % 2
+            expected = 0 if row.get('request') is None or path.name == '02-session.csv' else block % 2
             assert int(row['exit']) == expected, row
         if 'reused' in row:
             assert int(row['reused']) == (path.name == '02-session.csv' and arm == new and block != 0), row

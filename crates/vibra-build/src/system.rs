@@ -115,6 +115,43 @@ pub fn run_development(
     })
 }
 
+/// Execute a grant-free program in a fresh process using the installed
+/// prelinked development runtime. No publisher or program path is accepted.
+///
+/// # Errors
+///
+/// Rejects unsupported hosts, grants, changed inputs and launch failures.
+pub fn run_worker(
+    prepared: &PreparedTarget,
+) -> Result<std::process::ExitStatus, BuildError> {
+    let triple = crate::native_target()
+        .map_err(|reason| BuildError::Mismatch(reason.to_owned()))?
+        .triple();
+    if triple != crate::Target::WINDOWS_X64.triple()
+        || !prepared.shape.leaves.is_empty()
+    {
+        return Err(BuildError::Mismatch(
+            "worker requires a grant-free Windows x64 entry".to_owned(),
+        ));
+    }
+    let plan = pair::plan_link(prepared, triple)?;
+    let target = &prepared.plan().target;
+    with_stage(target, triple, pair::WORKER_IMPORTS, |work| {
+        let image = pair::worker_image(work, plan)?;
+        Command::new(&image)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .status()
+            .map_err(|error| {
+                BuildFiles { target, triple }.io_error(
+                    "run development worker",
+                    &image,
+                    &error,
+                )
+            })
+    })
+}
+
 fn with_stage<T>(
     target: &str,
     triple: &str,
@@ -261,6 +298,10 @@ impl BuildFiles<'_> {
             work.join(archive),
         ] {
             result = result.and(self.remove_file(&file));
+        }
+        if archive == pair::WORKER_IMPORTS {
+            result = result.and(self.remove_file(&pair.join(pair::WORKER_DLL)));
+            result = result.and(self.remove_file(&work.join(pair::WORKER_ENTRY)));
         }
         for dir in [pair.as_path(), work, root] {
             if let Err(error) = std::fs::remove_dir(dir)

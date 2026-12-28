@@ -57,6 +57,13 @@ revision, whether preparation was reused and the exit code (null for
 preparation). Edit files between requests. A failed edit cannot launch
 an older program. Close stdin to finish.
 
+On Windows x64 MSVC, a source installation with the [development runtime](../../crates/vibra-build/worker.md)
+also accepts `worker`. It links your current grant-free program against a
+prebuilt runtime DLL, launches a fresh child and cleans up after exit.
+Use it only with trusted local projects and an installation you control.
+The command does not make a distributable build. It reports an error
+if the package is missing or differs from its pin.
+
 ## Command inventory
 
 The v0.0.3 CLI supports 18 of the 24 commands below. Run `vibra --help`

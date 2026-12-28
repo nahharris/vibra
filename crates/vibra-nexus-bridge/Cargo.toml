@@ -21,6 +21,7 @@ harness = ["vibra-nexus/counters"]
 # is left out: that binary has its own. Every crate of the workspace that
 # depends on the bridge enables it. The runtime archive is built without it.
 library = []
+dev-runtime = ["library"]
 
 [dependencies]
 vibra-host.workspace = true

@@ -12,7 +12,7 @@ from pathlib import Path
 
 parent, current, fixtures, output = (Path(arg).resolve() for arg in sys.argv[1:5])
 mode = sys.argv[5]
-assert __debug__ and mode in ("session", "edit", "native", "worker")
+assert __debug__ and mode in ("session", "edit", "native", "worker", "stack", "edited-run")
 rng = random.Random(533)
 with output.open("x", newline="", encoding="utf8") as f:
     rows = csv.writer(f, lineterminator="\n")
@@ -28,7 +28,7 @@ with output.open("x", newline="", encoding="utf8") as f:
             assert changed != original
             servers = {}
             for arm, exe in (("parent", parent),("current", current)):
-                if mode == "session" and arm=="parent":
+                if mode in ("session","stack","edited-run") and arm=="parent":
                     continue
                 servers[arm] = stack.enter_context(subprocess.Popen(
                     [exe, "--session", "@app"], cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE))
@@ -43,8 +43,8 @@ with output.open("x", newline="", encoding="utf8") as f:
                 for arm in order:
                     if arm in servers:
                         server = servers[arm]
-                        operation = "interpret" if mode in ("edit","session") else "native"
-                        if mode=="worker" and arm=="current":
+                        operation = "interpret" if mode in ("edit","session","edited-run") else "native"
+                        if mode in ("worker","stack") and arm=="current":
                             operation = "worker"
                         cmd = (operation+"\n").encode()
                         start = time.perf_counter_ns()
@@ -58,11 +58,21 @@ with output.open("x", newline="", encoding="utf8") as f:
                         assert reused == (mode=="session" and block>0)
                         revisions.add(response["revision"])
                     else:
-                        operation = "run"
+                        operation = "development" if mode=="stack" else "run"
+                        argv = [parent,"@app"] if mode=="stack" else [parent,"run","@app"]
+                        if mode=="edited-run":
+                            argv = [parent,"--format","json","run","@app"]
                         start = time.perf_counter_ns()
-                        p = subprocess.run([parent, "run", "@app"], cwd=root, capture_output=True, timeout=60)
+                        p = subprocess.run(argv, cwd=root, capture_output=True, timeout=60)
                         elapsed = time.perf_counter_ns()-start
-                        assert p.returncode==0 and not p.stdout and not p.stderr, p
+                        if mode=="edited-run":
+                            reply = json.loads(p.stdout)
+                            assert p.returncode == (6 if expected else 0) and not p.stderr, p
+                            assert reply["payload"]["applicationCode"] == expected, reply
+                            assert not reply["diagnostics"] and reply["payload"]["trap"] is None
+                            revisions.add(reply["workspaceRevision"])
+                        else:
+                            assert p.returncode==expected and not p.stdout and not p.stderr, p
                         reused = False
                     rows.writerow([case,block,arm,operation,elapsed,expected,int(reused)])
                 assert len(revisions)==1 and not (root/".vibra-build").exists()
