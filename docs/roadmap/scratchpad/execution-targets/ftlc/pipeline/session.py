@@ -32,7 +32,7 @@ with output.open("x", newline="", encoding="utf8") as f:
                     continue
                 servers[arm] = stack.enter_context(subprocess.Popen(
                     [exe, "--session", "@app"], cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE))
-            for block in range(12):
+            for block in range(int(sys.argv[6]) + 1 if len(sys.argv) > 6 else 12):
                 expected = 0 if mode=="session" else block%2
                 if block:
                     if mode!="session":

@@ -63,6 +63,7 @@ pub(crate) enum Noted {
 
 /// One instantiation inside a generic body: the function whose body holds
 /// it, the function it instantiates, its type arguments, and where.
+#[derive(Clone)]
 pub(crate) struct Instantiation {
     pub(crate) caller: usize,
     pub(crate) callee: usize,

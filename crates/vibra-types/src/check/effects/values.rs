@@ -44,8 +44,11 @@ pub(crate) struct Warnings(RefCell<BTreeMap<(usize, usize, usize), Diagnostic>>)
 
 impl Warnings {
     /// Keeps `diagnostic`, found in a type written in `module` at `span`,
-    /// unless a warning of that type is kept already.
-    fn keep(&self, module: usize, span: ByteSpan, diagnostic: Diagnostic) {
+    /// unless a warning of that type is kept already. A session notes each
+    /// warning a unit hands here, kept or not, and hands them again when it
+    /// answers the unit from its last check ([`crate::check::session`]).
+    pub(crate) fn keep(&self, module: usize, span: ByteSpan, diagnostic: Diagnostic) {
+        crate::check::session::note_warning(module, span, &diagnostic);
         self.0
             .borrow_mut()
             .entry((module, span.start(), span.end()))

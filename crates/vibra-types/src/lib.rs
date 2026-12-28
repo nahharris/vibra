@@ -33,6 +33,7 @@ pub use check::{
     AwaitFact, BodyEffects, BodyKind, CalleeKind, EffectWitness, HostOperation,
     WitnessHop,
 };
+pub use check::{CheckFallback, CheckReuse, CheckSession};
 
 pub use stdlib::{
     LibraryNames, OverlayModule, PRELUDE, Role, STDLIB_UNIT, Stdlib, StdlibDeclaration,

@@ -47,6 +47,9 @@ fn request(
 }
 
 pub(super) fn serve(root: &Path, selector: Option<&str>) -> Result<i32, String> {
+    // Scope declaration reuse to this loop. Capture, layout, admission and
+    // startup still run against current inputs when the target changes.
+    let checks = vibra_workspace::CheckSession::open();
     let mut session = TargetSession::new(selector);
     let input = io::stdin();
     let mut reader = input.lock();
@@ -65,12 +68,11 @@ pub(super) fn serve(root: &Path, selector: Option<&str>) -> Result<i32, String> 
             return Err("session request exceeds 64 bytes".to_owned());
         }
         let command = line.trim_end_matches(['\r', '\n']);
-        let result =
-            vibra_workspace::with_source_cache(|| request(&mut session, root, command))
-                .unwrap_or_else(|e| {
-                    session = TargetSession::new(selector);
-                    json!({"version":1,"ok":false,"error":e})
-                });
+        let result = request(&mut session, root, command).unwrap_or_else(|e| {
+            session = TargetSession::new(selector);
+            checks.forget();
+            json!({"version":1,"ok":false,"error":e})
+        });
         writeln!(out, "{result}")
             .and_then(|()| out.flush())
             .map_err(|e| e.to_string())?;

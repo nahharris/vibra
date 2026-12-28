@@ -201,13 +201,20 @@ impl<'a> Program<'a> {
         if arguments.is_empty() {
             return;
         }
-        let goal = BoundGoal {
+        self.keep_goal(BoundGoal {
             module,
             head,
             arguments: arguments.to_vec(),
             spans,
             application,
-        };
+        });
+    }
+
+    /// Keeps `goal` unless it is kept already. A session notes each goal a
+    /// unit hands here, kept or not, and hands them again in that order when
+    /// it answers the unit from its last check ([`super::session`]).
+    pub(crate) fn keep_goal(&self, goal: BoundGoal) {
+        super::session::note_goal(&goal);
         let mut goals = self.goals.borrow_mut();
         if !goals.contains(&goal) {
             goals.push(goal);

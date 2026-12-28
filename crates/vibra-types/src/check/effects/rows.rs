@@ -162,8 +162,11 @@ pub(crate) fn resolve(
 pub(crate) struct Repeats(RefCell<BTreeMap<(usize, usize, usize), Diagnostic>>);
 
 impl Repeats {
-    /// Keeps `repeat`, found in a row written in `module`.
-    fn keep(&self, module: usize, repeat: Diagnostic) {
+    /// Keeps `repeat`, found in a row written in `module`. A session notes
+    /// each repeat a unit hands here, kept or not, and hands them again when
+    /// it answers the unit from its last check ([`crate::check::session`]).
+    pub(crate) fn keep(&self, module: usize, repeat: Diagnostic) {
+        crate::check::session::note_repeat(module, &repeat);
         let span = repeat.primary_span();
         self.0
             .borrow_mut()

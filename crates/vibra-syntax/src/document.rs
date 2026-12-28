@@ -248,11 +248,18 @@ pub fn parse_source_with(
         && doc.diagnostics.is_empty()
     {
         TREES.with_borrow_mut(|slot| {
-            if let Some(cache) = slot
-                && cache.trees.len() < 512
-                && bytes.len() <= cache.remaining
+            let Some(cache) = slot else {
+                return;
+            };
+            // A session may replace the same module thousands of times.
+            // Charge only the source bytes that remain after this replacement.
+            let previous = cache.trees.get(id);
+            let available =
+                cache.remaining + previous.map_or(0, |tree| tree.text.len());
+            if (previous.is_some() || cache.trees.len() < 512)
+                && bytes.len() <= available
             {
-                cache.remaining -= bytes.len();
+                cache.remaining = available - bytes.len();
                 cache.trees.insert(
                     id.to_owned(),
                     Parsed {
@@ -280,7 +287,7 @@ thread_local! {
     static TREES: std::cell::RefCell<Option<Trees>> = const { std::cell::RefCell::new(None) };
 }
 
-/// Share successful trees within this command only. The budget counts
+/// Share successful trees within this command or session. The budget counts
 /// source bytes, not heap bytes. Restore any surrounding scope even on unwind.
 pub fn with_source_cache<T>(run: impl FnOnce() -> T) -> T {
     struct Restore(Option<Trees>);
@@ -371,6 +378,30 @@ pub fn load<E>(
 mod cache_tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+
+    #[test]
+    fn replacing_one_document_charges_only_its_retained_bytes() {
+        with_source_cache(|| {
+            let a = b"type Box of I32 endtype";
+            let b = b"type Box of U32 endtype";
+            let capacity = a.len();
+            TREES.with_borrow_mut(|slot| slot.as_mut().unwrap().remaining = capacity);
+            let first = parse_source(Some("a"), a);
+            let edited = parse_source(Some("a"), b);
+            let repeated = parse_source(Some("a"), b);
+            assert!(!std::ptr::eq(first.root().unwrap(), edited.root().unwrap()));
+            assert!(std::ptr::eq(
+                edited.root().unwrap(),
+                repeated.root().unwrap()
+            ));
+            let _other = parse_source(Some("b"), a);
+            TREES.with_borrow(|slot| {
+                let cache = slot.as_ref().unwrap();
+                assert_eq!(cache.remaining, 0);
+                assert_eq!(cache.trees.len(), 1);
+            });
+        });
+    }
 
     #[test]
     fn reuse_requires_same_mode_identity_and_bytes() {
