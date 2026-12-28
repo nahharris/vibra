@@ -47,6 +47,7 @@ fn planning_and_evidence_keep_separate_failures() {
 }
 
 #[test]
+#[allow(clippy::panic)]
 #[should_panic(expected = "evidence worker failed")]
 fn evidence_panic_is_not_retried_or_lost() {
     alongside(|| (), || panic!("evidence worker failed"));
