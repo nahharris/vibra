@@ -12,6 +12,7 @@ illustrative.
 | [Security](security/README.md) | Language and application responsibilities for identity, authorization, cryptography, opaque secrets, information flow and grant budgets |
 | [Type system](type-system/README.md) | Agent-facing type guarantees, generic implementations, associated types, interface narrowing, and type-scoped constants |
 | [Verification](verification/README.md) | Executable contracts, property tests, static verification, and proofs |
+| [Build and test feedback](ci.md) | PR latency, test redesign, and the Bazel adoption experiment |
 | [Concurrency and distribution](concurrency/README.md) | Isolated processes, supervision, simulation, parallelism, and clusters |
 | [Interactive applications](interactive-apps/README.md) | Terminal, browser, and desktop UIs, accessibility, and graphics |
 | [Execution targets](execution-targets/README.md) | Nexus follow-ons, earlier WebAssembly alternatives, compiler strategies, and backend parity |
