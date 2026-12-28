@@ -1,19 +1,18 @@
-# Research handoff
+# Implementation handoff
 
 [GitHub stack](https://github.com/nahharris/vibra/stack/523) · [Standing PR](https://github.com/nahharris/vibra/pull/520) · [Decision ledger](contracts.md)
 
-These are independent review questions in a cumulative experimental
-checkout. No production changes, public commands, gate claims or approved
-release breakdown. The [M3 archive](../m3/reproduce.md) supplies the shared
-controls and probes. Keep its compiler revision fixed when replaying.
-All timing series are Windows-only and use the local research pins.
+The drafts now include compiler code. [Final paired runs](../implementation.md)
+compare the implemented stack with the M3 control. The experiments below
+explain the individual choices. No release gate is claimed.
 
-| Review | Principal result | Next decision |
+| Layer | Implemented | Further review |
 | --- | --- | --- |
-| [1. Evidence](README.md) | Scheduling can hide work while retaining the full output. Graph retention added little on top. | Bound concurrency and test failure order before enabling it. |
-| [2. Development](development.md) | Temporary execution retained the image and language checks. It omits publication and its guarantees. | Specify who owns the private executable and how launch and cleanup work. |
-| [3. Backend](backend.md) | Parallel Cranelift gave identical images. Single-pass traded compilation time for runtime and size. | Try a memory-bounded queue first. Consider a native emitter spike only against that baseline. |
-| [4. Feedback](feedback.md) | Skipping constant guard folding hid a real limit diagnostic and helped only the extreme case reliably. | Decide whether incomplete diagnostics deserve a separate editor contract and budget. |
+| #520 | Intrinsic index, clean command syntax cache, overlap buckets, constant alias work list, last manifest validation | Observe large working sets and invalidation under pressure. |
+| [#522](README.md) | One scoped evidence job during object planning with ordered errors and serial fallback | Graph retention remains deferred. |
+| [#524](development.md) | Source-built `vibra-dev` with checked private staging and cleanup | Qualify installed behavior across hosts before release bundling. |
+| [#526](backend.md) | Up to four workers and 64 contexts per batch with ordered object writes | No generator, allocator or verifier change. Measure memory on larger functions. |
+| [#529](feedback.md) | `check --feedback` with an explicit zero guard fold budget and incomplete diagnostics | Keep complete checks on every execution path. |
 
 ## Verification and replay order
 

@@ -18,8 +18,16 @@ fn check(root: &TempDir, arguments: &[&str]) -> (i32, Value) {
 
 #[test]
 fn deferred_folds_are_explicit_and_never_pass() {
-    let code = "fn guarded takes {x: I32} returns r: I32 requires Ordered.greater(1i32 0i32) else 0i32 do return x endfn";
-    let root = TempDir::project("defer-guard", LIBRARY, &[("src/app/main.vib", code)]);
+    let code = include_str!(
+        "../../../../conformance/cases/TOOL/V2-TOOL-feedback-constant-guard/tree/src/app/main.vib"
+    );
+    let root = TempDir::project(
+        "defer-guard",
+        include_str!(
+            "../../../../conformance/cases/TOOL/V2-TOOL-feedback-constant-guard/tree/project.vibon"
+        ),
+        &[("src/app/main.vib", code)],
+    );
     let (status, full) = check(&root, &[]);
     assert_eq!(status, 0, "{full}");
     let (status, partial) = check(&root, &["@app", "--feedback"]);

@@ -1,0 +1,12 @@
+id = "V2-TOOL-feedback-constant-guard"
+rule = "V2-TOOL-feedback-constant-guard"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#diagnostic-feedback: the constant guarded declaration passes a complete check. CLI case deferred_folds_are_explicit_and_never_pass verifies the feedback budget."
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"
