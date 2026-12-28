@@ -1,7 +1,9 @@
 //! The embedded library loads, and what it holds.
 
 use vibra_ir::Library;
-use vibra_types::{PRELUDE, Role, declaration_identity, load_stdlib};
+use vibra_types::{
+    PRELUDE, Role, StdlibInputs, declaration_identity, load_stdlib, load_stdlib_from,
+};
 
 #[test]
 fn the_embedded_library_loads() {
@@ -155,6 +157,19 @@ fn the_overlay_is_the_unit_std() {
 #[test]
 fn loading_twice_gives_the_same_library() {
     assert_eq!(load_stdlib(), load_stdlib());
+}
+
+/// `load_stdlib` skips the contract review when `build.rs` passed it. The
+/// build must have done so, or every process pays for the review again, and
+/// what it returns is what the load with every check returns.
+#[test]
+#[allow(clippy::assertions_on_constants)] // the flag is the thing under test
+fn the_prevalidated_load_is_the_full_load() {
+    assert!(
+        cfg!(stdlib_prevalidated),
+        "`build.rs` did not validate the embedded standard library"
+    );
+    assert_eq!(load_stdlib(), load_stdlib_from(&StdlibInputs::embedded()));
 }
 
 #[test]

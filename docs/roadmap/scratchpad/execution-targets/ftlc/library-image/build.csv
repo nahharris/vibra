@@ -1,0 +1,12 @@
+measurement,profile,round,base_seconds,treat_seconds
+clean build of vibra-types,dev,1,20.1,30.6
+clean build of vibra-types,release,1,29.9,45.5
+rebuild after touching src/check/mod.rs,dev,1,1.75,4.48
+rebuild after touching src/check/mod.rs,dev,2,1.97,6.30
+rebuild after touching src/check/mod.rs,release,1,22.63,28.77
+rebuild after touching src/check/mod.rs,release,2,24.28,33.27
+release build script run alone,release,1,,0.209
+release build script run alone,release,2,,0.171
+release build script run alone,release,3,,0.174
+release build script run alone,release,4,,0.170
+release build script run alone,release,5,,0.191
