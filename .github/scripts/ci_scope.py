@@ -164,14 +164,22 @@ def git(*args):
 
 
 def changed_files(base, head, revision):
-    # Require the merge that actions/checkout actually tested. Fetching two
-    # generations is enough to diff its tree against its first parent, even
-    # after a force push or a PR with hundreds of commits.
+    # Depth three includes the prior synthetic merge and both its parents.
     if not all(re.fullmatch("[0-9a-f]{40}", sha) for sha in (base, head, revision)):
         raise ValueError("invalid revision")
     parents = git("rev-list", "--parents", "-1", "HEAD").decode().split()
-    if parents != [revision, base, head]:
+    if len(parents) != 3 or parents[0] != revision or parents[2] != head:
         raise ValueError("checkout does not match PR parents")
+    if parents[1] != base:
+        # Native stacks test against the preceding PR's merge. Only accept
+        # it when it actually merges the advertised base and adds no content.
+        previous = parents[1]
+        prior = git("rev-list", "--parents", "-1", previous).decode().split()
+        if len(prior) != 3 or prior[0] != previous or prior[2] != base:
+            raise ValueError("stack parent does not merge the advertised base")
+        if git("rev-parse", previous + "^{tree}") != git("rev-parse", base + "^{tree}"):
+            raise ValueError("stack parent differs from advertised base tree")
+        print(f"Verified native stack parent {previous} against {base}")
     data = git("diff", "--raw", "--no-renames", "--no-ext-diff", "-z", base, revision, "--")
     fields = data.decode("utf-8").split("\0")
     if fields.pop() or len(fields) % 2:
@@ -187,7 +195,7 @@ def changed_files(base, head, revision):
     return changes
 
 
-def plan(env):
+def plan(env, *, lower=False):
     if env["GITHUB_EVENT_NAME"] != "pull_request":
         return "full", [], "integrated revision"
     try:
@@ -195,6 +203,7 @@ def plan(env):
         print(f"Compared {env['BASE_SHA']} with {env['GITHUB_SHA']} (head {env['HEAD_SHA']})")
         selected = select(changes, (env["BASE_SHA"], env["GITHUB_SHA"]))
     except (KeyError, ValueError, OSError, subprocess.CalledProcessError) as error:
+        print(f"Comparison failed: {error}")
         return "full", [], f"comparison unavailable ({type(error).__name__})"
     # Bad experiment data should fail here. Running compiler tests cannot
     # detect or repair that error.
@@ -202,6 +211,14 @@ def plan(env):
         print(f"  {status} {path!r}")
         if status != "D" and RESEARCH.fullmatch(path):
             validate_research(path, Path(path).read_text(encoding="utf-8-sig"))
+    if lower and selected[0] == "full":
+        from ci_suites import layer_packages, locked_graph
+        try:
+            packages = layer_packages(changes, locked_graph())
+        except (KeyError, ValueError, OSError) as error:
+            return "full", [], f"workspace graph unavailable ({type(error).__name__})"
+        if packages:
+            return "layer", packages, "changed crates here, full integration at verified tip"
     return selected
 
 
@@ -235,21 +252,10 @@ def check_test_consumers(consumer, source):
 
 def stack_plan(env):
     # Always evaluate the normal plan first, including input validation.
-    selected = plan(env)
     role = env.get("STACK_ROLE")
-    if role == "standalone":
-        return selected
-    if role != "lower":
+    selected = plan(env, lower=role == "lower")
+    if role not in {"standalone", "lower"}:
         return "full", [], "unpruned integration matrix"
-    if selected[0] != "full":
-        return selected
-    from ci_suites import layer_inputs, locked_graph
-    try:
-        changes = changed_files(env["BASE_SHA"], env["HEAD_SHA"], env["GITHUB_SHA"])
-        if layer_inputs(changes, locked_graph()):
-            return "host", [], "affected host suites here, integration at stack tip"
-    except (KeyError, ValueError, OSError, subprocess.CalledProcessError):
-        pass
     return selected
 
 
