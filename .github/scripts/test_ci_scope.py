@@ -13,6 +13,7 @@ class ScopeTests(unittest.TestCase):
         actors = {"name": "vibra-actors", "dependencies": []}
         ci_scope.check_graph(json.dumps({"packages": [actors]}))
         for crate in [{"name": "old", "manifest_path": "/src/archive/pre-v1/Cargo.toml", "dependencies": []},
+                      {"name": "research", "manifest_path": "/src/docs/roadmap/scratchpad/x/Cargo.toml"},
                       {"name": "consumer", "dependencies": [{"name": "vibra-actors"}]}]:
             with self.assertRaises(ValueError):
                 ci_scope.check_graph(json.dumps({"packages": [actors, crate]}))
@@ -21,6 +22,24 @@ class ScopeTests(unittest.TestCase):
         for name in ["docs/roadmap/scratchpad/ci.md", "AGENTS.md", "docs/roadmap/v0.0.4/m2/README.md"]:
             for status in "AMD":
                 self.assertEqual(ci_scope.select([(status, name)])[:2], ("docs", []))
+
+    def test_research_inputs_stay_in_their_tree(self):
+        root = "docs/roadmap/scratchpad/execution-targets/ftlc/"
+        changes = [("A", root + "lab/run." + ext)
+                   for ext in ("py", "jsonl", "csv", "txt", "ps1", "rs", "md")]
+        self.assertEqual(ci_scope.select(changes)[:2], ("docs", []))
+        for path in (root + "lab/unknown.bin", "docs/roadmap/v0.0.3/collect.py",
+                     "crates/vibra-types/src/probe.rs", ".github/scripts/lab.py"):
+            self.assertEqual(ci_scope.select(changes + [("M", path)])[0], "full")
+
+    def test_research_syntax_is_checked_without_execution(self):
+        root = "docs/roadmap/scratchpad/execution-targets/ftlc/"
+        ci_scope.validate_research(root + "run.py", "raise RuntimeError('must never execute')")
+        ci_scope.validate_research(root + "trace.jsonl", '{"n":1}\n{"n":2}\n')
+        with self.assertRaises(SyntaxError):
+            ci_scope.validate_research(root + "run.py", "def (")
+        with self.assertRaisesRegex(ValueError, "trace.jsonl:2"):
+            ci_scope.validate_research(root + "trace.jsonl", '{}\n{')
 
     def test_contracts_and_unknown_inputs_are_full(self):
         for path in [

@@ -1,5 +1,6 @@
 """Select PR work from the actual merge tree. Unrecognized inputs run full CI."""
 
+import io
 import json
 import os
 from pathlib import Path
@@ -29,6 +30,10 @@ PROSE = re.compile(
     r"(?:scratchpad|v0\.0\.[45])/.+))\.md"
 )
 MODULE = re.compile(r"crates/vibra-([a-z-]+)/tests/it/([a-z0-9_]+)\.rs")
+RESEARCH = re.compile(
+    r"docs/roadmap/scratchpad/execution-targets/ftlc/(?:[a-z0-9_-]+/)*"
+    r"[a-zA-Z0-9_-]+\.(?:py|jsonl|rs|ps1|txt|csv)"
+)
 TOOLING = "docs/spec/05-tooling.md"
 # All specification chapters have fenced example checks. Other readers
 # check grammar, diagnostic coverage, the approval prompt and CLI tables.
@@ -74,6 +79,18 @@ def unchanged_commands(revisions):
     return len(blocks) == 2 and blocks[0] == blocks[1]
 
 
+def validate_research(path, text):
+    """Parse standalone experiment scripts and data without running the experiments."""
+    if path.endswith(".py"):
+        compile(text, path, "exec")
+    elif path.endswith(".jsonl"):
+        for line, record in enumerate(io.StringIO(text), 1):
+            try:
+                json.loads(record)
+            except json.JSONDecodeError as error:
+                raise ValueError(f"{path}:{line}: {error.msg}") from error
+
+
 def select(changes, revisions=None):
     """Classify every old and new path. Renames arrive as delete/add pairs."""
     if not changes:
@@ -82,7 +99,7 @@ def select(changes, revisions=None):
     readers = set()
     host = False
     for status, path in changes:
-        if PROSE.fullmatch(path):
+        if PROSE.fullmatch(path) or RESEARCH.fullmatch(path):
             continue
         if PLANNING.fullmatch(path) and status in {"A", "M"}:
             continue
@@ -129,7 +146,7 @@ def select(changes, revisions=None):
         return "host", [], "all host tests including installed and platform controls"
     if packages:
         return "focused", sorted(packages), "crate suites and workspace source audits"
-    return "docs", [], "planning or contributor prose and roadmap checks"
+    return "docs", [], "documentation, roadmap and independent research checks"
 
 
 def git(*args):
@@ -166,17 +183,25 @@ def plan(env):
     try:
         changes = changed_files(env["BASE_SHA"], env["HEAD_SHA"], env["GITHUB_SHA"])
         print(f"Compared {env['BASE_SHA']} with {env['GITHUB_SHA']} (head {env['HEAD_SHA']})")
-        for status, path in changes:
-            print(f"  {status} {path!r}")
-        return select(changes, (env["BASE_SHA"], env["GITHUB_SHA"]))
+        selected = select(changes, (env["BASE_SHA"], env["GITHUB_SHA"]))
     except (KeyError, ValueError, OSError, subprocess.CalledProcessError) as error:
         return "full", [], f"comparison unavailable ({type(error).__name__})"
+    # Bad experiment data should fail here. Running compiler tests cannot
+    # detect or repair that error.
+    for status, path in changes:
+        print(f"  {status} {path!r}")
+        if status != "D" and RESEARCH.fullmatch(path):
+            validate_research(path, Path(path).read_text(encoding="utf-8-sig"))
+    return selected
 
 
 def check_graph(metadata):
     """Check assumptions about the active Cargo workspace on every code run."""
-    if "archive/pre-v1" in metadata.replace("\\\\", "/"):
+    normalized = metadata.replace("\\\\", "/")
+    if "archive/pre-v1" in normalized:
         raise ValueError("archived package in active workspace")
+    if "docs/roadmap/scratchpad/" in normalized:
+        raise ValueError("scratchpad input in active workspace")
     packages = json.loads(metadata)["packages"]
     if not any(crate["name"] == "vibra-actors" for crate in packages):
         raise ValueError("actor crate missing from workspace")
