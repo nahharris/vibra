@@ -753,6 +753,18 @@ fn a_random_source_never_supplies_a_missing_stream() {
                         }
                         line.rsplit_once(" = ")?.1.parse::<u32>().ok()
                     };
+                    // Admission runs before the provider. An earlier open
+                    // (for example to seed a hash table) must not occupy a
+                    // missing stream either.
+                    for source in program
+                        .lines()
+                        .filter_map(|line| opened(line, "\"/dev/urandom\""))
+                    {
+                        assert!(
+                            source > 2,
+                            "random source occupied fd {source}\n{log}"
+                        );
+                    }
                     // The readiness check closes /dev/random. The source
                     // keeps /dev/urandom open for the rest of this process.
                     let ready = calls

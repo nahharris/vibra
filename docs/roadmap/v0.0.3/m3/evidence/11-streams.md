@@ -71,3 +71,23 @@ readiness open, close and retained source in order after exec. Require
 an actual injected failure for each error trial. These trials measure
 behavior with the fallback selected. They cannot establish that a
 particular libc response will select it in a production build.
+
+## Where a descriptor can be retained
+
+Admission checks both the [type table](../../../../../crates/vibra-nexus/src/types.rs)
+and the [implementation rows](../../../../../crates/vibra-nexus/src/select.rs)
+before acquiring any stream. The earlier trace showed a refused 16-byte
+request followed by an open of `/dev/urandom` without a matching close.
+Seeding Rust hash tables can require such a read. The trace alone does
+not identify the caller. Ordered maps and sets now perform those checks
+without a seed. Require **every** successful open of `/dev/urandom` after
+exec to return a number above 2, even before the provider's readiness check.
+
+The [Linux adapter](../../../../../crates/vibra-host/src/system/random.rs)
+holds vacant stream numbers during the first one-byte draw. Linux assigns
+the lowest free number to an open. Stop at descriptor 2 or drop the first
+file above it. Drop all reservations before the broker acquires another
+leaf. An open error other than descriptor exhaustion fails acquisition.
+This relies on single-threaded startup and an accessible `/dev/null`
+when a vacancy must be reserved. No new device is required on Windows
+or macOS.

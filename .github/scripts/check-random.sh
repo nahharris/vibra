@@ -39,3 +39,12 @@ for provider in IoStdin IoStdout IoStderr; do
         done
     done
 done
+
+log="$RUNNER_TEMP/random-reservations.log"
+cargo test --locked --offline -p vibra-host --all-features --lib -- \
+    system::random::tests:: | tee "$log"
+for name in no_spare_descriptor_preserves_prior_reservations \
+            only_missing_streams_are_reserved_until_the_probe_finishes \
+            a_failed_reservation_releases_the_other_handles; do
+    grep -F "test system::random::tests::$name ... ok" "$log"
+done

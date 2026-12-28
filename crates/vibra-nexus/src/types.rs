@@ -19,7 +19,7 @@
 //! descriptor of one of its closed nodes: a cell of the class `TYPE` that
 //! holds the node's index.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use vibra_ir::arena::tree::TypeRow;
@@ -348,8 +348,11 @@ impl TypeTable {
     /// Holds each node, in index order, to the canonical rules, and answers
     /// how many levels each nests.
     fn canonical(&self) -> Result<Vec<u32>, TypeFault> {
-        let mut rows: HashMap<u32, (usize, u32, u32)> = HashMap::new();
-        let mut seen: HashSet<(u32, u32, &[u32])> = HashSet::new();
+        // Admission precedes acquisition of the process streams. Seeding
+        // a hash table can open /dev/urandom on a missing stream's number
+        // when Linux refuses the random system call.
+        let mut rows = BTreeMap::new();
+        let mut seen = BTreeSet::new();
         let mut depths: Vec<u32> = Vec::new();
         depths
             .try_reserve(self.nodes.len())
