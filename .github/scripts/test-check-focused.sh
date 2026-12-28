@@ -3,21 +3,26 @@
 set -euo pipefail
 script="$PWD/.github/scripts/check-focused.sh"
 tmp=$(mktemp -d "${RUNNER_TEMP:?}/ci-tests.XXXXXX")
-mkdir -p "$tmp/.github/ci-tests" "$tmp/crates/sample/tests/it"
+mkdir -p "$tmp/.github/ci-tests" "$tmp/crates/vibra-lower/tests/it"
 cp -R .github/ci-tests/{Cargo.toml,Cargo.lock,src} "$tmp/.github/ci-tests/"
 cp rust-toolchain.toml "$tmp/"
 cd "$tmp"
-export GITHUB_STEP_SUMMARY="$tmp/summary" PACKAGES=sample
+export GITHUB_STEP_SUMMARY="$tmp/summary" PACKAGES=vibra-lower
 git init -q -b fixture
-printf '[workspace]\nmembers = ["crates/sample"]\nresolver = "3"\n' > Cargo.toml
-printf '[package]\nname = "sample"\nversion = "0.0.0"\nedition = "2024"\n' > crates/sample/Cargo.toml
-echo 'mod cases;' > crates/sample/tests/it/main.rs
-file=crates/sample/tests/it/cases.rs
+printf '[workspace]\nmembers = ["crates/vibra-lower"]\nresolver = "3"\n[profile.test]\nopt-level = 1\n' > Cargo.toml
+printf '[package]\nname = "vibra-lower"\nversion = "0.0.0"\nedition = "2024"\n' > crates/vibra-lower/Cargo.toml
+cat > crates/vibra-lower/build.rs <<'EOF'
+fn main() {
+    println!("cargo:rustc-env=PROBE_OPT={}", std::env::var("OPT_LEVEL").unwrap());
+}
+EOF
+echo 'mod cases;' > crates/vibra-lower/tests/it/main.rs
+file=crates/vibra-lower/tests/it/cases.rs
 cat > "$file" <<'EOF'
 fn helper() -> u8 { 1 }
 /// A documented test
-#[test] fn selected() { assert_eq!(helper(), 0); }
-#[test] fn another() { assert_eq!(helper(), 2); }
+#[test] fn selected() { assert_eq!(helper(), 0); assert_eq!(env!("PROBE_OPT"), "1"); }
+#[test] fn another() { assert_eq!(helper(), 2); assert_eq!(env!("PROBE_OPT"), "1"); }
 #[test] fn unrelated() { panic!("suite ran"); }
 EOF
 cargo generate-lockfile --offline
@@ -31,11 +36,19 @@ snapshot
 bash "$script" > selected.log
 grep -F '2 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out' selected.log
 
+# A single test compiles at level 0. Restore its expectation for the full run.
+sed -i '/fn selected()/s/"1"/"0"/' "$file"
+snapshot
+bash "$script" > single.log
+grep -F '1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out' single.log
+sed -i '/fn selected()/s/"0"/"1"/' "$file"
+
 # A helper edit must run the entire suite and expose the unrelated failure.
 sed -i 's/{ 1 }/{ 1u8 }/' "$file"
 snapshot
 if bash "$script" > suite.log 2>&1; then exit 1; fi
 grep -F 'test cases::unrelated ... FAILED' suite.log
+grep -F 'test cases::selected ... ok' suite.log
 
 # An unavailable module should never turn zero executed tests into success.
 sed -i '1i#![cfg(any())]' "$file"
@@ -51,8 +64,8 @@ dir=crates/vibra-conformance/tests/it
 mkdir -p "$dir" .github/scripts
 echo 'echo "$1" >> installs' > .github/scripts/build-runtime.sh
 echo 'echo cli >> installs' > .github/scripts/install-cli.sh
-sed -i 's/sample/vibra-conformance/g' Cargo.toml
-sed 's/sample/vibra-conformance/g' crates/sample/Cargo.toml > crates/vibra-conformance/Cargo.toml
+sed -i 's/vibra-lower/vibra-conformance/g' Cargo.toml
+sed 's/vibra-lower/vibra-conformance/g' crates/vibra-lower/Cargo.toml > crates/vibra-conformance/Cargo.toml
 file="$dir/cases.rs"
 cat > "$dir/main.rs" <<'EOF'
 mod cases;

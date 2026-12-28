@@ -43,6 +43,12 @@ if [[ -n $filters ]]; then
     tests+=("${controls[@]}")
     echo "Exact integration tests for $PACKAGES: ${tests[*]}" | tee -a "$GITHUB_STEP_SUMMARY"
     cargo clippy "${common[@]}" --test it -- -D warnings
+    # A single lowering case cannot amortize optimizing the whole compiler.
+    # Per-package overrides still optimize the interpreter and runtime.
+    if [[ $PACKAGES == vibra-lower && ${#tests[@]} == 1 ]]; then
+        export CARGO_PROFILE_TEST_OPT_LEVEL=0
+        echo "Single lowering test: compile at level 0" >> "$GITHUB_STEP_SUMMARY"
+    fi
     cargo test "${common[@]}" --test it -- --exact --color never "${tests[@]}" | tee "$log"
 else
     echo "All test targets for $PACKAGES" | tee -a "$GITHUB_STEP_SUMMARY"

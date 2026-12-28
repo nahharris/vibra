@@ -60,6 +60,10 @@ time but Cargo still compiles the integration binary and its dependencies.
 The selector has a separate lockfile and builds offline from dependencies
 already fetched for the workspace. Keep their versions aligned.
 
+For one exact lowering test, Cargo builds the test profile at optimization
+level 0. The interpreter and runtime keep their package-specific settings.
+Multiple tests, whole-crate runs and qualification keep the usual profile.
+
 An edit confined to one existing top-level conformance integration module
 also takes this path. Both CLI architecture checks must pass by name on
 each host. Exact tests in the runner's list of in-process readers can
