@@ -451,16 +451,44 @@ fn integers_at_their_limits_through_every_row() {
             );
         }
     }
+    // Keep one scalar entry per result type. Give each remaining expression
+    // its own scalar return too, but check and lower one project per batch.
+    // The interpreter and both stepper quotas observe every result in order.
+    let mut batches = std::collections::BTreeMap::<_, Vec<_>>::new();
     for (ty, expr, expected) in cases {
-        let ty = if expr.starts_with("Equatable") {
-            "Bool"
-        } else if expr.starts_with("Ordered") {
-            "Ordering"
-        } else {
-            ty.as_str()
+        let result = match &expected {
+            Value::Variant { case, .. } if case == "true" || case == "false" => {
+                "Bool".into()
+            }
+            Value::Variant { .. } => "Ordering".into(),
+            _ => ty,
         };
-        let source = format!("fn sample returns r: {ty} do return {expr} endfn");
-        agrees(&source, expected);
+        batches.entry(result).or_default().push((expr, expected));
+    }
+    for (ty, mut rows) in batches {
+        use std::fmt::Write;
+
+        let (expr, expected) = rows.remove(0);
+        agrees(
+            &format!("fn sample returns r: {ty} do return {expr} endfn"),
+            expected,
+        );
+        let mut source = String::new();
+        let mut calls = Vec::new();
+        let mut values = Vec::new();
+        for (i, (expr, expected)) in rows.into_iter().enumerate() {
+            writeln!(source, "fn row{i} returns r: {ty} do return {expr} endfn")
+                .unwrap();
+            calls.push(format!("row{i}()"));
+            values.push(expected);
+        }
+        write!(
+            source,
+            "fn sample returns r: List({ty}) do return [{}] endfn",
+            calls.join(" ")
+        )
+        .unwrap();
+        agrees(&source, Value::List(values));
     }
 }
 
