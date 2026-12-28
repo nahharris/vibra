@@ -11,6 +11,9 @@ ALL = ("vibra-cli", "vibra-workspace", "vibra-conformance", "vibra-types")
 # CLI and conformance have repository-wide source readers and installed
 # binary checks. The other two have a bounded set of extra source readers.
 PRUNABLE = {"vibra-workspace", "vibra-types"}
+# The installed CLI, installer and runtime have no production dependency
+# on either test tool. Verify the boundary against real Cargo metadata.
+TEST_TOOLS = {"vibra-conformance", "vibra-nexus-eval"}
 SOURCE = re.compile(r"crates/(vibra-[a-z-]+)/src/[a-zA-Z0-9_/]+\.rs")
 TEST = re.compile(r"crates/(vibra-[a-z-]+)/tests/it/(?:[a-z0-9_]+/)*([a-z0-9_]+)\.rs")
 # Accompanying files checked by handoff, CLI or conformance, with no
@@ -48,6 +51,26 @@ def verify_graph(metadata):
         for dep in package["dependencies"]:
             if dep["name"] in names and dep["name"] not in graph[package["name"]]:
                 raise ValueError(f"missing edge from {package['name']} to {dep['name']}")
+            if (dep["name"] in TEST_TOOLS and package["name"] not in TEST_TOOLS
+                    and dep.get("kind") != "dev"):
+                raise ValueError(f"review package checks for {package['name']} -> {dep['name']}")
+
+
+def only_test_tools(changes, graph):
+    """Keep both corpus runs, omit packaging only for known test tool edits."""
+    tool = False
+    for status, path in changes:
+        if status in {"A", "M"} and EVIDENCE.fullmatch(path):
+            continue
+        source = SOURCE.fullmatch(path)
+        test = TEST.fullmatch(path)
+        if status != "M":
+            return False
+        if source and source[1] in TEST_TOOLS and source[1] in graph:
+            tool = True
+        elif not (test and test[1] in TEST_TOOLS and test[1] in graph):
+            return False
+    return tool
 
 
 def suites(changes, graph):
@@ -81,17 +104,24 @@ def main():
     from ci_scope import changed_files
 
     selected = ALL
+    skip_bundle = False
     if os.environ["GITHUB_EVENT_NAME"] == "pull_request":
         try:
             changes = changed_files(os.environ["BASE_SHA"], os.environ["HEAD_SHA"],
                                     os.environ["GITHUB_SHA"])
-            selected = suites(changes, locked_graph())
+            graph = locked_graph()
+            selected = suites(changes, graph)
+            skip_bundle = only_test_tools(changes, graph)
         except (KeyError, ValueError, OSError, subprocess.CalledProcessError) as error:
             print(f"Keeping every long suite ({type(error).__name__})")
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as out:
         print("suites=" + json.dumps(selected), file=out)
+        if skip_bundle:
+            print("skip_bundle=true", file=out)
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
         print("Long host suites: " + ", ".join(selected), file=out)
+        if skip_bundle:
+            print("Test tool edits only. Keep both language runs and skip packaging.", file=out)
         if "vibra-workspace" not in selected:
             print("Workspace source audits run with the Linux CLI suite.", file=out)
 

@@ -60,8 +60,15 @@ readers. Accompanying manual and milestone evidence or rule and parity
 tables have no readers in these two suites and retain their own checks.
 The Linux graph check compares the locked edges with Cargo metadata.
 Missing data, changed manifests, shared module roots, other files and main
-keep all four suites. Packaging and independent language qualification
-still run on the full path.
+keep all four suites.
+
+The full path always runs the independent Linux and Windows language
+corpora. A PR editing only existing Rust sources of the conformance runner
+or Nexus evaluator, their tests and accompanying evidence can omit the
+release bundles and clean-machine trials. Cargo metadata checks that no
+shipped crate takes either tool as a production or build dependency.
+All other full runs retain both fresh Windows machines. A missing package
+decision keeps packaging enabled.
 
 When the workspace suite drops out, its launch and reachability source
 checks run with the Linux CLI job. The [named source checks](../../.github/scripts/check-source-inputs.sh)

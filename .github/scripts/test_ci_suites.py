@@ -66,6 +66,31 @@ class SuiteTests(unittest.TestCase):
                      [("M", source), ("M", "Cargo.lock")]]:
             self.assertEqual(ci.suites(diff, graph), ci.ALL)
 
+    def test_only_test_tools_can_omit_packaging_on_the_corpus_path(self):
+        graph = ci.locked_graph()
+        tool = "crates/vibra-conformance/src/differential.rs"
+        edits = [("M", tool), ("M", "crates/vibra-nexus-eval/src/lib.rs"),
+                 ("M", "crates/vibra-conformance/tests/it/differential.rs")]
+        self.assertTrue(ci.only_test_tools(edits, graph))
+        for diff in [[], [("D", tool)], [("A", tool)], [edits[-1]]]:
+            self.assertFalse(ci.only_test_tools(diff, graph))
+        for path in ["crates/vibra-nexus/src/lib.rs", "crates/vibra-cli/src/lib.rs",
+                     "crates/vibra-conformance/Cargo.toml", "docs/spec/05-tooling.md",
+                     "conformance/cases/TOOL/V2-TOOL-build-second/tree/project.vibon",
+                     ".github/scripts/prepare-install.py", "LICENSE"]:
+            self.assertFalse(ci.only_test_tools(edits + [("M", path)], graph))
+
+    def test_an_existing_dev_dependency_becoming_shipped_is_detected(self):
+        graph = {"vibra-codegen": {"vibra-nexus-eval"}, "vibra-nexus-eval": set()}
+        dep = {"name": "vibra-nexus-eval", "kind": "dev"}
+        cargo = {"packages": [{"name": "vibra-codegen", "dependencies": [dep]},
+                              {"name": "vibra-nexus-eval", "dependencies": []}]}
+        with patch("ci_suites.locked_graph", return_value=graph):
+            ci.verify_graph(cargo)
+            dep["kind"] = None
+            with self.assertRaisesRegex(ValueError, "review package checks"):
+                ci.verify_graph(cargo)
+
     def test_matrix_output_for_push_and_verified_merge(self):
         env = dict(GITHUB_EVENT_NAME="push", BASE_SHA="a", HEAD_SHA="b", GITHUB_SHA="c")
         with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, env), \
@@ -83,3 +108,7 @@ class SuiteTests(unittest.TestCase):
             ci.main()
             values = [json.loads(line.removeprefix("suites=")) for line in out.read_text().splitlines()]
             self.assertEqual(values, [list(ci.ALL), ["vibra-cli", "vibra-conformance"], list(ci.ALL)])
+            diff.side_effect = None
+            diff.return_value = [("M", "crates/vibra-conformance/src/differential.rs")]
+            ci.main()
+            self.assertEqual(out.read_text().splitlines()[-1], "skip_bundle=true")

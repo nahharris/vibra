@@ -55,6 +55,7 @@ jobs:
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-26.04
     outputs:
+      skip_bundle: ${{ steps.suites.outputs.skip_bundle }}
       suites: ${{ steps.suites.outputs.suites }}
       scope: ${{ steps.select.outputs.scope }}
       packages: ${{ steps.select.outputs.packages }}
@@ -74,7 +75,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 .github/scripts/ci_scope.py
-      - name: Select long host suites from the locked Cargo graph
+      - name: Select long host suites and package checks
         id: suites
         if: steps.select.outputs.scope == 'full' || steps.select.outputs.scope == 'host'
         env:
@@ -298,7 +299,7 @@ jobs:
   # without waiting for the development-profile tests to finish.
   package:
     needs: plan
-    if: needs.plan.outputs.scope == 'full'
+    if: needs.plan.outputs.scope == 'full' && needs.plan.outputs.skip_bundle != 'true'
     name: Release package (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
