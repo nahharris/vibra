@@ -6,6 +6,8 @@
 
 [3. Optimization levels and backend replacement](backend.md)
 
+[4. Partial diagnostic feedback](feedback.md) · [Review and handoff](handoff.md)
+
 ## 1. Schedule independent work after a successful check
 
 **Advance the overlap experiment. Defer retaining resolution by default.**
