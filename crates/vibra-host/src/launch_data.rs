@@ -557,6 +557,13 @@ pub fn decode_origins(bytes: &[u8]) -> Result<Vec<SourceOrigin>, RecordError> {
         return Err(Field("size"));
     }
     preflight(bytes, &ORIGINS)?;
+    if let Some(rows) = common_origins(bytes) {
+        return Ok(rows);
+    }
+    general_origins(bytes)
+}
+
+fn general_origins(bytes: &[u8]) -> Result<Vec<SourceOrigin>, RecordError> {
     let schema = Schema::new(
         ORIGINS_FORMAT,
         vec![FieldSchema::required("origins", Slot::list(origin_slot()))],
@@ -574,6 +581,71 @@ pub fn decode_origins(bytes: &[u8]) -> Result<Vec<SourceOrigin>, RecordError> {
         return Err(Field("canonical spelling"));
     }
     Ok(origins)
+}
+
+// Called after byte, nesting, structure and row preflight.
+// Reject anything outside the common ASCII subset to the complete reader.
+fn common_origins(bytes: &[u8]) -> Option<Vec<SourceOrigin>> {
+    let mut body = std::str::from_utf8(bytes)
+        .ok()?
+        .strip_prefix("{format: @originTable.v1 origins: [")?
+        .strip_suffix("]}")?;
+    let mut rows = Vec::new();
+    while !body.is_empty() {
+        if !rows.is_empty() {
+            body = body.strip_prefix(' ')?;
+        }
+        let (source, tail) = body
+            .strip_prefix("{sourceId: \"")?
+            .split_once("\" start: ")?;
+        if source.is_empty()
+            || !source
+                .bytes()
+                .all(|c| c.is_ascii_graphic() && c != b'"' && c != b'\\')
+        {
+            return None;
+        }
+        let (start, tail) = tail.split_once("u64 end: ")?;
+        let (end, rest) = tail.split_once("u64}")?;
+        let start = start.parse::<usize>().ok()?;
+        let end = end.parse::<usize>().ok()?;
+        if start > end {
+            return None;
+        }
+        rows.push(SourceOrigin::new(source, ByteSpan::new(start, end)));
+        body = rest;
+    }
+    (encode_origins(&rows).as_bytes() == bytes).then_some(rows)
+}
+
+#[test]
+fn direct_reader_matches_the_schema_and_falls_back_on_unusual_strings() {
+    for source in [
+        "a",
+        "src/app/main.vib",
+        "x]}@:",
+        "a b",
+        "a\\b",
+        "a\"b",
+        "\u{e9}",
+    ] {
+        let rows = [SourceOrigin::new(source, ByteSpan::new(0, 19))];
+        let bytes = encode_origins(&rows).into_bytes();
+        assert_eq!(decode_origins(&bytes), general_origins(&bytes));
+        assert_eq!(
+            common_origins(&bytes).is_some(),
+            matches!(source, "a" | "src/app/main.vib" | "x]}@:")
+        );
+        for i in 0..bytes.len() {
+            let mut changed = bytes.clone();
+            if let Some(byte) = changed.get_mut(i) {
+                *byte = b'0';
+            }
+            if preflight(&changed, &ORIGINS).is_ok() {
+                assert_eq!(decode_origins(&changed), general_origins(&changed));
+            }
+        }
+    }
 }
 
 /// The identity of the source-origin mapping: `sha256:` and the SHA-256 of
