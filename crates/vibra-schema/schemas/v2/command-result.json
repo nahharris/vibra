@@ -1168,7 +1168,7 @@
           "minLength": 1
         },
         "reached": {
-          "description": "The limits reached, in order.",
+          "description": "The limits reached, in order. feedbackGuardFolds records deferred constant guard evaluations for check --feedback.",
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
         },

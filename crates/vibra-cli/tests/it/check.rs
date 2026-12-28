@@ -1,4 +1,4 @@
-//! `vibra check [TARGET]` through the command line.
+//! `vibra check [TARGET] [--feedback]` through the command line.
 
 use serde_json::{Value, json};
 
@@ -14,6 +14,43 @@ fn check(root: &TempDir, arguments: &[&str]) -> (i32, Value) {
     let mut line = vec!["--format", "json", "check"];
     line.extend_from_slice(arguments);
     envelope_in(root.path(), &line)
+}
+
+#[test]
+fn deferred_folds_are_explicit_and_never_pass() {
+    let code = include_str!(
+        "../../../../conformance/cases/TOOL/V2-TOOL-feedback-constant-guard/tree/src/app/main.vib"
+    );
+    let root = TempDir::project(
+        "defer-guard",
+        include_str!(
+            "../../../../conformance/cases/TOOL/V2-TOOL-feedback-constant-guard/tree/project.vibon"
+        ),
+        &[("src/app/main.vib", code)],
+    );
+    let (status, full) = check(&root, &[]);
+    assert_eq!(status, 0, "{full}");
+    let (status, partial) = check(&root, &["@app", "--feedback"]);
+    assert_eq!(status, 1, "{partial}");
+    assert_eq!(codes(&partial), ["@tool.limitExceeded"]);
+    assert_eq!(partial["limits"]["reached"], json!(["feedbackGuardFolds"]));
+    assert_eq!(partial["limits"]["complete"], false);
+    assert_eq!(partial["payload"]["accepted"], false);
+    assert_eq!(partial["status"], "unknown");
+    assert_eq!(partial["workspaceRevision"], full["workspaceRevision"]);
+    assert_eq!(check(&root, &[]).1, full);
+}
+
+#[test]
+fn feedback_preserves_bare_guard_refutation_and_slot_checks() {
+    for code in [
+        "fn f takes {x: I32} returns r: I32 ensures Ordered.greater(r 0i32) do return 0i32 endfn",
+        "fn f takes {x: I32} returns r: I32 requires Ordered.greater(x 0i32) else 0i32 do return x endfn",
+    ] {
+        let root =
+            TempDir::project("feedback-full", LIBRARY, &[("src/app/main.vib", code)]);
+        assert_eq!(check(&root, &["--feedback"]), check(&root, &[]));
+    }
 }
 
 #[test]

@@ -205,3 +205,7 @@ The [local native development command](../../../spec/05-tooling.md#local-native-
 extends M3 tooling. Gate the separate launcher on installed execution, failure
 cleanup and preservation of the selected generation on every native host.
 No existing reproduction or distribution gate is waived.
+
+The [feedback option](../../../spec/05-tooling.md#diagnostic-feedback)
+requires a partial-result rejection case and unchanged full-check and
+runnable command results. It is independent of native execution.

@@ -42,7 +42,7 @@ vibra [GLOBAL...] project add target|dependency DATA [--write]
 vibra [GLOBAL...] project remove target|dependency NAME [--write]
 vibra [GLOBAL...] project sync
 vibra [GLOBAL...] fmt PATH [--write]
-vibra [GLOBAL...] check [TARGET]
+vibra [GLOBAL...] check [TARGET] [--feedback]
 vibra [GLOBAL...] lint [TARGET] [--write]
 vibra [GLOBAL...] test [TEST]
 vibra [GLOBAL...] run [TARGET] [-- ARG...]
@@ -158,6 +158,20 @@ short, preferably one word: `edit imports` organizes imports.
   related, and so is a plan whose operations name slots that nest or overlap. No
   tool guesses an edit. `reference` takes no snapshot and reads no file of the
   workspace.
+
+### Diagnostic feedback
+
+Only `check --feedback` sets a zero evaluation budget for final folding of
+certified, slot-independent function guards with an explicit consequence
+in non-embedded modules. The checker MUST retain certification, proof
+obligations, pattern analysis and all mandatory checks. At each deferred
+predicate it MUST report `@tool.limitExceeded`, name `feedbackGuardFolds`
+once in `limits.reached`, set `complete` and `accepted` false, and follow
+the usual status priority (unknown unless a refutation takes precedence).
+This replaces any result of that evaluation, including exhaustion of the
+ordinary reduction limit. If no evaluation is deferred, the ordinary
+result applies. A partial check MUST NOT authorize execution or publication.
+Other commands MUST reject the option.
 
 ### Program arguments, execution and evaluation
 
@@ -455,6 +469,7 @@ Every structured response is a closed object with these fields:
   `"compileTimeReductions"`, `"evalReductions"`, `"testReductions"`,
   `"proofDerivations"`, `"nativeBuildSize"`, and `"outputBytes"` for the limits of
   [Program arguments, execution and evaluation](#program-arguments-execution-and-evaluation).
+  The [feedback budget](#diagnostic-feedback) adds `"feedbackGuardFolds"` for a deferred predicate.
   `complete` is `false` after truncation or exhaustion.
 - `approvals` lists `{target, identity, state, causes}` for every approval
   document the checked snapshot holds, `state` one of `@current`, `@stale`,

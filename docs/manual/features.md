@@ -5,6 +5,10 @@ evidence for its scoped cases, not a claim that every rule in a linked
 specification chapter is implemented. For the capabilities of a particular
 binary, consult `vibra reference commands` and its checked reference examples.
 
+[Early diagnostic feedback](tooling.md#get-early-diagnostic-feedback)
+can defer constant guard evaluation. [CLI cases](../../crates/vibra-cli/tests/it/check.rs)
+cover incomplete responses and retained bare guard refutations.
+
 The [local native launcher](tooling.md#run-a-temporary-native-program)
 runs a fully checked binary once. Its [installed test](../../crates/vibra-cli/tests/it/installed_build.rs)
 checks that the published build survives both valid and invalid edits.

@@ -566,6 +566,7 @@ pub(crate) fn anonymous_entries(
 /// [`anonymous_entries`] numbers them.
 pub(crate) fn review(
     inputs: &Inputs<'_, '_>,
+    feedback: bool,
     build: impl FnMut() -> Option<Arc<CheckedModuleSet>>,
 ) -> Reviewed {
     let program = inputs.program;
@@ -647,7 +648,7 @@ pub(crate) fn review(
         &mut evaluator,
     );
     obligations::patterns(&mut context, &mut evaluator);
-    folds(&mut context, &certified, &mut evaluator);
+    folds(&mut context, &certified, &mut evaluator, feedback);
     context.reviewed
 }
 
@@ -803,14 +804,30 @@ fn folds(
     context: &mut Context<'_, '_>,
     certified: &Certified,
     evaluator: &mut Evaluator<'_>,
+    feedback: bool,
 ) {
     let inputs = context.inputs;
     for (index, checked) in inputs.functions {
         let (entry_ok, exit_ok) = certified.get(index).copied().unwrap_or_default();
+        // An implementation member's guards are its contract's, written in
+        // the interface's module.
+        let module = inputs.program.functions.get(*index).map(|data| {
+            data.implements
+                .and_then(|interface| inputs.program.interfaces.get(interface))
+                .map_or(data.module, |interface| interface.module)
+        });
+        let defer = feedback && module.is_some_and(|id| context.local(id));
         let mut fold = Fold::default();
         let mut limited = Vec::new();
         let mut decide = |guard: Option<&CheckedGuard>, ok: bool| {
             let guard = guard.filter(|guard| ok && guard.consequence.is_some())?;
+            if defer
+                && !fragment::reads_slots(&guard.predicate)
+                && evaluator.certified(&guard.predicate)
+            {
+                limited.push(guard.predicate.origin.span());
+                return None;
+            }
             match evaluator.evaluate(&guard.predicate) {
                 Outcome::Value(Value::Variant { ref case, .. }) => Some(case == "true"),
                 Outcome::LimitReached => {
@@ -828,15 +845,14 @@ fn folds(
         if fold != Fold::default() {
             context.reviewed.folds.insert(*index, fold);
         }
-        // An implementation member's guards are its contract's, written in
-        // the interface's module.
-        let module = inputs.program.functions.get(*index).map(|data| {
-            data.implements
-                .and_then(|interface| inputs.program.interfaces.get(interface))
-                .map_or(data.module, |interface| interface.module)
-        });
         if let Some(module) = module {
             for span in limited {
+                if defer {
+                    context.limit_message(module, span,
+                        "feedback deferred constant guard evaluation. Run check without --feedback for the full result".to_owned(),
+                        "feedbackGuardFolds");
+                    continue;
+                }
                 context.limit_reached(
                     module,
                     span,

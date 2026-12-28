@@ -225,7 +225,7 @@ fn help_marks_unavailable() {
         if [
             "help",
             "fmt PATH [--write]",
-            "check [TARGET]",
+            "check [TARGET] [--feedback]",
             "lint [TARGET] [--write]",
             "test [TEST]",
             "run [TARGET] [-- ARG...]",

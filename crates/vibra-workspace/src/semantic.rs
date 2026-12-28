@@ -160,7 +160,26 @@ pub(crate) fn check_snapshot_with_facts(
     target: Option<&str>,
     expectations: &Expectations,
 ) -> WorkspaceCheck {
-    let mut checked = check_covered(snapshot, target);
+    check_mode(snapshot, target, expectations, false)
+}
+
+/// A diagnostic-only check that reports each deferred constant guard.
+#[must_use]
+pub fn check_feedback(
+    snapshot: &SourceSnapshot,
+    target: Option<&str>,
+    expectations: &Expectations,
+) -> WorkspaceCheck {
+    vibra_types::without_facts(|| check_mode(snapshot, target, expectations, true))
+}
+
+fn check_mode(
+    snapshot: &SourceSnapshot,
+    target: Option<&str>,
+    expectations: &Expectations,
+    feedback: bool,
+) -> WorkspaceCheck {
+    let mut checked = check_covered(snapshot, target, feedback);
     checked.diagnostics = with_fixes(snapshot, checked.diagnostics);
     checked.claims = entry_claims(snapshot, &checked);
     checked.approvals = approval::state(snapshot, Some(&checked.claims));
@@ -218,7 +237,11 @@ fn with_fixes(
 }
 
 /// The check of the targets `target` selects, with no approval stated.
-fn check_covered(snapshot: &SourceSnapshot, target: Option<&str>) -> WorkspaceCheck {
+fn check_covered(
+    snapshot: &SourceSnapshot,
+    target: Option<&str>,
+    feedback: bool,
+) -> WorkspaceCheck {
     if !snapshot.limit_faults().is_empty() {
         return WorkspaceCheck::stopped(
             snapshot.limit_faults().to_vec(),
@@ -264,7 +287,11 @@ fn check_covered(snapshot: &SourceSnapshot, target: Option<&str>) -> WorkspaceCh
         .iter()
         .map(|binary| target_entry(project, binary))
         .collect::<Vec<_>>();
-    let check = check_targets(&input, &units, &requests);
+    let check = if feedback {
+        vibra_types::check_feedback(&input, &units, &requests)
+    } else {
+        check_targets(&input, &units, &requests)
+    };
     let mut entries = Vec::new();
     for (index, binary) in binaries.iter().enumerate() {
         let found = check.targets().get(index);

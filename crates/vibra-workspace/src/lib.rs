@@ -88,7 +88,7 @@ pub use revision::{
     embedded_toolchain_record, toolchain_document, toolchain_record,
     workspace_revision,
 };
-pub use semantic::{WorkspaceCheck, check_snapshot};
+pub use semantic::{WorkspaceCheck, check_feedback, check_snapshot};
 pub use snapshot::{
     Captured, SourceFile, SourceSnapshot, SourceUnit, TESTS_ROOT, UnitKind,
 };
