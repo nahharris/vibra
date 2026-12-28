@@ -950,9 +950,19 @@ impl CompilerIntrinsic {
     /// The row whose wire symbol is `symbol`, if the registry has one.
     #[must_use]
     pub fn from_symbol(symbol: &str) -> Option<Self> {
-        Self::all()
-            .into_iter()
-            .find(|intrinsic| intrinsic.symbol() == symbol)
+        // Keep enumeration as the one authority for names and ordering.
+        static SYMBOLS: std::sync::OnceLock<
+            std::collections::BTreeMap<String, CompilerIntrinsic>,
+        > = std::sync::OnceLock::new();
+        SYMBOLS
+            .get_or_init(|| {
+                Self::all()
+                    .into_iter()
+                    .map(|row| (row.symbol(), row))
+                    .collect()
+            })
+            .get(symbol)
+            .copied()
     }
 
     /// Every row, in the order of the UTF-8 bytes of its symbol.

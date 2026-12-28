@@ -45,6 +45,7 @@ pub use data::{
 };
 pub use document::{
     Document, DocumentMode, load, parse, parse_data, parse_source, parse_source_with,
+    with_source_cache,
 };
 pub use lexer::{
     Lexed, RESERVED_WORDS, Token, TokenKind, check_encoding, is_identifier,

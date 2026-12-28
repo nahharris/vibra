@@ -198,3 +198,10 @@ bridge configurations. Both quotas agreed with 472 yields at one.
 The [repair](https://github.com/nahharris/vibra/actions/runs/52271693910/job/161670964083)
 matched all 57,389 manifest bytes. The [standalone trial](https://github.com/nahharris/vibra/actions/runs/52271693910/job/161672284777)
 verified the executable digest and exits 0, 0, 2 and 1003.
+
+## Follow-up under review
+
+The [local native development command](../../../spec/05-tooling.md#local-native-development)
+extends M3 tooling. Gate the separate launcher on installed execution, failure
+cleanup and preservation of the selected generation on every native host.
+No existing reproduction or distribution gate is waived.

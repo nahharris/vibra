@@ -686,3 +686,13 @@ fn the_last_statement_of_a_branch_whose_value_is_used_gives_it() {
          endlet return a endfn\n"
     ));
 }
+
+#[test]
+fn reversed_aliases_reach_the_same_guard_constant() {
+    let mut code = String::from("fn main returns r: I32 do return a0 endfn\n");
+    for i in 0..128 {
+        code.push_str(&format!("let a{i}: I32 be a{} endlet\n", i + 1));
+    }
+    code.push_str("let a128: I32 be 7i32 endlet\n");
+    assert_eq!(super::run(&code), Ok(super::value("i32", "7i32")));
+}

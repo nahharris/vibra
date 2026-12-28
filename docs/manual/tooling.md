@@ -30,6 +30,16 @@ parameter. Use the runtime value format and the result of inspecting the
 function's signature when preparing these inputs. [Eval contract](../spec/05-tooling.md#program-arguments-execution-and-evaluation),
 [value encoding](../spec/06-runtime.md#values)
 
+## Run a temporary native program
+
+With the companion executable installed beside the same native toolchain,
+run `vibra-dev @gate -- notes` from the project. Omit the target for a
+single binary. This executes your code with inherited streams and returns
+its exit code. Compiler or launcher failures print to stderr and exit 1.
+The local run checks the program and cleans its temporary image on return.
+An interruption can leave temporary files. Use `vibra build` when you
+need a reusable executable and verified manifest.
+
 ## Command inventory
 
 The v0.0.3 CLI supports 18 of the 24 commands below. Run `vibra --help`

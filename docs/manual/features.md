@@ -5,6 +5,10 @@ evidence for its scoped cases, not a claim that every rule in a linked
 specification chapter is implemented. For the capabilities of a particular
 binary, consult `vibra reference commands` and its checked reference examples.
 
+The [local native launcher](tooling.md#run-a-temporary-native-program)
+runs a fully checked binary once. Its [installed test](../../crates/vibra-cli/tests/it/installed_build.rs)
+checks that the published build survives both valid and invalid edits.
+
 Use `vibra build` for a native executable on Windows x64, Linux x86-64
 or macOS arm64. Use `run`, `test` and `eval` without a linker on the
 interpreter. The [host table](../roadmap/v0.0.3/m3/evidence/08-qualification.md#host-table)

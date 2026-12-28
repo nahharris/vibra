@@ -1,5 +1,6 @@
 [package]
 name = "vibra-cli"
+default-run = "vibra"
 description = "The Vibra CLI for checking, interpreting, editing and building native programs."
 version.workspace = true
 edition.workspace = true
@@ -21,6 +22,10 @@ vibra-fs-scope.workspace = true
 [[bin]]
 name = "vibra"
 path = "src/main.rs"
+
+[[bin]]
+name = "vibra-dev"
+path = "src/build/development.rs"
 
 [lints]
 workspace = true

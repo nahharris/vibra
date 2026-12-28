@@ -7,7 +7,7 @@ use vibra_syntax::{FieldSchema, Schema, Slot as Field, decode, parse_data};
 
 use super::{
     BuildError, Directory, LOCK, MANIFEST, Outcome, RenameMode, ScopedFile, Slot,
-    before, event, manifest,
+    before, event,
 };
 
 pub(super) fn digest(data: &[u8]) -> String {
@@ -143,7 +143,10 @@ impl Directory<'_> {
         let data = dir.read(&mut file, MANIFEST)?;
         if digest(&data) != record.manifest
             || digest(&bytes) != record.executable
-            || manifest::verify(&data, &bytes, &self.slot.target, &self.slot.triple)
+            || self
+                .slot
+                .parsed
+                .verify(&data, &bytes, &self.slot.target, &self.slot.triple)
                 .is_err()
         {
             return Ok(None);
