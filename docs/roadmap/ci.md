@@ -61,9 +61,11 @@ The selector has a separate lockfile and builds offline from dependencies
 already fetched for the workspace. Keep their versions aligned.
 
 An edit confined to one existing top-level conformance integration module
-also takes this path. Both hosts first build the system and harness archives
-and install the public CLI. In addition to any selected tests, both CLI
-architecture checks and the installed command inventory must pass by name.
+also takes this path. Both CLI architecture checks must pass by name on
+each host. Exact tests in the runner's list of in-process readers can
+skip installation. All other modules and whole-crate runs build both
+runtime profiles, install the CLI and verify the installed command inventory.
+Review this list when adding an external process or native dependency.
 For example, an isolated test-body edit outside the index walk need not
 inspect every project tree. On an ambiguous body edit the whole conformance
 host crate runs. Shared module roots, mixed changes and language cases keep

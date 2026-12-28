@@ -19,8 +19,23 @@ if [[ $PACKAGES == vibra-conformance ]]; then
     controls=(
         architecture_boundary::the_cli_does_not_depend_on_codegen_for_run_or_test
         architecture_boundary::interpreter_commands_cannot_select_the_build_driver
-        coverage::gaps::atk_native_gaps_complete_and_true
     )
+    # Exact names always belong to one module. Only reviewed in-process
+    # readers can run without the CLI and runtime. Empty filters run the
+    # entire crate, including the installed command inventory.
+    case "${filters%%::*}" in
+        ambient_reads|architecture_boundary|diagnostic_registry|effect_rows|\
+        engine_reads|engine_writes|host_testing_feature|index_integrity|\
+        name_profile|rules_directory|spec_examples|test_root_callers)
+            echo "In-process conformance tests only" >> "$GITHUB_STEP_SUMMARY"
+            ;;
+        *)
+            bash .github/scripts/build-runtime.sh system
+            bash .github/scripts/install-cli.sh
+            bash .github/scripts/build-runtime.sh harness
+            controls+=(coverage::gaps::atk_native_gaps_complete_and_true)
+            ;;
+    esac
 fi
 log="$RUNNER_TEMP/exact-tests.log"
 if [[ -n $filters ]]; then
