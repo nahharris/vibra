@@ -172,18 +172,24 @@ def summarize_attempt(attempt, now=None):
         "skipped_jobs": skipped,
         "queued": queued,
         "never_started_jobs": len(fresh) - len(ran) - skipped - len(queued),
+        "queue_seconds": sum(between(j["created_at"], j["started_at"])
+                             for j in ran if j["started_at"]) + sum(j["seconds"] for j in queued),
         "runner_seconds": sum(between(j["started_at"], j["completed_at"] or snapshot)
                               for j in ran if j["started_at"]),
         "breakdown": breakdown,
         "chain": [job_record(j) for j in chain],
-        "jobs": [job_record(j) for j in ran],
+        "jobs": [job_record(j, snapshot) for j in ran],
     }
 
 
-def job_record(job):
+def job_record(job, snapshot=None):
     record = {key: job[key] for key in
               ("name", "conclusion", "created_at", "started_at", "completed_at")}
     record["labels"] = job.get("labels", [])
+    start = job["started_at"]
+    end = job["completed_at"] or snapshot
+    record["queue_seconds"] = between(job["created_at"], start) if start else None
+    record["runner_seconds"] = between(start, end) if start and end else None
     record["steps"] = {s["name"]: between(s["started_at"], s["completed_at"])
                        for s in job["steps"] if s.get("started_at") and s.get("completed_at")
                        and s["conclusion"] != "skipped"}
@@ -550,6 +556,24 @@ def render(report):
         for (name,), items in grouped([r for p in everything for r in p["revisions"]],
                                       lambda r: (r["outcome"],))])
 
+    lines += ["## Queue and execution on each latest revision", "",
+              "Job time is summed across attempts and parallel runners. Queue includes jobs "
+              "still waiting. Execution includes setup, compilation and tests. These totals "
+              "can exceed wall time. Skips and jobs cancelled before assignment are excluded.", ""]
+    timings = []
+    for item in everything:
+        if not item["revisions"]:
+            continue
+        attempts = [a for run in item["revisions"][-1]["runs"] for a in run["attempts"]]
+        waits = [j["queue_seconds"] for a in attempts for j in a["jobs"]
+                 if j["queue_seconds"] is not None]
+        pending = [j["seconds"] for a in attempts for j in a["queued"]]
+        timings.append([str(item["number"] or "push"), len(waits), len(pending),
+                        duration(max(waits + pending, default=None)),
+                        duration(sum(a["queue_seconds"] for a in attempts)),
+                        duration(sum(a["runner_seconds"] for a in attempts))])
+    lines += table(["PR or push", "Started", "Waiting", "Longest wait", "Total queue", "Execution"],
+                   timings)
     waiting = [[str(item["number"] or "push"), plain(job["name"]), duration(job["seconds"])]
                for item in everything if item["revisions"]
                for run in item["revisions"][-1]["runs"]
