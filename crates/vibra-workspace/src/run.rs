@@ -61,7 +61,7 @@ use vibra_types::{GrantShape, load_stdlib};
 use crate::approval::{ApprovalState, Expectations};
 use crate::entry::EntryFacts;
 use crate::identity::build::{BuildIdentity, PreparedBuild, build_identity};
-use crate::identity::evidence::{EvidenceError, PreparedEvidence, evidence};
+use crate::identity::evidence::{PreparedEvidence, evidence};
 use crate::project::TargetKind;
 use crate::revision::workspace_revision;
 use crate::semantic::{WorkspaceCheck, check_snapshot};
@@ -649,22 +649,25 @@ impl PreparedTarget {
         &self,
         snapshot: &SourceSnapshot,
     ) -> Result<(BuildIdentity, String), &'static str> {
-        let identity = build_identity(&PreparedBuild {
+        self.evidence_job(snapshot)()
+    }
+
+    /// Borrow just the immutable inputs for computing build evidence.
+    /// Execution-only diagnostic state stays on the owner thread.
+    pub fn evidence_job<'a>(
+        &'a self,
+        snapshot: &'a SourceSnapshot,
+    ) -> impl FnOnce() -> Result<(BuildIdentity, String), &'static str> + Send + 'a
+    {
+        let build = PreparedBuild {
             snapshot,
             header: &self.header,
             plan: self.plan(),
             ceiling: self.ceiling(),
             program: &self.program,
             sources: &self.sources,
-        })?;
-        let evidence = self.evidence(snapshot).map_err(|error| error.reason())?;
-        Ok((identity, evidence))
-    }
-
-    /// The `evidence` record of a target prepared from `snapshot`, which the
-    /// caller has compared.
-    fn evidence(&self, snapshot: &SourceSnapshot) -> Result<String, EvidenceError> {
-        evidence(&PreparedEvidence {
+        };
+        let facts = PreparedEvidence {
             snapshot,
             sources: &self.sources,
             check: self.check.check(),
@@ -672,7 +675,12 @@ impl PreparedTarget {
             covered: self.check.covered(),
             facts: &self.facts,
             approvals: &self.approvals,
-        })
+        };
+        move || {
+            let identity = build_identity(&build)?;
+            let record = evidence(&facts).map_err(|error| error.reason())?;
+            Ok((identity, record))
+        }
     }
 
     /// An entry that can be run directly or watched at the broker boundary.

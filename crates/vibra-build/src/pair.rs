@@ -153,7 +153,7 @@ pub fn produce_pair(
     scratch: &Path,
 ) -> Result<StagedPair, BuildError> {
     let plan = plan_link(prepared, triple)?;
-    produce_with(snapshot, scratch, plan)
+    produce_with(snapshot, scratch, plan, None)
 }
 
 pub(crate) struct LinkPlan<'a> {
@@ -187,10 +187,14 @@ pub(crate) fn plan_link<'a>(
     })
 }
 
+pub(crate) type Evidence =
+    Result<(vibra_workspace::identity::build::BuildIdentity, String), &'static str>;
+
 pub(crate) fn produce_with(
     snapshot: &SourceSnapshot,
     scratch: &Path,
     plan: LinkPlan<'_>,
+    early: Option<Evidence>,
 ) -> Result<StagedPair, BuildError> {
     let LinkPlan {
         prepared,
@@ -205,7 +209,9 @@ pub(crate) fn produce_with(
         target: &prepared.plan().target,
         triple,
     };
-    let (identity, evidence) = prepared.build_evidence(snapshot).map_err(mismatch)?;
+    let (identity, evidence) = early
+        .unwrap_or_else(|| prepared.build_evidence(snapshot))
+        .map_err(mismatch)?;
     let installed = files.installation()?;
     let pin = system::archive_pin(&installed.join("archive.vibon"))?;
     let work_dir = files.fresh_dir(scratch)?;

@@ -20,3 +20,10 @@ in the shipped language.
 The active [build contract](../../../../../spec/04-programs-and-packages.md#build-products)
 and [runtime](../../../../../spec/06-runtime.md) govern every shipped command.
 The proposals need separate specification and release decisions before implementation.
+
+## Implementation review
+
+The owner requested implementation on each draft. The build driver now
+overlaps identity and evidence with planning and propagates a worker panic.
+Graph retention stays experimental. The development and feedback contracts
+are separate changes for review. No release gate follows from a benchmark.
