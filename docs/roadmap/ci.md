@@ -26,11 +26,24 @@ addition. The job summary explains the selected scope.
 | --- | --- |
 | `docs` | Allowlisted prose without executable readers and independent scratchpad files described below. The plan job suffices. |
 | `readers` | Recognized inputs to document tests, including the root README, specification, reference, manual command table and coverage inventories. One Linux job runs the affected crates' [reader tests](../../.github/scripts/check-source-audits.sh). A missing group fails the job. |
+| `fixtures` | Existing reader inputs or snapshots in the four groups below. One Linux job runs their host consumers, the selected language cases and fuzz smoke. |
 | `focused` | Existing independent Rust integration modules, shared name vectors and isolated actor source. Run each affected crate's tests and lints on Linux and Windows plus formatting, documentation and cross-crate source audits on Linux. |
 | `host` | Recognized integration modules needing installation or publication controls, and the conformance harness's own build and exhaustion fixtures. Run the full PR host test and lint matrix. The language corpus and release bundle do not consume these test inputs. |
-| `full` | All other PRs, including language fixtures, shared helpers, production compiler changes, build files and uncertain comparisons. Run the normal Linux and Windows matrix with the separate corpus, packaging and clean-machine checks. |
+| `full` | All other PRs, including executable language fixtures, shared helpers, production compiler changes, build files and uncertain comparisons. Run the normal Linux and Windows matrix with the separate corpus, packaging and clean-machine checks. |
 
 The union of affected crates runs together. Any broader input wins.
+
+The [fixture selector](../../.github/scripts/ci_fixtures.py) accepts only
+edits to existing declared documents of `readerV2` cases in `SRC-DECL`,
+`SRC-EXPR`, `SRC-FMT` and `SRC-READER`. Manifest, layout, mixed or
+unrecognized changes run full CI. The host tests read the full checkout
+for manifest, formatter, CLI and coverage checks. Fuzz smoke uses the full
+seed pool. The language runner gets a separate read-only copy of the
+selected cases and the rule index. It runs without caching and must report
+every selected ID exactly once as passing. These cases have no executable
+parity rows. Partial runs cannot qualify a target. Each full Linux corpus
+job also checks the partial runner against a committed case.
+
 The execution-target experiments under `docs/roadmap/scratchpad/execution-targets/ftlc/`
 are independent of the Cargo workspace. Planning checks Python syntax,
 parses JSON Lines and reads Rust snippets, PowerShell scripts, CSV and text
@@ -94,7 +107,7 @@ when available. A missing workflow cannot count as green. It does not include
 review time. A push to main measures integrated qualification separately.
 
 For local analysis with GitHub read access, run the following from the
-repository root with Python 3.10+ and an authenticated environment.
+repository root with Python 3.11+ and an authenticated environment.
 
 ```sh
 python .github/scripts/ci_latency.py --repo nahharris/vibra --days 7 --limit 60

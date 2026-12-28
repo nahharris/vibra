@@ -32,7 +32,7 @@ def snapshot(root):
     return result
 
 
-def qualify(root, command):
+def qualify(root, command, *, stdout=None):
     modes = {}
     try:
         for path in entries(root):
@@ -41,7 +41,7 @@ def qualify(root, command):
                 modes[path] = mode
                 path.chmod(mode & ~0o222)
         before = snapshot(root)
-        result = subprocess.run(command, check=False)
+        result = subprocess.run(command, check=False, stdout=stdout)
         after = snapshot(root)
         if before != after:
             changed = sorted(set(before.items()) ^ set(after.items()), key=lambda item: item[0])
