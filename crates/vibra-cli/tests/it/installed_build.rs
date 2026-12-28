@@ -65,7 +65,7 @@ fn invoke(cli: &Path, tree: &TempDir, args: &[&str], exit: i32) -> Value {
     let document = command(cli, tree.path(), &line, exit);
     assert_eq!(
         document["workspaceRevision"],
-        "sha256:5995d4b853c0b16a0e7fbd98d2eba60be085325b1dc025879ed5b29408ce5c40"
+        "sha256:544b3285530d92ca322719bbc7f57f9bd146c67e93f459c1b6337b21ebafb56b"
     );
     document
 }
@@ -150,7 +150,7 @@ fn relocate_the_inferred_binary() {
     let response = command(&cli, &root, &["build"], 0);
     assert_eq!(
         response["workspaceRevision"],
-        "sha256:a613fb77f997f2ba7002e5a9be99366217d830c6993cbb2c936db7153d5d389e"
+        "sha256:f7cad10c9fad51cf7417c9fbafaaa15579a1271ca5fdb42a11794918af5b885c"
     );
     let slot = build_slot(&project, "@app", triple);
     let held = selected(
@@ -159,7 +159,7 @@ fn relocate_the_inferred_binary() {
         &response,
         "@app",
         triple,
-        "sha256:af3553428cc18f7e482ef86b3320b1799e406a033ac238bf2468ad867cb82897",
+        "sha256:ada6bd453d591a121d83f2588d5348fb56ec71fb8eeccbd4f89c6d1fe3dae8e1",
     );
     let destination = TempDir::new("inferred-copy");
     let program = relocate(&destination, &held, "inferred");
@@ -304,7 +304,7 @@ fn installed_build_selects_both_entries_and_retires_after_release() {
     assert_ne!(app.path(), other.path());
     let args = ["@app", "--target", triple];
     let identity =
-        "sha256:324b72086b79a39ee65c3839084032bcaef398b815ee3082881666bc9d3bbb31";
+        "sha256:1129c074320559204e70ce450c8f5b2215f83dec84dfa1a4b6cdb303a7ace132";
     let build = || {
         let response = invoke(&cli, &tree, &args, 0);
         selected(&app, &root, &response, "@app", triple, identity)
@@ -334,7 +334,7 @@ fn installed_build_selects_both_entries_and_retires_after_release() {
         &second,
         "@other",
         triple,
-        "sha256:dc4edfbf988bbc62235bb52a61f3fc1cd21ad3e78d831074a105b7c976617fa8",
+        "sha256:dc9ec755ca4a27b057925f8ba4f845f2c7eff74e20a8116835d9945d6c2f6044",
     );
     assert_eq!(fs::read(&current).unwrap(), selection);
     assert_eq!(fs::read(first.executable()).unwrap(), original);

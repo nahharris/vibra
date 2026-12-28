@@ -487,7 +487,7 @@ const SAMPLE_TARGET_RUN: &str = "\
   startup: [{binding: @args status: @released} {binding: @notes status: @released}]
   auditTrace: {
     format: @auditTrace.v2
-    revision: \"sha256:c86c419bdca686122cc0d3c201c731bf31418b53d98ec7f25718d9f1a97f9a73\"
+    revision: \"sha256:fd8f6cf7c5cf5492ecdeb1b42338926ff4926fd0520ce3ba9eb034fad19b9a43\"
     target: @app
     drivers: [{provider: @hostWorld.v2 version: \"0.0.2\"}]
     policies: [
@@ -1181,7 +1181,7 @@ fn one_comparison_agrees_between_runner_and_differential_compare() {
     ]
     drivers: [{{version: \"0.0.2\" provider: @hostWorld.v2}}]
     target: @app
-    revision: \"sha256:c86c419bdca686122cc0d3c201c731bf31418b53d98ec7f25718d9f1a97f9a73\"
+    revision: \"sha256:fd8f6cf7c5cf5492ecdeb1b42338926ff4926fd0520ce3ba9eb034fad19b9a43\"
     format: @auditTrace.v2
   }}
   startup: [{{status: @released binding: @args}} {{status: @released binding: @notes}}]

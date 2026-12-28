@@ -104,7 +104,7 @@ fn every_snapshot_has_the_one_toolchain_record_of_the_chapter() {
         .expect("the manifest decodes")
         .canonical_bytes();
     let expected = format!(
-        "{{format: @toolchain.v2 version: \"0.0.2\" grammar: \"sourceV2\" checker: \
+        "{{format: @toolchain.v2 version: \"0.0.3\" grammar: \"sourceV2\" checker: \
          \"staticV2\" stdlib: \"{}\" drivers: \"systemV2\" policy: \"scopePolicyV1\" \
          registry: {{major: 2u32 minor: 0u32}}}}",
         hex(canonical.as_bytes())

@@ -56,7 +56,7 @@ fn diagnosed(error: &BuildError, triple: &str, code: DiagnosticCode) -> String {
         assert_eq!(diagnostic.primary_span(), ByteSpan::new(0, 0));
     }
     let message = diagnostic.message();
-    for named in ["`@app`", &format!("`{triple}`"), "@toolchain.v2", "0.0.2"] {
+    for named in ["`@app`", &format!("`{triple}`"), "@toolchain.v2", "0.0.3"] {
         assert!(message.contains(named), "{named}: {message}");
     }
     message.to_owned()
@@ -150,7 +150,7 @@ fn file_failure(error: &BuildError, action: &str) {
     assert_eq!(diagnostic.code(), DiagnosticCode::ToolBuildFileFailed);
     assert_eq!(diagnostic.source_id(), None);
     let message = error.to_string();
-    for part in ["`@app`", triple, "@toolchain.v2", "0.0.2", action] {
+    for part in ["`@app`", triple, "@toolchain.v2", "0.0.3", action] {
         assert!(message.contains(part), "missing {part} in {message}");
     }
 }
