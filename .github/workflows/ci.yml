@@ -80,7 +80,7 @@ jobs:
         run: |
           case "$GITHUB_EVENT_NAME/$SCOPE" in
             push/full|pull_request/full|pull_request/host|pull_request/docs) test -z "$PACKAGES" ;;
-            pull_request/focused) test -n "$PACKAGES" ;;
+            pull_request/focused|pull_request/readers) test -n "$PACKAGES" ;;
             *) exit 1 ;;
           esac
 
@@ -127,7 +127,7 @@ jobs:
 
   source-audits:
     needs: plan
-    if: needs.plan.outputs.scope == 'focused'
+    if: needs.plan.outputs.scope == 'focused' || needs.plan.outputs.scope == 'readers'
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
@@ -138,8 +138,18 @@ jobs:
           save-if: false
       - run: cargo fetch --locked
       - name: Check cross-crate source and coverage contracts
+        if: needs.plan.outputs.scope == 'focused'
         shell: bash
         run: bash .github/scripts/check-source-audits.sh
+      - name: Test the consumers of the changed documents
+        if: needs.plan.outputs.scope == 'readers'
+        env:
+          PACKAGES: ${{ needs.plan.outputs.packages }}
+          # Short document checks do not run the heavy runtime stress cases.
+          CARGO_PROFILE_TEST_OPT_LEVEL: 0
+        run: |
+          python3 .github/scripts/ci_scope.py --check-graph
+          bash .github/scripts/check-source-audits.sh readers
 
   # Formatting, lints and documentation. Each platform has code of its own:
   # `cfg(windows)`, `cfg(target_os = "linux")`, and `cfg(target_os = "macos")`

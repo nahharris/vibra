@@ -29,16 +29,70 @@ PROSE = re.compile(
     r"(?:scratchpad|v0\.0\.[45])/.+))\.md"
 )
 MODULE = re.compile(r"crates/vibra-([a-z-]+)/tests/it/([a-z0-9_]+)\.rs")
+TOOLING = "docs/spec/05-tooling.md"
+# All specification chapters have fenced example checks. Other readers
+# check grammar, diagnostic coverage, the approval prompt and CLI tables.
+READERS = {
+    "README.md": {"cli"},
+    "docs/reference/README.md": {"cli"},
+    "docs/manual/tooling.md": {"cli"},
+    "docs/spec/00-charter.md": {"conformance"},
+    "docs/spec/01-source-language.md": {"conformance", "syntax"},
+    "docs/spec/02-type-system.md": {"conformance"},
+    "docs/spec/03-effects.md": {"conformance", "workspace"},
+    "docs/spec/04-programs-and-packages.md": {"conformance"},
+    TOOLING: {"conformance", "cli", "schema"},
+    "docs/spec/06-runtime.md": {"conformance"},
+    "docs/spec/07-diagnostics-and-conformance.md": {"conformance", "cli"},
+    "docs/roadmap/v0.0.2/m0/owners.md": {"conformance"},
+    "docs/roadmap/v0.0.2/m4/README.md": {"conformance"},
+    "docs/roadmap/v0.0.2/m4/architecture.md": {"conformance"},
+}
+PLANNING = re.compile(
+    r"docs/(?:manual/(?:README|contracts|effects|features|getting-started|language|projects|standard-library)"
+    r"|roadmap/(?:nexus/plan-v0\.0\.2|v0\.0\.2/m4/spec-questions)"
+    r"|roadmap/v0\.0\.3/(?:README|contracts|design|handoff|m3/README|m3/(?:steps|evidence)/[a-z0-9-]+))\.md"
+)
 
 
-def select(changes):
+def unchanged_commands(revisions):
+    # check_package.py checks the first text block after this heading
+    # against the real installed binary. Keep packaging on any ambiguity.
+    if not revisions:
+        return False
+    blocks = []
+    for revision in revisions:
+        chapter = git("show", f"{revision}:{TOOLING}").decode("utf-8")
+        if chapter.count("## Command surface") != 1:
+            return False
+        section = chapter.split("## Command surface")[1]
+        _, opening, rest = section.partition("```text")
+        block, closing, _ = rest.partition("```")
+        if not opening or not closing or "vibra [GLOBAL...] " not in block:
+            return False
+        blocks.append(block)
+    return len(blocks) == 2 and blocks[0] == blocks[1]
+
+
+def select(changes, revisions=None):
     """Classify every old and new path. Renames arrive as delete/add pairs."""
     if not changes:
         return "full", [], "empty comparison"
     packages = set()
+    readers = set()
     host = False
     for status, path in changes:
         if PROSE.fullmatch(path):
+            continue
+        if PLANNING.fullmatch(path) and status in {"A", "M"}:
+            continue
+        if status in {"A", "M"} and re.fullmatch(r"docs/roadmap/v0\.0\.2/m4/steps/[a-z0-9-]+\.md", path):
+            readers.add("vibra-conformance")
+            continue
+        if status in {"A", "M"} and path in READERS:
+            if path == TOOLING and (status != "M" or not unchanged_commands(revisions)):
+                return "full", [], "packaged command surface changed or unavailable"
+            readers.update("vibra-" + crate for crate in READERS[path])
             continue
         if status == "M" and path == "crates/vibra-host/tests/it/names.tsv":
             # The broker and the interpreter both read these test vectors.
@@ -67,6 +121,10 @@ def select(changes):
                     packages.add("vibra-host")
                 continue
         return "full", [], "input outside the independent sets"
+    if readers:
+        if host or packages:
+            return "full", [], "executable documentation and code changed together"
+        return "readers", sorted(readers), "tests consuming documentation"
     if host:
         return "host", [], "all host tests including installed and platform controls"
     if packages:
@@ -110,7 +168,7 @@ def plan(env):
         print(f"Compared {env['BASE_SHA']} with {env['GITHUB_SHA']} (head {env['HEAD_SHA']})")
         for status, path in changes:
             print(f"  {status} {path!r}")
-        return select(changes)
+        return select(changes, (env["BASE_SHA"], env["GITHUB_SHA"]))
     except (KeyError, ValueError, OSError, subprocess.CalledProcessError) as error:
         return "full", [], f"comparison unavailable ({type(error).__name__})"
 

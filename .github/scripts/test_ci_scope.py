@@ -24,8 +24,8 @@ class ScopeTests(unittest.TestCase):
 
     def test_contracts_and_unknown_inputs_are_full(self):
         for path in [
-            "README.md", "docs/spec/04-programs-and-packages.md", "docs/manual/tooling.md",
-            "docs/reference/README.md", "docs/roadmap/v0.0.3/m1/bridge-audit.md",
+            "docs/spec/unknown.md", "docs/spec/05-tooling.md", "docs/reference/other.md",
+            "docs/roadmap/v0.0.3/m1/bridge-audit.md",
             "docs/roadmap/scratchpad/ci.py", "Cargo.lock", ".github/workflows/ci.yml",
             "crates/vibra-ir/tests/it/fixtures.rs", "crates/vibra-syntax/tests/it/main.rs",
             "crates/vibra-lower/tests/support/targets.rs", "crates/vibra-workspace/tests/it/support.rs",
@@ -41,6 +41,35 @@ class ScopeTests(unittest.TestCase):
                    ("M", "crates/vibra-actors/src/kernel.rs"), ("M", "AGENTS.md")]
         self.assertEqual(ci_scope.select(changes)[:2], ("focused", ["vibra-actors", "vibra-syntax"]))
         self.assertEqual(ci_scope.select(changes + [("M", "Cargo.toml")])[0], "full")
+
+    def test_document_readers_and_mixed_code_changes(self):
+        paths = [("M", name) for name in ("README.md", "docs/manual/tooling.md",
+                 "docs/reference/README.md", "docs/manual/features.md", "docs/roadmap/v0.0.3/handoff.md")]
+        self.assertEqual(ci_scope.select(paths)[:2], ("readers", ["vibra-cli"]))
+        paths.append(("M", "docs/spec/03-effects.md"))
+        self.assertEqual(ci_scope.select(paths)[:2],
+                         ("readers", ["vibra-cli", "vibra-conformance", "vibra-workspace"]))
+        for other in ("crates/vibra-types/tests/it/check.rs", "crates/vibra-build/tests/it/pair.rs",
+                      "Cargo.lock", "docs/roadmap/v0.0.3/m2/evidence/baseline-linux.tsv"):
+            self.assertEqual(ci_scope.select(paths + [("M", other)])[0], "full")
+        self.assertEqual(ci_scope.select([("D", "README.md")])[0], "full")
+        self.assertEqual(ci_scope.select([("A", "docs/manual/tooling.md")])[:2],
+                         ("readers", ["vibra-cli"]))
+        self.assertEqual(ci_scope.select([("M", "docs/roadmap/v0.0.2/m0/owners.md"),
+                                          ("A", "docs/roadmap/v0.0.2/m4/steps/13-launch-data.md")])[:2],
+                         ("readers", ["vibra-conformance"]))
+
+    def test_packaged_command_surface_must_be_identical(self):
+        chapter = b"Intro\n## Command surface\n```text\nvibra [GLOBAL...] test\n```\n## Machine contracts\n"
+        paths = [("M", "docs/spec/05-tooling.md")]
+        for after, expected in [(chapter + b"prose", "readers"),
+                                (chapter.replace(b"test", b"run"), "full"),
+                                (chapter.replace(b"```text", b"bad"), "full"),
+                                (chapter + chapter, "full")]:
+            with patch("ci_scope.git", side_effect=[chapter, after]):
+                self.assertEqual(ci_scope.select(paths, ("base", "merge"))[0], expected)
+        with patch("ci_scope.git", return_value=b"no command table"):
+            self.assertEqual(ci_scope.select(paths, ("base", "merge"))[0], "full")
 
     def test_deleted_renamed_and_unregistered_tests(self):
         for status in ["D", "A", "R"]:

@@ -24,16 +24,23 @@ addition. The job summary explains the selected scope.
 
 | Scope | Inputs and checks |
 | --- | --- |
-| `docs` | Only allowlisted contributor and planning prose. The plan job suffices. The root README, specification, reference and manual have executable readers and remain outside this set. |
+| `docs` | Only allowlisted contributor, manual and planning prose without executable readers. The plan job suffices. |
+| `readers` | Recognized inputs to document tests, including the root README, specification, reference, manual command table and coverage inventories. One Linux job runs the affected crates' [reader tests](../../.github/scripts/check-source-audits.sh). A missing group fails the job. |
 | `focused` | Existing independent Rust integration modules, shared name vectors and isolated actor source. Run each affected crate's tests and lints on Linux and Windows plus formatting, documentation and cross-crate source audits on Linux. |
 | `host` | Recognized integration modules needing installation or publication controls, and the conformance harness's own build and exhaustion fixtures. Run the full PR host test and lint matrix. The language corpus and release bundle do not consume these test inputs. |
 | `full` | All other PRs, including language fixtures, shared helpers, production compiler changes, build files and uncertain comparisons. Run the normal Linux and Windows matrix with the separate corpus, packaging and clean-machine checks. |
 
 The union of affected crates runs together. Any broader input wins.
+The packaged CLI also checks the command table in chapter 05. If its
+text block changes or either copy cannot be read unambiguously, the PR
+runs full CI. Edits mixing executable documentation with code also run
+full CI. A reader check verifies the documents against the implementation.
+It does not establish that a new language rule has been implemented.
+
 The bridge scans codegen tests, the host includes the filesystem adapter's
 Windows test module, and the host and interpreter both read the name
-vectors. These dependencies are outside Cargo's graph. The Linux lint or
-focused job uses its pinned toolchain to check workspace isolation and
+vectors. These dependencies are outside Cargo's graph. The Linux lint,
+focused or document job uses its pinned toolchain to check workspace isolation and
 that the actor kernel still has no consumers. This lets the planning job
 dispatch code checks without installing a second copy of Rust.
 A missing or invalid plan fails CI. Keep the allowlists narrow and review
