@@ -92,6 +92,32 @@ def consumers(sources, graph):
     return affected
 
 
+def layer_inputs(changes, graph):
+    """Only existing crate sources and their tests may defer integration.
+
+    The execution-target experiments accompany the compiler patches but
+    aren't consumed by Rust. Never strip an unknown file from the diff.
+    """
+    from ci_scope import PROSE
+
+    inputs = []
+    production = False
+    for status, path in changes:
+        if status in {"A", "M"} and (PROSE.fullmatch(path) or re.fullmatch(
+                r"docs/roadmap/scratchpad/execution-targets/ftlc/(?:[a-z0-9_-]+/)*"
+                r"[a-zA-Z0-9_-]+\.(?:py|jsonl|rs|ps1|txt|csv)", path)):
+            continue
+        source = SOURCE.fullmatch(path)
+        test = TEST.fullmatch(path)
+        if status != "M" or not (source or test) or (source or test)[1] not in graph:
+            return None
+        if test and test[2] in {"main", "mod", "support", "fixtures"}:
+            return None
+        production |= bool(source)
+        inputs.append((status, path))
+    return inputs if production else None
+
+
 def host_exclusions(changes, graph):
     """Skip only reviewed test targets. Dependencies still build as libraries."""
     if not changes or not HOST_CANDIDATES <= graph.keys():
@@ -171,11 +197,14 @@ def main():
     selected = ALL
     skip_bundle = False
     excluded = set()
-    if os.environ["GITHUB_EVENT_NAME"] == "pull_request":
+    if (os.environ["GITHUB_EVENT_NAME"] == "pull_request"
+            and os.environ.get("STACK_ROLE") in {"lower", "standalone"}):
         try:
             changes = changed_files(os.environ["BASE_SHA"], os.environ["HEAD_SHA"],
                                     os.environ["GITHUB_SHA"])
             graph = locked_graph()
+            if os.environ.get("STACK_ROLE") == "lower":
+                changes = layer_inputs(changes, graph) or changes
             selected = suites(changes, graph)
             skip_bundle = only_test_tools(changes, graph)
             excluded = host_exclusions(changes, graph)

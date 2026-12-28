@@ -150,7 +150,8 @@ class SuiteTests(unittest.TestCase):
         self.assertFalse(ci.host_exclusions(edits + [("D", "crates/vibra-ir/src/expr.rs")], graph))
 
     def test_matrix_output_for_push_and_verified_merge(self):
-        env = dict(GITHUB_EVENT_NAME="push", BASE_SHA="a", HEAD_SHA="b", GITHUB_SHA="c")
+        env = dict(GITHUB_EVENT_NAME="push", BASE_SHA="a", HEAD_SHA="b", GITHUB_SHA="c",
+                   STACK_ROLE="standalone")
         with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, env), \
                 patch("ci_scope.changed_files") as diff:
             out = Path(folder) / "out"
@@ -174,3 +175,10 @@ class SuiteTests(unittest.TestCase):
             diff.return_value = [("M", "crates/vibra-conformance/src/differential.rs")]
             ci.main()
             self.assertEqual(out.read_text().splitlines()[-1], "skip_bundle=true")
+            for role in ["tip", "full", ""]:
+                os.environ["STACK_ROLE"] = role
+                out.write_text("")
+                diff.reset_mock()
+                ci.main()
+                diff.assert_not_called()
+                self.assertEqual(out.read_text().splitlines(), ["suites=" + json.dumps(ci.ALL)])

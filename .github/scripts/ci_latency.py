@@ -395,6 +395,7 @@ def pull_runs(pull, runs, workflows):
     closed = when(pull["closed_at"]) if pull["closed_at"] else None
     return [run for run in runs
             if run["event"] == "pull_request" and run["path"] in workflows
+            and not (run.get("display_title") or "").startswith("CI metadata · ")
             and (not run.get("pull_requests")
                  or any(pr["number"] == pull["number"] for pr in run["pull_requests"]))
             and run["head_branch"] == pull["head"]["ref"]

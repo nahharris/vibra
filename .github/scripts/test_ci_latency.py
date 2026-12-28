@@ -285,7 +285,8 @@ class Collection(unittest.TestCase):
         runs = [simple(1, "a", 4, 300), simple(2, "b", 5, 9, head_branch="other"),
                 simple(3, "c", 5, 9, head_repository={"id": 8}),
                 simple(4, "d", 5000, 5009), simple(5, "e", 6, 9, event="push"),
-                simple(6, "f", 6, 9, path="probe.yml")]
+                simple(6, "f", 6, 9, path="probe.yml"),
+                simple(7, "a", 7, 9, display_title="CI metadata · " + "a" * 40)]
         got = ci.pull_runs(pull(closed=1000), runs, [CI])
         self.assertEqual([r["id"] for r in got], [1])
 
