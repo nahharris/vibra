@@ -60,3 +60,17 @@ The [repair](https://github.com/nahharris/vibra/actions/runs/52193320611/job/161
 and [standalone](https://github.com/nahharris/vibra/actions/runs/52193320611/job/161402935759)
 trials passed. The stack update after step 07 changed the parent of
 this commit. Both revisions have tree `e4d1bc77e9630fce4d5fd688259f0046542f2915`.
+
+## Verification after step 07
+
+All [17 checks at `dc7a37866`](https://github.com/nahharris/vibra/actions/runs/52197880708)
+passed. The [PR matrix](https://github.com/nahharris/vibra/pull/516)
+links the host suites, installed package comparisons, repair and standalone
+trials. Counts below exclude repeated focused checks. Windows and macOS
+reserve the full CLI, workspace and types suites for the candidate sweep.
+
+| Host | Rust passed / failed / ignored | Corpus | Matches per executor |
+| --- | --- | --- | ---: |
+| Linux | 4,471 / 0 / 6 | [1,940 passed](https://github.com/nahharris/vibra/actions/runs/52197880708/job/161412563942) | 527 |
+| Windows | 2,970 / 0 / 2 | [1,940 passed](https://github.com/nahharris/vibra/actions/runs/52197880708/job/161412563990) | 527 |
+| macOS | 2,997 / 0 / 2 | [1,940 passed](https://github.com/nahharris/vibra/actions/runs/52197880708/job/161412563621) | 527 |

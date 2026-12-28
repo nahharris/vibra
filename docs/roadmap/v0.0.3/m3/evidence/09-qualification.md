@@ -52,3 +52,31 @@ Retain the existing negative cases for an invalid or truncated frame,
 incorrect exit, deadline expiry and a restored expectation. Record the
 actual commands and per-host totals, including any ignored tests,
 cancellations or failures.
+
+## Hosted observations
+
+GitHub cancelled the [first macOS job](https://github.com/nahharris/vibra/actions/runs/52193692481/job/161399106592)
+when the stack moved after step 07. The [new run](https://github.com/nahharris/vibra/actions/runs/52197885025)
+at `752f1d965` passed all 17 checks. The two revisions have the same
+tree, `59587adfdfcb32da6c6ef8cb412a4933adfac4e0`.
+
+The [workflow](https://github.com/nahharris/vibra/blob/752f1d96595d862eb2fd20ba07714a78402aea7a/.github/workflows/ci.yml)
+ran the registered command on each host. Each control job below passed
+all ten `differential::complete` tests. Each corpus job reported 527
+matches under the named interpreter profile, 527 on the stepper and 527
+under the named native profile. The stepper and native process agreed
+at both quotas with 472 yields each. No case was pending, unavailable,
+unexpectedly unknown or failed. The 11 public builds count toward the
+corpus and do not contribute execution matches.
+
+| Host | Scheduled Rust tests passed / failed / ignored | Runner controls | Corpus |
+| --- | --- | --- | --- |
+| Linux | 4,475 / 0 / 6 | [Passed](https://github.com/nahharris/vibra/actions/runs/52197885025/job/161412722886) | [1,940 passed](https://github.com/nahharris/vibra/actions/runs/52197885025/job/161412722143) |
+| Windows | 2,974 / 0 / 2 | [Passed](https://github.com/nahharris/vibra/actions/runs/52197885025/job/161412722014) | [1,940 passed](https://github.com/nahharris/vibra/actions/runs/52197885025/job/161412721996) |
+| macOS | 3,001 / 0 / 2 | [Passed](https://github.com/nahharris/vibra/actions/runs/52197885025/job/161412721900) | [1,940 passed](https://github.com/nahharris/vibra/actions/runs/52197885025/job/161412721900) |
+
+The [PR matrix](https://github.com/nahharris/vibra/pull/517) links every
+suite counted here. Each host ignored a child entry point and a timing
+benchmark. The Linux workspace suite also ignored the recursion and
+stack probes and their child entry points. Windows and macOS run those
+suites in full during the candidate sweep.

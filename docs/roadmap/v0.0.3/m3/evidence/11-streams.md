@@ -107,3 +107,27 @@ leaf. An open error other than descriptor exhaustion fails acquisition.
 This relies on single-threaded startup and an accessible `/dev/null`
 when a vacancy must be reserved. No new device is required on Windows
 or macOS.
+
+## Observations after the fix
+
+The [Linux host job](https://github.com/nahharris/vibra/actions/runs/52203694638/job/161431186364)
+at `7a49c5b58` used Ubuntu image `20261214.36.1`, kernel
+`7.0.0-1024-azure`, strace 6.19 and getrandom 0.3.4. The twelve ordinary
+launches passed. All 36 file-backed launches retained descriptor 3.
+The observer checked every open of the random source after exec.
+
+| Input across stdin, stdout and stderr | Ordinary | File backend | File backend with ENOSYS | File backend with EPERM | Linux status |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Present, required or optional | 6 | 6 | 6 | 6 | 0 |
+| Absent, optional | 3 | 3 | 3 | 3 | 5 |
+| Absent, required | 3 | 3 | 3 | 3 | 103 |
+
+The required refusal identified `@first` when stderr was open. With stderr
+closed there was no diagnostic output. The three scripted reservation
+tests passed, covering all eight vacancy masks, release on failure and
+retention of prior reservations at the descriptor limit.
+
+| Archive | SHA-256 |
+| --- | --- |
+| Ordinary system | `b45062dadae4e098e1d228f43ce8db67822dafaab70bc4d73e8edcf325f0177b` |
+| File backend | `307f1a6708a38649be1633f59037521c93156b65dcc03d9125b447b6abff44ad` |
