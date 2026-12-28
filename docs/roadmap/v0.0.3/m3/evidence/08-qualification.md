@@ -48,3 +48,15 @@ Neither operation runs the case through both executors. A controlled
 [Step 10](../steps/10.md) checks the published inventory against each
 installation. [Step 11](../steps/11.md) repeats both suites on the
 candidate. This decision alone establishes no `fullV2` claim.
+
+## First qualification run
+
+At `85865700e` the [17 checks](https://github.com/nahharris/vibra/actions/runs/52193320611)
+passed. [Linux](https://github.com/nahharris/vibra/actions/runs/52193320611/job/161397922069),
+[Windows](https://github.com/nahharris/vibra/actions/runs/52193320611/job/161397922053)
+and [macOS](https://github.com/nahharris/vibra/actions/runs/52193320611/job/161397921806)
+each passed all 1,940 cases and matched 527 executions per executor.
+The [repair](https://github.com/nahharris/vibra/actions/runs/52193320611/job/161401191627)
+and [standalone](https://github.com/nahharris/vibra/actions/runs/52193320611/job/161402935759)
+trials passed. The stack update after step 07 changed the parent of
+this commit. Both revisions have tree `e4d1bc77e9630fce4d5fd688259f0046542f2915`.
