@@ -170,6 +170,44 @@ fn relocate_the_inferred_binary() {
     println!("relocated inferred binary on {triple} exit 0, empty streams");
 }
 
+#[test]
+fn development_run_never_changes_the_published_pair() {
+    let Some(profile) = Profile::host() else {
+        assert!(std::env::var_os("GITHUB_ACTIONS").is_none());
+        return;
+    };
+    let installation = TempDir::new("dev-install");
+    let cli = install(&installation, profile);
+    let runner = cli.with_file_name(if cfg!(windows) {
+        "vibra-dev.exe"
+    } else {
+        "vibra-dev"
+    });
+    fs::copy(env!("CARGO_BIN_EXE_vibra-dev"), &runner).unwrap();
+    let project = TempDir::project("dev-local", BINARY, &[(MAIN, ENTRY)]);
+    command(&cli, project.path(), &["build"], 0);
+    let temporary = TempDir::new("dev-stage");
+    for (source, exit) in [
+        (ENTRY.replace("0u8", "7u8"), 7),
+        (ENTRY.replace("0u8", "false"), 1),
+    ] {
+        fs::write(project.join(MAIN), source).unwrap();
+        let before = contents(project.path());
+        let result = Command::new(&runner)
+            .current_dir(project.path())
+            .env("TEMP", temporary.path())
+            .env("TMP", temporary.path())
+            .env("TMPDIR", temporary.path())
+            .arg("@app")
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(exit), "{result:?}");
+        assert_eq!(result.stderr.is_empty(), exit == 7, "{result:?}");
+        assert_eq!(before, contents(project.path()));
+        assert_eq!(fs::read_dir(temporary.path()).unwrap().count(), 0);
+    }
+}
+
 fn checked_build(cli: &Path, tree: &TempDir, exit: i32) -> Value {
     let (code, checked) = envelope_in(tree.path(), &["--format", "json", "check"]);
     assert_eq!(code, 0, "{checked}");

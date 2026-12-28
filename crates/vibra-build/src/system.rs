@@ -81,10 +81,49 @@ pub fn publish_target(
     let plan = plan?;
     let target = &prepared.plan().target;
     let slot = BuildSlot::for_snapshot(snapshot, target, triple)?;
+    with_stage(target, triple, plan.profile.archive_file, |work| {
+        pair::produce_with(snapshot, work, plan, evidence)
+            .and_then(|pair| slot.publish(&pair, |path| budget(&pair, path)))
+    })
+}
+
+/// Link the fully checked target and run it once with inherited streams.
+/// No publication slot is opened. The caller must explicitly request execution.
+///
+/// # Errors
+///
+/// Reports driver, staging, process launch and cleanup failures.
+pub fn run_development(
+    prepared: &PreparedTarget,
+    args: &[OsString],
+) -> Result<std::process::ExitStatus, BuildError> {
+    let triple = crate::native_target()
+        .map_err(|reason| BuildError::Mismatch(reason.to_owned()))?
+        .triple();
+    let plan = pair::plan_link(prepared, triple)?;
+    let target = &prepared.plan().target;
+    with_stage(target, triple, plan.profile.archive_file, |work| {
+        let image = pair::development_image(work, plan)?;
+        Command::new(&image).args(args).status().map_err(|error| {
+            BuildFiles { target, triple }.io_error(
+                "run development image",
+                &image,
+                &error,
+            )
+        })
+    })
+}
+
+fn with_stage<T>(
+    target: &str,
+    triple: &str,
+    archive: &str,
+    run: impl FnOnce(&Path) -> Result<T, BuildError>,
+) -> Result<T, BuildError> {
     let files = BuildFiles { target, triple };
     let temp = std::env::temp_dir();
     let id = nonce().map_err(|message| BuildError::Io {
-        target: target.clone(),
+        target: target.to_owned(),
         triple: triple.to_owned(),
         action: "name the staging directory",
         path: temp.clone(),
@@ -94,9 +133,7 @@ pub fn publish_target(
     // producer's scratch directory or traverse arbitrary contents.
     let root = files.fresh_dir(&temp.join(format!("vibra-{id}")))?;
     let work = root.join("link");
-    let archive = plan.profile.archive_file;
-    let result = pair::produce_with(snapshot, &work, plan, evidence)
-        .and_then(|pair| slot.publish(&pair, |path| budget(&pair, path)));
+    let result = run(&work);
     let cleanup = files.clear_stage(&root, &work, archive);
     result.and_then(|path| cleanup.map(|()| path))
 }

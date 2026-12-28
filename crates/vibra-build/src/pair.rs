@@ -196,6 +196,63 @@ pub(crate) fn produce_with(
     plan: LinkPlan<'_>,
     early: Option<Evidence>,
 ) -> Result<StagedPair, BuildError> {
+    let (identity, evidence) = early
+        .unwrap_or_else(|| plan.prepared.build_evidence(snapshot))
+        .map_err(mismatch)?;
+    link_checked(scratch, plan, |files, output, bytes, provenance| {
+        let triple = files.triple;
+        let manifest = output.with_file_name("program.build.vibon");
+        let provenance = provenance();
+        let file = manifest::assemble(
+            &identity.record,
+            &identity.semantic_identity,
+            &evidence,
+            &provenance,
+            triple,
+            bytes,
+        )
+        .map_err(mismatch)?;
+        files.create_file(&manifest, file.as_bytes())?;
+        let read_back = files.read(&manifest)?;
+        if read_back != file.as_bytes() || files.read(output)? != bytes {
+            return Err(mismatch("staged files changed on reopen"));
+        }
+        let canonical = manifest::verify(&read_back, bytes, files.target, triple)
+            .map_err(mismatch)?;
+        Ok(StagedPair {
+            executable: output.to_owned(),
+            manifest,
+            canonical,
+            semantic_identity: identity.semantic_identity,
+            artifact_identity: digest(bytes),
+            manifest_digest: digest(&read_back),
+        })
+    })
+}
+
+/// Only the publisher needs provenance, so leave its computation lazy.
+pub(crate) fn development_image(
+    scratch: &Path,
+    plan: LinkPlan<'_>,
+) -> Result<PathBuf, BuildError> {
+    link_checked(scratch, plan, |files, output, bytes, _| {
+        if files.read(output)? != bytes {
+            return Err(mismatch("development image changed on reopen"));
+        }
+        Ok(output.to_owned())
+    })
+}
+
+fn link_checked<T>(
+    scratch: &Path,
+    plan: LinkPlan<'_>,
+    accept: impl FnOnce(
+        &BuildFiles<'_>,
+        &Path,
+        &[u8],
+        &dyn Fn() -> String,
+    ) -> Result<T, BuildError>,
+) -> Result<T, BuildError> {
     let LinkPlan {
         prepared,
         object,
@@ -209,9 +266,6 @@ pub(crate) fn produce_with(
         target: &prepared.plan().target,
         triple,
     };
-    let (identity, evidence) = early
-        .unwrap_or_else(|| prepared.build_evidence(snapshot))
-        .map_err(mismatch)?;
     let installed = files.installation()?;
     let pin = system::archive_pin(&installed.join("archive.vibon"))?;
     let work_dir = files.fresh_dir(scratch)?;
@@ -246,30 +300,8 @@ pub(crate) fn produce_with(
         {
             return Err(mismatch("link inputs changed in staging"));
         }
-        let provenance = platform(profile, &versions, &object, &inputs, &archive_hash);
-        let file = manifest::assemble(
-            &identity.record,
-            &identity.semantic_identity,
-            &evidence,
-            &provenance,
-            triple,
-            &bytes,
-        )
-        .map_err(mismatch)?;
-        files.create_file(&manifest, file.as_bytes())?;
-        let read_back = files.read(&manifest)?;
-        if read_back != file.as_bytes() || files.read(&output)? != bytes {
-            return Err(mismatch("staged files changed on reopen"));
-        }
-        let canonical = manifest::verify(&read_back, &bytes, files.target, triple)
-            .map_err(mismatch)?;
-        Ok(StagedPair {
-            executable: output.clone(),
-            manifest: manifest.clone(),
-            canonical,
-            semantic_identity: identity.semantic_identity,
-            artifact_identity: digest(&bytes),
-            manifest_digest: digest(&read_back),
+        accept(&files, &output, &bytes, &|| {
+            platform(profile, &versions, &object, &inputs, &archive_hash)
         })
     };
     let result = finish();

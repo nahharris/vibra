@@ -1724,6 +1724,23 @@ By default the server reads only and executes no project code.
 - A disconnect or cancellation is an explicit incomplete outcome. It does
   not show that an action already dispatched did not happen.
 
+## Local native development
+
+The separate companion executable `vibra-dev [TARGET] [-- ARGS...]` runs one
+local binary from the current workspace. It MUST use the same target
+preparation, admission, verification, installed archive and native linker
+checks as a host build. It MUST reopen the image before launch and MUST
+NOT create, select, recover or retire a build generation. It produces
+neither a release manifest nor a result envelope. Normal `build` and
+interpreter commands retain their contracts.
+
+The launcher MUST forward arguments after `--` without shell expansion,
+inherit the working directory and streams, wait for the child, and attempt
+to remove its private staging files on return, including on failure.
+Interruption MAY leave temporary files. On success it MUST return the
+child exit code. Invalid invocation, preparation, launch or cleanup failure
+or termination without a code MUST report an error on stderr and exit 1.
+
 ## Build results
 
 The version 2 [command envelope](#versioned-envelope-and-results) and
