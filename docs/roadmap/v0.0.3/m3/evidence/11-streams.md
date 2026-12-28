@@ -72,6 +72,22 @@ an actual injected failure for each error trial. These trials measure
 behavior with the fallback selected. They cannot establish that a
 particular libc response will select it in a production build.
 
+## Reproduction on the file backend
+
+At `56a3a8661` the [Linux control](https://github.com/nahharris/vibra/actions/runs/52197885230/job/161412655259)
+used Ubuntu image `20261214.36.1`, kernel `7.0.0-1021-aws`, strace 6.19
+and getrandom 0.3.4. With stdin open, the three trials returned 0 and
+the source had descriptors 3, 4 and 4. With required stdin closed, the
+ordinary build refused startup as expected. The file backend without
+syscall injection opened and closed `/dev/random` at 0, then retained
+`/dev/urandom` at 0. The program returned 0 instead of 103. The test
+stopped on this first mismatch. The remaining combinations were unmeasured.
+
+| Archive | SHA-256 |
+| --- | --- |
+| Ordinary system | `0666b358d1555dc139682c03d13b0583f94c59249921371d09a1ea02a947e723` |
+| File backend | `be142c52f40d99c1ac07ab5d03e6a83832db58b224a4881ad80e595fad0b0a6e` |
+
 ## Where a descriptor can be retained
 
 Admission checks both the [type table](../../../../../crates/vibra-nexus/src/types.rs)
