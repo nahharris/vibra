@@ -54,7 +54,7 @@ pub struct Document {
     mode: DocumentMode,
     source_id: Option<String>,
     text: Option<String>,
-    root: Option<CstNode>,
+    root: Option<std::sync::Arc<CstNode>>,
     diagnostics: Vec<Diagnostic>,
     value: Option<DataNode>,
 }
@@ -80,8 +80,8 @@ impl Document {
 
     /// The document node of the lossless tree, when the document has text.
     #[must_use]
-    pub const fn root(&self) -> Option<&CstNode> {
-        self.root.as_ref()
+    pub fn root(&self) -> Option<&CstNode> {
+        self.root.as_deref()
     }
 
     /// The diagnostics, sorted by primary start and end and then registry
@@ -141,7 +141,7 @@ impl Document {
             mode,
             source_id: source_id.map(str::to_owned),
             text,
-            root,
+            root: root.map(std::sync::Arc::new),
             diagnostics,
             value,
         }
@@ -223,6 +223,84 @@ pub fn parse_source_with(
     bytes: &[u8],
     options: SourceOptions,
 ) -> Document {
+    let Some(id) = source_id else {
+        return parse_uncached(source_id, bytes, options);
+    };
+    let cached = TREES.with_borrow(|slot| {
+        let cache = slot.as_ref()?;
+        let tree = cache.trees.get(id)?;
+        (tree.text.as_bytes() == bytes
+            && tree.standard_library == options.standard_library)
+            .then(|| Document {
+                mode: DocumentMode::Source,
+                source_id: Some(id.to_owned()),
+                text: Some(tree.text.clone()),
+                root: Some(tree.root.clone()),
+                diagnostics: Vec::new(),
+                value: None,
+            })
+    });
+    if let Some(document) = cached {
+        return document;
+    }
+    let doc = parse_uncached(source_id, bytes, options);
+    if let (Some(text), Some(root)) = (&doc.text, &doc.root)
+        && doc.diagnostics.is_empty()
+    {
+        TREES.with_borrow_mut(|slot| {
+            if let Some(cache) = slot
+                && cache.trees.len() < 512
+                && bytes.len() <= cache.remaining
+            {
+                cache.remaining -= bytes.len();
+                cache.trees.insert(
+                    id.to_owned(),
+                    Parsed {
+                        text: text.clone(),
+                        standard_library: options.standard_library,
+                        root: root.clone(),
+                    },
+                );
+            }
+        });
+    }
+    doc
+}
+
+struct Parsed {
+    text: String,
+    standard_library: bool,
+    root: std::sync::Arc<CstNode>,
+}
+struct Trees {
+    remaining: usize,
+    trees: std::collections::BTreeMap<String, Parsed>,
+}
+thread_local! {
+    static TREES: std::cell::RefCell<Option<Trees>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Share successful trees within this command only. The budget counts
+/// source bytes, not heap bytes. Restore any surrounding scope even on unwind.
+pub fn with_source_cache<T>(run: impl FnOnce() -> T) -> T {
+    struct Restore(Option<Trees>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            TREES.set(self.0.take());
+        }
+    }
+    let _guard = Restore(TREES.replace(Some(Trees {
+        remaining: 4 * 1024 * 1024,
+        trees: std::collections::BTreeMap::new(),
+    })));
+    run()
+}
+
+fn parse_uncached(
+    source_id: Option<&str>,
+    bytes: &[u8],
+    options: SourceOptions,
+) -> Document {
     let (text, mut diagnostics) = check_encoding(bytes);
     let Some(text) = text else {
         return Document::finish(
@@ -287,4 +365,38 @@ pub fn load<E>(
     }
     let bytes = read()?;
     Ok(parse(expected, Some(source_id), &bytes))
+}
+
+#[cfg(test)]
+mod cache_tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    #[test]
+    fn reuse_requires_same_mode_identity_and_bytes() {
+        let parse = |id, bytes| parse_source(Some(id), bytes);
+        let source = b"type Box of I32 endtype";
+        let first = with_source_cache(|| {
+            let first = parse("a", source);
+            let same = |doc: &Document| {
+                std::ptr::eq(first.root().unwrap(), doc.root().unwrap())
+            };
+            assert!(same(&parse("a", source)));
+            assert!(!same(&parse("b", source)));
+            assert!(!same(&parse_source_with(
+                Some("a"),
+                source,
+                SourceOptions {
+                    standard_library: true
+                }
+            )));
+            assert!(!same(&parse("a", b"type Box of U32 endtype")));
+            assert!(!parse("a", b"type").diagnostics().is_empty());
+            first
+        });
+        assert!(!std::ptr::eq(
+            first.root().unwrap(),
+            parse("a", source).root().unwrap()
+        ));
+    }
 }

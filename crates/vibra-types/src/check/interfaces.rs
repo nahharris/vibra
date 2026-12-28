@@ -1371,12 +1371,36 @@ impl<'a> Program<'a> {
     pub(crate) fn overlaps(&mut self) {
         let from = self.prelude_interface("From");
         let try_from = self.prelude_interface("TryFrom");
+        // Different declared receivers cannot unify. Keep mixed groups
+        // and positional arguments on the full path, and preserve the
+        // original order within each group, including From/TryFrom.
+        let group = |id| {
+            if Some(id) == try_from {
+                from.unwrap_or(id)
+            } else {
+                id
+            }
+        };
+        let mixed = self
+            .impls
+            .iter()
+            .filter(|row| {
+                !row.arguments.is_empty()
+                    || !matches!(row.receiver, Type::Declared(..))
+                    || [from, try_from].contains(&Some(row.interface))
+            })
+            .map(|row| group(row.interface))
+            .collect::<std::collections::BTreeSet<_>>();
+        let mut groups = std::collections::BTreeMap::<_, Vec<usize>>::new();
         let mut faults = Vec::new();
-        for later in 0..self.impls.len() {
-            let Some(late) = self.impls.get(later) else {
-                continue;
+        for (later, late) in self.impls.iter().enumerate() {
+            let interface = group(late.interface);
+            let receiver = match &late.receiver {
+                Type::Declared(id, _) if !mixed.contains(&interface) => Some(id),
+                _ => None,
             };
-            for earlier in 0..later {
+            let prior = groups.entry((interface, receiver)).or_default();
+            for &earlier in prior.iter() {
                 let Some(early) = self.impls.get(earlier) else {
                     continue;
                 };
@@ -1424,6 +1448,7 @@ impl<'a> Program<'a> {
                 faults.push((later, late.module, diagnostic));
                 break;
             }
+            prior.push(later);
         }
         for (later, module, diagnostic) in faults {
             if let Some(data) = self.impls.get_mut(later) {

@@ -121,7 +121,7 @@ pub use vibra_syntax::canonical::canonical_tokens;
 pub use vibra_syntax::source::keyword;
 pub use vibra_syntax::{
     FieldSchema, RESERVED_WORDS, RecordSchema, Schema, Slot, TypedDocument,
-    canonical_string, decode, parse_data,
+    canonical_string, decode, parse_data, with_source_cache,
 };
 // The node of a decoded document, the prelude names, and the embedded
 // standard library, from which the `reference` card renders its lists.
