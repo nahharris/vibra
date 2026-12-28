@@ -18,6 +18,40 @@ use crate::{BuildSlot, OBJECT_FILE, StagedPair, pair};
 
 pub(crate) mod publication;
 
+// If the OS declines the extra thread, produce_with computes evidence
+// serially. Worker panics cross the same command boundary as serial ones.
+fn alongside<P, E: Send>(
+    plan: impl FnOnce() -> P,
+    evidence: impl FnOnce() -> E + Send,
+) -> (P, Option<E>) {
+    std::thread::scope(|scope| {
+        let worker = std::thread::Builder::new()
+            .name("vibra-evidence".to_owned())
+            .stack_size(vibra_workspace::COMMAND_STACK)
+            .spawn_scoped(scope, || vibra_workspace::with_source_cache(evidence))
+            .ok();
+        let planned = plan();
+        let early = worker.map(|job| match job.join() {
+            Ok(value) => value,
+            Err(panic) => std::panic::resume_unwind(panic),
+        });
+        (planned, early)
+    })
+}
+
+#[test]
+fn planning_and_evidence_keep_separate_failures() {
+    let (plan, early) = alongside(|| Err::<(), _>("plan"), || Err::<(), _>("evidence"));
+    assert_eq!(plan, Err("plan"));
+    assert_eq!(early, Some(Err("evidence")));
+}
+
+#[test]
+#[should_panic(expected = "evidence worker failed")]
+fn evidence_panic_is_not_retried_or_lost() {
+    alongside(|| (), || panic!("evidence worker failed"));
+}
+
 fn nonce() -> Result<String, String> {
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes).map_err(|error| error.to_string())?;
@@ -38,7 +72,13 @@ pub fn publish_target(
     triple: &str,
     budget: impl FnOnce(&StagedPair, &Path) -> Result<(), BuildError>,
 ) -> Result<PathBuf, BuildError> {
-    let plan = pair::plan_link(prepared, triple)?;
+    let (plan, evidence) = alongside(
+        || pair::plan_link(prepared, triple),
+        prepared.evidence_job(snapshot),
+    );
+    // Only the plan can fail here. Report evidence failures at the
+    // original point, after planning and destination validation.
+    let plan = plan?;
     let target = &prepared.plan().target;
     let slot = BuildSlot::for_snapshot(snapshot, target, triple)?;
     let files = BuildFiles { target, triple };
@@ -55,7 +95,7 @@ pub fn publish_target(
     let root = files.fresh_dir(&temp.join(format!("vibra-{id}")))?;
     let work = root.join("link");
     let archive = plan.profile.archive_file;
-    let result = pair::produce_with(snapshot, &work, plan)
+    let result = pair::produce_with(snapshot, &work, plan, evidence)
         .and_then(|pair| slot.publish(&pair, |path| budget(&pair, path)));
     let cleanup = files.clear_stage(&root, &work, archive);
     result.and_then(|path| cleanup.map(|()| path))

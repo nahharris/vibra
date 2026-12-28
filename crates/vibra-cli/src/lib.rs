@@ -109,7 +109,9 @@ fn on_command_stack(invocation: &Invocation) -> Response {
             .stack_size(COMMAND_STACK)
             .spawn_scoped(scope, move || {
                 vibra_workspace::edit::coordination::with_interval(interval, || {
-                    render::with_output_limit(limit, || execute(invocation))
+                    render::with_output_limit(limit, || {
+                        vibra_workspace::with_source_cache(|| execute(invocation))
+                    })
                 })
             })
             .map(|handle| handle.join())
