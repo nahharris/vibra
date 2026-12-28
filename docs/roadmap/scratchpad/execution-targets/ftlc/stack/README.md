@@ -2,6 +2,8 @@
 
 [Decision ledger](contracts.md) · [M3 baseline](../m3/README.md) · [Raw trials](schedule.jsonl)
 
+[2. Local development execution and the cost of language analyses](development.md)
+
 ## 1. Schedule independent work after a successful check
 
 **Advance the overlap experiment. Defer retaining resolution by default.**
