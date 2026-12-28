@@ -900,11 +900,20 @@ pub fn verify(program: &Program) -> Result<(), VerifyError> {
     let mut summaries: Vec<FunctionSummary> =
         program.functions.iter().map(FunctionSummary::new).collect();
     // VT2 asks of a node only whether a parameter is reachable from it.
-    loop {
-        let mut changed = false;
-        for (index, function) in program.functions.iter().enumerate() {
+    // The first sweep visits every function and records all reads of
+    // callee summaries. Every block must be reached and the targets of
+    // direct calls, plans and global reads are fixed by the program.
+    // Subsequent sweeps keep the same index order for first-error parity.
+    let mut readers = vec![Vec::new(); summaries.len()];
+    let mut first = true;
+    let mut pending = (0..summaries.len()).collect::<BTreeSet<_>>();
+    let mut next = BTreeSet::new();
+    while !pending.is_empty() {
+        while let Some(index) = pending.pop_first() {
             let id = FuncId(u32::try_from(index).unwrap_or(u32::MAX));
-            let Some(mut next_summary) = summaries.get(index).cloned() else {
+            let (Some(function), Some(mut next_summary)) =
+                (program.functions.get(index), summaries.get(index).cloned())
+            else {
                 continue;
             };
             Checker {
@@ -912,6 +921,7 @@ pub fn verify(program: &Program) -> Result<(), VerifyError> {
                 function,
                 id,
                 summaries: &summaries,
+                readers: first.then_some(&mut readers),
                 arities: &arities,
                 own_summary: &mut next_summary,
                 infos: Infos::default(),
@@ -921,13 +931,24 @@ pub fn verify(program: &Program) -> Result<(), VerifyError> {
                 && *slot != next_summary
             {
                 *slot = next_summary;
-                changed = true;
+                // Retain the original self-refinement step. A reader
+                // earlier in the sweep must wait until the next round.
+                next.insert(index);
+                if let Some(callers) = readers.get(index) {
+                    for &caller in callers {
+                        if caller <= index {
+                            next.insert(caller);
+                        } else {
+                            pending.insert(caller);
+                        }
+                    }
+                }
             }
         }
-        if !changed {
-            return Ok(());
-        }
+        first = false;
+        std::mem::swap(&mut pending, &mut next);
     }
+    Ok(())
 }
 
 /// A [`Program`] that passed [`verify`]. The only way to build one is
@@ -962,6 +983,7 @@ struct Checker<'p> {
     function: &'p Function,
     id: FuncId,
     summaries: &'p [FunctionSummary],
+    readers: Option<&'p mut [Vec<usize>]>,
     /// The arity of each node of the type table.
     arities: &'p [u32],
     own_summary: &'p mut FunctionSummary,
@@ -970,7 +992,7 @@ struct Checker<'p> {
 
 type Check<T = ()> = Result<T, VerifyErrorKind>;
 
-impl Checker<'_> {
+impl<'p> Checker<'p> {
     fn check(&mut self) -> Result<(), VerifyError> {
         let func_id = self.id;
         let at = |block: Option<BlockId>| {
@@ -1440,12 +1462,22 @@ impl Checker<'_> {
         self.infos.id(Info::known(mask))
     }
 
+    fn summary(&mut self, id: FuncId) -> Option<&'p FunctionSummary> {
+        if let Some(readers) = self.readers.as_deref_mut()
+            && let Some(users) = readers.get_mut(id.index())
+            && users.last() != Some(&self.id.index())
+        {
+            users.push(self.id.index());
+        }
+        self.summaries.get(id.index())
+    }
+
     /// What a transfer to `function` over `args` answers, as far as the
     /// summaries know.
-    fn answer(&self, function: FuncId, args: &[InfoId]) -> Info {
+    fn answer(&mut self, function: FuncId, args: &[InfoId]) -> Info {
+        let summary = self.summary(function);
         let args = args.iter().map(|arg| self.infos.get(*arg));
-        self.summaries
-            .get(function.index())
+        summary
             .map(|summary| summary.returned.over(&args.collect::<Vec<_>>()))
             .unwrap_or_default()
     }
@@ -1475,7 +1507,7 @@ impl Checker<'_> {
                     });
                 }
                 let consumed = consume(state, args)?;
-                if let Some(summary) = self.summaries.get(id.index()) {
+                if let Some(summary) = self.summary(id) {
                     let sources = summary.required.chunks_exact(2);
                     for ((slot, info), required) in
                         args.iter().zip(&consumed).zip(sources)
