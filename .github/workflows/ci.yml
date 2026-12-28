@@ -276,14 +276,7 @@ jobs:
           -- --show-output
           | tee "$RUNNER_TEMP/host-tests.log"
 
-      # The full workspace suite runs on Linux and on pushes to main.
-      - name: Check portable identity and entry evidence
-        if: runner.os == 'Windows' && github.event_name == 'pull_request'
-        run: >-
-          cargo test --locked --offline -p vibra-workspace --all-features
-          --lib --test it -- build_identity:: build_evidence:: identity::evidence::
-
-      - name: Exercise the installed CLI, refusal paths and interpreter isolation
+      - name: Exercise the installed CLI, portable identity, entry evidence and refusal paths
         if: ${{ runner.os == 'Windows' }}
         shell: bash
         run: bash .github/scripts/check-build.sh

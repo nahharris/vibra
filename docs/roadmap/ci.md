@@ -77,6 +77,12 @@ set and immediately copies the result to its own profile directory.
 Distribution packaging still builds its own release archive. Clean
 installation, offline reproduction and runtime observations stay fresh.
 
+On Windows PRs the portable workspace identity and evidence tests share
+one Cargo invocation with the CLI probes. This avoids building separate
+dependency configurations for those groups. Each of the three workspace
+filters must produce a passing test alongside the CLI observations. The
+host suite with its test-only hooks still uses a separate build.
+
 Within one host job the workspace tests print their captured output once.
 The publication, tool substitution and identity checks verify named results
 and observations from that log. The latter two scripts still run the tests
