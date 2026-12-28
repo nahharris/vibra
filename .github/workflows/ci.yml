@@ -66,18 +66,20 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - name: Check release handoffs and the CI selector
         run: |
           python3 docs/roadmap/check_design.py
           python3 -B -m unittest discover -s .github/scripts -p 'test_ci_*.py'
+          bash .github/scripts/test-check-layer.sh
           bash .github/scripts/test-host-observations.sh
       - name: Identify the stack tip
         id: stack
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.number }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 .github/scripts/ci_stack.py
@@ -104,14 +106,14 @@ jobs:
         run: |
           case "$GITHUB_EVENT_NAME/$SCOPE" in
             push/full|pull_request/full|pull_request/host|pull_request/docs) test -z "$PACKAGES" ;;
-            pull_request/focused|pull_request/readers) test -n "$PACKAGES" ;;
+            pull_request/layer|pull_request/focused|pull_request/readers) test -n "$PACKAGES" ;;
             pull_request/fixtures) test -n "$CASES" && test -z "$PACKAGES" ;;
             *) exit 1 ;;
           esac
 
   focused:
     needs: plan
-    if: needs.plan.outputs.scope == 'focused'
+    if: needs.plan.outputs.scope == 'focused' || needs.plan.outputs.scope == 'layer'
     name: affected tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -133,10 +135,17 @@ jobs:
           save-if: false
       - run: cargo fetch --locked
       - name: Check the selected crates
+        if: needs.plan.outputs.scope == 'focused'
         shell: bash
         env:
           PACKAGES: ${{ needs.plan.outputs.packages }}
         run: bash .github/scripts/check-focused.sh
+      - name: Check the changed crates and their source readers
+        if: needs.plan.outputs.scope == 'layer'
+        shell: bash
+        env:
+          PACKAGES: ${{ needs.plan.outputs.packages }}
+        run: bash .github/scripts/check-layer.sh
       - name: Formatting and documentation
         if: runner.os == 'Linux'
         env:
@@ -144,9 +153,9 @@ jobs:
           PACKAGES: ${{ needs.plan.outputs.packages }}
         run: |
           cargo fmt --all --check
-          for name in $PACKAGES; do
-            cargo doc --locked --offline -p "$name" --no-deps --all-features
-          done
+          args=()
+          for name in $PACKAGES; do args+=(-p "$name"); done
+          cargo doc --locked --offline "${args[@]}" --no-deps --all-features
 
   source-audits:
     needs: plan
