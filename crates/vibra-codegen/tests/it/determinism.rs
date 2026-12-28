@@ -251,3 +251,39 @@ fn cached_functions_still_require_current_metadata_and_host_coverage() {
         });
     }
 }
+
+#[test]
+fn replay_rebinds_a_routine_shifted_by_an_earlier_import() {
+    let make = |extra: bool| {
+        programs::program(
+            (0..3)
+                .map(|index| {
+                    let mut steps = vec![programs::scalar(0, 7)];
+                    if extra && index == 0 {
+                        steps.insert(0, vibra_exec::Inst::Reduce);
+                    }
+                    programs::function(
+                        &format!("f{index}"),
+                        0,
+                        false,
+                        1,
+                        vec![programs::block(steps, programs::ret(0))],
+                    )
+                })
+                .collect(),
+        )
+    };
+    for target in TARGETS {
+        vibra_codegen::with_function_cache(|| {
+            for extra in [false, false, true, true, false] {
+                let p = make(extra);
+                let proof = verified(&p).unwrap();
+                let metadata = inputs(&p);
+                let (serial, _) =
+                    vibra_codegen::emit_with_listing(proof, &target, &metadata)
+                        .unwrap();
+                assert_eq!(emit(proof, &target, &metadata).unwrap(), serial);
+            }
+        });
+    }
+}

@@ -336,6 +336,7 @@ fn build(
     let mut services = Services {
         module: &mut module,
         imports: Imports::default(),
+        recording: None,
         lists: Lists::new("vibra_list"),
         shapes: Lists::new("vibra_shape"),
     };
@@ -350,6 +351,23 @@ fn build(
     for (function, id) in program.functions.iter().zip(&steps) {
         let mut context = services.module.make_context();
         context.func.signature = step.clone();
+        let slot = slots.next();
+        if let Some(cached) = slot.as_deref()
+            && cached.replay(*target, *id, function, &mut services)?
+        {
+            pending.push(Pending {
+                reuse: slot.map_or(Reuse::Skip, |s| s.replayed()),
+                id: *id,
+                context,
+                result: None,
+            });
+            if !parallel || pending.len() == BATCH {
+                flush(services.module, &mut pending, parallel)?;
+            }
+            continue;
+        }
+        services.recording =
+            (slot.is_some() && cache::recordable(function)).then(Vec::new);
         let operands = match translate(
             &mut services,
             function,
@@ -363,9 +381,10 @@ fn build(
                 return Err(error);
             }
         };
-        let reuse = slots
-            .next()
-            .map_or(Reuse::Skip, |slot| slot.lookup(*target, *id, &context.func));
+        let reuse = slot.map_or(Reuse::Skip, |slot| {
+            slot.remember(function, services.recording.take());
+            slot.lookup(*target, *id, &context.func)
+        });
         if parallel || !matches!(reuse, Reuse::Skip) {
             pending.push(Pending {
                 reuse,

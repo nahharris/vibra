@@ -47,7 +47,69 @@ pub(crate) fn with_slots<R>(count: usize, emit: impl FnOnce(&mut [Slot]) -> R) -
 }
 
 #[derive(Default)]
-pub(crate) struct Slot(Option<Box<Entry>>);
+pub(crate) struct Slot(Option<Box<Entry>>, Option<Box<Translation>>);
+
+struct Translation {
+    source: vibra_exec::Function,
+    bindings: Vec<crate::services::Binding>,
+}
+
+// In addition to the existing machine-code limits, bound retained input
+// and the variable-sized lists recorded during translation. Unknown forms
+// use the existing Cranelift key only.
+pub(crate) fn recordable(source: &vibra_exec::Function) -> bool {
+    use vibra_exec::{Inst, Terminator};
+    if source.name.len() > 1024 || source.blocks.len() > 64 {
+        return false;
+    }
+    let mut remaining = 1024usize;
+    for block in &source.blocks {
+        let mut cost = match &block.term {
+            Terminator::Switch { targets, .. } => targets.len(),
+            Terminator::Call { args, .. }
+            | Terminator::TailCall { args, .. }
+            | Terminator::TestWorld { args, .. } => args.len(),
+            Terminator::Host { args, shape, .. } => args.len() + shape.cases.len(),
+            Terminator::Jump(_)
+            | Terminator::Branch { .. }
+            | Terminator::Global { .. }
+            | Terminator::Return { .. }
+            | Terminator::Trap { .. } => 0,
+            _ => return false,
+        };
+        for inst in &block.insts {
+            cost += 8 + match inst {
+                Inst::Op { args, .. }
+                | Inst::Intrinsic { args, .. }
+                | Inst::Instantiate { args, .. } => args.len(),
+                Inst::Build { cells, .. } => cells.len(),
+                Inst::Function { captures, .. } | Inst::Plan { captures, .. } => {
+                    captures.len()
+                }
+                Inst::Select { arguments, .. } => arguments.len(),
+                Inst::Scalar { .. }
+                | Inst::Constant { .. }
+                | Inst::Reduce
+                | Inst::Copy { .. }
+                | Inst::Move { .. }
+                | Inst::Drop { .. }
+                | Inst::Cell { .. }
+                | Inst::Variant { .. }
+                | Inst::Type { .. }
+                | Inst::Sealed { .. } => 0,
+                _ => return false,
+            };
+            if cost > remaining {
+                return false;
+            }
+        }
+        if cost > remaining {
+            return false;
+        }
+        remaining -= cost;
+    }
+    true
+}
 
 pub(crate) struct Key {
     target: Target,
@@ -69,6 +131,40 @@ pub(crate) enum Reuse<'a> {
 }
 
 impl Slot {
+    pub(crate) fn replay(
+        &self,
+        target: Target,
+        id: FuncId,
+        source: &vibra_exec::Function,
+        services: &mut crate::services::Services<'_>,
+    ) -> Result<bool, crate::error::EmitError> {
+        if let (Some(entry), Some(saved)) = (&self.0, &self.1)
+            && entry.key.target == target
+            && entry.key.id == id
+            && saved.source == *source
+        {
+            return services.replay(&saved.bindings);
+        }
+        Ok(false)
+    }
+
+    pub(crate) fn replayed(&self) -> Reuse<'_> {
+        self.0.as_deref().map_or(Reuse::Skip, Reuse::Hit)
+    }
+
+    pub(crate) fn remember(
+        &mut self,
+        source: &vibra_exec::Function,
+        bindings: Option<Vec<crate::services::Binding>>,
+    ) {
+        self.1 = bindings.map(|bindings| {
+            Box::new(Translation {
+                source: source.clone(),
+                bindings,
+            })
+        });
+    }
+
     pub(crate) fn lookup(
         &mut self,
         target: Target,

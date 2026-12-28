@@ -356,14 +356,14 @@ impl Translator<'_, '_, '_> {
             let null = self.builder.ins().iconst(self.pointer, 0);
             return Ok((null, length));
         }
-        let id = self.services.lists.get(self.services.module, values)?;
+        let id = self.services.list(values)?;
         Ok((self.address(id, values), length))
     }
 
     /// The pointer to the reply shape of `op` in read-only data.
     fn shape(&mut self, op: HostOp, shape: &ReplyShape) -> Result<Value, EmitError> {
         let words = shape_words(op, shape)?;
-        let id = self.services.shapes.get(self.services.module, &words)?;
+        let id = self.services.shape(&words)?;
         Ok(self.address(id, &words))
     }
 
@@ -378,7 +378,7 @@ impl Translator<'_, '_, '_> {
     }
 
     fn routine(&mut self, name: &'static str) -> Result<(FuncRef, usize), EmitError> {
-        let (id, arity) = self.services.imports.get(self.services.module, name)?;
+        let (id, arity) = self.services.routine(name)?;
         if let Some(known) = self.refs.get(name) {
             return Ok((*known, arity));
         }

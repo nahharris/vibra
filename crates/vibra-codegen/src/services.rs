@@ -143,9 +143,67 @@ impl Lists {
 /// The state shared by the translation of every function.
 pub(crate) struct Services<'m> {
     pub(crate) module: &'m mut ObjectModule,
+    pub(crate) recording: Option<Vec<Binding>>,
     pub(crate) imports: Imports,
     /// The operand lists and the targets of a switch: `vibra_list_<n>`.
     pub(crate) lists: Lists,
     /// The reply shapes of the host transfers: `vibra_shape_<n>`.
     pub(crate) shapes: Lists,
+}
+
+/// All module-dependent lookups performed by one translation, in issue
+/// order. A different earlier function may shift either symbol namespace.
+pub(crate) enum Binding {
+    Routine(&'static str, FuncId),
+    List(Box<[u32]>, DataId),
+    Shape(Box<[u32]>, DataId),
+}
+
+impl Services<'_> {
+    pub(crate) fn routine(
+        &mut self,
+        name: &'static str,
+    ) -> Result<(FuncId, usize), EmitError> {
+        let result = self.imports.get(self.module, name)?;
+        if let Some(bindings) = &mut self.recording {
+            bindings.push(Binding::Routine(name, result.0));
+        }
+        Ok(result)
+    }
+
+    pub(crate) fn list(&mut self, values: &[u32]) -> Result<DataId, EmitError> {
+        let id = self.lists.get(self.module, values)?;
+        if let Some(bindings) = &mut self.recording {
+            bindings.push(Binding::List(values.into(), id));
+        }
+        Ok(id)
+    }
+
+    pub(crate) fn shape(&mut self, values: &[u32]) -> Result<DataId, EmitError> {
+        let id = self.shapes.get(self.module, values)?;
+        if let Some(bindings) = &mut self.recording {
+            bindings.push(Binding::Shape(values.into(), id));
+        }
+        Ok(id)
+    }
+
+    // On a mismatch the prefix already declared is exactly what the
+    // translator will request again. The three tables intern those requests.
+    pub(crate) fn replay(&mut self, bindings: &[Binding]) -> Result<bool, EmitError> {
+        for binding in bindings {
+            let same = match binding {
+                Binding::Routine(name, id) => {
+                    self.imports.get(self.module, name)?.0 == *id
+                }
+                Binding::List(words, id) => self.lists.get(self.module, words)? == *id,
+                Binding::Shape(words, id) => {
+                    self.shapes.get(self.module, words)? == *id
+                }
+            };
+            if !same {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
 }
