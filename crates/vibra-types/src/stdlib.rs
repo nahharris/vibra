@@ -12,11 +12,25 @@
 //! library's guards and invariants against the certified fragment. Any fault
 //! is a toolchain defect, reported as `@runtime.invalidCheckedProgram` with
 //! the fault in its notes, never a fallback.
+//!
+//! The last step checks every body of the library and dominates a cold load.
+//! Its verdict depends only on the embedded bytes and the checker compiled
+//! beside them, so `build.rs` compiles both, runs the whole load there, and
+//! sets `stdlib_prevalidated` when it passes. [`load_stdlib`] then skips that
+//! one step; every other check runs at load. Without the flag, and always in
+//! [`load_stdlib_from`], the step runs.
 
+// The paths are written out because `build.rs` compiles this file as a
+// `#[path]` module, which would otherwise look for these beside it.
+#[path = "stdlib/external.rs"]
 mod external;
+#[path = "stdlib/identity.rs"]
 mod identity;
+#[path = "stdlib/manifest.rs"]
 mod manifest;
+#[path = "stdlib/names.rs"]
 mod names;
+#[path = "stdlib/roles.rs"]
 mod roles;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -635,7 +649,10 @@ impl std::error::Error for StdlibError {}
 /// Loads the standard library embedded in this toolchain.
 ///
 /// The embedded bytes are fixed for the life of the process, so they are
-/// checked once and every later call returns that result.
+/// checked once and every later call returns that result. The contract review
+/// of the library's declarations is the one check of [`load_stdlib_from`] that
+/// the build of this toolchain has already run over these bytes, when it
+/// passed there, and is not run again.
 ///
 /// # Errors
 ///
@@ -643,7 +660,11 @@ impl std::error::Error for StdlibError {}
 pub fn load_stdlib() -> Result<Stdlib, StdlibError> {
     static LOADED: OnceLock<Result<Stdlib, StdlibError>> = OnceLock::new();
     LOADED
-        .get_or_init(|| load_stdlib_from(&StdlibInputs::embedded()))
+        .get_or_init(|| {
+            // The build saw these bytes pass the review, or the review runs.
+            let review = !cfg!(stdlib_prevalidated);
+            load(&StdlibInputs::embedded(), review)
+        })
         .clone()
 }
 
@@ -662,6 +683,12 @@ pub fn load_stdlib() -> Result<Stdlib, StdlibError> {
 /// library's own declarations reports, such as a `where` predicate outside
 /// the certified fragment.
 pub fn load_stdlib_from(inputs: &StdlibInputs<'_>) -> Result<Stdlib, StdlibError> {
+    load(inputs, true)
+}
+
+/// [`load_stdlib_from`], with the contract review of the library only when
+/// `review` says so.
+fn load(inputs: &StdlibInputs<'_>, review: bool) -> Result<Stdlib, StdlibError> {
     let manifest = manifest::read(inputs.manifest).map_err(StdlibError::new)?;
     let mut faults = manifest_faults(&manifest);
     let mut admitted = Vec::new();
@@ -837,6 +864,9 @@ pub fn load_stdlib_from(inputs: &StdlibInputs<'_>) -> Result<Stdlib, StdlibError
     // A contract fault of the library, such as a predicate outside the
     // certified fragment, is a defect of the library like a fault of
     // `check_externals`: only checking the library finds it.
+    if !review {
+        return Ok(stdlib);
+    }
     let faults = crate::check::library_faults(&stdlib)
         .iter()
         .map(|diagnostic| {

@@ -16,6 +16,16 @@ vibra-ir.workspace = true
 vibra-resolve.workspace = true
 vibra-syntax.workspace = true
 
+# `build.rs` compiles the loader and the checker again to validate the
+# embedded standard library, so it needs what they use.
+[build-dependencies]
+sha2.workspace = true
+vibra-diagnostics.workspace = true
+vibra-interp.workspace = true
+vibra-ir.workspace = true
+vibra-resolve.workspace = true
+vibra-syntax.workspace = true
+
 [dev-dependencies]
 vibra-fmt.workspace = true
 
