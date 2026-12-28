@@ -2,7 +2,9 @@
 
 Measurements and implementation · 28 December 2026 · [Methods, raw data and rerun](reproduce.md)
 
-**[Latest measurements of the M3 CLI](m3/README.md)** cover first builds,
+**[Implemented stack and verification](implementation.md)** compares the new compiler with the original CLI.
+
+**[Earlier measurements of the M3 CLI](m3/README.md)** cover first builds,
 replacements, failed edits, allocation counts and the cost of verifying
 and publishing the executable. [Reproduce or audit those results](m3/reproduce.md).
 
