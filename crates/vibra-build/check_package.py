@@ -93,14 +93,28 @@ def check_inventory(rows, usage, reference):
     print("installed help, reference and command surface agree on 24 commands")
 
 
+def successful_payload(cli, project, *args):
+    # Human commands can log success on stderr. Check the machine verdict
+    # and the command's own result instead of matching a human notice.
+    doc = json.loads(run(cli, project, "--format", "json", *args).stdout)
+    require(doc["result"] == "@command.ok" and doc["status"] == "passed"
+            and doc["limits"]["complete"], doc)
+    return doc["payload"]
+
+
 def check_examples(cli, work):
     hello = work / "hello"
     shutil.copytree(Path(__file__).resolve().parents[2] / "examples/hello", hello)
-    run(cli, hello, "check")
-    run(cli, hello, "fmt", "src/hello/greeting.vib")
+    checked = successful_payload(cli, hello, "check")
+    require(checked["accepted"], checked)
+    source = hello / "src/hello/greeting.vib"
+    before = source.read_bytes()
+    preview = successful_payload(cli, hello, "fmt", "src/hello/greeting.vib")
+    require(not preview["written"] and not preview["durable"]
+            and preview["text"] and source.read_bytes() == before, preview)
     for operands, count in [((), 2), (('@tests.greeting."greets by name"',), 1)]:
-        doc = json.loads(run(cli, hello, "--format", "json", "test", *operands).stdout)
-        require(doc["payload"]["passed"] == doc["payload"]["selected"] == count, doc)
+        tests = successful_payload(cli, hello, "test", *operands)
+        require(tests["passed"] == tests["selected"] == count, tests)
     unavailable = subprocess.run(
         [cli, "--format", "json", "project", "inspect"], cwd=hello,
         stdin=subprocess.DEVNULL, capture_output=True, check=False, timeout=90,
@@ -113,9 +127,10 @@ def check_examples(cli, work):
     plugin = Path(__file__).resolve().parents[2] / "plugins/vibra"
     project = work / "word stats"
     shutil.copytree(plugin / "skills/vibra-language/examples/word-stats", project)
-    run(cli, project, "check")
-    tested = json.loads(run(cli, project, "--format", "json", "test").stdout)
-    require(tested["payload"]["selected"] == tested["payload"]["passed"] == 6, tested)
+    checked = successful_payload(cli, project, "check")
+    require(checked["accepted"], checked)
+    tested = successful_payload(cli, project, "test")
+    require(tested["selected"] == tested["passed"] == 6, tested)
     notes = project / "notes"
     notes.mkdir()
     (notes / "sample.txt").write_bytes(b"the quick fox\njumps over\n")
@@ -123,9 +138,9 @@ def check_examples(cli, work):
     expected = b"lines: 2\nwords: 5\nlongest: 13\n"
     require(run(cli, project, "run", "@app", "--", "notes", "sample.txt").stdout == expected,
             "unexpected interpreter report")
-    built = json.loads(run(cli, project, "--format", "json", "build", "@app").stdout)
-    binary = (project / built["payload"]["executable"]).resolve(strict=True)
-    require(binary.is_relative_to(project / ".vibra-build"), binary)
+    built = successful_payload(cli, project, "build", "@app")
+    binary = (project / built["executable"]).resolve(strict=True)
+    require(binary.is_relative_to((project / ".vibra-build").resolve(strict=True)), binary)
     require(run(binary, project, "notes", "sample.txt").stdout == expected,
             "unexpected native report")
     denied = subprocess.run([binary, "notes", "denied.csv"], cwd=project, timeout=30,
