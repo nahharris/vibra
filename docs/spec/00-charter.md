@@ -65,8 +65,12 @@ implementation:
 - produce the same observable result in the reference interpreter and in
   native code for every conforming program.
 
-The release gate is evidence, not feature count. Every normative rule needs a
-conformance case or an explicit review-only invariant.
+Every normative rule needs a conformance case or an explicit review-only
+invariant. For v0.0.3, every [executable case](07-diagnostics-and-conformance.md#differential-execution)
+MUST pass both `interpreterV2` and `nativeV1` on each of Windows x64,
+Linux x86-64 and macOS arm64. The [feature map](../manual/features.md)
+identifies the implemented subset. These execution requirements alone
+do not establish [full conformance](07-diagnostics-and-conformance.md#full-conformance-gate).
 
 ## Commitments
 

@@ -1,9 +1,8 @@
 # Vibra effects and authority
 
 Status: normative target
-Implementation status: none of this chapter is implemented. Delivery is
-scheduled in
-[v0.0.2](../roadmap/v0.0.2/README.md). The file-scope adapter that
+Implementation status: the [feature map](../manual/features.md) lists
+supported effects and grant checks. The file-scope adapter that
 [Filesystem policies](#filesystem-policies) requires meets the contract on
 Windows (a local NTFS volume, as its
 [feasibility record](../roadmap/v0.0.2/m0/file-scope-feasibility.md) shows),

@@ -1,8 +1,8 @@
 # Vibra programs and packages
 
 Status: normative target
-Implementation status: none of this chapter is implemented. The
-[release roadmap](../roadmap/README.md) schedules it.
+Implementation status: see the [feature map](../manual/features.md) for
+the supported projects, dependencies, targets and native builds.
 
 ## VIBON data documents
 
@@ -988,7 +988,11 @@ the selected platform, a native executable and its manifest, a canonical
 `@build.v3` record. The manifest describes the build. Only embedded data
 participates in runtime admission.
 Identical toolchain, snapshot, target, and platform profile MUST produce a
-byte-identical pair.
+byte-identical pair. For each [qualification target](07-diagnostics-and-conformance.md#differential-execution)
+the release MUST demonstrate this by comparing both files byte for byte
+from two clean checkouts at different paths, offline with identical pins,
+before distribution signing. The comparison MUST include any signature
+already present in the linker's output.
 
 The pair is one directory, its generation, holding two files with fixed
 names. The executable is `program.exe` for a Windows triple and `program` for
