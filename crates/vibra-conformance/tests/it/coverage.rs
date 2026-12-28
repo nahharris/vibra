@@ -48,12 +48,11 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use vibra_conformance::{
-    Case, ConformanceOperation, Corpus, RuleIndex, RuleStatus, Verdict, corpus_root,
-    workspace_root,
+    Case, ConformanceOperation, Corpus, RuleIndex, RuleStatus, Verdict, workspace_root,
 };
 use vibra_types::{ObligationStatus, check_source};
 
-use crate::support::rust_sources;
+use crate::support::{committed_corpus, rust_sources};
 
 /// A map of required coverage: each item's words and the identities that
 /// hold it.
@@ -254,7 +253,7 @@ impl World {
         let registry = registry(&chapter_07);
         let owners = read("docs/roadmap/v0.0.2/m0/owners.md");
         let table = OwnerTable::parse(&owners, &registry);
-        let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+        let corpus = committed_corpus();
         let cases = corpus_facts(&corpus, &registry);
         let (tests, functions) = workspace_functions();
         Self {
