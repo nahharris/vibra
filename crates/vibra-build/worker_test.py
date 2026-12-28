@@ -72,6 +72,19 @@ with tempfile.TemporaryDirectory() as directory:
         main.write_bytes(original.replace(b'7u8', b'0u8'))
         restored = ask()
         assert restored['exit'] == 0 and not restored['reused'], restored
+        # Also exercise concurrent staging, including failure after the
+        # private input files have been created and a successful retry.
+        extra = ''.join(f'\nfn helper{i} returns value: U64 do return 0u64 endfn\n'
+                        for i in range(512))
+        main.write_bytes(original + extra.encode())
+        assert ask()['exit'] == 7
+        entry.write_bytes(shim[:16])
+        pin.write_bytes(record.replace(digest(shim), digest(shim[:16])))
+        refused = ask()
+        assert not refused['ok'] and 'image inputs' in refused['error'], refused
+        entry.write_bytes(shim)
+        pin.write_bytes(record)
+        assert ask()['exit'] == 7
         process.stdin.close()
         assert process.wait(timeout=30) == 0
     granted = fixture.parents[1] / 'V2-TOOL-claim-binding-changes' / 'tree'
