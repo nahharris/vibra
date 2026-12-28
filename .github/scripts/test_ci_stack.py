@@ -24,7 +24,7 @@ def branch(ref, char, repo=REPO):
 def event(pr):
     return dict(GITHUB_EVENT_NAME="pull_request", GITHUB_REPOSITORY=REPO,
                 PR_NUMBER=str(pr["number"]), BASE_SHA=pr["base"]["sha"],
-                GITHUB_BASE_REF=pr["base"]["ref"], HEAD_SHA=pr["head"]["sha"],
+                PR_BASE_REF=pr["base"]["ref"], HEAD_SHA=pr["head"]["sha"],
                 GITHUB_SHA="e" * 40)
 
 
@@ -74,7 +74,7 @@ class StackTests(TestCase):
             self.assertIn("#3", reason)
             get.assert_called_with(f"compare/{sha}...{'d' * 40}?per_page=1")
             self.assertEqual(plan(role, [PROSE]), "docs")
-            self.assertEqual(plan(role, [SOURCE]), "host")
+            self.assertEqual(plan(role, [SOURCE]), "layer")
             self.assertEqual(plan(role, [("M", "crates/vibra-types/tests/it/sample.rs")]), "focused")
 
     def test_no_child_and_fork_collisions_do_not_defer_integration(self):
@@ -121,18 +121,50 @@ class StackTests(TestCase):
                    ("M", LAB + "README.md"), ("A", LAB + "backend.py"),
                    ("A", LAB + "execution.jsonl")]
         graph = ci_suites.locked_graph()
-        self.assertEqual(plan("lower", changes), "host")
-        inputs = ci_suites.layer_inputs(changes, graph)
-        self.assertEqual(inputs, changes[:2])
-        self.assertEqual(ci_suites.suites(inputs, graph), ("vibra-cli", "vibra-conformance"))
-        self.assertEqual(ci_suites.host_exclusions(inputs, graph),
-                         ci_suites.HOST_CANDIDATES - {"vibra-codegen"})
-        self.assertEqual(plan("lower", changes + [("M", "crates/vibra-types/src/lib.rs")]), "host")
+        self.assertEqual(plan("lower", changes), "layer")
+        self.assertEqual(ci_suites.layer_packages(changes, graph),
+                         ["vibra-codegen", "vibra-nexus-bridge"])
+        for extra in [("M", "crates/vibra-types/src/lib.rs"), ("A", SOURCE[1]),
+                      ("A", "crates/vibra-codegen/src/new.rs"),
+                      ("M", "crates/vibra-cli/tests/it/support.rs"),
+                      ("M", "crates/vibra-codegen/Cargo.toml")]:
+            self.assertEqual(plan("lower", changes + [extra]), "layer")
+            self.assertEqual(plan("tip", changes + [extra]), "full")
+        mixed = changes + [("A", "conformance/cases/TOOL/test/case.toml")]
+        self.assertEqual(ci_suites.layer_packages(mixed, graph),
+                         ["vibra-cli", "vibra-codegen", "vibra-conformance", "vibra-nexus-bridge"])
         for extra in [
             ("M", ".github/scripts/install-cli.sh"), ("M", "crates/vibra-cli/Cargo.toml"),
-            ("A", "conformance/cases/TOOL/test/case.toml"), ("M", LAB + "unknown.sh"),
-            ("M", "crates/vibra-new/src/lib.rs"), ("D", SOURCE[1]), ("A", SOURCE[1]),
-            ("M", "crates/vibra-cli/tests/it/support.rs"), ("M", "proofs/reader.lean"),
+            ("A", "conformance/cases/OTHER/test/case.toml"), ("M", LAB + "unknown.sh"),
+            ("M", "crates/vibra-new/src/lib.rs"), ("D", SOURCE[1]), ("M", "Cargo.lock"),
+            ("M", ".github/workflows/ci.yml"), ("M", "proofs/reader.lean"),
         ]:
             with self.subTest(extra=extra):
                 self.assertEqual(plan("lower", changes + [extra]), "full")
+
+    def test_native_stack_uses_event_branch_and_preserves_fallback_reason(self):
+        env = dict(event(self.second), GITHUB_BASE_REF="refs/pull/1/merge")
+        get = Mock(side_effect=[self.stack, dict(status="ahead", merge_base_commit=dict(sha="c"*40))])
+        self.assertEqual(ci_stack.resolve(env, get)[0], "lower")
+        env["PR_BASE_REF"] = "wrong"
+        role, reason = ci_stack.resolve(env, Mock(return_value=self.stack))
+        self.assertEqual(role, "full")
+        self.assertIn("stale PR", reason)
+        self.assertEqual(ci_stack.resolve(event(self.first), Mock(side_effect=ValueError("raw"))),
+                         ("full", "stack unavailable or ambiguous (ValueError)"))
+
+    def test_installation_changes_require_the_owning_source_and_a_verified_tip(self):
+        changes = [("A", "crates/vibra-cli/src/build/development.rs"),
+                   ("M", "crates/vibra-cli/Cargo.toml"),
+                   ("M", ".github/scripts/install-cli.sh"),
+                   ("A", "conformance/cases/TOOL/V2-TOOL-example/tree/src/app/main.vib")]
+        self.assertEqual(plan("lower", changes), "layer")
+        self.assertEqual(plan("lower", changes[1:]), "full")
+        for role in ("standalone", "tip", "full"):
+            self.assertEqual(plan(role, changes), "full")
+
+    def test_lower_comparison_error_cannot_select_a_layer(self):
+        env = dict(event(self.second), STACK_ROLE="lower")
+        with patch("ci_scope.changed_files", side_effect=ValueError("changed tree")) as diff:
+            self.assertEqual(ci_scope.stack_plan(env)[0], "full")
+            diff.assert_called_once()
