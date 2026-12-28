@@ -11,7 +11,7 @@ use crate::args::parse;
 use crate::render::emit;
 
 const REVISION: &str =
-    "sha256:a613fb77f997f2ba7002e5a9be99366217d830c6993cbb2c936db7153d5d389e";
+    "sha256:f7cad10c9fad51cf7417c9fbafaaa15579a1271ca5fdb42a11794918af5b885c";
 
 fn refusal(root: &Path, triple: &str, error: BuildError, code: &str) {
     let line = ["--format", "json", "build", "@app", "--target", triple];

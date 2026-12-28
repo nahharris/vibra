@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "Agent skills for writing and running Vibra, the vibe-coding-first programming language (pre-alpha).",
-    "version": "0.0.1"
+    "version": "0.0.3"
   },
   "plugins": [
     {

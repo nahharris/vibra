@@ -721,10 +721,10 @@ The `toolchain` record is a `@toolchain.v2` document:
 ```vibon
 {
   format: @toolchain.v2
-  version: "0.0.2"
+  version: "0.0.3"
   grammar: "sourceV2"
   checker: "staticV2"
-  stdlib: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+  stdlib: "sha256:b0a01b9ed7965e19c20623df7700a40bbbfc397bcd89afbb80d432f9e27df3f7"
   drivers: "systemV2"
   policy: "scopePolicyV1"
   registry: {major: 2u32 minor: 0u32}
@@ -735,7 +735,7 @@ Every snapshot has exactly one `toolchain` record, whose bytes are the
 canonical bytes of this document, so a revision changes with the toolchain
 and with its embedded library even when no project byte changes. Every
 field but `stdlib` is a name fixed by the toolchain release: those of the
-example are the names of the release `0.0.2`. A toolchain's `stdlib` is the
+example are the names of the release `0.0.3`. A toolchain's `stdlib` is the
 digest of the manifest it embeds, so it changes with every change to the
 embedded library; the `stdlib` value of the example is an example digest,
 not that of any particular build. A revision written in an expected

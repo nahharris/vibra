@@ -31,7 +31,7 @@ illustrative.
 
 - [Release roadmap and versioning](roadmap/README.md)
 - [v0.0.1 (shipped, M1–M4)](roadmap/v0.0.1/README.md)
-- [v0.0.2 (in progress, the redesigned language, grants, and a repair loop)](roadmap/v0.0.2/README.md)
+- [v0.0.2 (the redesigned language, grants and a repair loop)](roadmap/v0.0.2/README.md)
 - [v0.0.3 (M3 in progress, Nexus and native builds)](roadmap/v0.0.3/README.md)
 - [v0.0.4 (planned, dependencies and local concurrency)](roadmap/v0.0.4/README.md)
 - [v0.0.5 (planned, services and recovery)](roadmap/v0.0.5/README.md)

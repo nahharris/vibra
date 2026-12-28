@@ -1,6 +1,6 @@
 [package]
 name = "vibra-cli"
-description = "The vibra command line: argument grammar, the support inventory, the version 2 envelope, fmt, check, and test."
+description = "The Vibra CLI for checking, interpreting, editing and building native programs."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

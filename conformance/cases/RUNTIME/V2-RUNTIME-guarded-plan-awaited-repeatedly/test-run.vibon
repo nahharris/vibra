@@ -2,6 +2,6 @@
   format: @testRun.v2
   result: @command.ok
   tests: [
-    {name: @tests.run."repeated" result: @test.passed auditTrace: {format: @auditTrace.v2 revision: "sha256:ec98e345756ec70f17ac8b21d6f3b59463684ccfa2e52c815612f64e4fcbaaeb" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
+    {name: @tests.run."repeated" result: @test.passed auditTrace: {format: @auditTrace.v2 revision: "sha256:f800788e244beab60e30de6a5ff741b161d02d8f3884c6f9c7cb2f7b6dc61ba3" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
   ]
 }

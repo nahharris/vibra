@@ -126,7 +126,7 @@ fn arguments_then_capture_then_selection_then_check_then_driver() {
     assert_eq!(span["start"], 0);
     assert_eq!(span["end"], 0);
     let revision =
-        "sha256:a613fb77f997f2ba7002e5a9be99366217d830c6993cbb2c936db7153d5d389e";
+        "sha256:f7cad10c9fad51cf7417c9fbafaaa15579a1271ca5fdb42a11794918af5b885c";
     assert_eq!(refused["workspaceRevision"], revision);
     let human = run_in(tree.path(), &["build", "--target", UNSUPPORTED]);
     assert_eq!(human.code, 3);

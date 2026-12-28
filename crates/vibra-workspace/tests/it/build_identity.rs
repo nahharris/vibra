@@ -141,7 +141,7 @@ pub(crate) fn hash(bytes: &[u8]) -> String {
 // form. The two seeds use chapter 02's declaration framing, independently
 // of the checked entry. The toolchain and revision use chapter 05.
 fn expected(source: &str, project: &str, symbols: &str) -> String {
-    let toolchain = r#"{format: @toolchain.v2 version: "0.0.2" grammar: "sourceV2" checker: "staticV2" stdlib: "sha256:b0a01b9ed7965e19c20623df7700a40bbbfc397bcd89afbb80d432f9e27df3f7" drivers: "systemV2" policy: "scopePolicyV1" registry: {major: 2u32 minor: 0u32}}"#;
+    let toolchain = r#"{format: @toolchain.v2 version: "0.0.3" grammar: "sourceV2" checker: "staticV2" stdlib: "sha256:b0a01b9ed7965e19c20623df7700a40bbbfc397bcd89afbb80d432f9e27df3f7" drivers: "systemV2" policy: "scopePolicyV1" registry: {major: 2u32 minor: 0u32}}"#;
     let revision = framed(
         "vibraWorkspaceRevisionV2",
         Some(3),
@@ -213,7 +213,7 @@ fn atk_build_identity_platform_independent() {
     let built = fixture(PROJECT, SOURCE);
     assert_eq!(
         built.semantic_identity,
-        "sha256:a9d18e234c49c9e2edb0cfdaa9dbe637fec4c97bce22929a55e8d53e8e5b4a3e"
+        "sha256:6c8f77c58dd7dd453f6c2af470dd9f639c1abdeb58f994e7a96028220ce063f0"
     );
 }
 

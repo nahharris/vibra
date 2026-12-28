@@ -176,11 +176,14 @@ and [language specifications](docs/index.md) define the language contracts.
 interpreter and static effects, in an S-expression syntax. That syntax is
 not kept.
 
-- [v0.0.2](docs/roadmap/v0.0.2/README.md) plans the redesigned language on
-  the interpreter, grants for host operations, an agent repair loop, and a
-  first native slice.
-- [v0.0.3](docs/roadmap/v0.0.3/README.md) plans native executables on
-  Windows, Linux, and macOS.
+- [v0.0.2](docs/roadmap/v0.0.2/README.md) introduced the current syntax,
+  interpreter, grants, repair tools and first linked Windows program.
+- [v0.0.3](docs/roadmap/v0.0.3/README.md) adds native builds for Windows
+  x64, Linux x86-64 and macOS arm64. Each executable conformance case
+  must pass on both the interpreter and native code on every target.
+  See the [command inventory](docs/manual/tooling.md#command-inventory)
+  for supported operations and [installation instructions](docs/manual/getting-started.md#install-a-native-build-package)
+  for the tools required by each host.
 - [v0.0.4](docs/roadmap/v0.0.4/README.md) plans dependencies, tool adapters,
   and bounded local concurrency.
 - [v0.0.5](docs/roadmap/v0.0.5/README.md) plans service behavior and

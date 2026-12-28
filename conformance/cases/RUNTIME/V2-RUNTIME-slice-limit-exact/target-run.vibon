@@ -7,7 +7,7 @@
   startup: [{binding: @args status: @released} {binding: @notes status: @released}]
   auditTrace: {
     format: @auditTrace.v2
-    revision: "sha256:dd22488b6df31d93d3729376ecbde1e4392e923bf9b889b189b70e7efb8015d2"
+    revision: "sha256:4a354772cfb6cb5e818af1ed33caab192ea5fda646230685917987619ffcd849"
     target: @app
     drivers: [{provider: @hostWorld.v2 version: "0.0.2"}]
     policies: [

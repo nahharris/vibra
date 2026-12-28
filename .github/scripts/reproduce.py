@@ -18,8 +18,8 @@ import tempfile
 import time
 
 CASE = Path("conformance/cases/TOOL/V2-TOOL-build-second/tree")
-SEMANTIC = "sha256:dc4edfbf988bbc62235bb52a61f3fc1cd21ad3e78d831074a105b7c976617fa8"
-REVISION = "sha256:5995d4b853c0b16a0e7fbd98d2eba60be085325b1dc025879ed5b29408ce5c40"
+SEMANTIC = "sha256:dc9ec755ca4a27b057925f8ba4f845f2c7eff74e20a8116835d9945d6c2f6044"
+REVISION = "sha256:544b3285530d92ca322719bbc7f57f9bd146c67e93f459c1b6337b21ebafb56b"
 
 
 def require(condition, detail):
@@ -98,6 +98,9 @@ def build(checkout, install, triple, fixed):
     require(reply["result"] == "@command.ok" and reply["status"] == "passed"
             and reply["workspaceRevision"] == REVISION, reply)
     payload = reply["payload"]
+    require(reply["toolVersion"] == "0.0.3"
+            and 'toolchain: {format: @toolchain.v2 version: "0.0.3" ' in payload["manifest"],
+            "package and manifest must identify the same release")
     require(payload["target"] == "@other" and payload["triple"] == triple
             and payload["semanticIdentity"] == SEMANTIC, payload)
     slot = hashlib.sha256(f"vibraBuildSlotV1\0@other\0{triple}".encode()).hexdigest()

@@ -17,5 +17,5 @@
     {sourceId: "tests/main.vib" digest: "sha256:a4cf120d5ed6ac775293ac0e28e7032febd808f8f9bbac296419060441fa9a91"}
   ]
   selection: [@tests.main."the summary counts each note and the total"]
-  toolchain: "sha256:f0428d14658e9104078436ff31379a1a1e0c27b3d2888e0c0c7f1aae34964680"
+  toolchain: "sha256:8d451557a4ef96e7a489e5c734b92b04c3d68c5845f3fbf5b1e0ebddf62dbb05"
 }

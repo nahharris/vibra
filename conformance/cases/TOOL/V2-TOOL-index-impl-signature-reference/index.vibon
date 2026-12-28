@@ -1,6 +1,6 @@
 {
   format: @index.v2
-  revision: "sha256:9836086b486348784a0a80dd090f98531219f3337f48abb74d58622ac1d0a719"
+  revision: "sha256:82616206b7e650c623b40e3c712ed0aff3e27ff45bae36cc9e432987a3b45b36"
   declarations: [
     {
       id: "sha256:41feaa245bda2bfdfb22c9683000aaeb9063b7641f409a8d08713ac38d89adb5"
