@@ -72,9 +72,9 @@ script takes about 0.17 s.
 ## Limitations
 
 - One Windows host, small samples, warm file cache after block 0. Other
-  builds ran on the machine during parts of the work: two Cargo processes
-  were present when the timing run started and none when it ended. Nothing
-  here establishes tail latency.
+  builds ran on the machine during parts of the work: two Cargo or rustc
+  processes were present when the timing run started and none when it ended.
+  Nothing here establishes tail latency.
 - The CLI saving is smaller than the probe's. No measurement here says why.
 - Clean-build figures are one sample each.
 - A long-lived process loads the library once, so it saves this once.
