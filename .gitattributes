@@ -17,3 +17,6 @@
 *.vib -text !eol diff
 *.vibon -text !eol diff
 conformance/rules.tsv merge=union
+# A supported row ends with a tab and an empty sixth field (owner).
+# Preserve that delimiter even when Git fixes whitespace in a patch.
+conformance/native-gaps.tsv whitespace=-blank-at-eol

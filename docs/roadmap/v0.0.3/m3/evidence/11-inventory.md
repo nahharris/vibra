@@ -17,6 +17,14 @@ it, so the eleven new cases raise the corpus from 1,929 to 1,940 without
 changing the execution count. The eight [driver fixtures](../../../../../conformance/driver)
 remain outside both inventories.
 
+The changed `build` line ends with a tab because [C1](../../contracts.md#c1-inventory)
+requires an empty sixth field on a supported row. Git reported this
+delimiter as trailing whitespace. The [Git attributes](../../../../../.gitattributes)
+preserve it when applying patches with whitespace repair. The exception
+is specific to this file and does not change any inventory bytes.
+The [coverage tests](../../../../../crates/vibra-conformance/tests/it/coverage/gaps.rs)
+still require the owner column.
+
 The corpus diff adds 37 files under those eleven case IDs. It modifies
 242 existing files. The word diff of those existing files changes only
 the following values. No existing source, program result, event order,
