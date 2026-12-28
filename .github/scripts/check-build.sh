@@ -13,8 +13,20 @@ if [[ "$RUNNER_OS" == Linux ]]; then
         --all-targets -- --show-output | tee "$log"
     cargo test --locked --offline -p vibra-cli -p vibra-schema --all-features --doc
 else
-    cargo test --locked --offline -p vibra-cli --all-features --lib --test it -- \
-        build:: build_refusals:: installed_build:: standalone:: --show-output | tee "$log"
+    packages=(-p vibra-cli)
+    portable=()
+    if [[ "$RUNNER_OS" == Windows && "${GITHUB_EVENT_NAME:-}" == pull_request ]]; then
+        # Resolve both sets of tests with the CLI's dependency features.
+        # Keep the host's own testing feature out of these installed probes.
+        packages+=(-p vibra-workspace)
+        portable=(build_identity:: build_evidence:: identity::evidence::)
+    fi
+    cargo test --locked --offline "${packages[@]}" --all-features \
+        --lib --test it -- build:: build_refusals:: installed_build:: standalone:: \
+        "${portable[@]}" --show-output | tee "$log"
+    for prefix in "${portable[@]}"; do
+        grep -F "test $prefix" "$log" | grep -F ' ... ok'
+    done
 fi
 for group in build::dispatch build::driver build_refusals installed_build standalone; do
     grep -F "test ${group}::" "$log" | grep -F " ... ok"
