@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Run after the planner has validated the merge parents and affected crates.
+set -euo pipefail
+read -ra names <<< "${PACKAGES:?}"
+args=()
+for name in "${names[@]}"; do args+=(-p "$name"); done
+common=(--locked --offline "${args[@]}" --all-features)
+
+filters=
+if [[ ${#names[@]} == 1 ]] &&
+    path=$(git diff --no-renames --name-only HEAD^1 HEAD --) &&
+    [[ $path =~ ^crates/${names[0]}/tests/it/[a-z0-9_]+\.rs$ ]]; then
+    filters=$(CARGO_PROFILE_DEV_OPT_LEVEL=0 cargo run --quiet --locked --offline --manifest-path .github/ci-tests/Cargo.toml \
+        -- "${names[0]}" "$path")
+fi
+
+if [[ -n $filters ]]; then
+    read -ra tests <<< "$filters"
+    echo "Exact integration tests for $PACKAGES: $filters" | tee -a "$GITHUB_STEP_SUMMARY"
+    cargo clippy "${common[@]}" --test it -- -D warnings
+    log="$RUNNER_TEMP/exact-tests.log"
+    cargo test "${common[@]}" --test it -- --exact --color never "${tests[@]}" | tee "$log"
+    for test in "${tests[@]}"; do
+        grep -Fxq "test $test ... ok" "$log" || {
+            echo "Missing passing result for $test" >&2
+            exit 1
+        }
+    done
+else
+    echo "All test targets for $PACKAGES" | tee -a "$GITHUB_STEP_SUMMARY"
+    cargo clippy "${common[@]}" --all-targets -- -D warnings
+    cargo test "${common[@]}" --all-targets
+fi

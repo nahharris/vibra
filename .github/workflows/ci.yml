@@ -95,6 +95,9 @@ jobs:
         os: [ubuntu-26.04, windows-2025-vs2026]
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
       - run: rustup toolchain install
       - name: Check workspace isolation and the independent actor kernel
         if: runner.os == 'Linux'
@@ -108,12 +111,7 @@ jobs:
         shell: bash
         env:
           PACKAGES: ${{ needs.plan.outputs.packages }}
-        run: |
-          read -ra names <<< "$PACKAGES"
-          args=()
-          for name in "${names[@]}"; do args+=(-p "$name"); done
-          cargo clippy --locked --offline "${args[@]}" --all-targets --all-features -- -D warnings
-          cargo test --locked --offline "${args[@]}" --all-targets --all-features
+        run: bash .github/scripts/check-focused.sh
       - name: Formatting and documentation
         if: runner.os == 'Linux'
         env:
@@ -176,6 +174,15 @@ jobs:
 
       - name: Fetch locked dependencies
         run: cargo fetch --locked
+
+      - name: Verify exact test selection against the workspace dependency cache
+        if: runner.os == 'Linux'
+        run: |
+          manifest=.github/ci-tests/Cargo.toml
+          cargo fmt --manifest-path "$manifest" --check
+          cargo clippy --manifest-path "$manifest" --locked --offline --all-targets -- -D warnings
+          cargo test --manifest-path "$manifest" --locked --offline
+          bash .github/scripts/test-check-focused.sh
 
       # Formatting and documentation do not depend on the platform, so one
       # operating system checks them.

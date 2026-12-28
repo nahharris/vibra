@@ -41,6 +41,31 @@ them whenever a test reads a new input or imports another crate's helpers.
 A new or deleted Rust module requires full CI. A renamed test filter that
 matches nothing must fail the [source audits](../../.github/scripts/check-source-audits.sh).
 
+### Individual tests
+
+For one modified integration module in one focused crate, the
+[selector](../../.github/ci-tests/src/main.rs) parses both Git blobs as Rust.
+It compares the bytes outside existing private `#[test]` bodies, including
+the signatures, attributes, imports and helpers. It requires an unconditional
+module declaration and a unique spelling for each changed test in that
+crate's Rust sources. Ambiguous edits, potential crate-wide declarations,
+and changes to shared helpers keep the crate suite. Multi-crate changes
+keep the union of suites.
+
+The [runner](../../.github/scripts/check-focused.sh) lints the integration
+target and runs the selected names with libtest's `--exact` on both hosts.
+Every name must have a passing result. The job summary records the selection.
+The Linux source audits still read the test sources. This saves test execution
+time but Cargo still compiles the integration binary and its dependencies.
+The selector has a separate lockfile and builds offline from dependencies
+already fetched for the workspace. Keep their versions aligned.
+
+This optimization assumes independent tests. Review new indirect readers,
+macro-generated calls and shared state when changing test infrastructure.
+Unknown inputs, including new proof definitions or tools, require full CI.
+New proof runners need an explicit full job and reviewed input dependencies
+before their work can be selected.
+
 [Manual macOS checks](execution.md#branch-and-pull-request-model) use the
 selected ref. A push to main always runs all three hosts. A PR scope
 cannot establish a release gate. Record all required results against the
