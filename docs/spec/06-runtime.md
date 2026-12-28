@@ -1,11 +1,10 @@
 # Vibra runtime and native execution
 
 Status: normative target
-Implementation status: none of this chapter is implemented. The native
-profile, the static guard checker, and the scoped drivers do not exist. The
-[roadmap](../roadmap/README.md) schedules them, and the
+Implementation status: the [feature map](../manual/features.md) records
+implemented runtime behavior and drivers. The
 [conformance gate](07-diagnostics-and-conformance.md#full-conformance-gate)
-decides when a release may claim them.
+defines the evidence for a release claim.
 
 ## Semantic reference
 
@@ -1922,7 +1921,9 @@ from one checked target and the snapshot it was checked from.
   parity instruments. They do not make `vibra test` run natively.
 - An executable MUST be qualified on the platform it targets: Windows x64,
   Linux x86-64, and macOS arm64. Emitting code for another platform is not
-  evidence that it runs there.
+  evidence that it runs there. Each host MUST exercise the system launcher
+  as well as the [differential execution](07-diagnostics-and-conformance.md#differential-execution)
+  harness. A harness result cannot qualify the system launcher.
 
 **Scheduling.** The executable corpus is run both with an unrestricted
 scheduling quota and with a quota of one. Results, traps and their origins,

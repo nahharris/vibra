@@ -5,8 +5,17 @@ evidence for its scoped cases, not a claim that every rule in a linked
 specification chapter is implemented. For the capabilities of a particular
 binary, consult `vibra reference commands` and its checked reference examples.
 
-The native harness runs on Windows x86-64, on [Linux x86-64](../roadmap/v0.0.3/m2/evidence/02-linux-process.md) and on
-[macOS arm64](../roadmap/v0.0.3/m2/evidence/03-macos-process.md), where every executable conformance case agrees.
+Use `vibra build` for a native executable on Windows x64, Linux x86-64
+or macOS arm64. Use `run`, `test` and `eval` without a linker on the
+interpreter. The [host table](../roadmap/v0.0.3/m3/evidence/08-qualification.md#host-table)
+lists the tools each package expects.
+
+For v0.0.3, [every executable case](../spec/07-diagnostics-and-conformance.md#differential-execution)
+must match the same expectation under both `interpreterV2` and `nativeV1`
+on each host. The native harness checks execution under controlled inputs.
+The [standalone trials](../roadmap/v0.0.3/m3/evidence/07-runtime.md)
+check a distributed Windows executable with real process arguments,
+streams and files.
 
 | Manual topic | Support and limits | Specification | Evidence |
 | --- | --- | --- | --- |

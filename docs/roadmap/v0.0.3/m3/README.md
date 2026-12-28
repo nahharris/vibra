@@ -117,9 +117,10 @@ registry, a debugger, and service recovery.
   to a clean Windows runtime location without the source or toolchain.
   Check arguments, redirected streams, files, required refusal, optional
   absence, typed failure and process exit against frozen expectations.
-- **08–11** require [C5](../contracts.md#c5-qualification) after the
-  identity audit and install evidence, then repeat the matrix on the
-  final candidate. 09 enforces the qualified profiles. 10 checks the
+- **08–11** apply [C5](../contracts.md#c5-qualification), approved after
+  the identity audit and install evidence. 08 records the
+  [measured hosts](evidence/08-qualification.md#host-table).
+  09 enforces the qualified profiles. 10 checks the
   installed inventory against that requirement. 11 records both suites,
   raw comparisons, the clean-machine run and the audit of every
   [M2 assumption](../m2/exit.md#open-and-trusted). Revisit the
@@ -167,7 +168,7 @@ three hosts. Step 08 needs both 03 and 07, plus the C5 decision.
 | 05 | X3-24 | [Linux reproduction](steps/05.md) | 02 | landed | [#511](https://github.com/nahharris/vibra/pull/511) · `27db89c07` · [hosted evidence](evidence/05-linux.md#hosted-observations) |
 | 06 | X3-24 | [macOS reproduction](steps/06.md) | 02 | landed | [#513](https://github.com/nahharris/vibra/pull/513) · `4eed40ceb` · [hosted evidence](evidence/06-macos.md#signed-comparison-after-the-linker-change) |
 | 07 | X3-25 | [Package and install](steps/07.md) | 04, 05, 06 | landed | On merge of [#514](https://github.com/nahharris/vibra/pull/514) · [package controls](evidence/07-package.md) · [clean install](evidence/07-runtime.md#clean-install-and-distribution) |
-| 08 | X3-26 | [Qualification text](steps/08.md) | 03, 07 | not started | — |
+| 08 | X3-26 | [Qualification text](steps/08.md) | 03, 07 | in progress | [C5 approved](../contracts.md#c5-qualification) · [host table](evidence/08-qualification.md#host-table) |
 | 09 | X3-26 | [Required jobs](steps/09.md) | 08 | not started | — |
 | 10 | X3-26 | [Published inventory](steps/10.md) | 09 | not started | — |
 | 11 | X3-27 | [Release audit](steps/11.md) | 10 | not started | — |

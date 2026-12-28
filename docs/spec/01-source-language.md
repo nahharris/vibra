@@ -1,8 +1,8 @@
 # Vibra source language
 
 Status: normative target
-Implementation status: none of this chapter is implemented. The
-[release roadmap](../roadmap/README.md) schedules the surface defined here.
+Implementation status: the [feature map](../manual/features.md) records
+the implemented source forms and links to cases for them.
 Only a small subset of it (declaration keywords, typed
 closers, application, `if`, `match`, `let`, `return`) has been exercised in a
 model-writing pilot; nothing here is claimed to be measured beyond that.

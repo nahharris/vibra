@@ -1,7 +1,8 @@
 # Vibra CLI, MCP, and code tooling
 
 Status: normative target
-Implementation status: none of this chapter is implemented. A tool MUST
+Implementation status: see the [feature map](../manual/features.md) for
+the shipped CLI subset. A tool MUST
 report which commands, profiles, and schema versions it actually
 supports, as
 [Conformance profiles](07-diagnostics-and-conformance.md#conformance-profiles)
@@ -2036,9 +2037,12 @@ major version.
 
 Read queries, bounded eval, and revision-checked edits belong to the
 language release. The MCP server and editor adapters follow in a named
-milestone of the [roadmap](../roadmap/README.md). `build` produces native
-executables for the qualified targets; `run`, `test`, and `eval` stay on
-the interpreter. A tool reports what it supports at every stage.
+milestone of the [roadmap](../roadmap/README.md). Each v0.0.3 package
+MUST identify its [native host target](07-diagnostics-and-conformance.md#differential-execution),
+ship its system runtime and toolchain pins, and disclose required external
+tools before installation. `build` uses `nativeV1` for that host.
+`run`, `test`, `eval` and compile-time evaluation MUST use the interpreter
+without requiring a linker. A tool reports what it supports at every stage.
 
 Excluded:
 

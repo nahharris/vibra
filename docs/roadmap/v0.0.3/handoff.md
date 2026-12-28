@@ -48,7 +48,10 @@ and refused the alternate SDK. [#513](https://github.com/nahharris/vibra/pull/51
 merged as `4eed40ceb`. [Stack #515](https://github.com/nahharris/vibra/stack/515)
 continues with installation (#514). Merge each step into
 the standing branch once verified. Preserve the [test seams](design.md#testing-decisions).
-The cutover decision C5 waits for audit, reproduction and install evidence.
+The release owner approved [C5](contracts.md#c5-qualification) on the
+[three measured hosts](m3/evidence/08-qualification.md#host-table).
+Enforce both profiles in 09, verify the installed inventory in 10 and
+repeat the complete matrix on the release candidate in 11.
 
 For M3 use GitHub-hosted checks for all test execution. The following
 commands describe runner work and the earlier baseline.

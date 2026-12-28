@@ -30,7 +30,7 @@ separately from owner decisions.
 | C4.2f | accepted | C4.1 | No backward compatibility requirement. Choose one result contract on its merits. | M3 01, 02 |
 | C4.2g | accepted | C4.2a, C4.2d | Retain only current and previous after readers finish. | M3 01, 13, 02 |
 | C4.2 | accepted | C4.2a–g | Freeze the records, ordering, preimages, results and recovery vectors in [01](m3/evidence/01-build-contract.md). | M3 01 |
-| C5 | waiting | T1, C6.1, C3.2, C4.2 | Review cutover with actual target and install evidence. | M3 08–11 |
+| C5 | accepted | T1, C6.1, C3.2, C4.2 | Require both execution profiles on [all three tested hosts](m3/evidence/08-qualification.md#host-table). | M3 08–11 |
 
 **M3 preparation, owner answers on 2026-12-27.** The owner accepted M3.1,
 C4.2a and C4.2b in questions 1–3 respectively, then C4.2c and C4.2d in
@@ -39,7 +39,7 @@ The [M3 table](m3/README.md#step-table) keeps the earlier IDs.
 In answers 6–8 the owner delegated the remaining details, excluded
 backward compatibility as a constraint and chose bounded retention.
 The [step 01 evidence](m3/evidence/01-build-contract.md) separates
-the resulting technical choices from the tests. C5 waits for measured evidence.
+the resulting technical choices from the tests.
 
 ## C1 Inventory
 
@@ -207,10 +207,13 @@ launcher must work without reading a sidecar.
 
 ## C5 Qualification
 
-**M3 before cutover.** Confirm the three target profiles and tool pins
-from actual runner evidence. Review charter, 04–07 and support inventory
-as one change. Require both interpreterV2 and nativeV1 for executable cases.
-Keep stepper localization and the interpreter for run, test, eval and
+**Accepted by the release owner on 2026-12-27.** After reviewing the
+[three installed packages](m3/evidence/07-package.md#three-installed-packages)
+and [clean Windows trials](m3/evidence/07-runtime.md#clean-install-and-distribution),
+the owner approved the [tested targets and pins](m3/evidence/08-qualification.md#host-table).
+Require both `interpreterV2` and `nativeV1` for every executable case on
+Windows x64, Linux x86-64 and macOS arm64. Keep stepper localization
+and the interpreter for `run`, `test`, `eval` and
 compile-time evaluation. [MCP](../../spec/05-tooling.md#mcp-server) has
 no build tool. Share the workspace engine and leave adapter work to the
 scheduled release. No change to shipped v0.0.1 evidence.

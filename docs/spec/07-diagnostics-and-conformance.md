@@ -2,7 +2,8 @@
 
 Status: normative target
 Implementation status: this chapter defines the diagnostics and the evidence
-a release needs. None of that evidence exists yet.
+a release needs. See the [v0.0.3 milestones](../roadmap/v0.0.3/README.md)
+for the measured scope of each suite.
 
 ## Diagnostics are a language surface
 
@@ -1258,8 +1259,17 @@ specification, and not one per backend.
   between engines are not required.
 - A memory or tool limit is recorded, and is never a portable threshold or
   a proof of termination.
-- Native qualification is actual execution on Windows x64, Linux x86-64,
-  and macOS arm64. Emitting an object file for a platform is not evidence.
+- v0.0.3 MUST qualify on Windows x64 (`x86_64-pc-windows-msvc`), Linux
+  x86-64 (`x86_64-unknown-linux-gnu`) and macOS arm64 (`aarch64-apple-darwin`).
+  Each host MUST run every executable case under both `interpreterV2`
+  and `nativeV1`. Keep one manifest and one expectation per case.
+  Count the profile that actually ran it. A more inclusive handler,
+  a successful build or a stepper result cannot substitute for either run.
+  The stepper MUST also match to localize lowering defects.
+- A missing, pending, unavailable, unexpectedly unknown or mismatched
+  required result MUST fail that target. Expected memory exhaustion
+  counts as a match only with the complete observation for its operation,
+  including the host event and any required diagnostics or records.
 - Every admitted source form lowers, verifies, and emits completely, or the
   profile fails. A program is never partly executed.
 - The parity inventory lists every executable case once, with its owner. A
@@ -1329,7 +1339,9 @@ A `fullV2` claim requires all of the following.
 - Every machine schema versioned and validated by its producer.
 - Every persistent format validated and round-tripped.
 - Both suites passing on the published platforms.
-- Complete interpreter and native parity, unchanged by yielding.
+- Complete [interpreter and native parity](#differential-execution) on
+  every required host, unchanged by yielding. A pass on one host MUST NOT
+  cover a missing result on another.
 - Reproducible offline builds from different paths, before signing.
 - Canonical formatting of the repository's own source.
 - An audit of target, driver, policy, and authority admission.
