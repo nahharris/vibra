@@ -317,21 +317,12 @@ fn link_checked<T>(
 /// the three worker inputs to the exact installed system archive pin.
 pub(crate) fn worker_image(
     scratch: &Path,
-    plan: LinkPlan<'_>,
+    prepared: &PreparedTarget,
+    triple: &str,
 ) -> Result<PathBuf, BuildError> {
-    let LinkPlan {
-        prepared,
-        object,
-        inputs,
-        profile,
-        toolchain,
-        ..
-    } = plan;
-    let triple = profile.target.triple();
-    if profile.target != Target::WINDOWS_X64
-        || object.target() != profile.target
-        || toolchain.target() != profile.target
-    {
+    require_host(triple)?;
+    let (object, inputs) = target_object(prepared, triple)?;
+    if object.target() != Target::WINDOWS_X64 {
         return Err(mismatch("development worker requires Windows x64 MSVC"));
     }
     let files = BuildFiles {
@@ -371,10 +362,9 @@ pub(crate) fn worker_image(
     for (path, bytes) in staged {
         files.create_file(path, bytes)?;
     }
-    let mut command = toolchain.command(&generated, &library, &output);
-    command.args.push(shim.clone().into_os_string());
-    crate::run_link(&command, &toolchain.environment(&work))?;
-    let image = files.read(&output)?;
+    let image = crate::worker_pe::emit(object.as_bytes(), &entry, &dll)
+        .ok_or_else(|| mismatch("unsupported Windows worker image inputs"))?;
+    files.create_file(&output, &image)?;
     embedded(&image, &inputs)?;
     for (path, bytes) in staged {
         if files.read(path)? != bytes {

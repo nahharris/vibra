@@ -1,4 +1,4 @@
-# Six compiler experiments in the development stack
+# Compiler experiments in the development stack
 
 [Design and budgets](../redesign/README.md) · [Reproduction environment](../reproduce.md) · [Audit the CSVs](audit.py)
 
@@ -16,8 +16,16 @@ Do not sum the savings or compare a warm request to an unrelated cold compiler.
 | [4. Declarations](04-declarations.md) | Literal edit through interpreted exit | 82.93 | 44.23 | 42.6% | 31/31 |
 | [5. Functions](05-native.md) | Literal edit through static native exit | 535.75 | 501.17 | 5.6% | 19/21 |
 | [6. Runtime](06-worker.md) | Literal edit through native exit, prelinked runtime | 499.30 | 187.20 | 62.0% | 21/21 |
+| [7. Parsing](07-parsing.md) | Literal edit through interpreted exit | 43.47 | 33.61 | 29.5% | 28/51 |
+| [8. Assembly](08-assembly.md) | Literal edit through interpreted exit | 33.63 | 28.42 | 7.0% | 60/120 |
+| [9. Direct PE](09-direct.md) | Literal edit through worker exit | 165.03 | 110.00 | 32.3% | 40/40 |
 
-## What a developer waits for
+For steps 7 and 8, running first strongly affects the timings. See the
+[combined comparison with balanced ordering](09-direct.md#all-three-changes-against-538)
+before interpreting the medians. The tree511 mean fell from 35.86 to
+28.17 ms for the interpreter and 176.57 to 110.69 ms for the worker.
+
+## What a developer waits for through step 6
 
 Comparing the first layer's one-shot development command to the last
 layer's warm worker on the same alternating edits gave **750.36 to

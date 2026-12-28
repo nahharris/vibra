@@ -1868,8 +1868,8 @@ transfers: Call, TailCall, Return, Host, and Global.
 - Generated objects link with a static runtime archive that contains the
   Nexus kernel, the shared host and native implementations, and the
   launcher. Only the Windows x64 [development worker](05-tooling.md#local-native-development)
-  MAY link the program to an import library for a prelinked DLL of the
-  same system runtime. Its entry shim MUST pass the generated descriptor
+  MAY emit a private PE image that imports the prelinked DLL of the
+  same system runtime directly. Its entry shim MUST pass the generated descriptor
   address to the system launcher exactly once in a fresh process. All
   admission and execution requirements apply. Published builds and the
   test harness MUST retain their static archives.

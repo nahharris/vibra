@@ -974,9 +974,9 @@ fn atk_native_bridge_no_ambient() {
             "#[cfg(all(feature=\"dev-runtime\",target_os=\"windows\",not(feature=\"harness\")))]",
             "#[unsafe(no_mangle)]",
             "pubunsafeextern\"C\"fnvibra_dev_launch(program:*constcrate::abi::VibraProgram,)->i32{",
-            "unsafe{crate::launcher::launch_system(",
+            "letstatus=unsafe{crate::launcher::launch_system(",
             "program,||std::env::args_os().skip(1).collect::<Vec<_>>(),",
-            "&mutstd::io::stderr(),)}}",
+            "&mutstd::io::stderr(),)};std::process::exit(status)}",
         )
     );
 }

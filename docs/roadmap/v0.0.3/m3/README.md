@@ -216,3 +216,10 @@ fresh execution and no change to the selected build generation.
 Gate the optional Windows development runtime on a fresh child, normal
 admission, rejection of changed package inputs, cleanup and matching exits
 after valid and invalid edits. Keep the static release and harness gates.
+
+The opt-in worker emits its private Windows image directly. Gate this
+change on successful installed execution with linker discovery disabled,
+refusal of unsupported image inputs and a paired comparison with the
+previous worker on changed revisions. Keep the package pins and validate
+the embedded descriptor on every launch. Normal builds retain pinned
+linker discovery and recoverable publication.

@@ -58,8 +58,11 @@ preparation). Edit files between requests. A failed edit cannot launch
 an older program. Close stdin to finish.
 
 On Windows x64 MSVC, a source installation with the [development runtime](../../crates/vibra-build/worker.md)
-also accepts `worker`. It links your current grant-free program against a
-prebuilt runtime DLL, launches a fresh child and cleans up after exit.
+also accepts `worker`. It writes a private Windows executable for your current
+grant-free program, launches a fresh child beside a prebuilt runtime DLL and
+cleans up after exit. Once installed, this request needs no external linker.
+If the compiler cannot emit the image it reports an error. Use `native` for
+the ordinary static link path.
 Use it only with trusted local projects and an installation you control.
 The command does not make a distributable build. It reports an error
 if the package is missing or differs from its pin.

@@ -159,7 +159,7 @@ names independently of exercising the body.
 | `entry.rs#4` | CRT → main export | one archive, C signature, argv unopened | E | X |
 | `entry.rs#5` | main → launch_system | linked prefix and verified steps | E | X |
 | `entry.rs#6` | main, through on_stack → launch_harness | linked prefix and verified steps | E, R for the thread | X, G |
-| `entry.rs#7` | CRT shim to development launcher export | Windows x64 C signature in pinned DLL only | E | X |
+| `entry.rs#7` | direct PE shim to development launcher export | Windows x64 C signature in pinned DLL only | E | X |
 | `entry.rs#8` | development launcher contract | one call with a generated descriptor and matching live functions | D, E | X |
 | `entry.rs#9` | development launcher to launch_system | full admission in a fresh child, never calls the harness | E | X |
 | `generated.rs#1` | dispatcher → Image::step → step | Counts, function lookup and resume below blocks, see finding | S | F |
@@ -239,7 +239,7 @@ names independently of exercising the body.
 | `routines.rs#61` | Reduce → nexus_reduce export | unique ROUTINES symbol and C signature | C | U, M, N |
 | `routines.rs#62` | Reduce → nexus_reduce body | live running frame and reduction counter | S | M, N |
 | `worker_main.rs#1` | development entry imports | generated descriptor and pinned runtime import library, address only | D, E | X |
-| `worker_main.rs#2` | CRT to main export | private executable only, C signature and unopened argv | E | X |
+| `worker_main.rs#2` | direct PE entry to main export | private executable only, Windows x64 system signature, no arguments | E | X |
 | `worker_main.rs#3` | main to vibra_dev_launch | matching pinned DLL beside the image, process lifetime | D, E | X |
 
 ## What each routine checks

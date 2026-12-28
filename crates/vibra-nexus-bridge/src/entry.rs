@@ -115,11 +115,15 @@ pub unsafe extern "C" fn vibra_dev_launch(
 ) -> i32 {
     // SAFETY: the private executable links the generator's descriptor and
     // functions, live for the entire process, as required of the caller.
-    unsafe {
+    let status = unsafe {
         crate::launcher::launch_system(
             program,
             || std::env::args_os().skip(1).collect::<Vec<_>>(),
             &mut std::io::stderr(),
         )
-    }
+    };
+    // The private PE enters the shim directly, without CRT startup. Returning
+    // from that thread can leave a background thread to set the process exit
+    // code. Finish the whole child with the admitted program's status.
+    std::process::exit(status)
 }
