@@ -142,16 +142,18 @@ def check_test_consumers(consumer, source):
 
 def main():
     if sys.argv[1:] == ["--check-graph"]:
-        from ci_suites import verify_graph
+        from ci_suites import check_host_inputs, verify_graph
         metadata = subprocess.check_output(
             ["cargo", "metadata", "--locked", "--offline", "--format-version", "1", "--no-deps"]
         ).decode("utf-8")
         check_graph(metadata)
-        verify_graph(json.loads(metadata))
+        graph = verify_graph(json.loads(metadata))
         for file in git("ls-files", "-z", "--", "crates/*/*.rs").decode().split("\0"):
             if file:
                 path = Path(file)
-                check_test_consumers(path.parts[1], path.read_text(encoding="utf-8"))
+                source = path.read_text(encoding="utf-8")
+                check_test_consumers(path.parts[1], source)
+                check_host_inputs(path, source, graph)
         return
     if sys.argv[1:]:
         raise SystemExit("expected no arguments or --check-graph")

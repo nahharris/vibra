@@ -48,6 +48,31 @@ selected ref. A push to main always runs all three hosts. A PR scope
 cannot establish a release gate. Record all required results against the
 same candidate before claiming [full conformance](../spec/07-diagnostics-and-conformance.md#full-conformance-gate).
 
+### Shared Linux and Windows host job
+
+For a PR that needs the host matrix, the [suite planner](../../.github/scripts/ci_suites.py)
+can exclude eight test targets from the shared host job. It follows
+reverse Cargo dependencies from edited sources, including development
+and platform edges. Changes to Rust test files select their own crate.
+Cargo still builds every library that the remaining tests need.
+
+| Candidate crates | Additional inputs |
+| --- | --- |
+| actors, codegen, diagnostics, exec, native | Own crate and Cargo dependencies |
+| syntax | Source-language grammar and examples in chapter 01 |
+| resolve | Embedded standard library sources |
+| lower | IR test fixtures, runtime projects, interface examples and the embedded standard library |
+
+These decisions compose across changes to source, tests, documentation
+and case files. For example, an execution IR change with a runtime case
+and runtime chapter edit keeps exec, codegen and lower. Other host targets
+outside the eight candidates always stay in this job. The independent
+language jobs follow the PR scope, regardless of host test exclusions.
+Deletions, manifests, workflow edits, unknown paths and pushes to main
+keep all host targets. The graph check flags new candidate features
+and literal imports that would evade selection. Review dynamic reads
+such as directory scans when changing a test or its dependencies.
+
 ### Long host suites
 
 For PRs on the host or full path editing existing Rust source files

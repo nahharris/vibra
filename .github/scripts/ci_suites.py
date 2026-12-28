@@ -1,8 +1,9 @@
-"""Select the long host suites without installing Rust in the planner."""
+"""Select host suites without installing Rust in the planner."""
 
 import json
 import os
 from pathlib import Path
+import posixpath
 import re
 import subprocess
 import tomllib
@@ -14,6 +15,13 @@ PRUNABLE = {"vibra-workspace", "vibra-types"}
 # The installed CLI, installer and runtime have no production dependency
 # on either test tool. Verify the boundary against real Cargo metadata.
 TEST_TOOLS = {"vibra-conformance", "vibra-nexus-eval"}
+# Only reviewed owners can drop out of the shared Linux/Windows host job.
+# The rest include installed probes, publication checks and corpus readers.
+HOST_CANDIDATES = frozenset("vibra-" + name for name in
+                            "actors codegen diagnostics exec lower native resolve syntax".split())
+HOST_TEST = re.compile(r"crates/(vibra-[a-z-]+)/tests/[a-zA-Z0-9_/]+\.rs")
+CASE = re.compile(r"conformance/cases/([A-Z-]+)/[a-zA-Z0-9_./-]+\.(?:vib|vibon|toml)")
+DOCUMENT = re.compile(r"(?:README|docs/(?:index|(?:spec|roadmap|manual)/[a-zA-Z0-9_./-]+))\.md")
 SOURCE = re.compile(r"crates/(vibra-[a-z-]+)/src/[a-zA-Z0-9_/]+\.rs")
 TEST = re.compile(r"crates/(vibra-[a-z-]+)/tests/it/(?:[a-z0-9_]+/)*([a-z0-9_]+)\.rs")
 # Accompanying files checked by handoff, CLI or conformance, with no
@@ -48,12 +56,15 @@ def verify_graph(metadata):
     if graph.keys() != names:
         raise ValueError("update the locked workspace inventory")
     for package in metadata["packages"]:
+        if package["name"] in HOST_CANDIDATES and package.get("features"):
+            raise ValueError(f"review host feature selection for {package['name']}")
         for dep in package["dependencies"]:
             if dep["name"] in names and dep["name"] not in graph[package["name"]]:
                 raise ValueError(f"missing edge from {package['name']} to {dep['name']}")
             if (dep["name"] in TEST_TOOLS and package["name"] not in TEST_TOOLS
                     and dep.get("kind") != "dev"):
                 raise ValueError(f"review package checks for {package['name']} -> {dep['name']}")
+    return graph
 
 
 def only_test_tools(changes, graph):
@@ -71,6 +82,62 @@ def only_test_tools(changes, graph):
         elif not (test and test[1] in TEST_TOOLS and test[1] in graph):
             return False
     return tool
+
+
+def consumers(sources, graph):
+    """Reverse transitive closure including development and platform edges."""
+    affected = set(sources)
+    while new := {name for name, deps in graph.items() if deps & affected} - affected:
+        affected.update(new)
+    return affected
+
+
+def host_exclusions(changes, graph):
+    """Skip only reviewed test targets. Dependencies still build as libraries."""
+    if not changes or not HOST_CANDIDATES <= graph.keys():
+        return set()
+    sources, tests = set(), set()
+    for status, path in changes:
+        if status not in {"A", "M"}:
+            return set()
+        if source := SOURCE.fullmatch(path):
+            sources.add(source[1])
+        elif test := HOST_TEST.fullmatch(path):
+            tests.add(test[1])
+            if path == "crates/vibra-ir/tests/it/fixtures.rs":
+                tests.add("vibra-lower")
+        elif case := CASE.fullmatch(path):
+            # Lowering discovers runtime projects and embeds interface examples.
+            if case[1] in {"RUNTIME", "TYPE-INTERFACE"}:
+                tests.add("vibra-lower")
+        elif path == "docs/spec/01-source-language.md":
+            tests.add("vibra-syntax")
+        elif path == "stdlib/manifest.vibon" or re.fullmatch(r"stdlib/src/std/[a-z_]+\.vib", path):
+            # Resolver tests embed library sources. The checker embeds the library
+            # in production, so its consumers are affected as well.
+            tests.add("vibra-resolve")
+            sources.add("vibra-types")
+        elif not (DOCUMENT.fullmatch(path) or EVIDENCE.fullmatch(path)):
+            return set()
+    if not (sources | tests) <= graph.keys():
+        return set()
+    return HOST_CANDIDATES - tests - consumers(sources, graph)
+
+
+def check_host_inputs(file, source, graph):
+    """Check literal imports and includes in the reviewed host targets."""
+    owner = file.parts[1]
+    if owner not in HOST_CANDIDATES:
+        return
+    pattern = r'(?:#\s*\[\s*path\s*=|\binclude(?:_str|_bytes)?!\s*\()\s*(?:"([^"\\\n]+)")?'
+    for match in re.finditer(pattern, source):
+        if not match[1]:
+            raise ValueError(f"review nonliteral test input in {file}")
+        path = posixpath.normpath((file.parent / match[1]).as_posix())
+        if path.startswith(f"crates/{owner}/"):
+            continue
+        if owner in host_exclusions([("M", path)], graph):
+            raise ValueError(f"{file} reads {path} outside selected host tests")
 
 
 def suites(changes, graph):
@@ -93,11 +160,9 @@ def suites(changes, graph):
             tests.add(test[1])
     if not (sources or tests) or not (sources | tests) <= graph.keys():
         return ALL
-    # Reverse transitive closure. Dev edges may over-select consumers.
     # Edits inside test targets affect the owning suite only.
-    while new := {name for name, deps in graph.items() if deps & sources} - sources:
-        sources.update(new)
-    return tuple(name for name in ALL if name not in PRUNABLE or name in sources | tests)
+    affected = consumers(sources, graph) | tests
+    return tuple(name for name in ALL if name not in PRUNABLE or name in affected)
 
 
 def main():
@@ -105,6 +170,7 @@ def main():
 
     selected = ALL
     skip_bundle = False
+    excluded = set()
     if os.environ["GITHUB_EVENT_NAME"] == "pull_request":
         try:
             changes = changed_files(os.environ["BASE_SHA"], os.environ["HEAD_SHA"],
@@ -112,14 +178,19 @@ def main():
             graph = locked_graph()
             selected = suites(changes, graph)
             skip_bundle = only_test_tools(changes, graph)
+            excluded = host_exclusions(changes, graph)
         except (KeyError, ValueError, OSError, subprocess.CalledProcessError) as error:
             print(f"Keeping every long suite ({type(error).__name__})")
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as out:
         print("suites=" + json.dumps(selected), file=out)
+        if excluded:
+            print("exclude=" + " ".join(sorted(excluded)), file=out)
         if skip_bundle:
             print("skip_bundle=true", file=out)
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
         print("Long host suites: " + ", ".join(selected), file=out)
+        if excluded:
+            print("Unaffected host test targets: " + ", ".join(sorted(excluded)), file=out)
         if skip_bundle:
             print("Test tool edits only. Keep both language runs and skip packaging.", file=out)
         if "vibra-workspace" not in selected:

@@ -55,6 +55,7 @@ jobs:
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-26.04
     outputs:
+      exclude: ${{ steps.suites.outputs.exclude }}
       skip_bundle: ${{ steps.suites.outputs.skip_bundle }}
       suites: ${{ steps.suites.outputs.suites }}
       scope: ${{ steps.select.outputs.scope }}
@@ -75,7 +76,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 .github/scripts/ci_scope.py
-      - name: Select long host suites and package checks
+      - name: Select host suites and package checks
         id: suites
         if: steps.select.outputs.scope == 'full' || steps.select.outputs.scope == 'host'
         env:
@@ -270,12 +271,16 @@ jobs:
 
       - name: Tests
         shell: bash
-        run: >-
-          cargo test --locked --offline --workspace --all-targets --all-features
-          --exclude vibra-cli --exclude vibra-workspace
-          --exclude vibra-conformance --exclude vibra-types
-          -- --show-output
-          | tee "$RUNNER_TEMP/host-tests.log"
+        env:
+          EXCLUDE: ${{ needs.plan.outputs.exclude }}
+        run: |
+          read -ra names <<< "$EXCLUDE"
+          args=()
+          for name in "${names[@]}"; do args+=(--exclude "$name"); done
+          cargo test --locked --offline --workspace --all-targets --all-features \
+            --exclude vibra-cli --exclude vibra-workspace \
+            --exclude vibra-conformance --exclude vibra-types \
+            "${args[@]}" -- --show-output | tee "$RUNNER_TEMP/host-tests.log"
 
       - name: Exercise the installed CLI, portable identity, entry evidence and refusal paths
         if: ${{ runner.os == 'Windows' }}
