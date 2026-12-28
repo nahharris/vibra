@@ -92,30 +92,50 @@ def consumers(sources, graph):
     return affected
 
 
-def layer_inputs(changes, graph):
-    """Only existing crate sources and their tests may defer integration.
+def layer_packages(changes, graph):
+    """Select owners of compiler edits only under a verified integration tip."""
+    from ci_scope import PROSE, RESEARCH
 
-    The execution-target experiments accompany the compiler patches but
-    aren't consumed by Rust. Never strip an unknown file from the diff.
-    """
-    from ci_scope import PROSE
-
-    inputs = []
-    production = False
+    packages = set()
+    required = set()
+    production = set()
     for status, path in changes:
-        if status in {"A", "M"} and (PROSE.fullmatch(path) or re.fullmatch(
-                r"docs/roadmap/scratchpad/execution-targets/ftlc/(?:[a-z0-9_-]+/)*"
-                r"[a-zA-Z0-9_-]+\.(?:py|jsonl|rs|ps1|txt|csv)", path)):
+        if status not in {"A", "M"}:
+            return None
+        if PROSE.fullmatch(path) or RESEARCH.fullmatch(path):
             continue
-        source = SOURCE.fullmatch(path)
-        test = TEST.fullmatch(path)
-        if status != "M" or not (source or test) or (source or test)[1] not in graph:
+        if match := SOURCE.fullmatch(path):
+            production.add(match[1])
+            packages.add(match[1])
+        elif match := HOST_TEST.fullmatch(path):
+            packages.add(match[1])
+            if match[1] == "vibra-codegen":
+                packages.add("vibra-nexus-bridge")
+            if path == "crates/vibra-fs-scope/tests/it/windows.rs":
+                packages.add("vibra-host")
+            if path == "crates/vibra-ir/tests/it/fixtures.rs":
+                packages.add("vibra-lower")
+        elif match := re.fullmatch(r"crates/(vibra-[a-z-]+)/(?:Cargo\.toml|build\.rs)", path):
+            required.add(match[1])
+        elif path in {"crates/vibra-build/worker.md", "crates/vibra-build/worker_test.py",
+                      "crates/vibra-build/package_worker.py"}:
+            required.add("vibra-build")
+        elif path == "crates/vibra-nexus-bridge/worker_main.rs":
+            required.add("vibra-nexus-bridge")
+        elif path == ".github/scripts/install-cli.sh":
+            required.add("vibra-cli")
+        elif path == "crates/vibra-schema/schemas/v2/command-result.json":
+            packages.add("vibra-schema")
+        elif (DOCUMENT.fullmatch(path) or path in {"conformance/rules.tsv", "docs/spec/session.schema.json"}
+              or re.fullmatch(r"conformance/cases/TOOL/[A-Za-z0-9_./-]+\.(?:toml|vib|vibon)", path)):
+            # These cases and contract readers are checked by the CLI and
+            # conformance suites. The tip also runs the language corpus.
+            packages.update(("vibra-cli", "vibra-conformance"))
+        else:
             return None
-        if test and test[2] in {"main", "mod", "support", "fixtures"}:
-            return None
-        production |= bool(source)
-        inputs.append((status, path))
-    return inputs if production else None
+    if not production or not required <= production or not packages <= graph.keys():
+        return None
+    return sorted(packages)
 
 
 def host_exclusions(changes, graph):
@@ -203,8 +223,6 @@ def main():
             changes = changed_files(os.environ["BASE_SHA"], os.environ["HEAD_SHA"],
                                     os.environ["GITHUB_SHA"])
             graph = locked_graph()
-            if os.environ.get("STACK_ROLE") == "lower":
-                changes = layer_inputs(changes, graph) or changes
             selected = suites(changes, graph)
             skip_bundle = only_test_tools(changes, graph)
             excluded = host_exclusions(changes, graph)
