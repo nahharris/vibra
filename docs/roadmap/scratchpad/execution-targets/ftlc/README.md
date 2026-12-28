@@ -2,6 +2,10 @@
 
 Research only · 28 December 2026 · [Methods, raw data and rerun](reproduce.md)
 
+**[Latest measurements of the M3 CLI](m3/README.md)** cover first builds,
+replacements, failed edits, allocation counts and the cost of verifying
+and publishing the executable. [Reproduce or audit those results](m3/reproduce.md).
+
 This first comparison and the [deeper profile](profile/README.md) used
 the M2 harness at `f592a5598`. The [M3 public build](../../../v0.0.3/m3/README.md)
 subsequently added publication and reproducible linking. The timestamp

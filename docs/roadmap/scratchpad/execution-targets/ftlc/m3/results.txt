@@ -1,0 +1,106 @@
+Matched outputs across arms and runs. Executables launched: 148
+start        check stock  all    wall                163.52   73.44  save   89.52 ms   55.7% 9/9
+start        check scan   index  wall                163.16   93.45  save   72.01 ms   42.7% 9/9
+start        check index  std    wall                 93.45   75.21  save   18.85 ms   20.8% 8/9
+start        check std    share  wall                 75.21   72.77  save    1.29 ms    1.7% 7/9
+start        check share  all    wall                 72.77   73.44  save    0.69 ms    1.0% 5/9
+start        build local  all    wall                782.56  679.53  save  119.81 ms   14.8% 9/9
+start        build reread memo   wall                710.84  646.34  save   49.21 ms    7.3% 7/7
+start        build reread memo   reads                43.75    2.92  save   41.05 ms   93.4% 7/7
+start        empty local  memo   wall                688.82  544.24  save  147.82 ms   21.6% 7/7
+start        empty reread memo   wall                570.58  544.24  save   33.47 ms    5.9% 7/7
+start        empty reread memo   reads                22.17    3.10  save   19.05 ms   86.4% 7/7
+Empty-slot hits, reads {(7, 8)}
+start check stock CPU 156.2 ms 476 Mcycles peak 20.6 MiB None
+start check all CPU 78.1 ms 211 Mcycles peak 22.3 MiB [4, 4, 6236, 6236, 88, 70]
+start build local CPU 531.2 ms 1548 Mcycles peak 45.8 MiB None
+start build all CPU 406.2 ms 1228 Mcycles peak 46.2 MiB [4, 4, 6236, 6236, 178, 124]
+commit 133.0 evidence 99.2 link 97.3 verify_pair 63.2 image 52.4 discovery 34.2 read_image 22.2 copy_archive 21.5 check_archive 14.1 budget 12.8 read_archive 9.2 manifest_read 8.0 paths 7.4 sync_pair 7.1
+After link 325.5 publish 223.5
+start build memo CPU 375.0 ms 1139 Mcycles peak 47.2 MiB [4, 4, 6236, 6236, 178, 124]
+link 96.7 verify_pair 55.1 image 52.2 ev_records 44.1 discovery 35.0 retirement 31.4 commit 22.4 read_image 22.2 install 21.0 ev_closure 21.0 ev_claim_inputs 20.0 ev_graph 15.7 check_archive 14.5 budget 13.2
+After link 289.4 publish 188.9
+manifest hits, reads {(13, 14)}
+start empty local CPU 421.9 ms 1284 Mcycles peak 46.1 MiB None
+start empty memo CPU 296.9 ms 874 Mcycles peak 46.1 MiB [4, 4, 6236, 6236, 178, 124]
+link 93.0 verify_pair 54.5 image 49.5 ev_records 39.1 discovery 34.2 read_image 21.5 ev_closure 19.7 ev_claim_inputs 19.0 install 18.5 check_archive 14.0 ev_graph 13.2 budget 12.6 copy_archive 12.5 read_archive 8.4
+After link 209.4 publish 113.6
+manifest hits, reads {(7, 8)}
+tree511      check stock  all    wall                215.07  115.73  save   99.34 ms   46.1% 9/9
+tree511      check scan   index  wall                215.43  145.68  save   68.23 ms   31.7% 9/9
+tree511      check index  std    wall                145.68  127.55  save   20.14 ms   14.0% 8/9
+tree511      check std    share  wall                127.55  115.31  save   11.08 ms    9.0% 8/9
+tree511      check share  all    wall                115.31  115.73  save   -0.43 ms   -0.4% 4/9
+tree511      build local  all    wall               1529.69 1361.08  save  168.61 ms   11.0% 9/9
+tree511      build reread memo   wall               1369.51 1148.34  save  221.17 ms   16.5% 7/7
+tree511      build reread memo   reads               274.24   20.35  save  253.52 ms   92.4% 7/7
+tree511      empty local  memo   wall               1278.11  984.86  save  292.50 ms   22.7% 7/7
+tree511      empty reread memo   wall               1136.22  984.86  save  148.01 ms   13.1% 7/7
+tree511      empty reread memo   reads               149.70   19.60  save  130.10 ms   87.0% 7/7
+Empty-slot hits, reads {(7, 8)}
+tree511 check stock CPU 218.8 ms 626 Mcycles peak 25.8 MiB None
+tree511 check all CPU 109.4 ms 332 Mcycles peak 25.6 MiB [4, 4, 6236, 6236, 88, 70]
+tree511 build local CPU 1140.6 ms 3376 Mcycles peak 52.1 MiB None
+tree511 build all CPU 1015.6 ms 2984 Mcycles peak 55.2 MiB [4, 4, 6236, 6236, 178, 124]
+commit 362.1 evidence 193.2 emit 130.6 verify_pair 127.8 link 98.7 image 94.1 manifest_write 36.9 discovery 35.0 manifest_verify 23.4 read_image 22.6 admit_pair 21.8 copy_archive 21.1 paths 15.3 bodies_first 15.3
+After link 736.3 publish 537.7
+tree511 build memo CPU 781.2 ms 2336 Mcycles peak 55.1 MiB [4, 4, 6236, 6236, 178, 124]
+emit 131.2 verify_pair 114.6 link 101.6 image 95.2 ev_records 73.5 ev_closure 49.5 commit 38.6 manifest_write 37.6 retirement 36.5 discovery 36.1 ev_claim_inputs 34.3 ev_graph 30.9 read_image 23.1 manifest_verify 23.0
+After link 464.8 publish 274.5
+manifest hits, reads {(13, 14)}
+tree511 empty local CPU 921.9 ms 2711 Mcycles peak 52.1 MiB None
+tree511 empty memo CPU 625.0 ms 1869 Mcycles peak 55.1 MiB [4, 4, 6236, 6236, 178, 124]
+emit 122.3 verify_pair 101.0 link 96.2 image 90.6 ev_records 72.5 ev_closure 45.2 manifest_write 35.6 discovery 34.5 ev_claim_inputs 32.5 ev_graph 29.6 read_image 22.7 manifest_verify 22.2 install 21.2 copy_archive 20.2
+After link 369.5 publish 175.2
+manifest hits, reads {(7, 8)}
+tree31       check std    share  wall                 74.48   74.57  save    1.18 ms    1.6% 5/9
+tree127      check std    share  wall                 85.59   82.61  save    2.83 ms    3.5% 5/9
+tree1023     check std    share  wall                184.61  161.05  save   25.56 ms   13.8% 9/9
+m3-demo-tests check std    share  wall                 76.28   76.43  save   -0.10 ms   -0.1% 4/9
+fan16        check std    share  wall                 74.37   75.71  save   -1.40 ms   -1.9% 3/9
+fan128       check std    share  wall                 97.69   92.80  save    2.07 ms    2.2% 5/9
+impl64       check share  bucket wall                 75.70   73.55  save    2.07 ms    2.8% 7/9
+impl64       check share  bucket overlaps              4.39    2.98  save    1.38 ms   31.7% 9/9
+impl256      check share  bucket wall                108.52   90.67  save   20.46 ms   19.1% 9/9
+impl256      check share  bucket overlaps             23.03    3.11  save   20.14 ms   86.6% 9/9
+impl512      check share  bucket wall                207.35  123.89  save   83.56 ms   40.3% 9/9
+impl512      check share  bucket overlaps             84.67    3.35  save   80.83 ms   96.2% 9/9
+impl1024     check share  bucket wall                568.78  249.80  save  328.12 ms   57.7% 9/9
+impl1024     check share  bucket overlaps            324.08    3.27  save  320.81 ms   99.0% 9/9
+impl1024 check share CPU 578.1 ms 1678 Mcycles peak 25.3 MiB [4, 4, 650896, 530012, 88, 70]
+impl1024 check bucket CPU 250.0 ms 729 Mcycles peak 25.3 MiB [4, 4, 6236, 6236, 88, 70]
+forward64    check share  order  wall                 75.89   74.89  save    1.81 ms    2.3% 7/9
+forward64    check share  order  constants_relayout    0.47    0.47  save   -0.02 ms   -5.0% 4/9
+forward256   check share  order  wall                 81.81   79.82  save    1.00 ms    1.2% 6/9
+forward256   check share  order  constants_relayout    0.62    0.70  save   -0.07 ms  -11.4% 2/9
+forward512   check share  order  wall                 98.98  101.50  save   -1.85 ms   -1.9% 3/9
+forward512   check share  order  constants_relayout    0.90    1.09  save   -0.13 ms  -16.4% 1/9
+forward512 check share CPU 93.8 ms 283 Mcycles peak 23.0 MiB [516, 4, 12432, 6236, 88, 70]
+forward512 check order CPU 93.8 ms 293 Mcycles peak 23.0 MiB [516, 4, 12432, 6236, 88, 70]
+reverse64    check share  order  wall                 76.13   73.73  save    1.78 ms    2.3% 8/9
+reverse64    check share  order  constants_relayout    0.78    0.49  save    0.28 ms   38.2% 9/9
+reverse256   check share  order  wall                 87.46   82.40  save    6.81 ms    7.4% 9/9
+reverse256   check share  order  constants_relayout    5.93    0.67  save    5.28 ms   89.1% 9/9
+reverse512   check share  order  wall                124.68  103.84  save   21.83 ms   17.4% 8/9
+reverse512   check share  order  constants_relayout   22.11    1.16  save   21.02 ms   95.2% 9/9
+reverse512 check share CPU 125.0 ms 362 Mcycles peak 23.1 MiB [131332, 515, 12432, 6236, 88, 70]
+reverse512 check order CPU 109.4 ms 301 Mcycles peak 23.1 MiB [516, 4, 12432, 6236, 88, 70]
+Counted runs, allocations / reallocations / allocated bytes / freed bytes
+impl1024 share [11733176, 126633, 716221476, 708861959] work [4, 4, 650896, 530012, 88, 70]
+impl1024 all [3879782, 126641, 245337184, 237977667] work [4, 4, 6236, 6236, 88, 70]
+forward512 share [628693, 82492, 114148698, 108223033] work [516, 4, 12432, 6236, 88, 70]
+forward512 all [629304, 82512, 114214478, 108288813] work [516, 4, 6236, 6236, 88, 70]
+tree511 std [5646992, 1742081, 1645208538, 1639638151] work [4, 4, 12432, 6236, 178, 119]
+tree511 all [5468945, 1639501, 1582846685, 1575557824] work [4, 4, 6236, 6236, 178, 124]
+tree511 scan [6692687, 2250450, 1732635237, 1728681776] work [4, 4, 12432, 6236, 178, 0]
+tree511 index [5880075, 1844146, 1714724989, 1710755092] work [4, 4, 12432, 6236, 178, 0]
+tree511 share [5468929, 1639489, 1582845577, 1575556716] work [4, 4, 12432, 6236, 178, 124]
+reverse512 share [1151435, 82499, 122455218, 116529553] work [131332, 515, 12432, 6236, 88, 70]
+reverse512 all [628781, 82519, 114146134, 108220469] work [516, 4, 6236, 6236, 88, 70]
+fan128 all [561492, 76920, 87804659, 82037797] work [4, 4, 6236, 6236, 475, 328]
+fan128 share [561476, 76908, 87803551, 82036689] work [4, 4, 12432, 6236, 475, 328]
+start std [1815279, 493835, 552766876, 547196489] work [4, 4, 12432, 6236, 178, 119]
+start index [2048362, 595900, 622283327, 618313430] work [4, 4, 12432, 6236, 178, 0]
+start scan [2860973, 1002204, 640190935, 636237474] work [4, 4, 12432, 6236, 178, 0]
+start share [1815011, 493663, 552681322, 547108423] work [4, 4, 12432, 6236, 178, 124]
+start all [1815027, 493676, 552682430, 547109531] work [4, 4, 6236, 6236, 178, 124]
