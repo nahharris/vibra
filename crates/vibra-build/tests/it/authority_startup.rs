@@ -633,3 +633,165 @@ fn a_fault_at_a_startup_read_enters_nothing() {
         assert_eq!(ran.driver.last().unwrap(), "release 1");
     }
 }
+
+/// A retained file-backed random source must leave absent streams absent.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn a_random_source_never_supplies_a_missing_stream() {
+    let tracer = Path::new("/usr/bin/strace");
+    let fallback = std::env::var_os("VIBRA_TEST_FALLBACK_ARCHIVE");
+    for (provider, close) in [
+        (Provider::IoStdin, "<&-"),
+        (Provider::IoStdout, ">&-"),
+        (Provider::IoStderr, "2>&-"),
+    ] {
+        for optional in [false, true] {
+            let tree = Tree::new("startup-random");
+            let interface = provider.row().grant_types[0].name();
+            let (first, check) = if optional {
+                (
+                    format!("Option({interface})"),
+                    "let Option.some(value: _) be first else return ExitCode(5u8) endlet",
+                )
+            } else {
+                (interface.to_owned(), "")
+            };
+            let leaves = [
+                recipe("entropy", Provider::Random),
+                recipe("first", provider),
+            ];
+            let source = format!(
+                    "use @std.io.{interface} enduse
+                    use @std.process.ExitCode enduse
+                    use @std.random.RandomBytes enduse
+                    proc main takes {{entropy: RandomBytes first: {first}}}
+                      returns code: ExitCode performs {{RandomBytes}}
+                      do
+                        let Result.ok(value: bytes) be await RandomBytes.generate(entropy 1u64)
+                          else return ExitCode(7u8) endlet
+                        if Bool.not(Equatable.equal(Bytes.length(bytes) 1u64))
+                          then return ExitCode(8u8) endif
+                        {check}
+                        return ExitCode(0u8)
+                    endproc"
+                );
+            let program = target(
+                &project("@std.random.RandomBytes", &format!("[{}]", leaves.concat())),
+                &source,
+            );
+            let (_, options) = native(&tree.path(""), ArchiveProfile::System).unwrap();
+            let executable = build_target(&program, &options).unwrap().executable;
+            // The ordinary suite always exercises the actual system archive.
+            // The Linux audit also runs the pinned crate's file-only control.
+            let controlled_tree = Tree::new("file-random");
+            let controlled = fallback.as_ref().map(|archive| {
+                let (_, mut configured) =
+                    native(&controlled_tree.path(""), ArchiveProfile::System).unwrap();
+                configured.archive = PathBuf::from(archive);
+                assert_ne!(configured.archive, options.archive);
+                build_target(&program, &configured).unwrap().executable
+            });
+            for closed in [false, true] {
+                let mut normal = if closed {
+                    without(provider, &executable)
+                } else {
+                    alone(&executable)
+                };
+                let expected = |ran: &Ran| {
+                    if closed {
+                        refused_first(provider, optional, ran);
+                    } else {
+                        ends(ran, 0, None);
+                        assert!(ran.stdout.is_empty());
+                    }
+                };
+                expected(&ended(&mut normal, b""));
+                let Some(controlled) = &controlled else {
+                    continue;
+                };
+                for error in ["normal", "ENOSYS", "EPERM"] {
+                    let trace = tree.path("calls.log");
+                    let mut command = alone(tracer);
+                    let redirection = if closed { close } else { "" };
+                    command
+                        .args(["-qq", "-o"])
+                        .arg(&trace)
+                        .args(["-e", "trace=execve,getrandom,open,openat,close"]);
+                    if error != "normal" {
+                        command
+                            .args(["-e", &format!("inject=getrandom:error={error}")]);
+                    }
+                    command
+                        .args([
+                            "/bin/sh",
+                            "-c",
+                            &format!("exec \"$1\" {redirection}"),
+                            "sh",
+                        ])
+                        .arg(controlled);
+                    let ran = ended(&mut command, b"");
+                    // Exclude the shell's own startup from every trace.
+                    let log = std::fs::read_to_string(&trace).unwrap();
+                    let (_, program) = log.rsplit_once("execve(").unwrap();
+                    assert!(program.lines().next().unwrap().ends_with("= 0"));
+                    // libc may answer the zero-length probe without a
+                    // syscall. Prove file use from the ordered opens below.
+                    if error != "normal" {
+                        assert!(
+                            program.lines().any(|line| line.starts_with("getrandom(")
+                                && line.contains(error)
+                                && line.contains("INJECTED")),
+                            "{log}"
+                        );
+                    }
+                    let mut calls = program.lines();
+                    let opened = |line: &str, file: &str| {
+                        if !(line.starts_with("open(") || line.starts_with("openat("))
+                            || !line.contains(file)
+                        {
+                            return None;
+                        }
+                        line.rsplit_once(" = ")?.1.parse::<u32>().ok()
+                    };
+                    // Admission runs before the provider. An earlier open
+                    // (for example to seed a hash table) must not occupy a
+                    // missing stream either.
+                    for source in program
+                        .lines()
+                        .filter_map(|line| opened(line, "\"/dev/urandom\""))
+                    {
+                        assert!(
+                            source > 2,
+                            "random source occupied fd {source}\n{log}"
+                        );
+                    }
+                    // The readiness check closes /dev/random. The source
+                    // keeps /dev/urandom open for the rest of this process.
+                    let ready = calls
+                        .find_map(|line| opened(line, "\"/dev/random\""))
+                        .unwrap_or_else(|| panic!("no readiness check: {log}"));
+                    let closed_ready = format!("close({ready})");
+                    assert!(
+                        calls.any(|line| line.starts_with(&closed_ready)
+                            && line.ends_with("= 0")),
+                        "{log}"
+                    );
+                    let fd = calls
+                        .find_map(|line| opened(line, "\"/dev/urandom\""))
+                        .unwrap_or_else(|| panic!("no fallback open: {log}"));
+                    let closed_source = format!("close({fd})");
+                    assert!(
+                        !calls.any(|line| line.starts_with(&closed_source)),
+                        "{log}"
+                    );
+                    println!(
+                        "fallback {error} {provider:?} closed={closed} optional={optional} fd={fd} status={:?}",
+                        ran.status
+                    );
+                    assert!(fd > 2, "fallback took a standard stream: {fd}\n{log}");
+                    expected(&ran);
+                }
+            }
+        }
+    }
+}

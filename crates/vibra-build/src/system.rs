@@ -10,7 +10,60 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use vibra_workspace::SourceSnapshot;
+use vibra_workspace::run::PreparedTarget;
+
 use crate::error::BuildError;
+use crate::{BuildSlot, OBJECT_FILE, StagedPair, pair};
+
+pub(crate) mod publication;
+
+fn nonce() -> Result<String, String> {
+    let mut bytes = [0; 16];
+    getrandom::fill(&mut bytes).map_err(|error| error.to_string())?;
+    Ok(format!("{:032x}", u128::from_be_bytes(bytes)))
+}
+
+/// Build and publish a system executable for a previously checked target.
+/// The budget callback receives the exact candidate path before any
+/// selection moves. The caller must validate every possible response.
+///
+/// # Errors
+///
+/// Returns the first driver, budget or publication error. If cleanup fails
+/// after publication, the new selection can already be current.
+pub fn publish_target(
+    snapshot: &SourceSnapshot,
+    prepared: &PreparedTarget,
+    triple: &str,
+    budget: impl FnOnce(&StagedPair, &Path) -> Result<(), BuildError>,
+) -> Result<PathBuf, BuildError> {
+    let plan = pair::plan_link(prepared, triple)?;
+    let target = &prepared.plan().target;
+    let slot = BuildSlot::for_snapshot(snapshot, target, triple)?;
+    let files = BuildFiles { target, triple };
+    let temp = std::env::temp_dir();
+    let id = nonce().map_err(|message| BuildError::Io {
+        target: target.clone(),
+        triple: triple.to_owned(),
+        action: "name the staging directory",
+        path: temp.clone(),
+        message,
+    })?;
+    // Only clean up a root this attempt created. Never adopt another
+    // producer's scratch directory or traverse arbitrary contents.
+    let root = files.fresh_dir(&temp.join(format!("vibra-{id}")))?;
+    let work = root.join("link");
+    let archive = plan.profile.archive_file;
+    let result = pair::produce_with(snapshot, &work, plan)
+        .and_then(|pair| slot.publish(&pair, |path| budget(&pair, path)));
+    let cleanup = files.clear_stage(&root, &work, archive);
+    result.and_then(|path| cleanup.map(|()| path))
+}
+
+fn clock() -> std::time::Instant {
+    std::time::Instant::now()
+}
 
 /// How a process ended: its exit code if it had one, and its output.
 pub(crate) struct Ran {
@@ -82,6 +135,10 @@ pub(crate) fn read_text(path: &Path) -> Result<Option<String>, BuildError> {
     candidate(path, std::fs::read_to_string(path))
 }
 
+pub(crate) fn archive_pin(path: &Path) -> Result<Option<Vec<u8>>, BuildError> {
+    candidate(path, std::fs::read(path))
+}
+
 pub(crate) fn entry_names(path: &Path) -> Result<Vec<String>, BuildError> {
     let mut names = Vec::new();
     if let Some(entries) = candidate(path, std::fs::read_dir(path))? {
@@ -106,6 +163,82 @@ pub(crate) struct BuildFiles<'a> {
 }
 
 impl BuildFiles<'_> {
+    fn clear_stage(
+        &self,
+        root: &Path,
+        work: &Path,
+        archive: &str,
+    ) -> Result<(), BuildError> {
+        let pair = work.join("pair");
+        let program = if host_is_windows() {
+            "program.exe"
+        } else {
+            "program"
+        };
+        let mut result = Ok(());
+        for file in [
+            pair.join(program),
+            pair.join("program.build.vibon"),
+            work.join(OBJECT_FILE),
+            work.join(archive),
+        ] {
+            result = result.and(self.remove_file(&file));
+        }
+        for dir in [pair.as_path(), work, root] {
+            if let Err(error) = std::fs::remove_dir(dir)
+                && error.kind() != std::io::ErrorKind::NotFound
+            {
+                result = result.and(Err(self.io_error("remove staging", dir, &error)));
+            }
+        }
+        result
+    }
+
+    pub(crate) fn installation(&self) -> Result<PathBuf, BuildError> {
+        let path = std::env::current_exe().map_err(|error| {
+            self.io_error("locate the toolchain", Path::new("vibra"), &error)
+        })?;
+        let executable = path.canonicalize().map_err(|error| {
+            self.io_error("resolve the installed executable", &path, &error)
+        })?;
+        Ok(executable
+            .with_file_name("vibra-toolchain")
+            .join(self.triple))
+    }
+
+    /// Create exactly one private directory. Never adopt an existing tree.
+    pub(crate) fn fresh_dir(&self, path: &Path) -> Result<PathBuf, BuildError> {
+        let absolute = std::path::absolute(path)
+            .map_err(|error| self.io_error("resolve staging", path, &error))?;
+        let mut builder = std::fs::DirBuilder::new();
+        builder.recursive(false);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        builder
+            .create(&absolute)
+            .map_err(|error| self.io_error("create staging", &absolute, &error))?;
+        Ok(absolute)
+    }
+
+    pub(crate) fn read(&self, path: &Path) -> Result<Vec<u8>, BuildError> {
+        std::fs::read(path).map_err(|error| self.io_error("read", path, &error))
+    }
+
+    pub(crate) fn create_file(
+        &self,
+        path: &Path,
+        bytes: &[u8],
+    ) -> Result<(), BuildError> {
+        use std::io::Write;
+
+        std::fs::File::create_new(path)
+            .and_then(|mut file| file.write_all(bytes))
+            .map_err(|error| self.io_error("write a new file", path, &error))
+    }
+
     fn io_error(
         &self,
         action: &'static str,

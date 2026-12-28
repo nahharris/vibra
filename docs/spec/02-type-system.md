@@ -1,8 +1,8 @@
 # Vibra type system
 
 Status: normative target
-Implementation status: none of this chapter is implemented. The
-[release roadmap](../roadmap/README.md) schedules it.
+Implementation status: see the [feature map](../manual/features.md)
+for supported types, guards, inference and their limits.
 
 ## Model
 

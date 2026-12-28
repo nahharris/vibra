@@ -130,7 +130,9 @@ fn bounded(envelope: Envelope, exhausted: bool) -> Result<Envelope, String> {
     // A writing command, its preview included, sizes the largest result its
     // write can end with (Q58), and says so.
     let limit = output_limit();
-    let message = if exhausted {
+    let message = if exhausted && envelope.command == "build" {
+        format!("publication would exceed `{OUTPUT_LIMIT_NAME}`, {limit} bytes")
+    } else if exhausted {
         format!(
             "the largest result the write can end with would exceed \
              `{OUTPUT_LIMIT_NAME}`, {limit} bytes, so nothing is written \
@@ -351,7 +353,7 @@ fn limits() -> Limits {
 /// # Errors
 ///
 /// Fails when a diagnostic cannot be rendered.
-fn envelope(response: &Response) -> Result<Envelope, String> {
+pub(crate) fn envelope(response: &Response) -> Result<Envelope, String> {
     let mut envelope = Envelope::new(
         env!("CARGO_PKG_VERSION"),
         response.command.clone(),
@@ -564,7 +566,43 @@ pub fn emit<W: Write, E: Write>(
             }
         }
         OutputFormat::Human => {
+            if response.command == "build" {
+                let document = envelope(response)
+                    .and_then(|value| bounded(value, response.exhausted))
+                    .and_then(|value| {
+                        serialize(&value)
+                            .map(|_| value)
+                            .map_err(|error| error.to_string())
+                    });
+                let value = match document {
+                    Ok(value) => value,
+                    Err(message) => {
+                        let _ = writeln!(stderr, "internal error: {message}");
+                        return exit_code(CommandOutcome::Trap);
+                    }
+                };
+                if value
+                    .limits
+                    .reached
+                    .iter()
+                    .any(|name| name == OUTPUT_LIMIT_NAME)
+                {
+                    for diagnostic in value.diagnostics {
+                        let _ = writeln!(
+                            stderr,
+                            "{}: {}",
+                            diagnostic.code, diagnostic.message
+                        );
+                    }
+                    return exit_code(value.result);
+                }
+            }
             match &response.payload {
+                Payload::Build(pair) => {
+                    if let Some(path) = &pair.executable {
+                        let _ = writeln!(stdout, "{path}");
+                    }
+                }
                 Payload::Help(help) => {
                     let _ = write!(stdout, "{}", help.usage);
                 }
@@ -634,6 +672,55 @@ mod tests {
             CommandOutcome::Ok,
             Payload::Empty {},
         )
+    }
+
+    #[test]
+    fn build_budget_counts_escaped_utf8_and_the_final_lf() {
+        let digest = format!("sha256:{}", "a".repeat(64));
+        let mut success = Envelope::new(
+            env!("CARGO_PKG_VERSION"),
+            "build",
+            status_for(CommandOutcome::Ok),
+            CommandOutcome::Ok,
+            limits(),
+        );
+        success.workspace_revision = Some(digest.clone());
+        // Exercise the JSON boundary here. The manifest codec has its own
+        // byte vectors. Quoting and UTF-8 both change the byte count.
+        let text = "é".repeat(1024);
+        success.payload = Payload::Build(Box::new(vibra_schema::BuildPayload {
+            target: "@app".to_owned(),
+            triple: "x86_64-unknown-linux-gnu".to_owned(),
+            executable: Some(format!(
+                ".vibra-build/{}/g{}/program",
+                "a".repeat(64),
+                "b".repeat(32)
+            )),
+            manifest: Some(format!("{{format: @build.v3 text: \"{text}\"}}")),
+            semantic_identity: Some(digest.clone()),
+            artifact_identity: Some(digest),
+        }));
+        let json = success.to_validated_json().expect("build envelope");
+        let bytes = u64::try_from(json.len()).expect("small fixture") + 1;
+        with_output_limit(bytes, || {
+            assert!(fits(&success));
+            let exact = bounded(success.clone(), false).expect("fits exactly");
+            assert_eq!(exact.to_validated_json().expect("success"), json);
+        });
+        with_output_limit(bytes - 1, || {
+            assert!(!fits(&success));
+            let over = bounded(success, false).expect("exhausted envelope fits");
+            let value = over.to_validated_value().expect("exhausted build");
+            assert_eq!(value["result"], "@command.diagnostics");
+            assert_eq!(value["diagnostics"][0]["code"], "@tool.limitExceeded");
+            assert_eq!(value["limits"]["complete"], false);
+            assert_eq!(value["payload"]["target"], "");
+            assert_eq!(value["payload"]["triple"], "");
+            assert!(value["payload"]["executable"].is_null());
+            assert!(value["payload"]["manifest"].is_null());
+            assert!(value["payload"]["semanticIdentity"].is_null());
+            assert!(value["payload"]["artifactIdentity"].is_null());
+        });
     }
 
     #[test]

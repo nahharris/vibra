@@ -18,20 +18,24 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
 use vibra_diagnostics::{ByteSpan, Diagnostic};
 use vibra_fmt::fragment::CanonicalDocument;
 use vibra_ir::{
-    Binder, IrError, NamedTypes, SignatureRecord, Type, TypeDefinition, Visibility,
+    Binder, CheckedModuleSet, InterfaceDefinition, IrError, NamedTypes,
+    SignatureRecord, SourceOrigin, Type, TypeDefinition, TypeId, Visibility,
     encode_binders,
 };
-use vibra_resolve::{Resolution, ResolvedDeclaration};
+use vibra_resolve::{
+    Anchor, DeclarationKind, Resolution, ResolveInput, ResolvedDeclaration,
+};
 use vibra_syntax::source::{Callable, Expr, Ident, TypeBody, TypeExpr, TypeForm};
 use vibra_syntax::{
     Declaration, Document, FieldSchema, IntegerSuffix, Module, RecordSchema, Schema,
-    Slot, TypeDecl, TypedDocument, TypedNode, VariantSchema, canonical_string, decode,
-    module, parse_source,
+    Slot, SourceOptions, TypeDecl, TypedDocument, TypedNode, VariantSchema,
+    canonical_string, decode, module, parse_source, parse_source_with,
 };
 use vibra_types::{CheckResult, Facts, WrittenImplementation};
 
@@ -700,6 +704,204 @@ struct ParsedModule {
     canonical: Option<CanonicalDocument>,
 }
 
+/// Where a declaration is written: its module's source identity and its
+/// span.
+type Site<'a> = (&'a str, usize, usize);
+
+fn site(origin: &SourceOrigin) -> Site<'_> {
+    let span = origin.span();
+    (origin.source_id(), span.start(), span.end())
+}
+
+/// What the claims of the embedded library's declarations read
+/// ([`ClaimInputs::with_library`]). The checker keeps the header records of
+/// the local modules only, so these come from the checked module set, which
+/// holds every function, value, type, interface, and implementation of the
+/// library under the same records.
+#[derive(Debug)]
+struct LibraryInputs<'a> {
+    set: &'a CheckedModuleSet,
+    modules: BTreeMap<String, ParsedModule>,
+    /// The record of each function, by where it is declared.
+    functions: BTreeMap<Site<'a>, &'a SignatureRecord>,
+    /// The type of each module value, by where it is declared.
+    values: BTreeMap<Site<'a>, &'a Type>,
+    types: Option<TypesIndex>,
+}
+
+impl<'a> LibraryInputs<'a> {
+    fn new(set: &'a CheckedModuleSet, input: &ResolveInput) -> Self {
+        let options = SourceOptions {
+            standard_library: true,
+        };
+        let modules = input
+            .embedded()
+            .modules()
+            .iter()
+            .map(|source| {
+                let document = parse_source_with(
+                    Some(source.source_id()),
+                    source.bytes(),
+                    options,
+                );
+                let canonical = CanonicalDocument::of_with(&document, options);
+                (
+                    source.source_id().to_owned(),
+                    ParsedModule {
+                        document,
+                        canonical,
+                    },
+                )
+            })
+            .collect::<BTreeMap<_, _>>();
+        let functions = set
+            .functions()
+            .iter()
+            .filter(|function| modules.contains_key(function.origin.source_id()))
+            .map(|function| (site(&function.origin), &function.signature))
+            .collect();
+        let values = set
+            .globals()
+            .iter()
+            .filter(|value| modules.contains_key(value.origin.source_id()))
+            .map(|value| (site(&value.origin), &value.value_type))
+            .collect();
+        let types = library_implementations(set, &modules)
+            .and_then(|written| TypesIndex::read(&written));
+        Self {
+            set,
+            modules,
+            functions,
+            values,
+            types,
+        }
+    }
+
+    /// The identity of the type or interface `name` of `kind` in the module
+    /// of `anchor`.
+    fn type_id(anchor: &Anchor, kind: DeclarationKind, name: &str) -> Option<TypeId> {
+        let seed = Anchor::new(
+            anchor.package(),
+            anchor.version(),
+            anchor.module(),
+            "",
+            kind,
+            name,
+        )
+        .identity();
+        let module = anchor.module().strip_prefix('@')?;
+        TypeId::new(format!("{module}.{name}"), seed.as_str()).ok()
+    }
+
+    /// The checked definition of the type `anchor` anchors.
+    fn definition(&self, anchor: &Anchor) -> Option<&TypeDefinition> {
+        let id = Self::type_id(anchor, DeclarationKind::Type, anchor.name())?;
+        self.set.types().definition(&id)
+    }
+
+    /// The checked interface `name` of the module of `anchor`.
+    fn interface(&self, anchor: &Anchor, name: &str) -> Option<&InterfaceDefinition> {
+        let id = Self::type_id(anchor, DeclarationKind::Interface, name)?;
+        self.set.interfaces().get(&id)
+    }
+
+    /// The signature record of `declaration`, as the check of a local module
+    /// would keep it: a callable's, a module value's, or an interface's.
+    fn signature(&self, declaration: &ResolvedDeclaration) -> Result<String, Omission> {
+        let unknown = || {
+            Omission::new(
+                "the `signature` field is not decided: the checked library holds no signature record of it",
+            )
+        };
+        let encoded = |record: &SignatureRecord| {
+            record
+                .encode()
+                .map_err(|error| Omission::new(error.to_string()))
+        };
+        let span = declaration.span();
+        let at = (declaration.source_id(), span.start(), span.end());
+        if let Some(record) = self.functions.get(&at).copied() {
+            return encoded(record);
+        }
+        if let Some(value) = self.values.get(&at) {
+            let record = SignatureRecord::new(Vec::new(), (*value).clone())
+                .map_err(|error| Omission::new(error.to_string()))?;
+            return encoded(&record);
+        }
+        let anchor = declaration.anchor();
+        if anchor.kind() == DeclarationKind::Interface {
+            let interface =
+                self.interface(anchor, anchor.name()).ok_or_else(unknown)?;
+            return binders_signature(interface_binders(interface)?);
+        }
+        // An abstract member has no function of its own.
+        if declaration.implementation().is_some() {
+            return Err(unknown());
+        }
+        self.interface(anchor, anchor.owner())
+            .and_then(|interface| interface.member(anchor.name()))
+            .ok_or_else(unknown)
+            .and_then(|member| encoded(&member.signature))
+    }
+}
+
+/// The type parameters of `interface` with their bounds. The definition
+/// keeps the names alone, and the binders of each member start with the
+/// interface's own.
+fn interface_binders(interface: &InterfaceDefinition) -> Result<&[Binder], Omission> {
+    let count = interface.parameters().len();
+    if count == 0 {
+        return Ok(&[]);
+    }
+    interface
+        .members()
+        .first()
+        .and_then(|member| member.signature.binders().get(..count))
+        .ok_or_else(|| {
+            Omission::new(
+                "the `signature` field is not decided: no member states the bounds of the interface",
+            )
+        })
+}
+
+/// The implementation record of every `impl` block written in `modules`,
+/// with where the block is written: a block's record is that of the
+/// implementation a member of which is declared in it. `None` when a block
+/// has none, so that no claim is written without one of its records.
+fn library_implementations(
+    set: &CheckedModuleSet,
+    modules: &BTreeMap<String, ParsedModule>,
+) -> Option<Vec<WrittenImplementation>> {
+    let mut written = Vec::new();
+    for (source_id, parsed) in modules {
+        for declaration in module(&parsed.document)?.declarations() {
+            let blocks = match declaration {
+                Declaration::Type(owner) => owner.impls(),
+                Declaration::Interface(owner) => owner.impls(),
+                _ => continue,
+            };
+            for block in blocks {
+                let span = block.node().span();
+                let declares = |function: usize| {
+                    set.functions().get(function).is_some_and(|function| {
+                        function.origin.source_id() == source_id
+                            && span.contains_span(function.origin.span())
+                    })
+                };
+                let implementation = set.implementations().iter().find(|found| {
+                    found.members().iter().any(|(_, member)| declares(*member))
+                })?;
+                written.push(WrittenImplementation {
+                    source_id: Arc::from(source_id.as_str()),
+                    head: span,
+                    record: implementation.record().encode().ok()?,
+                });
+            }
+        }
+    }
+    Some(written)
+}
+
 /// Why a declaration has no claim.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Omission(pub String);
@@ -726,6 +928,8 @@ pub struct ClaimInputs<'a> {
     targets: Vec<(String, String)>,
     /// The binary targets the check covered ([`ClaimInputs::covering`]).
     covered: Vec<String>,
+    /// The embedded library ([`ClaimInputs::with_library`]).
+    library: Option<LibraryInputs<'a>>,
 }
 
 impl<'a> ClaimInputs<'a> {
@@ -776,7 +980,42 @@ impl<'a> ClaimInputs<'a> {
             modules,
             targets,
             covered: Vec::new(),
+            library: None,
         }
+    }
+
+    /// These inputs, with what the claims of the embedded library of `input`
+    /// read, `input` being what the resolution resolved. Without it a
+    /// declaration of the library has no claim, and so it is when the check
+    /// lowered no module set.
+    #[must_use]
+    pub fn with_library(mut self, input: &ResolveInput) -> Self {
+        self.library = self
+            .check
+            .and_then(CheckResult::module_set)
+            .map(|set| LibraryInputs::new(set, input));
+        self
+    }
+
+    /// The library's inputs, when `declaration` is one of its declarations.
+    fn library_of(
+        &self,
+        declaration: &ResolvedDeclaration,
+    ) -> Option<&LibraryInputs<'a>> {
+        self.library
+            .as_ref()
+            .filter(|library| library.modules.contains_key(declaration.source_id()))
+    }
+
+    /// Every declaration these inputs claim: the snapshot's, and the
+    /// library's when they hold it.
+    fn declarations(&self) -> impl Iterator<Item = &'a ResolvedDeclaration> {
+        let resolution = self.resolution;
+        let library = match &self.library {
+            Some(_) => resolution.library_declarations(),
+            None => &[],
+        };
+        resolution.declarations().iter().chain(library)
     }
 
     /// These inputs, knowing that the check covered the binary targets named
@@ -802,8 +1041,17 @@ impl<'a> ClaimInputs<'a> {
             .ok_or_else(|| Omission::new("the snapshot was not checked"))
     }
 
-    fn types(&self) -> Result<&TypesIndex, Omission> {
-        self.types.as_ref().ok_or_else(|| {
+    /// The implementation records of the modules `declaration` is one of:
+    /// the snapshot's, or the library's.
+    fn types(
+        &self,
+        declaration: &ResolvedDeclaration,
+    ) -> Result<&TypesIndex, Omission> {
+        let types = match self.library_of(declaration) {
+            Some(library) => &library.types,
+            None => &self.types,
+        };
+        types.as_ref().ok_or_else(|| {
             Omission::new(
                 "the `implementations` field is not decided: an implementation record is no open encoding",
             )
@@ -822,7 +1070,7 @@ impl<'a> ClaimInputs<'a> {
             return Ok(());
         }
         let undecided = |implemented: bool| {
-            self.resolution.declarations().iter().any(|inner| {
+            self.declarations().any(|inner| {
                 inner.identity() != declaration.identity()
                     && inner.source_id() == declaration.source_id()
                     && declaration.span().contains_span(inner.span())
@@ -842,10 +1090,13 @@ impl<'a> ClaimInputs<'a> {
         )))
     }
 
-    /// The signature record the check kept of the declaration `identity`.
-    fn signature(&self, identity: &str) -> Result<String, Omission> {
+    /// The signature record the check kept of `declaration`.
+    fn signature(&self, declaration: &ResolvedDeclaration) -> Result<String, Omission> {
+        if let Some(library) = self.library_of(declaration) {
+            return library.signature(declaration);
+        }
         self.facts()?
-            .signature(identity)
+            .signature(declaration.identity().as_str())
             .map(str::to_owned)
             .ok_or_else(|| {
                 Omission::new(
@@ -854,9 +1105,16 @@ impl<'a> ClaimInputs<'a> {
             })
     }
 
-    /// The definition the check kept of the type `identity`.
-    fn definition(&self, identity: &str) -> Result<&TypeDefinition, Omission> {
-        self.facts()?.definition(identity).ok_or_else(|| {
+    /// The definition the check kept of the type `declaration`.
+    fn definition(
+        &self,
+        declaration: &ResolvedDeclaration,
+    ) -> Result<&TypeDefinition, Omission> {
+        let definition = match self.library_of(declaration) {
+            Some(library) => library.definition(declaration.anchor()),
+            None => self.facts()?.definition(declaration.identity().as_str()),
+        };
+        definition.ok_or_else(|| {
             Omission::new(
                 "the `signature` field is not decided: the check built no definition of the type",
             )
@@ -868,7 +1126,11 @@ impl<'a> ClaimInputs<'a> {
         &self,
         declaration: &ResolvedDeclaration,
     ) -> Result<(Module<'_>, &CanonicalDocument), Omission> {
-        let parsed = self.modules.get(declaration.source_id()).ok_or_else(|| {
+        let modules = match self.library_of(declaration) {
+            Some(library) => &library.modules,
+            None => &self.modules,
+        };
+        let parsed = modules.get(declaration.source_id()).ok_or_else(|| {
             Omission::new("the declaration is in no module of the snapshot")
         })?;
         let module = module(&parsed.document)
@@ -1015,18 +1277,14 @@ fn members_of<'a>(
     owner: &ResolvedDeclaration,
 ) -> impl Iterator<Item = &'a ResolvedDeclaration> {
     let anchor = owner.anchor().clone();
-    inputs
-        .resolution
-        .declarations()
-        .iter()
-        .filter(move |member| {
-            member.implementation().is_none()
-                && member.anchor().package() == anchor.package()
-                && member.anchor().version() == anchor.version()
-                && member.anchor().module() == anchor.module()
-                && member.anchor().owner() == anchor.name()
-                && anchor.owner().is_empty()
-        })
+    inputs.declarations().filter(move |member| {
+        member.implementation().is_none()
+            && member.anchor().package() == anchor.package()
+            && member.anchor().version() == anchor.version()
+            && member.anchor().module() == anchor.module()
+            && member.anchor().owner() == anchor.name()
+            && anchor.owner().is_empty()
+    })
 }
 
 /// The implementation records of the `impl` blocks written in
@@ -1038,7 +1296,7 @@ fn implementations(
     declaration: &ResolvedDeclaration,
 ) -> Result<Vec<(String, String, String)>, Omission> {
     Ok(inputs
-        .types()?
+        .types(declaration)?
         .implementations
         .iter()
         .filter(|entry| {
@@ -1152,29 +1410,25 @@ fn interface_parts(
     declaration: &ResolvedDeclaration,
     parts: &mut ClaimParts,
 ) -> Result<(), Omission> {
-    let identity = declaration.identity().as_str();
-    parts.signature = Some(inputs.signature(identity)?);
+    parts.signature = Some(inputs.signature(declaration)?);
     parts.implementations = implementations(inputs, declaration)?;
     parts.members = member_entries(inputs, declaration)?;
     Ok(())
 }
-/// The claim parts of the type `declaration`.
-fn type_parts(
+
+/// The access of the representation of the type `declaration`, and the
+/// canonical bytes of its signature record.
+fn representation(
     inputs: &ClaimInputs<'_>,
     declaration: &ResolvedDeclaration,
-    parts: &mut ClaimParts,
-) -> Result<(), Omission> {
-    let identity = declaration.identity().as_str();
-    let definition = inputs.definition(identity)?;
-
-    parts.representation_access = Some(
-        match definition.representation() {
-            Visibility::Public => "@public",
-            Visibility::Private => "@private",
+) -> Result<(Visibility, String), Omission> {
+    let definition = match inputs.definition(declaration) {
+        Ok(definition) => definition,
+        Err(omission) => {
+            return compiler_type(inputs, declaration)?.ok_or(omission);
         }
-        .to_owned(),
-    );
-    parts.signature = Some(match definition.representation_type() {
+    };
+    let signature = match definition.representation_type() {
         Some(representation) => {
             SignatureRecord::new(definition.parameters().to_vec(), representation)
                 .map_err(|error| Omission::new(error.to_string()))?
@@ -1182,7 +1436,68 @@ fn type_parts(
                 .map_err(|error| Omission::new(error.to_string()))?
         }
         None => binders_signature(definition.parameters())?,
-    });
+    };
+    Ok((definition.representation(), signature))
+}
+
+/// The [`representation`] of a type of the library written
+/// `of Intrinsic(@tag)`; `None` for any other. The compiler owns what it
+/// holds, so the check has no definition of it and its signature has no type
+/// to state: the record is its binders, as a variant type's is. Its
+/// representation has the access written, else the type's own.
+fn compiler_type(
+    inputs: &ClaimInputs<'_>,
+    declaration: &ResolvedDeclaration,
+) -> Result<Option<(Visibility, String)>, Omission> {
+    if inputs.library_of(declaration).is_none() {
+        return Ok(None);
+    }
+    let (module, _) = inputs.source(declaration)?;
+    let Some(Written::Type(written)) = written_at(&module, declaration.span()) else {
+        return Ok(None);
+    };
+    if !matches!(written.body(), Some(TypeBody::Intrinsic(_))) {
+        return Ok(None);
+    }
+    if written.given().is_some() {
+        return Err(Omission::new(
+            "the `signature` field is not decided: the check kept no bound of a compiler-owned type",
+        ));
+    }
+    let binders = written
+        .params()
+        .iter()
+        .map(|name| Binder::new(name.text(), None))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| Omission::new(error.to_string()))?;
+    let public = written
+        .representation()
+        .or(written.visibility())
+        .and_then(|section| section.tag())
+        .is_some_and(|tag| tag.text() == "@public");
+    let access = if public {
+        Visibility::Public
+    } else {
+        Visibility::Private
+    };
+    Ok(Some((access, binders_signature(&binders)?)))
+}
+
+/// The claim parts of the type `declaration`.
+fn type_parts(
+    inputs: &ClaimInputs<'_>,
+    declaration: &ResolvedDeclaration,
+    parts: &mut ClaimParts,
+) -> Result<(), Omission> {
+    let (access, signature) = representation(inputs, declaration)?;
+    parts.representation_access = Some(
+        match access {
+            Visibility::Public => "@public",
+            Visibility::Private => "@private",
+        }
+        .to_owned(),
+    );
+    parts.signature = Some(signature);
     let (module, canonical) = inputs.source(declaration)?;
     let Some(Written::Type(written)) = written_at(&module, declaration.span()) else {
         return Err(Omission::new("the type is not written at its span"));
@@ -1284,7 +1599,7 @@ pub fn claim_of(
     inputs.decided(declaration)?;
     match kind {
         "@fn" | "@proc" => {
-            parts.signature = Some(inputs.signature(identity)?);
+            parts.signature = Some(inputs.signature(declaration)?);
             let (module, canonical) = inputs.source(declaration)?;
             let Some(Written::Callable(written)) =
                 written_at(&module, declaration.span())
@@ -1293,13 +1608,11 @@ pub fn claim_of(
             };
             callable_parts(canonical, &written, &mut parts)?;
         }
-        "@value" | "@test" => parts.signature = Some(inputs.signature(identity)?),
+        "@value" | "@test" => parts.signature = Some(inputs.signature(declaration)?),
         "@type" => type_parts(inputs, declaration, &mut parts)?,
         "@case" => {
             let owner = inputs
-                .resolution
                 .declarations()
-                .iter()
                 .find(|owner| {
                     owner.anchor().kind().as_atom() == "@type"
                         && owner.anchor().package() == declaration.anchor().package()
@@ -1309,7 +1622,7 @@ pub fn claim_of(
                         && owner.anchor().name() == declaration.anchor().owner()
                 })
                 .ok_or_else(|| Omission::new("the case has no owning type"))?;
-            let definition = inputs.definition(owner.identity().as_str())?;
+            let definition = inputs.definition(owner)?;
             parts.signature =
                 Some(case_signature(definition, declaration.anchor().name())?);
             parts.order = Some(case_order(inputs, owner, declaration.anchor().name())?);

@@ -1,0 +1,14 @@
+id = "V2-TOOL-build-unknown"
+rule = "V2-TOOL-build-unknown"
+profile = "nativeV1"
+operation = "workspaceBuild"
+description = "05-tooling.md#build-results: The selected atom must identify a declared binary."
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+target = "@absent"
+
+[expect]
+verdict = "refuted"
+commandResult = "@command.invalidInput"

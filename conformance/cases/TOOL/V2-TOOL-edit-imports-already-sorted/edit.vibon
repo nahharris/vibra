@@ -1,8 +1,8 @@
 {
   plan: {
     schemaVersion: 2u64
-    toolVersion: "0.0.1"
-    workspaceRevision: "sha256:74c374957a286f0c883f7a0a0a54dcd5dcca5d6e66baccbfef7ac0445798744d"
+    toolVersion: "0.0.3"
+    workspaceRevision: "sha256:f9eb802b4bd4459fa55080a477fd556fa7d4304a2d7ff20a4964643cbfd9a0cd"
     operations: [{kind: "@imports" path: "src/app/main.vib"}]
     documents: []
     edits: []
@@ -12,5 +12,5 @@
     complete: true
   }
   applied: true
-  resultingRevision: "sha256:74c374957a286f0c883f7a0a0a54dcd5dcca5d6e66baccbfef7ac0445798744d"
+  resultingRevision: "sha256:f9eb802b4bd4459fa55080a477fd556fa7d4304a2d7ff20a4964643cbfd9a0cd"
 }

@@ -1,77 +1,106 @@
 name: Release
 
-# Pushing a `v*` tag builds the `vibra` binary on every platform CI tests and
-# attaches the bare binaries, one checksum file each, and the LICENSE to the
-# GitHub release of that tag, creating the release if it does not exist.
-# Running the workflow by hand with a tag name does the same for an existing
-# tag, which is how a release made before this workflow gets its binaries.
+# Build the tag once per supported host. Publish only the bundles that
+# passed the installer and offline comparison checks on those hosts.
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing tag to build and attach binaries to
+        description: Existing release tag to package
         required: true
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
 
 jobs:
-  release:
-    name: release ${{ github.event.inputs.tag || github.ref_name }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ env.TAG }}
-
-      - name: Create the release if the tag has none, and attach the license
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --title "$TAG" --prerelease --generate-notes
-          fi
-          gh release upload "$TAG" LICENSE --clobber
-
-  binary:
-    name: binary (${{ matrix.os }})
-    needs: release
+  package:
+    name: Package (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-26.04, windows-2025-vs2026, macos-26]
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ env.TAG }}
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
 
-      - name: Install pinned toolchain
-        run: rustup toolchain install
-
-      - name: Build
-        run: cargo build --release --locked -p vibra-cli
-
-      # The asset is the executable itself, named by tag and target triple.
-      - name: Name the binary and checksum it
+      - name: Install pinned toolchain and fetch locked dependencies
         shell: bash
         run: |
-          triple=$(rustc -vV | sed -n 's/^host: //p')
-          suffix=""
-          if [ "${{ runner.os }}" = "Windows" ]; then suffix=".exe"; fi
-          asset="vibra-$TAG-$triple$suffix"
-          mkdir dist
-          cp "target/release/vibra$suffix" "dist/$asset"
-          (cd dist && if command -v sha256sum >/dev/null; then sha256sum "$asset"; else shasum -a 256 "$asset"; fi > "$asset.sha256")
-          echo "ASSET=$asset" >> "$GITHUB_ENV"
+          rustup toolchain install
+          cargo fetch --locked
 
-      - name: Attach to the release
+      - name: Build the bundle and verify installation
+        shell: bash
+        run: bash .github/scripts/package.sh "$TAG"
+
+      - name: Compare two offline builds from the installed bundle
+        id: compare_pairs
+        shell: bash
+        run: bash .github/scripts/check-reproduction.sh dist/installed
+
+      - name: Retain raw output pairs after a failed comparison
+        if: failure() && steps.compare_pairs.outcome == 'failure' && steps.compare_pairs.outputs.pairs != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: compared-pairs-${{ runner.os }}-${{ github.run_attempt }}
+          path: ${{ steps.compare_pairs.outputs.pairs }}
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Record the source revision of this bundle
+        shell: bash
+        run: git rev-parse HEAD > "dist/$ASSET.revision"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle-${{ matrix.os }}
+          path: |
+            dist/${{ env.ASSET }}
+            dist/${{ env.ASSET }}.sha256
+            dist/${{ env.ASSET }}.revision
+          if-no-files-found: error
+          overwrite: true
+
+  release:
+    name: Publish ${{ github.event.inputs.tag || github.ref_name }}
+    needs: package
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bundle-*
+          merge-multiple: true
+          path: dist
+
+      - name: Check all three revisions and checksums before publishing
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" "dist/$ASSET" "dist/$ASSET.sha256" --clobber
+        run: |
+          revision=$(git rev-parse HEAD)
+          cd dist
+          files=()
+          for suffix in x86_64-pc-windows-msvc.zip x86_64-unknown-linux-gnu.tar.gz aarch64-apple-darwin.tar.gz; do
+            asset="vibra-$TAG-$suffix"
+            test "$(cat "$asset.revision")" = "$revision"
+            sha256sum "$asset" | cmp - "$asset.sha256"
+            files+=("$asset" "$asset.sha256")
+          done
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --title "$TAG" --prerelease --generate-notes
+          fi
+          gh release upload "$TAG" ../LICENSE "${files[@]}" --clobber

@@ -179,6 +179,8 @@ pub enum ConformanceOperation {
     WorkspaceRun,
     /// The same tree: one suite result.
     WorkspaceTest,
+    /// Build one binary without launching it, through the installed CLI.
+    WorkspaceBuild,
 }
 
 impl ConformanceOperation {
@@ -196,6 +198,7 @@ impl ConformanceOperation {
         Self::Eval,
         Self::WorkspaceRun,
         Self::WorkspaceTest,
+        Self::WorkspaceBuild,
     ];
 
     /// The spelling used by `case.toml`.
@@ -214,6 +217,7 @@ impl ConformanceOperation {
             Self::Eval => "eval",
             Self::WorkspaceRun => "workspaceRun",
             Self::WorkspaceTest => "workspaceTest",
+            Self::WorkspaceBuild => "workspaceBuild",
         }
     }
 
@@ -224,6 +228,7 @@ impl ConformanceOperation {
     pub const fn profile(self) -> ConformanceProfile {
         match self {
             Self::Reader => ConformanceProfile::ReaderV2,
+            Self::WorkspaceBuild => ConformanceProfile::NativeV1,
             Self::ProjectDecode
             | Self::SourceGraph
             | Self::Resolve
@@ -286,6 +291,8 @@ impl FromStr for ConformanceOperation {
 pub struct CaseObservation {
     /// The verdict the handler observed.
     pub verdict: Verdict,
+    /// Result and portable identity of a public build.
+    pub build: Option<crate::BuildFacts>,
     /// Diagnostics in emission order.
     pub diagnostics: Vec<Diagnostic>,
     /// The `@tree.v2` observation.
@@ -325,6 +332,7 @@ impl CaseObservation {
     pub const fn new(verdict: Verdict) -> Self {
         Self {
             verdict,
+            build: None,
             diagnostics: Vec::new(),
             tree: None,
             formatted: None,

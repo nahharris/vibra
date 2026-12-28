@@ -23,7 +23,7 @@ case's input bytes and the toolchain record, with no code of the engine:
   name ends `.vibon` and does not begin with `.`, identified by that path
   from the tree's root;
 - the `toolchain` record, identified `@toolchain`, is the canonical bytes of
-  the `@toolchain.v2` document of release 0.0.2, whose `stdlib` is `sha256:`
+  the `@toolchain.v2` document of release 0.0.3, whose `stdlib` is `sha256:`
   and the SHA-256 of the canonical bytes of `stdlib/manifest.vibon`.
 
 The revision is `sha256:` and the SHA-256 of `vibraWorkspaceRevisionV2`, one
@@ -140,7 +140,7 @@ function Get-ToolchainRecord {
     $manifest = [System.IO.File]::ReadAllText($manifestPath, $utf8)
     $canonical = ConvertTo-CanonicalLayout $manifest
     $stdlib = Get-Sha256Hex $utf8.GetBytes($canonical)
-    '{format: @toolchain.v2 version: "0.0.2" grammar: "sourceV2" checker: ' +
+    '{format: @toolchain.v2 version: "0.0.3" grammar: "sourceV2" checker: ' +
     '"staticV2" stdlib: "' + $stdlib + '" drivers: "systemV2" policy: ' +
     '"scopePolicyV1" registry: {major: 2u32 minor: 0u32}}'
 }

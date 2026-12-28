@@ -26,7 +26,10 @@ use vibra_conformance::parity::{
     Inventory, NATIVE_BUILD_OWNER, NATIVE_POSIX_OWNER, NATIVE_WINDOWS_OWNER,
     PARITY_HEADER, ParityError, Support, gaps_path, parity_path, pending_owner,
 };
-use vibra_conformance::{Case, ConformanceOperation, Corpus, workspace_root};
+use vibra_conformance::{
+    Case, CaseStatus, ConformanceOperation, ConformanceProfile, ConformanceRunner,
+    Corpus, Verdict, standard_dispatcher, workspace_root,
+};
 use vibra_exec::INTRINSIC_ROWS;
 use vibra_host::recipe::{PROVIDERS, Provider};
 use vibra_host::system::has_driver;
@@ -667,6 +670,41 @@ fn executable_operations() -> BTreeMap<&'static str, &'static Case> {
     operations
 }
 
+fn assert_installed_build_inventory() {
+    let cli = std::path::Path::new(env!("CARGO_BIN_EXE_vibra-conformance"))
+        .with_file_name(format!("vibra{}", std::env::consts::EXE_SUFFIX));
+    let output = std::process::Command::new(cli)
+        .args(["--format", "json", "help"])
+        .output()
+        .expect("installed CLI help");
+    assert!(output.status.success(), "{output:?}");
+    let doc: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    vibra_schema::validate_command_result(&doc).unwrap();
+    let capabilities = doc["payload"]["capabilities"]
+        .as_array()
+        .expect("capabilities");
+    let mut builds = capabilities.iter().filter(|row| row["command"] == "build");
+    let build = builds.next().expect("build capability");
+    assert!(builds.next().is_none(), "duplicate build capability");
+    assert_eq!(build["supported"], true);
+    assert_eq!(build["operations"], serde_json::json!(["workspaceBuild"]));
+    assert_eq!(build["profiles"], serde_json::json!(["nativeV1"]));
+    // The public build operation has no MCP counterpart or command alias.
+    let mut servers = capabilities.iter().filter(|row| row["command"] == "mcp");
+    let server = servers.next().expect("mcp capability");
+    assert!(servers.next().is_none(), "duplicate mcp capability");
+    assert_eq!(server["operations"], serde_json::json!([]));
+    for row in capabilities {
+        let operations = row["operations"].as_array().expect("operations");
+        if operations
+            .iter()
+            .any(|operation| operation == "workspaceBuild")
+        {
+            assert_eq!(row["command"], "build", "{row}");
+        }
+    }
+}
+
 /// The commands that make an executable for a target triple, each with whether
 /// `vibra` supports it: the lines of the command table that take `--target`.
 fn build_commands() -> BTreeMap<String, bool> {
@@ -763,7 +801,23 @@ impl Truth {
     /// target has no such column: its build refuses its own platform.
     fn new() -> Self {
         match native_target() {
-            Ok(_) => Self::of(Executor::Native, Column::host(), true),
+            Ok(_) => {
+                let truth = Self::of(Executor::Native, Column::host(), true);
+                // Never let the source table alone qualify the host. The
+                // synthetic columns in asking() cannot run a foreign CLI.
+                assert_eq!(truth.commands.get("build"), Some(&true));
+                assert_installed_build_inventory();
+                let control = case("V2-TOOL-build-default");
+                let manifest = control.manifest();
+                assert_eq!(manifest.operation.as_str(), "workspaceBuild");
+                assert_eq!(manifest.expectations.verdict, Verdict::Accepted);
+                let report = ConformanceRunner::new(standard_dispatcher())
+                    .without_cache()
+                    .run_case(control);
+                assert_eq!(report.status, CaseStatus::Passed, "{report:?}");
+                assert_eq!(report.provided_profile, Some(ConformanceProfile::NativeV1));
+                truth
+            }
             Err(_) => Self::of(Executor::Stepper, Column::host(), false),
         }
     }
@@ -1150,6 +1204,14 @@ fn atk_native_gaps_complete_and_true() {
         !linked && host.is_some()
     );
     each_fault_is_reported(&text(), &truth);
+    if let Some(column) = truth.native {
+        let mut missing = truth;
+        missing.commands.insert("build".to_owned(), false);
+        assert_eq!(
+            faults(&parse(&text()), &lists(), &missing),
+            [Fault::Untrue(GapKind::Command, "build".to_owned(), column)]
+        );
+    }
 }
 
 /// The host decides which column is asked, so each is asked here as its own

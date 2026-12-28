@@ -144,9 +144,10 @@ pub const TOOLCHAIN_SOURCE_ID: &str = "@toolchain";
 #[must_use]
 pub fn toolchain_document(stdlib: &str) -> String {
     format!(
-        "{{format: @toolchain.v2 version: \"0.0.2\" grammar: \"sourceV2\" checker: \
+        "{{format: @toolchain.v2 version: \"{}\" grammar: \"sourceV2\" checker: \
          \"staticV2\" stdlib: {} drivers: \"systemV2\" policy: \"scopePolicyV1\" \
          registry: {{major: 2u32 minor: 0u32}}}}",
+        env!("CARGO_PKG_VERSION"),
         canonical_string(stdlib)
     )
 }

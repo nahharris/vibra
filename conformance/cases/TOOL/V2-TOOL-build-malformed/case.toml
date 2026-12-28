@@ -1,0 +1,14 @@
+id = "V2-TOOL-build-malformed"
+rule = "V2-TOOL-build-malformed"
+profile = "nativeV1"
+operation = "workspaceBuild"
+description = "05-tooling.md#build-results: A selector without its leading at sign fails before capture."
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+target = "app"
+
+[expect]
+verdict = "refuted"
+commandResult = "@command.invalidInput"

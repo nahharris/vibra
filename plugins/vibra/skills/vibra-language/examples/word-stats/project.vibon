@@ -1,1 +1,36 @@
-(record format: @project.v1 package: (record name: "word-stats" version: "0.1.0") targets: (array (record name: @app kind: @bin root: "src/app" entry: @app.main.main effects: (array @std.env.read @std.fs.read @std.io.stdout)) (record name: @stats kind: @lib root: "src/stats")) dependencies: (dict))
+{
+  format: @project.v2
+  package: {name: "wordStats" version: "0.1.0"}
+  targets: [
+    {
+      name: @app
+      kind: @bin
+      root: "src/app"
+      entry: @app.main.main
+      effects: [@std.env.EnvReadArgs @std.fs.DirReadText @std.io.StdoutText]
+      grants: [
+        @args: {provider: @host.env.args resource: {kind: @processArguments} after: []}
+        @notes: {
+          provider: @host.fs.directory
+          resource: {kind: @argumentPath index: 0u64 source: @args}
+          policy: {
+            format: @scopePolicy.v1
+            family: @filesystem
+            expression: {
+              kind: @fileRule
+              root: @notes
+              prefix: []
+              depth: @children
+              actions: [@read]
+              names: {kind: @suffix value: ".txt"}
+            }
+          }
+          after: [@args]
+        }
+        @out: {provider: @host.io.stdout resource: {kind: @processStream} after: []}
+      ]
+    }
+    {name: @stats kind: @lib root: "src/stats"}
+  ]
+  dependencies: [:]
+}

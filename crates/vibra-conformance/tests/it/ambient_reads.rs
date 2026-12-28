@@ -41,7 +41,7 @@ const TOOLING_EXCEPTIONS: &[(&str, &str)] = &[
     ),
     (
         "vibra-build",
-        "reads the environment, the registry through `reg.exe`, and the filesystem to find the linker, and starts it, all in its module `system` (`the_build_driver_reads_the_machine_in_one_module`)",
+        "finds and starts the linker. The installer checks the package and writes a new installation. Each target uses its own `system` module (`the_build_driver_reads_the_machine_in_one_module`)",
     ),
     (
         "vibra-fs-scope",
@@ -100,12 +100,12 @@ fn host_reads_outside_system(files: &[(String, String)]) -> Vec<String> {
     found
 }
 
-/// The sources of `vibra-host/src`, by their paths below it.
-fn host_sources(root: &Path) -> Vec<(String, String)> {
-    let source_root = root.join("crates").join("vibra-host").join("src");
+/// The sources of a crate, by their paths below its `src` directory.
+fn crate_sources(root: &Path, name: &str) -> Vec<(String, String)> {
+    let source_root = root.join("crates").join(name).join("src");
     let mut sources = Vec::new();
     rust_sources(&source_root, &mut sources);
-    assert!(!sources.is_empty(), "vibra-host has no sources");
+    assert!(!sources.is_empty(), "{name} has no sources");
     sources
         .into_iter()
         .map(|path| {
@@ -195,7 +195,8 @@ fn the_tooling_exceptions_and_the_provider_crate_exist_and_the_provider_does_rea
 /// drivers, under `src/system/`.
 #[test]
 fn the_host_reads_ambient_state_only_in_its_system_drivers() {
-    let outside = host_reads_outside_system(&host_sources(&workspace_root()));
+    let outside =
+        host_reads_outside_system(&crate_sources(&workspace_root(), "vibra-host"));
     assert!(
         outside.is_empty(),
         "`vibra-host` reads ambient state outside `src/system/`:\n{}",
@@ -208,7 +209,7 @@ fn the_host_reads_ambient_state_only_in_its_system_drivers() {
 /// environment, the clocks, and random need is named under `src/system/`.
 #[test]
 fn the_host_system_drivers_read_the_process() {
-    let sources = host_sources(&workspace_root());
+    let sources = crate_sources(&workspace_root(), "vibra-host");
     let named = sources
         .iter()
         .filter(|(path, _)| path.starts_with(HOST_SYSTEM_DIRECTORY))
@@ -257,24 +258,42 @@ fn atk_ambient_read_outside_system() {
     assert!(host_reads_outside_system(&system).is_empty());
 }
 
-/// The build driver is exempt from the scan above as a crate, and held to a
-/// narrower rule here: every ambient read, process, and filesystem call of the
-/// crate is in its module `system`.
+/// Each target has one module for ambient access. Compare complete
+/// paths below `src` so a matching file name alone is insufficient.
+const BUILD_MODULES: [&str; 2] = ["system.rs", "bin/vibra-install/system.rs"];
+
+fn build_readers(files: &[(String, String)]) -> BTreeSet<&str> {
+    files
+        .iter()
+        .filter(|(_, source)| !ambient_references(source).is_empty())
+        .map(|(path, _)| path.as_str())
+        .collect()
+}
+
 #[test]
 fn the_build_driver_reads_the_machine_in_one_module() {
-    let found = scan(&workspace_root(), "vibra-build");
-    assert!(
-        found.iter().any(|line| line.contains("system.rs:")),
-        "the audit is not vacuous: the module `system` reads the machine"
-    );
-    let outside = found
-        .iter()
-        .filter(|line| !line.contains("system.rs:"))
-        .collect::<Vec<_>>();
-    assert!(
-        outside.is_empty(),
-        "ambient reads outside the module `system`:\n{outside:?}"
-    );
+    let sources = crate_sources(&workspace_root(), "vibra-build");
+    assert_eq!(build_readers(&sources), BTreeSet::from(BUILD_MODULES));
+}
+
+#[test]
+fn an_unrelated_system_module_is_not_an_installer() {
+    let files = [
+        ("system.rs".to_owned(), "use std::env;".to_owned()),
+        ("other/system.rs".to_owned(), "use std::fs;".to_owned()),
+        (
+            "bin/vibra-install/main.rs".to_owned(),
+            "use std::env;".to_owned(),
+        ),
+        (
+            "bin/vibra-install/system.rs".to_owned(),
+            "use std::fs;".to_owned(),
+        ),
+    ];
+    let allowed = BTreeSet::from(BUILD_MODULES);
+    let readers = build_readers(&files);
+    let outside = readers.difference(&allowed).copied().collect::<Vec<_>>();
+    assert_eq!(outside, ["bin/vibra-install/main.rs", "other/system.rs"]);
 }
 
 #[test]
@@ -364,10 +383,10 @@ fn atk_read_after_a_test_only_item() {
     );
 }
 
-/// The runner judges every case through an in-process handler. The one process
-/// it starts is the linked executable of a case, in `differential.rs`.
+/// Only the differential harness launches a compiled case. Public builds
+/// may invoke the installed CLI, never the selected executable.
 #[test]
-fn the_runner_starts_only_the_executable_of_a_case() {
+fn the_runner_starts_only_the_installed_cli_and_differential_cases() {
     let root = workspace_root()
         .join("crates")
         .join("vibra-conformance")
@@ -378,15 +397,23 @@ fn the_runner_starts_only_the_executable_of_a_case() {
     assert!(!sources.is_empty(), "vibra-conformance has no sources");
     for path in sources {
         let source = std::fs::read_to_string(&path).expect("readable source");
+        if path == root.join("workspace_build.rs") {
+            assert!(source.contains("Command::new(&installed.cli)"));
+            assert!(source.contains("process::run(&mut command,"));
+        }
         for _ in source.matches("Command::new") {
             users.push(path.clone());
         }
     }
     // The separate baseline binary probes the machine and tool versions.
-    // The corpus runner still starts only the case executable.
+    // Each caller constructs exactly one command.
     users.sort();
     assert_eq!(
         users,
-        [root.join("bin/baseline.rs"), root.join("differential.rs")]
+        [
+            root.join("bin/baseline.rs"),
+            root.join("differential.rs"),
+            root.join("workspace_build.rs"),
+        ]
     );
 }

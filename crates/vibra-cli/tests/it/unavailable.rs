@@ -7,9 +7,9 @@ use crate::support::{envelope, run};
 
 #[test]
 fn unavailable_command() {
-    let (code, document) = envelope(&["--format", "json", "build"]);
+    let (code, document) = envelope(&["--format", "json", "project", "inspect"]);
     assert_eq!(code, 4);
-    assert_eq!(document["command"], "build");
+    assert_eq!(document["command"], "project inspect");
     assert_eq!(document["status"], "unsupported");
     assert_eq!(document["result"], "@command.unavailable");
     assert_eq!(document["workspaceRevision"], json!(null));
@@ -32,9 +32,9 @@ fn unavailable_command() {
     assert_eq!(diagnostic["fixes"], json!([]));
     let notes = diagnostic["notes"].as_array().expect("notes");
     assert!(
-        notes
-            .iter()
-            .any(|note| note.as_str().is_some_and(|text| text.contains("`build`"))),
+        notes.iter().any(|note| note
+            .as_str()
+            .is_some_and(|text| text.contains("`project inspect`"))),
         "a note names the command: {notes:?}"
     );
 }
@@ -70,30 +70,27 @@ fn unavailable_each() {
         checked += 1;
     }
     assert_eq!(
-        checked, 7,
+        checked, 6,
         "every line of the inventory but `help`, `fmt`, `check`, `lint`, `test`, `run`, `approve`, \
-         `eval`, `query`, `reference`, the written edits, `edit rename`, `edit imports`, and `edit fix`"
+         `build`, `eval`, `query`, `reference`, the written edits, `edit rename`, `edit imports`, and `edit fix`"
     );
 }
 
 #[test]
 fn well_formed_lines_with_operands_and_options_are_unavailable() {
-    let lines: [&[&str]; 13] = [
+    let lines: [&[&str]; 10] = [
         &["project", "init"],
         &["project", "init", "dest"],
         &["project", "inspect"],
         &["project", "add", "target", "(record name: @app)", "--write"],
         &["project", "remove", "dependency", "@lib", "--write"],
         &["project", "sync"],
-        &["build", "@app"],
-        &["build"],
-        &["build", "@app", "--target", "x86_64-pc-windows-msvc"],
         &["project", "remove", "target", "@app"],
         &["mcp"],
         &["mcp", "--read-only", "x"],
         &["check", "--write-nothing"],
     ];
-    for line in &lines[..12] {
+    for line in &lines[..9] {
         let mut arguments = vec!["--format", "json"];
         arguments.extend_from_slice(line);
         let (code, document) = envelope(&arguments);
@@ -102,18 +99,18 @@ fn well_formed_lines_with_operands_and_options_are_unavailable() {
     }
     // The last row is not well formed: it names an option no line has.
     let mut arguments = vec!["--format", "json"];
-    arguments.extend_from_slice(lines[12]);
+    arguments.extend_from_slice(lines[9]);
     assert_eq!(run(&arguments).code, 2);
 }
 
 #[test]
 fn unavailable_in_human_format_is_one_line_on_standard_error() {
-    let outcome = run(&["build", "@app"]);
+    let outcome = run(&["project", "inspect"]);
     assert_eq!(outcome.code, 4);
     assert!(outcome.stdout.is_empty());
     assert_eq!(outcome.stderr.lines().count(), 1, "{:?}", outcome.stderr);
     assert!(outcome.stderr.starts_with("@error @tool.unavailable:"));
-    assert!(outcome.stderr.contains("`build`"));
+    assert!(outcome.stderr.contains("`project inspect`"));
 }
 
 #[test]

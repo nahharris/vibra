@@ -1,113 +1,48 @@
-# `vibra` CLI machine contract (pre-alpha)
+# Working with the v0.0.3 CLI
 
-The normative text is `docs/spec/05-tooling.md` in the Vibra repository, and
-the schemas are `crates/vibra-schema/schemas/v2/`. This page summarizes what
-an agent needs in order to read results.
+Read the [command surface](https://github.com/nahharris/vibra/blob/main/docs/spec/05-tooling.md#command-surface)
+for the grammar. `vibra --help` marks unavailable lines. `vibra reference commands`
+reports the command inventory in VIBON. `vibra reference schemas` gives
+the installed JSON schemas.
 
-## JSON envelope
-
-`vibra --format json <command>` writes exactly one JSON document to stdout,
-for every command and every outcome. Diagnostics are also written to stderr
-in human form.
-
-```json
-{
-  "schemaVersion": 2,
-  "toolVersion": "0.0.1",
-  "command": "check",
-  "workspaceRevision": "sha256:…",
-  "status": "passed",
-  "result": "@command.ok",
-  "diagnostics": [],
-  "limits": {"profile": "m1Default", "reached": [], "complete": true},
-  "payload": {"accepted": true, "obligations": []}
-}
-```
-
-- `result` is one of `@command.ok`, `@command.diagnostics`,
-  `@command.testFailed`, `@command.invalidInput`,
-  `@command.operationalFailure`, `@command.unavailable`, `@command.trap`, or
-  `@command.programFailed`. It fixes the exit code.
-- `status` is `passed`, `refuted`, `unknown`, or `unsupported`. The result
-  fixes it: `passed` for `@command.ok`, `refuted` for diagnostics and failed
-  tests, `unsupported` for `@command.unavailable`, and `unknown` for the rest.
-  A reached limit makes it `unknown`.
-- `workspaceRevision` identifies the snapshot the command read. It is `null`
-  for `help`, for invalid input, and when no project was found.
-- Invalid input (a bad flag, an unknown target, an unknown or malformed test
-  selector) has no diagnostics, a `null` revision, and the payload `{}`.
-- `limits.reached` lists the limits a command hit, such as `"memory"`, and
-  `complete` is then `false`.
-
-## Diagnostic document
-
-```json
-{
-  "schemaVersion": 2,
-  "code": "@type.mismatch",
-  "level": "@error",
-  "message": "expected `Str`, found `I32`",
-  "primarySpan": {
-    "sourceId": "src/hello/greeting.vib",
-    "start": 230, "end": 235,
-    "startPosition": {"line": 14, "column": 9},
-    "endPosition": {"line": 14, "column": 14}
-  },
-  "related": [],
-  "notes": [],
-  "fixes": []
-}
-```
-
-`level` is `@error` or `@warning`; only errors block `check` and `test`.
-`start` and `end` are byte offsets; lines and columns are 1-based.
-`sourceId` is `project.vibon` for a problem in the project file. `related`
-spans usually explain *why*. Codes are camelCase atoms in the closed
-registry of `docs/spec/07-diagnostics-and-conformance.md`.
-
-## Payloads
-
-| Command | `payload` |
+| Command | Use |
 | --- | --- |
-| `help` | `{"usage": string, "capabilities": [{"command", "supported", "operations", "profiles", "schemaIds"}]}` |
-| `fmt` | `{"path": string, "changed": bool, "written": bool, "text": string \| null}`. A preview carries the canonical `text`; a successful `--write` has `text: null` |
-| `check` | `{"accepted": bool, "obligations": [ObligationRecord]}` |
-| `test` | `{"selected": int, "passed": int, "failed": int, "tests": [TestItem]}` |
+| `fmt PATH` | Preview one source or VIBON file. Add `--write` to apply. |
+| `check [TARGET]` | Check the workspace or one target such as `@app`. |
+| `lint [TARGET]` | Inspect findings and review proposed fixes before a write. |
+| `test [TEST]` | Run all tests or one selector such as `@tests.greeting."greets by name"`. |
+| `run [TARGET] [-- ARG...]` | Execute a binary entry on the interpreter. Tokens after `--` are its arguments. |
+| `approve TARGET` | Review the proposed approval. Writing it records a trust decision. |
+| `eval SUBJECT [--arg VIBON]...` | Evaluate a bounded pure expression with explicit operands. |
+| `build [TARGET] [--target TRIPLE]` | Build for this host. Omit the target when the project has one binary. |
+| `query SUBJECT` | Inspect an entity or position and its available metadata. |
+| `reference KIND` | Read the grammar, diagnostic registry, commands, schemas or examples. |
+| `edit` | Use `replace`, `insert`, `remove`, `plan`, `rename`, `imports` or `fix`. Inspect the preview and any approvals the write would void. |
+| `help` | Read command availability, operations, profiles and schema identifiers. |
 
-`TestItem`:
+`project init`, `project inspect`, `project add`, `project remove`,
+`project sync` and `mcp` are unavailable. Write project files directly.
+The CLI has no backend selector for `run` or `test`.
 
-```json
-{
-  "name": "@tests.greeting::\"greets by name\"",
-  "result": "@test.assertionFailed",
-  "status": "refuted",
-  "failure": {
-    "kind": "assertion",
-    "assertion": "assert.equal",
-    "expected": "\"Hi, Ada!\"",
-    "actual": "\"Hello, Ada!\"",
-    "primarySpan": {"sourceId": "tests/greeting.vib", "…": "…"},
-    "observationError": null
-  },
-  "trap": null,
-  "auditTrace": [],
-  "diagnostics": []
-}
-```
+## Reading a result
 
-The test results are `@test.passed`, `@test.assertionFailed`,
-`@test.invalid` (a static error in the selection, so nothing ran),
-`@test.unavailable` (the test uses a form this build cannot run),
-`@test.trap`, and `@test.exhausted` (the test ran out of memory, which makes
-the command `@command.operationalFailure`). An item's `status` is that of the
-corresponding command result, and its `diagnostics` lists the codes of the
-envelope's diagnostics that concern the item.
+With `--format json`, read one envelope from stdout. Use the command's
+versioned schema. Inspect `result`, `status`, `limits.complete` and
+`diagnostics` before acting on the payload. Logs go to stderr. For
+`run` the program streams are captured in the payload. The application
+exit code is distinct from the CLI's exit code.
 
-## Selectors and targets
+| Exit | Result | Action |
+| --- | --- | --- |
+| 0 | `@command.ok` | Read the successful payload. |
+| 1 | `@command.diagnostics`, `@command.testFailed` | Inspect the diagnostics or selected test outcomes. |
+| 2 | `@command.invalidInput` | Correct the invocation or selector. |
+| 3 | `@command.operationalFailure` | Inspect startup, host, tool or memory limits. |
+| 4 | `@command.unavailable` | Check the installed capability inventory. |
+| 5 | `@command.trap` | Preserve a small reproducer and diagnostic origin. |
+| 6 | `@command.programFailed` | Inspect the program's nonzero application code. |
 
-- `TARGET` is an atom equal to a target `name`, for example `@hello`. It is
-  never a path.
-- `TEST` is `@tests.<module.path>::"<exact name>"`: the test module's atom,
-  `::`, and the test's name as one canonical string literal (escape `"` and
-  `\`), with no other whitespace.
-- An unknown target or test is `@command.invalidInput` (exit 2).
+A source diagnostic can have a file and primary span, related spans
+and notes. A locationless diagnostic needs no guessed source position.
+An invalid invocation has an empty payload and no diagnostic. Keep
+unknown outcomes distinct from refuted claims and failed tests.

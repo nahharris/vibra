@@ -3,21 +3,20 @@
 | Release | Phase | Outcome | Exit evidence |
 | --- | --- | --- | --- |
 | [v0.0.1](v0.0.1/README.md) | Pre-alpha, shipped | Checked language in the earlier S-expression surface, interpreter, effects, and conformance | [M4 exit evidence](v0.0.1/m4/exit-evidence.md) |
-| [v0.0.2](v0.0.2/README.md) | Pre-alpha, in progress | The language of the active specification on the interpreter, grants, an agent repair loop, and a first native slice | [Repair a seeded defect and run one native fixture](v0.0.2/README.md#release-gate) |
-| [v0.0.3](v0.0.3/README.md) | Pre-alpha, planned | Native executables on Windows, Linux, and macOS; `vibra build` | [Interpreter parity and reproducible artifacts on all three targets](v0.0.3/README.md#release-gate) |
+| [v0.0.2](v0.0.2/README.md) | Pre-alpha, milestones complete | The language of the active specification on the interpreter, grants, an agent repair loop, and a first native slice | [Repair a seeded defect and run one native fixture](v0.0.2/README.md#release-gate) |
+| [v0.0.3](v0.0.3/README.md) | Pre-alpha, M3 in progress | Native executables on Windows, Linux, and macOS and `vibra build` | [Three-platform parity](v0.0.3/m2/exit.md) · [Build and distribution gate](v0.0.3/m3/README.md) |
 | [v0.0.4](v0.0.4/README.md) | Pre-alpha, planned | Dependencies, tool adapters, and bounded local concurrency | [Use and upgrade a real dependency; exercise two workers](v0.0.4/README.md#release-gate) |
 | [v0.0.5](v0.0.5/README.md) | Pre-alpha, planned | Service behavior and selected recovery profiles | [The pending-save service case under failure injection](v0.0.5/README.md#release-gate) |
 | Later v0.0.x | Pre-alpha | Scope assigned as proposals mature | |
 | v0.1.0 | First alpha | Goal to be defined during pre-alpha | |
 | v1.0.0 | Stable | Scope to be defined | |
 
-Only v0.0.1 has shipped. The repository's `vibra` binary implements the
-language of the active [specification](../spec/00-charter.md) as far as the
-milestones of v0.0.2 have landed: milestone 1 checks, formats, and tests pure
-programs, and milestone 2 checks effect rows and grant bindings and runs a
-command-line program under `vibra run` with the grants its project file binds,
-in a fake world or against the real console, environment, clocks, and random
-source, with real directories on Windows. The existing v0.1.x Git tags belong
+Only v0.0.1 has shipped. The [feature map](../manual/features.md) tracks
+the active implementation. The [command inventory](../manual/tooling.md#command-inventory)
+includes interpreter execution, revision-bound edits and native builds
+for the current host. [M3](v0.0.3/m3/README.md#step-table) records
+reproduction, installation and qualification on each supported platform.
+The existing v0.1.x Git tags belong
 to the [archived implementation](../../archive/pre-v1/ARCHIVE.md).
 
 The [scratchpad](scratchpad/README.md) holds unscheduled research and the

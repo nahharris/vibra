@@ -149,16 +149,130 @@ jobs:
       - name: Runtime archive, harness profile
         run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
 
+      - name: Verify Linux startup with a missing stream and a file-backed random source
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          if [[ ! -x /usr/bin/strace ]]; then
+            sudo -n apt-get update
+            sudo -n apt-get install -y --no-install-recommends strace
+          fi
+          bash .github/scripts/check-random.sh
+
       - name: Tests
+        shell: bash
         run: >-
           cargo test --locked --offline --workspace --all-targets --all-features
           --exclude vibra-cli --exclude vibra-workspace
           --exclude vibra-conformance --exclude vibra-types
+          | tee "$RUNNER_TEMP/host-tests.log"
+
+      # The full workspace suite runs on Linux and on pushes to main.
+      - name: Check portable identity and entry evidence
+        if: runner.os == 'Windows' && github.event_name == 'pull_request'
+        run: >-
+          cargo test --locked --offline -p vibra-workspace --all-features
+          --lib --test it -- build_identity:: build_evidence:: identity::evidence::
+
+      - name: Exercise the installed CLI, refusal paths and interpreter isolation
+        if: ${{ runner.os == 'Windows' }}
+        shell: bash
+        run: bash .github/scripts/check-build.sh
+
+      - name: Refuse substituted tools and restore the pinned selection
+        shell: bash
+        run: bash .github/scripts/check-substitutions.sh
+
+      - name: Record publication, filesystem coverage and relocated exit
+        shell: bash
+        run: |
+          echo "image $ImageOS $ImageVersion"
+          for group in contention crash faults guards reader retirement writer; do
+            grep -F "system::publication::tests::${group}::" "$RUNNER_TEMP/host-tests.log"
+          done
+          # Keep per-volume NOT RUN explanations visible even when all Rust tests pass.
+          cargo test --locked --offline -p vibra-build --all-features --lib -- \
+            writer::a_substituted_ guards::acquiring_the_manifest_hold --show-output
+          cargo test --locked --offline -p vibra-fs-scope --all-features --test it -- retire:: --show-output
+          cargo test --locked --offline -p vibra-build --all-features --test it -- pair:: --show-output
+
+      - name: Verify build identities, installed pins and runtime admission
+        shell: bash
+        run: bash .github/scripts/check-identity.sh
+
+  # The clean install consumes only the release bundle and trial inputs.
+  # Build them alongside the host suites so a repair failure is visible
+  # without waiting for the development-profile tests to finish.
+  package:
+    name: Release package (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025-vs2026, ubuntu-26.04]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install pinned toolchain and fetch locked dependencies
+        shell: bash
+        run: |
+          rustup toolchain install
+          rustc -vV
+          cargo fetch --locked
+
+      - name: Build and inspect the release bundle
+        shell: bash
+        run: bash .github/scripts/package.sh "v0.0.3-ci.$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+
+      - name: Compare two offline builds with the installed release package
+        id: compare_release_pairs
+        shell: bash
+        run: bash .github/scripts/check-reproduction.sh dist/installed
+
+      - name: Retain raw output pairs after a failed comparison
+        if: failure() && steps.compare_release_pairs.outcome == 'failure' && steps.compare_release_pairs.outputs.pairs != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: compared-release-pairs-${{ runner.os }}-${{ github.run_attempt }}
+          path: ${{ steps.compare_release_pairs.outputs.pairs }}
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Prepare repair inputs and the independent observer
+        if: runner.os == 'Windows'
+        run: python -B .github/scripts/prepare-install.py kit
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: installer
+          path: |
+            dist/*.zip
+            dist/*.zip.sha256
+          if-no-files-found: error
+          overwrite: true
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: repair-inputs
+          path: kit/install
+          if-no-files-found: error
+          overwrite: true
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: process-observer
+          path: kit/runtime
+          if-no-files-found: error
+          overwrite: true
 
   # The four suites that take minutes, one job each, so the pipeline takes as
   # long as the slowest of them and not their sum. Three of them drive the
-  # engine through code that does not differ by platform, so a pull request
-  # runs them on Linux alone; `main` runs them on the three platforms.
+  # engine through code that does not differ by platform. A pull request
+  # runs those suites in full on Linux and the build identity and evidence
+  # tests on all three platforms. `main` runs every suite on each platform.
   # `vibra-conformance` holds the controls of the comparison of the executors and
   # of the parity and gap inventories, whose answers differ by platform, so a
   # pull request runs it on the three, where it links and runs executables. The
@@ -193,13 +307,36 @@ jobs:
       - name: Fetch locked dependencies
         run: cargo fetch --locked
 
+      - name: Runtime archive, system profile
+        if: ${{ matrix.package == 'vibra-cli' || matrix.package == 'vibra-conformance' }}
+        run: cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
+
+      - name: Install the public CLI and its system archive beside the runner
+        if: ${{ matrix.package == 'vibra-conformance' || matrix.package == 'vibra-cli' }}
+        shell: bash
+        run: bash .github/scripts/install-cli.sh
+
       # The executables of the cases are linked against it.
       - name: Runtime archive, harness profile
         if: matrix.package == 'vibra-conformance'
         run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
 
       - name: Tests
+        if: ${{ matrix.package != 'vibra-conformance' && (matrix.package != 'vibra-cli' || runner.os != 'Linux') }}
         run: cargo test --locked --offline -p ${{ matrix.package }} --all-targets --all-features
+
+      - name: Run the conformance suite and confirm the installed command inventory ran
+        if: matrix.package == 'vibra-conformance'
+        shell: bash
+        run: |
+          cargo test --locked --offline -p vibra-conformance --all-targets --all-features | tee "$RUNNER_TEMP/host-tests.log"
+          grep -F 'test coverage::gaps::atk_native_gaps_complete_and_true ... ok' "$RUNNER_TEMP/host-tests.log"
+          bash .github/scripts/check-boundaries.sh
+
+      - name: Run the full CLI and schema suites and record installed builds
+        if: ${{ matrix.package == 'vibra-cli' && runner.os == 'Linux' }}
+        shell: bash
+        run: bash .github/scripts/check-build.sh
 
       # `COMMAND_STACK` is sized from the stack an unoptimized build needs
       # (`vibra-workspace`, `nesting.rs`), and the optimized test build needs
@@ -249,6 +386,13 @@ jobs:
       - name: Runtime archive, harness profile
         run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
 
+      - name: Runtime archive, system profile
+        run: cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
+
+      - name: Install the public CLI and its system archive beside the runner
+        shell: bash
+        run: bash .github/scripts/install-cli.sh
+
       # This is the internal runner, not a user-facing `vibra` binary. It
       # executes the checked-in cases through the real handlers and exits
       # nonzero on a failed or unavailable case. It prints the link tools it
@@ -268,6 +412,20 @@ jobs:
       - name: Run fuzz smoke
         if: runner.os == 'Linux'
         run: cargo run --locked --offline -p vibra-conformance --bin fuzz -- --profile ci-smoke
+
+      - name: Compare two offline builds at different paths
+        id: compare_pairs
+        shell: bash
+        run: bash .github/scripts/check-reproduction.sh target/debug
+
+      - name: Retain raw output pairs after a failed comparison
+        if: failure() && steps.compare_pairs.outcome == 'failure' && steps.compare_pairs.outputs.pairs != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: compared-pairs-${{ runner.os }}-${{ github.run_attempt }}
+          path: ${{ steps.compare_pairs.outputs.pairs }}
+          if-no-files-found: warn
+          retention-days: 7
 
   # Every check of macOS in one job, so that a push waits for one machine. A
   # check that fails does not keep the next from running. A pull request leaves
@@ -306,9 +464,18 @@ jobs:
         if: ${{ !cancelled() }}
         run: cargo clippy --locked --offline --workspace --all-targets --all-features -- -D warnings
 
+      - name: Install the public CLI and its system archive beside the runner
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: bash .github/scripts/install-cli.sh
+
       - name: Run the corpus
         if: ${{ !cancelled() }}
-        run: cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases --target aarch64-apple-darwin
+        shell: bash
+        run: >-
+          cargo run --locked --offline -p vibra-conformance --bin vibra-conformance --
+          --root conformance/cases --target aarch64-apple-darwin
+          | tee "$RUNNER_TEMP/corpus.log"
 
       - name: Check native baseline
         if: ${{ !cancelled() }}
@@ -320,10 +487,69 @@ jobs:
       # compiles what they share once.
       - name: Tests
         if: ${{ !cancelled() }}
+        shell: bash
         run: >-
           cargo test --locked --offline --workspace --all-targets --all-features
           --no-fail-fast
           ${{ github.event_name != 'push' && '--exclude vibra-cli --exclude vibra-workspace --exclude vibra-types' || '' }}
+          | tee "$RUNNER_TEMP/host-tests.log"
+
+      - name: Check portable identity and entry evidence
+        if: github.event_name == 'pull_request'
+        run: >-
+          cargo test --locked --offline -p vibra-workspace --all-features
+          --lib --test it -- build_identity:: build_evidence:: identity::evidence::
+
+      - name: Exercise the installed CLI, refusal paths and interpreter isolation
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: bash .github/scripts/check-build.sh
+
+      - name: Refuse a different macOS SDK and restore the pinned selection
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: bash .github/scripts/check-substitutions.sh
+
+      - name: Compare the complete offline Mach-O builds and verify both signatures
+        if: ${{ !cancelled() }}
+        id: compare_pairs
+        shell: bash
+        run: bash .github/scripts/check-reproduction.sh target/debug
+
+      - name: Retain raw output pairs after a failed comparison
+        if: failure() && steps.compare_pairs.outcome == 'failure' && steps.compare_pairs.outputs.pairs != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: compared-pairs-${{ runner.os }}-${{ github.run_attempt }}
+          path: ${{ steps.compare_pairs.outputs.pairs }}
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Record publication, filesystem coverage and relocated exit
+        shell: bash
+        run: |
+          echo "image $ImageOS $ImageVersion"
+          for group in contention crash faults guards reader retirement writer; do
+            grep -F "system::publication::tests::${group}::" "$RUNNER_TEMP/host-tests.log"
+          done
+          # Keep per-volume NOT RUN explanations visible even when all Rust tests pass.
+          cargo test --locked --offline -p vibra-build --all-features --lib -- \
+            writer::a_substituted_ guards::acquiring_the_manifest_hold --show-output
+          cargo test --locked --offline -p vibra-fs-scope --all-features --test it -- retire:: --show-output
+          cargo test --locked --offline -p vibra-build --all-features --test it -- pair:: --show-output
+
+      - name: Verify build identities, installed pins and runtime admission
+        shell: bash
+        run: bash .github/scripts/check-identity.sh
+
+      - name: Confirm the installed command inventory ran and record the corpus totals
+        shell: bash
+        run: |
+          grep -F 'test coverage::gaps::atk_native_gaps_complete_and_true ... ok' "$RUNNER_TEMP/host-tests.log"
+          bash .github/scripts/check-boundaries.sh
+          grep -F 'nativeV1 conformance:' "$RUNNER_TEMP/corpus.log"
+          grep -F ' matched, ' "$RUNNER_TEMP/corpus.log"
+          grep -F 'conformance total:' "$RUNNER_TEMP/corpus.log"
 
       # As in `test-suite`.
       - name: Stack budget in an unoptimized build
@@ -331,6 +557,90 @@ jobs:
         run: "cargo test --locked --offline -p vibra-workspace --test it -- stack::"
         env:
           CARGO_PROFILE_TEST_OPT_LEVEL: 0
+
+      - name: Build and inspect the release bundle
+        shell: bash
+        run: bash .github/scripts/package.sh "v0.0.3-ci.$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+
+      - name: Compare two offline builds with the installed release package
+        id: compare_release_pairs
+        shell: bash
+        run: bash .github/scripts/check-reproduction.sh dist/installed
+
+      - name: Retain raw output pairs after a failed comparison
+        if: failure() && steps.compare_release_pairs.outcome == 'failure' && steps.compare_release_pairs.outputs.pairs != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: compared-release-pairs-${{ runner.os }}-${{ github.run_attempt }}
+          path: ${{ steps.compare_release_pairs.outputs.pairs }}
+          if-no-files-found: warn
+          retention-days: 7
+
+      # On main this job saves the shared Rust cache. Never cache an
+      # installation or refresh a pin from a previous checkout.
+      - name: Keep the packaged toolchain outside the saved cache
+        if: github.ref == 'refs/heads/main' && !cancelled()
+        run: |
+          mv target/debug/vibra-toolchain "$RUNNER_TEMP/finished-vibra-toolchain"
+          mv target/debug/deps/vibra-toolchain "$RUNNER_TEMP/finished-test-toolchain"
+
+  # Both jobs start from fresh images. Neither uses checkout or a build cache.
+  install-clean:
+    name: Install and repair without Rust
+    needs: package
+    runs-on: windows-2025-vs2026
+    outputs:
+      identity: ${{ steps.repair.outputs.identity }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+          path: package
+      - uses: actions/download-artifact@v4
+        with:
+          name: repair-inputs
+          path: kit
+      - name: Install the bundle and build the repaired release program offline
+        id: repair
+        shell: pwsh
+        run: |
+          Write-Output "PowerShell $($PSVersionTable.PSVersion)"
+          ./kit/install.ps1 -PackageDirectory ./package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: standalone-program
+          path: ${{ steps.repair.outputs.trial }}/distribution/gate.exe
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: repair-observations
+          path: ${{ runner.temp }}/vibra-install-trial/trial/evidence
+          if-no-files-found: ${{ steps.repair.outcome == 'success' && 'error' || 'warn' }}
+          overwrite: true
+
+  run-distribution:
+    name: Run the standalone release program
+    needs: install-clean
+    runs-on: windows-2025-vs2026
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: standalone-program
+          path: distribution
+      - uses: actions/download-artifact@v4
+        with:
+          name: process-observer
+          path: observer
+      - name: Check the relocated program without the installation or project
+        shell: pwsh
+        env:
+          EXPECTED_ARTIFACT: ${{ needs.install-clean.outputs.identity }}
+        run: |
+          Write-Output "PowerShell $($PSVersionTable.PSVersion)"
+          ./observer/clean-host.ps1
+          ./observer/runtime.ps1 -Executable ./distribution/gate.exe -ArtifactIdentity $env:EXPECTED_ARTIFACT
 
   archive-isolation:
     name: archive stays out of the build

@@ -1,6 +1,6 @@
 # Native executables for Vibra programs
 
-Draft for owner review. [Decision state](contracts.md) and
+M1 and M2 have exited. [Decision state](contracts.md) and
 [delivery gates](README.md#release-gate) are tracked separately.
 
 ## Problem
@@ -39,8 +39,8 @@ and [M3](m3/README.md#step-table) for the PRs and final evidence.
 | 8 | As a maintainer I can reproduce a disagreement by case, executor and quota and see the first differing field. | M1 01–03, 60–62, M2 04, 10 |
 | 9 | As a CLI caller I can pass empty and Unicode arguments, pipe exact bytes and receive my program’s exit code on each target. | M2 01–05 |
 | 10 | As an operator I can distinguish a controlled runtime limit from a deadline imposed by the test runner. | M1 02, M2 08–10 |
-| 11 | As a builder I can correct an unsupported target or broken toolchain without mistaking stale output for a new build. | M2 11–12, M3 01–02 |
-| 12 | As a reviewer I can tell a changed build input from changed executable bytes and inspect the requested grants. | M3 01–03 |
+| 11 | As a builder I can correct an unsupported target or broken toolchain without mistaking stale output for a new build. | M2 11–12, M3 01, 12, 13, 02 |
+| 12 | As a reviewer I can tell a changed build input from changed executable bytes and inspect the requested grants. | M3 01, 12, 02–03 |
 | 13 | As a release engineer I can move a checkout, disconnect the network and reproduce both unsigned files. | M3 04–06 |
 | 14 | As a recipient I can run the repaired program on clean Windows without the compiler, source or Rust. | M3 07 |
 | 15 | As an agent I can still run tests and evaluate expressions without a linker, and discover which commands actually ship. | M3 02, 08–10 |
@@ -59,7 +59,7 @@ responsibilities expressed from each caller’s perspective.
 | Driver → checked preparation | A closed snapshot and selection yield one checked root, its origins and binding evidence, or a diagnostic. | Resolution, reachable symbols and revision pairing stay together. A caller cannot mix a new policy with an earlier check. |
 | Preparation → native compilation | An immutable checked root and explicit target settings yield verified code and its descriptor or a whole-program refusal. | The verifier guards slot ownership and bounds. The generator never selects tools or reads workspace files. |
 | Dispatcher → broker | An invocation, grant and request yield a typed completion or a classified failure. | The broker owns scope, shared budgets and submission state. Real and scripted adapters share this seam. No caller infers permission to retry from a missing reply. |
-| CLI → build driver | A prepared target and selected platform yield a verified output pair or a tool diagnostic. | Tool discovery, pin validation, staging and publication stay together so the CLI cannot declare success after the first write. |
+| CLI → build driver | A prepared target and selected platform yield the selected generation's executable path and manifest or a diagnostic. | The driver owns both producing the pinned pair (12) and publishing it (13). Only the publisher can confirm that a reader can reopen the pair. |
 | Launcher → admission | Embedded requirements and the actual runtime profile yield admission or refusal before startup. | Check ABI, symbols, origins and policy once. A replacement sidecar cannot change the executable’s authority. |
 
 ### Distinct execution roots
@@ -79,14 +79,15 @@ The system archive never accepts a test world, quota or alternate root.
 
 ### Publication and identity
 
-Review [C4](contracts.md#c4-build-record-and-publication) before fixing
-the external spelling. The driver binds the original snapshot to the
-prepared result, records tool inputs and hashes the linked bytes. A reader
-must reject an old manifest paired with a new binary. Preserve the last
-valid generation until the replacement is complete. Reject mixed pairs
-during recovery. The [identity matrix](m3/README.md#identity-checks) separates changes that are
-often conflated. A policy edit changes the revision even if the executable
-still has identical bytes.
+The driver binds the original snapshot to the prepared result. It records
+claim and witness evidence for the entry and its transitive dependencies,
+records tool inputs and hashes the linked bytes. A reader selects one
+verified generation. The command returns the executable path within it.
+Preserve the last valid generation through replacement and reject mixed
+pairs during recovery. [C4.2](contracts.md#c4-build-record-and-publication)
+tracks the remaining wire and recovery decisions. The
+[identity matrix](m3/README.md#identity-checks) distinguishes a policy edit
+that changes the revision from a change in executable bytes.
 
 ## Testing decisions
 

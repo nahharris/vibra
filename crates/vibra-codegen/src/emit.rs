@@ -2,9 +2,10 @@
 
 use std::collections::BTreeMap;
 
+use cranelift_codegen::CodegenError;
 use cranelift_codegen::ir::{AbiParam, types};
 use cranelift_frontend::FunctionBuilderContext;
-use cranelift_module::{FuncId, Linkage, Module};
+use cranelift_module::{FuncId, Linkage, Module, ModuleError};
 use cranelift_object::{ObjectBuilder, ObjectModule};
 use vibra_exec::{Inst, InstKind, Program, Verified};
 
@@ -13,6 +14,18 @@ use crate::error::EmitError;
 use crate::function::{Callees, row_number, translate};
 use crate::services::{Imports, Lists, Services, backend};
 use crate::target::Target;
+
+fn function_error(error: ModuleError) -> EmitError {
+    match error {
+        ModuleError::Compilation(CodegenError::CodeTooLarge) => {
+            EmitError::TooLarge("the generated function's code size")
+        }
+        ModuleError::Compilation(CodegenError::ImplLimitExceeded) => {
+            EmitError::TooLarge("the native function representation")
+        }
+        other => backend(other),
+    }
+}
 
 /// The object file a program was emitted to: PE/COFF for Windows, ELF for
 /// Linux, and Mach-O for macOS.
@@ -242,7 +255,7 @@ fn build(
         services
             .module
             .define_function(*id, &mut context)
-            .map_err(backend)?;
+            .map_err(function_error)?;
         if keep_listing {
             let layout = context
                 .compiled_code()
@@ -268,4 +281,21 @@ fn build(
         bytes,
     };
     Ok((object, listing))
+}
+
+#[test]
+fn native_function_limits_are_distinct_from_backend_defects() {
+    use cranelift_module::ModuleError::Compilation;
+
+    for limit in [CodegenError::CodeTooLarge, CodegenError::ImplLimitExceeded] {
+        assert!(matches!(
+            function_error(Compilation(limit)),
+            EmitError::TooLarge(_)
+        ));
+    }
+    let other = CodegenError::Unsupported("unknown instruction".into());
+    assert!(matches!(
+        function_error(Compilation(other)),
+        EmitError::Backend(_)
+    ));
 }

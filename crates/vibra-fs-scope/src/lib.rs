@@ -97,6 +97,36 @@
 //! [`ScopedParent::create_new`] when it is absent), locked with
 //! [`ScopedFile::lock`], and checked with [`ScopedFile::is_still`].
 //!
+//! ## A directory of files, published and retired
+//!
+//! A caller that publishes a whole directory and later removes it uses four
+//! more operations. The names, the order, and the proof that a directory may
+//! go are the caller's:
+//!
+//! - [`ScopedFile::make_executable`] of a file the crate just created, before
+//!   its flush, and [`ScopedFile::owner_executable`] of any opened file. No
+//!   creation grants the permission.
+//! - [`ScopedParent::same_directory`] of a directory held since earlier and of
+//!   the same path walked afresh from the held root: whether the path still
+//!   leads to the held object.
+//! - [`ScopedFile::remove_held`] of a file opened with
+//!   [`ScopedDir::open_read`] and verified through that handle.
+//! - [`ScopedParent::remove_empty`] of the directory, held by the caller,
+//!   once its files are gone. Nothing is removed recursively.
+//!
+//! A reader holds a file with [`LockMode::Shared`] on its
+//! [`ScopedDir::open_read`] handle. A remover opens the file afresh with
+//! [`ScopedDir::open_read`] and asks for [`LockMode::Exclusive`] **before** it
+//! reads, then verifies and removes through that handle, which keeps the lock
+//! to the end of the removal. On Windows the lock is mandatory for its one
+//! byte, the file's first: beside an exclusive holder another handle's read is
+//! an [`ScopeError::Io`], not [`ScopeError::Busy`], so a reader locks before it
+//! reads too. A shared lock is not raised to an exclusive one on the same handle:
+//! Windows answers `Busy` to the holder itself, and `flock(2)` converts it by
+//! releasing the first lock before it takes the second. A lock says nothing of
+//! a process that opens the name without asking for one; the caller excludes
+//! a new reader another way, as by a lock of the directory above.
+//!
 //! ## What holds by construction
 //!
 //! - Every operation names one component relative to a held directory
@@ -124,7 +154,14 @@
 //!   call, on every platform. On Windows that file's handle is the one a
 //!   caller receives with delete access, and [`ScopedParent::remove_file`]
 //!   opens its own handle with delete access and closes it before it
-//!   returns.
+//!   returns, as [`ScopedFile::remove_held`] and
+//!   [`ScopedParent::remove_empty`] do. Only a file the crate created can be
+//!   made executable, and only one [`ScopedDir::open_read`] opened can be
+//!   removed as held: another is [`ScopeError::Denied`] before any call.
+//! - A removal by [`ScopedFile::remove_held`] or
+//!   [`ScopedParent::remove_empty`] needs the exact stored name and the
+//!   object the caller holds, compared while both are open, so that no
+//!   recycled inode or file index passes for it.
 //! - A [`RenameMode::NoReplace`] rename is one call that replaces nothing,
 //!   never a check followed by a replacing rename, and a platform or volume
 //!   without that call is [`ScopeError::Unsupported`].
@@ -158,6 +195,14 @@
 //! operation is relative to a held descriptor and the exchanged entry lies
 //! in the same held directory. What is closed is the one exchange the
 //! no-replace rename closes: a created document never overwrites an arrival.
+//!
+//! The second exchange is that of every removal: [`ScopedParent::remove_file`],
+//! [`ScopedFile::remove_held`], and [`ScopedParent::remove_empty`]. The last
+//! two compare the name with the held object immediately before `unlinkat`,
+//! which narrows the window and does not close it. A removal of a directory
+//! takes an empty one only, whatever was exchanged. Callers that share a lock
+//! exclude each other from the window; a process that ignores the lock is not
+//! excluded.
 //!
 //! ## A lock and a child being started, on Linux and macOS
 //!
@@ -240,7 +285,9 @@
 //!   does not support one of the flags in flags".
 //! - `unlink(2)`, `unlinkat` of the removal: "If path is relative, then it
 //!   is interpreted relative to the directory referred to by the file
-//!   descriptor dirfd". `mkdir(2)`, `mkdirat` likewise.
+//!   descriptor dirfd". `mkdir(2)`, `mkdirat` likewise. With `AT_REMOVEDIR`
+//!   the call does what `rmdir(2)` does, which removes an empty directory
+//!   only.
 //! - `fsync(2)`, both flushes: "Calling fsync() does not necessarily ensure
 //!   that the entry in the directory containing the file has also reached
 //!   disk. For that an explicit fsync() on a file descriptor for the
@@ -299,7 +346,8 @@
 //!   `smbfs`, `afpfs`, and `webdav`.
 //!
 //! Unverified against the documentation: on Windows, that the failure of a
-//! rename without `ReplaceIfExists` is atomic with the check; on macOS, that
+//! rename without `ReplaceIfExists` is atomic with the check, and that a
+//! mapped image makes a removal with POSIX semantics fail; on macOS, that
 //! `rename` replaces atomically for another process's access (the page
 //! speaks of a crash only), that `O_EXCL` is atomic (the page implies it by
 //! the locking mechanism, and does not state it), the effect of
@@ -338,6 +386,10 @@
 //! | a read-only destination | the preflight refuses before any file is staged; a read-only attribute set after the preflight makes the move fail | the rename succeeds when the directory is writable: the file's mode does not protect its name; the preflight passes and the row expects the replacement | the same as Linux |
 //! | the hard-link limit | the link count of `FileStandardInformation` | `st_nlink` of `fstat`; the preflight refuses a count above one as `Denied` | the same |
 //! | removal of a regular file | by handle, `FileDispositionInfoEx` with POSIX semantics: the object that was checked is the object removed | `fstatat(AT_SYMLINK_NOFOLLOW)` then `unlinkat(2)` **by name**: an entry exchanged between the two calls is what `unlinkat` removes | the same |
+//! | removal of a verified, held file | by a second handle with delete access, compared with the held one while both are open: the object that was verified is the object removed; the held handle and its lock stay until it is; a running program's image, a handle without delete sharing, or the read-only attribute makes it fail | the held descriptor compared with `fstatat(AT_SYMLINK_NOFOLLOW)`, then `unlinkat(2)` **by name**, in the window of the row above; a running program is no obstacle | the same |
+//! | removal of an empty, held directory | by handle, as a file; the system refuses one that holds entries | compared as a file, then `unlinkat(2)` with `AT_REMOVEDIR` **by name**; the system refuses one that holds entries | the same |
+//! | whether two held directories are one | the volume serial and file index | `st_dev` and `st_ino`, and the root's mount identifier | `st_dev` and `st_ino` |
+//! | the owner's execute permission | none exists: granting it does nothing, and every file has it | `fchmod(2)` on the descriptor of a created file, within the process mask; read with `fstat` | the same |
 //! | rename of the reserved file | by handle, `NtSetInformationFile` with `FileRenameInformationEx`, of a file `create_for_publish` created (any other handle is `Denied` before any call): the object that was flushed is the object renamed; the writer's `is_still` check after the rename always answers true | `renameat(2)` **by name**, of a file `create_for_publish` created (any other is `Denied` before any call), whose name in the held directory must be its descriptor's object (`Denied` otherwise): a reserved name exchanged for another file between that check and the call renames the other file; the adapter does not see it, and the writer detects it after the rename by `is_still` of its staged descriptor against the destination name | the same |
 //! | what the by-name window cannot detect | no window | exactly three exchanges inside the held directory, none detected by the adapter: a destination exchanged and then overwritten by the staged bytes; a removed name whose object was exchanged; a name moved inside the held directory after its scan | the same |
 //! | the coordination lock | `LockFileEx` on one byte, shared or exclusive, `LOCKFILE_FAIL_IMMEDIATELY`; mandatory for other handles' reads and writes of that byte; released at handle close or process end (documented); the handle is not inheritable; the identity check compares the volume serial and file index of the handle with those of the name | `flock(2)` `LOCK_SH` or `LOCK_EX` with `LOCK_NB`, `EWOULDBLOCK` as `Busy`; advisory, which every vibra command honours; released when every descriptor closes (documented), hence at process death (derived); `O_CLOEXEC`, so a child keeps no descriptor once it executes its program, and a child that another thread of the holder's process is starting holds a copy of the descriptor, and the lock with it, until then; the identity check compares `st_dev` and `st_ino` of the descriptor with those of the name, a regular file with one link | the same (`LOCK_SH`, `LOCK_EX`, `LOCK_NB` documented; the release at close is not stated on Apple's page: derived) |
@@ -412,7 +464,9 @@ pub enum ScopeError {
     /// A destination whose link count is above one: replacing it would be
     /// visible through a name the request did not give. Also the rename of a
     /// file whose handle was not created for a publication
-    /// ([`ScopedParent::create_for_publish`]) and so lacks the access.
+    /// ([`ScopedParent::create_for_publish`]) and so lacks the access, another
+    /// operation on a file that was not opened for it, and a removal whose
+    /// name is not of the object the caller holds.
     Denied,
     /// A destination that carries the read-only attribute (Windows; on Linux
     /// and macOS a file's mode does not protect its name, so the preflight
@@ -536,6 +590,25 @@ pub struct Metadata {
     pub size: u64,
 }
 
+/// How a [`ScopedFile`] came to be open, which decides what may be done with
+/// it besides reading or writing its data.
+#[cfg_attr(
+    not(any(windows, target_os = "linux", target_os = "macos")),
+    allow(dead_code)
+)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Origin {
+    /// [`ScopedDir::open_read`]: removable as held.
+    Read,
+    /// [`ScopedDir::open_for_replace`].
+    Replace,
+    /// [`ScopedParent::create_new`]: may be made executable.
+    Created,
+    /// [`ScopedParent::create_for_publish`]: may be made executable and
+    /// renamed.
+    Staged,
+}
+
 /// A file opened through a [`ScopedDir`], whose checks passed.
 ///
 /// The handle carries only the access its operation asked for: a read handle
@@ -549,18 +622,24 @@ pub struct ScopedFile {
     real_names: Vec<String>,
     size: u64,
     links: u32,
-    renamable: bool,
+    origin: Origin,
 }
 
 impl ScopedFile {
     #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-    fn new(file: File, real_names: Vec<String>, size: u64, links: u32) -> Self {
+    fn new(
+        file: File,
+        real_names: Vec<String>,
+        size: u64,
+        links: u32,
+        origin: Origin,
+    ) -> Self {
         Self {
             file,
             real_names,
             size,
             links,
-            renamable: false,
+            origin,
         }
     }
 
@@ -568,7 +647,7 @@ impl ScopedFile {
     /// file [`ScopedParent::create_for_publish`] created, whose handle on
     /// Windows carries the delete access a rename needs.
     pub fn renamable(&self) -> bool {
-        self.renamable
+        self.origin == Origin::Staged
     }
 
     /// The name the filesystem reports for each component of the request,

@@ -185,7 +185,8 @@ impl Implementations {
             }
             let mut fixed = vec![false; wide(row.binders)];
             let mut work: Vec<u32> = keys.copied().collect();
-            let mut seen = std::collections::HashSet::new();
+            // As in TypeTable::canonical, admission needs no random seed.
+            let mut seen = std::collections::BTreeSet::new();
             while let Some(node) = work.pop() {
                 if !seen.insert(node) {
                     continue;

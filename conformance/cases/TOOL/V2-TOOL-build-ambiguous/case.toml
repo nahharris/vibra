@@ -1,0 +1,13 @@
+id = "V2-TOOL-build-ambiguous"
+rule = "V2-TOOL-build-ambiguous"
+profile = "nativeV1"
+operation = "workspaceBuild"
+description = "05-tooling.md#build-results: Two binaries need a selector."
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+commandResult = "@command.invalidInput"

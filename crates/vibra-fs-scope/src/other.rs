@@ -110,6 +110,24 @@ impl ScopedParent<'_> {
     }
 
     /// Returns [`ScopeError::Unsupported`].
+    pub fn same_directory(
+        &self,
+        _other: &ScopedParent<'_>,
+    ) -> Result<bool, ScopeError> {
+        Err(ScopeError::Unsupported)
+    }
+
+    /// Returns [`ScopeError::DeniedName`] or [`ScopeError::Unsupported`].
+    pub fn remove_empty(
+        &self,
+        leaf: &str,
+        _expected: ScopedParent<'_>,
+    ) -> Result<(), ScopeError> {
+        name::check_name(leaf)?;
+        Err(ScopeError::Unsupported)
+    }
+
+    /// Returns [`ScopeError::Unsupported`].
     pub fn flush(&self) -> Result<(), ScopeError> {
         Err(ScopeError::Unsupported)
     }
@@ -140,6 +158,26 @@ impl ScopedFile {
 
     /// Returns [`ScopeError::Unsupported`].
     pub fn lock(&self, _mode: LockMode) -> Result<(), ScopeError> {
+        Err(ScopeError::Unsupported)
+    }
+
+    /// Returns [`ScopeError::Unsupported`].
+    pub fn make_executable(&self) -> Result<(), ScopeError> {
+        Err(ScopeError::Unsupported)
+    }
+
+    /// Returns [`ScopeError::Unsupported`].
+    pub fn owner_executable(&self) -> Result<bool, ScopeError> {
+        Err(ScopeError::Unsupported)
+    }
+
+    /// Returns [`ScopeError::DeniedName`] or [`ScopeError::Unsupported`].
+    pub fn remove_held(
+        self,
+        _parent: &ScopedParent<'_>,
+        leaf: &str,
+    ) -> Result<(), ScopeError> {
+        name::check_name(leaf)?;
         Err(ScopeError::Unsupported)
     }
 

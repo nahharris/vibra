@@ -1113,6 +1113,28 @@ fn the_committed_exhaustion_case_is_the_host_event_on_every_path() {
             panic!("native code at {quota}: {observed:?}")
         };
         exhausted(&observation, &format!("native code at {quota}"));
+        let mut incomplete = (*observation).clone();
+        incomplete.diagnostics = None;
+        assert!(
+            differential::compare_observation(
+                &case,
+                Executor::Native,
+                quota,
+                &incomplete
+            )
+            .is_err()
+        );
+        let mut spurious = (*observation).clone();
+        spurious.document = Some("0i32".to_owned());
+        assert!(!matches!(
+            differential::compare_observation(
+                &case,
+                Executor::Native,
+                quota,
+                &spurious
+            ),
+            Ok(None)
+        ));
     }
     let judged = judge(&case, Executor::Native, observe_native(executables));
     assert!(matches!(judged, Judged::Matched), "{judged:?}");
@@ -1615,7 +1637,7 @@ fn an_injected_frame_is_read_under_its_closed_schema() {
     );
     assert!(matches!(matched, Judged::Matched), "{matched:?}");
     // The same frame is no match of a case that expects a result,
-    let Judged::Failed(failure) = judged(
+    let Judged::Unknown(failure) = judged(
         &seven_case,
         &format!("{exhausted_frame}\n"),
         RuntimeEnding::MemoryExhausted.status(),

@@ -38,11 +38,13 @@ mod executable;
 #[path = "../../../vibra-ir/tests/it/fixtures.rs"]
 mod fixtures;
 mod guards;
+mod identity;
 mod image;
 mod linked;
 mod memory;
 mod object;
 mod on_target;
+mod pair;
 mod profile;
 mod refusal;
 mod root;

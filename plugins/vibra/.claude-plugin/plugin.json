@@ -1,7 +1,7 @@
 {
   "name": "vibra",
   "displayName": "Vibra",
-  "version": "0.0.1",
+  "version": "0.0.3",
   "description": "Write, check, run, and test Vibra programs: the language, its standard library, and the vibra CLI.",
   "author": {
     "name": "Hannah Harrisonn",

@@ -1112,28 +1112,35 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vibra-actors"
-version = "0.0.1"
+version = "0.0.3"
 
 [[package]]
 name = "vibra-build"
-version = "0.0.1"
+version = "0.0.3"
 dependencies = [
+ "getrandom",
+ "memchr",
  "object",
+ "sha2",
  "vibra-codegen",
  "vibra-diagnostics",
  "vibra-exec",
+ "vibra-fmt",
+ "vibra-fs-scope",
  "vibra-host",
  "vibra-ir",
  "vibra-lower",
  "vibra-nexus-bridge",
+ "vibra-syntax",
  "vibra-workspace",
 ]
 
 [[package]]
 name = "vibra-cli"
-version = "0.0.1"
+version = "0.0.3"
 dependencies = [
  "serde_json",
+ "vibra-build",
  "vibra-diagnostics",
  "vibra-fs-scope",
  "vibra-schema",
@@ -1142,7 +1149,7 @@ dependencies = [
 
 [[package]]
 name = "vibra-codegen"
-version = "0.0.1"
+version = "0.0.3"
 dependencies = [
  "cranelift-codegen",
  "cranelift-frontend",
@@ -1158,7 +1165,7 @@ dependencies = [
 
 [[package]]
 name = "vibra-conformance"
-version = "0.0.1"
+version = "0.0.3"
 dependencies = [
  "object",
  "serde",
@@ -1176,6 +1183,7 @@ dependencies = [
  "vibra-nexus",
  "vibra-nexus-eval",
  "vibra-resolve",
+ "vibra-schema",
  "vibra-syntax",
  "vibra-types",
  "vibra-workspace",
@@ -1183,11 +1191,11 @@ dependencies = [
 
 [[package]]
 name = "vibra-diagnostics"
-version = "0.0.1"
+version = "0.0.3"
 
 [[package]]
 name = "vibra-exec"
-version = "0.0.1"
+version = "0.0.3"
 dependencies = [
  "vibra-diagnostics",
  "vibra-ir",
@@ -1195,7 +1203,7 @@ dependencies = [
 
 [[package]]
 name = "vibra-fmt"
-version = "0.0.1"
+version = "0.0.3"
 dependencies = [
  "vibra-diagnostics",
  "vibra-syntax",
@@ -1203,7 +1211,7 @@ dependencies = [
 
 [[package]]
 name = "vibra-fs-scope"
-version = "0.0.1"
+version = "0.0.3"
 dependencies = [
  "libc",
  "windows-sys",
@@ -1211,7 +1219,7 @@ dependencies = [
 
 [[package]]
 name = "vibra-host"
-version = "0.0.1"
+version = "0.0.3"
 dependencies = [
  "getrandom",
  "serde_json",
@@ -1225,7 +1233,7 @@ dependencies = [
 
 [[package]]
 name = "vibra-interp"
-version = "0.0.1"
+version = "0.0.3"
 dependencies = [
  "vibra-diagnostics",
  "vibra-ir",
@@ -1233,14 +1241,14 @@ dependencies = [
 
 [[package]]
 name = "vibra-ir"
-version = "0.0.1"
+version = "0.0.3"
 dependencies = [
  "vibra-diagnostics",
 ]
 
 [[package]]
 name = "vibra-lower"
-version = "0.0.1"
+version = "0.0.3"
 dependencies = [
  "vibra-diagnostics",
  "vibra-exec",
@@ -1253,14 +1261,14 @@ dependencies = [
 
 [[package]]
 name = "vibra-native"
-version = "0.0.1"
+version = "0.0.3"
 dependencies = [
  "vibra-ir",
 ]
 
 [[package]]
 name = "vibra-nexus"
-version = "0.0.1"
+version = "0.0.3"
 dependencies = [
  "vibra-ir",
  "vibra-native",
@@ -1268,7 +1276,7 @@ dependencies = [
 
 [[package]]
 name = "vibra-nexus-bridge"
-version = "0.0.1"
+version = "0.0.3"
 dependencies = [
  "libc",
  "vibra-diagnostics",
@@ -1282,7 +1290,7 @@ dependencies = [
 
 [[package]]
 name = "vibra-nexus-eval"
-version = "0.0.1"
+version = "0.0.3"
 dependencies = [
  "vibra-diagnostics",
  "vibra-exec",
@@ -1293,7 +1301,7 @@ dependencies = [
 
 [[package]]
 name = "vibra-resolve"
-version = "0.0.1"
+version = "0.0.3"
 dependencies = [
  "sha2",
  "vibra-diagnostics",
@@ -1302,7 +1310,7 @@ dependencies = [
 
 [[package]]
 name = "vibra-schema"
-version = "0.0.1"
+version = "0.0.3"
 dependencies = [
  "jsonschema",
  "serde",
@@ -1312,14 +1320,14 @@ dependencies = [
 
 [[package]]
 name = "vibra-syntax"
-version = "0.0.1"
+version = "0.0.3"
 dependencies = [
  "vibra-diagnostics",
 ]
 
 [[package]]
 name = "vibra-types"
-version = "0.0.1"
+version = "0.0.3"
 dependencies = [
  "sha2",
  "vibra-diagnostics",
@@ -1332,7 +1340,7 @@ dependencies = [
 
 [[package]]
 name = "vibra-workspace"
-version = "0.0.1"
+version = "0.0.3"
 dependencies = [
  "sha2",
  "vibra-diagnostics",

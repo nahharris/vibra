@@ -1,11 +1,10 @@
 # Vibra runtime and native execution
 
 Status: normative target
-Implementation status: none of this chapter is implemented. The native
-profile, the static guard checker, and the scoped drivers do not exist. The
-[roadmap](../roadmap/README.md) schedules them, and the
+Implementation status: the [feature map](../manual/features.md) records
+implemented runtime behavior and drivers. The
 [conformance gate](07-diagnostics-and-conformance.md#full-conformance-gate)
-decides when a release may claim them.
+defines the evidence for a release claim.
 
 ## Semantic reference
 
@@ -1888,6 +1887,30 @@ and CPU profile; and the driver and binding policy requirements.
   identity of the artifact, are distinct and versioned. An incompatible
   change is rejected; it is never run on a best-effort basis.
 
+**Binding to the build record.** The driver forms the object, its
+descriptor, and the [build manifest](04-programs-and-packages.md#build-manifest)
+from one checked target and the snapshot it was checked from.
+
+- The embedded launch record carries the target, the revision, the entry's
+  written row, the admission ceiling, and every approved recipe with its
+  identity. The manifest states the same target, `revision`, ceiling
+  (`effects`), and recipe identities (`evidence.bindings`), and the digest
+  of the launch record's exact bytes.
+- The descriptor's registry major, minor, and symbols are the manifest's
+  `registry`. Its runtime ABI and the digest of its origin table are those
+  of `platform.descriptor`, and its target and CPU profile are the
+  manifest's `triple` and `cpu`.
+- Rows and proved guards are erased in execution. The static reports stay
+  bound to the code: the claims and witnesses of `evidence` cover the rows,
+  guards, and bodies that were checked, and the revision, which the launch
+  record carries, covers their sources.
+- Before it reports a pair, the driver MUST compare the requirements embedded
+  in the executable it produced with the manifest. A difference is
+  `@tool.incompatibleArtifact`.
+- Admission reads embedded data only. The runtime MUST NOT look for a
+  manifest. An absent, changed, or substituted one changes neither what is
+  admitted nor any authority.
+
 **Profiles and platforms.**
 
 - The shipped launcher uses the system profile and the approved binding
@@ -1898,7 +1921,9 @@ and CPU profile; and the driver and binding policy requirements.
   parity instruments. They do not make `vibra test` run natively.
 - An executable MUST be qualified on the platform it targets: Windows x64,
   Linux x86-64, and macOS arm64. Emitting code for another platform is not
-  evidence that it runs there.
+  evidence that it runs there. Each host MUST exercise the system launcher
+  as well as the [differential execution](07-diagnostics-and-conformance.md#differential-execution)
+  harness. A harness result cannot qualify the system launcher.
 
 **Scheduling.** The executable corpus is run both with an unrestricted
 scheduling quota and with a quota of one. Results, traps and their origins,

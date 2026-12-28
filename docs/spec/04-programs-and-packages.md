@@ -1,8 +1,8 @@
 # Vibra programs and packages
 
 Status: normative target
-Implementation status: none of this chapter is implemented. The
-[release roadmap](../roadmap/README.md) schedules it.
+Implementation status: see the [feature map](../manual/features.md) for
+the supported projects, dependencies, targets and native builds.
 
 ## VIBON data documents
 
@@ -180,8 +180,10 @@ Every identity hash defined over a record covers its canonical bytes. The
 hashes of exact input bytes are deliberate exceptions: the
 [workspace revision](05-tooling.md#snapshot-claim-and-witness-identity),
 the lock's `project` digest, the [content hash](#content-hash) of a file
-tree, the source and output digests of a build record, and the artifact
-identity. They cover the bytes as captured and canonicalize nothing.
+tree, the artifact identity and the file, launch record and origin table
+digests of [build products](#build-products). These cover the bytes as
+captured, including the layout and final LF of a manifest file when
+hashing it for a [selection](05-tooling.md#selection-records).
 
 A file the toolchain writes for a document with no human author (a lock
 file, a build record, a snapshot) is the document's canonical text laid out
@@ -981,35 +983,85 @@ selected; an unknown explicit selector is invalid input.
 
 ## Build products
 
-`vibra build <target>` emits a native executable for the selected platform
-and `<target>.build.vibon`, a canonical `@build.v2` record. The metadata
-describes; it is not executable policy. Identical toolchain, snapshot,
-target, platform, and options MUST produce byte-identical outputs.
+[`vibra build`](05-tooling.md#command-surface) emits one **pair** for
+the selected platform, a native executable and its manifest, a canonical
+`@build.v3` record. The manifest describes the build. Only embedded data
+participates in runtime admission.
+Identical toolchain, snapshot, target, and platform profile MUST produce a
+byte-identical pair. For each [qualification target](07-diagnostics-and-conformance.md#differential-execution)
+the release MUST demonstrate this by comparing both files byte for byte
+from two clean checkouts at different paths, offline with identical pins,
+before distribution signing. The comparison MUST include any signature
+already present in the linker's output.
+
+The pair is one directory, its generation, holding two files with fixed
+names. The executable is `program.exe` for a Windows triple and `program` for
+any other, and the manifest is `program.build.vibon`. The name of the
+generation directory is in neither file. [Build publication](05-tooling.md#build-publication)
+defines selection, confinement and the lifetime of a returned path.
+
+### Build manifest
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `format` | `@build.v2` | required |
+| `format` | `@build.v3` | required |
 | `toolchain` | a [`@toolchain.v2`](05-tooling.md#snapshot-claim-and-witness-identity) record | the exact toolchain |
 | `revision` | `Str` | the workspace revision the build was taken from |
 | `target` | atom | the target's name |
-| `triple` | `Str` | the platform triple |
+| `triple` | `Str` | the platform triple, one of the [platform table](#platform-provenance) |
 | `sources` | list of `{sourceId: Str digest: Str}` sorted by `sourceId` | every source the target and its dependencies contributed; `digest` is `sha256:` and the SHA-256 of the exact bytes |
 | `dependencies` | list of `{name: Str contentHash: Str}` sorted by `name` | every dependency, with its content hash |
 | `effects` | list of [entity reference records](06-runtime.md#types) | the target's admission ceiling, sorted by `path` |
-| `grants` | dict from leaf atom to grant binding | the target's `grants` dict, as validated |
+| `grants` | dict from leaf atom to grant binding | the target's `grants` dict, as validated, each policy normalized |
 | `registry` | record `major: U32`, `minor: U32`, `symbols: List(Str)` sorted | the host registry version the executable requires and the wire symbols it binds |
-| `outputs` | list of `{path: Str digest: Str}` sorted by `path` | every emitted file |
+| `evidence` | [evidence record](#target-evidence) | what was checked: the entry's closure, its bindings, and its approval |
+| `platform` | [platform record](#platform-provenance) | what the checked program was compiled and linked with |
+| `outputs` | list of `{path: Str digest: Str}` sorted by `path` | the emitted payload files: exactly one, the executable |
 | `semanticIdentity` | `Str` | `sha256:` and the SHA-256 of `vibraSemanticIdentityV2`, a zero byte, and the canonical bytes of the build's `@buildIdentity.v2` record |
 | `artifactIdentity` | `Str` | `sha256:` and the SHA-256 of the executable's exact bytes; a hash of input bytes |
+
+Every field is required, except where a table of this section says that a
+field is omitted. A digest or an identity is `sha256:` and 64 lower-case
+hexadecimal digits, except for the compound declaration identities in
+[target evidence](#target-evidence). Text is sorted by its UTF-8 bytes,
+and a sorted list has no repeated key.
+
+An output's `path` is relative to the generation directory, so it is the
+executable's file name alone. `outputs` does not list the manifest, whose
+digest would have to cover itself, nor any object, scratch file, or later
+signature. The **manifest digest** is `sha256:` and the SHA-256 of the
+manifest file's exact bytes: the canonical text laid out, with its LF. It
+stands outside the manifest, and no field of the record holds it.
+
+A reader decodes the record under the [schema rules](#schemas). These
+relations between fields are part of its value, and a record that breaks one
+is `@data.invalidValue`:
+
+- every sorted list is in its order;
+- `cpu`, `callingConvention`, and the output's `path` are those of `triple`;
+- `evidence.entry` is the `seed` of exactly one listed declaration;
+- `evidence.bindings` has one entry per key of `grants`, with the identities
+  that key's binding hashes to;
+- `platform.inputs` has the form its table gives;
+- `artifactIdentity` is the `digest` of the one output;
+- `semanticIdentity` is the hash of the `@buildIdentity.v2` record formed
+  from the manifest's own fields.
+
+A reader of a pair also hashes the executable and compares it with
+`artifactIdentity`. Any other major, `@build.v2` included, is refused by
+format selection. There is no second writer and no reader for an earlier
+major.
+
+### Portable inputs
 
 The semantic identity has its own preimage schema, so that the bytes it
 hashes validate against a schema of their own. A `@buildIdentity.v2` record
 has `format: @buildIdentity.v2` and then exactly the fields `toolchain`,
 `revision`, `target`, `sources`, `dependencies`, `effects`, `grants`, and
-`registry`, each with the type, order, and sorting it has in `@build.v2`.
-It has no `outputs` and no identity field. It depends on no emitted byte
-and on no platform triple. The toolchain forms it from the same validated
-inputs as the build record and never stores it.
+`registry`, each with the type, order, and sorting it has in `@build.v3`.
+It has no `evidence`, no `platform`, no `outputs`, and no identity field. It
+depends on no emitted byte and on no platform triple. The toolchain forms it
+from the same validated inputs as the build record and never stores it.
 
 A source contributed when it is a module of the target or one a
 contributing module imports.
@@ -1020,49 +1072,262 @@ the files the snapshot captured for it, its project file and the modules of
 its library target, each at its path relative to the dependency's
 directory.
 
-The example shows the shape. Its identities and digests are placeholders,
-except `revision`, which is the workspace revision test vector of the
-[tooling chapter](05-tooling.md#snapshot-claim-and-witness-identity).
+### Target evidence
+
+`evidence` states, for review, which checked declarations the entry depends
+on and under which policies and approval it was built. It is a function of
+the toolchain, the snapshot, and the target. It enters neither identity of
+the build: `revision` already covers every input it is computed from.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `entry` | `Str` | the entry's declaration identity |
+| `declarations` | list of `{path: Atom seed: Str claim: Str witness: Str}` sorted by `path`, then by `seed` | the entry's closure; no `seed` repeats; `claim` and `witness` are optional |
+| `bindings` | list of `{leaf: Atom recipe: Str policy: Str}` sorted by `leaf` | one per grant leaf: its [recipe identity](05-tooling.md#command-payloads) and the [hash of its normalized policy](03-effects.md#the-wire-form); `policy` is omitted when the recipe has none |
+| `approval` | optional `{identity: Str state: Atom}` | the approval document the snapshot holds for this target: its identity, and `@current` or `@stale` as this build's check decided it |
+
+**Closure.** `declarations` is the least set that holds the entry and, for
+each declaration it holds, every declaration a `uses` or a `choices` entry of
+that declaration's member in its
+[`@witness.v2` record](05-tooling.md#snapshot-claim-and-witness-identity)
+names. So it follows the resolved references and the choices the checker made
+that the source does not spell, across modules, dependencies, and the
+embedded standard library.
+
+- `path` and `seed` are the canonical path and the identity the witness
+  record gives the declaration. An `impl` block that a choice names is listed
+  by its own. For a member of an `impl` block, including an associated
+  type choice, `seed` MUST be the block's identity followed by `.` and
+  the member's identifier, as in the [index](05-tooling.md#index-records).
+- A recursive group is reached whole, since each member reaches every other,
+  and its members have one `witness`.
+- A module is no entry of the list. It has neither a claim nor a witness.
+- `claim` or `witness` is omitted exactly when the tooling chapter defines
+  none for the declaration, as an `impl` block has no claim. An omission
+  never stands for an identity that was not computed.
+- A declaration the entry does not reach is not listed, even in a module of
+  `sources`. An edit to it moves that source's digest and the revision, and
+  no entry of this list.
+- A host symbol is not a declaration. A symbol only startup performs is in
+  `registry` and adds no entry here.
+
+`approval` is omitted when the snapshot holds no approval document for the
+target. A build checks the entry's claim, so the state is never
+`@unchecked`. A stale approval does not refuse the build; the manifest
+states it. Approvals of other targets are covered by `revision` alone.
+
+### Platform provenance
+
+The triple fixes the executable's name, the CPU baseline, and the calling
+convention of generated code. No other triple is valid:
+
+| `triple` | Executable | `cpu` | `callingConvention` |
+| --- | --- | --- | --- |
+| `x86_64-pc-windows-msvc` | `program.exe` | `x86-64` | `windows_fastcall` |
+| `x86_64-unknown-linux-gnu` | `program` | `x86-64` | `system_v` |
+| `aarch64-apple-darwin` | `program` | `aarch64` | `apple_aarch64` |
+
+The fields of `platform`, in this order:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `cpu` | `Str` | the CPU baseline |
+| `callingConvention` | `Str` | the calling convention |
+| `generator` | `{name: Str version: Str settings: D}`, `D` a dict from `Str` to `Str` | the code generator, its exact version, and every setting it was given |
+| `descriptor` | `{runtimeAbi: U32 launchRecord: Str origins: Str}` | the runtime ABI version the executable requires, and the SHA-256 digests of the exact launch record and origin table bytes [embedded in it](06-runtime.md#native-execution) |
+| `sdk`, `compiler`, `linker` | `Str` | the pinned version of each tool, one non-empty line; for Linux, `sdk` is that of the C library |
+| `options` | list of `Str`, possibly empty | the linker options that name no path, as passed, in command order |
+| `inputs` | list of link inputs | what the driver gives the linker, in command order |
+
+A link input is one of these records. The list is one `@object`, then one
+`@archive`, then every `@library`:
+
+| `kind` | Further fields | Input |
+| --- | --- | --- |
+| `@object` | `digest: Str` | the generated object, by the SHA-256 of its exact bytes |
+| `@archive` | `profile: @system`, `digest: Str` | the static runtime archive, by its launcher profile and the SHA-256 of its exact bytes |
+| `@library` | `argument: Str` | a system library, by the exact argument that names it; the pinned SDK and compiler supply its file |
+
+**Pins.** The installed toolchain ships one immutable platform profile per
+triple. It fixes every value of this record except the digests of the object,
+the launch record, and the origin table, and it includes the archive's
+digest. No project file, command option, or environment variable changes a
+pin. The driver compares the tools and the archive it finds with the profile,
+in the order of the [driver refusals](05-tooling.md#native-driver-refusals),
+and records a value only after it matched. A version or digest merely
+observed on the machine is never recorded as its own pin.
+
+**What is left out.** No field holds a path of the machine: an option whose
+operand is a path (the output, a library directory, the system root) is not
+listed, since the driver derives it, and neither are the names of the
+object, the archive, or a scratch file. The record holds no time, host or
+user name, environment value, process value, grant, callable, or plan.
+
+### Assembly and comparison
+
+The driver computes identities in prerequisite order: the portable record,
+the embedded launch record and origin table, the object, the executable, and
+then the manifest. All come from one checked target and the snapshot it was
+checked from. No emitted byte depends on the digest of a file that contains
+it.
+
+The executable's bytes are those the pinned linker left in the file, read
+back after it exits. Digests and comparisons between builds use them
+unchanged, before any later signing. The macOS linker signs its output ad hoc
+while it links. That signature is part of these bytes and is neither removed
+nor normalized. A signature applied later makes another file, which this
+manifest does not describe.
+
+The example is a complete test vector: its file digest, identities, and
+relations hold for the executable whose bytes are the ASCII text
+`synthetic executable one` and one LF. The bytes behind its source, approval,
+claim, witness, launch record, origin table, object, and archive digests are
+synthetic, its closure and settings are shortened, and its pins are those of
+no release. Its manifest digest is
+`sha256:831cf15a3d8ddda1675b9b1b38411bb4e700636ef20b3291f9197f2454be7af7`.
 
 ```vibon
 {
-  format: @build.v2
+  format: @build.v3
   toolchain: {
     format: @toolchain.v2
     version: "0.0.2"
     grammar: "sourceV2"
     checker: "staticV2"
-    stdlib: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+    stdlib: "sha256:7ce9b965dd2a2ba41bd518dcd13fb6b057cc97fecfd40aa691c49c3ff3ccf453"
     drivers: "systemV2"
     policy: "scopePolicyV1"
     registry: {major: 2u32 minor: 0u32}
   }
-  revision: "sha256:5fdc01744c45544c5765d4ec386b7a45bb990bc4b4c0ca415493546c7f36c8ec"
+  revision: "sha256:c017fb5445c251e6a68139630a989ef4f8ec0c49551b8690bb57ea613faafaa0"
   target: @hello
   triple: "x86_64-pc-windows-msvc"
   sources: [
     {
       sourceId: "src/hello/main.vib"
-      digest: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+      digest: "sha256:eefce06ed62f5cd32de3240a7c5f252fef9f9eb65caf1c93efd0fa2e232d0d84"
     }
   ]
   dependencies: []
   effects: [
     {
+      path: @std.fs.DirReadText
+      seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"
+    }
+    {
       path: @std.io.StdoutText
-      seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      seed: "sha256:fe4d0fcafb6fef90ff00bf30700b9d76346269c0f4a5d1c919bda5399decda11"
     }
   ]
-  grants: [@out: {provider: @host.io.stdout resource: {kind: @processStream} after: []}]
-  registry: {major: 2u32 minor: 0u32 symbols: ["io.stdoutText"]}
+  grants: [
+    @notes: {
+      provider: @host.fs.directory
+      resource: {kind: @fixedPath path: "notes"}
+      policy: {
+        format: @scopePolicy.v1
+        family: @filesystem
+        expression: {
+          kind: @fileRule
+          root: @notes
+          prefix: []
+          depth: @tree
+          actions: [@read]
+          names: {kind: @suffix value: ".txt"}
+        }
+      }
+      after: []
+    }
+    @out: {provider: @host.io.stdout resource: {kind: @processStream} after: []}
+  ]
+  registry: {major: 2u32 minor: 0u32 symbols: ["fs.readText" "io.stdoutText"]}
+  evidence: {
+    entry: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+    declarations: [
+      {
+        path: @hello.main.Note.impl."Equatable"
+        seed: "sha256:fdad42b2ac200b8a3e71629ee08f88b7a2671c1e857af793c5469a259c4698cb"
+        witness: "sha256:38d00c12c990a85a927c9e07364dd65e4f8668b93c80e948ba2571f6c1bd88a0"
+      }
+      {
+        path: @hello.main.main
+        seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+        claim: "sha256:d09c7cab65d00ecec3402464992a7e76834a31dea32395c5b21699cb7cbecebb"
+        witness: "sha256:6093e26299057731696668db54029912590f8392ad4c04e2afa8a9adfade8b5c"
+      }
+      {
+        path: @std.fs.DirReadText
+        seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"
+        claim: "sha256:2b8860b7ed264fd82863b08c5de8208d7a97ae8651efdc8370d5207773c90ef7"
+        witness: "sha256:59df1beb8dea9d49a616eb922cf04c8e33125534c3bde659776292c41e27132e"
+      }
+      {
+        path: @std.io.StdoutText
+        seed: "sha256:fe4d0fcafb6fef90ff00bf30700b9d76346269c0f4a5d1c919bda5399decda11"
+        claim: "sha256:6ff200b05a0df5897928d37bfc360033eed9bb424f1e7debf26f94d5889696f9"
+        witness: "sha256:40e1c0e82b616019479086925d4c9e7181c396cb017d5592772b729e35daa87c"
+      }
+      {
+        path: @std.process.ExitCode
+        seed: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+        claim: "sha256:5b6752c0cbc5961f9eb93b69916cff5abe283687b5151d18db4544f212eb3a16"
+        witness: "sha256:dd8dfc99736bb9fcb37ae93226b7c1e4c62c1f68d6106b6de2511c8680576546"
+      }
+    ]
+    bindings: [
+      {
+        leaf: @notes
+        recipe: "sha256:cc04a4289e461c462862713fedef7c25c80f99cd9501967f4b7ab1427a5ab047"
+        policy: "sha256:7c5a3b882cc9519c712c1bc358509980e5278c00c8e146869f454cbaf61d2b2f"
+      }
+      {
+        leaf: @out
+        recipe: "sha256:c04d73b45a27fb886443acf450affe9dabbb976b10970e5fbcb0728e6d591fcb"
+      }
+    ]
+    approval: {
+      identity: "sha256:5a20c2aed655e3ec17ec444592fd385c5a7135abdb2ee2f1b52ba5655f2327d0"
+      state: @current
+    }
+  }
+  platform: {
+    cpu: "x86-64"
+    callingConvention: "windows_fastcall"
+    generator: {
+      name: "cranelift"
+      version: "0.136.2"
+      settings: ["enable_verifier": "true" "is_pic": "true" "opt_level": "none"]
+    }
+    descriptor: {
+      runtimeAbi: 28u32
+      launchRecord: "sha256:c7b5282e37cbf7560eae42c25048abe629e1c3a8581400b85a4753214ab375c6"
+      origins: "sha256:5deb9601fbc4f7fa9b3fb50594e85d34b6c5368add93bd1155d342b9934388c2"
+    }
+    sdk: "10.0.22621.0"
+    compiler: "14.43.34808"
+    linker: "14.43.34808"
+    options: ["/NOLOGO" "/MACHINE:X64" "/SUBSYSTEM:CONSOLE"]
+    inputs: [
+      {
+        kind: @object
+        digest: "sha256:c5e8063e3356285929e99da68f009d29267a6da2de1c2cc6551e25d6a860c65e"
+      }
+      {
+        kind: @archive
+        profile: @system
+        digest: "sha256:58a2b94946578e74c783026a5ca8813d57be893e3ce5d48977ce7945147846de"
+      }
+      {kind: @library argument: "kernel32.lib"}
+      {kind: @library argument: "/defaultlib:msvcrt"}
+    ]
+  }
   outputs: [
     {
-      path: "hello.exe"
-      digest: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+      path: "program.exe"
+      digest: "sha256:c4eb738fc8fbb6120ed9e3e539dde0bfef83ed892ae22c5fad2da161fc050412"
     }
   ]
-  semanticIdentity: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
-  artifactIdentity: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+  semanticIdentity: "sha256:4368c09a5404d3854f60291b424417ad5e35b404cefe49dd1565c8ede67ccecc"
+  artifactIdentity: "sha256:c4eb738fc8fbb6120ed9e3e539dde0bfef83ed892ae22c5fad2da161fc050412"
 }
 ```
 

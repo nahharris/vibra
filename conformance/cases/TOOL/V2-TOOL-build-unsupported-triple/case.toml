@@ -1,0 +1,19 @@
+id = "V2-TOOL-build-unsupported-triple"
+rule = "V2-TOOL-build-unsupported-triple"
+profile = "nativeV1"
+operation = "workspaceBuild"
+description = "05-tooling.md#build-results: A checked target with an unsupported platform gets one unlocated driver refusal."
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+triple = "unlisted-vibra-platform"
+
+[expect]
+verdict = "unknown"
+commandResult = "@command.operationalFailure"
+
+[[expect.diagnostics]]
+code = "@tool.unsupportedTarget"
+level = "@error"
+span = { start = 0, end = 0 }

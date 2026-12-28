@@ -1,0 +1,13 @@
+id = "V2-TOOL-build-no-binary"
+rule = "V2-TOOL-build-no-binary"
+profile = "nativeV1"
+operation = "workspaceBuild"
+description = "05-tooling.md#build-results: A project with only a library has no default binary."
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+commandResult = "@command.invalidInput"

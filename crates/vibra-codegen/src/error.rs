@@ -20,8 +20,7 @@ pub enum EmitError {
     /// `fs.readText`. The caller's list is not that of the program: a defect of
     /// the toolchain.
     UnlistedOperation(&'static str),
-    /// A count or a size of the program does not fit what the descriptor can
-    /// state, named.
+    /// The named count or size exceeds a native representation limit.
     TooLarge(&'static str),
     /// Cranelift, or the object writer, refused. The text is theirs.
     Backend(String),
@@ -53,7 +52,7 @@ impl fmt::Display for EmitError {
                 )
             }
             Self::TooLarge(what) => {
-                write!(formatter, "{what} is too large for the program descriptor")
+                write!(formatter, "{what} exceeds a native representation limit")
             }
             Self::Backend(message) => {
                 write!(formatter, "code generation failed: {message}")

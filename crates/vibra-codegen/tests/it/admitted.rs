@@ -560,7 +560,7 @@ fn a_size_over_the_bound_of_its_decoder_is_not_emitted() {
     );
     assert_eq!(
         emit(proof, target, &given(record, origins + 1)),
-        Err(EmitError::TooLarge("the origin table"))
+        Err(EmitError::TooLarge("the encoded origin byte count"))
     );
 
     let entry = |count: usize| {

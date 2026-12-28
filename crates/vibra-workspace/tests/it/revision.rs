@@ -104,7 +104,7 @@ fn every_snapshot_has_the_one_toolchain_record_of_the_chapter() {
         .expect("the manifest decodes")
         .canonical_bytes();
     let expected = format!(
-        "{{format: @toolchain.v2 version: \"0.0.2\" grammar: \"sourceV2\" checker: \
+        "{{format: @toolchain.v2 version: \"0.0.3\" grammar: \"sourceV2\" checker: \
          \"staticV2\" stdlib: \"{}\" drivers: \"systemV2\" policy: \"scopePolicyV1\" \
          registry: {{major: 2u32 minor: 0u32}}}}",
         hex(canonical.as_bytes())
@@ -154,10 +154,10 @@ fn a_revision_needs_exactly_one_toolchain_record() {
 }
 
 /// The revision `conformance/tools/revisions.ps1 -Tree examples/hello`
-/// computes from the bytes alone. A change to `examples/hello/` or to the
-/// library's manifest changes it; the script gives the new value.
+/// computes from the bytes alone. The example files, library manifest
+/// and release field of the toolchain record are all inputs.
 const SCRIPT_REVISION_OF_HELLO: &str =
-    "sha256:c44413a54396294f362426249b5846604b6e6ffd2956e8944d63c92cdb04dc58";
+    "sha256:a92917632d54bde8ddcff872c35f38eabdc3d2aa252ea9bfde140abff0da40ae";
 
 #[test]
 fn the_script_agrees_with_the_engine() {

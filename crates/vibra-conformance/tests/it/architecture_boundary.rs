@@ -45,6 +45,7 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
             "vibra-nexus",
             "vibra-nexus-eval",
             "vibra-resolve",
+            "vibra-schema",
             "vibra-syntax",
             "vibra-types",
             "vibra-workspace",
@@ -60,6 +61,7 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
     (
         "vibra-cli",
         &[
+            "vibra-build",
             "vibra-diagnostics",
             "vibra-fs-scope",
             "vibra-schema",
@@ -213,9 +215,9 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
     ),
     // The build driver: toolchain discovery and the link driver (X3-07). It
     // takes a prepared target from `vibra-workspace`, encodes its launch record
-    // through `vibra-host`, lowers, verifies, generates, and links. It is not
-    // a semantic crate: it reads the environment, starts the linker, and
-    // writes files, in one module (`system`). No command depends on it yet.
+    // through `vibra-host`, lowers, verifies, generates, and links. Its
+    // `system` module reads the environment, starts the linker and writes
+    // files. Only the CLI's `build` path may call the driver.
     // Only its tests name the bridge, to admit the descriptor of an object.
     (
         "vibra-build",
@@ -223,16 +225,19 @@ const ARCHITECTURE: &[(&str, &[&str])] = &[
             "vibra-codegen",
             "vibra-diagnostics",
             "vibra-exec",
+            "vibra-fmt",
+            "vibra-fs-scope",
             "vibra-host",
             "vibra-ir",
             "vibra-lower",
             "vibra-nexus-bridge",
+            "vibra-syntax",
             "vibra-workspace",
         ],
     ),
     // The file-scope adapter, on Windows, Linux, and macOS. It knows no
-    // language: it opens files below a held directory handle. Only
-    // `vibra-host` and `vibra-workspace` depend on it, and the tests of
+    // language: it opens files below a held directory handle. Its users
+    // are the host, workspace, build publisher and the tests of
     // `vibra-cli`, which read its capability.
     ("vibra-fs-scope", &[]),
 ];
@@ -648,7 +653,7 @@ fn has_cycle(graph: &BTreeMap<String, BTreeSet<String>>) -> bool {
 }
 
 #[test]
-fn the_dependency_graph_is_acyclic_and_cli_and_workspace_reach_no_native_crate() {
+fn the_dependency_graph_is_acyclic_and_workspace_reaches_no_native_crate() {
     let graph = workspace_graph(&workspace_root());
     let declared = declared_architecture();
     assert!(
@@ -667,15 +672,96 @@ fn the_dependency_graph_is_acyclic_and_cli_and_workspace_reach_no_native_crate()
     ]);
     assert!(has_cycle(&synthetic_cycle));
 
-    for root_crate in ["vibra-workspace", "vibra-cli"] {
-        let reached = reachable(&graph, root_crate);
-        for native in NATIVE_TRACK_CRATES {
-            assert!(
-                !reached.contains(*native),
-                "`{root_crate}` must not reach native crate `{native}`"
-            );
-        }
+    assert!(!reaches_native(&graph, "vibra-workspace"));
+}
+
+/// Removing the one public build edge must cut every path from the
+/// CLI to native compilation. The workspace never gets that edge.
+fn reaches_native(graph: &BTreeMap<String, BTreeSet<String>>, root: &str) -> bool {
+    let reached = reachable(graph, root);
+    NATIVE_TRACK_CRATES
+        .iter()
+        .any(|name| reached.contains(*name))
+}
+
+#[test]
+fn the_cli_does_not_depend_on_codegen_for_run_or_test() {
+    let mut graph = workspace_graph(&workspace_root());
+    assert!(!reaches_native(&graph, "vibra-workspace"));
+    assert!(reaches_native(&graph, "vibra-cli"));
+    assert!(graph.get_mut("vibra-cli").unwrap().remove("vibra-build"));
+    assert!(!reaches_native(&graph, "vibra-cli"));
+
+    for bypass in ["vibra-lower", "vibra-codegen", "vibra-build"] {
+        let mut changed = graph.clone();
+        changed
+            .get_mut("vibra-workspace")
+            .unwrap()
+            .insert(bypass.to_owned());
+        assert!(reaches_native(&changed, "vibra-workspace"));
+        assert!(reaches_native(&changed, "vibra-cli"));
     }
+}
+
+/// The CLI may declare the module, pass its entry to the dispatcher
+/// and report its capability. The dispatcher test exercises the arms.
+fn valid_build_boundary(file: &Path, text: &str) -> bool {
+    let expected: &[&str] = if file == Path::new("lib.rs") {
+        &["pub mod build;", "dispatch(invocation, build::run)"]
+    } else if file == Path::new("inventory.rs") {
+        &["supported: crate::build::SUPPORTED,"]
+    } else {
+        &[]
+    };
+    let code = code_only(text);
+    if names_token(&code, "vibra_build") {
+        return false;
+    }
+    let uses = scan_tokens(&code)
+        .into_iter()
+        .filter(|token| *token == "build")
+        .count();
+    uses == expected.len()
+        && expected.iter().all(|line| {
+            code.lines().filter(|actual| actual.trim() == *line).count() == 1
+        })
+}
+
+#[test]
+fn interpreter_commands_cannot_select_the_build_driver() {
+    let root = workspace_root().join("crates/vibra-cli/src");
+    let mut sources = Vec::new();
+    rust_sources(&root, &mut sources);
+    let mut adapter = false;
+    for source in sources {
+        let file = source.strip_prefix(&root).unwrap();
+        let text = std::fs::read_to_string(&source).unwrap();
+        let production = outside_test_modules(&text)
+            .into_iter()
+            .map(|(_, line)| line)
+            .collect::<Vec<_>>()
+            .join("\n");
+        if file == Path::new("build.rs") || file.starts_with("build") {
+            adapter |= names_token(&code_only(&production), "vibra_build");
+            continue;
+        }
+        assert!(
+            valid_build_boundary(file, &production),
+            "{}",
+            file.display()
+        );
+    }
+    assert!(adapter, "missing the CLI build adapter");
+    for input in [
+        "use vibra_build as other;",
+        "use crate::build as other;",
+        "crate::build::run(invocation)",
+        "use crate::{build, run};",
+    ] {
+        assert!(!valid_build_boundary(Path::new("run.rs"), input));
+    }
+    let wrong = "pub mod build;\n[\"run\"] => build::run(invocation),";
+    assert!(!valid_build_boundary(Path::new("lib.rs"), wrong));
 }
 
 /// Splits already comment- and string-stripped Rust code into identifier and

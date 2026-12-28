@@ -57,6 +57,8 @@ use crate::manifest::Verdict;
 /// Why a root has no observation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RootError {
+    /// A representation limit prevented lowering the checked program.
+    BuildLimit(String),
     /// The lowering refused the program; the refusal names the form. The root
     /// is unavailable.
     Refused(Refusal),
@@ -126,7 +128,9 @@ impl fmt::Display for RootError {
                 "the result does not fit its checked type: expected a value of \
                  {expected}, and the store holds {found}"
             ),
-            Self::Defect(reason) => formatter.write_str(reason),
+            Self::BuildLimit(reason) | Self::Defect(reason) => {
+                formatter.write_str(reason)
+            }
         }
     }
 }
@@ -1308,6 +1312,9 @@ pub fn lowered_root(
 ) -> Result<(vibra_exec::Program, Rendering<'_>), RootError> {
     let (lowered, index) = lower_root(program).map_err(|error| match error {
         LowerError::Refused(refusal, _) => RootError::Refused(refusal),
+        LowerError::FrameTooLarge | LowerError::IndexTooLarge => {
+            RootError::BuildLimit(error.to_string())
+        }
         LowerError::LeafCount { .. }
         | LowerError::LeafName { .. }
         | LowerError::Malformed(_) => {

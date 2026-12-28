@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vibra:schema:v2:build",
+  "description": "The build payload. target is the selected binary and triple the requested or default platform; executable, manifest, semanticIdentity, and artifactIdentity are the four output fields, which state one published generation: all four are known for a successful build and all four are null for every other one, so a failed attempt never states an earlier generation as its own. A successful build names a supported triple; a failed one keeps the triple as it was requested. executable is the path of the executable inside its generation, relative to the project and written with /. manifest is the canonical text of the generation's @build.v3 record, with no layout and no final LF. The exhausted payload names no target and no triple.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "target",
+    "triple",
+    "executable",
+    "manifest",
+    "semanticIdentity",
+    "artifactIdentity"
+  ],
+  "properties": {
+    "target": {
+      "description": "A one-part atom whose part is a word, or the empty string of the exhausted payload.",
+      "type": "string",
+      "pattern": "^(@[A-Za-z][A-Za-z0-9]*)?$"
+    },
+    "triple": { "type": "string" },
+    "executable": {
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/executablePath" }]
+    },
+    "manifest": {
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/manifestText" }]
+    },
+    "semanticIdentity": {
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/digest" }]
+    },
+    "artifactIdentity": {
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/digest" }]
+    }
+  },
+  "allOf": [
+    {
+      "description": "The four output fields are known together.",
+      "if": { "properties": { "executable": { "type": "null" } } },
+      "then": { "$ref": "#/$defs/notBuilt" },
+      "else": { "$ref": "#/$defs/built" }
+    },
+    {
+      "description": "The target and the triple are named together, and a payload that names neither states no output.",
+      "if": { "properties": { "target": { "const": "" } } },
+      "then": { "$ref": "#/$defs/exhaustedForm" },
+      "else": { "$ref": "#/$defs/selected" }
+    }
+  ],
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "supportedTriple": {
+      "description": "A platform the toolchain builds for.",
+      "enum": [
+        "x86_64-pc-windows-msvc",
+        "x86_64-unknown-linux-gnu",
+        "aarch64-apple-darwin"
+      ]
+    },
+    "executablePath": {
+      "description": "The executable of one generation: the slot .vibra-build/K, K the 64 lower-case hexadecimal digits of the slot's SHA-256; the generation, g and 32 lower-case hexadecimal digits; and program.exe on Windows or program elsewhere.",
+      "type": "string",
+      "pattern": "^\\.vibra-build/[0-9a-f]{64}/g[0-9a-f]{32}/program(\\.exe)?$"
+    },
+    "manifestText": {
+      "description": "The canonical text of a @build.v3 record: one line, with no LF and no CR, that begins with the record's format and ends with its closing brace.",
+      "type": "string",
+      "pattern": "^\\{format: @build\\.v3 [^\\n\\r]*\\}$"
+    },
+    "selected": {
+      "description": "A payload that names its target and its triple.",
+      "properties": {
+        "target": { "minLength": 1 },
+        "triple": { "minLength": 1 }
+      }
+    },
+    "built": {
+      "description": "The payload of a successful build: a supported triple, every output field, and the executable's name as the triple decides it.",
+      "properties": {
+        "triple": { "$ref": "#/$defs/supportedTriple" },
+        "executable": { "type": "string" },
+        "manifest": { "type": "string" },
+        "semanticIdentity": { "type": "string" },
+        "artifactIdentity": { "type": "string" }
+      },
+      "if": {
+        "properties": { "triple": { "const": "x86_64-pc-windows-msvc" } }
+      },
+      "then": {
+        "properties": { "executable": { "pattern": "/program\\.exe$" } }
+      },
+      "else": {
+        "properties": { "executable": { "pattern": "/program$" } }
+      }
+    },
+    "notBuilt": {
+      "description": "The payload of a selected build that did not succeed: no output field is known.",
+      "properties": {
+        "executable": { "type": "null" },
+        "manifest": { "type": "null" },
+        "semanticIdentity": { "type": "null" },
+        "artifactIdentity": { "type": "null" }
+      }
+    },
+    "exhaustedForm": {
+      "description": "The exhausted payload: no target, no triple, and no output field.",
+      "allOf": [{ "$ref": "#/$defs/notBuilt" }],
+      "properties": {
+        "target": { "const": "" },
+        "triple": { "const": "" }
+      }
+    }
+  }
+}

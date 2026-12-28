@@ -12,6 +12,7 @@ an outcome unknown. [Machine contracts](../spec/05-tooling.md#machine-contracts)
 | Check or lint a specific target | `vibra check @gate`, `vibra lint @gate` |
 | Preview or apply canonical formatting | `vibra fmt src/gate/main.vib`, then add `--write` to apply |
 | Run tests or an entry point | `vibra test`, `vibra run @gate -- notes` |
+| [Build a native executable](projects.md#build-a-native-executable) | `vibra build @gate` |
 | Inspect a declaration | `vibra query @gate.tally.readNote --include signature,type,effects` |
 | Inspect a target's approval and grant policies | `vibra approve @gate` |
 | Read supported commands or checked syntax | `vibra reference commands`, `vibra reference card` |
@@ -28,6 +29,48 @@ parameters take their defaults. The argument's type identity must match its
 parameter. Use the runtime value format and the result of inspecting the
 function's signature when preparing these inputs. [Eval contract](../spec/05-tooling.md#program-arguments-execution-and-evaluation),
 [value encoding](../spec/06-runtime.md#values)
+
+## Command inventory
+
+The v0.0.3 CLI supports 18 of the 24 commands below. Run `vibra --help`
+for argument syntax or `vibra --format json help` for the same inventory
+with schema IDs. An unavailable command returns exit code 4.
+A dash means the command offers no conformance operation or profile.
+For example, `approve` works and has its own CLI checks.
+
+| Command | Supported | Operations | Profiles |
+| --- | --- | --- | --- |
+| `project init` | No | — | — |
+| `project inspect` | No | — | — |
+| `project add` | No | — | — |
+| `project remove` | No | — | — |
+| `project sync` | No | — | — |
+| `fmt` | Yes | `format` | `toolingV2` |
+| `check` | Yes | `workspaceCheck` | `staticV2` |
+| `lint` | Yes | `workspaceCheck`, `edit` | `staticV2`, `toolingV2` |
+| `test` | Yes | `workspaceTest` | `interpreterV2` |
+| `run` | Yes | `workspaceRun` | `interpreterV2` |
+| `approve` | Yes | — | — |
+| `eval` | Yes | `eval` | `interpreterV2` |
+| `build` | Yes | `workspaceBuild` | `nativeV1` |
+| `query` | Yes | `query` | `toolingV2` |
+| `reference` | Yes | `reference` | `toolingV2` |
+| `edit replace` | Yes | `edit` | `toolingV2` |
+| `edit insert` | Yes | `edit` | `toolingV2` |
+| `edit remove` | Yes | `edit` | `toolingV2` |
+| `edit plan` | Yes | `edit` | `toolingV2` |
+| `edit rename` | Yes | `edit` | `toolingV2` |
+| `edit imports` | Yes | `edit` | `toolingV2` |
+| `edit fix` | Yes | `edit` | `toolingV2` |
+| `mcp` | No | — | — |
+| `help` | Yes | `help` | `toolingV2` |
+
+`vibra reference commands` prints the inventory as VIBON.
+The [conformance profiles](../spec/07-diagnostics-and-conformance.md#conformance-profiles)
+describe what the test suite checks for each operation. For a native
+executable, [install the package for your host](getting-started.md#install-a-native-build-package)
+and use [`vibra build`](projects.md#build-a-native-executable). You can
+still run, test and evaluate programs without installing a linker.
 
 ## Inspect, preview and retest
 

@@ -171,9 +171,10 @@ fn remove_sdk(sources: &mut LinkSources) {
                 inputs: &["vibra-absent-Scrt1.o"],
                 ..*settings
             });
-            sources.profile = PROFILE.get_or_init(|| Profile {
-                driver: Driver::Cc(cc),
-                ..*sources.profile
+            sources.profile = PROFILE.get_or_init(|| {
+                let mut profile = *sources.profile;
+                profile.driver = Driver::Cc(cc);
+                profile
             });
         }
     }

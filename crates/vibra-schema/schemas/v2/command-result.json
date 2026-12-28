@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:vibra:schema:v2:commandResult",
   "title": "Vibra command result",
-  "description": "The versioned envelope of every structured command response. The payload is keyed by the command, each payload its own schema under payloads/; this version publishes the help, fmt, check, test, run, query, edit, lint, approve, and reference payloads and the empty payload.",
+  "description": "The versioned envelope of every structured command response. The payload is keyed by the command, each payload its own schema under payloads/; this version publishes the help, fmt, check, test, run, build, query, eval, edit, lint, approve, and reference payloads and the empty payload.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -436,6 +436,189 @@
       }
     },
     {
+      "description": "build runs no program and no test, so it never answers programFailed or testFailed; a successful build names the snapshot it was taken from; and a build that names none lists no approval.",
+      "if": {
+        "properties": { "command": { "const": "build" } },
+        "required": ["command"]
+      },
+      "then": {
+        "properties": {
+          "result": {
+            "not": {
+              "enum": ["@command.testFailed", "@command.programFailed"]
+            }
+          },
+          "diagnostics": {
+            "items": {
+              "if": { "$ref": "#/$defs/driverError" },
+              "then": { "$ref": "#/$defs/unlocatedBuildError" }
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "limits": {
+                  "properties": { "reached": { "contains": { "const": "nativeBuildSize" } } }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "result": { "const": "@command.diagnostics" },
+                "status": { "const": "unknown" },
+                "workspaceRevision": { "type": "string" },
+                "limits": {
+                  "properties": {
+                    "reached": { "enum": [["nativeBuildSize"], ["nativeBuildSize", "outputBytes"]] },
+                    "complete": { "const": false }
+                  }
+                },
+                "diagnostics": {
+                  "items": {
+                    "if": { "$ref": "#/$defs/limitError" },
+                    "then": { "$ref": "#/$defs/unlocatedBuildError" },
+                    "else": { "properties": { "level": { "const": "@warning" } } }
+                  }
+                }
+              },
+              "if": { "$ref": "#/$defs/exhausted" },
+              "then": {
+                "properties": {
+                  "diagnostics": {
+                    "minItems": 2, "maxItems": 2,
+                    "items": { "$ref": "#/$defs/limitError" }
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "diagnostics": {
+                    "contains": { "$ref": "#/$defs/limitError" },
+                    "maxContains": 1
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "diagnostics": { "contains": { "$ref": "#/$defs/driverError" } }
+              }
+            },
+            "then": {
+              "properties": {
+                "result": { "const": "@command.operationalFailure" },
+                "workspaceRevision": { "type": "string" },
+                "diagnostics": {
+                  "contains": { "$ref": "#/$defs/driverError" },
+                  "maxContains": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": { "result": { "const": "@command.ok" } },
+              "required": ["result"]
+            },
+            "then": {
+              "properties": { "workspaceRevision": { "type": "string" } }
+            }
+          },
+          {
+            "if": {
+              "properties": { "workspaceRevision": { "type": "null" } },
+              "required": ["workspaceRevision"]
+            },
+            "then": {
+              "properties": { "approvals": { "maxItems": 0 } }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "description": "build that selected its target, which a build that states a revision did, carries the build payload. A build with no revision selected none and keeps the empty payload, as invalid input and an unavailable build do, and so may a trap the tool itself raises because its own document failed validation. The result relates to the payload: ok is a passed build of a supported triple with its four output fields, and every other ending has none of them, so a failed attempt never states an earlier generation; a check that prevents admission and a driver refusal carry their diagnostics. The exhausted envelope carries the exhausted build payload, which names no target and no triple, under the build's result.",
+      "if": { "$ref": "#/$defs/buildResponse" },
+      "then": {
+        "if": {
+          "properties": { "result": { "const": "@command.trap" } },
+          "required": ["result"]
+        },
+        "then": {
+          "if": { "properties": { "diagnostics": { "maxItems": 0 } } },
+          "then": {
+            "properties": {
+              "payload": { "$ref": "#/$defs/emptyPayload" },
+              "approvals": { "maxItems": 0 }
+            }
+          },
+          "else": {
+            "properties": { "payload": { "$ref": "urn:vibra:schema:v2:build" } }
+          }
+        },
+        "else": {
+          "properties": { "payload": { "$ref": "urn:vibra:schema:v2:build" } }
+        },
+        "allOf": [
+          {
+            "if": { "$ref": "#/$defs/exhausted" },
+            "then": {
+              "properties": {
+                "payload": { "$ref": "urn:vibra:schema:v2:build#/$defs/exhaustedForm" }
+              }
+            },
+            "else": {
+              "properties": {
+                "payload": { "$ref": "urn:vibra:schema:v2:build#/$defs/selected" }
+              }
+            }
+          },
+          {
+            "if": { "properties": { "result": { "const": "@command.diagnostics" } } },
+            "then": { "properties": { "status": { "enum": ["refuted", "unknown"] } } },
+            "else": {
+              "if": { "properties": { "result": { "const": "@command.ok" } } },
+              "else": { "properties": { "status": { "const": "unknown" } } }
+            }
+          },
+          {
+            "if": {
+              "properties": { "result": { "const": "@command.ok" } },
+              "required": ["result"]
+            },
+            "then": {
+              "properties": {
+                "status": { "const": "passed" },
+                "payload": { "$ref": "urn:vibra:schema:v2:build#/$defs/built" }
+              }
+            },
+            "else": {
+              "properties": {
+                "payload": { "$ref": "urn:vibra:schema:v2:build#/$defs/notBuilt" }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "result": {
+                  "enum": ["@command.diagnostics", "@command.operationalFailure"]
+                }
+              },
+              "required": ["result"]
+            },
+            "then": {
+              "properties": { "diagnostics": { "minItems": 1 } }
+            }
+          }
+        ]
+      }
+    },
+    {
       "description": "query that answered its subject carries the query payload. An ambiguous subject, a capture fault, and a reached snapshot limit keep the empty payload; an answer past the output bound carries the exhausted query payload.",
       "if": { "$ref": "#/$defs/queryResponse" },
       "then": {
@@ -581,6 +764,7 @@
             { "$ref": "#/$defs/checkResponse" },
             { "$ref": "#/$defs/testResponse" },
             { "$ref": "#/$defs/runResponse" },
+            { "$ref": "#/$defs/buildResponse" },
             { "$ref": "#/$defs/queryResponse" },
             { "$ref": "#/$defs/evalResponse" },
             { "$ref": "#/$defs/editResponse" },
@@ -709,6 +893,58 @@
         }
       },
       "required": ["command", "result"],
+      "not": { "$ref": "#/$defs/refusedHold" }
+    },
+    "limitError": {
+      "required": ["code"],
+      "properties": { "code": { "const": "@tool.limitExceeded" } }
+    },
+    "unlocatedBuildError": {
+      "properties": {
+        "level": { "const": "@error" },
+        "primarySpan": {
+          "const": {
+            "sourceId": null,
+            "start": 0,
+            "end": 0,
+            "startPosition": { "line": 1, "column": 1 },
+            "endPosition": { "line": 1, "column": 1 }
+          }
+        }
+      }
+    },
+    "driverError": {
+      "description": "The first failed stage of a checked binary build, with no source location.",
+      "required": ["code"],
+      "properties": {
+        "code": {
+          "enum": [
+            "@tool.unsupportedTarget",
+            "@tool.missingLinkTool",
+            "@tool.missingSdk",
+            "@tool.incompatibleToolchain",
+            "@tool.linkFailed",
+            "@tool.buildFileFailed",
+            "@tool.incompatibleArtifact"
+          ]
+        }
+      }
+    },
+    "buildResponse": {
+      "description": "A build that selected its target: one that states the revision of its snapshot and is neither unavailable nor a refused hold.",
+      "properties": {
+        "command": { "const": "build" },
+        "workspaceRevision": { "type": "string" },
+        "result": {
+          "enum": [
+            "@command.ok",
+            "@command.diagnostics",
+            "@command.operationalFailure",
+            "@command.trap"
+          ]
+        }
+      },
+      "required": ["command", "workspaceRevision", "result"],
       "not": { "$ref": "#/$defs/refusedHold" }
     },
     "queryResponse": {

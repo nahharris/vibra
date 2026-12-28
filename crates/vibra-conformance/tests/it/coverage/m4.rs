@@ -39,39 +39,28 @@ const HOST_CODES: &[(&str, &str, &str, &str)] = &[
          source cannot make one, so only a host test hands the broker one",
     ),
     (
-        "@tool.unsupportedTarget",
-        "crates/vibra-build/tests",
-        "ToolUnsupportedTarget",
-        "no command builds in this release; produced by the build pipeline \
-         under host tests of `vibra-build`",
-    ),
-    (
         "@tool.missingLinkTool",
         "crates/vibra-build/tests",
         "ToolMissingLinkTool",
-        "no command builds in this release; produced by the build pipeline \
-         under host tests of `vibra-build`",
+        "07 Public build cases cannot choose tools or inject driver failures",
     ),
     (
         "@tool.linkFailed",
         "crates/vibra-build/tests",
         "ToolLinkFailed",
-        "no command builds in this release; produced by the build pipeline \
-         under host tests of `vibra-build`",
+        "07 Public build cases cannot choose tools or inject driver failures",
     ),
     (
         "@tool.buildFileFailed",
         "crates/vibra-build/tests",
         "ToolBuildFileFailed",
-        "no command builds in this release; produced by the build pipeline \
-         under host tests of `vibra-build`",
+        "07 Public build cases cannot inject filesystem faults or choose output paths",
     ),
     (
         "@tool.incompatibleArtifact",
         "crates/vibra-nexus-bridge/tests",
         "ToolIncompatibleArtifact",
-        "no command builds in this release; produced by artifact admission \
-         under host tests of `vibra-nexus-bridge`",
+        "07 Public build cases cannot replace the installed archive or launch a program",
     ),
 ];
 

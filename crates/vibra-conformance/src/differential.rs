@@ -74,15 +74,18 @@ use crate::corpus::{Case, Corpus};
 use crate::interpret::{INTERPRET_BUDGET, InterpretHandler, case_entry};
 use crate::manifest::{ExpectedDiagnostic, Verdict};
 use crate::observation;
-use crate::parity::{Cell, Column, ExecutableIndex, Inventory, Row};
+use crate::parity::{Cell, Column, CompletenessGap, ExecutableIndex, Inventory, Row};
 use crate::process::{self, Ended, Limits, RunError, SHOWN_TAIL};
 use crate::profile::{
-    CaseObservation, ConformanceOperation, HandlerError, ProfileHandler,
+    CaseObservation, ConformanceOperation, ConformanceProfile, HandlerError,
+    ProfileHandler,
 };
 use crate::root::{
     Rendering, RootError, frame_observation, lowered_root, run_stepper_root,
 };
-use crate::runner::{CaseStatus, RunReport, same_document, same_observation};
+use crate::runner::{
+    CaseReport, CaseStatus, RunReport, same_document, same_observation,
+};
 use crate::test_root::{self, run_stepper_tests_in};
 use crate::workspace_run::{WorkspaceRunHandler, verdict};
 use crate::workspace_test::{WorkspaceTestHandler, test_run_observation};
@@ -101,6 +104,17 @@ pub enum Executor {
 impl Executor {
     /// Every executor, in comparison order.
     pub const ALL: &'static [Self] = &[Self::Interpreter, Self::Stepper, Self::Native];
+
+    /// The two required execution profiles. The stepper localizes defects
+    /// independently and cannot provide evidence for either profile.
+    #[must_use]
+    pub const fn profile(self) -> Option<ConformanceProfile> {
+        match self {
+            Self::Interpreter => Some(ConformanceProfile::InterpreterV2),
+            Self::Native => Some(ConformanceProfile::NativeV1),
+            Self::Stepper => None,
+        }
+    }
 
     /// The quotas this executor is run at: one entry for the interpreter,
     /// which has no scheduler, and [`Quota::ALL`] for the other two.
@@ -387,10 +401,11 @@ pub struct ExecutorCounts {
     /// that did not fail: a case that matches while its cell is not updated,
     /// or one with no cell for this platform.
     pub pending: usize,
-    /// Executable cases marked pending that the executor refused.
+    /// Executable cases that the executor refused.
     pub unavailable: usize,
-    /// Executable cases that ran and differed, or that are marked matched and
-    /// produced nothing to compare, and rows whose case is not executable.
+    /// Runs that returned an unexpected unknown verdict.
+    pub unknown: usize,
+    /// Other mismatches, observation errors and non-executable rows.
     pub failed: usize,
 }
 
@@ -489,7 +504,7 @@ impl ExecutorReport {
         !self.failures.is_empty()
             || matches!(
                 self.status,
-                ExecutorStatus::Available(ExecutorCounts { failed, .. }) if failed > 0
+                ExecutorStatus::Available(counts) if counts.failed > 0 || counts.unknown > 0
             )
     }
 }
@@ -499,12 +514,13 @@ impl fmt::Display for ExecutorReport {
         match &self.status {
             ExecutorStatus::Available(counts) => write!(
                 formatter,
-                "{}: {} matched, {} pending, {} unavailable, {} failed",
+                "{}: {} matched, {} pending, {} unavailable, {} failed, {} unknown",
                 self.executor,
                 counts.matched,
                 counts.pending,
                 counts.unavailable,
-                counts.failed
+                counts.failed,
+                counts.unknown
             ),
             ExecutorStatus::Missing { reason } => {
                 write!(formatter, "{}: missing ({reason})", self.executor)
@@ -607,6 +623,16 @@ pub fn unqualified(
                     "executor `{executor}` matched {} of {} rows",
                     counts.matched,
                     inventory.len()
+                ));
+            }
+            ExecutorStatus::Available(counts)
+                if counts.unknown != 0
+                    || counts.unavailable != 0
+                    || counts.failed != 0
+                    || counts.pending != 0 =>
+            {
+                faults.push(format!(
+                    "executor `{executor}` has nonmatching results: {report}"
                 ));
             }
             ExecutorStatus::Available(_) => {}
@@ -781,7 +807,9 @@ fn observe_stepper(case: &Case, quota: Quota) -> Result<Observed, HandlerError> 
         Err(StepperError::Refused(refusal)) => {
             Ok(Observed::Unavailable(refusal.to_string()))
         }
-        Err(StepperError::Defect(reason)) => Err(HandlerError::new(reason)),
+        Err(StepperError::BuildLimit(reason) | StepperError::Defect(reason)) => {
+            Err(HandlerError::new(reason))
+        }
     }
 }
 
@@ -957,6 +985,8 @@ fn expression_root(
 /// Why the stepper did not run a target.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StepperError {
+    /// A representation limit prevented lowering the checked program.
+    BuildLimit(String),
     /// The lowering refused the program; the refusal names the form.
     Refused(Refusal),
     /// The lowering accepted the program and what it produced cannot be
@@ -968,7 +998,9 @@ impl fmt::Display for StepperError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Refused(refusal) => refusal.fmt(formatter),
-            Self::Defect(reason) => formatter.write_str(reason),
+            Self::BuildLimit(reason) | Self::Defect(reason) => {
+                formatter.write_str(reason)
+            }
         }
     }
 }
@@ -1036,6 +1068,9 @@ fn run_stepper_counted<D: Driver>(
     let program =
         lower_with_leaves(&target.program, &leaves).map_err(|error| match error {
             LowerError::Refused(refusal, _) => StepperError::Refused(refusal),
+            LowerError::FrameTooLarge | LowerError::IndexTooLarge => {
+                StepperError::BuildLimit(error.to_string())
+            }
             LowerError::LeafCount { .. }
             | LowerError::LeafName { .. }
             | LowerError::Malformed(_) => {
@@ -2042,6 +2077,38 @@ pub fn compare_observation(
             observed: observation.host_event.map(|code| code.as_atom().to_owned()),
         });
     }
+    if expected.host_event == Some(DiagnosticCode::RuntimeMemoryExhausted) {
+        let operation = case.manifest().operation;
+        if operation == ConformanceOperation::Interpret
+            && observation.document.is_some()
+        {
+            return Err("memory exhaustion produced a result".to_owned());
+        }
+        if operation != ConformanceOperation::Interpret && declared.is_none() {
+            return Err("memory exhaustion requires a complete run document".to_owned());
+        }
+        if operation == ConformanceOperation::WorkspaceRun
+            && executor == Executor::Native
+        {
+            let process = observation
+                .process
+                .as_ref()
+                .ok_or("missing process ending")?;
+            let document = observation
+                .document
+                .as_deref()
+                .ok_or("missing target run")?;
+            let run = decode_target_run(Some("<observed>"), document.as_bytes())?;
+            let (_, event) = ending(StatusTarget::HOST, &run, process.status)?;
+            if event != expected.host_event {
+                return Err(
+                    "process ending does not establish memory exhaustion".to_owned()
+                );
+            }
+        } else if observation.diagnostics.is_none() {
+            return Err("missing memory exhaustion diagnostic".to_owned());
+        }
+    }
     if let Some(difference) = observation.diagnostics.as_deref().and_then(|observed| {
         first_diagnostic_difference(&expected.diagnostics, observed)
     }) {
@@ -2224,7 +2291,10 @@ fn first_diagnostic_difference(
                 observed: Some(act.level().to_string()),
             });
         }
-        if exp.source_id.is_some() && exp.source_id.as_deref() != act.source_id() {
+        if (exp.source_id.is_some()
+            || exp.code == DiagnosticCode::RuntimeMemoryExhausted)
+            && exp.source_id.as_deref() != act.source_id()
+        {
             return Some(Difference {
                 path: format!("diagnostics[{index}].source"),
                 expected: exp.source_id.clone(),
@@ -2311,13 +2381,15 @@ fn first_diagnostic_difference(
 /// answers in the order of the inventory: they are those of
 /// [`executor_reports_with`] given [`observe`], but that a case whose two quotas
 /// disagree fails too ([`judge_quotas`]).
+/// The second result names discrepancies between the checked programs
+/// and inventory rows, even when the counts happen to agree.
 #[must_use]
 pub fn executor_reports(
     corpus: &Corpus,
     report: &RunReport,
     inventory: &Inventory,
     executables: &Executables,
-) -> Vec<ExecutorReport> {
+) -> (Vec<ExecutorReport>, Vec<CompletenessGap>) {
     let case_by_id = cases_by_id(corpus);
     let executable = ExecutableIndex::from_corpus(corpus);
     let mut runs = Vec::new();
@@ -2371,7 +2443,7 @@ pub fn executor_reports(
     for report in &mut reports {
         report.yielded = yielded.get(&report.executor).copied();
     }
-    reports
+    (reports, inventory.completeness_gaps_with(&executable))
 }
 
 /// The cases of `corpus` by their identity.
@@ -2449,10 +2521,10 @@ where
     M: Fn(Executor) -> Option<&'static str>,
     J: FnMut(&Case, Executor) -> Judged,
 {
-    let status_by_id: BTreeMap<&str, &CaseStatus> = report
+    let status_by_id: BTreeMap<&str, &CaseReport> = report
         .cases()
         .iter()
-        .map(|case| (case.case_id.as_str(), &case.status))
+        .map(|case| (case.case_id.as_str(), case))
         .collect();
 
     Executor::ALL
@@ -2482,7 +2554,7 @@ where
 fn summarize_executor<J>(
     executor: Executor,
     executable: &ExecutableIndex<'_>,
-    status_by_id: &BTreeMap<&str, &CaseStatus>,
+    status_by_id: &BTreeMap<&str, &CaseReport>,
     case_by_id: &BTreeMap<&str, &Case>,
     inventory: &Inventory,
     judged: &mut J,
@@ -2495,14 +2567,31 @@ where
         let mut failures = Vec::new();
         for case in executable.executable_cases() {
             let id = case.manifest().id.as_str();
-            match status_by_id.get(id) {
+            let result = status_by_id.get(id);
+            match result.map(|line| &line.status) {
+                Some(CaseStatus::Passed)
+                    if result.and_then(|line| line.provided_profile)
+                        != executor.profile() =>
+                {
+                    counts.unavailable += 1;
+                    failures.push(ExecutorFailure::from_error(
+                        id.to_owned(),
+                        executor,
+                        Quota::Unbounded,
+                        "no interpreterV2 execution for this case".to_owned(),
+                    ));
+                }
                 Some(CaseStatus::Passed) => counts.matched += 1,
                 Some(
                     CaseStatus::Failed { reason }
                     | CaseStatus::Unknown { reason }
                     | CaseStatus::Unavailable { reason },
                 ) => {
-                    counts.failed += 1;
+                    match result.map(|line| &line.status) {
+                        Some(CaseStatus::Unknown { .. }) => counts.unknown += 1,
+                        Some(CaseStatus::Unavailable { .. }) => counts.unavailable += 1,
+                        _ => counts.failed += 1,
+                    }
                     failures.push(ExecutorFailure::from_error(
                         id.to_owned(),
                         Executor::Interpreter,
@@ -2564,7 +2653,7 @@ where
             (Cell::Pending { .. }, Judged::Matched) => counts.pending += 1,
             (Cell::Pending { .. }, Judged::Unavailable(_)) => counts.unavailable += 1,
             (Cell::Matched, Judged::Unavailable(reason)) => {
-                counts.failed += 1;
+                counts.unavailable += 1;
                 failures.push(ExecutorFailure::from_error(
                     row.case.clone(),
                     executor,
@@ -2573,6 +2662,10 @@ where
                         "marked matched, but the executor is unavailable: {reason}"
                     ),
                 ));
+            }
+            (_, Judged::Unknown(failure)) => {
+                counts.unknown += 1;
+                failures.push(failure);
             }
             (cell, Judged::Failed(mut failure)) => {
                 if !cell.is_matched() {
@@ -2605,6 +2698,8 @@ pub enum Judged {
     Matched,
     /// The executor refused the case at every quota, for this reason.
     Unavailable(String),
+    /// The executor produced an unknown verdict where another was required.
+    Unknown(ExecutorFailure),
     /// A run differs or could not be compared: the first that did.
     Failed(ExecutorFailure),
 }
@@ -2632,10 +2727,19 @@ where
                 match compare_observation(case, executor, quota, &observation) {
                     Ok(None) => ran = true,
                     Ok(Some(mismatch)) => {
-                        return Judged::Failed(ExecutorFailure::from_mismatch(
+                        // Classify the verdict without discarding an earlier
+                        // difference such as a missing result document.
+                        let failure = ExecutorFailure::from_mismatch(
                             case.manifest().id.clone(),
                             mismatch,
-                        ));
+                        );
+                        return if observation.verdict == Verdict::Unknown
+                            && case.manifest().expectations.verdict != Verdict::Unknown
+                        {
+                            Judged::Unknown(failure)
+                        } else {
+                            Judged::Failed(failure)
+                        };
                     }
                     Err(error) => return failed(error),
                 }

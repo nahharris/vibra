@@ -12,10 +12,10 @@ use vibra_workspace::{Expectations, SourceSnapshot};
 
 use crate::support::{TempDir, capture};
 
-const MAIN: &str = "src/app/main.vib";
+pub(crate) const MAIN: &str = "src/app/main.vib";
 /// The project file of the fixed tree, byte for byte: one binary target whose
 /// arguments leaf is read at startup for the path of its directory leaf.
-const PROJECT: &str = concat!(
+pub(crate) const PROJECT: &str = concat!(
     "{format: @project.v2 package: {name: \"slice\" version: \"0.1.0\"} ",
     "targets: [{name: @app kind: @bin root: \"src/app\" entry: @app.main.main ",
     "effects: [@std.env.EnvReadArgs @std.fs.DirReadText] ",
@@ -29,7 +29,7 @@ const PROJECT: &str = concat!(
 
 /// The one module of the fixed tree, byte for byte, a line to a literal: its
 /// entry reads one file twice through one plan and performs nothing else.
-const SOURCE: &str = concat!(
+pub(crate) const SOURCE: &str = concat!(
     "use @std.env.EnvReadArgs enduse\n",
     "\n",
     "use @std.fs.DirReadText enduse\n",
@@ -100,10 +100,10 @@ const READS: &str = "\"fs.readText\"";
 const BOTH: &str = "\"env.readArgs\" \"fs.readText\"";
 /// The resource of `@notes` in the fixed tree, read from the process, and one
 /// that startup reads nothing for.
-const ARGUMENT: &str = "{kind: @argumentPath index: 0u64 source: @args}";
-const FIXED: &str = "{kind: @fixedPath path: \"notes\"}";
+pub(crate) const ARGUMENT: &str = "{kind: @argumentPath index: 0u64 source: @args}";
+pub(crate) const FIXED: &str = "{kind: @fixedPath path: \"notes\"}";
 
-fn inputs<'a>(
+pub(crate) fn inputs<'a>(
     snapshot: &'a SourceSnapshot,
     target: &'a PreparedTarget,
 ) -> PreparedBuild<'a> {
@@ -117,7 +117,7 @@ fn inputs<'a>(
     }
 }
 
-fn prepare(snapshot: &SourceSnapshot) -> PreparedTarget {
+pub(crate) fn prepare(snapshot: &SourceSnapshot) -> PreparedTarget {
     prepare_target(snapshot, Some("@app"), &Expectations::default())
         .expect("checked target")
 }
@@ -133,7 +133,7 @@ fn fixture(project: &str, source: &str) -> BuildIdentity {
     identity(tree.path())
 }
 
-fn hash(bytes: &[u8]) -> String {
+pub(crate) fn hash(bytes: &[u8]) -> String {
     format!("sha256:{:x}", Sha256::digest(bytes))
 }
 
@@ -141,7 +141,7 @@ fn hash(bytes: &[u8]) -> String {
 // form. The two seeds use chapter 02's declaration framing, independently
 // of the checked entry. The toolchain and revision use chapter 05.
 fn expected(source: &str, project: &str, symbols: &str) -> String {
-    let toolchain = r#"{format: @toolchain.v2 version: "0.0.2" grammar: "sourceV2" checker: "staticV2" stdlib: "sha256:b0a01b9ed7965e19c20623df7700a40bbbfc397bcd89afbb80d432f9e27df3f7" drivers: "systemV2" policy: "scopePolicyV1" registry: {major: 2u32 minor: 0u32}}"#;
+    let toolchain = r#"{format: @toolchain.v2 version: "0.0.3" grammar: "sourceV2" checker: "staticV2" stdlib: "sha256:b0a01b9ed7965e19c20623df7700a40bbbfc397bcd89afbb80d432f9e27df3f7" drivers: "systemV2" policy: "scopePolicyV1" registry: {major: 2u32 minor: 0u32}}"#;
     let revision = framed(
         "vibraWorkspaceRevisionV2",
         Some(3),
@@ -182,7 +182,7 @@ fn expected(source: &str, project: &str, symbols: &str) -> String {
     )
 }
 
-fn framed(tag: &str, count: Option<u64>, fields: &[&str]) -> String {
+pub(crate) fn framed(tag: &str, count: Option<u64>, fields: &[&str]) -> String {
     let mut bytes = tag.as_bytes().to_vec();
     bytes.push(0);
     if let Some(n) = count {
@@ -213,7 +213,7 @@ fn atk_build_identity_platform_independent() {
     let built = fixture(PROJECT, SOURCE);
     assert_eq!(
         built.semantic_identity,
-        "sha256:a9d18e234c49c9e2edb0cfdaa9dbe637fec4c97bce22929a55e8d53e8e5b4a3e"
+        "sha256:6c8f77c58dd7dd453f6c2af470dd9f639c1abdeb58f994e7a96028220ce063f0"
     );
 }
 

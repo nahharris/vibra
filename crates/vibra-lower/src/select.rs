@@ -35,7 +35,7 @@ use super::layout::{self, Scope};
 type Result<T> = std::result::Result<T, LowerError>;
 
 fn index(value: usize) -> Result<u32> {
-    u32::try_from(value).map_err(|_| Malformed("index exceeds the execution IR range"))
+    u32::try_from(value).map_err(|_| LowerError::IndexTooLarge)
 }
 
 /// A binder of an implementation that its key leaves open, fixed by the

@@ -16,20 +16,30 @@ separately from owner decisions.
 | C2b | accepted | — | Preserve the uncoded release log line and original status per M4. | M1 01, 59 |
 | C6 | accepted | — | Preserve all application bytes. Distinguish colliding outcomes under the harness. | M2 01–03 |
 | C3 | accepted | — | Distinguish toolchain and file failures. Use a controlled driver adapter before CLI exposure. | M2 11–12, M3 01 |
-| C4 | accepted | — | Version the expanded manifest and retain the portable preimage. The closed v2 record lacks required provenance. | M3 01–03 |
+| C4 | accepted | — | Version the expanded manifest and retain the portable preimage. The closed v2 record lacks required provenance. | M3 01–03, 12 |
 | C6.1 | accepted | C6 | Use 101–104 on Linux and macOS. Keep Windows at 1001–1004. | M2 01 |
 | C3.1 | accepted | C3 | Report a missing SDK separately from an installed but incompatible toolchain. | M2 11 |
 | C3.2 | accepted | C3.1 | Accepted as drafted on 2026-12-25: the two new spellings, the refusal order, archive and process-spawn classification, and the controlled case fields. | M2 11 |
-| C4.1 | accepted | C4, C3 | Use `@build.v3` with target evidence and platform provenance. Preserve the last valid generation. | M3 01–03 |
-| C4.2 | proposed | C4.1 | Freeze ordering, preimages, output selection and publication recovery vectors. | M3 01 |
-| C5 | waiting | T1, C6.1, C3.2, C4.2 | Review cutover with actual target and install evidence. | M3 08–11 |
+| C4.1 | accepted | C4, C3 | Use `@build.v3` with target evidence and platform provenance. Preserve the last valid generation. | M3 01–03, 12–13 |
+| M3.1 | accepted | T1, C4.1 | Keep M3's scope. Split production of a pinned pair (12) and publication and recovery (13) out of the public command (02). | [M3 steps](m3/README.md#step-table) |
+| C4.2a | accepted | C4.1 | Publish one verified generation at a time. Return the selected executable's generation-specific path. | M3 01, 13, 02 |
+| C4.2b | accepted | C4.1 | Select claims and witnesses for the entry and its transitive dependencies. The workspace revision still covers the snapshot. | M3 01, 12, 03 |
+| C4.2c | accepted | C3.2, C4.1 | Ship the platform pins with Vibra. Keep them outside the project's portable inputs. | M3 01, 12, 04–07 |
+| C4.2d | accepted | C4.2a | Recover only a verified current or previous selection. Ignore unselected staging directories. | M3 01, 13, 02 |
+| C4.2e | accepted | C4.2a–d | Settle details in 01 with specifications and tests. Return scope changes or conflicts to the owner. | M3 01 |
+| C4.2f | accepted | C4.1 | No backward compatibility requirement. Choose one result contract on its merits. | M3 01, 02 |
+| C4.2g | accepted | C4.2a, C4.2d | Retain only current and previous after readers finish. | M3 01, 13, 02 |
+| C4.2 | accepted | C4.2a–g | Freeze the records, ordering, preimages, results and recovery vectors in [01](m3/evidence/01-build-contract.md). | M3 01 |
+| C5 | accepted | T1, C6.1, C3.2, C4.2 | Require both execution profiles on [all three tested hosts](m3/evidence/08-qualification.md#host-table). | M3 08–11 |
 
-**Breakdown open by owner request, round two, 2026-12-17.** Review the
-[M1](m1/README.md#step-table), [M2](m2/README.md#step-table) and
-[M3](m3/README.md#step-table) drafts for step size, missing edges and
-splits. Review M1 03’s private observation protocol and M3 02’s publication
-scope first. No step is approved for implementation by this record.
-C4.2 remains specification drafting work. C5 needs measured evidence.
+**M3 preparation, owner answers on 2026-12-27.** The owner accepted M3.1,
+C4.2a and C4.2b in questions 1–3 respectively, then C4.2c and C4.2d in
+questions 4 and 5. [M1](m1/exit.md) and [M2](m2/exit.md) have exited.
+The [M3 table](m3/README.md#step-table) keeps the earlier IDs.
+In answers 6–8 the owner delegated the remaining details, excluded
+backward compatibility as a constraint and chose bounded retention.
+The [step 01 evidence](m3/evidence/01-build-contract.md) separates
+the resulting technical choices from the tests.
 
 ## C1 Inventory
 
@@ -60,9 +70,9 @@ asserting the fixture.
 
 ## C6 Eight-bit exit status
 
-**M2 prerequisite before either port.** [06 Entry outcome](../../spec/06-runtime.md#entry-outcome)
-leaves Linux and macOS open. Preserve every application U8 unchanged.
-The owner selected this mapping for the specification prerequisite.
+**Landed in [M2 01](m2/evidence/01-exit-status.md).**
+[06 Entry outcome](../../spec/06-runtime.md#entry-outcome) preserves every
+application U8 unchanged and defines these runtime outcomes.
 
 | Ending | Linux and macOS | Windows |
 | --- | ---: | ---: |
@@ -108,34 +118,64 @@ before implementing driver refusals.
 For each vector repair only the injected fault and require a successful
 retry. Update 05, 07, schema and registry tests together.
 
-M2 needs a real corpus path to the driver before the public command ships.
-Specify the case input, controlled tool selection, expected envelope,
-operation/profile and fixture isolation in 07. Use a test-only driver
-adapter. Test an absent tool, an incompatible
-descriptor before startup and a linker returning failure. Never accept a
-shell command from a case. M3 repeats these through the CLI.
+[M2 11](m2/evidence/11-driver-case-contract.md) specified the private
+adapter. [M2 12](m2/evidence/12-driver-diagnostics.md) exercised all eight
+faults. M3 repeats the build refusals through the CLI and checks runtime
+admission on the launched process. Keep the fault controls test-only.
 
 ## C4 Build record and publication
 
-**M3 prerequisite before X3-23.** [04 Build products](../../spec/04-programs-and-packages.md#build-products)
-says every emitted file enters outputs. Its example lists only the binary.
-Including the manifest would require its own digest. Resolve this explicitly
-as final payload files only, excluding the manifest, scratch files and
-post-build signatures. Pin the output root, relative names, collisions,
-replacement, interrupted publication and nullable failure fields in 04/05.
-Preserve the last valid generation until its replacement is complete.
-Reject a mixed pair on recovery. For C4.2 propose a confined directory per
+**M3 01, the specification prerequisite for X3-23.** The former rule
+covering every emitted file would require a manifest to hash itself.
+[04 Build products](../../spec/04-programs-and-packages.md#build-products)
+covers only the executable in outputs. The [selection](../../spec/05-tooling.md#build-publication)
+binds the digest of the laid-out manifest separately. A mixed pair fails.
+
+**C4.2e–f.** Under the delegated decision, use the six fields of the
+[v2 envelope](../../spec/05-tooling.md#versioned-envelope-and-results).
+They identify the request, path, canonical manifest and two identities.
+The JSON fields retain their meaning. The closed VIBON record changes
+shape, so only `@build.v3` is valid. No alternate writer or reader.
+
+**C4.2g.** Unbounded retention would grow disk use on every build.
+Removing the oldest directory during a third publication could break a
+reader holding the first pair. [Hold the manifest](../../spec/05-tooling.md#reader-lifetime-and-retirement)
+for the lifetime of the read. A bare path can expire. Pending retirement
+records allow interrupted cleanup to resume without adding a recovery source.
+
+**C4.2a.** A fixed executable path could name different bytes by the time
+the caller reads its manifest. The command returns the path inside the
+selected generation. The two paths stay paired across a later publication.
+The local generation name stays out of the reproducible bytes.
+
+**Publication mechanism.** Use a confined directory per
 target and triple. Stage both files in a private generation on the same
 volume, verify both, then publish a single generation selection under a
 writer lock. Readers resolve the selection once and validate both digests
-against that generation’s evidence. Reopen before returning success. Test failure after each write and rename,
-a stale previous pair, concurrent builders and a substituted parent.
+against that generation’s evidence. Reopen before returning success.
+Test failure after each write and rename, a stale previous pair,
+concurrent builders and a substituted parent.
 Before selection changes, a reader must still see the previous pair.
-Afterwards it must see the complete new pair. On restart reject a damaged
-selection and check the previous generation before reuse. Keep a reader’s
-generation alive until it releases it. Specify the target-specific selection
-primitive and interrupted-first-build behavior in the contract PR.
+Afterwards it must see the complete new pair. Keep a reader’s generation
+alive until it releases it. The [commit rules](../../spec/05-tooling.md#commit-and-recovery)
+specify platform operations and the observable failure results.
 Two independent file renames cannot establish this property.
+
+**C4.2d.** Validate the current selection and its pair. If damaged, only
+a separately recorded and verified previous selection is eligible. A
+complete staged pair can belong to an abandoned build. Never elect it by
+timestamp, directory scan or digest alone. With no valid selection after
+an interrupted first build, the next build starts fresh.
+
+**C4.2c.** The installed toolchain supplies exact target-specific linker,
+SDK and runtime archive pins. A project override would make platform
+selection a project input. Keep it outside the portable identity and
+report the selected platform evidence separately. M2's
+[controlled adapter](m2/evidence/12-driver-diagnostics.md) passes versions
+in tests. Discovering a version on the build machine cannot establish the
+expected pin.
+
+### Manifest evidence
 
 The closed `@build.v2` lacks the explicit provenance requested by M3.
 [05](../../spec/05-tooling.md#schemas-delivery-and-exclusions) requires a
@@ -146,8 +186,18 @@ for CPU, ABI, origin table, archive, object, linker, SDK, flags and ordered
 link inputs. Define the selected claim/witness set, ordering, absence and
 hash preimages with vectors. Bind the checked reports to the emitted
 descriptor. Keep local discovery paths, timestamps, live values and secrets
-out of provenance. Resolve Q24–26 against local dependency, startup-only
-symbol and unused module fixtures. No new dependency acquisition.
+out of provenance. Preserve the [Q24–26 rulings](../v0.0.2/m4/spec-questions.md#q24-the-content-hash-of-a-local-dependency)
+with local dependency, startup-only symbol and unused module fixtures.
+No new dependency acquisition.
+
+**C4.2b.** Follow the selected entry's transitive dependencies, including
+resolved choices. An unused declaration in the entry module still affects
+the source digest and revision when edited. Listing every declaration in
+that module would incorrectly imply that the entry depends on it. Test
+this distinction with a used helper, an unused neighbour and a recursive
+group. Preserve [chapter 05](../../spec/05-tooling.md#snapshot-claim-and-witness-identity)'s
+group witnesses. Step 01 specifies how to identify each dependency and
+represent each available kind of evidence.
 
 Review 04, 05, 06 admission and 07 together, including the version of any
 changed JSON result, canonical examples, unknown fields, duplicate keys,
@@ -157,10 +207,13 @@ launcher must work without reading a sidecar.
 
 ## C5 Qualification
 
-**M3 before cutover.** Confirm the three target profiles and tool pins
-from actual runner evidence. Review charter, 04–07 and support inventory
-as one change. Require both interpreterV2 and nativeV1 for executable cases.
-Keep stepper localization and the interpreter for run, test, eval and
+**Accepted by the release owner on 2026-12-27.** After reviewing the
+[three installed packages](m3/evidence/07-package.md#three-installed-packages)
+and [clean Windows trials](m3/evidence/07-runtime.md#clean-install-and-distribution),
+the owner approved the [tested targets and pins](m3/evidence/08-qualification.md#host-table).
+Require both `interpreterV2` and `nativeV1` for every executable case on
+Windows x64, Linux x86-64 and macOS arm64. Keep stepper localization
+and the interpreter for `run`, `test`, `eval` and
 compile-time evaluation. [MCP](../../spec/05-tooling.md#mcp-server) has
 no build tool. Share the workspace engine and leave adapter work to the
 scheduled release. No change to shipped v0.0.1 evidence.

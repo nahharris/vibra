@@ -60,9 +60,11 @@ use vibra_types::{GrantShape, load_stdlib};
 
 use crate::approval::{ApprovalState, Expectations};
 use crate::entry::EntryFacts;
+use crate::identity::build::{BuildIdentity, PreparedBuild, build_identity};
+use crate::identity::evidence::{EvidenceError, PreparedEvidence, evidence};
 use crate::project::TargetKind;
 use crate::revision::workspace_revision;
-use crate::semantic::check_snapshot;
+use crate::semantic::{WorkspaceCheck, check_snapshot};
 use crate::snapshot::SourceSnapshot;
 
 /// Where the grants of a run come from.
@@ -316,6 +318,10 @@ pub struct PreparedTarget {
     pub sources: BTreeSet<String>,
     diagnostics: Vec<Diagnostic>,
     approvals: Vec<ApprovalState>,
+    /// The check the target was prepared from, kept so that
+    /// [`Self::build_evidence`] states what this check decided. No run reads
+    /// it.
+    check: WorkspaceCheck,
     /// The exact diagnostic of the ending of the run in progress, when its
     /// executor knows more than the shared ending holds. [Self::run_with]
     /// empties it before a launch and takes it after, so every run of the
@@ -332,6 +338,21 @@ pub fn prepare_target(
     snapshot: &SourceSnapshot,
     target: Option<&str>,
     expectations: &Expectations,
+) -> Result<PreparedTarget, Box<RunOutcome>> {
+    prepare_observing(snapshot, target, expectations, |_| {})
+}
+
+/// Prepare as in [`prepare_target`], exposing the same check to commands
+/// that report its obligations, warnings and approval decisions.
+///
+/// # Errors
+///
+/// As for [`prepare_target`]. Invalid selection never calls `observe`.
+pub fn prepare_observing(
+    snapshot: &SourceSnapshot,
+    target: Option<&str>,
+    expectations: &Expectations,
+    observe: impl FnOnce(&WorkspaceCheck),
 ) -> Result<PreparedTarget, Box<RunOutcome>> {
     let revision: &str =
         &workspace_revision(&snapshot.revision_records()).unwrap_or_default();
@@ -362,6 +383,7 @@ pub fn prepare_target(
     let selected = selected.ok_or_else(invalid)?;
     let name = selected.name();
     let check = check_snapshot(snapshot, Some(name), expectations);
+    observe(&check);
     let diagnostics = check.diagnostics().to_vec();
     let approvals = check.approvals().to_vec();
     // Every ending after the check states the approvals it saw.
@@ -462,6 +484,7 @@ pub fn prepare_target(
             .unwrap_or_default(),
         diagnostics,
         approvals,
+        check,
         detail: RefCell::new(None),
     })
 }
@@ -603,6 +626,53 @@ impl PreparedTarget {
     #[must_use]
     pub fn ceiling(&self) -> Row {
         self.facts.ceiling()
+    }
+
+    /// The semantic identity of a build of this target, and the canonical
+    /// text of the `evidence` record of its manifest
+    /// (`docs/spec/04-programs-and-packages.md`, "Target evidence"): the
+    /// entry's closure through its dependencies and the standard library, its
+    /// grant bindings, and the approval of the target. The identity is the
+    /// one [`build_identity`] gives the same inputs; the evidence is no part
+    /// of it.
+    ///
+    /// `snapshot` is the snapshot this target was prepared from. Its revision
+    /// is compared before anything else of it is read. Only a build calls
+    /// this: a run computes no evidence.
+    ///
+    /// # Errors
+    ///
+    /// `snapshot` is another snapshot, an input of the identity is missing,
+    /// or an identity the evidence states is not decided. An entry of the
+    /// evidence never omits an identity that could not be computed.
+    pub fn build_evidence(
+        &self,
+        snapshot: &SourceSnapshot,
+    ) -> Result<(BuildIdentity, String), &'static str> {
+        let identity = build_identity(&PreparedBuild {
+            snapshot,
+            header: &self.header,
+            plan: self.plan(),
+            ceiling: self.ceiling(),
+            program: &self.program,
+            sources: &self.sources,
+        })?;
+        let evidence = self.evidence(snapshot).map_err(|error| error.reason())?;
+        Ok((identity, evidence))
+    }
+
+    /// The `evidence` record of a target prepared from `snapshot`, which the
+    /// caller has compared.
+    fn evidence(&self, snapshot: &SourceSnapshot) -> Result<String, EvidenceError> {
+        evidence(&PreparedEvidence {
+            snapshot,
+            sources: &self.sources,
+            check: self.check.check(),
+            entries: self.check.entries(),
+            covered: self.check.covered(),
+            facts: &self.facts,
+            approvals: &self.approvals,
+        })
     }
 
     /// An entry that can be run directly or watched at the broker boundary.

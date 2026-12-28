@@ -1,6 +1,6 @@
 # Vibra v0.0.2
 
-**Pre-alpha release in progress.** The language of the active specification runs
+**Pre-alpha milestones complete.** The language of the active specification runs
 on the reference interpreter with written effect ceilings and bound grants,
 an agent can inspect, repair, and retest a project through structured tools,
 and one checked slice runs as native code.

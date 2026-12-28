@@ -20,6 +20,8 @@ pub struct Profile {
     pub archive_file: &'static str,
     /// What links.
     pub driver: Driver,
+    /// Exact SDK, compiler and linker versions shipped with this driver.
+    versions: [&'static str; 3],
 }
 
 /// What links the executables of a target.
@@ -120,16 +122,27 @@ pub static PROFILES: &[Profile] = &[
         target: Target::WINDOWS_X64,
         archive_file: "vibra_nexus_bridge.lib",
         driver: Driver::Msvc,
+        versions: ["10.0.26100.0", "14.52.37025", "14.52.37025"],
     },
     Profile {
         target: Target::LINUX_X64,
         archive_file: "libvibra_nexus_bridge.a",
         driver: Driver::Cc(&LINUX_X64),
+        versions: [
+            "glibc 2.43",
+            "cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+            "GNU ld (GNU Binutils for Ubuntu) 2.46",
+        ],
     },
     Profile {
         target: Target::MACOS_ARM64,
         archive_file: "libvibra_nexus_bridge.a",
         driver: Driver::Cc(&MACOS_ARM64),
+        versions: [
+            "26.5",
+            "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+            "@(#)PROGRAM:ld PROJECT:ld-1267",
+        ],
     },
 ];
 
@@ -186,7 +199,9 @@ static MACOS_ARM64: CcProfile = CcProfile {
         files: &["usr/lib/libSystem.tbd"],
         absent: "unable to locate a suitable SDK",
     }),
-    options: &["-arch", "arm64", "-mmacosx-version-min=11.0"],
+    // Omit the debug map at link time. Its archive member names embed
+    // the private staging directory in the signed Mach-O string table.
+    options: &["-arch", "arm64", "-mmacosx-version-min=11.0", "-Wl,-S"],
     inputs: &[],
     libraries: &["-liconv", "-lc", "-lm"],
     linker_version: LinkerVersion::Program {
@@ -198,6 +213,17 @@ static MACOS_ARM64: CcProfile = CcProfile {
 };
 
 impl Profile {
+    /// The package's expectations, independent of discovery on this machine.
+    #[must_use]
+    pub fn pins(&self) -> crate::Versions {
+        let [sdk, compiler, linker] = self.versions.map(str::to_owned);
+        crate::Versions {
+            sdk,
+            compiler,
+            linker,
+        }
+    }
+
     /// The profile of `triple`, or nothing for a triple with none.
     #[must_use]
     pub fn of(triple: &str) -> Option<&'static Self> {

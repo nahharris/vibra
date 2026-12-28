@@ -16,7 +16,8 @@
 //! `NtSetInformationFile(FileRenameInformationEx)` on the staged file's
 //! handle with the held directory as `RootDirectory`, a removal is
 //! `SetFileInformationByHandle(FileDispositionInfoEx)` on the handle that was
-//! opened and checked, and a lock is `LockFileEx` on the opened file's handle.
+//! opened and checked, against the handle the caller verified where it gives
+//! one, and a lock is `LockFileEx` on the opened file's handle.
 
 use std::fs::{File, OpenOptions};
 use std::io;
@@ -65,7 +66,8 @@ use windows_sys::Win32::Storage::FileSystem::{
 use windows_sys::Win32::System::IO::{IO_STATUS_BLOCK, OVERLAPPED};
 
 use crate::{
-    EntryKind, LockMode, Metadata, RenameMode, ScopeError, ScopedFile, WalkError, name,
+    EntryKind, LockMode, Metadata, Origin, RenameMode, ScopeError, ScopedFile,
+    WalkError, name,
 };
 
 /// Whether this build has a scoped directory adapter: on Windows it has.
@@ -284,14 +286,14 @@ impl ScopedDir {
     /// Opens an existing file below the root for reading. Nothing is read.
     /// The empty path names the root, so it is [`ScopeError::NotAFile`].
     pub fn open_read(&self, names: &[&str]) -> Result<ScopedFile, WalkError> {
-        self.open_file(names, &READ)
+        self.open_file(names, &READ, Origin::Read)
     }
 
     /// Opens an existing file below the root for a later replacement. The
     /// open does not change the file; [`ScopedFile::replace_contents`] does.
     /// The empty path names the root, so it is [`ScopeError::NotAFile`].
     pub fn open_for_replace(&self, names: &[&str]) -> Result<ScopedFile, WalkError> {
-        self.open_file(names, &REPLACE)
+        self.open_file(names, &REPLACE, Origin::Replace)
     }
 
     /// Opens the directory `names` for listing; no names is the root. No
@@ -341,7 +343,12 @@ impl ScopedDir {
     /// Opens the file `names` with `open`. The empty path names the root, a
     /// directory, so it is [`ScopeError::NotAFile`] as any directory is; the
     /// root is reopened only to read its attributes, with no data access.
-    fn open_file(&self, names: &[&str], open: &Open) -> Result<ScopedFile, WalkError> {
+    fn open_file(
+        &self,
+        names: &[&str],
+        open: &Open,
+        origin: Origin,
+    ) -> Result<ScopedFile, WalkError> {
         name::check_each(names)?;
         let open = if names.is_empty() { &STAT } else { open };
         let (opened, real_names) = self.walk_to(names, open, Need::File)?;
@@ -352,6 +359,7 @@ impl ScopedDir {
             real_names,
             info.size,
             info.links,
+            origin,
         ))
     }
 
@@ -440,7 +448,7 @@ impl ScopedParent<'_> {
     /// is [`ScopeError::Denied`]. It shares read access only: until it is
     /// closed no other handle can write, rename, or remove the file.
     pub fn create_new(&self, leaf: &str) -> Result<ScopedFile, ScopeError> {
-        self.create(leaf, CREATE_ACCESS)
+        self.create(leaf, CREATE_ACCESS, Origin::Created)
     }
 
     /// Creates the staged file of a publication, `leaf` in the held
@@ -449,20 +457,24 @@ impl ScopedParent<'_> {
     /// handle needs, so [`ScopedFile::rename_into`] accepts it. The caller
     /// names the file (its reserved name); the crate decides no name.
     pub fn create_for_publish(&self, leaf: &str) -> Result<ScopedFile, ScopeError> {
-        self.create(leaf, PUBLISH_ACCESS)
+        self.create(leaf, PUBLISH_ACCESS, Origin::Staged)
     }
 
     /// The one creation of a file: `leaf` exclusively in the held directory,
-    /// with `access`. The file can be renamed by its handle when `access`
-    /// holds `DELETE`, which `NtCreateFile` grants whole or not at all.
-    fn create(&self, leaf: &str, access: u32) -> Result<ScopedFile, ScopeError> {
+    /// with `access`, recorded as `origin`: [`Origin::Staged`] goes with
+    /// `DELETE` in `access`, which `NtCreateFile` grants whole or not at all.
+    fn create(
+        &self,
+        leaf: &str,
+        access: u32,
+        origin: Origin,
+    ) -> Result<ScopedFile, ScopeError> {
         name::check_name(leaf)?;
         let handle = nt_open(self.base(), leaf, &create(access))?;
         let mut real_names = self.real_names.clone();
         real_names.push(leaf.to_owned());
-        let mut file = ScopedFile::new(File::from(handle), real_names, 0, 1);
-        file.renamable = access & DELETE != 0;
-        Ok(file)
+        let file = File::from(handle);
+        Ok(ScopedFile::new(file, real_names, 0, 1, origin))
     }
 
     /// Removes the regular file `leaf` of the held directory: `leaf` is
@@ -480,27 +492,48 @@ impl ScopedParent<'_> {
     /// [`ScopeError::Io`].
     pub fn remove_file(&self, leaf: &str) -> Result<(), ScopeError> {
         name::check_name(leaf)?;
-        let opened = open_checked(self.base(), leaf, &REMOVE, Need::File)?;
-        let info = FILE_DISPOSITION_INFO_EX {
-            Flags: FILE_DISPOSITION_FLAG_DELETE | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS,
-        };
-        // SAFETY: the handle is owned by `opened`, so it is open for the call,
-        // and it was opened with DELETE access. `info` is a fully initialized
-        // FILE_DISPOSITION_INFO_EX, the structure the FileDispositionInfoEx
-        // class reads, and `DISPOSITION_INFO_SIZE` is its size. The callee
-        // only reads it.
-        let done = unsafe {
-            SetFileInformationByHandle(
-                opened.handle.as_raw_handle(),
-                FileDispositionInfoEx,
-                (&raw const info).cast(),
-                DISPOSITION_INFO_SIZE,
-            )
-        };
-        if done == 0 {
-            return Err(win32_error(io::Error::last_os_error()));
-        }
-        close(File::from(opened.handle)).map_err(ScopeError::Io)
+        dispose(open_checked(self.base(), leaf, &REMOVE, Need::File)?)
+    }
+
+    /// Whether this and `other` hold one directory object: their
+    /// `FILE_ID_INFO` (the volume serial and the file index) is equal. The
+    /// caller walks the path afresh with [`ScopedDir::open_parent`] and asks
+    /// whether it still leads to the directory it holds. The answer is of the
+    /// objects only: the names on the way are in
+    /// [`ScopedParent::real_names`] of the fresh walk, which the caller
+    /// compares itself.
+    pub fn same_directory(&self, other: &ScopedParent<'_>) -> Result<bool, ScopeError> {
+        Ok(file_id(self.base())? == file_id(other.base())?)
+    }
+
+    /// Removes the empty directory `leaf` of the held directory, which must
+    /// be the one `expected` holds. `leaf` is opened as
+    /// [`ScopedParent::remove_file`] opens it, checked on that handle, and
+    /// removed by it, so the directory that was checked is the one removed.
+    /// An absent `leaf` is [`ScopeError::NotFound`], a link
+    /// [`ScopeError::DeniedReparse`], another kind
+    /// [`ScopeError::NotADirectory`], another directory
+    /// [`ScopeError::Denied`], and a `leaf` that is not the name the
+    /// filesystem stores [`ScopeError::DeniedName`]. A directory that holds
+    /// entries is [`ScopeError::Io`] of kind
+    /// [`std::io::ErrorKind::DirectoryNotEmpty`], which the system decides in
+    /// the removal itself. None of these removes anything, and no entry is
+    /// ever removed to make a directory empty.
+    ///
+    /// `expected` is closed once the two handles are known to be of one
+    /// directory, before the removal, which the deletion handle keeps on that
+    /// directory. Any other handle on it must share delete access, as every
+    /// directory handle of the crate does.
+    pub fn remove_empty(
+        &self,
+        leaf: &str,
+        expected: ScopedParent<'_>,
+    ) -> Result<(), ScopeError> {
+        name::check_name(leaf)?;
+        let opened = open_checked(self.base(), leaf, &REMOVE, Need::Directory)?;
+        names_held(&opened, leaf, expected.base())?;
+        drop(expected);
+        dispose(opened)
     }
 
     /// Creates the directory `leaf` in the held directory, exclusively:
@@ -558,6 +591,56 @@ impl ScopedParent<'_> {
     }
 }
 
+/// Removes the object `opened` holds with delete access, by its handle: marks
+/// it for deletion with `FileDispositionInfoEx`
+/// (`FILE_DISPOSITION_DELETE | FILE_DISPOSITION_POSIX_SEMANTICS`) and closes
+/// the handle, when its name goes, whatever other handles are open on it.
+fn dispose(opened: Opened) -> Result<(), ScopeError> {
+    let info = FILE_DISPOSITION_INFO_EX {
+        Flags: FILE_DISPOSITION_FLAG_DELETE | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS,
+    };
+    // SAFETY: the handle is owned by `opened`, so it is open for the call,
+    // and the callers opened it with DELETE access; a missing access would
+    // only fail the call. `info` is a fully initialized
+    // FILE_DISPOSITION_INFO_EX, the structure the FileDispositionInfoEx class
+    // reads, and `DISPOSITION_INFO_SIZE` is its size. The callee only reads
+    // it.
+    let done = unsafe {
+        SetFileInformationByHandle(
+            opened.handle.as_raw_handle(),
+            FileDispositionInfoEx,
+            (&raw const info).cast(),
+            DISPOSITION_INFO_SIZE,
+        )
+    };
+    if done == 0 {
+        return Err(win32_error(io::Error::last_os_error()));
+    }
+    close(File::from(opened.handle)).map_err(ScopeError::Io)
+}
+
+/// Refuses unless `opened`, the handle a removal will use, is the object
+/// `held` is open on, `leaf` is the name the filesystem stores for it, and a
+/// file has no other link. Both handles are open for the comparison, so the
+/// system has given the identity of one to no other object.
+fn names_held(
+    opened: &Opened,
+    leaf: &str,
+    held: BorrowedHandle<'_>,
+) -> Result<(), ScopeError> {
+    let handle = opened.handle.as_handle();
+    if file_id(handle)? != file_id(held)? {
+        return Err(ScopeError::Denied);
+    }
+    if opened.kind == EntryKind::File && standard(handle)?.links != 1 {
+        return Err(ScopeError::Denied);
+    }
+    if real_name(handle)? != leaf {
+        return Err(ScopeError::DeniedName);
+    }
+    Ok(())
+}
+
 impl ScopedFile {
     /// Writes the file's data and its own metadata to the disk:
     /// `FlushFileBuffers` on the handle. Nothing is said of the directory
@@ -609,7 +692,7 @@ impl ScopedFile {
         leaf: &str,
         mode: RenameMode,
     ) -> Result<(), ScopeError> {
-        if !self.renamable {
+        if !self.renamable() {
             return Err(ScopeError::Denied);
         }
         name::check_name(leaf)?;
@@ -682,6 +765,58 @@ impl ScopedFile {
         } else {
             Err(ScopeError::Io(error))
         }
+    }
+
+    /// Does nothing to a file the crate just created: Windows has no execute
+    /// bit, and an executable is known by its name. A file the crate opened
+    /// and did not create is [`ScopeError::Denied`], as on every platform.
+    pub fn make_executable(&self) -> Result<(), ScopeError> {
+        match self.origin {
+            Origin::Created | Origin::Staged => Ok(()),
+            Origin::Read | Origin::Replace => Err(ScopeError::Denied),
+        }
+    }
+
+    /// Returns `Ok(true)`: Windows has no execute bit that a copy could lack.
+    /// The file's access control list is not looked at.
+    pub fn owner_executable(&self) -> Result<bool, ScopeError> {
+        Ok(true)
+    }
+
+    /// Removes `leaf` of `parent`, which must be this file: the one the caller
+    /// opened with [`ScopedDir::open_read`] and verified through this handle.
+    /// A read handle has no delete access, so `leaf` is opened as
+    /// [`ScopedParent::remove_file`] opens it, and that handle is checked
+    /// against this one and removes the file: the object that was verified is
+    /// the object removed. A file opened or created another way is
+    /// [`ScopeError::Denied`] before any call. An absent `leaf` is
+    /// [`ScopeError::NotFound`], a link [`ScopeError::DeniedReparse`], another
+    /// kind [`ScopeError::NotAFile`], another file or one with a second link
+    /// [`ScopeError::Denied`], and a `leaf` that is not the name the
+    /// filesystem stores [`ScopeError::DeniedName`]. None of these removes
+    /// anything.
+    ///
+    /// This handle stays open through the removal, and with it a lock taken
+    /// on it: a read handle shares delete access, a byte-range lock stands in
+    /// the way of reads and writes only, and a removal with POSIX semantics
+    /// takes the name while handles are open. Both close when this returns,
+    /// whether it removed the file or not. Another reader's handle keeps the
+    /// file's bytes. A handle that does not share delete access, a mapped
+    /// image (a program still running from the file), and the read-only
+    /// attribute each make it fail as [`ScopeError::Io`], with the file in
+    /// place.
+    pub fn remove_held(
+        self,
+        parent: &ScopedParent<'_>,
+        leaf: &str,
+    ) -> Result<(), ScopeError> {
+        if self.origin != Origin::Read {
+            return Err(ScopeError::Denied);
+        }
+        name::check_name(leaf)?;
+        let opened = open_checked(parent.base(), leaf, &REMOVE, Need::File)?;
+        names_held(&opened, leaf, self.file.as_handle())?;
+        dispose(opened)
     }
 
     /// Whether this handle still is the object the name `leaf` of `parent`
