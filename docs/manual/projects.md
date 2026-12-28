@@ -103,7 +103,7 @@ If you're working from source, run these commands from a fresh repository checko
 Python 3 available. Use `python3` on systems where that is its name.
 
 ```text
-cargo build --locked -p vibra-cli --bin vibra
+cargo build --locked -p vibra-cli --bin vibra --bin vibra-dev
 cargo build --locked -p vibra-nexus-bridge --target-dir target/nexus-system
 python crates/vibra-build/package_archive.py target/nexus-system/debug target/debug
 ```

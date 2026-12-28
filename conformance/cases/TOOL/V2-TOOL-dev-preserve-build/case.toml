@@ -1,0 +1,12 @@
+id = "V2-TOOL-dev-preserve-build"
+rule = "V2-TOOL-dev-preserve-build"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#local-native-development: the valid local program exits 7. The paired installed CLI test also checks an invalid edit and temporary file cleanup."
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"
