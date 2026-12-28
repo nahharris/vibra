@@ -53,3 +53,17 @@ events, error codes and test outcomes fixed.
 - Repeat both suites, both clean checkout comparisons for each host and
   the Windows installation exercise with the new identities. Earlier
   runs remain evidence for their original builds only.
+
+## Initial package checks
+
+The [first Linux job](https://github.com/nahharris/vibra/actions/runs/52194201243/job/161400719723)
+verified all 24 commands, then treated the human success notice on
+stderr as failure. Use the JSON command verdict and payload for the
+example checks. Require the formatter preview to leave the input unchanged.
+
+The [Windows job](https://github.com/nahharris/vibra/actions/runs/52195015600/job/161403458035)
+and [Linux job on the next step](https://github.com/nahharris/vibra/actions/runs/52195064747/job/161403623273)
+then passed the hello check, preview and test selections. Both rejected
+the package name at bytes `[42, 54)` of the plugin's project file with
+`@data.invalidValue`. The directory is `word-stats`. Its package name
+must be an identifier, so the corrected project uses `wordStats`.

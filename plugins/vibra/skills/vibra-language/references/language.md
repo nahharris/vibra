@@ -1,7 +1,9 @@
 # Source and project guide
 
-A project is a VIBON record with format `@project.v2`. The root of
-each target maps file paths to modules. In the [example](../examples/word-stats/project.vibon),
+A project is a VIBON record with format `@project.v2`. The package name
+must be a camelCase identifier. The [example](../examples/word-stats/project.vibon)
+uses `wordStats` in the `word-stats` directory. Each target root maps
+file paths to modules. For example,
 `src/stats/count.vib` defines `@stats.count`. Its callers import that
 module with `use @stats.count enduse` and call `count.summarize(text)`.
 To import a single type use a path such as `use @std.fs.RelativePath enduse`.

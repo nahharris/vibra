@@ -1,6 +1,6 @@
 {
   format: @project.v2
-  package: {name: "word-stats" version: "0.1.0"}
+  package: {name: "wordStats" version: "0.1.0"}
   targets: [
     {
       name: @app
