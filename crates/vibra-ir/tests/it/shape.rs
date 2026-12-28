@@ -61,6 +61,34 @@ fn a_well_formed_set_is_accepted_and_runs_from_its_entry() {
 }
 
 #[test]
+fn reassembly_matches_clean_admission_after_body_and_environment_changes() {
+    let caller = function(
+        "caller",
+        signature(vec![], Type::I32),
+        call(0, vec![int(2)]),
+        0,
+    );
+    let input = parts(vec![], vec![identity(), caller, capturing(0)]);
+    let prior = CheckedModuleSet::try_new(input.clone()).unwrap();
+    let check = |candidate: ModuleSetParts| {
+        let clean = CheckedModuleSet::try_new(candidate.clone());
+        assert_eq!(CheckedModuleSet::reassemble(candidate, Some(&prior)), clean);
+        clean.is_ok()
+    };
+    assert!(check(input.clone()));
+    let mut next = input.clone();
+    next.functions[1].body = vibra_ir::FunctionBody::Expr(Box::new(int(3)));
+    assert!(check(next.clone()));
+    next.functions[1].body = vibra_ir::FunctionBody::Expr(Box::new(void()));
+    assert!(!check(next));
+    // The untouched caller still passes an argument to a now nullary function.
+    let mut changed = input;
+    changed.functions[0] =
+        function("identity", signature(vec![], Type::I32), int(0), 0);
+    assert!(!check(changed));
+}
+
+#[test]
 fn a_call_with_the_wrong_arity_is_rejected() {
     let error = build(
         vec![global("one", Type::I32, call(0, Vec::new()))],

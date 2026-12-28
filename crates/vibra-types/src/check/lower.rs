@@ -1322,7 +1322,7 @@ pub(crate) fn check_program(
         sites: &pass.sites,
     };
     let reviewed = contract::review(&inputs, feedback, || {
-        assemble(&program, &layout, &pass, &[], &BTreeMap::new(), true)
+        assemble(&program, &layout, &pass, &[], &BTreeMap::new(), true, None)
             .ok()
             .map(|assembled| assembled.set)
     });
@@ -1469,8 +1469,19 @@ pub(crate) fn check_program(
         return result;
     }
     let lowered = pass.tests.keys().copied().collect::<Vec<_>>();
-    match assemble(&program, &layout, &pass, &lowered, &reviewed.folds, false) {
+    match assemble(
+        &program,
+        &layout,
+        &pass,
+        &lowered,
+        &reviewed.folds,
+        false,
+        reuse,
+    ) {
         Ok(assembled) => {
+            if let Some(reuse) = reuse {
+                reuse.remember_set(&assembled.set);
+            }
             result.functions = assembled.functions;
             result.bare_requires = assembled.bare_requires;
             result.tests = checked_tests(&program, &assembled.tests, &BTreeMap::new());
@@ -1612,6 +1623,7 @@ fn runnable_tests(
             &runnable,
             &BTreeMap::new(),
             false,
+            None,
         ) {
             Ok(assembled) => {
                 return (
@@ -1668,6 +1680,7 @@ fn assemble(
     tests: &[usize],
     folds: &BTreeMap<usize, Fold>,
     stubs: bool,
+    reuse: Option<&Reuse>,
 ) -> Result<Assembled, String> {
     let count = layout.functions.iter().flatten().count();
     let anonymous = anonymous_entries(&pass.invariants, count + tests.len());
@@ -1998,14 +2011,17 @@ fn assemble(
         }
     }
     let library = effects::members::bind_narrowing(program, library, &in_scope);
-    let set = CheckedModuleSet::try_new(ModuleSetParts {
-        library,
-        types,
-        interfaces,
-        globals,
-        functions,
-        implementations,
-    })
+    let set = CheckedModuleSet::reassemble(
+        ModuleSetParts {
+            library,
+            types,
+            interfaces,
+            globals,
+            functions,
+            implementations,
+        },
+        reuse.and_then(Reuse::previous_set),
+    )
     .map_err(|error| error.to_string())?;
     Ok(Assembled {
         set,

@@ -38,7 +38,15 @@ with output.open("x", newline="", encoding="utf8") as f:
                     if mode!="session":
                         file.write_bytes(changed if expected else original)
                 order = ["parent", "current"]
-                rng.shuffle(order)
+                # Optional counterbalance for noisy short requests. Reverse
+                # order for the second pair in each randomized two-pair block.
+                if sys.argv[7:] == ["balanced"] and block:
+                    if block % 2:
+                        reverse = rng.choice((True, False))
+                    if reverse == bool(block % 2):
+                        order.reverse()
+                else:
+                    rng.shuffle(order)
                 revisions = set()
                 for arm in order:
                     if arm in servers:

@@ -66,6 +66,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use vibra_diagnostics::{ByteSpan, Diagnostic};
 use vibra_ir::Library;
@@ -316,6 +317,7 @@ impl Context {
 
 /// One check a session holds.
 struct State {
+    assembly: Option<Arc<vibra_ir::CheckedModuleSet>>,
     input: ResolveInput,
     sources: Vec<Source>,
     /// The document of each source; one is `None` only while a check has it.
@@ -513,6 +515,7 @@ struct Decided {
 /// The reuse of one check: the session's last check, what the check shares
 /// with it, and the units it decides for the next.
 pub(crate) struct Reuse {
+    assembly: RefCell<Option<Arc<vibra_ir::CheckedModuleSet>>>,
     last: Option<State>,
     /// Whether the graph is the last check's, the bytes of the local
     /// modules apart, so that the sources are its sources one for one.
@@ -553,6 +556,7 @@ pub(crate) fn begin() -> Option<Reuse> {
             return None;
         }
         Some(Reuse {
+            assembly: RefCell::default(),
             last: slot.state.take(),
             aligned: false,
             moved: Vec::new(),
@@ -681,6 +685,14 @@ impl Reuse {
     }
 
     /// The unit the last check decided for this one, when it did.
+    pub(super) fn previous_set(&self) -> Option<&vibra_ir::CheckedModuleSet> {
+        self.last.as_ref()?.assembly.as_deref()
+    }
+
+    pub(super) fn remember_set(&self, set: &Arc<vibra_ir::CheckedModuleSet>) {
+        self.assembly.replace(Some(Arc::clone(set)));
+    }
+
     fn kept(&self, phase: Phase, unit: Unit) -> Option<Rc<Fragment>> {
         let Plan::Units(changed) = &self.plan else {
             return None;
@@ -783,6 +795,7 @@ impl Reuse {
         } else {
             match (self.shape, self.context, self.layout.into_inner()) {
                 (Some(shape), Some(context), Some(settled)) => Some(State {
+                    assembly: self.assembly.into_inner(),
                     input: input.clone(),
                     sources,
                     documents: documents.into_iter().map(Some).collect(),

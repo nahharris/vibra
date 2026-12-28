@@ -740,6 +740,19 @@ impl CheckedModuleSet {
     /// host binding breaks.
     #[allow(clippy::too_many_lines)]
     pub fn try_new(parts: ModuleSetParts) -> Result<Arc<Self>, IrError> {
+        Self::reassemble(parts, None)
+    }
+
+    /// Assemble against a previously admitted set when available. Each
+    /// function is reusable only if its complete IR and the environment
+    /// read by the local checker are equal. All cross-body checks run again.
+    ///
+    /// # Errors
+    /// Returns the same validation errors as [Self::try_new].
+    pub fn reassemble(
+        parts: ModuleSetParts,
+        previous: Option<&Self>,
+    ) -> Result<Arc<Self>, IrError> {
         let ModuleSetParts {
             library,
             types,
@@ -767,7 +780,7 @@ impl CheckedModuleSet {
             implementations,
             flow: Flow::default(),
         };
-        let flow = set.validate()?;
+        let flow = set.validate(previous.filter(|old| set.same_environment(old)))?;
         let set = Self { flow, ..set };
         effects::validate(&set)?;
         Ok(Arc::new(set))
@@ -857,7 +870,49 @@ impl CheckedModuleSet {
             .map_err(|error| IrError::InvalidExpression(format!("a constant: {error}")))
     }
 
-    fn validate(&self) -> Result<Flow, IrError> {
+    // An expression can refer to another function through its signature,
+    // defaults and binding kind. Its implementation is read by the global
+    // passes, never by local expression checking. Compare every other field
+    // explicitly so a new field requires a decision here. A closure's ID
+    // belongs to a particular traversal, so don't transplant those facts.
+    fn same_environment(&self, old: &Self) -> bool {
+        self.table == old.table
+            && self.interfaces == old.interfaces
+            && self.globals == old.globals
+            && self.implementations == old.implementations
+            && self.functions.len() == old.functions.len()
+            && self
+                .functions
+                .iter()
+                .zip(&old.functions)
+                .all(|(new, prior)| {
+                    let CheckedFunction {
+                        name,
+                        signature,
+                        defaults,
+                        body,
+                        entry_guard,
+                        exit_guard,
+                        slot_count,
+                        origin,
+                        context,
+                    } = new;
+                    name == &prior.name
+                        && signature == &prior.signature
+                        && defaults == &prior.defaults
+                        && entry_guard == &prior.entry_guard
+                        && exit_guard == &prior.exit_guard
+                        && slot_count == &prior.slot_count
+                        && origin == &prior.origin
+                        && context == &prior.context
+                        && (matches!(
+                            (body, &prior.body),
+                            (FunctionBody::Expr(_), FunctionBody::Expr(_))
+                        ) || body == &prior.body)
+                })
+    }
+
+    fn validate(&self, previous: Option<&Self>) -> Result<Flow, IrError> {
         let tables = self.tables();
         let bool_type = || table_bool(&self.table);
         for definition in self.table.types().values() {
@@ -957,6 +1012,18 @@ impl CheckedModuleSet {
             flow.absorb_owner(gathered, |flow, facts| flow.globals.push(facts));
         }
         for (index, function) in self.functions.iter().enumerate() {
+            if let Some(old) = previous
+                && let Some(prior) = old.functions.get(index)
+                && function.body == prior.body
+                && let Some(facts) = old.flow.functions.get(index)
+                // Sink::leave_closure records each outermost closure in
+                // its owner's values. Revisit just those owners so nested
+                // closure IDs follow the new traversal order.
+                && !facts.values.iter().any(|(target,_)| matches!(target, Callable::Closure(_)))
+            {
+                flow.functions.push(facts.clone());
+                continue;
+            }
             let gathered = self
                 .validate_function(&tables, function, defaults.get(&index).copied())
                 .map_err(|error| error.owned_by(&function.name))?;
