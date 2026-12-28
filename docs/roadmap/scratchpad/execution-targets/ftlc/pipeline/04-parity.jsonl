@@ -1,0 +1,13 @@
+{"case": "initial", "hit": false, "reply": {"exit": 0, "ok": true, "revision": "sha256:a73e6cf7462d66a6d5b2feeacd8c91da0598064b26bf1192b80b169c63fd86e3", "version": 1}}
+{"case": "same-width leaf", "hit": false, "reply": {"exit": 1, "ok": true, "revision": "sha256:a15d933b581bef57523687bf651f465ef63875626345c64a74ebbd8b718b71a5", "version": 1}}
+{"case": "shifted leaf", "hit": false, "reply": {"exit": 1, "ok": true, "revision": "sha256:b6551e7ddaeeb3b37259ed26885e49abdd9ea1460d76661f1c8adf7dabb262ef", "version": 1}}
+{"case": "earlier spans", "hit": false, "reply": {"exit": 0, "ok": true, "revision": "sha256:e4320007b863b9ba98e857c7630bcfa92648477c0d91ae14bd18783dca57d4f4", "version": 1}}
+{"case": "invalid type", "hit": false, "reply": {"error": "@type.argumentMismatch expected `U64`, found `Bool`", "ok": false, "version": 1}}
+{"case": "restore after type failure", "hit": false, "reply": {"exit": 0, "ok": true, "revision": "sha256:a73e6cf7462d66a6d5b2feeacd8c91da0598064b26bf1192b80b169c63fd86e3", "version": 1}}
+{"case": "unknown name", "hit": false, "reply": {"error": "@name.unknownSymbol `fX` names nothing here", "ok": false, "version": 1}}
+{"case": "rename declaration and calls", "hit": false, "reply": {"exit": 0, "ok": true, "revision": "sha256:c24642b03c8127d8dd140da93cb3a31d387ce6bf95fc88a89704dab811ee7e96", "version": 1}}
+{"case": "invalid syntax", "hit": false, "reply": {"error": "@syntax.unmatchedDelimiter this construct is never closed\n@syntax.unmatchedDelimiter this construct is never closed\n@name.unknownSymbol `en` names nothing here", "ok": false, "version": 1}}
+{"case": "restore after syntax failure", "hit": false, "reply": {"exit": 0, "ok": true, "revision": "sha256:a73e6cf7462d66a6d5b2feeacd8c91da0598064b26bf1192b80b169c63fd86e3", "version": 1}}
+{"case": "invalid manifest", "hit": false, "reply": {"error": "@syntax.unmatchedDelimiter this form is never closed", "ok": false, "version": 1}}
+{"case": "restore manifest", "hit": false, "reply": {"exit": 0, "ok": true, "revision": "sha256:a73e6cf7462d66a6d5b2feeacd8c91da0598064b26bf1192b80b169c63fd86e3", "version": 1}}
+{"case": "unchanged", "hit": true, "reply": {"exit": 0, "ok": true, "revision": "sha256:a73e6cf7462d66a6d5b2feeacd8c91da0598064b26bf1192b80b169c63fd86e3", "version": 1}}

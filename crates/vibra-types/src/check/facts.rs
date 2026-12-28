@@ -1055,6 +1055,49 @@ pub fn without_facts<R>(body: impl FnOnce() -> R) -> R {
     value
 }
 
+/// Whether the checks this thread starts record nothing but their checked
+/// edges ([`without_facts`]).
+pub(crate) fn off() -> bool {
+    OFF.with(std::cell::Cell::get)
+}
+
+/// The number of checked edges the innermost recording of this thread holds.
+pub(crate) fn edge_mark() -> usize {
+    RECORDERS.with(|recorders| {
+        recorders
+            .borrow()
+            .last()
+            .map_or(0, |recorder| recorder.facts.edges.len())
+    })
+}
+
+/// The checked edges the innermost recording of this thread took since it
+/// held `mark` of them.
+pub(crate) fn edges_since(mark: usize) -> Vec<CheckedEdge> {
+    RECORDERS.with(|recorders| {
+        recorders
+            .borrow()
+            .last()
+            .and_then(|recorder| recorder.facts.edges.get(mark..))
+            .map(<[CheckedEdge]>::to_vec)
+            .unwrap_or_default()
+    })
+}
+
+/// Hands the innermost recording of this thread `edges`, which a check of
+/// the same bodies against the same declarations recorded
+/// ([`super::session`]).
+pub(crate) fn replay_edges(edges: &[CheckedEdge]) {
+    if edges.is_empty() {
+        return;
+    }
+    RECORDERS.with(|recorders| {
+        if let Some(recorder) = recorders.borrow_mut().last_mut() {
+            recorder.facts.edges.extend(edges.iter().cloned());
+        }
+    });
+}
+
 /// Opens the recording of one check.
 pub(crate) fn begin() -> Recording {
     RECORDERS.with(|recorders| {

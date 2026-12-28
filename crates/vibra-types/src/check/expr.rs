@@ -47,7 +47,7 @@ pub(crate) use guards::{GuardViews, fallible_construction};
 use patterns::pattern_span;
 
 /// Where each supported declaration lands in the checked module set.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Layout {
     /// The global index of each module value of the program.
     pub(crate) globals: Vec<Option<usize>>,
@@ -711,6 +711,7 @@ pub(crate) struct CallableScope {
 }
 
 /// The value of one checked callable body or initializer.
+#[derive(Clone)]
 pub(crate) struct Checked {
     /// The node, when no fault was found.
     pub(crate) node: Option<Node>,

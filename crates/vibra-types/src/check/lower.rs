@@ -8,6 +8,7 @@
 //! refers to it.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode};
@@ -28,7 +29,9 @@ use super::contract::{
     Predicate, Site, anonymous_entries,
 };
 use super::cycle::initializer_cycles;
-use super::declare::{BoundData, Entity, FnData, InterfaceData, Program, TypeKind};
+use super::declare::{
+    BoundData, Entity, FnData, InterfaceData, Program, TestData, TypeKind, ValueData,
+};
 use super::depth;
 use super::effects;
 use super::expr::{
@@ -39,10 +42,12 @@ use super::generics::{
     Body, Instantiation, Noted, expanding_instantiations, expanding_params,
 };
 use super::obligation::Obligation;
+use super::session::{self, Phase, Reuse, Stage, Unit};
 use super::testing::{self, TestFaults};
 use super::{CheckResult, CheckedTest};
 
 /// The bodies of one pass.
+#[derive(Clone)]
 pub(crate) struct Pass {
     /// The checked body of each function, by program index.
     pub(crate) functions: BTreeMap<usize, Checked>,
@@ -60,8 +65,9 @@ pub(crate) struct Pass {
     depth_sites: Vec<depth::Site>,
     /// Each open type a body holds.
     held: Vec<(Body, Type)>,
-    /// The number of type parameters of each function, by program index.
-    binder_counts: Vec<usize>,
+    /// The number of type parameters of each function, by program index:
+    /// read from the headers, and shared by the parts of one pass.
+    binder_counts: Rc<Vec<usize>>,
     /// The diagnostics of the labelled defaults of abstract contract
     /// members, which no function holds, and of the invariants of local
     /// types.
@@ -85,7 +91,7 @@ pub(crate) struct Pass {
     host_defaults: BTreeMap<usize, Vec<(String, Node)>>,
 }
 
-fn layout(program: &Program<'_>) -> Layout {
+pub(super) fn layout(program: &Program<'_>) -> Layout {
     let mut layout = Layout::default();
     let mut next = 0;
     for index in 0..program.functions.len() {
@@ -108,221 +114,342 @@ fn layout(program: &Program<'_>) -> Layout {
     layout
 }
 
-/// Checks every supported body of the modules in scope.
+impl Pass {
+    /// A pass that holds no body yet.
+    fn empty(binder_counts: Rc<Vec<usize>>) -> Self {
+        Self {
+            functions: BTreeMap::new(),
+            values: BTreeMap::new(),
+            tests: BTreeMap::new(),
+            faults: BTreeMap::new(),
+            references: BTreeMap::new(),
+            instantiations: Vec::new(),
+            depth_sites: Vec::new(),
+            held: Vec::new(),
+            binder_counts,
+            contract: Vec::new(),
+            invariants: BTreeMap::new(),
+            contracts: BTreeMap::new(),
+            errors: BTreeMap::new(),
+            sites: Vec::new(),
+            unchecked: Vec::new(),
+            host_defaults: BTreeMap::new(),
+        }
+    }
+
+    /// A pass of the same program that holds no body yet: where one unit is
+    /// checked apart from the pass it belongs to ([`session`]).
+    pub(crate) fn scratch(&self) -> Self {
+        Self::empty(Rc::clone(&self.binder_counts))
+    }
+
+    /// Adds what `part` holds after what this pass holds. A unit only adds
+    /// to a pass, each map under keys of its own and each list at its end,
+    /// so the units of a pass absorbed in order give the pass they give
+    /// when each is checked into it.
+    pub(crate) fn absorb(&mut self, part: Self) {
+        self.functions.extend(part.functions);
+        self.values.extend(part.values);
+        self.tests.extend(part.tests);
+        self.faults.extend(part.faults);
+        self.references.extend(part.references);
+        self.instantiations.extend(part.instantiations);
+        self.depth_sites.extend(part.depth_sites);
+        self.held.extend(part.held);
+        self.contract.extend(part.contract);
+        self.invariants.extend(part.invariants);
+        self.contracts.extend(part.contracts);
+        self.errors.extend(part.errors);
+        self.sites.extend(part.sites);
+        self.unchecked.extend(part.unchecked);
+        self.host_defaults.extend(part.host_defaults);
+    }
+
+    /// Drops what [`Provisional`] does not keep of a pass.
+    pub(crate) fn reduce(&mut self) {
+        self.functions.clear();
+        self.tests.clear();
+        self.instantiations.clear();
+        self.depth_sites.clear();
+        self.held.clear();
+        self.contract.clear();
+        self.invariants.clear();
+        self.contracts.clear();
+        self.sites.clear();
+        self.unchecked.clear();
+        self.host_defaults.clear();
+    }
+}
+
+/// What the check reads of its first pass, under the provisional layout: the
+/// faults and references that decide which standard-library declarations are
+/// skipped, the initializers that decide the constants, and the error type
+/// of each `where … else`.
+struct Provisional {
+    values: BTreeMap<usize, Checked>,
+    faults: BTreeMap<Target, Vec<Diagnostic>>,
+    references: BTreeMap<Target, Vec<Reference>>,
+    errors: BTreeMap<usize, Type>,
+}
+
+impl From<Pass> for Provisional {
+    fn from(pass: Pass) -> Self {
+        Self {
+            values: pass.values,
+            faults: pass.faults,
+            references: pass.references,
+            errors: pass.errors,
+        }
+    }
+}
+
+/// Checks every supported body of the modules in scope: the contracts no
+/// function holds, then each function, each module value, and each test.
+/// Each of them is one unit of the pass. With a `stage`, a unit whose text
+/// and context the session's last check also checked is answered from that
+/// check ([`session`]); every other unit is checked here.
 fn check_bodies(
     program: &Program<'_>,
     documents: &[Document],
     layout: &Layout,
+    stage: Option<Stage<'_>>,
 ) -> Pass {
-    let mut pass = Pass {
-        functions: BTreeMap::new(),
-        values: BTreeMap::new(),
-        tests: BTreeMap::new(),
-        faults: BTreeMap::new(),
-        references: BTreeMap::new(),
-        instantiations: Vec::new(),
-        depth_sites: Vec::new(),
-        held: Vec::new(),
-        binder_counts: program
+    let mut pass = Pass::empty(Rc::new(
+        program
             .functions
             .iter()
             .map(|data| data.binders.len())
             .collect(),
-        contract: Vec::new(),
-        invariants: BTreeMap::new(),
-        contracts: BTreeMap::new(),
-        errors: BTreeMap::new(),
-        sites: Vec::new(),
-        unchecked: Vec::new(),
-        host_defaults: BTreeMap::new(),
-    };
-    let (guard_faults, contracts) =
-        abstract_guards(program, documents, layout, &mut pass);
-    let default_faults = abstract_defaults(program, documents, layout, &mut pass);
-    pass.contract = [default_faults, guard_faults].concat();
-    pass.contracts = contracts;
-    invariants(program, documents, layout, &mut pass);
+    ));
+    session::unit(stage, program, &mut pass, Unit::Contracts, |pass| {
+        let (guard_faults, contracts) =
+            abstract_guards(program, documents, layout, pass);
+        let default_faults = abstract_defaults(program, documents, layout, pass);
+        pass.contract = [default_faults, guard_faults].concat();
+        pass.contracts = contracts;
+        invariants(program, documents, layout, pass);
+    });
     for (index, data) in program.functions.iter().enumerate() {
         if !program.supported_fn(index) || data.external.is_some() {
             continue;
         }
-        if let Some((defaults, records)) =
-            host_defaults(program, documents, layout, data)
-        {
-            pass.note(Some(Body::Function(index)), true, records);
-            pass.host_defaults.insert(index, defaults);
-            continue;
-        }
-        let (Some(signature), Some(body), Some(text)) = (
-            data.signature.as_ref(),
-            data.view.body(),
-            documents.get(data.module).and_then(Document::text),
-        ) else {
-            continue;
-        };
-        let scope = CallableScope {
-            binders: data.binders.clone(),
-            bounds: data.bounds.clone(),
-            self_type: data.self_type.clone(),
-            associated: data.associated.clone(),
-            self_interface: data.contract,
-            result_span: data.view.result().map(|(_, written)| written.span()),
-        };
-        let mut checker = BodyChecker::new(program, layout, data.module, text);
-        checker.context = effects::procs::lower(program, data);
-        let patterns = data
-            .view
-            .takes()
-            .into_iter()
-            .map(|(pattern, _)| pattern)
-            .collect::<Vec<_>>();
-        let labelled = data.view.labelled();
-        let views = GuardViews::of(&data.view);
-        let mut checked =
-            checker.callable(signature, &patterns, &labelled, scope, &views, body);
-        // The sites a contract guard copied into an implementation states
-        // span the interface's module.
-        let contract_module = data
-            .implements
-            .and_then(|interface| program.interfaces.get(interface))
-            .map_or(data.module, |interface| interface.module);
-        let mut contract_sites = Vec::new();
-        let mut contract_records = 0..0;
-        let mut differing_records = Vec::new();
-        if let Some(interface) = data.implements {
-            let mark = checker.sites.len();
-            let records = checker.instantiations.len();
-            if let Some((guards, slot_count)) = contract_guards(
-                program,
-                documents,
-                data,
-                interface,
-                &mut checker,
-                &mut pass.unchecked,
-            ) {
-                checked.guards = guards;
-                checked.slot_count = slot_count;
-            }
-            contract_sites = checker.sites.split_off(mark);
-            contract_records = records..checker.instantiations.len();
-            let differing = differing_defaults(
-                program,
-                documents,
-                layout,
-                data,
-                interface,
-                &checked.defaults,
-            );
-            checker.diagnostics.extend(differing.0);
-            differing_records = differing.1;
-        }
-        pass.functions.insert(index, checked);
-        pass.sites.extend(
-            checker
-                .sites
-                .drain(..)
-                .map(|site| (data.module, Owner::Function(index), site)),
-        );
-        pass.sites.extend(
-            contract_sites
-                .into_iter()
-                .map(|site| (contract_module, Owner::Function(index), site)),
-        );
-        let records = std::mem::take(&mut checker.instantiations);
-        let records = records
-            .into_iter()
-            .enumerate()
-            .map(|(at, (noted, arguments, span))| {
-                // The records of the contract guards and defaults span the
-                // interface's module.
-                let module = if contract_records.contains(&at) {
-                    contract_module
-                } else {
-                    data.module
-                };
-                (module, noted, arguments, span)
-            })
-            .collect::<Vec<_>>();
-        pass.note(Some(Body::Function(index)), true, records);
-        pass.note(
-            Some(Body::Function(index)),
-            false,
-            differing_records
-                .into_iter()
-                .map(|(noted, arguments, span)| {
-                    (contract_module, noted, arguments, span)
-                })
-                .collect(),
-        );
-        pass.faults.insert(
-            Target::Function(index),
-            std::mem::take(&mut checker.diagnostics),
-        );
-        pass.references.insert(
-            Target::Function(index),
-            std::mem::take(&mut checker.references),
-        );
+        session::unit(stage, program, &mut pass, Unit::Function(index), |pass| {
+            function_unit(program, documents, layout, index, data, pass);
+        });
     }
     for (index, data) in program.values.iter().enumerate() {
         if !program.supported_value(index) {
             continue;
         }
-        let (Some(ty), Some(value), Some(text)) = (
-            data.ty.as_ref(),
-            data.view.value(),
-            documents.get(data.module).and_then(Document::text),
-        ) else {
-            continue;
-        };
-        let mut checker = BodyChecker::new(program, layout, data.module, text);
-        let written = data.view.written_type().map(|written| written.span());
-        let checked = checker.initializer(ty, value, written);
-        pass.values.insert(index, checked);
-        closed_sites(&mut pass, data.module, &mut checker);
-        pass.sites.extend(
-            checker
-                .sites
-                .drain(..)
-                .map(|site| (data.module, Owner::Value(index), site)),
-        );
-        pass.faults.insert(
-            Target::Value(index),
-            std::mem::take(&mut checker.diagnostics),
-        );
-        pass.references.insert(
-            Target::Value(index),
-            std::mem::take(&mut checker.references),
-        );
+        session::unit(stage, program, &mut pass, Unit::Value(index), |pass| {
+            value_unit(program, documents, layout, index, data, pass);
+        });
     }
     for (index, data) in program.tests.iter().enumerate() {
         if !testing::checked_test(program, index) {
             continue;
         }
-        let (Some(body), Some(text)) = (
-            data.view.body(),
-            documents.get(data.module).and_then(Document::text),
-        ) else {
-            continue;
-        };
-        let mut checker = BodyChecker::new(program, layout, data.module, text);
-        let checked =
-            checker.test_body(body, effects::procs::test_world(program, data));
-        pass.tests.insert(index, checked);
-        closed_sites(&mut pass, data.module, &mut checker);
-        pass.sites.extend(
-            checker
-                .sites
-                .drain(..)
-                .map(|site| (data.module, Owner::Test(index), site)),
-        );
-        pass.faults.insert(
-            Target::Test(index),
-            std::mem::take(&mut checker.diagnostics),
-        );
-        pass.references
-            .insert(Target::Test(index), std::mem::take(&mut checker.references));
+        session::unit(stage, program, &mut pass, Unit::Test(index), |pass| {
+            test_unit(program, documents, layout, index, data, pass);
+        });
     }
     pass
+}
+
+/// Checks the function `index` into `pass`: its body with its guards and
+/// labelled defaults, the contract guards it implements, and what they
+/// state; the labelled defaults alone of a member bound with `external
+/// @host`.
+fn function_unit(
+    program: &Program<'_>,
+    documents: &[Document],
+    layout: &Layout,
+    index: usize,
+    data: &FnData<'_>,
+    pass: &mut Pass,
+) {
+    if let Some((defaults, records)) = host_defaults(program, documents, layout, data) {
+        pass.note(Some(Body::Function(index)), true, records);
+        pass.host_defaults.insert(index, defaults);
+        return;
+    }
+    let (Some(signature), Some(body), Some(text)) = (
+        data.signature.as_ref(),
+        data.view.body(),
+        documents.get(data.module).and_then(Document::text),
+    ) else {
+        return;
+    };
+    let scope = CallableScope {
+        binders: data.binders.clone(),
+        bounds: data.bounds.clone(),
+        self_type: data.self_type.clone(),
+        associated: data.associated.clone(),
+        self_interface: data.contract,
+        result_span: data.view.result().map(|(_, written)| written.span()),
+    };
+    let mut checker = BodyChecker::new(program, layout, data.module, text);
+    checker.context = effects::procs::lower(program, data);
+    let patterns = data
+        .view
+        .takes()
+        .into_iter()
+        .map(|(pattern, _)| pattern)
+        .collect::<Vec<_>>();
+    let labelled = data.view.labelled();
+    let views = GuardViews::of(&data.view);
+    let mut checked =
+        checker.callable(signature, &patterns, &labelled, scope, &views, body);
+    // The sites a contract guard copied into an implementation states
+    // span the interface's module.
+    let contract_module = data
+        .implements
+        .and_then(|interface| program.interfaces.get(interface))
+        .map_or(data.module, |interface| interface.module);
+    let mut contract_sites = Vec::new();
+    let mut contract_records = 0..0;
+    let mut differing_records = Vec::new();
+    if let Some(interface) = data.implements {
+        let mark = checker.sites.len();
+        let records = checker.instantiations.len();
+        if let Some((guards, slot_count)) = contract_guards(
+            program,
+            documents,
+            data,
+            interface,
+            &mut checker,
+            &mut pass.unchecked,
+        ) {
+            checked.guards = guards;
+            checked.slot_count = slot_count;
+        }
+        contract_sites = checker.sites.split_off(mark);
+        contract_records = records..checker.instantiations.len();
+        let differing = differing_defaults(
+            program,
+            documents,
+            layout,
+            data,
+            interface,
+            &checked.defaults,
+        );
+        checker.diagnostics.extend(differing.0);
+        differing_records = differing.1;
+    }
+    pass.functions.insert(index, checked);
+    pass.sites.extend(
+        checker
+            .sites
+            .drain(..)
+            .map(|site| (data.module, Owner::Function(index), site)),
+    );
+    pass.sites.extend(
+        contract_sites
+            .into_iter()
+            .map(|site| (contract_module, Owner::Function(index), site)),
+    );
+    let records = std::mem::take(&mut checker.instantiations);
+    let records = records
+        .into_iter()
+        .enumerate()
+        .map(|(at, (noted, arguments, span))| {
+            // The records of the contract guards and defaults span the
+            // interface's module.
+            let module = if contract_records.contains(&at) {
+                contract_module
+            } else {
+                data.module
+            };
+            (module, noted, arguments, span)
+        })
+        .collect::<Vec<_>>();
+    pass.note(Some(Body::Function(index)), true, records);
+    pass.note(
+        Some(Body::Function(index)),
+        false,
+        differing_records
+            .into_iter()
+            .map(|(noted, arguments, span)| (contract_module, noted, arguments, span))
+            .collect(),
+    );
+    pass.faults.insert(
+        Target::Function(index),
+        std::mem::take(&mut checker.diagnostics),
+    );
+    pass.references.insert(
+        Target::Function(index),
+        std::mem::take(&mut checker.references),
+    );
+}
+
+/// Checks the initializer of the module value `index` into `pass`.
+fn value_unit(
+    program: &Program<'_>,
+    documents: &[Document],
+    layout: &Layout,
+    index: usize,
+    data: &ValueData<'_>,
+    pass: &mut Pass,
+) {
+    let (Some(ty), Some(value), Some(text)) = (
+        data.ty.as_ref(),
+        data.view.value(),
+        documents.get(data.module).and_then(Document::text),
+    ) else {
+        return;
+    };
+    let mut checker = BodyChecker::new(program, layout, data.module, text);
+    let written = data.view.written_type().map(|written| written.span());
+    let checked = checker.initializer(ty, value, written);
+    pass.values.insert(index, checked);
+    closed_sites(pass, data.module, &mut checker);
+    pass.sites.extend(
+        checker
+            .sites
+            .drain(..)
+            .map(|site| (data.module, Owner::Value(index), site)),
+    );
+    pass.faults.insert(
+        Target::Value(index),
+        std::mem::take(&mut checker.diagnostics),
+    );
+    pass.references.insert(
+        Target::Value(index),
+        std::mem::take(&mut checker.references),
+    );
+}
+
+/// Checks the body of the test `index` into `pass`.
+fn test_unit(
+    program: &Program<'_>,
+    documents: &[Document],
+    layout: &Layout,
+    index: usize,
+    data: &TestData<'_>,
+    pass: &mut Pass,
+) {
+    let (Some(body), Some(text)) = (
+        data.view.body(),
+        documents.get(data.module).and_then(Document::text),
+    ) else {
+        return;
+    };
+    let mut checker = BodyChecker::new(program, layout, data.module, text);
+    let checked = checker.test_body(body, effects::procs::test_world(program, data));
+    pass.tests.insert(index, checked);
+    closed_sites(pass, data.module, &mut checker);
+    pass.sites.extend(
+        checker
+            .sites
+            .drain(..)
+            .map(|site| (data.module, Owner::Test(index), site)),
+    );
+    pass.faults.insert(
+        Target::Test(index),
+        std::mem::take(&mut checker.diagnostics),
+    );
+    pass.references
+        .insert(Target::Test(index), std::mem::take(&mut checker.references));
 }
 
 /// One record of a body's instantiation list.
@@ -982,7 +1109,7 @@ fn name_of(program: &Program<'_>, target: Target) -> String {
 
 /// Skips every standard-library declaration whose body has a fault, and
 /// every standard-library declaration that refers to a skipped one.
-fn skip_faulty_stdlib(program: &mut Program<'_>, pass: &Pass) {
+fn skip_faulty_stdlib(program: &mut Program<'_>, pass: &Provisional) {
     let mut skipped: BTreeSet<Target> = BTreeSet::new();
     for (target, faults) in &pass.faults {
         if !faults.is_empty() && embedded(program, *target) {
@@ -1046,7 +1173,7 @@ fn skip_faulty_stdlib(program: &mut Program<'_>, pass: &Pass) {
 fn constants(
     program: &Program<'_>,
     provisional: &Layout,
-    first: &Pass,
+    first: &Provisional,
     layout: &Layout,
 ) -> (BTreeMap<usize, Value>, BTreeSet<usize>) {
     let mut known: BTreeMap<usize, Value> = BTreeMap::new();
@@ -1152,13 +1279,21 @@ fn constants(
 }
 
 /// Checks `program`, whose modules are parsed as `documents`, and lowers it.
+/// With `reuse`, the units of the two passes that the session's last check
+/// decides are answered from it ([`session`]).
 pub(crate) fn check_program(
     mut program: Program<'_>,
     documents: &[Document],
     feedback: bool,
+    reuse: Option<&Reuse>,
 ) -> CheckResult {
     let provisional = layout(&program);
-    let first = check_bodies(&program, documents, &provisional);
+    let first = Provisional::from(check_bodies(
+        &program,
+        documents,
+        &provisional,
+        reuse.map(|reuse| (reuse, Phase::Provisional)),
+    ));
     skip_faulty_stdlib(&mut program, &first);
     let mut layout = layout(&program);
     (layout.constants, layout.callable_constants) =
@@ -1166,7 +1301,15 @@ pub(crate) fn check_program(
     layout.constants_known = true;
     layout.errors = first.errors.clone();
     drop(first);
-    let mut pass = check_bodies(&program, documents, &layout);
+    if let Some(reuse) = reuse {
+        reuse.settle(&layout);
+    }
+    let mut pass = check_bodies(
+        &program,
+        documents,
+        &layout,
+        reuse.map(|reuse| (reuse, Phase::Settled)),
+    );
     let warnings = effects::analysis::check_bodies(&program, &mut pass);
     let inputs = Inputs {
         program: &program,
@@ -1448,7 +1591,9 @@ fn runnable_tests(
         }
     }
     let layout = self::layout(program);
-    let mut reduced = check_bodies(program, documents, &layout);
+    // The declarations dropped change what the rest is checked against, so
+    // no unit of this pass is one a session's last check decided.
+    let mut reduced = check_bodies(program, documents, &layout, None);
     reduced.tests.retain(|index, _| runnable.contains(index));
     let refaulted = reduced.faults.iter().find(|(target, faults)| {
         !faults.is_empty()

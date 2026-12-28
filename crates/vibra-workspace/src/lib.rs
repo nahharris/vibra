@@ -126,4 +126,4 @@ pub use vibra_syntax::{
 // The node of a decoded document, the prelude names, and the embedded
 // standard library, from which the `reference` card renders its lists.
 pub use vibra_syntax::TypedNode;
-pub use vibra_types::{PRELUDE, load_stdlib};
+pub use vibra_types::{CheckSession, PRELUDE, load_stdlib};

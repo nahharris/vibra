@@ -21,6 +21,7 @@ mod discharge;
 mod entry;
 mod facts;
 mod grants;
+mod incremental;
 mod interfaces;
 mod procs;
 mod rows;

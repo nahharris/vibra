@@ -35,6 +35,7 @@ use super::generics::{Body, Noted, Param};
 /// One record of an instantiation the depth bound reads: written in
 /// `caller`, or in a module value, a test, or at module level when it is
 /// `None`, in `module`.
+#[derive(Clone)]
 pub(crate) struct Site {
     pub(crate) caller: Option<Body>,
     pub(crate) module: usize,

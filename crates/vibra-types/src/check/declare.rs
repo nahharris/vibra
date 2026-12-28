@@ -72,22 +72,22 @@ pub(crate) struct Source {
 
 /// Parses every source in the grammar of where it comes from.
 pub(crate) fn parse_all(sources: &[Source]) -> Vec<Document> {
-    sources
-        .iter()
-        .map(|source| {
-            if source.embedded {
-                parse_source_with(
-                    Some(&source.source_id),
-                    &source.bytes,
-                    SourceOptions {
-                        standard_library: true,
-                    },
-                )
-            } else {
-                parse_source(Some(&source.source_id), &source.bytes)
-            }
-        })
-        .collect()
+    sources.iter().map(parse_one).collect()
+}
+
+/// Parses `source` in the grammar of where it comes from.
+pub(crate) fn parse_one(source: &Source) -> Document {
+    if source.embedded {
+        parse_source_with(
+            Some(&source.source_id),
+            &source.bytes,
+            SourceOptions {
+                standard_library: true,
+            },
+        )
+    } else {
+        parse_source(Some(&source.source_id), &source.bytes)
+    }
 }
 
 /// What a module-scope name denotes.

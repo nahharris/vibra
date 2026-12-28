@@ -34,8 +34,10 @@ mod lower;
 mod nominal;
 mod obligation;
 mod pattern;
+mod session;
 mod testing;
 
+use std::rc::Rc;
 use std::sync::Arc;
 
 use vibra_diagnostics::{ByteSpan, Diagnostic, DiagnosticCode, Level};
@@ -61,6 +63,7 @@ pub use facts::{
     WitnessHop,
 };
 pub use obligation::{Obligation, ObligationKind, ObligationStatus};
+pub use session::{CheckFallback, CheckReuse, CheckSession};
 
 /// The package of a source checked alone.
 const SOURCE_PACKAGE: &str = "source";
@@ -457,7 +460,8 @@ pub(crate) fn library_faults(stdlib: &Stdlib) -> Vec<Diagnostic> {
         Vec::new(),
         stdlib.overlay().embedded_unit(),
     );
-    check_with(&input, &[], stdlib, &[], false).library_faults
+    // The library's own check is no check of a workspace's session.
+    session::suspended(|| check_with(&input, &[], stdlib, &[], false).library_faults)
 }
 
 /// [`check_targets`] with the loaded library `stdlib`.
@@ -468,12 +472,6 @@ fn check_with(
     targets: &[TargetEntry],
     feedback: bool,
 ) -> CheckResult {
-    let resolution = resolve(input);
-    let mut diagnostics = resolution.diagnostics().to_vec();
-    // A workspace that does not resolve is reported as resolution reports
-    // it. The check goes on past it for the facts of what resolved, and of
-    // each declaration they decide; its own findings are not reported.
-    let unresolved = resolution.has_errors();
     let mut sources = Vec::new();
     for unit in input.units() {
         for module in unit.modules() {
@@ -500,13 +498,35 @@ fn check_with(
             package: None,
         });
     }
-    let documents = parse_all(&sources);
+    // In a session, the check takes from the session's last check what that
+    // check already decided of this input (`session`).
+    let mut reuse = session::begin();
+    let documents = match reuse.as_mut() {
+        Some(reuse) => reuse.parse(input, &sources),
+        None => parse_all(&sources),
+    };
+    let resolution = match reuse.as_mut() {
+        Some(reuse) => reuse.resolution(input),
+        None => Rc::new(resolve(input)),
+    };
+    let mut diagnostics = resolution.diagnostics().to_vec();
+    // A workspace that does not resolve is reported as resolution reports
+    // it. The check goes on past it for the facts of what resolved, and of
+    // each declaration they decide; its own findings are not reported.
+    let unresolved = resolution.has_errors();
     let inputs = build_inputs(input, stdlib, units, &resolution);
     let recording = facts::begin();
     let program = Program::build(&sources, &documents, &inputs);
+    if let Some(reuse) = reuse.as_mut() {
+        reuse.admit(&program, &inputs);
+    }
     recording.index(&program);
     let targets = effects::entry::check_targets(&program, targets);
-    let mut result = lower::check_program(program, &documents, feedback);
+    let mut result =
+        lower::check_program(program, &documents, feedback, reuse.as_ref());
+    if let Some(reuse) = reuse {
+        reuse.finish(input, sources, documents, Rc::clone(&resolution));
+    }
     result.targets = targets;
     diagnostics.append(&mut result.diagnostics);
     let mut facts =
