@@ -639,14 +639,7 @@ fn a_fault_at_a_startup_read_enters_nothing() {
 #[test]
 fn a_random_source_never_supplies_a_missing_stream() {
     let tracer = Path::new("/usr/bin/strace");
-    if !tracer.is_file() {
-        assert!(
-            std::env::var_os("GITHUB_ACTIONS").is_none(),
-            "missing strace"
-        );
-        not_run("the Linux random fallback test needs strace");
-        return;
-    }
+    let fallback = std::env::var_os("VIBRA_TEST_FALLBACK_ARCHIVE");
     for (provider, close) in [
         (Provider::IoStdin, "<&-"),
         (Provider::IoStdout, ">&-"),
@@ -667,12 +660,7 @@ fn a_random_source_never_supplies_a_missing_stream() {
                 recipe("entropy", Provider::Random),
                 recipe("first", provider),
             ];
-            let Some(executable) = built(
-                &tree,
-                ArchiveProfile::System,
-                "@std.random.RandomBytes",
-                &leaves.concat(),
-                &format!(
+            let source = format!(
                     "use @std.io.{interface} enduse
                     use @std.process.ExitCode enduse
                     use @std.random.RandomBytes enduse
@@ -686,10 +674,23 @@ fn a_random_source_never_supplies_a_missing_stream() {
                         {check}
                         return ExitCode(0u8)
                     endproc"
-                ),
-            ) else {
-                return;
-            };
+                );
+            let program = target(
+                &project("@std.random.RandomBytes", &format!("[{}]", leaves.concat())),
+                &source,
+            );
+            let (_, options) = native(&tree.path(""), ArchiveProfile::System).unwrap();
+            let executable = build_target(&program, &options).unwrap().executable;
+            // The ordinary suite always exercises the actual system archive.
+            // The Linux audit also runs the pinned crate's file-only control.
+            let controlled_tree = Tree::new("file-random");
+            let controlled = fallback.as_ref().map(|archive| {
+                let (_, mut configured) =
+                    native(&controlled_tree.path(""), ArchiveProfile::System).unwrap();
+                configured.archive = PathBuf::from(archive);
+                assert_ne!(configured.archive, options.archive);
+                build_target(&program, &configured).unwrap().executable
+            });
             for closed in [false, true] {
                 let mut normal = if closed {
                     without(provider, &executable)
@@ -705,38 +706,45 @@ fn a_random_source_never_supplies_a_missing_stream() {
                     }
                 };
                 expected(&ended(&mut normal, b""));
-                for error in ["ENOSYS", "EPERM"] {
+                let Some(controlled) = &controlled else {
+                    continue;
+                };
+                for error in ["normal", "ENOSYS", "EPERM"] {
                     let trace = tree.path("calls.log");
                     let mut command = alone(tracer);
                     let redirection = if closed { close } else { "" };
                     command
                         .args(["-qq", "-o"])
                         .arg(&trace)
-                        .args(["-e", "trace=execve,getrandom,open,openat,close"])
-                        .args(["-e", &format!("inject=getrandom:error={error}")])
+                        .args(["-e", "trace=execve,getrandom,open,openat,close"]);
+                    if error != "normal" {
+                        command
+                            .args(["-e", &format!("inject=getrandom:error={error}")]);
+                    }
+                    command
                         .args([
                             "/bin/sh",
                             "-c",
                             &format!("exec \"$1\" {redirection}"),
                             "sh",
                         ])
-                        .arg(&executable);
+                        .arg(controlled);
                     let ran = ended(&mut command, b"");
-                    // Exclude the shell's own startup. Only the executable's
-                    // failed call and successful fallback open count.
+                    // Exclude the shell's own startup from every trace.
                     let log = std::fs::read_to_string(&trace).unwrap();
                     let (_, program) = log.rsplit_once("execve(").unwrap();
                     assert!(program.lines().next().unwrap().ends_with("= 0"));
-                    // The pinned library probes support with a zero-length
-                    // request. A refused call in libc startup is insufficient.
+                    // libc may answer the zero-length probe without a
+                    // syscall. Prove file use from the ordered opens below.
+                    if error != "normal" {
+                        assert!(
+                            program.lines().any(|line| line.starts_with("getrandom(")
+                                && line.contains(error)
+                                && line.contains("INJECTED")),
+                            "{log}"
+                        );
+                    }
                     let mut calls = program.lines();
-                    assert!(
-                        calls.any(|line| line.starts_with("getrandom(")
-                            && line.contains(", 0, 0)")
-                            && line.contains(error)
-                            && line.contains("INJECTED")),
-                        "{log}"
-                    );
                     let opened = |line: &str, file: &str| {
                         if !(line.starts_with("open(") || line.starts_with("openat("))
                             || !line.contains(file)
@@ -768,8 +776,8 @@ fn a_random_source_never_supplies_a_missing_stream() {
                         "fallback {error} {provider:?} closed={closed} optional={optional} fd={fd} status={:?}",
                         ran.status
                     );
+                    assert!(fd > 2, "fallback took a standard stream: {fd}\n{log}");
                     expected(&ran);
-                    assert!(fd > 2, "fallback took a standard stream: {fd}");
                 }
             }
         }

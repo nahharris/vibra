@@ -7,15 +7,23 @@ uname -srmo
 /usr/bin/strace --version
 cargo tree --locked --offline -p vibra-host --depth 1 | grep -F 'getrandom v'
 
+# The hosted libc can answer a zero-length probe without a syscall. Build
+# the dependency's file fallback in a separate test-only system archive.
+RUSTFLAGS="$RUSTFLAGS --cfg getrandom_test_linux_fallback" \
+    cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/random-fallback
+fallback="$PWD/target/random-fallback/debug/libvibra_nexus_bridge.a"
+sha256sum target/nexus-system/debug/libvibra_nexus_bridge.a "$fallback"
+
 log="$RUNNER_TEMP/random-streams.log"
 probe=authority_startup::a_random_source_never_supplies_a_missing_stream
+VIBRA_TEST_FALLBACK_ARCHIVE="$fallback" \
 cargo test --locked --offline -p vibra-build --all-features --test it -- \
     --exact "$probe" --show-output | tee "$log"
 grep -F "test $probe ... ok" "$log"
 
-# Each of the twelve ordinary launches is followed by two fallback trials.
+# Each of the twelve ordinary launches is followed by three fallback trials.
 # Require one observation for every combination and no descriptor below 3.
-test "$(grep -c '^fallback ' "$log")" -eq 24
+test "$(grep -c '^fallback ' "$log")" -eq 36
 for provider in IoStdin IoStdout IoStderr; do
     for closed in false true; do
         for optional in false true; do
@@ -24,7 +32,7 @@ for provider in IoStdin IoStdout IoStderr; do
                 status=103
                 if [[ "$optional" == true ]]; then status=5; fi
             fi
-            for error in ENOSYS EPERM; do
+            for error in normal ENOSYS EPERM; do
                 prefix="fallback $error $provider closed=$closed optional=$optional"
                 grep -E "^$prefix fd=([3-9]|[1-9][0-9]+) status=Some\\($status\\)$" "$log"
             done

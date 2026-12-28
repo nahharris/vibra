@@ -3,7 +3,7 @@
 The [M2 driver audit](../../m2/driver-audit.md#the-random-source) identified
 a possible collision between a persistent fallback descriptor and a missing
 standard stream. This is a host startup control for [step 11](../steps/11.md).
-It adds no executable parity row. No observation has yet been made.
+It adds no executable parity row.
 
 ## Expected observations
 
@@ -50,3 +50,24 @@ original failure and the clean retry. Keep the control separate from
 the [existing directory test](../../../../../crates/vibra-build/tests/it/authority_startup.rs).
 This measures startup and the length of a draw. The quality of the
 operating system's randomness remains a trusted assumption.
+
+## First trial and revised control
+
+The [first Linux job](https://github.com/nahharris/vibra/actions/runs/52196044092/job/161406735709)
+used Ubuntu image `20261214.36.1`, kernel `7.0.0-1024-azure`, strace
+6.19 and getrandom 0.3.4. After exec the trace showed several refused
+nonempty calls and an open of `/dev/urandom` on descriptor 3. There was
+no zero-length syscall and no `/dev/random` readiness check. The observation
+cannot establish that the provider used the file fallback. A libc call
+need not cross the syscall boundary, and other startup code can open
+the same file.
+
+Keep all twelve ordinary launches with the system archive. For a
+separate control, build the same sources into `target/random-fallback`
+with the dependency's `getrandom_test_linux_fallback` configuration.
+Never stage that archive in a package. Trace twelve file-backed launches
+without injection and another twelve per syscall error. Require the
+readiness open, close and retained source in order after exec. Require
+an actual injected failure for each error trial. These trials measure
+behavior with the fallback selected. They cannot establish that a
+particular libc response will select it in a production build.
