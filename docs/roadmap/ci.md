@@ -48,6 +48,12 @@ set and immediately copies the result to its own profile directory.
 Distribution packaging still builds its own release archive. Clean
 installation, offline reproduction and runtime observations stay fresh.
 
+Within one host job the workspace tests print their captured output once.
+The publication, tool substitution and identity checks verify named results
+and observations from that log. The latter two scripts still run the tests
+when invoked separately without a log. The separate Linux random fallback
+build and its controlled launches keep their own configuration.
+
 Host tests share discovery of committed cases and their executable index
 within one process. Scratch corpora remain independent. The read-only
 host control exercises good and deliberately wrong expectations for each

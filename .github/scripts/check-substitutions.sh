@@ -18,8 +18,13 @@ case "$RUNNER_OS" in
         ;;
     *) echo "No tool substitution probe for $RUNNER_OS" >&2; exit 1 ;;
 esac
-cargo test --locked --offline -p vibra-build --all-features --test it -- \
-    --exact "$probe" --show-output | tee "$log"
+if (( $# )); then
+    # In CI the same probe already ran in this job's workspace suite.
+    bash .github/scripts/host-observations.sh "$1" "$probe" > "$log"
+else
+    cargo test --locked --offline -p vibra-build --all-features --test it -- \
+        --exact "$probe" --show-output | tee "$log"
+fi
 grep -F "test $probe ... ok" "$log"
 for marker in "${markers[@]}"; do
     grep -F "$marker: " "$log" | grep -F " refused, " | grep -F " restored"

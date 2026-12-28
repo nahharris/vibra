@@ -66,6 +66,7 @@ jobs:
         run: |
           python3 docs/roadmap/check_design.py
           python3 -B -m unittest discover -s .github/scripts -p 'test_ci_*.py'
+          bash .github/scripts/test-host-observations.sh
       - name: Select checks for this revision
         id: select
         env:
@@ -259,6 +260,7 @@ jobs:
           cargo test --locked --offline --workspace --all-targets --all-features
           --exclude vibra-cli --exclude vibra-workspace
           --exclude vibra-conformance --exclude vibra-types
+          -- --show-output
           | tee "$RUNNER_TEMP/host-tests.log"
 
       # The full workspace suite runs on Linux and on pushes to main.
@@ -275,24 +277,15 @@ jobs:
 
       - name: Refuse substituted tools and restore the pinned selection
         shell: bash
-        run: bash .github/scripts/check-substitutions.sh
+        run: bash .github/scripts/check-substitutions.sh "$RUNNER_TEMP/host-tests.log"
 
       - name: Record publication, filesystem coverage and relocated exit
         shell: bash
-        run: |
-          echo "image $ImageOS $ImageVersion"
-          for group in contention crash faults guards reader retirement writer; do
-            grep -F "system::publication::tests::${group}::" "$RUNNER_TEMP/host-tests.log"
-          done
-          # Keep per-volume NOT RUN explanations visible even when all Rust tests pass.
-          cargo test --locked --offline -p vibra-build --all-features --lib -- \
-            writer::a_substituted_ guards::acquiring_the_manifest_hold --show-output
-          cargo test --locked --offline -p vibra-fs-scope --all-features --test it -- retire:: --show-output
-          cargo test --locked --offline -p vibra-build --all-features --test it -- pair:: --show-output
+        run: bash .github/scripts/check-publication.sh
 
       - name: Verify build identities, installed pins and runtime admission
         shell: bash
-        run: bash .github/scripts/check-identity.sh
+        run: bash .github/scripts/check-identity.sh "$RUNNER_TEMP/host-tests.log"
 
   # The clean install consumes only the release bundle and trial inputs.
   # Build them alongside the host suites so a repair failure is visible
@@ -599,6 +592,7 @@ jobs:
         run: >-
           cargo test --locked --offline --workspace --all-targets --all-features
           --no-fail-fast
+          -- --show-output
           | tee "$RUNNER_TEMP/host-tests.log"
 
       - name: Exercise the installed CLI, refusal paths and interpreter isolation
@@ -609,7 +603,7 @@ jobs:
       - name: Refuse a different macOS SDK and restore the pinned selection
         if: ${{ !cancelled() }}
         shell: bash
-        run: bash .github/scripts/check-substitutions.sh
+        run: bash .github/scripts/check-substitutions.sh "$RUNNER_TEMP/host-tests.log"
 
       - name: Compare the complete offline Mach-O builds and verify both signatures
         if: ${{ !cancelled() }}
@@ -628,20 +622,11 @@ jobs:
 
       - name: Record publication, filesystem coverage and relocated exit
         shell: bash
-        run: |
-          echo "image $ImageOS $ImageVersion"
-          for group in contention crash faults guards reader retirement writer; do
-            grep -F "system::publication::tests::${group}::" "$RUNNER_TEMP/host-tests.log"
-          done
-          # Keep per-volume NOT RUN explanations visible even when all Rust tests pass.
-          cargo test --locked --offline -p vibra-build --all-features --lib -- \
-            writer::a_substituted_ guards::acquiring_the_manifest_hold --show-output
-          cargo test --locked --offline -p vibra-fs-scope --all-features --test it -- retire:: --show-output
-          cargo test --locked --offline -p vibra-build --all-features --test it -- pair:: --show-output
+        run: bash .github/scripts/check-publication.sh
 
       - name: Verify build identities, installed pins and runtime admission
         shell: bash
-        run: bash .github/scripts/check-identity.sh
+        run: bash .github/scripts/check-identity.sh "$RUNNER_TEMP/host-tests.log"
 
       - name: Confirm the installed command inventory ran and record the corpus totals
         shell: bash
