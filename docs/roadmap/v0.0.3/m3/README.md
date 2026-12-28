@@ -1,7 +1,7 @@
 # v0.0.3 M3: build, distribution, and cutover
 
-**In progress.** [M2 exited](../m2/exit.md) on all three platforms.
-The [standing draft](https://github.com/nahharris/vibra/pull/503) collects
+**Integrated with macOS qualification pending at merge.** [M2 exited](../m2/exit.md) on all three platforms.
+The [standing PR](https://github.com/nahharris/vibra/pull/503) collects
 the steps below. [01](steps/01.md) specifies the build contract.
 [02](steps/02.md) verifies the [public command](evidence/02-public-build.md)
 on all three hosts. [03](steps/03.md) records the
@@ -168,7 +168,33 @@ three hosts. Step 08 needs both 03 and 07, plus the C5 decision.
 | 05 | X3-24 | [Linux reproduction](steps/05.md) | 02 | landed | [#511](https://github.com/nahharris/vibra/pull/511) · `27db89c07` · [hosted evidence](evidence/05-linux.md#hosted-observations) |
 | 06 | X3-24 | [macOS reproduction](steps/06.md) | 02 | landed | [#513](https://github.com/nahharris/vibra/pull/513) · `4eed40ceb` · [hosted evidence](evidence/06-macos.md#signed-comparison-after-the-linker-change) |
 | 07 | X3-25 | [Package and install](steps/07.md) | 04, 05, 06 | landed | [#514](https://github.com/nahharris/vibra/pull/514) · `f63a06d73` · [package controls](evidence/07-package.md) · [clean install](evidence/07-runtime.md#clean-install-and-distribution) |
-| 08 | X3-26 | [Qualification text](steps/08.md) | 03, 07 | in progress | [#516](https://github.com/nahharris/vibra/pull/516) · [host table](evidence/08-qualification.md#host-table) |
-| 09 | X3-26 | [Required jobs](steps/09.md) | 08 | in progress | [#517](https://github.com/nahharris/vibra/pull/517) · [Registered controls](evidence/09-qualification.md#registered-controls) |
-| 10 | X3-26 | [Published inventory](steps/10.md) | 09 | in progress | [#518](https://github.com/nahharris/vibra/pull/518) · [Release inputs](evidence/10-inventory.md#independent-calculation) · [installed examples](evidence/10-inventory.md#required-observations) |
-| 11 | X3-27 | [Release audit](steps/11.md) | 10 | in progress | [Audit registration](evidence/11-registration.md) · [Linux streams](evidence/11-streams.md) · [Windows linker paths](evidence/11-paths.md) |
+| 08 | X3-26 | [Qualification text](steps/08.md) | 03, 07 | landed | [#516](https://github.com/nahharris/vibra/pull/516) · `34624dafd` · [host table](evidence/08-qualification.md#host-table) |
+| 09 | X3-26 | [Required jobs](steps/09.md) | 08 | landed | [#517](https://github.com/nahharris/vibra/pull/517) · `f82aaf9f2` · [Registered controls](evidence/09-qualification.md#registered-controls) |
+| 10 | X3-26 | [Published inventory](steps/10.md) | 09 | landed | [#518](https://github.com/nahharris/vibra/pull/518) · `e854fe184` · [Release inputs](evidence/10-inventory.md#independent-calculation) · [installed examples](evidence/10-inventory.md#required-observations) |
+| 11 | X3-27 | [Release audit](steps/11.md) | 10 | landed | [#519](https://github.com/nahharris/vibra/pull/519) · `61e236f0d` · [Audit registration](evidence/11-registration.md) · [Linux streams](evidence/11-streams.md) · [Windows linker paths](evidence/11-paths.md) |
+
+## Release audit at integration
+
+The [candidate sweep](https://github.com/nahharris/vibra/actions/runs/52271693910)
+tested `e7a60ce7c`. The merge tree of #519 is identical to the frozen
+tree `bcc315887276cccc49e2377b44b14614ea92260f`. The owner requested
+integration while macOS was running. This record makes no full release
+claim. See [inventory](evidence/11-inventory.md), [assumptions](evidence/11-assumptions.md)
+and the [registered controls](evidence/11-registration.md).
+
+| Host | Rust passed / failed / ignored | Corpus, development and optimized | Matches per executor |
+| --- | --- | --- | --- |
+| Linux | 4,480 / 0 / 6 | [1,940](https://github.com/nahharris/vibra/actions/runs/52271693910/job/161650017617) and [1,940](https://github.com/nahharris/vibra/actions/runs/52271693910/job/161650017738) | 527 |
+| Windows | 4,448 / 0 / 6 | [1,940](https://github.com/nahharris/vibra/actions/runs/52271693910/job/161650017611) and [1,940](https://github.com/nahharris/vibra/actions/runs/52271693910/job/161650017813) | 527 |
+| macOS | [Pending at integration](https://github.com/nahharris/vibra/actions/runs/52271693910/job/161650017726) | [Earlier 1,940 development passes](https://github.com/nahharris/vibra/actions/runs/52203694638/job/161431186392) | 527 earlier |
+
+The [Linux](https://github.com/nahharris/vibra/actions/runs/52271693910/job/161650017633)
+and [Windows](https://github.com/nahharris/vibra/actions/runs/52271693910/job/161650017554)
+suites passed the previous ABI refusal, closed routine table, forged
+grant refusal, unbounded recursion memory event, native exit table and
+linked trap origin controls. The package jobs verified installed help,
+release tags, archive pins, offline reproduction and both optimized
+bridge configurations. Both quotas agreed with 472 yields at one.
+The [repair](https://github.com/nahharris/vibra/actions/runs/52271693910/job/161670964083)
+matched all 57,389 manifest bytes. The [standalone trial](https://github.com/nahharris/vibra/actions/runs/52271693910/job/161672284777)
+verified the executable digest and exits 0, 0, 2 and 1003.
