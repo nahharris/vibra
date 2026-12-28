@@ -197,6 +197,85 @@ fn refuse_unlisted(program: &Program, inputs: &Inputs) -> Result<(), EmitError> 
         .map_or(Ok(()), |symbol| Err(EmitError::UnlistedOperation(symbol)))
 }
 
+// Translation assigns imports and data symbols in source order. Only
+// machine-code generation is independent. Bound live contexts even for
+// very large programs, then commit bytes and failures in source order.
+const BATCH: usize = 64;
+const WORKERS: usize = 4;
+
+struct Pending {
+    id: FuncId,
+    context: cranelift_codegen::Context,
+    result: Option<Result<(), EmitError>>,
+}
+
+fn flush(
+    module: &mut ObjectModule,
+    pending: &mut Vec<Pending>,
+) -> Result<(), EmitError> {
+    if pending.is_empty() {
+        return Ok(());
+    }
+    let isa = module.isa();
+    let width = pending.len().div_ceil(WORKERS);
+    std::thread::scope(|scope| {
+        for chunk in pending.chunks_mut(width) {
+            // If a worker cannot start, its contexts are still fresh and
+            // the committing thread uses the regular module path for them.
+            let _worker = std::thread::Builder::new()
+                .stack_size(8 * 1024 * 1024)
+                .spawn_scoped(scope, move || {
+                    for job in chunk {
+                        job.result = Some(
+                            job.context
+                                .compile(isa, &mut Default::default())
+                                .map(|_| ())
+                                .map_err(|error| {
+                                    function_error(ModuleError::Compilation(
+                                        error.inner,
+                                    ))
+                                }),
+                        );
+                    }
+                });
+        }
+    });
+    for Pending {
+        id,
+        mut context,
+        result,
+    } in pending.drain(..)
+    {
+        let Some(result) = result else {
+            module
+                .define_function(id, &mut context)
+                .map_err(function_error)?;
+            continue;
+        };
+        result?;
+        let code = context.compiled_code().ok_or_else(|| {
+            EmitError::Contract("missing compiled function".to_owned())
+        })?;
+        let buffer = &code.buffer;
+        let relocs = buffer
+            .relocs()
+            .iter()
+            .map(|reloc| {
+                cranelift_module::ModuleReloc::from_mach_reloc(reloc, &context.func, id)
+            })
+            .collect::<Vec<_>>();
+        module
+            .define_function_bytes(
+                id,
+                u64::from(buffer.alignment),
+                buffer.data(),
+                &relocs,
+            )
+            .map_err(function_error)?;
+    }
+    Ok(())
+}
+
 fn build(
     verified: Verified<'_>,
     target: &Target,
@@ -238,16 +317,35 @@ fn build(
     let mut texts = Vec::new();
     let mut lists = Vec::new();
     let mut frames = Vec::new();
+    let parallel = !keep_listing && steps.len() >= 32;
+    let mut pending = Vec::new();
     for (function, id) in program.functions.iter().zip(&steps) {
         let mut context = services.module.make_context();
         context.func.signature = step.clone();
-        let operands = translate(
+        let operands = match translate(
             &mut services,
             function,
             &mut context.func,
             &mut builder_context,
             &mut callees,
-        )?;
+        ) {
+            Ok(operands) => operands,
+            Err(error) => {
+                flush(services.module, &mut pending)?;
+                return Err(error);
+            }
+        };
+        if parallel {
+            pending.push(Pending {
+                id: *id,
+                context,
+                result: None,
+            });
+            if pending.len() == BATCH {
+                flush(services.module, &mut pending)?;
+            }
+            continue;
+        }
         if keep_listing {
             texts.push(context.func.display().to_string());
             lists.push(operands);
@@ -265,6 +363,7 @@ fn build(
         }
         services.module.clear_context(&mut context);
     }
+    flush(services.module, &mut pending)?;
     drop(services);
 
     define_program(&mut module, program, target, inputs, &steps)?;
