@@ -43,6 +43,12 @@ with tempfile.TemporaryDirectory() as directory:
         assert first['exit'] == 7 and not first['reused'], first
         again = ask()
         assert again['exit'] == 7 and again['reused'], again
+        # A warm compiler still owes the exit status of this child. Exercise
+        # both directions of a same-width edit, including a return to zero.
+        for code in (0, 1, 0, 7):
+            main.write_bytes(original.replace(b'7u8', f'{code}u8'.encode()))
+            edited = ask()
+            assert edited['exit'] == code and not edited['reused'], edited
         for path in sorted(worker.iterdir()) + [install / 'archive.vibon']:
             data = path.read_bytes()
             path.write_bytes(data + b'!')

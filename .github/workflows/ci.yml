@@ -1,18 +1,18 @@
 name: CI
+run-name: CI ${{ github.event.action == 'edited' && !github.event.changes.base && 'metadata' || github.event_name }} · ${{ github.sha }}
 
 # The roadmap requires both suites to run from a clean checkout without
 # network access after dependencies are synced. The runner of the conformance
 # corpus is an entrypoint of its own, independent of the Rust host-language
 # tests, and neither reads a result of the other.
 #
-# The corpus runs once for each supported target and push, whole, by
+# The corpus runs once per scheduled target, whole, by
 # `vibra-conformance --target <triple>`: every executor at every quota. The
 # suite of the crate `vibra-conformance` tests that runner and does not repeat
 # its run.
 #
-# Linux and Windows machines are plenty, so their checks run in parallel jobs.
-# macOS machines are scarce, and GitHub cancels a job that waited for one too
-# long, so one job does every check of macOS.
+# PRs select affected Linux and Windows checks. A manual run checks only macOS on the
+# selected ref. Pushes to main require all three platforms.
 #
 # An image is named by its version: a new one comes with a change of this file.
 # The caches keep the names under which `main` first saved them.
@@ -25,19 +25,20 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, edited]
+  workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  # A push to a standing milestone branch (`v0.0.3/m2`) lets the run in progress
-  # finish and queues only the newest push, so its validation is not lost. Any
-  # other branch cancels the run its new push makes stale.
-  cancel-in-progress: ${{ !startsWith(github.head_ref, 'v0.0.') }}
+  # Title and description edits must not displace a real run. Retargeting
+  # changes the comparison and supersedes the old run, even on a milestone.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.action == 'edited' && !github.event.changes.base && github.run_id || github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
-  # The corpus cache is a local speed-up. CI observes every case on every
-  # push, so the full corpus stays the gate.
+  # The corpus cache is a local speed-up. Each scheduled host observes
+  # every case afresh, including on a manual run.
   VIBRA_CONFORMANCE_NO_CACHE: "1"
   # No CI step opens a debugger and no test reads debuginfo, so skipping it
   # shortens every compile and link, Cranelift included. Local builds keep the
@@ -49,11 +50,159 @@ env:
   CARGO_PROFILE_DEV_OPT_LEVEL: 1
 
 jobs:
+  plan:
+    if: github.event_name != 'workflow_dispatch' && (github.event.action != 'edited' || github.event.changes.base)
+    permissions:
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-26.04
+    outputs:
+      exclude: ${{ steps.suites.outputs.exclude }}
+      skip_bundle: ${{ steps.suites.outputs.skip_bundle }}
+      suites: ${{ steps.suites.outputs.suites }}
+      scope: ${{ steps.select.outputs.scope }}
+      packages: ${{ steps.select.outputs.packages }}
+      cases: ${{ steps.select.outputs.cases }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check release handoffs and the CI selector
+        run: |
+          python3 docs/roadmap/check_design.py
+          python3 -B -m unittest discover -s .github/scripts -p 'test_ci_*.py'
+          bash .github/scripts/test-host-observations.sh
+      - name: Identify the stack tip
+        id: stack
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/scripts/ci_stack.py
+      - name: Select checks for this revision
+        id: select
+        env:
+          STACK_ROLE: ${{ steps.stack.outputs.role }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/scripts/ci_scope.py
+      - name: Select host suites and package checks
+        id: suites
+        if: steps.select.outputs.scope == 'full' || steps.select.outputs.scope == 'host'
+        env:
+          STACK_ROLE: ${{ steps.stack.outputs.role }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/scripts/ci_suites.py
+      - name: Reject missing or invalid plans
+        env:
+          SCOPE: ${{ steps.select.outputs.scope }}
+          PACKAGES: ${{ steps.select.outputs.packages }}
+          CASES: ${{ steps.select.outputs.cases }}
+        run: |
+          case "$GITHUB_EVENT_NAME/$SCOPE" in
+            push/full|pull_request/full|pull_request/host|pull_request/docs) test -z "$PACKAGES" ;;
+            pull_request/focused|pull_request/readers) test -n "$PACKAGES" ;;
+            pull_request/fixtures) test -n "$CASES" && test -z "$PACKAGES" ;;
+            *) exit 1 ;;
+          esac
+
+  focused:
+    needs: plan
+    if: needs.plan.outputs.scope == 'focused'
+    name: affected tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, windows-2025-vs2026]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: rustup toolchain install
+      - name: Check workspace isolation and the independent actor kernel
+        if: runner.os == 'Linux'
+        run: python3 .github/scripts/ci_scope.py --check-graph
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: workspace-${{ runner.os == 'Linux' && 'ubuntu-latest' || 'windows-latest' }}
+          save-if: false
+      - run: cargo fetch --locked
+      - name: Check the selected crates
+        shell: bash
+        env:
+          PACKAGES: ${{ needs.plan.outputs.packages }}
+        run: bash .github/scripts/check-focused.sh
+      - name: Formatting and documentation
+        if: runner.os == 'Linux'
+        env:
+          RUSTDOCFLAGS: -D warnings
+          PACKAGES: ${{ needs.plan.outputs.packages }}
+        run: |
+          cargo fmt --all --check
+          for name in $PACKAGES; do
+            cargo doc --locked --offline -p "$name" --no-deps --all-features
+          done
+
+  source-audits:
+    needs: plan
+    if: needs.plan.outputs.scope == 'focused' || needs.plan.outputs.scope == 'readers' || needs.plan.outputs.scope == 'fixtures'
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: workspace-ubuntu-latest
+          save-if: false
+      - run: cargo fetch --locked
+      - name: Check source readers outside the affected crates
+        if: needs.plan.outputs.scope == 'focused'
+        env:
+          PACKAGES: ${{ needs.plan.outputs.packages }}
+        run: bash .github/scripts/check-source-inputs.sh
+      - name: Check cross-crate source and coverage contracts
+        if: needs.plan.outputs.scope == 'focused'
+        shell: bash
+        run: bash .github/scripts/check-source-audits.sh
+      - name: Test the consumers of the changed documents
+        if: needs.plan.outputs.scope == 'readers'
+        env:
+          PACKAGES: ${{ needs.plan.outputs.packages }}
+          # Short document checks do not run the heavy runtime stress cases.
+          CARGO_PROFILE_TEST_OPT_LEVEL: 0
+        run: |
+          python3 .github/scripts/ci_scope.py --check-graph
+          bash .github/scripts/check-source-audits.sh readers
+      - name: Check host tests consuming reader fixtures
+        if: needs.plan.outputs.scope == 'fixtures'
+        env:
+          CARGO_PROFILE_TEST_OPT_LEVEL: 0
+        run: |
+          python3 .github/scripts/ci_scope.py --check-graph
+          bash .github/scripts/check-source-audits.sh fixtures
+      # Cargo builds the package binaries alongside the integration tests.
+      - name: Run each selected language case without caching
+        if: needs.plan.outputs.scope == 'fixtures'
+        env:
+          CASES: ${{ needs.plan.outputs.cases }}
+        run: |
+          read -ra selected <<< "$CASES"
+          python3 .github/scripts/ci_fixtures.py "${selected[@]}"
+      - name: Exercise the updated fuzz seeds
+        if: needs.plan.outputs.scope == 'fixtures'
+        run: target/debug/fuzz --profile ci-smoke
+
   # Formatting, lints and documentation. Each platform has code of its own:
   # `cfg(windows)`, `cfg(target_os = "linux")`, and `cfg(target_os = "macos")`
-  # items of the file-scope adapter. So the lints run on all three, those of
-  # macOS in its one job.
+  # items of the file-scope adapter. The macOS job runs its own lints.
   lint:
+    needs: plan
+    if: needs.plan.outputs.scope == 'full' || needs.plan.outputs.scope == 'host'
     name: lint (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -71,6 +220,10 @@ jobs:
           rustc -vV
         shell: bash
 
+      - name: Check workspace isolation and the independent actor kernel
+        if: runner.os == 'Linux'
+        run: python3 .github/scripts/ci_scope.py --check-graph
+
       # A lint build holds metadata only, so it has a cache of its own.
       - uses: Swatinem/rust-cache@v2
         with:
@@ -80,9 +233,14 @@ jobs:
       - name: Fetch locked dependencies
         run: cargo fetch --locked
 
-      - name: Check release design handoffs
+      - name: Verify exact test selection against the workspace dependency cache
         if: runner.os == 'Linux'
-        run: python3 docs/roadmap/check_design.py
+        run: |
+          manifest=.github/ci-tests/Cargo.toml
+          cargo fmt --manifest-path "$manifest" --check
+          cargo clippy --manifest-path "$manifest" --locked --offline --all-targets -- -D warnings
+          cargo test --manifest-path "$manifest" --locked --offline
+          bash .github/scripts/test-check-focused.sh
 
       # Formatting and documentation do not depend on the platform, so one
       # operating system checks them.
@@ -101,8 +259,7 @@ jobs:
 
   # The host tests of every crate but the four whose suites take minutes.
   # They hold all the code that differs by platform (the file-scope adapter,
-  # the host, native code generation), so they run on the three platforms on
-  # every pull request, those of macOS in its one job.
+  # the host, native code generation). The macOS job runs its own tests.
   #
   # This job saves the build cache the test jobs and the conformance job of
   # the same operating system restore, and only `main` saves it: a pull
@@ -110,6 +267,8 @@ jobs:
   # first builds every test target of the workspace, a superset of what any
   # of those jobs builds.
   test:
+    needs: plan
+    if: needs.plan.outputs.scope == 'full' || needs.plan.outputs.scope == 'host'
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -141,13 +300,14 @@ jobs:
       # The tests of `vibra-build` link executables against the runtime
       # archive of each launcher profile, and fail without it. The feature
       # `library` leaves `main` out of every other build. Each build names the
-      # bridge alone and has a target directory of its own, so that no feature
-      # of the workspace's build reaches it.
+      # bridge alone and stages its archive in a profile-specific directory.
       - name: Runtime archive, system profile
-        run: cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
+        shell: bash
+        run: bash .github/scripts/build-runtime.sh system
 
       - name: Runtime archive, harness profile
-        run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
+        shell: bash
+        run: bash .github/scripts/build-runtime.sh harness
 
       - name: Verify Linux startup with a missing stream and a file-backed random source
         if: runner.os == 'Linux'
@@ -161,49 +321,40 @@ jobs:
 
       - name: Tests
         shell: bash
-        run: >-
-          cargo test --locked --offline --workspace --all-targets --all-features
-          --exclude vibra-cli --exclude vibra-workspace
-          --exclude vibra-conformance --exclude vibra-types
-          | tee "$RUNNER_TEMP/host-tests.log"
+        env:
+          EXCLUDE: ${{ needs.plan.outputs.exclude }}
+        run: |
+          read -ra names <<< "$EXCLUDE"
+          args=()
+          for name in "${names[@]}"; do args+=(--exclude "$name"); done
+          cargo test --locked --offline --workspace --all-targets --all-features \
+            --exclude vibra-cli --exclude vibra-workspace \
+            --exclude vibra-conformance --exclude vibra-types \
+            "${args[@]}" -- --show-output | tee "$RUNNER_TEMP/host-tests.log"
 
-      # The full workspace suite runs on Linux and on pushes to main.
-      - name: Check portable identity and entry evidence
-        if: runner.os == 'Windows' && github.event_name == 'pull_request'
-        run: >-
-          cargo test --locked --offline -p vibra-workspace --all-features
-          --lib --test it -- build_identity:: build_evidence:: identity::evidence::
-
-      - name: Exercise the installed CLI, refusal paths and interpreter isolation
+      - name: Exercise the installed CLI, portable identity, entry evidence and refusal paths
         if: ${{ runner.os == 'Windows' }}
         shell: bash
         run: bash .github/scripts/check-build.sh
 
       - name: Refuse substituted tools and restore the pinned selection
         shell: bash
-        run: bash .github/scripts/check-substitutions.sh
+        run: bash .github/scripts/check-substitutions.sh "$RUNNER_TEMP/host-tests.log"
 
       - name: Record publication, filesystem coverage and relocated exit
         shell: bash
-        run: |
-          echo "image $ImageOS $ImageVersion"
-          for group in contention crash faults guards reader retirement writer; do
-            grep -F "system::publication::tests::${group}::" "$RUNNER_TEMP/host-tests.log"
-          done
-          # Keep per-volume NOT RUN explanations visible even when all Rust tests pass.
-          cargo test --locked --offline -p vibra-build --all-features --lib -- \
-            writer::a_substituted_ guards::acquiring_the_manifest_hold --show-output
-          cargo test --locked --offline -p vibra-fs-scope --all-features --test it -- retire:: --show-output
-          cargo test --locked --offline -p vibra-build --all-features --test it -- pair:: --show-output
+        run: bash .github/scripts/check-publication.sh
 
       - name: Verify build identities, installed pins and runtime admission
         shell: bash
-        run: bash .github/scripts/check-identity.sh
+        run: bash .github/scripts/check-identity.sh "$RUNNER_TEMP/host-tests.log"
 
   # The clean install consumes only the release bundle and trial inputs.
   # Build them alongside the host suites so a repair failure is visible
   # without waiting for the development-profile tests to finish.
   package:
+    needs: plan
+    if: needs.plan.outputs.scope == 'full' && needs.plan.outputs.skip_bundle != 'true'
     name: Release package (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -272,19 +423,20 @@ jobs:
   # long as the slowest of them and not their sum. Three of them drive the
   # engine through code that does not differ by platform. A pull request
   # runs those suites in full on Linux and the build identity and evidence
-  # tests on all three platforms. `main` runs every suite on each platform.
+  # tests on Linux and Windows. `main` runs every suite on each platform.
   # `vibra-conformance` holds the controls of the comparison of the executors and
   # of the parity and gap inventories, whose answers differ by platform, so a
-  # pull request runs it on the three, where it links and runs executables. The
-  # job `macos` does all of this for macOS.
+  # pull request runs it on both hosts. The macOS job runs all four suites.
   test-suite:
+    needs: plan
+    if: needs.plan.outputs.scope == 'full' || needs.plan.outputs.scope == 'host'
     name: test ${{ matrix.package }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-26.04", "windows-2025-vs2026"]' || '["ubuntu-26.04"]') }}
-        package: [vibra-cli, vibra-workspace, vibra-conformance, vibra-types]
+        package: ${{ fromJSON(needs.plan.outputs.suites || '["vibra-cli","vibra-workspace","vibra-conformance","vibra-types"]') }}
         # On `main` this combination exists already and nothing is added.
         include:
           - os: windows-2025-vs2026
@@ -309,7 +461,8 @@ jobs:
 
       - name: Runtime archive, system profile
         if: ${{ matrix.package == 'vibra-cli' || matrix.package == 'vibra-conformance' }}
-        run: cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
+        shell: bash
+        run: bash .github/scripts/build-runtime.sh system
 
       - name: Install the public CLI and its system archive beside the runner
         if: ${{ matrix.package == 'vibra-conformance' || matrix.package == 'vibra-cli' }}
@@ -319,7 +472,8 @@ jobs:
       # The executables of the cases are linked against it.
       - name: Runtime archive, harness profile
         if: matrix.package == 'vibra-conformance'
-        run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
+        shell: bash
+        run: bash .github/scripts/build-runtime.sh harness
 
       - name: Tests
         if: ${{ matrix.package != 'vibra-conformance' && (matrix.package != 'vibra-cli' || runner.os != 'Linux') }}
@@ -338,6 +492,10 @@ jobs:
         shell: bash
         run: bash .github/scripts/check-build.sh
 
+      - name: Check the workspace readers of other crates' sources
+        if: matrix.package == 'vibra-cli' && runner.os == 'Linux' && !contains(needs.plan.outputs.suites, 'vibra-workspace')
+        run: bash .github/scripts/check-source-inputs.sh workspace
+
       # `COMMAND_STACK` is sized from the stack an unoptimized build needs
       # (`vibra-workspace`, `nesting.rs`), and the optimized test build needs
       # less. So `main` runs the stack tests unoptimized too.
@@ -355,6 +513,8 @@ jobs:
   # less than `test` does and its smaller build must not take the key from the
   # fuller one.
   conformance:
+    needs: plan
+    if: needs.plan.outputs.scope == 'full'
     name: conformance corpus (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -384,10 +544,12 @@ jobs:
       # The runner links the executables of the cases against it, and fails
       # without it.
       - name: Runtime archive, harness profile
-        run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
+        shell: bash
+        run: bash .github/scripts/build-runtime.sh harness
 
       - name: Runtime archive, system profile
-        run: cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
+        shell: bash
+        run: bash .github/scripts/build-runtime.sh system
 
       - name: Install the public CLI and its system archive beside the runner
         shell: bash
@@ -398,7 +560,14 @@ jobs:
       # nonzero on a failed or unavailable case. It prints the link tools it
       # found and the counts by profile and by executor.
       - name: Run the corpus
-        run: cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases --target ${{ matrix.target }}
+        run: >-
+          ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/ci_corpus.py
+          cargo run --locked --offline -p vibra-conformance --bin vibra-conformance --
+          --root conformance/cases --target ${{ matrix.target }}
+
+      - name: Verify the partial case runner with a real reader snapshot
+        if: runner.os == 'Linux'
+        run: python3 .github/scripts/ci_fixtures.py SRC-DECL/V2-SRC-DECL-anon-fn
 
       # After the corpus, and also when it failed: each says something of its own.
       # Each target has a stored set (`docs/roadmap/v0.0.3/m2/evidence`), and the
@@ -427,10 +596,9 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-  # Every check of macOS in one job, so that a push waits for one machine. A
-  # check that fails does not keep the next from running. A pull request leaves
-  # out the three suites that `test-suite` runs on Linux alone.
+  # Use one machine for the complete macOS suite on main and on demand.
   macos:
+    if: github.event_name != 'pull_request'
     name: macos (macos-26)
     runs-on: macos-26
     steps:
@@ -449,16 +617,18 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: workspace-macos-latest
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.event_name == 'push' }}
 
       - name: Fetch locked dependencies
         run: cargo fetch --locked
 
       - name: Runtime archive, system profile
-        run: cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
+        shell: bash
+        run: bash .github/scripts/build-runtime.sh system
 
       - name: Runtime archive, harness profile
-        run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
+        shell: bash
+        run: bash .github/scripts/build-runtime.sh harness
 
       - name: Lints
         if: ${{ !cancelled() }}
@@ -473,6 +643,7 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         run: >-
+          python3 .github/scripts/ci_corpus.py
           cargo run --locked --offline -p vibra-conformance --bin vibra-conformance --
           --root conformance/cases --target aarch64-apple-darwin
           | tee "$RUNNER_TEMP/corpus.log"
@@ -491,14 +662,8 @@ jobs:
         run: >-
           cargo test --locked --offline --workspace --all-targets --all-features
           --no-fail-fast
-          ${{ github.event_name != 'push' && '--exclude vibra-cli --exclude vibra-workspace --exclude vibra-types' || '' }}
+          -- --show-output
           | tee "$RUNNER_TEMP/host-tests.log"
-
-      - name: Check portable identity and entry evidence
-        if: github.event_name == 'pull_request'
-        run: >-
-          cargo test --locked --offline -p vibra-workspace --all-features
-          --lib --test it -- build_identity:: build_evidence:: identity::evidence::
 
       - name: Exercise the installed CLI, refusal paths and interpreter isolation
         if: ${{ !cancelled() }}
@@ -508,7 +673,7 @@ jobs:
       - name: Refuse a different macOS SDK and restore the pinned selection
         if: ${{ !cancelled() }}
         shell: bash
-        run: bash .github/scripts/check-substitutions.sh
+        run: bash .github/scripts/check-substitutions.sh "$RUNNER_TEMP/host-tests.log"
 
       - name: Compare the complete offline Mach-O builds and verify both signatures
         if: ${{ !cancelled() }}
@@ -527,20 +692,11 @@ jobs:
 
       - name: Record publication, filesystem coverage and relocated exit
         shell: bash
-        run: |
-          echo "image $ImageOS $ImageVersion"
-          for group in contention crash faults guards reader retirement writer; do
-            grep -F "system::publication::tests::${group}::" "$RUNNER_TEMP/host-tests.log"
-          done
-          # Keep per-volume NOT RUN explanations visible even when all Rust tests pass.
-          cargo test --locked --offline -p vibra-build --all-features --lib -- \
-            writer::a_substituted_ guards::acquiring_the_manifest_hold --show-output
-          cargo test --locked --offline -p vibra-fs-scope --all-features --test it -- retire:: --show-output
-          cargo test --locked --offline -p vibra-build --all-features --test it -- pair:: --show-output
+        run: bash .github/scripts/check-publication.sh
 
       - name: Verify build identities, installed pins and runtime admission
         shell: bash
-        run: bash .github/scripts/check-identity.sh
+        run: bash .github/scripts/check-identity.sh "$RUNNER_TEMP/host-tests.log"
 
       - name: Confirm the installed command inventory ran and record the corpus totals
         shell: bash
@@ -553,7 +709,7 @@ jobs:
 
       # As in `test-suite`.
       - name: Stack budget in an unoptimized build
-        if: ${{ !cancelled() && github.event_name == 'push' }}
+        if: ${{ !cancelled() }}
         run: "cargo test --locked --offline -p vibra-workspace --test it -- stack::"
         env:
           CARGO_PROFILE_TEST_OPT_LEVEL: 0
@@ -579,7 +735,7 @@ jobs:
       # On main this job saves the shared Rust cache. Never cache an
       # installation or refresh a pin from a previous checkout.
       - name: Keep the packaged toolchain outside the saved cache
-        if: github.ref == 'refs/heads/main' && !cancelled()
+        if: github.event_name == 'push' && !cancelled()
         run: |
           mv target/debug/vibra-toolchain "$RUNNER_TEMP/finished-vibra-toolchain"
           mv target/debug/deps/vibra-toolchain "$RUNNER_TEMP/finished-test-toolchain"
@@ -641,22 +797,3 @@ jobs:
           Write-Output "PowerShell $($PSVersionTable.PSVersion)"
           ./observer/clean-host.ps1
           ./observer/runtime.ps1 -Executable ./distribution/gate.exe -ArtifactIdentity $env:EXPECTED_ARTIFACT
-
-  archive-isolation:
-    name: archive stays out of the build
-    runs-on: ubuntu-26.04
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Install pinned toolchain
-        run: rustup toolchain install
-
-      # `archive/pre-v1` is evidence, not an input. If it ever entered the
-      # workspace, its packages would appear in the resolved metadata.
-      - name: No archived package resolves into the workspace
-        run: |
-          cargo metadata --format-version 1 --no-deps > metadata.json
-          if grep -q '"archive/pre-v1' metadata.json; then
-            echo "an archived package resolved into the active workspace" >&2
-            exit 1
-          fi
