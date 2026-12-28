@@ -146,7 +146,8 @@ cumulative milestone through its standing draft. No branch-level trigger is
 needed for the integration branch, and none is configured: the draft pull
 request already covers it, and a second trigger would only duplicate runs.
 
-Pull requests must pass Linux and Windows CI. macOS is optional for PR
+Pull requests must pass the [affected checks](ci.md) on Linux and Windows.
+macOS is optional for PR
 feedback. To check it, choose **Actions → CI → Run workflow** and select
 the branch. This runs the complete macOS suite alone on that ref. Record
 the tested SHA. A branch head and a PR merge commit can differ.

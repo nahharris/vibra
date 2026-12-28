@@ -1,10 +1,11 @@
 # Build and test feedback
 
-Unscheduled infrastructure proposal based on `585c7679c`, 2026-12-28.
-The owner requested optional macOS checks on PRs and authorized redesign
-of the tests. The [PR check policy](../execution.md#branch-and-pull-request-model)
-applies independently of this proposal. Bazel adoption, performance targets
-and selective execution still need evidence and review.
+Infrastructure experiment based on `585c7679c`, 2026-12-28. The owner
+requested optional macOS checks on PRs, adopted the [latency targets](../ci.md)
+and authorized test redesign and affected checks. [PR #521](https://github.com/nahharris/vibra/pull/521)
+is the first implementation. Its measurements must distinguish the initial
+macOS change from the selector and test changes. Bazel remains an experiment
+to evaluate after measuring the Cargo path.
 
 ## Measure the outcome
 
@@ -77,9 +78,11 @@ measuring an improvement in time to green on representative changes and
 checking the slow end of the distribution. Preserve the public `vibra build`
 contract and three-host release evidence.
 
-Evaluate selection separately, following [Wyram's evidence review](https://github.com/nahharris/wyram/issues/222).
+For finer selection than the [initial scopes](../ci.md), use
+[Wyram's evidence review](https://github.com/nahharris/wyram/issues/222).
 Run full suites while recording proposed checks. Compare both sides of
 renames and deletions, include generated and non-code inputs, and run in
 full on uncertainty. Exercise deliberate regressions and clean recoveries.
-Require owner review of omissions, extra work and timing before enabling
-skips. The next experiment is measurement under the new PR policy.
+Review omissions, extra work and timing before expanding the selected sets.
+In particular, individual language fixtures have nonlocal readers. Keep
+them on full CI until those dependencies can be tracked.

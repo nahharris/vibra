@@ -1,0 +1,84 @@
+# CI feedback and qualification
+
+The goal is elapsed time from opening a pull request to its first green
+revision. For a repeatable comparison use the median over successful
+opening revisions on their first attempt, grouped by PR kind and similar
+runner load. Keep failures and all-revision timing visible too.
+
+| Change | Target median |
+| --- | ---: |
+| Unrelated documentation | under 1 minute |
+| Individual test or fixture | under 3 minutes |
+| Isolated compiler component | under 5 minutes |
+| Shared compiler or runtime behavior | under 10 minutes |
+| Full qualification | under 20 minutes |
+
+## Which jobs run
+
+[CI](../../.github/workflows/ci.yml) checks the release design and the
+[selection](../../.github/scripts/ci_scope.py), [corpus guard](../../.github/scripts/ci_corpus.py)
+and [measurement](../../.github/scripts/ci_latency.py) controls in the plan job.
+On PRs it compares the entire checked merge tree with the exact base parent,
+checks both parent IDs and logs every path. Renames count as removal and
+addition. The job summary explains the selected scope.
+
+| Scope | Inputs and checks |
+| --- | --- |
+| `docs` | Only allowlisted contributor and planning prose. The plan job suffices. The root README, specification, reference and manual have executable readers and remain outside this set. |
+| `focused` | Existing independent Rust integration modules and isolated actor source. Run each affected crate's tests and lints on Linux and Windows plus formatting, documentation and cross-crate source audits on Linux. Check that the actor kernel still has no consumers. |
+| `host` | Changes to recognized Rust integration modules needing installation or platform controls. Run the full PR host test and lint matrix. The separate language corpus and release bundle do not consume these test modules. |
+| `full` | All other PRs, including language fixtures, shared helpers, production compiler changes, build files and uncertain comparisons. Run the normal Linux and Windows matrix with the separate corpus, packaging and clean-machine checks. |
+
+The union of affected crates runs together. Any broader input wins.
+A missing or invalid plan fails CI. Keep the allowlists narrow and review
+them whenever a test reads a new input or imports another crate's helpers.
+A new or deleted Rust module requires full CI. A renamed test filter that
+matches nothing must fail the [source audits](../../.github/scripts/check-source-audits.sh).
+
+[Manual macOS checks](execution.md#branch-and-pull-request-model) use the
+selected ref. A push to main always runs all three hosts. A PR scope
+cannot establish a release gate. Record all required results against the
+same candidate before claiming [full conformance](../spec/07-diagnostics-and-conformance.md#full-conformance-gate).
+
+## What can be reused
+
+The development archive builds share Cargo dependency outputs within
+each job. Each invocation selects only the bridge with its own feature
+set and immediately copies the result to its own profile directory.
+Distribution packaging still builds its own release archive. Clean
+installation, offline reproduction and runtime observations stay fresh.
+
+Host tests share discovery of committed cases and their executable index
+within one process. Scratch corpora remain independent. The read-only
+host control exercises good and deliberately wrong expectations for each
+executable operation. Each scheduled qualification job locks and compares
+the entire corpus around the real run, even when the runner fails.
+Every executable case still goes through the interpreter, stepper and
+native checks under the [qualification contract](v0.0.3/contracts.md#c5-qualification).
+
+## Measure and investigate
+
+Use **Actions → CI latency → Run workflow** for a read-only report.
+The summary and JSON include first attempts, later revisions, new attempts,
+queue estimates, runner time, the last job to finish and PRs without a
+green revision. The report measures the CI workflow. It does not include
+review time. A push to main measures integrated qualification separately.
+
+For local analysis with GitHub read access, run the following from the
+repository root with Python 3.10+ and an authenticated environment.
+
+```sh
+python .github/scripts/ci_latency.py --repo nahharris/vibra --days 7 --limit 60
+python -B -m unittest discover -s .github/scripts -p 'test_ci_*.py'
+```
+
+The report estimates load from concurrent repository runs and the
+finishing chain from job timestamps. GitHub can queue work behind other
+repositories. Historical runs may lack a tested merge SHA. A first run
+created more than two minutes after opening is excluded from opening
+revision statistics. Changes are classified by the PR's last file list,
+so the workload class can differ from the executed scope. Check the
+individual revisions before drawing conclusions from a small sample.
+
+See the [build and test experiment](scratchpad/ci.md) for the remaining
+proposals and the earlier traces.

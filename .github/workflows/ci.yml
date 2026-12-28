@@ -1,4 +1,5 @@
 name: CI
+run-name: CI ${{ github.event_name }} · ${{ github.sha }}
 
 # The roadmap requires both suites to run from a clean checkout without
 # network access after dependencies are synced. The runner of the conformance
@@ -10,7 +11,7 @@ name: CI
 # suite of the crate `vibra-conformance` tests that runner and does not repeat
 # its run.
 #
-# PRs run Linux and Windows. A manual run checks only macOS on the
+# PRs select affected Linux and Windows checks. A manual run checks only macOS on the
 # selected ref. Pushes to main require all three platforms.
 #
 # An image is named by its version: a new one comes with a change of this file.
@@ -50,11 +51,105 @@ env:
   CARGO_PROFILE_DEV_OPT_LEVEL: 1
 
 jobs:
+  plan:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-26.04
+    outputs:
+      scope: ${{ steps.select.outputs.scope }}
+      packages: ${{ steps.select.outputs.packages }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check release handoffs and the CI selector
+        run: |
+          python3 docs/roadmap/check_design.py
+          python3 -B -m unittest discover -s .github/scripts -p 'test_ci_*.py'
+      - name: Select checks for this revision
+        id: select
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/scripts/ci_scope.py
+      - name: Reject missing or invalid plans
+        env:
+          SCOPE: ${{ steps.select.outputs.scope }}
+          PACKAGES: ${{ steps.select.outputs.packages }}
+        run: |
+          case "$GITHUB_EVENT_NAME/$SCOPE" in
+            push/full|pull_request/full|pull_request/host|pull_request/docs) test -z "$PACKAGES" ;;
+            pull_request/focused) test -n "$PACKAGES" ;;
+            *) exit 1 ;;
+          esac
+
+      - name: Check workspace isolation and the independent actor kernel
+        if: steps.select.outputs.scope != 'docs'
+        run: |
+          rustup toolchain install
+          cargo metadata --locked --offline --format-version 1 --no-deps > "$RUNNER_TEMP/metadata.json"
+          python3 .github/scripts/ci_scope.py "$RUNNER_TEMP/metadata.json"
+
+  focused:
+    needs: plan
+    if: needs.plan.outputs.scope == 'focused'
+    name: affected tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, windows-2025-vs2026]
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: workspace-${{ runner.os == 'Linux' && 'ubuntu-latest' || 'windows-latest' }}
+          save-if: false
+      - run: cargo fetch --locked
+      - name: Check the selected crates
+        shell: bash
+        env:
+          PACKAGES: ${{ needs.plan.outputs.packages }}
+        run: |
+          read -ra names <<< "$PACKAGES"
+          args=()
+          for name in "${names[@]}"; do args+=(-p "$name"); done
+          cargo clippy --locked --offline "${args[@]}" --all-targets --all-features -- -D warnings
+          cargo test --locked --offline "${args[@]}" --all-targets --all-features
+      - name: Formatting and documentation
+        if: runner.os == 'Linux'
+        env:
+          RUSTDOCFLAGS: -D warnings
+          PACKAGES: ${{ needs.plan.outputs.packages }}
+        run: |
+          cargo fmt --all --check
+          for name in $PACKAGES; do
+            cargo doc --locked --offline -p "$name" --no-deps --all-features
+          done
+
+  source-audits:
+    needs: plan
+    if: needs.plan.outputs.scope == 'focused'
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: workspace-ubuntu-latest
+          save-if: false
+      - run: cargo fetch --locked
+      - name: Check cross-crate source and coverage contracts
+        shell: bash
+        run: bash .github/scripts/check-source-audits.sh
+
   # Formatting, lints and documentation. Each platform has code of its own:
   # `cfg(windows)`, `cfg(target_os = "linux")`, and `cfg(target_os = "macos")`
   # items of the file-scope adapter. The macOS job runs its own lints.
   lint:
-    if: github.event_name != 'workflow_dispatch'
+    needs: plan
+    if: needs.plan.outputs.scope == 'full' || needs.plan.outputs.scope == 'host'
     name: lint (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -81,10 +176,6 @@ jobs:
       - name: Fetch locked dependencies
         run: cargo fetch --locked
 
-      - name: Check release design handoffs
-        if: runner.os == 'Linux'
-        run: python3 docs/roadmap/check_design.py
-
       # Formatting and documentation do not depend on the platform, so one
       # operating system checks them.
       - name: Formatting
@@ -110,7 +201,8 @@ jobs:
   # first builds every test target of the workspace, a superset of what any
   # of those jobs builds.
   test:
-    if: github.event_name != 'workflow_dispatch'
+    needs: plan
+    if: needs.plan.outputs.scope == 'full' || needs.plan.outputs.scope == 'host'
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -142,13 +234,14 @@ jobs:
       # The tests of `vibra-build` link executables against the runtime
       # archive of each launcher profile, and fail without it. The feature
       # `library` leaves `main` out of every other build. Each build names the
-      # bridge alone and has a target directory of its own, so that no feature
-      # of the workspace's build reaches it.
+      # bridge alone and stages its archive in a profile-specific directory.
       - name: Runtime archive, system profile
-        run: cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
+        shell: bash
+        run: bash .github/scripts/build-runtime.sh system
 
       - name: Runtime archive, harness profile
-        run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
+        shell: bash
+        run: bash .github/scripts/build-runtime.sh harness
 
       - name: Verify Linux startup with a missing stream and a file-backed random source
         if: runner.os == 'Linux'
@@ -205,7 +298,8 @@ jobs:
   # Build them alongside the host suites so a repair failure is visible
   # without waiting for the development-profile tests to finish.
   package:
-    if: github.event_name != 'workflow_dispatch'
+    needs: plan
+    if: needs.plan.outputs.scope == 'full'
     name: Release package (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -279,7 +373,8 @@ jobs:
   # of the parity and gap inventories, whose answers differ by platform, so a
   # pull request runs it on both hosts. The macOS job runs all four suites.
   test-suite:
-    if: github.event_name != 'workflow_dispatch'
+    needs: plan
+    if: needs.plan.outputs.scope == 'full' || needs.plan.outputs.scope == 'host'
     name: test ${{ matrix.package }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -311,7 +406,8 @@ jobs:
 
       - name: Runtime archive, system profile
         if: ${{ matrix.package == 'vibra-cli' || matrix.package == 'vibra-conformance' }}
-        run: cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
+        shell: bash
+        run: bash .github/scripts/build-runtime.sh system
 
       - name: Install the public CLI and its system archive beside the runner
         if: ${{ matrix.package == 'vibra-conformance' || matrix.package == 'vibra-cli' }}
@@ -321,7 +417,8 @@ jobs:
       # The executables of the cases are linked against it.
       - name: Runtime archive, harness profile
         if: matrix.package == 'vibra-conformance'
-        run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
+        shell: bash
+        run: bash .github/scripts/build-runtime.sh harness
 
       - name: Tests
         if: ${{ matrix.package != 'vibra-conformance' && (matrix.package != 'vibra-cli' || runner.os != 'Linux') }}
@@ -357,7 +454,8 @@ jobs:
   # less than `test` does and its smaller build must not take the key from the
   # fuller one.
   conformance:
-    if: github.event_name != 'workflow_dispatch'
+    needs: plan
+    if: needs.plan.outputs.scope == 'full'
     name: conformance corpus (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -387,10 +485,12 @@ jobs:
       # The runner links the executables of the cases against it, and fails
       # without it.
       - name: Runtime archive, harness profile
-        run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
+        shell: bash
+        run: bash .github/scripts/build-runtime.sh harness
 
       - name: Runtime archive, system profile
-        run: cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
+        shell: bash
+        run: bash .github/scripts/build-runtime.sh system
 
       - name: Install the public CLI and its system archive beside the runner
         shell: bash
@@ -401,7 +501,10 @@ jobs:
       # nonzero on a failed or unavailable case. It prints the link tools it
       # found and the counts by profile and by executor.
       - name: Run the corpus
-        run: cargo run --locked --offline -p vibra-conformance --bin vibra-conformance -- --root conformance/cases --target ${{ matrix.target }}
+        run: >-
+          ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/ci_corpus.py
+          cargo run --locked --offline -p vibra-conformance --bin vibra-conformance --
+          --root conformance/cases --target ${{ matrix.target }}
 
       # After the corpus, and also when it failed: each says something of its own.
       # Each target has a stored set (`docs/roadmap/v0.0.3/m2/evidence`), and the
@@ -457,10 +560,12 @@ jobs:
         run: cargo fetch --locked
 
       - name: Runtime archive, system profile
-        run: cargo build --locked --offline -p vibra-nexus-bridge --target-dir target/nexus-system
+        shell: bash
+        run: bash .github/scripts/build-runtime.sh system
 
       - name: Runtime archive, harness profile
-        run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
+        shell: bash
+        run: bash .github/scripts/build-runtime.sh harness
 
       - name: Lints
         if: ${{ !cancelled() }}
@@ -475,6 +580,7 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         run: >-
+          python3 .github/scripts/ci_corpus.py
           cargo run --locked --offline -p vibra-conformance --bin vibra-conformance --
           --root conformance/cases --target aarch64-apple-darwin
           | tee "$RUNNER_TEMP/corpus.log"
@@ -636,23 +742,3 @@ jobs:
           Write-Output "PowerShell $($PSVersionTable.PSVersion)"
           ./observer/clean-host.ps1
           ./observer/runtime.ps1 -Executable ./distribution/gate.exe -ArtifactIdentity $env:EXPECTED_ARTIFACT
-
-  archive-isolation:
-    if: github.event_name != 'workflow_dispatch'
-    name: archive stays out of the build
-    runs-on: ubuntu-26.04
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Install pinned toolchain
-        run: rustup toolchain install
-
-      # `archive/pre-v1` is evidence, not an input. If it ever entered the
-      # workspace, its packages would appear in the resolved metadata.
-      - name: No archived package resolves into the workspace
-        run: |
-          cargo metadata --format-version 1 --no-deps > metadata.json
-          if grep -q '"archive/pre-v1' metadata.json; then
-            echo "an archived package resolved into the active workspace" >&2
-            exit 1
-          fi

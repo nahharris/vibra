@@ -3,12 +3,12 @@
 
 use std::path::Path;
 
-use crate::support::{reader_case, rules, scratch_directory, write};
+use crate::support::{committed_corpus, reader_case, rules, scratch_directory, write};
 
 use vibra_conformance::{
     CaseManifest, CaseStatus, ConformanceOperation, ConformanceProfile,
-    ConformanceRunner, Corpus, CorpusError, RuleIndex, Verdict, corpus_root,
-    parse_identity, standard_dispatcher,
+    ConformanceRunner, Corpus, CorpusError, RuleIndex, Verdict, parse_identity,
+    standard_dispatcher,
 };
 
 /// A reader manifest with `profile` and `operation` substituted.
@@ -803,7 +803,7 @@ fn the_target_run_observation_is_compared_without_failure_messages() {
         }
     }
     let ids = ["V2-RUNTIME-run-hello", "V2-RUNTIME-run-required-refused"];
-    let committed = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let committed = committed_corpus();
     let base = scratch_directory("target-run");
     let mut rows = Vec::new();
     for id in ids {

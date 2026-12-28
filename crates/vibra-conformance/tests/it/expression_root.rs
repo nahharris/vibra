@@ -21,9 +21,7 @@ use vibra_conformance::root::{
     Rendering, RootError, frame_observation, held_to, leaves, lowered_root,
     observe_root, result_type, stepper_frame,
 };
-use vibra_conformance::{
-    Case, Corpus, HandlerError, INTERPRET_BUDGET, Verdict, corpus_root,
-};
+use vibra_conformance::{Case, Corpus, HandlerError, INTERPRET_BUDGET, Verdict};
 use vibra_diagnostics::ByteSpan;
 use vibra_exec::{
     Block, BlockId, Callee, ConstId, Constant, FuncId, Function, Inst, ObjectKind,
@@ -51,7 +49,8 @@ use vibra_nexus_eval::Evaluator;
 use vibra_types::interpret_program;
 
 use crate::support::{
-    NOT_OBSERVED, rules, scratch_directory, shared_executables, unavailable_root, write,
+    NOT_OBSERVED, committed_corpus, rules, scratch_directory, shared_executables,
+    unavailable_root, write,
 };
 use crate::targets::{REFUSED, REFUSED_TYPE, refusing};
 
@@ -183,7 +182,7 @@ fn matches_document(case: &Case, document: &str) {
 
 #[test]
 fn the_literal_suffix_case_matches_on_the_stepper_at_both_quotas() {
-    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let corpus = committed_corpus();
     let case = committed(&corpus, LITERAL_SUFFIX);
     assert_eq!(
         case.read_file("result.vibon")
@@ -447,7 +446,7 @@ fn wrappers_require_one_cell_and_the_checked_representation() {
 }
 
 fn check_roots(ids: &[&str]) {
-    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let corpus = committed_corpus();
     let executables = shared_executables();
     for &id in ids {
         let case = committed(&corpus, id);
@@ -481,7 +480,7 @@ fn check_roots(ids: &[&str]) {
 /// each case is judged on every executor.
 #[test]
 fn destructured_bindings_match_on_both_executors() {
-    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let corpus = committed_corpus();
     let executables = shared_executables();
     for id in [
         "V2-TYPE-CONTROL-param-record-reverse",
@@ -525,7 +524,7 @@ fn destructured_bindings_match_on_both_executors() {
 /// rechecks, and each case is judged on every executor.
 #[test]
 fn selected_arms_match_on_both_executors() {
-    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let corpus = committed_corpus();
     let executables = shared_executables();
     for id in [
         "V2-TYPE-CONTROL-match-later-arm",
@@ -1003,7 +1002,7 @@ fn a_root_that_exhausts_a_small_limit_is_the_host_event_without_a_document() {
     assert_eq!(unentered.host_event, Some(event));
     assert_eq!(unentered.document, None);
 
-    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let corpus = committed_corpus();
     let expects_event = committed(&corpus, EXHAUSTED);
     let expects_result = committed(&corpus, LITERAL_SUFFIX);
     let neither = scratch(
@@ -1072,7 +1071,7 @@ fn a_root_that_exhausts_a_small_limit_is_the_host_event_without_a_document() {
 /// one diagnostic and no document.
 #[test]
 fn the_committed_exhaustion_case_is_the_host_event_on_every_path() {
-    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let corpus = committed_corpus();
     let case = committed(&corpus, EXHAUSTED);
     let exhausted = |observation: &Observation, what: &str| {
         assert_eq!(observation.verdict, Verdict::Unknown, "{what}");
@@ -1159,7 +1158,7 @@ const INTEGER_CASES: [&str; 7] = [
 /// declaration, read by index.
 #[test]
 fn compare_answers_less_equal_and_greater_on_every_executor() {
-    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let corpus = committed_corpus();
     let cases: Vec<(Case, String)> = INTEGER_CASES
         .iter()
         .map(|id| {
@@ -1185,7 +1184,7 @@ fn compare_answers_less_equal_and_greater_on_every_executor() {
 
 #[test]
 fn checked_arithmetic_returns_typed_results_on_every_executor() {
-    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let corpus = committed_corpus();
     let cases = [
         "V2-RUNTIME-checked",
         "V2-RUNTIME-checked-zero-all",
@@ -1447,7 +1446,7 @@ fn the_scalar_roots_match_on_native_code_at_both_quotas() {
             reason,
         );
     }
-    let committed_corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let committed_corpus = committed_corpus();
     let scratch_cases = [
         (
             "V2-RUNTIME-native-root-bool-true",
@@ -1601,7 +1600,7 @@ fn an_injected_frame_is_read_under_its_closed_schema() {
             reason,
         );
     }
-    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let corpus = committed_corpus();
     let seven_case = committed(&corpus, LITERAL_SUFFIX);
     let exhausted_case = committed(&corpus, EXHAUSTED);
     let seven_program = returning("U8");
@@ -2057,7 +2056,7 @@ fn field_roots() -> Vec<(&'static str, String, Value)> {
 /// temporary. The integer cases the guide names stay pending for 04.
 #[test]
 fn field_roots_match_their_documents_on_the_stepper() {
-    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let corpus = committed_corpus();
     let ada = "{format: @value.v2 typeInfo: {kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []} value: \"Ada\"}";
     let x = "{format: @value.v2 typeInfo: {kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []} value: \"x\"}";
     matches_document(&committed(&corpus, "V2-TYPE-NOMINAL-field-read-str"), ada);
@@ -2082,7 +2081,7 @@ fn field_roots_match_on_native_code_at_both_quotas() {
             reason,
         );
     }
-    let committed_corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let committed_corpus = committed_corpus();
     let ada = "{format: @value.v2 typeInfo: {kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []} value: \"Ada\"}";
     let x = "{format: @value.v2 typeInfo: {kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []} value: \"x\"}";
     let mut cases = vec![
@@ -2145,7 +2144,7 @@ fn field_roots_match_on_native_code_at_both_quotas() {
 /// interpreter matches the same documents.
 #[test]
 fn product_roots_match_their_documents_on_the_stepper() {
-    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let corpus = committed_corpus();
     let empty = committed(&corpus, EMPTY_TUPLE);
     assert_eq!(
         empty
@@ -2191,7 +2190,7 @@ fn product_roots_match_on_native_code_at_both_quotas() {
             reason,
         );
     }
-    let committed_corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let committed_corpus = committed_corpus();
     let scratch_cases: Vec<(Corpus, String)> = product_roots()
         .into_iter()
         .map(|(id, source, value)| {
@@ -2877,7 +2876,7 @@ fn a_leaf_of_an_unknown_index_and_a_leaf_at_a_value_fail_the_harness() {
 /// it passes again when restored.
 #[test]
 fn the_interned_result_type_of_every_root_is_its_checked_type() {
-    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let corpus = committed_corpus();
     let mut sources: Vec<(String, String, String)> = corpus
         .cases()
         .iter()

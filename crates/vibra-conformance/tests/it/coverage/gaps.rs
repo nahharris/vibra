@@ -22,9 +22,9 @@ use std::sync::OnceLock;
 use vibra_build::{BuildError, Target, build_object, native_target};
 use vibra_conformance::differential::{self, Executables, Executor, Observed, Quota};
 use vibra_conformance::parity::{
-    Column, ExecutableIndex, GAP_OWNERS, GAPS_HEADER, GapConflict, GapKind, Gaps,
-    Inventory, NATIVE_BUILD_OWNER, NATIVE_POSIX_OWNER, NATIVE_WINDOWS_OWNER,
-    PARITY_HEADER, ParityError, Support, gaps_path, parity_path, pending_owner,
+    Column, GAP_OWNERS, GAPS_HEADER, GapConflict, GapKind, Gaps, Inventory,
+    NATIVE_BUILD_OWNER, NATIVE_POSIX_OWNER, NATIVE_WINDOWS_OWNER, PARITY_HEADER,
+    ParityError, Support, gaps_path, parity_path, pending_owner,
 };
 use vibra_conformance::{
     Case, CaseStatus, ConformanceOperation, ConformanceProfile, ConformanceRunner,
@@ -41,7 +41,7 @@ use vibra_workspace::{Discovery, Expectations, Mode, RealTree, SourceSnapshot};
 
 use super::{World, coverage_item, read};
 use crate::support::{
-    NOT_OBSERVED, no_link_tools, scratch_directory, unavailable_root,
+    NOT_OBSERVED, committed_index, no_link_tools, scratch_directory, unavailable_root,
 };
 use crate::targets::{leaves, project, target};
 
@@ -1342,8 +1342,18 @@ fn a_form_is_supported_exactly_when_the_slice_has_it() {
     }
 }
 
-/// Every form the lowering refuses is in [`DEFENSIVE`] with a test that
-/// constructs it, and has no row: a row for one is reported. No program of the
+/// Check registered test names independently of running the lowering. A test
+/// edit can remove a witness without changing any production code.
+#[test]
+fn each_defensive_form_names_a_test() {
+    for (name, witnesses) in DEFENSIVE {
+        assert!(!witnesses.is_empty(), "`{name}` has a witness");
+        assert_eq!(unknown_tests(witnesses), [""; 0], "{name}");
+    }
+}
+
+/// Every form the lowering refuses is in [`DEFENSIVE`] and has no row.
+/// A row for one is reported. No program of the
 /// corpus uses one: every executable case is matched on Windows, and a matched
 /// case that uses a form without a row is a conflict.
 #[test]
@@ -1354,9 +1364,7 @@ fn every_refused_form_is_constructed_and_reached_by_no_case() {
     let gaps = parse(&text);
     let lists = lists();
     let truth = Truth::asking(Executor::Stepper, Column::Windows);
-    for (name, witnesses) in DEFENSIVE {
-        assert!(!witnesses.is_empty(), "`{name}` has a witness");
-        assert_eq!(unknown_tests(witnesses), [""; 0], "{name}");
+    for (name, _) in DEFENSIVE {
         assert!(gaps.get(GapKind::Form, name).is_none(), "{name}");
         let row = format!("{text}form\t{name}\tgap\tgap\tgap\tv0.0.3-m1\n");
         assert_eq!(
@@ -1364,7 +1372,7 @@ fn every_refused_form_is_constructed_and_reached_by_no_case() {
             [Fault::Invented(GapKind::Form, (*name).to_owned())]
         );
     }
-    let index = ExecutableIndex::from_corpus(&World::get().corpus);
+    let index = committed_index();
     let inventory = Inventory::from_path(parity_path()).expect("the inventory reads");
     let unmatched: Vec<&str> = inventory
         .rows()
@@ -1372,7 +1380,7 @@ fn every_refused_form_is_constructed_and_reached_by_no_case() {
         .map(|row| row.case.as_str())
         .collect();
     assert_eq!(unmatched, [""; 0]);
-    assert_eq!(inventory.conflicts_with(&gaps, &index), []);
+    assert_eq!(inventory.conflicts_with(&gaps, index), []);
 }
 
 /// A field read is in the slice.
@@ -1636,7 +1644,7 @@ fn products_with_invariants_and_stored_plans_are_supported() {
 
     // The matched cell of a case that builds a product holds while the row of
     // its form is supported, and conflicts with a copy where it is a gap.
-    let index = ExecutableIndex::from_corpus(&World::get().corpus);
+    let index = committed_index();
     let inventory = Inventory::from_path(parity_path()).expect("the inventory reads");
     let row = inventory.get(PRODUCT_CASE).expect("a row");
     assert!(row.windows.is_matched() && row.stepper.is_matched());
@@ -1648,7 +1656,7 @@ fn products_with_invariants_and_stored_plans_are_supported() {
     );
     // Every other matched case that builds a tuple conflicts too, and nothing
     // else does.
-    let conflicts = inventory.conflicts_with(&parse(&unbuilt), &index);
+    let conflicts = inventory.conflicts_with(&parse(&unbuilt), index);
     let expected = GapConflict {
         case_id: PRODUCT_CASE.to_owned(),
         column: Column::Windows,
@@ -2387,9 +2395,9 @@ fn matched_only(id: &str, column: Column) -> Inventory {
 #[test]
 fn parity_agrees_with_the_gaps() {
     let gaps = parse(&text());
-    let index = ExecutableIndex::from_corpus(&World::get().corpus);
+    let index = committed_index();
     let inventory = Inventory::from_path(parity_path()).expect("the inventory reads");
-    assert_eq!(inventory.conflicts_with(&gaps, &index), []);
+    assert_eq!(inventory.conflicts_with(&gaps, index), []);
     assert!(
         inventory.rows().any(|row| row.windows.is_matched()),
         "a matched cell was checked"
@@ -2411,7 +2419,7 @@ fn parity_agrees_with_the_gaps() {
         name: name.to_owned(),
         listed: true,
     };
-    let mut conflicts = inventory.conflicts_with(&undefaulted, &index);
+    let mut conflicts = inventory.conflicts_with(&undefaulted, index);
     conflicts.retain(|conflict| conflict.case_id == omits);
     assert_eq!(
         conflicts,
@@ -2435,7 +2443,7 @@ fn parity_agrees_with_the_gaps() {
     let more = inverted(&text(), GapKind::Intrinsic, "dict.next", Column::Windows);
     let more = inverted(&more, GapKind::Intrinsic, "dict.fromList", Column::Windows);
     let mut conflicts =
-        marked(several, &[Column::Windows]).conflicts_with(&parse(&more), &index);
+        marked(several, &[Column::Windows]).conflicts_with(&parse(&more), index);
     conflicts.retain(|conflict| conflict.case_id == several);
     assert_eq!(
         conflicts,
@@ -2450,13 +2458,13 @@ fn parity_agrees_with_the_gaps() {
 
     // The stepper is no platform, so its column is not read.
     let stepper = marked(omits, &[Column::Stepper]);
-    assert_eq!(stepper.conflicts_with(&gaps, &index), []);
+    assert_eq!(stepper.conflicts_with(&gaps, index), []);
 
     // Every kind a target uses is read: on a platform where all is a gap, each
     // is named.
     for column in PLATFORMS {
         let conflicts =
-            matched_only(RUN_CASE, column).conflicts_with(&all_gaps(column), &index);
+            matched_only(RUN_CASE, column).conflicts_with(&all_gaps(column), index);
         assert!(conflicts.iter().all(|conflict| conflict.column == column));
         for (kind, name) in [
             (GapKind::Operation, "workspaceRun"),
@@ -2483,12 +2491,12 @@ fn parity_agrees_with_the_gaps() {
             .is_some_and(|row| row.windows.is_matched())
     );
     assert_eq!(
-        marked(TEST_CASE, &[Column::Windows]).conflicts_with(&gaps, &index),
+        marked(TEST_CASE, &[Column::Windows]).conflicts_with(&gaps, index),
         []
     );
     for column in PLATFORMS {
         let conflicts =
-            matched_only(TEST_CASE, column).conflicts_with(&all_gaps(column), &index);
+            matched_only(TEST_CASE, column).conflicts_with(&all_gaps(column), index);
         assert!(conflicts.iter().all(|conflict| conflict.column == column));
         for (kind, name) in [
             (GapKind::Operation, operation.as_str()),
@@ -2504,7 +2512,7 @@ fn parity_agrees_with_the_gaps() {
         let name = member.symbol();
         let missing = inverted(&text(), GapKind::HostOperation, name, Column::Windows);
         let conflicts = marked(fixtures, &[Column::Windows])
-            .conflicts_with(&parse(&missing), &index);
+            .conflicts_with(&parse(&missing), index);
         assert!(
             conflicts.contains(&conflict(
                 fixtures,
@@ -2524,7 +2532,7 @@ fn parity_agrees_with_the_gaps() {
             .is_some_and(|row| row.windows.is_matched())
     );
     let unrun = inverted(&text(), GapKind::Operation, ROOT_OPERATION, Column::Windows);
-    let conflicts = inventory.conflicts_with(&parse(&unrun), &index);
+    let conflicts = inventory.conflicts_with(&parse(&unrun), index);
     let expected = conflict(
         ROOT_CASE,
         Column::Windows,
@@ -2537,12 +2545,12 @@ fn parity_agrees_with_the_gaps() {
     }));
     // and while a form its root reaches is one: the root is a literal.
     let unlowered = inverted(&text(), GapKind::Form, form::LITERAL, Column::Windows);
-    let conflicts = inventory.conflicts_with(&parse(&unlowered), &index);
+    let conflicts = inventory.conflicts_with(&parse(&unlowered), index);
     let expected = conflict(ROOT_CASE, Column::Windows, GapKind::Form, form::LITERAL);
     assert!(conflicts.contains(&expected), "{expected}: {conflicts:?}");
     for name in [form::TRY, form::EXIT_GUARD] {
         let missing = inverted(&text(), GapKind::Form, name, Column::Windows);
-        let conflicts = inventory.conflicts_with(&parse(&missing), &index);
+        let conflicts = inventory.conflicts_with(&parse(&missing), index);
         let expected = conflict(
             "V2-TYPE-CONTROL-try-call",
             Column::Windows,
@@ -2555,7 +2563,7 @@ fn parity_agrees_with_the_gaps() {
     // Both the wrapper and the widening are necessary to claim this result.
     for name in [form::CONSTRUCTION_WRAPPER, form::WIDEN_ATOM] {
         let missing = inverted(&text(), GapKind::Form, name, Column::Windows);
-        let conflicts = inventory.conflicts_with(&parse(&missing), &index);
+        let conflicts = inventory.conflicts_with(&parse(&missing), index);
         let expected = conflict(
             "V2-TYPE-NOMINAL-nested-atom",
             Column::Windows,
@@ -2567,7 +2575,7 @@ fn parity_agrees_with_the_gaps() {
     // On a platform where all is a gap, both are named.
     for column in PLATFORMS {
         let conflicts =
-            matched_only(ROOT_CASE, column).conflicts_with(&all_gaps(column), &index);
+            matched_only(ROOT_CASE, column).conflicts_with(&all_gaps(column), index);
         assert!(conflicts.iter().all(|conflict| conflict.column == column));
         for (kind, name) in [
             (GapKind::Operation, ROOT_OPERATION),
@@ -2580,7 +2588,7 @@ fn parity_agrees_with_the_gaps() {
 
     // A use the gap inventory does not list is no support.
     let shorter = with_row(&text(), GapKind::Form, form::LET_ELSE, None);
-    let conflicts = inventory.conflicts_with(&parse(&shorter), &index);
+    let conflicts = inventory.conflicts_with(&parse(&shorter), index);
     assert!(!conflicts.is_empty());
     assert!(conflicts.iter().all(|conflict| {
         !conflict.listed
