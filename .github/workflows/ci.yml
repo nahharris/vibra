@@ -149,6 +149,16 @@ jobs:
       - name: Runtime archive, harness profile
         run: cargo build --locked --offline -p vibra-nexus-bridge --features harness --target-dir target/nexus-harness
 
+      - name: Verify Linux startup with a missing stream and a file-backed random source
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          if [[ ! -x /usr/bin/strace ]]; then
+            sudo -n apt-get update
+            sudo -n apt-get install -y --no-install-recommends strace
+          fi
+          bash .github/scripts/check-random.sh
+
       - name: Tests
         shell: bash
         run: >-

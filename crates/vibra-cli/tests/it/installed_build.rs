@@ -339,6 +339,10 @@ fn installed_build_selects_both_entries_and_retires_after_release() {
     assert_eq!(fs::read(&current).unwrap(), selection);
     assert_eq!(fs::read(first.executable()).unwrap(), original);
     let seven = relocate(&destination, &alternate, "seven");
+    let foreign =
+        fs::read(first.executable().with_file_name("program.build.vibon")).unwrap();
+    let correct =
+        fs::read(alternate.executable().with_file_name("program.build.vibon")).unwrap();
     alternate.release().unwrap();
 
     // Alter the installed archive without changing its pin. An older
@@ -393,10 +397,37 @@ fn installed_build_selects_both_entries_and_retires_after_release() {
     drop((app, other, capture));
     drop(tree);
     assert!(!root.exists() && !cli.exists());
-    for (program, code) in [(zero, 0), (seven, 7)] {
-        run_relocated(&destination, &program, code);
+    for (program, code) in [(&zero, 0), (&seven, 7)] {
+        run_relocated(&destination, program, code);
         println!("relocated {triple} exit {code}, empty streams");
     }
+    // Chapter 06. Only distribution checks a neighboring manifest.
+    // A program cannot acquire its entry or authority from that file.
+    let program = seven
+        .with_file_name("program")
+        .with_extension(std::env::consts::EXE_EXTENSION);
+    fs::rename(seven, &program).unwrap();
+    let sidecar = program.with_file_name("program.build.vibon");
+    let bytes = fs::read(&program).unwrap();
+    manifest::verify(&correct, &bytes, "@other", triple).unwrap();
+    manifest::verify(&foreign, &original, "@app", triple).unwrap();
+    assert!(manifest::verify(&foreign, &bytes, "@other", triple).is_err());
+    assert!(!sidecar.exists());
+    run_relocated(&destination, &program, 7);
+    for content in [
+        correct.as_slice(),
+        foreign.as_slice(),
+        b"{broken",
+        correct.as_slice(),
+    ] {
+        fs::write(&sidecar, content).unwrap();
+        run_relocated(&destination, &program, 7);
+        assert_eq!(fs::read(&sidecar).unwrap(), content);
+        assert_eq!(fs::read(&program).unwrap(), bytes);
+    }
+    println!(
+        "manifest independence {triple} absent, correct, swapped, corrupt, restored: exit 7"
+    );
 }
 
 fn budgeted(tree: &TempDir, limit: u64, code: i32) -> (Value, u64) {

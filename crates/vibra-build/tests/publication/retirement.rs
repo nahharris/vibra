@@ -172,6 +172,21 @@ fn cancelling_an_interrupted_retirement_still_checks_files_and_records() {
     assert_eq!(contents(&extra), OUTSIDE);
     erase(&extra);
 
+    let canonical = selection(&name, &first());
+    assert_eq!(previous, canonical.as_bytes());
+    for (row, text) in malformed_records(&canonical) {
+        assert_ne!(text, canonical, "{row}");
+        put(&record, text.as_bytes());
+        refused(project.publish(&first(), None), FILE_FAILED, row);
+        assert_eq!(contents(&record), text.as_bytes(), "{row}");
+        assert_eq!(contents(&project.previous()), previous);
+        assert_eq!(contents(&project.current()), current);
+        assert_eq!(
+            Seen::at(&project.executable(&name)),
+            Seen::of(&name, &first())
+        );
+    }
+
     let conflict = selection(&name, &repinned());
     put(&record, conflict.as_bytes());
     let result = project.publish(&first(), None);

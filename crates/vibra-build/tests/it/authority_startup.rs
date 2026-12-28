@@ -633,3 +633,145 @@ fn a_fault_at_a_startup_read_enters_nothing() {
         assert_eq!(ran.driver.last().unwrap(), "release 1");
     }
 }
+
+/// A retained file-backed random source must leave absent streams absent.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn a_random_source_never_supplies_a_missing_stream() {
+    let tracer = Path::new("/usr/bin/strace");
+    if !tracer.is_file() {
+        assert!(
+            std::env::var_os("GITHUB_ACTIONS").is_none(),
+            "missing strace"
+        );
+        not_run("the Linux random fallback test needs strace");
+        return;
+    }
+    for (provider, close) in [
+        (Provider::IoStdin, "<&-"),
+        (Provider::IoStdout, ">&-"),
+        (Provider::IoStderr, "2>&-"),
+    ] {
+        for optional in [false, true] {
+            let tree = Tree::new("startup-random");
+            let interface = provider.row().grant_types[0].name();
+            let (first, check) = if optional {
+                (
+                    format!("Option({interface})"),
+                    "let Option.some(value: _) be first else return ExitCode(5u8) endlet",
+                )
+            } else {
+                (interface.to_owned(), "")
+            };
+            let leaves = [
+                recipe("entropy", Provider::Random),
+                recipe("first", provider),
+            ];
+            let Some(executable) = built(
+                &tree,
+                ArchiveProfile::System,
+                "@std.random.RandomBytes",
+                &leaves.concat(),
+                &format!(
+                    "use @std.io.{interface} enduse
+                    use @std.process.ExitCode enduse
+                    use @std.random.RandomBytes enduse
+                    proc main takes {{entropy: RandomBytes first: {first}}}
+                      returns code: ExitCode performs {{RandomBytes}}
+                      do
+                        let Result.ok(value: bytes) be await RandomBytes.generate(entropy 1u64)
+                          else return ExitCode(7u8) endlet
+                        if Bool.not(Equatable.equal(Bytes.length(bytes) 1u64))
+                          then return ExitCode(8u8) endif
+                        {check}
+                        return ExitCode(0u8)
+                    endproc"
+                ),
+            ) else {
+                return;
+            };
+            for closed in [false, true] {
+                let mut normal = if closed {
+                    without(provider, &executable)
+                } else {
+                    alone(&executable)
+                };
+                let expected = |ran: &Ran| {
+                    if closed {
+                        refused_first(provider, optional, ran);
+                    } else {
+                        ends(ran, 0, None);
+                        assert!(ran.stdout.is_empty());
+                    }
+                };
+                expected(&ended(&mut normal, b""));
+                for error in ["ENOSYS", "EPERM"] {
+                    let trace = tree.path("calls.log");
+                    let mut command = alone(tracer);
+                    let redirection = if closed { close } else { "" };
+                    command
+                        .args(["-qq", "-o"])
+                        .arg(&trace)
+                        .args(["-e", "trace=execve,getrandom,open,openat,close"])
+                        .args(["-e", &format!("inject=getrandom:error={error}")])
+                        .args([
+                            "/bin/sh",
+                            "-c",
+                            &format!("exec \"$1\" {redirection}"),
+                            "sh",
+                        ])
+                        .arg(&executable);
+                    let ran = ended(&mut command, b"");
+                    // Exclude the shell's own startup. Only the executable's
+                    // failed call and successful fallback open count.
+                    let log = std::fs::read_to_string(&trace).unwrap();
+                    let (_, program) = log.rsplit_once("execve(").unwrap();
+                    assert!(program.lines().next().unwrap().ends_with("= 0"));
+                    // The pinned library probes support with a zero-length
+                    // request. A refused call in libc startup is insufficient.
+                    let mut calls = program.lines();
+                    assert!(
+                        calls.any(|line| line.starts_with("getrandom(")
+                            && line.contains(", 0, 0)")
+                            && line.contains(error)
+                            && line.contains("INJECTED")),
+                        "{log}"
+                    );
+                    let opened = |line: &str, file: &str| {
+                        if !(line.starts_with("open(") || line.starts_with("openat("))
+                            || !line.contains(file)
+                        {
+                            return None;
+                        }
+                        line.rsplit_once(" = ")?.1.parse::<u32>().ok()
+                    };
+                    // The readiness check closes /dev/random. The source
+                    // keeps /dev/urandom open for the rest of this process.
+                    let ready = calls
+                        .find_map(|line| opened(line, "\"/dev/random\""))
+                        .unwrap_or_else(|| panic!("no readiness check: {log}"));
+                    let closed_ready = format!("close({ready})");
+                    assert!(
+                        calls.any(|line| line.starts_with(&closed_ready)
+                            && line.ends_with("= 0")),
+                        "{log}"
+                    );
+                    let fd = calls
+                        .find_map(|line| opened(line, "\"/dev/urandom\""))
+                        .unwrap_or_else(|| panic!("no fallback open: {log}"));
+                    let closed_source = format!("close({fd})");
+                    assert!(
+                        !calls.any(|line| line.starts_with(&closed_source)),
+                        "{log}"
+                    );
+                    println!(
+                        "fallback {error} {provider:?} closed={closed} optional={optional} fd={fd} status={:?}",
+                        ran.status
+                    );
+                    expected(&ran);
+                    assert!(fd > 2, "fallback took a standard stream: {fd}");
+                }
+            }
+        }
+    }
+}

@@ -170,5 +170,5 @@ three hosts. Step 08 needs both 03 and 07, plus the C5 decision.
 | 07 | X3-25 | [Package and install](steps/07.md) | 04, 05, 06 | landed | On merge of [#514](https://github.com/nahharris/vibra/pull/514) · [package controls](evidence/07-package.md) · [clean install](evidence/07-runtime.md#clean-install-and-distribution) |
 | 08 | X3-26 | [Qualification text](steps/08.md) | 03, 07 | in progress | [#516](https://github.com/nahharris/vibra/pull/516) · [host table](evidence/08-qualification.md#host-table) |
 | 09 | X3-26 | [Required jobs](steps/09.md) | 08 | in progress | [#517](https://github.com/nahharris/vibra/pull/517) · [Registered controls](evidence/09-qualification.md#registered-controls) |
-| 10 | X3-26 | [Published inventory](steps/10.md) | 09 | in progress | [Release inputs](evidence/10-inventory.md#independent-calculation) · [installed examples](evidence/10-inventory.md#required-observations) |
-| 11 | X3-27 | [Release audit](steps/11.md) | 10 | not started | — |
+| 10 | X3-26 | [Published inventory](steps/10.md) | 09 | in progress | [#518](https://github.com/nahharris/vibra/pull/518) · [Release inputs](evidence/10-inventory.md#independent-calculation) · [installed examples](evidence/10-inventory.md#required-observations) |
+| 11 | X3-27 | [Release audit](steps/11.md) | 10 | in progress | [Audit registration](evidence/11-registration.md) · [Linux streams](evidence/11-streams.md) · [Windows linker paths](evidence/11-paths.md) |

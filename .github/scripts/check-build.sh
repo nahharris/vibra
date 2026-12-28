@@ -31,6 +31,7 @@ for code in 0 7; do
     grep -E "^relocated [^ ]+ exit $code, empty streams" "$log"
 done
 grep -F "relocated inferred binary on " "$log" | grep -F "exit 0, empty streams"
+grep -F "manifest independence " "$log" | grep -F "absent, correct, swapped, corrupt, restored: exit 7"
 grep -F "verified nativeBuildSize and outputBytes on " "$log"
 if [[ "$RUNNER_OS" == Linux ]]; then
     python3 -I -B .github/scripts/no-linker.py
