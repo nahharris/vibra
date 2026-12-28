@@ -20,13 +20,13 @@ pub(crate) mod publication;
 
 // If the OS declines the extra thread, produce_with computes evidence
 // serially. Worker panics cross the same command boundary as serial ones.
-fn alongside<P, E: Send>(
+pub(crate) fn alongside<P, E: Send>(
     plan: impl FnOnce() -> P,
     evidence: impl FnOnce() -> E + Send,
 ) -> (P, Option<E>) {
     std::thread::scope(|scope| {
         let worker = std::thread::Builder::new()
-            .name("vibra-evidence".to_owned())
+            .name("vibra-build-inputs".to_owned())
             .stack_size(vibra_workspace::COMMAND_STACK)
             .spawn_scoped(scope, || vibra_workspace::with_source_cache(evidence))
             .ok();

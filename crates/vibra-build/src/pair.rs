@@ -313,22 +313,19 @@ fn link_checked<T>(
         })
 }
 
-/// The development package is installed with the compiler. Its pin binds
-/// the three worker inputs to the exact installed system archive pin.
-pub(crate) fn worker_image(
+// Keep the installed bytes for the image writer and the final check.
+struct Runtime {
+    pair: PathBuf,
+    dll: Vec<u8>,
+    imports: Vec<u8>,
+    entry: Vec<u8>,
+}
+
+fn stage_runtime(
+    files: &BuildFiles<'_>,
     scratch: &Path,
-    prepared: &PreparedTarget,
-    triple: &str,
-) -> Result<PathBuf, BuildError> {
-    require_host(triple)?;
-    let (object, inputs) = target_object(prepared, triple)?;
-    if object.target() != Target::WINDOWS_X64 {
-        return Err(mismatch("development worker requires Windows x64 MSVC"));
-    }
-    let files = BuildFiles {
-        target: &prepared.plan().target,
-        triple,
-    };
+    precheck: bool,
+) -> Result<Runtime, BuildError> {
     let installed = files.installation()?;
     let source = installed.join("worker");
     let archive_pin = files.read(&installed.join("archive.vibon"))?;
@@ -348,26 +345,67 @@ pub(crate) fn worker_image(
     }
     let work = files.fresh_dir(scratch)?;
     let pair = files.fresh_dir(&work.join("pair"))?;
-    let output = pair.join("program.exe");
-    let generated = work.join(crate::OBJECT_FILE);
-    let library = work.join(WORKER_IMPORTS);
-    let shim = work.join(WORKER_ENTRY);
-    let runtime = pair.join(WORKER_DLL);
-    let staged = [
-        (&generated, object.as_bytes()),
-        (&library, imports.as_slice()),
-        (&shim, entry.as_slice()),
-        (&runtime, dll.as_slice()),
-    ];
-    for (path, bytes) in staged {
-        files.create_file(path, bytes)?;
+    files.create_file(&pair.join(WORKER_DLL), &dll)?;
+    files.create_file(&work.join(WORKER_IMPORTS), &imports)?;
+    files.create_file(&work.join(WORKER_ENTRY), &entry)?;
+    // The first open of a newly staged DLL is costly on Windows. Finish
+    // that read while the calling thread lowers and emits the program.
+    if precheck && files.read(&pair.join(WORKER_DLL))? != dll {
+        return Err(mismatch("worker runtime changed in staging"));
     }
+    Ok(Runtime {
+        pair,
+        dll,
+        imports,
+        entry,
+    })
+}
+
+/// Stage the pinned development runtime concurrently with object generation.
+/// Keep the generator on the session thread for function reuse.
+pub(crate) fn worker_image(
+    scratch: &Path,
+    prepared: &PreparedTarget,
+    triple: &str,
+) -> Result<PathBuf, BuildError> {
+    require_host(triple)?;
+    let files = BuildFiles {
+        target: &prepared.plan().target,
+        triple,
+    };
+    // Small projects have too little emission work to hide the extra
+    // thread and read. The count includes the embedded library.
+    let compile = || target_object(prepared, triple);
+    let (compiled, runtime) = if prepared.program.module_set().functions().len() >= 512
+    {
+        system::alongside(compile, || stage_runtime(&files, scratch, true))
+    } else {
+        (compile(), None)
+    };
+    let (object, inputs) = compiled?;
+    if object.target() != Target::WINDOWS_X64 {
+        return Err(mismatch("development worker requires Windows x64 MSVC"));
+    }
+    let Runtime {
+        pair,
+        dll,
+        imports,
+        entry,
+    } = runtime.unwrap_or_else(|| stage_runtime(&files, scratch, false))?;
+    let output = pair.join("program.exe");
+    let generated = scratch.join(crate::OBJECT_FILE);
+    files.create_file(&generated, object.as_bytes())?;
     let image = crate::worker_pe::emit(object.as_bytes(), &entry, &dll)
         .ok_or_else(|| mismatch("unsupported Windows worker image inputs"))?;
     files.create_file(&output, &image)?;
     embedded(&image, &inputs)?;
-    for (path, bytes) in staged {
-        if files.read(path)? != bytes {
+    for (path, bytes) in [
+        (generated, object.as_bytes()),
+        (scratch.join(WORKER_IMPORTS), imports.as_slice()),
+        (scratch.join(WORKER_ENTRY), entry.as_slice()),
+        (pair.join(WORKER_DLL), dll.as_slice()),
+    ] {
+        if files.read(&path)? != bytes {
             return Err(mismatch("worker inputs changed in staging"));
         }
     }
