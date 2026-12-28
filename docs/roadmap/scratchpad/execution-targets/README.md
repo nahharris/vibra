@@ -5,6 +5,9 @@ its follow-on research. The sections below preserve earlier WebAssembly
 alternatives and backend-independent compiler research. The
 [v0.0.3 roadmap](../../v0.0.3/README.md) owns the native cutover.
 
+The [FTLC comparison](ftlc/README.md) measures standard-library reuse,
+parallel code generation and Windows linking in the M2 compiler.
+
 ## Summary
 
 WebAssembly limits Vibra less than it first appears to, because Vibra puts the
