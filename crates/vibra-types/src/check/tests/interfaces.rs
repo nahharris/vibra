@@ -10,6 +10,20 @@ use super::{at, faults, run, value};
 use crate::check::check_workspace;
 use crate::stdlib::load_stdlib;
 
+#[test]
+fn grouped_receivers_keep_conflict_order() {
+    let source = "interface Walk fn step takes {x: Self} returns r: U8 do return 0u8 endfn endinterface\n\
+        type Left of U8 impl Walk endimpl endtype\n\
+        type Right of U8 impl Walk endimpl impl Walk endimpl impl Walk endimpl endtype\n";
+    assert_eq!(
+        faults(source),
+        [2, 3].map(|ordinal| (
+            DiagnosticCode::TypeOverlappingImplementation,
+            at(source, "impl Walk", ordinal)
+        ))
+    );
+}
+
 /// The module whose verdict is compared.
 const MAIN: &str = "main.vib";
 

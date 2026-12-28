@@ -67,6 +67,7 @@ fn before(_name: &str) -> Outcome<()> {
 /// One binary and platform under a held project directory.
 #[derive(Clone, Debug)]
 pub struct Slot {
+    parsed: Arc<manifest::LastManifest>,
     root: Arc<ScopedDir>,
     project: PathBuf,
     path: PathBuf,
@@ -181,6 +182,7 @@ impl Slot {
         let key = format!("{:x}", Sha256::digest(key.as_bytes()));
         let held = ScopedDir::open_root(root).map_err(|e| failure(e.to_string()))?;
         Ok(Self {
+            parsed: Arc::default(),
             root: Arc::new(held),
             project: root.to_owned(),
             path: output.join(&key),
@@ -413,7 +415,8 @@ impl Slot {
         manifest: &[u8],
         budget: impl FnOnce(&Path) -> Outcome<()>,
     ) -> Outcome<PathBuf> {
-        manifest::verify(manifest, executable, &self.target, &self.triple)
+        self.parsed
+            .verify(manifest, executable, &self.target, &self.triple)
             .map_err(|why| BuildError::Mismatch(why.into()))?;
         let dir = self
             .directory(true)?
