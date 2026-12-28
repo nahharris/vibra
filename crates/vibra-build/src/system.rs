@@ -134,10 +134,9 @@ pub fn run_worker(
             "worker requires a grant-free Windows x64 entry".to_owned(),
         ));
     }
-    let plan = pair::plan_link(prepared, triple)?;
     let target = &prepared.plan().target;
     with_stage(target, triple, pair::WORKER_IMPORTS, |work| {
-        let image = pair::worker_image(work, plan)?;
+        let image = pair::worker_image(work, prepared, triple)?;
         Command::new(&image)
             .stdin(Stdio::null())
             .stdout(Stdio::null())

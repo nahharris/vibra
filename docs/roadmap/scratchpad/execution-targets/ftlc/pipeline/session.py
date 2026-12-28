@@ -12,7 +12,7 @@ from pathlib import Path
 
 parent, current, fixtures, output = (Path(arg).resolve() for arg in sys.argv[1:5])
 mode = sys.argv[5]
-assert __debug__ and mode in ("session", "edit", "native", "worker", "stack", "edited-run")
+assert __debug__ and mode in ("session", "edit", "native", "worker", "stack", "edited-run", "direct")
 rng = random.Random(533)
 with output.open("x", newline="", encoding="utf8") as f:
     rows = csv.writer(f, lineterminator="\n")
@@ -52,7 +52,7 @@ with output.open("x", newline="", encoding="utf8") as f:
                     if arm in servers:
                         server = servers[arm]
                         operation = "interpret" if mode in ("edit","session","edited-run") else "native"
-                        if mode in ("worker","stack") and arm=="current":
+                        if mode=="direct" or (mode in ("worker","stack") and arm=="current"):
                             operation = "worker"
                         cmd = (operation+"\n").encode()
                         start = time.perf_counter_ns()

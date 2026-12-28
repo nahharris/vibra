@@ -21,6 +21,6 @@ From a trusted project, start the resulting `vibra-dev.exe --session @app`
 and send `worker` for each run. The process holds the compiler session only.
 Windows loads the staged runtime beside each short-lived child. The
 [launch contract](../../docs/spec/05-tooling.md#local-native-development)
-requires a fresh program link, current descriptor, standard admission and
+requires a fresh directly emitted PE image, current descriptor, standard admission and
 cleanup. There is no live redefinition or executable cache. Keep the DLL,
 entry object and import library independent from the release installer.

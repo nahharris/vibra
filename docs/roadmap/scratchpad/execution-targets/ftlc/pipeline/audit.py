@@ -2,7 +2,7 @@
 import csv
 from collections import defaultdict
 from pathlib import Path
-from statistics import median
+from statistics import mean, median
 
 if not __debug__:
     raise RuntimeError('Run without -O')
@@ -42,3 +42,17 @@ for path in sorted(Path(__file__).parent.glob('*.csv')):
               f'{median(x/y for x,y in pairs):.3f}x',
               f'{median(100*(x-y)/x for x,y in pairs):.1f}% paired saving',
               f'{sum(x>y for x,y in pairs)}/{len(pairs)} wins')
+        if path.name.startswith(("07-", "08-", "09-")):
+            print("  mean", f"{mean(a):.4f} -> {mean(b):.4f} ms",
+                  f"{100*(1-sum(b)/sum(a)):.1f}% saved")
+        if path.name in {"08-balanced.csv", "08-local.csv", "09-direct.csv",
+                         "09-all-worker.csv", "09-all-edit.csv"}:
+            assert len(pairs) % 2 == 0
+            groups = []
+            for i in range(1, len(blocks), 2):
+                assert list(blocks[i]) == list(reversed(blocks[i+1]))
+                group = [blocks[i], blocks[i+1]]
+                groups.append(sum(int(pair[old]["ns"]) - int(pair[new]["ns"])
+                                  for pair in group) / 2e6)
+            print("  balanced groups", f"{sum(d > 0 for d in groups)}/{len(groups)} wins",
+                  f"{median(groups):.3f} ms median saving per request")

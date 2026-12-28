@@ -1,5 +1,6 @@
 """Installed worker integration test. Use a disposable copy of a trusted install."""
 from pathlib import Path
+import hashlib
 import json
 import os
 import shutil
@@ -25,6 +26,9 @@ with tempfile.TemporaryDirectory() as directory:
     stage = root / 'stage'
     stage.mkdir()
     env = dict(os.environ, TMP=str(stage), TEMP=str(stage))
+    # No vswhere, linker search path or toolchain in this private tree.
+    env['ProgramFiles(x86)'] = str(root / 'absent')
+    env['PATH'] = str(root / 'absent')
     with subprocess.Popen([binary, '--session', '@app'], cwd=project, env=env,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
         def ask():
@@ -45,6 +49,24 @@ with tempfile.TemporaryDirectory() as directory:
             refused = ask()
             assert not refused['ok'] and 'pin' in refused['error'], refused
             path.write_bytes(data)
+        # Bind malformed inputs to their own fixture pins, distinguishing
+        # image refusal from the digest failures above. Only the disposable
+        # copy is edited. Every failed request must leave the stage empty.
+        entry = worker / 'entry.obj'
+        pin = worker / 'runtime.vibon'
+        shim, record = entry.read_bytes(), pin.read_bytes()
+        def digest(data):
+            return hashlib.sha256(data).hexdigest().encode('ascii')
+        for invalid in (shim[:16], shim.replace(b'.text', b'.oops'),
+                        shim.replace(b'vibra_dev_launch', b'vibra_bad_launch')):
+            assert invalid != shim
+            entry.write_bytes(invalid)
+            pin.write_bytes(record.replace(digest(shim), digest(invalid)))
+            refused = ask()
+            assert not refused['ok'] and 'image inputs' in refused['error'], refused
+        entry.write_bytes(shim)
+        pin.write_bytes(record)
+        assert ask()['exit'] == 7
         main.write_bytes(original.replace(b'7u8', b'false'))
         assert not ask()['ok']
         main.write_bytes(original.replace(b'7u8', b'0u8'))
@@ -63,4 +85,4 @@ with tempfile.TemporaryDirectory() as directory:
         failed = subprocess.run([binary,'--session','@app'], cwd=project, env=env,
                                 input=bad, capture_output=True, timeout=30)
         assert failed.returncode == 1 and failed.stderr and not failed.stdout, failed
-print('worker passed repeated launch, five pin mismatches, bad edit, recovery, grant refusals, malformed requests and cleanup')
+print('worker passed without linker discovery, repeated launch, three unsupported objects, five pin mismatches, bad edit, recovery, grant refusals, malformed requests and cleanup')

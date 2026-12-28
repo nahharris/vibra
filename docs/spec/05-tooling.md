@@ -1776,12 +1776,17 @@ reply. This protocol does not change the version 2 command envelope.
 
 The separate session request `worker` is opt-in and requires Windows x64
 MSVC and a locally installed development runtime. It MUST use the same
-grant-free target preparation, verified execution IR, code generation and
-pinned linker selection as `native`. It MUST verify the installed
+grant-free target preparation, verified execution IR and code generation
+as `native`. It MUST emit a private PE32+ executable directly, without
+discovering or invoking an external linker. It MUST verify the installed
 development runtime pin against the installed archive pin bytes, runtime
-DLL, import library and entry object, stage private copies, link only
-the current program and entry against the import library, check the
-embedded descriptor inputs and reopen the output and staged inputs.
+DLL, import library and entry object, stage private copies, resolve only
+the current program and pinned entry against exports of the pinned DLL,
+check the embedded descriptor inputs and reopen the output and staged
+inputs. The import library remains a checked package input. Only the
+generated descriptor and runtime routines may satisfy external references.
+Unsupported sections, symbols, relocations or image sizes MUST fail the
+request. No fallback to an external linker is permitted.
 The pin is a UTF-8 record with LF endings and a final LF. Use this form,
 replacing A, D, I and E by lowercase SHA-256 hex of those four inputs in
 order.
@@ -1800,7 +1805,7 @@ Each request MUST start a fresh child with the staged DLL beside the
 executable, no arguments, null stdin and stdout and inherited stderr.
 Return its exit code and attempt cleanup as for local development. Report
 an error on an unsupported host, missing or mismatched package, or failed
-link, launch or cleanup. Never fall back to an earlier image. This mode
+image emission, launch or cleanup. Never fall back to an earlier image. This mode
 assumes a trusted installation and private staging. It MUST NOT accept
 an object path or publish a build.
 

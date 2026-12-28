@@ -66,6 +66,7 @@ mod sources;
 mod system;
 mod toolchain;
 mod tools;
+mod worker_pe;
 
 // Prepared targets, shared with the tests of `vibra-lower`. Declared at the
 // crate root: a path under an inline module resolves through a directory named

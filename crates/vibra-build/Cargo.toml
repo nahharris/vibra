@@ -11,6 +11,8 @@ publish.workspace = true
 [dependencies]
 getrandom.workspace = true
 memchr = "2"
+# Read compiler-owned COFF and emit a private PE for the Windows worker.
+object = { version = "=0.40.0", default-features = false, features = ["read", "write_std", "pe"] }
 sha2.workspace = true
 vibra-codegen.workspace = true
 vibra-diagnostics.workspace = true
@@ -26,8 +28,6 @@ vibra-workspace.workspace = true
 [dev-dependencies]
 # The tests admit the descriptor of an emitted object.
 vibra-nexus-bridge.workspace = true
-# As in `vibra-codegen`, to read the emitted objects back.
-object = { version = "=0.40.0", default-features = false, features = ["read"] }
 
 [lints]
 workspace = true
