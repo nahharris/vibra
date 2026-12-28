@@ -36,6 +36,37 @@ Two useful traces from the previous policy illustrate different costs.
 These are job log intervals. Establish a new PR-open baseline after the
 macOS change before attributing any gain to Bazel.
 
+### Initial sample before affected checks
+
+At 14:19:40 UTC on 2026-12-28, 13 of 17 PRs opened since December 26
+had reached green. Three were still open without green, including the
+first revision of #521, and one closed without green. None of the 13
+met the target for its change class. The eight full-class milestone
+steps took a median 1h45m from opening to green, including edits,
+cancellations and reruns. This measures the experience of opening a
+draft, including time spent changing it.
+
+Only [#516](https://github.com/nahharris/vibra/actions/runs/52193320611)
+passed on the opening revision's first attempt. It opened at 00:13:36
+UTC on December 28. macOS started seven seconds later and finished last
+at 00:47:50, for 34m14s elapsed. This test change had one or two other
+repository runs in progress. One observation cannot establish a typical
+time for this load, and repository activity misses other users of the
+same runner pool.
+
+Use the same PR opening window to investigate the sample with the
+[latency reporter](../../../.github/scripts/ci_latency.py).
+
+```sh
+python .github/scripts/ci_latency.py --repo nahharris/vibra \
+  --since 2026-12-26 --until 2026-12-28T14:19:40Z --limit 24
+```
+
+The window selects PRs. Later changes to their file lists and run
+outcomes can change the report. For comparisons, retain the timestamped
+JSON from each run and compare successful first revisions within the
+same class, PR kind and load group. Report missing groups explicitly.
+
 ## Redesign around the behavior under test
 
 1. Keep the [two independent suites](../../spec/07-diagnostics-and-conformance.md#required-implementation-suites).
