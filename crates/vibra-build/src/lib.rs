@@ -91,7 +91,7 @@ pub use profile::{
 };
 pub use sources::{Sources, parse_installation_path, parse_kits_root};
 pub use system::publication::{Reader as BuildReader, Slot as BuildSlot};
-pub use system::publish_target;
+pub use system::{publish_target, run_development};
 pub use toolchain::{Toolchain, native_target};
 pub use tools::{LinkSources, LinkTools, Versions};
 pub use vibra_codegen::{Object, Target};

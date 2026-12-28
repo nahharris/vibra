@@ -135,6 +135,9 @@ fn the_rows_are_sorted_by_symbol_bytes_and_each_symbol_resolves() {
     for symbol in &symbols {
         let intrinsic = CompilerIntrinsic::from_symbol(symbol).unwrap();
         assert_eq!(intrinsic.symbol(), *symbol);
+        for miss in [format!(" {symbol}"), format!("{symbol}!")] {
+            assert_eq!(CompilerIntrinsic::from_symbol(&miss), None);
+        }
     }
     assert_eq!(CompilerIntrinsic::from_symbol("i32.add-checked"), None);
 }

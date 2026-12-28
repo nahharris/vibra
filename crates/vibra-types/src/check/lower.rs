@@ -1059,6 +1059,12 @@ fn constants(
         let data = program.functions.get(index)?;
         Some(data.view.kind() == CallableKind::Fn)
     };
+    // A direct alias depends on just one global. Wake unresolved aliases
+    // when that global becomes constant, instead of rescanning the chain
+    // once for each backwards edge. Composite expressions still converge
+    // through the same fixed point. An unseeded cycle stays unresolved.
+    let mut waiting = BTreeMap::<usize, Vec<usize>>::new();
+    let mut first_round = true;
     loop {
         let mut grew = false;
         for (index, checked) in &first.values {
@@ -1076,6 +1082,15 @@ fn constants(
             else {
                 continue;
             };
+            if let Expr::Global(source) = &node.expr {
+                if !first_round {
+                    continue;
+                }
+                if !known.contains_key(source) && !callables.contains(source) {
+                    waiting.entry(*source).or_default().push(global);
+                    continue;
+                }
+            }
             match fold(node, &known, &|id| program.library_of(id)) {
                 Ok(value) => {
                     known.insert(global, value);
@@ -1092,8 +1107,24 @@ fn constants(
                 Err(_) => {}
             }
         }
+        first_round = false;
         if !grew {
             break;
+        }
+        let mut ready = waiting
+            .keys()
+            .copied()
+            .filter(|source| known.contains_key(source) || callables.contains(source))
+            .collect::<Vec<_>>();
+        while let Some(source) = ready.pop() {
+            for alias in waiting.remove(&source).unwrap_or_default() {
+                if let Some(value) = known.get(&source).cloned() {
+                    known.insert(alias, value);
+                } else {
+                    callables.insert(alias);
+                }
+                ready.push(alias);
+            }
         }
     }
     let remap = |index: &usize| {
