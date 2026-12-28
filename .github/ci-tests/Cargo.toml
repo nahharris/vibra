@@ -1,0 +1,16 @@
+[package]
+name = "ci-tests"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Keep CI tooling outside the distribution workspace. Both dependencies
+# and their transitive dependencies must already be in the root lockfile.
+[workspace]
+
+[dependencies]
+proc-macro2 = { version = "=1.0.107", features = ["span-locations"] }
+syn = { version = "=2.0.119", default-features = false, features = ["full", "parsing"] }
+
+[profile.dev]
+opt-level = 0
