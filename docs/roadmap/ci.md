@@ -18,8 +18,13 @@ runner load. Keep failures and all-revision timing visible too.
 [CI](../../.github/workflows/ci.yml) checks the release design and the
 [selection](../../.github/scripts/ci_scope.py), [corpus guard](../../.github/scripts/ci_corpus.py)
 and [measurement](../../.github/scripts/ci_latency.py) controls in the plan job.
-On PRs it compares the entire checked merge tree with the exact base parent,
-checks both parent IDs and logs every path. Renames count as removal and
+On PRs it compares the entire checked merge tree with the advertised base,
+checks the parent IDs and logs every path. The planner fetches three
+generations. The second parent must be the PR head. The first must be the
+base itself or a two-parent merge whose second parent is that exact base
+and whose tree is identical to the base tree. This covers GitHub's nested
+test merges without treating an unrelated equal tree as a valid parent.
+Renames count as removal and
 addition. The job summary explains the selected scope. In both host and
 full PR matrices the [long host suites](#long-host-suites) follow their
 dependencies.
@@ -30,6 +35,7 @@ dependencies.
 | `readers` | Recognized inputs to document tests, including the root README, specification, reference, manual command table and coverage inventories. One Linux job runs the affected crates' [reader tests](../../.github/scripts/check-source-audits.sh). A missing group fails the job. |
 | `fixtures` | Existing reader inputs or snapshots in the four groups below. One Linux job runs their host consumers, the selected language cases and fuzz smoke. |
 | `focused` | Existing independent Rust integration modules, shared name vectors and isolated actor source. Run each affected crate's tests and lints on Linux and Windows plus formatting, documentation and cross-crate source audits on Linux. |
+| `layer` | Compiler changes below a verified stack tip. Run one job per OS for the selected crates, with the setup and checks described below. |
 | `host` | Recognized integration modules needing installation or publication controls, and the conformance harness's own build and exhaustion fixtures. Run the full PR host test and lint matrix. The language corpus and release bundle do not consume these test inputs. |
 | `full` | All other PRs, including executable language fixtures, shared helpers, production compiler changes, build files and uncertain comparisons. Run the normal Linux and Windows matrix with the separate corpus, packaging and clean-machine checks. |
 
@@ -53,7 +59,7 @@ as UTF-8. It never executes these experiments or validates their claims.
 New file types fall back to full CI. Moving an input to the active tree
 also includes its destination in the comparison.
 
-The packaged CLI also checks the command table in chapter 05. If its
+Outside a verified stack, the packaged CLI also checks the command table in chapter 05. If its
 text block changes or either copy cannot be read unambiguously, the PR
 runs full CI. Edits mixing executable documentation with code also run
 full CI. A reader check verifies the documents against the implementation.
@@ -67,7 +73,8 @@ that the actor kernel still has no consumers. This lets the planning job
 dispatch code checks without installing a second copy of Rust.
 A missing or invalid plan fails CI. Keep the allowlists narrow and review
 them whenever a test reads a new input or imports another crate's helpers.
-A new or deleted Rust module requires full CI. A renamed test filter that
+Deleted Rust modules require full CI. New ones qualify for the stack
+exception below only in known crates. A renamed test filter that
 matches nothing must fail the [source audits](../../.github/scripts/check-source-audits.sh).
 
 ### Individual tests
@@ -126,17 +133,26 @@ normal checks. A stack can start at a step.
 * A **tip** runs the full Linux and Windows PR matrix, even on a prose
   change. All host targets, both language runs, both bundles and clean
   installation stay enabled.
-* A **lower PR** keeps the ordinary selection for its own merge diff.
-  For edits to existing Rust sources, optionally with their integration
-  tests, planning prose and execution-target experiments, it runs the
-  dependency-selected host matrix. The tip covers the independent language
-  corpus, release bundles and clean installation. Manifests, installer
-  edits, new language cases, new source files and unknown inputs keep
-  their normal broader checks.
+* A **lower PR** keeps the ordinary narrow plans for docs, fixtures,
+  readers and tests. Compiler edits including new Rust modules in known
+  crates can use the [layer runner](../../.github/scripts/check-layer.sh).
+  It runs Clippy and all test targets of changed crates on both hosts,
+  sharing one checkout, dependency fetch and build directory per OS.
+  It prepares runtime archives and installs the CLI as needed. Linux
+  also checks formatting, docs, source readers and coverage inventories.
+  The tip owns workspace-wide integration, corpus runs, bundles and
+  clean install. A defect spanning crates may first surface there.
+* The [owner selection](../../.github/scripts/ci_suites.py) also covers
+  accompanying tests, documentation, tooling cases and schema inputs.
+  Crate manifests, build scripts and the listed installation and worker
+  helpers require a source change in the owning crate. Unknown inputs,
+  workflow edits, deletions and lockfile changes retain full CI.
 * To defer integration the planner must find one path to a tip whose
   head contains the current head. It records that PR and SHA in the job
   summary. A fork, stale comparison, ambiguous path, missing parent,
   snapshot of 100 or more PRs or API error keeps unpruned integration.
+  The snapshot is matched to the event's PR base branch and both SHAs.
+  The plan log gives the reason for a fallback.
 
 The role is a snapshot at planning time. A new revision or base change
 supersedes an older run on the same PR, including standing drafts. Title
@@ -233,7 +249,13 @@ native checks under the [qualification contract](v0.0.3/contracts.md#c5-qualific
 Use **Actions → CI latency → Run workflow** for a read-only report.
 The summary and JSON include first attempts, later revisions, new attempts,
 queue estimates, current waits for runners, runner time, the last job to
-finish and PRs without a green revision. The report measures the CI
+finish and PRs without a green revision. For each latest revision the
+report separates total time queued, longest wait and total runner time.
+These totals add parallel job seconds across attempts. They are not
+elapsed wall time. Active waits count through the observation time.
+Jobs cancelled before assignment, skipped jobs and carried-over results
+do not add runner time. The JSON includes these timings per job and
+attempt. The report measures the CI
 workflow by default. When using multiple `--workflow` arguments, each
 workflow must report the same revision, including its tested merge SHA
 when available. A missing workflow cannot count as green. It does not include
