@@ -9,8 +9,9 @@ on all three hosts. [03](steps/03.md) records the
 The [Windows](evidence/04-reproduction.md#integration-with-the-identity-audit),
 [Linux](evidence/05-linux.md#hosted-observations) and
 [macOS](evidence/06-macos.md#signed-comparison-after-the-linker-change)
-builds reproduced both files offline. [07](steps/07.md) repeats the
-comparisons from the installed release packages.
+builds reproduced both files offline. [07](steps/07.md) repeated the
+comparisons from the installed release packages and verified
+[clean Windows installation and distribution](evidence/07-runtime.md#clean-install-and-distribution).
 
 ## Starting evidence
 
@@ -165,7 +166,7 @@ three hosts. Step 08 needs both 03 and 07, plus the C5 decision.
 | 04 | X3-24 | [Windows reproduction](steps/04.md) | 02 | landed | [#510](https://github.com/nahharris/vibra/pull/510) · `bce27af08` · [hosted evidence](evidence/04-reproduction.md#windows-comparison-with-brepro) |
 | 05 | X3-24 | [Linux reproduction](steps/05.md) | 02 | landed | [#511](https://github.com/nahharris/vibra/pull/511) · `27db89c07` · [hosted evidence](evidence/05-linux.md#hosted-observations) |
 | 06 | X3-24 | [macOS reproduction](steps/06.md) | 02 | landed | [#513](https://github.com/nahharris/vibra/pull/513) · `4eed40ceb` · [hosted evidence](evidence/06-macos.md#signed-comparison-after-the-linker-change) |
-| 07 | X3-25 | [Package and install](steps/07.md) | 04, 05, 06 | in progress | [#514](https://github.com/nahharris/vibra/pull/514) · [package controls](evidence/07-package.md) · [runtime controls](evidence/07-runtime.md) |
+| 07 | X3-25 | [Package and install](steps/07.md) | 04, 05, 06 | landed | On merge of [#514](https://github.com/nahharris/vibra/pull/514) · [package controls](evidence/07-package.md) · [clean install](evidence/07-runtime.md#clean-install-and-distribution) |
 | 08 | X3-26 | [Qualification text](steps/08.md) | 03, 07 | not started | — |
 | 09 | X3-26 | [Required jobs](steps/09.md) | 08 | not started | — |
 | 10 | X3-26 | [Published inventory](steps/10.md) | 09 | not started | — |

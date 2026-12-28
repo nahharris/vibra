@@ -202,3 +202,15 @@ gave `@tool.incompatibleArtifact` and no output. Each restored archive
 reproduced both files. The Windows and Linux outputs also matched the
 earlier trial despite different packaged CLI digests. Only equivalence
 with a fixed installation within each trial is required.
+
+### Linux probe launch
+
+On `632305541` the [Linux](https://github.com/nahharris/vibra/actions/runs/52190994655/job/161390432619)
+and [Windows](https://github.com/nahharris/vibra/actions/runs/52190994655/job/161390432378)
+release comparisons passed. The [Linux host suite](https://github.com/nahharris/vibra/actions/runs/52190994655/job/161390432761)
+passed `pair::pinned_pair` once, then the focused invocation failed to
+start the copied test runner with `Text file busy` (OS error 26).
+The pair and identity tests now give the running binary a private hard
+link on Linux. Staging no longer opens the probe for writing. The tests
+still create separate installations, copy the distribution files and
+require successful execution without retries.

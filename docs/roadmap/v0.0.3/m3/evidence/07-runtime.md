@@ -92,3 +92,65 @@ show a successful formatter preview with no project snapshot. The trial
 incorrectly required a complete approval assessment and stopped before
 comparing bytes or distributing the program. Repeat with the syntax-only
 checks above and preserve the selected manifest before comparison.
+
+## Clean install and distribution
+
+The [repair trial](https://github.com/nahharris/vibra/actions/runs/52190994655/job/161394107502)
+and [standalone trial](https://github.com/nahharris/vibra/actions/runs/52190994655/job/161394333749)
+ran on separate `win25-vs2026 20261213.340.1` VMs with PowerShell
+7.6.11. The tested merge `ac9bc0d5b` and head `632305541` share tree
+`76bd18bc5098535213b6c5da062cd345dc884a0c`. Neither machine had a
+checkout. Both confirmed the absence of Rust toolchains and Vibra
+before the trial, including the profile and original search path checks.
+
+The [Windows packaging job](https://github.com/nahharris/vibra/actions/runs/52190994655/job/161390432378)
+and installer independently observed ZIP SHA-256
+`f5d0838e262078922b608879911e4874907f7a6c134cd7b08f6844ae114c9e02`.
+The installed CLI digest was
+`093de9c1304a8c49f56c0a895667dd0a5f71b99577f04abf632fd3c548da7a18`.
+The system archive and both files of the reproduction fixture retained
+the [earlier digests](07-package.md#windows-bundle).
+
+The unprivileged account had an active outbound block. Without the
+locator, requirements exited 0 and installation exited 1 naming the
+missing MSVC linker. No destination existed. Restoring discovery alone
+allowed installation with exit 0. The installed files matched the
+archive members. The [repair records](https://github.com/nahharris/vibra/actions/runs/52190994655/artifacts/18009317149)
+hold the command envelopes and selected manifest.
+
+| Observation | Exit | Result |
+| --- | ---: | --- |
+| Check before repair | 0 | Current approval, original revision |
+| All tests and selected test | 1 each | Only the registered mismatch, in both selections |
+| Source and procedure queries | 0 each | Exact source and procedure identity |
+| Replacement preview | 0 | Only bytes `[2455, 2466)` in `src/gate/tally.vib`, no write |
+| Wrong approval, wrong revision and changed test | 1 each | All three refused, listings preserved |
+| Apply | 0 | Same edit, resulting listing matches the release program |
+| Selected test, all tests and check | 0 each | One and seven passes, current approval |
+| Offline build | 0 | Repaired revision, one current generation, no previous selection |
+| Syntax-only preview | 0 | All 57,389 published bytes matched, input unchanged |
+
+| Identity | SHA-256 |
+| --- | --- |
+| Approval | `586a4b19684d51479962490d4a971d99d14a64ac831ffc2742fd69ef2c963a87` |
+| Original revision | `95ff1f26ef650c901dd6b5efe048b3c9c2497beee9ae75eb98c817059d39395e` |
+| Repaired revision | `7a2f1e11f729f3ecb16eeb5146044fc8977a0f3c28c169ed5bb5ac273e53e9df` |
+| Selected manifest | `f450550f290a4e660f280005b6034e56351298e2017bb69726f631ec01ed268d` |
+| Standalone executable | `478cc4390e44774f4addcba0420d40b9c0ac74d954991b6974c195a2f1d59033` |
+
+The independent observer received the [lone executable](https://github.com/nahharris/vibra/actions/runs/52190994655/artifacts/18008821850)
+and expected digest separately. It checked the digest and contents of
+the distribution directory before execution and after every invocation.
+All stream and file bytes matched the [registered rows](#process-expectations).
+Each working tree retained three directories and the sentinel.
+
+| Row | Exit | Stdout bytes | Stderr bytes | Final files |
+| --- | ---: | ---: | ---: | ---: |
+| Optional absent | 0 | 39 | 0 | 6 |
+| Optional present | 0 | 39 | 0 | 7 |
+| Usage | 2 | 30 | 0 | 5 |
+| Required refusal | 1003 | 0 | 99 | 5 |
+
+The refusal named `@grant.requiredUnavailable` and `@notes.list`.
+The successful logs included `c.md: denied` and `d.txt: not text`.
+Only the present case created the metric file.
