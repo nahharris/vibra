@@ -30,6 +30,15 @@ parameter. Use the runtime value format and the result of inspecting the
 function's signature when preparing these inputs. [Eval contract](../spec/05-tooling.md#program-arguments-execution-and-evaluation),
 [value encoding](../spec/06-runtime.md#values)
 
+## Get early diagnostic feedback
+
+Use `vibra check @gate --feedback` during an edit if a constant guard
+takes too long to evaluate. The checker still checks bare obligations.
+When it defers a constant guard with `else`, it reports `@tool.limitExceeded`
+at the predicate and lists `feedbackGuardFolds`. This incomplete result
+exits unsuccessfully. Run `vibra check @gate` to learn whether evaluation
+succeeds or reaches the normal reduction limit.
+
 ## Run a temporary native program
 
 With the companion executable installed beside the same native toolchain,

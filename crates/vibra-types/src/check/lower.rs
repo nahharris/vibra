@@ -1155,6 +1155,7 @@ fn constants(
 pub(crate) fn check_program(
     mut program: Program<'_>,
     documents: &[Document],
+    feedback: bool,
 ) -> CheckResult {
     let provisional = layout(&program);
     let first = check_bodies(&program, documents, &provisional);
@@ -1177,7 +1178,7 @@ pub(crate) fn check_program(
         contracts: &pass.contracts,
         sites: &pass.sites,
     };
-    let reviewed = contract::review(&inputs, || {
+    let reviewed = contract::review(&inputs, feedback, || {
         assemble(&program, &layout, &pass, &[], &BTreeMap::new(), true)
             .ok()
             .map(|assembled| assembled.set)

@@ -420,8 +420,28 @@ pub fn check_targets(
     units: &[String],
     targets: &[TargetEntry],
 ) -> CheckResult {
+    check_targets_with(input, units, targets, false)
+}
+
+/// Check for editor feedback with a zero budget for optional local guard
+/// folding. Any actual deferral is an error and prevents executable output.
+#[must_use]
+pub fn check_feedback(
+    input: &ResolveInput,
+    units: &[String],
+    targets: &[TargetEntry],
+) -> CheckResult {
+    check_targets_with(input, units, targets, true)
+}
+
+fn check_targets_with(
+    input: &ResolveInput,
+    units: &[String],
+    targets: &[TargetEntry],
+    feedback: bool,
+) -> CheckResult {
     match load_stdlib() {
-        Ok(stdlib) => check_with(input, units, &stdlib, targets),
+        Ok(stdlib) => check_with(input, units, &stdlib, targets, feedback),
         Err(error) => CheckResult::rejected(vec![error.diagnostic().clone()]),
     }
 }
@@ -437,7 +457,7 @@ pub(crate) fn library_faults(stdlib: &Stdlib) -> Vec<Diagnostic> {
         Vec::new(),
         stdlib.overlay().embedded_unit(),
     );
-    check_with(&input, &[], stdlib, &[]).library_faults
+    check_with(&input, &[], stdlib, &[], false).library_faults
 }
 
 /// [`check_targets`] with the loaded library `stdlib`.
@@ -446,6 +466,7 @@ fn check_with(
     units: &[String],
     stdlib: &Stdlib,
     targets: &[TargetEntry],
+    feedback: bool,
 ) -> CheckResult {
     let resolution = resolve(input);
     let mut diagnostics = resolution.diagnostics().to_vec();
@@ -485,7 +506,7 @@ fn check_with(
     let program = Program::build(&sources, &documents, &inputs);
     recording.index(&program);
     let targets = effects::entry::check_targets(&program, targets);
-    let mut result = lower::check_program(program, &documents);
+    let mut result = lower::check_program(program, &documents, feedback);
     result.targets = targets;
     diagnostics.append(&mut result.diagnostics);
     let mut facts =

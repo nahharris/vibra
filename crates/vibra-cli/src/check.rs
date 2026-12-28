@@ -1,4 +1,4 @@
-//! `vibra check [TARGET]`.
+//! `vibra check [TARGET] [--feedback]`.
 //!
 //! `docs/spec/05-tooling.md`, "Command surface": without a target, `check`
 //! covers every local target and the `@tests` unit; with one, that target
@@ -234,7 +234,19 @@ pub fn run(invocation: &Invocation) -> Response {
         reach(&mut response, capture.limits_reached());
         return response;
     };
-    let check = check_snapshot(snapshot, target.as_deref(), &invocation.expectations());
+    let check = if invocation
+        .options
+        .iter()
+        .any(|(key, _)| *key == "--feedback")
+    {
+        vibra_workspace::check_feedback(
+            snapshot,
+            target.as_deref(),
+            &invocation.expectations(),
+        )
+    } else {
+        check_snapshot(snapshot, target.as_deref(), &invocation.expectations())
+    };
     let obligations = check
         .check()
         .map(|result| records(result.obligations(), &response.sources))
