@@ -883,6 +883,14 @@ fn module_difference(
     if old.get(cursor..)? != new.get(cursor..)? {
         return None;
     }
+    // The source cache shares a root across distinct texts only when
+    // every edit was a successful same-kind body number replacement.
+    if std::ptr::eq(before_document.root()?, document.root()?) {
+        difference
+            .changed
+            .extend(changed.iter().map(|region| region.unit));
+        return Some(difference);
+    }
     // The tree outside those bodies is the same, and so is the place of
     // each of them in it. Inside one, a tree that is the same and differs
     // only in the text of its literals is a body resolution reads alike.
