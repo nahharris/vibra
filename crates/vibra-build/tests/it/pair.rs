@@ -155,6 +155,22 @@ fn exercise_installation(profile: &Profile) {
     refused("wrong-platform", mismatch);
     fs::write(&pin, record.replace("@archivePin.v1", "@archivePin.v2")).unwrap();
     refused("wrong-major", mismatch);
+    for (name, text) in [
+        (
+            "unknown-pin-field",
+            record.replace("  digest:", "  extra: true\n  digest:"),
+        ),
+        (
+            "duplicate-pin-field",
+            record.replace("  digest:", &format!("  digest: \"{hash}\"\n  digest:")),
+        ),
+        ("noncanonical-pin", record.trim_end().to_owned()),
+    ] {
+        assert_ne!(text, record);
+        fs::write(&pin, &text).unwrap();
+        refused(name, mismatch);
+        assert_eq!(fs::read(&pin).unwrap(), text.as_bytes());
+    }
     fs::write(&pin, record.replace(&hash, &digest(b"wrong"))).unwrap();
     refused("wrong-digest", mismatch);
     fs::write(&pin, &record).unwrap();

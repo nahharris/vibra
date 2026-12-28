@@ -361,6 +361,25 @@ fn selection(name: &str, pair: &Pair) -> String {
     )
 }
 
+/// Both a live selection and a retirement record use this closed schema.
+/// Leave every digest and the generation name unchanged.
+fn malformed_records(record: &str) -> [(&'static str, String); 3] {
+    [
+        (
+            "unsupported major",
+            record.replace("@buildSelection.v1", "@buildSelection.v2"),
+        ),
+        (
+            "unknown field",
+            record.replace("  target:", "  extra: true\n  target:"),
+        ),
+        (
+            "duplicate field",
+            record.replace("  target:", &format!("  target: {TARGET}\n  target:")),
+        ),
+    ]
+}
+
 /// Whether the selection file `record` names the generation `name`.
 fn selects(record: Option<&[u8]>, name: &str) -> bool {
     let field = format!("generation: \"{name}\"\n");

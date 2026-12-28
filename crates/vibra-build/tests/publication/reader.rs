@@ -230,7 +230,7 @@ fn a_record_of_another_slot_or_with_a_path_in_its_name_is_damaged() {
         ("no final newline", record.trim_end().to_owned()),
     ];
     let current = project.current();
-    for (row, text) in rows {
+    for (row, text) in rows.into_iter().chain(malformed_records(&record)) {
         assert_ne!(text, record, "{row}");
         let bytes = Some(text.as_bytes());
         mutated(&project, &current, bytes, Some(&old), &new, row);

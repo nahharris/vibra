@@ -214,3 +214,14 @@ The pair and identity tests now give the running binary a private hard
 link on Linux. Staging no longer opens the probe for writing. The tests
 still create separate installations, copy the distribution files and
 require successful execution without retries.
+
+On `a488e4c88` the [Linux suite and focused rerun](https://github.com/nahharris/vibra/actions/runs/52193099987/job/161397359841)
+both passed. [All 17 checks](https://github.com/nahharris/vibra/actions/runs/52193099987)
+passed before the merge into M3. [Linux](https://github.com/nahharris/vibra/actions/runs/52193099987/job/161397359716),
+[Windows](https://github.com/nahharris/vibra/actions/runs/52193099987/job/161397359603)
+and [macOS](https://github.com/nahharris/vibra/actions/runs/52193099987/job/161397359820)
+each passed 1,940 cases. Each installed package reproduced the executable
+and manifest byte for byte.
+The [fresh installation](https://github.com/nahharris/vibra/actions/runs/52193099987/job/161400036072)
+and [standalone program](https://github.com/nahharris/vibra/actions/runs/52193099987/job/161400600785)
+passed on separate Windows machines.
