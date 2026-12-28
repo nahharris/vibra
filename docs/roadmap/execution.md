@@ -146,7 +146,16 @@ cumulative milestone through its standing draft. No branch-level trigger is
 needed for the integration branch, and none is configured: the draft pull
 request already covers it, and a second trigger would only duplicate runs.
 
-A step pull request is not merged with red CI.
+Pull requests must pass Linux and Windows CI. macOS is optional for PR
+feedback. To check it, choose **Actions → CI → Run workflow** and select
+the branch. This runs the complete macOS suite alone on that ref. Record
+the tested SHA. A branch head and a PR merge commit can differ.
+
+Pushes to `main` run all three hosts. A green PR alone cannot establish
+[full conformance](../spec/07-diagnostics-and-conformance.md#full-conformance-gate).
+Before claiming a milestone or release gate that needs all three hosts,
+collect results for the same candidate on each required host. A skipped
+job supplies no evidence. Release packaging still requires all three hosts.
 
 ### Milestone 2 handoff
 
