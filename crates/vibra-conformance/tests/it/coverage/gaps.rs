@@ -433,7 +433,14 @@ const HOMES: &[(&str, &[&str])] = &[
     ),
     (
         "every_lowered_program_verifies",
-        &["atk_differential_no_regeneration"],
+        // The complete target run verifies each lowered program before
+        // stepping it. The read-only host probe samples one case per
+        // execution operation and cannot establish corpus-wide coverage.
+        &[
+            "atk_parity_inventory_complete",
+            "a_run_qualifies_the_target_of_this_host_alone",
+            "each_target_has_one_runner_of_a_stated_version",
+        ],
     ),
     (
         "lowering_is_deterministic",
