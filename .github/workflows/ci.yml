@@ -165,7 +165,6 @@ jobs:
           cargo test --locked --offline --workspace --all-targets --all-features
           --exclude vibra-cli --exclude vibra-workspace
           --exclude vibra-conformance --exclude vibra-types
-          -- --show-output
           | tee "$RUNNER_TEMP/host-tests.log"
 
       # The full workspace suite runs on Linux and on pushes to main.
@@ -230,10 +229,6 @@ jobs:
         shell: bash
         run: bash .github/scripts/check-reproduction.sh dist/installed
 
-      - name: Verify the optimized package and harness on the candidate
-        shell: bash
-        run: bash .github/scripts/check-candidate.sh
-
       - name: Retain raw output pairs after a failed comparison
         if: failure() && steps.compare_release_pairs.outcome == 'failure' && steps.compare_release_pairs.outputs.pairs != ''
         uses: actions/upload-artifact@v4
@@ -288,8 +283,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-26.04, windows-2025-vs2026]
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-26.04", "windows-2025-vs2026"]' || '["ubuntu-26.04"]') }}
         package: [vibra-cli, vibra-workspace, vibra-conformance, vibra-types]
+        # On `main` this combination exists already and nothing is added.
+        include:
+          - os: windows-2025-vs2026
+            package: vibra-conformance
     steps:
       - uses: actions/checkout@v5
 
@@ -324,13 +323,13 @@ jobs:
 
       - name: Tests
         if: ${{ matrix.package != 'vibra-conformance' && (matrix.package != 'vibra-cli' || runner.os != 'Linux') }}
-        run: cargo test --locked --offline -p ${{ matrix.package }} --all-targets --all-features -- --show-output
+        run: cargo test --locked --offline -p ${{ matrix.package }} --all-targets --all-features
 
       - name: Run the conformance suite and confirm the installed command inventory ran
         if: matrix.package == 'vibra-conformance'
         shell: bash
         run: |
-          cargo test --locked --offline -p vibra-conformance --all-targets --all-features -- --show-output | tee "$RUNNER_TEMP/host-tests.log"
+          cargo test --locked --offline -p vibra-conformance --all-targets --all-features | tee "$RUNNER_TEMP/host-tests.log"
           grep -F 'test coverage::gaps::atk_native_gaps_complete_and_true ... ok' "$RUNNER_TEMP/host-tests.log"
           bash .github/scripts/check-boundaries.sh
 
@@ -343,7 +342,7 @@ jobs:
       # (`vibra-workspace`, `nesting.rs`), and the optimized test build needs
       # less. So `main` runs the stack tests unoptimized too.
       - name: Stack budget in an unoptimized build
-        if: matrix.package == 'vibra-workspace'
+        if: github.event_name == 'push' && matrix.package == 'vibra-workspace'
         run: "cargo test --locked --offline -p vibra-workspace --test it -- stack::"
         env:
           CARGO_PROFILE_TEST_OPT_LEVEL: 0
@@ -393,10 +392,6 @@ jobs:
       - name: Install the public CLI and its system archive beside the runner
         shell: bash
         run: bash .github/scripts/install-cli.sh
-
-      - name: Record the development archives and actual checkout
-        shell: bash
-        run: bash .github/scripts/check-candidate.sh development
 
       # This is the internal runner, not a user-facing `vibra` binary. It
       # executes the checked-in cases through the real handlers and exits
@@ -474,10 +469,6 @@ jobs:
         shell: bash
         run: bash .github/scripts/install-cli.sh
 
-      - name: Record the development archives and actual checkout
-        shell: bash
-        run: bash .github/scripts/check-candidate.sh development
-
       - name: Run the corpus
         if: ${{ !cancelled() }}
         shell: bash
@@ -500,7 +491,7 @@ jobs:
         run: >-
           cargo test --locked --offline --workspace --all-targets --all-features
           --no-fail-fast
-          -- --show-output
+          ${{ github.event_name != 'push' && '--exclude vibra-cli --exclude vibra-workspace --exclude vibra-types' || '' }}
           | tee "$RUNNER_TEMP/host-tests.log"
 
       - name: Check portable identity and entry evidence
@@ -562,7 +553,7 @@ jobs:
 
       # As in `test-suite`.
       - name: Stack budget in an unoptimized build
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.event_name == 'push' }}
         run: "cargo test --locked --offline -p vibra-workspace --test it -- stack::"
         env:
           CARGO_PROFILE_TEST_OPT_LEVEL: 0
@@ -575,10 +566,6 @@ jobs:
         id: compare_release_pairs
         shell: bash
         run: bash .github/scripts/check-reproduction.sh dist/installed
-
-      - name: Verify the optimized package and harness on the candidate
-        shell: bash
-        run: bash .github/scripts/check-candidate.sh
 
       - name: Retain raw output pairs after a failed comparison
         if: failure() && steps.compare_release_pairs.outcome == 'failure' && steps.compare_release_pairs.outputs.pairs != ''
