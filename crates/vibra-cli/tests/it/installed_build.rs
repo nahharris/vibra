@@ -184,12 +184,26 @@ fn development_run_never_changes_the_published_pair() {
         "vibra-dev"
     });
     fs::copy(env!("CARGO_BIN_EXE_vibra-dev"), &runner).unwrap();
-    let project = TempDir::project("dev-local", BINARY, &[(MAIN, ENTRY)]);
+    let project = TempDir::project(
+        "dev-local",
+        include_str!(
+            "../../../../conformance/cases/TOOL/V2-TOOL-dev-preserve-build/tree/project.vibon"
+        ),
+        &[(MAIN, ENTRY)],
+    );
     command(&cli, project.path(), &["build"], 0);
     let temporary = TempDir::new("dev-stage");
     for (source, exit) in [
-        (ENTRY.replace("0u8", "7u8"), 7),
-        (ENTRY.replace("0u8", "false"), 1),
+        (
+            include_str!(
+                "../../../../conformance/cases/TOOL/V2-TOOL-dev-preserve-build/tree/src/app/main.vib"
+            ),
+            7,
+        ),
+        (
+            "use @std.process.ExitCode enduse\nproc main returns code: ExitCode performs {} do return ExitCode(false) endproc\n",
+            1,
+        ),
     ] {
         fs::write(project.join(MAIN), source).unwrap();
         let before = contents(project.path());
