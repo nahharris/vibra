@@ -53,8 +53,12 @@ The release owner approved [C5](contracts.md#c5-qualification) on the
 Enforce both profiles in 09, verify the installed inventory in 10 and
 repeat the complete matrix on the release candidate in 11.
 
-For M3 use GitHub-hosted checks for all test execution. The following
-commands describe runner work and the earlier baseline.
+For M3 use GitHub-hosted checks for all test execution.
+Under the [PR check policy](../execution.md#branch-and-pull-request-model),
+request macOS separately when checking a candidate before integration.
+Keep the [C5 matrix](contracts.md#c5-qualification) complete for qualification.
+
+The following commands describe runner work and the earlier baseline.
 From the repository root, check the design and the inherited portable
 identity first. The last command should select the `build_identity` tests
 (15 at this base). Run the linked checks below after building both archives.
