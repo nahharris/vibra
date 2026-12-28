@@ -305,10 +305,11 @@ fn relex_body_number<'a>(tree: &Parsed, bytes: &'a [u8]) -> Option<&'a str> {
     };
     let end = node.span().end();
     if !body
-        || old[end..] != bytes[end..]
-        || old[at..end]
+        || old.get(end..)? != bytes.get(end..)?
+        || old
+            .get(at..end)?
             .iter()
-            .zip(&bytes[at..end])
+            .zip(bytes.get(at..end)?)
             .any(|(a, b)| a != b && !(a.is_ascii_digit() && b.is_ascii_digit()))
     {
         return None;
@@ -316,9 +317,8 @@ fn relex_body_number<'a>(tree: &Parsed, bytes: &'a [u8]) -> Option<&'a str> {
     let text = std::str::from_utf8(bytes).ok()?;
     let tokens = lex(node.span().text(text)?);
     (tokens.diagnostics.is_empty()
-        && tokens.tokens.len() == 1
-        && tokens.tokens[0].kind == kind)
-        .then_some(text)
+        && matches!(tokens.tokens.as_slice(), [token] if token.kind == kind))
+    .then_some(text)
 }
 
 struct Parsed {
@@ -481,6 +481,7 @@ mod cache_tests {
 
 #[cfg(test)]
 mod edit_tests {
+    #![allow(clippy::unwrap_used)]
     use super::*;
 
     #[test]
