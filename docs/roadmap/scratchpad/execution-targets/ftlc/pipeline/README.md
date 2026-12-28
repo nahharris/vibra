@@ -25,6 +25,16 @@ For steps 7 and 8, running first strongly affects the timings. See the
 before interpreting the medians. The tree511 mean fell from 35.86 to
 28.17 ms for the interpreter and 176.57 to 110.69 ms for the worker.
 
+## Worker follow-ups
+
+[10. Staging and loader profile](10-staging.md) ·
+[11. Translation replay](11-translation.md) ·
+[12. Verifier worklist and combined trials](12-verification.md#steps-1012-together)
+
+Against step 9, mean worker time fell 7.7% on tree511 and 17.1% on
+tree1023. Individual backend gains overlap staging. Compare the combined
+trial before extrapolating to other programs.
+
 ## What a developer waits for through step 6
 
 Comparing the first layer's one-shot development command to the last

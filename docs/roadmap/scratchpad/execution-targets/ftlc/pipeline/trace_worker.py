@@ -1,4 +1,4 @@
-"""Apply only to a disposable copy at the parent of step 10."""
+"""Apply only to a disposable copy at step 9 or 12."""
 from pathlib import Path
 import sys
 
@@ -23,10 +23,19 @@ instrument('vibra-build/src/pipeline.rs','fn target_object(',[
  ('let program =','lower'),('let proof =','verify'),('let lowered =','metadata'),('let origins =','origins'),('let object =','emit'),('Ok((object, inputs))','object')])
 instrument('vibra-codegen/src/emit.rs','fn build(',[
  ('for (function, id)','functions'),('drop(services);','descriptor'),('let bytes = module.finish','serialize')])
-instrument('vibra-build/src/pair.rs','fn worker_image(',[
- ('let installed =','package'),('let pin =','digest'),('let work =','directories'),('for (path, bytes) in staged','inputs'),('let image =','pe'),('files.create_file(&output','write'),('embedded(&image','reread'),('for (path, bytes) in staged {\n        if','embedded'),('Ok(output)','ready')],
- [('            return Err(mismatch("worker inputs changed in staging"));\n        }',
-   '            return Err(mismatch("worker inputs changed in staging"));\n        }\n        eprintln!("phase {} {}",path.file_name().unwrap().to_str().unwrap(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos());')])
+if 'fn stage_runtime(' in (root/'vibra-build/src/pair.rs').read_text():
+    # Do not log inside the concurrent task. The interval between completion
+    # of object generation and the PE writer includes remaining join time.
+    instrument('vibra-build/src/pair.rs','fn worker_image(',[
+        ('let image =','pe'),('files.create_file(&output','write'),
+        ('embedded(&image','reread'),('for (path, bytes) in [','embedded'),('Ok(output)','ready')],
+        [('            return Err(mismatch("worker inputs changed in staging"));\n        }',
+          '            return Err(mismatch("worker inputs changed in staging"));\n        }\n        eprintln!("phase {} {}",path.file_name().unwrap().to_str().unwrap(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos());')])
+else:
+    instrument('vibra-build/src/pair.rs','fn worker_image(',[
+     ('let installed =','package'),('let pin =','digest'),('let work =','directories'),('for (path, bytes) in staged','inputs'),('let image =','pe'),('files.create_file(&output','write'),('embedded(&image','reread'),('for (path, bytes) in staged {\n        if','embedded'),('Ok(output)','ready')],
+     [('            return Err(mismatch("worker inputs changed in staging"));\n        }',
+       '            return Err(mismatch("worker inputs changed in staging"));\n        }\n        eprintln!("phase {} {}",path.file_name().unwrap().to_str().unwrap(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos());')])
 instrument('vibra-build/src/system.rs','pub fn run_worker(',[
  ('let mut child =','spawn'),('child.wait()', 'spawned'),('let cleanup =','cleanup')],
  [('Command::new(&image)','let mut child = Command::new(&image)'),('.status()', '.spawn().unwrap();\n        child.wait()')])

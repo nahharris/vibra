@@ -44,6 +44,8 @@ with output.open("x",newline="",encoding="utf8") as out:
                 if stage=="done":
                     if "embedded" in stamps and "embedded" not in keys:
                         keys[keys.index("ready"):keys.index("ready")] = extra
+                    if "package" not in stamps and "package" in keys:
+                        del keys[keys.index("package"):keys.index("pe")]
                     assert stamps.keys()==set(keys),stamps.keys()
                     values=[stamps[b]-stamps[a] for a,b in zip(keys,keys[1:])]
                     values.append(stamps["done"]-stamps["begin"])

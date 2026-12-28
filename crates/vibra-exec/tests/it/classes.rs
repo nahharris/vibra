@@ -400,6 +400,47 @@ fn an_answered_parameter_has_the_class_of_its_argument() {
 }
 
 #[test]
+fn a_late_global_answer_flows_back_through_waiting_callers_in_order() {
+    let reader = || {
+        let mut blocks = vec![block(Vec::new(), call(direct(2), &[], 0, 1))];
+        blocks.extend(Use::Branch.blocks(1, 0, 1));
+        function(0, false, 2, blocks)
+    };
+    // Both readers become invalid only after several rounds. The lower
+    // index must still report first, even with a global in the chain.
+    let make = |answer| {
+        program(vec![
+            reader(),
+            reader(),
+            function(0, false, 1, vec![block(vec![], tail(direct(3), &[]))]),
+            function(
+                0,
+                false,
+                1,
+                vec![
+                    block(
+                        vec![],
+                        Terminator::Global {
+                            global: vibra_exec::GlobalId(0),
+                            dst: Slot(0),
+                            resume: BlockId(1),
+                        },
+                    ),
+                    block(vec![], ret(0)),
+                ],
+            ),
+            function(0, false, 1, vec![block(vec![answer], ret(0))]),
+        ])
+        .with_globals(vec![FuncId(4)])
+    };
+    assert_eq!(verify(&make(int32(0, 1))), Ok(()));
+    assert_eq!(
+        verify(&make(tuple(0))),
+        mismatch(0, 1, 0, ExpectedClass::IntScalar)
+    );
+}
+
+#[test]
 fn a_tail_call_answers_what_its_callee_returns() {
     // Function 1 returns nothing of its own: the tuple is function 2's.
     let uses = |answer: Inst, term: Terminator| {
