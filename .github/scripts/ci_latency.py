@@ -125,7 +125,7 @@ def step_part(name):
     return next((part for part, pattern in STEPS if re.search(pattern, name, re.I)), "run")
 
 
-def summarize_attempt(attempt):
+def summarize_attempt(attempt, now=None):
     start = attempt["run_started_at"]
     # A partial rerun lists the jobs it did not repeat with their old times.
     fresh = [j for j in attempt["jobs"]
@@ -137,6 +137,11 @@ def summarize_attempt(attempt):
     skipped = sum(j["conclusion"] == "skipped" for j in fresh)
     finished = [j for j in ran if j["completed_at"]]
     done = attempt["status"] == "completed"
+    snapshot = stamp(now) if now else attempt["updated_at"]
+    queued = [{"name": j["name"], "created_at": j["created_at"],
+               "seconds": between(j["created_at"], snapshot)}
+              for j in fresh if not done and j["status"] == "queued"
+              and not j.get("runner_name") and not j["steps"]]
     completed = None
     if done:
         completed = (max((j["completed_at"] for j in finished), key=when)
@@ -165,8 +170,10 @@ def summarize_attempt(attempt):
                         if j["conclusion"] not in PASSED | {"cancelled", None}],
         "carried_over_jobs": len(attempt["jobs"]) - len(fresh),
         "skipped_jobs": skipped,
-        "never_started_jobs": len(fresh) - len(ran) - skipped,
-        "runner_seconds": sum(between(j["started_at"], j["completed_at"]) for j in finished),
+        "queued": queued,
+        "never_started_jobs": len(fresh) - len(ran) - skipped - len(queued),
+        "runner_seconds": sum(between(j["started_at"], j["completed_at"] or snapshot)
+                              for j in ran if j["started_at"]),
         "breakdown": breakdown,
         "chain": [job_record(j) for j in chain],
         "jobs": [job_record(j) for j in ran],
@@ -202,9 +209,12 @@ def green_instant(runs):
     """The first instant when every workflow of one head had passed."""
     ends = sorted(when(a["completed_at"]) for r in runs for a in r["attempts"]
                   if a["conclusion"] == "success" and a["completed_at"])
+    required = {r["path"] for r in runs}
     for instant in ends:
-        if all(a["completed_at"] and when(a["completed_at"]) <= instant
-               and a["conclusion"] in PASSED for a in latest_attempts(runs, instant)):
+        latest = latest_attempts(runs, instant)
+        if len(latest) == len(required) and all(
+                a["completed_at"] and when(a["completed_at"]) <= instant
+                and a["conclusion"] in PASSED for a in latest):
             return stamp(instant)
     return None
 
@@ -247,9 +257,9 @@ def tested_sha(run):
     return run["head_sha"] if run.get("event") == "push" else None
 
 
-def measure(pull, runs, change, kind, everything, now):
+def measure(pull, runs, change, kind, everything, now, workflows=()):
     """Measure one pull request from its runs, each with its raw attempts."""
-    runs = sorted(({**r, "attempts": [summarize_attempt(a) for a in r["attempts"]]}
+    runs = sorted(({**r, "attempts": [summarize_attempt(a, now) for a in r["attempts"]]}
                    for r in runs), key=lambda r: when(r["created_at"]))
     heads = [list(group) for _, group in groupby(runs, key=lambda r: (r["head_sha"], tested_sha(r)))]
     opened, closed = pull["created_at"], pull["closed_at"]
@@ -261,13 +271,15 @@ def measure(pull, runs, change, kind, everything, now):
     for index, group in enumerate(heads):
         begun = group[0]["created_at"]
         superseded = heads[index + 1][0]["created_at"] if index + 1 < len(heads) else None
-        green = green_instant(group)
+        missing = sorted(set(workflows) - {r["path"] for r in group})
+        green = None if missing else green_instant(group)
         started = opened if index == 0 and observed else begun
         own = {r["id"] for r in group}
         revisions.append({
             "head_sha": group[0]["head_sha"], "tested_sha": tested_sha(group[0]), "started_at": started,
             "superseded_at": superseded, "green_at": green,
-            "outcome": outcome(group, green, superseded, closed),
+              "missing_workflows": missing,
+              "outcome": "missing_workflow" if missing else outcome(group, green, superseded, closed),
             "to_green": between(started, green) if green else None,
             "load": sum(r["id"] not in own and active(r, when(begun), now)
                         for r in everything),
@@ -415,12 +427,13 @@ def collect(api, repository, since, until, limit, workflows, now):
         attempts = pool.map(lambda run: fetch_attempts(api, run), needed.values())
         full = {ident: {**run, "attempts": got}
                 for (ident, run), got in zip(needed.items(), attempts)}
-        measured = [measure(pull, [full[r["id"]] for r in own], change, kind, counted, now)
+        measured = [measure(pull, [full[r["id"]] for r in own], change, kind, counted, now, workflows)
                     for pull, own, change, kind in zip(pulls, owned, changes, kinds)]
 
-    pushes = [measure({"number": None, "created_at": run["created_at"], "closed_at": None,
-                       "merged_at": None}, [full[run["id"]]], "full", "push", counted, now)
-              for run in pushed]
+    pushes = [measure({"number": None, "created_at": min(run["created_at"] for run in group),
+                       "closed_at": None, "merged_at": None},
+                      [full[run["id"]] for run in group], "full", "push", counted, now, workflows)
+              for _, group in grouped(pushed, lambda run: (run["head_sha"],))]
 
     return {"schema": 1, "repository": repository, "generated_at": stamp(now),
             "since": stamp(since), "until": stamp(until), "workflows": workflows,
@@ -536,6 +549,13 @@ def render(report):
         for (name,), items in grouped([r for p in everything for r in p["revisions"]],
                                       lambda r: (r["outcome"],))])
 
+    waiting = [[str(item["number"] or "push"), plain(job["name"]), duration(job["seconds"])]
+               for item in everything if item["revisions"]
+               for run in item["revisions"][-1]["runs"]
+               for job in run["attempts"][-1].get("queued", [])]
+    if waiting:
+        lines += ["## Waiting for a runner on the latest revision", ""]
+        lines += table(["PR or push", "Job", "Time queued so far"], waiting)
     lines += ["## Each pull request and push", ""]
     rows = []
     for item in everything:

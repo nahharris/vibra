@@ -66,8 +66,11 @@ native checks under the [qualification contract](v0.0.3/contracts.md#c5-qualific
 
 Use **Actions → CI latency → Run workflow** for a read-only report.
 The summary and JSON include first attempts, later revisions, new attempts,
-queue estimates, runner time, the last job to finish and PRs without a
-green revision. The report measures the CI workflow. It does not include
+queue estimates, current waits for runners, runner time, the last job to
+finish and PRs without a green revision. The report measures the CI
+workflow by default. When using multiple `--workflow` arguments, each
+workflow must report the same revision, including its tested merge SHA
+when available. A missing workflow cannot count as green. It does not include
 review time. A push to main measures integrated qualification separately.
 
 For local analysis with GitHub read access, run the following from the

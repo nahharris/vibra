@@ -133,6 +133,15 @@ class Attempts(unittest.TestCase):
         self.assertEqual(got["never_started_jobs"], 1)
         self.assertEqual(got["failed_jobs"], ["test"])
 
+    def test_current_wait_separates_work_with_no_runner_from_skips_and_execution(self):
+        waiting = {**job("lint", 5, 5, None, None, ran=False), "status": "queued"}
+        live = attempt(1, 2, [waiting, job("test", 4, 10, None, None),
+                              job("macos", 3, 3, 3, "skipped", ran=False)], None, "in_progress")
+        got = ci.summarize_attempt(live, BASE + timedelta(seconds=70))
+        self.assertEqual(got["queued"], [{"name": "lint", "created_at": at(5), "seconds": 65}])
+        self.assertEqual(got["runner_seconds"], 60)
+        self.assertEqual(got["never_started_jobs"], 0)
+
     def test_the_finishing_chain_follows_job_eligibility(self):
         got = ci.summarize_attempt(attempt(1, 0, [
             job("package", 1, 5, 100), job("lint", 1, 5, 90), job("install", 100, 102, 150),
@@ -212,6 +221,16 @@ class Pulls(unittest.TestCase):
         self.assertEqual(got["to_green"], 400)
         got = measure([simple(1, "a", 4, 100), simple(2, "a", 5, 90, "failure", path="docs.yml")])
         self.assertEqual(self.outcomes(got), ["failed"])
+
+    def test_late_and_missing_required_workflows_cannot_produce_early_green(self):
+        first = simple(1, "a", 4, 10)
+        second = simple(2, "a", 20, 40, path="docs.yml")
+        self.assertEqual(measure([first, second])["to_green"], 40)
+        got = ci.measure(pull(), [first], "test", "ordinary", [first], BASE,
+                         [CI, "docs.yml"])
+        self.assertIsNone(got["to_green"])
+        self.assertEqual(self.outcomes(got), ["missing_workflow"])
+        self.assertEqual(got["revisions"][0]["missing_workflows"], ["docs.yml"])
 
     def test_same_head_against_a_new_base_is_a_new_revision(self):
         title = "CI pull_request · "
@@ -327,6 +346,22 @@ class Collection(unittest.TestCase):
         # Runs 1 and 2 are load for the push. The reviewer and this report are not.
         self.assertEqual(got["pushes"][0]["revisions"][0]["load"], 2)
         self.assertIn("| docs | ordinary | 1 | 1 |", ci.render(got))
+
+    def test_push_groups_required_workflows_by_revision(self):
+        def push(ident, sha, start, end, path):
+            return simple(ident, sha, start, end, event="push", head_branch="main", path=path)
+
+        runs = [push(1, "a", 4, 30, CI), push(2, "b", 8, 50, CI),
+                push(3, "a", 40, 70, "docs.yml")]
+        answers = {"": {"default_branch": "main"}, "pulls": [],
+                   "actions/runs": {"total_count": 3, "workflow_runs": runs}}
+        for one in runs:
+            path = f"actions/runs/{one['id']}/attempts/1"
+            answers[path] = one["attempts"][0]
+            answers[f"{path}/jobs"] = {"jobs": one["attempts"][0]["jobs"]}
+        end = BASE + timedelta(seconds=90)
+        got = ci.collect(FakeApi(answers), "o/r", BASE, end, 10, [CI, "docs.yml"], end)
+        self.assertEqual([p["to_green"] for p in got["pushes"]], [66, None])
 
 
 class Report(unittest.TestCase):
