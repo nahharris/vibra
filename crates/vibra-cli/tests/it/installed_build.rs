@@ -719,3 +719,45 @@ fn installed_command_enforces_both_limits_before_selection() {
     publication_budget(triple);
     println!("verified nativeBuildSize and outputBytes on {triple}");
 }
+
+#[test]
+fn session_recaptures_edits_and_never_runs_a_stale_target() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::Stdio;
+    let tree = TempDir::project("resident", BINARY, &[(MAIN, ENTRY)]);
+    let mut process = Command::new(env!("CARGO_BIN_EXE_vibra-dev"))
+        .args(["--session", "@app"])
+        .current_dir(tree.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = process.stdin.take().unwrap();
+    let mut lines = BufReader::new(process.stdout.take().unwrap()).lines();
+    let mut ask = |command: &str| -> Value {
+        writeln!(input, "{command}").unwrap();
+        serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap()
+    };
+    let initial = ask("prepare");
+    assert_eq!(initial["version"], 1);
+    assert_eq!(initial["reused"], false, "{initial}");
+    let hit = ask("interpret");
+    assert_eq!(hit["reused"], true);
+    assert_eq!(hit["exit"], 0);
+    assert_eq!(initial["revision"], hit["revision"]);
+    fs::write(tree.join(MAIN), include_str!("../../../../conformance/cases/TOOL/V2-TOOL-session-recapture/tree/src/app/main.vib")).unwrap();
+    let edited = ask("interpret");
+    assert_eq!(edited["exit"], 7, "{edited}");
+    assert_eq!(edited["reused"], false);
+    assert_ne!(edited["revision"], hit["revision"]);
+    fs::write(tree.join(MAIN), ENTRY.replace("0u8", "false")).unwrap();
+    assert_eq!(ask("interpret")["ok"], false);
+    fs::write(tree.join(MAIN), ENTRY).unwrap();
+    let restored = ask("interpret");
+    assert_eq!(restored["exit"], 0);
+    assert_eq!(restored["reused"], false);
+    assert_eq!(ask("unknown")["ok"], false);
+    drop(input);
+    assert!(process.wait().unwrap().success());
+    assert!(!tree.join(".vibra-build").exists());
+}

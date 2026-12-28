@@ -209,3 +209,6 @@ No existing reproduction or distribution gate is waived.
 The [feedback option](../../../spec/05-tooling.md#diagnostic-feedback)
 requires a partial-result rejection case and unchanged full-check and
 runnable command results. It is independent of native execution.
+
+Gate development sessions on a capture per request, edit and error recovery,
+fresh execution and no change to the selected build generation.

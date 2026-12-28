@@ -1756,6 +1756,24 @@ Interruption MAY leave temporary files. On success it MUST return the
 child exit code. Invalid invocation, preparation, launch or cleanup failure
 or termination without a code MUST report an error on stderr and exit 1.
 
+The optional companion mode `vibra-dev --session [TARGET]` MUST fix its
+working directory and target selector for one process. For each request
+it MUST rediscover and capture the workspace. Only an exact match of the
+complete captured inputs and expectations MAY reuse a prepared target.
+An error MUST discard that target. No grant or execution state carries
+over. This protocol runs trusted local projects and does not publish.
+
+A request is one UTF-8 line of at most 64 bytes including LF or CRLF.
+EOF ends the session. Invalid UTF-8, an oversized line or transport failure
+MUST terminate with an error. For each request emit one compact JSON line
+matching the [session schema](session.schema.json).
+`prepare` performs full preparation and returns a null exit. `interpret`
+and `native` require an entry with no grant leaves and no arguments.
+They MUST use a fresh interpreter or temporary native child respectively,
+returning its exit code. `reused` indicates a prepared-target hit.
+Unknown commands and preparation or execution errors return an error
+reply. This protocol does not change the version 2 command envelope.
+
 ## Build results
 
 The version 2 [command envelope](#versioned-envelope-and-results) and

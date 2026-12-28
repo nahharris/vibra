@@ -302,6 +302,80 @@ fn entry_shape(facts: &EntryFacts) -> Option<EntryShape> {
     })
 }
 
+/// A serial development session with a fixed selector. The current
+/// snapshot includes the project, paths, units, exact source and dependency
+/// bytes, approvals, unavailable inputs and nesting failures. The compiler,
+/// library and budget are fixed for this process.
+#[derive(Debug)]
+pub struct TargetSession {
+    selector: Option<String>,
+    last: Option<(SourceSnapshot, Expectations, PreparedTarget)>,
+}
+
+impl TargetSession {
+    /// Start without a prepared target.
+    #[must_use]
+    pub fn new(selector: Option<&str>) -> Self {
+        Self {
+            selector: selector.map(str::to_owned),
+            last: None,
+        }
+    }
+
+    /// Reuse only a complete preparation of precisely these inputs.
+    /// The boolean indicates an exact hit. No launch state is cached.
+    ///
+    /// # Errors
+    ///
+    /// Same as [prepare_target]. A failed edit cannot run the previous target.
+    pub fn prepare(
+        &mut self,
+        snapshot: &SourceSnapshot,
+        expectations: &Expectations,
+    ) -> Result<(&PreparedTarget, bool), Box<RunOutcome>> {
+        let hit = self.last.as_ref().is_some_and(|(previous, pins, _)| {
+            pins == expectations && previous == snapshot
+        });
+        if !hit {
+            self.last = None;
+            let prepared =
+                prepare_target(snapshot, self.selector.as_deref(), expectations)?;
+            self.last = Some((snapshot.clone(), expectations.clone(), prepared));
+        }
+        let Some((_, _, prepared)) = self.last.as_ref() else {
+            return Err(defect(
+                "",
+                "",
+                Vec::new(),
+                "missing session target".to_owned(),
+            ));
+        };
+        Ok((prepared, hit))
+    }
+}
+
+impl PreparedTarget {
+    /// Run a grant-free development entry with fresh startup state.
+    /// A target with leaves is refused before any driver is constructed.
+    #[must_use]
+    pub fn interpret_local(&self) -> RunOutcome {
+        if !self.shape.leaves.is_empty() {
+            return *before_startup(
+                &self.header.revision,
+                self.header.target.as_deref(),
+                CommandResult::InvalidInput,
+                Vec::new(),
+                None,
+            );
+        }
+        self.run_with(
+            &mut SystemDriver::new(SystemInputs::process(Vec::new())),
+            &mut self.interpreter(MemoryBudget::DEFAULT),
+            |_| (Vec::new(), Vec::new()),
+        )
+    }
+}
+
 /// Everything a run needs before it builds its driver.
 #[derive(Debug)]
 pub struct PreparedTarget {

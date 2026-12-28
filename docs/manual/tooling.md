@@ -49,6 +49,14 @@ The local run checks the program and cleans its temporary image on return.
 An interruption can leave temporary files. Use `vibra build` when you
 need a reusable executable and verified manifest.
 
+To repeat a local run, start `vibra-dev --session @gate` and send one line
+at a time. Use `prepare` to check, `interpret` for a fresh interpreter or
+`native` for a fresh temporary executable. Execution requires a binary
+without grants or arguments. Each JSON reply reports an error or the
+revision, whether preparation was reused and the exit code (null for
+preparation). Edit files between requests. A failed edit cannot launch
+an older program. Close stdin to finish.
+
 ## Command inventory
 
 The v0.0.3 CLI supports 18 of the 24 commands below. Run `vibra --help`
