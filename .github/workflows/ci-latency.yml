@@ -1,0 +1,54 @@
+name: CI latency
+
+# Reports the time from opening a pull request to green CI. It runs only by
+# hand, so no pull request waits for it. It reads run metadata through the
+# REST API and takes no code, log or artifact from a measured run.
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Length of the window in days
+        default: "7"
+      since:
+        description: Start of the window in UTC (2026-12-28T14:00), instead of days
+        default: ""
+      limit:
+        description: Newest pull requests to measure
+        default: "60"
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+
+jobs:
+  report:
+    name: CI latency report
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+
+      - name: Check the measurement on synthetic runs
+        run: python3 .github/scripts/test_ci_latency.py
+
+      # Inputs reach the shell as variables, never as text of the script.
+      - name: Measure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DAYS: ${{ inputs.days }}
+          SINCE: ${{ inputs.since }}
+          LIMIT: ${{ inputs.limit }}
+        run: |
+          python3 .github/scripts/ci_latency.py --days "$DAYS" --limit "$LIMIT" \
+            ${SINCE:+--since "$SINCE"} \
+            --markdown "$RUNNER_TEMP/ci-latency.md" --json "$RUNNER_TEMP/ci-latency.json"
+          cat "$RUNNER_TEMP/ci-latency.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ci-latency
+          path: ${{ runner.temp }}/ci-latency.*
