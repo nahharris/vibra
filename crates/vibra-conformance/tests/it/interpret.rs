@@ -13,18 +13,17 @@ use vibra_conformance::differential::{
 };
 use vibra_conformance::{
     Case, ConformanceOperation, Corpus, CorpusError, INTERPRET_BUDGET,
-    InterpretHandler, ProfileHandler, Verdict, case_entry, corpus_root,
-    observe_interpretation,
+    InterpretHandler, ProfileHandler, Verdict, case_entry, observe_interpretation,
 };
 use vibra_diagnostics::Level;
 use vibra_interp::{Execution, RuntimeError};
 use vibra_ir::{SourceOrigin, Trap};
 use vibra_types::{check_source, interpret};
 
-use crate::support::{rules, scratch_directory, write};
+use crate::support::{committed_corpus, rules, scratch_directory, write};
 
 fn interpret_cases() -> Vec<Case> {
-    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let corpus = committed_corpus();
     corpus
         .cases()
         .iter()
