@@ -94,4 +94,5 @@ pub use system::publication::{Reader as BuildReader, Slot as BuildSlot};
 pub use system::{publish_target, run_development};
 pub use toolchain::{Toolchain, native_target};
 pub use tools::{LinkSources, LinkTools, Versions};
+pub use vibra_codegen::with_function_cache;
 pub use vibra_codegen::{Object, Target};
