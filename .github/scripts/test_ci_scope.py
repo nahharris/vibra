@@ -149,6 +149,22 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(ci_scope.select([])[0], "full")
 
     @patch("ci_scope.git")
+    def test_native_merge_must_wrap_advertised_base_without_tree_changes(self, git):
+        base, head, revision, previous, root = [c * 40 for c in "abcde"]
+        env = dict(GITHUB_EVENT_NAME="pull_request", BASE_SHA=base, HEAD_SHA=head, GITHUB_SHA=revision)
+        parents = f"{revision} {previous} {head}\n".encode()
+        wrapper = f"{previous} {root} {base}\n".encode()
+        prose = b":100644 100644 a b M\0AGENTS.md\0"
+        git.side_effect = [parents, wrapper, b"same", b"same", prose]
+        self.assertEqual(ci_scope.plan(env)[0], "docs")
+        self.assertEqual(git.call_args.args[-3:], (base, revision, "--"))
+        for bad in [[parents, wrapper, b"new", b"old"],
+                    [parents, f"{previous} {base} {root}".encode()],
+                    [parents, previous.encode()], [wrapper]]:
+            git.side_effect = bad
+            self.assertEqual(ci_scope.plan(env)[0], "full")
+
+    @patch("ci_scope.git")
     def test_only_the_checked_merge_can_narrow(self, git):
         base, head, revision = [c * 40 for c in "abc"]
         env = dict(GITHUB_EVENT_NAME="pull_request", BASE_SHA=base, HEAD_SHA=head, GITHUB_SHA=revision)
