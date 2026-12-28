@@ -74,3 +74,32 @@ found two assertions sharing the earlier release's hello revision.
 framed the unchanged project with the new toolchain and produced
 `sha256:a92917632d54bde8ddcff872c35f38eabdc3d2aa252ea9bfde140abff0da40ae`.
 Both assertions use that value. The approval checks remain unchanged.
+
+## Verification
+
+On `ef6b69a89`, the [Linux workspace suite](https://github.com/nahharris/vibra/actions/runs/52197882242/job/161412682853)
+passed with the recalculated revision. The [Linux installation](https://github.com/nahharris/vibra/actions/runs/52197882242/job/161412681853)
+and [Windows installation](https://github.com/nahharris/vibra/actions/runs/52197882242/job/161412682273)
+rejected the wrong release tag and verified all 24 commands, both examples
+and the archive controls. Both pairs reproduced offline. The
+[repair](https://github.com/nahharris/vibra/actions/runs/52197882242/job/161648696755)
+matched the 57,389-byte manifest. The [independent observer](https://github.com/nahharris/vibra/actions/runs/52197882242/job/161648699372)
+verified executable `b54430b0a2bee30004eb40293426640de45904f9497d4ba36ea19286a6d25eee`
+and the four exits 0, 0, 2 and 1003.
+
+GitHub cancelled the [first macOS job](https://github.com/nahharris/vibra/actions/runs/52197882242/job/161412682160)
+and [its retry](https://github.com/nahharris/vibra/actions/runs/52197882242/job/161648691383)
+before assigning a runner. On December 28 the owner deferred macOS for
+integration while the runners were busy. The [actual macOS observation](https://github.com/nahharris/vibra/actions/runs/52203694638/job/161431186392)
+below comes from step 11, with step 10 included. It covers the version
+refusal, both examples, the installed inventory and the signed comparison.
+
+| Host | Revision | Scheduled Rust passed / failed / ignored | Corpus |
+| --- | --- | --- | --- |
+| Linux | `ef6b69a89` | 4,476 / 0 / 6 | [1,940 passed](https://github.com/nahharris/vibra/actions/runs/52197882242/job/161412682384) |
+| Windows | `ef6b69a89` | 2,974 / 0 / 2 | [1,940 passed](https://github.com/nahharris/vibra/actions/runs/52197882242/job/161412682053) |
+| macOS | `7a49c5b58` | 3,001 / 0 / 2 | [1,940 passed](https://github.com/nahharris/vibra/actions/runs/52203694638/job/161431186392) |
+
+Windows and macOS omit three full crate suites in ordinary PR checks.
+The candidate sweep includes them. The [inventory comparison](11-inventory.md)
+accounts for the changed fields and unchanged v0.0.1 evidence.
