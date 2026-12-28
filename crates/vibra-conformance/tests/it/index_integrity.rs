@@ -16,13 +16,12 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use vibra_conformance::{Corpus, corpus_root};
 use vibra_resolve::resolve;
 use vibra_workspace::query::subject::Json;
 use vibra_workspace::query::{Expand, Include, QueryOptions, query};
 use vibra_workspace::{Discovery, WorkspaceCapture, resolve_input};
 
-use crate::support::workspace_root;
+use crate::support::{committed_corpus, workspace_root};
 
 /// The stack of the thread the walk runs on, the conformance runner's: a
 /// corpus tree nests 1,025 levels deep.
@@ -216,7 +215,7 @@ fn findings(root: &Path, index: &Json, declared: &BTreeSet<String>) -> Vec<Strin
 
 /// The tree of every corpus case that declares one, and `examples/gate`.
 fn trees() -> Vec<PathBuf> {
-    let corpus = Corpus::discover(corpus_root()).expect("the corpus loads");
+    let corpus = committed_corpus();
     let mut trees = corpus
         .cases()
         .iter()

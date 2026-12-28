@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::process::{Command, Output};
 
-use crate::support::{reader_case, rules, scratch_directory, write};
+use crate::support::{committed_corpus, reader_case, rules, scratch_directory, write};
 
 use vibra_conformance::{
     Case, CaseObservation, CaseStatus, ConformanceProfile, ConformanceRunner, Corpus,
@@ -391,7 +391,7 @@ fn a_warm_reader_cache_still_observes_the_installed_build_command() {
 fn public_build_cases_never_replay_or_join_the_execution_inventory() {
     use vibra_conformance::{ConformanceOperation, cache, parity};
 
-    let corpus = Corpus::discover(corpus_root()).unwrap();
+    let corpus = committed_corpus();
     let mut results = [0; 3];
     for case in corpus.cases() {
         if case.manifest().operation != ConformanceOperation::WorkspaceBuild {

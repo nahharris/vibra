@@ -301,7 +301,7 @@ fn a_corrupt_document_of_one_target_is_named_by_target_and_case() {
 /// quotas as well, and fails it by case, executor and quota.
 #[test]
 fn two_quotas_that_disagree_fail_a_matched_case() {
-    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let corpus = committed_corpus();
     let case = corpus_case(&corpus, ID);
     let twice = |case: &Case, executor: Executor, quota: Quota| {
         let answer = observe(case, executor, quota)?;
@@ -428,7 +428,7 @@ fn a_wrong_native_origin_fails_the_target_at_either_quota() {
     assert!(report.is_success(), "{report:?}");
     let inventory = parity::read(cases.parent().unwrap().join("native-parity.tsv"))
         .expect("inventory");
-    let committed = Corpus::discover(corpus_root()).expect("corpus");
+    let committed = committed_corpus();
     let case = corpus_case(&committed, ID);
     let native = [
         Shared.ran(case, Quota::Unbounded),
@@ -498,7 +498,7 @@ fn native_exhaustion_requires_the_document_and_the_ending() {
             reason,
         );
     }
-    let corpus = Corpus::discover(corpus_root()).expect("corpus");
+    let corpus = committed_corpus();
     for id in [
         "V2-RUNTIME-run-exhausted",
         "V2-PROJECT-test-exhaustion-isolated",
