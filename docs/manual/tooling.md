@@ -32,7 +32,7 @@ function's signature when preparing these inputs. [Eval contract](../spec/05-too
 
 ## Run a temporary native program
 
-With the companion executable installed beside the same native toolchain,
+With the [source build](projects.md#build-a-native-executable) of the companion executable beside the native toolchain,
 run `vibra-dev @gate -- notes` from the project. Omit the target for a
 single binary. This executes your code with inherited streams and returns
 its exit code. Compiler or launcher failures print to stderr and exit 1.
