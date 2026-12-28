@@ -17,7 +17,7 @@ use vibra_workspace::{Discovery, Expectations, RealTree, WorkspaceCapture};
 
 use crate::discovery::Tree;
 use crate::image::descriptor;
-use crate::linked::{ended, run};
+use crate::linked::{ended, run, stage_probe};
 
 const PROJECT: &str = r#"{format: @project.v2 package: {name: "hello" version: "0.1.0"} targets: [{name: @app kind: @bin root: "src/app" entry: @app.main.main effects: [] grants: [:]}] dependencies: [:]}
 "#;
@@ -78,7 +78,7 @@ fn pinned_pair() {
     let tree = Tree::new("installed-pair");
     let extension = std::env::consts::EXE_EXTENSION;
     let probe = tree.path("pair-probe").with_extension(extension);
-    fs::copy(runner, &probe).unwrap();
+    stage_probe(&runner, &probe);
     let mut command = Command::new(&probe);
     command.current_dir(tree.path(""));
     command.args(["--exact", "pair::pinned_pair", "--nocapture"]);

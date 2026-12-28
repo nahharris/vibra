@@ -94,8 +94,12 @@ passes `/Brepro` to the linker and records that option in the manifest.
 Use the manifest's `artifactIdentity` to compare executables. The PE
 timestamp fields are unreliable as build dates.
 
-If you're working
-from source, run these commands from a fresh repository checkout with
+If you have a [native build package](getting-started.md#install-a-native-build-package),
+run `vibra-install --requirements` from the extracted package to read
+the exact versions for your host. Once installed, skip to
+[Build and launch a program](#build-and-launch-a-program).
+
+If you're working from source, run these commands from a fresh repository checkout with
 Python 3 available. Use `python3` on systems where that is its name.
 
 ```text

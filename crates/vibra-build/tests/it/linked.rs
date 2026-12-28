@@ -32,6 +32,17 @@ use crate::on_target::on_each_target;
 use crate::process;
 use crate::targets::slice_case;
 
+/// Give the running test binary a private installation path under Cargo's
+/// target directory. On Linux, copying can leave a writable descriptor in
+/// a concurrent child until exec, making the probe fail with ETXTBSY.
+/// These probes only read the runner and change files beside it.
+pub(crate) fn stage_probe(runner: &Path, probe: &Path) {
+    #[cfg(target_os = "linux")]
+    std::fs::hard_link(runner, probe).expect("link the test runner");
+    #[cfg(not(target_os = "linux"))]
+    std::fs::copy(runner, probe).expect("copy the test runner");
+}
+
 /// What provides the link tools of this host on a machine that has none.
 fn tools_command() -> &'static str {
     match Profile::host().map(|profile| profile.driver) {

@@ -1,5 +1,91 @@
 # Getting started
 
+## Install a native build package
+
+Use a package for the machine where you will build and run your
+programs. The package contains the CLI with its standard library, the
+system runtime archive and the expected versions of the build tools.
+You can install it without Rust or a Vibra source checkout. Install
+the [system tools for your host](projects.md#set-up-the-build-tools)
+separately. The installer checks their versions before copying files.
+
+Choose the archive and its matching `.sha256` file from the same
+release. The examples use the v0.0.3 filenames. Use the tag of the
+package you have. Start in the directory containing both files.
+
+### Windows x64
+
+In PowerShell, verify the checksum and extract into a fresh directory.
+
+```powershell
+$name = 'vibra-v0.0.3-x86_64-pc-windows-msvc'
+$file = "$name.zip"
+$digest = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+if ((Get-Content -LiteralPath "$file.sha256" -Raw) -cne "$digest  $file`n") {
+    throw 'Package checksum mismatch'
+}
+if (Test-Path -LiteralPath $name) { throw 'Choose an empty working directory' }
+Expand-Archive -LiteralPath $file -DestinationPath . -ErrorAction Stop
+& ".\$name\vibra-install.exe" --requirements
+```
+
+Check the MSVC and Windows SDK versions. Then install under your user
+profile and add the new directory to this shell's search path.
+
+```powershell
+$destination = Join-Path $HOME 'Vibra'
+& ".\$name\vibra-install.exe" $destination
+if ($LASTEXITCODE -ne 0) { throw 'Installation failed' }
+$env:Path = "$destination;$env:Path"
+vibra --help
+```
+
+### Linux x86-64 or macOS arm64
+
+Use the command for your system in a shell. Verify the archive before
+extracting it. Stop if the checksum fails.
+
+```sh
+# Linux
+name=vibra-v0.0.3-x86_64-unknown-linux-gnu
+sha256sum -c "$name.tar.gz.sha256"
+```
+
+```sh
+# macOS
+name=vibra-v0.0.3-aarch64-apple-darwin
+shasum -a 256 -c "$name.tar.gz.sha256"
+```
+
+On either system, unpack into a fresh directory and check the required versions.
+
+```sh
+mkdir vibra-package &&
+    tar -xzf "$name.tar.gz" -C vibra-package &&
+    "./vibra-package/$name/vibra-install" --requirements
+```
+
+Once those tools are available, install into a new directory.
+
+```sh
+"./vibra-package/$name/vibra-install" "$HOME/Vibra" &&
+    export PATH="$HOME/Vibra:$PATH" &&
+    vibra --help
+```
+
+### Use the installation
+
+The installer leaves existing directories alone. To try a different
+version or retry a partial copy, choose a new destination. Keep
+`vibra-toolchain` beside the installed CLI. The examples change the
+search path for this shell only.
+
+Continue with [Build and launch a program](projects.md#build-and-launch-a-program).
+The resulting executable can run on a compatible host without the CLI
+or its toolchain directory.
+
+## Work from a source checkout
+
 Build the CLI from the repository checkout with the pinned Rust toolchain, then point it at the hello library. The v0.0.1 release binaries use the earlier syntax.
 
 ```powershell

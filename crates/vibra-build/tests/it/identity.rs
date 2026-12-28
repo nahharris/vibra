@@ -20,7 +20,7 @@ use vibra_workspace::{Discovery, Expectations, WorkspaceCapture};
 use crate::discovery::Tree;
 use crate::executable::ends;
 use crate::image::{descriptor, with_the_next_abi};
-use crate::linked::{ended, run};
+use crate::linked::{ended, run, stage_probe};
 
 mod closure;
 mod reports;
@@ -54,7 +54,7 @@ fn installed(name: &str, check: fn(&Profile, &Path)) {
     let probe = tree
         .path("identity-probe")
         .with_extension(std::env::consts::EXE_EXTENSION);
-    fs::copy(me, &probe).unwrap();
+    stage_probe(&me, &probe);
     let system = archive(ArchiveProfile::System).unwrap();
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("package_archive.py");
     let mut package = Command::new(if profile.target == Target::WINDOWS_X64 {
