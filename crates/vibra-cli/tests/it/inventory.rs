@@ -32,6 +32,41 @@ fn specified_lines() -> Vec<String> {
 }
 
 #[test]
+fn the_manual_covers_each_command_in_inventory_order() {
+    let table = include_str!("../../../../docs/manual/tooling.md")
+        .split_once("## Command inventory")
+        .expect("manual inventory")
+        .1
+        .split_once("| --- | --- | --- | --- |")
+        .expect("inventory header")
+        .1
+        .trim_start()
+        .lines()
+        .take_while(|line| line.starts_with('|'))
+        .collect::<Vec<_>>();
+    let fields = |values: &[String]| {
+        if values.is_empty() {
+            "—".to_owned()
+        } else {
+            format!("`{}`", values.join("`, `"))
+        }
+    };
+    let rows = capabilities()
+        .into_iter()
+        .map(|row| {
+            let supported = if row.supported { "Yes" } else { "No" };
+            format!(
+                "| `{}` | {supported} | {} | {} |",
+                row.command,
+                fields(&row.operations),
+                fields(&row.profiles)
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(table, rows);
+}
+
+#[test]
 fn the_inventory_has_one_row_per_line_of_the_command_surface() {
     let specified = specified_lines();
     assert_eq!(specified.len(), 24);

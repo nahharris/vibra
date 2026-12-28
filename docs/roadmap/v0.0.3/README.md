@@ -1,9 +1,10 @@
 # Vibra v0.0.3
 
 **Pre-alpha, M3 in progress.** M1 and M2 established native parity for
-the executable corpus on Windows, Linux and macOS. The public `vibra build`
-command remains unavailable. The interpreter is the semantic reference
-and the engine of `run`, `test` and `eval`.
+the executable corpus on Windows, Linux and macOS. The public
+[`vibra build` command](../../manual/projects.md#build-a-native-executable)
+produces a native executable and its manifest for the current host.
+The interpreter is the semantic reference and runs `run`, `test` and `eval`.
 
 | Order | Milestone | Evidence |
 | --- | --- | --- |
@@ -13,9 +14,8 @@ and the engine of `run`, `test` and `eval`.
 
 ## Design handoff
 
-Resume at [M3 step 01](m3/steps/01.md) on the `v0.0.3/m3` integration
-line. Review C4.2 in the [contract queue](contracts.md) before
-implementing the manifest, publication or CLI. The [M3 table](m3/README.md#step-table)
+Use the [contract queue](contracts.md) for the build and qualification
+decisions on `v0.0.3/m3`. The [M3 table](m3/README.md#step-table)
 tracks blockers and evidence. See the [design](design.md) for user outcomes
 and the [handoff](handoff.md) for the baseline and checks.
 

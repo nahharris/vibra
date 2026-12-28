@@ -1,72 +1,69 @@
-; Pure text statistics. Nothing here performs an effect, so every function has
-; the default empty effect row and the tests can call it directly. The counts
-; use the unchecked `u64.add` and `u64.sub`, which saturate at the bounds of
-; `u64` instead of returning a `result`.
-(import core @std.core)
+type Summary of {lines: U64 words: U64 longest: U64}
+  visibility @public
+endtype
 
-(import from @std.core.from)
+// Completed lines, word starts, widest line, current width and word state.
+fn step
+  takes {state: {U64 U64 U64 U64 Bool} scalar: Char}
+  returns next: {U64 U64 U64 U64 Bool}
+  do
+    let {lines words widest width inside} be state endlet
+    if Equatable.equal(scalar '\n') then
+      return {U64.add(lines 1u64) words widest 0u64 false}
+    endif
+    let size be U64.add(width 1u64) endlet
+    let longest be larger(widest size) endlet
+    if Char.isAsciiWhitespace(scalar) then
+      return {lines words longest size false}
+    endif
+    if inside then return {lines words longest size true} endif
+    return {lines U64.add(words 1u64) longest size true}
+endfn
 
-(deftype summary (record lines u64 words u64 longest u64) visibility: @public)
+fn larger
+  takes {left: U64 right: U64}
+  returns largest: U64
+  do
+    if Ordered.greater(left right) then return left endif
+    return right
+endfn
 
-; The larger of two counts.
-(defn larger (left u64 right u64) u64
-  (match (ordered.compare left right) (core.ordering.less) right - left))
+fn summarize
+  takes {source: Str}
+  returns summary: Summary
+  visibility @public
+  do
+    let Str(scalars) be source endlet
+    let initial be {0u64 0u64 0u64 0u64 false} endlet
+    let {lines words widest width _} be Iter.fold(scalars initial step) endlet
+    if Equatable.equal(width 0u64) then
+      return Summary(lines: lines words: words longest: widest)
+    endif
+    return Summary(lines: U64.add(lines 1u64) words: words longest: widest)
+endfn
 
-; The number of words in `line`: runs of characters that are not ASCII
-; whitespace. The walk is a tail call, so it runs in constant stack depth.
-(defn count-words (line str) u64
-  visibility: @public
-  (let (str scalars) line)
-  (words-from scalars 0u64 false 0u64))
+fn countWords
+  takes {line: Str}
+  returns total: U64
+  visibility @public
+  do
+    let Summary(lines: _ words: words longest: _) be summarize(line) endlet
+    return words
+endfn
 
-(defn words-from (scalars (array char) index u64 inside bool count u64) u64
-  (match
-    (scalars index)
-    (option.none) count
-    (option.some scalar) (if
-      (char.is-ascii-whitespace scalar)
-      (words-from scalars (u64.add index 1u64) false count)
-      (words-from
-        scalars
-        (u64.add index 1u64)
-        true
-        (if inside count (u64.add count 1u64))))))
+fn field
+  takes {label: Str value: U64}
+  returns text: Str
+  do
+    return Str.concat(label Str.concat(From.convert(value) "\n"))
+endfn
 
-; Line, word, and longest-line counts of `source`. An empty document has no
-; lines; a trailing newline does not start another line.
-(defn summarize (source str) summary
-  visibility: @public
-  (if
-    (equatable.equal source "")
-    (summary lines: 0u64 words: 0u64 longest: 0u64)
-    (array.fold
-      (str.split (trimmed source) "\n")
-      (summary lines: 0u64 words: 0u64 longest: 0u64)
-      (lambda
-        (seen summary line str)
-        summary
-        (summary
-          lines: (u64.add (seen @lines) 1u64)
-          words: (u64.add (seen @words) (count-words line))
-          longest: (larger (seen @longest) (str.length line)))))))
-
-(defn trimmed (source str) str
-  (if
-    (str.ends-with source "\n")
-    (match
-      (str.slice source 0u64 (u64.sub (str.length source) 1u64))
-      (option.some head) head
-      (option.none) source)
-    source))
-
-; One report line, such as `lines: 2`. `from.convert` renders the count,
-; because the expected type is `str`.
-(defn field (label str value u64) str
-  (str.concat label (str.concat ": " (str.concat (from.convert value) "\n"))))
-
-; The report `vibra run` prints.
-(defn render (stats summary) str
-  visibility: @public
-  (str.concat
-    (field "lines" (stats @lines))
-    (str.concat (field "words" (stats @words)) (field "longest" (stats @longest)))))
+fn render
+  takes {summary: Summary}
+  returns text: Str
+  visibility @public
+  do
+    let Summary(lines: lines words: words longest: longest) be summary endlet
+    let head be Str.concat(field("lines: " lines) field("words: " words)) endlet
+    return Str.concat(head field("longest: " longest))
+endfn

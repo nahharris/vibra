@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import tomllib
 
 from package_archive import HOSTS, package
 
@@ -21,6 +22,10 @@ def sha256(path):
 def assemble(tag, system, binaries, output):
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?", tag):
         raise ValueError(f"expected a release tag, got {tag!r}")
+    manifest = Path(__file__).resolve().parents[2] / "Cargo.toml"
+    release = tomllib.loads(manifest.read_text("utf-8"))["workspace"]["package"]["version"]
+    if tag.partition("-")[0] != f"v{release}":
+        raise ValueError(f"package tag {tag!r} disagrees with toolchain {release}")
     triple, _ = HOSTS[platform.system(), platform.machine().lower()]
     suffix = ".exe" if os.name == "nt" else ""
     name = f"vibra-{tag}-{triple}"

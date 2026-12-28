@@ -319,6 +319,10 @@ fn an_unclosed_fence_runs_to_the_end_of_the_file() {
 /// The skill files of the toolchain plugin whose fences show Vibra source and
 /// data.
 const SKILL_FILES: &[&str] = &[
+    "plugins/vibra/skills/vibra-language/SKILL.md",
+    "plugins/vibra/skills/vibra-language/references/language.md",
+    "plugins/vibra/skills/vibra-language/references/pitfalls.md",
+    "plugins/vibra/skills/vibra-language/references/stdlib.md",
     "plugins/vibra/skills/vibra-toolchain/SKILL.md",
     "plugins/vibra/skills/vibra-toolchain/references/cli.md",
 ];
