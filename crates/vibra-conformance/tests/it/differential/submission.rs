@@ -321,7 +321,7 @@ fn a_native_run_is_held_to_its_quota() {
     if let Err(reason) = native_target() {
         return not_run("a_native_run_is_held_to_its_quota", reason);
     }
-    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let corpus = committed_corpus();
     let case = corpus_case(&corpus, READS_TWICE);
     let world = case.read_bytes("world.vibon").expect("the world");
     let judged = |program: &Path| {
@@ -761,7 +761,7 @@ fn stepwise(
 /// document of the expectation, and fail on their list.
 #[test]
 fn atk_native_submit_once_quota_one() {
-    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let corpus = committed_corpus();
     let native = native_target()
         .map_err(|reason| not_run("atk_native_submit_once_quota_one", reason))
         .is_ok()
@@ -845,7 +845,7 @@ fn atk_native_submit_once_quota_one() {
 /// event. Its dispatch is in the list like any other.
 #[test]
 fn a_refused_dispatch_is_in_the_list() {
-    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let corpus = committed_corpus();
     let case = corpus_case(&corpus, READS_TWICE);
     let world = world(case);
     // The policy of the leaf admits names that end in `.txt`.
@@ -911,7 +911,7 @@ fn nothing_is_pending_at_a_yield(
 /// resumed leaves the document of the expectation, and fails.
 #[test]
 fn atk_native_yield_every_checkpoint() {
-    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let corpus = committed_corpus();
     let mut reached = std::collections::BTreeSet::new();
     for case in slice_cases(&corpus) {
         let id = &case.manifest().id;
@@ -981,7 +981,7 @@ fn the_exact_limit_on_the_executable() {
     if let Err(reason) = native_target() {
         return not_run("the_exact_limit_on_the_executable", reason);
     }
-    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let corpus = committed_corpus();
     let case = corpus_case(&corpus, LIMIT_EXACT);
     let expected = expected_target_run(case);
     assert!(expected.contains("limits: {invocations: 2u64}"));
@@ -1033,7 +1033,7 @@ fn refused_for_room(ran: &Ran) -> Result<(), String> {
 fn atk_native_exhaustion_kind() {
     /// Below the size of any frame.
     const TINY: u64 = 8;
-    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let corpus = committed_corpus();
     let case = corpus_case(&corpus, READS_TWICE);
     let target = prepared(case);
     let expected = expected_target_run(case);
@@ -1113,7 +1113,7 @@ fn a_long_primitive_charges_after_it_completes() {
     // `fs.validNames` charges a unit for each name and each character: at least
     // 20,000 for the long list. The rest of the program is far below it.
     const BELOW_THE_CHARGE: u64 = 15_000;
-    let corpus = Corpus::discover(corpus_root()).expect("corpus loads");
+    let corpus = committed_corpus();
     // The answer depends on the last name, so every name is read. A valid path
     // names no file and the program returns 3, and an invalid one returns 2.
     for (id, replaced, last, code, dispatches) in [

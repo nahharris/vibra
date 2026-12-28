@@ -24,3 +24,16 @@ Windows loads the staged runtime beside each short-lived child. The
 requires a fresh directly emitted PE image, current descriptor, standard admission and
 cleanup. There is no live redefinition or executable cache. Keep the DLL,
 entry object and import library independent from the release installer.
+
+The PE enters the shim without a C runtime startup routine. After admission
+and execution the development DLL exits the process with the launch status.
+Returning from the entry thread alone can lose a nonzero status if another
+thread outlives it. Repackage the worker DLL when updating from the earlier
+returning launcher.
+
+To exercise that case in a disposable test build, insert
+`std::thread::spawn(|| std::thread::sleep(std::time::Duration::from_millis(300)));`
+at the start of `vibra_dev_launch` in the bridge's `src/entry.rs`. Rebuild
+and package that DLL in a fresh destination and run the installed test
+above. The first request and its repeat must both exit 7. Keep this extra
+thread out of distributed builds.
