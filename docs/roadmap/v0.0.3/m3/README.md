@@ -168,7 +168,7 @@ three hosts. Step 08 needs both 03 and 07, plus the C5 decision.
 | 05 | X3-24 | [Linux reproduction](steps/05.md) | 02 | landed | [#511](https://github.com/nahharris/vibra/pull/511) · `27db89c07` · [hosted evidence](evidence/05-linux.md#hosted-observations) |
 | 06 | X3-24 | [macOS reproduction](steps/06.md) | 02 | landed | [#513](https://github.com/nahharris/vibra/pull/513) · `4eed40ceb` · [hosted evidence](evidence/06-macos.md#signed-comparison-after-the-linker-change) |
 | 07 | X3-25 | [Package and install](steps/07.md) | 04, 05, 06 | landed | On merge of [#514](https://github.com/nahharris/vibra/pull/514) · [package controls](evidence/07-package.md) · [clean install](evidence/07-runtime.md#clean-install-and-distribution) |
-| 08 | X3-26 | [Qualification text](steps/08.md) | 03, 07 | in progress | [C5 approved](../contracts.md#c5-qualification) · [host table](evidence/08-qualification.md#host-table) |
-| 09 | X3-26 | [Required jobs](steps/09.md) | 08 | not started | — |
+| 08 | X3-26 | [Qualification text](steps/08.md) | 03, 07 | in progress | [#516](https://github.com/nahharris/vibra/pull/516) · [host table](evidence/08-qualification.md#host-table) |
+| 09 | X3-26 | [Required jobs](steps/09.md) | 08 | in progress | [Registered controls](evidence/09-qualification.md#registered-controls) |
 | 10 | X3-26 | [Published inventory](steps/10.md) | 09 | not started | — |
 | 11 | X3-27 | [Release audit](steps/11.md) | 10 | not started | — |

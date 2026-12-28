@@ -176,10 +176,36 @@ impl ConformanceRunner {
     /// as a miss, so a stale expectation still fails.
     #[must_use]
     pub fn run_case(&self, case: &Case) -> CaseReport {
+        self.run_under(case, None)
+    }
+
+    /// Collect fresh reference observations under the exact interpreter
+    /// profile for all execution operations, including their check failures.
+    /// Only checked programs enter the differential comparison.
+    #[must_use]
+    pub fn run_qualification(&self, corpus: &Corpus) -> RunReport {
+        use crate::ConformanceOperation::{Interpret, WorkspaceRun, WorkspaceTest};
+        let reports = crate::parallel::in_order(corpus.cases(), |case| {
+            let profile = matches!(
+                case.manifest().operation,
+                Interpret | WorkspaceRun | WorkspaceTest
+            )
+            .then_some(ConformanceProfile::InterpreterV2);
+            self.run_under(case, profile)
+        });
+        RunReport { reports }
+    }
+
+    fn run_under(
+        &self,
+        case: &Case,
+        profile: Option<ConformanceProfile>,
+    ) -> CaseReport {
         let case_id = case.manifest().id.clone();
         // Each build must check the current installation, publish into
         // a fresh tree and verify the selected files on this runner.
         let cache = self.use_cache
+            && profile.is_none()
             && case.manifest().operation != crate::ConformanceOperation::WorkspaceBuild;
         let dispatched = if cache && let Some(hit) = crate::cache::lookup_runner(case) {
             crate::cache::note_runner(true);
@@ -189,7 +215,7 @@ impl ConformanceRunner {
             if cache {
                 crate::cache::note_runner(false);
             }
-            let result = self.dispatcher.dispatch(case);
+            let result = self.dispatcher.dispatch_under(case, profile);
             if cache {
                 crate::cache::store_runner(case, &result);
                 crate::cache::remember_interpreter(case, &result, false);
@@ -307,6 +333,7 @@ fn matches(
             ));
         }
         if (case.manifest().operation == crate::ConformanceOperation::WorkspaceBuild
+            || expected.code == DiagnosticCode::RuntimeMemoryExhausted
             || expected.source_id.is_some())
             && expected.source_id.as_deref() != actual.source_id()
         {
