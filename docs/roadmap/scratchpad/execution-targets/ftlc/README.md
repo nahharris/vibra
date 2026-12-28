@@ -2,6 +2,8 @@
 
 Measurements and implementation · 28 December 2026 · [Methods, raw data and rerun](reproduce.md)
 
+**[What would make the next edit fast?](redesign/README.md)** reports session reuse, native startup and the next pipeline experiments.
+
 **[Implemented stack and verification](implementation.md)** compares the new compiler with the original CLI.
 
 **[Earlier measurements of the M3 CLI](m3/README.md)** cover first builds,
