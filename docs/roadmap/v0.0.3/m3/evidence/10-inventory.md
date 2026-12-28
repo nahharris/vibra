@@ -67,3 +67,10 @@ then passed the hello check, preview and test selections. Both rejected
 the package name at bytes `[42, 54)` of the plugin's project file with
 `@data.invalidValue`. The directory is `word-stats`. Its package name
 must be an identifier, so the corrected project uses `wordStats`.
+
+The [Linux workspace suite](https://github.com/nahharris/vibra/actions/runs/52195987600/job/161406584353)
+found two assertions sharing the earlier release's hello revision.
+`conformance/tools/revisions.ps1 -Tree examples/hello` independently
+framed the unchanged project with the new toolchain and produced
+`sha256:a92917632d54bde8ddcff872c35f38eabdc3d2aa252ea9bfde140abff0da40ae`.
+Both assertions use that value. The approval checks remain unchanged.
