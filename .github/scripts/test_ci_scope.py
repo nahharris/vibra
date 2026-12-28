@@ -53,6 +53,42 @@ class ScopeTests(unittest.TestCase):
         self.assertEqual(ci_scope.select(files)[:2], ("host", []))
         self.assertEqual(ci_scope.select(files + [("M", "crates/vibra-cli/src/lib.rs")])[0], "full")
 
+    def test_platform_suites_and_test_consumers(self):
+        def selected(crate, module):
+            return ci_scope.select([("M", f"crates/vibra-{crate}/tests/it/{module}.rs")])[:2]
+
+        for crate, module in (("host", "broker"), ("fs-scope", "children"),
+                              ("nexus-bridge", "hygiene"), ("workspace", "edit_apply")):
+            self.assertEqual(selected(crate, module), ("focused", ["vibra-" + crate]))
+        self.assertEqual(selected("codegen", "clif"),
+                         ("focused", ["vibra-codegen", "vibra-nexus-bridge"]))
+        self.assertEqual(selected("fs-scope", "windows"),
+                         ("focused", ["vibra-fs-scope", "vibra-host"]))
+        self.assertEqual(selected("workspace", "probes"), ("host", []))
+        self.assertEqual(selected("fs-scope", "retire"), ("host", []))
+
+    def test_known_host_fixtures_are_not_language_cases(self):
+        vectors = "crates/vibra-host/tests/it/names.tsv"
+        self.assertEqual(ci_scope.select([("M", vectors)])[:2],
+                         ("focused", ["vibra-host", "vibra-interp"]))
+        for name in ("fixtures/build/first/program.build.vibon", "fixtures/build/second/program.exe",
+                     "fixtures/build/third.vibon", "it/differential/exhausted.vibon"):
+            path = "crates/vibra-conformance/tests/" + name
+            self.assertEqual(ci_scope.select([("M", path)])[0], "host")
+            self.assertEqual(ci_scope.select([("D", path)])[0], "full")
+        for path in ("crates/vibra-conformance/tests/fixtures/build/other.vibon",
+                     "conformance/cases/CONTRACT/V2-CONTRACT-anonymous-ensures-ok/main.vib"):
+            self.assertEqual(ci_scope.select([("M", vectors), ("M", path)])[0], "full")
+
+    def test_new_cross_crate_literal_test_input_breaks_the_graph_check(self):
+        for consumer, source in [
+            ("vibra-host", '#[path = "../../../vibra-fs-scope/tests/it/windows.rs"]'),
+            ("vibra-interp", 'include_str!("../../../vibra-host/tests/it/names.tsv")'),
+        ]:
+            ci_scope.check_test_consumers(consumer, source)
+            with self.assertRaisesRegex(ValueError, "vibra-other reads"):
+                ci_scope.check_test_consumers("vibra-other", source)
+
     def test_events_and_missing_comparisons(self):
         for event in ["push", "workflow_dispatch", "pull_request"]:
             self.assertEqual(ci_scope.plan({"GITHUB_EVENT_NAME": event})[0], "full")

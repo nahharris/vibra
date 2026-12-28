@@ -10,12 +10,20 @@ import sys
 # A test module is eligible only if its crate needs no installed CLI or runtime
 # archive. Shared test helpers and alternate module roots fall back to full CI.
 FOCUSED = frozenset(
-    "actors codegen exec fmt interp ir lower native nexus-eval resolve schema syntax types".split()
+    ("actors codegen exec fmt fs-scope host interp ir lower native nexus-bridge "
+     "nexus-eval resolve schema syntax types workspace").split()
 )
 # These tests use installed binaries, archives or platform-specific controls.
 # They require the normal host setup but are not inputs of a shipped bundle
 # or the independent language runner.
-HOST = frozenset("build cli conformance fs-scope host nexus-bridge workspace".split())
+HOST = frozenset("build cli conformance".split())
+# CLI imports the workspace probes. The host publication step requires the
+# retirement controls by name and records their per-volume observations.
+HOST_MODULES = {("workspace", "probes"), ("fs-scope", "retire")}
+HOST_FIXTURE = re.compile(
+    r"crates/vibra-conformance/tests/(?:it/differential/exhausted\.vibon|"
+    r"fixtures/build/(?:(?:first|second|third)\.vibon|(?:first|second)/program\.(?:exe|build\.vibon)))"
+)
 PROSE = re.compile(
     r"(?:AGENTS|CLAUDE|GLOSSARY|docs/index|docs/roadmap/(?:README|execution|design|ci|"
     r"(?:scratchpad|v0\.0\.[45])/.+))\.md"
@@ -32,18 +40,31 @@ def select(changes):
     for status, path in changes:
         if PROSE.fullmatch(path):
             continue
+        if status == "M" and path == "crates/vibra-host/tests/it/names.tsv":
+            # The broker and the interpreter both read these test vectors.
+            packages.update(("vibra-host", "vibra-interp"))
+            continue
+        if status == "M" and HOST_FIXTURE.fullmatch(path):
+            host = True
+            continue
         if status == "M" and re.fullmatch(r"crates/vibra-actors/src/[a-z0-9_/]+\.rs", path):
-            # The actor kernel has no workspace consumers. Validate this
-            # invariant against Cargo metadata before using a narrow plan.
+            # The Linux job validates this assumption against Cargo metadata.
             packages.add("vibra-actors")
             continue
         test = MODULE.fullmatch(path)
         if status == "M" and test and test[2] not in {"main", "mod", "support", "fixtures"}:
+            if test[1] in HOST or test.groups() in HOST_MODULES:
+                host = True
+                continue
             if test[1] in FOCUSED:
                 packages.add("vibra-" + test[1])
-                continue
-            if test[1] in HOST:
-                host = True
+                # These edges do not appear in Cargo metadata. The bridge's
+                # no_error_variant_flag_is_left scans all codegen tests.
+                if test[1] == "codegen":
+                    packages.add("vibra-nexus-bridge")
+                # vibra-host/tests/it/fs.rs imports this adapter by path.
+                if test.groups() == ("fs-scope", "windows"):
+                    packages.add("vibra-host")
                 continue
         return "full", [], "input outside the independent sets"
     if host:
@@ -106,10 +127,31 @@ def check_graph(metadata):
             raise ValueError("update selection for the new actor consumer " + crate["name"])
 
 
+def check_test_consumers(consumer, source):
+    """Catch new literal cross-crate test paths, including #[path] and include_str!."""
+    # Other strings include the list of permitted launchers in the CLI's
+    # source audit. Those paths are checked by the separate source-audits job.
+    literal = (r'(?:#\s*\[\s*path\s*=|\binclude(?:_str|_bytes)?!\s*\()\s*'
+               r'"[^"\n]*?\b(vibra-[a-z-]+/tests/it/[^"\n]+)"')
+    for relative in re.findall(literal, source):
+        path = "crates/" + relative
+        scope, packages, _ = select([("M", path)])
+        if scope == "focused" and consumer not in packages:
+            raise ValueError(f"{consumer} reads {path} outside its selected test suites")
+
+
 def main():
-    if len(sys.argv) == 2:
-        check_graph(Path(sys.argv[1]).read_text(encoding="utf-8"))
+    if sys.argv[1:] == ["--check-graph"]:
+        check_graph(subprocess.check_output(
+            ["cargo", "metadata", "--locked", "--offline", "--format-version", "1", "--no-deps"]
+        ).decode("utf-8"))
+        for file in git("ls-files", "-z", "--", "crates/*/*.rs").decode().split("\0"):
+            if file:
+                path = Path(file)
+                check_test_consumers(path.parts[1], path.read_text(encoding="utf-8"))
         return
+    if sys.argv[1:]:
+        raise SystemExit("expected no arguments or --check-graph")
     scope, packages, reason = plan(os.environ)
     names = " ".join(packages)
     message = f"CI scope **{scope}** — {reason}. {names}"

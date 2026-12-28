@@ -84,13 +84,6 @@ jobs:
             *) exit 1 ;;
           esac
 
-      - name: Check workspace isolation and the independent actor kernel
-        if: steps.select.outputs.scope != 'docs'
-        run: |
-          rustup toolchain install
-          cargo metadata --locked --offline --format-version 1 --no-deps > "$RUNNER_TEMP/metadata.json"
-          python3 .github/scripts/ci_scope.py "$RUNNER_TEMP/metadata.json"
-
   focused:
     needs: plan
     if: needs.plan.outputs.scope == 'focused'
@@ -103,6 +96,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: rustup toolchain install
+      - name: Check workspace isolation and the independent actor kernel
+        if: runner.os == 'Linux'
+        run: python3 .github/scripts/ci_scope.py --check-graph
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: workspace-${{ runner.os == 'Linux' && 'ubuntu-latest' || 'windows-latest' }}
@@ -167,6 +163,10 @@ jobs:
           echo "image $ImageOS $ImageVersion"
           rustc -vV
         shell: bash
+
+      - name: Check workspace isolation and the independent actor kernel
+        if: runner.os == 'Linux'
+        run: python3 .github/scripts/ci_scope.py --check-graph
 
       # A lint build holds metadata only, so it has a cache of its own.
       - uses: Swatinem/rust-cache@v2

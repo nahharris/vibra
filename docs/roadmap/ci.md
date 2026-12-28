@@ -25,11 +25,17 @@ addition. The job summary explains the selected scope.
 | Scope | Inputs and checks |
 | --- | --- |
 | `docs` | Only allowlisted contributor and planning prose. The plan job suffices. The root README, specification, reference and manual have executable readers and remain outside this set. |
-| `focused` | Existing independent Rust integration modules and isolated actor source. Run each affected crate's tests and lints on Linux and Windows plus formatting, documentation and cross-crate source audits on Linux. Check that the actor kernel still has no consumers. |
-| `host` | Changes to recognized Rust integration modules needing installation or platform controls. Run the full PR host test and lint matrix. The separate language corpus and release bundle do not consume these test modules. |
+| `focused` | Existing independent Rust integration modules, shared name vectors and isolated actor source. Run each affected crate's tests and lints on Linux and Windows plus formatting, documentation and cross-crate source audits on Linux. |
+| `host` | Recognized integration modules needing installation or publication controls, and the conformance harness's own build and exhaustion fixtures. Run the full PR host test and lint matrix. The language corpus and release bundle do not consume these test inputs. |
 | `full` | All other PRs, including language fixtures, shared helpers, production compiler changes, build files and uncertain comparisons. Run the normal Linux and Windows matrix with the separate corpus, packaging and clean-machine checks. |
 
 The union of affected crates runs together. Any broader input wins.
+The bridge scans codegen tests, the host includes the filesystem adapter's
+Windows test module, and the host and interpreter both read the name
+vectors. These dependencies are outside Cargo's graph. The Linux lint or
+focused job uses its pinned toolchain to check workspace isolation and
+that the actor kernel still has no consumers. This lets the planning job
+dispatch code checks without installing a second copy of Rust.
 A missing or invalid plan fails CI. Keep the allowlists narrow and review
 them whenever a test reads a new input or imports another crate's helpers.
 A new or deleted Rust module requires full CI. A renamed test filter that
