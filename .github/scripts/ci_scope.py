@@ -95,6 +95,12 @@ def select(changes, revisions=None):
     """Classify every old and new path. Renames arrive as delete/add pairs."""
     if not changes:
         return "full", [], "empty comparison"
+    if any(path.startswith("conformance/cases/") for _, path in changes):
+        from ci_fixtures import affected
+        cases = affected(changes)
+        if cases:
+            return "fixtures", cases, "reader cases, host consumers and fuzz smoke"
+        return "full", [], "unrecognized or mixed conformance changes"
     packages = set()
     readers = set()
     host = False
@@ -248,7 +254,8 @@ def main():
         print(message, file=summary)
     with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
         print(f"scope={scope}", file=output)
-        print(f"packages={names}", file=output)
+        key = "cases" if scope == "fixtures" else "packages"
+        print(f"{key}={names}", file=output)
 
 
 if __name__ == "__main__":

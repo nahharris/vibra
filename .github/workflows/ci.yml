@@ -60,6 +60,7 @@ jobs:
       suites: ${{ steps.suites.outputs.suites }}
       scope: ${{ steps.select.outputs.scope }}
       packages: ${{ steps.select.outputs.packages }}
+      cases: ${{ steps.select.outputs.cases }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -87,10 +88,12 @@ jobs:
         env:
           SCOPE: ${{ steps.select.outputs.scope }}
           PACKAGES: ${{ steps.select.outputs.packages }}
+          CASES: ${{ steps.select.outputs.cases }}
         run: |
           case "$GITHUB_EVENT_NAME/$SCOPE" in
             push/full|pull_request/full|pull_request/host|pull_request/docs) test -z "$PACKAGES" ;;
             pull_request/focused|pull_request/readers) test -n "$PACKAGES" ;;
+            pull_request/fixtures) test -n "$CASES" && test -z "$PACKAGES" ;;
             *) exit 1 ;;
           esac
 
@@ -137,7 +140,7 @@ jobs:
 
   source-audits:
     needs: plan
-    if: needs.plan.outputs.scope == 'focused' || needs.plan.outputs.scope == 'readers'
+    if: needs.plan.outputs.scope == 'focused' || needs.plan.outputs.scope == 'readers' || needs.plan.outputs.scope == 'fixtures'
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
@@ -165,6 +168,24 @@ jobs:
         run: |
           python3 .github/scripts/ci_scope.py --check-graph
           bash .github/scripts/check-source-audits.sh readers
+      - name: Check host tests consuming reader fixtures
+        if: needs.plan.outputs.scope == 'fixtures'
+        env:
+          CARGO_PROFILE_TEST_OPT_LEVEL: 0
+        run: |
+          python3 .github/scripts/ci_scope.py --check-graph
+          bash .github/scripts/check-source-audits.sh fixtures
+      # Cargo builds the package binaries alongside the integration tests.
+      - name: Run each selected language case without caching
+        if: needs.plan.outputs.scope == 'fixtures'
+        env:
+          CASES: ${{ needs.plan.outputs.cases }}
+        run: |
+          read -ra selected <<< "$CASES"
+          python3 .github/scripts/ci_fixtures.py "${selected[@]}"
+      - name: Exercise the updated fuzz seeds
+        if: needs.plan.outputs.scope == 'fixtures'
+        run: target/debug/fuzz --profile ci-smoke
 
   # Formatting, lints and documentation. Each platform has code of its own:
   # `cfg(windows)`, `cfg(target_os = "linux")`, and `cfg(target_os = "macos")`
@@ -524,6 +545,10 @@ jobs:
           ${{ runner.os == 'Windows' && 'python' || 'python3' }} .github/scripts/ci_corpus.py
           cargo run --locked --offline -p vibra-conformance --bin vibra-conformance --
           --root conformance/cases --target ${{ matrix.target }}
+
+      - name: Verify the partial case runner with a real reader snapshot
+        if: runner.os == 'Linux'
+        run: python3 .github/scripts/ci_fixtures.py SRC-DECL/V2-SRC-DECL-anon-fn
 
       # After the corpus, and also when it failed: each says something of its own.
       # Each target has a stored set (`docs/roadmap/v0.0.3/m2/evidence`), and the

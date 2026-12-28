@@ -32,6 +32,14 @@ if [[ ${1:-} == readers ]]; then
         esac
     done
     test "${#filters[@]}" -gt 0
+elif [[ ${1:-} == fixtures ]]; then
+    packages=(-p vibra-conformance -p vibra-cli -p vibra-fmt)
+    filters=(
+        manifest::manifest_the_profile_of_the_operation_in_the_whole_corpus
+        corpus::every_corpus_input_formats_idempotently_and_keeps_its_tokens
+        fmt::canonical_sources_are_reported_unchanged
+        "${coverage[@]}"
+    )
 elif (( $# == 0 )); then
     packages=(-p vibra-conformance -p vibra-cli)
     filters=(
