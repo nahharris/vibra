@@ -226,19 +226,22 @@ pub fn parse_source_with(
     let Some(id) = source_id else {
         return parse_uncached(source_id, bytes, options);
     };
-    let cached = TREES.with_borrow(|slot| {
-        let cache = slot.as_ref()?;
-        let tree = cache.trees.get(id)?;
-        (tree.text.as_bytes() == bytes
-            && tree.standard_library == options.standard_library)
-            .then(|| Document {
-                mode: DocumentMode::Source,
-                source_id: Some(id.to_owned()),
-                text: Some(tree.text.clone()),
-                root: Some(tree.root.clone()),
-                diagnostics: Vec::new(),
-                value: None,
-            })
+    let cached = TREES.with_borrow_mut(|slot| {
+        let tree = slot.as_mut()?.trees.get_mut(id)?;
+        if tree.standard_library != options.standard_library {
+            return None;
+        }
+        if tree.text.as_bytes() != bytes {
+            tree.text = relex_body_number(tree, bytes)?.to_owned();
+        }
+        Some(Document {
+            mode: DocumentMode::Source,
+            source_id: Some(id.to_owned()),
+            text: Some(tree.text.clone()),
+            root: Some(tree.root.clone()),
+            diagnostics: Vec::new(),
+            value: None,
+        })
     });
     if let Some(document) = cached {
         return document;
@@ -272,6 +275,50 @@ pub fn parse_source_with(
         });
     }
     doc
+}
+
+// The CST contains kinds and byte spans. Shared root identity across edits
+// certifies that only body literal spellings changed (see module_difference).
+// Restrict replacements to digits within one token. This preserves UTF-8,
+// separators and both neighboring tokens. Relex to catch invalid spellings.
+fn relex_body_number<'a>(tree: &Parsed, bytes: &'a [u8]) -> Option<&'a str> {
+    use crate::{SyntaxKind, TokenKind};
+    let old = tree.text.as_bytes();
+    if old.len() != bytes.len() {
+        return None;
+    }
+    let at = old.iter().zip(bytes).position(|(a, b)| a != b)?;
+    let mut node = tree.root.as_ref();
+    let mut body = false;
+    while !node.children().is_empty() {
+        body |= node.kind() == SyntaxKind::Body;
+        let children = node.children();
+        node = children.get(children.partition_point(|n| n.span().end() <= at))?;
+        if node.span().start() > at {
+            return None;
+        }
+    }
+    let kind = match node.kind() {
+        SyntaxKind::Integer => TokenKind::Integer,
+        SyntaxKind::Float => TokenKind::Float,
+        _ => return None,
+    };
+    let end = node.span().end();
+    if !body
+        || old[end..] != bytes[end..]
+        || old[at..end]
+            .iter()
+            .zip(&bytes[at..end])
+            .any(|(a, b)| a != b && !(a.is_ascii_digit() && b.is_ascii_digit()))
+    {
+        return None;
+    }
+    let text = std::str::from_utf8(bytes).ok()?;
+    let tokens = lex(node.span().text(text)?);
+    (tokens.diagnostics.is_empty()
+        && tokens.tokens.len() == 1
+        && tokens.tokens[0].kind == kind)
+        .then_some(text)
 }
 
 struct Parsed {
@@ -429,5 +476,49 @@ mod cache_tests {
             first.root().unwrap(),
             parse("a", source).root().unwrap()
         ));
+    }
+}
+
+#[cfg(test)]
+mod edit_tests {
+    use super::*;
+
+    #[test]
+    fn relex_preserves_the_full_parse_and_old_snapshot() {
+        let original = "fn leaf returns r: U64 do return 511u64 endfn\n";
+        for (from, to, shared) in [
+            ("511", "510", true),
+            ("511", "123", true),
+            ("511", "1", false),
+            ("u64", "u65", false),
+            ("leaf", "left", false),
+            ("511", "abc", false),
+            ("511", "5 1", false),
+        ] {
+            with_source_cache(|| {
+                let before = parse_source(Some("leaf"), original.as_bytes());
+                assert!(
+                    before.diagnostics().is_empty(),
+                    "{:?}",
+                    before.diagnostics()
+                );
+                let text = original.replace(from, to);
+                let next = parse_source(Some("leaf"), text.as_bytes());
+                let full = parse_uncached(
+                    Some("leaf"),
+                    text.as_bytes(),
+                    SourceOptions::default(),
+                );
+                assert_eq!(next.root(), full.root());
+                assert_eq!(next.diagnostics(), full.diagnostics());
+                assert_eq!(before.text(), Some(original));
+                assert_eq!(next.text(), Some(text.as_str()));
+                assert_eq!(
+                    std::ptr::eq(before.root().unwrap(), next.root().unwrap()),
+                    shared,
+                    "{text}"
+                );
+            });
+        }
     }
 }
