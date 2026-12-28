@@ -130,6 +130,7 @@ class Attempts(unittest.TestCase):
         got = ci.summarize_attempt(attempt(1, 0, [job("macos", 2, 2, 900, "cancelled", ran=False),
                                                   job("test", 2, 4, 50, "failure")], "cancelled"))
         self.assertEqual(got["runner_seconds"], 46)
+        self.assertEqual(got["queue_seconds"], 2)
         self.assertEqual(got["never_started_jobs"], 1)
         self.assertEqual(got["failed_jobs"], ["test"])
 
@@ -140,6 +141,9 @@ class Attempts(unittest.TestCase):
         got = ci.summarize_attempt(live, BASE + timedelta(seconds=70))
         self.assertEqual(got["queued"], [{"name": "lint", "created_at": at(5), "seconds": 65}])
         self.assertEqual(got["runner_seconds"], 60)
+        self.assertEqual(got["queue_seconds"], 71)
+        self.assertEqual(got["jobs"][0]["queue_seconds"], 6)
+        self.assertEqual(got["jobs"][0]["runner_seconds"], 60)
         self.assertEqual(got["never_started_jobs"], 0)
 
     def test_the_finishing_chain_follows_job_eligibility(self):
@@ -382,6 +386,11 @@ class Report(unittest.TestCase):
             attempt(1, 4, [job(name, 4, 5, 100)])])])))
         for bad in ("x|y", "<img", "[l](", "\n::error", "@team"):
             self.assertNotIn(bad, text)
+
+    def test_parallel_wait_and_execution_are_reported_separately(self):
+        jobs = [job("one", 4, 24, 34), job("two", 4, 64, 74)]
+        text = ci.render(self.report(measure([run(1, "a", [attempt(1, 4, jobs)])])))
+        self.assertIn("| 2 | 0 | 1m00s | 1m20s | 20s |", text)
 
     def test_durations(self):
         self.assertEqual([ci.duration(n) for n in (None, 0, 59, 61, 3725)],
