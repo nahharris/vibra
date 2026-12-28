@@ -1,0 +1,12 @@
+id = "V2-TOOL-session-recapture"
+rule = "V2-TOOL-session-recapture"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "05-tooling.md#local-native-development: session_recaptures_edits_and_never_runs_a_stale_target exercises this valid edit, a type error and restoration."
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "accepted"

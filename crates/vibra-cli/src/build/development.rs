@@ -1,5 +1,7 @@
 //! Opt-in local native runner. This executable has no publication operation.
 
+mod session;
+
 use std::ffi::OsString;
 use vibra_workspace::{
     Discovery, Expectations, WorkspaceCapture, is_target_atom, run::prepare_target,
@@ -34,8 +36,18 @@ fn diagnostics(items: &[vibra_diagnostics::Diagnostic]) -> String {
 
 fn run() -> Result<i32, String> {
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
-    let (target, tail) = parse(&args)?;
     let root = std::env::current_dir().map_err(|error| error.to_string())?;
+    if let [flag, rest @ ..] = args.as_slice()
+        && flag == "--session"
+    {
+        let selector = match rest {
+            [] => None,
+            [atom] if atom.to_str().is_some_and(is_target_atom) => atom.to_str(),
+            _ => return Err("usage: vibra-dev --session [TARGET]".to_owned()),
+        };
+        return session::serve(&root, selector);
+    }
+    let (target, tail) = parse(&args)?;
     let capture = WorkspaceCapture::capture(&root, Discovery::Search);
     let snapshot = capture
         .snapshot()
