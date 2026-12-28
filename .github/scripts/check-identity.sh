@@ -2,8 +2,12 @@
 # Separate the test names and child observations from Rust's suite totals.
 set -euo pipefail
 log="$RUNNER_TEMP/identity-audit.log"
-cargo test --locked --offline -p vibra-build --all-features --test it -- \
-    identity:: --show-output | tee "$log"
+if (( $# )); then
+    bash .github/scripts/host-observations.sh "$1" 'identity::' > "$log"
+else
+    cargo test --locked --offline -p vibra-build --all-features --test it -- \
+        identity:: --show-output | tee "$log"
+fi
 tests=(
     a_source_change_moves_the_semantic_identity_and_the_artifact_hash
     a_policy_change_is_visible_separately_from_both
