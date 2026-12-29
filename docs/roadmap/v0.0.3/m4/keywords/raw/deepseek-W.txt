@@ -1,0 +1,12 @@
+1 where
+2 where
+3 where
+4 where
+5 where
+6 where
+7 where
+8 where
+9 where
+10 3
+11 4
+12 7
