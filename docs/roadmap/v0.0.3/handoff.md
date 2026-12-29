@@ -16,13 +16,15 @@ and [round 2](contracts.md#round-2-decisions) and delegated the
 [keyword choices](contracts.md#keyword-decisions). Preserve the selected
 words. The [36-session comparison](m4/keywords/README.md) has separate
 offline checks. Preserve the [interface member direction](contracts.md#interface-member-review).
-Resolve associated constant lookup and scope, the [enum proposal](m4/enums.md)
+Apply the [type assignment and closer rules](contracts.md#type-assignments-and-closers).
+Review `do` for member bodies, associated constant lookup and scope, the [enum proposal](m4/enums.md)
 and its charter implications, the remaining openers, [precondition order](m4/surface.md#contract-guards-s8-open) and the
 [six proposed steps and test boundaries](m4/README.md) before implementation.
 Only design is eligible. Normative approval and qualification remain open.
 Run `python -B docs/roadmap/check_design.py`,
 the offline [study checks](m4/study/README.md#reproduction-and-limits),
 the [keyword graders and identifier inventory](m4/keywords/README.md#reproduce),
+the [type assignment grader](m4/type-slots/README.md) and [semantic checks](m4/README.md#semantic-checks),
 `python -B docs/roadmap/v0.0.3/m4/pilot/score.py` and `git diff --check`.
 Use the common validation commands below for implementation.
 

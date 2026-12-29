@@ -333,6 +333,46 @@ fn recordTest
     match shape case Shape.rectangle(x: w) return w case _ return 0i32 endmatch
 endfn
 
+type Score of I32 endtype
+
+type Pair(T) of {left: T right: T} endtype
+
+fn scores
+  takes {x: I32 y: I32}
+  returns result: Pair(Score)
+  do
+    return Pair(left: Score(x) right: Score(y))
+endfn
+
+fn readFirst(T I)
+  takes {items: I}
+  returns value: Option(T)
+  given {I: Iter(Item: T)}
+  do
+    let Option.some(value: {item _}) be Iter.next(items) else
+      return Option.none()
+    endlet
+    return Option.some(value: item)
+endfn
+
+test "type assignments"
+  do
+    let pair be scores(7i32 9i32) endlet
+    let Score(n) be pair.left endlet
+    assert.equal(7i32 n)
+    let it: Iter(Item: U8) be [2u8] endlet
+    let first be
+      match Iter.next(it)
+        case Option.some(value: {value _})
+          value
+        case Option.none()
+          0u8
+      endmatch
+    endlet
+    assert.equal(2u8 first)
+    assert.equal(Option.some(value: 2u8) readFirst([2u8]))
+endtest
+
 test "data and boundaries"
   do
     let when be 1i32 endlet

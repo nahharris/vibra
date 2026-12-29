@@ -4,7 +4,8 @@
 The [draft](surface.md) reflects [two owner rounds](../contracts.md#syntax-review)
 and the [keyword decisions](../contracts.md#keyword-decisions). See the
 [initial study](study/README.md), [keyword and enum results](keywords/README.md),
-[enum proposal](enums.md) and [remaining decisions](../contracts.md#remaining-decisions).
+[type assignment study](type-slots/README.md), [enum proposal](enums.md)
+and [remaining decisions](../contracts.md#remaining-decisions).
 No new syntax is active.
 M3 qualification is still required. Only design and experiments overlap it.
 
@@ -26,7 +27,7 @@ including negative cases, not tests passed or counts requiring edits.
 
 The [example project](examples/project.vibon) pairs the [draft](surface.md)
 and [enum proposal](enums.md) with runnable examples in the active syntax.
-From the repository root, build the CLI and run the six [tests](examples/tests/examples.vib).
+From the repository root, build the CLI and run the seven [tests](examples/tests/examples.vib).
 
 ```powershell
 cargo build --locked -p vibra-cli
@@ -34,20 +35,25 @@ target/debug/vibra --workspace docs/roadmap/v0.0.3/m4/examples check
 target/debug/vibra --workspace docs/roadmap/v0.0.3/m4/examples test
 ```
 
-On 2026-12-29 the Windows build passed the project check and all six
+On 2026-12-29 the Windows build passed the project check and all seven
 tests. They cover default arguments, absence, nested `try await`, selection
 between two functions, a bodyless interface member with an associated
 return type, a generic invariant, patterns, collection
 types, and stream success and failure using `TestWorld`. The library exports
 [adjust](examples/src/draft/math.vib) so tests also check its default
-through an import.
+through an import. The type assignment test checks the nominal Score wrapper,
+Pair construction, a bound with a fixed associated choice and an interface value.
 
 In disposable copies, zero count failed with `@contract.refuted` and a
 single Option layer in `unwrap` failed with `@type.mismatch`. Removing
 the numeric suffix from `let when be 1i32 endlet` or substituting
 `Option.none()`, `[]` or `[:]` gave `@type.ambiguousInference`.
 Repeating the scale label gave `@type.argumentMismatch` and omitting
-the none arm gave `@pattern.nonExhaustive`.
+the none arm gave `@pattern.nonExhaustive`. Substituting a bare I32 for
+Score gave `@type.argumentMismatch`. Supplying a list of I32 for an iterator
+with Item fixed to U8 gave `@type.mismatch`. Passing that interface value
+itself as the generic receiver gave `@type.unsatisfiedBound`. The positive
+case uses `Iter.next` on the interface value and passes a list to `readFirst`.
 
 These tests exercise the intended computations. They use a nested `if`
 for `elseif`, an explicit condition inside a successful pattern for

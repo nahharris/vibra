@@ -236,7 +236,7 @@ clear winner. The owner chose a consistent grammar across contexts.
 | ID | Status | Depends on | Decision and rationale | M4 steps |
 | --- | --- | --- | --- | --- |
 | S1 | accepted | — | Use prefix application throughout, including types and patterns. Keep arithmetic as named calls such as `(I32.mul x y)`. Today's `f(g (x))` obscures call boundaries. Paired infix and conventional precedence both add a second expression rule. | 01, 03, 05 |
-| S2 | accepted | — | Switch Vibra and VIBON together. Use `:` for types, `=` for values and `[=]` for an empty dictionary. The distinction between `{x: T}` and `{x = v}` becomes visible. Requalify changed canonical bytes and dependent artifacts. | 01–06 |
+| S2 | accepted | — | Switch Vibra and VIBON together. On value bindings use `:` for types, `=` for values and `[=]` for an empty dictionary. The distinction between `{x: T}` and `{x = v}` becomes visible. S2.1 covers type bindings. Requalify changed canonical bytes and dependent artifacts. | 01–06 |
 | S3 | accepted | — | Use `if … do …` with zero or more `elseif … do` clauses and one `endif`. Only discarded results may omit `else`. Use `otherwise … endlet` for binding failure so `else` in `if p do let x = v else … endif` belongs to `if`. No general `cases` form. | 01, 04–05 |
 | S4 | accepted | — | Use `lambda … endlambda` for anonymous functions and `procLambda … endprocLambda` for anonymous procedures. Reserve `fn` and `proc` for named declarations. Distinct openers preserve one grammar each, even when a procedure has an empty effect row. | 01, 04–05 |
 
@@ -277,15 +277,29 @@ limited early returns. The question leaves the multiplicity decision open.
 
 | ID | Status | Depends on | Decision and counterexample | M4 steps |
 | --- | --- | --- | --- | --- |
-| S7.4 | owner direction | S2, S5.1 | Use `type Item endtype` and `type Item of U8 endtype`, and `let width: U64` and `let width: U64 = 8u64`. The enclosing scope constrains one grammar per opener. A module binding cannot omit its initializer. | 01, 04 |
+| S7.4 | owner direction | S2.1, S5.1 | Use `type Item` and `type Item = U8`, and `let width: U64` and `let width: U64 = 8u64`. The enclosing scope constrains one grammar per opener. A module binding cannot omit its initializer. | 01, 04 |
 | S7.5 | selected | S4 | Keep bodyless interface signatures. Omit `abstract`. An empty `do` still has a body and fails the return check. | 01, 04 |
+
+### Type assignments and closers
+
+On 2026-12-29 the owner corrected the closer on `type Item` and clarified
+the meaning of both signs for values and types. This supersedes the draft's
+`of`, colon for associated choices and unconditional declaration closers.
+The [matched exercise](m4/type-slots/README.md) followed that direction.
+The use of `do` for member lists is the draft's proposed way to distinguish
+members from following declarations.
+
+| ID | Status | Depends on | Decision and counterexample | M4 steps |
+| --- | --- | --- | --- | --- |
+| S2.1 | owner direction | S2 | For a type, `:` states a bound and `=` supplies a type. For a value, `:` gives its type and `=` supplies its value. In `where I: (Iter Item = T)`, T is the exact choice, not another bound. A nominal definition retains distinct identity. | 01, 03–05 |
+| S7.7 | owner direction | S7.4 | A form with fixed operands alone takes no closer. One assignment counts as one operand. The draft applies this to bodyless signatures too. A `generic` or `performs` clause or a body requires the typed closer. | 01, 04–05 |
 
 ### Remaining decisions
 
 | ID | Status | Depends on | Choice, recommendation and counterexample | M4 steps |
 | --- | --- | --- | --- | --- |
-| S7 | proposed | S3, S4 | Use `case … endcase` for match arms and `block … endblock` for expressions. The owner's enum suggestion supersedes the earlier `variant` declaration proposal. Member spellings are recorded separately. | 01, 04 |
-| S7.2 | proposed | S1, S2, S6.2 | Use [`enum {…}`](m4/enums.md) for a nonempty choice of cases. Preserve nominal ownership under `type Shape of …`. Fix case arity before substitution so instantiating `T` with a record cannot change calls. | 01, 03–06 |
+| S7 | proposed | S3, S4, S7.7 | Use `case … endcase` for match arms and `block … endblock` for expressions. Use `do` for member bodies so a following `fn` cannot be mistaken for a member of a short type definition. | 01, 04 |
+| S7.2 | proposed | S1, S2.1, S6.2 | Use [`enum {…}`](m4/enums.md) for a nonempty choice of cases. Preserve nominal ownership under `type Shape = enum {…}`. Fix case arity before substitution so instantiating `T` with a record cannot change calls. | 01, 03–06 |
 | S7.3 | proposed | S7.2 | Reopen structural anonymous enums with expected-type-directed constructors and patterns. `(.hit 6i32)` alone leaves other alternatives unknown. This requires a charter and machine-contract change. Named-only is the narrower fallback. | 01–06 |
 | S7.6 | proposed | S7.4 | Associated constants need more than spelling. Specify required typed constants, constant initialization, access and implementation selection, collision checks and machine representation. Two interfaces can both require `width`. Resolve scope before freezing the grammar. | 01, 04–06 |
 | S8 | proposed | S5, S6 | Keep one postcondition. Compare one exclusive `requires … else` with [ordered early returns](m4/surface.md#contract-guards-s8-open) after all static obligations. When two checks fail, the first returns its consequence and skips `ensures`. Preserve order in exported contracts. | 01, 04 |

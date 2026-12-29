@@ -13,6 +13,7 @@ for executable examples written in the current syntax.
 | --- | --- | --- |
 | S1 · Prefix application | `(I32.mul x y)`, `(List T)`, `(Celsius x)` | Values, types and constructor patterns put the head first. Arithmetic uses named calls. |
 | S2 · Types and values | `{size: I32}`, `{size = 2i32}`, `["a" = 1i32]`, `[=]` | Value syntax changes in source and VIBON together. Requalify canonical bytes. |
+| S2.1 · Type bindings | `where T: Ordered`, `type Item = U8`, `(Iter Item = U8)` | A colon gives a bound on a type. An equals sign supplies a type. |
 | S3 · Branch ownership | `if p do a elseif q do b else c endif`, `otherwise … endlet` | A used conditional requires `else`. A binding fallback has its own keyword. |
 | S4 · Anonymous callables | `lambda … endlambda`, `procLambda … endprocLambda` | Each opener identifies one callable kind without inspecting its effect row. |
 
@@ -35,9 +36,11 @@ anonymous alternatives. Other declaration details are [under review](../contract
 ## A page to teach from
 
 Read the first word to know what follows. A keyword selects a built-in
-form. An opening parenthesis starts an application. The colon introduces
-a type. The equals sign supplies a value or a subpattern. A bare function
-name passes the function itself.
+form. An opening parenthesis starts an application. A bare function
+name passes the function itself. In a binding, `:` states the requirement
+and `=` supplies the definition. For a value these are its type and value.
+For a type these are its bound and the type supplied. In a pattern `=`
+introduces the subpattern for a named slot.
 
 ```text
 fn adjust {n: I32 scale: I32 = 3i32} r: I32
@@ -114,7 +117,7 @@ When disabled, the procedure returns zero without reading.
 The table gives fragments. Type variables stand for types in scope and
 value names for inputs of the indicated types. In particular, `a` and `b`
 are I32 values, `v` and `w` share a type, and `Celsius` is a wrapper
-declared by `type Celsius of I32 endtype`. In the constructor row `x` is
+declared by `type Celsius = I32`. In the constructor row `x` is
 an I32 value or a fresh pattern binder, depending on the position.
 
 | Position | Candidate | Boundary |
@@ -127,7 +130,7 @@ an I32 value or a fresh pattern binder, depending on the position.
 | Record pattern | `{name = n}` | Match fields by name. Preserve omissions, coverage and shadowing rules. |
 | Tuple, list, dictionary | `{a b}`, `[a b]`, `["k" = v "k2" = w]` | The first complete item followed by `=` selects a dictionary. Mixed entries fail. Keys can be complete expressions in source. |
 | Empty shapes | `{}`, `[]`, `[=]` | Empty tuple, list and dictionary respectively. Supply an expected type such as `(List I32)` or `(Dict Str I32)` for an empty collection. No empty record spelling. |
-| Type application | `(List T)`, `(Result (List T) E)`, `(Iter Item: U8)` | Named type slots use `:`. Keep existing restrictions on associated-type choices and implementation heads. |
+| Type application | `(List T)`, `(Result (List T) E)`, `(Iter Item = U8)` | Ordinary type arguments are positional. An associated choice supplies an exact type. Keep implementation heads positional. |
 | Callable types | `(Fn {I32 scale: I32} I32)`, `(Proc {Str} (Result Void IoError) {StdoutText})`, `(Intent T {StdinText})` | Required inputs are types, optional ones have names. No default values in the type. Preserve row position and omitted-row diagnostics. |
 
 In value position `(Option.none)` needs an expected type such as
@@ -151,6 +154,53 @@ evaluation order. For a known function `f`, preserve the original order
 by binding `let kValue = (first)` before `(f (second) k = kValue)`.
 If the callee is computed, bind it before either argument. A formatter
 must never make this transformation.
+
+### Type bindings
+
+A type parameter names a type to be supplied. A bound limits the choices.
+An assignment supplies one. These are independent fragments in their
+indicated scopes.
+
+| Position | Value | Type |
+| --- | --- | --- |
+| Requirement | `let width: U64` in an interface | `where T: Ordered` on a generic |
+| Definition | `let width: U64 = 8u64` in an implementation | `type Item = U8` in an implementation |
+| Named argument | `(adjust 8i32 scale = 5i32)` | `(Iter Item = U8)` |
+
+`where I: (Iter Item = T)` reads “I implements Iter with Item exactly T.”
+Here `generic {T I}` introduces the two parameters. The bound on `I` and
+the choice of `Item` have different roles. `(Iter Item: T)` would confuse
+the choice with a bound. No bound is declared on `Item` itself.
+
+With `I` inferred as `(List U8)`, its Iter implementation supplies U8 for
+T. A value annotated `(Iter Item = U8)` instead hides the concrete type.
+It supports `Iter.next` but cannot itself satisfy the generic bound on I.
+Keep the [interface value rules](../../../spec/02-type-system.md#interface-values).
+
+```text
+type Score = I32
+type Pair = {left: T right: T} generic {T} endtype
+
+fn scores {x: I32 y: I32} result: (Pair Score)
+  do
+    return (Pair left = (Score x) right = (Score y))
+endfn
+```
+
+`Score` is a [distinct nominal type](../../../spec/02-type-system.md#declared-types).
+Its definition supplies its representation. Passing a bare I32 where a
+Score is expected still fails. `(Pair Score)` supplies Score positionally
+for T. The two fields describe values, so `left: T` gives a field type
+and `left = (Score x)` supplies a field value. The `generic` clause is
+why `Pair` needs `endtype` and `Score` does not.
+
+Keep [generic inference and restrictions](../../../spec/02-type-system.md#generics).
+There are no transparent aliases, defaulted or named generic arguments,
+explicit type arguments at a function call, or local
+statements that reassign T. Use `type Item` for an associated placeholder.
+The equal sign replaces `of` throughout type definitions. The
+[transfer check](type-slots/README.md) tested the spelling independently
+of these restrictions.
 
 ## Calls, operators and boundaries
 
@@ -332,11 +382,11 @@ avoids interpreting the first application after a name as a binder list.
 
 | Owner | Operand and clause inventory |
 | --- | --- |
-| `fn`, `proc` | Signature, optional `generic`, bounds, guards, declaration metadata and a final `do` body. An interface member can end at `endfn` or `endproc` without a body. External definitions have provider clauses instead of a body. |
+| `fn`, `proc` | Signature, optional `generic`, bounds, guards, declaration metadata and a final `do` body. A bare interface signature ends at its result type. A clause or body requires `endfn` or `endproc`. External definitions have provider clauses instead of a body. |
 | `lambda`, `procLambda` | Same parameters, result, generics, bounds, guards and mandatory body. No name, visibility, docs, provider or self-reference. Each ends with its own typed closer. |
 | Effects | Only `proc`, `procLambda` and `test` admit `performs {…}`. Omission still means the empty ceiling. Calling a procedure builds a plan. `await` runs it in an authorized context. |
-| `type` | Name, optional `of Type`, permitted clauses and `endtype`. Only an interface can omit `of`. A nominal declaration can include [`enum {…}`](enums.md), `generic`, bounds, invariant where allowed, metadata and nested members. Reserve `case` for match arms. |
-| `interface` and `impl` | Name and optional generics for an interface, a single interface type for an implementation. Use `type` for associated types and `let` for associated constants. The enclosing forms end at `endinterface` and `endimpl`. |
+| `type` | One type binding, optionally followed by clauses or a `do` member body. Only an interface declaration may omit `= Type`. A nominal definition can supply an [`enum {…}`](enums.md). Only clauses or a body require `endtype`. |
+| `interface` and `impl` | Name and optional generics for an interface, a single interface type for an implementation. Introduce a sequence of members with `do`. A clause or body requires `endinterface` or `endimpl`. Use `type` for associated types and `let` for associated constants. |
 | `test` | String name and explicit `{}` or `{world: TestWorld}`, optional ceiling, `do` body and `endtest`. Preserve test-only authority and exit rules. |
 | Metadata | Preserve `visibility`, `representation`, `role`, `external`, `symbol`, `native`, `doc`, restricted owners, tag sets and literal classes. `(Intrinsic @i32)` remains library-only. |
 
@@ -344,10 +394,18 @@ Use one schema per opener. In particular `fn` always consumes a name,
 `lambda` never does, `enum` takes a record of alternatives and `case`
 consumes a pattern. Clauses such as `do` are structural markers, not independently
 invocable macros. Vector entries and clauses can repeat only where declared.
-A declaration that can own a body or members always takes its typed closer,
-even when the body is absent. Fixed operands alone suffice for `return`,
-`enum` and simple `use` and `let`. A body's `do` shares its owner's closer.
-Nested `case` owns its own sequence.
+A fixed operand can itself be a complete assignment or signature. Stop
+after that operand unless a labelled clause or variadic body follows.
+Exactly those forms with a clause or body take their owner's typed closer.
+Apply the rule to what is written. `type Item`, `type Item = U8` and a
+bare interface signature have no closer. A default parameter inside the
+parameter vector belongs to that operand. A `performs` clause belongs
+to the procedure and requires `endproc` even on a bodyless member.
+
+The draft uses `do` to begin a member sequence. In `type Score = I32 fn …`
+the function is a sibling of Score. In `type Score = I32 do fn … endfn
+endtype` it is a member. Both parses are independent of indentation.
+A body's `do` shares its owner's closer. Nested `case` owns its own sequence.
 Call parentheses always close, including nullary calls. A variadic body
 is a sequence of statements. Runtime variadic parameters and calls remain
 excluded for v0.0.3. A list is a single ordinary argument.
@@ -359,15 +417,15 @@ determines which parts are required. There is no extra keyword to mark
 a missing definition.
 
 ```text
-interface Packet
-  type Item endtype
+interface Packet do
+  type Item
   let width: U64
-  fn read {packet: Self} result: Item endfn
+  fn read {packet: Self} result: Item
 endinterface
 
-type Octet of U8
-  impl Packet
-    type Item of U8 endtype
+type Octet = U8 do
+  impl Packet do
+    type Item = U8
     let width: U64 = 8u64
     fn read {packet: Self} result: Item
       do
@@ -378,9 +436,9 @@ type Octet of U8
 endtype
 ```
 
-- `type Item endtype` requires a choice. `type Item of U8 endtype` selects
+- `type Item` requires a choice. `type Item = U8` selects
   the existing U8 type. `(Packet.read (Octet 7u8))` therefore returns
-  `7u8`. The outer `type Octet of U8 … endtype` defines a nominal wrapper.
+  `7u8`. The outer `type Octet = U8 do … endtype` defines a nominal wrapper.
   Keep the existing [associated type rules](../../../spec/02-type-system.md#associated-types).
 - A bodyless `fn` or `proc` in an interface requires an implementation.
   A `do` introduces a default body, even if empty. An empty body fails the
@@ -409,7 +467,7 @@ callable shape. Retire `given`. The [declaration test](keywords/README.md#declar
 compares both vocabularies with sharing `where`.
 
 ```text
-type Batch of {item: T count: U32}
+type Batch = {item: T count: U32}
   generic {T}
   where T: Ordered
   invariant lambda {raw: {item: T count: U32}} ok: Bool
