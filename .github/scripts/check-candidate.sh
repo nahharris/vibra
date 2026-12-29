@@ -45,7 +45,7 @@ for features in default harness; do
     flags=()
     if [[ "$features" == harness ]]; then flags=(--features harness); fi
     misuse="$RUNNER_TEMP/bridge-$features.log"
-    cargo test --locked --offline --release -p vibra-nexus-bridge "${flags[@]}" --test it -- misuse:: --show-output | tee "$misuse"
+    cargo test --locked --offline --release -p vibra-nexus-bridge ${flags[@]+"${flags[@]}"} --test it -- misuse:: --show-output | tee "$misuse"
     grep -F 'test misuse::random_misuse_never_panics_and_leaves_the_context_consistent ... ok' "$misuse"
     grep -F 'test misuse::a_misused_host_transfer_is_a_defect_that_reaches_no_driver ... ok' "$misuse"
 done
