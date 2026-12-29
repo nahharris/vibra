@@ -173,6 +173,17 @@ three hosts. Step 08 needs both 03 and 07, plus the C5 decision.
 | 10 | X3-26 | [Published inventory](steps/10.md) | 09 | landed | [#518](https://github.com/nahharris/vibra/pull/518) · `e854fe184` · [Release inputs](evidence/10-inventory.md#independent-calculation) · [installed examples](evidence/10-inventory.md#required-observations) |
 | 11 | X3-27 | [Release audit](steps/11.md) | 10 | landed | [#519](https://github.com/nahharris/vibra/pull/519) · `61e236f0d` · [Audit registration](evidence/11-registration.md) · [Linux streams](evidence/11-streams.md) · [Windows linker paths](evidence/11-paths.md) |
 
+## macOS follow-up
+
+The [candidate job](https://github.com/nahharris/vibra/actions/runs/52271693910/job/161650017726)
+later failed at `check-candidate.sh` line 48. Bash treated the empty feature
+array as unbound under `set -u`. The [integration job](https://github.com/nahharris/vibra/actions/runs/52279446413/job/161705772423)
+passed on `19d50352f` with the ordinary workflow, which omitted the
+optimized candidate sweep. The [single-host replay](https://github.com/nahharris/vibra/actions/runs/52636289690)
+on `fa8faa372` uses `e7a60ce7c` with only the workflow restricted to
+manual macOS and the empty-array expansion corrected. Compare its output
+to the [registration](evidence/11-registration.md) before marking M3 complete.
+
 ## Release audit at integration
 
 The [candidate sweep](https://github.com/nahharris/vibra/actions/runs/52271693910)

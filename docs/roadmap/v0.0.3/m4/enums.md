@@ -1,6 +1,6 @@
 # One type form for named and anonymous enums
 
-**Proposal S7.2–S7.3, 2026-12-29.** The owner suggested applying `enum`
+**Approved design S7.2–S7.3, 2026-12-29.** The owner suggested applying `enum`
 to a record of alternatives. Adopt that shape in the design draft. The
 [charter](../../../spec/00-charter.md#deliberate-exclusions) currently
 excludes anonymous variants. No compiler support is claimed.
@@ -100,7 +100,7 @@ endfn
 `(example)` returns `6i32`. Replacing the initializer with `(.miss)`
 selects the second arm and returns `0i32`.
 
-Recommend `.hit` only as a constructor or pattern head. The leading dot
+Use `.hit` only as a constructor or pattern head. The leading dot
 has no expression on its left. The expected anonymous enum supplies the
 owner at a binding annotation, parameter, field or return slot. A pattern
 uses the scrutinee's type. Reject `let x = (.hit 6i32)` because the value
@@ -136,11 +136,11 @@ access, comment-preserving formatting and revision-bound edits.
 
 ## Release disposition
 
-Treat the declaration spelling and anonymous structural types as separate
-commitments. The first is useful even if the second needs a later gate.
+The owner approved both named declarations and structural anonymous
+types for v0.0.3.
 The [type chapter](../../../spec/02-type-system.md) currently permits only
 named fields or none for declared cases. Even `circle: I32` expands that
-contract. Reopen the [previous deferral](../../scratchpad/blue-sky/debate/ledger.md)
-explicitly before implementation. Reconcile chapters 00–07, manual,
+contract. This supersedes the [previous deferral](../../scratchpad/blue-sky/debate/ledger.md)
+for release planning. Amend the charter before implementation. Reconcile chapters 00–07, manual,
 standard library, tooling schemas, both suites and qualification in the
 [work plan](README.md#step-table). No old syntax alias or automatic upgrade.

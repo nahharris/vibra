@@ -1,12 +1,12 @@
 # M4 · Final Vibra and VIBON syntax pass
 
-**Design open.** The owner requested this release gate on 2026-12-29.
+**Design approved.** The owner requested this release gate on 2026-12-29.
 The [draft](surface.md) reflects [two owner rounds](../contracts.md#syntax-review)
 and the [keyword decisions](../contracts.md#keyword-decisions). See the
 [initial study](study/README.md), [keyword and enum results](keywords/README.md),
 [type assignment study](type-slots/README.md), [enum proposal](enums.md),
 [44-session composition study](composition/README.md)
-and [remaining decisions](../contracts.md#remaining-decisions).
+and [final decisions](../contracts.md#final-syntax-decisions).
 No new syntax is active.
 M3 qualification is still required. Only design and experiments overlap it.
 
@@ -70,8 +70,9 @@ Check those directly in steps 01–05.
 
 ## Step table
 
-Draft for owner review. The [handoff](../handoff.md#resume-design) gives
-checks and base. Step 01 needs the applicable S decisions and graph review.
+The owner approved all six steps and their test boundaries on 2026-12-29.
+Use one standing draft PR from `v0.0.3/m4` into `main`. Integrate steps
+locally and batch pushes. The [handoff](../handoff.md#resume-design) gives checks and base.
 No implementation starts before the specification and M3 prerequisites.
 
 | Step | Package | Guide | Blocked by | Status | PR and merge |
@@ -91,7 +92,7 @@ Change each spelling once across its readers and writers. If a new binder
 or closure cannot be staged without a second grammar, combine the affected
 cutover in the plan before starting. No compatibility bridge.
 
-## Proposed test boundaries
+## Approved test boundaries
 
 | Caller and existing boundary | Observation | Private work and lower-level check |
 | --- | --- | --- |

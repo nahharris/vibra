@@ -1,6 +1,6 @@
 # Vibra v0.0.3
 
-**Pre-alpha, M3 qualification and M4 design.** M1 and M2 established native parity for
+**Pre-alpha, M3 qualification and approved M4 design.** M1 and M2 established native parity for
 the executable corpus on Windows, Linux and macOS. The public
 [`vibra build` command](../../manual/projects.md#build-a-native-executable)
 produces a native executable and its manifest for the current host.
@@ -11,7 +11,7 @@ The interpreter is the semantic reference and runs `run`, `test` and `eval`.
 | M1 | [The whole language on native code](m1/README.md) | [Exited](m1/exit.md) with parity across the interpreter, stepper and linked Windows processes. |
 | M2 | [Three platforms](m2/README.md) | [Exited](m2/exit.md) with 527 executable cases matched on each of Windows x64, Linux x86-64 and macOS arm64. |
 | M3 | [Build, distribution, and cutover](m3/README.md) | `vibra build` with a manifest, byte-identical rebuilds, a clean-machine install, and native execution as a qualified profile. |
-| M4 | [Final Vibra and VIBON syntax pass](m4/README.md) | Open. [Owner decisions](contracts.md#syntax-review) and [keyword experiments](m4/keywords/README.md) inform the [draft](m4/surface.md). The [enum proposal](m4/enums.md), remaining contracts and step review are pending. |
+| M4 | [Final Vibra and VIBON syntax pass](m4/README.md) | [Design approved](contracts.md#final-syntax-decisions), including [enums](m4/enums.md) and the six-step plan. Specification, implementation and qualification remain pending. |
 
 ## Design handoff
 

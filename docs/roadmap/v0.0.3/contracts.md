@@ -304,17 +304,19 @@ interfaces with positional arguments.
 | --- | --- | --- | --- | --- |
 | S7.8 | owner direction | S1, S7.4 | Use [`Type.(Interface args…).member`](m4/surface.md#associated-constant-lookup) to distinguish implementations of the same interface. `Wire.(Encoding U8).width` and `Wire.(Encoding U16).width` select distinct keys even though both results are U64. | 01, 03–06 |
 
-### Remaining decisions
+### Final syntax decisions
 
-The [composition study](m4/composition/README.md) supplies new evidence for
-S7.2, S7.6 and S8. No notation contrast met the predeclared win rule.
-The following recommendations still require review.
+On 2026-12-29 the owner accepted all six recommendations, including the
+test boundaries and the six-step graph. These decisions close design review.
+The [study](m4/composition/README.md) found no cross-model winner among
+the notation alternatives. The rationale below resolves the ties. Step 01
+still has to align the normative chapters and machine contracts.
 
-| ID | Status | Depends on | Choice, recommendation and counterexample | M4 steps |
+| ID | Status | Depends on | Decision and rationale | M4 steps |
 | --- | --- | --- | --- | --- |
-| S7 | proposed | S3, S4, S7.7 | Use `case … endcase` for match arms and `block … endblock` for expressions. Use `do` for member bodies so a following `fn` cannot be mistaken for a member of a short type definition. | 01, 04 |
-| S7.2 | proposed | S1, S2.1, S6.2 | Use [`enum {…}`](m4/enums.md) for a nonempty choice of cases. Preserve nominal ownership under `type Shape = enum {…}`. Fix case arity before substitution so instantiating `T` with a record cannot change calls. | 01, 03–06 |
-| S7.3 | proposed | S7.2 | Reopen structural anonymous enums with expected-type-directed constructors and patterns. `(.hit 6i32)` alone leaves other alternatives unknown. This requires a charter and machine-contract change. Named-only is the narrower fallback. | 01–06 |
-| S7.6 | proposed | S7.4, S7.8 | Always spell the complete interface as in `Octet.Packet.width` or `Wire.(Encoding U8).width`, even for a unique implementation. A new implementation must preserve existing lookups. Specify initialization, collisions and machine representation before adoption. | 01, 03–06 |
-| S8 | proposed | S5, S6 | Prefer [ordered early returns](m4/surface.md#contract-guards-s8-open) after all static obligations. A single combined clause duplicates the first test to select distinct failures. First failure skips `ensures`. Preserve order in exported contracts. Keep one postcondition and one construction predicate. | 01, 04 |
-| S9 | proposed | S1–S4 | Approve or split the [six-step graph and seams](m4/README.md#step-table). A parser-only landing leaves the writer emitting stale bytes. Keep source/data changes coordinated and requalify the final tree. | 01–06 |
+| S7 | accepted | S3, S4, S7.7 | Use `case Pattern [when guard] do … endcase` and `block … endblock` for standalone expression blocks. Introduce member lists with `do` so the next declaration after a short type stays a sibling. | 01, 04 |
+| S7.2 | accepted | S1, S2.1, S6.2 | Adopt [`enum {…}`](m4/enums.md) with unique nonempty alternatives and nominal identity under `type`. A written empty tuple gives zero slots, a written record expands into labels, all other payloads take one argument. Fix arity before substitution. | 01, 03–06 |
+| S7.3 | accepted | S7.2 | Include [structural anonymous enums](m4/enums.md#anonymous-use). Require an expected type for `(.hit 6i32)` and use the subject type in patterns. No inferred unions, widening or implicit nominal conversion. Revise the charter and machine schemas together. | 01–06 |
+| S7.6 | accepted | S7.4, S7.8 | Require the full interface reference even for a unique implementation. Each required constant has one typed, acyclic constant definition per implementation. Share the interface member namespace. Permit lookup through a matching declared bound. Adding another implementation preserves old lookups. | 01, 03–06 |
+| S8 | accepted | S5, S6 | Allow any number of static preconditions first, then any number of [ordered runtime checks](m4/surface.md#contract-guards-s8). First failure returns immediately and skips the postcondition. Preserve order through exports and repeated awaits. At most one `ensures`, one `invariant`, one `performs` and one `where` per type parameter in their respective scopes. | 01, 04 |
+| S9 | accepted | S1–S4 | Use the [six steps and test boundaries](m4/README.md#step-table) in one standing PR. Merge locally into `v0.0.3/m4`. Batch pushes, run affected checks and reserve full three-host requalification for the final inputs. A parser-only cutover would leave stale canonical bytes. | 01–06 |

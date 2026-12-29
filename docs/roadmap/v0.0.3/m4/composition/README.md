@@ -4,7 +4,7 @@
 Teach them with a few complete declarations and calls. All four models
 benefited from seeing a generic declaration. None of the comparisons
 between alternative spellings or contract policies had a clear winner.
-The [decision ledger](../../contracts.md#remaining-decisions) keeps the
+The [decision ledger](../../contracts.md#final-syntax-decisions) keeps the
 recommendations separate from approval.
 
 We ran 44 fresh sessions, one first answer each, with no missing runs,
@@ -109,7 +109,7 @@ One other answer added punctuation and one repeated the single form.
 Item 24 asked for a yes/no judgment only. Neither task tested multiple
 runtime consequences on exit or construction.
 
-**S8.** Prefer [ordered requires](../surface.md#contract-guards-s8-open).
+**S8.** Prefer [ordered requires](../surface.md#contract-guards-s8).
 Keep each failure next to its test. First failure returns immediately and
 skips the body and postcondition. With one combined check the fallback
 has to inspect the first predicate again to choose the error. Keep one

@@ -1,6 +1,6 @@
 # Vibra and VIBON syntax draft
 
-**Design, 2026-12-29.** This draft incorporates the owner's
+**Approved design, 2026-12-29.** This draft incorporates the owner's
 [first](../contracts.md#round-1-decisions) and [second](../contracts.md#round-2-decisions)
 rounds of decisions and the [keyword study](keywords/README.md).
 The [charter](../../../spec/00-charter.md) and [source chapter](../../../spec/01-source-language.md)
@@ -31,7 +31,7 @@ for generic bounds, `invariant` for construction predicates and `let`
 for local and module bindings. The [member review](#interface-members)
 keeps `type` and `let` for associated declarations and omits `abstract`.
 See the [enum proposal](enums.md) for named and
-anonymous alternatives. Other declaration details are [under review](../contracts.md#remaining-decisions).
+anonymous alternatives. See the [final owner decisions](../contracts.md#final-syntax-decisions).
 
 ## A page to teach from
 
@@ -303,7 +303,7 @@ single carrier unchanged. No implicit return appears in a callable. No standalon
   branches. `else if` starts a nested expression with its own `endif`.
   A general `cases` adds a repeated wrapper to the common two-way test
   and overlaps `match`. [Exploration](pilot/README.md) found no clear gain.
-- **Guard semantics accepted in S7.1.** The proposed `case … endcase`
+- **Guard semantics accepted in S7.1.** The `case … endcase`
   form has an optional `when` guard and a statement body. Evaluate the
   subject once and test arms in order. Only a successful pattern makes
   its bindings available to the certified Bool predicate. A false result
@@ -448,7 +448,7 @@ endtype
   A `do` introduces a default body, even if empty. An empty body fails the
   return check. Outside interfaces, ordinary definitions still require a
   body. Preserve the [external definition rules](../../../spec/01-source-language.md#external-definitions).
-- **Proposed constant semantics.** The interface requires a named, typed
+- **Constant semantics.** The interface requires a named, typed
   constant. Each implementation supplies it once with the same type after
   substitution and a [constant expression](../../../spec/02-type-system.md#constant-expressions-and-constant-patterns).
   Both bindings end after their assignment form. Reject unknown, duplicate,
@@ -501,7 +501,7 @@ also gives `Wire.(Encoding U16).zero` type U16 and value `0u16`.
   Require a known concrete receiver or a type parameter with that bound.
   Associated type choices belong to the selected implementation. Reject
   labels in this selector just as in an `impl` target.
-- **Draft canonical rule.** Require the arguments even with a single
+- **Canonical rule.** Require the arguments even with a single
   implementation. `Wire.Encoding.width` is incomplete. Adding another
   implementation must leave an existing reference valid. Reject a missing
   key such as `Wire.(Encoding U32).width`, wrong arity and redundant
@@ -510,7 +510,7 @@ also gives `Wire.(Encoding U16).zero` type U16 and value `0u16`.
 
 The [study](composition/README.md#associated-constants) tested qualification
 with plain interface names. The owner supplied the applied spelling after
-the study. Exported contracts, tooling and compiled representation remain open.
+the study. Step 01 must specify exported contracts, tooling and compiled representation.
 
 ### Bounds and invariants
 
@@ -537,12 +537,12 @@ representation's concrete U32 field. `(Batch item = "tea" count = 2u32)`
 satisfies both. A zero count fails the static obligation even though Str
 implements Ordered. An unproved count needs evidence before construction.
 
-### Contract guards (S8, open)
+### Contract guards (S8)
 
 Today's [guard rules](../../../spec/02-type-system.md#guards-with-else)
 allow one precondition. The original draft kept one `requires … else`
-exclusive to avoid competing early returns. The following alternative
-makes priority explicit.
+exclusive to avoid competing early returns. S8 permits repeated checks
+and resolves priority by source order.
 
 ```text
 fn validate {known: Bool enabled: Bool} status: Str
@@ -560,7 +560,7 @@ clauses changes that result. For a procedure run the checks on every
 `await`. Preserve order in interface implementations, callable values,
 exported contracts and tooling. Reordering is a behavior change.
 
-Under this option, put all bare `requires` first. Each is a separate
+Put all bare `requires` first. Each is a separate
 proof obligation at the call or plan construction, with its own source
 span. The caller proves all of them even if an entry check could return
 early. A runtime check cannot discharge a static obligation. Conversion
@@ -570,12 +570,13 @@ every bare precondition under the existing
 A caller can rely on a proved body postcondition only when it can also
 establish that no entry check returned early, subject to GUARD-7.
 
-Keep one `ensures`. Predicates and consequences require certification.
+Allow at most one `ensures` per callable, one `invariant` per type and
+one `performs` per eligible declaration. Predicates and consequences require certification.
 Each `requires` or `ensures` consequence has the callable's result type.
 In `invariant predicate else value endinvariant` the consequence is a
 constant error value. The [study](composition/README.md#contracts) supports
 keeping the failure path next to each test as a design preference. The
-comparison was inconclusive across models. Repetition remains proposed.
+comparison was inconclusive across models. The owner chose ordered entry checks.
 
 ### A complete teaching example
 
@@ -600,7 +601,7 @@ endfn
 
 `(probe)` returns `{true false}`. The body proves `accepted` by returning
 `true`. The second call returns `false` on entry and skips that postcondition.
-This illustrates proposed S8. The [current-language test](composition/witness.vib)
+This illustrates S8. The [current-language test](composition/witness.vib)
 combines the two checks because both have the same fallback.
 
 ## VIBON and tools

@@ -8,23 +8,21 @@ are local to a milestone. X3 numbers remain stable across the release.
 
 ## Resume design
 
-**Syntax, 2026-12-29.** Refreshed main at `c40049505`. M3's
-[integration record](m3/README.md) still lists macOS pending at merge.
-Recheck before claiming its gate. The [M4 study](m4/study/README.md) is
-complete with two missing sessions. The owner answered [round 1](contracts.md#round-1-decisions)
-and [round 2](contracts.md#round-2-decisions) and delegated the
-[keyword choices](contracts.md#keyword-decisions). Preserve the selected
-words. The [36-session comparison](m4/keywords/README.md) has separate
-offline checks. Preserve the [interface member direction](contracts.md#interface-member-review).
-Apply the [type assignment and closer rules](contracts.md#type-assignments-and-closers).
-The [44-session study](m4/composition/README.md) favors worked examples.
-Keep its tasks separate from step 05. Replay the [graders and current-language tests](m4/composition/README.md#replay).
-Preserve [applied interface selectors](m4/surface.md#associated-constant-lookup)
-under S7.8. The benchmark covered only plain interface names.
-Review `do` for member bodies, the remaining constant semantics, the [enum proposal](m4/enums.md)
-and its charter implications, the remaining openers, [precondition order](m4/surface.md#contract-guards-s8-open) and the
-[six proposed steps and test boundaries](m4/README.md) before implementation.
-Only design is eligible. Normative approval and qualification remain open.
+**Syntax, 2026-12-29.** The owner [approved all six decisions](contracts.md#final-syntax-decisions),
+including the [six-step graph and test boundaries](m4/README.md#step-table).
+Base `origin/main` at `c40049505`. Integrate locally on `v0.0.3/m4` and
+use one standing draft PR to main. Run focused checks and batch pushes.
+Keep the [keyword choices](contracts.md#keyword-decisions) and
+[applied selectors](m4/surface.md#associated-constant-lookup). Preserve the
+[44-session study](m4/composition/README.md) separately from step 05.
+
+Verify the [M3 macOS replay](m3/README.md#macos-follow-up) before claiming
+its gate. The next M4 work is [01](m4/steps/01.md), including the charter
+change for anonymous enums, coordinated grammar and machine schemas,
+diagnostics and independent positive and negative vectors. The current
+specification still governs until that change lands. No M4 implementation
+or release qualification is claimed.
+
 Run `python -B docs/roadmap/check_design.py`,
 the offline [study checks](m4/study/README.md#reproduction-and-limits),
 the [keyword graders and identifier inventory](m4/keywords/README.md#reproduce),
@@ -42,7 +40,7 @@ M2 records changed between that freeze and the merge. The
 host and 527 matches per executor, with no pending, unavailable or failed
 execution. These counts describe M2.
 
-**Current assignment.** [Standing PR #503](https://github.com/nahharris/vibra/pull/503)
+**Historical M3 assignment.** [Standing PR #503](https://github.com/nahharris/vibra/pull/503)
 collects the M3 step PRs. [M3 01](m3/steps/01.md) records the
 [owner answers](contracts.md#decision-round) and the
 [independent vectors](m3/evidence/01-build-contract.md) and merged as
