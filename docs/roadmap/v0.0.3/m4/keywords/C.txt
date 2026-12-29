@@ -1,0 +1,36 @@
+Notation exercise. Use only this card. The grammar has six roles.
+Generic interface requirement: where T: Printable
+Type validity predicate: where (positive raw)
+Ordinary conditional: if ready do a else b endif
+Guarded match arm: case n when (valid n) do return n endcase
+Immutable module binding: def limit: I32 = 4
+Immutable local binding: let size: I32 = 2
+A generic type can have BOTH a requirement and a predicate, in that order.
+A false arm guard skips its arm. Only the six leading or marker words
+for these roles and do, else, endif, case, return, endcase, type, of, endtype
+are reserved. A reserved word cannot be an identifier. Different roles
+may use the same word. Unlisted words are legal identifiers.
+
+Write 18 numbered lines, each number followed by a space and the answer.
+No commentary or fences. Use exact names. Each task is independent.
+1 Write a module binding for floor of type I32 with value 7.
+2 Write just the type predicate clause for (bounded raw).
+3 Write a match arm binding z, guarded by (small z), returning z.
+4 Write a local binding for cap of type I32 with value 5.
+5 Write just the interface requirement for U implementing Ordered.
+6 Write an ordinary conditional on ok yielding left if true, right otherwise.
+7 Write both clauses for V implementing Sized and (full raw), on one line.
+8 Correct this module binding, changing only its first word if needed: let base: I32 = 8
+9 Correct the guard word if needed: case x if (large x) do return x endcase
+10 Correct the predicate word if needed: where (finite raw)
+11 Classify the two clauses below, in order, with B for interface requirement
+and P for type predicate. Answer with two space-separated letters.
+where K: Hashable where (ok raw)
+12 For this arm, answer with the returned number if good is false, or NEXT if skipped.
+case x when (good x) do return 6 endcase
+13 Is this a valid module binding? Answer YES or NO: def max: I32 = 3
+14 Is this a valid predicate clause? Answer YES or NO: invariant (finite raw)
+15 Is this a valid arm? Answer YES or NO: case x when (fits x) do return x endcase
+16 Is when a legal local variable name? YES or NO.
+17 Is invariant a legal local variable name? YES or NO.
+18 Is def a legal local variable name? YES or NO.
