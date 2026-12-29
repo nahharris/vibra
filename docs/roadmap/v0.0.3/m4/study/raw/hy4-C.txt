@@ -1,0 +1,12 @@
+1 fn adjust {n: I32 scale: I32 = 3} r: I32 do return ((n - 2) * scale) endfn
+2 let jobs: (List I32) = (queue step (step) cap = (x + (y * 4)))
+3 let ys = (transform xs {u: I32} z: I32 do return (norm u) endlambda)
+4 let label = if fast do 7 elseif safe do 5 else 0 endif
+5 match data case (Box.some value = a) do return (adjust a scale = 6) endcase case (Box.none) do return 1 endcase endmatch
+6 {ids = [3 8] sizes = ["s" = 4 "m" = 9] rest = [=]}
+7 let (Box.some value = t) = (fetch) otherwise return 9 endlet return ((pick t) b)
+8 3 1
+9 get, chosen, stamp, calc, put
+10 8
+11 NO
+12 YES
