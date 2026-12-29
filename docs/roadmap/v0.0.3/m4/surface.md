@@ -90,7 +90,7 @@ uses ordinary calls. These examples spell the same concepts in every context.
 | Tuple, list, dictionary | `{a b}`, `[a b]`, `["k" = v "k2" = w]` | The first complete item followed by `=` selects a dictionary. Mixed entries fail. Keys can be complete expressions in source. |
 | Empty shapes | `{}`, `[]`, `[=]` | Empty tuple, list and dictionary respectively. No empty record spelling. |
 | Type application | `(List T)`, `(Result (List T) E)`, `(Iter Item: U8)` | Named type slots use `:`. Keep existing restrictions on associated-type choices and implementation heads. |
-| Callable types | `(Fn {I32 scale: I32} I32)`, `(Proc {Str} Void {Write})`, `(Intent T {Read})` | Required inputs are types, optional ones have names. No default values in the type. Preserve row position and omitted-row diagnostics. |
+| Callable types | `(Fn {I32 scale: I32} I32)`, `(Proc {Str} (Result Void IoError) {StdoutText})`, `(Intent T {StdinText})` | Required inputs are types, optional ones have names. No default values in the type. Preserve row position and omitted-row diagnostics. |
 
 An equals sign belongs to its enclosing production. `x = y` is never an
 expression or a mutation. Equality remains a call. No punctuation is
@@ -215,24 +215,44 @@ fn choose {a: T b: T preferLeft: Bool = true} selected: T
   do
     return if preferLeft do a else b endif
 endfn
-
-proc visit {input: Str} result: Void
-  performs {Write}
-  do
-    await (write input)
-    return void
-endproc
-
-let action = procLambda {input: Str} result: Void
-  performs {Write}
-  do
-    await (write input)
-    return void
-endprocLambda
 ```
 
-The generic and effect names illustrate syntax, with suitable declarations
-in scope. A named callable takes a name, a parameter vector (even `{}`),
+The caller supplies `write` as a procedure argument. Its type records the
+same [effect ceiling](../../../spec/03-effects.md#effect-ceilings) as `visit`.
+
+```text
+use @std.io.StdoutText
+use @std.io.IoError
+
+proc visit {
+  input: Str
+  write: (Proc {Str} (Result Void IoError) {StdoutText})
+} outcome: (Result Void IoError)
+  performs {StdoutText}
+  do
+    return await (write input)
+endproc
+
+proc run {out: StdoutText input: Str} outcome: (Result Void IoError)
+  performs {StdoutText}
+  do
+    let write = procLambda {text: Str} sent: (Result Void IoError)
+      performs {StdoutText}
+      do
+        return await (StdoutText.write out text)
+    endprocLambda
+    return await (visit input write)
+endproc
+```
+
+`run` receives the grant `out` and the anonymous procedure captures it.
+`performs` limits the effects a body can perform. It supplies neither the
+callback nor the grant. Both procedures pass the write result back to the
+caller, including any I/O error. See the [callback case](../../../../conformance/cases/EFFECT/V2-EFFECT-callback-row-exact/tree/src/app/main.vib)
+and the [standard write signature](../../../../conformance/cases/EFFECT/V2-EFFECT-std-each-interface/tree/src/app/main.vib)
+in today's syntax.
+
+A named callable takes a name, a parameter vector (even `{}`),
 and a result binding. Its anonymous counterpart drops exactly the name.
 No `takes`, `labelled`, `returns` or `be` in these positions. The result
 name is available only to the postcondition, including its consequence.
