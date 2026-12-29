@@ -240,20 +240,40 @@ clear winner. The owner chose a consistent grammar across contexts.
 | S3 | accepted | — | Use `if … do …` with zero or more `elseif … do` clauses and one `endif`. Only discarded results may omit `else`. Use `otherwise … endlet` for binding failure so `else` in `if p do let x = v else … endif` belongs to `if`. No general `cases` form. | 01, 04–05 |
 | S4 | accepted | — | Use `lambda … endlambda` for anonymous functions and `procLambda … endprocLambda` for anonymous procedures. Reserve `fn` and `proc` for named declarations. Distinct openers preserve one grammar each, even when a procedure has an empty effect row. | 01, 04–05 |
 
-### Remaining decisions
+### Round 2 decisions
 
-Round 2 was asked on 2026-12-29. Questions 1–4 correspond to S5, S6,
-S6.1 and S7.1 respectively. The spelling of bounds and their multiplicity
-are separate decisions. S7 covers the remaining opener inventory. Review
-S8 after S5 and S6, then check the size, dependencies and test boundaries
-of S9 against the resulting scope.
+On 2026-12-29 the owner accepted questions 1, 3 and 4 of the second
+syntax round in the review conversation. For question 2 the owner requested
+evidence about shared versus role-specific words, learning cost and names
+lost to programs. The draft uses `when` for the accepted guard. Testing
+`if` as a counterfactual does not reopen guard semantics. The follow-up
+below records the benchmark-based vocabulary choices.
 
 | ID | Status | Depends on | Choice, recommendation and counterexample | M4 steps |
 | --- | --- | --- | --- | --- |
-| S5 | open | S1, S2 | Prefer one parameter vector and positional arguments before labels. Existing `f(k: first() second())` cannot be reordered safely. Preserve explicit temporaries when re-authoring, or keep interleaving. Use lists for runtime varargs unless a separate contract lands. | 01, 03–04 |
-| S6 | open | S2, S4 | Prefer `where T: I` for bounds and `invariant` for type predicates. Reusing `where` alone would erase type invariants. Alternative is today's `given` and `where`. | 01, 04 |
-| S6.1 | open | S2 | Keep one interface bound per parameter or design multiple bounds now? Prefer deferring `T: {I J}` until the checker can resolve a member declared by both interfaces. | 01, 04 |
-| S7 | proposed | S3, S4 | Prefer `case … endcase` for match arms, `variant` for constructors, `block` for expressions, distinct associated-type forms and an explicit abstract clause. Reusing `case` would give it two grammars. Alternative is to rename the arm opener instead. | 01, 04 |
-| S7.1 | open | S3, S4 | Prefer `when` with a certified Bool predicate. A false guard continues to the next arm. A guarded `some` can reject a matching value and cannot prove coverage. Alternatives are nested conditionals or a separate design for effectful guards. | 01, 04–05 |
+| S5 | accepted | S1, S2 | One parameter vector. Required positionals precede defaulted labels in declarations and calls. Preserve written evaluation order. Re-author `f(k: first() second())` with ordered temporaries. Use lists for runtime varargs. Macro bodies may still contain any number of statements. | 01, 03–04 |
+| S6.1 | accepted | S2 | At most one interface bound per parameter for v0.0.3. Reject `T: {I J}`. Multiple bounds would need rules for shared member names. | 01, 04 |
+| S7.1 | accepted | S3, S4 | Include `case … when` with a certified Bool predicate. A false guard continues to the next arm. A guarded `some` can reject a matching value and cannot establish exhaustiveness. | 01, 04–05 |
+
+### Keyword decisions
+
+On 2026-12-29 the owner delegated all three vocabulary decisions to the
+agent using the benchmarks. These are draft selections under that delegation.
+The [study](m4/keywords/README.md) gives the scores, limits and tie-breaks.
+Do not repeat the vocabulary vote. Normative approval remains separate.
+
+| ID | Status | Depends on | Decision and counterexample | M4 steps |
+| --- | --- | --- | --- | --- |
+| S6 | selected | S2, S4 | Use `where T: I` for bounds and `invariant` for construction predicates. Retire `given`. A generic type may need both clauses. This pair scored highest in declaration repair, with three models tied. | 01, 04 |
+| S6.2 | selected | S3, S6, S7.1 | Use contextual markers only at unique clause boundaries, including `when` and `invariant`. Preserve the identifier in `let when = 1`. Global reservation would also break existing `variant` fields if that marker were introduced. Keep independent openers and typed closers reserved. | 01–05 |
+| S5.1 | selected | S5 | Keep `let` in both scopes. Both bind immutable values. A module binding requires a named, typed target and a pure initializer. A local pattern can fail. No writing gain justified adding `def`. | 01, 04 |
+
+### Remaining decisions
+
+| ID | Status | Depends on | Choice, recommendation and counterexample | M4 steps |
+| --- | --- | --- | --- | --- |
+| S7 | proposed | S3, S4 | Use `case … endcase` for match arms, `block` for expressions, distinct associated-type forms and an explicit abstract clause. The owner's enum suggestion supersedes the earlier `variant` declaration proposal. | 01, 04 |
+| S7.2 | proposed | S1, S2, S6.2 | Use [`enum {…}`](m4/enums.md) for a nonempty choice of cases. Preserve nominal ownership under `type Shape of …`. Fix case arity before substitution so instantiating `T` with a record cannot change calls. | 01, 03–06 |
+| S7.3 | proposed | S7.2 | Reopen structural anonymous enums with expected-type-directed constructors and patterns. `(.hit 6)` alone leaves other alternatives unknown. This requires a charter and machine-contract change. Named-only is the narrower fallback. | 01–06 |
 | S8 | proposed | S5, S6 | Repeated static preconditions can be conjoined if individually attributable. Keep a single consequence-bearing guard and one postcondition. Two failing consequences could return different errors. Alternative is today's one guard. | 01, 04 |
 | S9 | proposed | S1–S4 | Approve or split the [six-step graph and seams](m4/README.md#step-table). A parser-only landing leaves the writer emitting stale bytes. Keep source/data changes coordinated and requalify the final tree. | 01–06 |

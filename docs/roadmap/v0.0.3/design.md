@@ -51,8 +51,9 @@ responsible. See [M1](m1/README.md#step-table), [M2](m2/README.md#step-table),
 
 ## Implementation decisions
 
-The [M4 draft](m4/surface.md) incorporates the owner's [first four
-decisions](contracts.md#round-1-decisions). The [remaining contracts](contracts.md#remaining-decisions)
+The [M4 draft](m4/surface.md) incorporates [two decision rounds](contracts.md#syntax-review)
+and [benchmark-based vocabulary choices](contracts.md#keyword-decisions).
+The [enum proposal](m4/enums.md), [remaining contracts](contracts.md#remaining-decisions)
 and test boundaries await review. The active specification still governs
 the compiler.
 

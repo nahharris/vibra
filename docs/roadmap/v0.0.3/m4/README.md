@@ -1,9 +1,11 @@
 # M4 · Final Vibra and VIBON syntax pass
 
 **Design open.** The owner requested this release gate on 2026-12-29.
-The owner accepted [S1–S4](../contracts.md#round-1-decisions) for the
-[draft](surface.md). Read the [model study](study/README.md) alongside the
-[remaining decisions](../contracts.md#remaining-decisions). No new syntax is active.
+The [draft](surface.md) reflects [two owner rounds](../contracts.md#syntax-review)
+and the [keyword decisions](../contracts.md#keyword-decisions). See the
+[initial study](study/README.md), [keyword and enum results](keywords/README.md),
+[enum proposal](enums.md) and [remaining decisions](../contracts.md#remaining-decisions).
+No new syntax is active.
 M3 qualification is still required. Only design and experiments overlap it.
 
 ## Baseline

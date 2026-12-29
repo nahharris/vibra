@@ -16,6 +16,7 @@ const CANDIDATES: &[&str] = &[
     "procLambda",
     "endprocLambda",
     "endcase",
+    "enum",
     "variant",
     "generic",
     "block",

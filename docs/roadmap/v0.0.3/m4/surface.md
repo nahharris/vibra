@@ -1,9 +1,10 @@
 # Vibra and VIBON syntax draft
 
-**Design, 2026-12-29.** The owner accepted [four decisions](../contracts.md#round-1-decisions)
-for this draft. The [charter](../../../spec/00-charter.md) and
-[source chapter](../../../spec/01-source-language.md) still govern the
-compiler. The [model results](study/README.md) explain the evidence.
+**Design, 2026-12-29.** This draft incorporates the owner's
+[first](../contracts.md#round-1-decisions) and [second](../contracts.md#round-2-decisions)
+rounds of decisions and the [keyword study](keywords/README.md).
+The [charter](../../../spec/00-charter.md) and [source chapter](../../../spec/01-source-language.md)
+still govern the compiler.
 
 ## Accepted direction
 
@@ -14,9 +15,19 @@ compiler. The [model results](study/README.md) explain the evidence.
 | S3 · Branch ownership | `if p do a elseif q do b else c endif`, `otherwise … endlet` | A used conditional requires `else`. A binding fallback has its own keyword. |
 | S4 · Anonymous callables | `lambda … endlambda`, `procLambda … endprocLambda` | Each opener identifies one callable kind without inspecting its effect row. |
 
-The examples below combine these decisions with [open proposals](../contracts.md#remaining-decisions).
-In particular, parameter layout, argument ordering, generic bounds, match
-guards and the remaining declaration keywords still need review.
+The owner also settled three rules in round 2.
+
+- **S5** uses one parameter vector. Required positional arguments come
+  before defaulted labels, both in declarations and at calls. Pass a list
+  for a variable number of runtime values.
+- **S6.1** allows at most one interface bound per type parameter.
+- **S7.1** accepts `when` with a certified Bool guard. False continues
+  matching. A guarded arm cannot prove coverage.
+
+The [keyword decisions](../contracts.md#keyword-decisions) select `where`
+for generic bounds, `invariant` for construction predicates and `let`
+for both binding scopes. See the [enum proposal](enums.md) for named and
+anonymous alternatives. Other declaration details are [under review](../contracts.md#remaining-decisions).
 
 ## A page to teach from
 
@@ -86,9 +97,16 @@ expression or a mutation. Equality remains a call. No punctuation is
 inferred from indentation. A label has an identifier on its left in calls
 and records. A dictionary key need not be an identifier. A type annotation
 is meaningful only where a type is admitted. Thus `(f a = b)` has one
-labelled argument and `(f a b)` has two positional arguments. The proposed
-ordering rule in S5 would reject `(f a = b c)`. Constructor fields can be
+labelled argument and `(f a b)` has two positional arguments. S5 rejects
+`(f a = b c)` because a positional follows a label. Constructor fields can be
 mandatory labels even though ordinary callable labels have defaults.
+
+Today a call can interleave labels and positional arguments. Rewriting
+`f(k: first() second())` as `(f (second) k = (first))` would change
+evaluation order. For a known function `f`, preserve the original order
+by binding `let kValue = (first)` before `(f (second) k = kValue)`.
+If the callee is computed, bind it before either argument. A formatter
+must never make this transformation.
 
 ## Calls, operators and boundaries
 
@@ -166,13 +184,12 @@ the awaited plan. No implicit return appears in a callable. No standalone
   branches. `else if` starts a nested expression with its own `endif`.
   A general `cases` adds a repeated wrapper to the common two-way test
   and overlaps `match`. [Exploration](pilot/README.md) found no clear gain.
-- **Proposed in S7 and S7.1.** `case` is a nested form with its own
-  optional guard and statement body.
-  Evaluate the subject once, test arms in order, expose bindings to the
-  guard, continue on false. A guard cannot establish exhaustiveness.
+- **Guard semantics accepted in S7.1.** The proposed `case … endcase`
+  form has an optional `when` guard and a statement body. Evaluate the
+  subject once and test arms in order. Only a successful pattern makes
+  its bindings available to the certified Bool predicate. A false result
+  continues to the next arm. Only unguarded arms contribute to coverage.
   An earlier unguarded covering arm can make a guarded arm unreachable.
-  Proposed `when` requires a certified Bool predicate. Guarded arms change
-  semantics and need a separate contract before adoption.
 
 ```text
 match item
@@ -184,9 +201,10 @@ match item
 endmatch
 ```
 
-The second arm is necessary even when the first pattern matches every
-`some`. Without approval for guards, use a nested `if` inside one `some` arm.
-This preserves existing coverage semantics without inventing a fallback.
+For a positive payload the first arm runs. For zero or a negative payload
+the first pattern succeeds but its guard fails, so the second arm runs.
+For `none` the first guard is never evaluated. Removing the second arm
+leaves the match non-exhaustive.
 
 ## Declarations, contracts and the rest of the surface
 
@@ -227,30 +245,39 @@ avoids interpreting the first application after a name as a binder list.
 | `fn`, `proc` | Signature, optional `generic`, bounds, guards, declaration metadata and a final `do` body. A bodyless abstract member uses an explicit `abstract` clause and its owner's closer. External definitions have provider clauses instead of a body. |
 | `lambda`, `procLambda` | Same parameters, result, generics, bounds, guards and mandatory body. No name, visibility, docs, provider or self-reference. Each ends with its own typed closer. |
 | Effects | Only `proc`, `procLambda` and `test` admit `performs {…}`. Omission still means the empty ceiling. Calling a procedure builds a plan. `await` runs it in an authorized context. |
-| `type` | Name, optional `generic`, either `of Type` or repeated `variant name {fields}` (use `{}` for none), bounds, `invariant`, metadata and nested members. `endtype`. Reserve `case` exclusively for a match arm. |
+| `type` | Name and `of Type`, including the proposed [`enum {…}` type form](enums.md). Optional `generic`, bounds, invariant where allowed, metadata and nested members. `endtype`. Reserve `case` for match arms. |
 | `interface` and `impl` | Name and optional generics for an interface, a single interface type for an implementation. Contained declarations end at `endinterface` or `endimpl`. Replace associated `type` overloads by `associated Item` for a declaration and `chooseType Item: U8` for a choice. Both have fixed arity. |
 | `test` | String name and explicit `{}` or `{world: TestWorld}`, optional ceiling, `do` body and `endtest`. Preserve test-only authority and exit rules. |
 | Metadata | Preserve `visibility`, `representation`, `role`, `external`, `symbol`, `native`, `doc`, restricted owners, tag sets and literal classes. `(Intrinsic @i32)` remains library-only. |
 
 Use one schema per opener. In particular `fn` always consumes a name,
-`lambda` never does, `variant` describes a constructor and `case` consumes
-a pattern. Clauses such as `do` are structural markers, not independently
+`lambda` never does, `enum` takes a record of alternatives and `case`
+consumes a pattern. Clauses such as `do` are structural markers, not independently
 invocable macros. Vector entries and clauses can repeat only where declared.
 The general closer rule is fixed positional forms stop at their last operand.
 An opener owning named clauses or a sequence ends at `end` plus its exact
 name. A body's `do` shares that closer. Nested `case` owns its own sequence.
 Call parentheses always close, including nullary calls. A variadic body
-is a sequence of statements. Runtime variadic arguments need a parameter
-type, binding and evaluation contract. Pass a list for now.
+is a sequence of statements. Runtime variadic parameters and calls remain
+excluded for v0.0.3. A list is a single ordinary argument.
 
-**Bounds and invariants (S6 and S6.1).** Current `given {T: I}` expresses a bound
-and `where` protects a type's invariant. Rename them together to `where T: I`
-and `invariant predicate` if adopting the proposed vocabulary. Keep the
-existing invariant predicate's callable shape. For multiple parameters use
-one bound per clause. `where T: {I J}` cannot mean intersection without
-new rules for member collisions, associated types and dispatch. Hold it
-outside the spelling change. Retaining `given` and `where` in their current
-roles costs less migration and is the fallback.
+**Bounds and invariants.** S6.1 permits separate bounds on different
+parameters and rejects `where T: {I J}` as well as two bounds on the same
+parameter. Use `where T: I` for an interface requirement and
+`invariant predicate` for construction. Preserve the existing predicate's
+callable shape. Retire `given`. The [declaration test](keywords/README.md#declaration-repair)
+compares both vocabularies with sharing `where`.
+
+```text
+type Container of T
+  generic {T}
+  where T: Sized
+  invariant lambda {raw: T} ok: Bool do return (fits raw) endlambda
+endtype
+```
+
+The bound restricts the choice of `T`. A particular value can still fail
+the invariant. Both clauses can occur in the same declaration.
 
 **Contract guards (S8).** Allow repeated static `requires predicate` in written order only after
 defining their conjunction, individual failure spans and exported contract
@@ -294,8 +321,17 @@ migration or changes to historical evidence.
 
 Keep UTF-8 and separator diagnostics, `//` comments, doc strings, number
 ranges, names, discards, import resolution, case convention and field access.
-Review all new reserved words against source identifiers, data field names
-and generated schemas. Reject a mismatched closer at the innermost owner.
+Use contextual markers only at a unique clause boundary. The lexer keeps
+an identifier, and the parser assigns its role after consuming the required
+operand. A marker that could also begin the next statement cannot use this
+rule. Reserve `otherwise` because a simple binding can end just before it.
+In `case when when (valid when) do … endcase` the first `when` is
+the binder, the second the marker and the third a reference. Prefer clearer
+binder names in examples. `invariant` follows the same rule at a type
+clause boundary. `{when = 2i32 invariant = 3i32 variant = 4i32}` is ordinary
+data. The [lexer audit](keywords/README.md#identifier-cost) found 489
+`variant` fields. Keep independent openers and typed closers reserved.
+Reject a mismatched closer at the innermost owner.
 Preserve invalid bytes on formatting, comment attachment, two-space indent,
 88-column wrapping and parse/format/parse identity. Format a multiline
 call with its head after `(`, one argument per continued line and a matching

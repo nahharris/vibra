@@ -11,13 +11,17 @@ are local to a milestone. X3 numbers remain stable across the release.
 **Syntax, 2026-12-29.** Refreshed main at `c40049505`. M3's
 [integration record](m3/README.md) still lists macOS pending at merge.
 Recheck before claiming its gate. The [M4 study](m4/study/README.md) is
-complete with two missing sessions. The owner accepted [S1–S4](contracts.md#round-1-decisions)
-for the draft. Resume at [round 2](contracts.md#remaining-decisions) with
-S5, S6, S6.1 and S7.1. Review remaining openers, contract guards and the
+complete with two missing sessions. The owner answered [round 1](contracts.md#round-1-decisions)
+and [round 2](contracts.md#round-2-decisions) and delegated the
+[keyword choices](contracts.md#keyword-decisions). Preserve the selected
+words. The [36-session comparison](m4/keywords/README.md) has separate
+offline checks. Resume at [the enum proposal](m4/enums.md) and review
+its charter implications, the remaining openers, contract guards and the
 [six proposed steps and test boundaries](m4/README.md) before implementation.
 Only design is eligible. Normative approval and qualification remain open.
 Run `python -B docs/roadmap/check_design.py`,
 the offline [study checks](m4/study/README.md#reproduction-and-limits),
+the [keyword graders and identifier inventory](m4/keywords/README.md#reproduce),
 `python -B docs/roadmap/v0.0.3/m4/pilot/score.py` and `git diff --check`.
 Use the common validation commands below for implementation.
 
