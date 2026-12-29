@@ -1,0 +1,6 @@
+L1: `fn make {n: I32} r: Fn {I32} I32 do return lambda {x: I32} r: I32 do return (I32.add x n) endlambda endfn`
+L2: `let out = map (items, lambda {v: I32} r: I32 do return (twice v) endlambda)`
+L3: NO
+F1: `fn make {n: I32} r: Fn {I32} I32 do return fn {x: I32} r: I32 do return (I32.add x n) endfn endfn`
+F2: `let out = map (items, fn {v: I32} r: I32 do return (twice v) endfn)`
+F3: YES

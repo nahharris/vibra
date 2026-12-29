@@ -57,7 +57,11 @@ if __name__ == "__main__":
         if not path.exists():
             print(name, "missing")
             continue
-        missed = score(path.read_text(encoding="utf8").splitlines())
+        lines = path.read_text(encoding="utf8").splitlines()
+        if name == "luna" and [s.split()[0] for s in lines] == [f"Q{i}" for i in range(1, 9)]:
+            print(name, "incomplete, Q1 through Q8 only, no labelled card")
+            continue
+        missed = score(lines)
         print(name, "misses", missed)
         for k in "ABCD":
             print(k, [sum(k + str(i) not in missed for i in group)

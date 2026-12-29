@@ -1,6 +1,6 @@
 # Vibra v0.0.3
 
-**Pre-alpha, M3 in progress.** M1 and M2 established native parity for
+**Pre-alpha, M3 qualification and M4 design.** M1 and M2 established native parity for
 the executable corpus on Windows, Linux and macOS. The public
 [`vibra build` command](../../manual/projects.md#build-a-native-executable)
 produces a native executable and its manifest for the current host.
@@ -11,6 +11,7 @@ The interpreter is the semantic reference and runs `run`, `test` and `eval`.
 | M1 | [The whole language on native code](m1/README.md) | [Exited](m1/exit.md) with parity across the interpreter, stepper and linked Windows processes. |
 | M2 | [Three platforms](m2/README.md) | [Exited](m2/exit.md) with 527 executable cases matched on each of Windows x64, Linux x86-64 and macOS arm64. |
 | M3 | [Build, distribution, and cutover](m3/README.md) | `vibra build` with a manifest, byte-identical rebuilds, a clean-machine install, and native execution as a qualified profile. |
+| M4 | [Final Vibra and VIBON syntax pass](m4/README.md) | Open. [Model evidence](m4/study/README.md) informs the [candidate](m4/surface.md). The surface and work breakdown await review. |
 
 ## Design handoff
 
@@ -53,6 +54,12 @@ a silently chosen host target.
 
 ## Release gate
 
+**Syntax.** Review the entire source and data grammar before release.
+Record the chosen spellings and exclusions, align the active specification,
+implementation, tooling, manual and corpus, and qualify the resulting
+release inputs. [M4](m4/README.md#exit-evidence) adds this gate. Its
+design and experiments may overlap M3 qualification.
+
 **Parity.** For the complete supported executable profile, the interpreter,
 the stepper, and native code agree on canonical results, typed errors, test
 outcomes, source origins, startup records, and the order of completed audit
@@ -87,4 +94,5 @@ machine code.
 
 Each milestone needs an approved contract and a step plan under the
 [execution model](../execution.md) before its implementation begins.
-The release gate stays open through [M3's final audit](m3/steps/11.md).
+The release requires both [M3's native audit](m3/steps/11.md) and
+[M4's final review](m4/steps/06.md).

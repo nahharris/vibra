@@ -1,0 +1,14 @@
+```
+(emit f (f) total = (I32.mul (I32.sub a b) (g -2)))
+if p do let x = (read) (log x) elseif q do (stop) endif
+3 2
+(emit f (f) total = ((a - b) * (g -2)))
+if p do let x = (read) (log x) elseif q do (stop) endif
+2 2
+emit(f, f(), total = (a - b) * g(-2))
+if p do let x = read() log(x) elseif q do stop() endif
+3 2
+emit(f f() total: I32.mul(I32.sub(a b) g(-2)))
+if p then let x be read() endlet log(x) else if q then stop() endif endif
+3 1
+```

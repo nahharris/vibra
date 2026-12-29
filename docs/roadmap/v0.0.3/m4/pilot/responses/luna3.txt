@@ -1,0 +1,11 @@
+I1 let label = if hot do 1 elseif warm do 2 elseif cool do 3 else 4 endif
+
+I2 if ready do (open) let label = if trace do (log label) endif elseif stale do (reset) endif
+
+K1 let label = cases case hot do 1 endcase case warm do 2 endcase case cool do 3 endcase else 4 endcases
+
+K2 cases case ready do (open) let label = if trace do (log label) endif endcase case stale do (reset) endcase endcases
+
+S1 let label = if hot then 1 else if warm then 2 else if cool then 3 else 4 endif endif endif
+
+S2 if ready then (open) let label = if trace then (log label) endif else if stale then (reset) endif endif

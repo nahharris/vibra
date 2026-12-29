@@ -217,3 +217,34 @@ and the interpreter for `run`, `test`, `eval` and
 compile-time evaluation. [MCP](../../spec/05-tooling.md#mcp-server) has
 no build tool. Share the workspace engine and leave adapter work to the
 scheduled release. No change to shipped v0.0.1 evidence.
+
+## Syntax review
+
+On 2026-12-29 the owner made a final Vibra and VIBON review a v0.0.3
+release gate, requested experiments with smaller models and asked for a
+durable scientific record. The owner also directed that one macro name
+have one grammar and suggested `lambda`. This is direction on the review
+and that constraint. The [candidate](m4/surface.md), test seams and
+[breakdown](m4/README.md) are proposals. No specification approval or
+implementation evidence is recorded here.
+
+First round asked 2026-12-29. Yes accepts the recommendation in each
+row. Answers pending. See the [scores and counterexamples](m4/study/README.md).
+
+| ID | Status | Depends on | Choice, recommendation and reason | M4 steps |
+| --- | --- | --- | --- | --- |
+| S1 | open | — | Use prefix application everywhere and named arithmetic? `f(g (x))` obscures call boundaries. A keeps the current grammar, C adds paired infix, D restores commas and precedence. Recommend B for a single application rule and no second arithmetic grammar. | 01, 03, 05 |
+| S2 | open | — | Use `:` for types and `=` for values, including VIBON and `[=]`? Today's `{x: T}` and `{x: v}` rely on context. Recommend the split despite changed canonical bytes. Keeping both current colons avoids that cost. | 01–05 |
+| S3 | open | — | Use `if … do … elseif … do … else … endif` and `otherwise` for a binding fallback? `if p do let x = v else …` then has one local owner for else. Alternatives are nested if with mandatory endlet or a general cases form. Keep one endif and require else for used values. | 01, 04–05 |
+| S4 | open | — | Use `lambda` and `procLambda`? A named `fn` requires an identifier where anonymous `fn` takes a vector. Prefer dedicated openers over shared fn/proc or a single lambda that selects procedure semantics from an optional row. An empty-row procedure still builds a plan. | 01, 04–05 |
+
+After the first round, review the dependent choices below. Declining an
+extension keeps the current semantic restriction. No pilot measured them.
+
+| ID | Status | Depends on | Choice, recommendation and counterexample | M4 steps |
+| --- | --- | --- | --- | --- |
+| S5 | proposed | S1, S2 | Use one parameter vector and positional arguments before labels. Existing `f(k: first() second())` cannot be reordered safely. Preserve explicit temporaries when re-authoring, or keep interleaving. Keep runtime variadics excluded unless separately specified. | 01, 03–04 |
+| S6 | proposed | S2, S4 | Rename bounds and invariants together or retain given/where. Reusing `where` alone would erase type invariants. Prefer `where T: I` and `invariant`. Defer `T: {I J}` because both interfaces can declare the same member. | 01, 04 |
+| S7 | proposed | S3, S4 | Prefer separate `case … endcase`, `variant`, `block`, associated-type forms and explicit abstract clause. A guarded some can reject a matching value. Require fresh coverage and certification rules before admitting `when`. Otherwise retain unguarded arms. | 01, 04 |
+| S8 | proposed | S5, S6 | Repeated static preconditions can be conjoined if individually attributable. Keep a single consequence-bearing guard and one postcondition. Two failing consequences could return different errors. Alternative is today's one guard. | 01, 04 |
+| S9 | proposed | S1–S4 | Approve or split the [six-step graph and seams](m4/README.md#step-table). A parser-only landing leaves the writer emitting stale bytes. Keep source/data changes coordinated and requalify the final tree. | 01–06 |

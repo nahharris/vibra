@@ -1,4 +1,4 @@
-# Native executables for Vibra programs
+# Native executables and the final syntax pass
 
 M1 and M2 have exited. [Decision state](contracts.md) and
 [delivery gates](README.md#release-gate) are tracked separately.
@@ -24,8 +24,8 @@ live authority.
 ## User stories
 
 Each row states who benefits, the behavior they can check and the steps
-responsible. See [M1](m1/README.md#step-table), [M2](m2/README.md#step-table)
-and [M3](m3/README.md#step-table) for the PRs and final evidence.
+responsible. See [M1](m1/README.md#step-table), [M2](m2/README.md#step-table),
+[M3](m3/README.md#step-table) and [M4](m4/README.md#step-table) for the PRs and final evidence.
 
 | ID | User outcome | Proof |
 | --- | --- | --- |
@@ -45,8 +45,15 @@ and [M3](m3/README.md#step-table) for the PRs and final evidence.
 | 14 | As a recipient I can run the repaired program on clean Windows without the compiler, source or Rust. | M3 07 |
 | 15 | As an agent I can still run tests and evaluate expressions without a linker, and discover which commands actually ship. | M3 02, 08–10 |
 | 16 | As a release reviewer I can reject a missing platform even when every other job passes. | M1 60, 64–67, M2 13, M3 09–11 |
+| 17 | As a programmer I can tell a type, binding, application and control form apart from a short example. | M4 01, 03–05 |
+| 18 | As a tool author I can read the same data shapes in source and persistent files and reproduce canonical bytes. | M4 01–02, 06 |
+| 19 | As an agent I can read, write and repair an unseen program without silently changing evaluation order. | M4 03–06 |
 
 ## Implementation decisions
+
+M4 has a separate [proposed surface](m4/surface.md) and
+[decision queue](contracts.md#syntax-review). Its test boundaries await
+review. Until the specification changes, current syntax stays authoritative.
 
 Use the [glossary](../../../GLOSSARY.md) for the distinctions between
 prepared inputs, delivered bytes and authority. Keep the [Nexus pipeline](../nexus/design.md)
@@ -90,6 +97,10 @@ tracks the remaining wire and recovery decisions. The
 that changes the revision from a change in executable bytes.
 
 ## Testing decisions
+
+The [notation study](m4/study/README.md) compares short first responses.
+The [M4 gate](m4/README.md#exit-evidence) additionally requires compiler,
+repair and distribution evidence for the chosen grammar.
 
 Prefer the existing corpus runner for language behavior and a launched
 system process for distribution. Use the [M4 agreement](../v0.0.2/m4/exit.md)

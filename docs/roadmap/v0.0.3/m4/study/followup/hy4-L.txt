@@ -1,0 +1,3 @@
+1. let ys = (transform xs lambda {u: I32} z: I32 do return (norm u) endlambda)
+2. fn lift {a: T} b: T do return (apply a lambda {i: T} j: T do return i endlambda) endfn
+3. let id = lambda {x: T} r: T do return x endlambda

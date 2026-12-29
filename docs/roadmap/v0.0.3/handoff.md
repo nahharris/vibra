@@ -1,12 +1,23 @@
 # v0.0.3 implementation handoff
 
-**Resume at M3.** The release [gate](README.md#release-gate)
-and the three milestone READMEs define scope. Each tracking row links to a
+**Resume native qualification at M3 and syntax design at M4.** The release [gate](README.md#release-gate)
+and the four milestone READMEs define scope. Each tracking row links to a
 guide. Read the brief, the common procedure below and the corresponding
 [Nexus validation lines](../nexus/plan-v0.0.3.md) together. Step numbers
 are local to a milestone. X3 numbers remain stable across the release.
 
 ## Resume design
+
+**Syntax, 2026-12-29.** Refreshed main at `c40049505`. M3's
+[integration record](m3/README.md) still lists macOS pending at merge.
+Recheck before claiming its gate. The [M4 study](m4/study/README.md) is
+complete with two missing sessions. Resume at [the owner round](contracts.md#syntax-review),
+then review [six proposed steps and test boundaries](m4/README.md).
+Only design is eligible. No syntax implementation, approval or release
+qualification is implied. Run `python -B docs/roadmap/check_design.py`,
+the offline [study checks](m4/study/README.md#reproduction-and-limits),
+`python -B docs/roadmap/v0.0.3/m4/pilot/score.py` and `git diff --check`.
+Use the common validation commands below for implementation.
 
 **Base checked 2026-12-27.** `origin/main` at `73eee2b79` includes
 [M1](m1/exit.md) via [#452](https://github.com/nahharris/vibra/pull/452)
