@@ -1,10 +1,22 @@
-# A candidate grammar for the final syntax pass
+# Vibra and VIBON syntax draft
 
-**Design for review, 2026-12-29.** These examples use a proposed language.
-The [charter](../../../spec/00-charter.md) and [source chapter](../../../spec/01-source-language.md)
-still govern the compiler. [Decisions](../contracts.md#syntax-review) record
-which choices are open. See the [model results](study/README.md) for the
-limits of the evidence.
+**Design, 2026-12-29.** The owner accepted [four decisions](../contracts.md#round-1-decisions)
+for this draft. The [charter](../../../spec/00-charter.md) and
+[source chapter](../../../spec/01-source-language.md) still govern the
+compiler. The [model results](study/README.md) explain the evidence.
+
+## Accepted direction
+
+| Decision | Example | Consequence |
+| --- | --- | --- |
+| S1 · Prefix application | `(I32.mul x y)`, `(List T)`, `(Celsius x)` | Values, types and constructor patterns put the head first. Arithmetic uses named calls. |
+| S2 · Types and values | `{size: I32}`, `{size = 2i32}`, `["a" = 1i32]`, `[=]` | Value syntax changes in source and VIBON together. Requalify canonical bytes. |
+| S3 · Branch ownership | `if p do a elseif q do b else c endif`, `otherwise … endlet` | A used conditional requires `else`. A binding fallback has its own keyword. |
+| S4 · Anonymous callables | `lambda … endlambda`, `procLambda … endprocLambda` | Each opener identifies one callable kind without inspecting its effect row. |
+
+The examples below combine these decisions with [open proposals](../contracts.md#remaining-decisions).
+In particular, parameter layout, argument ordering, generic bounds, match
+guards and the remaining declaration keywords still need review.
 
 ## A page to teach from
 
@@ -26,6 +38,8 @@ let base = (adjust 8i32)
 let high = (adjust 8i32 scale = 5i32)
 let run = lambda {x: I32} y: I32 do return (adjust x) endlambda
 let ys = (transform xs lambda {u: I32} z: I32 do return (norm u) endlambda)
+let idle = procLambda {} result: Void do return void endprocLambda
+let plan = (idle)
 
 let label = if hot do "hot" elseif warm do "warm" else "cold" endif
 if ready do
@@ -45,7 +59,8 @@ These are independent fragments. The short bindings and control forms
 are inside suitable bodies. Imports, surrounding signatures and declarations
 of example names are omitted. In `(transform xs lambda … endlambda)` the
 second argument starts at `lambda`. A wrapper pair there would invoke the
-new function immediately. Show this full example to people and agents.
+new function immediately. In the next example, `(idle)` builds a plan
+even though the procedure needs no effects. Show both examples in context.
 
 ## One rule per position
 
@@ -71,9 +86,9 @@ expression or a mutation. Equality remains a call. No punctuation is
 inferred from indentation. A label has an identifier on its left in calls
 and records. A dictionary key need not be an identifier. A type annotation
 is meaningful only where a type is admitted. Thus `(f a = b)` has one
-labelled argument, `(f a b)` has two positional arguments, and `(f a = b c)`
-is rejected. Constructor fields can be mandatory labels even though
-ordinary callable labels have defaults.
+labelled argument and `(f a b)` has two positional arguments. The proposed
+ordering rule in S5 would reject `(f a = b c)`. Constructor fields can be
+mandatory labels even though ordinary callable labels have defaults.
 
 ## Calls, operators and boundaries
 
@@ -97,7 +112,7 @@ word or closing delimiter, except the lexical atom-part syntax. Diagnose
 spaced `f (x)` can still be two intentional forms. Do not guess intent,
 parse by casing or use the type checker to choose a tree.
 
-Infix is possible. In card C, read the first expression inside `(`.
+**Alternative considered and declined.** In card C, read the first expression inside `(`.
 A binary operator next would require exactly one right operand and `)`.
 Otherwise finish the call. `(f (a + b) c)` is a call, `((f a) + b)` is
 addition, `(f a + b)` and `(a + b * c)` are errors and `(x)` is always a
@@ -151,7 +166,8 @@ the awaited plan. No implicit return appears in a callable. No standalone
   branches. `else if` starts a nested expression with its own `endif`.
   A general `cases` adds a repeated wrapper to the common two-way test
   and overlaps `match`. [Exploration](pilot/README.md) found no clear gain.
-- `case` is a nested form with its own optional guard and statement body.
+- **Proposed in S7 and S7.1.** `case` is a nested form with its own
+  optional guard and statement body.
   Evaluate the subject once, test arms in order, expose bindings to the
   guard, continue on false. A guard cannot establish exhaustiveness.
   An earlier unguarded covering arm can make a guarded arm unreachable.
@@ -227,7 +243,7 @@ Call parentheses always close, including nullary calls. A variadic body
 is a sequence of statements. Runtime variadic arguments need a parameter
 type, binding and evaluation contract. Pass a list for now.
 
-**Guard decisions still needed.** Current `given {T: I}` expresses a bound
+**Bounds and invariants (S6 and S6.1).** Current `given {T: I}` expresses a bound
 and `where` protects a type's invariant. Rename them together to `where T: I`
 and `invariant predicate` if adopting the proposed vocabulary. Keep the
 existing invariant predicate's callable shape. For multiple parameters use
@@ -236,7 +252,7 @@ new rules for member collisions, associated types and dispatch. Hold it
 outside the spelling change. Retaining `given` and `where` in their current
 roles costs less migration and is the fallback.
 
-Allow repeated static `requires predicate` in written order only after
+**Contract guards (S8).** Allow repeated static `requires predicate` in written order only after
 defining their conjunction, individual failure spans and exported contract
 identity. Keep one `ensures predicate`. Preserve consequences using
 `requires p else value endrequires`, `ensures p else value endensures` and
@@ -246,6 +262,10 @@ and admissibility are specified. Never turn an unproved obligation into an
 implicit runtime check. Existing one-guard semantics remain the fallback.
 
 ## VIBON and tools
+
+S2 settles the shared value delimiters and empty dictionary. The precise
+canonical spacing, diagnostic spans and version boundaries below still
+need the specification review in [step 01](steps/01.md).
 
 ```text
 {ids = [3i32 8i32] sizes = ["s" = 4i32 "m" = 9i32] rest = [=]}

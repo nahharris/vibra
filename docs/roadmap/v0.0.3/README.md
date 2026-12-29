@@ -11,7 +11,7 @@ The interpreter is the semantic reference and runs `run`, `test` and `eval`.
 | M1 | [The whole language on native code](m1/README.md) | [Exited](m1/exit.md) with parity across the interpreter, stepper and linked Windows processes. |
 | M2 | [Three platforms](m2/README.md) | [Exited](m2/exit.md) with 527 executable cases matched on each of Windows x64, Linux x86-64 and macOS arm64. |
 | M3 | [Build, distribution, and cutover](m3/README.md) | `vibra build` with a manifest, byte-identical rebuilds, a clean-machine install, and native execution as a qualified profile. |
-| M4 | [Final Vibra and VIBON syntax pass](m4/README.md) | Open. [Model evidence](m4/study/README.md) informs the [candidate](m4/surface.md). The surface and work breakdown await review. |
+| M4 | [Final Vibra and VIBON syntax pass](m4/README.md) | Open. [S1–S4 accepted for design](contracts.md#round-1-decisions). [Model evidence](m4/study/README.md) informs the [draft](m4/surface.md). Remaining contracts and step review are pending. |
 
 ## Design handoff
 

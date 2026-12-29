@@ -223,28 +223,37 @@ scheduled release. No change to shipped v0.0.1 evidence.
 On 2026-12-29 the owner made a final Vibra and VIBON review a v0.0.3
 release gate, requested experiments with smaller models and asked for a
 durable scientific record. The owner also directed that one macro name
-have one grammar and suggested `lambda`. This is direction on the review
-and that constraint. The [candidate](m4/surface.md), test seams and
-[breakdown](m4/README.md) are proposals. No specification approval or
-implementation evidence is recorded here.
+have one grammar and suggested `lambda`.
 
-First round asked 2026-12-29. Yes accepts the recommendation in each
-row. Answers pending. See the [scores and counterexamples](m4/study/README.md).
+### Round 1 decisions
 
-| ID | Status | Depends on | Choice, recommendation and reason | M4 steps |
+The owner answered yes to all four numbered recommendations on 2026-12-29
+in the syntax review conversation. **Accepted** here records direction for
+the [M4 draft](m4/surface.md). Normative changes, implementation and
+qualification remain pending. The [study](m4/study/README.md) found no
+clear winner. The owner chose a consistent grammar across contexts.
+
+| ID | Status | Depends on | Decision and rationale | M4 steps |
 | --- | --- | --- | --- | --- |
-| S1 | open | — | Use prefix application everywhere and named arithmetic? `f(g (x))` obscures call boundaries. A keeps the current grammar, C adds paired infix, D restores commas and precedence. Recommend B for a single application rule and no second arithmetic grammar. | 01, 03, 05 |
-| S2 | open | — | Use `:` for types and `=` for values, including VIBON and `[=]`? Today's `{x: T}` and `{x: v}` rely on context. Recommend the split despite changed canonical bytes. Keeping both current colons avoids that cost. | 01–05 |
-| S3 | open | — | Use `if … do … elseif … do … else … endif` and `otherwise` for a binding fallback? `if p do let x = v else …` then has one local owner for else. Alternatives are nested if with mandatory endlet or a general cases form. Keep one endif and require else for used values. | 01, 04–05 |
-| S4 | open | — | Use `lambda` and `procLambda`? A named `fn` requires an identifier where anonymous `fn` takes a vector. Prefer dedicated openers over shared fn/proc or a single lambda that selects procedure semantics from an optional row. An empty-row procedure still builds a plan. | 01, 04–05 |
+| S1 | accepted | — | Use prefix application throughout, including types and patterns. Keep arithmetic as named calls such as `(I32.mul x y)`. Today's `f(g (x))` obscures call boundaries. Paired infix and conventional precedence both add a second expression rule. | 01, 03, 05 |
+| S2 | accepted | — | Switch Vibra and VIBON together. Use `:` for types, `=` for values and `[=]` for an empty dictionary. The distinction between `{x: T}` and `{x = v}` becomes visible. Requalify changed canonical bytes and dependent artifacts. | 01–06 |
+| S3 | accepted | — | Use `if … do …` with zero or more `elseif … do` clauses and one `endif`. Only discarded results may omit `else`. Use `otherwise … endlet` for binding failure so `else` in `if p do let x = v else … endif` belongs to `if`. No general `cases` form. | 01, 04–05 |
+| S4 | accepted | — | Use `lambda … endlambda` for anonymous functions and `procLambda … endprocLambda` for anonymous procedures. Reserve `fn` and `proc` for named declarations. Distinct openers preserve one grammar each, even when a procedure has an empty effect row. | 01, 04–05 |
 
-After the first round, review the dependent choices below. Declining an
-extension keeps the current semantic restriction. No pilot measured them.
+### Remaining decisions
+
+Round 2 was asked on 2026-12-29. Questions 1–4 correspond to S5, S6,
+S6.1 and S7.1 respectively. The spelling of bounds and their multiplicity
+are separate decisions. S7 covers the remaining opener inventory. Review
+S8 after S5 and S6, then check the size, dependencies and test boundaries
+of S9 against the resulting scope.
 
 | ID | Status | Depends on | Choice, recommendation and counterexample | M4 steps |
 | --- | --- | --- | --- | --- |
-| S5 | proposed | S1, S2 | Use one parameter vector and positional arguments before labels. Existing `f(k: first() second())` cannot be reordered safely. Preserve explicit temporaries when re-authoring, or keep interleaving. Keep runtime variadics excluded unless separately specified. | 01, 03–04 |
-| S6 | proposed | S2, S4 | Rename bounds and invariants together or retain given/where. Reusing `where` alone would erase type invariants. Prefer `where T: I` and `invariant`. Defer `T: {I J}` because both interfaces can declare the same member. | 01, 04 |
-| S7 | proposed | S3, S4 | Prefer separate `case … endcase`, `variant`, `block`, associated-type forms and explicit abstract clause. A guarded some can reject a matching value. Require fresh coverage and certification rules before admitting `when`. Otherwise retain unguarded arms. | 01, 04 |
+| S5 | open | S1, S2 | Prefer one parameter vector and positional arguments before labels. Existing `f(k: first() second())` cannot be reordered safely. Preserve explicit temporaries when re-authoring, or keep interleaving. Use lists for runtime varargs unless a separate contract lands. | 01, 03–04 |
+| S6 | open | S2, S4 | Prefer `where T: I` for bounds and `invariant` for type predicates. Reusing `where` alone would erase type invariants. Alternative is today's `given` and `where`. | 01, 04 |
+| S6.1 | open | S2 | Keep one interface bound per parameter or design multiple bounds now? Prefer deferring `T: {I J}` until the checker can resolve a member declared by both interfaces. | 01, 04 |
+| S7 | proposed | S3, S4 | Prefer `case … endcase` for match arms, `variant` for constructors, `block` for expressions, distinct associated-type forms and an explicit abstract clause. Reusing `case` would give it two grammars. Alternative is to rename the arm opener instead. | 01, 04 |
+| S7.1 | open | S3, S4 | Prefer `when` with a certified Bool predicate. A false guard continues to the next arm. A guarded `some` can reject a matching value and cannot prove coverage. Alternatives are nested conditionals or a separate design for effectful guards. | 01, 04–05 |
 | S8 | proposed | S5, S6 | Repeated static preconditions can be conjoined if individually attributable. Keep a single consequence-bearing guard and one postcondition. Two failing consequences could return different errors. Alternative is today's one guard. | 01, 04 |
 | S9 | proposed | S1–S4 | Approve or split the [six-step graph and seams](m4/README.md#step-table). A parser-only landing leaves the writer emitting stale bytes. Keep source/data changes coordinated and requalify the final tree. | 01–06 |

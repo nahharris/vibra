@@ -51,9 +51,10 @@ responsible. See [M1](m1/README.md#step-table), [M2](m2/README.md#step-table),
 
 ## Implementation decisions
 
-M4 has a separate [proposed surface](m4/surface.md) and
-[decision queue](contracts.md#syntax-review). Its test boundaries await
-review. Until the specification changes, current syntax stays authoritative.
+The [M4 draft](m4/surface.md) incorporates the owner's [first four
+decisions](contracts.md#round-1-decisions). The [remaining contracts](contracts.md#remaining-decisions)
+and test boundaries await review. The active specification still governs
+the compiler.
 
 Use the [glossary](../../../GLOSSARY.md) for the distinctions between
 prepared inputs, delivered bytes and authority. Keep the [Nexus pipeline](../nexus/design.md)

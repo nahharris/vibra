@@ -11,10 +11,12 @@ are local to a milestone. X3 numbers remain stable across the release.
 **Syntax, 2026-12-29.** Refreshed main at `c40049505`. M3's
 [integration record](m3/README.md) still lists macOS pending at merge.
 Recheck before claiming its gate. The [M4 study](m4/study/README.md) is
-complete with two missing sessions. Resume at [the owner round](contracts.md#syntax-review),
-then review [six proposed steps and test boundaries](m4/README.md).
-Only design is eligible. No syntax implementation, approval or release
-qualification is implied. Run `python -B docs/roadmap/check_design.py`,
+complete with two missing sessions. The owner accepted [S1–S4](contracts.md#round-1-decisions)
+for the draft. Resume at [round 2](contracts.md#remaining-decisions) with
+S5, S6, S6.1 and S7.1. Review remaining openers, contract guards and the
+[six proposed steps and test boundaries](m4/README.md) before implementation.
+Only design is eligible. Normative approval and qualification remain open.
+Run `python -B docs/roadmap/check_design.py`,
 the offline [study checks](m4/study/README.md#reproduction-and-limits),
 `python -B docs/roadmap/v0.0.3/m4/pilot/score.py` and `git diff --check`.
 Use the common validation commands below for implementation.

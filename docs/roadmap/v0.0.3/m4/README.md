@@ -1,8 +1,9 @@
 # M4 · Final Vibra and VIBON syntax pass
 
 **Design open.** The owner requested this release gate on 2026-12-29.
-Start with [the candidate](surface.md), [model study](study/README.md)
-and [decisions](../contracts.md#syntax-review). No new syntax is active.
+The owner accepted [S1–S4](../contracts.md#round-1-decisions) for the
+[draft](surface.md). Read the [model study](study/README.md) alongside the
+[remaining decisions](../contracts.md#remaining-decisions). No new syntax is active.
 M3 qualification is still required. Only design and experiments overlap it.
 
 ## Baseline
@@ -53,7 +54,8 @@ cutover in the plan before starting. No compatibility bridge.
 
 ## Exit evidence
 
-1. S1–S9 resolved with source and status. Publish an accepted disposition
+1. Resolve every S decision, including subdecisions, with source and status.
+   Publish an accepted disposition
    for every surface row, including retained exclusions. All affected
    active chapters agree. Preserve the [manual map](../../../manual/features.md)
    and executable examples in each behavior change.
