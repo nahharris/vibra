@@ -27,7 +27,9 @@ The owner also settled three rules in round 2.
 
 The [keyword decisions](../contracts.md#keyword-decisions) select `where`
 for generic bounds, `invariant` for construction predicates and `let`
-for both binding scopes. See the [enum proposal](enums.md) for named and
+for local and module bindings. The [member review](#interface-members)
+keeps `type` and `let` for associated declarations and omits `abstract`.
+See the [enum proposal](enums.md) for named and
 anonymous alternatives. Other declaration details are [under review](../contracts.md#remaining-decisions).
 
 ## A page to teach from
@@ -210,7 +212,8 @@ forms. A final run of statements uses its owner's closer.
 
 ```text
 use       := use Atom [as Name enduse]
-let       := let Pattern [: Type] = Expr [otherwise Body endlet]
+binding   := let Pattern [: Type] [= Expr]
+local     := Binding [otherwise Body endlet]
 return    := return Expr
 unary     := try Unary | await Unary | Primary
 if        := if Expr do Body {elseif Expr do Body} [else Body] endif
@@ -228,7 +231,9 @@ be an I32 and fail the return check. Use `return await e` to forward a
 single carrier unchanged. No implicit return appears in a callable. No standalone
 `do` block competes with a body marker. `block` preserves expression blocks.
 
-- A simple `use` and local `let` have no closer. An alias or fallback
+- A binding must have a type, an initializer or both. Only an interface
+  constant declaration may omit the initializer. Locals require a value.
+  A simple `use` and local `let` have no closer. An alias or fallback
   introduces its owner's closer. Module `let` uses the same binding head
   and can instead have `visibility` or `doc` after its initializer, followed
   by `endlet`. Validate allowed clauses by scope. Preserve import ordering.
@@ -327,11 +332,11 @@ avoids interpreting the first application after a name as a binder list.
 
 | Owner | Operand and clause inventory |
 | --- | --- |
-| `fn`, `proc` | Signature, optional `generic`, bounds, guards, declaration metadata and a final `do` body. A bodyless abstract member uses an explicit `abstract` clause and its owner's closer. External definitions have provider clauses instead of a body. |
+| `fn`, `proc` | Signature, optional `generic`, bounds, guards, declaration metadata and a final `do` body. An interface member can end at `endfn` or `endproc` without a body. External definitions have provider clauses instead of a body. |
 | `lambda`, `procLambda` | Same parameters, result, generics, bounds, guards and mandatory body. No name, visibility, docs, provider or self-reference. Each ends with its own typed closer. |
 | Effects | Only `proc`, `procLambda` and `test` admit `performs {…}`. Omission still means the empty ceiling. Calling a procedure builds a plan. `await` runs it in an authorized context. |
-| `type` | Name and `of Type`, including the proposed [`enum {…}` type form](enums.md). Optional `generic`, bounds, invariant where allowed, metadata and nested members. `endtype`. Reserve `case` for match arms. |
-| `interface` and `impl` | Name and optional generics for an interface, a single interface type for an implementation. Contained declarations end at `endinterface` or `endimpl`. Replace associated `type` overloads by `associated Item` for a declaration and `chooseType Item: U8` for a choice. Both have fixed arity. |
+| `type` | Name, optional `of Type`, permitted clauses and `endtype`. Only an interface can omit `of`. A nominal declaration can include [`enum {…}`](enums.md), `generic`, bounds, invariant where allowed, metadata and nested members. Reserve `case` for match arms. |
+| `interface` and `impl` | Name and optional generics for an interface, a single interface type for an implementation. Use `type` for associated types and `let` for associated constants. The enclosing forms end at `endinterface` and `endimpl`. |
 | `test` | String name and explicit `{}` or `{world: TestWorld}`, optional ceiling, `do` body and `endtest`. Preserve test-only authority and exit rules. |
 | Metadata | Preserve `visibility`, `representation`, `role`, `external`, `symbol`, `native`, `doc`, restricted owners, tag sets and literal classes. `(Intrinsic @i32)` remains library-only. |
 
@@ -339,14 +344,64 @@ Use one schema per opener. In particular `fn` always consumes a name,
 `lambda` never does, `enum` takes a record of alternatives and `case`
 consumes a pattern. Clauses such as `do` are structural markers, not independently
 invocable macros. Vector entries and clauses can repeat only where declared.
-The general closer rule is fixed positional forms stop at their last operand.
-An opener owning named clauses or a sequence ends at `end` plus its exact
-name. A body's `do` shares that closer. Nested `case` owns its own sequence.
+A declaration that can own a body or members always takes its typed closer,
+even when the body is absent. Fixed operands alone suffice for `return`,
+`enum` and simple `use` and `let`. A body's `do` shares its owner's closer.
+Nested `case` owns its own sequence.
 Call parentheses always close, including nullary calls. A variadic body
 is a sequence of statements. Runtime variadic parameters and calls remain
 excluded for v0.0.3. A list is a single ordinary argument.
 
-**Bounds and invariants.** S6.1 permits separate bounds on different
+### Interface members
+
+The same declaration head works in each scope. The enclosing form
+determines which parts are required. There is no extra keyword to mark
+a missing definition.
+
+```text
+interface Packet
+  type Item endtype
+  let width: U64
+  fn read {packet: Self} result: Item endfn
+endinterface
+
+type Octet of U8
+  impl Packet
+    type Item of U8 endtype
+    let width: U64 = 8u64
+    fn read {packet: Self} result: Item
+      do
+        let (Octet value) = packet
+        return value
+    endfn
+  endimpl
+endtype
+```
+
+- `type Item endtype` requires a choice. `type Item of U8 endtype` selects
+  the existing U8 type. `(Packet.read (Octet 7u8))` therefore returns
+  `7u8`. The outer `type Octet of U8 … endtype` defines a nominal wrapper.
+  Keep the existing [associated type rules](../../../spec/02-type-system.md#associated-types).
+- A bodyless `fn` or `proc` in an interface requires an implementation.
+  A `do` introduces a default body, even if empty. An empty body fails the
+  return check. Outside interfaces, ordinary definitions still require a
+  body. Preserve the [external definition rules](../../../spec/01-source-language.md#external-definitions).
+- **Proposed constant semantics.** The interface requires a named, typed
+  constant. Each implementation supplies it once with the same type after
+  substitution and a [constant expression](../../../spec/02-type-system.md#constant-expressions-and-constant-patterns).
+  Both bindings end after their assignment form. Reject unknown, duplicate,
+  missing, mistyped and cyclic definitions. The name shares the interface
+  member namespace. A local or module `let width: U64` still lacks a value.
+
+The active language already has associated types and bodyless members.
+Associated constants extend it. Before including them, specify how references select
+an implementation, especially when two interfaces require `width`, and
+how constants appear in exported contracts, tools and compiled code.
+The [executable example](examples/tests/examples.vib) omits those two lines.
+
+### Bounds and invariants
+
+S6.1 permits separate bounds on different
 parameters and rejects `where T: {I J}` as well as two bounds on the same
 parameter. Use `where T: I` for an interface requirement and
 `invariant predicate` for construction. Preserve the existing predicate's
@@ -369,17 +424,43 @@ representation's concrete U32 field. `(Batch item = "tea" count = 2u32)`
 satisfies both. A zero count fails the static obligation even though Str
 implements Ordered. An unproved count needs evidence before construction.
 
-**Contract guards (S8).** Allow repeated static `requires predicate` in written order only after
-defining their conjunction, individual failure spans and exported contract
-identity. Keep one `ensures predicate`. Preserve consequences using
-`requires p else value endrequires`, `ensures p else value endensures` and
-`invariant predicate else value endinvariant`. Each consequence is one
-expression. Here `p` stands for a certified Bool expression. A `requires` or
-`ensures` consequence must fit the callable's result type. An invariant's
-consequence is a constant error value. Keep a consequence-bearing
-precondition exclusive until priority and admissibility are specified.
-Never turn an unproved obligation into an implicit runtime check. Existing
-one-guard semantics remain the fallback.
+### Contract guards (S8, open)
+
+Today's [guard rules](../../../spec/02-type-system.md#guards-with-else)
+allow one precondition. The original draft kept one `requires … else`
+exclusive to avoid competing early returns. The following alternative
+makes priority explicit.
+
+```text
+fn validate {known: Bool enabled: Bool} status: Str
+  requires known else "unknown" endrequires
+  requires enabled else "disabled" endrequires
+  do
+    return "ok"
+endfn
+```
+
+Evaluate predicates in source order. The first false predicate returns
+its consequence once and skips later checks, the body and `ensures`.
+Thus `(validate false false)` returns `"unknown"`. Reversing the two
+clauses changes that result. For a procedure run the checks on every
+`await`. Preserve order in interface implementations, callable values,
+exported contracts and tooling. Reordering is a behavior change.
+
+Under this option, put all bare `requires` first. Each is a separate
+proof obligation at the call or plan construction, with its own source
+span. The caller proves all of them even if an entry check could return
+early. A runtime check cannot discharge a static obligation. Conversion
+to a callable value requires the parameter types alone to establish
+every bare precondition under the existing
+[conversion rules](../../../spec/02-type-system.md#guards-and-callable-types).
+A caller can rely on a proved body postcondition only when it can also
+establish that no entry check returned early, subject to GUARD-7.
+
+Keep one `ensures`. Predicates and consequences require certification.
+Each `requires` or `ensures` consequence has the callable's result type.
+In `invariant predicate else value endinvariant` the consequence is a
+constant error value. Repetition and mixing remain proposals.
 
 ## VIBON and tools
 

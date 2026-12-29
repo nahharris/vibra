@@ -268,12 +268,25 @@ Do not repeat the vocabulary vote. Normative approval remains separate.
 | S6.2 | selected | S3, S6, S7.1 | Use contextual markers only at unique clause boundaries, including `when` and `invariant`. Preserve the identifier in `let when = 1i32`. Global reservation would also break existing `variant` fields if that marker were introduced. Keep independent openers and typed closers reserved. | 01–05 |
 | S5.1 | selected | S5 | Keep `let` in both scopes. Both bind immutable values. A module binding requires a named, typed target and a pure initializer. A local pattern can fail. No writing gain justified adding `def`. | 01, 04 |
 
+### Interface member review
+
+On 2026-12-29 the owner directed reuse of `type` and `let` for associated
+types and constants and suggested omitting `abstract`. The [draft](m4/surface.md#interface-members)
+uses the existing bodyless callable rule. The owner also asked why S8
+limited early returns. The question leaves the multiplicity decision open.
+
+| ID | Status | Depends on | Decision and counterexample | M4 steps |
+| --- | --- | --- | --- | --- |
+| S7.4 | owner direction | S2, S5.1 | Use `type Item endtype` and `type Item of U8 endtype`, and `let width: U64` and `let width: U64 = 8u64`. The enclosing scope constrains one grammar per opener. A module binding cannot omit its initializer. | 01, 04 |
+| S7.5 | selected | S4 | Keep bodyless interface signatures. Omit `abstract`. An empty `do` still has a body and fails the return check. | 01, 04 |
+
 ### Remaining decisions
 
 | ID | Status | Depends on | Choice, recommendation and counterexample | M4 steps |
 | --- | --- | --- | --- | --- |
-| S7 | proposed | S3, S4 | Use `case … endcase` for match arms, `block` for expressions, distinct associated-type forms and an explicit abstract clause. The owner's enum suggestion supersedes the earlier `variant` declaration proposal. | 01, 04 |
+| S7 | proposed | S3, S4 | Use `case … endcase` for match arms and `block … endblock` for expressions. The owner's enum suggestion supersedes the earlier `variant` declaration proposal. Member spellings are recorded separately. | 01, 04 |
 | S7.2 | proposed | S1, S2, S6.2 | Use [`enum {…}`](m4/enums.md) for a nonempty choice of cases. Preserve nominal ownership under `type Shape of …`. Fix case arity before substitution so instantiating `T` with a record cannot change calls. | 01, 03–06 |
 | S7.3 | proposed | S7.2 | Reopen structural anonymous enums with expected-type-directed constructors and patterns. `(.hit 6i32)` alone leaves other alternatives unknown. This requires a charter and machine-contract change. Named-only is the narrower fallback. | 01–06 |
-| S8 | proposed | S5, S6 | Repeated static preconditions can be conjoined if individually attributable. Keep a single consequence-bearing guard and one postcondition. Two failing consequences could return different errors. Alternative is today's one guard. | 01, 04 |
+| S7.6 | proposed | S7.4 | Associated constants need more than spelling. Specify required typed constants, constant initialization, access and implementation selection, collision checks and machine representation. Two interfaces can both require `width`. Resolve scope before freezing the grammar. | 01, 04–06 |
+| S8 | proposed | S5, S6 | Keep one postcondition. Compare one exclusive `requires … else` with [ordered early returns](m4/surface.md#contract-guards-s8-open) after all static obligations. When two checks fail, the first returns its consequence and skips `ensures`. Preserve order in exported contracts. | 01, 04 |
 | S9 | proposed | S1–S4 | Approve or split the [six-step graph and seams](m4/README.md#step-table). A parser-only landing leaves the writer emitting stale bytes. Keep source/data changes coordinated and requalify the final tree. | 01–06 |

@@ -36,7 +36,8 @@ target/debug/vibra --workspace docs/roadmap/v0.0.3/m4/examples test
 
 On 2026-12-29 the Windows build passed the project check and all six
 tests. They cover default arguments, absence, nested `try await`, selection
-between two functions, a generic invariant, patterns, collection
+between two functions, a bodyless interface member with an associated
+return type, a generic invariant, patterns, collection
 types, and stream success and failure using `TestWorld`. The library exports
 [adjust](examples/src/draft/math.vib) so tests also check its default
 through an import.
@@ -51,8 +52,9 @@ the none arm gave `@pattern.nonExhaustive`.
 These tests exercise the intended computations. They use a nested `if`
 for `elseif`, an explicit condition inside a successful pattern for
 `when`, and named cases with labelled payloads for the proposed sums.
-They cannot establish the proposed grammar, guard coverage, anonymous
-type identity or new VIBON bytes. Check those directly in steps 01–05.
+They cannot establish the proposed grammar, associated constants, repeated
+preconditions, guard coverage, anonymous type identity or new VIBON bytes.
+Check those directly in steps 01–05.
 
 ## Step table
 

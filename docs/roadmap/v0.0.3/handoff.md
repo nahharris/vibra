@@ -15,8 +15,9 @@ complete with two missing sessions. The owner answered [round 1](contracts.md#ro
 and [round 2](contracts.md#round-2-decisions) and delegated the
 [keyword choices](contracts.md#keyword-decisions). Preserve the selected
 words. The [36-session comparison](m4/keywords/README.md) has separate
-offline checks. Resume at [the enum proposal](m4/enums.md) and review
-its charter implications, the remaining openers, contract guards and the
+offline checks. Preserve the [interface member direction](contracts.md#interface-member-review).
+Resolve associated constant lookup and scope, the [enum proposal](m4/enums.md)
+and its charter implications, the remaining openers, [precondition order](m4/surface.md#contract-guards-s8-open) and the
 [six proposed steps and test boundaries](m4/README.md) before implementation.
 Only design is eligible. Normative approval and qualification remain open.
 Run `python -B docs/roadmap/check_design.py`,

@@ -222,8 +222,31 @@ test "defaults and fallbacks"
     await prepare()
 endtest
 
+// The proposed associated constant has no counterpart in the current grammar.
+interface Packet
+  type Item endtype
+  fn read
+    takes {packet: Self}
+    returns result: Item
+  endfn
+endinterface
+
+type Octet of U8
+  impl Packet
+    type Item of U8 endtype
+    fn read
+      takes {packet: Self}
+      returns result: Item
+      do
+        let Octet(value) be packet endlet
+        return value
+    endfn
+  endimpl
+endtype
+
 test "calls and matches"
   do
+    assert.equal(7u8 Packet.read(Octet(7u8)))
     assert.equal(3i32 shift(false 5i32))
     assert.equal(7i32 shift(true 5i32))
     assert.equal(7i32 I32.sub(5i32 -2i32))
