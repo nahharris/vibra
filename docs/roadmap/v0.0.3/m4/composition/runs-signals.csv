@@ -1,0 +1,17 @@
+cell,provider,requested,reported,effort,status,answer
+luna-A,codex,gpt-6-luna,gpt-6-luna,low,completed,raw/luna-A.txt
+haiku-B,claudeAgent,claude-haiku-5-5,claude-haiku-5-5,low,completed,raw/haiku-B.txt
+deepseek-C,opencode,opencode/deepseek-v4.1-flash-free,,default,completed,raw/deepseek-C.txt
+hy4-D,opencode,opencode/hy4-flash-free,,default,completed,raw/hy4-D.txt
+luna-B,codex,gpt-6-luna,gpt-6-luna,low,completed,raw/luna-B.txt
+haiku-C,claudeAgent,claude-haiku-5-5,claude-haiku-5-5,low,completed,raw/haiku-C.txt
+deepseek-D,opencode,opencode/deepseek-v4.1-flash-free,,default,completed,raw/deepseek-D.txt
+hy4-A,opencode,opencode/hy4-flash-free,,default,completed,raw/hy4-A.txt
+luna-D,codex,gpt-6-luna,gpt-6-luna,low,completed,raw/luna-D.txt
+haiku-A,claudeAgent,claude-haiku-5-5,claude-haiku-5-5,low,completed,raw/haiku-A.txt
+hy4-C,opencode,opencode/hy4-flash-free,,default,completed,raw/hy4-C.txt
+luna-C,codex,gpt-6-luna,gpt-6-luna,low,completed,raw/luna-C.txt
+deepseek-B,opencode,opencode/deepseek-v4.1-flash-free,,default,completed,raw/deepseek-B.txt
+haiku-D,claudeAgent,claude-haiku-5-5,claude-haiku-5-5,low,completed,raw/haiku-D.txt
+deepseek-A,opencode,opencode/deepseek-v4.1-flash-free,,default,completed,raw/deepseek-A.txt
+hy4-B,opencode,opencode/hy4-flash-free,,default,completed,raw/hy4-B.txt
