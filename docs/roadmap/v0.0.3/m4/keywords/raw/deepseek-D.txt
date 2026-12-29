@@ -1,0 +1,18 @@
+1. def floor: I32 = 7
+2. invariant (bounded raw)
+3. case z when (small z) do return z endcase
+4. let cap: I32 = 5
+5. where U: Ordered
+6. if ok do left else right endif
+7. where V: Sized invariant (full raw)
+8. def base: I32 = 8
+9. case x when (large x) do return x endcase
+10. invariant (finite raw)
+11. B P
+12. NEXT
+13. YES
+14. YES
+15. YES
+16. NO
+17. NO
+18. NO
