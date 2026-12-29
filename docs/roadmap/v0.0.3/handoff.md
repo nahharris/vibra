@@ -19,7 +19,9 @@ offline checks. Preserve the [interface member direction](contracts.md#interface
 Apply the [type assignment and closer rules](contracts.md#type-assignments-and-closers).
 The [44-session study](m4/composition/README.md) favors worked examples.
 Keep its tasks separate from step 05. Replay the [graders and current-language tests](m4/composition/README.md#replay).
-Review `do` for member bodies, associated constant lookup and scope, the [enum proposal](m4/enums.md)
+Preserve [applied interface selectors](m4/surface.md#associated-constant-lookup)
+under S7.8. The benchmark covered only plain interface names.
+Review `do` for member bodies, the remaining constant semantics, the [enum proposal](m4/enums.md)
 and its charter implications, the remaining openers, [precondition order](m4/surface.md#contract-guards-s8-open) and the
 [six proposed steps and test boundaries](m4/README.md) before implementation.
 Only design is eligible. Normative approval and qualification remain open.

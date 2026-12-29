@@ -456,14 +456,61 @@ endtype
   member namespace. A local or module `let width: U64` still lacks a value.
 
 The active language already has associated types and bodyless members.
-Associated constants extend it. The [lookup proposal](composition/README.md#associated-constants)
-uses `Octet.Packet.width` for the value `8u64`, even if only Packet declares
-`width`. A second interface cannot redirect that reference. Require a
-known concrete receiver or a type parameter with that declared bound.
-For this release, restrict constant declarations to interfaces without
-positional parameters. Otherwise the path can omit part of the implementation
-key. Exported contracts, tooling and compiled representation remain open.
-The [executable example](examples/tests/examples.vib) omits those two lines.
+Associated constants extend it. The [executable example](examples/tests/examples.vib)
+omits the two constant bindings in Packet and Octet.
+
+### Associated constant lookup
+
+Write the same interface reference between the dots that appears after
+`impl`. For the example above, `Octet.Packet.width` is `8u64`. An applied
+interface keeps its prefix type application, including all positional
+arguments. The receiver and member stay outside the parentheses.
+
+```text
+interface Encoding generic {Unit} do
+  let width: U64
+  let zero: Unit
+endinterface
+
+type Wire = U32 do
+  impl (Encoding U8) do
+    let width: U64 = 8u64
+    let zero: U8 = 0u8
+  endimpl
+  impl (Encoding U16) do
+    let width: U64 = 16u64
+    let zero: U16 = 0u16
+  endimpl
+endtype
+
+fn widths {} bits: {U64 U64} do
+  return {Wire.(Encoding U8).width Wire.(Encoding U16).width}
+endfn
+```
+
+`(widths)` returns `{8u64 16u64}`. Both constants have the same result
+type. The interface argument selects the implementation. Substitution
+also gives `Wire.(Encoding U16).zero` type U16 and value `0u16`.
+
+- Parse `.(` as the start of an applied interface in this path. Consume
+  the complete type application and the following `.member`. This is one
+  constant reference. It takes no runtime receiver and introduces no
+  postfix call or expression grouping.
+- Use the [implementation key](../../../spec/02-type-system.md#implementations)
+  consisting of the receiver type, interface and positional type arguments.
+  Require a known concrete receiver or a type parameter with that bound.
+  Associated type choices belong to the selected implementation. Reject
+  labels in this selector just as in an `impl` target.
+- **Draft canonical rule.** Require the arguments even with a single
+  implementation. `Wire.Encoding.width` is incomplete. Adding another
+  implementation must leave an existing reference valid. Reject a missing
+  key such as `Wire.(Encoding U32).width`, wrong arity and redundant
+  parentheses in `Octet.(Packet).width`. Never infer the key from the
+  expected result type or the number of visible implementations.
+
+The [study](composition/README.md#associated-constants) tested qualification
+with plain interface names. The owner supplied the applied spelling after
+the study. Exported contracts, tooling and compiled representation remain open.
 
 ### Bounds and invariants
 

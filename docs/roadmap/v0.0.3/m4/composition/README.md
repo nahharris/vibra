@@ -80,11 +80,11 @@ erased receiver. Never guess from an expected value type.
 The [implementation key](../../../../spec/02-type-system.md#implementations)
 includes positional interface arguments. A receiver can implement both
 `(From I8)` and `(From I16)`. A path like `Cents.From.width` would lose
-that distinction if From declared a constant. For v0.0.3 I recommend
-allowing constants only on interfaces without positional parameters,
-with a receiver name that determines its complete type. This scope choice
-was outside the experiment. Applied owners and interfaces need their own
-resolution rule before widening scope.
+that distinction if From declared a constant. The initial recommendation
+limited constants to interfaces without positional parameters. After the
+study the owner supplied [an applied selector](../surface.md#associated-constant-lookup)
+that preserves those arguments. This supersedes that restriction. The
+20/20 result covers plain interface names only.
 
 ## Contracts
 

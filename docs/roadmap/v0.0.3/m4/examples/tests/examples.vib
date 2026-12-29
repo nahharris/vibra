@@ -355,8 +355,38 @@ fn readFirst(T I)
     return Option.some(value: item)
 endfn
 
+// Today's grammar selects these keys through a method with a typed operand.
+interface Encoding(Unit)
+  fn width
+    takes {wire: Self sample: Unit}
+    returns bits: U64
+  endfn
+endinterface
+
+type Wire of U32
+  impl Encoding(U8)
+    fn width
+      takes {wire: Self sample: U8}
+      returns bits: U64
+      do
+        return 8u64
+    endfn
+  endimpl
+  impl Encoding(U16)
+    fn width
+      takes {wire: Self sample: U16}
+      returns bits: U64
+      do
+        return 16u64
+    endfn
+  endimpl
+endtype
+
 test "type assignments"
   do
+    let wire be Wire(0u32) endlet
+    assert.equal(8u64 Encoding.width(wire 0u8))
+    assert.equal(16u64 Encoding.width(wire 0u16))
     let pair be scores(7i32 9i32) endlet
     let Score(n) be pair.left endlet
     assert.equal(7i32 n)

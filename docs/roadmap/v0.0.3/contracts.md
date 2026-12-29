@@ -294,6 +294,16 @@ members from following declarations.
 | S2.1 | owner direction | S2 | For a type, `:` states a bound and `=` supplies a type. For a value, `:` gives its type and `=` supplies its value. In `where I: (Iter Item = T)`, T is the exact choice, not another bound. A nominal definition retains distinct identity. | 01, 03–05 |
 | S7.7 | owner direction | S7.4 | A form with fixed operands alone takes no closer. One assignment counts as one operand. The draft applies this to bodyless signatures too. A `generic` or `performs` clause or a body requires the typed closer. | 01, 04–05 |
 
+### Associated constant selection
+
+On 2026-12-29 the owner supplied the applied interface spelling for
+multiple implementations. This supersedes the proposed exclusion of
+interfaces with positional arguments.
+
+| ID | Status | Depends on | Decision and counterexample | M4 steps |
+| --- | --- | --- | --- | --- |
+| S7.8 | owner direction | S1, S7.4 | Use [`Type.(Interface args…).member`](m4/surface.md#associated-constant-lookup) to distinguish implementations of the same interface. `Wire.(Encoding U8).width` and `Wire.(Encoding U16).width` select distinct keys even though both results are U64. | 01, 03–06 |
+
 ### Remaining decisions
 
 The [composition study](m4/composition/README.md) supplies new evidence for
@@ -305,6 +315,6 @@ The following recommendations still require review.
 | S7 | proposed | S3, S4, S7.7 | Use `case … endcase` for match arms and `block … endblock` for expressions. Use `do` for member bodies so a following `fn` cannot be mistaken for a member of a short type definition. | 01, 04 |
 | S7.2 | proposed | S1, S2.1, S6.2 | Use [`enum {…}`](m4/enums.md) for a nonempty choice of cases. Preserve nominal ownership under `type Shape = enum {…}`. Fix case arity before substitution so instantiating `T` with a record cannot change calls. | 01, 03–06 |
 | S7.3 | proposed | S7.2 | Reopen structural anonymous enums with expected-type-directed constructors and patterns. `(.hit 6i32)` alone leaves other alternatives unknown. This requires a charter and machine-contract change. Named-only is the narrower fallback. | 01–06 |
-| S7.6 | proposed | S7.4 | Use `Octet.Packet.width` even for a unique constant. Two interfaces can both require `width`. Limit the first version to [complete keys](m4/composition/README.md#associated-constants) without positional interface arguments. Specify initialization, collisions and machine representation before adoption. | 01, 04–06 |
+| S7.6 | proposed | S7.4, S7.8 | Always spell the complete interface as in `Octet.Packet.width` or `Wire.(Encoding U8).width`, even for a unique implementation. A new implementation must preserve existing lookups. Specify initialization, collisions and machine representation before adoption. | 01, 03–06 |
 | S8 | proposed | S5, S6 | Prefer [ordered early returns](m4/surface.md#contract-guards-s8-open) after all static obligations. A single combined clause duplicates the first test to select distinct failures. First failure skips `ensures`. Preserve order in exported contracts. Keep one postcondition and one construction predicate. | 01, 04 |
 | S9 | proposed | S1–S4 | Approve or split the [six-step graph and seams](m4/README.md#step-table). A parser-only landing leaves the writer emitting stale bytes. Keep source/data changes coordinated and requalify the final tree. | 01–06 |

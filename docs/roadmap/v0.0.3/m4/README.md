@@ -55,6 +55,11 @@ Score gave `@type.argumentMismatch`. Supplying a list of I32 for an iterator
 with Item fixed to U8 gave `@type.mismatch`. Passing that interface value
 itself as the generic receiver gave `@type.unsatisfiedBound`. The positive
 case uses `Iter.next` on the interface value and passes a list to `readFirst`.
+The same test selects two Encoding implementations on Wire via typed
+method arguments. U8 selects 8 and U16 selects 16. This checks the
+[implementation keys](surface.md#associated-constant-lookup). In disposable
+copies, changing the second sample from `0u16` to `0u8` returned `8u64`
+and failed the `16u64` assertion. Using `0u32` gave `@type.unsatisfiedBound`.
 
 These tests exercise the intended computations. They use a nested `if`
 for `elseif`, an explicit condition inside a successful pattern for
