@@ -4,7 +4,8 @@
 The [draft](surface.md) reflects [two owner rounds](../contracts.md#syntax-review)
 and the [keyword decisions](../contracts.md#keyword-decisions). See the
 [initial study](study/README.md), [keyword and enum results](keywords/README.md),
-[type assignment study](type-slots/README.md), [enum proposal](enums.md)
+[type assignment study](type-slots/README.md), [enum proposal](enums.md),
+[44-session composition study](composition/README.md)
 and [remaining decisions](../contracts.md#remaining-decisions).
 No new syntax is active.
 M3 qualification is still required. Only design and experiments overlap it.

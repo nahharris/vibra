@@ -79,7 +79,10 @@ binders.
   `(Shape.rectangle {x = w y = h})` and `(Shape.empty {})`. It simplifies
   substitution but loses existing labelled and nullary constructor shapes.
   The [probe](keywords/README.md#enum-probe) tested the first three shapes
-  and a generic case. It did not compare the uniform alternative.
+  and a generic case. The [follow-up](composition/README.md#enum-payloads)
+  compared both conventions. Each scored 40/56. Retain expanded cases
+  for consistency with the library. The experiment gives no model-wide
+  preference and leaves anonymous type identity open.
 
 ## Anonymous use
 

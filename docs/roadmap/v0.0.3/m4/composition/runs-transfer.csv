@@ -1,0 +1,9 @@
+cell,provider,requested,reported,effort,status,answer
+luna-U,codex,gpt-6-luna,gpt-6-luna,low,completed,raw/luna-U.txt
+haiku-V,claudeAgent,claude-haiku-5-5,claude-haiku-5-5,low,completed,raw/haiku-V.txt
+deepseek-U,opencode,opencode/deepseek-v4.1-flash-free,,default,completed,raw/deepseek-U.txt
+hy4-V,opencode,opencode/hy4-flash-free,,default,completed,raw/hy4-V.txt
+luna-V,codex,gpt-6-luna,gpt-6-luna,low,completed,raw/luna-V.txt
+haiku-U,claudeAgent,claude-haiku-5-5,claude-haiku-5-5,low,completed,raw/haiku-U.txt
+deepseek-V,opencode,opencode/deepseek-v4.1-flash-free,,default,completed,raw/deepseek-V.txt
+hy4-U,opencode,opencode/hy4-flash-free,,default,completed,raw/hy4-U.txt

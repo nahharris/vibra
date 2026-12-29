@@ -42,6 +42,10 @@ and `=` supplies the definition. For a value these are its type and value.
 For a type these are its bound and the type supplied. In a pattern `=`
 introduces the subpattern for a named slot.
 
+Supply required inputs by position. Override a default by writing its
+label and `=`. In `samples`, `(adjust 8i32)` uses the default, and
+`(adjust 8i32 scale = 5i32)` supplies a new scale.
+
 ```text
 fn adjust {n: I32 scale: I32 = 3i32} r: I32
   do
@@ -452,9 +456,13 @@ endtype
   member namespace. A local or module `let width: U64` still lacks a value.
 
 The active language already has associated types and bodyless members.
-Associated constants extend it. Before including them, specify how references select
-an implementation, especially when two interfaces require `width`, and
-how constants appear in exported contracts, tools and compiled code.
+Associated constants extend it. The [lookup proposal](composition/README.md#associated-constants)
+uses `Octet.Packet.width` for the value `8u64`, even if only Packet declares
+`width`. A second interface cannot redirect that reference. Require a
+known concrete receiver or a type parameter with that declared bound.
+For this release, restrict constant declarations to interfaces without
+positional parameters. Otherwise the path can omit part of the implementation
+key. Exported contracts, tooling and compiled representation remain open.
 The [executable example](examples/tests/examples.vib) omits those two lines.
 
 ### Bounds and invariants
@@ -518,7 +526,35 @@ establish that no entry check returned early, subject to GUARD-7.
 Keep one `ensures`. Predicates and consequences require certification.
 Each `requires` or `ensures` consequence has the callable's result type.
 In `invariant predicate else value endinvariant` the consequence is a
-constant error value. Repetition and mixing remain proposals.
+constant error value. The [study](composition/README.md#contracts) supports
+keeping the failure path next to each test as a design preference. The
+comparison was inconclusive across models. Repetition remains proposed.
+
+### A complete teaching example
+
+The [transfer task](composition/transfer.md) combines three rules. Finish
+the type assignment before adding clauses. A bare `ensures` consumes
+one predicate, while a consequence adds a closer. Override a default by name.
+
+```text
+type Entry = {key: K rank: U32} generic {K} where K: Ordered endtype
+
+fn approve {known: Bool enabled: Bool = true} accepted: Bool
+  requires known else false endrequires
+  requires enabled else false endrequires
+  ensures accepted
+  do return true
+endfn
+
+fn probe {} flags: {Bool Bool} do
+  return {(approve true) (approve true enabled = false)}
+endfn
+```
+
+`(probe)` returns `{true false}`. The body proves `accepted` by returning
+`true`. The second call returns `false` on entry and skips that postcondition.
+This illustrates proposed S8. The [current-language test](composition/witness.vib)
+combines the two checks because both have the same fallback.
 
 ## VIBON and tools
 

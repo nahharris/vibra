@@ -17,6 +17,8 @@ and [round 2](contracts.md#round-2-decisions) and delegated the
 words. The [36-session comparison](m4/keywords/README.md) has separate
 offline checks. Preserve the [interface member direction](contracts.md#interface-member-review).
 Apply the [type assignment and closer rules](contracts.md#type-assignments-and-closers).
+The [44-session study](m4/composition/README.md) favors worked examples.
+Keep its tasks separate from step 05. Replay the [graders and current-language tests](m4/composition/README.md#replay).
 Review `do` for member bodies, associated constant lookup and scope, the [enum proposal](m4/enums.md)
 and its charter implications, the remaining openers, [precondition order](m4/surface.md#contract-guards-s8-open) and the
 [six proposed steps and test boundaries](m4/README.md) before implementation.

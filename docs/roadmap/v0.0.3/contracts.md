@@ -296,11 +296,15 @@ members from following declarations.
 
 ### Remaining decisions
 
+The [composition study](m4/composition/README.md) supplies new evidence for
+S7.2, S7.6 and S8. No notation contrast met the predeclared win rule.
+The following recommendations still require review.
+
 | ID | Status | Depends on | Choice, recommendation and counterexample | M4 steps |
 | --- | --- | --- | --- | --- |
 | S7 | proposed | S3, S4, S7.7 | Use `case … endcase` for match arms and `block … endblock` for expressions. Use `do` for member bodies so a following `fn` cannot be mistaken for a member of a short type definition. | 01, 04 |
 | S7.2 | proposed | S1, S2.1, S6.2 | Use [`enum {…}`](m4/enums.md) for a nonempty choice of cases. Preserve nominal ownership under `type Shape = enum {…}`. Fix case arity before substitution so instantiating `T` with a record cannot change calls. | 01, 03–06 |
 | S7.3 | proposed | S7.2 | Reopen structural anonymous enums with expected-type-directed constructors and patterns. `(.hit 6i32)` alone leaves other alternatives unknown. This requires a charter and machine-contract change. Named-only is the narrower fallback. | 01–06 |
-| S7.6 | proposed | S7.4 | Associated constants need more than spelling. Specify required typed constants, constant initialization, access and implementation selection, collision checks and machine representation. Two interfaces can both require `width`. Resolve scope before freezing the grammar. | 01, 04–06 |
-| S8 | proposed | S5, S6 | Keep one postcondition. Compare one exclusive `requires … else` with [ordered early returns](m4/surface.md#contract-guards-s8-open) after all static obligations. When two checks fail, the first returns its consequence and skips `ensures`. Preserve order in exported contracts. | 01, 04 |
+| S7.6 | proposed | S7.4 | Use `Octet.Packet.width` even for a unique constant. Two interfaces can both require `width`. Limit the first version to [complete keys](m4/composition/README.md#associated-constants) without positional interface arguments. Specify initialization, collisions and machine representation before adoption. | 01, 04–06 |
+| S8 | proposed | S5, S6 | Prefer [ordered early returns](m4/surface.md#contract-guards-s8-open) after all static obligations. A single combined clause duplicates the first test to select distinct failures. First failure skips `ensures`. Preserve order in exported contracts. Keep one postcondition and one construction predicate. | 01, 04 |
 | S9 | proposed | S1–S4 | Approve or split the [six-step graph and seams](m4/README.md#step-table). A parser-only landing leaves the writer emitting stale bytes. Keep source/data changes coordinated and requalify the final tree. | 01–06 |

@@ -132,3 +132,32 @@ test "composition output"
     let output be await TestWorld.output(world) endlet
     assert.equal(Str.toUtf8("paiderrorfree") output.stdout)
 endtest
+
+type Entry(K) of {key: K rank: U32}
+  given {K: Ordered}
+endtype
+
+// Both failures here return false, so one conjunction has the same result.
+fn approve
+  takes {known: Bool}
+  labelled {enabled: Bool be true}
+  returns accepted: Bool
+  requires Bool.and(known enabled) else false
+  ensures accepted
+  do
+    return true
+endfn
+
+fn probe
+  returns flags: {Bool Bool}
+  do
+    return {approve(true) approve(true enabled: false)}
+endfn
+
+test "transfer module"
+  do
+    let entry be Entry(key: "ok" rank: 1u32) endlet
+    assert.equal(1u32 entry.rank)
+    assert.equal({true false} probe())
+    assert.equal(false approve(false))
+endtest
