@@ -1,0 +1,91 @@
+Notation: prefix calls (f x), no commas. Colon for a value type or type bound,
+equals to supply a type or value. Use Type.Interface.member for constants.
+Short forms take no closer. Clauses or bodies require end plus exact opener.
+First failed runtime precondition wins. No implicit return.
+
+Rules: type and let bind one assignment. Interface associated types are bare
+names after type, constants have type after let, impl supplies definitions.
+Use do for members of type, interface and impl. Enum is enum {tag: Payload ...}.
+Called as (Type.tag label = val) for written record payloads, (Type.tag) for {},
+(Type.tag x) otherwise. Same for patterns with _ discard. Use .tag as anonymous head.
+Signatures: fn or proc, name, {inputs including trailing defaults}, resultName: Type.
+Use {} even for no inputs. Body is do then statements then typed closer.
+Anonymous forms lambda and procLambda omit the name. Bind locals with let.
+Use generic {T} then where T: Interface then invariant with a lambda after a representation.
+Prefix types too. Proc type takes input type vector, result type, effect set in order.
+Proc declarations and procLambda use performs {Roots} before do. use imports one atom.
+return await runs a plan and forwards its result. Simple use and let lack closers.
+Runtime preconditions after a signature take requires p else v endrequires.
+match subject then case Pattern [when guard] do statements endcase, repeated,
+then endmatch. Conditionals are if p do x elseif q do y else z endif.
+List lookup is a call. Refutable let ends in otherwise statements endlet.
+VIBON: {field = value ...}, [=] empty dictionary.
+
+Independent example fragments (names exist in context):
+interface Sized do type Part let limit: U8 endinterface
+type Page = Str do impl Sized do type Part = Str let limit: U8 = 9u8 endimpl endtype
+type State = enum {idle: {} lost: {why: Str}}
+type Limits = {low: A high: A} generic {A} where A: Ordered endtype
+fn report {s: State ready: Bool prefix: Str = ""} msg: Str
+  requires ready else "later" endrequires
+  do
+    match s
+      case (State.lost why = reason) do return (Str.concat prefix reason) endcase
+      case (State.idle) do return prefix endcase
+    endmatch
+endfn
+use @std.io.StderrText
+proc relay {g: (Proc {U8} Void {StderrText})} done: Void
+  performs {StderrText} do return await (g Page.Sized.limit) endproc
+let step = procLambda {} done: Void do return void endprocLambda
+let reply: enum {yes: U8 no: {}} = (.yes 3u8)
+let doubled = lambda {a: I32} b: I32 do return (I32.add a a) endlambda
+let (Option.some value = word) = (words 1u64) otherwise return "" endlet
+
+Write three independent, complete modules and one data document in this proposed Vibra dialect.
+Use these exact names, order and algorithms so we can check transfer. No other declarations.
+Return four sections starting on their own lines with exactly CORE, IO, UTIL and DATA respectively.
+Use source only in each section. No comments or Markdown. End DATA with the single data value.
+
+CORE
+Interface Tariff declares associated type Unit and required constant fee typed I32.
+Define a wrapper Kiosk over U8 implementing Tariff, choosing Unit as I32 and fee as 3i32.
+Define Ticket as an enum with cases ride (record field cost of I32), then free (empty).
+Function bill takes ticket of Ticket, openNow and valid of Bool, then optional scale of
+I32 default 2i32. Name its I32 result total. Use separate runtime preconditions:
+openNow or return -1i32, then valid or return -2i32. Match ticket in three arms:
+first ride binding cost to n guarded by Ordered.greater of n and 0i32,
+return I32.add of (I32.mul of n and scale) and Kiosk's Tariff fee via qualified access.
+Then ride with cost discarded returns 0i32. Finally free returns 0i32.
+Function quote takes no inputs, I32 result amount. Return a call of bill on a ride
+costing 4i32, true, true and explicit scale 5i32. Use no temporaries.
+
+IO
+Import @std.io.IoError then @std.io.StdoutText. Both procedures below and the anonymous
+procedure perform StdoutText only and return Result of Void and IoError.
+Procedure send takes text of Str and push, a procedure from Str with the row and result above.
+Name send's result status. Return the awaited application of push to text.
+Procedure show takes out of StdoutText and n of I32. Name its result status.
+Bind tag without annotation to an if expression. If Ordered.greater n 0i32 choose "paid",
+elseif Ordered.less n 0i32 choose "error", else "free". Bind push without annotation
+to an anonymous procedure taking s of Str with result sent, capturing out and returning
+the awaited StdoutText.write of out and s. Return the awaited send of tag and push.
+
+UTIL
+Define a generic nominal record Batch with field value of type T then count of U32.
+Give it parameter T bounded by Ordered and a static invariant lambda with input raw
+of the representation record type, result ok of Bool, returning Ordered.greater
+of raw.count and 0u32. No members.
+Function bump takes items (list of I32), I32 result r. Bind n by matching Option.some
+field value against a lookup of items at 0u64; on failure return 0i32 immediately using
+the binding fallback. Bind inc without annotation to an anonymous function taking
+x of I32, result y of I32 returning I32.add of x and 1i32. Return the call of inc on n.
+Function unpack takes no arguments and has I32 result r. Explicitly type a local
+variable ans as an anonymous enum with hit of I32 then miss (empty), initializing
+it to hit carrying the result of bump on the list [4i32]. Match ans returning v
+for hit binding v and 0i32 for miss. Use those two cases in order.
+
+DATA
+Predict results, no source expressions. Write one VIBON record in this field order:
+amount (quote's result), denied (bill on free, false, false), tag (string that show
+would send for quote's result), value (unpack's result), extra (empty dictionary). Suffix all numbers i32.

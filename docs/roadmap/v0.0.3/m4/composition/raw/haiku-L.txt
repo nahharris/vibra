@@ -1,0 +1,78 @@
+CORE
+Interface Tariff
+  associated type Unit
+  required constant fee : I32
+end Interface
+
+Wrapper Kiosk over U8 implements Tariff
+  choose Unit = I32
+  choose fee = 3i32
+end Wrapper
+
+Enum Ticket
+  case ride (cost : I32)
+  case free
+end Enum
+
+Function bill takes ticket : Ticket, openNow : Bool, valid : Bool, scale : I32 = 2i32 returns total : I32
+  openNow or return -1i32
+  valid or return -2i32
+  match ticket
+    case ride n guarded by Ordered.greater n 0i32 then
+      return I32.add (I32.mul n scale) Kiosk.Tariff.fee
+    case ride _ then
+      return 0i32
+    case free then
+      return 0i32
+  end match
+end Function
+
+Function quote takes nothing returns amount : I32
+  return bill (ride (cost = 4i32)) true true (scale = 5i32)
+end Function
+
+IO
+Import @std.io.IoError
+Import @std.io.StdoutText
+
+Procedure send takes text : Str and push : Procedure Str performs StdoutText returns status : Result Void IoError
+  return await push text
+end Procedure
+
+Procedure show takes out : StdoutText and n : I32 performs StdoutText returns status : Result Void IoError
+  tag = if Ordered.greater n 0i32 then "paid" elseif Ordered.less n 0i32 then "error" else "free" end if
+  push = procedure s : Str returns sent : Result Void IoError captures out performs StdoutText
+    return await StdoutText.write out s
+  end procedure
+  return await send tag push
+end Procedure
+
+UTIL
+Generic nominal record Batch
+  parameter T : Ordered
+  field value : T
+  field count : U32
+  static invariant = lambda raw : Batch.Representation returns ok : Bool
+    Ordered.greater raw.count 0u32
+  end lambda
+end record
+
+Function bump takes items : List I32 returns r : I32
+  let Option.some value = lookup items 0u64 else return 0i32
+  n = value
+  inc = lambda x : I32 returns y : I32
+    I32.add x 1i32
+  end lambda
+  return inc n
+end Function
+
+Function unpack takes nothing returns r : I32
+  let ans : enum hit I32 then miss end enum = hit (bump [4i32])
+  match ans
+    case hit v then return v
+    case miss then return 0i32
+  end match
+end Function
+
+DATA
+{ amount: 23i32, denied: -1i32, tag: "paid", value: 5i32, extra: {} }

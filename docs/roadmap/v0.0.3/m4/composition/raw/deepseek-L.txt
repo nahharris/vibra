@@ -1,0 +1,100 @@
+CORE
+interface Tariff
+  associated type Unit
+  constant fee: I32
+end interface
+
+wrapper Kiosk over U8 implements Tariff
+  associated type Unit = I32
+  constant fee = 3i32
+end wrapper
+
+enum Ticket
+  case ride(cost: I32)
+  case free
+end enum
+
+function bill
+  takes ticket: Ticket openNow: Bool valid: Bool optional scale: I32 = 2i32
+  result total: I32
+  precondition openNow else return -1i32
+  precondition valid else return -2i32
+  match ticket
+    case Ticket.ride(cost: n) when (Ordered.greater n 0i32)
+      return (I32.add (I32.mul n scale) Kiosk.Tariff.fee)
+    case Ticket.ride(cost: _)
+      return 0i32
+    case Ticket.free
+      return 0i32
+  end match
+end function
+
+function quote
+  result amount: I32
+  return (bill (Ticket.ride(cost: 4i32)) true true scale = 5i32)
+end function
+
+IO
+import @std.io.IoError
+import @std.io.StdoutText
+
+procedure send
+  takes text: Str push: procedure Str perform StdoutText result Result Void IoError
+  result status: Result Void IoError
+  perform StdoutText
+  return await (push text)
+end procedure
+
+procedure show
+  takes out: StdoutText n: I32
+  result status: Result Void IoError
+  perform StdoutText
+  let tag = if (Ordered.greater n 0i32) then "paid" elseif (Ordered.less n 0i32) then "error" else "free" end if
+  let push = procedure
+    takes s: Str
+    result sent: Result Void IoError
+    perform StdoutText
+    return await (StdoutText.write out s)
+  end procedure
+  return await (send tag push)
+end procedure
+
+UTIL
+record Batch<T: Ordered>
+  field value: T
+  field count: U32
+  static invariant lambda
+    takes raw: record value: T count: U32 end record
+    result ok: Bool
+    return (Ordered.greater raw.count 0u32)
+  end lambda
+end record
+
+function bump
+  takes items: List I32
+  result r: I32
+  bind Option.some(value: n) = (List.at items 0u64) else return 0i32
+  let inc = lambda
+    takes x: I32
+    result y: I32
+    return (I32.add x 1i32)
+  end lambda
+  return (inc n)
+end function
+
+function unpack
+  result r: I32
+  let ans: enum
+    case hit(I32)
+    case miss
+  end enum = hit((bump [4i32]))
+  match ans
+    case hit(v)
+      return v
+    case miss
+      return 0i32
+  end match
+end function
+
+DATA
+{amount: 23i32, denied: -1i32, tag: "paid", value: 5i32, extra: {}}

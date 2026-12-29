@@ -1,0 +1,93 @@
+CORE
+interface Tariff
+  type Unit
+  const fee: I32
+end interface
+
+wrapper Kiosk over U8 implements Tariff
+  type Unit = I32
+  const fee = 3i32
+end wrapper
+
+enum Ticket
+  case ride cost: I32
+  case free
+end enum
+
+function bill ticket: Ticket openNow: Bool valid: Bool scale: I32 = 2i32 -> total: I32
+  require openNow else return -1i32
+  require valid else return -2i32
+  match ticket
+    case ride cost: n when Ordered.greater n 0i32
+      return I32.add (I32.mul n scale) Kiosk.Tariff.fee
+    case ride _
+      return 0i32
+    case free
+      return 0i32
+  end match
+end function
+
+function quote -> amount: I32
+  return bill (Ticket.ride 4i32) true true 5i32
+end function
+
+IO
+import @std.io.IoError
+import @std.io.StdoutText
+
+procedure send text: Str push: (procedure Str effect StdoutText -> Result Void IoError) -> status: Result Void IoError
+  effect StdoutText
+  return await push text
+end procedure
+
+procedure show out: StdoutText n: I32 -> status: Result Void IoError
+  effect StdoutText
+  let tag = if Ordered.greater n 0i32 then "paid"
+  elseif Ordered.less n 0i32 then "error"
+  else "free"
+  end if
+  let push = procedure s: Str -> sent: Result Void IoError
+    effect StdoutText
+    return await StdoutText.write out s
+  end procedure
+  return await send tag push
+end procedure
+
+UTIL
+record Batch T: Ordered
+  field value: T
+  field count: U32
+  invariant lambda raw: (record value: T count: U32) -> ok: Bool
+    return Ordered.greater raw.count 0u32
+  end lambda
+end record
+
+function bump items: List I32 -> r: I32
+  let n = match List.at items 0u64
+    case Option.some value: n
+    fallback return 0i32
+  end match
+  let inc = function x: I32 -> y: I32
+    return I32.add x 1i32
+  end function
+  return inc n
+end function
+
+function unpack -> r: I32
+  let ans: (enum hit: I32 miss) = hit (bump [4i32])
+  match ans
+    case hit v
+      return v
+    case miss
+      return 0i32
+  end match
+end function
+
+DATA
+{
+  amount: 23i32
+  denied: -1i32
+  tag: "paid"
+  value: 5i32
+  extra: {}
+}

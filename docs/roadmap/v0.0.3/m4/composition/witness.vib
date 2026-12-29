@@ -1,0 +1,134 @@
+use @std.assert enduse
+use @std.io.IoError enduse
+use @std.io.StdoutText enduse
+use @std.test.TestWorld enduse
+
+// Current grammar. Model the selected constant and the second entry check.
+let fee: I32 be 3i32 endlet
+
+type Ticket
+  case ride {cost: I32}
+  case free
+endtype
+
+fn bill
+  takes {ticket: Ticket openNow: Bool valid: Bool}
+  labelled {scale: I32 be 2i32}
+  returns total: I32
+  requires openNow else -1i32
+  do
+    if Bool.not(valid) then return -2i32 endif
+    match ticket
+      case Ticket.ride(cost: n)
+        if Ordered.greater(n 0i32) then return I32.add(I32.mul(n scale) fee) endif
+        return 0i32
+      case Ticket.free()
+        return 0i32
+    endmatch
+endfn
+
+fn quote
+  returns amount: I32
+  do
+    return bill(Ticket.ride(cost: 4i32) true true scale: 5i32)
+endfn
+
+proc send
+  takes {text: Str push: Proc({Str} Result(Void IoError) {StdoutText})}
+  returns status: Result(Void IoError)
+  performs {StdoutText}
+  do
+    return await push(text)
+endproc
+
+proc show
+  takes {out: StdoutText n: I32}
+  returns status: Result(Void IoError)
+  performs {StdoutText}
+  do
+    let tag be
+      if Ordered.greater(n 0i32) then "paid"
+      else if Ordered.less(n 0i32) then "error" else "free" endif endif
+    endlet
+    let push be
+      proc
+        takes {s: Str}
+        returns sent: Result(Void IoError)
+        performs {StdoutText}
+        do
+          return await StdoutText.write(out s)
+      endproc
+    endlet
+    return await send(tag push)
+endproc
+
+type Batch(T) of {value: T count: U32}
+  given {T: Ordered}
+  where fn
+    takes {raw: {value: T count: U32}}
+    returns ok: Bool
+    do
+      return Ordered.greater(raw.count 0u32)
+  endfn
+endtype
+
+fn bump
+  takes {items: List(I32)}
+  returns r: I32
+  do
+    let Option.some(value: n) be items(0u64) else return 0i32 endlet
+    let inc be
+      fn
+        takes {x: I32}
+        returns y: I32
+        do
+          return I32.add(x 1i32)
+      endfn
+    endlet
+    return inc(n)
+endfn
+
+type Answer
+  case hit {value: I32}
+  case miss
+endtype
+
+fn unpack
+  returns r: I32
+  do
+    let ans: Answer be Answer.hit(value: bump([4i32])) endlet
+    match ans
+      case Answer.hit(value: v)
+        return v
+      case Answer.miss()
+        return 0i32
+    endmatch
+endfn
+
+test "composition values"
+  do
+    assert.equal(23i32 quote())
+    assert.equal(-1i32 bill(Ticket.free() false false))
+    assert.equal(-2i32 bill(Ticket.free() true false))
+    assert.equal(0i32 bill(Ticket.free() true true))
+    assert.equal(0i32 bill(Ticket.ride(cost: -1i32) true true))
+    assert.equal(11i32 bill(Ticket.ride(cost: 4i32) true true))
+    assert.equal(0i32 bump([]))
+    assert.equal(5i32 unpack())
+    let batch be Batch(value: 5i32 count: 1u32) endlet
+    assert.equal(1u32 batch.count)
+    let extra: Dict(Str I32) be [:] endlet
+    assert.equal(Option.none() extra("absent"))
+endtest
+
+test "composition output"
+  takes {world: TestWorld}
+  performs {TestWorld StdoutText}
+  do
+    let streams be await TestWorld.streams(world) endlet
+    assert.equal(Result.ok(value: void) await show(streams.stdoutText quote()))
+    assert.equal(Result.ok(value: void) await show(streams.stdoutText -1i32))
+    assert.equal(Result.ok(value: void) await show(streams.stdoutText 0i32))
+    let output be await TestWorld.output(world) endlet
+    assert.equal(Str.toUtf8("paiderrorfree") output.stdout)
+endtest
