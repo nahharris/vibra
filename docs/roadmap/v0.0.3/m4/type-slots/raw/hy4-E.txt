@@ -1,0 +1,12 @@
+1 type Score = I32
+2 type Output
+3 type Output = Str
+4 where F: (Feed Element = T)
+5 type Box = {value: T} generic {T} endtype
+6 let total: Score = (Score 7i32)
+7 fn take {x: Self} r: Output
+8 (Iter Item = U8)
+9 NO
+10 YES
+11 NO
+12 YES

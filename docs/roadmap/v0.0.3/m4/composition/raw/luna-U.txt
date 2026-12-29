@@ -1,0 +1,17 @@
+type Entry = {key: K rank: U32}
+{K}
+where K: Ordered
+endtype
+
+fn approve {known: Bool enabled: Bool = true} accepted: Bool
+requires known else false
+requires enabled else false
+ensures accepted
+do
+return true
+endfn
+
+fn probe {} flags: {Bool Bool}
+do
+return {(approve true) (approve true enabled = false)}
+endfn

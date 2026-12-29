@@ -1,0 +1,9 @@
+cell,provider,requested,reported,effort,started,ended,tool_events,answer
+luna-policyH,codex,gpt-6-luna,gpt-6-luna,low,2026-12-29T21:37:30.992Z,2026-12-29T21:37:41.250Z,1,raw/luna-policyH.txt
+luna-policyC,codex,gpt-6-luna,gpt-6-luna,low,2026-12-29T21:38:02.920Z,2026-12-29T21:38:13.330Z,1,raw/luna-policyC.txt
+haiku-policyH,claudeAgent,claude-haiku-5-5,claude-haiku-5-5,low,2026-12-29T21:38:08.172Z,2026-12-29T21:38:21.245Z,1,raw/haiku-policyH.txt
+haiku-policyC,claudeAgent,claude-haiku-5-5,claude-haiku-5-5,low,2026-12-29T21:37:35.695Z,2026-12-29T21:37:46.840Z,1,raw/haiku-policyC.txt
+deepseek-policyH,opencode,opencode/deepseek-v4.1-flash-free,,default,2026-12-29T21:37:44.089Z,2026-12-29T21:37:55.503Z,1,raw/deepseek-policyH.txt
+deepseek-policyC,opencode,opencode/deepseek-v4.1-flash-free,,default,2026-12-29T21:38:19.959Z,2026-12-29T21:38:31.192Z,1,raw/deepseek-policyC.txt
+hy4-policyH,opencode,opencode/hy4-flash-free,,default,2026-12-29T21:38:27.991Z,2026-12-29T21:38:43.482Z,1,raw/hy4-policyH.txt
+hy4-policyC,opencode,opencode/hy4-flash-free,,default,2026-12-29T21:37:52.525Z,2026-12-29T21:38:10.798Z,1,raw/hy4-policyC.txt

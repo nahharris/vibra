@@ -1,0 +1,38 @@
+Notation exercise. Assume all types and functions exist. Use only these rules.
+In the following three examples, marker positions are after a case pattern,
+after a representation type and at a legacy alternative boundary respectively:
+case n when (ok n) do return n endcase
+type Age of I32 invariant positive endtype
+type Old variant ready {} endtype
+when, invariant and variant are globally reserved, including as field names.
+let, case, do, endcase, return, type, of, endtype are always reserved.
+Questions 1-8 are independent. Say YES if the fragment is legal, NO if not.
+1 let when = 1
+2 case x when (ok x) do return x endcase
+3 let invariant = 4
+4 {variant = 3}
+5 let case = 2
+6 type Weight of I32 invariant positive endtype
+7 case when when (ok when) do return when endcase
+8 let count = 1
+
+Separate proposed enum notation. In this section the old alternative syntax
+is unavailable. A case type written {} means no arguments, a written record
+takes named arguments, everything else takes one positional argument.
+The syntax is fixed before generic substitution. Use the same argument
+shapes in patterns. A leading dot requires an expected anonymous enum type.
+type Event of enum {ping: {} data: Str at: {t: I32}} endtype
+(Event.ping)   (Event.data s)   (Event.at t = i)
+let e: enum {ping: {} data: Str} = (.data s)
+9 Declare Shape with alternatives in order: circle takes one I32,
+rectangle has fields x and y of type I32 in order, empty takes nothing.
+10 Construct Shape circle with argument 4.
+11 Construct Shape rectangle with x set to 3 and y set to 7, in that order.
+12 Write only the pattern for Shape empty.
+13 Bind a to the anonymous alternative hit with payload 6. Give a the
+explicit anonymous type with hit taking one I32 and miss taking nothing.
+14 Is let a = (.hit 6) valid without an expected type? YES or NO.
+15 For type Box of enum {some: T} endtype with T instantiated to a record,
+is (Box.some x = 1) a valid construction? YES or NO.
+Return exactly 15 numbered lines, one answer per line, number space answer.
+No commentary or code fences.

@@ -1,0 +1,24 @@
+Write a module in this experimental language. Return source alone with no fences or comments.
+Use the requested order, algorithm and exact names.
+
+Calls use prefix (f x), even (f) for zero arguments. No commas or grouping.
+Use type Name = representation, then generic {parameter}, then where parameter: Interface.
+Records use {field: Type ...}. A type with clauses closes with endtype.
+Declare fn name {inputs} resultName: ResultType then clauses then do, explicit return
+and endfn. Inputs use name: Type. Trailing defaults use name: Type = value.
+Supply required inputs positionally and each optional override as label = value.
+Each requires predicate else fallback endrequires returns the fallback immediately
+when false and skips the body and postcondition. A bare static ensures takes one
+predicate and has no closer. The body must prove it.
+
+Task
+Define a nominal record Entry with fields key of type K and rank of U32.
+Generic parameter K must implement Ordered. No members.
+Define function approve with required known of Bool and optional enabled of
+Bool default true. Name the Bool result accepted. Check known and then enabled
+in distinct runtime preconditions, each with fallback false. Use a bare static
+postcondition requiring accepted itself. The body returns true.
+Define function probe taking no inputs with result flags of type {Bool Bool}
+(a tuple). In one return, construct a tuple with braces, no commas. First
+call approve on true with defaults. Then call approve on true overriding
+enabled to false. No other declarations.

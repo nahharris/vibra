@@ -1,0 +1,32 @@
+D1 fn fee {x: I32, rate: I32 = 2} r: I32 do return (x + 1) * rate endfn
+D2 let v: List(I32) = load(choose(true)(x), next(), limit = y + z * 2) endlet
+D3 {costs = ["a" = 1, "b" = 2], spare = [=]}
+D4 use @net enduse use @io as io2 enduse let Box.some(value = n) = read() otherwise return 0 endlet if p do return n elseif q do return 2 else return 3 endif
+D5 match v case Box.some(value = t) do return fee(t, rate = 4) endcase case Box.none() do return 0 endcase endmatch
+D6 send, pick, chosen, tick, add
+D7 2 YES
+D8 NO
+A1 fn fee takes {x: I32} labelled {rate: I32 be 2} returns r: I32 do return I32.mul(I32.add(x 1) rate) endfn
+A2 let v: List(I32) = load(choose(true)(x) next() limit: y + z * 2) endlet
+A3 {costs: ["a": 1, "b": 2], spare: [:=]}
+A4 use @net enduse use @io as io2 enduse let Box.some(value: n) be read() else return 0 endlet if p then return n else if q then return 2 else return 3 endif endif
+A5 match v case Box.some(value: t) return fee(t, rate: 4) case Box.none() return 0 endmatch
+A6 send, pick, chosen, tick, add
+A7 2 YES
+A8 YES
+C1 fn fee {x: I32 rate: I32 = 2} r: I32 do return ((x + 1) * rate) endfn
+C2 let v: (List I32) = (load ((choose true) x) (next) limit = (y + z * 2)) endlet
+C3 {costs = ["a" = 1, "b" = 2], spare = [=]}
+C4 use @net enduse use @io as io2 enduse let (Box.some value = n) = read() otherwise return 0 endlet if p do return n elseif q do return 2 else return 3 endif
+C5 match v case (Box.some value = t) do return (fee t rate = 4) endcase case (Box.none) do return 0 endcase endmatch
+C6 send, pick, chosen, tick, add
+C7 3 NO
+C8 NO
+B1 fn fee {x: I32 rate: I32 = 2} r: I32 do return (I32.mul (I32.add x 1) rate) endfn
+B2 let v: (List I32) = (load ((choose true) x) (next) limit = (I32.add y (I32.mul z 2))) endlet
+B3 {costs = ["a" = 1, "b" = 2], spare = [=]}
+B4 use @net enduse use @io as io2 enduse let (Box.some value = n) = read() otherwise return 0 endlet if p do return n elseif q do return 2 else return 3 endif
+B5 match v case (Box.some value = t) do return (fee t rate = 4) endcase case (Box.none) do return 0 endcase endmatch
+B6 send, pick, chosen, tick, add
+B7 3 NO
+B8 NO

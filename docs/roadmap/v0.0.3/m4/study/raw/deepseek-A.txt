@@ -1,0 +1,12 @@
+1 fn adjust takes {n: I32} labelled {scale: I32 be 3} returns r: I32 do return I32.mul(I32.sub(n 2) scale) endfn
+2 let jobs: List(I32) be queue(step step() cap: I32.add(x I32.mul(y 4))) endlet
+3 let ys be transform(xs fn takes {u: I32} returns z: I32 do return norm(u) endfn) endlet
+4 let label be if fast then 7 else if safe then 5 else 0 endif endif endlet
+5 match data case Box.some(value: a) return adjust(a scale: 6) case Box.none() return 1 endmatch
+6 {ids: [3 8] sizes: ["s": 4 "m": 9] rest: [:]} endlet
+7 let Box.some(value: t) be fetch() else return 9 endlet return pick(t)(b)
+8 2 2
+9 get, chosen, stamp, calc, put
+10 8
+11 YES
+12 NO

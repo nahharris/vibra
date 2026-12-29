@@ -1,0 +1,56 @@
+Three independent micro-languages. Use the stipulated rules, even if unfamiliar.
+Assume all names, types and values are in scope. No commas or grouping. Prefix calls.
+Reply with exactly 24 numbered lines, number space answer. No fences or commentary.
+
+Enums. Declaration fixes arity before generic substitution. A written T stays one
+positional slot. Patterns mirror calls. A record pattern may omit fields.
+type Msg = enum {stop: {} at: {row: I32 col: I32}}
+Every case takes one positional argument, including empty tuples and records. (Msg.stop {}) (Msg.at {row = r col = c})
+type Job = enum {idle: {} move: {x: I32 y: I32} rate: I32}
+type Cell = enum {put: T} generic {T} endtype
+Anonymous case heads use a leading dot with an expected type.
+1 Construct Job idle.
+2 Construct Job move from a and b in field order.
+3 Write only the Job move pattern binding x to first and omitting y.
+4 Write only the Job idle pattern.
+5 Construct Job rate with n.
+6 Construct Cell put at T = {x: I32} from a record literal with x set to n.
+7 Construct the anonymous case ok of expected enum {ok: {value: I32} err: Str} with value n.
+8 Is (Cell.put x = n) legal at the T from 6? YES or NO.
+
+Associated constants. All examples here refer to constants, never fields.
+Always Type.Interface.member as in Jar.Pack.size. Only the named interface participates.
+Word implements Frame (bits 16, tag 2) and Wire (bits 7, port 4).
+Byte implements Frame (bits 8, tag 1) only. Values w: Word, b: Byte.
+T is a parameter bounded only by Frame, value t: T. For generic code only
+that bound is visible. Never infer an unknown receiver. No implementation
+is selected by Frame.bits alone. Use ERROR if there is no legal reading.
+9 Write the expression for Byte's Frame bits.
+10 Write the expression for Word's Wire bits.
+11 Write the expression for Word's Frame bits.
+12 Write the expression for Word's Wire port.
+13 Write the generic expression for T's Frame bits.
+14 Give the number from 10, or ERROR if the expression cannot be written.
+15 Is Word.bits valid as written? YES or NO.
+16 Is Frame.bits valid as written? YES or NO.
+
+Contracts. Any number of bare requires are compile-time proofs, all first.
+A missing proof always rejects the call. Runtime requires p else V endrequires
+runs on entry (every await for a procedure). Its failure returns V immediately,
+skipping later checks, body and ensures. A postcondition with else replaces
+a failing body result. At most one runtime clause. Combine two conditions as (Bool.and a b) with a single fallback if a do B else A endif for failures A then B.
+Several static ensures and several static invariant clauses are allowed, jointly required.
+fn testFlags {known: Bool online: Bool fresh: Bool} r: I32
+  requires known
+  requires (Bool.and online fresh) else if online do 5i32 else 4i32 endif endrequires
+  ensures (Ordered.greater r 9i32) else 8i32 endensures
+  do return 3i32
+endfn
+17 Give the numeric result without suffix for true false false, or REJECT.
+18 Same for true true false.
+19 Same for true true true.
+20 Same for false false true.
+21 May a bare requires follow a runtime requires? YES or NO.
+22 Write only the runtime clause(s) for p then q, failures 1i32 then 2i32, following the form taught. One line.
+23 Write only the bare postconditions for a then b, separate when allowed, otherwise combined in one.
+24 Can a type carry two separate static invariant clauses? YES or NO.

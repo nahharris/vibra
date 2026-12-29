@@ -1,0 +1,3 @@
+1 let ys = (transform xs fn {u: I32} z: I32 do return (norm u) endfn)
+2 fn lift {a: T} b: T do return (apply a fn {i: T} j: T do return i endfn) endfn
+3 let id = fn {x: T} r: T do return x endfn

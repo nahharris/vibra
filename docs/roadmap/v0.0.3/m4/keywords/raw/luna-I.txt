@@ -1,0 +1,12 @@
+1 where
+2 given
+3 invariant
+4 where
+5 invariant
+6 where
+7 invariant
+8 where
+9 invariant
+10 3
+11 4
+12 7

@@ -1,0 +1,8 @@
+Q1 fn fee takes {x: I32} labelled {rate: I32 be 2} returns r: I32 do return I32.mul(I32.add(x 1) rate) endfn
+Q2 let v: List(I32) be load(choose(true)(x) next() limit: I32.add(y I32.mul(z 2))) endlet
+Q3 {costs: ["a": 1 "b": 2] spare: [:]}
+Q4 use @net enduse use @io as io2 enduse let Box.some(value: n) be read() else return 0 endlet if p then return n else if q then return 2 else return 3 endif endif
+Q5 match item case Box.some(value: t) return fee(t rate: 4) case Box.none() return 0 endmatch
+Q6 pick, chosen, tick, add, send
+Q7 2 YES
+Q8 NO
