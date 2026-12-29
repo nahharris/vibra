@@ -1,0 +1,51 @@
+CORE
+interface Tariff do type Unit let fee: I32 endinterface
+type Kiosk = U8 do impl Tariff do type Unit = I32 let fee: I32 = 3i32 endimpl endtype
+type Ticket = enum {ride: {cost: I32} free: {}}
+fn bill {ticket: Ticket openNow: Bool valid: Bool scale: I32 = 2i32} total: I32
+  requires openNow else -1i32 endrequires
+  requires valid else -2i32 endrequires
+  do
+    match ticket
+      case (Ticket.ride cost = n) when (Ordered.greater n 0i32) do
+        return (I32.add (I32.mul n scale) Kiosk.Tariff.fee)
+      endcase
+      case (Ticket.ride cost = _) do return 0i32 endcase
+      case (Ticket.free) do return 0i32 endcase
+    endmatch
+endfn
+fn quote {} amount: I32
+  do return (bill (Ticket.ride cost = 4i32) true true 5i32) endfn
+
+IO
+use @std.io.IoError
+use @std.io.StdoutText
+proc send {text: Str push: (Proc {Str} (Result {Void IoError}) {StdoutText})} status: (Result {Void IoError})
+  performs {StdoutText} do return await (push text) endproc
+proc show {out: StdoutText n: I32} status: (Result {Void IoError})
+  performs {StdoutText} do
+    let tag = if (Ordered.greater n 0i32) do "paid" elseif (Ordered.less n 0i32) do "error" else "free" endif
+    let push = procLambda {s: Str} sent: (Result {Void IoError})
+      performs {StdoutText} do return await (StdoutText.write out s) endprocLambda
+    return await (send tag push)
+endproc
+
+UTIL
+type Batch {T} where T: Ordered invariant (lambda {raw: {value: T count: U32}} ok: Bool do return (Ordered.greater raw.count 0u32) endlambda) = {value: T count: U32}
+fn bump {items: (List I32)} r: I32
+  do
+    let (Option.some value = n) = (items 0u64) otherwise return 0i32 endlet
+    let inc = lambda {x: I32} y: I32 do return (I32.add x 1i32) endlambda
+    return (inc n)
+endfn
+fn unpack {} r: I32
+  do
+    let ans: enum {hit: I32 miss: {}} = (.hit (bump [4i32]))
+    match ans
+      case (.hit v) do return v endcase
+      case (.miss) do return 0i32 endcase
+    endmatch
+endfn
+
+DATA
+{amount = 23i32 denied = -2i32 tag = "paid" value = 5i32 extra = [=]}
