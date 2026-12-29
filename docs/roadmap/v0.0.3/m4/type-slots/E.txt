@@ -1,0 +1,35 @@
+Use this proposed notation only. Treat each question independently.
+Type definitions and named associated choices use =. At module scope
+a type definition creates a distinct nominal type. Inside an impl it
+selects the existing type. Bounds use colon. Value annotations use colon,
+initializers use equals. Generic parameters are positional.
+A declaration ends after its fixed operands. Adding a named clause
+(such as generic) or a do body requires end plus the opener. Whitespace
+including newlines does not decide nesting.
+type Age = U8
+type Bag = (List T) generic {T} endtype
+interface Source do type Item fn get {s: Self} r: Item endinterface
+type Sample = U8 do
+  impl Source do
+    type Item = U8
+    fn get {s: Self} r: Item do return 1u8 endfn
+  endimpl
+endtype
+where S: (Source Item = U8)
+let age: Age = (Age 1u8)
+
+Assume all referenced names exist. Write only the requested form.
+1 Define a nominal wrapper Score over I32 with no members.
+2 Declare the associated type Output inside an interface.
+3 Supply the existing type Str for Output in an impl.
+4 Write a bound clause requiring F to implement Feed with Element fixed to T.
+5 Declare generic Box over record {value: T} with parameter T.
+6 Bind total explicitly typed Score to Score constructed from 7i32.
+7 Write a bodyless interface function take with parameter x of type Self and result r of type Output.
+8 Write just the type of an Iter interface value with Item fixed to U8.
+Answer YES or NO.
+9 Can a bare I32 be used directly as a nominal Score defined over I32?
+10 After the choice in 3 does Output have exactly Str identity?
+11 Does the next fn after the short definition in 1 belong to Score?
+12 Does the declaration in 5 require endtype?
+Return 12 numbered lines, number space answer. No commentary or fences.
