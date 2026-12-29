@@ -4,7 +4,8 @@
 [first](../contracts.md#round-1-decisions) and [second](../contracts.md#round-2-decisions)
 rounds of decisions and the [keyword study](keywords/README.md).
 The [charter](../../../spec/00-charter.md) and [source chapter](../../../spec/01-source-language.md)
-still govern the compiler.
+still govern the compiler. See [semantic checks](README.md#semantic-checks)
+for executable examples written in the current syntax.
 
 ## Accepted direction
 
@@ -37,71 +38,112 @@ a type. The equals sign supplies a value or a subpattern. A bare function
 name passes the function itself.
 
 ```text
-use @std.some.lib
-use @some.other.lib as other enduse
-
 fn adjust {n: I32 scale: I32 = 3i32} r: I32
   do
     return (I32.mul (I32.sub n 2i32) scale)
 endfn
 
-let base = (adjust 8i32)
-let high = (adjust 8i32 scale = 5i32)
-let run = lambda {x: I32} y: I32 do return (adjust x) endlambda
-let ys = (transform xs lambda {u: I32} z: I32 do return (norm u) endlambda)
-let idle = procLambda {} result: Void do return void endprocLambda
-let plan = (idle)
+fn samples {} pair: {I32 I32}
+  do
+    let base = (adjust 8i32)
+    let high = (adjust 8i32 scale = 5i32)
+    return {base high}
+endfn
 
-let label = if hot do "hot" elseif warm do "warm" else "cold" endif
-if ready do
-  (open)
-  if trace do (log label) endif
-elseif stale do
-  (reset)
-endif
+fn transform {x: I32 f: (Fn {I32} I32)} result: I32
+  do
+    return (f x)
+endfn
 
-let (Option.some value = head) = (items 0u64) otherwise
-  return 0i32
-endlet
-return try await (readNext handle)
+fn firstAdjusted {items: (List I32)} result: I32
+  do
+    let (Option.some value = head) = (items 0u64) otherwise
+      return 0i32
+    endlet
+    return (transform head lambda {u: I32} z: I32 do return (adjust u) endlambda)
+endfn
 ```
 
-These are independent fragments. The short bindings and control forms
-are inside suitable bodies. Imports, surrounding signatures and declarations
-of example names are omitted. In `(transform xs lambda … endlambda)` the
-second argument starts at `lambda`. A wrapper pair there would invoke the
-new function immediately. In the next example, `(idle)` builds a plan
-even though the procedure needs no effects. Show both examples in context.
+`(samples)` returns `{18i32 30i32}`. An empty list takes the fallback in
+`firstAdjusted`. With `[8i32]` it passes the first element and a function
+value to `transform`, which calls the function once and returns `18i32`.
+Parenthesizing that lambda alone would attempt a call with its input missing.
+
+```text
+fn label {hot: Bool warm: Bool} text: Str
+  do
+    return if hot do "hot" elseif warm do "warm" else "cold" endif
+endfn
+
+fn prepare {} plan: (Intent Void {})
+  do
+    let idle = procLambda {} result: Void do return void endprocLambda
+    return (idle)
+endfn
+```
+
+If both flags are true, `label` returns `"hot"`. The pure function `prepare`
+builds a plan. Running that plan requires `await` in an authorized body.
+
+The next example is a separate module. The caller supplies the input grant.
+
+```text
+use @std.io.IoError
+use @std.io.StdinText as Reader enduse
+
+proc readSize {source: Reader enabled: Bool} outcome: (Result U64 IoError)
+  performs {Reader}
+  do
+    if enabled do
+      let text = try await (Reader.read source 4096u64)
+      return (Result.ok value = (Str.length text))
+    endif
+    return (Result.ok value = 0u64)
+endproc
+```
+
+The discarded `if` needs no `else`. When enabled, `await` yields
+`(Result Str IoError)`. `try` propagates the same error or yields a `Str`.
+The success path wraps the scalar count in the declared result type.
+When disabled, the procedure returns zero without reading.
 
 ## One rule per position
 
-Three composition rules suffice for the recommended surface. Literals,
-paths, products and collections supply the leaves and containers. Arithmetic
-uses ordinary calls. These examples spell the same concepts in every context.
+The table gives fragments. Type variables stand for types in scope and
+value names for inputs of the indicated types. In particular, `a` and `b`
+are I32 values, `v` and `w` share a type, and `Celsius` is a wrapper
+declared by `type Celsius of I32 endtype`. In the constructor row `x` is
+an I32 value or a fresh pattern binder, depending on the position.
 
 | Position | Candidate | Boundary |
 | --- | --- | --- |
 | Typed binding | `let x: T = v` | Local type may be inferred. A module binding requires one name, a type and a pure initializer. |
 | Record type and value | `{x: I32 y: I32}` and `{x = a y = b}` | All entries have the same shape. No defaults in types or annotations in values. |
-| Parameter | `n: I32` or `rate: I32 = 2i32` | Required irrefutable patterns first. Defaults only on names, constant, independent of parameters. |
-| Argument | `(fee n rate = 4i32)` | Positional first, then unique labels. Defaults belong to the selected callable. Never reorder effectful arguments to migrate old interleaving. |
+| Parameter | `n: I32` or `scale: I32 = 3i32` | Required irrefutable patterns first. Defaults only on names, constant, independent of parameters. |
+| Argument | `(adjust 8i32 scale = 5i32)` | Positional first, then unique labels. Defaults belong to the selected callable. Never reorder effectful arguments to migrate old interleaving. |
 | Constructor and pattern | `(Option.some value = x)`, `(Option.none)` | Keep named fields, including single-field cases. A wrapper like `(Celsius x)` stays positional. A pattern binds, a value constructs. |
 | Record pattern | `{name = n}` | Match fields by name. Preserve omissions, coverage and shadowing rules. |
 | Tuple, list, dictionary | `{a b}`, `[a b]`, `["k" = v "k2" = w]` | The first complete item followed by `=` selects a dictionary. Mixed entries fail. Keys can be complete expressions in source. |
-| Empty shapes | `{}`, `[]`, `[=]` | Empty tuple, list and dictionary respectively. No empty record spelling. |
+| Empty shapes | `{}`, `[]`, `[=]` | Empty tuple, list and dictionary respectively. Supply an expected type such as `(List I32)` or `(Dict Str I32)` for an empty collection. No empty record spelling. |
 | Type application | `(List T)`, `(Result (List T) E)`, `(Iter Item: U8)` | Named type slots use `:`. Keep existing restrictions on associated-type choices and implementation heads. |
 | Callable types | `(Fn {I32 scale: I32} I32)`, `(Proc {Str} (Result Void IoError) {StdoutText})`, `(Intent T {StdinText})` | Required inputs are types, optional ones have names. No default values in the type. Preserve row position and omitted-row diagnostics. |
+
+In value position `(Option.none)` needs an expected type such as
+`(Option I32)`. A pattern gets this from its subject. The callable types
+assume imports of `@std.io.IoError`, `@std.io.StdoutText` and `@std.io.StdinText`.
 
 An equals sign belongs to its enclosing production. `x = y` is never an
 expression or a mutation. Equality remains a call. No punctuation is
 inferred from indentation. A label has an identifier on its left in calls
 and records. A dictionary key need not be an identifier. A type annotation
-is meaningful only where a type is admitted. Thus `(f a = b)` has one
+is meaningful only where a type is admitted. For independent call shapes, `(f a = b)` has one
 labelled argument and `(f a b)` has two positional arguments. S5 rejects
 `(f a = b c)` because a positional follows a label. Constructor fields can be
 mandatory labels even though ordinary callable labels have defaults.
 
-Today a call can interleave labels and positional arguments. Rewriting
+For this example, assume `first` and `second` have type `(Fn {} I32)` and
+`f` has type `(Fn {I32 k: I32} I32)`. Today their call can interleave
+labelled and positional arguments. Rewriting
 `f(k: first() second())` as `(f (second) k = (first))` would change
 evaluation order. For a known function `f`, preserve the original order
 by binding `let kValue = (first)` before `(f (second) k = kValue)`.
@@ -111,19 +153,34 @@ must never make this transformation.
 ## Calls, operators and boundaries
 
 ```text
-f                          // value
-(f)                        // invoke with zero arguments
-(f g (x))                  // pass g, then the result of calling x
-((pick flag) x)            // call the function selected by pick
-((lookup table key).run x) // select a field on a result, then apply it
-(table key)                // collection lookup, still yields an Option
-(I32.sub a -2i32)          // subtraction of a signed literal
+fn applyNext {next: (Fn {} I32) step: (Fn {I32} I32)} result: I32
+  do
+    let f = next
+    return (step (f))
+endfn
+
+fn pick {up: Bool} op: (Fn {I32 I32} I32)
+  do
+    return if up do I32.add else I32.sub endif
+endfn
+
+fn shift {up: Bool x: I32} result: I32
+  do
+    return ((pick up) x 2i32)
+endfn
 ```
+
+`next` is a value, `(f)` calls it with no arguments, and `step` consumes
+its result. `(shift false 5i32)` selects subtraction and returns `3i32`.
+In `(I32.sub 5i32 -2i32)` the second operand is a signed literal, yielding
+`7i32`. Given a record `hooks: {run: (Fn {I32} I32)}`, `(hooks.run 5i32)`
+calls its field. By contrast, `(items 0u64)` in `firstAdjusted` is a list
+lookup that returns `(Option I32)`.
 
 Read a complete callee, then complete arguments up to `)`. Evaluate the
 callee once, then written arguments once in source order. A field selection
 binds to the complete form on its left. Nothing consumes a following `(`
-as a postfix call. In `(send f(x))` the potential typo is *two* arguments,
+as a postfix call. Without a separator rule, `(send f(x))` could silently pass two arguments,
 `f` and `(x)`. Require a separator before a following application after a
 word or closing delimiter, except the lexical atom-part syntax. Diagnose
 `f(x)` at the boundary rather than silently changing arity. A correctly
@@ -164,15 +221,18 @@ block     := block Body endblock
 
 This is explanatory notation. Brackets indicate optional pieces and braces
 indicate repetition here only. Preserve the source restrictions on `return`,
-`try` and `await`. `return try await e` means return the result of trying
-the awaited plan. No implicit return appears in a callable. No standalone
+`try` and `await`. `return try await e` associates to the right. For a
+callable returning `(Option I32)` it works if `await e` yields
+`(Option (Option I32))`. With just `(Option I32)` the success value would
+be an I32 and fail the return check. Use `return await e` to forward a
+single carrier unchanged. No implicit return appears in a callable. No standalone
 `do` block competes with a body marker. `block` preserves expression blocks.
 
 - A simple `use` and local `let` have no closer. An alias or fallback
   introduces its owner's closer. Module `let` uses the same binding head
   and can instead have `visibility` or `doc` after its initializer, followed
   by `endlet`. Validate allowed clauses by scope. Preserve import ordering.
-- In `if p do let x = v else (skip) endif` the token `else` belongs to
+- With `p: Bool` and `v: I32`, the `else` in `if p do let x = v else void endif` belongs to
   `if`. Reusing it for an optional fallback would require looking past a
   whole body to decide whether to expect `endlet`. `otherwise` removes the
   local conflict. A fallback still requires a refutable pattern and must
@@ -191,14 +251,19 @@ the awaited plan. No implicit return appears in a callable. No standalone
   continues to the next arm. Only unguarded arms contribute to coverage.
   An earlier unguarded covering arm can make a guarded arm unreachable.
 
+This function uses `adjust` from the first example in the same module.
+
 ```text
-match item
-  case (Option.some value = n) when (Ordered.greater n 0i32) do
-    return (adjust n)
-  endcase
-  case (Option.some value = _) do return 0i32 endcase
-  case (Option.none) do return 0i32 endcase
-endmatch
+fn adjustPositive {item: (Option I32)} result: I32
+  do
+    match item
+      case (Option.some value = n) when (Ordered.greater n 0i32) do
+        return (adjust n)
+      endcase
+      case (Option.some value = _) do return 0i32 endcase
+      case (Option.none) do return 0i32 endcase
+    endmatch
+endfn
 ```
 
 For a positive payload the first arm runs. For zero or a negative payload
@@ -209,11 +274,11 @@ leaves the match non-exhaustive.
 ## Declarations, contracts and the rest of the surface
 
 ```text
-fn choose {a: T b: T preferLeft: Bool = true} selected: T
+fn larger {a: T b: T} selected: T
   generic {T}
   where T: Ordered
   do
-    return if preferLeft do a else b endif
+    return if (Ordered.greater a b) do a else b endif
 endfn
 ```
 
@@ -289,24 +354,32 @@ callable shape. Retire `given`. The [declaration test](keywords/README.md#declar
 compares both vocabularies with sharing `where`.
 
 ```text
-type Container of T
+type Batch of {item: T count: U32}
   generic {T}
-  where T: Sized
-  invariant lambda {raw: T} ok: Bool do return (fits raw) endlambda
+  where T: Ordered
+  invariant lambda {raw: {item: T count: U32}} ok: Bool
+    do
+      return (Ordered.greater raw.count 0u32)
+  endlambda
 endtype
 ```
 
-The bound restricts the choice of `T`. A particular value can still fail
-the invariant. Both clauses can occur in the same declaration.
+The bound restricts `T` to ordered item types. The invariant checks the
+representation's concrete U32 field. `(Batch item = "tea" count = 2u32)`
+satisfies both. A zero count fails the static obligation even though Str
+implements Ordered. An unproved count needs evidence before construction.
 
 **Contract guards (S8).** Allow repeated static `requires predicate` in written order only after
 defining their conjunction, individual failure spans and exported contract
 identity. Keep one `ensures predicate`. Preserve consequences using
 `requires p else value endrequires`, `ensures p else value endensures` and
 `invariant predicate else value endinvariant`. Each consequence is one
-expression. Keep a consequence-bearing precondition exclusive until priority
-and admissibility are specified. Never turn an unproved obligation into an
-implicit runtime check. Existing one-guard semantics remain the fallback.
+expression. Here `p` stands for a certified Bool expression. A `requires` or
+`ensures` consequence must fit the callable's result type. An invariant's
+consequence is a constant error value. Keep a consequence-bearing
+precondition exclusive until priority and admissibility are specified.
+Never turn an unproved obligation into an implicit runtime check. Existing
+one-guard semantics remain the fallback.
 
 ## VIBON and tools
 
@@ -318,7 +391,11 @@ need the specification review in [step 01](steps/01.md).
 {ids = [3i32 8i32] sizes = ["s" = 4i32 "m" = 9i32] rest = [=]}
 ```
 
-This shows source ordering, before canonical sorting. A document still
+In source, an expected type of
+`{ids: (List I32) sizes: (Dict Str I32) rest: (Dict Str I32)}` fixes the
+empty dictionary's key and value types. For VIBON, assume a schema with
+these required fields in this order and no defaults. This example shows
+input order before canonical sorting. A document still
 holds exactly one data value. Retain strings, characters, numeric suffixes,
 booleans, void, atoms, tuples, lists and the data-only recursion inside
 atom parts such as `@a.({x = 1i32})`. An atom part's parentheses after
@@ -345,8 +422,9 @@ Use contextual markers only at a unique clause boundary. The lexer keeps
 an identifier, and the parser assigns its role after consuming the required
 operand. A marker that could also begin the next statement cannot use this
 rule. Reserve `otherwise` because a simple binding can end just before it.
-In `case when when (valid when) do … endcase` the first `when` is
-the binder, the second the marker and the third a reference. Prefer clearer
+In `case when when (Ordered.greater when 0i32) do … endcase` on an I32,
+the first `when` is the binder, the second the marker and the third a
+reference. A later unguarded arm must cover other integers. Prefer clearer
 binder names in examples. `invariant` follows the same rule at a type
 clause boundary. `{when = 2i32 invariant = 3i32 variant = 4i32}` is ordinary
 data. The [lexer audit](keywords/README.md#identifier-cost) found 489

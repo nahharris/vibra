@@ -1,0 +1,361 @@
+use @std.policy.GrantLimits enduse
+
+use @std.assert enduse
+
+use @std.test.TestWorld enduse
+
+use @std.io.IoError enduse
+
+use @std.io.StdinText as Reader enduse
+
+use @std.io.StdoutText enduse
+
+use @draft.math.adjust enduse
+
+fn samples
+  returns pair: {I32 I32}
+  do
+    let base be adjust(8i32) endlet
+    let high be adjust(8i32 scale: 5i32) endlet
+    return {base high}
+endfn
+
+fn transform
+  takes {x: I32 f: Fn({I32} I32)}
+  returns result: I32
+  do
+    return f(x)
+endfn
+
+fn firstAdjusted
+  takes {items: List(I32)}
+  returns result: I32
+  do
+    let Option.some(value: head) be items(0u64) else return 0i32 endlet
+    return transform(
+      head
+      fn
+        takes {u: I32}
+        returns z: I32
+        do
+          return adjust(u)
+      endfn
+    )
+endfn
+
+fn label
+  takes {hot: Bool warm: Bool}
+  returns text: Str
+  do
+    return if hot then "hot" else if warm then "warm" else "cold" endif endif
+endfn
+
+fn prepare
+  returns plan: Intent(Void {})
+  do
+    let idle be
+      proc
+        returns result: Void
+        do
+          return void
+      endproc
+    endlet
+    return idle()
+endfn
+
+proc readSize
+  takes {source: Reader enabled: Bool}
+  returns outcome: Result(U64 IoError)
+  performs {Reader}
+  do
+    if enabled then
+      let text be try await Reader.read(source 4096u64) endlet
+      return Result.ok(value: Str.length(text))
+    endif
+    return Result.ok(value: 0u64)
+endproc
+
+fn applyNext
+  takes {next: Fn({} I32) step: Fn({I32} I32)}
+  returns result: I32
+  do
+    let f be next endlet
+    return step(f())
+endfn
+
+fn pick
+  takes {up: Bool}
+  returns op: Fn({I32 I32} I32)
+  do
+    return if up then I32.add else I32.sub endif
+endfn
+
+fn shift
+  takes {up: Bool x: I32}
+  returns result: I32
+  do
+    return pick(up)(x 2i32)
+endfn
+
+// Today the successful pattern needs an explicit test of the guard.
+fn adjustPositive
+  takes {item: Option(I32)}
+  returns result: I32
+  do
+    match item
+      case Option.some(value: n)
+        if Ordered.greater(n 0i32) then return adjust(n) endif
+        return 0i32
+      case Option.none()
+        return 0i32
+    endmatch
+endfn
+
+fn larger(T)
+  takes {a: T b: T}
+  returns selected: T
+  given {T: Ordered}
+  do
+    return if Ordered.greater(a b) then a else b endif
+endfn
+
+proc visit
+  takes {input: Str write: Proc({Str} Result(Void IoError) {StdoutText})}
+  returns outcome: Result(Void IoError)
+  performs {StdoutText}
+  do
+    return await write(input)
+endproc
+
+proc run
+  takes {out: StdoutText input: Str}
+  returns outcome: Result(Void IoError)
+  performs {StdoutText}
+  do
+    let write be
+      proc
+        takes {text: Str}
+        returns sent: Result(Void IoError)
+        performs {StdoutText}
+        do
+          return await StdoutText.write(out text)
+      endproc
+    endlet
+    return await visit(input write)
+endproc
+
+type Batch(T) of {item: T count: U32}
+  given {T: Ordered}
+  where fn
+    takes {raw: {item: T count: U32}}
+    returns ok: Bool
+    do
+      return Ordered.greater(raw.count 0u32)
+  endfn
+endtype
+
+// Current cases use named fields. Response models the proposed anonymous sum.
+type Shape
+  case circle {radius: I32}
+  case rectangle {x: I32 y: I32}
+  case empty
+endtype
+
+fn measure
+  takes {shape: Shape}
+  returns result: I32
+  do
+    match shape
+      case Shape.circle(radius: r)
+        return r
+      case Shape.rectangle(x: w y: h)
+        return I32.mul(w h)
+      case Shape.empty()
+        return 0i32
+    endmatch
+endfn
+
+type Response
+  case hit {value: I32}
+  case miss
+endtype
+
+fn readResponse
+  takes {response: Response}
+  returns result: I32
+  do
+    match response
+      case Response.hit(value: n)
+        return n
+      case Response.miss()
+        return 0i32
+    endmatch
+endfn
+
+proc unwrap
+  takes {e: Intent(Option(Option(I32)) {})}
+  returns result: Option(I32)
+  do
+    return try await e
+endproc
+
+proc nested
+  takes {value: Option(Option(I32))}
+  returns result: Option(Option(I32))
+  do
+    return value
+endproc
+
+test "defaults and fallbacks"
+  do
+    assert.equal({18i32 30i32} samples())
+    assert.equal(0i32 firstAdjusted([]))
+    assert.equal(18i32 firstAdjusted([8i32]))
+    assert.equal("hot" label(true true))
+    assert.equal("warm" label(false true))
+    assert.equal("cold" label(false false))
+    assert.equal(
+      Option.some(value: 3i32)
+      await unwrap(nested(Option.some(value: Option.some(value: 3i32))))
+    )
+    assert.equal(Option.none() await unwrap(nested(Option.none())))
+    await prepare()
+endtest
+
+test "calls and matches"
+  do
+    assert.equal(3i32 shift(false 5i32))
+    assert.equal(7i32 shift(true 5i32))
+    assert.equal(7i32 I32.sub(5i32 -2i32))
+    assert.equal(
+      18i32
+      applyNext(
+        fn
+          returns r: I32
+          do
+            return 8i32
+        endfn
+        fn
+          takes {n: I32}
+          returns r: I32
+          do
+            return adjust(n)
+        endfn
+      )
+    )
+    assert.equal(18i32 adjustPositive(Option.some(value: 8i32)))
+    assert.equal(0i32 adjustPositive(Option.some(value: 0i32)))
+    assert.equal(0i32 adjustPositive(Option.some(value: -1i32)))
+    assert.equal(0i32 adjustPositive(Option.none()))
+    assert.equal(5i32 larger(5i32 3i32))
+    let batch be Batch(item: "tea" count: 2u32) endlet
+    assert.equal(2u32 batch.count)
+endtest
+
+test "shapes"
+  do
+    assert.equal({4i32 21i32 0i32} measurements())
+    assert.equal(3i32 recordTest(Shape.rectangle(x: 3i32 y: 7i32)))
+    let response: Response be Response.hit(value: 6i32) endlet
+    assert.equal(6i32 readResponse(response))
+    assert.equal(0i32 readResponse(Response.miss()))
+endtest
+
+test "streams"
+  takes {world: TestWorld}
+  performs {TestWorld Reader StdoutText}
+  do
+    let streams be await TestWorld.streams(world stdin: "éx") endlet
+    assert.equal(Result.ok(value: 0u64) await readSize(streams.stdinText false))
+    assert.equal(Result.ok(value: 2u64) await readSize(streams.stdinText true))
+    assert.equal(Result.ok(value: void) await run(streams.stdoutText "hello"))
+    let output be await TestWorld.output(world) endlet
+    assert.equal(Str.toUtf8("hello") output.stdout)
+endtest
+
+type Celsius of I32 endtype
+
+fn boundary
+  takes {p: Bool v: I32}
+  returns result: Void
+  do
+    if p then
+      let x be v endlet
+    else
+      void
+    endif
+    return void
+endfn
+
+fn hooksTest
+  takes {hooks: {run: Fn({I32} I32)}}
+  returns result: I32
+  do
+    return hooks.run(5i32)
+endfn
+
+fn measurements
+  returns values: {I32 I32 I32}
+  do
+    let disk be Shape.circle(radius: 4i32) endlet
+    let box be Shape.rectangle(x: 3i32 y: 7i32) endlet
+    let blank be Shape.empty() endlet
+    return {measure(disk) measure(box) measure(blank)}
+endfn
+
+fn recordTest
+  takes {shape: Shape}
+  returns result: I32
+  do
+    match shape case Shape.rectangle(x: w) return w case _ return 0i32 endmatch
+endfn
+
+test "data and boundaries"
+  do
+    let when be 1i32 endlet
+    let options: {ids: List(I32) sizes: Dict(Str I32) rest: Dict(Str I32)} be
+      {ids: [3i32 8i32] sizes: ["s": 4i32 "m": 9i32] rest: [:]}
+    endlet
+    assert.equal(Option.some(value: 9i32) options.sizes("m"))
+    assert.equal(Option.none() options.rest("m"))
+    let convert: Fn({I32 scale: I32} I32) be adjust endlet
+    assert.equal(30i32 convert(8i32 scale: 5i32))
+    let Celsius(x) be Celsius(when) endlet
+    assert.equal(1i32 x)
+    assert.equal(
+      5i32
+      hooksTest(
+        {
+          run: fn
+            takes {i: I32}
+            returns r: I32
+            do
+              return i
+          endfn
+        }
+      )
+    )
+    boundary(true x)
+endtest
+
+test "I/O errors"
+  takes {world: TestWorld}
+  performs {TestWorld Reader StdoutText}
+  do
+    let streams be await TestWorld.streams(world stdin: "hello") endlet
+    let limits be
+      GrantLimits(
+        invocations: Option.some(value: 0u64)
+        inputBytes: Option.none()
+        outputBytes: Option.none()
+      )
+    endlet
+    assert.equal(
+      Result.err(error: IoError.limitExceeded())
+      await readSize(Reader.limit(streams.stdinText limits) true)
+    )
+    assert.equal(
+      Result.err(error: IoError.limitExceeded())
+      await run(StdoutText.limit(streams.stdoutText limits) "hello")
+    )
+endtest

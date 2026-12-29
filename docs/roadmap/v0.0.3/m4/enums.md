@@ -12,18 +12,25 @@ type Shape of enum {
   empty: {}
 } endtype
 
-let disk = (Shape.circle 4i32)
-let box = (Shape.rectangle x = 3i32 y = 7i32)
-let blank = (Shape.empty)
+fn measure {shape: Shape} result: I32
+  do
+    match shape
+      case (Shape.circle r) do return r endcase
+      case (Shape.rectangle x = w y = h) do return (I32.mul w h) endcase
+      case (Shape.empty) do return 0i32 endcase
+    endmatch
+endfn
 
-match shape
-  case (Shape.circle r) do return r endcase
-  case (Shape.rectangle x = w y = h) do return (I32.mul w h) endcase
-  case (Shape.empty) do return 0i32 endcase
-endmatch
+fn measurements {} values: {I32 I32 I32}
+  do
+    let disk = (Shape.circle 4i32)
+    let box = (Shape.rectangle x = 3i32 y = 7i32)
+    let blank = (Shape.empty)
+    return {(measure disk) (measure box) (measure blank)}
+endfn
 ```
 
-The match assumes a `shape: Shape` parameter and returns an I32. A record has
+`(measurements)` returns `{4i32 21i32 0i32}`. A record has
 all its fields. An enum selects exactly one case, even if several have
 equal payload types. The braces reuse the field-list grammar and retain
 source order. `enum` consumes one complete operand in type position.
@@ -35,7 +42,11 @@ user macro expansion.
 
 The declaration fixes each case's calling convention. Use one spelling
 for construction and the corresponding pattern. Arity comes from the
-written signature before substitution.
+written signature before substitution. For the last two rows assume
+`type Mark of enum {point: {I32 I32}} endtype` and
+`type Reply of enum {done: Void} endtype`. In the construction column
+`w`, `h`, `x` and `y` are I32 inputs. The pattern column introduces fresh
+binders.
 
 | Written case | Construction | Pattern |
 | --- | --- | --- |
@@ -49,14 +60,17 @@ written signature before substitution.
   slots. Every other type supplies one positional slot, including a tuple,
   a named record type, an enum or a type variable. Preserve existing named
   field omission in patterns and require all fields at construction.
-- `some: T` always receives one argument. Even if `T` becomes a record,
+- In `type Box of enum {some: T} generic {T} endtype`, `some: T` always
+  receives one argument. Even if `T` becomes a record,
   use `(Box.some {x = 1i32})`. The form `(Box.some x = 1i32)` belongs
   to a declaration with a written field `x`. Preserve the slot shape in
   type identity so substitution cannot make these two interfaces equal.
-- Existing library contracts keep their labels. For example, use
-  `type Option of enum {some: {value: T} none: {}} generic {T} endtype`
-  with `(Option.some value = x)`. This avoids changing every labelled
-  pattern merely to add scalar cases. Use `{value: {}}` when a case
+- Preserve the [library's case order and field labels](../../../../stdlib/src/std/option.vib).
+  The representation of `Option` in the standard library would start with
+  `type Option of enum {none: {} some: {value: T}} generic {T}`, followed
+  by the existing role, visibility and members before `endtype`. Application
+  code uses `(Option.some value = x)` and cannot redeclare the prelude type.
+  Use `{value: {}}` when a case
   must carry one named empty-tuple value.
 - A uniform one-argument alternative would require
   `(Shape.rectangle {x = w y = h})` and `(Shape.empty {})`. It simplifies
@@ -67,12 +81,18 @@ written signature before substitution.
 ## Anonymous use
 
 ```text
-let response: enum {hit: I32 miss: {}} = (.hit 6i32)
-match response
-  case (.hit n) do return n endcase
-  case (.miss) do return 0i32 endcase
-endmatch
+fn example {} result: I32
+  do
+    let response: enum {hit: I32 miss: {}} = (.hit 6i32)
+    match response
+      case (.hit n) do return n endcase
+      case (.miss) do return 0i32 endcase
+    endmatch
+endfn
 ```
+
+`(example)` returns `6i32`. Replacing the initializer with `(.miss)`
+selects the second arm and returns `0i32`.
 
 Recommend `.hit` only as a constructor or pattern head. The leading dot
 has no expression on its left. The expected anonymous enum supplies the

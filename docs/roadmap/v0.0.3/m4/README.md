@@ -22,6 +22,38 @@ show what a change must preserve. The tracked conformance tree contains
 including negative cases, not tests passed or counts requiring edits.
 [M2](../m2/exit.md) and [M3](../m3/README.md) measured earlier inputs.
 
+## Semantic checks
+
+The [example project](examples/project.vibon) pairs the [draft](surface.md)
+and [enum proposal](enums.md) with runnable examples in the active syntax.
+From the repository root, build the CLI and run the six [tests](examples/tests/examples.vib).
+
+```powershell
+cargo build --locked -p vibra-cli
+target/debug/vibra --workspace docs/roadmap/v0.0.3/m4/examples check
+target/debug/vibra --workspace docs/roadmap/v0.0.3/m4/examples test
+```
+
+On 2026-12-29 the Windows build passed the project check and all six
+tests. They cover default arguments, absence, nested `try await`, selection
+between two functions, a generic invariant, patterns, collection
+types, and stream success and failure using `TestWorld`. The library exports
+[adjust](examples/src/draft/math.vib) so tests also check its default
+through an import.
+
+In disposable copies, zero count failed with `@contract.refuted` and a
+single Option layer in `unwrap` failed with `@type.mismatch`. Removing
+the numeric suffix from `let when be 1i32 endlet` or substituting
+`Option.none()`, `[]` or `[:]` gave `@type.ambiguousInference`.
+Repeating the scale label gave `@type.argumentMismatch` and omitting
+the none arm gave `@pattern.nonExhaustive`.
+
+These tests exercise the intended computations. They use a nested `if`
+for `elseif`, an explicit condition inside a successful pattern for
+`when`, and named cases with labelled payloads for the proposed sums.
+They cannot establish the proposed grammar, guard coverage, anonymous
+type identity or new VIBON bytes. Check those directly in steps 01–05.
+
 ## Step table
 
 Draft for owner review. The [handoff](../handoff.md#resume-design) gives

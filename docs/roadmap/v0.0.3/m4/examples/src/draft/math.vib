@@ -1,0 +1,8 @@
+fn adjust
+  takes {n: I32}
+  labelled {scale: I32 be 3i32}
+  returns r: I32
+  visibility @public
+  do
+    return I32.mul(I32.sub(n 2i32) scale)
+endfn
