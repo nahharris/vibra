@@ -1,5 +1,5 @@
 fn main {} r: U8 do
-  let (Range low = low high = _) be (make 1u8 2u8) endlet
+  let (Range low = low high = _) = (make 1u8 2u8)
   return low
 endfn
 

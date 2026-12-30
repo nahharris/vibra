@@ -9,8 +9,8 @@ use @std.policy.ScopeError
 fn nested
   {name: Str} files: (Result (Dict RelativePath Str) ScopeError)
   do
-    let parent be try (RelativePath [name]) endlet
-    let child be try (RelativePath [name "b"]) endlet
+    let parent = try (RelativePath [name])
+    let child = try (RelativePath [name "b"])
     return (Result.ok value = [child = "2" parent = "1"])
 endfn
 
@@ -20,7 +20,7 @@ test "computed"
   do
     match (nested "a")
       case (Result.ok value = files)
-        let _ be await (TestWorld.directory world files = files) endlet
+        let _ = await (TestWorld.directory world files = files)
         (assert.true true)
       case (Result.err error = _)
         (assert.true false)
@@ -31,7 +31,7 @@ test "empty path"
   {world: TestWorld}
   performs {TestWorld}
   do
-    let (Result.ok value = root) be (RelativePath []) endlet
-    let _ be await (TestWorld.directory world files = [root = "1"]) endlet
+    let (Result.ok value = root) = (RelativePath [])
+    let _ = await (TestWorld.directory world files = [root = "1"])
     (assert.true true)
 endtest

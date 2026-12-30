@@ -2,6 +2,6 @@
 fn sum
   {pair: {first: I32 second: I32}} total: I32
   do
-    let {first second} be pair endlet
+    let {first second} = pair
     return (I32.add first second)
 endfn

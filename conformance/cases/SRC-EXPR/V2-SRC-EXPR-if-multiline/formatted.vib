@@ -1,4 +1,4 @@
-let label: Str be
+let label: Str =
   if ready do
     (log "starting the request now")
     "go"
@@ -6,4 +6,3 @@ let label: Str be
     (log "waiting for the request now")
     "wait"
   endif
-endlet

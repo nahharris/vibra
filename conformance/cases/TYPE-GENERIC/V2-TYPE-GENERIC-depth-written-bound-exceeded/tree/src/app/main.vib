@@ -1,6 +1,6 @@
 fn main {} r: U8 do
-  let h: (List (Holder (Box (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List I32))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) be [] endlet
-  let k: (List (Holder (Box I32))) be [] endlet
+  let h: (List (Holder (Box (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List I32))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) = []
+  let k: (List (Holder (Box I32))) = []
   return 0u8
 endfn
 interface Grow
@@ -10,7 +10,7 @@ endinterface
 type Box(E) of {item: E}
   impl Grow
     fn grow {x: Self} r: U8 do
-      let y be [[[x]]] endlet
+      let y = [[[x]]]
       return 0u8
     endfn
   endimpl

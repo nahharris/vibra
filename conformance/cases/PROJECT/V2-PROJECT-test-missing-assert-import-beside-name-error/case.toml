@@ -15,7 +15,7 @@ verdict = "refuted"
 code = "@name.unknownSymbol"
 level = "@error"
 source = "src/app/bad.vib"
-span = { start = 62, end = 69 }
+span = { start = 57, end = 64 }
 
 [[expect.diagnostics]]
 code = "@module.missingRequiredImport"

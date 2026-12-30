@@ -4,7 +4,7 @@ type Packet
   visibility @public
 endtype
 
-let stopCode: I32 be 99i32
+let stopCode: I32 = 99i32
 
 fn packetScore
   {packet: Packet} score: Option(I32)

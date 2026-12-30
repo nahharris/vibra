@@ -21,6 +21,6 @@ fn count(T)
 endfn
 
 fn main {} r: I32 do
-  let none: (Option Atom) be (Option.none) endlet
+  let none: (Option Atom) = (Option.none)
   return (I32.add (I32.mul (count (Option.some value = @a)) 10i32) (count none))
 endfn

@@ -1,2 +1,2 @@
-fn f {} r: U64 do let g: (Fn {Str width: U64} U64) be pad endlet return (g "x") endfn
+fn f {} r: U64 do let g: (Fn {Str width: U64} U64) = pad return (g "x") endfn
 fn pad {s: Str width: U64 = 4u64} r: U64 do return width endfn

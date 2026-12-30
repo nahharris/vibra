@@ -15,21 +15,21 @@
         name = "f"
       }
       access = @private
-      span = {sourceId = "src/app/main.vib" start = 0u64 end = 65u64}
+      span = {sourceId = "src/app/main.vib" start = 0u64 end = 60u64}
     }
   ]
   imports = []
   references = [
     {
-      span = {sourceId = "src/app/main.vib" start = 18u64 end = 24u64}
+      span = {sourceId = "src/app/main.vib" start = 13u64 end = 19u64}
       to = "sha256:2c4d0fae44c3fe19a0b016f8f69e3c9d1607eae1c5e54789cb3777ebb5b80578"
     }
     {
-      span = {sourceId = "src/app/main.vib" start = 25u64 end = 28u64}
+      span = {sourceId = "src/app/main.vib" start = 20u64 end = 23u64}
       to = "sha256:110d50474103a13a18e57a56f18b42426610f870ab1e06315dd932c30492dcc2"
     }
     {
-      span = {sourceId = "src/app/main.vib" start = 46u64 end = 57u64}
+      span = {sourceId = "src/app/main.vib" start = 41u64 end = 52u64}
       to = "sha256:88b485a41aac37bf0dd2bc91ec4d37880af3d9f96bd33517fe4213a97e999cca"
     }
   ]

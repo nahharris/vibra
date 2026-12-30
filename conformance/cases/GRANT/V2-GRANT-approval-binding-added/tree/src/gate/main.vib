@@ -38,37 +38,35 @@ proc main
   performs {EnvReadArgs DirList DirReadText DirWriteText StdoutText}
   visibility @public
   do
-    let (Result.ok value = arguments) be await (EnvReadArgs.read args) else
+    let (Result.ok value = arguments) = await (EnvReadArgs.read args) otherwise
       return (ExitCode 1u8)
     endlet
     if (Bool.not (Equatable.equal (List.length arguments) 1u64)) do
-      let _ be await (StdoutText.write out "usage: gate <notes directory>\n") endlet
+      let _ = await (StdoutText.write out "usage: gate <notes directory>\n")
       return (ExitCode 2u8)
     endif
-    let {list = list reader = reader} be notes endlet
-    let (Result.ok value = names) be await (tally.listNotes list) else
-      let _ be await (StdoutText.write out "the notes directory cannot be listed\n")
-      endlet
+    let {list = list reader = reader} = notes
+    let (Result.ok value = names) = await (tally.listNotes list) otherwise
+      let _ = await (StdoutText.write out "the notes directory cannot be listed\n")
       return (ExitCode 1u8)
     endlet
-    let empty be (tally.Tally counts = [] shown = "" logged = "") endlet
-    let found be await (tally.readNotes reader names empty) endlet
-    let (tally.Tally counts = counts shown = shown logged = _) be found endlet
-    let summary be (metric.summarize counts) endlet
-    let total be (Str.concat (metric.render summary) "\n") endlet
-    let _ be await (StdoutText.write out (Str.concat shown total)) endlet
-    let metricLine be await (report metrics summary) endlet
-    let writeLog be
+    let empty = (tally.Tally counts = [] shown = "" logged = "")
+    let found = await (tally.readNotes reader names empty)
+    let (tally.Tally counts = counts shown = shown logged = _) = found
+    let summary = (metric.summarize counts)
+    let total = (Str.concat (metric.render summary) "\n")
+    let _ = await (StdoutText.write out (Str.concat shown total))
+    let metricLine = await (report metrics summary)
+    let writeLog =
       procLambda
         {text: Str} outcome: (Result Void FsError)
         performs {DirWriteText}
         do
-          let (Result.ok value = at) be (RelativePath ["gate.log"]) endlet
+          let (Result.ok value = at) = (RelativePath ["gate.log"])
           return await (DirWriteText.write logs at text)
       endprocLambda
-    endlet
-    let (Result.ok value = _) be
-      await (tally.record found summary metricLine writeLog) else
+    let (Result.ok value = _) =
+      await (tally.record found summary metricLine writeLog) otherwise
       return (ExitCode 1u8)
     endlet
     return (ExitCode 0u8)
@@ -80,9 +78,9 @@ proc report
   {metrics: (Option DirWriteText) summary: metric.Summary} logged: Str
   performs {DirWriteText}
   do
-    let (Option.some value = directory) be metrics else return "metric: absent\n" endlet
-    let (Result.ok value = at) be (RelativePath ["gate.metric"]) endlet
-    let outcome be await (DirWriteText.write directory at (meanText summary)) endlet
+    let (Option.some value = directory) = metrics otherwise return "metric: absent\n" endlet
+    let (Result.ok value = at) = (RelativePath ["gate.metric"])
+    let outcome = await (DirWriteText.write directory at (meanText summary))
     match outcome
       case (Result.ok value = _)
         return "metric: gate.metric\n"
@@ -95,7 +93,7 @@ endproc
 fn meanText
   {summary: metric.Summary} text: Str
   do
-    let (Option.some value = mean) be (metric.meanLines summary) else
+    let (Option.some value = mean) = (metric.meanLines summary) otherwise
       return "no notes\n"
     endlet
     return (Str.concat "mean lines per note: " (Str.concat (From.convert mean) "\n"))

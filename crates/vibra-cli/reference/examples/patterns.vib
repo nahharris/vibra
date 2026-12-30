@@ -9,7 +9,7 @@ endtype
 fn sum
   {pair: {first: I32 second: I32}} total: I32
   do
-    let {first = f second = s} be pair endlet
+    let {first = f second = s} = pair
     return (I32.add f s)
 endfn
 
@@ -27,7 +27,7 @@ endfn
 fn warmth
   {reading: Celsius} degrees: I32
   do
-    let (Celsius degrees) be reading endlet
+    let (Celsius degrees) = reading
     return degrees
 endfn
 

@@ -16,10 +16,10 @@ testRun = "test-run.vibon"
 code = "@test.conflictingFixture"
 level = "@error"
 source = "tests/run.vib"
-span = { start = 503, end = 549 }
+span = { start = 465, end = 510 }
 
 [[expect.diagnostics]]
 code = "@test.conflictingFixture"
 level = "@error"
 source = "tests/run.vib"
-span = { start = 810, end = 863 }
+span = { start = 750, end = 802 }

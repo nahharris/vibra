@@ -1,1 +1,1 @@
-let n: I32 be x as I32 endlet
+let n: I32 = x as I32

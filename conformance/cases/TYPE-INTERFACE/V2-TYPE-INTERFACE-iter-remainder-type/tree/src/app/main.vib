@@ -1,7 +1,7 @@
 fn f
   {once: Once} r: (Option {U8 Once})
   do
-    let step: (Option {U8 Once}) be (Iter.next once) endlet
+    let step: (Option {U8 Once}) = (Iter.next once)
     return step
 endfn
 

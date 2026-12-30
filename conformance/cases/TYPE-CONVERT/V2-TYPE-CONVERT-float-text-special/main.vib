@@ -1,12 +1,12 @@
 fn main
   {} r: {Str Str Str Str Str Str}
   do
-    let zero: F64 be 0.0f64 endlet
-    let a: Str be (From.convert (F64.div zero zero)) endlet
-    let b: Str be (From.convert (F64.div 1.0f64 zero)) endlet
-    let c: Str be (From.convert (F64.div -1.0f64 zero)) endlet
-    let d: Str be (From.convert -0.0f64) endlet
-    let e: Str be (From.convert 1.5e-7f32) endlet
-    let f: Str be (From.convert (F32.neg (F32.div 0.0f32 0.0f32))) endlet
+    let zero: F64 = 0.0f64
+    let a: Str = (From.convert (F64.div zero zero))
+    let b: Str = (From.convert (F64.div 1.0f64 zero))
+    let c: Str = (From.convert (F64.div -1.0f64 zero))
+    let d: Str = (From.convert -0.0f64)
+    let e: Str = (From.convert 1.5e-7f32)
+    let f: Str = (From.convert (F32.neg (F32.div 0.0f32 0.0f32)))
     return {a b c d e f}
 endfn

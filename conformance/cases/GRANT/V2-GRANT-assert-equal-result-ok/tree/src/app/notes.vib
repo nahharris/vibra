@@ -17,7 +17,7 @@ use @std.policy.ScopeError
 fn newlines
   {text: Str} count: U64
   do
-    let (Option.some value = {first rest}) be (Iter.next text) else
+    let (Option.some value = {first rest}) = (Iter.next text) otherwise
       return 0u64
     endlet
     match first
@@ -33,7 +33,7 @@ proc countLines
   performs {DirReadText}
   visibility @public
   do
-    let text be try await (DirReadText.read reader path) endlet
+    let text = try await (DirReadText.read reader path)
     return (Result.ok value = (U64.add 1u64 (newlines text)))
 endproc
 
@@ -58,14 +58,14 @@ proc report
   performs {DirReadText DirWriteText StdoutText}
   visibility @public
   do
-    let text be try await (DirReadText.read notes at) endlet
+    let text = try await (DirReadText.read notes at)
     match metrics
       case (Option.some value = sender)
-        let _ be await (StdoutText.write sender text) endlet
+        let _ = await (StdoutText.write sender text)
       case (Option.none)
-        let _ be text endlet
+        let _ = text
     endmatch
-    let _ be try await (DirWriteText.write logs.writer log text) endlet
+    let _ = try await (DirWriteText.write logs.writer log text)
     return await (DirReadText.read logs.reader log)
 endproc
 
@@ -117,13 +117,13 @@ type Forward of {inner: DirReadText}
     fn restrict
       {grant: Self policy: FsPolicy} narrowed: (Result Self ScopeError)
       do
-        let inner be try (DirReadText.restrict grant.inner policy) endlet
+        let inner = try (DirReadText.restrict grant.inner policy)
         return (Result.ok value = (Forward inner = inner))
     endfn
     fn sub
       {grant: Self prefix: RelativePath} narrowed: (Result Self ScopeError)
       do
-        let inner be try (DirReadText.sub grant.inner prefix) endlet
+        let inner = try (DirReadText.sub grant.inner prefix)
         return (Result.ok value = (Forward inner = inner))
     endfn
     fn limit

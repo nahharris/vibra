@@ -8,7 +8,7 @@
 //! it is written.
 
 use super::declaration::{Ident, name_of};
-use super::expr::{Expr, is_mark, is_word, read_expr, significant};
+use super::expr::{Expr, is_mark, read_expr, significant};
 use super::pattern::{Pattern, read_pattern};
 use super::section::{Construct, Doc, TagSection};
 use super::types::{TypeExpr, type_entries};
@@ -71,7 +71,7 @@ fn written_type<'a>(node: &'a CstNode, text: &'a str) -> Option<TypeExpr<'a>> {
         .position(|child| is_mark(child, text, ":"))?;
     let be = children
         .iter()
-        .position(|child| is_word(child, text, "be"))?;
+        .position(|child| is_mark(child, text, "="))?;
     let between = children.get(colon + 1..be)?;
     type_entries(between, text)
         .into_iter()
@@ -81,7 +81,7 @@ fn written_type<'a>(node: &'a CstNode, text: &'a str) -> Option<TypeExpr<'a>> {
 /// The expression after the `be` keyword of a `let` node.
 fn value<'a>(node: &'a CstNode, text: &'a str) -> Option<Expr<'a>> {
     let items = significant(node);
-    let mut at = items.iter().position(|item| is_word(item, text, "be"))? + 1;
+    let mut at = items.iter().position(|item| is_mark(item, text, "="))? + 1;
     read_expr(&items, &mut at, text)
 }
 

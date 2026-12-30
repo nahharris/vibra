@@ -3,6 +3,6 @@ interface Shown endinterface
 fn f
   {} r: I32
   do
-    let _ be Shown endlet
+    let _ = Shown
     return 1i32
 endfn

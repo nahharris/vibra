@@ -1,4 +1,4 @@
-let inc: (Fn {I32} I32) be lambda {x: I32} r: I32 do return (I32.add x 1i32) endlambda endlet
+let inc: (Fn {I32} I32) = lambda {x: I32} r: I32 do return (I32.add x 1i32) endlambda
 
 fn f
   {g: (Fn {I32} I32)} r: I32

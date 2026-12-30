@@ -14,24 +14,24 @@ endtest
 
 test "a document is summarized line by line"
   {} do
-    let expected be (count.Summary lines = 2u64 words = 5u64 longest = 13u64) endlet
+    let expected = (count.Summary lines = 2u64 words = 5u64 longest = 13u64)
     (assert.equal expected (count.summarize "the quick fox\njumps over\n"))
 endtest
 
 test "an empty document has no lines"
   {} do
-    let empty be (count.Summary lines = 0u64 words = 0u64 longest = 0u64) endlet
+    let empty = (count.Summary lines = 0u64 words = 0u64 longest = 0u64)
     (assert.equal empty (count.summarize ""))
 endtest
 
 test "the report lists each count"
   {} do
-    let summary be (count.summarize "two words") endlet
+    let summary = (count.summarize "two words")
     (assert.equal "lines: 1\nwords: 2\nlongest: 9\n" (count.render summary))
 endtest
 
 test "blank lines and Unicode scalars count"
   {} do
-    let expected be (count.Summary lines = 2u64 words = 1u64 longest = 1u64) endlet
+    let expected = (count.Summary lines = 2u64 words = 1u64 longest = 1u64)
     (assert.equal expected (count.summarize "\né"))
 endtest

@@ -14,4 +14,4 @@ type Box of U8
   endimpl
 endtype
 
-fn main {} r: U8 do let p: Plain be (Has.get (Box 0u8)) endlet return 1u8 endfn
+fn main {} r: U8 do let p: Plain = (Has.get (Box 0u8)) return 1u8 endfn

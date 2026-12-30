@@ -1,6 +1,6 @@
 fn keep(U)
   {value: U} same: U
   do
-    let id be lambda(U) {x: U} s: U do return x endlambda endlet
+    let id = lambda(U) {x: U} s: U do return x endlambda
     return value
 endfn

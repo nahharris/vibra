@@ -13,9 +13,9 @@ fn prepare {x: (List U8)} r: {saved: (Intent (List (List U8))) unused: (Intent I
 endfn
 
 test "stored" {} do
-  let plan be (prepare [7u8]).saved endlet
-  let first be await plan endlet
-  let second be await plan endlet
+  let plan = (prepare [7u8]).saved
+  let first = await plan
+  let second = await plan
   (assert.equal [[7u8]] first)
   (assert.equal [[7u8]] second)
 endtest

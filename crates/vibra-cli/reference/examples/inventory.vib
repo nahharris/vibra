@@ -25,7 +25,7 @@ type StockError
   visibility @public
 endtype
 
-let reorderLevel: U64 be 1u64 endlet
+let reorderLevel: U64 = 1u64
 
 fn inBounds
   {value: I32} ok: Bool
@@ -52,7 +52,7 @@ fn level
     else (Result.err error = (StockError.noThreshold))
   visibility @public
   do
-    let (Item name = _ count = count) be item endlet
+    let (Item name = _ count = count) = item
     if (Equatable.equal count 0u64) do return (Result.ok value = (Stock.empty)) endif
     if (Ordered.less count threshold) do
       return (Result.ok value = (Stock.low remaining = count))
@@ -81,7 +81,7 @@ fn firstCount
   {items: (List Item)} count: (Option U64)
   visibility @public
   do
-    let first be try (items 0u64) endlet
+    let first = try (items 0u64)
     return (Option.some value = first.count)
 endfn
 
@@ -105,7 +105,7 @@ fn spread
   {{low high}: {I32 I32} floor: I32 = 0i32} width: I32
   visibility @public
   do
-    let gap be (I32.sub high low) endlet
+    let gap = (I32.sub high low)
     return if (Ordered.less gap floor) do floor else gap endif
 endfn
 
@@ -114,8 +114,8 @@ proc joined
   performs {DirReadText}
   visibility @public
   do
-    let head be try await (DirReadText.read reader first) endlet
-    let tail be try await (DirReadText.read reader second) endlet
+    let head = try await (DirReadText.read reader first)
+    let tail = try await (DirReadText.read reader second)
     return (Result.ok value = (Str.concat head tail))
 endproc
 

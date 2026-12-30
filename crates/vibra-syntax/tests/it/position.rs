@@ -154,7 +154,7 @@ fn a_closer_that_closes_nothing_is_recovery() {
 
 #[test]
 fn an_offset_past_the_end_or_inside_a_character_is_refused() {
-    let text = "let s: Str be \"é\" endlet\n";
+    let text = "let s: Str = \"é\"\n";
     let document = source(text);
     let e = offset_of(text, "é", 0, 0);
     assert_eq!(
@@ -198,7 +198,7 @@ fn a_takes_brace_holds_patterns_before_each_colon_and_types_after() {
 
 #[test]
 fn a_body_holds_expressions_and_its_let_and_case_patterns() {
-    let text = "fn f {x: (Option I32)} r: I32 do\n  let (Some v): I32 be (g k = x) else return 0i32 endlet\n  match x case (Some y) return y endmatch\nendfn\n";
+    let text = "fn f {x: (Option I32)} r: I32 do\n  let (Some v): I32 = (g k = x) otherwise return 0i32 endlet\n  match x case (Some y) return y endmatch\nendfn\n";
     let document = source(text);
     let category = |needle: &str, nth: usize| {
         record(&document, offset_of(text, needle, nth, 0)).category()
@@ -218,7 +218,7 @@ fn a_body_holds_expressions_and_its_let_and_case_patterns() {
 
 #[test]
 fn declarations_attributes_guards_and_rows() {
-    let text = "let limit: (Option I32) visibility @public be (Some 3i32) endlet\n\ntype Box of {n: I32}\n  doc \"A box.\"\n  impl Show\n    fn show {b: Self} t: Str do return \"\" endfn\n  endimpl\nendtype\n\nproc p(T) {line: Str} r: Void given {T: Show} requires (ok line) performs {DirReadText} do return void endproc\n";
+    let text = "let limit: (Option I32) visibility @public = (Some 3i32) endlet\n\ntype Box of {n: I32}\n  doc \"A box.\"\n  impl Show\n    fn show {b: Self} t: Str do return \"\" endfn\n  endimpl\nendtype\n\nproc p(T) {line: Str} r: Void given {T: Show} requires (ok line) performs {DirReadText} do return void endproc\n";
     let document = source(text);
     let category = |needle: &str, nth: usize| {
         record(&document, offset_of(text, needle, nth, 0)).category()

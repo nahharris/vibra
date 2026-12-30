@@ -1,6 +1,6 @@
 fn main {} r: U8 do
-  let v: (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List I32))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) be [] endlet
-  let a be (Pick.pick (Box item = v)) endlet
+  let v: (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List I32))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) = []
+  let a = (Pick.pick (Box item = v))
   return (Pick.pick (Box item = 1i32))
 endfn
 interface Pick
@@ -8,7 +8,7 @@ interface Pick
 endinterface
 
 fn wrap(T) {x: T} r: U8 do
-  let y be [[x]] endlet
+  let y = [[x]]
   return 0u8
 endfn
 

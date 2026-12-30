@@ -10,6 +10,6 @@ proc copyNote
   {reader: DirReadText writer: DirWriteText path: RelativePath} outcome: (Result Void FsError)
   performs {DirReadText}
   do
-    let text be try await (DirReadText.read reader path) endlet
+    let text = try await (DirReadText.read reader path)
     return await (DirWriteText.write writer path text)
 endproc

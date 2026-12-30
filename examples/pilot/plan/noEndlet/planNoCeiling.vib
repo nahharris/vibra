@@ -24,7 +24,7 @@ proc runTwice
   {enabled: Bool writer: DirWriteText at: RelativePath contents: Str} count: (Result U32 FsError)
   visibility @public
   do
-    let plan be (prepare enabled writer at contents)
+    let plan = (prepare enabled writer at contents)
     try await plan
     try await plan
     return Result.ok(value: 2u32)

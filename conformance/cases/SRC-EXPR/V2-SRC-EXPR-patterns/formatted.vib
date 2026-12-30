@@ -1,4 +1,4 @@
-let n: U8 be
+let n: U8 =
   match v
     case _
       0u8
@@ -25,4 +25,3 @@ let n: U8 be
     case [p q]
       0u8
   endmatch
-endlet

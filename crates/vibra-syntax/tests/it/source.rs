@@ -173,11 +173,11 @@ fn as_outside_use() {
     );
     assert_eq!(
         diagnostics("fn f {} r: I32 as x do return 1i32 endfn"),
-        [(SyntaxInvalidForm, 20, 22)]
+        [(SyntaxInvalidForm, 15, 17)]
     );
     assert_eq!(
         diagnostics("fn f {} r: {as} do return 1i32 endfn"),
-        [(SyntaxInvalidForm, 17, 19)]
+        [(SyntaxInvalidForm, 12, 14)]
     );
 }
 
@@ -266,7 +266,7 @@ fn closer_by_kind() {
     let document = source("fn f {} r: I32 do match x endfn");
     assert_eq!(
         codes(document.diagnostics()),
-        [(SyntaxUnmatchedDelimiter, 31, 36)]
+        [(SyntaxUnmatchedDelimiter, 26, 31)]
     );
     let unmatched = &document.diagnostics()[0];
     assert_eq!(unmatched.related().len(), 1);
@@ -292,11 +292,11 @@ fn do_comes_last_and_the_name_comes_first() {
     // Each misplaced section is reported at that section.
     assert_eq!(
         diagnostics("fn f {} r: I32 do return x visibility @public endfn"),
-        [(SyntaxInvalidForm, 32, 50)]
+        [(SyntaxInvalidForm, 27, 45)]
     );
     assert_eq!(
         diagnostics("fn f do return 1i32 {x: I32} r: I32 endfn"),
-        [(SyntaxInvalidForm, 20, 34), (SyntaxInvalidForm, 35, 49)]
+        [(SyntaxInvalidForm, 0, 41), (SyntaxInvalidForm, 20, 28)]
     );
     assert_eq!(
         diagnostics("fn {} r: I32 f do return 1i32 endfn"),
@@ -322,10 +322,10 @@ fn every_form_is_read_in_its_own_grammar() {
     for text in [
         "type A of U8 endtype",
         "interface I endinterface",
-        "let x: I32 be 1i32 endlet",
+        "let x: I32 = 1i32",
         "fn f {} r: I32 do return 1i32 endfn",
         "proc p {} r: Void do return void endproc",
-        "test \"t\" do endtest",
+        "test \"t\" {} do endtest",
     ] {
         assert!(diagnostics(text).is_empty(), "{text}");
     }

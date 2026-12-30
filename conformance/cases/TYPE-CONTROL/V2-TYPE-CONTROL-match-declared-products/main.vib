@@ -8,7 +8,7 @@ fn pick {d: Duo} r: U8 do
   endmatch
 endfn
 fn again {n: U8} r: U8 do
-  let x be (again n) endlet
+  let x = (again n)
   return x
 endfn
 type Duo of {U8 (Option U8)} endtype

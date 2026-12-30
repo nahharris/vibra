@@ -12,7 +12,7 @@ test "arguments"
   {world: TestWorld}
   performs {TestWorld EnvReadArgs}
   do
-    let {arguments = reader} be await (TestWorld.environment world arguments = ["é" "" "é" "終"]) endlet
+    let {arguments = reader} = await (TestWorld.environment world arguments = ["é" "" "é" "終"])
     (assert.equal (Result.ok value = ["é" "" "é" "終"]) await (EnvReadArgs.read reader))
 endtest
 
@@ -20,7 +20,7 @@ test "empty"
   {world: TestWorld}
   performs {TestWorld EnvReadVar}
   do
-    let {variables = reader} be await (TestWorld.environment world variables = ["HOME" = ""]) endlet
+    let {variables = reader} = await (TestWorld.environment world variables = ["HOME" = ""])
     (assert.equal (Result.ok value = "") await (EnvReadVar.read reader "HOME"))
 endtest
 
@@ -28,6 +28,6 @@ test "fresh"
   {world: TestWorld}
   performs {TestWorld EnvReadVar}
   do
-    let {variables = reader} be await (TestWorld.environment world) endlet
+    let {variables = reader} = await (TestWorld.environment world)
     (assert.equal (Result.err error = (EnvError.notPresent)) await (EnvReadVar.read reader "HOME"))
 endtest

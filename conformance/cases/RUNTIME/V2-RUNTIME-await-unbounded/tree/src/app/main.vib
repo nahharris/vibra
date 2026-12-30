@@ -2,6 +2,6 @@ proc spin
   {} r: I32
   visibility @public
   do
-    let n be await (spin) endlet
+    let n = await (spin)
     return n
 endproc

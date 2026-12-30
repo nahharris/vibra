@@ -14,9 +14,9 @@ test "gaps"
   {world: TestWorld}
   performs {TestWorld DirReadText}
   do
-    let _ be await (TestWorld.clocks world) endlet
-    let (Result.ok value = note) be (RelativePath ["n.txt"]) endlet
-    let {readText = reader} be await (TestWorld.directory world files = [note = "x"]) endlet
+    let _ = await (TestWorld.clocks world)
+    let (Result.ok value = note) = (RelativePath ["n.txt"])
+    let {readText = reader} = await (TestWorld.directory world files = [note = "x"])
     match (DirReadText.restrict reader (FsPolicy.none))
       case (Result.ok value = narrowed)
         (assert.equal (Result.err error = (FsError.denied)) await (DirReadText.read narrowed note))

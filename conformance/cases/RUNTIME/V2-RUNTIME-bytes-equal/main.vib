@@ -1,6 +1,6 @@
 fn main
   {} r: Bool
   do
-    let b be (Bytes.concat (Bytes [255u8 0u8]) (Bytes [128u8])) endlet
+    let b = (Bytes.concat (Bytes [255u8 0u8]) (Bytes [128u8]))
     return (Equatable.equal b (Bytes [255u8 0u8 128u8]))
 endfn

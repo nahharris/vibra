@@ -3,8 +3,8 @@ type Money of I32
     fn equal
       {left: Self right: Self} same: Bool
       do
-        let (Money a) be left endlet
-        let (Money b) be right endlet
+        let (Money a) = left
+        let (Money b) = right
         return (Equatable.equal a b)
     endfn
   endimpl
@@ -12,8 +12,8 @@ type Money of I32
     fn compare
       {left: Self right: Self} order: Ordering
       do
-        let (Money a) be left endlet
-        let (Money b) be right endlet
+        let (Money a) = left
+        let (Money b) = right
         return (Ordered.compare a b)
     endfn
   endimpl

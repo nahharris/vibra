@@ -4,7 +4,7 @@ interface Lonely
 endinterface
 fn through(T) {x: T} r: I32 given {T: Lonely} do return (Lonely.weigh x extra = 2i32) endfn
 fn heaviest {xs: (List Lonely)} r: I32 do
-  let (Option.some value = held) be (xs 0u64) else return 7i32 endlet
+  let (Option.some value = held) = (xs 0u64) otherwise return 7i32 endlet
   return (Lonely.twice held)
 endfn
 fn main {} r: I32 do return (heaviest []) endfn

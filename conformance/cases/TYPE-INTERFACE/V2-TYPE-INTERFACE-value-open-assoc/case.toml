@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@type.typeArgumentMismatch"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 41, end = 45 }
+span = { start = 36, end = 40 }

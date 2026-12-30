@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@type.numericOutOfRange"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 32, end = 37 }
+span = { start = 27, end = 32 }

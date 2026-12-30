@@ -3309,7 +3309,7 @@ fn a_visible_callable_refutes_only_the_selected_root_before_execution() {
 #[test]
 fn a_grant_in_a_held_list_is_sealed_and_siblings_are_still_checked() {
     let program = program(
-        "use @std.fs.DirReadText\nfn main {} r: Any do let grants: (List DirReadText) be [] endlet return grants endfn\n",
+        "use @std.fs.DirReadText\nfn main {} r: Any do let grants: (List DirReadText) = [] return grants endfn\n",
     );
     let (lowered, rendering) = lowered_root(&program).unwrap();
     let index = lowered

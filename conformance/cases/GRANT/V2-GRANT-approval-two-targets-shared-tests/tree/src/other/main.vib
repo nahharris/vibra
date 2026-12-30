@@ -9,6 +9,6 @@ proc main
   performs {StdoutText}
   visibility @public
   do
-    let _ be await (StdoutText.write out "other\n") endlet
+    let _ = await (StdoutText.write out "other\n")
     return (ExitCode 0u8)
 endproc

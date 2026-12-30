@@ -1,1 +1,1 @@
-let x: I32 be if c do 1i32 else 2i32 endif endlet
+let x: I32 = if c do 1i32 else 2i32 endif

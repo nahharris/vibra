@@ -1,6 +1,6 @@
 fn f
   {t: {I32 I32}} r: I32
   do
-    let {a a} be t endlet
+    let {a a} = t
     return a
 endfn

@@ -26,4 +26,4 @@ endtype
 proc note {m: Memory} done: Void performs {Log} do
   return await (Log.append m "x")
 endproc
-fn pick {} r: I32 do let f be lambda {line: Str} d: Void performs {Log} do return void endlambda endlet return 1i32 endfn
+fn pick {} r: I32 do let f = lambda {line: Str} d: Void performs {Log} do return void endlambda return 1i32 endfn

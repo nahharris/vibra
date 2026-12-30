@@ -1,4 +1,4 @@
-fn main {} r: {I32 I32} do let s: Sized be (B 1i32) endlet return {(Sized.size (A 1i32) 0i32) (Sized.size s 0i32)} endfn
+fn main {} r: {I32 I32} do let s: Sized = (B 1i32) return {(Sized.size (A 1i32) 0i32) (Sized.size s 0i32)} endfn
 interface Sized
   fn size
     {value: Self n: I32} r: I32

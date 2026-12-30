@@ -2,7 +2,7 @@ id = "V2-SRC-DECL-test-two-params"
 rule = "V2-SRC-DECL-test-two-params"
 profile = "readerV2"
 operation = "reader"
-description = "01-source-language.md#test: a test takes exactly one bare-name parameter; two is an invalid form at the takes section"
+description = "01-source-language.md#test: A test admits at most one bare parameter."
 
 [inputs]
 source = "input.vib"
@@ -13,4 +13,4 @@ verdict = "refuted"
 [[expect.diagnostics]]
 code = "@syntax.invalidForm"
 level = "@error"
-span = { start = 9, end = 26 }
+span = { start = 9, end = 20 }

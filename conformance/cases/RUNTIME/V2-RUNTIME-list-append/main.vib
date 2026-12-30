@@ -1,5 +1,5 @@
 fn grow {xs: (List Str)} r: (List Str) do return (List.append xs "c") endfn
 fn main {} r: {(List Str) (List Str) (List Str)} do
-  let xs be ["a" "b"] endlet
+  let xs = ["a" "b"]
   return {(grow ["x"]) (grow xs) xs}
 endfn

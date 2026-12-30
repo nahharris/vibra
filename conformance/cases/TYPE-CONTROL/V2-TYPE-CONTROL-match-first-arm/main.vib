@@ -10,7 +10,7 @@ fn pick {s: Shape} r: U8 do
   endmatch
 endfn
 fn again {n: U8} r: U8 do
-  let x be (again n) endlet
+  let x = (again n)
   return x
 endfn
 type Shape case circle {radius: U8} case pair {inner: (Option U8) other: U8} endtype

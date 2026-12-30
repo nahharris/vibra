@@ -58,11 +58,10 @@ pub const SECTIONS: &[&str] = &[
     "native",
     "doc",
     "as",
-    "be",
 ];
 
 /// The separators inside their constructs.
-pub const SEPARATORS: &[&str] = &["do", "elseif", "else", "case"];
+pub const SEPARATORS: &[&str] = &["do", "elseif", "else", "otherwise", "case"];
 
 /// The reserved words that are ordinary tokens of an expression.
 pub const EXPRESSION_WORDS: &[&str] = &["return", "try", "await", "void"];

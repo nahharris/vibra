@@ -2,8 +2,8 @@ fn countLines
   {text: Str} count: U64
   visibility @public
   do
-    let (Str scalars) be text endlet
-    let {breaks open} be (Iter.fold scalars {0u64 false} step) endlet
+    let (Str scalars) = text
+    let {breaks open} = (Iter.fold scalars {0u64 false} step)
     if open do return (U64.add breaks 1u64) endif
     return breaks
 endfn
@@ -11,7 +11,7 @@ endfn
 fn step
   {state: {U64 Bool} scalar: Char} next: {U64 Bool}
   do
-    let {breaks _} be state endlet
+    let {breaks _} = state
     if (Equatable.equal scalar '\n') do return {(U64.add breaks 1u64) false} endif
     return {breaks true}
 endfn

@@ -3,6 +3,6 @@ fn double {n: I32} r: I32 do
 endfn
 
 fn main {} r: I32 do
-  let y be (double "x") endlet
+  let y = (double "x")
   return y
 endfn

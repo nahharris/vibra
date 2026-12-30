@@ -10,7 +10,7 @@ test "order"
   {world: TestWorld}
   performs {TestWorld StdoutText StderrText}
   do
-    let {stdoutText = out stderrText = err} be await (TestWorld.streams world) endlet
+    let {stdoutText = out stderrText = err} = await (TestWorld.streams world)
     (assert.equal (Result.ok value = void) await (StdoutText.write out "1"))
     (assert.equal (Result.ok value = void) await (StderrText.write err "2"))
     (assert.equal (Result.ok value = void) await (StdoutText.write out "3"))

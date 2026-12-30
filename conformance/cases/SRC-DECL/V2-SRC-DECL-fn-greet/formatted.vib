@@ -1,5 +1,4 @@
-fn greet
-  {name: Str} greeting: Str
+fn greet {name: Str} greeting: Str
   visibility @public
   do
     return (Str.concat "hello, " name)

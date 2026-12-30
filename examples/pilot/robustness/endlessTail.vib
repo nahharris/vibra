@@ -4,7 +4,7 @@ type Packet
   visibility @public
 endtype
 
-let stopCode: I32 be 99i32 endlet
+let stopCode: I32 = 99i32
 
 fn packetScore
   {packet: Packet} score: (Option I32)
@@ -24,6 +24,6 @@ fn scoreOf
   {points: (List I32) code: I32} score: (Option I32)
   do
     if (Equatable.equal code code) do return (scoreOf points code) endif
-    let [first second] be points else return (Option.none) endlet
+    let [first second] = points otherwise return (Option.none) endlet
     return (Option.some value = (I32.add (I32.add first second) code))
 endfn

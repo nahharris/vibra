@@ -1,5 +1,5 @@
 fn main {} r: I32 do
-  let s be (Sorted.single 3i32) endlet
+  let s = (Sorted.single 3i32)
   return (Sorted.first s 0i32)
 endfn
 
@@ -13,7 +13,7 @@ type Sorted(T) of (List T)
   fn first
     {sorted: Self fallback: T} head: T
     do
-      let (Sorted items) be sorted endlet
+      let (Sorted items) = sorted
       match (items 0u64)
         case (Option.some value = v)
           return (Ordered.max v fallback)

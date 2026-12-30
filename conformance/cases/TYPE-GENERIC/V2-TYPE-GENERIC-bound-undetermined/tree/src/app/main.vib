@@ -1,7 +1,7 @@
 fn main
   {} r: I32
   do
-    let c: Celsius be (make []) endlet
+    let c: Celsius = (make [])
     return 1i32
 endfn
 

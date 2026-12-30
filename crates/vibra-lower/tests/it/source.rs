@@ -313,11 +313,11 @@ fn floats_at_their_exceptional_values_through_every_row() {
 #[test]
 fn the_text_and_character_rows_lower_and_run() {
     agrees(
-        "fn sample {} r: Str do let text: Str be (From.convert 1.5f64) endlet return text endfn",
+        "fn sample {} r: Str do let text: Str = (From.convert 1.5f64) return text endfn",
         Value::Str("1.5".to_owned()),
     );
     agrees(
-        "fn sample {} r: Str do let text: Str be (From.convert -128i8) endlet return text endfn",
+        "fn sample {} r: Str do let text: Str = (From.convert -128i8) return text endfn",
         Value::Str("-128".to_owned()),
     );
     agrees(
@@ -667,7 +667,7 @@ fn atom_constants_keep_the_checked_value_part() {
         (r#"@a."B""#, r#"a."B""#),
     ] {
         let source = format!(
-            "fn sample {{}} r: Atom do let x be {literal} endlet return x endfn"
+            "fn sample {{}} r: Atom do let x = {literal} return x endfn"
         );
         let code = agrees(&source, Value::Atom(expected.into()));
         assert_eq!(
@@ -831,12 +831,12 @@ fn forms_in_each_position() {
     let positions = [
         "$",
         "do void $ enddo",
-        "do let localN be $ endlet localN enddo",
-        "do let _ be $ endlet 19u8 enddo",
-        "do let Box(wrappedN) be Box($) endlet wrappedN enddo",
-        "do let Tag.one(item: taggedN) be Tag.one(item: $) endlet taggedN enddo",
-        "do let Option.some(value: foundN) be maybe($) else return [] endlet foundN enddo",
-        "do let _ be [$] endlet 19u8 enddo",
+        "do let localN = $ localN enddo",
+        "do let _ = $ 19u8 enddo",
+        "do let Box(wrappedN) = Box($) wrappedN enddo",
+        "do let Tag.one(item: taggedN) = Tag.one(item: $) taggedN enddo",
+        "do let Option.some(value: foundN) = maybe($) otherwise return [] endlet foundN enddo",
+        "do let _ = [$] 19u8 enddo",
         "id($)",
         "Read.get(Box($))",
         "match Box($) case Box(boundN) boundN endmatch",
@@ -865,14 +865,14 @@ fn forms_in_each_position() {
 fn call_positions_and_fallback() {
     for (body, forms, expected) in [
         ("return id(leaf())", "CT", 19),
-        ("let n be id(leaf()) endlet return n", "CC", 19),
+        ("let n = id(leaf()) return n", "CC", 19),
         (
-            "let Option.some(value: n) be maybe(leaf()) else return 3u8 endlet return n",
+            "let Option.some(value: n) = maybe(leaf()) otherwise return 3u8 endlet return n",
             "CC",
             19,
         ),
         (
-            "let Option.some(value: n) be absent() else return id(leaf()) endlet return n",
+            "let Option.some(value: n) = absent() otherwise return id(leaf()) endlet return n",
             "CCT",
             19,
         ),
@@ -883,7 +883,7 @@ fn call_positions_and_fallback() {
             19,
         ),
         (
-            "let Option.some(value: _) be absent() else return leaf() endlet return 0u8",
+            "let Option.some(value: _) = absent() otherwise return leaf() endlet return 0u8",
             "CT",
             19,
         ),
@@ -1215,7 +1215,7 @@ fn reductions_follow_only_the_selected_checked_nodes() {
         ),
         // Let, literal, Return, WidenAtom and the variable it widens.
         (
-            "fn sample {} r: Atom do let x be @a endlet return x endfn",
+            "fn sample {} r: Atom do let x = @a return x endfn",
             5,
         ),
     ] {

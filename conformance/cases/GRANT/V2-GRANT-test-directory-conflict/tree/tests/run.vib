@@ -10,10 +10,10 @@ test "conflict"
   {world: TestWorld}
   performs {TestWorld DirList}
   do
-    let (Result.ok value = a) be (RelativePath ["a"]) endlet
-    let (Result.ok value = b) be (RelativePath ["a" "b"]) endlet
-    let (Result.ok value = root) be (RelativePath []) endlet
-    let {list = lister} be await (TestWorld.directory world files = [a = "1" b = "2"]) endlet
+    let (Result.ok value = a) = (RelativePath ["a"])
+    let (Result.ok value = b) = (RelativePath ["a" "b"])
+    let (Result.ok value = root) = (RelativePath [])
+    let {list = lister} = await (TestWorld.directory world files = [a = "1" b = "2"])
     (assert.equal (Result.ok value = ["a"]) await (DirList.entries lister root))
 endtest
 
@@ -21,8 +21,8 @@ test "after"
   {world: TestWorld}
   performs {TestWorld DirList}
   do
-    let (Result.ok value = a) be (RelativePath ["a"]) endlet
-    let (Result.ok value = root) be (RelativePath []) endlet
-    let {list = lister} be await (TestWorld.directory world files = [a = "1"]) endlet
+    let (Result.ok value = a) = (RelativePath ["a"])
+    let (Result.ok value = root) = (RelativePath [])
+    let {list = lister} = await (TestWorld.directory world files = [a = "1"])
     (assert.equal (Result.ok value = ["a"]) await (DirList.entries lister root))
 endtest

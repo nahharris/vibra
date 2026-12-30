@@ -1,7 +1,7 @@
 fn main
   {} r: I32
   do
-    let t: {U8 U16} be (Twin.twin 1u8) endlet
+    let t: {U8 U16} = (Twin.twin 1u8)
     return 1i32
 endfn
 

@@ -1,9 +1,9 @@
 fn f
   {c: Bool} r: I32
   do
-    let a be 1i32 endlet
+    let a = 1i32
     if c do
-      let a be 2i32 endlet
+      let a = 2i32
       return a
     endif
     return a

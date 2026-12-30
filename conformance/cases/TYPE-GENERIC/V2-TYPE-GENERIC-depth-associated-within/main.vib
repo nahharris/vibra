@@ -4,7 +4,7 @@ endfn
 interface Hold
   type Item endtype
   fn hold {x: Self} r: U8 do
-    let y: (List (List Item)) be [] endlet
+    let y: (List (List Item)) = []
     return 0u8
   endfn
 endinterface

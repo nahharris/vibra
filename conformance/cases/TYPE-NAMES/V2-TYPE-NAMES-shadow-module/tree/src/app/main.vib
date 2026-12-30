@@ -4,11 +4,11 @@ fn seed
     return 1i32
 endfn
 
-let limit: I32 be (seed) endlet
+let limit: I32 = (seed)
 
 fn f
   {} r: I32
   do
-    let limit be 2i32 endlet
+    let limit = 2i32
     return limit
 endfn

@@ -15,4 +15,4 @@ verdict = "unknown"
 code = "@tool.limitExceeded"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 1043, end = 1046 }
+span = { start = 1042, end = 1045 }

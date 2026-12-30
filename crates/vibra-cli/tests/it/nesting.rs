@@ -58,7 +58,7 @@ fn json(directory: &Path, arguments: &[&str]) -> (i32, Value) {
 /// blocks around `1i32`, which is nested `depth` levels.
 fn blocks(depth: usize) -> String {
     format!(
-        "let x: I32 be {}1i32{} endlet\n",
+        "let x: I32 = {}1i32{}\n",
         "do ".repeat(depth),
         " enddo".repeat(depth)
     )
@@ -68,7 +68,7 @@ fn blocks(depth: usize) -> String {
 /// which is nested `depth` levels.
 fn lists(depth: usize) -> String {
     format!(
-        "let x: I32 be {}1i32{} endlet\n",
+        "let x: I32 = {}1i32{}\n",
         "[".repeat(depth),
         "]".repeat(depth)
     )
@@ -146,7 +146,7 @@ fn every_command_answers_a_module_past_the_limit_with_its_document() {
         BINARY,
         &[
             ("src/app/main.vib", &module),
-            ("tests/main.vib", "test \"one\" do endtest\n"),
+            ("tests/main.vib", "test \"one\" {} do endtest\n"),
         ],
     );
     let start = module.find("1i32").expect("the literal");

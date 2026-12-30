@@ -1,1 +1,1 @@
-fn f {b: Bool} r: I32 do let a be if b do 1i32 else "x" endif endlet return a endfn
+fn f {b: Bool} r: I32 do let a = if b do 1i32 else "x" endif return a endfn

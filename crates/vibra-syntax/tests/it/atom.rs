@@ -65,7 +65,7 @@ fn shape(text: &str) -> String {
 
 #[test]
 fn a_word_only_atom_is_one_leaf_whose_canonical_text_is_its_text() {
-    let text = "let a: Atom be @some.nested.atom endlet";
+    let text = "let a: Atom = @some.nested.atom";
     let document = parse_source(None, text.as_bytes());
     assert!(
         document.diagnostics().is_empty(),
@@ -219,7 +219,7 @@ fn a_paren_after_a_word_ends_the_atom() {
             (TokenKind::Identifier, "foo"),
         ]
     );
-    let source = "let x: Atom be (@thing 0).foo endlet";
+    let source = "let x: Atom = (@thing 0).foo";
     let document = parse_source(None, source.as_bytes());
     assert!(
         document.diagnostics().is_empty(),

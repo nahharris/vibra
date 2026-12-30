@@ -337,8 +337,8 @@ const LEAF_UNPARSED: &str =
 /// and an edit pinned to the approval is refused.
 #[test]
 fn an_entry_whose_closure_does_not_parse_has_no_claim() {
-    let main_direct = "use @std.process.ExitCode\n\nuse @app.bad\n\nproc main {} code: ExitCode do let k be (bad.f) endlet return (ExitCode 0u8) endproc\n";
-    let main_through = "use @std.process.ExitCode\n\nuse @app.mid\n\nproc main {} code: ExitCode do let k be (mid.g) endlet return (ExitCode 0u8) endproc\n";
+    let main_direct = "use @std.process.ExitCode\n\nuse @app.bad\n\nproc main {} code: ExitCode do let k = (bad.f) return (ExitCode 0u8) endproc\n";
+    let main_through = "use @std.process.ExitCode\n\nuse @app.mid\n\nproc main {} code: ExitCode do let k = (mid.g) return (ExitCode 0u8) endproc\n";
     let mid = "use @app.bad\n\nfn g\n  {} n: I32\n  visibility @public\n  do\n    return bad.f()\nendfn\n";
     let approvals = |document: &serde_json::Value| {
         document["approvals"]

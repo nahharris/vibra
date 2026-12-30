@@ -1552,27 +1552,27 @@ fn bytes_and_str_pack_before_emission() {
 #[test]
 fn packed_patterns_atom_and_tuple_keys_and_package_wrappers_lower() {
     for (body, refusal, units) in [
-        ("let Str(xs) be \"abc\" endlet", None, 1),
-        ("let Str(xs) be Str(['a']) endlet", None, 1),
-        ("let Bytes(xs) be Bytes([]) endlet", None, 1),
+        ("let Str(xs) = \"abc\"", None, 1),
+        ("let Str(xs) = Str(['a'])", None, 1),
+        ("let Bytes(xs) = Bytes([])", None, 1),
         // Two atom keys are compared by the structural order of atoms.
         (
-            "let d: (Dict Atom U8) be [@y = 1u8 @x = 2u8] endlet",
+            "let d: (Dict Atom U8) = [@y = 1u8 @x = 2u8]",
             None,
             2,
         ),
         (
             // The sole pair cannot invoke either comparator.
-            "let d: (Dict {I32 I32} U8) be [{1i32 2i32} = 1u8] endlet",
+            "let d: (Dict {I32 I32} U8) = [{1i32 2i32} = 1u8]",
             None,
             1,
         ),
         (
-            "let d: (Dict I32 U8) be [2i32 = 1u8 1i32 = 2u8] endlet",
+            "let d: (Dict I32 U8) = [2i32 = 1u8 1i32 = 2u8]",
             None,
             4,
         ),
-        ("let Packet(xs) be Packet([65u8]) endlet", None, 1),
+        ("let Packet(xs) = Packet([65u8])", None, 1),
     ] {
         let target = targets::target(
             &targets::project("", "[=]"),
@@ -1596,7 +1596,7 @@ fn packed_patterns_atom_and_tuple_keys_and_package_wrappers_lower() {
 #[cfg(test)]
 #[test]
 fn model_dispatch_depends_on_reachable_widening() {
-    for extra in ["let _ be sample() endlet", ""] {
+    for extra in ["let _ = sample()", ""] {
         let target = targets::imported_model(extra);
         let model = |id: usize| {
             target

@@ -9,5 +9,5 @@ fn planned {} r: Any do return (work) endfn
 proc work {} r: I32 do return 1i32 endproc
 fn spin {n: I32} r: I32 do return (spin n) endfn
 fn grow {n: I32} r: (List I32) do return (List.append (grow n) n) endfn
-let limit: I32 be 1i32 endlet
+let limit: I32 = 1i32
 fn current {} r: I32 do return limit endfn

@@ -1,2 +1,2 @@
-let a: Atom be @a.( 1 ) endlet
-let b: Atom be @a.({ k = 1 }) endlet
+let a: Atom = @a.( 1 )
+let b: Atom = @a.({ k = 1 })

@@ -3,6 +3,6 @@ fn make(T) {x: T} f: (Fn {} (List (List T))) do
   return lambda {} r: (List (List T)) do return (wrap (wrap x)) endlambda
 endfn
 fn main {} r: (List (List U8)) do
-  let f be (make 7u8) endlet
+  let f = (make 7u8)
   return (f)
 endfn

@@ -1,4 +1,4 @@
-let pair: {I32 F64} be {1i32 0.5f64} endlet
+let pair: {I32 F64} = {1i32 0.5f64}
 
 fn f {p: {I32 F64}} r: I32 do
   return match p

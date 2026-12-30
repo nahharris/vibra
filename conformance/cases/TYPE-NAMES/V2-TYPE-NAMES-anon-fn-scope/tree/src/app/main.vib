@@ -1,7 +1,7 @@
 fn f
   {} r: (Fn {I32} I32)
   do
-    let outer be 1i32 endlet
+    let outer = 1i32
     return lambda {x: I32} y: I32 do
       return (I32.add x outer)
     endlambda

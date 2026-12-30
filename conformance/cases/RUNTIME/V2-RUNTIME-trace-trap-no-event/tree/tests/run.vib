@@ -10,7 +10,7 @@ test "exhausts"
   {world: TestWorld}
   performs {TestWorld StdoutText}
   do
-    let {stdoutText = out} be await (TestWorld.streams world) endlet
+    let {stdoutText = out} = await (TestWorld.streams world)
     (assert.equal (Result.ok value = void) await (StdoutText.write out "a"))
-    let _ be await (main.spin) endlet
+    let _ = await (main.spin)
 endtest

@@ -1,7 +1,7 @@
 fn main
   {} r: Celsius
   do
-    let v: Celsius be (From.convert 21i32) endlet
+    let v: Celsius = (From.convert 21i32)
     return v
 endfn
 

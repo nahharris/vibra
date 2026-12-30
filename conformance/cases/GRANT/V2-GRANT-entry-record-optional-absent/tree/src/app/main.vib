@@ -8,7 +8,7 @@ proc main
   {files: {notes: (Option DirReadText)} out: StdoutText} code: ExitCode
   performs {StdoutText}
   do
-    let (Option.none) be files.notes else return (ExitCode 1u8) endlet
-    let _ be await (StdoutText.write out "absent\n") endlet
+    let (Option.none) = files.notes otherwise return (ExitCode 1u8) endlet
+    let _ = await (StdoutText.write out "absent\n")
     return (ExitCode 0u8)
 endproc

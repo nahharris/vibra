@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@type.missingReturn"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 109, end = 109 }
+span = { start = 86, end = 86 }

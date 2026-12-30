@@ -1,6 +1,6 @@
 fn main {} r: {(List I32) (List Str)} do
-  let empty be lambda(T) {} r: (List T) do return [] endlambda endlet
-  let a: (List I32) be (empty) endlet
-  let b: (List Str) be (empty) endlet
+  let empty = lambda(T) {} r: (List T) do return [] endlambda
+  let a: (List I32) = (empty)
+  let b: (List Str) = (empty)
   return {a b}
 endfn

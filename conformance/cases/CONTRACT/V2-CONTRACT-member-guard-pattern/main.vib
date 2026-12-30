@@ -8,7 +8,7 @@ interface Sized
 endinterface
 type A of I32
   impl Sized
-    fn size {value: Self p: Positive} s: I32 do let (Positive n) be p endlet return n endfn
+    fn size {value: Self p: Positive} s: I32 do let (Positive n) = p return n endfn
   endimpl
 endtype
 fn main {} r: I32 do return (I32.add (I32.mul (Sized.size (A 1i32) (Positive 5i32)) 10i32) (Sized.size (A 1i32) (Positive 1i32))) endfn

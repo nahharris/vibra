@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@type.defaultOverride"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 216, end = 220 }
+span = { start = 191, end = 195 }
 related = [{ span = { start = 846, end = 850 } }]

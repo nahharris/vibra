@@ -62,7 +62,7 @@ fn a_bounded_declared_type_meets_its_bound_in_every_position() {
     for body in [
         "fn f {p: (Pair Plain)} r: U8 do return 1u8 endfn\n",
         "fn f {} r: (Option (Pair Plain)) do return (Option.none) endfn\n",
-        "fn f {} r: U8 do let p: (List (Pair Plain)) be [] endlet return 1u8 endfn\n",
+        "fn f {} r: U8 do let p: (List (Pair Plain)) = [] return 1u8 endfn\n",
         "type Holder of {p: (Pair Plain)} endtype\n",
         "type Holder of (Pair Plain) endtype\n",
         "fn f {g: (Fn {(Pair Plain)} U8)} r: U8 do return 1u8 endfn\n",
@@ -71,7 +71,7 @@ fn a_bounded_declared_type_meets_its_bound_in_every_position() {
     }
     // An inferred application is the fault of the operand that fixes it.
     let source = format!(
-        "{pair}fn f {{}} r: U8 do let p be (Pair (Plain 1u8)) endlet return 1u8 endfn\n"
+        "{pair}fn f {{}} r: U8 do let p = (Pair (Plain 1u8)) return 1u8 endfn\n"
     );
     breach(&source, "Plain(1u8)", 0);
     // A type parameter meets the bound only through its own bound.
@@ -98,11 +98,11 @@ fn a_parameter_only_the_expected_type_fixes_meets_its_bound_once_fixed() {
     // open, so its bound waits until the expected type fixes `S`.
     for (annotation, needle) in [
         (
-            "let o: (Option Plain) be (Feed.make 0u8) endlet",
+            "let o: (Option Plain) = (Feed.make 0u8)",
             "Option(Plain)",
         ),
         (
-            "let o: (Option (Option Plain)) be (Feed.make 0u8) endlet",
+            "let o: (Option (Option Plain)) = (Feed.make 0u8)",
             "Option(Option(Plain))",
         ),
     ] {

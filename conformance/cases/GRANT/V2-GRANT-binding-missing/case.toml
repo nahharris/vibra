@@ -16,22 +16,22 @@ code = "@grant.invalidBinding"
 level = "@error"
 source = "project.vibon"
 span = { start = 224, end = 616 }
-related = [{ source = "src/app/main.vib", span = { start = 158, end = 161 } }]
+related = [{ source = "src/app/main.vib", span = { start = 152, end = 155 } }]
 
 [[expect.diagnostics]]
 code = "@contract.unusedEffect"
 level = "@warning"
 source = "src/app/main.vib"
-span = { start = 220, end = 231 }
+span = { start = 204, end = 215 }
 
 [[expect.diagnostics]]
 code = "@contract.unusedEffect"
 level = "@warning"
 source = "src/app/main.vib"
-span = { start = 232, end = 243 }
+span = { start = 216, end = 227 }
 
 [[expect.diagnostics]]
 code = "@contract.unusedEffect"
 level = "@warning"
 source = "src/app/main.vib"
-span = { start = 244, end = 254 }
+span = { start = 228, end = 238 }

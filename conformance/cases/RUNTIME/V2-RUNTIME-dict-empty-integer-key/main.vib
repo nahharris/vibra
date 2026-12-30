@@ -1,1 +1,1 @@
-fn main {} r: (Dict I32 I32) do let d: (Dict I32 I32) be [=] endlet return d endfn
+fn main {} r: (Dict I32 I32) do let d: (Dict I32 I32) = [=] return d endfn

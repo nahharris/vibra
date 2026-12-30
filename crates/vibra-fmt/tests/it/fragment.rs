@@ -300,12 +300,12 @@ fn a_recovered_document() {
 fn deep_nesting() {
     const DEPTH: usize = 1_024;
     let source = format!(
-        "let x: I32 be {}1i32{} endlet",
+        "let x: I32 = {}1i32{}",
         "[ ".repeat(DEPTH),
         " ]".repeat(DEPTH)
     );
     let expected = format!(
-        "let x: I32 be {}1i32{} endlet",
+        "let x: I32 = {}1i32{}",
         "[".repeat(DEPTH),
         "]".repeat(DEPTH)
     );

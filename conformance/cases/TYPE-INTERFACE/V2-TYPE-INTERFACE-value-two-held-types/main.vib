@@ -20,7 +20,7 @@ fn twice {value: Step} r: Step do return (Step.next (Step.next value)) endfn
 fn measure {value: Step} r: U16 do return (Step.width value) endfn
 
 fn main {} r: {Step Step U16 U16} do
-  let a: Step be 1u8 endlet
-  let b: Step be 1u16 endlet
+  let a: Step = 1u8
+  let b: Step = 1u16
   return {(twice a) (twice b) (measure a) (measure b)}
 endfn

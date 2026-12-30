@@ -236,7 +236,7 @@ fn a_module_that_fails_to_resolve_leaves_a_sound_one_exact() {
 #[test]
 fn a_declaration_that_fails_to_resolve_has_no_fact() {
     let text =
-        "fn bad {} r: I32 do\n  let a be 1i32 endlet\n  return nope\nendfn\n";
+        "fn bad {} r: I32 do\n  let a = 1i32\n  return nope\nendfn\n";
     let (_directory, capture) =
         library("semantic-unresolved-inside", &[("src/app/main.vib", text)]);
     let payload = rendered(
@@ -1023,7 +1023,7 @@ fn an_unsupported_form_in_another_body_leaves_a_sound_one_exact() {
             (
                 "src/app/holder.vib",
                 &crate::identities::HOLDER
-                    .replace("BODY", "let _ be Iter.next(source) endlet"),
+                    .replace("BODY", "let _ = Iter.next(source)"),
             ),
         ],
     );

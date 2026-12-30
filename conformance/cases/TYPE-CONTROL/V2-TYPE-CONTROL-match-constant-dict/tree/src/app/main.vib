@@ -1,4 +1,4 @@
-let table: (Dict Str I32) be ["a" = 1i32] endlet
+let table: (Dict Str I32) = ["a" = 1i32]
 
 fn f {p: (Dict Str I32)} r: I32 do
   return match p

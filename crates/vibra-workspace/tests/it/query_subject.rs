@@ -325,7 +325,7 @@ fn a_capture_fault_answers_the_capture_diagnostics() {
 fn a_snapshot_past_the_nesting_limit_answers_the_limit_alone() {
     let depth = 1_025;
     let module = format!(
-        "let x: I32 be {}1i32{} endlet\n",
+        "let x: I32 = {}1i32{}\n",
         "do ".repeat(depth),
         " enddo".repeat(depth)
     );

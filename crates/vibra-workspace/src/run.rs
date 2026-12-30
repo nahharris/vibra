@@ -1250,7 +1250,7 @@ mod tests {
     #[test]
     fn atk_release_on_exhaustion() {
         let (outcome, driver) = run(
-            "    let _ be loop(0i32) endlet\n",
+            "    let _ = loop(0i32)\n",
             None,
             MemoryBudget::new(1 << 20),
         );

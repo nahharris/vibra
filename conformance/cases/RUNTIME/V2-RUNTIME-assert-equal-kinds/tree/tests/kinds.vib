@@ -39,13 +39,13 @@ test "a result" {} do
 endtest
 
 test "two zeros and two nans" {} do
-  let nan be (F64.div 0.0f64 0.0f64) endlet
+  let nan = (F64.div 0.0f64 0.0f64)
   (assert.equal {ratio = 0.0f32 nan = nan} {ratio = (F32.neg 0.0f32) nan = (F64.neg nan)})
 endtest
 
 test "two held types" {} do
-  let expected: Any be (b 200u8) endlet
-  let actual: Any be 200u16 endlet
+  let expected: Any = (b 200u8)
+  let actual: Any = 200u16
   (assert.equal expected actual)
 endtest
 
@@ -71,13 +71,12 @@ test "a dict, bytes, a wrapper and an atom" {} do
 endtest
 
 test "a generic operand that cannot be shown" {} do
-  let held: Any be
+  let held: Any =
     lambda
       {v: I32} r: I32
       do
         return v
     endlambda
-  endlet
   (same held held)
 endtest
 
@@ -96,10 +95,10 @@ test "every kind" {} do
   (assert.equal (parsed true) (parsed true))
   (assert.equal (Result.err error = (Shape.empty)) (parsed false))
   (assert.equal [[(n 1i32)] []] [[1i32] []])
-  let nan be (F64.div 0.0f64 0.0f64) endlet
+  let nan = (F64.div 0.0f64 0.0f64)
   (assert.equal [nan 1.0f64] [(F64.neg nan) 1.0f64])
-  let point: Any be (Point x = (n 1i32) y = 2i32) endlet
-  let again: Any be (Point x = 1i32 y = 2i32) endlet
+  let point: Any = (Point x = (n 1i32) y = 2i32)
+  let again: Any = (Point x = 1i32 y = 2i32)
   (assert.equal point again)
   (same {(n 1i32) (Shape.empty)} {1i32 (Shape.empty)})
 endtest
@@ -107,7 +106,7 @@ endtest
 fn boxed(T)
   {item: T} held: Any
   do
-    let held: Any be [item] endlet
+    let held: Any = [item]
     return held
 endfn
 

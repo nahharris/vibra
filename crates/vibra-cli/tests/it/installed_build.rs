@@ -619,7 +619,7 @@ fn frame_excess(triple: &str) {
     // atom leaves room for a second diagnostic when the payload is cleared.
     let target = format!("@app{}", "x".repeat(1024));
     let project = BINARY.replace("@app", &target);
-    let list = format!("let _ be [{}] endlet return", "0u8 ".repeat(65_537));
+    let list = format!("let _ = [{}] return", "0u8 ".repeat(65_537));
     let source = ENTRY.replace("return ExitCode", &format!("{list} ExitCode"));
     let tree = TempDir::project("frame-limit", &project, &[(MAIN, &source)]);
     let (code, checked) = envelope_in(tree.path(), &["--format", "json", "check"]);

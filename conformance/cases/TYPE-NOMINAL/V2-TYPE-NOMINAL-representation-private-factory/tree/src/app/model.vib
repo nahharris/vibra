@@ -21,6 +21,6 @@ fn read
   {token: Token} raw: U8
   visibility @public
   do
-    let (Token raw) be token endlet
+    let (Token raw) = token
     return raw
 endfn

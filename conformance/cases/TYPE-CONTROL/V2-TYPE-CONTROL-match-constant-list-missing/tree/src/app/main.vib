@@ -1,5 +1,5 @@
-let empty: (List I32) be [] endlet
-let one: (List I32) be [1i32] endlet
+let empty: (List I32) = []
+let one: (List I32) = [1i32]
 
 fn f {p: (List I32)} r: I32 do
   return match p

@@ -91,7 +91,7 @@ test "exact"
   {world: TestWorld}
   performs {TestWorld StdinBytes}
   do
-    let {stdinBytes = input} be await (TestWorld.streams world stdin = "abc") endlet
-    let bounded be (StdinBytes.limit input (inputAtMost 3u64)) endlet
+    let {stdinBytes = input} = await (TestWorld.streams world stdin = "abc")
+    let bounded = (StdinBytes.limit input (inputAtMost 3u64))
     (assert.equal (Result.ok value = (Bytes [97u8 98u8 99u8])) await (StdinBytes.read bounded 3u64))
 endtest

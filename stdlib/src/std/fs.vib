@@ -60,8 +60,8 @@ type RelativePath of (List Str)
     fn compare
       {left: Self right: Self} order: Ordering
       do
-        let (RelativePath leftNames) be left endlet
-        let (RelativePath rightNames) be right endlet
+        let (RelativePath leftNames) = left
+        let (RelativePath rightNames) = right
         return (compareLexicographic leftNames rightNames)
     endfn
   endimpl

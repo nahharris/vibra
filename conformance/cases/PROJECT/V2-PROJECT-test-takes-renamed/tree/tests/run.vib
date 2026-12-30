@@ -6,6 +6,6 @@ test "renamed"
   {sandbox: TestWorld}
   performs {TestWorld}
   do
-    let _ be await (TestWorld.random sandbox) endlet
+    let _ = await (TestWorld.random sandbox)
     (assert.true true)
 endtest

@@ -1,6 +1,6 @@
 fn main
   {} r: {(List Char) (List I32) (List I32)}
   do
-    let none: (Option I32) be (Option.none) endlet
+    let none: (Option I32) = (Option.none)
     return {(Iter.collect "ab") (Iter.collect (Option.some value = 1i32)) (Iter.collect none)}
 endfn

@@ -24,7 +24,7 @@ fn every_type_position_of_a_declaration_is_resolved() {
             "Nope",
         ),
         ("fn f {} r: Nope do return 1u8 endfn\n", "Nope"),
-        ("let limit: Nope be 1u8 endlet\n", "Nope"),
+        ("let limit: Nope = 1u8\n", "Nope"),
         ("type A of (Iter Item = Nope) endtype\n", "Nope"),
     ] {
         assert_one(
@@ -48,7 +48,7 @@ fn resolution_leaves_a_row_entry_that_names_nothing_to_the_checker() {
         "proc p {} r: U8 performs {Nope.Deeper} do return 1u8 endproc\n",
         "use @std.option\n\
          proc p {} r: U8 performs {option.Nope} do return 1u8 endproc\n",
-        "test \"t\" performs {Nope} do endtest\n",
+        "test \"t\" {} performs {Nope} do endtest\n",
     ] {
         assert_clean(&resolve_main(text));
     }
@@ -110,7 +110,7 @@ fn an_impl_target_in_an_interface_is_a_type() {
 
 #[test]
 fn a_value_or_a_module_in_a_type_position() {
-    let text = "let limit: U8 be 1u8 endlet\ntype A of limit endtype\n";
+    let text = "let limit: U8 = 1u8\ntype A of limit endtype\n";
     assert_one(
         &resolve_main(text),
         C::NameWrongEntityKind,

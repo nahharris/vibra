@@ -89,16 +89,16 @@ fn outputAtMost
 endfn
 // A module value of an operation interface type: its pure initializer can
 // only hold a model, never a grant.
-let held: DirReadText be (notes.view (notes.Memory text = "M")) endlet
+let held: DirReadText = (notes.view (notes.Memory text = "M"))
 
 test "held"
   {} performs {DirReadText}
   do
-    let (Result.ok value = here) be (RelativePath []) endlet
-    let (Result.ok value = aTxt) be (RelativePath ["a.txt"]) endlet
-    let (Result.ok value = bBin) be (RelativePath ["b.bin"]) endlet
-    let (Result.ok value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
-    let (Result.ok value = subDir) be (RelativePath ["sub"]) endlet
-    let (Result.ok value = sTxt) be (RelativePath ["s.txt"]) endlet
+    let (Result.ok value = here) = (RelativePath [])
+    let (Result.ok value = aTxt) = (RelativePath ["a.txt"])
+    let (Result.ok value = bBin) = (RelativePath ["b.bin"])
+    let (Result.ok value = subTxt) = (RelativePath ["sub" "s.txt"])
+    let (Result.ok value = subDir) = (RelativePath ["sub"])
+    let (Result.ok value = sTxt) = (RelativePath ["s.txt"])
     (assert.equal (Result.ok value = "M") await (DirReadText.read held aTxt))
 endtest

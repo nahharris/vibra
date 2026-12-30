@@ -10,7 +10,7 @@ type Memory of {lines: (List Str)}
   endimpl
 endtype
 
-let memory: Memory be (Memory lines = []) endlet
+let memory: Memory = (Memory lines = [])
 proc main {} code: ExitCode performs {Log} do
   await (Log.append memory "start")
   return (ExitCode 0u8)

@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@type.expandingInstantiation"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 247, end = 268 }
+span = { start = 204, end = 225 }

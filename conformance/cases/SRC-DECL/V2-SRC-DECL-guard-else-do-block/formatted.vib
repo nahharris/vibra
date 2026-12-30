@@ -1,5 +1,4 @@
-fn f
-  {} r: Void
+fn f {} r: Void
   ensures ready else block false endblock
   do
     return void

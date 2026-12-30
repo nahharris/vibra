@@ -1,1 +1,1 @@
-let a: @tests.main."counts" be @tests.main."counts" endlet
+let a: @tests.main."counts" = @tests.main."counts"

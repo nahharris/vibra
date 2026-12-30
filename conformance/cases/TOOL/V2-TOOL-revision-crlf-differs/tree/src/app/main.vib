@@ -6,4 +6,4 @@ fn f
     return x
 endfn
 
-let n: I32 be 1i32 endlet
+let n: I32 = 1i32

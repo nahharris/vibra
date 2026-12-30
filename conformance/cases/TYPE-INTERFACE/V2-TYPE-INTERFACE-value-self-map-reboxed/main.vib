@@ -12,6 +12,6 @@ interface Split
 endinterface
 
 fn main {} r: {Split (Option Split) (Result U8 Split) (List Split) {left: Split right: U8}} do
-  let s: Split be 0u8 endlet
+  let s: Split = 0u8
   return (Split.parts s)
 endfn

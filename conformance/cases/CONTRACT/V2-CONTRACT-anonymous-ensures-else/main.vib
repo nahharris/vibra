@@ -1,4 +1,4 @@
 fn main {} r: I32 do
-  let c be lambda {x: I32} s: I32 ensures (Ordered.greater s 0i32) else 9i32 do return x endlambda endlet
+  let c = lambda {x: I32} s: I32 ensures (Ordered.greater s 0i32) else 9i32 do return x endlambda
   return (I32.add (c 0i32) (c 5i32))
 endfn

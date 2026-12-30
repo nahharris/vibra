@@ -1,6 +1,6 @@
 fn main
   {} r: Str
   do
-    let s: Str be (From.convert -7i32) endlet
+    let s: Str = (From.convert -7i32)
     return s
 endfn

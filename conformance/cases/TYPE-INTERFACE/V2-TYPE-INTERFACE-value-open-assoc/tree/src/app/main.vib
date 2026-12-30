@@ -1,7 +1,7 @@
 fn main
   {} r: I32
   do
-    let i: Iter be (Once (Option.none)) endlet
+    let i: Iter = (Once (Option.none))
     return 1i32
 endfn
 

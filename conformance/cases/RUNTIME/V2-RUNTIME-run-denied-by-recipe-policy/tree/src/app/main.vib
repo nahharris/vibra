@@ -13,7 +13,7 @@ use @std.process.ExitCode
 proc main
   {args: EnvReadArgs notes: DirReadText out: (Option StdoutText)} code: ExitCode
   performs {EnvReadArgs DirReadText StdoutText}
-  do    let (Result.ok value = path) be (RelativePath ["raw.bin"]) endlet
+  do    let (Result.ok value = path) = (RelativePath ["raw.bin"])
     match await (DirReadText.read notes path)
       case (Result.err error = (FsError.denied))
         return (ExitCode 4u8)

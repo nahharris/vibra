@@ -169,7 +169,7 @@ pub(crate) fn walk(expr: Option<Expr<'_>>) {
 
 #[test]
 fn application() {
-    let document = accepted("let a: I32 be ((choose c) x) endlet");
+    let document = accepted("let a: I32 = ((choose c) x)");
     let value = values(&document)[0].value().unwrap();
     let form = postfix(&value);
     assert_eq!(name(form.primary()), "choose");
@@ -189,7 +189,7 @@ fn application() {
 
 #[test]
 fn nullary_and_value() {
-    let document = accepted("let a: I32 be (f) endlet\nlet g: (Fn {} I32) be f endlet");
+    let document = accepted("let a: I32 = (f)\nlet g: (Fn {} I32) = f");
     let lets = values(&document);
     let call = lets[0].value().unwrap();
     assert!(
@@ -203,7 +203,7 @@ fn nullary_and_value() {
 #[test]
 fn labelled_arguments_keep_their_order() {
     let document =
-        accepted("let u: User be (User id = (UserId 1u64) name = \"Ada\") endlet");
+        accepted("let u: User = (User id = (UserId 1u64) name = \"Ada\")");
     let value = values(&document)[0].value().unwrap();
     let [Suffix::Call(arguments)] =
         <[Suffix<'_>; 1]>::try_from(postfix(&value).suffixes()).unwrap()
@@ -219,7 +219,7 @@ fn labelled_arguments_keep_their_order() {
 
 #[test]
 fn field_path() {
-    let document = accepted("let n: U64 be (Str.length user.name) endlet");
+    let document = accepted("let n: U64 = (Str.length user.name)");
     let value = values(&document)[0].value().unwrap();
     let form = postfix(&value);
     assert_eq!(name(form.primary()), "Str");
@@ -237,7 +237,7 @@ fn field_path() {
 #[test]
 fn products() {
     let document = accepted(
-        "let t: {Str U64} be {\"Ada\" 42u64} endlet\nlet r: {name: Str id: U64} be {name = \"Ada\" id = 42u64} endlet",
+        "let t: {Str U64} = {\"Ada\" 42u64}\nlet r: {name: Str id: U64} = {name = \"Ada\" id = 42u64}",
     );
     let lets = values(&document);
     let tuple = lets[0].value().unwrap();
@@ -255,7 +255,7 @@ fn products() {
 #[test]
 fn collections() {
     let document = accepted(
-        "let l: (List I32) be [1i32 2i32] endlet\nlet d: (Dict Str Str) be [\"name\" = \"Ada\" \"role\" = \"dev\"] endlet\nlet e: (Dict Str Str) be [=] endlet\nlet z: (List I32) be [] endlet",
+        "let l: (List I32) = [1i32 2i32]\nlet d: (Dict Str Str) = [\"name\" = \"Ada\" \"role\" = \"dev\"]\nlet e: (Dict Str Str) = [=]\nlet z: (List I32) = []",
     );
     let primaries: Vec<Primary<'_>> = values(&document)
         .iter()
@@ -270,27 +270,27 @@ fn collections() {
 #[test]
 fn a_mixed_brace_or_bracket_form_is_invalid_over_the_form() {
     assert_eq!(
-        diagnostics("let r: {name: Str} be {name = \"Ada\" 1u8} endlet"),
-        [(SyntaxInvalidForm, 22, 40)]
+        diagnostics("let r: {name: Str} = {name = \"Ada\" 1u8}"),
+        [(SyntaxInvalidForm, 21, 39)]
     );
     assert_eq!(
-        diagnostics("let r: {Str} be {\"Ada\" name = 1u8} endlet"),
-        [(SyntaxInvalidForm, 16, 34)]
+        diagnostics("let r: {Str} = {\"Ada\" name = 1u8}"),
+        [(SyntaxInvalidForm, 15, 33)]
     );
     assert_eq!(
-        diagnostics("let d: (Dict Str Str) be [\"a\" = \"b\" \"c\"] endlet"),
-        [(SyntaxInvalidForm, 25, 40)]
+        diagnostics("let d: (Dict Str Str) = [\"a\" = \"b\" \"c\"]"),
+        [(SyntaxInvalidForm, 24, 39)]
     );
     assert_eq!(
-        diagnostics("let d: (Dict Str Str) be [= \"c\"] endlet"),
-        [(SyntaxInvalidForm, 25, 32)]
+        diagnostics("let d: (Dict Str Str) = [= \"c\"]"),
+        [(SyntaxInvalidForm, 24, 31)]
     );
 }
 
 #[test]
 fn elseif_has_one_closer_and_independent_bodies() {
     let document = accepted(
-        "let n: I32 be if p do 1i32 elseif q do 2i32 elseif r do 3i32 else 4i32 endif endlet",
+        "let n: I32 = if p do 1i32 elseif q do 2i32 elseif r do 3i32 else 4i32 endif",
     );
     let value = values(&document)[0].value().unwrap();
     let Some(Primary::If(view)) = postfix(&value).primary() else {
@@ -312,7 +312,7 @@ fn elseif_has_one_closer_and_independent_bodies() {
         "if p do 1i32 else 2i32 elseif q do 3i32 endif",
     ] {
         assert!(
-            !diagnostics(&format!("let n: I32 be {invalid} endlet")).is_empty(),
+            !diagnostics(&format!("let n: I32 = {invalid}")).is_empty(),
             "{invalid}"
         );
     }
@@ -321,7 +321,7 @@ fn elseif_has_one_closer_and_independent_bodies() {
 #[test]
 fn if_expression() {
     let document =
-        accepted("let label: Str be if ready do \"go\" else \"wait\" endif endlet");
+        accepted("let label: Str = if ready do \"go\" else \"wait\" endif");
     let value = values(&document)[0].value().unwrap();
     let Some(Primary::If(view)) = postfix(&value).primary() else {
         panic!("an `if`");
@@ -333,21 +333,21 @@ fn if_expression() {
     assert_eq!(view.then_body().unwrap().statements().len(), 1);
     assert_eq!(view.else_body().unwrap().statements().len(), 1);
     // `then` and a condition are required; an empty body is a body.
-    accepted("let a: Void be if ready do endif endlet");
+    accepted("let a: Void = if ready do endif");
     assert_eq!(
-        diagnostics("let a: I32 be if ready 1i32 endif endlet"),
-        [(SyntaxInvalidForm, 14, 33)]
+        diagnostics("let a: I32 = if ready 1i32 endif"),
+        [(SyntaxInvalidForm, 13, 32)]
     );
     assert_eq!(
-        diagnostics("let a: I32 be if do 1i32 endif endlet"),
-        [(SyntaxInvalidForm, 14, 30)]
+        diagnostics("let a: I32 = if do 1i32 endif"),
+        [(SyntaxInvalidForm, 13, 29)]
     );
 }
 
 #[test]
 fn match_arms_end_at_the_next_case() {
     let document = accepted(
-        "let n: U64 be match value\n  case (Option.some value = text)\n    (Str.length text)\n  case (Option.none)\n    0u64\nendmatch endlet",
+        "let n: U64 = match value\n  case (Option.some value = text)\n    (Str.length text)\n  case (Option.none)\n    0u64\nendmatch",
     );
     let value = values(&document)[0].value().unwrap();
     let Some(Primary::Match(view)) = postfix(&value).primary() else {
@@ -378,24 +378,24 @@ fn match_arms_end_at_the_next_case() {
 #[test]
 fn a_match_with_no_arm_is_invalid() {
     assert_eq!(
-        diagnostics("let n: U64 be match value endmatch endlet"),
-        [(SyntaxInvalidForm, 14, 34)]
+        diagnostics("let n: U64 = match value endmatch"),
+        [(SyntaxInvalidForm, 13, 33)]
     );
     // Neither a subject nor a pattern is optional.
     assert_eq!(
-        diagnostics("let n: U64 be match case _ 0u64 endmatch endlet"),
-        [(SyntaxInvalidForm, 14, 40)]
+        diagnostics("let n: U64 = match case _ 0u64 endmatch"),
+        [(SyntaxInvalidForm, 13, 39)]
     );
     assert_eq!(
-        diagnostics("let n: U64 be match v case endmatch endlet"),
-        [(SyntaxInvalidForm, 14, 35)]
+        diagnostics("let n: U64 = match v case endmatch"),
+        [(SyntaxInvalidForm, 13, 34)]
     );
 }
 
 #[test]
 fn do_block() {
     let document = accepted(
-        "let n: I32 be block\n  let a be 1i32 endlet\n  (I32.add a a)\nendblock endlet",
+        "let n: I32 = block\n  let a = 1i32\n  (I32.add a a)\nendblock",
     );
     let value = values(&document)[0].value().unwrap();
     let Some(Primary::Do(view)) = postfix(&value).primary() else {
@@ -408,15 +408,15 @@ fn do_block() {
     ));
     // A body holds statements and nothing else.
     assert_eq!(
-        diagnostics("let n: I32 be block elseif endblock endlet"),
-        [(SyntaxInvalidForm, 14, 35)]
+        diagnostics("let n: I32 = block elseif endblock"),
+        [(SyntaxInvalidForm, 13, 34)]
     );
 }
 
 #[test]
 fn let_else() {
     let document = accepted(
-        "let n: I32 be block\n  let (Option.some value = head) be (items 0u64) else\n    return 0i32\n  endlet\n  head\nendblock endlet",
+        "let n: I32 = block\n  let (Option.some value = head) = (items 0u64) otherwise\n    return 0i32\n  endlet\n  head\nendblock",
     );
     let value = values(&document)[0].value().unwrap();
     let Some(Primary::Do(view)) = postfix(&value).primary() else {
@@ -439,7 +439,7 @@ fn let_else() {
     assert!(matches!(fallback.form(), ExprForm::Return(_)));
     // A written type sits between the pattern and `be`.
     let document =
-        accepted("let n: I32 be block let a: I32 be 1i32 endlet a endblock endlet");
+        accepted("let n: I32 = block let a: I32 = 1i32 a endblock");
     let value = values(&document)[0].value().unwrap();
     let Some(Primary::Do(view)) = postfix(&value).primary() else {
         panic!("a `do` block");
@@ -452,11 +452,11 @@ fn let_else() {
 
 #[test]
 fn a_let_in_an_operand_position_is_misplaced() {
-    let text = "let n: I32 be (f let a be 1i32 endlet) endlet";
+    let text = "let n: I32 = (f let a = 1i32)";
     let document = source(text);
     assert_eq!(
         codes(document.diagnostics()),
-        [(SyntaxMisplacedBinding, 17, 20)]
+        [(SyntaxMisplacedBinding, 16, 19)]
     );
     let value = values(&document)[0].value().unwrap();
     let [Suffix::Call(arguments)] =
@@ -466,44 +466,34 @@ fn a_let_in_an_operand_position_is_misplaced() {
     };
     assert!(matches!(arguments[0].value.form(), ExprForm::Let(_)));
     assert_eq!(
-        diagnostics("let n: I32 be if let a be 1i32 endlet do a endif endlet"),
-        [(SyntaxMisplacedBinding, 17, 20)]
+        diagnostics("let n: I32 = if let a = 1i32 do a endif"),
+        [(SyntaxMisplacedBinding, 16, 19)]
     );
     assert_eq!(
-        diagnostics("let n: I32 be let a be 1i32 endlet endlet"),
-        [(SyntaxMisplacedBinding, 14, 17)]
+        diagnostics("let n: I32 = let a = 1i32"),
+        [(SyntaxMisplacedBinding, 13, 16)]
     );
 }
 
 #[test]
-fn a_let_without_be_is_invalid_over_the_let() {
+fn local_bindings_require_one_initializer_and_only_allow_otherwise() {
     assert_eq!(
-        diagnostics("let n: I32 be block let a 1i32 endlet a endblock endlet"),
-        [(SyntaxInvalidForm, 20, 37)]
+        diagnostics("let n: I32 = block let a otherwise return 1i32 endlet a endblock"),
+        [(SyntaxInvalidForm, 19, 53)]
     );
-    // A local `let` admits no section but `be`.
-    assert_eq!(
-        diagnostics(
-            "let n: I32 be block let a be 1i32 visibility @public endlet a endblock endlet"
-        ),
-        [(SyntaxInvalidSection, 34, 52)]
-    );
-    assert_eq!(
-        diagnostics(
-            "let n: I32 be block let a be 1i32 be 2i32 endlet a endblock endlet"
-        ),
-        [(SyntaxDuplicateSection, 34, 36)]
-    );
-    // An unclosed `let` is an unmatched delimiter, not checked further.
-    assert_eq!(
-        codes(source("let n: I32 be block let a be endblock endlet").diagnostics()),
-        [(SyntaxUnmatchedDelimiter, 29, 37)]
-    );
+    for invalid in [
+        "let a = 1i32 visibility @public endlet",
+        "let a = 1i32 = 2i32",
+        "let a = 1i32 otherwise return 0i32",
+        "let a = 1i32 endlet",
+    ] {
+        assert!(!diagnostics(&format!("let n: I32 = block {invalid} a endblock")).is_empty());
+    }
 }
 
 #[test]
 fn return_try_await_nest_as_prefixes() {
-    let document = accepted("let n: I32 be block return try await (f) endblock endlet");
+    let document = accepted("let n: I32 = block return try await (f) endblock");
     let value = values(&document)[0].value().unwrap();
     let Some(Primary::Do(view)) = postfix(&value).primary() else {
         panic!("a `do` block");
@@ -524,8 +514,8 @@ fn return_try_await_nest_as_prefixes() {
     assert_eq!(name(postfix(&operand).primary()), "f");
     // A prefix needs an operand.
     assert_eq!(
-        diagnostics("let n: I32 be block return endblock endlet"),
-        [(SyntaxInvalidForm, 14, 35)]
+        diagnostics("let n: I32 = block return endblock"),
+        [(SyntaxInvalidForm, 13, 34)]
     );
 }
 
@@ -536,35 +526,35 @@ fn return_is_not_the_operand_of_try_or_await() {
     let text = "fn f {} r: Void do try return void endfn";
     assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 0, text.len())]);
     assert_eq!(
-        diagnostics("let n: I32 be block await return (f) endblock endlet"),
-        [(SyntaxInvalidForm, 14, 45)]
+        diagnostics("let n: I32 = block await return (f) endblock"),
+        [(SyntaxInvalidForm, 13, 44)]
     );
     assert_eq!(
-        diagnostics("let n: I32 be block try await return (f) endblock endlet"),
-        [(SyntaxInvalidForm, 14, 49)]
+        diagnostics("let n: I32 = block try await return (f) endblock"),
+        [(SyntaxInvalidForm, 13, 48)]
     );
     assert_eq!(
-        diagnostics("let n: I32 be (g try return x) endlet"),
-        [(SyntaxInvalidForm, 14, 30)]
+        diagnostics("let n: I32 = (g try return x)"),
+        [(SyntaxInvalidForm, 13, 29)]
     );
     // `return` before them, and `return` after `return`, stay valid.
-    accepted("let n: I32 be block return try await (f) endblock endlet");
-    accepted("let n: I32 be block return return (f) endblock endlet");
+    accepted("let n: I32 = block return try await (f) endblock");
+    accepted("let n: I32 = block return return (f) endblock");
     accepted("fn f {} r: Void do return try void endfn");
 }
 
 #[test]
 fn applications_require_a_head_and_ordered_arguments() {
     for invalid in ["()", "(x = y)", "(f x = y z)", "f(x)", "f()", "(f)(x)"] {
-        let text = format!("let n: I32 be {invalid} endlet");
+        let text = format!("let n: I32 = {invalid}");
         assert!(
             diagnostics(&text).iter().any(|d| d.0 == SyntaxInvalidForm),
             "{text}"
         );
     }
-    accepted("let n: I32 be block (a) (b) endblock endlet");
-    accepted("let n: I32 be (f (a) b = (c)) endlet");
-    let document = accepted("let n: I32 be (try factory x) endlet");
+    accepted("let n: I32 = block (a) (b) endblock");
+    accepted("let n: I32 = (f (a) b = (c))");
+    let document = accepted("let n: I32 = (try factory x)");
     let expression = values(&document)[0].value().unwrap();
     let Some(Primary::Operand(head)) = postfix(&expression).primary() else {
         panic!("the callee must retain its prefix");
@@ -574,8 +564,8 @@ fn applications_require_a_head_and_ordered_arguments() {
 
 #[test]
 fn a_reserved_label_is_recovered() {
-    let document = source("let u: User be (User role = 1u8) endlet");
-    assert_eq!(codes(document.diagnostics()), [(NameReservedLabel, 21, 25)]);
+    let document = source("let u: User = (User role = 1u8)");
+    assert_eq!(codes(document.diagnostics()), [(NameReservedLabel, 20, 24)]);
     let value = values(&document)[0].value().unwrap();
     let [Suffix::Call(arguments)] =
         <[Suffix<'_>; 1]>::try_from(postfix(&value).suffixes()).unwrap()
@@ -586,8 +576,8 @@ fn a_reserved_label_is_recovered() {
     assert_eq!(label.text(), "role");
     assert!(label.is_reserved());
     assert_eq!(
-        diagnostics("let r: R be {doc = 1u8} endlet"),
-        [(NameReservedLabel, 13, 16)]
+        diagnostics("let r: R = {doc = 1u8}"),
+        [(NameReservedLabel, 12, 15)]
     );
 }
 
@@ -611,29 +601,28 @@ fn a_reserved_opener_or_closer_as_a_label_is_one_reserved_label() {
         "endif",
         "endfn",
         "endlet",
-        "takes",
-        "be",
+        "otherwise",
     ] {
         for (template, prefix) in [
-            ("let x: U8 be (f W = 0u8) endlet", "let x: U8 be (f "),
-            ("let x: R be {W = 0u8} endlet", "let x: R be {"),
+            ("let x: U8 = (f W = 0u8)", "let x: U8 = (f "),
+            ("let x: R = {W = 0u8}", "let x: R = {"),
             (
-                "let x: R be {a = 1u8 W = 0u8} endlet",
-                "let x: R be {a = 1u8 ",
+                "let x: R = {a = 1u8 W = 0u8}",
+                "let x: R = {a = 1u8 ",
             ),
             ("type A of {W: U8} endtype", "type A of {"),
             ("type A of (Iter W = U8) endtype", "type A of (Iter "),
             (
                 "fn f {W: Bool = false} r: Void do return void endfn",
-                "fn f labelled {",
+                "fn f {",
             ),
             (
-                "let x: U8 be match v case (P W = q) 0u8 endmatch endlet",
-                "let x: U8 be match v case (P ",
+                "let x: U8 = match v case (P W = q) 0u8 endmatch",
+                "let x: U8 = match v case (P ",
             ),
             (
-                "let x: U8 be match v case {W = q} 0u8 endmatch endlet",
-                "let x: U8 be match v case {",
+                "let x: U8 = match v case {W = q} 0u8 endmatch",
+                "let x: U8 = match v case {",
             ),
         ] {
             let text = template.replace('W', word);
@@ -646,7 +635,7 @@ fn a_reserved_opener_or_closer_as_a_label_is_one_reserved_label() {
             );
         }
     }
-    let document = source("let x: U8 be (f if = 0u8) endlet");
+    let document = source("let x: U8 = (f if = 0u8)");
     let value = values(&document)[0].value().unwrap();
     let [Suffix::Call(arguments)] =
         <[Suffix<'_>; 1]>::try_from(postfix(&value).suffixes()).unwrap()
@@ -661,16 +650,16 @@ fn a_reserved_opener_or_closer_as_a_label_is_one_reserved_label() {
     assert_eq!(
         diagnostics(text),
         [
-            (NameReservedDeclaration, 12, 14),
-            (NameReservedDeclaration, 29, 31)
+            (NameReservedDeclaration, 6, 8),
+            (NameReservedDeclaration, 15, 17)
         ]
     );
-    // The word after `returns` is the result name, a closer included.
+    // The word after the parameter vector is the result name, a closer included.
     let text = "fn f {} endblock: I32 do return 1i32 endfn";
-    assert_eq!(diagnostics(text), [(NameReservedDeclaration, 13, 21)]);
+    assert_eq!(diagnostics(text), [(NameReservedDeclaration, 8, 16)]);
     // A closer before `:` still closes its construct: a dict key may be an
     // `if`.
-    accepted("let d: (Dict U8 U8) be [if c do 1u8 else 2u8 endif = 0u8] endlet");
+    accepted("let d: (Dict U8 U8) = [if c do 1u8 else 2u8 endif = 0u8]");
 }
 
 /// A module value whose value is a `match` over `v` with one arm per
@@ -680,7 +669,7 @@ fn match_text(patterns: &[&str]) -> String {
         .iter()
         .map(|pattern| format!("  case {pattern}\n    0u8\n"))
         .collect();
-    format!("let n: U8 be match v\n{arms}endmatch endlet")
+    format!("let n: U8 = match v\n{arms}endmatch")
 }
 
 #[test]
@@ -801,8 +790,8 @@ fn a_reserved_binder_is_recovered() {
     let text = match_text(&["{else = p}"]);
     let at = text.find("else").unwrap();
     assert_eq!(diagnostics(&text), [(NameReservedLabel, at, at + 4)]);
-    let text = "let n: U8 be block let endblock be 1u8 endlet 0u8 endblock endlet";
-    let at = text.find("endblock be").unwrap();
+    let text = "let n: U8 = block let endblock = 1u8 0u8 endblock";
+    let at = text.find("endblock =").unwrap();
     assert_eq!(diagnostics(text), [(NameReservedDeclaration, at, at + 8)]);
 }
 
@@ -822,7 +811,7 @@ fn a_float_or_void_is_no_pattern() {
 
 #[test]
 fn module_value() {
-    let document = accepted("let defaultRetries: U8 be 3u8 endlet");
+    let document = accepted("let defaultRetries: U8 = 3u8");
     let view = values(&document)[0];
     assert_eq!(view.name().unwrap().text(), "defaultRetries");
     assert!(view.written_type().is_some());
@@ -831,7 +820,7 @@ fn module_value() {
         Some(Primary::Literal(node)) if node.kind() == SyntaxKind::Integer
     ));
     let document = accepted(
-        "let limit: U8\n  visibility @public\n  doc \"\"\"A limit.\"\"\"\n  be 3u8\nendlet",
+        "let limit: U8 = 3u8\n  visibility @public\n  doc \"\"\"A limit.\"\"\"\nendlet",
     );
     let view = values(&document)[0];
     assert_eq!(view.visibility().unwrap().tag().unwrap().text(), "@public");
@@ -840,45 +829,30 @@ fn module_value() {
         Some("\"\"\"A limit.\"\"\"")
     );
     assert!(view.value().is_some());
-    // The sections admit their own operands only.
+    for invalid in [
+        "let a: U8 = 1u8 visibility @nowhere endlet",
+        "let a: U8 = 1u8 = 2u8",
+        "let n: U8 visibility @public = 0u8 endlet",
+        "let n: U8 = 0u8 visibility @public",
+        "let n: U8 = 0u8 endlet",
+    ] {
+        assert!(!diagnostics(invalid).is_empty(), "{invalid}");
+    }
+    accepted("let n: U8 = 0u8 visibility @public endlet");
     assert_eq!(
-        diagnostics("let a: U8 visibility @nowhere be 1u8 endlet"),
-        [(SyntaxInvalidForm, 10, 29)]
-    );
-    assert_eq!(
-        diagnostics("let a: U8 where ready be 1u8 endlet"),
-        [(SyntaxInvalidSection, 10, 21)]
-    );
-    assert_eq!(
-        diagnostics("let a: U8 be 1u8 be 2u8 endlet"),
-        [(SyntaxDuplicateSection, 17, 19)]
-    );
-    // `visibility` and `doc` sit between the type and `be`: a section after
-    // the initializer is invalid at that section.
-    assert_eq!(
-        diagnostics("let n: U8 be 0u8 visibility @public endlet"),
-        [(SyntaxInvalidForm, 17, 35)]
-    );
-    let text = "let n: U8 be 0u8 doc \"\"\"A value.\"\"\" endlet";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 17, text.len() - 7)]);
-    assert_eq!(
-        diagnostics("let n: U8 visibility @public be 0u8 where ready endlet"),
-        [(SyntaxInvalidForm, 36, 47)]
-    );
-    assert_eq!(
-        diagnostics("let do: U8 be 1u8 endlet"),
+        diagnostics("let do: U8 = 1u8"),
         [(NameReservedDeclaration, 4, 6)]
     );
 }
 
 #[test]
 fn a_module_value_is_a_name_a_type_and_no_fallback() {
+    assert_eq!(diagnostics("let a: U8 ="), [(SyntaxUnmatchedDelimiter,0,3)]);
     for text in [
-        "let {a b}: {U8 U8} be {1u8 2u8} endlet",
-        "let a be 1u8 endlet",
-        "let a: U8 be 1u8 else return 0u8 endlet",
+        "let {a b}: {U8 U8} = {1u8 2u8}",
+        "let a = 1u8",
+        "let a: U8 = 1u8 otherwise return 0u8 endlet",
         "let a: U8 endlet",
-        "let a: U8 be endlet",
     ] {
         assert_eq!(
             diagnostics(text),
@@ -891,32 +865,32 @@ fn a_module_value_is_a_name_a_type_and_no_fallback() {
 #[test]
 fn an_anonymous_callable_is_read_in_the_callable_grammar() {
     let text =
-        "let f: (Fn {} I32) be lambda {} r: I32 do return 1i32 endlambda endlet";
+        "let f: (Fn {} I32) = lambda {} r: I32 do return 1i32 endlambda";
     assert!(diagnostics(text).is_empty());
     // Without `do`, it is invalid at its closer.
-    let text = "let f: (Fn {} Void) be lambda {} r: Void endlambda endlet";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 46, 55)]);
+    let text = "let f: (Fn {} Void) = lambda {} r: Void endlambda";
+    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 40, 49)]);
     // A named declaration is no expression.
-    let text = "let f: U8 be type A of U8 endtype endlet";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 13, 33)]);
+    let text = "let f: U8 = type A of U8 endtype";
+    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 12, 32)]);
 }
 
 #[test]
 fn recovery_keeps_the_next_value_exact() {
-    let text = "let a: I32 be (f endlet\nlet b: I32 be 1i32 endlet";
+    let text = "let a: I32 = (f endlet\nlet b: I32 = 1i32";
     let document = source(text);
     let diagnostics = document.diagnostics();
-    assert_eq!(codes(diagnostics), [(SyntaxUnmatchedDelimiter, 17, 23)]);
+    assert_eq!(codes(diagnostics), [(SyntaxUnmatchedDelimiter, 16, 22)]);
     let related: Vec<(usize, usize)> = diagnostics[0]
         .related()
         .iter()
         .map(|related| (related.span.start(), related.span.end()))
         .collect();
-    assert_eq!(related, [(14, 15)]);
+    assert_eq!(related, [(13, 14)]);
     let lets = values(&document);
     assert_eq!(lets.len(), 2);
     assert_eq!(lets[1].name().unwrap().text(), "b");
-    assert_eq!(lets[1].node().span().start(), 24);
+    assert_eq!(lets[1].node().span().start(), 23);
     assert_eq!(lets[1].node().span().end(), text.len());
 }
 
@@ -932,7 +906,7 @@ fn deep_expression_nesting_is_shaped_without_recursion() {
         ("match v case _ ", " endmatch"),
     ] {
         let text = format!(
-            "let a: I32 be {}x{} endlet",
+            "let a: I32 = {}x{}",
             open.repeat(DEPTH),
             close.repeat(DEPTH)
         );
@@ -941,12 +915,12 @@ fn deep_expression_nesting_is_shaped_without_recursion() {
         assert!(tree_document(&document).unwrap().len() > DEPTH);
         drop(document);
     }
-    let text = format!("let a: I32 be {}x endlet", "return ".repeat(DEPTH));
+    let text = format!("let a: I32 = {}x", "return ".repeat(DEPTH));
     let document = source(&text);
     assert!(document.diagnostics().is_empty());
     walk(values(&document)[0].value());
     let text = format!(
-        "let a: I32 be match v case {}x{} 0i32 endmatch endlet",
+        "let a: I32 = match v case {}x{} 0i32 endmatch",
         "[".repeat(DEPTH),
         "]".repeat(DEPTH)
     );

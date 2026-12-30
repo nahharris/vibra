@@ -1,7 +1,7 @@
 fn main
   {} r: I32
   do
-    let xs: (List I32) be [] endlet
+    let xs: (List I32) = []
     return (Iter.fold
       xs
       7i32

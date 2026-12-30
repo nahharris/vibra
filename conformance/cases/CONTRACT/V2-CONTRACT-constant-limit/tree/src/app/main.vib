@@ -30,4 +30,4 @@ fn f27 {x: I32} r: Bool do return (Bool.and (f26 x) (f26 x)) endfn
 fn f28 {x: I32} r: Bool do return (Bool.and (f27 x) (f27 x)) endfn
 fn f29 {x: I32} r: Bool do return (Bool.and (f28 x) (f28 x)) endfn
 fn f30 {x: I32} r: Bool do return (Bool.and (f29 x) (f29 x)) endfn
-fn main {} r: I32 do let b be (Big 1i32) endlet return 0i32 endfn
+fn main {} r: I32 do let b = (Big 1i32) return 0i32 endfn

@@ -91,7 +91,7 @@ fn recovery_and_data_mode() {
 /// An offset past the end or inside a character is invalid input.
 #[test]
 fn an_offset_outside_the_source_or_inside_a_character_is_refused() {
-    let text = "let s: Str be \"é\" endlet\n";
+    let text = "let s: Str = \"é\"\n";
     let directory = tree("structural-refused", &[("src/app/accent.vib", text)]);
     let capture = captured(&directory);
     let inside = text.find('é').expect("the scalar") + 1;

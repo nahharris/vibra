@@ -1,2 +1,2 @@
-fn pick {pair: {U8 (Option U8)}} r: U8 do let {child (Option.some value = _)} be pair else return child endlet return child endfn
+fn pick {pair: {U8 (Option U8)}} r: U8 do let {child (Option.some value = _)} = pair otherwise return child endlet return child endfn
 fn following {} r: U8 do return 1u8 endfn

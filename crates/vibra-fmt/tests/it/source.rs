@@ -96,12 +96,12 @@ fn a_callable_is_laid_out_section_by_section() {
     );
     assert_eq!(
         valid(
-            "let f: (Fn {I32} I32) be lambda {x: I32} r: I32 do return x endlambda endlet"
+            "let f: (Fn {I32} I32) = lambda {x: I32} r: I32 do return x endlambda"
         ),
         "let f: (Fn {I32} I32) be\n  lambda\n    {x: I32} r: I32\n    do\n      return x\n  endlambda\nendlet\n"
     );
     assert_eq!(
-        valid("test \"adds\" takes {world: World} do return void endtest"),
+        valid("test \"adds\" {world: World} do return void endtest"),
         "test \"adds\"\n  takes {world: World}\n  do\n    return void\nendtest\n"
     );
 }
@@ -129,8 +129,8 @@ fn a_block_in_a_guard_stays_in_the_guard() {
     // one step in, and `enddo` at the opener line's indentation.
     assert_eq!(
         valid(
-            "fn f {} r: Void requires block let a be (computeTheGuardValue first second third) endlet a endblock do return void endfn"
+            "fn f {} r: Void requires block let a = (computeTheGuardValue first second third) a endblock do return void endfn"
         ),
-        "fn f\n  {} r: Void\n  requires block\n    let a be (computeTheGuardValue first second third) endlet\n    a\n  endblock\n  do\n    return void\nendfn\n"
+        "fn f\n  {} r: Void\n  requires block\n    let a = (computeTheGuardValue first second third)\n    a\n  endblock\n  do\n    return void\nendfn\n"
     );
 }

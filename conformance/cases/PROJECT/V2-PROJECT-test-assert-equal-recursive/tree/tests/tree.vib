@@ -4,6 +4,6 @@ use @std.assert
 type Tree of {children: (List Tree) label: I32} endtype
 
 test "tree" {} do
-  let leaf be (Tree children = [] label = 2i32) endlet
+  let leaf = (Tree children = [] label = 2i32)
   (assert.equal (Tree children = [leaf] label = 1i32) (Tree children = [leaf] label = 1i32))
 endtest

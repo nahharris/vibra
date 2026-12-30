@@ -1,4 +1,4 @@
-let nothing: Void be void endlet
+let nothing: Void = void
 
 fn f {p: Void} r: I32 do
   return match p

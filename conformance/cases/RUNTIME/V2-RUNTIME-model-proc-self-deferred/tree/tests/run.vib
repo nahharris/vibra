@@ -9,7 +9,7 @@ type Count of U8
     proc take
       {source: Self} r: {U8 Self}
       do
-        let (Count n) be source endlet
+        let (Count n) = source
         return {n (Count (U8.add n 1u8))}
     endproc
   endimpl
@@ -27,11 +27,11 @@ endfn
 test "deferred"
   {} performs {Source}
   do
-    let stored be (prepare (Count 1u8)) endlet
-    let {a second} be await stored.plan endlet
-    let {b third} be await (prepare second).plan endlet
-    let {c _} be await stored.plan endlet
-    let {d _} be await (Source.take third) endlet
+    let stored = (prepare (Count 1u8))
+    let {a second} = await stored.plan
+    let {b third} = await (prepare second).plan
+    let {c _} = await stored.plan
+    let {d _} = await (Source.take third)
     (assert.equal 1u8 a)
     (assert.equal 2u8 b)
     (assert.equal 1u8 c)

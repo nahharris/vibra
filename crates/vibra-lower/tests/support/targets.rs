@@ -134,7 +134,7 @@ pub(super) fn imported_model(extra: &str) -> PreparedTarget {
         fn sample {} r: DirReadText visibility @public do return stored endfn",
         MODEL_IMPL.replace(
             "do return Result.err",
-            "do let _ be 1i32 endlet return Result.err"
+            "do let _ = 1i32 return Result.err"
         )
     );
     let main = format!(

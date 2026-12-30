@@ -49,6 +49,6 @@ endtest
 
 test "nothing maps to nothing"
   {} do
-    let e: (Option Str) be (Option.none) endlet
+    let e: (Option Str) = (Option.none)
     (assert.equal (Option.none) (optional.mapOptional e Str.length))
 endtest

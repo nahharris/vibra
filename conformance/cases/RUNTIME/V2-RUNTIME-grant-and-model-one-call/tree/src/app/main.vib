@@ -43,7 +43,7 @@ proc readVia
   {dir: DirReadText at: RelativePath} found: Bool
   performs {DirReadText}
   do
-    let (Result.ok value = _) be await (DirReadText.read dir at) else
+    let (Result.ok value = _) = await (DirReadText.read dir at) otherwise
       return (Bool.false)
     endlet
     return (Bool.true)
@@ -53,10 +53,10 @@ proc main
   {args: EnvReadArgs notes: DirReadText} code: ExitCode
   performs {DirReadText}
   do
-    let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet
-    let model: DirReadText be (Model 1u8) endlet
-    let fromGrant be await (readVia notes at) endlet
-    let fromModel be await (readVia model at) endlet
+    let (Result.ok value = at) = (RelativePath ["a.txt"])
+    let model: DirReadText = (Model 1u8)
+    let fromGrant = await (readVia notes at)
+    let fromModel = await (readVia model at)
     if fromGrant do
       if fromModel do
         return (ExitCode 2u8)

@@ -26,20 +26,20 @@ test "keys"
   {world: TestWorld}
   performs {TestWorld}
   do
-    let {readText = reader} be await (TestWorld.directory world) endlet
-    let high be (Key reader = reader rank = 2i32) endlet
-    let low be (Key reader = reader rank = 1i32) endlet
-    let names be [high = "high" low = "low"] endlet
+    let {readText = reader} = await (TestWorld.directory world)
+    let high = (Key reader = reader rank = 2i32)
+    let low = (Key reader = reader rank = 1i32)
+    let names = [high = "high" low = "low"]
     (assert.equal (Option.some value = "low") (names low))
-    let walked be (Iter.fold
+    let walked = (Iter.fold
       (Dict.entries names)
       ""
       lambda
         {acc: Str entry: {Key Str}} next: Str
         do
-          let {_ name} be entry endlet
+          let {_ name} = entry
           return (Str.concat acc name)
       endlambda
-    ) endlet
+    )
     (assert.equal "lowhigh" walked)
 endtest

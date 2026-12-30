@@ -225,7 +225,7 @@ fn applying_a_proc_builds_a_plan() -> Result<(), String> {
     );
     // `let _` discards it on purpose, in a `fn` too.
     accepted(&with_p(
-        "fn f {} r: I32 do let _ be (double 1i32) endlet return 0i32 endfn",
+        "fn f {} r: I32 do let _ = (double 1i32) return 0i32 endfn",
     ))?;
     // The application is a plan, not its result.
     let source =
@@ -255,12 +255,12 @@ fn applying_a_proc_builds_a_plan() -> Result<(), String> {
     );
     // A body that runs off its end.
     let source =
-        with_p("proc run {} r: I32 do let _ be (double 1i32) endlet endproc");
+        with_p("proc run {} r: I32 do let _ = (double 1i32) endproc");
     assert_eq!(
         faults(&source),
         [(
             DiagnosticCode::TypeMissingReturn,
-            at(&source, "let _ be double(1i32) endlet", 0)
+            at(&source, "let _ = double(1i32)", 0)
         )]
     );
     Ok(())
@@ -294,8 +294,8 @@ fn plans_and_worlds_are_checked() -> Result<(), String> {
     // A test that takes a world is checked and lowered beside the others.
     let test = "use @std.assert\n\
                 use @std.test.TestWorld\n\
-                test \"world\" takes {world: TestWorld} do (assert.true true) endtest\n\
-                test \"plain\" do (assert.true true) endtest\n";
+                test \"world\" {world: TestWorld} do (assert.true true) endtest\n\
+                test \"plain\" {} do (assert.true true) endtest\n";
     let result = in_tests("", test)?;
     assert_eq!(faults_of(&result), []);
     let lowered = result
@@ -331,8 +331,8 @@ fn test_function<'r>(
 #[test]
 fn a_test_body_runs_in_a_procedure_context_with_the_empty_row() -> Result<(), String> {
     let test = "use @std.assert\nuse @app.math\n\
-                test \"awaits\" do (assert.equal 4i32 await (math.double 2i32)) endtest\n\
-                test \"empty row\" performs {} do (assert.true true) endtest\n";
+                test \"awaits\" {} do (assert.equal 4i32 await (math.double 2i32)) endtest\n\
+                test \"empty row\" {} performs {} do (assert.true true) endtest\n";
     let result = in_tests(MATH, test)?;
     assert_eq!(faults_of(&result), []);
     for name in ["awaits", "empty row"] {
@@ -357,7 +357,7 @@ fn a_test_body_runs_in_a_procedure_context_with_the_empty_row() -> Result<(), St
 #[test]
 fn await_at_any_depth_of_a_test_body() -> Result<(), String> {
     let test = "use @std.assert\nuse @app.math\n\
-                test \"deep\" do \
+                test \"deep\" {} do \
                 let plan be (math.double 1i32) endlet \
                 let a be block let x be await plan endlet (I32.add x 1i32) endblock endlet \
                 if (Ordered.greater a 0i32) do (assert.equal 2i32 await plan) \
@@ -374,7 +374,7 @@ fn await_at_any_depth_of_a_test_body() -> Result<(), String> {
 #[test]
 fn await_in_an_anonymous_fn_of_a_test_body() -> Result<(), String> {
     let test = "use @std.assert\nuse @app.math\n\
-                test \"anon\" do \
+                test \"anon\" {} do \
                 let f be lambda returns r: I32 do return await (math.double 1i32) endlambda endlet \
                 (assert.equal 2i32 (f)) endtest\n";
     let result = in_tests(MATH, test)?;
@@ -455,7 +455,7 @@ fn a_plan_applied_and_never_awaited_states_nothing() -> Result<(), String> {
     // Building the plan of a `proc` with a bare `ensures` is no call of it:
     // there is no obligation and no fact.
     accepted(&format!(
-        "{ONE}\nfn build {{}} r: I32 do let _ be (one) endlet return 0i32 endfn\n"
+        "{ONE}\nfn build {{}} r: I32 do let _ = (one) return 0i32 endfn\n"
     ))?;
     Ok(())
 }

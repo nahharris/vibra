@@ -1,4 +1,4 @@
-let n: I32 be block
-  let a be 1i32 endlet
+let n: I32 = block
+  let a = 1i32
   (I32.add a a)
-endblock endlet
+endblock

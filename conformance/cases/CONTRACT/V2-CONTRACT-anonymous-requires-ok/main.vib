@@ -1,6 +1,6 @@
 fn f {n: I32} r: I32 do
-  let c be lambda {x: I32} s: I32 requires (Ordered.greater x 0i32) do return x endlambda endlet
-  let d be c endlet
+  let c = lambda {x: I32} s: I32 requires (Ordered.greater x 0i32) do return x endlambda
+  let d = c
   if (Ordered.greater n 0i32) do return (c n) else return (d 1i32) endif
 endfn
 fn main {} r: I32 do return (I32.add (f 4i32) (f 0i32)) endfn

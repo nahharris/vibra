@@ -829,10 +829,7 @@ impl<'t> Level<'t> {
             self.push_next(out);
             self.written_type(out);
         }
-        let has_be = self
-            .peek_sig()
-            .is_some_and(|item| item.keyword && item.node.text(self.text) == "be");
-        if !has_be {
+        if !self.next_is_mark("=") {
             self.malformed = true;
             self.rest(out);
             return;
@@ -841,7 +838,7 @@ impl<'t> Level<'t> {
         if !self.expr(out) {
             self.malformed = true;
         }
-        if self.next_is_word("else") {
+        if self.next_is_word("otherwise") {
             self.push_next(out);
             self.body(out, &|_, _| false);
             return;
@@ -884,23 +881,18 @@ impl<'t> Level<'t> {
             self.rest(out);
             return;
         }
+        if !self.next_is_mark("=") {
+            self.malformed = true;
+            self.rest(out);
+            return;
+        }
+        self.push_next(out);
+        if !self.expr(out) { self.malformed = true; }
         self.sections(out, admissible_sections("let").unwrap_or_default());
     }
 
-    /// Reads the sections of a `let` after its head: `be` and its
-    /// expression, the sections of `admitted`, and nothing else. A section
-    /// that is repeated is already `@syntax.duplicateSection`, and `as` is
-    /// already `@syntax.invalidForm`. In a module value, `be` and its
-    /// initializer come last: a section after them is `@syntax.invalidForm`
-    /// at that section. Any other section is `@syntax.invalidSection` over
-    /// the section.
     fn sections(&mut self, out: &mut Vec<Slot>, admitted: &[&str]) {
         let mut seen: Vec<String> = Vec::new();
-        // A local `let` has read its `be` already.
-        let local = admitted.is_empty();
-        if local {
-            seen.push("be".to_owned());
-        }
         while let Some(item) = self.peek_sig() {
             if !item.keyword {
                 self.strays(out, &|_, item| item.keyword);
@@ -909,26 +901,8 @@ impl<'t> Level<'t> {
             let word = item.node.text(self.text).to_owned();
             self.trivia(out);
             let repeated = seen.contains(&word);
-            if word == "be" && !repeated {
-                seen.push(word);
-                self.push_next(out);
-                if !self.expr(out) {
-                    self.malformed = true;
-                }
-                continue;
-            }
             let region = self.region();
-            let after_be = !local && seen.iter().any(|seen| seen == "be");
             if repeated || word == "as" {
-                out.push(Slot::Ready(error_node(region)));
-            } else if after_be {
-                seen.push(word);
-                let span = region_span(&region);
-                self.push_diagnostic(
-                    DiagnosticCode::SyntaxInvalidForm,
-                    span,
-                    "a module value's sections sit between its type and `be`",
-                );
                 out.push(Slot::Ready(error_node(region)));
             } else if admitted.contains(&word.as_str()) {
                 seen.push(word.clone());
@@ -943,9 +917,7 @@ impl<'t> Level<'t> {
                 out.push(Slot::Ready(error_node(region)));
             }
         }
-        if !seen.iter().any(|word| word == "be") {
-            self.malformed = true;
-        }
+
     }
 
     /// Shapes a section whose operand is one token: `doc` and its doc
@@ -1103,7 +1075,7 @@ const fn construct_role(role: Role) -> Option<(SyntaxKind, &'static str)> {
         ),
         Role::Let => (
             SyntaxKind::Let,
-            "a `let` is `let pattern [: Type] be expression [else body] endlet`",
+            "a `let` is `let pattern [: Type] = expression [else body]`",
         ),
         Role::If => (
             SyntaxKind::If,
@@ -1174,7 +1146,8 @@ fn visit(
         _ => {}
     }
     if let Some((construct, message)) = construct_role(role) {
-        let closer = children.pop();
+        let short = matches!(role,Role::Let|Role::ModuleLet) && children.last().is_some_and(|n| n.kind()!=SyntaxKind::Missing && n.text(text)!="endlet");
+        let closer = if short {None} else {children.pop()};
         let mut rest = children.into_iter();
         let opener = rest.next();
         let start = opener

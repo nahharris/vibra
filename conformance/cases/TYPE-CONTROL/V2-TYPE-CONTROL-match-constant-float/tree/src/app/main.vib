@@ -1,4 +1,4 @@
-let half: F64 be 0.5f64 endlet
+let half: F64 = 0.5f64
 
 fn f {p: F64} r: I32 do
   return match p

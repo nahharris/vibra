@@ -1,1 +1,1 @@
-let n: I32 be block await return (f) endblock endlet
+let n: I32 = block await return (f) endblock

@@ -32,7 +32,7 @@ endtype
 
 proc through(T) {value: T n: I32 acc: I32} r: I32
   given {T: Spin} performs {Spin} visibility @public do
-  let next: (Proc {T I32 I32} I32 {Spin}) be Spin.spin endlet
+  let next: (Proc {T I32 I32} I32 {Spin}) = Spin.spin
   if (Equatable.equal n 0i32) do return acc endif
   return await (next value (I32.sub n 1i32) (I32.add acc 1i32))
 endproc

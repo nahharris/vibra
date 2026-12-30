@@ -29,11 +29,11 @@ proc append
   requires (Bool.not (Equatable.equal text "")) else 7u8
   performs {DirReadText DirWriteText}
   do
-    let (Result.ok value = before) be await (DirReadText.read reader at) else
+    let (Result.ok value = before) = await (DirReadText.read reader at) otherwise
       return 3u8
     endlet
-    let joined be (Str.concat before text) endlet
-    let (Result.ok value = _) be await (DirWriteText.write writer at joined) else
+    let joined = (Str.concat before text)
+    let (Result.ok value = _) = await (DirWriteText.write writer at joined) otherwise
       return 4u8
     endlet
     return 0u8
@@ -47,20 +47,20 @@ proc main
   } code: ExitCode
   performs {DirReadText DirWriteText}
   do
-    let {reader = reader writer = writer} be log endlet
-    let (Result.ok value = at) be (RelativePath ["log.txt"]) endlet
-    let refused be await (append reader writer at "") endlet
-    let text be (ticks.count (ticks.Round run = onward) 1000u64) endlet
-    let job be (Job step = (append reader writer at text)) endlet
-    let first be await job.step endlet
-    let second be await job.step endlet
-    let {7u8 0u8 0u8} be {refused first second} else return (ExitCode 1u8) endlet
-    let (Result.ok value = final) be await (DirReadText.read reader at) else
+    let {reader = reader writer = writer} = log
+    let (Result.ok value = at) = (RelativePath ["log.txt"])
+    let refused = await (append reader writer at "")
+    let text = (ticks.count (ticks.Round run = onward) 1000u64)
+    let job = (Job step = (append reader writer at text))
+    let first = await job.step
+    let second = await job.step
+    let {7u8 0u8 0u8} = {refused first second} otherwise return (ExitCode 1u8) endlet
+    let (Result.ok value = final) = await (DirReadText.read reader at) otherwise
       return (ExitCode 3u8)
     endlet
-    let (Option.some value = directory) be mirror else return (ExitCode 0u8) endlet
-    let (Result.ok value = copy) be (RelativePath ["copy.txt"]) endlet
-    let (Result.ok value = _) be await (DirWriteText.write directory copy final) else
+    let (Option.some value = directory) = mirror otherwise return (ExitCode 0u8) endlet
+    let (Result.ok value = copy) = (RelativePath ["copy.txt"])
+    let (Result.ok value = _) = await (DirWriteText.write directory copy final) otherwise
       return (ExitCode 4u8)
     endlet
     return (ExitCode 0u8)

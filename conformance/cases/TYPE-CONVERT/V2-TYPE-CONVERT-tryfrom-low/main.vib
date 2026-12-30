@@ -3,6 +3,6 @@ use @std.core.ConversionError
 fn main
   {} r: (Result I8 ConversionError)
   do
-    let n: (Result I8 ConversionError) be (TryFrom.convert -128i32) endlet
+    let n: (Result I8 ConversionError) = (TryFrom.convert -128i32)
     return n
 endfn

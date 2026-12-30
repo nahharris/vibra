@@ -1,7 +1,7 @@
 fn main
   {} r: {U8 U8 U8}
   do
-    let p: Pad be (Cell 1u8) endlet
+    let p: Pad = (Cell 1u8)
     return {(Pad.pad (Cell 1u8)) (Pad.pad (Cell 1u8) width = 5u8) (Pad.pad p)}
 endfn
 

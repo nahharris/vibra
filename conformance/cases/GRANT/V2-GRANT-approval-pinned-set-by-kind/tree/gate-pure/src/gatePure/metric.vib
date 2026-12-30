@@ -12,8 +12,8 @@ endfn
 fn add
   {summary: Summary count: U64} next: Summary
   do
-    let (Summary notes = notes lines = lines longest = longest) be summary endlet
-    let widest be (larger count longest) endlet
+    let (Summary notes = notes lines = lines longest = longest) = summary
+    let widest = (larger count longest)
     return (Summary
       notes = (U64.add notes 1u64)
       lines = (U64.add lines count)
@@ -33,7 +33,7 @@ fn perNote
   requires (Ordered.greater notes 0u64)
   visibility @public
   do
-    let (Result.ok value = mean) be (U64.divChecked lines notes) else return 0u64 endlet
+    let (Result.ok value = mean) = (U64.divChecked lines notes) otherwise return 0u64 endlet
     return mean
 endfn
 
@@ -41,7 +41,7 @@ fn meanLines
   {summary: Summary} mean: (Option U64)
   visibility @public
   do
-    let (Summary notes = notes lines = lines longest = _) be summary endlet
+    let (Summary notes = notes lines = lines longest = _) = summary
     if (Ordered.greater notes 0u64) do
       return (Option.some value = (perNote lines notes))
     endif
@@ -52,7 +52,7 @@ fn render
   {summary: Summary} text: Str
   visibility @public
   do
-    let (Summary notes = notes lines = lines longest = _) be summary endlet
-    let counted be (Str.concat (From.convert notes) " notes, ") endlet
+    let (Summary notes = notes lines = lines longest = _) = summary
+    let counted = (Str.concat (From.convert notes) " notes, ")
     return (Str.concat counted (Str.concat (From.convert lines) " lines"))
 endfn

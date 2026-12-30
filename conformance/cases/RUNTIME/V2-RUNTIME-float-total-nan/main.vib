@@ -1,8 +1,8 @@
 fn main
   {} r: {Ordering Ordering Ordering Bool}
   do
-    let nan be (F32.div 0.0f32 0.0f32) endlet
-    let negated be (F32.neg nan) endlet
+    let nan = (F32.div 0.0f32 0.0f32)
+    let negated = (F32.neg nan)
     return {
       (F32.compareTotal nan negated)
       (F32.compareTotal (F32.div 1.0f32 0.0f32) negated)

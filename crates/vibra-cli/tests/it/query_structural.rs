@@ -12,7 +12,7 @@ const DRAFT: &str = "fn draft takes {n: I32} endfn\n";
 
 const BROKEN: &str = "fn f {} r: I32 do\n  return 1i32\n";
 
-const ACCENT: &str = "let greeting: Str be \"é\" endlet\n";
+const ACCENT: &str = "let greeting: Str = \"é\"\n";
 
 fn library(label: &str) -> TempDir {
     TempDir::project(

@@ -1,6 +1,6 @@
 fn main {} r: I32 do
-  let d be (build [{2i32 20i32} {1i32 10i32}]) endlet
-  let e be (one 3i32 300i32) endlet
+  let d = (build [{2i32 20i32} {1i32 10i32}])
+  let e = (one 3i32 300i32)
   return (I32.add (I32.add (lookup d 1i32 0i32) (total d)) (lookup e 3i32 0i32))
 endfn
 
@@ -8,7 +8,7 @@ fn one(K V)
   {key: K value: V} single: (Dict K V)
   given {K: Ordered}
   do
-    let single be [key = value] endlet
+    let single = [key = value]
     return single
 endfn
 
@@ -16,7 +16,7 @@ fn build(K V)
   {pairs: (List {K V})} built: (Dict K V)
   given {K: Ordered}
   do
-    let converted: (Dict K V) be (From.convert pairs) endlet
+    let converted: (Dict K V) = (From.convert pairs)
     return converted
 endfn
 
@@ -42,7 +42,7 @@ fn total(K)
       lambda
         {acc: I32 entry: {K I32}} next: I32
         do
-          let {_ v} be entry endlet
+          let {_ v} = entry
           return (I32.add acc v)
       endlambda
     )

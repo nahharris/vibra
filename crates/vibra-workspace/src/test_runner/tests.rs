@@ -12,8 +12,8 @@ const PROJECT: &str = "{format = @project.v2 package = {name = \"hello\" version
                        targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}";
 
 const TESTS: &str = "use @std.assert\n\n\
-                     test \"first\" do (assert.true true) endtest\n\n\
-                     test \"second\" do (assert.true true) endtest\n";
+                     test \"first\" {} do (assert.true true) endtest\n\n\
+                     test \"second\" {} do (assert.true true) endtest\n";
 
 /// The snapshot of the project of `PROJECT` with the tests `TESTS`, and
 /// the tree that holds it.

@@ -765,7 +765,7 @@ fn a_fix_after_a_trailing_comment_keeps_the_blank_line() {
             ),
             (
                 "tests/t.vib",
-                "use @app.ok // tail\n\ntest \"t\"\n  do\n    let k be (ok.one) endlet\nendtest\n",
+                "use @app.ok // tail\n\ntest \"t\"\n  do\n    let k = (ok.one)\nendtest\n",
             ),
         ],
     );
@@ -778,7 +778,7 @@ fn a_fix_after_a_trailing_comment_keeps_the_blank_line() {
     assert_eq!(written["payload"]["accepted"], true, "{written}");
     assert_eq!(
         directory.read("tests/t.vib"),
-        "use @app.ok // tail\n\nuse @std.assert\n\ntest \"t\"\n  do\n    let k be (ok.one) endlet\nendtest\n"
+        "use @app.ok // tail\n\nuse @std.assert\n\ntest \"t\"\n  do\n    let k = (ok.one)\nendtest\n"
     );
     let formatted = line(
         directory.path(),
@@ -817,7 +817,7 @@ fn preview_refused_where_its_write_is() {
     let module = "fn one\n  {} n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
     let test = |letters: usize| {
         format!(
-            "use @app.m\n\ntest \"t\"\n  do\n    let s be \"{}\" endlet\n    let k be (m.one) endlet\nendtest\n",
+            "use @app.m\n\ntest \"t\"\n  do\n    let s = \"{}\"\n    let k = (m.one)\nendtest\n",
             "a".repeat(letters)
         )
     };

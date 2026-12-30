@@ -91,7 +91,7 @@ test "zero"
   {world: TestWorld}
   performs {TestWorld StdinBytes}
   do
-    let {stdinBytes = input} be await (TestWorld.streams world) endlet
-    let bounded be (StdinBytes.limit input (inputAtMost 0u64)) endlet
+    let {stdinBytes = input} = await (TestWorld.streams world)
+    let bounded = (StdinBytes.limit input (inputAtMost 0u64))
     (assert.equal (Result.ok value = (Bytes [])) await (StdinBytes.read bounded 1u64))
 endtest

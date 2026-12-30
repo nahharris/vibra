@@ -3,6 +3,6 @@ fn main {} r: Bool do
   return if true do (Bool.false) else (again false) endif
 endfn
 fn again {b: Bool} r: Bool do
-  let x be (again b) endlet
+  let x = (again b)
   return x
 endfn

@@ -1012,7 +1012,7 @@ fn atk_witness_deep_chain() {
 /// witness of the body that names it.
 #[test]
 fn a_type_in_a_let_annotation_is_a_dependency() {
-    let body = "fn f\n  {} n: I32\n  do\n    let s: Score be (Score 1i32) endlet\n    return 1i32\nendfn\n";
+    let body = "fn f\n  {} n: I32\n  do\n    let s: Score = (Score 1i32)\n    return 1i32\nendfn\n";
     let at = |label: &str, score: &str| {
         let tree = project(label, &[("src/app/main.vib", &format!("{score}\n{body}"))]);
         witnesses_at(tree.path())

@@ -286,7 +286,7 @@ fn deeply_nested_patterns_are_checked_iteratively() {
     let depth = 20_000;
     let pattern = format!("{}x{}", "[".repeat(depth), "]".repeat(depth));
     let source = format!(
-        "fn f {{}} r: I32 do let {pattern} be 1i32 endlet return 0i32 endfn\n"
+        "fn f {{}} r: I32 do let {pattern} = 1i32 return 0i32 endfn\n"
     );
     assert_eq!(
         faults(&source),

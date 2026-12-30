@@ -39,8 +39,8 @@ const APP: &str = "let limit: I32 be 10i32 endlet\n\n\
 
 /// A test module over [`APP`].
 const TESTS: &str = "use @std.assert\n\nuse @app.main\n\n\
-    test \"leaf\" do (assert.equal 512i32 (main.leaf 1i32)) endtest\n\n\
-    test \"twig\" do (assert.equal 223i32 (main.twig 1i32)) endtest\n";
+    test \"leaf\" {} do (assert.equal 512i32 (main.leaf 1i32)) endtest\n\n\
+    test \"twig\" {} do (assert.equal 223i32 (main.twig 1i32)) endtest\n";
 
 /// The units every step covers.
 const UNITS: [&str; 2] = ["@app", "@tests"];

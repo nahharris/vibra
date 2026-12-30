@@ -16,7 +16,7 @@ endproc
 fn byte
   {exit: process.ExitCode} raw: U8
   do
-    let (ExitCode value) be exit endlet
+    let (ExitCode value) = exit
     return value
 endfn
 

@@ -749,7 +749,7 @@ fn impl_top_level() {
     // Inside anything but a `type` or an `interface`, too.
     assert_eq!(
         diagnostics("fn f {} r: I32 impl P endimpl do return 1i32 endfn"),
-        [(SyntaxInvalidForm, 20, 34)]
+        [(SyntaxInvalidForm, 15, 29)]
     );
     assert_eq!(
         diagnostics("type A of U8 impl P impl Q endimpl endimpl endtype"),
@@ -771,7 +771,7 @@ fn nested_constructs_a_type_does_not_admit() {
     // invalid at its closer.
     assert_eq!(
         diagnostics("type A of U8 fn f {} r: U8 endfn endtype"),
-        [(SyntaxInvalidForm, 32, 37)]
+        [(SyntaxInvalidForm, 27, 32)]
     );
     assert!(
         diagnostics("type A of U8 fn f {} r: U8 do return 1u8 endfn endtype")

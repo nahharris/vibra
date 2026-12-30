@@ -1,6 +1,6 @@
 use @std.assert
 
-let base: I32 be (I32.add 1i32 2i32) endlet
+let base: I32 = (I32.add 1i32 2i32)
 
 test "reads once" {} do (assert.equal 3i32 base) endtest
 

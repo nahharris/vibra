@@ -255,7 +255,7 @@ fn section_host(construct: &str, keyword: &str) -> Option<Host> {
         },
         "test" => match keyword {
             "do" => host(
-                "test \"slot\" do ".to_owned(),
+                "test \"slot\" {} do ".to_owned(),
                 "\nendtest",
                 &[SyntaxKind::Test],
             ),

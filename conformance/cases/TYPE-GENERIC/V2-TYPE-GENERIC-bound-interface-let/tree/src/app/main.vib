@@ -6,4 +6,4 @@ interface Feed(S)
 endinterface
 
 type Plain of U8 endtype
-fn f {} r: U8 do let v: (Option (Feed Plain)) be (Option.none) endlet return 1u8 endfn
+fn f {} r: U8 do let v: (Option (Feed Plain)) = (Option.none) return 1u8 endfn

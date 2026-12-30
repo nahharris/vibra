@@ -5,7 +5,7 @@ endtype
 fn ascending
   {p: {U8 U8}} ok: Bool
   do
-    let {a b} be p endlet
+    let {a b} = p
     return (Ordered.less a b)
 endfn
 

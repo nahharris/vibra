@@ -48,9 +48,9 @@ fn a_converted_callable_keeps_its_checks() {
         ("parameter", "return apply(guarded ARG)"),
         (
             "binding",
-            "let f: (Fn {U8} (List U8)) be guarded endlet return f(ARG)",
+            "let f: (Fn {U8} (List U8)) = guarded return f(ARG)",
         ),
-        ("returned", "let f be pick() endlet return f(ARG)"),
+        ("returned", "let f = pick() return f(ARG)"),
     ] {
         for (arg, result, expected) in [
             (0, [7], &["allowed", "denied"][..]),

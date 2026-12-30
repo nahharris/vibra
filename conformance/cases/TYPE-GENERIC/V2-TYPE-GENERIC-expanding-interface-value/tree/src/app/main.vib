@@ -11,7 +11,7 @@ type Seed of U8
     fn go(T)
       {x: Self item: T} r: Void
       do
-        let w: Walk be x endlet
+        let w: Walk = x
         return (Walk.go w [item])
     endfn
   endimpl

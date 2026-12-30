@@ -1,1 +1,1 @@
-let l: (List Any) be ["s" 'c' 1i32 1.5f64 @ok void] endlet
+let l: (List Any) = ["s" 'c' 1i32 1.5f64 @ok void]

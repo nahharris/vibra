@@ -1,5 +1,4 @@
-fn f
-  {} r: Void
+fn f {} r: Void
   requires block true endblock
   do
     return void

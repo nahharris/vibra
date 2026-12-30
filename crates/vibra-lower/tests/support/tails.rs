@@ -84,7 +84,7 @@ pub(super) const TAIL_POSITIONS: [(&str, &str); 9] = [
     ),
     (
         "a return in the fallback of a let",
-        "let Option.none() be pred(n) else return NEXT endlet return acc",
+        "let Option.none() = pred(n) otherwise return NEXT endlet return acc",
     ),
 ];
 
@@ -274,7 +274,7 @@ pub(super) const OTHER_POSITIONS: [(&str, &str, &str); 7] = [
     (
         "the initializer of a let",
         "",
-        "if Equatable.equal(n 0i32) then return acc else let r2 be NEXT endlet return r2 endif",
+        "if Equatable.equal(n 0i32) then return acc else let r2 = NEXT return r2 endif",
     ),
     (
         "an operand",

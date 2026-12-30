@@ -12,7 +12,7 @@ use std::fmt::Write as _;
 /// The entry of every probe's binary target, which reads `value`.
 fn entry(value: &str) -> String {
     format!(
-        "use @std.process.ExitCode\n\nproc main {{}} code: ExitCode do let _ be {value} endlet return (ExitCode 0u8) endproc\n"
+        "use @std.process.ExitCode\n\nproc main {{}} code: ExitCode do let _ = {value} return (ExitCode 0u8) endproc\n"
     )
 }
 
@@ -68,19 +68,19 @@ pub(crate) const LINKS: usize = 100_000;
 pub(crate) fn chain(name: &str, n: usize) -> (String, usize) {
     let head = entry("x");
     let fun = "fn f {} r: I32 do return 1i32 endfn\n";
-    let value = |init: &str| format!("let x: I32 be {init} endlet\n");
+    let value = |init: &str| format!("let x: I32 = {init}\n");
     let (body, offset) = match name {
         "applicationChain" => {
-            let start = format!("{fun}let x: I32 be ");
+            let start = format!("{fun}let x: I32 = ");
             let offset = start.len();
             (format!("{start}f{} endlet\n", "()".repeat(n)), offset)
         }
         "fieldChain" => {
-            let start = "let y: I32 be 1i32 endlet\nlet x: I32 be ";
+            let start = "let y: I32 = 1i32\nlet x: I32 be ";
             (format!("{start}y{} endlet\n", ".a".repeat(n)), start.len())
         }
         "mixedPostfixChain" => {
-            let start = format!("{fun}let x: I32 be ");
+            let start = format!("{fun}let x: I32 = ");
             let offset = start.len();
             (format!("{start}f{} endlet\n", "().a".repeat(n / 2)), offset)
         }
@@ -138,7 +138,7 @@ pub(crate) fn probe_files(name: &str, n: usize) -> Vec<(String, String)> {
                 "fn m{n} {} r: A{n} visibility @public do return A({n} 1i32) endfn"
             );
             test.push_str(
-                "test \"compares\" do (assert.equal (main.m1) (main.m1)) endtest\n",
+                "test \"compares\" {} do (assert.equal (main.m1) (main.m1)) endtest\n",
             );
         }
         // `f1` calls `f2`, …: effect inference, contract obligations (each
@@ -156,7 +156,7 @@ pub(crate) fn probe_files(name: &str, n: usize) -> Vec<(String, String)> {
                 main,
                 "fn f{n} {} r: I32 ensures (Ordered.greater r 0i32) do return 1i32 endfn"
             );
-            test.push_str("test \"calls\" do (assert.equal (main.f1) 1i32) endtest\n");
+            test.push_str("test \"calls\" {} do (assert.equal (main.f1) 1i32) endtest\n");
         }
         // `p1` awaits `p2`, …: the witness chain of effect inference.
         "procChain" => {
@@ -170,7 +170,7 @@ pub(crate) fn probe_files(name: &str, n: usize) -> Vec<(String, String)> {
             }
             let _ = writeln!(main, "proc p{n} {{}} r: I32 do return 1i32 endproc");
             test.push_str(
-                "test \"awaits\" do let _ be await (main.p1) endlet endtest\n",
+                "test \"awaits\" {} do let _ = await (main.p1) endtest\n",
             );
         }
         // `v1` is `v2`, …: the initializer order of module values.
@@ -179,12 +179,12 @@ pub(crate) fn probe_files(name: &str, n: usize) -> Vec<(String, String)> {
             for k in 1..n {
                 let _ = writeln!(
                     main,
-                    "let v{k}: I32 visibility @public be v{} endlet",
+                    "let v{k}: I32 visibility @public = v{} endlet",
                     k + 1
                 );
             }
-            let _ = writeln!(main, "let v{n}: I32 be 1i32 endlet");
-            test.push_str("test \"reads\" do (assert.equal main.v1 1i32) endtest\n");
+            let _ = writeln!(main, "let v{n}: I32 = 1i32");
+            test.push_str("test \"reads\" {} do (assert.equal main.v1 1i32) endtest\n");
         }
         // Module `m1` imports `m2`, …, each value naming the next.
         "importChain" => {
@@ -201,33 +201,33 @@ pub(crate) fn probe_files(name: &str, n: usize) -> Vec<(String, String)> {
             }
             directory.write(
                 &format!("src/app/m{n}.vib"),
-                "let v: I32 visibility @public be 1i32 endlet\n",
+                "let v: I32 visibility @public = 1i32 endlet\n",
             );
-            test.push_str("test \"reads\" do (assert.equal main.x 1i32) endtest\n");
-            main.push_str("let x: I32 visibility @public be m1.v endlet\n");
+            test.push_str("test \"reads\" {} do (assert.equal main.x 1i32) endtest\n");
+            main.push_str("let x: I32 visibility @public = m1.v endlet\n");
         }
         // One body of `n` sequential `let`s, each naming the one before.
         "sequentialLets" => {
             main.push_str(&entry("f()"));
             main.push_str(
-                "fn f {} r: I32 visibility @public do\n  let a0 be 1i32 endlet\n",
+                "fn f {} r: I32 visibility @public do\n  let a0 = 1i32\n",
             );
             for k in 1..n {
-                let _ = writeln!(main, "  let a{k} be a{} endlet", k - 1);
+                let _ = writeln!(main, "  let a{k} = a{}", k - 1);
             }
             let _ = writeln!(main, "  return a{}\nendfn", n - 1);
-            test.push_str("test \"binds\" do (assert.equal (main.f) 1i32) endtest\n");
+            test.push_str("test \"binds\" {} do (assert.equal (main.f) 1i32) endtest\n");
         }
         // One list literal of `n` elements.
         "wideList" => {
             main.push_str(&entry("x"));
-            main.push_str("let x: (List I32) visibility @public be [");
+            main.push_str("let x: (List I32) visibility @public = [");
             for _ in 0..n {
                 main.push_str("1i32 ");
             }
             main.push_str("] endlet\n");
             test.push_str(
-                "test \"compares\" do (assert.equal main.x main.x) endtest\n",
+                "test \"compares\" {} do (assert.equal main.x main.x) endtest\n",
             );
         }
         // `if … else if … else … endif …`: each `if` is nested in the `else`
@@ -246,7 +246,7 @@ pub(crate) fn probe_files(name: &str, n: usize) -> Vec<(String, String)> {
             }
             main.push_str(" endfn\n");
             test.push_str(
-                "test \"chooses\" do (assert.equal (main.f 3i32) 3i32) endtest\n",
+                "test \"chooses\" {} do (assert.equal (main.f 3i32) 3i32) endtest\n",
             );
         }
         // One `match` of `n` arms and a default.
@@ -258,7 +258,7 @@ pub(crate) fn probe_files(name: &str, n: usize) -> Vec<(String, String)> {
             }
             main.push_str("  case _ 0i32\nendmatch endfn\n");
             test.push_str(
-                "test \"chooses\" do (assert.equal (main.f 3i32) 3i32) endtest\n",
+                "test \"chooses\" {} do (assert.equal (main.f 3i32) 3i32) endtest\n",
             );
         }
         // Package `p1` depends on `p2`, …, each beneath the workspace root.
@@ -266,7 +266,7 @@ pub(crate) fn probe_files(name: &str, n: usize) -> Vec<(String, String)> {
             dependencies.push_str("\"p1\" = {kind = @path path = \"deps/p1\"}");
             main.push_str("use @p1.m\n\n");
             main.push_str(&entry("m.v"));
-            main.push_str("let x: I32 visibility @public be m.v endlet\n");
+            main.push_str("let x: I32 visibility @public = m.v endlet\n");
             for k in 1..=n {
                 let next = if k < n {
                     format!(
@@ -289,11 +289,11 @@ pub(crate) fn probe_files(name: &str, n: usize) -> Vec<(String, String)> {
                         k + 1
                     )
                 } else {
-                    "let v: I32 visibility @public be 1i32 endlet\n".to_owned()
+                    "let v: I32 visibility @public = 1i32 endlet\n".to_owned()
                 };
                 directory.write(&format!("deps/p{k}/src/m.vib"), &module);
             }
-            test.push_str("test \"reads\" do (assert.equal main.x 1i32) endtest\n");
+            test.push_str("test \"reads\" {} do (assert.equal main.x 1i32) endtest\n");
         }
         // A chain of one kind of link, 100,000 links past the limit: the
         // reader keeps each flat, and the measure counts each link a level.
@@ -301,7 +301,7 @@ pub(crate) fn probe_files(name: &str, n: usize) -> Vec<(String, String)> {
         | "tryChain" | "awaitChain" | "mixedPrefixChain" => {
             let (source, _) = chain(name, n);
             main.push_str(&source);
-            test.push_str("test \"reads\" do let _ be main.x endlet endtest\n");
+            test.push_str("test \"reads\" {} do let _ = main.x endtest\n");
         }
         _ => panic!("no probe {name}"),
     }

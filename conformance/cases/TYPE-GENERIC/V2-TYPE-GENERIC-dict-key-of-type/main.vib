@@ -3,7 +3,7 @@ type Index(K) of (Dict K I32)
 endtype
 
 fn main {} r: I32 do
-  let (Index d) be (Index [1i32 = 2i32]) endlet
+  let (Index d) = (Index [1i32 = 2i32])
   match (d 1i32)
     case (Option.some value = v)
       return v

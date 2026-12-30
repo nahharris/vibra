@@ -11,7 +11,7 @@ use @std.process.ExitCode
 fn isCode
   {code: ExitCode expected: U8} same: Bool
   do
-    let (ExitCode value) be code endlet
+    let (ExitCode value) = code
     return (Equatable.equal value expected)
 endfn
 
@@ -42,7 +42,7 @@ proc readOnce
   requires wanted else (ExitCode 7u8)
   performs {DirReadText}
   do
-    let (Result.ok value = _) be await (readDirect notes at) else
+    let (Result.ok value = _) = await (readDirect notes at) otherwise
       return (ExitCode 3u8)
     endlet
     return (ExitCode 0u8)
@@ -52,14 +52,14 @@ proc main
   {args: EnvReadArgs notes: DirReadText} code: ExitCode
   performs {DirReadText}
   do
-    let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet
-    let plan be (readOnce notes at true) endlet
-    let first be await plan endlet
-    let (Option.some value = _) be (passed first) else
+    let (Result.ok value = at) = (RelativePath ["a.txt"])
+    let plan = (readOnce notes at true)
+    let first = await plan
+    let (Option.some value = _) = (passed first) otherwise
       return first
     endlet
-    let second be await plan endlet
-    let (Option.some value = _) be (passed second) else
+    let second = await plan
+    let (Option.some value = _) = (passed second) otherwise
       return second
     endlet
     return (finished 0u8)

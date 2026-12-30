@@ -25,7 +25,7 @@ const PROJECT: &str = r#"{format = @project.v2 package = {name = "core" version 
 targets = [{name = @app kind = @lib root = "src/app"}] dependencies = [=]}"#;
 const TEST: &str = "use @std.assert
 use @app.core
-test \"sample\" do let _ be await (core.sample) endlet endtest";
+test \"sample\" {} do let _ = await (core.sample) endtest";
 pub(super) const LIMIT: u64 = 256 * 1024 * 1024;
 
 fn captured(source: &str, test: Option<&str>) -> WorkspaceCapture {
@@ -267,7 +267,7 @@ pub(super) const POSITIONS: [Position; 20] = [
     Position {
         name: "awaited once",
         declarations: "",
-        body: "let plan be leaf(3u8) endlet let got be await plan endlet return [got]",
+        body: "let plan = leaf(3u8) let got = await plan return [got]",
         result: &[3],
         invocations: &[(2, 1)],
     },
@@ -291,7 +291,7 @@ pub(super) const POSITIONS: [Position; 20] = [
     Position {
         name: "never awaited",
         declarations: "",
-        body: "let plan be leaf(3u8) endlet let _ be leaf(4u8) endlet return [5u8]",
+        body: "let plan = leaf(3u8) let _ = leaf(4u8) return [5u8]",
         result: &[5],
         invocations: &[],
     },
@@ -310,13 +310,13 @@ pub(super) const POSITIONS: [Position; 20] = [
         name: "built in a function",
         declarations: "fn make {n: U8} plan: (Intent U8)
             do return (leaf n) endfn",
-        body: "let plan be make(3u8) endlet return [await plan await plan]",
+        body: "let plan = make(3u8) return [await plan await plan]",
         result: &[3, 3],
         invocations: &[(2, 1), (3, 1)],
     },
     Position {
         name: "held by a module value",
-        declarations: "let shared: (Intent U8) be (leaf 3u8) endlet",
+        declarations: "let shared: (Intent U8) = (leaf 3u8)",
         body: "return [await shared await shared]",
         result: &[3, 3],
         invocations: &[(2, 1), (3, 1)],
@@ -328,7 +328,7 @@ pub(super) const POSITIONS: [Position; 20] = [
               let plan be (leaf n) endlet
               return await plan
             endproc",
-        body: "let first be await outer(3u8) endlet return [first await leaf(4u8)]",
+        body: "let first = await outer(3u8) return [first await leaf(4u8)]",
         result: &[3, 4],
         invocations: &[(2, 1), (3, 2), (4, 1)],
     },
@@ -477,7 +477,7 @@ pub(super) fn deep() -> String {
                 std::cmp::Ordering::Equal => "Bit.zero()".to_owned(),
                 std::cmp::Ordering::Greater => format!("b{bit}"),
             });
-            format!("let Bit.one() be b{lowest} else {above} endlet {next}")
+            format!("let Bit.one() = b{lowest} otherwise {above} endlet {next}")
         });
     let first = spin(&|bit| {
         let one = ((DEEP - 1) >> bit) & 1 == 1;

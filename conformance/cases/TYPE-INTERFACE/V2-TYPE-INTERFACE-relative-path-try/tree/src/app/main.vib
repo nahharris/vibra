@@ -5,6 +5,6 @@ use @std.policy.ScopeError
 fn named
   {names: (List Str)} found: (Result RelativePath ScopeError)
   do
-    let path be try (RelativePath names) endlet
+    let path = try (RelativePath names)
     return (Result.ok value = path)
 endfn

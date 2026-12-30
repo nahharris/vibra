@@ -1,8 +1,6 @@
-let p: (Proc {Str} Void {Out}) be
-  procLambda
-    {s: Str} r: Void
+let p: (Proc {Str} Void {Out}) =
+  procLambda {s: Str} r: Void
     performs {Out}
     do
       return void
   endprocLambda
-endlet

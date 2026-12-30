@@ -14,7 +14,7 @@ fn orderedRange
     return (Ordered.lessOrEqual bounds.low bounds.high)
 endfn
 
-let reversed: (Result Range RangeError) be (Range low = 5i32 high = 2i32) endlet
+let reversed: (Result Range RangeError) = (Range low = 5i32 high = 2i32)
 
 fn makeRange
   {low: I32 high: I32} made: (Result Range RangeError)
@@ -27,7 +27,7 @@ fn span
   {range: Range} width: I32
   visibility @public
   do
-    let (Range low = low high = high) be range endlet
+    let (Range low = low high = high) = range
     return (I32.sub high low)
 endfn
 
@@ -35,7 +35,7 @@ fn spanOr
   {low: I32 high: I32 fallback: I32} width: I32
   visibility @public
   do
-    let (Result.ok value = range) be (makeRange low high) endlet
+    let (Result.ok value = range) = (makeRange low high)
     return (span range)
 endfn
 

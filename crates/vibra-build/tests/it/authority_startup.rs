@@ -100,7 +100,7 @@ fn of_provider(tree: &Tree, row: &ProviderRow, optional: bool) -> Option<PathBuf
     let (first, check) = if optional {
         (
             format!("Option({name})"),
-            "let Option.some(value: _) be first else return ExitCode(5u8) endlet",
+            "let Option.some(value: _) = first otherwise return ExitCode(5u8) endlet",
         )
     } else {
         (name.to_owned(), "")
@@ -651,7 +651,7 @@ fn a_random_source_never_supplies_a_missing_stream() {
             let (first, check) = if optional {
                 (
                     format!("Option({interface})"),
-                    "let Option.some(value: _) be first else return ExitCode(5u8) endlet",
+                    "let Option.some(value: _) = first otherwise return ExitCode(5u8) endlet",
                 )
             } else {
                 (interface.to_owned(), "")

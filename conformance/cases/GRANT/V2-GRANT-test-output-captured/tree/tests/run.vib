@@ -12,7 +12,7 @@ test "output"
   {world: TestWorld}
   performs {TestWorld StdoutText StdoutBytes StderrText}
   do
-    let {stdoutText = out stdoutBytes = raw stderrText = err} be await (TestWorld.streams world) endlet
+    let {stdoutText = out stdoutBytes = raw stderrText = err} = await (TestWorld.streams world)
     (assert.equal (Result.ok value = void) await (StdoutText.write out "a"))
     (assert.equal (Result.ok value = void) await (StdoutBytes.write raw (Bytes [98u8])))
     (assert.equal (Result.ok value = void) await (StderrText.write err "e"))

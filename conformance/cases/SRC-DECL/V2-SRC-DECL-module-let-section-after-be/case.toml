@@ -2,7 +2,7 @@ id = "V2-SRC-DECL-module-let-section-after-be"
 rule = "V2-SRC-DECL-module-let-section-after-be"
 profile = "readerV2"
 operation = "reader"
-description = "01-source-language.md#module-values: visibility and doc sit between the type and be, so a section after the initializer is @syntax.invalidForm at that section and the formatter keeps the bytes"
+description = "01-source-language.md#module-values: A binding with a visibility clause requires endlet."
 
 [inputs]
 source = "input.vib"
@@ -12,6 +12,6 @@ verdict = "refuted"
 formatted = "formatted.vib"
 
 [[expect.diagnostics]]
-code = "@syntax.invalidForm"
+code = "@syntax.unmatchedDelimiter"
 level = "@error"
-span = { start = 17, end = 35 }
+span = { start = 0, end = 3 }

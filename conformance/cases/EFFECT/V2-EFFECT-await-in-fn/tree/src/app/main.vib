@@ -1,1 +1,1 @@
-fn f {p: I32} r: I32 do let x be await p endlet return 0i32 endfn
+fn f {p: I32} r: I32 do let x = await p return 0i32 endfn

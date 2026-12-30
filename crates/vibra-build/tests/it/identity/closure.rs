@@ -223,7 +223,7 @@ fn unused returns value: U8 do return 1u8 endfn
 pub(super) fn group(profile: &Profile, root: &Path) {
     let call = MAIN.replace(
         "return ExitCode",
-        "let _ be caller() endlet let _ be ping(0i32) endlet return ExitCode",
+        "let _ = caller() let _ = ping(0i32) return ExitCode",
     );
     let source = format!("{call}{GROUP}");
     let fixture = |label: &str, text: &str| build(profile, root, label, PROJECT, text);

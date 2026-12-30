@@ -1,7 +1,7 @@
 fn main
   {} r: I32
   do
-    let picked be (Pick.pick (Box 0u8) (Plain 1u8)) endlet
+    let picked = (Pick.pick (Box 0u8) (Plain 1u8))
     return 1i32
 endfn
 

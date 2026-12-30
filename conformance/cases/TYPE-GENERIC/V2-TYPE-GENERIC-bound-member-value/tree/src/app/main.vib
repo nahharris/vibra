@@ -12,4 +12,4 @@ type Box of U8
     fn pick(T) {x: Self item: T} r: T given {T: Ordered} do return item endfn
   endimpl
 endtype
-fn f {} r: U8 do let g: (Fn {Box Plain} Plain) be Pick.pick endlet return 1u8 endfn
+fn f {} r: U8 do let g: (Fn {Box Plain} Plain) = Pick.pick return 1u8 endfn

@@ -209,7 +209,7 @@ fn a_step_reaches_the_row_of_its_collection_alone() {
         ("Iter.next([1u8: 2u8])", CompilerIntrinsic::DictNext),
     ] {
         let (_, program) = checked(&format!(
-            "fn sample {{}} r: U8 do let _ be {source} endlet return 1u8 endfn"
+            "fn sample {{}} r: U8 do let _ = {source} return 1u8 endfn"
         ));
         let uses = vibra_lower::uses(&program);
         for next in [CompilerIntrinsic::ListNext, CompilerIntrinsic::DictNext] {

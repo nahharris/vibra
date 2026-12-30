@@ -145,7 +145,7 @@ const POSITIVE: &str = "type Positive of I32 where isPositive endtype\n\
 fn a_type_invariant_supplies_its_own_predicate() {
     let body = |ty: &str| {
         format!(
-            "{POS}fn f {{p: {ty}}} r: I32 do let {ty}(raw) be p endlet return (pos raw) endfn\n"
+            "{POS}fn f {{p: {ty}}} r: I32 do let {ty}(raw) = p return (pos raw) endfn\n"
         )
     };
     discharges(
@@ -202,7 +202,7 @@ fn a_match_arm_supplies_its_case() {
 fn substitution_renames_aliases_and_arguments() {
     discharges(
         &format!(
-            "{POS}fn f {{y: I32}} r: I32 do let z be y endlet if (Ordered.greater y 0i32) do return (pos z) else return 0i32 endif endfn\n"
+            "{POS}fn f {{y: I32}} r: I32 do let z = y if (Ordered.greater y 0i32) do return (pos z) else return 0i32 endif endfn\n"
         ),
         &[],
         &[(REQUIRES, PASSED, &["GUARD-4", "GUARD-3"])],
@@ -482,7 +482,7 @@ fn a_bare_where_holds_at_every_construction() {
 #[test]
 fn a_function_value_keeps_no_obligation() {
     let source = format!(
-        "{POS}fn main {{}} r: I32 do let f: (Fn {{I32}} I32) be pos endlet return (f 1i32) endfn\n"
+        "{POS}fn main {{}} r: I32 do let f: (Fn {{I32}} I32) = pos return (f 1i32) endfn\n"
     );
     assert_eq!(
         faults(&source),
@@ -740,7 +740,7 @@ fn an_anonymous_callable_keeps_no_obligation_as_a_value() {
 #[test]
 fn a_where_operand_is_a_function_value() {
     let construct =
-        "fn main {} r: I32 do let (Pos x) be (Pos 1i32) endlet return x endfn\n";
+        "fn main {} r: I32 do let (Pos x) = (Pos 1i32) return x endfn\n";
     let source = format!(
         "type Pos of I32 where isPos endtype\n\
          fn isPos takes {{v: I32}} returns b: Bool requires (Ordered.greater v 0i32) \

@@ -8,6 +8,6 @@ test "arguments"
   {world: TestWorld}
   performs {TestWorld EnvReadArgs}
   do
-    let {arguments = reader} be await (TestWorld.environment world arguments = ["a" "--" "-b"]) endlet
+    let {arguments = reader} = await (TestWorld.environment world arguments = ["a" "--" "-b"])
     (assert.equal (Result.ok value = ["a" "--" "-b"]) await (EnvReadArgs.read reader))
 endtest

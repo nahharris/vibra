@@ -9,15 +9,15 @@ fn prepare {f: (Proc {(List U8)} (List U8)) x: (List U8)} r: (Intent (List U8)) 
 endfn
 
 fn save {x: (List U8)} r: (Fn {} (Intent (List U8))) do
-  let plan be (prepare echo x) endlet
+  let plan = (prepare echo x)
   return lambda {} r: (Intent (List U8)) do return plan endlambda
 endfn
 
 test "stored" {} do
-  let getPlan be (save [9u8]) endlet
-  let plan be (getPlan) endlet
-  let first be await plan endlet
-  let second be await plan endlet
+  let getPlan = (save [9u8])
+  let plan = (getPlan)
+  let first = await plan
+  let second = await plan
   (assert.equal [9u8] first)
   (assert.equal [9u8] second)
 endtest

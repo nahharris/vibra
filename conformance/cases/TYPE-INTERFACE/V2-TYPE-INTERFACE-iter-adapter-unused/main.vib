@@ -1,9 +1,9 @@
 fn main
   {} r: (List U64)
   do
-    let nothing be (Iter.filter (Naturals 0u64) never) endlet
-    let _ be (Iter.skip nothing 1u64) endlet
-    let _ be (Iter.map nothing double) endlet
+    let nothing = (Iter.filter (Naturals 0u64) never)
+    let _ = (Iter.skip nothing 1u64)
+    let _ = (Iter.map nothing double)
     return [7u64]
 endfn
 
@@ -25,7 +25,7 @@ type Naturals of U64
     fn next
       {value: Self} step: (Option {Item Self})
       do
-        let (Naturals n) be value endlet
+        let (Naturals n) = value
         return (Option.some value = {n (Naturals (U64.add n 1u64))})
     endfn
   endimpl

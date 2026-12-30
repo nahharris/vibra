@@ -6,4 +6,4 @@ fn half
     return (Option.some value = 1i32)
 endfn
 
-test "tries" {} do let v be try (half) endlet endtest
+test "tries" {} do let v = try (half) endtest

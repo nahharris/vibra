@@ -1,7 +1,7 @@
 fn main
   {} r: (Option {U8 (Iter Item = U8)})
   do
-    let i: (Iter Item = U8) be (Once (Option.some value = 1u8)) endlet
+    let i: (Iter Item = U8) = (Once (Option.some value = 1u8))
     return (Iter.next i)
 endfn
 
