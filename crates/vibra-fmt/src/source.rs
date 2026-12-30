@@ -283,9 +283,9 @@ pub(crate) fn declaration<'a>(
             next.push(Work::Tokens(head.to_vec()));
             next.push(emit(Item::Text(" ".to_owned())));
             if let Some(eq) = rest.iter().position(|n| n.text(text) == "=") {
-                next.push(Work::Type(rest[..eq].to_vec()));
+                next.push(Work::Type(rest.get(..eq)?.to_vec()));
                 next.push(emit(Item::Text(" ".to_owned())));
-                next.extend(token(rest[eq], text));
+                next.extend(token(rest.get(eq)?, text));
                 next.push(emit(Item::Text(" ".to_owned())));
                 next.push(Work::Expr(significant(rest.get(eq + 1)?)));
             } else {

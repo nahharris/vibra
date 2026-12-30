@@ -19,4 +19,4 @@ code = "@type.unsatisfiedBound"
 level = "@error"
 source = "tests/grants.vib"
 span = { start = 2132, end = 2144 }
-related = [{ source = "@std.fs", span = { start = 5134, end = 5146 } }]
+related = [{ source = "@std.fs", span = { start = 5314, end = 5326 } }]

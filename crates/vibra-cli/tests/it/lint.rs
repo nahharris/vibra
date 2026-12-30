@@ -814,7 +814,8 @@ const PREVIEW_BOUND: usize = 200_000;
 
 /// The body of [`a_preview_is_refused_where_its_write_would_be`].
 fn preview_refused_where_its_write_is() {
-    let module = "fn one {} n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
+    let module =
+        "fn one {} n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
     let test = |letters: usize| {
         format!(
             "use @app.m\n\ntest \"t\" {{}}\n  do\n    let s = \"{}\"\n    let k = (m.one)\nendtest\n",

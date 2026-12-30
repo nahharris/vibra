@@ -58,7 +58,7 @@
   ]
   auditTrace = {
     format = @auditTrace.v2
-    revision = "sha256:4837c433d883a99bc7ac3f8173003c988022cb3a7651790fa3996d0feb696630"
+    revision = "sha256:fbd0f8fe66078c6b11bf77984af34f6cf01535e1e05715cd0ca83bf82cc9324b"
     target = @gate
     drivers = [{provider = @hostWorld.v2 version = "0.0.2"}]
     policies = [

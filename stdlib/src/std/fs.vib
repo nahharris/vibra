@@ -12,8 +12,8 @@ use @std.policy.ScopeError
 
 use @std.iter.compareLexicographic
 
-type FsError
-  = enum {notFound: {}
+type FsError = enum {
+  notFound: {}
   permissionDenied: {}
   notAFile: {}
   notADirectory: {}
@@ -23,14 +23,12 @@ type FsError
   denied: {}
   limitExceeded: {}
   unsupported: {}
-  outcomeUnknown: {}}
+  outcomeUnknown: {}
+}
   visibility @public
 endtype
 
-type FsKind
-  = enum {file: {}
-  directory: {}
-  other: {}}
+type FsKind = enum {file: {} directory: {} other: {}}
   visibility @public
 endtype
 
@@ -44,58 +42,50 @@ endtype
 type RelativePath = (List Str)
   invariant validNames else (ScopeError.invalidPath) endinvariant
   visibility @public
-  do impl Equatable
-    do fn equal
-      {left: Self right: Self} same: Bool
+  do
+    impl Equatable
       do
-        match (Ordered.compare left right)
-          case (Ordering.equal) do
-            return true endcase
-          case _ do
-            return false endcase
-        endmatch
-    endfn
-  endimpl
-  impl Ordered
-    do fn compare
-      {left: Self right: Self} order: Ordering
+        fn equal {left: Self right: Self} same: Bool
+          do
+            match (Ordered.compare left right)
+              case (Ordering.equal) do
+                return true
+              endcase
+              case _ do
+                return false
+              endcase
+            endmatch
+        endfn
+    endimpl
+    impl Ordered
       do
-        let (RelativePath leftNames) = left
-        let (RelativePath rightNames) = right
-        return (compareLexicographic leftNames rightNames)
-    endfn
-  endimpl
+        fn compare {left: Self right: Self} order: Ordering
+          do
+            let (RelativePath leftNames) = left
+            let (RelativePath rightNames) = right
+            return (compareLexicographic leftNames rightNames)
+        endfn
+    endimpl
 endtype
 
-type FileDepth
-  = enum {children: {}
-  tree: {}}
+type FileDepth = enum {children: {} tree: {}}
   visibility @public
 endtype
 
-type DirDepth
-  = enum {self: {}
-  children: {}
-  tree: {}}
+type DirDepth = enum {self: {} children: {} tree: {}}
   visibility @public
 endtype
 
-type FileAction
-  = enum {read: {}
-  replace: {}
-  create: {}
-  stat: {}}
+type FileAction = enum {read: {} replace: {} create: {} stat: {}}
   visibility @public
 endtype
 
-type DirAction
-  = enum {list: {}
-  stat: {}}
+type DirAction = enum {list: {} stat: {}}
   visibility @public
 endtype
 
-type FsPolicy
-  = enum {none: {}
+type FsPolicy = enum {
+  none: {}
   allOf: {items: (List FsPolicy)}
   anyOf: {items: (List FsPolicy)}
   files: {
@@ -104,161 +94,153 @@ type FsPolicy
     actions: (List FileAction)
     names: NameTest
   }
-  directories: {prefix: RelativePath depth: DirDepth actions: (List DirAction)}}
+  directories: {prefix: RelativePath depth: DirDepth actions: (List DirAction)}
+}
   visibility @public
 endtype
 
-type NameTest
-  = enum {anyName: {}
+type NameTest = enum {
+  anyName: {}
   exact: {names: (List Str)}
   suffix: {value: Str}
   allOf: {items: (List NameTest)}
-  anyOf: {items: (List NameTest)}}
+  anyOf: {items: (List NameTest)}
+}
   visibility @public
 endtype
 
 interface DirReadBytes
   visibility @public
-  do proc read
-    {grant: Self at: RelativePath} outcome: (Result Bytes FsError)
-    external @host
-    symbol "fs.readFile"
-  endproc
-  fn restrict
-    {grant: Self policy: FsPolicy} narrowed: (Result Self ScopeError)
-    external @compiler
-    symbol "grant.restrict"
-  endfn
-  fn sub
-    {grant: Self prefix: RelativePath} narrowed: (Result Self ScopeError)
-    external @compiler
-    symbol "grant.sub"
-  endfn
-  fn limit
-    {grant: Self limits: GrantLimits} narrowed: Self
-    external @compiler
-    symbol "grant.limit"
-  endfn
+  do
+    proc read {grant: Self at: RelativePath} outcome: (Result Bytes FsError)
+      external @host
+      symbol "fs.readFile"
+    endproc
+    fn restrict {grant: Self policy: FsPolicy} narrowed: (Result Self ScopeError)
+      external @compiler
+      symbol "grant.restrict"
+    endfn
+    fn sub {grant: Self prefix: RelativePath} narrowed: (Result Self ScopeError)
+      external @compiler
+      symbol "grant.sub"
+    endfn
+    fn limit {grant: Self limits: GrantLimits} narrowed: Self
+      external @compiler
+      symbol "grant.limit"
+    endfn
 endinterface
 
 interface DirReadText
   visibility @public
-  do proc read
-    {grant: Self at: RelativePath} outcome: (Result Str FsError)
-    external @host
-    symbol "fs.readText"
-  endproc
-  fn restrict
-    {grant: Self policy: FsPolicy} narrowed: (Result Self ScopeError)
-    external @compiler
-    symbol "grant.restrict"
-  endfn
-  fn sub
-    {grant: Self prefix: RelativePath} narrowed: (Result Self ScopeError)
-    external @compiler
-    symbol "grant.sub"
-  endfn
-  fn limit
-    {grant: Self limits: GrantLimits} narrowed: Self
-    external @compiler
-    symbol "grant.limit"
-  endfn
+  do
+    proc read {grant: Self at: RelativePath} outcome: (Result Str FsError)
+      external @host
+      symbol "fs.readText"
+    endproc
+    fn restrict {grant: Self policy: FsPolicy} narrowed: (Result Self ScopeError)
+      external @compiler
+      symbol "grant.restrict"
+    endfn
+    fn sub {grant: Self prefix: RelativePath} narrowed: (Result Self ScopeError)
+      external @compiler
+      symbol "grant.sub"
+    endfn
+    fn limit {grant: Self limits: GrantLimits} narrowed: Self
+      external @compiler
+      symbol "grant.limit"
+    endfn
 endinterface
 
 interface DirList
   visibility @public
-  do proc entries
-    {grant: Self at: RelativePath} outcome: (Result (List Str) FsError)
-    external @host
-    symbol "fs.readEntries"
-  endproc
-  fn restrict
-    {grant: Self policy: FsPolicy} narrowed: (Result Self ScopeError)
-    external @compiler
-    symbol "grant.restrict"
-  endfn
-  fn sub
-    {grant: Self prefix: RelativePath} narrowed: (Result Self ScopeError)
-    external @compiler
-    symbol "grant.sub"
-  endfn
-  fn limit
-    {grant: Self limits: GrantLimits} narrowed: Self
-    external @compiler
-    symbol "grant.limit"
-  endfn
+  do
+    proc entries {grant: Self at: RelativePath} outcome: (Result (List Str) FsError)
+      external @host
+      symbol "fs.readEntries"
+    endproc
+    fn restrict {grant: Self policy: FsPolicy} narrowed: (Result Self ScopeError)
+      external @compiler
+      symbol "grant.restrict"
+    endfn
+    fn sub {grant: Self prefix: RelativePath} narrowed: (Result Self ScopeError)
+      external @compiler
+      symbol "grant.sub"
+    endfn
+    fn limit {grant: Self limits: GrantLimits} narrowed: Self
+      external @compiler
+      symbol "grant.limit"
+    endfn
 endinterface
 
 interface DirWriteBytes
   visibility @public
-  do proc write
-    {grant: Self at: RelativePath contents: Bytes} outcome: (Result Void FsError)
-    external @host
-    symbol "fs.writeFile"
-  endproc
-  fn restrict
-    {grant: Self policy: FsPolicy} narrowed: (Result Self ScopeError)
-    external @compiler
-    symbol "grant.restrict"
-  endfn
-  fn sub
-    {grant: Self prefix: RelativePath} narrowed: (Result Self ScopeError)
-    external @compiler
-    symbol "grant.sub"
-  endfn
-  fn limit
-    {grant: Self limits: GrantLimits} narrowed: Self
-    external @compiler
-    symbol "grant.limit"
-  endfn
+  do
+    proc write {
+        grant: Self
+        at: RelativePath
+        contents: Bytes
+      } outcome: (Result Void FsError)
+      external @host
+      symbol "fs.writeFile"
+    endproc
+    fn restrict {grant: Self policy: FsPolicy} narrowed: (Result Self ScopeError)
+      external @compiler
+      symbol "grant.restrict"
+    endfn
+    fn sub {grant: Self prefix: RelativePath} narrowed: (Result Self ScopeError)
+      external @compiler
+      symbol "grant.sub"
+    endfn
+    fn limit {grant: Self limits: GrantLimits} narrowed: Self
+      external @compiler
+      symbol "grant.limit"
+    endfn
 endinterface
 
 interface DirWriteText
   visibility @public
-  do proc write
-    {grant: Self at: RelativePath contents: Str} outcome: (Result Void FsError)
-    external @host
-    symbol "fs.writeText"
-  endproc
-  fn restrict
-    {grant: Self policy: FsPolicy} narrowed: (Result Self ScopeError)
-    external @compiler
-    symbol "grant.restrict"
-  endfn
-  fn sub
-    {grant: Self prefix: RelativePath} narrowed: (Result Self ScopeError)
-    external @compiler
-    symbol "grant.sub"
-  endfn
-  fn limit
-    {grant: Self limits: GrantLimits} narrowed: Self
-    external @compiler
-    symbol "grant.limit"
-  endfn
+  do
+    proc write {
+        grant: Self
+        at: RelativePath
+        contents: Str
+      } outcome: (Result Void FsError)
+      external @host
+      symbol "fs.writeText"
+    endproc
+    fn restrict {grant: Self policy: FsPolicy} narrowed: (Result Self ScopeError)
+      external @compiler
+      symbol "grant.restrict"
+    endfn
+    fn sub {grant: Self prefix: RelativePath} narrowed: (Result Self ScopeError)
+      external @compiler
+      symbol "grant.sub"
+    endfn
+    fn limit {grant: Self limits: GrantLimits} narrowed: Self
+      external @compiler
+      symbol "grant.limit"
+    endfn
 endinterface
 
 interface DirStat
   visibility @public
-  do proc stat
-    {grant: Self at: RelativePath} outcome: (Result FsMetadata FsError)
-    external @host
-    symbol "fs.metadataStat"
-  endproc
-  fn restrict
-    {grant: Self policy: FsPolicy} narrowed: (Result Self ScopeError)
-    external @compiler
-    symbol "grant.restrict"
-  endfn
-  fn sub
-    {grant: Self prefix: RelativePath} narrowed: (Result Self ScopeError)
-    external @compiler
-    symbol "grant.sub"
-  endfn
-  fn limit
-    {grant: Self limits: GrantLimits} narrowed: Self
-    external @compiler
-    symbol "grant.limit"
-  endfn
+  do
+    proc stat {grant: Self at: RelativePath} outcome: (Result FsMetadata FsError)
+      external @host
+      symbol "fs.metadataStat"
+    endproc
+    fn restrict {grant: Self policy: FsPolicy} narrowed: (Result Self ScopeError)
+      external @compiler
+      symbol "grant.restrict"
+    endfn
+    fn sub {grant: Self prefix: RelativePath} narrowed: (Result Self ScopeError)
+      external @compiler
+      symbol "grant.sub"
+    endfn
+    fn limit {grant: Self limits: GrantLimits} narrowed: Self
+      external @compiler
+      symbol "grant.limit"
+    endfn
 endinterface
 
 // The name profile of the scope policies, true when every name satisfies it:
@@ -266,8 +248,7 @@ endinterface
 // or control character, NUL among them; it does not end in a dot or a space;
 // and it is no reserved device name. It is the total compiler row
 // `fs.validNames`, so `RelativePath`'s predicate is certified.
-fn validNames
-  {names: (List Str)} valid: Bool
+fn validNames {names: (List Str)} valid: Bool
   external @compiler
   symbol "fs.validNames"
 endfn

@@ -726,7 +726,7 @@ fn guards(context: &mut Context<'_, '_>, facts: &Facts) -> Certified {
             .guards
             .preconditions()
             .map(|g| check(Some(g)))
-            .fold(true, |a, b| a && b);
+            .fold(true, |all, certified| all & certified);
         let exit = check(checked.guards.exit.as_ref().map(|(_, guard)| guard));
         certified.insert(*index, (entry, exit));
     }
@@ -780,7 +780,7 @@ fn closure_guards(context: &mut Context<'_, '_>, facts: &Facts) -> ClosureCertif
                 .guards
                 .preconditions()
                 .map(|g| check(Some(g)))
-                .fold(true, |a, b| a && b);
+                .fold(true, |all, certified| all & certified);
             let exit = check(closure.guards.exit.as_ref().map(|(_, guard)| guard));
             certified.insert(closure.body.clone(), (entry, exit));
         }

@@ -11,149 +11,143 @@ use @std.iter.compareLexicographic
 type Str = (List Char)
   role @str
   visibility @public
-  do fn length
-    {value: Self} count: U64
-    visibility @public
-    external @compiler
-    symbol "str.length"
-  endfn
-  fn concat
-    {left: Self right: Self} joined: Self
-    visibility @public
-    external @compiler
-    symbol "str.concat"
-  endfn
-  fn slice
-    {value: Self start: U64 end: U64} part: (Option Self)
-    visibility @public
-    external @compiler
-    symbol "str.slice"
-  endfn
-  fn toUtf8
-    {value: Self} encoded: Bytes
-    visibility @public
-    external @compiler
-    symbol "str.toUtf8"
-  endfn
-  fn fromUtf8
-    {encoded: Bytes} decoded: (Result Self ConversionError)
-    visibility @public
-    external @compiler
-    symbol "str.fromUtf8"
-  endfn
-  fn trim
-    {value: Self} trimmed: Self
-    visibility @public
-    do
-      let (Str scalars) = value
-      let rest = (withoutLeadingWhitespace scalars)
-      let {_ end} = (Iter.fold rest {0u64 0u64} throughLastNonWhitespace)
-      let (Option.some value = kept) = (List.slice rest 0u64 end) otherwise
-        return (Str [])
-      endlet
-      return (Str kept)
-  endfn
-  impl Equatable
-    do fn equal
-      {left: Self right: Self} same: Bool
+  do
+    fn length {value: Self} count: U64
+      visibility @public
       external @compiler
-      symbol "str.equal"
+      symbol "str.length"
     endfn
-  endimpl
-  impl Ordered
-    do fn compare
-      {left: Self right: Self} order: Ordering
-      do
-        return (compareLexicographic left right)
+    fn concat {left: Self right: Self} joined: Self
+      visibility @public
+      external @compiler
+      symbol "str.concat"
     endfn
-  endimpl
-  impl Iter
-    do type Item = Char
-    fn next
-      {value: Self} step: (Option {Item Self})
+    fn slice {value: Self start: U64 end: U64} part: (Option Self)
+      visibility @public
+      external @compiler
+      symbol "str.slice"
+    endfn
+    fn toUtf8 {value: Self} encoded: Bytes
+      visibility @public
+      external @compiler
+      symbol "str.toUtf8"
+    endfn
+    fn fromUtf8 {encoded: Bytes} decoded: (Result Self ConversionError)
+      visibility @public
+      external @compiler
+      symbol "str.fromUtf8"
+    endfn
+    fn trim {value: Self} trimmed: Self
+      visibility @public
       do
         let (Str scalars) = value
-        let (Option.some value = {first rest}) = (Iter.next scalars) otherwise
-          return (Option.none)
+        let rest = (withoutLeadingWhitespace scalars)
+        let {_ end} = (Iter.fold rest {0u64 0u64} throughLastNonWhitespace)
+        let (Option.some value = kept) = (List.slice rest 0u64 end) otherwise
+          return (Str [])
         endlet
-        return (Option.some value = {first (Str rest)})
+        return (Str kept)
     endfn
-  endimpl
-  impl (From I8)
-    do fn convert
-      {value: I8} converted: Self
-      external @compiler
-      symbol "i8.toStr"
-    endfn
-  endimpl
-  impl (From I16)
-    do fn convert
-      {value: I16} converted: Self
-      external @compiler
-      symbol "i16.toStr"
-    endfn
-  endimpl
-  impl (From I32)
-    do fn convert
-      {value: I32} converted: Self
-      external @compiler
-      symbol "i32.toStr"
-    endfn
-  endimpl
-  impl (From I64)
-    do fn convert
-      {value: I64} converted: Self
-      external @compiler
-      symbol "i64.toStr"
-    endfn
-  endimpl
-  impl (From U8)
-    do fn convert
-      {value: U8} converted: Self
-      external @compiler
-      symbol "u8.toStr"
-    endfn
-  endimpl
-  impl (From U16)
-    do fn convert
-      {value: U16} converted: Self
-      external @compiler
-      symbol "u16.toStr"
-    endfn
-  endimpl
-  impl (From U32)
-    do fn convert
-      {value: U32} converted: Self
-      external @compiler
-      symbol "u32.toStr"
-    endfn
-  endimpl
-  impl (From U64)
-    do fn convert
-      {value: U64} converted: Self
-      external @compiler
-      symbol "u64.toStr"
-    endfn
-  endimpl
-  impl (From F32)
-    do fn convert
-      {value: F32} converted: Self
-      external @compiler
-      symbol "f32.toStr"
-    endfn
-  endimpl
-  impl (From F64)
-    do fn convert
-      {value: F64} converted: Self
-      external @compiler
-      symbol "f64.toStr"
-    endfn
-  endimpl
+    impl Equatable
+      do
+        fn equal {left: Self right: Self} same: Bool
+          external @compiler
+          symbol "str.equal"
+        endfn
+    endimpl
+    impl Ordered
+      do
+        fn compare {left: Self right: Self} order: Ordering
+          do
+            return (compareLexicographic left right)
+        endfn
+    endimpl
+    impl Iter
+      do
+        type Item = Char
+        fn next {value: Self} step: (Option {Item Self})
+          do
+            let (Str scalars) = value
+            let (Option.some value = {first rest}) = (Iter.next scalars) otherwise
+              return (Option.none)
+            endlet
+            return (Option.some value = {first (Str rest)})
+        endfn
+    endimpl
+    impl (From I8)
+      do
+        fn convert {value: I8} converted: Self
+          external @compiler
+          symbol "i8.toStr"
+        endfn
+    endimpl
+    impl (From I16)
+      do
+        fn convert {value: I16} converted: Self
+          external @compiler
+          symbol "i16.toStr"
+        endfn
+    endimpl
+    impl (From I32)
+      do
+        fn convert {value: I32} converted: Self
+          external @compiler
+          symbol "i32.toStr"
+        endfn
+    endimpl
+    impl (From I64)
+      do
+        fn convert {value: I64} converted: Self
+          external @compiler
+          symbol "i64.toStr"
+        endfn
+    endimpl
+    impl (From U8)
+      do
+        fn convert {value: U8} converted: Self
+          external @compiler
+          symbol "u8.toStr"
+        endfn
+    endimpl
+    impl (From U16)
+      do
+        fn convert {value: U16} converted: Self
+          external @compiler
+          symbol "u16.toStr"
+        endfn
+    endimpl
+    impl (From U32)
+      do
+        fn convert {value: U32} converted: Self
+          external @compiler
+          symbol "u32.toStr"
+        endfn
+    endimpl
+    impl (From U64)
+      do
+        fn convert {value: U64} converted: Self
+          external @compiler
+          symbol "u64.toStr"
+        endfn
+    endimpl
+    impl (From F32)
+      do
+        fn convert {value: F32} converted: Self
+          external @compiler
+          symbol "f32.toStr"
+        endfn
+    endimpl
+    impl (From F64)
+      do
+        fn convert {value: F64} converted: Self
+          external @compiler
+          symbol "f64.toStr"
+        endfn
+    endimpl
 endtype
 
 // The scalars after the longest prefix of ASCII whitespace.
-fn withoutLeadingWhitespace
-  {scalars: (List Char)} rest: (List Char)
+fn withoutLeadingWhitespace {scalars: (List Char)} rest: (List Char)
   do
     let (Option.some value = {first rest}) = (Iter.next scalars) otherwise
       return scalars
@@ -168,8 +162,7 @@ endfn
 // One step of the walk that finds where the trailing ASCII whitespace starts:
 // the count of scalars seen, and the count up to the last one that is not
 // whitespace.
-fn throughLastNonWhitespace
-  {seen: {U64 U64} scalar: Char} next: {U64 U64}
+fn throughLastNonWhitespace {seen: {U64 U64} scalar: Char} next: {U64 U64}
   do
     let {count end} = seen
     let counted = (U64.add count 1u64)

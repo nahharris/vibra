@@ -87,7 +87,7 @@ fn a_trapped_test_is_a_trap_record_and_the_suite_traps() {
         "{human}"
     );
     assert!(
-        human.contains("trap = @runtime.invalidCheckedProgram"),
+        human.contains("trap: @runtime.invalidCheckedProgram"),
         "{human}"
     );
     assert_eq!(

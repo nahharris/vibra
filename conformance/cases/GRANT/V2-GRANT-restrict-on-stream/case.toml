@@ -16,4 +16,4 @@ code = "@name.unknownSymbol"
 level = "@error"
 source = "src/app/main.vib"
 span = { start = 165, end = 173 }
-related = [{ source = "@std.io", span = { start = 1274, end = 1284 } }]
+related = [{ source = "@std.io", span = { start = 1296, end = 1306 } }]

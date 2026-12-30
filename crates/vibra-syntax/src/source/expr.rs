@@ -291,10 +291,12 @@ impl<'a> Postfix<'a> {
                 rest
             };
             for pair in rest.chunks_exact(2) {
-                if let Some(name) = name_of(pair[1], self.text) {
+                if let [dot, field] = pair
+                    && let Some(name) = name_of(field, self.text)
+                {
                     suffixes.push((
                         Suffix::Field(name),
-                        ByteSpan::new(pair[0].span().start(), pair[1].span().end()),
+                        ByteSpan::new(dot.span().start(), field.span().end()),
                     ));
                 }
             }

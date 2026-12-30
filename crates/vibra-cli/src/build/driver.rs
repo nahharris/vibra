@@ -11,7 +11,7 @@ use crate::args::parse;
 use crate::render::emit;
 
 const REVISION: &str =
-    "sha256:f7cad10c9fad51cf7417c9fbafaaa15579a1271ca5fdb42a11794918af5b885c";
+    "sha256:24877a5e6714ac8650da1e44345d6680463cf12126854abd8cd3fd245e7d8615";
 
 fn refusal(root: &Path, triple: &str, error: BuildError, code: &str) {
     let line = ["--format", "json", "build", "@app", "--target", triple];
@@ -261,7 +261,7 @@ fn rejected_budget(invocation: &crate::args::Invocation) {
     const BOUND: u64 = 1_536;
     crate::render::with_output_limit(BOUND, || {
         let response = super::run(invocation);
-        assert!(response.exhausted);
+        assert!(response.exhausted, "{:?}", response.diagnostics);
         assert_eq!(response.result, CommandOutcome::Diagnostics);
         assert_eq!(response.status, Status::Unknown);
         assert!(!response.limits.complete);

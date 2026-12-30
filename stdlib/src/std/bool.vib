@@ -2,74 +2,100 @@
 // connectives are ordinary members, so both operands are evaluated before a
 // call; `if` is the short-circuiting form.
 
-type Bool
-  = enum {false: {}
-  true: {}}
+type Bool = enum {false: {} true: {}}
   role @bool
   visibility @public
-  do fn not
-    {value: Self} negated: Self
-    visibility @public
-    do
-      match value case (Bool.true) do return false endcase case (Bool.false) do return true endcase endmatch
-  endfn
-  fn and
-    {left: Self right: Self} both: Self
-    visibility @public
-    do
-      match left case (Bool.true) do return right endcase case (Bool.false) do return false endcase endmatch
-  endfn
-  fn or
-    {left: Self right: Self} either: Self
-    visibility @public
-    do
-      match left case (Bool.true) do return true endcase case (Bool.false) do return right endcase endmatch
-  endfn
-  fn xor
-    {left: Self right: Self} exactlyOne: Self
-    visibility @public
-    do
-      match left
-        case (Bool.true) do
-          return (Bool.not right) endcase
-        case (Bool.false) do
-          return right endcase
-      endmatch
-  endfn
-  impl Equatable
-    do fn equal
-      {left: Self right: Self} same: Bool
+  do
+    fn not {value: Self} negated: Self
+      visibility @public
+      do
+        match value
+          case (Bool.true) do
+            return false
+          endcase
+          case (Bool.false) do
+            return true
+          endcase
+        endmatch
+    endfn
+    fn and {left: Self right: Self} both: Self
+      visibility @public
       do
         match left
           case (Bool.true) do
-            return right endcase
+            return right
+          endcase
           case (Bool.false) do
-            return (Bool.not right) endcase
+            return false
+          endcase
         endmatch
     endfn
-  endimpl
-  impl Ordered
-    do fn compare
-      {left: Self right: Self} order: Ordering
+    fn or {left: Self right: Self} either: Self
+      visibility @public
       do
         match left
-          case (Bool.false) do
-            match right
-              case (Bool.false) do
-                return (Ordering.equal) endcase
-              case (Bool.true) do
-                return (Ordering.less) endcase
-            endmatch endcase
           case (Bool.true) do
-            match right
-              case (Bool.false) do
-                return (Ordering.greater) endcase
-              case (Bool.true) do
-                return (Ordering.equal) endcase
-            endmatch endcase
+            return true
+          endcase
+          case (Bool.false) do
+            return right
+          endcase
         endmatch
     endfn
-  endimpl
+    fn xor {left: Self right: Self} exactlyOne: Self
+      visibility @public
+      do
+        match left
+          case (Bool.true) do
+            return (Bool.not right)
+          endcase
+          case (Bool.false) do
+            return right
+          endcase
+        endmatch
+    endfn
+    impl Equatable
+      do
+        fn equal {left: Self right: Self} same: Bool
+          do
+            match left
+              case (Bool.true) do
+                return right
+              endcase
+              case (Bool.false) do
+                return (Bool.not right)
+              endcase
+            endmatch
+        endfn
+    endimpl
+    impl Ordered
+      do
+        fn compare {left: Self right: Self} order: Ordering
+          do
+            match left
+              case (Bool.false) do
+                match right
+                  case (Bool.false) do
+                    return (Ordering.equal)
+                  endcase
+                  case (Bool.true) do
+                    return (Ordering.less)
+                  endcase
+                endmatch
+              endcase
+              case (Bool.true) do
+                match right
+                  case (Bool.false) do
+                    return (Ordering.greater)
+                  endcase
+                  case (Bool.true) do
+                    return (Ordering.equal)
+                  endcase
+                endmatch
+              endcase
+            endmatch
+        endfn
+    endimpl
 endtype
 
 let true: Bool = (Bool.true) visibility @public endlet

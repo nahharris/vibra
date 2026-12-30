@@ -157,7 +157,7 @@ fn a_revision_needs_exactly_one_toolchain_record() {
 /// computes from the bytes alone. The example files, library manifest
 /// and release field of the toolchain record are all inputs.
 const SCRIPT_REVISION_OF_HELLO: &str =
-    "sha256:cdcaf46402dbcf77fe945f2fa8cb48b5c1e0715a9b5b4bdfd4b771d096fd0f40";
+    "sha256:b89fdaa1b9657307ea6e0f570b491fe81c90b79e7f9aca8c5b574269c0060c60";
 
 #[test]
 fn the_script_agrees_with_the_engine() {

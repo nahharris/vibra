@@ -63,7 +63,7 @@ fn a_missing_role_is_a_fault() {
 fn a_repeated_role_is_a_fault() {
     let result = embedded_source("@std.result");
     let changed = format!(
-        "{result}\ntype Flag\n  case false\n  case true\n  role @bool\n  \
+        "{result}\ntype Flag\n   = enum {{false: {{}} true: {{}}}}\n  role @bool\n  \
          visibility @public\nendtype\n"
     );
     let error = load_with_module("@std.result", &changed);
@@ -95,9 +95,9 @@ fn a_missing_option_role_is_a_fault() {
 fn a_misshapen_role_is_a_fault() {
     let bool_module = embedded_source("@std.bool");
     let changed = bool_module
-        .replace("case false\n  case true\n", "case no\n  case yes\n")
-        .replace("Bool.true()", "Bool.yes()")
-        .replace("Bool.false()", "Bool.no()");
+        .replace("false: {} true: {}", "no: {}\n  yes: {}")
+        .replace("(Bool.true)", "(Bool.yes)")
+        .replace("(Bool.false)", "(Bool.no)");
     let notes = notes(load_with_module("@std.bool", &changed).as_ref());
     assert!(
         notes.contains(
@@ -112,8 +112,8 @@ fn a_misshapen_role_is_a_fault() {
 fn a_role_on_the_wrong_kind_of_declaration_is_a_fault() {
     let option = embedded_source("@std.option");
     let changed = format!(
-        "{option}\ninterface Walk\n  role @iter\n  visibility @public\n  type Item endtype\n  \
-         fn next\n    takes {{value: Self}}\n    returns step: (Option {{Item Self}})\n  endfn\n\
+        "{option}\ninterface Walk\n  role @iter\n  visibility @public\n  do type Item\n  \
+         fn next\n    {{value: Self}}\n    step: (Option {{Item Self}})\n\
          endinterface\n"
     );
     let notes = notes(load_with_module("@std.option", &changed).as_ref());
@@ -128,8 +128,8 @@ fn an_option_with_its_cases_reordered_is_misshapen() {
     let option = embedded_source("@std.option");
     let changed = replace_once(
         &option,
-        "  case none\n  case some {value: T}\n",
-        "  case some {value: T}\n  case none\n",
+        "none: {} some: {value: T}",
+        "some: {value: T} none: {}",
     );
     let notes = notes(load_with_module("@std.option", &changed).as_ref());
     assert!(
@@ -141,7 +141,7 @@ fn an_option_with_its_cases_reordered_is_misshapen() {
 #[test]
 fn an_iter_without_next_is_misshapen() {
     let iter = embedded_source("@std.iter");
-    let changed = iter.replacen("fn next\n", "fn advance\n", 1);
+    let changed = iter.replacen("fn next {", "fn advance {", 1);
     let notes = notes(load_with_module("@std.iter", &changed).as_ref());
     assert!(
         notes.contains("@iter: the declaration `Iter` does not have the shape"),

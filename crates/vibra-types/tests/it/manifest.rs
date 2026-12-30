@@ -111,8 +111,8 @@ fn a_native_symbol_is_a_fault() {
     let manifest = embedded_manifest();
     let with_native = replace_once(
         &manifest,
-        "nativeSymbol: []",
-        "nativeSymbol: [\"std.sort\"]",
+        "nativeSymbol = []",
+        "nativeSymbol = [\"std.sort\"]",
     );
     let notes = notes(load_with_manifest(&with_native).as_ref());
     assert!(
@@ -144,8 +144,11 @@ fn an_entry_without_a_module_is_a_fault() {
 #[test]
 fn a_manifest_field_outside_the_schema_is_a_fault() {
     let manifest = embedded_manifest();
-    let extra =
-        replace_once(&manifest, "nativeSymbol: []", "nativeSymbol: [] native: []");
+    let extra = replace_once(
+        &manifest,
+        "nativeSymbol = []",
+        "nativeSymbol = [] native = []",
+    );
     let error = load_with_manifest(&extra);
     assert!(error.is_some(), "an extra field must not load");
 }
@@ -154,7 +157,7 @@ fn a_manifest_field_outside_the_schema_is_a_fault() {
 fn language_roles_that_differ_from_the_claims_are_a_fault() {
     let manifest = embedded_manifest();
     let changed =
-        replace_once(&manifest, "languageRoles = [@option]", "languageRoles: []");
+        replace_once(&manifest, "languageRoles = [@option]", "languageRoles = []");
     let notes = notes(load_with_manifest(&changed).as_ref());
     assert!(
         notes

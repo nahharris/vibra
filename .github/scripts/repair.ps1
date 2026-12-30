@@ -13,7 +13,7 @@ $copy = Join-Path $root 'project under repair'
 $oracle = Join-Path $PSScriptRoot 'oracle'
 $before = Read-Json (Join-Path $oracle 'baseline.json')
 $after = Read-Json (Join-Path $oracle 'final.json')
-$pin = 'sha256:e9b7f0bd79174188247ee83c02bcd7d6fc11a63ae83936f7a2b3a691fae6f84e'
+$pin = 'sha256:19fb9c0448bbcc43564ae72b1c0f89d244de0a17b93e40158d2cafda2fdbfc54'
 $selector = '@tests.main."a read past the reader''s limit is logged as exceeded"'
 $schema = New-SchemaBundle $cli
 $triple = 'x86_64-pc-windows-msvc'
@@ -71,7 +71,7 @@ function Assert-VibraTests($Doc, [int]$Selected, [int]$Failed) {
     }
     $failure = $failures[0].failure
     $log = 'a.txt: 2 lines\nb.txt: 3 lines\nc.txt: limit exceeded\n2 notes, 5 lines\nmetric: absent\n'
-    $suffix = 'variant: @ok payload: {value: "' + $log + '"}}'
+    $suffix = 'variant = @ok payload = {value = "' + $log + '"}}'
     if ($failure.kind -cne 'assertion' -or $failure.assertion -cne 'assert.equal' -or
         !$failure.expected.EndsWith($suffix, [StringComparison]::Ordinal) -or
         !$failure.actual.Equals($failure.expected.Replace('c.txt: limit exceeded', 'c: limit exceeded'),
@@ -97,9 +97,9 @@ function Assert-VibraPlan($Doc, [bool]$Written) {
         $file.path -cne $modulePath -or $file.change -cne '@changed' -or
         $file.written -ne $Written -or $file.durable -ne $Written -or
         $Doc.payload.applied -ne $Written -or $plan.edits.Count -ne 1 -or
-        $edit.path -cne $modulePath -or $edit.span.start -ne 2455 -or
-        $edit.span.end -ne 2466 -or $edit.replacement -cne 'name') {
-        throw 'Expected only title(name) to change to name in the error branch.'
+        $edit.path -cne $modulePath -or $edit.span.start -ne 2408 -or
+        $edit.span.end -ne 2420 -or $edit.replacement -cne 'name') {
+        throw 'Expected only (title name) to change to name in the error branch.'
     }
 }
 
@@ -121,7 +121,7 @@ if ($source.payload.metadata.source.text -cne (Read-Text (Join-Path $copy $modul
     throw 'Query did not recover the seeded module and procedure.'
 }
 
-# Use the quoted replacement operand from turn 7 of the repair registration.
+# Use the quoted replacement operand for the current syntax.
 $operand = Read-Text (Join-Path $oracle 'operand.txt')
 $edit = @('edit', 'replace', '@gate.tally.readNote.do', $operand)
 $preview = Invoke-VibraObservation 'preview' ($edit + @('--expect-approval', $pin))

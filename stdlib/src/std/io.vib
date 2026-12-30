@@ -8,105 +8,99 @@
 
 use @std.policy.GrantLimits
 
-type IoError
-  = enum {invalidText: {}
+type IoError = enum {
+  invalidText: {}
   closed: {}
   other: {}
   denied: {}
   limitExceeded: {}
   unsupported: {}
-  outcomeUnknown: {}}
+  outcomeUnknown: {}
+}
   visibility @public
 endtype
 
 interface StdinText
   visibility @public
-  do proc read
-    {grant: Self max: U64} outcome: (Result Str IoError)
-    external @host
-    symbol "io.stdinText"
-  endproc
-  fn limit
-    {grant: Self limits: GrantLimits} narrowed: Self
-    external @compiler
-    symbol "grant.limit"
-  endfn
+  do
+    proc read {grant: Self max: U64} outcome: (Result Str IoError)
+      external @host
+      symbol "io.stdinText"
+    endproc
+    fn limit {grant: Self limits: GrantLimits} narrowed: Self
+      external @compiler
+      symbol "grant.limit"
+    endfn
 endinterface
 
 interface StdinBytes
   visibility @public
-  do proc read
-    {grant: Self max: U64} outcome: (Result Bytes IoError)
-    external @host
-    symbol "io.stdinBytes"
-  endproc
-  fn limit
-    {grant: Self limits: GrantLimits} narrowed: Self
-    external @compiler
-    symbol "grant.limit"
-  endfn
+  do
+    proc read {grant: Self max: U64} outcome: (Result Bytes IoError)
+      external @host
+      symbol "io.stdinBytes"
+    endproc
+    fn limit {grant: Self limits: GrantLimits} narrowed: Self
+      external @compiler
+      symbol "grant.limit"
+    endfn
 endinterface
 
 interface StdoutText
   visibility @public
-  do proc write
-    {grant: Self value: Str} outcome: (Result Void IoError)
-    external @host
-    symbol "io.stdoutText"
-  endproc
-  fn limit
-    {grant: Self limits: GrantLimits} narrowed: Self
-    external @compiler
-    symbol "grant.limit"
-  endfn
+  do
+    proc write {grant: Self value: Str} outcome: (Result Void IoError)
+      external @host
+      symbol "io.stdoutText"
+    endproc
+    fn limit {grant: Self limits: GrantLimits} narrowed: Self
+      external @compiler
+      symbol "grant.limit"
+    endfn
 endinterface
 
 interface StdoutBytes
   visibility @public
-  do proc write
-    {grant: Self value: Bytes} outcome: (Result Void IoError)
-    external @host
-    symbol "io.stdoutBytes"
-  endproc
-  fn limit
-    {grant: Self limits: GrantLimits} narrowed: Self
-    external @compiler
-    symbol "grant.limit"
-  endfn
+  do
+    proc write {grant: Self value: Bytes} outcome: (Result Void IoError)
+      external @host
+      symbol "io.stdoutBytes"
+    endproc
+    fn limit {grant: Self limits: GrantLimits} narrowed: Self
+      external @compiler
+      symbol "grant.limit"
+    endfn
 endinterface
 
 interface StderrText
   visibility @public
-  do proc write
-    {grant: Self value: Str} outcome: (Result Void IoError)
-    external @host
-    symbol "io.stderrText"
-  endproc
-  fn limit
-    {grant: Self limits: GrantLimits} narrowed: Self
-    external @compiler
-    symbol "grant.limit"
-  endfn
+  do
+    proc write {grant: Self value: Str} outcome: (Result Void IoError)
+      external @host
+      symbol "io.stderrText"
+    endproc
+    fn limit {grant: Self limits: GrantLimits} narrowed: Self
+      external @compiler
+      symbol "grant.limit"
+    endfn
 endinterface
 
 interface StderrBytes
   visibility @public
-  do proc write
-    {grant: Self value: Bytes} outcome: (Result Void IoError)
-    external @host
-    symbol "io.stderrBytes"
-  endproc
-  fn limit
-    {grant: Self limits: GrantLimits} narrowed: Self
-    external @compiler
-    symbol "grant.limit"
-  endfn
+  do
+    proc write {grant: Self value: Bytes} outcome: (Result Void IoError)
+      external @host
+      symbol "io.stderrBytes"
+    endproc
+    fn limit {grant: Self limits: GrantLimits} narrowed: Self
+      external @compiler
+      symbol "grant.limit"
+    endfn
 endinterface
 
 // Standard input read as text to its end: the concatenation of the reads of
 // 65,536 bytes up to the first empty one, or the first error.
-proc readAllText
-  {input: StdinText} outcome: (Result Str IoError)
+proc readAllText {input: StdinText} outcome: (Result Str IoError)
   performs {StdinText}
   visibility @public
   do
@@ -115,8 +109,7 @@ endproc
 
 // Standard input read as bytes to its end: the concatenation of the reads of
 // 65,536 bytes up to the first empty one, or the first error.
-proc readAllBytes
-  {input: StdinBytes} outcome: (Result Bytes IoError)
+proc readAllBytes {input: StdinBytes} outcome: (Result Bytes IoError)
   performs {StdinBytes}
   visibility @public
   do
@@ -124,22 +117,22 @@ proc readAllBytes
 endproc
 
 // One turn of `readAllText`: `read` is the text read so far.
-proc readTextAfter
-  {input: StdinText read: Str} outcome: (Result Str IoError)
+proc readTextAfter {input: StdinText read: Str} outcome: (Result Str IoError)
   performs {StdinText}
   do
     let chunk = try await (StdinText.read input 65536u64)
     match chunk
       case "" do
-        return (Result.ok value = read) endcase
+        return (Result.ok value = read)
+      endcase
       case _ do
-        return await (readTextAfter input (Str.concat read chunk)) endcase
+        return await (readTextAfter input (Str.concat read chunk))
+      endcase
     endmatch
 endproc
 
 // One turn of `readAllBytes`: `read` is the bytes read so far.
-proc readBytesAfter
-  {input: StdinBytes read: Bytes} outcome: (Result Bytes IoError)
+proc readBytesAfter {input: StdinBytes read: Bytes} outcome: (Result Bytes IoError)
   performs {StdinBytes}
   do
     let chunk = try await (StdinBytes.read input 65536u64)

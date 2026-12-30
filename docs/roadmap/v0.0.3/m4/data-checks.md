@@ -307,8 +307,9 @@ The syntax branch is collected in [PR 548](https://github.com/nahharris/vibra/pu
 - `expression_root::syntax_pass_on_every_executor` matched the interpreter,
   stepper and Windows native executor at both quotas on the six added
   executable rows. The [inventory](../../../../conformance/native-parity.tsv)
-  retains twelve pending Linux and macOS cells. No public build or
-  cross-host evidence is inferred from local native execution.
+  requires matches on all three hosts for these rows. These expectations
+  make a mismatch fail the gate. They do not establish macOS execution
+  or public build qualification.
 - The original study grader, audit, follow-up controls and pilot scorer
   exited successfully. See the [composition replay](composition/README.md)
   and [held-out project](heldout/README.md) for commands and limits.

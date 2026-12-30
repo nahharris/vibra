@@ -6,39 +6,38 @@
 
 use @std.policy.GrantLimits
 
-type TimeError
-  = enum {unavailable: {}
+type TimeError = enum {
+  unavailable: {}
   denied: {}
   limitExceeded: {}
   unsupported: {}
-  outcomeUnknown: {}}
+  outcomeUnknown: {}
+}
   visibility @public
 endtype
 
 interface WallClock
   visibility @public
-  do proc read
-    {grant: Self} outcome: (Result I64 TimeError)
-    external @host
-    symbol "time.nowWall"
-  endproc
-  fn limit
-    {grant: Self limits: GrantLimits} narrowed: Self
-    external @compiler
-    symbol "grant.limit"
-  endfn
+  do
+    proc read {grant: Self} outcome: (Result I64 TimeError)
+      external @host
+      symbol "time.nowWall"
+    endproc
+    fn limit {grant: Self limits: GrantLimits} narrowed: Self
+      external @compiler
+      symbol "grant.limit"
+    endfn
 endinterface
 
 interface MonotonicClock
   visibility @public
-  do proc read
-    {grant: Self} outcome: (Result U64 TimeError)
-    external @host
-    symbol "time.nowMonotonic"
-  endproc
-  fn limit
-    {grant: Self limits: GrantLimits} narrowed: Self
-    external @compiler
-    symbol "grant.limit"
-  endfn
+  do
+    proc read {grant: Self} outcome: (Result U64 TimeError)
+      external @host
+      symbol "time.nowMonotonic"
+    endproc
+    fn limit {grant: Self limits: GrantLimits} narrowed: Self
+      external @compiler
+      symbol "grant.limit"
+    endfn
 endinterface

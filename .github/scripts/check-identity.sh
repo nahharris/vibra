@@ -38,7 +38,7 @@ grep -F "dependency baseline exit 0, empty streams" "$log"
 grep -F "dependency reached exit 7, empty streams" "$log"
 grep -F "dependency unimported exit 0, empty streams" "$log"
 grep -F "approval sha256:" "$log" | grep -F "added alone, both exits 0"
-grep -F "linked with [" "$log" | grep -F "kind: @archive profile: @system" | sort -u
+grep -F "linked with [" "$log" | grep -F "kind = @archive profile = @system" | sort -u
 grep -F "foreign origins refused and restored, both swaps and damaged files rejected" "$log"
 grep -F "two distinct generations, identical executable and manifest" "$log"
 grep -E '^sample [^ ]+ semantic sha256:' "$log"

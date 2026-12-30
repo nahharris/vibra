@@ -1,12 +1,8 @@
 //! Deep nesting is read, formatted, and dropped without the host stack.
 //!
-//! `docs/spec/01-source-language.md`, "Canonical format", indents each
-//! nested form that does not fit one step of two spaces, so the canonical
-//! text of a document nested `n` deep holds about `n * n` bytes of
-//! indentation. The reader and the drop run at depth 100,000; the formatter
-//! runs at depth 3,000, where its output is about nine million bytes. Every
-//! run uses a thread whose stack is far smaller than any recursion over the
-//! depth would need, so a recursive reader, formatter, or drop overflows it.
+//! Canonical indentation saturates at 86 spaces on an 88-column line.
+//! Exercise reading and dropping at depth 100,000 and formatting at depth
+//! 3,000. A recursive implementation would overflow the small thread stack.
 
 use vibra_fmt::format_document;
 use vibra_syntax::{Document, parse_data, parse_source, tree_document};
@@ -19,7 +15,7 @@ const FORMAT_DEPTH: usize = 3_000;
 const STACK: usize = 256 * 1024;
 
 /// The documents nested `depth` deep: data `[[…]]`, and source module
-/// values whose initializers are `[[…]]` and `do do … enddo enddo`.
+/// values whose initializers are `[[…]]` and `block block … endblock endblock`.
 fn documents(depth: usize) -> [(bool, String); 3] {
     [
         (
@@ -38,8 +34,8 @@ fn documents(depth: usize) -> [(bool, String); 3] {
             true,
             format!(
                 "let x: I32 = {}1i32{}",
-                "do ".repeat(depth),
-                " enddo".repeat(depth)
+                "block ".repeat(depth),
+                " endblock".repeat(depth)
             ),
         ),
     ]
@@ -91,8 +87,15 @@ fn deeply_nested_source_and_data_survive() {
         for (source, text) in documents(FORMAT_DEPTH) {
             let once = format_document(&read(source, &text)).expect("a formatted text");
             assert!(
-                once.len() > FORMAT_DEPTH * FORMAT_DEPTH,
+                once.lines().count() > FORMAT_DEPTH,
                 "the nesting is laid out"
+            );
+            assert_eq!(
+                once.lines()
+                    .map(|line| line.len() - line.trim_start().len())
+                    .max(),
+                Some(86),
+                "indentation saturates at the last two-space step"
             );
             let twice =
                 format_document(&read(source, &once)).expect("a formatted text");

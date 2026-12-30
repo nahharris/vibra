@@ -18,8 +18,8 @@ import tempfile
 import time
 
 CASE = Path("conformance/cases/TOOL/V2-TOOL-build-second/tree")
-SEMANTIC = "sha256:dc9ec755ca4a27b057925f8ba4f845f2c7eff74e20a8116835d9945d6c2f6044"
-REVISION = "sha256:544b3285530d92ca322719bbc7f57f9bd146c67e93f459c1b6337b21ebafb56b"
+SEMANTIC = "sha256:485de961d8d234ae274fc9db0b3273c06cc7e5d5029aa07481fdc771c4f386bc"
+REVISION = "sha256:231d0f2c760c67ae9ff8801139038bffd9777ecf8ad2b1ef932b3f92a1635ddc"
 
 
 def require(condition, detail):
@@ -130,14 +130,14 @@ def build(checkout, install, triple, fixed):
     require(not previous.exists() and not previous.is_symlink(), "unexpected previous build")
     require(payload["artifactIdentity"] == digest(exe), "wrong executable digest")
     if os.name == "nt":
-        options = 'options: ["/NOLOGO" "/MACHINE:X64" "/SUBSYSTEM:CONSOLE" "/Brepro"]'
+        options = 'options = ["/NOLOGO" "/MACHINE:X64" "/SUBSYSTEM:CONSOLE" "/Brepro"]'
         require(payload["manifest"].count(options) == 1, "missing reproducible MSVC options")
     runtime = digest(archive.read_bytes())
-    archive_input = f'{{kind: @archive profile: @system digest: "{runtime}"}}'
-    linked = re.search(r' inputs: \[\{kind: @object digest: "(sha256:[0-9a-f]{64})"\} '
+    archive_input = f'{{kind = @archive profile = @system digest = "{runtime}"}}'
+    linked = re.search(r' inputs = \[\{kind = @object digest = "(sha256:[0-9a-f]{64})"\} '
                        + re.escape(archive_input) + r' ', payload["manifest"])
     require(linked is not None, "expected the object followed by the exact system archive")
-    output_row = f'outputs: [{{path: "{name}" digest: "{payload["artifactIdentity"]}"}}]'
+    output_row = f'outputs = [{{path = "{name}" digest = "{payload["artifactIdentity"]}"}}]'
     require(output_row in payload["manifest"], "embedded manifest does not describe this output")
     print(f"checkout {checkout} length {len(str(checkout))} generation {relative}")
     print(f"executable {len(exe)} bytes {digest(exe)} manifest {len(record)} bytes {digest(record)}")

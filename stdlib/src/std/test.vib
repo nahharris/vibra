@@ -44,48 +44,29 @@ use @std.random.RandomBytes
 
 interface TestWorld
   visibility @public
-  do proc directory
-    {world: Self files: (Dict RelativePath Str) = [=]} grants: {
-      readBytes: DirReadBytes
-      readText: DirReadText
-      list: DirList
-      writeBytes: DirWriteBytes
-      writeText: DirWriteText
-      stat: DirStat
-    }
-    external @host
-    symbol "testWorld.directory"
-  endproc
-  proc streams
-    {world: Self stdin: Str = ""} grants: {
-      stdinText: StdinText
-      stdinBytes: StdinBytes
-      stdoutText: StdoutText
-      stdoutBytes: StdoutBytes
-      stderrText: StderrText
-      stderrBytes: StderrBytes
-    }
-    external @host
-    symbol "testWorld.streams"
-  endproc
-  proc environment
-    {world: Self variables: (Dict Str Str) = [=] arguments: (List Str) = []} grants: {variables: EnvReadVar arguments: EnvReadArgs}
-    external @host
-    symbol "testWorld.environment"
-  endproc
-  proc clocks
-    {world: Self} grants: {wall: WallClock monotonic: MonotonicClock}
-    external @host
-    symbol "testWorld.clocks"
-  endproc
-  proc random
-    {world: Self} grant: RandomBytes
-    external @host
-    symbol "testWorld.random"
-  endproc
-  proc output
-    {world: Self} written: {stdout: Bytes stderr: Bytes}
-    external @host
-    symbol "testWorld.output"
-  endproc
+  do
+    proc directory {world: Self files: (Dict RelativePath Str) = [=]} grants: {readBytes: DirReadBytes readText: DirReadText list: DirList writeBytes: DirWriteBytes writeText: DirWriteText stat: DirStat}
+      external @host
+      symbol "testWorld.directory"
+    endproc
+    proc streams {world: Self stdin: Str = ""} grants: {stdinText: StdinText stdinBytes: StdinBytes stdoutText: StdoutText stdoutBytes: StdoutBytes stderrText: StderrText stderrBytes: StderrBytes}
+      external @host
+      symbol "testWorld.streams"
+    endproc
+    proc environment {world: Self variables: (Dict Str Str) = [=] arguments: (List Str) = []} grants: {variables: EnvReadVar arguments: EnvReadArgs}
+      external @host
+      symbol "testWorld.environment"
+    endproc
+    proc clocks {world: Self} grants: {wall: WallClock monotonic: MonotonicClock}
+      external @host
+      symbol "testWorld.clocks"
+    endproc
+    proc random {world: Self} grant: RandomBytes
+      external @host
+      symbol "testWorld.random"
+    endproc
+    proc output {world: Self} written: {stdout: Bytes stderr: Bytes}
+      external @host
+      symbol "testWorld.output"
+    endproc
 endinterface

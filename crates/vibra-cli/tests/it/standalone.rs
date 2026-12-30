@@ -10,8 +10,7 @@ use serde_json::Value;
 
 use crate::support::{BINARY, ENTRY, TempDir, VIBRA, single_document};
 
-const MATH: &str =
-    "fn answer {} n: I32 visibility @public do return 42i32 endfn\n";
+const MATH: &str = "fn answer {} n: I32 visibility @public do return 42i32 endfn\n";
 const TEST: &str = "use @std.assert\n\nuse @app.math\n\n\
     test \"answer\" {} do (assert.equal 42i32 (math.answer)) endtest\n";
 

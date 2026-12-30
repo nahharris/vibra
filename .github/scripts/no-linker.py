@@ -32,13 +32,13 @@ def stage(root):
     project = root / "project"
     shutil.copytree("conformance/cases/TOOL/V2-TOOL-build-default/tree", project)
     (project / "src/app/math.vib").write_text(
-        "fn answer returns n: I32 visibility @public do return 42i32 endfn\n",
+        "fn answer {} n: I32 visibility @public do return 42i32 endfn\n",
         encoding="utf-8",
     )
     (project / "tests").mkdir()
     (project / "tests/math.vib").write_text(
         'use @std.assert\n\nuse @app.math\n\n'
-        'test "answer" do assert.equal(42i32 math.answer()) endtest\n',
+        'test "answer" {} do (assert.equal 42i32 (math.answer)) endtest\n',
         encoding="utf-8",
     )
 

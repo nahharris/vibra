@@ -23,6 +23,6 @@
     {sourceId = "tests/main.vib" digest = "sha256:8e2de6c61f8a77ff52a3c6f41f098a0404e284715ae786bbd6beb3e1a16d72ef"}
   ]
   selection = [@tests.main."the summary counts each note and the total"]
-  toolchain = "sha256:537c908a3de51a2edc005b1d5cc1ff4d4a16e2236e888feccfd053b934633c5f"
+  toolchain = "sha256:df6c46aa61840945fde73c1088530f428dd7fe135ea1704b9128e9ea4e3164a3"
   signer = "x"
 }

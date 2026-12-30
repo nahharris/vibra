@@ -16,4 +16,4 @@ code = "@effect.outsideCeiling"
 level = "@error"
 source = "src/app/main.vib"
 span = { start = 121, end = 149 }
-related = [{ source = "src/app/main.vib", span = { start = 127, end = 149 } }, { source = "@std.io", span = { start = 2778, end = 2802 } }, { source = "@std.io", span = { start = 3331, end = 3362 } }]
+related = [{ source = "src/app/main.vib", span = { start = 127, end = 149 } }, { source = "@std.io", span = { start = 2838, end = 2862 } }, { source = "@std.io", span = { start = 3387, end = 3418 } }]

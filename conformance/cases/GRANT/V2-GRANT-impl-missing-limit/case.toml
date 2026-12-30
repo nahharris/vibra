@@ -16,4 +16,4 @@ code = "@type.missingAbstractMember"
 level = "@error"
 source = "src/app/main.vib"
 span = { start = 190, end = 206 }
-related = [{ source = "@std.fs", span = { start = 3783, end = 3788 } }]
+related = [{ source = "@std.fs", span = { start = 3893, end = 3898 } }]

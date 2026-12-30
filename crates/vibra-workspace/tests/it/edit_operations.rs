@@ -849,7 +849,7 @@ fn composition_sources() -> Vec<(String, Vec<String>)> {
 
 /// Every splice site of `sources`: a byte-range replacement or an insertion
 /// into a string, a `push_str` that writes no leaf of a built tree, or text
-/// bytes appended outside `parse`, which builds a fragment's host.
+/// bytes appended outside `parse_in_host`, which builds a fragment's host.
 fn splices(sources: &[(String, Vec<String>)]) -> Vec<String> {
     let mut found = Vec::new();
     for (path, lines) in sources {
@@ -885,9 +885,9 @@ fn splices(sources: &[(String, Vec<String>)]) -> Vec<String> {
             }
             if line.contains("extend_from_slice(")
                 && line.contains("as_bytes()")
-                && function != "parse"
+                && function != "parse_in_host"
             {
-                found.push(format!("{at} appends text outside `parse`"));
+                found.push(format!("{at} appends text outside `parse_in_host`"));
             }
         }
     }
@@ -925,7 +925,7 @@ fn a_splice_is_reported() {
     assert_eq!(found.len(), 3, "{found:#?}");
     assert!(found[0].contains("splice.rs:2 calls `replace_range(`"));
     assert!(found[1].contains("splice.rs:3 writes text"));
-    assert!(found[2].contains("splice.rs:4 appends text outside `parse`"));
+    assert!(found[2].contains("splice.rs:4 appends text outside `parse_in_host`"));
 }
 
 /// A model module whose `Shape` writes its cases, then `visibility`, as the

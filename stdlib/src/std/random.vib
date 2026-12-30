@@ -6,25 +6,25 @@
 
 use @std.policy.GrantLimits
 
-type RandomError
-  = enum {unavailable: {}
+type RandomError = enum {
+  unavailable: {}
   denied: {}
   limitExceeded: {}
   unsupported: {}
-  outcomeUnknown: {}}
+  outcomeUnknown: {}
+}
   visibility @public
 endtype
 
 interface RandomBytes
   visibility @public
-  do proc generate
-    {grant: Self count: U64} outcome: (Result Bytes RandomError)
-    external @host
-    symbol "random.generateBytes"
-  endproc
-  fn limit
-    {grant: Self limits: GrantLimits} narrowed: Self
-    external @compiler
-    symbol "grant.limit"
-  endfn
+  do
+    proc generate {grant: Self count: U64} outcome: (Result Bytes RandomError)
+      external @host
+      symbol "random.generateBytes"
+    endproc
+    fn limit {grant: Self limits: GrantLimits} narrowed: Self
+      external @compiler
+      symbol "grant.limit"
+    endfn
 endinterface

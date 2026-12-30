@@ -158,11 +158,11 @@ fn exercise_installation(profile: &Profile) {
     for (name, text) in [
         (
             "unknown-pin-field",
-            record.replace("  digest:", "  extra: true\n  digest:"),
+            record.replace("  digest =", "  extra = true\n  digest ="),
         ),
         (
             "duplicate-pin-field",
-            record.replace("  digest:", &format!("  digest = \"{hash}\"\n  digest =")),
+            record.replace("  digest =", &format!("  digest = \"{hash}\"\n  digest =")),
         ),
         ("noncanonical-pin", record.trim_end().to_owned()),
     ] {

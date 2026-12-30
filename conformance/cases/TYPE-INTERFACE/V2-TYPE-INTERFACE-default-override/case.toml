@@ -16,4 +16,4 @@ code = "@type.defaultOverride"
 level = "@error"
 source = "src/app/main.vib"
 span = { start = 196, end = 200 }
-related = [{ span = { start = 818, end = 822 } }]
+related = [{ span = { start = 802, end = 806 } }]

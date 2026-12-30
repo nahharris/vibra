@@ -8,48 +8,46 @@ use @std.iter.compareLexicographic
 type Bytes = (List U8)
   role @bytes
   visibility @public
-  do fn length
-    {value: Self} count: U64
-    visibility @public
-    external @compiler
-    symbol "bytes.length"
-  endfn
-  fn concat
-    {left: Self right: Self} joined: Self
-    visibility @public
-    external @compiler
-    symbol "bytes.concat"
-  endfn
-  fn slice
-    {value: Self start: U64 end: U64} part: (Option Self)
-    visibility @public
-    external @compiler
-    symbol "bytes.slice"
-  endfn
-  impl Equatable
-    do fn equal
-      {left: Self right: Self} same: Bool
+  do
+    fn length {value: Self} count: U64
+      visibility @public
       external @compiler
-      symbol "bytes.equal"
+      symbol "bytes.length"
     endfn
-  endimpl
-  impl Ordered
-    do fn compare
-      {left: Self right: Self} order: Ordering
+    fn concat {left: Self right: Self} joined: Self
+      visibility @public
+      external @compiler
+      symbol "bytes.concat"
+    endfn
+    fn slice {value: Self start: U64 end: U64} part: (Option Self)
+      visibility @public
+      external @compiler
+      symbol "bytes.slice"
+    endfn
+    impl Equatable
       do
-        return (compareLexicographic left right)
-    endfn
-  endimpl
-  impl Iter
-    do type Item = U8
-    fn next
-      {value: Self} step: (Option {Item Self})
+        fn equal {left: Self right: Self} same: Bool
+          external @compiler
+          symbol "bytes.equal"
+        endfn
+    endimpl
+    impl Ordered
       do
-        let (Bytes items) = value
-        let (Option.some value = {first rest}) = (Iter.next items) otherwise
-          return (Option.none)
-        endlet
-        return (Option.some value = {first (Bytes rest)})
-    endfn
-  endimpl
+        fn compare {left: Self right: Self} order: Ordering
+          do
+            return (compareLexicographic left right)
+        endfn
+    endimpl
+    impl Iter
+      do
+        type Item = U8
+        fn next {value: Self} step: (Option {Item Self})
+          do
+            let (Bytes items) = value
+            let (Option.some value = {first rest}) = (Iter.next items) otherwise
+              return (Option.none)
+            endlet
+            return (Option.some value = {first (Bytes rest)})
+        endfn
+    endimpl
 endtype

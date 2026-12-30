@@ -191,13 +191,13 @@ fn split_entries(items: &[CstNode], text: &str, delimiter: &str) -> Vec<Entry> {
         let form = match node.kind() {
             SyntaxKind::ReservedWord
                 if node.text(text) == "enum"
-                    && at(k + 1)
-                        .is_some_and(|(_, n)| n.kind() == SyntaxKind::Brace) =>
+                    && let Some((cases, group)) = at(k + 1)
+                    && group.kind() == SyntaxKind::Brace =>
             {
                 k += 2;
                 Form::Enum {
                     marker: index,
-                    cases: positions[k - 1],
+                    cases,
                 }
             }
             SyntaxKind::Identifier => {
@@ -633,7 +633,9 @@ fn visit(
         prefix.extend(contents.drain(..first).map(Slot::Ready));
         let mut head: Vec<_> = contents.drain(..=last - first).collect();
         if path {
-            let start = head[0].span().start();
+            let start = head
+                .first()
+                .map_or(span.start(), |item| item.span().start());
             prefix.push(Slot::Ready(CstNode::interior(
                 SyntaxKind::Path,
                 head,
@@ -776,7 +778,8 @@ fn operands(group: &CstNode) -> &[CstNode] {
     items
         .iter()
         .position(is_entry_item)
-        .map_or(&[], |index| &items[index + 1..])
+        .and_then(|index| items.get(index + 1..))
+        .unwrap_or_default()
 }
 
 /// A type expression: a view over its head node and the `(…)` applied to it.
@@ -856,16 +859,17 @@ impl<'a> TypeExpr<'a> {
             .collect();
         items
             .windows(2)
-            .filter(|pair| {
-                pair[0].kind() == SyntaxKind::ReservedWord
-                    && pair[0].text(text) == "enum"
-                    && pair[1].kind() == SyntaxKind::RecordType
-            })
-            .map(|pair| Self {
-                marker: Some(pair[0]),
-                head: pair[1],
-                applied: None,
-                text,
+            .filter_map(|pair| {
+                let [marker, head] = pair else { return None };
+                (marker.kind() == SyntaxKind::ReservedWord
+                    && marker.text(text) == "enum"
+                    && head.kind() == SyntaxKind::RecordType)
+                    .then_some(Self {
+                        marker: Some(marker),
+                        head,
+                        applied: None,
+                        text,
+                    })
             })
             .collect()
     }
@@ -1047,7 +1051,7 @@ pub(crate) fn read_type<'a>(
     } else {
         node
     };
-    if !matches!(
+    if !(matches!(
         head.kind(),
         SyntaxKind::Path
             | SyntaxKind::Atom
@@ -1055,8 +1059,8 @@ pub(crate) fn read_type<'a>(
             | SyntaxKind::RecordType
             | SyntaxKind::Inputs
             | SyntaxKind::Row
-    ) && !(head.kind() == SyntaxKind::Identifier
-        && Head::of(head.text(text)).is_some())
+    ) || (head.kind() == SyntaxKind::Identifier
+        && Head::of(head.text(text)).is_some()))
     {
         return None;
     }

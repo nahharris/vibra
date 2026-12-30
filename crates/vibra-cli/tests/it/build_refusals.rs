@@ -51,7 +51,7 @@ fn failed_payload(triple: &str) -> Value {
 }
 
 fn additional(target: &str) -> String {
-    BINARY.replace("] dependencies:", &format!(" {target}] dependencies:"))
+    BINARY.replace("] dependencies =", &format!(" {target}] dependencies ="))
 }
 
 #[test]
@@ -125,7 +125,7 @@ fn arguments_then_capture_then_selection_then_check_then_driver() {
     assert_eq!(span["start"], 0);
     assert_eq!(span["end"], 0);
     let revision =
-        "sha256:b647ae455ea4bd2fb49398211d0f139a240f281f857c5c08b819ad616d6ff2ba";
+        "sha256:24877a5e6714ac8650da1e44345d6680463cf12126854abd8cd3fd245e7d8615";
     assert_eq!(refused["workspaceRevision"], revision);
     let human = run_in(tree.path(), &["build", "--target", UNSUPPORTED]);
     assert_eq!(human.code, 3);

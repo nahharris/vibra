@@ -83,10 +83,7 @@ mod coordination {
             "held-check",
             &root,
             &[
-                (
-                    "src/app/main.vib",
-                    "fn f {} r: I32 do return 1i32 endfn\n",
-                ),
+                ("src/app/main.vib", "fn f {} r: I32 do return 1i32 endfn\n"),
                 ("lib/money/project.vibon", &money),
                 (
                     "lib/money/src/money/amount.vib",

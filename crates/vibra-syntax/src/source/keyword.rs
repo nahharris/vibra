@@ -61,7 +61,17 @@ pub const SECTIONS: &[&str] = &[
 ];
 
 /// The separators inside their constructs.
-pub const SEPARATORS: &[&str] = &["do", "elseif", "else", "otherwise", "case", "endcase", "endrequires", "endensures", "endinvariant"];
+pub const SEPARATORS: &[&str] = &[
+    "do",
+    "elseif",
+    "else",
+    "otherwise",
+    "case",
+    "endcase",
+    "endrequires",
+    "endensures",
+    "endinvariant",
+];
 
 /// The reserved words that are ordinary tokens of an expression.
 pub const EXPRESSION_WORDS: &[&str] = &["return", "try", "await", "void", "enum"];
@@ -94,12 +104,16 @@ pub const ADMISSIBLE_SECTIONS: &[(&str, &[&str])] = &[
             "doc",
         ],
     ),
-    ("interface", &["generic", "where", "role", "visibility", "doc"]),
+    (
+        "interface",
+        &["generic", "where", "role", "visibility", "doc"],
+    ),
     ("impl", &[]),
     (
         "fn",
         &[
-            "generic", "where",
+            "generic",
+            "where",
             "requires",
             "ensures",
             "visibility",
@@ -112,7 +126,8 @@ pub const ADMISSIBLE_SECTIONS: &[(&str, &[&str])] = &[
     (
         "proc",
         &[
-            "generic", "where",
+            "generic",
+            "where",
             "requires",
             "ensures",
             "performs",
@@ -123,7 +138,10 @@ pub const ADMISSIBLE_SECTIONS: &[(&str, &[&str])] = &[
         ],
     ),
     ("anonFn", &["generic", "where", "requires", "ensures"]),
-    ("anonProc", &["generic", "where", "requires", "ensures", "performs"]),
+    (
+        "anonProc",
+        &["generic", "where", "requires", "ensures", "performs"],
+    ),
     ("test", &["performs"]),
     ("let", &["visibility", "doc"]),
 ];

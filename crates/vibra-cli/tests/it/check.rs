@@ -5,8 +5,7 @@ use serde_json::{Value, json};
 use crate::support::{LIBRARY, TempDir, codes, envelope_in};
 
 const VALID: &str = "fn answer {} r: I32 do return 42i32 endfn";
-const MISMATCH: &str =
-    "fn answer {} r: I32 do let x: I32 = \"a\" return 42i32 endfn";
+const MISMATCH: &str = "fn answer {} r: I32 do let x: I32 = \"a\" return 42i32 endfn";
 
 const BINARY_AND_LIBRARY: &str = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"} {name = @hello kind = @bin root = \"src/hello\" entry = @hello.main.main effects = [] grants = [=]}] dependencies = [=]}";
 
@@ -240,7 +239,8 @@ fn check_revision_stable() {
     assert_ne!(first["workspaceRevision"], third["workspaceRevision"]);
 }
 
-const POS: &str = "fn pos {x: I32} r: I32 requires (Ordered.greater x 0i32) do return x endfn\n";
+const POS: &str =
+    "fn pos {x: I32} r: I32 requires (Ordered.greater x 0i32) do return x endfn\n";
 
 /// The status, kind, and rules of each obligation the payload carries.
 fn obligations(document: &Value) -> Vec<(String, String, Vec<String>)> {
@@ -281,8 +281,7 @@ fn check_sends_the_obligations_and_an_unestablished_one_is_unknown() {
             vec!["GUARD-1".to_owned()]
         )]
     );
-    let unproved =
-        format!("{POS}fn f {{y: I32}} r: I32 do return (pos y) endfn\n");
+    let unproved = format!("{POS}fn f {{y: I32}} r: I32 do return (pos y) endfn\n");
     let root = TempDir::project(
         "check-obligation-unknown",
         LIBRARY,
@@ -389,16 +388,14 @@ fn check_json_related_span_in_a_library_module() {
     assert_eq!(related.len(), 1);
     assert_eq!(
         span_of(&related[0]["span"]),
-        ("@std.fs".to_owned(), 5134, 5146, (216, 11), (216, 23))
+        ("@std.fs".to_owned(), 5314, 5326, (200, 11), (200, 23))
     );
 }
 
 /// The same with a primary span in a project file and related spans in the
 /// project file and twice in `@std.io`, the shape of case
-/// `V2-EFFECT-std-read-all-row`: the witness chain `io.readAllText(input)`
-/// (161 to 182), `readTextAfter(input "")` at bytes 2990 to 3013 of
-/// `stdlib/src/std/io.vib` (126:18 to 126:41), and
-/// `StdinText.read(input 65536u64)` at 3571 to 3601 (146:28 to 146:58).
+/// `V2-EFFECT-std-read-all-row`. The witness runs from `(io.readAllText input)`
+/// through `(readTextAfter input "")` to `(StdinText.read input 65536u64)`.
 #[test]
 fn check_json_related_spans_in_a_project_file_and_a_library_module() {
     let tree = corpus_tree("EFFECT", "V2-EFFECT-std-read-all-row");
@@ -424,8 +421,8 @@ fn check_json_related_spans_in_a_project_file_and_a_library_module() {
     assert_eq!(
         related[1..],
         [
-            ("@std.io".to_owned(), 2778, 2802, (113, 18), (113, 42)),
-            ("@std.io".to_owned(), 3331, 3362, (131, 27), (131, 58)),
+            ("@std.io".to_owned(), 2838, 2862, (107, 18), (107, 42)),
+            ("@std.io".to_owned(), 3387, 3418, (123, 27), (123, 58)),
         ]
     );
 }

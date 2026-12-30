@@ -198,10 +198,7 @@ fn check_under_a_pin_with_no_approval_is_refused() {
     let tree = crate::support::TempDir::project(
         "pinned-check",
         crate::support::LIBRARY,
-        &[(
-            "src/app/main.vib",
-            "fn f {} r: I32 do return 1i32 endfn\n",
-        )],
+        &[("src/app/main.vib", "fn f {} r: I32 do return 1i32 endfn\n")],
     );
     let (plain_code, plain) =
         crate::support::envelope_in(tree.path(), &["--format", "json", "check"]);

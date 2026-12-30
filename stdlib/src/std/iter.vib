@@ -5,163 +5,184 @@
 interface Iter
   role @iter
   visibility @public
-  do type Item
-  fn next
-    {value: Self} step: (Option {Item Self})
-  fn map
-    {value: Self f: (Fn {Item} Out)} mapped: (Iter Item = Out) generic {Out}
-    do
-      return (MappedIter source = value f = f)
-  endfn
-  fn filter
-    {value: Self keep: (Fn {Item} Bool)} filtered: (Iter Item = Item)
-    do
-      return (FilteredIter source = value keep = keep)
-  endfn
-  fn skip
-    {value: Self count: U64} skipped: (Iter Item = Item)
-    do
-      return (SkippedIter source = value count = count)
-  endfn
-  fn take
-    {value: Self count: U64} taken: (Iter Item = Item)
-    do
-      return (TakenIter source = value count = count)
-  endfn
-  fn collect
-    {value: Self} items: (List Item)
-    do
-      return (Iter.fold
-        value
-        []
-        lambda
-          {gathered: (List Item) item: Item} appended: (List Item)
-          do
-            return (List.append gathered item)
-        endlambda
-      )
-  endfn
-  fn fold
-    {value: Self initial: Acc step: (Fn {Acc Item} Acc)} folded: Acc generic {Acc}
-    do
-      match (Iter.next value)
-        case (Option.some value = {item rest}) do
-          return (Iter.fold rest (step initial item) step) endcase
-        case (Option.none) do
-          return initial endcase
-      endmatch
-  endfn
+  do
+    type Item
+    fn next {value: Self} step: (Option {Item Self})
+    fn map {value: Self f: (Fn {Item} Out)} mapped: (Iter Item = Out)
+      generic {Out}
+      do
+        return (MappedIter source = value f = f)
+    endfn
+    fn filter {value: Self keep: (Fn {Item} Bool)} filtered: (Iter Item = Item)
+      do
+        return (FilteredIter source = value keep = keep)
+    endfn
+    fn skip {value: Self count: U64} skipped: (Iter Item = Item)
+      do
+        return (SkippedIter source = value count = count)
+    endfn
+    fn take {value: Self count: U64} taken: (Iter Item = Item)
+      do
+        return (TakenIter source = value count = count)
+    endfn
+    fn collect {value: Self} items: (List Item)
+      do
+        return (
+          Iter.fold
+          value
+          []
+          lambda {gathered: (List Item) item: Item} appended: (List Item)
+            do
+              return (List.append gathered item)
+          endlambda
+        )
+    endfn
+    fn fold {value: Self initial: Acc step: (Fn {Acc Item} Acc)} folded: Acc
+      generic {Acc}
+      do
+        match (Iter.next value)
+          case (Option.some value = {item rest}) do
+            return (Iter.fold rest (step initial item) step)
+          endcase
+          case (Option.none) do
+            return initial
+          endcase
+        endmatch
+    endfn
 endinterface
 
 // The lexicographic order of two iterators: the first pair of items that
 // differ decides, by `Ordered.compare`, and an iterator that ends first is
 // less. `Str` and `Bytes` order themselves with it.
-fn compareLexicographic
-  {left: I right: I} order: Ordering generic {T I}
-  where T: Ordered where I: (Iter Item = T)
+fn compareLexicographic {left: I right: I} order: Ordering
+  generic {T I}
+  where T: Ordered
+  where I: (Iter Item = T)
   visibility @public
   do
     match (Iter.next left)
       case (Option.none) do
         match (Iter.next right)
           case (Option.none) do
-            return (Ordering.equal) endcase
+            return (Ordering.equal)
+          endcase
           case (Option.some value = _) do
-            return (Ordering.less) endcase
-        endmatch endcase
+            return (Ordering.less)
+          endcase
+        endmatch
+      endcase
       case (Option.some value = {leftItem leftRest}) do
         match (Iter.next right)
           case (Option.none) do
-            return (Ordering.greater) endcase
+            return (Ordering.greater)
+          endcase
           case (Option.some value = {rightItem rightRest}) do
             match (Ordered.compare leftItem rightItem)
               case (Ordering.equal) do
-                return (compareLexicographic leftRest rightRest) endcase
+                return (compareLexicographic leftRest rightRest)
+              endcase
               case order do
-                return order endcase
-            endmatch endcase
-        endmatch endcase
+                return order
+              endcase
+            endmatch
+          endcase
+        endmatch
+      endcase
     endmatch
 endfn
 
-type MappedIter = {source: (Iter Item = In) f: (Fn {In} Out)} generic {In Out}
+type MappedIter = {source: (Iter Item = In) f: (Fn {In} Out)}
+  generic {In Out}
   visibility @public
   representation @private
-  do impl Iter
-    do type Item = Out
-    fn next
-      {value: Self} step: (Option {Item Self})
+  do
+    impl Iter
       do
-        let (MappedIter source = inner f = f) = value
-        let (Option.some value = {item rest}) = (Iter.next inner) otherwise
-          return (Option.none)
-        endlet
-        return (Option.some value = {(f item) (MappedIter source = rest f = f)})
-    endfn
-  endimpl
+        type Item = Out
+        fn next {value: Self} step: (Option {Item Self})
+          do
+            let (MappedIter source = inner f = f) = value
+            let (Option.some value = {item rest}) = (Iter.next inner) otherwise
+              return (Option.none)
+            endlet
+            return (Option.some value = {(f item) (MappedIter source = rest f = f)})
+        endfn
+    endimpl
 endtype
 
-type FilteredIter = {source: (Iter Item = T) keep: (Fn {T} Bool)} generic {T}
+type FilteredIter = {source: (Iter Item = T) keep: (Fn {T} Bool)}
+  generic {T}
   visibility @public
   representation @private
-  do impl Iter
-    do type Item = T
-    fn next
-      {value: Self} step: (Option {Item Self})
+  do
+    impl Iter
       do
-        let (FilteredIter source = inner keep = keep) = value
-        let (Option.some value = {item rest}) = (Iter.next inner) otherwise
-          return (Option.none)
-        endlet
-        let remainder = (FilteredIter source = rest keep = keep)
-        if (keep item) do
-          return (Option.some value = {item remainder})
-        else
-          return (Iter.next remainder)
-        endif
-    endfn
-  endimpl
+        type Item = T
+        fn next {value: Self} step: (Option {Item Self})
+          do
+            let (FilteredIter source = inner keep = keep) = value
+            let (Option.some value = {item rest}) = (Iter.next inner) otherwise
+              return (Option.none)
+            endlet
+            let remainder = (FilteredIter source = rest keep = keep)
+            if (keep item) do
+              return (Option.some value = {item remainder})
+            else
+              return (Iter.next remainder)
+            endif
+        endfn
+    endimpl
 endtype
 
-type SkippedIter = {source: (Iter Item = T) count: U64} generic {T}
+type SkippedIter = {source: (Iter Item = T) count: U64}
+  generic {T}
   visibility @public
   representation @private
-  do impl Iter
-    do type Item = T
-    fn next
-      {value: Self} step: (Option {Item Self})
+  do
+    impl Iter
       do
-        let (SkippedIter source = inner count = count) = value
-        let (Option.some value = {item rest}) = (Iter.next inner) otherwise
-          return (Option.none)
-        endlet
-        if (Equatable.equal count 0u64) do
-          return (Option.some value = {item (SkippedIter source = rest count = 0u64)})
-        else
-          return (Iter.next (SkippedIter source = rest count = (U64.sub count 1u64)))
-        endif
-    endfn
-  endimpl
+        type Item = T
+        fn next {value: Self} step: (Option {Item Self})
+          do
+            let (SkippedIter source = inner count = count) = value
+            let (Option.some value = {item rest}) = (Iter.next inner) otherwise
+              return (Option.none)
+            endlet
+            if (Equatable.equal count 0u64) do
+              return (
+                Option.some
+                value = {item (SkippedIter source = rest count = 0u64)}
+              )
+            else
+              return (
+                Iter.next
+                (SkippedIter source = rest count = (U64.sub count 1u64))
+              )
+            endif
+        endfn
+    endimpl
 endtype
 
-type TakenIter = {source: (Iter Item = T) count: U64} generic {T}
+type TakenIter = {source: (Iter Item = T) count: U64}
+  generic {T}
   visibility @public
   representation @private
-  do impl Iter
-    do type Item = T
-    fn next
-      {value: Self} step: (Option {Item Self})
+  do
+    impl Iter
       do
-        let (TakenIter source = inner count = count) = value
-        if (Equatable.equal count 0u64) do
-          return (Option.none)
-        else
-          let (Option.some value = {item rest}) = (Iter.next inner) otherwise
-            return (Option.none)
-          endlet
-          let remainder = (TakenIter source = rest count = (U64.sub count 1u64))
-          return (Option.some value = {item remainder})
-        endif
-    endfn
-  endimpl
+        type Item = T
+        fn next {value: Self} step: (Option {Item Self})
+          do
+            let (TakenIter source = inner count = count) = value
+            if (Equatable.equal count 0u64) do
+              return (Option.none)
+            else
+              let (Option.some value = {item rest}) = (Iter.next inner) otherwise
+                return (Option.none)
+              endlet
+              let remainder = (TakenIter source = rest count = (U64.sub count 1u64))
+              return (Option.some value = {item remainder})
+            endif
+        endfn
+    endimpl
 endtype

@@ -1497,9 +1497,14 @@ pub fn compose(
                     Some(parent)
                         if Construct::new(parent, text)
                             .is_some_and(|form| form.closer().is_some())
-                            && parent.children()[first..end].iter().any(|n| {
-                                opens_section(n, text).is_some_and(|w| w != "=")
-                            })
+                            && parent
+                                .children()
+                                .get(first..end)
+                                .unwrap_or_default()
+                                .iter()
+                                .any(|n| {
+                                    opens_section(n, text).is_some_and(|w| w != "=")
+                                })
                             && !parent.children().iter().enumerate().any(
                                 |(i, n)| {
                                     !(first..end).contains(&i)

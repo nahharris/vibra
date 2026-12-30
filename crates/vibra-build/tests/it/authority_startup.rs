@@ -764,7 +764,7 @@ fn a_random_source_never_supplies_a_missing_stream() {
                     let ready = calls
                         .find_map(|line| opened(line, "\"/dev/random\""))
                         .unwrap_or_else(|| panic!("no readiness check: {log}"));
-                    let closed_ready = format!("(close {ready})");
+                    let closed_ready = format!("close({ready})");
                     assert!(
                         calls.any(|line| line.starts_with(&closed_ready)
                             && line.ends_with("= 0")),
@@ -773,7 +773,7 @@ fn a_random_source_never_supplies_a_missing_stream() {
                     let fd = calls
                         .find_map(|line| opened(line, "\"/dev/urandom\""))
                         .unwrap_or_else(|| panic!("no fallback open: {log}"));
-                    let closed_source = format!("(close {fd})");
+                    let closed_source = format!("close({fd})");
                     assert!(
                         !calls.any(|line| line.starts_with(&closed_source)),
                         "{log}"

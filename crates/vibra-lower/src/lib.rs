@@ -1140,7 +1140,6 @@ fn guard_items<'p>(
     let guards = entry_guard
         .iter()
         .map(|guard| (form::ENTRY_GUARD, guard))
-        .into_iter()
         .chain(exit_guard.map(|exit| (form::EXIT_GUARD, &exit.guard)));
     for (name, guard) in guards {
         let Guard {

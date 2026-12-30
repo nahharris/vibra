@@ -683,7 +683,13 @@ fn the_semantic_identity_hashes_the_portable_record() {
             vector.semantic_identity
         );
         assert_eq!(manifest.text("semanticIdentity"), vector.semantic_identity);
-        for absent in ["triple =", "evidence =", "platform =", "outputs =", "Identity ="] {
+        for absent in [
+            "triple =",
+            "evidence =",
+            "platform =",
+            "outputs =",
+            "Identity =",
+        ] {
             assert!(!portable.contains(absent), "{absent}");
         }
     }

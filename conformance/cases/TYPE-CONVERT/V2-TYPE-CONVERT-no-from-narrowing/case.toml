@@ -16,4 +16,4 @@ code = "@type.unsatisfiedBound"
 level = "@error"
 source = "src/app/main.vib"
 span = { start = 36, end = 38 }
-related = [{ span = { start = 2925, end = 2929 } }]
+related = [{ span = { start = 3183, end = 3187 } }]

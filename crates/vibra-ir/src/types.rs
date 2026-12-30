@@ -1005,40 +1005,6 @@ impl fmt::Display for Type {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{is_atom_path, is_atom_text};
-
-    #[test]
-    fn a_singleton_is_validated_by_the_parts_of_its_canonical_text() {
-        for text in [
-            "ok",
-            "tests.main.\"counts\"",
-            "a.\"\"",
-            "k.(1)",
-            "x.({a: \"s\" b: [2 1]}).(@y)",
-            "(@(@a))",
-            "a.(\")\")",
-            "a.(['('])",
-        ] {
-            assert!(is_atom_text(text), "{text}");
-        }
-        for text in [
-            "", "a.", ".a", "1", "a..b", "a.\"b", "a.()", "a.(1", "a.(1))", "a.([1)]",
-            "a b", "a.(1)x",
-        ] {
-            assert!(!is_atom_text(text), "{text}");
-        }
-    }
-
-    #[test]
-    fn an_entity_path_stays_word_only() {
-        assert!(is_atom_path("std.io"));
-        assert!(!is_atom_path("std.\"io\""));
-        assert!(!is_atom_path("k.(1)"));
-    }
-}
-
 /// Decode the canonical anonymous enum path for source diagnostics.
 fn enum_display(path: &str, arguments: &[Type]) -> Option<String> {
     let mut parts = path.strip_prefix("enum.Case.")?.split(".Case.");
@@ -1071,4 +1037,38 @@ fn enum_display(path: &str, arguments: &[Type]) -> Option<String> {
         .next()
         .is_none()
         .then(|| format!("enum {{{}}}", cases.join(" ")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_atom_path, is_atom_text};
+
+    #[test]
+    fn a_singleton_is_validated_by_the_parts_of_its_canonical_text() {
+        for text in [
+            "ok",
+            "tests.main.\"counts\"",
+            "a.\"\"",
+            "k.(1)",
+            "x.({a: \"s\" b: [2 1]}).(@y)",
+            "(@(@a))",
+            "a.(\")\")",
+            "a.(['('])",
+        ] {
+            assert!(is_atom_text(text), "{text}");
+        }
+        for text in [
+            "", "a.", ".a", "1", "a..b", "a.\"b", "a.()", "a.(1", "a.(1))", "a.([1)]",
+            "a b", "a.(1)x",
+        ] {
+            assert!(!is_atom_text(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn an_entity_path_stays_word_only() {
+        assert!(is_atom_path("std.io"));
+        assert!(!is_atom_path("std.\"io\""));
+        assert!(!is_atom_path("k.(1)"));
+    }
 }

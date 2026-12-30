@@ -133,7 +133,7 @@ impl<'a> Construct<'a> {
     pub fn contents(&self) -> &'a [CstNode] {
         let children = self.node.children();
         if self.positional_only() {
-            return &children[1..];
+            return children.get(1..).unwrap_or_default();
         }
         children
             .get(1..children.len().saturating_sub(1))

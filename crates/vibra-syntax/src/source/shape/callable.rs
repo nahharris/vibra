@@ -648,11 +648,10 @@ impl<'t> Level<'t> {
             }
             if self.next_is_mark("=") && bare {
                 if let Some(span) = name
-                    && self.diagnostics.get(before).is_some_and(|d| {
-                        d.code() == DiagnosticCode::NameReservedDeclaration
-                    })
+                    && let Some(diagnostic) = self.diagnostics.get_mut(before)
+                    && diagnostic.code() == DiagnosticCode::NameReservedDeclaration
                 {
-                    self.diagnostics[before] = Diagnostic::new(
+                    *diagnostic = Diagnostic::new(
                         DiagnosticCode::NameReservedLabel,
                         span,
                         "a reserved word cannot name a defaulted parameter",

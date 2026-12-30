@@ -130,11 +130,10 @@ fn is_expression_construct(node: &CstNode, text: &str) -> bool {
     let Some(construct) = Construct::new(node, text) else {
         return false;
     };
-    match construct.keyword() {
-        "if" | "match" | "block" => true,
-        "lambda" | "procLambda" => true,
-        _ => false,
-    }
+    matches!(
+        construct.keyword(),
+        "if" | "match" | "block" | "lambda" | "procLambda"
+    )
 }
 
 /// Whether a nested `fn` or `proc` is named: its first word is a name.
@@ -209,15 +208,16 @@ pub(crate) fn parameter_clause(
             && brace.kind() == SyntaxKind::Brace
         {
             let names = significant(brace.children());
-            if names.len() > 2
-                && names[1..names.len() - 1].iter().all(|n| {
+            if let [_, inner @ .., _] = names.as_slice()
+                && !inner.is_empty()
+                && inner.iter().all(|n| {
                     matches!(
                         n.kind(),
                         SyntaxKind::Identifier | SyntaxKind::ReservedWord
                     )
                 })
             {
-                for name in &names[1..names.len() - 1] {
+                for name in inner {
                     report_declared_name(name, text, sink);
                 }
                 return CstNode::interior(SyntaxKind::TypeParams, items, span.start());

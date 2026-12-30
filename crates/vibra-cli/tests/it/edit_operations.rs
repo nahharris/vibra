@@ -218,7 +218,11 @@ fn a_resulting_error_returns_the_plan() {
     let directory = tree("edit-cli-resulting");
     let (code, document) = edit(
         &directory,
-        &["replace", "@app.math.double.signature", "\"{n: I32} twice: I64\""],
+        &[
+            "replace",
+            "@app.math.double.signature",
+            "\"{n: I32} twice: I64\"",
+        ],
     );
     assert_eq!(code, 1, "{document}");
     assert_eq!(document["result"], "@command.diagnostics");

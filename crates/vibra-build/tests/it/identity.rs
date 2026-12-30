@@ -597,8 +597,8 @@ control!(
 
         let mut recipient = descriptor(&zero.object);
         let donor = MAIN.replace(
-            "return ExitCode",
-            "let _ = (Equatable.equal 0u8 0u8) return ExitCode",
+            "return (ExitCode",
+            "let _ = (Equatable.equal 0u8 0u8) return (ExitCode",
         );
         let other = build(profile, root, "origins", PROJECT, &donor);
         let foreign = descriptor(&other.object);
@@ -642,9 +642,9 @@ fn bindings(project: &str) -> String {
         let text = after(start, end);
         digest(format!("vibraRecipeIdentityV2\0{text}").as_bytes())
     };
-    let args = recipe("@args: ", " @notes: ");
-    let notes = recipe("@notes: ", "]}] dependencies:");
-    let policy = digest(after("policy = ", " after:").as_bytes());
+    let args = recipe("@args = ", " @notes = ");
+    let notes = recipe("@notes = ", "]}] dependencies =");
+    let policy = digest(after("policy = ", " after =").as_bytes());
     format!(
         r#"[{{leaf = @args recipe = "{args}"}} {{leaf = @notes recipe = "{notes}" policy = "{policy}"}}]"#
     )

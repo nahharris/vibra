@@ -16,4 +16,4 @@ code = "@type.missingAbstractMember"
 level = "@error"
 source = "src/app/main.vib"
 span = { start = 69, end = 78 }
-related = [{ span = { start = 287, end = 291 } }]
+related = [{ span = { start = 291, end = 295 } }]

@@ -159,8 +159,8 @@ fn char_is_ascii_alphabetic() {
 fn char_is_ascii_whitespace() {
     let source = "fn main {} r: {Bool Bool Bool Bool Bool Bool} do \
                   return {(Char.isAsciiWhitespace ' ') (Char.isAsciiWhitespace '\\t') \
-                  (Char.isAsciiWhitespace '\\n') Char.isAsciiWhitespace('\\r') \
-                  Char.isAsciiWhitespace('\\u{B}') Char.isAsciiWhitespace('\\u{A0}')} endfn\n";
+                  (Char.isAsciiWhitespace '\\n') (Char.isAsciiWhitespace '\\r') \
+                  (Char.isAsciiWhitespace '\\u{B}') (Char.isAsciiWhitespace '\\u{A0}')} endfn\n";
     assert_eq!(
         value(source),
         bools(&[true, true, true, true, false, false])
@@ -194,7 +194,7 @@ fn str_to_utf8() {
 #[test]
 fn str_from_utf8() {
     let source = "use @std.core.ConversionError\n\
-                  fn main returns r: {(Result Str ConversionError) (Result Str ConversionError) \
+                  fn main {} r: {(Result Str ConversionError) (Result Str ConversionError) \
                   (Result Str ConversionError)} do \
                   return {(Str.fromUtf8 (Bytes [195u8 169u8])) (Str.fromUtf8 (Bytes [237u8 160u8 128u8])) \
                   (Str.fromUtf8 (Bytes [195u8]))} endfn\n";
@@ -211,7 +211,7 @@ fn str_from_utf8() {
 #[test]
 fn str_constructor_and_pattern() {
     let source = "fn main {} r: {Str (List Char)} do \
-                  let (Str scalars) be \"hé\" endlet \
+                  let (Str scalars) = \"hé\" \
                   return {(Str ['a' 'é']) scalars} endfn\n";
     assert_eq!(value(source), tuple(vec![text("aé"), chars("hé")]));
 }
@@ -252,7 +252,7 @@ fn bytes_concat() {
 #[test]
 fn bytes_slice() {
     let source = "fn main {} r: {(Option Bytes) (Option Bytes) (Option Bytes)} do \
-                  let b be (Bytes [1u8 2u8 3u8]) endlet \
+                  let b = (Bytes [1u8 2u8 3u8]) \
                   return {(Bytes.slice b 1u64 3u64) (Bytes.slice b 0u64 4u64) (Bytes.slice b 2u64 1u64)} \
                   endfn\n";
     assert_eq!(
@@ -264,7 +264,7 @@ fn bytes_slice() {
 #[test]
 fn bytes_constructor_and_pattern() {
     let source = "fn main {} r: {Bytes (List U8)} do \
-                  let (Bytes items) be (Str.toUtf8 \"é\") endlet \
+                  let (Bytes items) = (Str.toUtf8 \"é\") \
                   return {(Bytes [7u8]) items} endfn\n";
     assert_eq!(
         value(source),
@@ -298,27 +298,26 @@ fn bytes_equatable_and_ordered() {
 #[test]
 fn list_literal() {
     let source = "fn main {} r: {(List I32) (List I32)} do \
-                  let empty: (List I32) be [] endlet return {[3i32 1i32 2i32] empty} endfn\n";
+                  let empty: (List I32) = [] return {[3i32 1i32 2i32] empty} endfn\n";
     assert_eq!(value(source), tuple(vec![i32s(&[3, 1, 2]), i32s(&[])]));
 }
 
 #[test]
 fn list_length() {
-    let source =
-        "fn main {} r: U64 do return (List.length [1i32 2i32 3i32]) endfn\n";
+    let source = "fn main {} r: U64 do return (List.length [1i32 2i32 3i32]) endfn\n";
     assert_eq!(value(source), Value::U64(3));
 }
 
 #[test]
 fn list_append() {
-    let source =
-        "fn main {} r: (List I32) do return (List.append [1i32] 2i32) endfn\n";
+    let source = "fn main {} r: (List I32) do return (List.append [1i32] 2i32) endfn\n";
     assert_eq!(value(source), i32s(&[1, 2]));
 }
 
 #[test]
 fn list_concat() {
-    let source = "fn main {} r: (List I32) do return (List.concat [1i32] [2i32 3i32]) endfn\n";
+    let source =
+        "fn main {} r: (List I32) do return (List.concat [1i32] [2i32 3i32]) endfn\n";
     assert_eq!(value(source), i32s(&[1, 2, 3]));
 }
 
@@ -356,7 +355,7 @@ fn dict_entries() {
 #[test]
 fn dict_next() {
     let source = "fn main {} r: {(Option {{Str I32} (Dict Str I32)}) (Option {{Str I32} (Dict Str I32)})} do \
-                  let empty: (Dict Str I32) be [=] endlet \
+                  let empty: (Dict Str I32) = [=] \
                   return {(Iter.next [\"b\" = 1i32 \"a\" = 2i32]) (Iter.next empty)} endfn\n";
     assert_eq!(
         value(source),
@@ -376,11 +375,11 @@ fn dict_next() {
 fn probe_source(result: &str, body: &str) -> String {
     format!(
         "fn main {{}} r: {result} do return {body} endfn\n\
-         fn spin takes {{n: U64}} returns r: U64 do \
+         fn spin {{n: U64}} r: U64 do \
          if (Equatable.equal n 0u64) do return 0u64 else return (spin (U64.sub n 1u64)) endif endfn\n\
-         type Probe of U64\n  impl Ordered\n    fn compare\n      takes {{left: Self right: Self}}\n      \
-         returns order: Ordering\n      do\n        let (Probe a) be left endlet\n        \
-         let (Probe b) be right endlet\n        \
+         type Probe = U64\n  do impl Ordered\n    do fn compare\n      {{left: Self right: Self}}\n      \
+         order: Ordering\n      do\n        let (Probe a) = left\n        \
+         let (Probe b) = right\n        \
          return (Ordered.compare (U64.add a (spin 500u64)) b)\n    endfn\n  endimpl\nendtype\n"
     )
 }
@@ -389,11 +388,11 @@ fn probe_source(result: &str, body: &str) -> String {
 fn ordered_default_members_call_compare_once_per_pair() {
     let one = reductions(&probe_source(
         "Ordering",
-        "Ordered.compare(Probe(1u64) Probe(2u64))",
+        "(Ordered.compare (Probe 1u64) (Probe 2u64))",
     ));
     let two = reductions(&probe_source(
         "{Ordering Ordering}",
-        "{Ordered.compare(Probe(1u64) Probe(2u64)) Ordered.compare(Probe(1u64) Probe(2u64))}",
+        "{(Ordered.compare (Probe 1u64) (Probe 2u64)) (Ordered.compare (Probe 1u64) (Probe 2u64))}",
     ));
     let cost = two - one;
     assert!(cost > 1000, "a compare costs {cost} reductions");
@@ -402,11 +401,11 @@ fn ordered_default_members_call_compare_once_per_pair() {
         (measured + cost / 2).saturating_sub(one) / cost + 1
     };
     for member in ["less", "lessOrEqual", "greater", "greaterOrEqual"] {
-        let body = format!("Ordered.{member}(Probe(1u64) Probe(2u64))");
+        let body = format!("(Ordered.{member} (Probe 1u64) (Probe 2u64))");
         assert_eq!(calls("Bool", &body), 1, "{member}");
     }
     for member in ["min", "max"] {
-        let body = format!("Ordered.{member}(Probe(1u64) Probe(2u64))");
+        let body = format!("(Ordered.{member} (Probe 1u64) (Probe 2u64))");
         assert_eq!(calls("Probe", &body), 1, "{member}");
     }
     // The lower bound first; the upper bound only when the value is not
@@ -414,14 +413,14 @@ fn ordered_default_members_call_compare_once_per_pair() {
     assert_eq!(
         calls(
             "Bool",
-            "Ordered.inRange(Probe(0u64) Probe(1u64) Probe(3u64))"
+            "(Ordered.inRange (Probe 0u64) (Probe 1u64) (Probe 3u64))"
         ),
         1
     );
     assert_eq!(
         calls(
             "Bool",
-            "Ordered.inRange(Probe(2u64) Probe(1u64) Probe(3u64))"
+            "(Ordered.inRange (Probe 2u64) (Probe 1u64) (Probe 3u64))"
         ),
         2
     );
@@ -430,13 +429,13 @@ fn ordered_default_members_call_compare_once_per_pair() {
 #[test]
 fn ordered_min_and_max_return_the_left_operand_on_a_tie() {
     let source = "fn main {} r: {Str Str} do \
-                  let left be (Keyed key = 1u8 tag = \"left\") endlet \
-                  let right be (Keyed key = 1u8 tag = \"right\") endlet \
-                  let (Keyed key = _ tag = least) be (Ordered.min left right) endlet \
-                  let (Keyed key = _ tag = greatest) be (Ordered.max left right) endlet \
+                  let left = (Keyed key = 1u8 tag = \"left\") \
+                  let right = (Keyed key = 1u8 tag = \"right\") \
+                  let (Keyed key = _ tag = least) = (Ordered.min left right) \
+                  let (Keyed key = _ tag = greatest) = (Ordered.max left right) \
                   return {least greatest} endfn\n\
-                  type Keyed of {key: U8 tag: Str}\n  impl Ordered\n    fn compare\n      \
-                  takes {left: Self right: Self}\n      returns order: Ordering\n      do\n        \
+                  type Keyed = {key: U8 tag: Str}\n  do impl Ordered\n    do fn compare\n      \
+                  {left: Self right: Self}\n      order: Ordering\n      do\n        \
                   return (Ordered.compare left.key right.key)\n    endfn\n  endimpl\nendtype\n";
     assert_eq!(value(source), tuple(vec![text("left"), text("left")]));
 }
@@ -446,28 +445,27 @@ fn ordered_min_and_max_return_the_left_operand_on_a_tie() {
 fn bool_source(body: &str) -> String {
     format!(
         "fn main {{}} r: Bool do return {body} endfn\n\
-         fn costly takes {{n: U64}} returns r: Bool do \
+         fn costly {{n: U64}} r: Bool do \
          if (Equatable.equal n 0u64) do return true else return (costly (U64.sub n 1u64)) endif endfn\n"
     )
 }
 
 #[test]
 fn bool_operations_evaluate_both_operands() {
-    let cheap = reductions(&bool_source("costly(0u64)"));
-    let spun = reductions(&bool_source("costly(500u64)"));
+    let cheap = reductions(&bool_source("(costly 0u64)"));
+    let spun = reductions(&bool_source("(costly 500u64)"));
     let cost = spun - cheap;
     assert!(cost > 1000, "the spin costs {cost} reductions");
     for (operation, decided) in [("and", "false"), ("or", "true"), ("xor", "true")] {
         let quick = reductions(&bool_source(&format!(
-            "Bool.{operation}({decided} costly(0u64))"
+            "(Bool.{operation} {decided} (costly 0u64))"
         )));
         let slow = reductions(&bool_source(&format!(
-            "Bool.{operation}({decided} costly(500u64))"
+            "(Bool.{operation} {decided} (costly 500u64))"
         )));
         assert_eq!(slow - quick, cost, "{operation}");
     }
-    let short = reductions(&bool_source(
-        "if false then costly(500u64) else false endif",
-    ));
+    let short =
+        reductions(&bool_source("if false do (costly 500u64) else false endif"));
     assert!(short < cheap + cost / 2, "`if` evaluates one branch");
 }

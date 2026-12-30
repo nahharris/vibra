@@ -363,7 +363,10 @@ fn test_parse_error_first() {
     // Chapter 07, "Recovery": no `fn` is open, so the `endfn` at bytes
     // 12..17 closes nothing and is reported at itself; the `test` opened at
     // bytes 0..4 is never closed and is reported at its opener.
-    let root = project("test-parse", &[("tests/math.vib", "test \"x\" {} do endfn")]);
+    let root = project(
+        "test-parse",
+        &[("tests/math.vib", "test \"x\" {} do endfn")],
+    );
     let (code, document) = test(&root, &[]);
     assert_eq!(code, 1, "{document}");
     assert_eq!(document["result"], "@command.diagnostics");
@@ -401,7 +404,10 @@ fn test_selector_parses_one_module() {
     let one = "use @std.assert\n\ntest \"one\" {} do (assert.true true) endtest\n";
     let root = project(
         "test-one-module",
-        &[("tests/a.vib", one), ("tests/b.vib", "test \"x\" {} do endfn")],
+        &[
+            ("tests/a.vib", one),
+            ("tests/b.vib", "test \"x\" {} do endfn"),
+        ],
     );
     let (code, document) = test(&root, &["@tests.a.\"one\""]);
     assert_eq!(code, 0, "{document}");
@@ -696,10 +702,10 @@ fn test_trace_origin_in_a_library_module() {
             event["origin"],
             json!({
                 "sourceId": "@std.io",
-                "start": 3325,
-                "end": 3362,
-                "startPosition": {"line": 131, "column": 21},
-                "endPosition": {"line": 131, "column": 58},
+                "start": 3381,
+                "end": 3418,
+                "startPosition": {"line": 123, "column": 21},
+                "endPosition": {"line": 123, "column": 58},
             })
         );
     }

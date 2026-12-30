@@ -2,22 +2,20 @@
 // compiler intrinsic registry, whose owner is `assert`; a use outside the
 // `@tests` unit is rejected. A false assertion ends the running test.
 
-fn true
-  {condition: Bool} done: Void
+fn true {condition: Bool} done: Void
   visibility @public
   external @compiler
   symbol "assert.true"
 endfn
 
-fn false
-  {condition: Bool} done: Void
+fn false {condition: Bool} done: Void
   visibility @public
   external @compiler
   symbol "assert.false"
 endfn
 
-fn equal
-  {expected: T actual: T} done: Void generic {T}
+fn equal {expected: T actual: T} done: Void
+  generic {T}
   where T: Encodable
   visibility @public
   external @compiler

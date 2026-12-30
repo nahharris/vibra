@@ -606,7 +606,9 @@ pub(crate) fn match_constructs(
         if token.kind.is_trivia() {
             continue;
         }
-        let next = tokens[index + 1..]
+        let next = tokens
+            .get(index + 1..)
+            .unwrap_or_default()
             .iter()
             .find(|next| !next.kind.is_trivia())
             .and_then(|next| next.span.text(text))

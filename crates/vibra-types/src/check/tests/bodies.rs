@@ -365,10 +365,14 @@ fn main {} r: Bool do return (pick true false) endfn\n";
 
 #[test]
 fn positional_enum_payloads_keep_their_shape() {
-    let encoded=run("type Mark = enum {point: I32}\nfn main {} r: Mark do return (Mark.point 3i32) endfn\n").unwrap();
+    let encoded = run(
+        "type Mark = enum {point: I32}\nfn main {} r: Mark do return (Mark.point 3i32) endfn\n",
+    );
     assert!(
-        encoded.ends_with("variant = @point argument = 3i32}}"),
-        "{encoded}"
+        encoded
+            .as_ref()
+            .is_ok_and(|text| text.ends_with("variant = @point argument = 3i32}}")),
+        "{encoded:?}"
     );
     let tuple = "type Mark = enum {point: {I32 I32} done: Void}
 fn main {} r: I32 do
