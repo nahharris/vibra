@@ -375,7 +375,7 @@ fn await_at_any_depth_of_a_test_body() -> Result<(), String> {
 fn await_in_an_anonymous_fn_of_a_test_body() -> Result<(), String> {
     let test = "use @std.assert\nuse @app.math\n\
                 test \"anon\" do \
-                let f be fn returns r: I32 do return await (math.double 1i32) endfn endlet \
+                let f be lambda returns r: I32 do return await (math.double 1i32) endlambda endlet \
                 (assert.equal 2i32 (f)) endtest\n";
     let result = in_tests(MATH, test)?;
     assert_eq!(
@@ -542,8 +542,8 @@ fn an_anonymous_proc_gives_no_result_fact() -> Result<(), String> {
     // a result fact, however its plan is awaited.
     let source = with_need(
         "proc run returns r: I32 do \
-         let f be proc returns r: I32 ensures (Ordered.greater r 0i32) do \
-         return 1i32 endproc endlet \
+         let f be procLambda returns r: I32 ensures (Ordered.greater r 0i32) do \
+         return 1i32 endprocLambda endlet \
          return (need await (f)) endproc",
     );
     assert_eq!(

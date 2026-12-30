@@ -460,7 +460,7 @@ fn invariant_checks_the_raw_path() {
 
 #[test]
 fn wrapper_with_constant_consequence() {
-    agrees("type Good of U8 where fn takes {n: U8} returns b: Bool do return (Bool.true) endfn else 0u8 endtype
+    agrees("type Good of U8 where lambda takes {n: U8} returns b: Bool do return (Bool.true) endlambda else 0u8 endtype
           fn sample returns r: (Result Good U8) do return (Good 1u8) endfn",
         Value::Variant { case: "ok".into(), fields: vec![("value".into(), Value::Wrapper(Box::new(Value::U8(1))))] });
 }

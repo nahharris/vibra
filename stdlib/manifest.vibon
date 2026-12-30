@@ -44,7 +44,7 @@
     }
     {
       path = @std.iter
-      digest = "sha256:f944587a00afc7e73944b428cf62b1adbb79cdd54b15d4ea51c15eaf6e3bbecc"
+      digest = "sha256:5e0ba0a0776bce73b6554d55dc1a195c1334f3206730f6ac11266301f687c0b5"
       languageRoles = [@iter]
     }
     {

@@ -857,11 +857,12 @@ fn a_module_value_is_a_name_a_type_and_no_fallback() {
 
 #[test]
 fn an_anonymous_callable_is_read_in_the_callable_grammar() {
-    let text = "let f: (Fn {} I32) be fn returns r: I32 do return 1i32 endfn endlet";
+    let text =
+        "let f: (Fn {} I32) be lambda returns r: I32 do return 1i32 endlambda endlet";
     assert!(diagnostics(text).is_empty());
     // Without `do`, it is invalid at its closer.
-    let text = "let f: (Fn {} Void) be fn returns r: Void endfn endlet";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 42, 47)]);
+    let text = "let f: (Fn {} Void) be lambda returns r: Void endlambda endlet";
+    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 46, 55)]);
     // A named declaration is no expression.
     let text = "let f: U8 be type A of U8 endtype endlet";
     assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 13, 33)]);

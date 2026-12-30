@@ -550,9 +550,9 @@ fn ingress_private_factory_checks_the_instantiated_representation() {
         type Token(T) of {T Bool}
           visibility @public
           representation @private
-          where fn takes {raw: {T Bool}} returns ok: Bool do
+          where lambda takes {raw: {T Bool}} returns ok: Bool do
             let {_ flag} be raw endlet return flag
-          endfn else 9u8
+          endlambda else 9u8
         endtype
         fn make takes {flag: Bool} returns r: (Result (Token U8) U8)
           visibility @public

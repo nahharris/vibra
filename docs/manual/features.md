@@ -20,7 +20,11 @@ Apply types and match constructors in the same direction. For example,
 `(List (Option U8))` is a list of optional bytes, and `(Option.some value = x)`
 matches a present value. Associated type choices use `=` in `(Iter Item = U8)`.
 The [type tests](../../crates/vibra-syntax/tests/it/types.rs) cover type
-operands and ordering. Declaration headers and arm bodies remain in progress.
+operands and ordering. For anonymous callables, pair `lambda` with `endlambda` and
+`procLambda` with `endprocLambda`. Reserve `fn` and `proc` for named
+declarations. The [callable tests](../../crates/vibra-syntax/tests/it/callable.rs)
+exercise both forms and reject mismatched closers. Declaration headers
+and arm bodies remain in progress.
 
 Other examples below describe the last integrated CLI. A new spelling is
 supported only once its reader, checker, tools and conformance cases land together.

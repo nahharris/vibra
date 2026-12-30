@@ -417,7 +417,7 @@ fn wrappers_require_one_cell_and_the_checked_representation() {
     // A bare `where` was proved where the value was built, and a `where …
     // else` value exists only where its predicate held: either value is its
     // representation.
-    let bare = program("type Good of U8 where fn takes {n: U8} returns b: Bool do return (Bool.true) endfn endtype
+    let bare = program("type Good of U8 where lambda takes {n: U8} returns b: Bool do return (Bool.true) endlambda endtype
         fn main returns r: Good do return (Good 1u8) endfn");
     let one = Tree::new(vec![
         Node::Object {
@@ -436,7 +436,7 @@ fn wrappers_require_one_cell_and_the_checked_representation() {
         .document(&one, &[])
         .expect("encoded");
     assert!(document.contains("path = @app.main.Good "), "{document}");
-    let fallible = program("type Good of U8 where fn takes {n: U8} returns b: Bool do return (Bool.true) endfn else 0u8 endtype
+    let fallible = program("type Good of U8 where lambda takes {n: U8} returns b: Bool do return (Bool.true) endlambda else 0u8 endtype
         fn main returns r: Good do let (Result.ok value = good) be (Good 1u8) endlet return good endfn");
     let document = Rendering::of_entry(&fallible)
         .expect("a fallible invariant is converted")
@@ -1988,7 +1988,7 @@ fn product_roots() -> Vec<(&'static str, String, Value)> {
         (
             "V2-RUNTIME-root-proved-wrapper",
             product_source(
-                "type Small of U8 where fn takes {n: U8} returns ok: Bool do return (Ordered.less n 9u8) endfn endtype\n",
+                "type Small of U8 where lambda takes {n: U8} returns ok: Bool do return (Ordered.less n 9u8) endlambda endtype\n",
                 "Small",
                 "Small(2u8)",
             ),
@@ -1997,7 +1997,7 @@ fn product_roots() -> Vec<(&'static str, String, Value)> {
         (
             "V2-RUNTIME-root-proved-record",
             product_source(
-                "type Range of {high: U8 low: U8} where fn takes {r: {high: U8 low: U8}} returns ok: Bool do return (Ordered.lessOrEqual r.low r.high) endfn endtype\n",
+                "type Range of {high: U8 low: U8} where lambda takes {r: {high: U8 low: U8}} returns ok: Bool do return (Ordered.lessOrEqual r.low r.high) endlambda endtype\n",
                 "Range",
                 "Range(low: 1u8 high: 2u8)",
             ),
@@ -2006,7 +2006,7 @@ fn product_roots() -> Vec<(&'static str, String, Value)> {
         (
             "V2-RUNTIME-root-proved-tuple",
             product_source(
-                "type Pair of {U8 Str} where fn takes {p: {U8 Str}} returns ok: Bool do return (Bool.true) endfn endtype\n",
+                "type Pair of {U8 Str} where lambda takes {p: {U8 Str}} returns ok: Bool do return (Bool.true) endlambda endtype\n",
                 "Pair",
                 "Pair(1u8 \"x\")",
             ),

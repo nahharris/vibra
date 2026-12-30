@@ -117,13 +117,13 @@ fn an_anonymous_callable_sees_the_locals_before_it_only() {
         inside(later, "return g endfn", "g"),
         &[],
     );
-    let earlier = "fn f returns r: (Fn {I32} I32) do let g be 1i32 endlet return fn takes {x: I32} returns y: I32 do return g endfn endfn\n";
+    let earlier = "fn f returns r: (Fn {I32} I32) do let g be 1i32 endlet return lambda takes {x: I32} returns y: I32 do return g endlambda endfn\n";
     assert_clean(&resolve_main(earlier));
 }
 
 #[test]
 fn an_anonymous_callable_sees_an_enclosing_local() {
-    let text = "fn f returns r: (Fn {I32} I32) do let outer be 1i32 endlet return fn takes {x: I32} returns y: I32 do return (I32.add x outer) endfn endfn\n";
+    let text = "fn f returns r: (Fn {I32} I32) do let outer be 1i32 endlet return lambda takes {x: I32} returns y: I32 do return (I32.add x outer) endlambda endfn\n";
     let resolution = resolve_main(text);
     assert_clean(&resolution);
     assert!(has_reference(
@@ -387,7 +387,7 @@ fn a_constant_module_value_is_a_constant_pattern() {
 /// is an anonymous `proc` is not constant.
 #[test]
 fn a_module_value_holding_a_function_is_constant() {
-    let anonymous = "let inc: (Fn {I32} I32) be fn takes {x: I32} returns r: I32 do return x endfn endlet\nfn f takes {g: (Fn {I32} I32)} returns r: I32 do match g case inc return 1i32 case _ return 0i32 endmatch endfn\n";
+    let anonymous = "let inc: (Fn {I32} I32) be lambda takes {x: I32} returns r: I32 do return x endlambda endlet\nfn f takes {g: (Fn {I32} I32)} returns r: I32 do match g case inc return 1i32 case _ return 0i32 endmatch endfn\n";
     let resolution = resolve_main(anonymous);
     assert_clean(&resolution);
     assert!(has_reference(
@@ -403,7 +403,7 @@ fn a_module_value_holding_a_function_is_constant() {
         inside(named, "case inc", "inc"),
         &main_id("", K::Value, "inc"),
     ));
-    let procedure = "let one: (Proc {} I32) be proc returns r: I32 do return 1i32 endproc endlet\nfn f takes {g: (Proc {} I32)} returns r: I32 do match g case one return 1i32 case _ return 0i32 endmatch endfn\n";
+    let procedure = "let one: (Proc {} I32) be procLambda returns r: I32 do return 1i32 endprocLambda endlet\nfn f takes {g: (Proc {} I32)} returns r: I32 do match g case one return 1i32 case _ return 0i32 endmatch endfn\n";
     assert_one(
         &resolve_main(procedure),
         C::NameRedeclaration,
@@ -525,7 +525,7 @@ fn a_prelude_spelling_is_reserved_at_every_binder_site_and_still_binds() {
             name,
         );
         let anonymous = format!(
-            "fn f returns r: (Fn {{I32}} I32) do return fn takes {{{name}: I32}} returns y: I32 do return {name} endfn endfn\n"
+            "fn f returns r: (Fn {{I32}} I32) do return lambda takes {{{name}: I32}} returns y: I32 do return {name} endlambda endfn\n"
         );
         reserved(
             &anonymous,

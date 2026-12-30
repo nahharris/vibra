@@ -105,6 +105,17 @@ passed its build-time review. After refreshing type spans the combined
 the old macro sections including `given`. Reconcile the implementation,
 grammar and table during the declaration cutover. Keep the test active.
 
+## Anonymous callable openers
+
+Use `lambda` and `procLambda` in expression position. The lexer recognizes
+their own typed closers. The expression reader no longer infers anonymity
+from the token after `fn` or `proc`. Signature and clause changes remain open.
+The source conversion covered 207 anonymous callables in 191 files.
+The `expr:: callable:: anonymous` host selection passed 43 syntax and 13
+formatter tests. The `reserved_word lexer::` selection passed 15 syntax
+tests. After adjusting the affected spans, all 215 cases above passed
+with the new openers. These checks do not cover the remaining M4 forms.
+
 ## Remaining checks
 
 Revisit fixtures with embedded source, edits, origin maps, approvals and

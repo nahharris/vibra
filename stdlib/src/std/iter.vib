@@ -41,12 +41,12 @@ interface Iter
       return (Iter.fold
         value
         []
-        fn
+        lambda
           takes {gathered: (List Item) item: Item}
           returns appended: (List Item)
           do
             return (List.append gathered item)
-        endfn
+        endlambda
       )
   endfn
   fn fold(Acc)

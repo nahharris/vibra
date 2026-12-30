@@ -5,12 +5,12 @@ fn shifted
     let more be (List.append items 0u64) endlet
     return (Iter.map
       items
-      fn
+      lambda
         takes {n: U64}
         returns r: U64
         do
           return (U64.add n (List.length more))
-      endfn
+      endlambda
     )
 endfn
 

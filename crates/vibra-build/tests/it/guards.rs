@@ -52,10 +52,10 @@ const GUARDS: &str = "use @std.process.ExitCode
     endfn
     fn weigh takes {o: Out w: I32} returns r: I32 do return (I32.mul o.v w) endfn
     proc main returns code: ExitCode do
-      let c be fn takes {x: U8} returns s: Out
+      let c be lambda takes {x: U8} returns s: Out
         requires (allowed x) else (denied)
         ensures (never s) else (replace)
-        do return (body x) endfn endlet
+        do return (body x) endlambda endlet
       let held: Sized be (A 1u8) endlet
       let d1 be (I32.add (weigh (c 0u8) 1i32) (weigh (apply c 1u8) 10i32)) endlet
       let d2 be (I32.add d1 (weigh (Sized.size held 0u8) 100i32)) endlet

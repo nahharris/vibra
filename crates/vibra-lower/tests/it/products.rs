@@ -678,7 +678,7 @@ fn an_unproved_or_refuted_invariant_is_no_program_to_lower() {
 /// the order of its declaration where the predicate fails.
 #[test]
 fn a_constant_of_a_product_with_a_bare_invariant_is_built() {
-    let declarations = "type Problem of {code: U8 at: U8} where fn takes {p: {at: U8 code: U8}} returns ok: Bool do return (Bool.true) endfn endtype
+    let declarations = "type Problem of {code: U8 at: U8} where lambda takes {p: {at: U8 code: U8}} returns ok: Bool do return (Bool.true) endlambda endtype
         type Good of U8 where accepted else (Problem at = 3u8 code = 7u8) endtype
         fn accepted takes {n: U8} returns ok: Bool do return (Equatable.equal n 1u8) endfn";
     let source = format!(

@@ -4,11 +4,11 @@ fn main
     return (Iter.fold
       [2i32 5i32]
       10i32
-      fn
+      lambda
         takes {acc: I32 item: I32}
         returns next: I32
         do
           return (I32.sub (I32.mul acc 10i32) item)
-      endfn
+      endlambda
     )
 endfn

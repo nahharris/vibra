@@ -228,11 +228,11 @@ fn captures_and_the_source_live_as_long_as_an_adapter() {
           return (Iter.map
             (Iter.filter
               base
-              fn takes {n: U64} returns r: Bool do
+              lambda takes {n: U64} returns r: Bool do
                 return (Equatable.equal (List.length names) 2u64)
-              endfn
+              endlambda
             )
-            fn takes {n: U64} returns r: U64 do return (U64.add n (List.length more)) endfn
+            lambda takes {n: U64} returns r: U64 do return (U64.add n (List.length more)) endlambda
           )
         endfn
         fn sample returns r: {(List U64) (List U64) (List U64)} do

@@ -10,11 +10,11 @@ fn main
   returns r: U8
   do
     let reader be
-      fn
+      lambda
         returns r: U8
         do
           return shared
-      endfn
+      endlambda
     endlet
     let first be (direct) endlet
     let second be (reader) endlet

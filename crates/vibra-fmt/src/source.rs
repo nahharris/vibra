@@ -759,9 +759,9 @@ mod tests {
     fn an_operand_keeps_its_token_order_and_its_anonymous_constructs() {
         assert_eq!(
             layout(
-                "let f: (Fn {} I32) visibility @public be fn returns r: I32 do return 1i32 endfn endlet"
+                "let f: (Fn {} I32) visibility @public be lambda returns r: I32 do return 1i32 endlambda endlet"
             ),
-            "let f: (Fn {} I32)\n  visibility @public\n  be\n    fn\n      returns r: I32\n      do\n        return 1i32\n    endfn\nendlet\n"
+            "let f: (Fn {} I32)\n  visibility @public\n  be\n    lambda\n      returns r: I32\n      do\n        return 1i32\n    endlambda\nendlet\n"
         );
     }
 
@@ -871,13 +871,13 @@ mod tests {
     fn an_anonymous_callable_breaks_like_a_declaration() {
         assert_eq!(
             layout(
-                "let f: (Fn {} I32) be fn returns r: I32 do return 1i32 endfn endlet"
+                "let f: (Fn {} I32) be lambda returns r: I32 do return 1i32 endlambda endlet"
             ),
-            "let f: (Fn {} I32) be\n  fn\n    returns r: I32\n    do\n      return 1i32\n  endfn\nendlet\n"
+            "let f: (Fn {} I32) be\n  lambda\n    returns r: I32\n    do\n      return 1i32\n  endlambda\nendlet\n"
         );
         assert_eq!(
-            layout("let f: (Fn {} Void) be fn endfn endlet"),
-            "let f: (Fn {} Void) be fn endfn endlet\n"
+            layout("let f: (Fn {} Void) be lambda endlambda endlet"),
+            "let f: (Fn {} Void) be lambda endlambda endlet\n"
         );
     }
 

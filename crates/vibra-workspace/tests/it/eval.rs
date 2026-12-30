@@ -34,7 +34,7 @@ let limit: I32 be 1i32 endlet\n\
 fn current returns r: I32 do return limit endfn\n";
 
 /// The types and functions of `@app.model`.
-const MODEL: &str = "type Positive of I32 where fn takes {raw: I32} returns ok: Bool do return (Ordered.greater raw 0i32) endfn endtype\n\
+const MODEL: &str = "type Positive of I32 where lambda takes {raw: I32} returns ok: Bool do return (Ordered.greater raw 0i32) endlambda endtype\n\
 type UserId of U64 endtype\n\
 type User of {name: Str id: UserId}\n  \
 fn nameLength takes {user: Self} returns n: U64 do return (Str.length user.name) endfn\n\

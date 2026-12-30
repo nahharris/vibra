@@ -4,12 +4,12 @@ fn main returns r: U8 do
 endfn
 
 type Pair of {U8 U8}
-  where fn
+  where lambda
     takes {p: {U8 U8}}
     returns ok: Bool
     do
       return (Bool.true)
-  endfn
+  endlambda
 endtype
 
 fn first returns r: U8 do return 1u8 endfn

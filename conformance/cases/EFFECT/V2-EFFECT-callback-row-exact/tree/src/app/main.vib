@@ -29,4 +29,4 @@ proc note takes {m: Memory} returns done: Void performs {Log} do
 endproc
 proc emit takes {line: Str sink: (Proc {Str} Void {Log})} returns d: Void performs {Log} do return await (sink line) endproc
 proc quiet takes {line: Str} returns d: Void do return void endproc
-proc run takes {m: Memory} returns d: Void performs {Log} do return await (emit "x" proc takes {line: Str} returns d: Void performs {Log} do return await (Log.append m line) endproc) endproc
+proc run takes {m: Memory} returns d: Void performs {Log} do return await (emit "x" procLambda takes {line: Str} returns d: Void performs {Log} do return await (Log.append m line) endprocLambda) endproc

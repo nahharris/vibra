@@ -27,11 +27,11 @@ fn adjust
   do
     return (mapOptional
       item
-      fn
+      lambda
         takes {value: I32}
         returns next: I32
         do
           return (I32.add (clampPositive value) offset)
-      endfn
+      endlambda
     )
 endfn

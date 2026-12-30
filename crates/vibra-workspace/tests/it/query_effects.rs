@@ -490,7 +490,7 @@ fn an_unresolved_import_leaves_the_effects_of_a_sound_body() {
 #[test]
 fn inside_an_anonymous_fn_the_enclosing_body_is_the_fn() {
     let text = "proc main returns r: I32 do\n  \
-                let twice be fn takes {n: I32} returns m: I32 do return (I32.add n n) endfn endlet\n  \
+                let twice be lambda takes {n: I32} returns m: I32 do return (I32.add n n) endlambda endlet\n  \
                 return (twice 1i32)\nendproc\n";
     let (_directory, capture) = captured("effects-anonymous-fn", LIBRARY, text);
     let (inside, _) = at(text, "add(n n)", 3);

@@ -350,8 +350,8 @@ fn an_anonymous_proc_with_an_error_hides_the_unused_roots_of_its_declaration() {
     );
     assert_eq!(codes(&source), [DiagnosticCode::TypeMismatch]);
     let source = format!(
-        "{ROW_PREFIX}proc outer returns d: Void performs {{Log}} do let f be proc takes \
-         {{m: Log}} returns d: Void do return await (Log.emit m) endproc endlet return void \
+        "{ROW_PREFIX}proc outer returns d: Void performs {{Log}} do let f be procLambda takes \
+         {{m: Log}} returns d: Void do return await (Log.emit m) endprocLambda endlet return void \
          endproc\n"
     );
     assert_eq!(codes(&source), [DiagnosticCode::EffectOutsideCeiling]);

@@ -247,7 +247,7 @@ fn a_closure_that_outlives_its_generic_creator_instantiates_with_its_argument() 
     let source = format!(
         "{WRAP}
         fn make(T) takes {{x: T}} returns f: (Fn {{}} (List (List T))) do
-          return fn returns r: (List (List T)) do return (wrap (wrap x)) endfn
+          return lambda returns r: (List (List T)) do return (wrap (wrap x)) endlambda
         endfn
         fn sample returns r: (List (List U8)) do
           let f be (make 7u8) endlet
@@ -309,9 +309,9 @@ fn a_closure_of_a_closure_keeps_the_descriptor_of_the_first_creator() {
     let source = format!(
         "{WRAP}
         fn make(T) takes {{x: T}} returns f: (Fn {{}} (Fn {{}} (List (List T)))) do
-          return fn returns g: (Fn {{}} (List (List T))) do
-            return fn returns r: (List (List T)) do return (wrap (wrap x)) endfn
-          endfn
+          return lambda returns g: (Fn {{}} (List (List T))) do
+            return lambda returns r: (List (List T)) do return (wrap (wrap x)) endlambda
+          endlambda
         endfn
         fn sample returns r: (List (List U8)) do
           let f be (make 7u8) endlet
@@ -393,7 +393,7 @@ fn a_plan_over_a_procedure_value_calls_the_value_at_each_await() {
           let k be 4u8 endlet
           let named be await (twice echo 3u8) endlet
           let anonymous be await (twice
-            proc takes {n: U8} returns r: U8 do return k endproc
+            procLambda takes {n: U8} returns r: U8 do return k endprocLambda
             9u8
           ) endlet
           return [named anonymous]
@@ -650,10 +650,10 @@ fn an_early_return_drops_the_held_callee_and_skips_later_arguments() {
         fn spin returns r: U8 do return (spin) endfn
         fn sample returns r: (Option U8) do
           let k be [3u8] endlet
-          let f be fn takes {x: U8 y: U8} labelled {z: U8 be 4u8} returns r: (Option U8) do
+          let f be lambda takes {x: U8 y: U8} labelled {z: U8 be 4u8} returns r: (Option U8) do
             let _ be k endlet
             return (Option.some value = x)
-          endfn endlet
+          endlambda endlet
           return (f z = 9u8 try (stop) (spin))
         endfn";
     agrees(

@@ -1386,7 +1386,7 @@ fn refuses_unsupported_subforms() {
     // A `Char` consequence of an invariant is a constant of the slice now.
     agrees(
         &format!(
-            "{CORE}\ntype Good of U8 where fn takes {{n: U8}} returns b: Bool do return (Bool.true) endfn else 'a' endtype
+            "{CORE}\ntype Good of U8 where lambda takes {{n: U8}} returns b: Bool do return (Bool.true) endlambda else 'a' endtype
           fn sample returns r: (Result Good Char) do return (Good 1u8) endfn"
         ),
         Value::Variant {

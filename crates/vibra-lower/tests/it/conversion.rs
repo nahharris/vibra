@@ -279,7 +279,7 @@ fn an_unproved_bare_guard_is_a_checker_error() {
         ),
         (
             "fn sample returns r: U8 do
-               let c be fn takes {x: U8} returns s: U8 requires (allowed x) do return x endfn endlet
+               let c be lambda takes {x: U8} returns s: U8 requires (allowed x) do return x endlambda endlet
                return (apply c 1u8)
              endfn",
             "code: ContractObligationLost,",

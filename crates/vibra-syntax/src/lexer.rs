@@ -21,7 +21,7 @@ use crate::literal::{
 };
 use crate::literal::{decode_character, decode_string};
 
-/// The 47 reserved words of the source chapter, in its order.
+/// The reserved words of the source chapter, in its order.
 pub const RESERVED_WORDS: &[&str] = &[
     "as",
     "await",
@@ -35,9 +35,11 @@ pub const RESERVED_WORDS: &[&str] = &[
     "endif",
     "endimpl",
     "endinterface",
+    "endlambda",
     "endlet",
     "endmatch",
     "endproc",
+    "endprocLambda",
     "endtest",
     "endtype",
     "enduse",
@@ -49,12 +51,14 @@ pub const RESERVED_WORDS: &[&str] = &[
     "impl",
     "interface",
     "labelled",
+    "lambda",
     "let",
     "match",
     "native",
     "of",
     "performs",
     "proc",
+    "procLambda",
     "representation",
     "requires",
     "return",

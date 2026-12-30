@@ -98,12 +98,12 @@ fn total
     return (Iter.fold
       items
       0u64
-      fn
+      lambda
         takes {gathered: U64 item: Item}
         returns next: U64
         do
           return (U64.add gathered item.count)
-      endfn
+      endlambda
     )
 endfn
 

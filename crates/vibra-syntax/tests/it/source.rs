@@ -24,8 +24,8 @@ fn diagnostics(text: &str) -> Vec<(DiagnosticCode, usize, usize)> {
 }
 
 #[test]
-fn the_reserved_words_are_47_and_each_has_exactly_one_role() {
-    assert_eq!(RESERVED_WORDS.len(), 47);
+fn each_reserved_word_has_exactly_one_role() {
+    assert_eq!(RESERVED_WORDS.len(), 51);
     let mut roles: Vec<&str> = CONSTRUCTS
         .iter()
         .flat_map(|(opener, closer)| [*opener, *closer])
@@ -33,7 +33,7 @@ fn the_reserved_words_are_47_and_each_has_exactly_one_role() {
         .chain(SEPARATORS.iter().copied())
         .chain(EXPRESSION_WORDS.iter().copied())
         .collect();
-    assert_eq!(roles.len(), 47);
+    assert_eq!(roles.len(), RESERVED_WORDS.len());
     roles.sort_unstable();
     let mut words = RESERVED_WORDS.to_vec();
     words.sort_unstable();

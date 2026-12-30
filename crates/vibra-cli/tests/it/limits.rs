@@ -20,7 +20,7 @@ const TESTS: &str = "use @std.assert\n\nuse @app.main\n\ntest \"t\" do assert.eq
 /// evaluation.
 fn reductions() -> String {
     let mut source = String::from(
-        "type Big of I32 where fn takes {raw: I32} returns ok: Bool do return (f30 raw) endfn endtype\n\
+        "type Big of I32 where lambda takes {raw: I32} returns ok: Bool do return (f30 raw) endlambda endtype\n\
          fn f0 takes {x: I32} returns r: Bool do return (Ordered.greater x 0i32) endfn\n",
     );
     for level in 1..=30 {

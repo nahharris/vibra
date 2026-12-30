@@ -624,7 +624,7 @@ fn type_doc_and_where() {
     // The operand of `where` runs to the next section and holds the
     // expression constructs written in it: a predicate expression and an
     // `else` expression, here an anonymous `fn`.
-    let text = "type Percent of U8\n  where fn takes {value: U8} returns valid: Bool do\n    return (Ordered.lessOrEqual value 100u8)\n  endfn else zero\n  visibility @public\nendtype";
+    let text = "type Percent of U8\n  where lambda takes {value: U8} returns valid: Bool do\n    return (Ordered.lessOrEqual value 100u8)\n  endlambda else zero\n  visibility @public\nendtype";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let view = types(&document)[0];

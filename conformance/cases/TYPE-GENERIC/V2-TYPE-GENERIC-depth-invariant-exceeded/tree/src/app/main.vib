@@ -5,7 +5,7 @@ fn main returns r: U8 do
   return 0u8
 endfn
 type Flagged(T) of {flag: Bool item: T}
-  where fn takes {f: {flag: Bool item: T}} returns ok: Bool do return (keep (Wrap inner = f)) endfn
+  where lambda takes {f: {flag: Bool item: T}} returns ok: Bool do return (keep (Wrap inner = f)) endlambda
 endtype
 
 type Wrap(U) of {inner: U} endtype

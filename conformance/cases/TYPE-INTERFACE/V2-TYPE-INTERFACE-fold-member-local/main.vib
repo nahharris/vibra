@@ -4,12 +4,12 @@ fn main
     return (Iter.fold
       (Once (Option.some value = 5u8))
       1u8
-      fn
+      lambda
         takes {acc: U8 item: U8}
         returns sum: U8
         do
           return (U8.add acc item)
-      endfn
+      endlambda
     )
 endfn
 

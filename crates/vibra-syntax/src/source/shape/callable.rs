@@ -169,7 +169,7 @@ impl Form {
                 place: Place::Anonymous,
                 ..
             }) => {
-                "an anonymous callable is `fn` or `proc`, optional type parameters, a signature with `returns`, its guards, and `do` and a body"
+                "an anonymous callable is `lambda` or `procLambda`, optional type parameters, a signature with `returns`, its guards, and `do` and a body"
             }
             Self::Callable(CallableRole {
                 kind: CallableKind::Fn,

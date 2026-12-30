@@ -1,9 +1,9 @@
 let p: (Proc {Str} Void {Out}) be
-  proc
+  procLambda
     takes {s: Str}
     returns r: Void
     performs {Out}
     do
       return void
-  endproc
+  endprocLambda
 endlet

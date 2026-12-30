@@ -219,8 +219,8 @@ fn a_comment_inside_any_group_is_laid_out() {
             "let n: U8 be\n  match v\n    case (\n      Pair\n      a // first\n      b\n    )\n      a\n  endmatch\nendlet\n",
         ),
         (
-            "let f: F be fn // anon\n returns r: I32 do return x endfn endlet",
-            "let f: F be\n  fn // anon\n    returns r: I32\n    do\n      return x\n  endfn\nendlet\n",
+            "let f: F be lambda // anon\n returns r: I32 do return x endlambda endlet",
+            "let f: F be\n  lambda // anon\n    returns r: I32\n    do\n      return x\n  endlambda\nendlet\n",
         ),
         (
             "let n: I32 be 1i32 // one\nendlet",
@@ -288,8 +288,8 @@ fn nested_anonymous_callables_and_types_are_formatted_on_a_small_stack() {
     const DEPTH: usize = 400;
     let callables = format!(
         "let f: F be {}x{} endlet",
-        "fn returns r: I32 do return ".repeat(DEPTH),
-        " endfn".repeat(DEPTH)
+        "lambda returns r: I32 do return ".repeat(DEPTH),
+        " endlambda".repeat(DEPTH)
     );
     let types = format!(
         "let f: {}I32{} be x endlet",
@@ -298,8 +298,8 @@ fn nested_anonymous_callables_and_types_are_formatted_on_a_small_stack() {
     );
     let guards = format!(
         "let f: F be {}x{} endlet",
-        "fn returns r: I32 requires ".repeat(DEPTH),
-        " do return x endfn".repeat(DEPTH)
+        "lambda returns r: I32 requires ".repeat(DEPTH),
+        " do return x endlambda".repeat(DEPTH)
     );
     // The reader reads these on this stack too; the formatter must not
     // recurse through a callable, its sections, or its body.

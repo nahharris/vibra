@@ -36,13 +36,13 @@ test "keys"
     let walked be (Iter.fold
       (Dict.entries names)
       ""
-      fn
+      lambda
         takes {acc: Str entry: {Key Str}}
         returns next: Str
         do
           let {_ name} be entry endlet
           return (Str.concat acc name)
-      endfn
+      endlambda
     ) endlet
     (assert.equal "lowhigh" walked)
 endtest

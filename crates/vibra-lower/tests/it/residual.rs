@@ -67,7 +67,7 @@ endfn"
     seven(
         "fn sample returns r: U8 do
   let x: (List Lonely) be [] endlet
-  let f be fn takes {v: Lonely} returns r: U8 do return (Lonely.get v) endfn endlet
+  let f be lambda takes {v: Lonely} returns r: U8 do return (Lonely.get v) endlambda endlet
   let (Option.some value = v) be (x 0u64) else return 7u8 endlet
   let _ be (Lonely.later v) endlet
   return (f v)
@@ -203,9 +203,9 @@ fn a_closure_reads_its_captures_and_its_parameters_on_each_call() {
     agrees(
         "
 fn choose takes {left: Str right: Str} returns f: (Fn {Bool Str} Str) do
-  return fn takes {first: Bool last: Str} returns r: Str do
+  return lambda takes {first: Bool last: Str} returns r: Str do
     return (Str.concat if first then left else right endif last)
-  endfn
+  endlambda
 endfn
 fn sample returns r: Str do
   let f be (choose \"a\" \"b\") endlet
@@ -216,11 +216,11 @@ endfn",
     agrees(
         "
 fn nest takes {n: U8} returns f: (Fn {U8} (Fn {U8} U8)) do
-  return fn takes {m: U8} returns g: (Fn {U8} U8) do
-    return fn takes {k: U8} returns r: U8 do
+  return lambda takes {m: U8} returns g: (Fn {U8} U8) do
+    return lambda takes {k: U8} returns r: U8 do
       return (U8.sub (U8.sub n m) k)
-    endfn
-  endfn
+    endlambda
+  endlambda
 endfn
 fn sample returns r: U8 do
   let f be (nest 20u8) endlet

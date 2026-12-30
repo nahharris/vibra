@@ -96,9 +96,9 @@ fn a_callable_is_laid_out_section_by_section() {
     );
     assert_eq!(
         valid(
-            "let f: (Fn {I32} I32) be fn takes {x: I32} returns r: I32 do return x endfn endlet"
+            "let f: (Fn {I32} I32) be lambda takes {x: I32} returns r: I32 do return x endlambda endlet"
         ),
-        "let f: (Fn {I32} I32) be\n  fn\n    takes {x: I32}\n    returns r: I32\n    do\n      return x\n  endfn\nendlet\n"
+        "let f: (Fn {I32} I32) be\n  lambda\n    takes {x: I32}\n    returns r: I32\n    do\n      return x\n  endlambda\nendlet\n"
     );
     assert_eq!(
         valid("test \"adds\" takes {world: World} do return void endtest"),

@@ -34,12 +34,12 @@ fn firstAdjusted
     let (Option.some value = head) be (items 0u64) else return 0i32 endlet
     return (transform
       head
-      fn
+      lambda
         takes {u: I32}
         returns z: I32
         do
           return (adjust u)
-      endfn
+      endlambda
     )
 endfn
 
@@ -54,11 +54,11 @@ fn prepare
   returns plan: (Intent Void {})
   do
     let idle be
-      proc
+      procLambda
         returns result: Void
         do
           return void
-      endproc
+      endprocLambda
     endlet
     return (idle)
 endfn
@@ -133,25 +133,25 @@ proc run
   performs {StdoutText}
   do
     let write be
-      proc
+      procLambda
         takes {text: Str}
         returns sent: (Result Void IoError)
         performs {StdoutText}
         do
           return await (StdoutText.write out text)
-      endproc
+      endprocLambda
     endlet
     return await (visit input write)
 endproc
 
 type Batch(T) of {item: T count: U32}
   given {T: Ordered}
-  where fn
+  where lambda
     takes {raw: {item: T count: U32}}
     returns ok: Bool
     do
       return (Ordered.greater raw.count 0u32)
-  endfn
+  endlambda
 endtype
 
 // Current cases use named fields. Response models the proposed anonymous sum.
@@ -253,17 +253,17 @@ test "calls and matches"
     (assert.equal
       18i32
       (applyNext
-        fn
+        lambda
           returns r: I32
           do
             return 8i32
-        endfn
-        fn
+        endlambda
+        lambda
           takes {n: I32}
           returns r: I32
           do
             return (adjust n)
-        endfn
+        endlambda
       )
     )
     (assert.equal 18i32 (adjustPositive (Option.some value = 8i32)))
@@ -419,12 +419,12 @@ test "data and boundaries"
       5i32
       (hooksTest
         {
-          run = fn
+          run = lambda
             takes {i: I32}
             returns r: I32
             do
               return i
-          endfn
+          endlambda
         }
       )
     )
