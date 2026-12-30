@@ -39,7 +39,7 @@ type Range of {at: U64 end: U64}
     type Item of U64 endtype
     fn next takes {value: Self} returns step: (Option {Item Self}) do
       let n be (pull value.at) endlet
-      if (Equatable.equal n value.end) then return (Option.none)
+      if (Equatable.equal n value.end) do return (Option.none)
       else return (Option.some value = {n (Range at = (U64.add n 1u64) end = value.end)})
       endif
     endfn
@@ -299,7 +299,7 @@ fn slowly(size: u64) -> Program {
     let source = format!(
         "{SOURCES}
         fn grow takes {{xs: List(U64) n: U64}} returns r: (List U64) do
-          if (Equatable.equal n 0u64) then return xs
+          if (Equatable.equal n 0u64) do return xs
           else return (grow (List.concat xs xs) (U64.sub n 1u64)) endif
         endfn
         fn slow takes {{n: U64}} returns r: U64 do

@@ -2,7 +2,7 @@ fn f
   takes {c: Bool}
   returns r: I32
   do
-    if c then
+    if c do
       let a be 1i32 endlet
       return a
     else

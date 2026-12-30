@@ -62,7 +62,7 @@ const GUARDS: &str = "use @std.process.ExitCode
       let d3 be (I32.add d2 (weigh (Sized.size (A 1u8) 1u8) 1000i32)) endlet
       let d4 be (I32.add d3 (weigh (measure (A 1u8) 0u8) 10000i32)) endlet
       let d5 be (I32.add d4 (weigh (Sized.area held 1u8) 100000i32)) endlet
-      if (Equatable.equal d5 979797i32) then return (ExitCode 0u8) else return (ExitCode 1u8) endif
+      if (Equatable.equal d5 979797i32) do return (ExitCode 0u8) else return (ExitCode 1u8) endif
     endproc";
 
 /// Guide 52, acceptance: a failed entry check bypasses a failing exit check
@@ -126,7 +126,7 @@ const CONVERTED: &str = "use @std.process.ExitCode
       let d4 be (I32.add d3 (weigh (f 0u8) 10000i32)) endlet
       let d5 be (I32.add d4 (weigh (g 1u8) 100000i32)) endlet
       let ok be (Equatable.equal (proved (double 3u8)) 6u8) endlet
-      if (Bool.and ok (Equatable.equal d5 979797i32)) then return (ExitCode 0u8) else return (ExitCode 1u8) endif
+      if (Bool.and ok (Equatable.equal d5 979797i32)) do return (ExitCode 0u8) else return (ExitCode 1u8) endif
     endproc";
 
 /// Guide 53, acceptance: a converted callable returns the same declared

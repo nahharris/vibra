@@ -1,0 +1,13 @@
+id = "V2-SRC-EXPR-elseif-order"
+rule = "V2-SRC-EXPR-elseif-order"
+profile = "interpreterV2"
+operation = "interpret"
+description = "Choose the first true branch and fall through to the final else when all conditions fail."
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

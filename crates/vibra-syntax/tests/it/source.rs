@@ -25,7 +25,7 @@ fn diagnostics(text: &str) -> Vec<(DiagnosticCode, usize, usize)> {
 
 #[test]
 fn each_reserved_word_has_exactly_one_role() {
-    assert_eq!(RESERVED_WORDS.len(), 51);
+    assert_eq!(RESERVED_WORDS.len(), 52);
     let mut roles: Vec<&str> = CONSTRUCTS
         .iter()
         .flat_map(|(opener, closer)| [*opener, *closer])
@@ -312,7 +312,9 @@ fn do_comes_last_and_the_name_comes_first() {
         [(SyntaxInvalidForm, 3, 17)]
     );
     // Inside a body, `do` opens a block closed by `enddo`.
-    assert!(diagnostics("fn f returns r: I32 do do return x enddo endfn").is_empty());
+    assert!(
+        diagnostics("fn f returns r: I32 do block return x endblock endfn").is_empty()
+    );
 }
 
 #[test]

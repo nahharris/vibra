@@ -129,7 +129,7 @@ fn procs_as_members_generic_labelled_and_recursive() -> Result<(), String> {
          return await (scale a by = 3i32) endproc",
     ))?;
     accepted(&with_p(
-        "proc down takes {n: I32} returns r: I32 do if (Ordered.greater n 0i32) then \
+        "proc down takes {n: I32} returns r: I32 do if (Ordered.greater n 0i32) do \
          return await (down (I32.sub n 1i32)) endif return 0i32 endproc",
     ))?;
     Ok(())
@@ -359,8 +359,8 @@ fn await_at_any_depth_of_a_test_body() -> Result<(), String> {
     let test = "use @std.assert\nuse @app.math\n\
                 test \"deep\" do \
                 let plan be (math.double 1i32) endlet \
-                let a be do let x be await plan endlet (I32.add x 1i32) enddo endlet \
-                if (Ordered.greater a 0i32) then (assert.equal 2i32 await plan) \
+                let a be block let x be await plan endlet (I32.add x 1i32) endblock endlet \
+                if (Ordered.greater a 0i32) do (assert.equal 2i32 await plan) \
                 else (assert.true false) endif \
                 match true case true (assert.equal 6i32 (I32.add a await plan)) \
                 case (false assert.true false) endmatch \
@@ -489,7 +489,7 @@ fn each_run_of_a_plan_is_its_own() -> Result<(), String> {
     let plain = "proc one returns r: I32 do return 1i32 endproc";
     let source = with_need(&format!(
         "{plain}\nproc run returns r: I32 do \
-         if (Ordered.greater await (one) 0i32) then return (need await (one)) endif \
+         if (Ordered.greater await (one) 0i32) do return (need await (one)) endif \
          return 0i32 endproc"
     ));
     assert_eq!(
@@ -502,7 +502,7 @@ fn each_run_of_a_plan_is_its_own() -> Result<(), String> {
     let source = with_need(&format!(
         "{plain}\nproc run returns r: I32 do let a be await (one) endlet \
          let b be await (one) endlet \
-         if (Ordered.greater a 0i32) then return (need b) endif return 0i32 endproc"
+         if (Ordered.greater a 0i32) do return (need b) endif return 0i32 endproc"
     ));
     assert_eq!(
         single(&source)?,

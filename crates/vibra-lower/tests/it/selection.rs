@@ -30,7 +30,7 @@ type Flag of Bool
   impl Holder
     type Item of Bool endtype
     fn first takes {value: Self} returns r: Bool do let (Flag x) be value endlet return x endfn
-    fn weigh takes {value: Self item: Bool} returns r: I32 do if item then return 10i32 else return 20i32 endif endfn
+    fn weigh takes {value: Self item: Bool} returns r: I32 do if item do return 10i32 else return 20i32 endif endfn
   endimpl
 endtype
 ";
@@ -351,7 +351,7 @@ type Hidden of U8
 endtype
 fn widen(T) takes {n: I16} returns r: T given {T: (From I16)} do return (From.convert n) endfn
 fn sample returns r: I32 do
-  if (Bool.false) then
+  if (Bool.false) do
     let x: Hidden be (widen 2i16) endlet
     return 0i32
   else
@@ -440,7 +440,7 @@ interface Read
 endinterface
 type Box of U8 impl Read endimpl endtype
 fn read(T) takes {x: T} returns r: U8 given {T: Read} do return (Read.get x) endfn
-fn sample returns r: U8 do if (Bool.false) then let c be (read (Box 1u8)) endlet return 2u8 else return 1u8 endif endfn";
+fn sample returns r: U8 do if (Bool.false) do let c be (read (Box 1u8)) endlet return 2u8 else return 1u8 endif endfn";
     assert_eq!(crate::refusal_in(source), form::OTHER_LITERAL);
 }
 

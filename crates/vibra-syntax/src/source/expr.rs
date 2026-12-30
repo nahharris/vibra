@@ -331,7 +331,7 @@ pub enum Primary<'a> {
     If(If<'a>),
     /// `match … endmatch`.
     Match(Match<'a>),
-    /// `do … enddo`.
+    /// `do … endblock`.
     Do(DoBlock<'a>),
     /// An anonymous `fn` or `proc`.
     Callable(Callable<'a>),
@@ -414,7 +414,7 @@ fn body_child<'a>(node: &'a CstNode, skip: usize, text: &'a str) -> Option<Body<
         .map(|body| Body::of(body, text))
 }
 
-/// `if condition then body [else body] endif`.
+/// An `if` with ordered conditional branches and a final optional `else`.
 #[derive(Clone, Copy, Debug)]
 pub struct If<'a> {
     node: &'a CstNode,
@@ -428,14 +428,41 @@ impl<'a> If<'a> {
         self.node
     }
 
-    /// The condition.
+    /// The `if` and `elseif` conditions and scoped bodies in source order.
+    #[must_use]
+    pub fn branches(&self) -> Vec<(Expr<'a>, Body<'a>)> {
+        let items = significant(self.node);
+        let mut at = 0;
+        let mut branches = Vec::new();
+        while items.get(at).is_some_and(|n| {
+            is_word(n, self.text, "if") || is_word(n, self.text, "elseif")
+        }) {
+            at += 1;
+            let Some(expr) = read_expr(&items, &mut at, self.text) else {
+                break;
+            };
+            if !items.get(at).is_some_and(|n| is_word(n, self.text, "do")) {
+                break;
+            }
+            at += 1;
+            let Some(body) = items.get(at).filter(|n| n.kind() == SyntaxKind::Body)
+            else {
+                break;
+            };
+            branches.push((expr, Body::of(body, self.text)));
+            at += 1;
+        }
+        branches
+    }
+
+    /// The initial condition.
     #[must_use]
     pub fn condition(&self) -> Option<Expr<'a>> {
         let items = significant(self.node);
         read_expr(&items, &mut 1, self.text)
     }
 
-    /// The body after `then`.
+    /// The body after the first `do`.
     #[must_use]
     pub fn then_body(&self) -> Option<Body<'a>> {
         body_child(self.node, 0, self.text)
@@ -444,7 +471,10 @@ impl<'a> If<'a> {
     /// The body after `else`, when one is written.
     #[must_use]
     pub fn else_body(&self) -> Option<Body<'a>> {
-        body_child(self.node, 1, self.text)
+        let items = significant(self.node);
+        let at = items.iter().position(|n| is_word(n, self.text, "else"))?;
+        let body = items.get(at + 1).filter(|n| n.kind() == SyntaxKind::Body)?;
+        Some(Body::of(body, self.text))
     }
 }
 
@@ -512,7 +542,7 @@ impl<'a> MatchArm<'a> {
     }
 }
 
-/// `do body enddo`.
+/// `block body endblock`.
 #[derive(Clone, Copy, Debug)]
 pub struct DoBlock<'a> {
     node: &'a CstNode,

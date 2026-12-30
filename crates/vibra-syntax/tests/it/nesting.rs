@@ -77,18 +77,20 @@ fn a_type_and_a_pattern_nest_in_their_brackets() {
 #[test]
 fn an_expression_construct_and_a_let_statement_are_forms() {
     assert_eq!(
-        deepest(&source("let x: I32 be do do 1i32 enddo enddo endlet")),
+        deepest(&source(
+            "let x: I32 be block block 1i32 endblock endblock endlet"
+        )),
         2
     );
     assert_eq!(
         deepest(&source(
-            "let x: I32 be do let a be do 1i32 enddo endlet a enddo endlet"
+            "let x: I32 be block let a be block 1i32 endblock endlet a endblock endlet"
         )),
         3
     );
     assert_eq!(
         deepest(&source(
-            "let x: I32 be if c then 1i32 else if d then 2i32 else 3i32 endif endif endlet"
+            "let x: I32 be if c do 1i32 else if d do 2i32 else 3i32 endif endif endlet"
         )),
         2
     );
@@ -112,7 +114,7 @@ fn applications_field_reads_and_prefix_words_enclose_what_they_apply_to() {
     // application.
     assert_eq!(
         deepest(&source(
-            "let x: I32 be do return try await (f) enddo endlet"
+            "let x: I32 be block return try await (f) endblock endlet"
         )),
         5
     );
@@ -176,12 +178,12 @@ fn exactly_the_limit_passes_and_one_more_level_does_not() {
 #[test]
 fn the_examples_of_the_definition_count_as_written() {
     let examples = [
-        ("let x: I32 be do [q] enddo endlet\n", "q", 2),
+        ("let x: I32 be block [q] endblock endlet\n", "q", 2),
         ("fn f returns r: I32 do return try await q endfn\n", "q", 3),
         ("let x: I32 be q.a.b endlet\n", "q", 2),
         ("let x: I32 be ((q)) endlet\n", "q", 2),
         (
-            "let x: I32 be if c then 1i32 else if d then 2i32 else 3i32 endif endif endlet\n",
+            "let x: I32 be if c do 1i32 else if d do 2i32 else 3i32 endif endif endlet\n",
             // Past a limit of 1 the first token is `d`, not the second `if`,
             // which the first `if` encloses: the second `if` is one level.
             "d",

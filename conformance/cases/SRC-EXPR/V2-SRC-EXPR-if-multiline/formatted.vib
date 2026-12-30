@@ -1,5 +1,5 @@
 let label: Str be
-  if ready then
+  if ready do
     (log "starting the request now")
     "go"
   else

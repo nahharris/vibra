@@ -9,6 +9,6 @@ fn splitCents
   requires (Ordered.greaterOrEqual parts 1i32)
     else (Result.err error = (SplitError.noParts))
   do
-    let n: I32 be if roundUp then 1i32 else 0i32 endif endlet
+    let n: I32 be if roundUp do 1i32 else 0i32 endif endlet
     return (Result.ok value = (divide total parts roundUp = roundUp))
 endfn

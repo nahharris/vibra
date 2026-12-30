@@ -83,7 +83,7 @@ fn chosen
   takes {wanted: Bool writer: DirWriteText}
   returns metrics: (Option DirWriteText)
   do
-    if wanted then return (Option.some value = writer) endif
+    if wanted do return (Option.some value = writer) endif
     return (Option.none)
 endfn
 

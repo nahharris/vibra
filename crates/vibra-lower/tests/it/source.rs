@@ -497,7 +497,7 @@ fn divergence_only_continuing_arms_supply_a_value() {
     let program = agrees(
         "fn spin returns r: Never do return (spin) endfn
          fn sample returns r: U8 ensures false else 9u8 do
-           let x be if false then (spin) else 3u8 endif endlet
+           let x be if false do (spin) else 3u8 endif endlet
            return x
          endfn",
         Value::U8(9),
@@ -528,7 +528,7 @@ fn divergence_omits_the_guard_when_no_arm_returns_a_candidate() {
     let (_, checked) = checked(
         "fn spin returns r: Never do return (spin) endfn
          fn sample returns r: U8 ensures false else 9u8 do
-           if true then (spin) else (spin) endif
+           if true do (spin) else (spin) endif
          endfn",
     );
     let program = lower(&checked).unwrap();
@@ -553,7 +553,7 @@ fn divergence_skips_the_never_arm_when_projecting_a_pattern() {
     agrees(
         "fn spin returns r: Never do return (spin) endfn
          fn sample returns r: U8 do
-           let (Option.some value = x) be if false then (spin) else (Option.some value = 8u8) endif
+           let (Option.some value = x) be if false do (spin) else (Option.some value = 8u8) endif
            else return 0u8 endlet
            return x
          endfn",
@@ -567,7 +567,7 @@ fn divergence_preflight_visits_a_cold_callee() {
            $REFUSED
            return (spin)
          endfn
-         fn sample returns r: U8 do if true then return 2u8 else (spin) endif endfn";
+         fn sample returns r: U8 do if true do return 2u8 else (spin) endif endfn";
     assert_eq!(super::refusal_in(source), form::OTHER_LITERAL);
 }
 
@@ -735,17 +735,17 @@ fn values_alone_and_nested() {
 fn an_if_checks_both_edges_but_runs_only_one() {
     agrees(
         "fn sample returns r: Str do
-        if false then return \"wrong\" endif
-        return if true then do let x be \"yes\" endlet x enddo else \"no\" endif endfn",
+        if false do return \"wrong\" endif
+        return if true do block let x be \"yes\" endlet x endblock else \"no\" endif endfn",
         Value::Str("yes".into()),
     );
     agrees(
         "fn sample returns r: U8 do
-        if false then return 1u8 else return 2u8 endif endfn",
+        if false do return 1u8 else return 2u8 endif endfn",
         Value::U8(2),
     );
-    let source = "fn sample returns r: U8 do return if true then 1u8 else
-        do $REFUSED 3u8 enddo endif endfn";
+    let source = "fn sample returns r: U8 do return if true do 1u8 else
+        block $REFUSED 3u8 endblock endif endfn";
     assert_eq!(super::refusal_in(source), form::OTHER_LITERAL);
 }
 
@@ -1193,12 +1193,12 @@ fn reductions_follow_only_the_selected_checked_nodes() {
     for (source, count) in [
         // Return, If, condition, selected literal.
         (
-            "fn sample returns r: U8 do return if (Bool.true) then 1u8 else 2u8 endif endfn",
+            "fn sample returns r: U8 do return if (Bool.true) do 1u8 else 2u8 endif endfn",
             4,
         ),
         // Two reads of the same global enter its initializer only once.
         (
-            "fn sample returns r: U8 do return if true then if true then 1u8 else 2u8 endif else 3u8 endif endfn",
+            "fn sample returns r: U8 do return if true do if true do 1u8 else 2u8 endif else 3u8 endif endfn",
             7,
         ),
         // Return, call, callee Return and Variable. The literal default is installed.

@@ -12,10 +12,8 @@
 //! - an expression word is an ordinary token of an expression
 //!   ([`EXPRESSION_WORDS`]).
 //!
-//! `do` is the one word with two readings: at a section boundary directly
-//! inside a `fn`, `proc`, or `test` it is the body section, closed by that
-//! declaration's own closer ([`BODY_CONSTRUCTS`]); anywhere else, a guard's
-//! operand included, it opens a block closed by `enddo`.
+//! `do` introduces a body. A standalone expression block has its own
+//! `block` opener and `endblock` closer.
 
 /// Every opener keyword with its typed closer.
 pub const CONSTRUCTS: &[(&str, &str)] = &[
@@ -31,7 +29,7 @@ pub const CONSTRUCTS: &[(&str, &str)] = &[
     ("use", "enduse"),
     ("if", "endif"),
     ("match", "endmatch"),
-    ("do", "enddo"),
+    ("block", "endblock"),
 ];
 
 /// The openers of the seven top-level forms, in the order of the `top`
@@ -67,7 +65,7 @@ pub const SECTIONS: &[&str] = &[
 ];
 
 /// The separators inside their constructs.
-pub const SEPARATORS: &[&str] = &["then", "else", "case"];
+pub const SEPARATORS: &[&str] = &["do", "elseif", "else", "case"];
 
 /// The reserved words that are ordinary tokens of an expression.
 pub const EXPRESSION_WORDS: &[&str] = &["return", "try", "await", "void"];

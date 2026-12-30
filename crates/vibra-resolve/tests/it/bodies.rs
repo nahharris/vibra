@@ -77,7 +77,8 @@ fn no_reference_in(resolution: &Resolution, span: (usize, usize)) {
 
 #[test]
 fn a_binding_of_a_do_block_ends_with_it() {
-    let text = "fn f returns r: I32 do do let b be 1i32 endlet enddo return b endfn\n";
+    let text =
+        "fn f returns r: I32 do block let b be 1i32 endlet endblock return b endfn\n";
     assert_one(
         &resolve_main(text),
         C::NameUnknownSymbol,
@@ -135,7 +136,7 @@ fn an_anonymous_callable_sees_an_enclosing_local() {
 
 #[test]
 fn a_fallback_binds_in_its_own_scope_before_the_pattern_binds() {
-    let text = "fn f takes {o: (Option I32)} returns r: I32 do let (Option.some value = z) be o else do let z be 1i32 endlet return z enddo endlet return z endfn\n";
+    let text = "fn f takes {o: (Option I32)} returns r: I32 do let (Option.some value = z) be o else block let z be 1i32 endlet return z endblock endlet return z endfn\n";
     assert_clean(&resolve_main(text));
 }
 
@@ -159,7 +160,7 @@ fn f
   returns r: I32
   do
     let a be p endlet
-    if flag then
+    if flag do
       let b be a endlet
       return b
     else
@@ -175,10 +176,10 @@ fn f
         let d be n endlet
         return d
     endmatch
-    do
+    block
       let e be a endlet
       return e
-    enddo
+    endblock
     return a
 endfn
 let zero: I32 be 0i32 endlet
@@ -756,8 +757,7 @@ fn a_test_body_is_one_scope() {
         "{:#?}",
         flat(&resolution)
     );
-    let unknown =
-        "test \"adds\" do do let a be 1i32 endlet enddo let b be a endlet endtest\n";
+    let unknown = "test \"adds\" do block let a be 1i32 endlet endblock let b be a endlet endtest\n";
     assert_eq!(
         codes(&resolve_modules(&[("@tests.t", unknown)])),
         [C::NameUnknownSymbol]

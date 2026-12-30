@@ -49,7 +49,7 @@ proc main
     if (Equatable.equal
       (walk (Part name = "bolt" unitCents = 25u64 count = 7u64) 100000u64)
       100007u64
-    ) then
+    ) do
       return (ExitCode 0u8)
     else
       return (ExitCode 1u8)

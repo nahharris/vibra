@@ -131,7 +131,7 @@ fn is_expression_construct(node: &CstNode, text: &str) -> bool {
         return false;
     };
     match construct.keyword() {
-        "if" | "match" | "do" => true,
+        "if" | "match" | "block" => true,
         "lambda" | "procLambda" => true,
         _ => false,
     }

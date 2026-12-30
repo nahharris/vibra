@@ -21,7 +21,7 @@ proc main
     let (Result.ok value = arguments) be await (EnvReadArgs.read args) else
       return (ExitCode 1u8)
     endlet
-    if (Bool.not (Equatable.equal (List.length arguments) 2u64)) then
+    if (Bool.not (Equatable.equal (List.length arguments) 2u64)) do
       return (ExitCode 2u8)
     endif
     let (Option.some value = {_ rest}) be (Iter.next arguments) else

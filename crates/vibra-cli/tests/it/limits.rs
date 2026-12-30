@@ -154,11 +154,11 @@ const WALL: &str = "use @std.test.TestWorld\n\nuse @std.time.WallClock\n\n\
                     let {wall = w} be await (TestWorld.clocks world) endlet\n  \
                     await (wallOuter w 450u64)\nendtest\n\n\
                     proc wallInner takes {g: WallClock k: U64} returns done: Void performs {WallClock} do\n  \
-                    if (Equatable.equal k 0u64) then return void endif\n  \
+                    if (Equatable.equal k 0u64) do return void endif\n  \
                     let _ be await (WallClock.read g) endlet\n  \
                     return await (wallInner g (U64.sub k 1u64))\nendproc\n\n\
                     proc wallOuter takes {g: WallClock j: U64} returns done: Void performs {WallClock} do\n  \
-                    if (Equatable.equal j 0u64) then return void endif\n  \
+                    if (Equatable.equal j 0u64) do return void endif\n  \
                     await (wallInner g 450u64)\n  \
                     return await (wallOuter g (U64.sub j 1u64))\nendproc\n";
 

@@ -150,11 +150,11 @@ fn demo
         {(total [bolt gear]) (total [(Service name = "fitting" hours = 3u64)])}
         {3400u64 27000u64}
       )
-    ) then
+    ) do
       return false
     endif
-    if (Bool.not (Priced.above bolt 999u64)) then return false endif
-    if (Priced.above (Service name = "survey" hours = 0u64) 0u64) then return false endif
+    if (Bool.not (Priced.above bolt 999u64)) do return false endif
+    if (Priced.above (Service name = "survey" hours = 0u64) 0u64) do return false endif
     let [{(Sku 12u32) 9u64} {(Sku 9u32) 1u64} {(Sku 7u32) 4u64}] be
       (Dict.entries [(Sku 7u32) = 4u64 (Sku 12u32) = 9u64 (Sku 9u32) = 1u64]) else
       return false
@@ -203,5 +203,5 @@ proc main
   returns code: ExitCode
   visibility @public
   do
-    if (demo) then return (ExitCode 0u8) else return (ExitCode 1u8) endif
+    if (demo) do return (ExitCode 0u8) else return (ExitCode 1u8) endif
 endproc

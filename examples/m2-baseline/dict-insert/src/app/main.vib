@@ -212,7 +212,7 @@ proc main
         )
       )
       200u64
-    ) then
+    ) do
       return (ExitCode 0u8)
     else
       return (ExitCode 1u8)

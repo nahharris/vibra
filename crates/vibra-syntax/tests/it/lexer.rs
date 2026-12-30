@@ -37,7 +37,7 @@ fn lexing_then_concatenating_token_texts_is_the_identity() {
 
 #[test]
 fn the_reserved_words_are_recognized_before_the_identifier() {
-    assert_eq!(RESERVED_WORDS.len(), 51);
+    assert_eq!(RESERVED_WORDS.len(), 52);
     assert!(RESERVED_WORDS.contains(&"void"));
     for word in RESERVED_WORDS {
         assert!(is_reserved_word(word));

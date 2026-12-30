@@ -7,6 +7,6 @@ fn need takes {x: I32 y: I32} returns r: Void
 endfn
 fn run takes {x: I32 y: I32} returns r: Void
   do
-    if (lt a = y b = x) then return (need x y) endif
+    if (lt a = y b = x) do return (need x y) endif
     return void
 endfn

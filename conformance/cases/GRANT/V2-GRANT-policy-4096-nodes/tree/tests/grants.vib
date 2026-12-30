@@ -97,7 +97,7 @@ fn names
   takes {gathered: (List Str) count: U64}
   returns all: (List Str)
   do
-    if (Equatable.equal count 0u64) then
+    if (Equatable.equal count 0u64) do
       return gathered
     else
       return (names (List.append gathered "a") (U64.sub count 1u64))

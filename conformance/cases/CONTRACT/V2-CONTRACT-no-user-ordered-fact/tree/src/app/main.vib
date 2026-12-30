@@ -21,4 +21,4 @@ type Money of I32
   endimpl
 endtype
 fn ltUserReq takes {a: Money b: Money} returns r: I32 requires (Bool.not (Equatable.equal a b)) do return 0i32 endfn
-fn f takes {a: Money b: Money} returns r: I32 do if (Ordered.less a b) then return (ltUserReq a b) else return 1i32 endif endfn
+fn f takes {a: Money b: Money} returns r: I32 do if (Ordered.less a b) do return (ltUserReq a b) else return 1i32 endif endfn

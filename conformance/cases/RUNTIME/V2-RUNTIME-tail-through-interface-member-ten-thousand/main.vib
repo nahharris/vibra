@@ -4,7 +4,7 @@ type Loop of I32
   impl Spin
     fn spin takes {value: Self n: I32 acc: I32} returns r: I32 do
       let held: Spin be value endlet
-      return if (Equatable.equal n 0i32) then acc else (Spin.spin held (I32.sub n 1i32) (I32.add acc 1i32)) endif
+      return if (Equatable.equal n 0i32) do acc else (Spin.spin held (I32.sub n 1i32) (I32.add acc 1i32)) endif
     endfn
   endimpl
 endtype

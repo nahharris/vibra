@@ -159,7 +159,7 @@ proc readBytesAfter
   performs {StdinBytes}
   do
     let chunk be try await (StdinBytes.read input 65536u64) endlet
-    if (Equatable.equal (Bytes.length chunk) 0u64) then
+    if (Equatable.equal (Bytes.length chunk) 0u64) do
       return (Result.ok value = read)
     else
       return await (readBytesAfter input (Bytes.concat read chunk))

@@ -23,7 +23,7 @@ const SOURCE: &str = "use @std.process.ExitCode
       endimpl
     endtype
     fn grow takes {xs: (List U64) n: U64} returns r: (List U64) do
-      if (Equatable.equal n 0u64) then return xs
+      if (Equatable.equal n 0u64) do return xs
       else return (grow (List.concat xs xs) (U64.sub n 1u64)) endif
     endfn
     fn digest takes {xs: (List U64)} returns r: U64 do
@@ -36,7 +36,7 @@ const SOURCE: &str = "use @std.process.ExitCode
       )
     endfn
     fn ends takes {ok: Bool} returns code: ExitCode do
-      if ok then return (ExitCode 0u8) else return (ExitCode 1u8) endif
+      if ok do return (ExitCode 0u8) else return (ExitCode 1u8) endif
     endfn";
 
 fn main_of(body: &str) -> String {

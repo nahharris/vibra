@@ -178,7 +178,7 @@ fn withoutLeadingWhitespace
     let (Option.some value = {first rest}) be (Iter.next scalars) else
       return scalars
     endlet
-    if (Char.isAsciiWhitespace first) then
+    if (Char.isAsciiWhitespace first) do
       return (withoutLeadingWhitespace rest)
     else
       return scalars
@@ -194,7 +194,7 @@ fn throughLastNonWhitespace
   do
     let {count end} be seen endlet
     let counted be (U64.add count 1u64) endlet
-    if (Char.isAsciiWhitespace scalar) then
+    if (Char.isAsciiWhitespace scalar) do
       return {counted end}
     else
       return {counted counted}

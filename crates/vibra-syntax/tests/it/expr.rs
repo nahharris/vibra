@@ -288,9 +288,40 @@ fn a_mixed_brace_or_bracket_form_is_invalid_over_the_form() {
 }
 
 #[test]
+fn elseif_has_one_closer_and_independent_bodies() {
+    let document = accepted(
+        "let n: I32 be if p do 1i32 elseif q do 2i32 elseif r do 3i32 else 4i32 endif endlet",
+    );
+    let value = values(&document)[0].value().unwrap();
+    let Some(Primary::If(view)) = postfix(&value).primary() else {
+        panic!("conditional")
+    };
+    let names: Vec<_> = view
+        .branches()
+        .into_iter()
+        .map(|(expr, body)| {
+            assert_eq!(body.statements().len(), 1);
+            name(postfix(&expr).primary())
+        })
+        .collect();
+    assert_eq!(names, ["p", "q", "r"]);
+    assert!(view.else_body().is_some());
+    for invalid in [
+        "if p then 1i32 endif",
+        "if p do 1i32 elseif q 2i32 endif",
+        "if p do 1i32 else 2i32 elseif q do 3i32 endif",
+    ] {
+        assert!(
+            !diagnostics(&format!("let n: I32 be {invalid} endlet")).is_empty(),
+            "{invalid}"
+        );
+    }
+}
+
+#[test]
 fn if_expression() {
     let document =
-        accepted("let label: Str be if ready then \"go\" else \"wait\" endif endlet");
+        accepted("let label: Str be if ready do \"go\" else \"wait\" endif endlet");
     let value = values(&document)[0].value().unwrap();
     let Some(Primary::If(view)) = postfix(&value).primary() else {
         panic!("an `if`");
@@ -302,14 +333,14 @@ fn if_expression() {
     assert_eq!(view.then_body().unwrap().statements().len(), 1);
     assert_eq!(view.else_body().unwrap().statements().len(), 1);
     // `then` and a condition are required; an empty body is a body.
-    accepted("let a: Void be if ready then endif endlet");
+    accepted("let a: Void be if ready do endif endlet");
     assert_eq!(
         diagnostics("let a: I32 be if ready 1i32 endif endlet"),
         [(SyntaxInvalidForm, 14, 33)]
     );
     assert_eq!(
-        diagnostics("let a: I32 be if then 1i32 endif endlet"),
-        [(SyntaxInvalidForm, 14, 32)]
+        diagnostics("let a: I32 be if do 1i32 endif endlet"),
+        [(SyntaxInvalidForm, 14, 30)]
     );
 }
 
@@ -364,7 +395,7 @@ fn a_match_with_no_arm_is_invalid() {
 #[test]
 fn do_block() {
     let document = accepted(
-        "let n: I32 be do\n  let a be 1i32 endlet\n  (I32.add a a)\nenddo endlet",
+        "let n: I32 be block\n  let a be 1i32 endlet\n  (I32.add a a)\nendblock endlet",
     );
     let value = values(&document)[0].value().unwrap();
     let Some(Primary::Do(view)) = postfix(&value).primary() else {
@@ -377,15 +408,15 @@ fn do_block() {
     ));
     // A body holds statements and nothing else.
     assert_eq!(
-        diagnostics("let n: I32 be do then enddo endlet"),
-        [(SyntaxInvalidForm, 14, 27)]
+        diagnostics("let n: I32 be block elseif endblock endlet"),
+        [(SyntaxInvalidForm, 14, 35)]
     );
 }
 
 #[test]
 fn let_else() {
     let document = accepted(
-        "let n: I32 be do\n  let (Option.some value = head) be (items 0u64) else\n    return 0i32\n  endlet\n  head\nenddo endlet",
+        "let n: I32 be block\n  let (Option.some value = head) be (items 0u64) else\n    return 0i32\n  endlet\n  head\nendblock endlet",
     );
     let value = values(&document)[0].value().unwrap();
     let Some(Primary::Do(view)) = postfix(&value).primary() else {
@@ -408,7 +439,7 @@ fn let_else() {
     assert!(matches!(fallback.form(), ExprForm::Return(_)));
     // A written type sits between the pattern and `be`.
     let document =
-        accepted("let n: I32 be do let a: I32 be 1i32 endlet a enddo endlet");
+        accepted("let n: I32 be block let a: I32 be 1i32 endlet a endblock endlet");
     let value = values(&document)[0].value().unwrap();
     let Some(Primary::Do(view)) = postfix(&value).primary() else {
         panic!("a `do` block");
@@ -435,7 +466,7 @@ fn a_let_in_an_operand_position_is_misplaced() {
     };
     assert!(matches!(arguments[0].value.form(), ExprForm::Let(_)));
     assert_eq!(
-        diagnostics("let n: I32 be if let a be 1i32 endlet then a endif endlet"),
+        diagnostics("let n: I32 be if let a be 1i32 endlet do a endif endlet"),
         [(SyntaxMisplacedBinding, 17, 20)]
     );
     assert_eq!(
@@ -447,30 +478,32 @@ fn a_let_in_an_operand_position_is_misplaced() {
 #[test]
 fn a_let_without_be_is_invalid_over_the_let() {
     assert_eq!(
-        diagnostics("let n: I32 be do let a 1i32 endlet a enddo endlet"),
-        [(SyntaxInvalidForm, 17, 34)]
+        diagnostics("let n: I32 be block let a 1i32 endlet a endblock endlet"),
+        [(SyntaxInvalidForm, 20, 37)]
     );
     // A local `let` admits no section but `be`.
     assert_eq!(
         diagnostics(
-            "let n: I32 be do let a be 1i32 visibility @public endlet a enddo endlet"
+            "let n: I32 be block let a be 1i32 visibility @public endlet a endblock endlet"
         ),
-        [(SyntaxInvalidSection, 31, 49)]
+        [(SyntaxInvalidSection, 34, 52)]
     );
     assert_eq!(
-        diagnostics("let n: I32 be do let a be 1i32 be 2i32 endlet a enddo endlet"),
-        [(SyntaxDuplicateSection, 31, 33)]
+        diagnostics(
+            "let n: I32 be block let a be 1i32 be 2i32 endlet a endblock endlet"
+        ),
+        [(SyntaxDuplicateSection, 34, 36)]
     );
     // An unclosed `let` is an unmatched delimiter, not checked further.
     assert_eq!(
-        codes(source("let n: I32 be do let a be enddo endlet").diagnostics()),
-        [(SyntaxUnmatchedDelimiter, 26, 31)]
+        codes(source("let n: I32 be block let a be endblock endlet").diagnostics()),
+        [(SyntaxUnmatchedDelimiter, 29, 37)]
     );
 }
 
 #[test]
 fn return_try_await_nest_as_prefixes() {
-    let document = accepted("let n: I32 be do return try await (f) enddo endlet");
+    let document = accepted("let n: I32 be block return try await (f) endblock endlet");
     let value = values(&document)[0].value().unwrap();
     let Some(Primary::Do(view)) = postfix(&value).primary() else {
         panic!("a `do` block");
@@ -491,8 +524,8 @@ fn return_try_await_nest_as_prefixes() {
     assert_eq!(name(postfix(&operand).primary()), "f");
     // A prefix needs an operand.
     assert_eq!(
-        diagnostics("let n: I32 be do return enddo endlet"),
-        [(SyntaxInvalidForm, 14, 29)]
+        diagnostics("let n: I32 be block return endblock endlet"),
+        [(SyntaxInvalidForm, 14, 35)]
     );
 }
 
@@ -503,20 +536,20 @@ fn return_is_not_the_operand_of_try_or_await() {
     let text = "fn f returns r: Void do try return void endfn";
     assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 0, text.len())]);
     assert_eq!(
-        diagnostics("let n: I32 be do await return (f) enddo endlet"),
-        [(SyntaxInvalidForm, 14, 39)]
+        diagnostics("let n: I32 be block await return (f) endblock endlet"),
+        [(SyntaxInvalidForm, 14, 45)]
     );
     assert_eq!(
-        diagnostics("let n: I32 be do try await return (f) enddo endlet"),
-        [(SyntaxInvalidForm, 14, 43)]
+        diagnostics("let n: I32 be block try await return (f) endblock endlet"),
+        [(SyntaxInvalidForm, 14, 49)]
     );
     assert_eq!(
         diagnostics("let n: I32 be (g try return x) endlet"),
         [(SyntaxInvalidForm, 14, 30)]
     );
     // `return` before them, and `return` after `return`, stay valid.
-    accepted("let n: I32 be do return try await (f) enddo endlet");
-    accepted("let n: I32 be do return return (f) enddo endlet");
+    accepted("let n: I32 be block return try await (f) endblock endlet");
+    accepted("let n: I32 be block return return (f) endblock endlet");
     accepted("fn f returns r: Void do return try void endfn");
 }
 
@@ -529,7 +562,7 @@ fn applications_require_a_head_and_ordered_arguments() {
             "{text}"
         );
     }
-    accepted("let n: I32 be do (a) (b) enddo endlet");
+    accepted("let n: I32 be block (a) (b) endblock endlet");
     accepted("let n: I32 be (f (a) b = (c)) endlet");
     let document = accepted("let n: I32 be (try factory x) endlet");
     let expression = values(&document)[0].value().unwrap();
@@ -574,7 +607,7 @@ fn a_reserved_opener_or_closer_as_a_label_is_one_reserved_label() {
         "test",
         "impl",
         "interface",
-        "enddo",
+        "endblock",
         "endif",
         "endfn",
         "endlet",
@@ -633,11 +666,11 @@ fn a_reserved_opener_or_closer_as_a_label_is_one_reserved_label() {
         ]
     );
     // The word after `returns` is the result name, a closer included.
-    let text = "fn f returns enddo: I32 do return 1i32 endfn";
-    assert_eq!(diagnostics(text), [(NameReservedDeclaration, 13, 18)]);
+    let text = "fn f returns endblock: I32 do return 1i32 endfn";
+    assert_eq!(diagnostics(text), [(NameReservedDeclaration, 13, 21)]);
     // A closer before `:` still closes its construct: a dict key may be an
     // `if`.
-    accepted("let d: (Dict U8 U8) be [if c then 1u8 else 2u8 endif = 0u8] endlet");
+    accepted("let d: (Dict U8 U8) be [if c do 1u8 else 2u8 endif = 0u8] endlet");
 }
 
 /// A module value whose value is a `match` over `v` with one arm per
@@ -765,12 +798,12 @@ fn a_reserved_binder_is_recovered() {
         panic!("a binder");
     };
     assert!(binder.segments()[0].is_reserved());
-    let text = match_text(&["{then = p}"]);
-    let at = text.find("then").unwrap();
+    let text = match_text(&["{else = p}"]);
+    let at = text.find("else").unwrap();
     assert_eq!(diagnostics(&text), [(NameReservedLabel, at, at + 4)]);
-    let text = "let n: U8 be do let enddo be 1u8 endlet 0u8 enddo endlet";
-    let at = text.find("enddo be").unwrap();
-    assert_eq!(diagnostics(text), [(NameReservedDeclaration, at, at + 5)]);
+    let text = "let n: U8 be block let endblock be 1u8 endlet 0u8 endblock endlet";
+    let at = text.find("endblock be").unwrap();
+    assert_eq!(diagnostics(text), [(NameReservedDeclaration, at, at + 8)]);
 }
 
 #[test]
@@ -891,8 +924,8 @@ fn recovery_keeps_the_next_value_exact() {
 fn deep_expression_nesting_is_shaped_without_recursion() {
     const DEPTH: usize = 100_000;
     for (open, close) in [
-        ("if c then ", " endif"),
-        ("do ", " enddo"),
+        ("if c do ", " endif"),
+        ("block ", " endblock"),
         ("(f ", ")"),
         ("{", "}"),
         ("[", "]"),

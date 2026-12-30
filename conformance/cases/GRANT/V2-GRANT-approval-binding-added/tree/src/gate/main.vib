@@ -42,7 +42,7 @@ proc main
     let (Result.ok value = arguments) be await (EnvReadArgs.read args) else
       return (ExitCode 1u8)
     endlet
-    if (Bool.not (Equatable.equal (List.length arguments) 1u64)) then
+    if (Bool.not (Equatable.equal (List.length arguments) 1u64)) do
       let _ be await (StdoutText.write out "usage: gate <notes directory>\n") endlet
       return (ExitCode 2u8)
     endif

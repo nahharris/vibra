@@ -27,4 +27,4 @@ endtype
 proc note takes {m: Memory} returns done: Void performs {Log} do
   return await (Log.append m "x")
 endproc
-proc loop takes {m: Memory n: I32} returns d: Void performs {Log} do if (Ordered.greater n 0i32) then return await (loop m (I32.sub n 1i32)) endif return await (Log.append m "x") endproc
+proc loop takes {m: Memory n: I32} returns d: Void performs {Log} do if (Ordered.greater n 0i32) do return await (loop m (I32.sub n 1i32)) endif return await (Log.append m "x") endproc

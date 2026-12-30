@@ -732,7 +732,7 @@ fn each_slot_gives_its_context() -> Result<(), String> {
                   let a be 5i32 endlet \
                   let [b] be [x] else return 6i32 endlet \
                   let g be lambda takes {z: I32} returns s: I32 do return z endlambda endlet \
-                  if (Ordered.greater a b) then return 7i32 else return (g y) endif endfn\n\
+                  if (Ordered.greater a b) do return 7i32 else return (g y) endif endfn\n\
                   fn safe takes {x: I32} returns r: (Result I32 E) \
                   requires (Ordered.greater x 1i32) else (Result.err error = (E.bad)) do \
                   return (Result.ok value = x) endfn\n\

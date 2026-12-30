@@ -32,6 +32,14 @@ fn tokens(text: &str) -> Vec<String> {
 }
 
 #[test]
+fn elseif_chain_round_trips() {
+    assert_eq!(
+        format("let n: I32 be if p do 1i32 elseif q do 2i32 else 3i32 endif endlet"),
+        "let n: I32 be if p do 1i32 elseif q do 2i32 else 3i32 endif endlet\n"
+    );
+}
+
+#[test]
 fn a_value_that_fits_is_one_line() {
     for text in [
         "let defaultRetries: U8 be 3u8 endlet",
@@ -43,8 +51,8 @@ fn a_value_that_fits_is_one_line() {
         "let d: (Dict Str Str) be [\"name\" = \"Ada\" \"role\" = \"dev\"] endlet",
         "let e: (Dict Str Str) be [=] endlet",
         "let z: (List I32) be [] endlet",
-        "let label: Str be if ready then \"go\" else \"wait\" endif endlet",
-        "let n: I32 be do return try await (f) enddo endlet",
+        "let label: Str be if ready do \"go\" else \"wait\" endif endlet",
+        "let n: I32 be block return try await (f) endblock endlet",
         "let n: U8 be match v case _ 0u8 endmatch endlet",
     ] {
         assert_eq!(format(text), format!("{text}\n"));
@@ -74,9 +82,9 @@ fn a_module_value_with_sections_is_one_line_when_it_fits() {
 fn a_multiline_if_keeps_then_on_the_condition_line_and_else_alone() {
     assert_eq!(
         format(
-            "let label: Str be if ready then (log \"starting the request now\") \"go\" else (log \"waiting for the request now\") \"wait\" endif endlet"
+            "let label: Str be if ready do (log \"starting the request now\") \"go\" else (log \"waiting for the request now\") \"wait\" endif endlet"
         ),
-        "let label: Str be\n  if ready then\n    (log \"starting the request now\")\n    \"go\"\n  else\n    (log \"waiting for the request now\")\n    \"wait\"\n  endif\nendlet\n"
+        "let label: Str be\n  if ready do\n    (log \"starting the request now\")\n    \"go\"\n  else\n    (log \"waiting for the request now\")\n    \"wait\"\n  endif\nendlet\n"
     );
 }
 
@@ -93,8 +101,10 @@ fn a_multiline_match_has_each_case_one_step_in() {
 #[test]
 fn a_nested_let_breaks_every_construct_around_it() {
     assert_eq!(
-        format("let n: I32 be do let a be 1i32 endlet (I32.add a a) enddo endlet"),
-        "let n: I32 be\n  do\n    let a be 1i32 endlet\n    (I32.add a a)\n  enddo\nendlet\n"
+        format(
+            "let n: I32 be block let a be 1i32 endlet (I32.add a a) endblock endlet"
+        ),
+        "let n: I32 be\n  block\n    let a be 1i32 endlet\n    (I32.add a a)\n  endblock\nendlet\n"
     );
 }
 
@@ -102,15 +112,15 @@ fn a_nested_let_breaks_every_construct_around_it() {
 fn a_let_keeps_else_at_the_end_of_the_initializer_line() {
     assert_eq!(
         format(
-            "let n: I32 be do\n  let (Option.some value = head) be (items 0u64) else\n    return 0i32\n  endlet\n  head\nenddo endlet"
+            "let n: I32 be block\n  let (Option.some value = head) be (items 0u64) else\n    return 0i32\n  endlet\n  head\nendblock endlet"
         ),
-        "let n: I32 be\n  do\n    let (Option.some value = head) be (items 0u64) else return 0i32 endlet\n    head\n  enddo\nendlet\n"
+        "let n: I32 be\n  block\n    let (Option.some value = head) be (items 0u64) else return 0i32 endlet\n    head\n  endblock\nendlet\n"
     );
     assert_eq!(
         format(
-            "let n: I32 be do let (Option.some value = head) be (lookupTheValueWithAVeryLongName items 0u64 otherArgument) else return 0i32 endlet head enddo endlet"
+            "let n: I32 be block let (Option.some value = head) be (lookupTheValueWithAVeryLongName items 0u64 otherArgument) else return 0i32 endlet head endblock endlet"
         ),
-        "let n: I32 be\n  do\n    let (Option.some value = head) be\n      (lookupTheValueWithAVeryLongName items 0u64 otherArgument) else\n      return 0i32\n    endlet\n    head\n  enddo\nendlet\n"
+        "let n: I32 be\n  block\n    let (Option.some value = head) be\n      (lookupTheValueWithAVeryLongName items 0u64 otherArgument) else\n      return 0i32\n    endlet\n    head\n  endblock\nendlet\n"
     );
 }
 
@@ -139,9 +149,9 @@ fn overflowing_arguments_are_one_per_line() {
 fn comments_between_statements_are_kept() {
     assert_eq!(
         format(
-            "let n: I32 be if c then // why\n  a\n  // between\n  b // end\nelse\n  // only\n  d\nendif endlet"
+            "let n: I32 be if c do // why\n  a\n  // between\n  b // end\nelse\n  // only\n  d\nendif endlet"
         ),
-        "let n: I32 be\n  if c then // why\n    a\n    // between\n    b // end\n  else\n    // only\n    d\n  endif\nendlet\n"
+        "let n: I32 be\n  if c do // why\n    a\n    // between\n    b // end\n  else\n    // only\n    d\n  endif\nendlet\n"
     );
     assert_eq!(
         format(
@@ -203,12 +213,12 @@ fn a_comment_inside_any_group_is_laid_out() {
             "let d: (Dict Str U8) be\n  [\n    \"a\" = // v\n    1u8\n  ]\nendlet\n",
         ),
         (
-            "let n: I32 be do return // why\n x enddo endlet",
-            "let n: I32 be\n  do\n    return // why\n    x\n  enddo\nendlet\n",
+            "let n: I32 be block return // why\n x endblock endlet",
+            "let n: I32 be\n  block\n    return // why\n    x\n  endblock\nendlet\n",
         ),
         (
-            "let n: I32 be if // test\n c then a else b endif endlet",
-            "let n: I32 be\n  if // test\n  c then\n    a\n  else\n    b\n  endif\nendlet\n",
+            "let n: I32 be if // test\n c do a else b endif endlet",
+            "let n: I32 be\n  if // test\n  c do\n    a\n  else\n    b\n  endif\nendlet\n",
         ),
         (
             "let n: U8 be user // c\n .name endlet",
@@ -268,7 +278,7 @@ fn the_formatter_never_reorders_arguments_fields_entries_or_statements() {
         "let u: User be (User id = (UserId 1u64) name = \"Ada\" role2 = x) endlet",
         "let r: R be {zeta = 1u8 alpha = 2u8 mid = {b a}} endlet",
         "let d: (Dict Str Str) be [\"z\" = \"1\" \"a\" = \"2\"] endlet",
-        "let n: I32 be do\n  let b be (second) endlet\n  let a be (first) endlet\n  (f b a)\nenddo endlet",
+        "let n: I32 be block\n  let b be (second) endlet\n  let a be (first) endlet\n  (f b a)\nendblock endlet",
         "let n: U8 be match v case (Pair b a) a case {y x} x case [q p] p endmatch endlet",
         &format!(
             "let r: Report be (Report.build {}) endlet",
@@ -323,8 +333,8 @@ fn deep_nesting_is_formatted_without_recursion() {
         ("(f ", ")"),
         ("{", "}"),
         ("[", "]"),
-        ("do ", " enddo"),
-        ("if c then ", " endif"),
+        ("block ", " endblock"),
+        ("if c do ", " endif"),
         ("match v case _ ", " endmatch"),
     ] {
         let text = format!(

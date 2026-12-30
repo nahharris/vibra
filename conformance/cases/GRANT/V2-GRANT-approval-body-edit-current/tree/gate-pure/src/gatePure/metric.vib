@@ -27,7 +27,7 @@ fn larger
   takes {left: U64 right: U64}
   returns largest: U64
   do
-    if (Ordered.greater left right) then return left endif
+    if (Ordered.greater left right) do return left endif
     return right
 endfn
 
@@ -47,7 +47,7 @@ fn meanLines
   visibility @public
   do
     let (Summary notes = notes lines = lines longest = _) be summary endlet
-    if (Ordered.greater notes 0u64) then
+    if (Ordered.greater notes 0u64) do
       return (Option.some value = (perNote lines notes))
     endif
     return (Option.none)

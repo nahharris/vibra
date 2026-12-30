@@ -5,10 +5,10 @@
 //!
 //! - a construct on one line when it holds no comment, no nested `let`, and
 //!   fits within the limit;
-//! - in a multi-line `if`, `then` on the condition's line and `else` alone on
+//! - in a multi-line `if`, `do` on the condition's line and `else` alone on
 //!   its line at the `if`'s indentation, each body one step in; in a
 //!   multi-line `match`, each `case` one step in and its body one further
-//!   step in; a multi-line `do` with its statements one step in and `enddo`
+//!   step in; a multi-line `do` with its statements one step in and `endblock`
 //!   on its own line;
 //! - a multi-line `let` with `be` on the pattern's line, the initializer on
 //!   that line when it fits and otherwise on the next line one step in,
@@ -280,7 +280,7 @@ fn form<'a>(node: &'a CstNode, text: &str, next: &mut Vec<Work<'a>>) -> Option<(
     Some(())
 }
 
-/// `do body enddo`.
+/// `block body endblock`.
 fn do_form<'a>(node: &'a CstNode, text: &str, next: &mut Vec<Work<'a>>) -> Option<()> {
     let items = significant(node);
     let [opener, body, closer] = items.as_slice() else {
@@ -290,31 +290,51 @@ fn do_form<'a>(node: &'a CstNode, text: &str, next: &mut Vec<Work<'a>>) -> Optio
         return None;
     }
     next.push(emit(Item::Begin));
-    next.extend(word(opener, "do"));
+    next.extend(word(opener, "block"));
     next.extend([emit(Item::Indent), Work::Body(body)]);
     next.extend(close(closer, text, true, Item::Space));
     Some(())
 }
 
-/// `if condition then body [else body] endif`.
+/// `if condition do body [else body] endif`.
 fn if_form<'a>(node: &'a CstNode, text: &str, next: &mut Vec<Work<'a>>) -> Option<()> {
     let items = significant(node);
     let (opener, rest) = items.split_first()?;
     let (closer, rest) = rest.split_last()?;
-    let then = rest.iter().position(|item| is_word(item, text, "then"))?;
     next.push(emit(Item::Begin));
     next.extend(word(opener, "if "));
-    next.push(Work::Expr(rest.get(..then)?.to_vec()));
-    let then_word = rest.get(then)?;
-    next.extend(word(then_word, " then"));
-    next.push(emit(Item::Indent));
-    for item in rest.get(then + 1..)? {
-        if is_word(item, text, "else") {
-            next.extend([Work::Before(item), emit(Item::Dedent), emit(Item::Space)]);
-            next.extend(word(item, "else"));
+    let mut remaining = rest;
+    loop {
+        let at = remaining
+            .iter()
+            .position(|item| is_word(item, text, "do"))?;
+        next.push(Work::Expr(remaining.get(..at)?.to_vec()));
+        next.extend(word(remaining.get(at)?, " do"));
+        next.push(emit(Item::Indent));
+        let body = remaining
+            .get(at + 1)
+            .filter(|item| item.kind() == SyntaxKind::Body)?;
+        next.push(Work::Body(body));
+        remaining = remaining.get(at + 2..)?;
+        let Some((separator, tail)) = remaining.split_first() else {
+            break;
+        };
+        next.extend([
+            Work::Before(separator),
+            emit(Item::Dedent),
+            emit(Item::Space),
+        ]);
+        if is_word(separator, text, "elseif") {
+            next.extend(word(separator, "elseif "));
+            remaining = tail;
+        } else if is_word(separator, text, "else") {
+            next.extend(word(separator, "else"));
             next.push(emit(Item::Indent));
-        } else if item.kind() == SyntaxKind::Body {
-            next.push(Work::Body(item));
+            let [body] = tail else {
+                return None;
+            };
+            next.push(Work::Body(body));
+            break;
         } else {
             return None;
         }

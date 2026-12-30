@@ -63,8 +63,8 @@ proc main
     let model: DirReadText be (Model 1u8) endlet
     let fromGrant be await (readVia notes at) endlet
     let fromModel be await (readVia model at) endlet
-    if fromGrant then
-      if fromModel then
+    if fromGrant do
+      if fromModel do
         return (ExitCode 2u8)
       else
         return (ExitCode 0u8)

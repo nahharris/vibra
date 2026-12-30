@@ -405,9 +405,9 @@ fn an_operand_that_returns_ends_the_product_early() {
             fn absent returns r: (Option U8) do return {absent} endfn
             fn sample returns r: {{a: Str b: U8 c: U8 d: U8}} do
               return {{a = (text) c = (three)
-                b = do let (Option.some value = found) be (absent) else
+                b = block let (Option.some value = found) be (absent) else
                      return {{a = \"left\" b = 9u8 c = 9u8 d = 9u8}}
-                   endlet found enddo
+                   endlet found endblock
                 d = (two)}}
             endfn"
         )
@@ -701,7 +701,7 @@ fn product_branch_proofs_leave_only_the_written_test() {
           return (Ordered.lessOrEqual r.low r.high)
         endfn
         fn make takes {lo: U8 hi: U8} returns r: Range do
-          if (ordered {high = hi low = lo}) then
+          if (ordered {high = hi low = lo}) do
             return (Range low = lo high = hi)
           else
             return (Range low = 0u8 high = 0u8)

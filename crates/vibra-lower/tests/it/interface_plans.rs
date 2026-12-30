@@ -245,7 +245,7 @@ fn an_eligible_tail_await_is_not_reboxed() {
             type Loop of U8
               impl Spin
                 proc spin takes {{value: Self count: U8}} returns r: U8 do
-                  if (Equatable.equal count 0u8) then
+                  if (Equatable.equal count 0u8) do
                     let (Loop n) be value endlet
                     return n
                   else

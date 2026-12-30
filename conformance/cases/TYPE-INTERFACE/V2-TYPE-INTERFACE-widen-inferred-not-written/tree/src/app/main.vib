@@ -4,7 +4,7 @@ fn pick
   takes {b: Bool user: User celsius: Celsius}
   returns r: I32
   do
-    let x be if b then user else celsius endif endlet
+    let x be if b do user else celsius endif endlet
     return 1i32
 endfn
 

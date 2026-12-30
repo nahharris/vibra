@@ -131,7 +131,7 @@ fn a_projected_scalar_is_used_where_its_class_is_required() {
     let branch = "
         type Flag of {on: Bool} endtype
         fn sample returns r: U8 do
-          return if (Flag on = (Bool.true)).on then 1u8 else 0u8 endif
+          return if (Flag on = (Bool.true)).on do 1u8 else 0u8 endif
         endfn";
     reads(branch, Value::U8(1));
 

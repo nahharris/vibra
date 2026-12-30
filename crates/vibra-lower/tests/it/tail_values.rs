@@ -100,10 +100,10 @@ const FIELDS: &[(&str, &str)] = &[(
     "core",
     "type Table of {even: (Fn {Table I32 I32} I32) odd: (Fn {Table I32 I32} I32)} endtype
     fn even takes {t: Table n: I32 acc: I32} returns r: I32 do
-      if (Equatable.equal n 0i32) then return acc
+      if (Equatable.equal n 0i32) do return acc
       else return (t.odd t (I32.sub n 1i32) (I32.add acc 1i32)) endif endfn
     fn odd takes {t: Table n: I32 acc: I32} returns r: I32 do
-      if (Equatable.equal n 0i32) then return acc
+      if (Equatable.equal n 0i32) do return acc
       else return (t.even t (I32.sub n 1i32) (I32.add acc 1i32)) endif endfn
     fn sample returns r: I32 do return (even (Table even = even odd = odd) DEPTH 0i32) endfn",
 )];
@@ -117,7 +117,7 @@ const ACROSS: &[(&str, &str)] = &[
         "type Table of {even: (Fn {Table I32 I32} I32) odd: (Fn {Table I32 I32} I32)}
        visibility @public endtype
     fn odd takes {t: Table n: I32 acc: I32} returns r: I32 visibility @public do
-      if (Equatable.equal n 0i32) then return acc
+      if (Equatable.equal n 0i32) do return acc
       else return (t.even t (I32.sub n 1i32) (I32.add acc 1i32)) endif endfn",
     ),
     (
@@ -125,7 +125,7 @@ const ACROSS: &[(&str, &str)] = &[
         "use @app.relay.Table
     use @app.relay.odd
     fn even takes {t: Table n: I32 acc: I32} returns r: I32 do
-      if (Equatable.equal n 0i32) then return acc
+      if (Equatable.equal n 0i32) do return acc
       else return (t.odd t (I32.sub n 1i32) (I32.add acc 1i32)) endif endfn
     fn sample returns r: I32 do return (even (Table even = even odd = odd) DEPTH 0i32) endfn",
     ),
@@ -137,7 +137,7 @@ const CLOSURE: &[(&str, &str)] = &[(
     "type Loop of {run: (Fn {Loop I32 I32} I32)} endtype
     fn sample returns r: I32 do
       let step be lambda takes {l: Loop n: I32 acc: I32} returns r: I32 do
-        if (Equatable.equal n 0i32) then return acc
+        if (Equatable.equal n 0i32) do return acc
         else return (l.run l (I32.sub n 1i32) (I32.add acc 1i32)) endif
       endlambda endlet
       return (step (Loop run = step) DEPTH 0i32)
@@ -150,7 +150,7 @@ const CLOSURE: &[(&str, &str)] = &[(
 const OWNED: &[(&str, &str)] = &[(
     "core",
     "fn hop takes {n: I32 acc: I32 k: I32} returns r: I32 do
-      if (Equatable.equal n 0i32) then return acc
+      if (Equatable.equal n 0i32) do return acc
       else
         let f be lambda takes {m: I32 a: I32} returns r: I32 do
           return (hop m (I32.add a k) k)
@@ -169,7 +169,7 @@ const GENERIC: &[(&str, &str)] = &[
     fn spin(T) takes {s: (Spin T) n: I32 acc: I32 x: T} returns r: I32
       visibility @public do
       let _ be [x x] endlet
-      if (Equatable.equal n 0i32) then return acc
+      if (Equatable.equal n 0i32) do return acc
       else return (s.run s (I32.sub n 1i32) (I32.add acc 1i32) x) endif endfn",
     ),
     (
@@ -189,10 +189,10 @@ const PENDING: &[(&str, &str)] = &[(
     "core",
     "type Table of {even: (Fn {Table I32 I32} I32) odd: (Fn {Table I32 I32} I32)} endtype
     fn even takes {t: Table n: I32 acc: I32} returns r: I32 do
-      if (Equatable.equal n 0i32) then return acc
+      if (Equatable.equal n 0i32) do return acc
       else return (I32.add (t.odd t (I32.sub n 1i32) acc) 1i32) endif endfn
     fn odd takes {t: Table n: I32 acc: I32} returns r: I32 do
-      if (Equatable.equal n 0i32) then return acc
+      if (Equatable.equal n 0i32) do return acc
       else return (I32.add (t.even t (I32.sub n 1i32) acc) 1i32) endif endfn
     fn sample returns r: I32 do return (even (Table even = even odd = odd) DEPTH 0i32) endfn",
 )];

@@ -43,7 +43,7 @@ fn toPercent
   returns made: (Option Percent)
   visibility @public
   do
-    if (inBounds raw) then return (Option.some value = (Percent raw)) endif
+    if (inBounds raw) do return (Option.some value = (Percent raw)) endif
     return (Option.none)
 endfn
 
@@ -56,8 +56,8 @@ fn level
   visibility @public
   do
     let (Item name = _ count = count) be item endlet
-    if (Equatable.equal count 0u64) then return (Result.ok value = (Stock.empty)) endif
-    if (Ordered.less count threshold) then
+    if (Equatable.equal count 0u64) do return (Result.ok value = (Stock.empty)) endif
+    if (Ordered.less count threshold) do
       return (Result.ok value = (Stock.low remaining = count))
     endif
     return (Result.ok value = (Stock.plenty))
@@ -115,7 +115,7 @@ fn spread
   visibility @public
   do
     let gap be (I32.sub high low) endlet
-    return if (Ordered.less gap floor) then floor else gap endif
+    return if (Ordered.less gap floor) do floor else gap endif
 endfn
 
 proc joined

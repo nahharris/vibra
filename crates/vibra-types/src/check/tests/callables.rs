@@ -417,7 +417,7 @@ fn a_tail_call_through_a_value_or_a_closure() {
     let source = "fn main returns r: U64 do return (count 100000u64) endfn\n\
                   fn count takes {n: U64} returns r: U64 do \
                   let step be lambda takes {m: U64} returns r: U64 do \
-                  if (Equatable.equal m 0u64) then return 0u64 endif return (count (U64.sub m 1u64)) endlambda \
+                  if (Equatable.equal m 0u64) do return 0u64 endif return (count (U64.sub m 1u64)) endlambda \
                   endlet return (step n) endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("u64", "0u64").as_str()));
 }
@@ -458,7 +458,7 @@ fn a_never_typed_call_leaves() {
     // A call whose result is `Never` ends its path, as a branch and as the
     // last statement of a body.
     let source = "fn main returns r: I32 do \
-                  if true then return 1i32 else (spin 0i32) endif endfn\n\
+                  if true do return 1i32 else (spin 0i32) endif endfn\n\
                   fn spin takes {n: I32} returns r: Never do (spin n) endfn\n\
                   fn halt returns r: I32 do (spin 0i32) endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "1i32").as_str()));

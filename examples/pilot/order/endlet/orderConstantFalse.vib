@@ -26,6 +26,6 @@ fn orderedChoice
   returns choice: (Result I32 OrderError)
   visibility @public
   do
-    if (inOrder low high) then return (Result.ok value = (chooseUpper low high)) endif
+    if (inOrder low high) do return (Result.ok value = (chooseUpper low high)) endif
     return (Result.ok value = (chooseUpper 5i32 2i32))
 endfn

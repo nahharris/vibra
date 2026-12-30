@@ -75,7 +75,7 @@ fn a_constant_argument_is_decided_by_evaluation() {
 fn a_dominating_branch_holds_only_inside_it() {
     let branch = |then: &str, otherwise: &str| {
         format!(
-            "{POS}fn f takes {{y: I32}} returns r: I32 do if (Ordered.greater y 0i32) then return {then} else return {otherwise} endif endfn\n"
+            "{POS}fn f takes {{y: I32}} returns r: I32 do if (Ordered.greater y 0i32) do return {then} else return {otherwise} endif endfn\n"
         )
     };
     let source = branch("pos(y)", "0i32");
@@ -133,7 +133,7 @@ fn requiring(name: &str, predicate: &str) -> String {
 /// `f` of `x` and `y` returning `call` when `condition` holds.
 fn when(condition: &str, call: &str) -> String {
     format!(
-        "fn f takes {{x: I32 y: I32 z: I32}} returns r: I32 do if {condition} then return {call} else return 0i32 endif endfn\n"
+        "fn f takes {{x: I32 y: I32 z: I32}} returns r: I32 do if {condition} do return {call} else return 0i32 endif endfn\n"
     )
 }
 
@@ -165,10 +165,10 @@ fn a_type_invariant_supplies_its_own_predicate() {
 #[test]
 fn the_negation_of_a_condition_is_read_as_its_defining_relation() {
     let source = "fn nonpos takes {x: I32} returns r: I32 requires (Ordered.lessOrEqual x 0i32) do return x endfn\n\
-         fn f takes {y: I32} returns r: I32 do if (Ordered.greater y 0i32) then return 0i32 else return (nonpos y) endif endfn\n";
+         fn f takes {y: I32} returns r: I32 do if (Ordered.greater y 0i32) do return 0i32 else return (nonpos y) endif endfn\n";
     discharges(source, &[], &[(REQUIRES, PASSED, &["GUARD-3", "GUARD-6"])]);
     let source = format!(
-        "{POS}fn f takes {{y: I32}} returns r: I32 do if (Ordered.greater y 0i32) then return 1i32 endif return (pos y) endfn\n"
+        "{POS}fn f takes {{y: I32}} returns r: I32 do if (Ordered.greater y 0i32) do return 1i32 endif return (pos y) endfn\n"
     );
     discharges(
         &source,
@@ -202,7 +202,7 @@ fn a_match_arm_supplies_its_case() {
 fn substitution_renames_aliases_and_arguments() {
     discharges(
         &format!(
-            "{POS}fn f takes {{y: I32}} returns r: I32 do let z be y endlet if (Ordered.greater y 0i32) then return (pos z) else return 0i32 endif endfn\n"
+            "{POS}fn f takes {{y: I32}} returns r: I32 do let z be y endlet if (Ordered.greater y 0i32) do return (pos z) else return 0i32 endif endfn\n"
         ),
         &[],
         &[(REQUIRES, PASSED, &["GUARD-4", "GUARD-3"])],
@@ -231,14 +231,14 @@ fn the_boolean_structure_projects_and_introduces_and() {
     );
     discharges(
         &format!(
-            "{h}fn f takes {{a: I32 b: I32}} returns r: I32 do if (Ordered.greater a 0i32) then if (Ordered.greater b 0i32) then return (h a b) else return 0i32 endif else return 0i32 endif endfn\n"
+            "{h}fn f takes {{a: I32 b: I32}} returns r: I32 do if (Ordered.greater a 0i32) do if (Ordered.greater b 0i32) do return (h a b) else return 0i32 endif else return 0i32 endif endfn\n"
         ),
         &[],
         &[(REQUIRES, PASSED, &["GUARD-3", "GUARD-5"])],
     );
     discharges(
         &format!(
-            "{POS}fn f takes {{a: I32 b: I32}} returns r: I32 do if (Bool.or (Ordered.greater a 0i32) (Ordered.greater b 0i32)) then return (pos a) else return 0i32 endif endfn\n"
+            "{POS}fn f takes {{a: I32 b: I32}} returns r: I32 do if (Bool.or (Ordered.greater a 0i32) (Ordered.greater b 0i32)) do return (pos a) else return 0i32 endif endfn\n"
         ),
         &[(UNPROVED, "pos(a)")],
         &[(REQUIRES, UNKNOWN, &[])],
@@ -440,7 +440,7 @@ fn an_ensures_holds_at_every_exit() {
         )],
     );
     discharges(
-        "fn two takes {y: I32} returns r: I32 ensures (Ordered.greater r 0i32) do if (Ordered.greater y 0i32) then return y else return y endif endfn\n",
+        "fn two takes {y: I32} returns r: I32 ensures (Ordered.greater r 0i32) do if (Ordered.greater y 0i32) do return y else return y endif endfn\n",
         &[(UNPROVED, "Ordered.greater(r 0i32)")],
         &[(ObligationKind::Ensures, UNKNOWN, &[])],
     );
@@ -661,7 +661,7 @@ fn an_anonymous_callable_states_its_guards_where_it_is_written() {
          let c be lambda takes {x: I32} returns s: I32 requires (Ordered.greater x 0i32) \
          ensures (Ordered.greater s 0i32) do return x endlambda endlet \
          let d be c endlet \
-         if (Ordered.greater n 0i32) then return (c n) else return (d 1i32) endif endfn\n";
+         if (Ordered.greater n 0i32) do return (c n) else return (d 1i32) endif endfn\n";
     assert_eq!(faults(source), []);
     let ensures = ObligationKind::Ensures;
     assert_eq!(
