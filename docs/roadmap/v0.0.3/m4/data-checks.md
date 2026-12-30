@@ -271,8 +271,47 @@ the canonical toolchain and synthetic inputs. The chapter 04 example
 matches the first manifest. All 17 manifest and selection conformance
 reader tests and 16 `vibra-build` manifest unit tests passed locally.
 
-## Remaining checks
+## Integrated Windows checks
 
-Revisit fixtures with embedded source, edits, origin maps, approvals and
-build identities after the source cutover. Re-run the focused
-checks on the combined revision before accepting either step.
+2026-12-30, x86_64-pc-windows-msvc. Integration `7c810e8a7`, study
+protocol `6fd98d55e`. This section supersedes intermediate failure counts.
+The syntax branch is collected in [PR 548](https://github.com/nahharris/vibra/pull/548).
+
+- Discovered the committed corpus and ran the standard dispatcher with
+  `ConformanceRunner::without_cache` using five local workers. **1,938 passed
+  out of 1,949**. The 11 unavailable cases are all public TOOL builds.
+  No other mismatch remained, including the six snapshot cases. The
+  `conformance/tools/revisions.ps1 -Check` command reported every expected
+  revision current.
+- `cargo test --locked --offline -p vibra-syntax -p vibra-fmt --test it`
+  passed 229 reader and 65 formatter tests. The nested applied selector
+  formatter unit test passed separately. Chapter and specification example
+  filters passed 23 tests across conformance, host, IR and syntax.
+- `cargo test --locked --offline -p vibra-lower --test it` passed 257
+  of 259 before correcting the remaining dictionary and constant-pattern
+  input strings. Both passed on rerun. A further test observed entry and
+  exit predicate calls at both quotas, including simultaneous failures.
+- The CLI and conformance `it` suites with filters for installed builds,
+  index integrity, slice agreement, limits and nesting omitted passed 408
+  and 376 tests respectively. Two CLI build tests and four conformance
+  tests reached the missing public build profile. The exhausted build
+  also returned operational failure with `@tool.limitExceeded` instead
+  of the expected diagnostics exit. Recheck on the pinned profile. The remaining parity
+  assertion correctly exposes incomplete host evidence. One test was
+  ignored. The `run::`, `test_runner::` and `pipeline::` library selections
+  passed across CLI, workspace and build after correcting a recursion fixture.
+- The affected build integration selections passed 92 of 100 across the
+  initial run and focused reruns. One discovery and seven identity tests
+  require SDK 10.0.26100.0. This host has SDK 10.0.22621.0 and MSVC
+  14.43.34808. The qualified profile also requires MSVC 14.52.37025.
+- `expression_root::syntax_pass_on_every_executor` matched the interpreter,
+  stepper and Windows native executor at both quotas on the six added
+  executable rows. The [inventory](../../../../conformance/native-parity.tsv)
+  retains twelve pending Linux and macOS cells. No public build or
+  cross-host evidence is inferred from local native execution.
+- The original study grader, audit, follow-up controls and pilot scorer
+  exited successfully. See the [composition replay](composition/README.md)
+  and [held-out project](heldout/README.md) for commands and limits.
+
+The Windows package and both POSIX hosts still require full qualification
+on the exact release tree. No hosted result or release approval is claimed.

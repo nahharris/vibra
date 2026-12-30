@@ -791,3 +791,24 @@ fn a_bare_member_requires_leaves_no_code_in_either_implementation() {
         }
     }
 }
+
+#[test]
+fn first_failing_requirement_skips_later_guards_and_exit_check() {
+    let declarations = "
+        fn first {n: U8} b: Bool do return (Ordered.greater n 0u8) endfn
+        fn second {n: U8} b: Bool do return (Ordered.greater n 1u8) endfn
+        fn exit {n: U8} b: Bool do return false endfn
+        fn guarded {n: U8} r: U8
+          requires (first n) else 7u8 endrequires
+          requires (second n) else 8u8 endrequires
+          ensures (exit r) else 9u8 endensures
+          do return n endfn";
+    let order = ["sample", "guarded", "first", "second", "exit"];
+    for (input, result, count) in [(0, 7, 3), (1, 8, 4), (2, 9, 5)] {
+        let source = format!(
+            "{declarations} fn sample {{}} r: U8 do return (guarded {input}u8) endfn"
+        );
+        let program = agrees(&source, Value::U8(result));
+        calls(&program, &order[..count]);
+    }
+}

@@ -1,0 +1,32 @@
+test "composition values" {} do
+  (assert.equal 23i32 (quote))
+  (assert.equal -1i32 (bill (Ticket.free) false false))
+  (assert.equal -2i32 (bill (Ticket.free) true false))
+  (assert.equal 0i32 (bill (Ticket.free) true true))
+  (assert.equal 0i32 (bill (Ticket.ride cost = -1i32) true true))
+  (assert.equal 11i32 (bill (Ticket.ride cost = 4i32) true true))
+  (assert.equal 0i32 (bump []))
+  (assert.equal 5i32 (unpack))
+  let batch = (Batch value = 5i32 count = 1u32)
+  (assert.equal 1u32 batch.count)
+  let extra: (Dict Str I32) = [=]
+  (assert.equal (Option.none) (extra "absent"))
+endtest
+
+test "composition output" {world: TestWorld}
+  performs {TestWorld StdoutText}
+  do
+    let streams = await (TestWorld.streams world)
+    (assert.equal (Result.ok value = void) await (show streams.stdoutText (quote)))
+    (assert.equal (Result.ok value = void) await (show streams.stdoutText -1i32))
+    (assert.equal (Result.ok value = void) await (show streams.stdoutText 0i32))
+    let output = await (TestWorld.output world)
+    (assert.equal (Str.toUtf8 "paiderrorfree") output.stdout)
+endtest
+
+test "transfer module" {} do
+  let entry = (Entry key = "ok" rank = 1u32)
+  (assert.equal 1u32 entry.rank)
+  (assert.equal {true false} (probe))
+  (assert.equal false (approve false))
+endtest

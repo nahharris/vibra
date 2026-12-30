@@ -22,13 +22,15 @@ change for anonymous enums, coordinated grammar and machine schemas,
 diagnostics and independent positive and negative vectors. Use the target grammar on the local integration branch. Keep the cutover
 local until its consumers agree. No release qualification is claimed.
 
-The [local checks](m4/data-checks.md) cover the value delimiters, plain
-imports, runtime calls, type applications, constructor patterns, anonymous
-callable openers, conditionals, ordered signatures, short bindings, guarded case arms,
-declaration tails and ordered preconditions. Steps 01 through 04 remain open.
-The checker and interpreter now handle structural enums and associated
-constant selectors. Verify tooling and compiled behavior against both. Recompute affected tool and native observations from
-the final syntax, including dependencies, spans and revision pins.
+The [integrated checks](m4/data-checks.md#integrated-windows-checks)
+record the syntax and tooling cutover. The six new executable cases matched
+locally on all three executors. The [new pilot](m4/heldout/README.md)
+records first replies and one repair per failed source. The
+[composition replay](m4/composition/README.md) checks the approved forms.
+Keep [PR 548](https://github.com/nahharris/vibra/pull/548) in draft.
+Finish installed Windows validation using the pinned toolchain and run
+the full Linux and macOS comparisons before closing the release gate.
+Do not promote pending cells from another host's results.
 
 Run `python -B docs/roadmap/check_design.py`,
 the offline [study checks](m4/study/README.md#reproduction-and-limits),

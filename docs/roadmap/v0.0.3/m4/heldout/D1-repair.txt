@@ -1,0 +1,10 @@
+fn twice {f: (Fn {T} T) value: T} result: T generic {T} do
+  return (f (f value))
+endfn
+
+fn stamp {station: Str parcel: Str separator: Str = "/"} result: Str visibility @public do
+  let enclose = lambda {value: Str} result: Str do
+    return (Str.concat station (Str.concat separator value))
+  endlambda
+  return (twice f = enclose value = parcel)
+endfn

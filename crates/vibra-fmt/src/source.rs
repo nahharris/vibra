@@ -831,6 +831,12 @@ mod tests {
         let printed = layout(source);
         assert!(printed.contains("let width: U64 = 8u64"), "{printed}");
         assert!(printed.contains("Wire.(Encoding U8).width"), "{printed}");
+        let nested = layout(&source.replace("Encoding U8", "Encoding (List U8)"));
+        assert!(
+            nested.contains("Wire.(Encoding (List U8)).width"),
+            "{nested}"
+        );
+        assert_eq!(layout(&nested), nested);
         assert_eq!(layout(&printed), printed);
     }
 

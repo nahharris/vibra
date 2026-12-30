@@ -7,7 +7,7 @@ and the [keyword decisions](../contracts.md#keyword-decisions). See the
 [type assignment study](type-slots/README.md), [enum proposal](enums.md),
 [44-session composition study](composition/README.md)
 and [final decisions](../contracts.md#final-syntax-decisions).
-Local implementation is underway. See the [focused checks](data-checks.md).
+The compiler, tooling and data migration are integrated locally. See the [focused checks](data-checks.md).
 The owner directed local implementation to proceed during M3 qualification.
 Keep the M3 audit and final M4 qualification as release gates.
 
@@ -48,8 +48,8 @@ Pair construction, a bound with a fixed associated choice and an interface value
 
 In disposable copies, zero count failed with `@contract.refuted` and a
 single Option layer in `unwrap` failed with `@type.mismatch`. Removing
-the numeric suffix from `let when be 1i32 endlet` or substituting
-`Option.none()`, `[]` or `[:]` gave `@type.ambiguousInference`.
+the numeric suffix from `let when = 1i32` or substituting
+`(Option.none)`, `[]` or `[=]` gave `@type.ambiguousInference`.
 Repeating the scale label gave `@type.argumentMismatch` and omitting
 the none arm gave `@pattern.nonExhaustive`. Substituting a bare I32 for
 Score gave `@type.argumentMismatch`. Supplying a list of I32 for an iterator
@@ -67,7 +67,9 @@ for `elseif`, an explicit condition inside a successful pattern for
 `when`, and named cases with labelled payloads for the proposed sums.
 They cannot establish the proposed grammar, associated constants, repeated
 preconditions, guard coverage, anonymous type identity or new VIBON bytes.
-Check those directly in steps 01–05.
+The [composition replay](composition/README.md) now checks the actual
+forms directly. The [held-out pilot](heldout/README.md) records fresh first
+responses and repairs.
 
 ## Step table
 
@@ -78,12 +80,12 @@ M3 qualification remains a release prerequisite.
 
 | Step | Package | Guide | Blocked by | Status | PR and merge |
 | --- | --- | --- | --- | --- | --- |
-| 01 | Syntax | [Freeze the grammar and independent examples](steps/01.md) | — | in progress | — |
+| 01 | Syntax | [Freeze the grammar and independent examples](steps/01.md) | — | in progress | [Local checks](data-checks.md) |
 | 02 | Data | [Round-trip source data and VIBON](steps/02.md) | 01 | in progress | [Local checks](data-checks.md) |
 | 03 | Calls | [Apply values and types in one direction](steps/03.md) | 02 | in progress | [Local checks](data-checks.md) |
 | 04 | Forms | [Bind and branch with typed closers](steps/04.md) | 03 | in progress | [Local checks](data-checks.md) |
-| 05 | Agents | [Teach and repair unseen programs](steps/05.md) | 04 | not started | — |
-| 06 | Release | [Qualify the final syntax on three hosts](steps/06.md) | 05 | not started | — |
+| 05 | Agents | [Teach and repair unseen programs](steps/05.md) | 04 | in progress | [Pilot](heldout/README.md) |
+| 06 | Release | [Qualify the final syntax on three hosts](steps/06.md) | 05 | in progress | [Host gaps](data-checks.md#integrated-windows-checks) |
 
 02 needs byte and schema vectors. 03 needs the value-pair rule for labelled
 arguments and patterns. 04 needs callable and constructor trees. 05 needs

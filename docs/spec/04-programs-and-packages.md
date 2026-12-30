@@ -562,7 +562,7 @@ row. Anything the row does not list as acquired or refused is a failure:
 | `@host.env.vars`, `@host.env.args`, `@host.time.wall`, `@host.time.monotonic`, `@host.random` | never | the operating system cannot provide the resource |
 
 - **Acquired.** The leaf is bound to its grant.
-- **Refused.** A refused optional leaf is bound to `Option.none()` and the
+- **Refused.** A refused optional leaf is bound to `(Option.none)` and the
   sequence continues. A refused required leaf stops the sequence: startup
   fails with `@grant.requiredUnavailable`.
 - **Failed.** A failure stops the sequence for a required and an optional
@@ -705,7 +705,7 @@ vector of [Content hash](#content-hash).
       git = "https://example.com/money.git"
       rev = "0123456789abcdef0123456789abcdef01234567"
       vendorPath = "dep/money"
-      contentHash = "sha256:8ea702dc6eeac8cc73563dad98200ef105fcb23af61a46a23afce628c2ad5068"
+      contentHash = "sha256:98d389826fb4d1629f11bc3c2960e58ac9f4b46d3e55ba6b82f00683545e52b8"
       dependencies = []
     }
   ]
@@ -736,8 +736,8 @@ digits of the SHA-256 of these bytes, in order:
 
 Directories contribute nothing, and a symbolic link or junction in the tree
 is `@module.pathEscape`. Test vector: one file `src/lib.vib` holding the
-bytes `fn f returns answer: Str do return "ok" endfn` hashes to
-`sha256:8ea702dc6eeac8cc73563dad98200ef105fcb23af61a46a23afce628c2ad5068`.
+bytes `fn f {} answer: Str do return "ok" endfn` hashes to
+`sha256:98d389826fb4d1629f11bc3c2960e58ac9f4b46d3e55ba6b82f00683545e52b8`.
 
 There is no registry, version range, automatic upgrade, lifecycle script, or
 dependency-provided executable.
@@ -880,8 +880,8 @@ filesystem, environment, arguments, and standard streams are those of the
 default `@hostWorld.v2` document unless a conformance case supplies
 another. A project has no field for a world.
 
-A test has no ambient authority. A test without `takes` receives no grant and
-can perform no host operation. A test with `takes {world: TestWorld}`
+A test has no ambient authority. A test with `{}` receives no grant and
+can perform no host operation. A test with `{world: TestWorld}`
 receives the sealed root grant of its own world from the runner. `TestWorld`
 is an operation interface: its procedures derive grants for that world's
 resources, each scoped by explicit fixture data, and it MUST appear in the
@@ -895,9 +895,9 @@ cannot fail for a well-formed fixture.
 
 | Member | Labelled parameters | Returns |
 | --- | --- | --- |
-| `directory` | `files: Dict(RelativePath Str) be [=]` | a record of grants over one new fake directory holding those UTF-8 files: `{readBytes: DirReadBytes readText: DirReadText list: DirList writeBytes: DirWriteBytes writeText: DirWriteText stat: DirStat}` |
+| `directory` | `files: (Dict RelativePath Str) = [=]` | a record of grants over one new fake directory holding those UTF-8 files: `{readBytes: DirReadBytes readText: DirReadText list: DirList writeBytes: DirWriteBytes writeText: DirWriteText stat: DirStat}` |
 | `streams` | `stdin: Str be ""` | `{stdinText: StdinText stdinBytes: StdinBytes stdoutText: StdoutText stdoutBytes: StdoutBytes stderrText: StderrText stderrBytes: StderrBytes}` |
-| `environment` | `variables: Dict(Str Str) be [=]`, `arguments: List(Str) be []` | `{variables: EnvReadVar arguments: EnvReadArgs}` |
+| `environment` | `variables: (Dict Str Str) = [=]`, `arguments: (List Str) = []` | `{variables: EnvReadVar arguments: EnvReadArgs}` |
 | `clocks` | none | `{wall: WallClock monotonic: MonotonicClock}` |
 | `random` | none | `RandomBytes` |
 | `output` | none | `{stdout: Bytes stderr: Bytes}`: what the test has written so far |
@@ -952,9 +952,9 @@ assertion row, as a callee or as a value, is
 
 | Member | Signature | Passes when |
 | --- | --- | --- |
-| `assert.true` | `Fn({Bool} Void)` | the operand is `true` |
-| `assert.false` | `Fn({Bool} Void)` | the operand is `false` |
-| `assert.equal(T)` | `Fn({T T} Void)` with `given {T: Encodable}`, expected then actual | both operands have the same canonical value encoding |
+| `assert.true` | `(Fn {Bool} Void)` | the operand is `true` |
+| `assert.false` | `(Fn {Bool} Void)` | the operand is `false` |
+| `(assert.equal T)` | `(Fn {T T} Void)` with `where T: Encodable`, expected then actual | both operands have the same canonical value encoding |
 
 `assert.equal` is bound by `T: Encodable`, the interface of
 [Interfaces](02-type-system.md#interfaces) whose conforming types have a
@@ -963,7 +963,7 @@ that contains a callable type or
 [holds a grant](03-effects.md#capability-values), leaves the bound
 unsatisfied: `@type.unsatisfiedBound` at the operand that fixes `T`, related
 to the bound, as for any bound. A generic helper passes its own parameter to
-`assert.equal` when its `given` bounds that parameter by `Encodable`. The
+`assert.equal` when its `where` bounds that parameter by `Encodable`. The
 comparison uses the canonical value encoding and gives ordinary code no
 equality.
 
@@ -1016,7 +1016,7 @@ defines selection, confinement and the lifetime of a returned path.
 | `dependencies` | list of `{name: Str contentHash: Str}` sorted by `name` | every dependency, with its content hash |
 | `effects` | list of [entity reference records](06-runtime.md#types) | the target's admission ceiling, sorted by `path` |
 | `grants` | dict from leaf atom to grant binding | the target's `grants` dict, as validated, each policy normalized |
-| `registry` | record `major: U32`, `minor: U32`, `symbols: List(Str)` sorted | the host registry version the executable requires and the wire symbols it binds |
+| `registry` | record `major: U32`, `minor: U32`, `symbols: (List Str)` sorted | the host registry version the executable requires and the wire symbols it binds |
 | `evidence` | [evidence record](#target-evidence) | what was checked: the entry's closure, its bindings, and its approval |
 | `platform` | [platform record](#platform-provenance) | what the checked program was compiled and linked with |
 | `outputs` | list of `{path: Str digest: Str}` sorted by `path` | the emitted payload files: exactly one, the executable |

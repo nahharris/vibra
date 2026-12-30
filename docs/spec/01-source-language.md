@@ -559,11 +559,11 @@ that keeps its Vibra body. Symbol strings are registry keys and keep their
 registered spelling.
 
 A declaration binds a row owned by the declaration's owner: for a member of
-a type, the type's wire tag (`Intrinsic(@i32)` owns `i32`) or the role it
+a type, the type's wire tag (`(Intrinsic @i32)` owns `i32`) or the role it
 plays (`role @str` owns `str`); for a top-level declaration, the last part
 of its module path (`@std.assert` owns `assert`). Its name is the member
 part of the symbol: `fn addChecked` binds `i32.addChecked`. A conversion row
-is bound by the `convert` member of an `impl From(S)` or `impl TryFrom(S)`
+is bound by the `convert` member of an `impl (From S)` or `impl (TryFrom S)`
 nested in its destination type, which is then its owner: `<s>.to<T>` and
 `<t>.parse` in `T`, `<t>.toStr` in `Str`, and `dict.fromList` in `Dict`. A
 row of another owner is `@external.ownerMismatch` at the symbol, related to
@@ -704,8 +704,8 @@ is required; `block … endblock` supplies a place for one.
 
 ### `return`, `try`, `await`
 
-`return expr` leaves the innermost enclosing `fn` or `proc`, named or
-anonymous, with the value of `expr`, checked at that callable's result type.
+`return expr` leaves the innermost enclosing `fn`, `proc`, `lambda` or
+`procLambda` with the value of `expr`, checked at that callable's result type.
 It has type `Never`. A callable whose result type is `Void` writes
 `return void`.
 

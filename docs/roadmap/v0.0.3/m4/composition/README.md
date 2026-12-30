@@ -212,7 +212,7 @@ python -B transfer.py
 ```
 
 From the repository root with the current CLI on Windows run the
-[semantic witness](witness.vib) in a [temporary copy](verify.py).
+[reference declarations](reference.txt) with [behavior checks](observations.vib) in a [temporary copy](verify.py).
 
 ```powershell
 cargo build --locked -p vibra-cli
@@ -227,9 +227,10 @@ task the expected value is `{amount = 23i32 denied = -1i32 tag = "paid" value = 
 The ride costs four times five plus three. With both checks false, the
 first failure determines `denied`. The callback writes `paid` for 23.
 
-The witness uses current syntax, a module constant, an explicit second
-check, nested conditionals, a named sum and the current dictionary
-literal. The transfer witness combines two checks with the same failure.
-It checks computations only. It cannot validate the new grammar, anonymous
-type identity, implementation selection, repeated contract machinery or
-canonical VIBON bytes. M3 and M4 qualification remain separate.
+The [original witness](witness.vib) preserves the design-time workaround.
+On 2026-12-30 the CLI checked the combined CORE, IO, UTIL and transfer
+declarations directly and passed all ten tests. These exercise the
+associated constant, repeated requirements, guard fallthrough, anonymous
+enum, captured procedure and output order. The check moves imports to
+the beginning and leaves DATA to the document scorer. It does not replace
+canonical byte tests or release qualification.

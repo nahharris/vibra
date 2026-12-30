@@ -277,8 +277,8 @@ A declaration encloses nothing, and neither does its `do` section, which
 its own closer ends. A token is nested one level in each form that encloses
 it: in `let x = block [y] endblock`, `y` is nested two levels. Each
 link of a chain is a form, so in `return try await y`, `y.a.b`, and
-`y()()`, `y` is nested three, two, and two levels, and in `if c then 1i32
-else if d then 2i32 else 3i32 endif endif` the second `if` is nested one
+`((y))`, `y` is nested three, two, and two levels, and in `if c do 1i32
+else if d do 2i32 else 3i32 endif endif` the second `if` is nested one
 level and `d` two. The limit is the tool's, not the language's: the source
 grammar nests without bound, and the reader and `fmt` read any depth. The
 length of a sequence, the statements of a body, the elements of a list, or
@@ -818,14 +818,14 @@ rendering, and comparison order, so `order` states it while the signature record
 states the fields in canonical name order. An owner's claim holds each member's
 claim identity, so it changes whenever a member's claim does, a member's default
 included; no member's claim reads its owner's. A bound is written on its binder,
-so the order of `given` entries is in no claim and the order of the header's
+so the order of `where` entries is in no claim and the order of the header's
 type parameters is. A result's name is in no claim: no caller can name it, so a
 claim is the same under its renaming, as under the renaming of a positional
 parameter; a guard that names it is canonical text in `guards`, so a rename
 changes a claim exactly when a guard says so. A test performs its row and the
 runner calls it, so its claim describes it as a procedure: `signature` is
 `{binders: [] typeInfo: {kind: @proc parameters: P labels: [=] result: @void
-effects: R}}`, where `P` is `[]`, or the type `@std.test.TestWorld` when `takes`
+effects: R}}`, where `P` is `[]`, or the type `@std.test.TestWorld` when the parameter vector
 is written, and `R` is the written row, the empty row when `performs` is
 omitted; `defaults` is `[=]` and `guards` is empty.
 
@@ -846,7 +846,7 @@ member has the group's witness identity.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `format` | `@witness.v2` | required |
-| `members` | list of `{path: Atom declaration: Str body: Str uses: List({token: U64 declaration: Str}) choices: List({site: U64 kind: Atom declaration: Str instantiation: Str})}` sorted by the UTF-8 bytes of the spelling of `path` | every member, by name: its canonical path, its identity, the canonical source text of the whole declaration, one `uses` entry per name token of that text that resolution binds, in token order, with the token's ordinal in the text and the identity it binds to, and one `choices` entry per site where the checker chose what the source does not spell, with the site's ordinal, the edge kind (`@implementationMember`, `@defaultMember`, `@conformance`, `@generatedMember`), the chosen identity, and the canonical text of the receiver and type arguments of the choice |
+| `members` | list of `{path: Atom declaration: Str body: Str uses: (List {token: U64 declaration: Str}) choices: (List {site: U64 kind: Atom declaration: Str instantiation: Str})}` sorted by the UTF-8 bytes of the spelling of `path` | every member, by name: its canonical path, its identity, the canonical source text of the whole declaration, one `uses` entry per name token of that text that resolution binds, in token order, with the token's ordinal in the text and the identity it binds to, and one `choices` entry per site where the checker chose what the source does not spell, with the site's ordinal, the edge kind (`@implementationMember`, `@defaultMember`, `@conformance`, `@generatedMember`), the chosen identity, and the canonical text of the receiver and type arguments of the choice |
 | `dependencies` | list of `{declaration: Str witness: Str}` sorted by `declaration` | one per declaration outside the group that a use or a choice of a member names, with the witness identity of that declaration's own group |
 
 An `impl` block is no declaration (the
@@ -1123,7 +1123,7 @@ subject.
   reference in an import. A `performs` entry resolves a name to an
   interface. Name binding decides the role of a name, never typing. A
   binder (a `let` name, a parameter, a name a pattern binds, the name of
-  a `returns` entry, or a type parameter's name in a declaration's
+  a result binding, or a type parameter's name in a declaration's
   parameter list) is `@localBinding`, with the identity
   `binder:<sourceId>:<start>-<end>` of its own span, and a use that binds
   to a local or to a type parameter is `@localBinding` with that binder's
@@ -1135,7 +1135,7 @@ subject.
   in a member of the interface, the type in the type and in an `impl` the
   type holds, and in an `impl` an interface holds the type the block is
   for, as its target names it; a type with no declaration leaves the
-  identity `unavailable`. In a `given` entry the parameter is a use of the
+  identity `unavailable`. In a `where` entry the parameter is a use of the
   type parameter it names and the bound a use of its interface. An
   associated type's name where its interface declares it is
   `@declaration`, and its bare name in a member of the interface or of an
@@ -1149,7 +1149,7 @@ subject.
   `anonymousFunction`, `letValue`, `letElseFallback`, `returnOperand`,
   `branch`, `argument`, `result`, `contractPredicate`,
   `contractConsequence`, `trivia`, `recovery`. `result` is the context of a
-  signature's `returns` entry, as `parameter` is of a `takes` entry.
+  signature's result binding, as `parameter` is of a positional input.
 - **Locals.** A `let` opens no nested scope. The visible locals at a
   position are every local binder a name written there may bind to, as
   name binding scopes it: the parameters of the enclosing callables, the
@@ -1188,8 +1188,8 @@ resultType, dispatch}`.
   `@recordProjection`, or `@collectionLookup`.
 - Operands are in written order. `callee` is `null` without one resolved
   declaration.
-- A constructor's `resultType` is `T` for a bare `where` and
-  `Result(T E)` for `where … else`, whatever the checker can fold.
+- A constructor's `resultType` is `T` for a bare `invariant` and
+  `(Result T E)` for `invariant … else`, whatever the checker can fold.
 - `dispatch` is `null` or `{contract, member, receiver, selection,
   destination, selected}`. `selection` is `static`, `default`, `dynamic`, or
   `closed`: `static` for an implementation selected for a concrete receiver,
@@ -1231,7 +1231,7 @@ awaited}`, plus `witnesses` under `--expand effectWitnesses`.
 
 | Field | Content |
 | --- | --- |
-| `enclosing` | `null` or `{identity, kind, ceiling, performed}`; `kind` is `function`, `proc`, `operation`, `anonymousFunction`, or `test`. An operation's ceiling includes its owner. An anonymous `fn` or `proc` is a body of its own, with `identity` `null`; an anonymous `fn` has empty rows. |
+| `enclosing` | `null` or `{identity, kind, ceiling, performed}`; `kind` is `function`, `proc`, `operation`, `anonymousFunction`, or `test`. An operation's ceiling includes its owner. An anonymous `lambda` or `proc` is a body of its own, with `identity` `null`; an anonymous `lambda` has empty rows. |
 | `application` | `null` or `{immediate, latent, awaitSite}`. Building a plan performs none of its latent row. |
 | `target` | `null` or `{entry, bindings, possibleOperations, startupOperations}`: the reviewed recipes and drivers and the operations they allow, never a blanket permission. |
 | `authority` | the grant projections known at this position and, explicitly, what is unknown. It grants nothing. |
@@ -1304,8 +1304,8 @@ side, `effects` and `applications`, rests on the declaration's own body checked
 to its end and is absent otherwise, so an empty `applications` is a body checked
 whole that applies nothing. A body is the `do` section or the initializer that
 the witness covers as the declaration's own text: a `fn` or `proc` with a `do`
-section, a test, a module value, and a type whose `where` operand is an
-anonymous `fn` have one; an abstract member, an interface, any other type, a
+section, a test, a module value, and a type whose `invariant` operand is an
+anonymous `lambda` have one; an abstract member, an interface, any other type, a
 case, an associated type, and an external declaration have none, so their
 `facts` have no body side. The two conditions differ: a witness names a closure
 and the body side one body, so a sound body that reaches a declaration with no
@@ -1328,7 +1328,7 @@ A name token is a reference exactly when what it names has an identity, and a
 reference is recorded where resolution binds the name in a module, its `to` the
 declaration named; an atom of a project file is no reference record. A path,
 the bare name of an associated type, and a label that names an associated type
-of the interface it is applied to, as `Item` in `Source(Item: I32)`, are
+of the interface it is applied to, as `Item` in `(Source Item = I32)`, are
 references; a label that names a labelled parameter, and a bare `Self`, which
 names a binder, name nothing with an identity and are no references. A name
 that binds to nothing is no reference either: it leaves no reference record and
