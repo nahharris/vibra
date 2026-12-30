@@ -17,7 +17,7 @@ targetRun = "target-run.vibon"
 code = "@contract.unusedEffect"
 level = "@warning"
 source = "src/app/main.vib"
-span = { start = 230, end = 241 }
+span = { start = 231, end = 242 }
 
 [[expect.diagnostics]]
 code = "@grant.requiredUnavailable"

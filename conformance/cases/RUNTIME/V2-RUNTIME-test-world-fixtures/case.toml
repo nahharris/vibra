@@ -16,4 +16,4 @@ testRun = "test-run.vibon"
 code = "@test.conflictingFixture"
 level = "@error"
 source = "tests/run.vib"
-span = { start = 554, end = 606 }
+span = { start = 562, end = 616 }

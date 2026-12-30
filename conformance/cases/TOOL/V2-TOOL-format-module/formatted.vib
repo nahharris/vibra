@@ -1,5 +1,4 @@
-fn id
-  {x: I32} r: I32
+fn id {x: I32} r: I32
   do
     return x
 endfn

@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@type.argumentMismatch"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 76, end = 85 }
+span = { start = 76, end = 86 }

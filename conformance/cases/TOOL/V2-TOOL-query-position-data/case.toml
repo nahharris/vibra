@@ -7,7 +7,7 @@ description = "05-tooling.md#structural-position-and-semantic-envelope: a positi
 [inputs]
 tree = "tree"
 project = "tree/project.vibon"
-subject = 'project.vibon:27'
+subject = 'project.vibon:28'
 include = ["syntax"]
 
 [expect]

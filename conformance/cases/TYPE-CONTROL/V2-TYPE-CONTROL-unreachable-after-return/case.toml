@@ -16,4 +16,4 @@ code = "@type.unreachableCode"
 level = "@error"
 source = "src/app/main.vib"
 span = { start = 30, end = 41 }
-related = [{ span = { start = 23, end = 34 } }]
+related = [{ span = { start = 18, end = 29 } }]

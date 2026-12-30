@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@pattern.refutableBinding"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 89, end = 112 }
+span = { start = 90, end = 114 }

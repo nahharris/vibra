@@ -2,7 +2,7 @@ id = "V2-TOOL-edit-replace-of-beside-cases-syntax"
 rule = "V2-TOOL-edit-replace-of-beside-cases-syntax"
 profile = "toolingV2"
 operation = "edit"
-description = "05-tooling.md#transactional-edit-plans: replacing of while cases remain composes a type the reader rejects, a syntax rejection of the plan"
+description = "05-tooling.md#transactional-edit-plans: one representation assignment cannot contain a type followed by an enum"
 
 [inputs]
 tree = "tree"
@@ -16,5 +16,5 @@ edit = "edit.vibon"
 [[expect.diagnostics]]
 code = "@syntax.invalidForm"
 level = "@error"
-source = "src/app/model.vib"
-span = { start = 0, end = 101 }
+source = "<operations>[0].text"
+span = { start = 4, end = 8 }

@@ -7,7 +7,7 @@ description = "05-tooling.md#command-payloads: a position is the smallest node a
 [inputs]
 tree = "tree"
 project = "tree/project.vibon"
-subject = 'src/app/math.vib:84'
+subject = 'src/app/math.vib:79'
 
 [expect]
 verdict = "accepted"

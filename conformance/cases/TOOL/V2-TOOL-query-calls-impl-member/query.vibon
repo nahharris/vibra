@@ -1,18 +1,4 @@
 {
-  subject = "@app.main.Ranked.impl.\"I32\".rank"
-  resolvedKind = "slot"
-  identity = {
-    kind = "@fn"
-    canonical = "sha256:9e1d6e63aebcc6290a38b1705af3926a1afb3472db4000b328ef046d81bfdb0f.rank"
-  }
-  metadata = {
-    identity = {
-      canonical = "sha256:9e1d6e63aebcc6290a38b1705af3926a1afb3472db4000b328ef046d81bfdb0f.rank"
-      kind = "@fn"
-    }
-    nodeId = "src/app/main.vib#222-316"
-    resolvedKind = "slot"
-  }
   expansions = {
     calls = [
       {
@@ -30,8 +16,22 @@
         labels = [=]
         positional = ["@i32"]
         resultType = "@i32"
-        source = {end = 401u64 sourceId = "src/app/main.vib" start = 384u64}
+        source = {end = 342u64 sourceId = "src/app/main.vib" start = 324u64}
       }
     ]
   }
+  identity = {
+    canonical = "sha256:9e1d6e63aebcc6290a38b1705af3926a1afb3472db4000b328ef046d81bfdb0f.rank"
+    kind = "@fn"
+  }
+  metadata = {
+    identity = {
+      canonical = "sha256:9e1d6e63aebcc6290a38b1705af3926a1afb3472db4000b328ef046d81bfdb0f.rank"
+      kind = "@fn"
+    }
+    nodeId = "src/app/main.vib#187-261"
+    resolvedKind = "slot"
+  }
+  resolvedKind = "slot"
+  subject = "@app.main.Ranked.impl.\"I32\".rank"
 }

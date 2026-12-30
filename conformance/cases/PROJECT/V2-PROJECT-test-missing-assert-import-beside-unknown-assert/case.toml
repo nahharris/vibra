@@ -22,4 +22,4 @@ code = "@module.missingRequiredImport"
 level = "@error"
 source = "tests/t.vib"
 span = { start = 17, end = 20 }
-fixes = [{ safe = true, expectedRevision = "sha256:164e33711742181c265a9e871e91007765d9f37a5a152441215ad0805216c14c" }]
+fixes = [{ safe = true, expectedRevision = "sha256:797858322888947394eadc6cee23951292b09889a75a91f09a24468e2cd94ca4" }]

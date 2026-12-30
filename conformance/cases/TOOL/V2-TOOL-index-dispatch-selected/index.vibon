@@ -7,9 +7,9 @@
       kind = @interface
       module = @app.main
       access = @private
-      source = {sourceId = "src/app/main.vib" start = 0u64 end = 281u64}
-      text = "interface Ranked fn rank takes {value: Self} returns r: I32 endfn fn twice takes {value: Self} returns r: I32 do return I32.add(Ranked.rank(value) Ranked.rank(value)) endfn impl I32 fn rank takes {value: Self} returns r: I32 do return value endfn endimpl endinterface"
-      facts = {errors = [] contracts = [] claimIdentity = "sha256:b04bc92a59b6a367cb7cda7db0cf567df25049cafaf286ed98acd7cefb8fcf82" witnessIdentity = "sha256:a2ca64a4ee32090292ef6733f3341d9c9b91ced7a37ec3eb9bcec717d12151bf"}
+      source = {sourceId = "src/app/main.vib" start = 0u64 end = 284u64}
+      text = "interface Ranked do fn rank {value: Self} r: I32 fn twice {value: Self} r: I32 do return (I32.add (Ranked.rank value) (Ranked.rank value)) endfn impl I32 do fn rank {value: Self} r: I32 do return value endfn endimpl endinterface"
+      facts = {errors = [] contracts = [] claimIdentity = "sha256:3090789f57d7c79e87c69684f83166918d0ebe256b87ef5548572e20a97c55a9" witnessIdentity = "sha256:bb83dc882e91c74a8c18d7b2cfb5360ccf71b2f6854b327f09eb68db9c748611"}
     }
     {
       id = "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
@@ -18,7 +18,7 @@
       owner = "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
       access = @private
       source = {sourceId = "src/app/main.vib" start = 22u64 end = 54u64}
-      text = "fn rank takes {value: Self} returns r: I32 endfn"
+      text = "fn rank {value: Self} r: I32"
       facts = {
         signature = {
           binders = []
@@ -34,8 +34,8 @@
         }
         errors = []
         contracts = []
-        claimIdentity = "sha256:b9abd064044b87c34437be51a94064e8f223a8f3051d014a833bfc32091280ac"
-        witnessIdentity = "sha256:b8a4973eb4de3d0c92b6807b77fc6c6afec0478c95f2cb5db6fe399abc986054"
+        claimIdentity = "sha256:adb5210224f216e1d8c9df3a04509a4cd62f8a700a37719aacd0bc98f0d362e6"
+        witnessIdentity = "sha256:2443431c8352d6f9954682b33630efbf0882af16cfaa8d967c6258d9074ff7c4"
       }
     }
     {
@@ -43,8 +43,8 @@
       kind = @fn
       module = @app.main
       access = @private
-      source = {sourceId = "src/app/main.vib" start = 283u64 end = 344u64}
-      text = "fn direct returns r: I32 do return Ranked.rank(3i32) endfn"
+      source = {sourceId = "src/app/main.vib" start = 286u64 end = 348u64}
+      text = "fn direct {} r: I32 do return (Ranked.rank 3i32) endfn"
       facts = {
         signature = {
           binders = []
@@ -58,7 +58,7 @@
         errors = []
         applications = [
           {
-            source = {sourceId = "src/app/main.vib" start = 321u64 end = 338u64}
+            source = {sourceId = "src/app/main.vib" start = 324u64 end = 342u64}
             kind = @contract
             positional = [@i32]
             labels = [=]
@@ -67,24 +67,24 @@
           }
         ]
         contracts = []
-        claimIdentity = "sha256:f9001564c7cf859943048cb4927fa95d7c3696a9f52442f8412531b731f9ace4"
-        witnessIdentity = "sha256:b8d9e9d9f8ffac33960a12cc4189b3885a0221e3b2cb3191da2194b80e648933"
+        claimIdentity = "sha256:f0021484cb12296d384890c0c92b7144caaa8862c79ae1f0b3c0189e397bfb4a"
+        witnessIdentity = "sha256:2e9bc69ca2be1a6908c7d8555ab3313d4c79e95f9415c81db62cbbae1f5366f1"
       }
     }
     {
       id = "sha256:8065a56aa40d025a5424a97d72a26dc0a7c2ac6d8ae4c8e3b82651ecb5a51ce5"
       kind = @module
       module = @app.main
-      source = {sourceId = "src/app/main.vib" start = 0u64 end = 592u64}
-      text = "interface Ranked fn rank takes {value: Self} returns r: I32 endfn fn twice takes {value: Self} returns r: I32 do return I32.add(Ranked.rank(value) Ranked.rank(value)) endfn impl I32 fn rank takes {value: Self} returns r: I32 do return value endfn endimpl endinterface fn direct returns r: I32 do return Ranked.rank(3i32) endfn fn doubled returns r: I32 do return Ranked.twice(3i32) endfn fn bounded(T) takes {value: T} returns r: I32 given {T: Ranked} do return Ranked.rank(value) endfn fn dynamic takes {ranked: Ranked} returns r: I32 do return Ranked.rank(ranked) endfn"
+      source = {sourceId = "src/app/main.vib" start = 0u64 end = 599u64}
+      text = "interface Ranked do fn rank {value: Self} r: I32 fn twice {value: Self} r: I32 do return (I32.add (Ranked.rank value) (Ranked.rank value)) endfn impl I32 do fn rank {value: Self} r: I32 do return value endfn endimpl endinterface fn direct {} r: I32 do return (Ranked.rank 3i32) endfn fn doubled {} r: I32 do return (Ranked.twice 3i32) endfn fn bounded {value: T} r: I32 generic {T} where T: Ranked do return (Ranked.rank value) endfn fn dynamic {ranked: Ranked} r: I32 do return (Ranked.rank ranked) endfn"
     }
     {
       id = "sha256:d646e6d7462d6aa88ff35e6d8f1c775e16563cbafabc408e45a61a1964e2abd6"
       kind = @fn
       module = @app.main
       access = @private
-      source = {sourceId = "src/app/main.vib" start = 411u64 end = 512u64}
-      text = "fn bounded(T) takes {value: T} returns r: I32 given {T: Ranked} do return Ranked.rank(value) endfn"
+      source = {sourceId = "src/app/main.vib" start = 416u64 end = 518u64}
+      text = "fn bounded {value: T} r: I32 generic {T} where T: Ranked do return (Ranked.rank value) endfn"
       facts = {
         signature = {
           binders = [
@@ -108,7 +108,7 @@
         errors = []
         applications = [
           {
-            source = {sourceId = "src/app/main.vib" start = 488u64 end = 506u64}
+            source = {sourceId = "src/app/main.vib" start = 493u64 end = 512u64}
             kind = @contract
             positional = [
               {kind = @binder index = 0u64}
@@ -125,8 +125,8 @@
           }
         ]
         contracts = []
-        claimIdentity = "sha256:9c1b5bde5c81f0bc2a87589fc54b723a4467e8c9f36a935aed83fa4b3b8ac641"
-        witnessIdentity = "sha256:b765d9046482de8a1c95287693f26bc4e8fabc594d54ab65eb517ed27d22fcd4"
+        claimIdentity = "sha256:f827a9789f0cedce30106dd71fc0db18f435e7597b768c9f24dc080471c74504"
+        witnessIdentity = "sha256:dc3b3c29b8d6b87b0d8986418e7291ccf60f6488baa266dda5eaf8e27fc5c3ca"
       }
     }
     {
@@ -135,8 +135,8 @@
       module = @app.main
       owner = "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
       access = @private
-      source = {sourceId = "src/app/main.vib" start = 57u64 end = 165u64}
-      text = "fn twice takes {value: Self} returns r: I32 do return I32.add(Ranked.rank(value) Ranked.rank(value)) endfn"
+      source = {sourceId = "src/app/main.vib" start = 57u64 end = 168u64}
+      text = "fn twice {value: Self} r: I32 do return (I32.add (Ranked.rank value) (Ranked.rank value)) endfn"
       facts = {
         signature = {
           binders = []
@@ -153,7 +153,7 @@
         errors = []
         applications = [
           {
-            source = {sourceId = "src/app/main.vib" start = 111u64 end = 157u64}
+            source = {sourceId = "src/app/main.vib" start = 111u64 end = 160u64}
             kind = @function
             callee = "sha256:1714160dc1a70084f5dc1797e900e279b00b2235fe59db3f3ae75fd06d7b46a5"
             calleeType = {
@@ -167,7 +167,7 @@
             resultType = @i32
           }
           {
-            source = {sourceId = "src/app/main.vib" start = 119u64 end = 137u64}
+            source = {sourceId = "src/app/main.vib" start = 120u64 end = 139u64}
             kind = @contract
             positional = [
               {kind = @self}
@@ -183,7 +183,7 @@
             }
           }
           {
-            source = {sourceId = "src/app/main.vib" start = 138u64 end = 156u64}
+            source = {sourceId = "src/app/main.vib" start = 140u64 end = 159u64}
             kind = @contract
             positional = [
               {kind = @self}
@@ -200,8 +200,8 @@
           }
         ]
         contracts = []
-        claimIdentity = "sha256:0138351c5de74885b6c89544eb58d47b1ea7c301577200520e404909b802ec2d"
-        witnessIdentity = "sha256:071696233ecbfa2f3c51abdd0ba7647d1b544455ecf7cba4b0be2c9455545ce8"
+        claimIdentity = "sha256:01387307e8914e953a8f03182dc86d38528faadde8440282099dfa0cae28aa21"
+        witnessIdentity = "sha256:0fa02c6fa24e5fc60e48fdeb7d97390fa8e6c39e544045fd7daa5c5bf37439db"
       }
     }
     {
@@ -209,8 +209,8 @@
       kind = @fn
       module = @app.main
       access = @private
-      source = {sourceId = "src/app/main.vib" start = 346u64 end = 409u64}
-      text = "fn doubled returns r: I32 do return Ranked.twice(3i32) endfn"
+      source = {sourceId = "src/app/main.vib" start = 350u64 end = 414u64}
+      text = "fn doubled {} r: I32 do return (Ranked.twice 3i32) endfn"
       facts = {
         signature = {
           binders = []
@@ -224,7 +224,7 @@
         errors = []
         applications = [
           {
-            source = {sourceId = "src/app/main.vib" start = 385u64 end = 403u64}
+            source = {sourceId = "src/app/main.vib" start = 389u64 end = 408u64}
             kind = @contract
             positional = [@i32]
             labels = [=]
@@ -233,8 +233,8 @@
           }
         ]
         contracts = []
-        claimIdentity = "sha256:1264cbca32ee63be1aa9126e154119dc3d7f56be35b3a054e54f8b7733f6b778"
-        witnessIdentity = "sha256:ff09282519df0664f72585fb9a9794a383b158650900ae633d8e65df59c1ed3b"
+        claimIdentity = "sha256:01a296e4e9f028b523417a41474394fcaa0c2c46185409772850d241da277559"
+        witnessIdentity = "sha256:2e7e10cd5785e5e4d1825218f438102d6bdf9bd935dc8871d7a03ce26c222395"
       }
     }
     {
@@ -242,8 +242,8 @@
       kind = @fn
       module = @app.main
       access = @private
-      source = {sourceId = "src/app/main.vib" start = 514u64 end = 592u64}
-      text = "fn dynamic takes {ranked: Ranked} returns r: I32 do return Ranked.rank(ranked) endfn"
+      source = {sourceId = "src/app/main.vib" start = 520u64 end = 599u64}
+      text = "fn dynamic {ranked: Ranked} r: I32 do return (Ranked.rank ranked) endfn"
       facts = {
         signature = {
           binders = []
@@ -265,7 +265,7 @@
         errors = []
         applications = [
           {
-            source = {sourceId = "src/app/main.vib" start = 567u64 end = 586u64}
+            source = {sourceId = "src/app/main.vib" start = 573u64 end = 593u64}
             kind = @contract
             positional = [
               {
@@ -294,8 +294,8 @@
           }
         ]
         contracts = []
-        claimIdentity = "sha256:f693047c68daf505cb28d8e86385ad7055301c68e82563bb7a946b2c730417c9"
-        witnessIdentity = "sha256:77daee5173bde7164b3af970773b90faceec676399009467f7f5ab25854eeaa8"
+        claimIdentity = "sha256:5fcfda29703479f53e71b4c3f0cf94851fea6730e9c6633fda3a646d5f37bfdf"
+        witnessIdentity = "sha256:425aa0379ec0e17ca167e8249b510efbe6a14ea5294b9aade97124e8b8b6fa35"
       }
     }
   ]
@@ -308,13 +308,13 @@
         receiver = @i32
         choices = [=]
       }
-      source = {sourceId = "src/app/main.vib" start = 168u64 end = 268u64}
-      text = "impl I32 fn rank takes {value: Self} returns r: I32 do return value endfn endimpl"
+      source = {sourceId = "src/app/main.vib" start = 171u64 end = 271u64}
+      text = "impl I32 do fn rank {value: Self} r: I32 do return value endfn endimpl"
       members = [
         {
           id = "sha256:9e1d6e63aebcc6290a38b1705af3926a1afb3472db4000b328ef046d81bfdb0f.rank"
           member = "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
-          source = {sourceId = "src/app/main.vib" start = 181u64 end = 258u64}
+          source = {sourceId = "src/app/main.vib" start = 187u64 end = 261u64}
           signature = {
             binders = []
             typeInfo = {
@@ -324,7 +324,7 @@
               result = @i32
             }
           }
-          text = "fn rank takes {value: Self} returns r: I32 do return value endfn"
+          text = "fn rank {value: Self} r: I32 do return value endfn"
           facts = {applications = []}
         }
       ]
@@ -346,91 +346,91 @@
     {
       from = "sha256:df6a268606b6ceef577ae173cf62e5b3f528e468addbb0ec174cda290b6996cc"
       written = "I32.add"
-      source = {sourceId = "src/app/main.vib" start = 111u64 end = 118u64}
+      source = {sourceId = "src/app/main.vib" start = 112u64 end = 119u64}
       to = "sha256:1714160dc1a70084f5dc1797e900e279b00b2235fe59db3f3ae75fd06d7b46a5"
     }
     {
       from = "sha256:df6a268606b6ceef577ae173cf62e5b3f528e468addbb0ec174cda290b6996cc"
       written = "Ranked.rank"
-      source = {sourceId = "src/app/main.vib" start = 119u64 end = 130u64}
+      source = {sourceId = "src/app/main.vib" start = 121u64 end = 132u64}
       to = "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
     }
     {
       from = "sha256:df6a268606b6ceef577ae173cf62e5b3f528e468addbb0ec174cda290b6996cc"
       written = "Ranked.rank"
-      source = {sourceId = "src/app/main.vib" start = 138u64 end = 149u64}
+      source = {sourceId = "src/app/main.vib" start = 141u64 end = 152u64}
       to = "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
     }
     {
       from = "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
       written = "I32"
-      source = {sourceId = "src/app/main.vib" start = 173u64 end = 176u64}
+      source = {sourceId = "src/app/main.vib" start = 176u64 end = 179u64}
       to = "sha256:110d50474103a13a18e57a56f18b42426610f870ab1e06315dd932c30492dcc2"
     }
     {
       from = "sha256:9e1d6e63aebcc6290a38b1705af3926a1afb3472db4000b328ef046d81bfdb0f.rank"
       written = "I32"
-      source = {sourceId = "src/app/main.vib" start = 215u64 end = 218u64}
+      source = {sourceId = "src/app/main.vib" start = 218u64 end = 221u64}
       to = "sha256:110d50474103a13a18e57a56f18b42426610f870ab1e06315dd932c30492dcc2"
     }
     {
       from = "sha256:4e10450a2f20aaa2ae2e9b857b5deb91350796d7021cad36d9836b16d0ab2114"
       written = "I32"
-      source = {sourceId = "src/app/main.vib" start = 301u64 end = 304u64}
+      source = {sourceId = "src/app/main.vib" start = 304u64 end = 307u64}
       to = "sha256:110d50474103a13a18e57a56f18b42426610f870ab1e06315dd932c30492dcc2"
     }
     {
       from = "sha256:4e10450a2f20aaa2ae2e9b857b5deb91350796d7021cad36d9836b16d0ab2114"
       written = "Ranked.rank"
-      source = {sourceId = "src/app/main.vib" start = 321u64 end = 332u64}
+      source = {sourceId = "src/app/main.vib" start = 325u64 end = 336u64}
       to = "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
     }
     {
       from = "sha256:ea42ec0bee2a2be7b8591ea962aa868c30095dcd32e8f178e2af77e7c40efd42"
       written = "I32"
-      source = {sourceId = "src/app/main.vib" start = 365u64 end = 368u64}
+      source = {sourceId = "src/app/main.vib" start = 369u64 end = 372u64}
       to = "sha256:110d50474103a13a18e57a56f18b42426610f870ab1e06315dd932c30492dcc2"
     }
     {
       from = "sha256:ea42ec0bee2a2be7b8591ea962aa868c30095dcd32e8f178e2af77e7c40efd42"
       written = "Ranked.twice"
-      source = {sourceId = "src/app/main.vib" start = 385u64 end = 397u64}
+      source = {sourceId = "src/app/main.vib" start = 390u64 end = 402u64}
       to = "sha256:df6a268606b6ceef577ae173cf62e5b3f528e468addbb0ec174cda290b6996cc"
     }
     {
       from = "sha256:d646e6d7462d6aa88ff35e6d8f1c775e16563cbafabc408e45a61a1964e2abd6"
       written = "I32"
-      source = {sourceId = "src/app/main.vib" start = 439u64 end = 441u64}
+      source = {sourceId = "src/app/main.vib" start = 443u64 end = 446u64}
       to = "sha256:110d50474103a13a18e57a56f18b42426610f870ab1e06315dd932c30492dcc2"
     }
     {
       from = "sha256:d646e6d7462d6aa88ff35e6d8f1c775e16563cbafabc408e45a61a1964e2abd6"
       written = "Ranked"
-      source = {sourceId = "src/app/main.vib" start = 466u64 end = 471u64}
+      source = {sourceId = "src/app/main.vib" start = 470u64 end = 476u64}
       to = "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
     }
     {
       from = "sha256:d646e6d7462d6aa88ff35e6d8f1c775e16563cbafabc408e45a61a1964e2abd6"
       written = "Ranked.rank"
-      source = {sourceId = "src/app/main.vib" start = 488u64 end = 499u64}
+      source = {sourceId = "src/app/main.vib" start = 494u64 end = 505u64}
       to = "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
     }
     {
       from = "sha256:fdf3a653dcbc10963eea4b24b8fc3212d9ca9cd7b18d393db691cec39bd5042c"
       written = "Ranked"
-      source = {sourceId = "src/app/main.vib" start = 536u64 end = 542u64}
+      source = {sourceId = "src/app/main.vib" start = 542u64 end = 548u64}
       to = "sha256:1ce13a847aa32cbd5ed2b28ad5760512d619f8d907b1b7f4f43c9b1336e2274f"
     }
     {
       from = "sha256:fdf3a653dcbc10963eea4b24b8fc3212d9ca9cd7b18d393db691cec39bd5042c"
       written = "I32"
-      source = {sourceId = "src/app/main.vib" start = 549u64 end = 550u64}
+      source = {sourceId = "src/app/main.vib" start = 553u64 end = 556u64}
       to = "sha256:110d50474103a13a18e57a56f18b42426610f870ab1e06315dd932c30492dcc2"
     }
     {
       from = "sha256:fdf3a653dcbc10963eea4b24b8fc3212d9ca9cd7b18d393db691cec39bd5042c"
       written = "Ranked.rank"
-      source = {sourceId = "src/app/main.vib" start = 567u64 end = 578u64}
+      source = {sourceId = "src/app/main.vib" start = 574u64 end = 585u64}
       to = "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
     }
   ]

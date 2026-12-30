@@ -7,7 +7,7 @@
       kind = @module
       module = @hello.main
       source = {sourceId = "src/hello/main.vib" start = 0u64 end = 118u64}
-      text = "interface Source type Item endtype endinterface type Name of U8 impl Source type Item of U8 endtype endimpl endtype"
+      text = "interface Source do type Item endinterface type Name = U8 do impl Source do type Item = U8 endimpl endtype"
     }
     {
       id = "sha256:4caadabe4b5969eb0797008a62b6263cf11ba35dd7e50566d353a14e81eeb454"
@@ -16,8 +16,8 @@
       owner = "sha256:6b27b1c61ddd656c393731130542351f1002e7b3b0bca178dca00c01837ede04"
       access = @private
       source = {sourceId = "src/hello/main.vib" start = 22u64 end = 31u64}
-      text = "type Item endtype"
-      facts = {errors = [] contracts = [] claimIdentity = "sha256:83c5906178780eb6d753433dd4926817d5e98fb2940198a0c45b6dc8f00bb289" witnessIdentity = "sha256:c8cd658e585060632b13fe39427b8ff6716b4429ec17246b5c17b2e5b79d39a1"}
+      text = "type Item"
+      facts = {errors = [] contracts = [] claimIdentity = "sha256:6f0b003f523bb7362405517939a89bb8311deec9b9f099fb298b1e2e668faf77" witnessIdentity = "sha256:0fb6c83f1c9fbf6396099c75181399365a0ee01b81dae0b701f03048b939cb65"}
     }
     {
       id = "sha256:6b27b1c61ddd656c393731130542351f1002e7b3b0bca178dca00c01837ede04"
@@ -25,8 +25,8 @@
       module = @hello.main
       access = @private
       source = {sourceId = "src/hello/main.vib" start = 0u64 end = 44u64}
-      text = "interface Source type Item endtype endinterface"
-      facts = {errors = [] contracts = [] claimIdentity = "sha256:2a6bb69e617795a0f30ff1b9d163004a021621a53b732743832f0460832a48b5" witnessIdentity = "sha256:be520681fccdc609018a30233d266cf71359894849cd045c92ee3e93476c2418"}
+      text = "interface Source do type Item endinterface"
+      facts = {errors = [] contracts = [] claimIdentity = "sha256:aad3f17c2286704b76d3fbc97bca405fd35d6350d54a3e269002fe4b69dc2f73" witnessIdentity = "sha256:ebb1c0fd5d7cf375a076100a3f95a7cea8a2f9edd2bec6d28e5636bce3c9e8d7"}
     }
     {
       id = "sha256:fbc5d6e64dbb77df1af3bd421d82a50eb7bda1a2503e237343bda6b4063c4a1c"
@@ -34,13 +34,13 @@
       module = @hello.main
       access = @private
       source = {sourceId = "src/hello/main.vib" start = 46u64 end = 117u64}
-      text = "type Name of U8 impl Source type Item of U8 endtype endimpl endtype"
+      text = "type Name = U8 do impl Source do type Item = U8 endimpl endtype"
       facts = {
         signature = {binders = [] typeInfo = @u8}
         errors = []
         contracts = []
-        claimIdentity = "sha256:ddf3eb6c794d84a6e9e64b3048cacf03e7608b79c318809ba128484b9e42ebdf"
-        witnessIdentity = "sha256:7f199e4a02434ef42ca256125ab1216b1213e4a14dfce4dc7aac058a96ce3449"
+        claimIdentity = "sha256:273b55d2b1046c4eb345e2092c64d1aec0df70729c4b98aeb246582a0ef43777"
+        witnessIdentity = "sha256:017c67cd3dc5ae413ec113630eeb2330171523df96c16b30fa2ea93edef12fc2"
       }
     }
   ]
@@ -59,13 +59,13 @@
         choices = ["Item" = @u8]
       }
       source = {sourceId = "src/hello/main.vib" start = 66u64 end = 109u64}
-      text = "impl Source type Item of U8 endtype endimpl"
+      text = "impl Source do type Item = U8 endimpl"
       members = [
         {
           id = "sha256:9d26e37673f20c4cd8bb53c696966fd8b53f894cd256e54fa5b897ffbb04d5f1.Item"
           member = "sha256:4caadabe4b5969eb0797008a62b6263cf11ba35dd7e50566d353a14e81eeb454"
           source = {sourceId = "src/hello/main.vib" start = 85u64 end = 99u64}
-          text = "type Item of U8 endtype"
+          text = "type Item = U8"
         }
       ]
     }

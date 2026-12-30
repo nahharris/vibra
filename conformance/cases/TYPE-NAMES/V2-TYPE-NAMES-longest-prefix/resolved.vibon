@@ -16,7 +16,7 @@
         name = "f"
       }
       access = @private
-      span = {sourceId = "src/app/main.vib" start = 16u64 end = 94u64}
+      span = {sourceId = "src/app/main.vib" start = 16u64 end = 95u64}
     }
     {
       identity = "sha256:a473f30154d06d5383462f117869d3177263b5a7a1a1b2b3c32a0ede40bda148"
@@ -62,7 +62,7 @@
       to = "sha256:110d50474103a13a18e57a56f18b42426610f870ab1e06315dd932c30492dcc2"
     }
     {
-      span = {sourceId = "src/app/main.vib" start = 62u64 end = 83u64}
+      span = {sourceId = "src/app/main.vib" start = 63u64 end = 84u64}
       to = "sha256:a473f30154d06d5383462f117869d3177263b5a7a1a1b2b3c32a0ede40bda148"
     }
     {

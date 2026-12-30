@@ -7,7 +7,7 @@ description = "05-tooling.md#structural-position-and-semantic-envelope: a type i
 [inputs]
 tree = "tree"
 project = "tree/project.vibon"
-subject = 'src/app/main.vib:71'
+subject = 'src/app/main.vib:68'
 include = ["type"]
 
 [expect]

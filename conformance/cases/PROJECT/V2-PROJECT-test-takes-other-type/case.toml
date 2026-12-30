@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@syntax.invalidForm"
 level = "@error"
 source = "tests/run.vib"
-span = { start = 29, end = 42 }
+span = { start = 30, end = 42 }

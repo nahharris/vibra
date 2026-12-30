@@ -7,7 +7,7 @@ description = "05-tooling.md#effect-and-authority-projections: a grant parameter
 [inputs]
 tree = "tree"
 project = "tree/project.vibon"
-subject = 'src/app/main.vib:336'
+subject = 'src/app/main.vib:293'
 include = ["effects"]
 [expect]
 verdict = "accepted"

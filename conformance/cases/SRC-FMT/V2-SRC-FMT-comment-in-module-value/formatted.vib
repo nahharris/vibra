@@ -1,3 +1,4 @@
 let limit: U8   // the limit // public
-  = 3u8 // three
-visibility @public endlet
+= 3u8 // three
+  visibility @public
+endlet

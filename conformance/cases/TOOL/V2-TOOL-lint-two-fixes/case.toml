@@ -15,13 +15,13 @@ verdict = "refuted"
 code = "@effect.duplicateRoot"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 156, end = 167 }
-related = [{ source = "src/app/main.vib", span = { start = 144, end = 155 } }]
-fixes = [{ safe = true, expectedRevision = "sha256:b071b1b66393b4933888ff777cda76564c40d640a95973ff8e43a9e6c4d15663" }]
+span = { start = 157, end = 168 }
+related = [{ source = "src/app/main.vib", span = { start = 145, end = 156 } }]
+fixes = [{ safe = true, expectedRevision = "sha256:16f871a655444937148f786b950b1c5eaa526df49f1152e2926806cb4f69f295" }]
 
 [[expect.diagnostics]]
 code = "@module.missingRequiredImport"
 level = "@error"
 source = "tests/smoke.vib"
 span = { start = 5, end = 13 }
-fixes = [{ safe = true, expectedRevision = "sha256:14dfcdccdf1f9a87fd176a8f3ac38b67d1093d478f19b67b0a512c269d98d7a4" }]
+fixes = [{ safe = true, expectedRevision = "sha256:acbac6ef16ba80171140cb26dd23b52c2db5976da908401c0c6e96705b2f9471" }]

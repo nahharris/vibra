@@ -7,7 +7,7 @@ description = "05-tooling.md#structural-position-and-semantic-envelope: an atom 
 [inputs]
 tree = "tree"
 project = "tree/project.vibon"
-subject = 'src/app/main.vib:36'
+subject = 'src/app/main.vib:31'
 include = ["context"]
 
 [expect]

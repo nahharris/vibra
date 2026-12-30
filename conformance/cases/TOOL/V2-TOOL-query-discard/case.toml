@@ -7,7 +7,7 @@ description = "05-tooling.md#structural-position-and-semantic-envelope: the disc
 [inputs]
 tree = "tree"
 project = "tree/project.vibon"
-subject = 'src/app/main.vib:32'
+subject = 'src/app/main.vib:27'
 include = ["context"]
 
 [expect]

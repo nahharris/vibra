@@ -7,7 +7,7 @@ description = "05-tooling.md#structural-position-and-semantic-envelope: an offse
 [inputs]
 tree = "tree"
 project = "tree/project.vibon"
-subject = 'src/app/accent.vib:23'
+subject = 'src/app/accent.vib:22'
 include = ["syntax"]
 
 [expect]

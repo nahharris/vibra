@@ -1,5 +1,5 @@
 use @money.cents as str enduse
 
 fn double {x: I32} r: I32 do
-  return x + x
+  return (I32.add x x)
 endfn

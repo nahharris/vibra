@@ -14,4 +14,4 @@ formatted = "formatted.vibon"
 [[expect.diagnostics]]
 code = "@data.duplicateKey"
 level = "@error"
-span = { start = 897, end = 902 }
+span = { start = 932, end = 937 }

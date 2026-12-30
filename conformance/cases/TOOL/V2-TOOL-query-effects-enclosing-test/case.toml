@@ -7,7 +7,7 @@ description = "05-tooling.md#effect-and-authority-projections: inside a test the
 [inputs]
 tree = "tree"
 project = "tree/project.vibon"
-subject = 'tests/run.vib:183'
+subject = 'tests/run.vib:149'
 include = ["effects"]
 [expect]
 verdict = "accepted"

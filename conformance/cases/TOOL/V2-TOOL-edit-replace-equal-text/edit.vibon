@@ -1,16 +1,18 @@
 {
+  applied = true
   plan = {
-    schemaVersion = 2u64
-    toolVersion = "0.0.3"
-    workspaceRevision = "sha256:4f2d73c33a6307d26492bf05686c384f63a3cb986f143a570f594c53a981c33e"
-    operations = [{kind = "@replace" subject = "@app.math.double.do" text = "return I32.add(n n)"}]
+    complete = true
     documents = []
     edits = []
-    resultingDiagnostics = []
+    operations = [
+      {kind = "@replace" subject = "@app.math.double.do" text = "return (I32.add n n)"}
+    ]
     postconditions = []
+    resultingDiagnostics = []
+    schemaVersion = 2u64
+    toolVersion = "0.0.3"
     voids = []
-    complete = true
+    workspaceRevision = "sha256:cda639f212301ce1f0ad6a607eb1f97ef0c07e580a976586497720a8674d2220"
   }
-  applied = true
-  resultingRevision = "sha256:4f2d73c33a6307d26492bf05686c384f63a3cb986f143a570f594c53a981c33e"
+  resultingRevision = "sha256:cda639f212301ce1f0ad6a607eb1f97ef0c07e580a976586497720a8674d2220"
 }

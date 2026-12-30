@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@type.missingAbstractMember"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 65, end = 77 }
-related = [{ span = { start = 284, end = 288 } }]
+span = { start = 69, end = 78 }
+related = [{ span = { start = 287, end = 291 } }]

@@ -7,7 +7,7 @@ description = "07-diagnostics-and-conformance.md#recovery: a valid node beside a
 [inputs]
 tree = "tree"
 project = "tree/project.vibon"
-subject = 'src/app/sound.vib:122'
+subject = 'src/app/sound.vib:96'
 include = ["context", "type", "signature", "effects"]
 
 [expect]
