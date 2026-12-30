@@ -312,6 +312,7 @@ pub(crate) struct TestData<'a> {
 /// One callable member of a supported interface.
 #[derive(Clone, Debug)]
 pub(crate) struct InterfaceMemberData {
+    pub(crate) constant: bool,
     pub(crate) name: String,
     /// The member's name as written.
     pub(crate) span: ByteSpan,

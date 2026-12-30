@@ -834,6 +834,18 @@ pub enum TypeForm<'a> {
 }
 
 impl<'a> TypeExpr<'a> {
+    pub(super) fn selector(head: &'a CstNode, text: &'a str) -> Option<Self> {
+        if head.kind() == SyntaxKind::Identifier {
+            return Some(Self {
+                head,
+                text,
+                marker: None,
+                applied: None,
+            });
+        }
+        read_type(&[head], &mut 0, text)
+    }
+
     /// The anonymous enum types directly contained in this shaped list.
     #[must_use]
     pub fn enums_in(node: &'a CstNode, text: &'a str) -> Vec<Self> {
@@ -885,6 +897,11 @@ impl<'a> TypeExpr<'a> {
     pub fn form(&self) -> Option<TypeForm<'a>> {
         let text = self.text;
         match self.head.kind() {
+            SyntaxKind::Identifier if self.applied.is_none() => Some(TypeForm::Path {
+                path: Path::of(self.head, text),
+                positional: Vec::new(),
+                labelled: Vec::new(),
+            }),
             SyntaxKind::Path => {
                 let (positional, labelled) = self
                     .applied
@@ -1074,6 +1091,9 @@ impl<'a> Path<'a> {
     /// The names, in written order.
     #[must_use]
     pub fn segments(&self) -> Vec<Ident<'a>> {
+        if self.node.kind() == SyntaxKind::Identifier {
+            return name_of(self.node, self.text).into_iter().collect();
+        }
         self.node
             .children()
             .iter()

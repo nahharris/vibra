@@ -108,6 +108,14 @@ fn show(expr: TypeExpr<'_>) -> String {
                 .collect::<Vec<_>>()
                 .join(" ")
         ),
+        TypeForm::Enum(cases) => format!(
+            "enum {{{}}}",
+            cases
+                .into_iter()
+                .map(|(name, ty)| format!("{}: {}", name.text(), show(ty)))
+                .collect::<Vec<_>>()
+                .join(" ")
+        ),
         TypeForm::Record(fields) => format!(
             "{{{}}}",
             fields

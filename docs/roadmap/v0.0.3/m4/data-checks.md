@@ -241,6 +241,15 @@ type and the first missing case. The focused formatter test preserves a
 leading dot through two passes. Native descriptors, tool queries and
 programmer examples still require integrated checks.
 
+## Associated constants
+
+Four focused checker tests cover plain selectors, two applied keys, a
+type parameter with a bound, missing and malformed keys, and a dynamic
+initializer. All passed, along with the formatter selector round trip
+and `V2-TYPE-INTERFACE-constant-key`. The workspace test targets compiled
+with `cargo check --offline --workspace --tests`. Query and native
+qualification are separate from that compilation check.
+
 ## Remaining checks
 
 Revisit fixtures with embedded source, edits, origin maps, approvals and

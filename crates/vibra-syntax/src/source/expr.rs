@@ -14,6 +14,7 @@ use super::construct::is_trivia;
 use super::declaration::{Ident, name_of};
 use super::pattern::{Pattern, read_pattern};
 use super::statement::{Body, Let};
+use super::types::TypeExpr;
 use crate::cst::{CstNode, SyntaxKind};
 use vibra_diagnostics::ByteSpan;
 
@@ -205,10 +206,38 @@ impl<'a> Postfix<'a> {
         })
     }
 
+    fn constant(&self, node: &'a CstNode) -> Option<(Primary<'a>, ByteSpan)> {
+        let items = significant(node);
+        let [receiver, dot, interface, second, member, ..] = items.as_slice() else {
+            return None;
+        };
+        if receiver.kind() != SyntaxKind::Identifier
+            || !receiver.text(self.text).starts_with(char::is_uppercase)
+            || dot.text(self.text) != "."
+            || second.text(self.text) != "."
+            || !(interface.kind() == SyntaxKind::Paren
+                || interface.text(self.text).starts_with(char::is_uppercase))
+        {
+            return None;
+        }
+        Some((
+            Primary::Constant(
+                TypeExpr::selector(receiver, self.text)?,
+                TypeExpr::selector(interface, self.text)?,
+                name_of(member, self.text)?,
+            ),
+            ByteSpan::new(receiver.span().start(), member.span().end()),
+        ))
+    }
+
     /// The initial operand, before applying any calls or field reads.
     #[must_use]
     pub fn primary(&self) -> Option<Primary<'a>> {
-        let head = *significant(self.spine().last()?).first()?;
+        let bottom = self.spine().last()?;
+        if let Some((primary, _)) = self.constant(bottom) {
+            return Some(primary);
+        }
+        let head = *significant(bottom).first()?;
         if head.kind() == SyntaxKind::Paren {
             return read_expr(&group_entries(head), &mut 0, self.text)
                 .map(Primary::Operand);
@@ -219,7 +248,11 @@ impl<'a> Postfix<'a> {
     /// Span of the initial operand without the surrounding applications.
     #[must_use]
     pub fn primary_span(&self) -> Option<ByteSpan> {
-        let head = *significant(self.spine().last()?).first()?;
+        let bottom = self.spine().last()?;
+        if let Some((_, span)) = self.constant(bottom) {
+            return Some(span);
+        }
+        let head = *significant(bottom).first()?;
         if head.kind() == SyntaxKind::Paren {
             let items = group_entries(head);
             let operand = read_expr(&items, &mut 0, self.text)?;
@@ -252,6 +285,11 @@ impl<'a> Postfix<'a> {
             if head.kind() == SyntaxKind::Paren {
                 suffixes.push((Suffix::Call(arguments(head, self.text)), head.span()));
             }
+            let rest = if self.constant(node).is_some() {
+                rest.get(4..).unwrap_or_default()
+            } else {
+                rest
+            };
             for pair in rest.chunks_exact(2) {
                 if let Some(name) = name_of(pair[1], self.text) {
                     suffixes.push((
@@ -315,6 +353,8 @@ fn arguments<'a>(paren: &'a CstNode, text: &'a str) -> Vec<Argument<'a>> {
 pub enum Primary<'a> {
     /// A callee with its own prefix, as in `(try factory x)`.
     Operand(Expr<'a>),
+    /// A qualified associated constant, with an explicit implementation key.
+    Constant(TypeExpr<'a>, TypeExpr<'a>, Ident<'a>),
     /// A case whose enum comes from the expected type.
     Anonymous(Ident<'a>),
     /// A name.

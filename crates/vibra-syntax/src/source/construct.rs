@@ -428,6 +428,16 @@ impl Matcher<'_> {
             return;
         }
         let finished = match opener {
+            "let"
+                if !frame.initializer
+                    && next != "="
+                    && self.stack.iter().rev().nth(1).and_then(Frame::opener_word)
+                        == Some("interface") =>
+            {
+                frame.items.iter().any(|n| {
+                    n.kind() == SyntaxKind::Punctuation && n.text(self.text) == ":"
+                })
+            }
             "type" if frame.section.is_some() => {
                 frame.section.as_ref().is_some_and(|section| {
                     section.first().is_some_and(|n| n.text(self.text) == "=")

@@ -505,3 +505,68 @@ fn anonymous_enum_missing_case() {
     );
     assert!(notes.iter().any(|s| s.contains("(.a)")), "{notes:?}");
 }
+
+#[test]
+fn associated_constants_select_explicit_implementation() {
+    let source="interface Encoding generic {Unit} do
+        let width: U64
+        let zero: Unit
+    endinterface
+    type Wire = U32 do
+        impl (Encoding U8) do
+            let width: U64 = 8u64
+            let zero: U8 = 0u8
+        endimpl
+        impl (Encoding U16) do
+            let width: U64 = 16u64
+            let zero: U16 = 0u16
+        endimpl
+    endtype
+    fn main {} bits: U64 do return (U64.add Wire.(Encoding U8).width Wire.(Encoding U16).width) endfn";
+    assert_eq!(run(source).as_deref(), Ok(value("u64", "24u64").as_str()));
+}
+
+#[test]
+fn associated_constants_plain() {
+    let source = "interface Packet do let width: U64 endinterface
+    type Octet = U8 do impl Packet do let width: U64 = 8u64 endimpl endtype
+    fn main {} bits: U64 do return Octet.Packet.width endfn";
+    assert_eq!(run(source).as_deref(), Ok(value("u64", "8u64").as_str()));
+}
+
+#[test]
+fn associated_constants_bound() {
+    let source="interface Packet do let width: U64 endinterface
+        type Octet = U8 do impl Packet do let width: U64 = 8u64 endimpl endtype
+        fn size {item: T} bits: U64 generic {T} where T: Packet do return T.Packet.width endfn
+        fn main {} bits: U64 do return (size (Octet 0u8)) endfn";
+    assert_eq!(run(source).as_deref(), Ok(value("u64", "8u64").as_str()));
+}
+
+#[test]
+fn associated_constants_require_matching_keys() {
+    let source = "interface Encoding generic {Unit} do let width: U64 endinterface
+        type Wire = U8 do impl (Encoding U8) do let width: U64 = 8u64 endimpl endtype
+        fn main {} bits: U64 do return Wire.(Encoding U8).width endfn";
+    for bad in [
+        "Wire.Encoding.width",
+        "Wire.(Encoding U32).width",
+        "Wire.(Encoding).width",
+        "Wire.(Encoding Unit = U8).width",
+        "Wire.(Encoding U8 U16).width",
+        "Wire.(Encoding U8).absent",
+    ] {
+        assert!(
+            !faults(&source.replace("Wire.(Encoding U8).width", bad)).is_empty(),
+            "{bad}"
+        );
+    }
+    let dynamic = source.replace("= 8u64", "= (U64.add 1u64 7u64)");
+    assert!(
+        faults(&dynamic)
+            .iter()
+            .any(|(code, _)| *code == DiagnosticCode::TypeNotConstant),
+        "{:?}",
+        faults(&dynamic)
+    );
+}

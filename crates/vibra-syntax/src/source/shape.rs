@@ -82,6 +82,7 @@ enum Role {
     Params,
     /// A top-level `let`.
     ModuleLet,
+    Associated(bool),
     /// A local `let`.
     Let,
     /// `if … endif`.
@@ -541,6 +542,32 @@ impl<'t> Level<'t> {
                 }
                 continue;
             }
+            if self.is_mark(item, ".")
+                && self
+                    .sig_from(at + 1)
+                    .and_then(|i| self.item(i))
+                    .is_some_and(|n| n.node.kind() == SyntaxKind::Paren)
+            {
+                self.push_next(chain);
+                self.trivia(chain);
+                if let Some(group) = self.bump() {
+                    let span = group.span();
+                    let list = shape_type_list(
+                        vec![group],
+                        false,
+                        self.text,
+                        &mut self.diagnostics,
+                    );
+                    let nodes: Vec<_> = list.nodes.iter().collect();
+                    let valid = super::types::read_type(&nodes,&mut 0,self.text).and_then(|ty|ty.form()).is_some_and(|form|
+                        matches!(form,super::types::TypeForm::Path{positional,labelled,..} if !positional.is_empty() && labelled.is_empty()));
+                    if !valid || !self.next_is_mark(".") {
+                        self.push_diagnostic(DiagnosticCode::SyntaxInvalidForm,span,"an applied selector needs an interface, positional type arguments and a member");
+                    }
+                    chain.extend(list.nodes.into_iter().map(Slot::Ready));
+                }
+                continue;
+            }
             let field = self.is_mark(item, ".")
                 && self
                     .sig_from(at + 1)
@@ -872,7 +899,7 @@ impl<'t> Level<'t> {
         self.sections(out, &[]);
     }
 
-    fn module_let_parts(&mut self, out: &mut Vec<Slot>) {
+    fn module_let_parts(&mut self, out: &mut Vec<Slot>, associated: Option<bool>) {
         let named = self.peek_sig().is_some_and(|item| {
             !item.keyword
                 && matches!(
@@ -907,12 +934,26 @@ impl<'t> Level<'t> {
             self.rest(out);
             return;
         }
+        if associated == Some(false) {
+            self.malformed |= self.peek_sig().is_some();
+            return;
+        }
         if !self.next_is_mark("=") {
             self.malformed = true;
             self.rest(out);
             return;
         }
         self.push_next(out);
+        if associated.is_some() {
+            self.trivia(out);
+            let at = self.last_end;
+            let mut value = Vec::new();
+            if !self.expr(&mut value) || self.peek_sig().is_some() {
+                self.malformed = true;
+            }
+            out.push(Slot::Wrap(SyntaxKind::Body, value, at));
+            return;
+        }
         if !self.expr(out) {
             self.malformed = true;
         }
@@ -1124,6 +1165,10 @@ fn region_span(region: &[CstNode]) -> ByteSpan {
 /// The node kind and the message of a construct role.
 const fn construct_role(role: Role) -> Option<(SyntaxKind, &'static str)> {
     Some(match role {
+        Role::Associated(_) => (
+            SyntaxKind::AssocConst,
+            "declare `let name: Type` on an interface and supply `let name: Type = value` in its implementation",
+        ),
         Role::ModuleLet => (
             SyntaxKind::ModuleLet,
             "a module value is `let name: Type`, its `visibility` and `doc`, `be` and one expression, and `endlet`",
@@ -1201,7 +1246,7 @@ fn visit(
         _ => {}
     }
     if let Some((construct, message)) = construct_role(role) {
-        let short = matches!(role, Role::Let | Role::ModuleLet)
+        let short = matches!(role, Role::Let | Role::ModuleLet | Role::Associated(_))
             && children.last().is_some_and(|n| {
                 n.kind() != SyntaxKind::Missing && n.text(text) != "endlet"
             });
@@ -1214,7 +1259,10 @@ fn visit(
         let mut level = Level::new(flatten(rest.collect()), text, start);
         let mut slots: Vec<Slot> = opener.into_iter().map(Slot::Ready).collect();
         match role {
-            Role::ModuleLet => level.module_let_parts(&mut slots),
+            Role::ModuleLet => level.module_let_parts(&mut slots, None),
+            Role::Associated(supplied) => {
+                level.module_let_parts(&mut slots, Some(supplied))
+            }
             Role::Let => level.let_parts(&mut slots),
             Role::If => level.if_parts(&mut slots),
             Role::Match => level.match_parts(&mut slots),
@@ -1388,4 +1436,17 @@ pub(crate) fn shape_where_operand(
     level.rest(&mut slots);
     sink.append(&mut level.diagnostics);
     (run(slots, text, sink), level.malformed)
+}
+
+pub(super) fn associated(
+    node: CstNode,
+    supplied: bool,
+    text: &str,
+    sink: &mut Vec<Diagnostic>,
+) -> Vec<CstNode> {
+    run(
+        vec![Slot::Visit(node, Role::Associated(supplied))],
+        text,
+        sink,
+    )
 }

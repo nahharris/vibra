@@ -744,6 +744,15 @@ impl Shaper<'_, '_> {
                 self.out.push(shaped);
                 return;
             }
+            (DeclKind::Interface | DeclKind::Impl, "let") => {
+                self.out.extend(super::shape::associated(
+                    node,
+                    self.kind == DeclKind::Impl,
+                    self.text,
+                    self.sink,
+                ));
+                return;
+            }
             (DeclKind::Type | DeclKind::Interface, "impl") => DeclKind::Impl,
             (DeclKind::Interface, "type") => DeclKind::AssocType,
             (DeclKind::Impl, "type") => DeclKind::AssocChoice,

@@ -298,8 +298,21 @@ fn function_unit(
         .collect::<Vec<_>>();
     let labelled = data.view.labelled();
     let views = GuardViews::of(&data.view);
-    let mut checked =
-        checker.callable(signature, &patterns, &labelled, scope, &views, body);
+    let mut checked = if data.view.is_constant() {
+        let statements = body.statements();
+        let [vibra_syntax::source::Statement::Expr(value)] = statements.as_slice()
+        else {
+            return;
+        };
+        checker.initializer(
+            &signature.result,
+            value.clone(),
+            scope.result_span,
+            Some(scope),
+        )
+    } else {
+        checker.callable(signature, &patterns, &labelled, scope, &views, body)
+    };
     // The sites a contract guard copied into an implementation states
     // span the interface's module.
     let contract_module = data
@@ -400,7 +413,7 @@ fn value_unit(
     };
     let mut checker = BodyChecker::new(program, layout, data.module, text);
     let written = data.view.written_type().map(|written| written.span());
-    let checked = checker.initializer(ty, value, written);
+    let checked = checker.initializer(ty, value, written, None);
     pass.values.insert(index, checked);
     closed_sites(pass, data.module, &mut checker);
     pass.sites.extend(
