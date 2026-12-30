@@ -21,7 +21,7 @@ fn first_of(root: &CstNode, kind: SyntaxKind) -> Option<&CstNode> {
 /// The canonical text of the target of the one `impl` of `type A … endtype`
 /// written with the target `target`, read without a diagnostic.
 fn target_text(target: &str) -> String {
-    let source = format!("type A of U8\n  impl {target}\n  endimpl\nendtype\n");
+    let source = format!("type A = U8\n  do impl {target}\nendtype\n");
     let document = parse_source(None, source.as_bytes());
     assert!(
         document.diagnostics().is_empty(),
@@ -101,9 +101,7 @@ fn an_atom_is_its_canonical_text_and_counts_as_one_token() {
 #[test]
 fn every_other_token_keeps_its_spelling() {
     assert_eq!(
-        whole(
-            r#"fn h {} r: Str do return (f "\u{41}" "A" 'a' 1i32 2.5f64) endfn"#
-        ),
+        whole(r#"fn h {} r: Str do return (f "\u{41}" "A" 'a' 1i32 2.5f64) endfn"#),
         r#"fn h {} r: Str do return (f "\u{41}" "A" 'a' 1i32 2.5f64) endfn"#
     );
     assert_eq!(

@@ -2,15 +2,12 @@ id = "V2-SRC-DECL-section-after-do"
 rule = "V2-SRC-DECL-section-after-do"
 profile = "readerV2"
 operation = "reader"
-description = "01-source-language.md#grammar: A section after do is invalid."
+description = "01-source-language.md#grammar: A clause word after do is an ordinary identifier."
 
 [inputs]
 source = "input.vib"
 
 [expect]
-verdict = "refuted"
-
-[[expect.diagnostics]]
-code = "@syntax.invalidForm"
-level = "@error"
-span = { start = 30, end = 48 }
+verdict = "accepted"
+tree = "tree.vibon"
+formatted = "formatted.vib"

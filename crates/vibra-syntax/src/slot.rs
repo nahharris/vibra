@@ -165,15 +165,15 @@ fn member_host(owner: Owner) -> Host {
     match owner {
         Owner::Module => Host::source("", "", &[]),
         Owner::Type => {
-            Host::source("type Slot of {}\n", "\nendtype", &[SyntaxKind::TypeDecl])
+            Host::source("type Slot = {} do\n", "\nendtype", &[SyntaxKind::TypeDecl])
         }
         Owner::Interface => Host::source(
-            "interface Slot\n",
+            "interface Slot do\n",
             "\nendinterface",
             &[SyntaxKind::InterfaceDecl],
         ),
         Owner::Impl => Host::source(
-            "type Slot of {}\nimpl Slot\n",
+            "type Slot = {} do\nimpl Slot do\n",
             "\nendimpl\nendtype",
             &[SyntaxKind::TypeDecl, SyntaxKind::Impl],
         ),
@@ -199,19 +199,6 @@ fn section_host(construct: &str, keyword: &str) -> Option<Host> {
                 if fn_kind { of_fn } else { of_proc }
             };
             match keyword {
-                "returns" => host(
-                    format!("{construct} slot returns "),
-                    pick("\ndo endfn", "\ndo endproc"),
-                    kind,
-                ),
-                "takes" | "labelled" => host(
-                    format!("{construct} slot {keyword} "),
-                    pick(
-                        "\n{} slot: {} do endfn",
-                        "\n{} slot: {} do endproc",
-                    ),
-                    kind,
-                ),
                 "do" => host(
                     format!("{construct} slot {{}} slot: {{}} do "),
                     pick("\nendfn", "\nendproc"),
@@ -225,13 +212,9 @@ fn section_host(construct: &str, keyword: &str) -> Option<Host> {
             }
         }
         "type" => match keyword {
-            "of" => host(
-                "type Slot of ".to_owned(),
-                "\nendtype",
-                &[SyntaxKind::TypeDecl],
-            ),
+            "=" => host("type Slot = ".to_owned(), "", &[SyntaxKind::TypeDecl]),
             _ => host(
-                format!("type Slot of {{}} {keyword} "),
+                format!("type Slot = {{}} {keyword} "),
                 "\nendtype",
                 &[SyntaxKind::TypeDecl],
             ),
@@ -242,14 +225,10 @@ fn section_host(construct: &str, keyword: &str) -> Option<Host> {
             &[SyntaxKind::InterfaceDecl],
         ),
         "let" => match keyword {
-            "be" => host(
-                "let slot: {} be ".to_owned(),
-                "\nendlet",
-                &[SyntaxKind::ModuleLet],
-            ),
+            "=" => host("let slot: {} = ".to_owned(), "", &[SyntaxKind::ModuleLet]),
             _ => host(
-                format!("let slot: {{}} {keyword} "),
-                "\nbe {} endlet",
+                format!("let slot: {{}} = {{}} {keyword} "),
+                "\nendlet",
                 &[SyntaxKind::ModuleLet],
             ),
         },
@@ -260,7 +239,7 @@ fn section_host(construct: &str, keyword: &str) -> Option<Host> {
                 &[SyntaxKind::Test],
             ),
             _ => host(
-                format!("test \"slot\" {keyword} "),
+                format!("test \"slot\" {{}} {keyword} "),
                 "\ndo endtest",
                 &[SyntaxKind::Test],
             ),
@@ -276,18 +255,14 @@ fn host_of(kind: SlotKind) -> Option<Host> {
         SlotKind::Module => Some(Host::source("", "", &[])),
         SlotKind::Declaration { owner, .. } => Some(member_host(owner)),
         SlotKind::Case => Some(Host::source(
-            "type Slot\ncase slot\n",
-            "\nendtype",
+            "type Slot = enum {\n",
+            "\n}",
             &[SyntaxKind::TypeDecl],
         )),
         SlotKind::Section { construct, keyword } => section_host(construct, keyword),
         SlotKind::Items { container } => match container {
             "module" => Some(Host::source("", "", &[])),
-            "type" => Some(Host::source(
-                "type Slot\ncase slot\n",
-                "\nendtype",
-                &[SyntaxKind::TypeDecl],
-            )),
+            "type" => Some(member_host(Owner::Type)),
             "interface" => Some(member_host(Owner::Interface)),
             "impl" => Some(member_host(Owner::Impl)),
             _ => None,
@@ -298,11 +273,9 @@ fn host_of(kind: SlotKind) -> Option<Host> {
             mode: DocumentMode::Data,
             path: &[],
         }),
-        SlotKind::Name => Some(Host::source(
-            "let ",
-            ": {} be {} endlet",
-            &[SyntaxKind::ModuleLet],
-        )),
+        SlotKind::Name => {
+            Some(Host::source("let ", ": {} = {}", &[SyntaxKind::ModuleLet]))
+        }
         SlotKind::Locator => {
             Some(Host::source("use ", " as slot enduse", &[SyntaxKind::Use]))
         }
@@ -450,7 +423,12 @@ fn opens_section(node: &CstNode, text: &str) -> Option<&'static str> {
     } else {
         node.children().iter().find(|child| !is_trivia(child))?
     };
-    if first.kind() != SyntaxKind::ReservedWord {
+    if first.kind() == SyntaxKind::Punctuation && first.text(text) == "=" {
+        return Some("=");
+    }
+    if first.kind() != SyntaxKind::ReservedWord
+        && (node.kind().is_leaf() || first.kind() != SyntaxKind::Identifier)
+    {
         return None;
     }
     let word = first.text(text);
@@ -515,7 +493,9 @@ fn written_sections(children: &[CstNode], text: &str) -> Vec<(&'static str, Byte
             }
             continue;
         }
-        if is_nested_declaration(child.kind()) {
+        if is_nested_declaration(child.kind())
+            && !(child.kind() == SyntaxKind::Case && matches!(open, Some(("=", _))))
+        {
             written.extend(open.take());
             continue;
         }
@@ -570,9 +550,7 @@ fn absent_place(
         .iter()
         .filter(|child| !is_trivia(child))
         .take_while(|child| {
-            child.kind() != SyntaxKind::Signature
-                && opens_section(child, text).is_none()
-                && !is_nested_declaration(child.kind())
+            opens_section(child, text).is_none() && !is_nested_declaration(child.kind())
         })
         .last()
         .map(|node| node.span().end());
@@ -743,15 +721,7 @@ fn yielded<'a>(
     text: &str,
     region: ByteSpan,
 ) -> Result<Vec<&'a CstNode>, Box<Diagnostic>> {
-    let mut children: &[CstNode] = container.children();
-    if let SlotKind::Section { keyword, .. } = kind
-        && matches!(keyword, "takes" | "labelled" | "returns")
-        && let Some(signature) = children
-            .iter()
-            .find(|child| child.kind() == SyntaxKind::Signature)
-    {
-        children = signature.children();
-    }
+    let children = container.children();
     let run: Vec<&CstNode> = match kind {
         SlotKind::Section { keyword, .. } => {
             // From the section's keyword, written just before the text, to the
@@ -777,7 +747,8 @@ fn yielded<'a>(
                     && opener_of(child.text(text)).is_some();
                 if child.span().start() >= region.end()
                     || closes
-                    || is_item(child.kind())
+                    || (is_item(child.kind())
+                        && !(keyword == "=" && child.kind() == SyntaxKind::Case))
                     || opens_section(child, text).is_some()
                 {
                     break;
@@ -791,6 +762,14 @@ fn yielded<'a>(
                 })
             {
                 run.pop();
+            }
+            if let [section] = run.as_slice()
+                && let Some(extra) = section.children().iter().find(|child| {
+                    child.kind() == SyntaxKind::Error
+                        && child.span().start() > region.start()
+                })
+            {
+                return Err(fault(first_leaf(extra), "a token after the node"));
             }
             // A second operand after a whole one: the reader keeps it as an
             // error node beside the operand.
@@ -1081,16 +1060,12 @@ fn node_path(root: &CstNode, span: ByteSpan) -> Option<Vec<usize>> {
     }
 }
 
-/// An absent alias belongs at the end of the positional import.
-fn owns_section_place(node: &CstNode, place: ByteSpan) -> bool {
+/// A positional declaration gains its first clause at its right boundary.
+fn owns_section_place(node: &CstNode, place: ByteSpan, text: &str) -> bool {
     holds_place(node.span(), place)
-        || (node.kind() == SyntaxKind::Use
-            && place.is_empty()
+        || (place.is_empty()
             && place.start() == node.span().end()
-            && node
-                .children()
-                .last()
-                .is_some_and(|last| last.kind() == SyntaxKind::Atom))
+            && Construct::new(node, text).is_some_and(|form| form.closer().is_none()))
 }
 
 /// Where the absent section `keyword` is written at the offset `at` of the
@@ -1119,7 +1094,7 @@ fn section_place(
         }
         let Some((index, child)) =
             node.children().iter().enumerate().find(|(_, child)| {
-                !child.kind().is_leaf() && owns_section_place(child, place)
+                !child.kind().is_leaf() && owns_section_place(child, place, text)
             })
         else {
             break;
@@ -1418,21 +1393,34 @@ pub fn compose(
                             span.start()
                         ))
                     })?;
-                let mut items = fragment_items(fragment, index);
-                if kind == SyntaxKind::Use && keyword == "as" {
+                let items = fragment_items(fragment, index);
+                // All clauses inserted into a short form share one closer.
+                if let Some(node) = node_at(root, &path)
+                    && let Some(form) = Construct::new(node, text)
+                    && form.closer().is_none()
+                    && let Some(word) = closer_of(form.keyword())
+                {
                     let closer = fragment
                         .host
                         .root()
                         .and_then(|root| {
                             root.leaves()
                                 .into_iter()
-                                .find(|leaf| leaf.text(fragment.text()) == "enduse")
+                                .rev()
+                                .find(|leaf| leaf.text(fragment.text()) == word)
                         })
                         .ok_or_else(|| {
-                            ComposeError("alias host is missing enduse".to_owned())
+                            ComposeError(format!("clause host is missing {word}"))
                         })?;
-                    items.push(Item::Separator("\n"));
-                    items.push(Item::Node(closer, fragment.text()));
+                    let tail = plans
+                        .entry(path.clone())
+                        .or_default()
+                        .inserted
+                        .entry(at)
+                        .or_default();
+                    if tail.is_empty() {
+                        tail.push(Item::Node(closer, fragment.text()));
+                    }
                 }
                 absent
                     .entry((path, at))
@@ -1468,12 +1456,22 @@ pub fn compose(
                     let (first, end) = with_comments(root, &path, first, end, text);
                     (path, first, end)
                 };
+                // Removing the last labelled clause restores the short form.
+                // Keep the closer while another clause or a body remains.
                 let end = match node_at(root, &path) {
                     Some(parent)
-                        if parent.kind() == SyntaxKind::Use
-                            && parent.children()[first..end]
-                                .iter()
-                                .any(|n| opens_section(n, text) == Some("as")) =>
+                        if Construct::new(parent, text)
+                            .is_some_and(|form| form.closer().is_some())
+                            && parent.children()[first..end].iter().any(|n| {
+                                opens_section(n, text).is_some_and(|w| w != "=")
+                            })
+                            && !parent.children().iter().enumerate().any(
+                                |(i, n)| {
+                                    !(first..end).contains(&i)
+                                        && opens_section(n, text)
+                                            .is_some_and(|w| w != "=")
+                                },
+                            ) =>
                     {
                         parent.children().len()
                     }
@@ -2137,7 +2135,7 @@ pub fn enclosing(document: &Document, span: ByteSpan) -> Option<Enclosing> {
         let next = node.children().iter().find(|child| {
             !child.kind().is_leaf()
                 && child.span() != span
-                && owns_section_place(child, span)
+                && owns_section_place(child, span, text)
         });
         match next {
             Some(child) => {

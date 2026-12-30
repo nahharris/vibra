@@ -50,14 +50,12 @@ fn a_data_value_is_nested_one_level_in_each_bracket_form() {
 fn a_declaration_encloses_nothing() {
     assert_eq!(deepest(&source("let x: I32 = 1i32")), 0);
     assert_eq!(
-        deepest(&source(
-            "fn f {x: I32} r: I32 do return x endfn"
-        )),
+        deepest(&source("fn f {x: I32} r: I32 do return x endfn")),
         1
     );
     assert_eq!(
         deepest(&source(
-            "type Box of {value: I32}\n  fn get {self: Self} r: I32 do self.value endfn\nendtype"
+            "type Box = {value: I32}\n  do fn get {self: Self} r: I32 do self.value endfn\nendtype"
         )),
         1
     );
@@ -68,7 +66,7 @@ fn a_type_and_a_pattern_nest_in_their_brackets() {
     assert_eq!(deepest(&source("let x: (List (List I32)) = []")), 2);
     assert_eq!(
         deepest(&source(
-            "let n: I32 = match v case (Option.some (Option.some x)) 1i32 case _ 0i32 endmatch"
+            "let n: I32 = match v case (Option.some (Option.some x)) do 1i32 endcase case _ do 0i32 endcase endmatch"
         )),
         3
     );
@@ -77,9 +75,7 @@ fn a_type_and_a_pattern_nest_in_their_brackets() {
 #[test]
 fn an_expression_construct_and_a_let_statement_are_forms() {
     assert_eq!(
-        deepest(&source(
-            "let x: I32 = block block 1i32 endblock endblock"
-        )),
+        deepest(&source("let x: I32 = block block 1i32 endblock endblock")),
         2
     );
     assert_eq!(
@@ -90,7 +86,7 @@ fn an_expression_construct_and_a_let_statement_are_forms() {
     );
     assert_eq!(
         deepest(&source(
-            "let x: I32 = if c do 1i32 else if d do 2i32 else 3i32 endif endif"
+            "let x: I32 = if c do 1i32 else if z do 2i32 else 3i32 endif endif"
         )),
         2
     );
@@ -113,9 +109,7 @@ fn applications_field_reads_and_prefix_words_enclose_what_they_apply_to() {
     // `f` is enclosed by `do`, `return`, `try`, `await`, and its
     // application.
     assert_eq!(
-        deepest(&source(
-            "let x: I32 = block return try await (f) endblock"
-        )),
+        deepest(&source("let x: I32 = block return try await (f) endblock")),
         5
     );
 }
@@ -138,16 +132,16 @@ fn the_measure_needs_no_host_stack_in_proportion_to_depth() {
         .spawn(|| {
             let text = format!(
                 "let x: I32 = {}1i32{}",
-                "do ".repeat(DEPTH),
-                " enddo".repeat(DEPTH)
+                "block ".repeat(DEPTH),
+                " endblock".repeat(DEPTH)
             );
             let document = source(&text);
             let found = nesting(&document, 1_024);
             assert_eq!(found.deepest, DEPTH);
-            // The 1,026th `do` is the first token that 1,025 forms enclose;
-            // `let x: I32 be ` is 14 bytes and each `do ` is 3.
-            let offset = 14 + 1_025 * 3;
-            assert_eq!(found.first_over, Some(ByteSpan::new(offset, offset + 2)));
+            // The 1,026th `block` is the first token that 1,025 forms enclose;
+            // `let x: I32 = ` is 13 bytes and each `block ` is 6.
+            let offset = 13 + 1_025 * 6;
+            assert_eq!(found.first_over, Some(ByteSpan::new(offset, offset + 5)));
             let data_text = format!("{}1u8{}", "[".repeat(DEPTH), "]".repeat(DEPTH));
             assert_eq!(deepest(&data(&data_text)), DEPTH);
         })
@@ -160,8 +154,8 @@ fn exactly_the_limit_passes_and_one_more_level_does_not() {
     let nested = |depth: usize| {
         format!(
             "let x: I32 = {}1i32{}",
-            "do ".repeat(depth),
-            " enddo".repeat(depth)
+            "block ".repeat(depth),
+            " endblock".repeat(depth)
         )
     };
     let at_limit = nested(1_024);
@@ -183,10 +177,10 @@ fn the_examples_of_the_definition_count_as_written() {
         ("let x: I32 = q.a.b\n", "q", 2),
         ("let x: I32 = ((q))\n", "q", 2),
         (
-            "let x: I32 = if c do 1i32 else if d do 2i32 else 3i32 endif endif\n",
-            // Past a limit of 1 the first token is `d`, not the second `if`,
+            "let x: I32 = if c do 1i32 else if z do 2i32 else 3i32 endif endif\n",
+            // Past a limit of 1 the first token is `z`, not the second `if`,
             // which the first `if` encloses: the second `if` is one level.
-            "d",
+            "z",
             2,
         ),
     ];

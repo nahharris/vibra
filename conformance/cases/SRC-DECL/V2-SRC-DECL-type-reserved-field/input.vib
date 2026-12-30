@@ -1,1 +1,1 @@
-type A = {role: U8}
+type A = {type: U8}

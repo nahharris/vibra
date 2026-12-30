@@ -25,6 +25,11 @@ continues to the next arm. Include enough unguarded arms to cover every
 value. See the [running example](../../conformance/cases/TYPE-CONTROL/V2-TYPE-CONTROL-match-guarded/main.vib)
 and [incomplete match](../../conformance/cases/TYPE-CONTROL/V2-TYPE-CONTROL-match-guarded-partial/case.toml).
 
+Clause words are available as names. For example, `visibility` in
+[this function](../../conformance/cases/SRC-DECL/V2-SRC-DECL-section-after-do/input.vib)
+is a parameter. The [reserved list](../spec/01-source-language.md#reserved-words)
+covers form openers, separators and closers.
+
 Write bare `requires` clauses first. The caller must prove
 [each predicate](../../conformance/cases/CONTRACT/V2-CONTRACT-ordered-requires-refuted/case.toml).
 Then write entry checks as `requires predicate else result endrequires`.

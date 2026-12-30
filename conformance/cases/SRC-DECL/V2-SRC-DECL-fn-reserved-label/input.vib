@@ -1,1 +1,1 @@
-fn f {role: Bool = false} r: Bool do return false endfn
+fn f {type: Bool = false} r: Bool do return false endfn

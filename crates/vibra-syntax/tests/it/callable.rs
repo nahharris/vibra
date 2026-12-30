@@ -148,7 +148,7 @@ fn section_order_and_one_line() {
 
 #[test]
 fn labelled_and_guards() {
-    let text = "fn splitCents\n  {total: Cents parts: I32 roundUp: Bool = false} shares: (Result (List Cents) SplitError)\n  requires (Ordered.greaterOrEqual parts 1i32)\n    else (Result.err error = (SplitError.noParts))\n  do\n    return (Result.ok value = (divide total parts roundUp = roundUp))\nendfn\n";
+    let text = "fn splitCents\n  {total: Cents parts: I32 roundUp: Bool = false} shares: (Result (List Cents) SplitError)\n  requires (Ordered.greaterOrEqual parts 1i32)\n    else (Result.err error = (SplitError.noParts)) endrequires\n  do\n    return (Result.ok value = (divide total parts roundUp = roundUp))\nendfn\n";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let view = callables(&document)[0];
@@ -167,7 +167,7 @@ fn labelled_and_guards() {
     assert!(view.ensures().is_none());
     // `ensures` reads the same way, and an anonymous `fn` in a guard
     // operand belongs to the operand.
-    let text = "fn f {x: I32} r: I32 ensures lambda {v: I32} ok: Bool do return true endlambda else 0i32 do return x endfn";
+    let text = "fn f {x: I32} r: I32 ensures lambda {v: I32} ok: Bool do return true endlambda else 0i32 endensures do return x endfn";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let view = callables(&document)[0];
@@ -204,8 +204,8 @@ fn a_do_that_starts_a_guard_operand_is_a_block() {
     assert!(view.body().is_some());
     // A block in the guard's `else`, and blocks in both operands.
     for text in [
-        "fn f {} r: Void requires ready else block false endblock do return void endfn",
-        "fn f {} r: Void requires block true endblock else block false endblock do return void endfn",
+        "fn f {} r: Void requires ready else block false endblock endrequires do return void endfn",
+        "fn f {} r: Void requires block true endblock else block false endblock endrequires do return void endfn",
         "fn f {} r: Void requires try block true endblock do return void endfn",
     ] {
         let document = source(text);
@@ -215,7 +215,7 @@ fn a_do_that_starts_a_guard_operand_is_a_block() {
         assert!(guard.predicate().is_some(), "{text}");
         assert!(view.body().is_some(), "{text}");
     }
-    let text = "fn f {} r: Void requires ready else block false endblock do return void endfn";
+    let text = "fn f {} r: Void requires ready else block false endblock endrequires do return void endfn";
     let document = source(text);
     let guard = callables(&document)[0].requires().unwrap();
     let ExprForm::Postfix(consequence) = guard.consequence().unwrap().form() else {
@@ -239,8 +239,7 @@ fn the_signature_is_required_and_the_names_are_kept() {
     assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 5, 15)]);
     // A reserved word is recovered as the label, the binder, the result
     // name, the declaration name, and a type parameter.
-    let text =
-        "fn f {role: Bool = false} r: Bool do return false endfn";
+    let text = "fn f {type: Bool = false} r: Bool do return false endfn";
     assert_eq!(diagnostics(text), [(NameReservedLabel, 6, 10)]);
     let text = "fn f {return: I32} r: I32 do return 1i32 endfn";
     assert_eq!(diagnostics(text), [(NameReservedDeclaration, 6, 12)]);
@@ -255,13 +254,13 @@ fn the_signature_is_required_and_the_names_are_kept() {
     assert_eq!(diagnostics(text), [(NameReservedDeclaration, 3, 6)]);
     let text = "fn Fn {} r: I32 do return 1i32 endfn";
     assert_eq!(diagnostics(text), [(NameReservedDeclaration, 3, 5)]);
-    let text = "fn f(try) {} r: I32 do return 1i32 endfn";
-    assert_eq!(diagnostics(text), [(NameReservedDeclaration, 5, 8)]);
+    let text = "fn f {} r: I32 generic {try} do return 1i32 endfn";
+    assert_eq!(diagnostics(text), [(NameReservedDeclaration, 24, 27)]);
 }
 
 #[test]
 fn generic_and_pattern_parameters() {
-    let text = "fn first(T) {items: (List T)} head: (Option T) visibility @public do return (items 0u64) endfn";
+    let text = "fn first {items: (List T)} head: (Option T) generic {T} visibility @public do return (items 0u64) endfn";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let view = callables(&document)[0];
@@ -274,8 +273,8 @@ fn generic_and_pattern_parameters() {
     assert_eq!(takes.len(), 1);
     assert_eq!(takes[0].0.node().kind(), SyntaxKind::Brace);
     assert_eq!(
-        diagnostics("fn f() {} r: I32 do return 1i32 endfn"),
-        [(SyntaxInvalidForm, 4, 6)]
+        diagnostics("fn f {} r: I32 generic {} do return 1i32 endfn"),
+        [(SyntaxInvalidForm, 15, 25)]
     );
 }
 
@@ -285,12 +284,7 @@ fn sections_a_form_does_not_admit() {
     assert_eq!(diagnostics(text), [(SyntaxInvalidSection, 15, 27)]);
     let text = "proc p {} r: Void native \"x\" do return void endproc";
     assert_eq!(diagnostics(text), [(SyntaxInvalidSection, 18, 28)]);
-    for section in [
-        "where ready",
-        "role @bool",
-        "representation @public",
-        "of U8",
-    ] {
+    for section in ["invariant ready", "role @bool", "representation @public"] {
         let text = format!("fn f {{}} r: I32 {section} do return 1i32 endfn");
         assert_eq!(
             diagnostics(&text),
@@ -299,17 +293,15 @@ fn sections_a_form_does_not_admit() {
         );
     }
     // A repeated guard is reported at the repeat.
-    let text =
-        "fn f {x: I32} r: I32 requires a requires b do return x endfn";
-    assert_eq!(diagnostics(text), [(SyntaxDuplicateSection, 32, 40)]);
+    let text = "fn f {x: I32} r: I32 ensures a ensures b do return x endfn";
+    assert_eq!(diagnostics(text), [(SyntaxDuplicateSection, 31, 38)]);
     // A guard is one expression and an optional `else` expression.
     let text = "fn f {} r: I32 requires visibility @public do return 1i32 endfn";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 15, 23)]);
+    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 15, 42)]);
     let text = "fn f {} r: I32 requires a b do return 1i32 endfn";
     assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 15, 27)]);
-    let text =
-        "fn f {} r: I32 requires a else visibility @public do return 1i32 endfn";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 15, 30)]);
+    let text = "fn f {} r: I32 requires a else endrequires visibility @public do return 1i32 endfn";
+    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 15, 42)]);
     // The body marker cannot supply a missing guard expression.
     for guard in ["requires", "requires a else"] {
         let text = format!("fn f {{}} r: I32 {guard} do return 1i32 endfn");
@@ -373,30 +365,26 @@ fn external_definitions() {
 
 #[test]
 fn a_body_is_required_unless_abstract_or_external() {
+    assert_eq!(diagnostics("fn f {} r: I32"), [(SyntaxInvalidForm, 0, 14)]);
     assert_eq!(
-        diagnostics("fn f {} r: I32 endfn"),
-        [(SyntaxInvalidForm, 15, 20)]
-    );
-    assert_eq!(
-        diagnostics("proc p {} r: Void endproc"),
-        [(SyntaxInvalidForm, 18, 25)]
+        diagnostics("proc p {} r: Void"),
+        [(SyntaxInvalidForm, 0, 17)]
     );
     // An empty body is grammatical.
     assert!(
-        diagnostics(
-            "interface I fn f {v: Self} r: Str do endfn endinterface"
-        )
-        .is_empty()
+        diagnostics("interface I do fn f {v: Self} r: Str do endfn endinterface")
+            .is_empty()
     );
     assert!(diagnostics("fn f {} r: I32 do endfn").is_empty());
-    let text = "type A of U8\n  impl P\n    fn f {v: Self} r: U8 endfn\n  endimpl\nendtype";
-    let (start, end) = at(text, "endfn");
+    let text =
+        "type A = U8\n  do impl P\n    do fn f {v: Self} r: U8\n  endimpl\nendtype";
+    let (start, end) = at(text, "fn f {v: Self} r: U8");
     assert_eq!(diagnostics(text), [(SyntaxInvalidForm, start, end)]);
 }
 
 #[test]
 fn members_and_implementation_members() {
-    let text = "type User of {name: Str id: UserId}\n  fn nameLength\n    {user: Self} length: U64\n    do\n      return (Str.length user.name)\n  endfn\n  impl Printable\n    fn render\n      {value: Self} text: Str\n      do\n        return value.name\n    endfn\n  endimpl\nendtype\n";
+    let text = "type User = {name: Str id: UserId}\n  do fn nameLength\n    {user: Self} length: U64\n    do\n      return (Str.length user.name)\n  endfn\n  impl Printable\n    do fn render\n      {value: Self} text: Str\n      do\n        return value.name\n    endfn\n  endimpl\nendtype\n";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let declaration = module(&document).unwrap().declarations()[0];
@@ -411,28 +399,25 @@ fn members_and_implementation_members() {
     assert_eq!(members.len(), 1);
     assert_eq!(members[0].name().unwrap().text(), "render");
     // A member of an `impl` declares no guard.
-    let text = "type A of U8\n  impl P\n    fn f {v: Self} r: U8 requires true do return 1u8 endfn\n  endimpl\nendtype";
+    let text = "type A = U8\n  do impl P\n    do fn f {v: Self} r: U8 requires true do return 1u8 endfn\n  endimpl\nendtype";
     let (start, end) = at(text, "requires true");
     assert_eq!(diagnostics(text), [(SyntaxInvalidSection, start, end)]);
-    let text = "type A of U8\n  impl P\n    fn f {v: Self} r: U8 ensures true do return 1u8 endfn\n  endimpl\nendtype";
+    let text = "type A = U8\n  do impl P\n    do fn f {v: Self} r: U8 ensures true do return 1u8 endfn\n  endimpl\nendtype";
     let (start, end) = at(text, "ensures true");
     assert_eq!(diagnostics(text), [(SyntaxInvalidSection, start, end)]);
-    let text = "type A of U8\n  impl P\n    fn f {v: Self} r: U8 where true do return 1u8 endfn\n  endimpl\nendtype";
-    let (start, end) = at(text, "where true");
+    let text = "type A = U8\n  do impl P\n    do fn f {v: Self} r: U8 invariant true do return 1u8 endfn\n  endimpl\nendtype";
+    let (start, end) = at(text, "invariant true");
     assert_eq!(diagnostics(text), [(SyntaxInvalidSection, start, end)]);
     // A type member and an interface member may.
     assert!(
-        diagnostics("type A of U8 fn f {v: Self} r: U8 requires true do return 1u8 endfn endtype")
+        diagnostics("type A = U8 do fn f {v: Self} r: U8 requires true do return 1u8 endfn endtype")
             .is_empty()
     );
     // A named declaration inside a body is no expression.
-    let text = "fn f {} r: I32 do fn g {} s: I32 do return 1i32 endfn return 1i32 endfn";
+    let text =
+        "fn f {} r: I32 do fn g {} s: I32 do return 1i32 endfn return 1i32 endfn";
     assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 18, 53)]);
-    for inner in [
-        "type B of U8 endtype",
-        "interface I endinterface",
-        "test \"t\" {} do endtest",
-    ] {
+    for inner in ["type B = U8", "interface I", "test \"t\" {} do endtest"] {
         let text = format!("fn f {{}} r: I32 do {inner} return 1i32 endfn");
         assert_eq!(
             diagnostics(&text),
@@ -447,7 +432,7 @@ fn only_a_type_member_among_members_declares_visibility() {
     // A static member of a type declares its own access.
     assert!(
         diagnostics(
-            "type A of U8\n  fn f\n    {} r: U8\n    visibility @public\n    do\n      return 1u8\n  endfn\nendtype"
+            "type A = U8\n  do fn f\n    {} r: U8\n    visibility @public\n    do\n      return 1u8\n  endfn\nendtype"
         )
         .is_empty()
     );
@@ -458,7 +443,7 @@ fn only_a_type_member_among_members_declares_visibility() {
         "fn f {v: Self} r: U8 visibility @private do return 1u8 endfn",
         "proc p {v: Self} r: U8 visibility @public endproc",
     ] {
-        let text = format!("interface I\n  {member}\nendinterface");
+        let text = format!("interface I do\n  {member} endinterface");
         let section = if member.contains("@private") {
             "visibility @private"
         } else {
@@ -474,8 +459,8 @@ fn only_a_type_member_among_members_declares_visibility() {
     // A member of an `impl` has the access of the member it implements, in
     // a type and in an interface.
     for text in [
-        "type A of U8\n  impl P\n    fn f {v: Self} r: U8 visibility @public do return 1u8 endfn\n  endimpl\nendtype",
-        "interface P\n  impl A\n    fn f {v: Self} r: U8 visibility @public do return 1u8 endfn\n  endimpl\nendinterface",
+        "type A = U8\n  do impl P\n    do fn f {v: Self} r: U8 visibility @public do return 1u8 endfn\n  endimpl\nendtype",
+        "interface P\n  do impl A\n    do fn f {v: Self} r: U8 visibility @public do return 1u8 endfn\n  endimpl\nendinterface",
     ] {
         let (start, end) = at(text, "visibility @public");
         assert_eq!(
@@ -543,7 +528,7 @@ fn anonymous_callables() {
     }
     // Type parameters, `given`, and guards are admitted, and `do` is required.
     assert!(
-        diagnostics("let f: (Fn {} I32) = lambda(T) {} r: I32 given {T: Any} requires a else b ensures c do return 1i32 endlambda")
+        diagnostics("let f: (Fn {} I32) = lambda {} r: I32 generic {T} where T: Any requires a else b endrequires ensures c do return 1i32 endlambda")
             .is_empty()
     );
     let text = "let f: (Fn {} I32) = lambda {} r: I32 endlambda";
@@ -586,8 +571,7 @@ fn test_declarations() {
     let text = "test \"x\" {sandbox: TestWorld} do (assert.true true) endtest";
     assert!(diagnostics(text).is_empty());
     // A test admits no `labelled` section.
-    let text =
-        "test \"x\" {world: TestWorld = w} do (assert.true true) endtest";
+    let text = "test \"x\" {world: TestWorld = w} do (assert.true true) endtest";
     assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 9, 31)]);
     // A test has a name and a body, and no signature but `takes`.
     let text = "test do endtest";
