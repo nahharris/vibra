@@ -305,7 +305,7 @@ fn type_reserved_name() {
         [(NameReservedDeclaration, 10, 16)]
     );
     assert_eq!(
-        diagnostics("type A case then case Proc endtype"),
+        diagnostics("type A case else case Proc endtype"),
         [
             (NameReservedDeclaration, 12, 16),
             (NameReservedDeclaration, 22, 26)
@@ -323,11 +323,11 @@ fn type_reserved_field() {
     assert_eq!(body(types(&document)[0]), "{role: U8}");
     // A case field and a type-application label are label positions too.
     assert_eq!(
-        diagnostics("type A case x {then: U8} endtype"),
+        diagnostics("type A case x {else: U8} endtype"),
         [(NameReservedLabel, 15, 19)]
     );
     assert_eq!(
-        diagnostics("type A of (Iter then = U8) endtype"),
+        diagnostics("type A of (Iter else = U8) endtype"),
         [(NameReservedLabel, 16, 20)]
     );
 }
@@ -635,7 +635,7 @@ fn type_doc_and_where() {
     let Some(Primary::Callable(callable)) = predicate.primary() else {
         panic!("the predicate is the anonymous `fn`");
     };
-    assert_eq!(callable.keyword(), "fn");
+    assert_eq!(callable.keyword(), "lambda");
     assert!(callable.is_anonymous());
     assert_eq!(callable.result().unwrap().0.text(), "valid");
     let ExprForm::Postfix(consequence) = invariant.consequence().unwrap().form() else {

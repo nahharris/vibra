@@ -147,6 +147,19 @@ condition at its own span. The revision scanner passed after updating
 the changed standard library and case inputs. Earlier workspace results
 refer to the preceding integration.
 
+## Combined host selection after `a771a7c67`
+
+After correcting nine stale fragment and reserved-name tests, the
+following command passed 28 formatter, 113 syntax and 53 workspace tests.
+
+```powershell
+cargo test --locked --offline -j 5 -p vibra-syntax -p vibra-fmt -p vibra-workspace --test it --no-fail-fast -- expr:: types:: callable:: reserved_word canonical:: fragment::application build_identity:: edit_imports:: slot:: revision:: --skip the_admissibility_table_is_the_chapters_grammar
+```
+
+A separate `cargo test --offline --locked -p vibra-syntax --test it -- the_admissibility_table_is_the_chapters_grammar examples::`
+failed both tests. The first unparsed chapter example is the new `greet`
+signature. The declaration section table still expects `given`.
+
 ## Remaining checks
 
 Revisit fixtures with embedded source, edits, origin maps, approvals and

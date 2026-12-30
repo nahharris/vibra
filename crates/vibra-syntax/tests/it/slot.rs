@@ -14,7 +14,7 @@ use vibra_syntax::source::keyword::{
 };
 use vibra_syntax::{CstNode, Document, SyntaxKind, parse_source};
 
-const MATH: &str = "use @std.str\n\nfn double takes {n: I32} returns twice: I32 do\n  return I32.add(n n)\nendfn\n";
+const MATH: &str = "use @std.str\n\nfn double takes {n: I32} returns twice: I32 do\n  return (I32.add n n)\nendfn\n";
 
 fn fn_section(keyword: &'static str) -> SlotKind {
     SlotKind::Section {
@@ -53,14 +53,14 @@ fn span_of(text: &str, needle: &str) -> ByteSpan {
 
 #[test]
 fn a_body_is_the_section_with_its_keyword() {
-    let fragment = parse(fn_section("do"), "return I32.mul(n 2i32)").unwrap();
+    let fragment = parse(fn_section("do"), "return (I32.mul n 2i32)").unwrap();
     let host = fragment.host().text().unwrap();
     let words = fragment
         .nodes()
         .iter()
         .map(|node| node.text(host))
         .collect::<Vec<_>>();
-    assert_eq!(words, ["do", " ", "return I32.mul(n 2i32)"]);
+    assert_eq!(words, ["do", " ", "return (I32.mul n 2i32)"]);
 }
 
 /// `V2-TOOL-edit-replace-text-closes-early-syntax`: the closer in the text
@@ -78,7 +78,7 @@ fn a_text_that_closes_early_is_rejected_at_the_closer() {
 /// `V2-TOOL-edit-replace-text-is-section-syntax`.
 #[test]
 fn a_section_where_a_statement_belongs_is_rejected() {
-    let text = "requires Ordered.greater(n 0i32) do return n";
+    let text = "requires (Ordered.greater n 0i32) do return n";
     let found = faults(fn_section("do"), text);
     assert_eq!(
         found.first().map(|fault| (fault.0, fault.1)),
@@ -193,7 +193,7 @@ fn atk_edit_slot_parse_consumes_all() {
         (fn_section("do"), "return 1i32"),
         (fn_section("returns"), "r: I32"),
         (fn_section("takes"), "{n: I32}"),
-        (fn_section("requires"), "Ordered.greater(n 0i32) else n"),
+        (fn_section("requires"), "(Ordered.greater n 0i32) else n"),
         (
             SlotKind::Section {
                 construct: "let",
@@ -262,8 +262,8 @@ fn atk_edit_slot_parse_consumes_all() {
 #[test]
 fn a_body_is_composed_in_place() {
     let document = parse_source(Some("m.vib"), MATH.as_bytes());
-    let fragment = parse(fn_section("do"), "return I32.mul(n 2i32)").unwrap();
-    let span = span_of(MATH, "do\n  return I32.add(n n)");
+    let fragment = parse(fn_section("do"), "return (I32.mul n 2i32)").unwrap();
+    let span = span_of(MATH, "do\n  return (I32.add n n)");
     let text = composed_text(
         &document,
         &[Change::Replace {
@@ -273,7 +273,7 @@ fn a_body_is_composed_in_place() {
     );
     assert_eq!(
         text,
-        "use @std.str\n\nfn double takes {n: I32} returns twice: I32 do return I32.mul(n 2i32)\nendfn\n"
+        "use @std.str\n\nfn double takes {n: I32} returns twice: I32 do return (I32.mul n 2i32)\nendfn\n"
     );
     assert!(parse_source(None, text.as_bytes()).diagnostics().is_empty());
 }
@@ -283,7 +283,7 @@ fn a_body_is_composed_in_place() {
 fn a_body_ending_in_a_line_comment_keeps_its_closer() {
     let document = parse_source(None, MATH.as_bytes());
     let fragment = parse(fn_section("do"), "return n // done").unwrap();
-    let span = span_of(MATH, "do\n  return I32.add(n n)");
+    let span = span_of(MATH, "do\n  return (I32.add n n)");
     let text = composed_text(
         &document,
         &[Change::Replace {
@@ -301,7 +301,7 @@ fn a_body_ending_in_a_line_comment_keeps_its_closer() {
 #[test]
 fn absent_sections_are_written_in_their_construct() {
     let document = parse_source(None, MATH.as_bytes());
-    let requires = parse(fn_section("requires"), "Ordered.greater(n 0i32)").unwrap();
+    let requires = parse(fn_section("requires"), "(Ordered.greater n 0i32)").unwrap();
     let at = MATH.find(" do\n").unwrap();
     let text = composed_text(
         &document,
@@ -311,7 +311,7 @@ fn absent_sections_are_written_in_their_construct() {
         }],
     );
     assert!(
-        text.contains("twice: I32 requires Ordered.greater(n 0i32) do"),
+        text.contains("twice: I32 requires (Ordered.greater n 0i32) do"),
         "{text:?}"
     );
     assert!(parse_source(None, text.as_bytes()).diagnostics().is_empty());
@@ -325,7 +325,7 @@ fn absent_sections_are_written_in_their_construct() {
 #[test]
 fn atk_edit_slot_places_section() {
     let document = parse_source(None, MATH.as_bytes());
-    let requires = parse(fn_section("requires"), "Ordered.greater(n 0i32)").unwrap();
+    let requires = parse(fn_section("requires"), "(Ordered.greater n 0i32)").unwrap();
     let expected = DataTokens(requires.host()).text_at(requires.span());
     let at_end = compose(
         &document,
@@ -355,7 +355,7 @@ fn atk_edit_slot_places_section() {
     };
     let text = composed.document().text().unwrap();
     assert_eq!(shape(&parse_source(None, text.as_bytes())), Ok(()));
-    let misplaced = "use @std.str\n\nfn double takes {n: I32} returns twice: I32 do\n  return I32.add(n n)\nrequires Ordered.greater(n 0i32)\nendfn\n";
+    let misplaced = "use @std.str\n\nfn double takes {n: I32} returns twice: I32 do\n  return (I32.add n n)\nrequires (Ordered.greater n 0i32)\nendfn\n";
     assert!(shape(&parse_source(None, misplaced.as_bytes())).is_err());
 }
 
@@ -908,8 +908,8 @@ const OPERANDS: &[(&str, &str)] = &[
     ("returns", "r: I32"),
     ("given", "{T: Ordered}"),
     ("where", "valid else zero"),
-    ("requires", "Ordered.greater(n 0i32)"),
-    ("ensures", "Ordered.greater(n 0i32)"),
+    ("requires", "(Ordered.greater n 0i32)"),
+    ("ensures", "(Ordered.greater n 0i32)"),
     ("performs", "{TestWorld}"),
     ("visibility", "@public"),
     ("representation", "@private"),
