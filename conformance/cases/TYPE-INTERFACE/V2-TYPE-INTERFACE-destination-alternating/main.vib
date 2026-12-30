@@ -3,7 +3,7 @@ type Offset of I32
     fn convert
       {value: I16} converted: Self
       do
-        let n: I32 be (From.convert value) endlet
+        let n: I32 = (From.convert value)
         return (Offset (I32.add n 10i32))
     endfn
   endimpl
@@ -19,10 +19,10 @@ endfn
 fn main
   {} r: {I32 I32 I32}
   do
-    let a: Offset be (widen 1i16) endlet
-    let b: I32 be (widen 2i16) endlet
-    let c: Offset be (widen 3i16) endlet
-    let (Offset x) be a endlet
-    let (Offset y) be c endlet
+    let a: Offset = (widen 1i16)
+    let b: I32 = (widen 2i16)
+    let c: Offset = (widen 3i16)
+    let (Offset x) = a
+    let (Offset y) = c
     return {x b y}
 endfn

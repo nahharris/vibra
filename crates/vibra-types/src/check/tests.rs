@@ -222,7 +222,7 @@ fn the_standard_library_checks_clean() {
 
 #[test]
 fn ambiguous_literal_has_one_note() {
-    let source = "fn main {} r: I32 do let a be 1 endlet return a endfn\n";
+    let source = "fn main {} r: I32 do let a = 1 return a endfn\n";
     let result = check_source(SOURCE, source);
     let diagnostics = result.diagnostics();
     assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
@@ -420,7 +420,7 @@ fn callable_depth_counts_its_parameters() {
         [(DiagnosticCode::TypeDepthExceeded, at(&source, &deepest, 0))]
     );
     let source = format!(
-        "fn f {{}} r: I32 do let x: {deepest} be [] endlet return 1i32 endfn\n"
+        "fn f {{}} r: I32 do let x: {deepest} = [] return 1i32 endfn\n"
     );
     assert_eq!(faults(&source), []);
 }
@@ -430,7 +430,7 @@ fn callable_depth_counts_its_parameters() {
 /// `after`.
 fn wrapping_chain(count: usize, after: &str) -> String {
     let mut source = format!(
-        "fn main {{}} r: U8 do let a be w{}(1i32) endlet {after} endfn\n",
+        "fn main {{}} r: U8 do let a = w{}(1i32) {after} endfn\n",
         count - 1
     );
     source.push_str("fn w0(T) {x: T} r: U8 do return 0u8 endfn\n");
@@ -493,12 +493,12 @@ fn recursion_keeps_the_depth_of_its_parameter() {
         )
     };
     let source = format!(
-        "fn main {{}} r: I32 do let v: {} be [] endlet return (f v 3i32) endfn\n{recursion}",
+        "fn main {{}} r: I32 do let v: {} = [] return (f v 3i32) endfn\n{recursion}",
         deep(63)
     );
     assert_eq!(run(&source).as_deref(), Ok(value("i32", "0i32").as_str()));
     let source = format!(
-        "fn main {{}} r: I32 do let v: {} be [] endlet return (f v 3i32) endfn\n{recursion}",
+        "fn main {{}} r: I32 do let v: {} = [] return (f v 3i32) endfn\n{recursion}",
         deep(64)
     );
     assert_eq!(
@@ -610,7 +610,7 @@ fn a_default_member_instantiates_self() {
     );
     // A call that selects the implementation gives `Self` too.
     let source = format!(
-        "fn main {{}} r: U8 do let v: {} be [] endlet return (Grow.grow (Box item = v)) endfn\n{declarations}",
+        "fn main {{}} r: U8 do let v: {} = [] return (Grow.grow (Box item = v)) endfn\n{declarations}",
         deep(62)
     );
     assert_eq!(
@@ -688,7 +688,7 @@ fn an_abstract_default_instantiates_self() {
                         endimpl\nendtype\n";
     let program = |levels: usize| {
         format!(
-            "fn main {{}} r: U8 do let v: {} be [] endlet return (Pick.pick (Box item = v)) endfn\n{declarations}",
+            "fn main {{}} r: U8 do let v: {} = [] return (Pick.pick (Box item = v)) endfn\n{declarations}",
             deep(levels)
         )
     };
@@ -721,7 +721,7 @@ fn guards_instantiate_self() {
                         endimpl\nendtype\n";
     let call = |levels: usize| {
         format!(
-            "fn main {{}} r: U8 do let v: {} be [] endlet return (Check.check (Box item = v)) endfn\n{declarations}",
+            "fn main {{}} r: U8 do let v: {} = [] return (Check.check (Box item = v)) endfn\n{declarations}",
             deep(levels)
         )
     };
@@ -736,7 +736,7 @@ fn guards_instantiate_self() {
     );
     let widening = |levels: usize| {
         format!(
-            "fn main {{}} r: U8 do let v: {} be [] endlet let c: Check be (Box item = v) endlet return 0u8 endfn\n{declarations}",
+            "fn main {{}} r: U8 do let v: {} = [] let c: Check = (Box item = v) return 0u8 endfn\n{declarations}",
             deep(levels)
         )
     };
@@ -762,7 +762,7 @@ fn a_written_bound_instantiates_the_implementation() {
                         type Holder(T) of {item: T} given {T: Grow} endtype\n";
     let program = |levels: usize| {
         format!(
-            "fn main {{}} r: U8 do let h: (List (Holder (Box {}))) be [] endlet return 0u8 endfn\n{declarations}",
+            "fn main {{}} r: U8 do let h: (List (Holder (Box {}))) = [] return 0u8 endfn\n{declarations}",
             deep(levels)
         )
     };

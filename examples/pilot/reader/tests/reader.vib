@@ -21,7 +21,7 @@ use @pilot.reader
 test "no reader gives the fallback"
   {} performs {DirReadText}
   do
-    let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet
+    let (Result.ok value = at) = (RelativePath ["a.txt"])
     (assert.equal
       (Result.ok value = "fallback")
       await (reader.readOptional (Option.none) at "fallback")
@@ -32,9 +32,8 @@ test "a reader reads the file"
   {world: TestWorld}
   performs {TestWorld DirReadText}
   do
-    let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet
-    let {readText = grant} be await (TestWorld.directory world files = [at = "hello"])
-    endlet
+    let (Result.ok value = at) = (RelativePath ["a.txt"])
+    let {readText = grant} = await (TestWorld.directory world files = [at = "hello"])
     (assert.equal
       (Result.ok value = "hello")
       await (reader.readOptional (Option.some value = grant) at "fallback")
@@ -45,8 +44,8 @@ test "a missing file is the error, not the fallback"
   {world: TestWorld}
   performs {TestWorld DirReadText}
   do
-    let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet
-    let {readText = grant} be await (TestWorld.directory world) endlet
+    let (Result.ok value = at) = (RelativePath ["a.txt"])
+    let {readText = grant} = await (TestWorld.directory world)
     (assert.equal
       (Result.err error = (FsError.notFound))
       await (reader.readOptional (Option.some value = grant) at "fallback")
@@ -57,9 +56,8 @@ test "a path outside the reader's policy is denied"
   {world: TestWorld}
   performs {TestWorld DirReadText}
   do
-    let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet
-    let {readText = grant} be await (TestWorld.directory world files = [at = "hello"])
-    endlet
+    let (Result.ok value = at) = (RelativePath ["a.txt"])
+    let {readText = grant} = await (TestWorld.directory world files = [at = "hello"])
     (assert.equal
       (Result.err error = (FsError.denied))
       await (reader.readOptional (Option.some value = (onlyB grant)) at "fallback")
@@ -71,16 +69,15 @@ endtest
 fn onlyB
   {grant: DirReadText} narrowed: DirReadText
   do
-    let (Result.ok value = here) be (RelativePath []) endlet
-    let policy be
+    let (Result.ok value = here) = (RelativePath [])
+    let policy =
       (FsPolicy.files
         prefix = here
         depth = (FileDepth.children)
         actions = [(FileAction.read)]
         names = (NameTest.exact names = ["b.txt"])
       )
-    endlet
-    let (Result.ok value = narrowed) be (DirReadText.restrict grant policy) else
+    let (Result.ok value = narrowed) = (DirReadText.restrict grant policy) otherwise
       return grant
     endlet
     return narrowed
@@ -90,8 +87,8 @@ test "an empty file reads as empty text"
   {world: TestWorld}
   performs {TestWorld DirReadText}
   do
-    let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet
-    let {readText = grant} be await (TestWorld.directory world files = [at = ""]) endlet
+    let (Result.ok value = at) = (RelativePath ["a.txt"])
+    let {readText = grant} = await (TestWorld.directory world files = [at = ""])
     (assert.equal
       (Result.ok value = "")
       await (reader.readOptional (Option.some value = grant) at "fallback")

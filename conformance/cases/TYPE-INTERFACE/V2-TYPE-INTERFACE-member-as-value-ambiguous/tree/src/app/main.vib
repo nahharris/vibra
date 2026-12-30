@@ -1,7 +1,7 @@
 fn main
   {} r: I32
   do
-    let f be Printable.render endlet
+    let f = Printable.render
     return 1i32
 endfn
 

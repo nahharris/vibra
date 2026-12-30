@@ -2,7 +2,7 @@ id = "V2-SRC-DECL-module-let-else"
 rule = "V2-SRC-DECL-module-let-else"
 profile = "readerV2"
 operation = "reader"
-description = "01-source-language.md#module-values: a module value has no `else` fallback: an invalid form over the module value"
+description = "01-source-language.md#module-values: A module binding cannot have a fallback."
 
 [inputs]
 source = "input.vib"
@@ -13,4 +13,4 @@ verdict = "refuted"
 [[expect.diagnostics]]
 code = "@syntax.invalidForm"
 level = "@error"
-span = { start = 0, end = 39 }
+span = { start = 0, end = 43 }

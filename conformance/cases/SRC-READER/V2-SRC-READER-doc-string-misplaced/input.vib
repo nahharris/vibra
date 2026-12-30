@@ -1,1 +1,1 @@
-let a: Str be """x""" endlet
+let a: Str = """x"""

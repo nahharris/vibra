@@ -9,6 +9,6 @@ fn quad
   {n: I32} r: I32
   visibility @public
   do
-    let doubled be (double n) endlet
+    let doubled = (double n)
     return (double doubled)
 endfn

@@ -44,10 +44,10 @@ pub(crate) fn module(shape: &str, n: usize) -> (String, i64) {
         // `a0` is 1, each later `a` one more: `f` is `a0 + a(n-1)`.
         "lets" => {
             text.push_str(
-                "fn f {} r: I32 visibility @public do\n  let a0 be 1i32 endlet\n",
+                "fn f {} r: I32 visibility @public do\n  let a0 = 1i32\n",
             );
             for k in 1..n {
-                let _ = writeln!(text, "  let a{k} be I32.add(a{} 1i32) endlet", k - 1);
+                let _ = writeln!(text, "  let a{k} = I32.add(a{} 1i32)", k - 1);
             }
             let _ = writeln!(text, "  return I32.add(a0 a{})\nendfn", n - 1);
             1 + i64::try_from(n).expect("a size")
@@ -55,12 +55,12 @@ pub(crate) fn module(shape: &str, n: usize) -> (String, i64) {
         // The same, each binding taken out of an `Option`.
         "letElses" => {
             text.push_str(
-                "fn f {} r: I32 visibility @public do\n  let (Option.some value = a0) be (Option.some value = 1i32) else return 0i32 endlet\n",
+                "fn f {} r: I32 visibility @public do\n  let (Option.some value = a0) = (Option.some value = 1i32) otherwise return 0i32 endlet\n",
             );
             for k in 1..n {
                 let _ = writeln!(
                     text,
-                    "  let Option.some(value: a{k}) be Option.some(value: I32.add(a{} 1i32)) else return 0i32 endlet",
+                    "  let Option.some(value: a{k}) = Option.some(value: I32.add(a{} 1i32)) otherwise return 0i32 endlet",
                     k - 1
                 );
             }
@@ -70,7 +70,7 @@ pub(crate) fn module(shape: &str, n: usize) -> (String, i64) {
         // `n` statements that each read the first binding, then the result.
         "statements" => {
             text.push_str(
-                "fn f {} r: I32 visibility @public do\n  let a0 be 2i32 endlet\n",
+                "fn f {} r: I32 visibility @public do\n  let a0 = 2i32\n",
             );
             for _ in 0..n {
                 text.push_str("  if Equatable.equal(a0 0i32) then return 0i32 endif\n");
@@ -80,14 +80,14 @@ pub(crate) fn module(shape: &str, n: usize) -> (String, i64) {
         }
         // `[0 1 … n-1]`: `f` is its first element plus its last.
         "list" => {
-            text.push_str("let x: (List I32) visibility @public be [");
+            text.push_str("let x: (List I32) visibility @public = [");
             for k in 0..n {
                 let _ = write!(text, "{k}i32 ");
             }
             text.push_str("] endlet\n");
             let _ = writeln!(
                 text,
-                "fn f {} r: I32 visibility @public do\n  let (Option.some value = first) be (x 0u64) else return 0i32 endlet\n  let (Option.some value = last) be (x {}u64) else return 0i32 endlet\n  return (I32.add first last)\nendfn",
+                "fn f {} r: I32 visibility @public do\n  let (Option.some value = first) = (x 0u64) otherwise return 0i32 endlet\n  let (Option.some value = last) = (x {}u64) otherwise return 0i32 endlet\n  return (I32.add first last)\nendfn",
                 n - 1
             );
             i64::try_from(n - 1).expect("a size")
@@ -123,7 +123,7 @@ fn project(shape: &str, n: usize) -> TempDir {
     directory.write(
         "tests/main.vib",
         &format!(
-            "use @std.assert\n\nuse @app.main\n\ntest \"f\" do assert.equal(main.f() {expected}i32) endtest\n"
+            "use @std.assert\n\nuse @app.main\n\ntest \"f\" {} do assert.equal(main.f() {expected}i32) endtest\n"
         ),
     );
     directory

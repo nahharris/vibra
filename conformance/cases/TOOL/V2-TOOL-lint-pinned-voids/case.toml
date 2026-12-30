@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@module.missingRequiredImport"
 level = "@error"
 source = "tests/helpers.vib"
-span = { start = 158, end = 166 }
+span = { start = 153, end = 161 }
 fixes = [{ safe = true, expectedRevision = "sha256:9e4c6f4053af752e0b6dd9cb219d829f0ab7f11a85e10c5fa84813ff4e59a4a1" }]

@@ -238,7 +238,7 @@ fn tokens<'a>(nodes: &[&'a CstNode], text: &str, next: &mut Vec<Work<'a>>) {
         if let Some(previous) = previous {
             let glued_after = matches!(previous, "(" | "{" | "[" | ".");
             let glued_before =
-                punctuation && matches!(token, ")" | "}" | "]" | "(" | ":" | ".");
+                punctuation && matches!(token, ")" | "}" | "]" | ":" | ".");
             if !glued_after && !glued_before {
                 written.push(' ');
             }
@@ -395,16 +395,16 @@ fn match_form<'a>(
 /// takes the place of the pattern.
 fn let_form<'a>(node: &'a CstNode, text: &str, next: &mut Vec<Work<'a>>) -> Option<()> {
     let items = significant(node);
-    let be = items.iter().position(|item| is_word(item, text, "be"))?;
+    let be = items.iter().position(|item| item.text(text) == "=")?;
     let colon = items
         .get(..be)?
         .iter()
         .position(|item| is_colon(item, text));
-    let closer = items.len().saturating_sub(1);
+    let closer = items.len();
     let fallback = items
         .iter()
         .skip(be)
-        .position(|item| is_word(item, text, "else"))
+        .position(|item| is_word(item, text, "otherwise"))
         .map(|offset| be + offset);
     next.push(emit(Item::Begin));
     next.extend(word(items.first()?, "let "));
@@ -413,21 +413,20 @@ fn let_form<'a>(node: &'a CstNode, text: &str, next: &mut Vec<Work<'a>>) -> Opti
         next.extend(word(items.get(colon)?, ": "));
         next.push(Work::Type(items.get(colon + 1..be)?.to_vec()));
     }
-    next.extend(word(items.get(be)?, " be"));
+    next.extend(word(items.get(be)?, " ="));
     next.extend(value_group(items.get(be + 1..fallback.unwrap_or(closer))?));
     if let Some(fallback) = fallback {
         let body = items
             .get(fallback + 1)
             .filter(|body| body.kind() == SyntaxKind::Body)?;
-        next.extend(word(items.get(fallback)?, " else"));
+        next.extend(word(items.get(fallback)?, " otherwise"));
         next.extend([emit(Item::Indent), Work::Body(body)]);
     }
-    next.extend(close(
-        items.get(closer)?,
-        text,
-        fallback.is_some(),
-        Item::Space,
-    ));
+    if fallback.is_some() {
+        next.extend(close(items.last()?, text, true, Item::Space));
+    } else {
+        next.push(emit(Item::End));
+    }
     Some(())
 }
 

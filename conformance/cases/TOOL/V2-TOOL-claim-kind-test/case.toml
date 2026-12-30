@@ -15,4 +15,4 @@ verdict = "accepted"
 code = "@contract.unusedEffect"
 level = "@warning"
 source = "tests/main.vib"
-span = { start = 82, end = 91 }
+span = { start = 76, end = 85 }

@@ -15,8 +15,8 @@ verdict = "refuted"
 code = "@effect.duplicateRoot"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 172, end = 183 }
-related = [{ source = "src/app/main.vib", span = { start = 160, end = 171 } }]
+span = { start = 156, end = 167 }
+related = [{ source = "src/app/main.vib", span = { start = 144, end = 155 } }]
 fixes = [{ safe = true, expectedRevision = "sha256:b071b1b66393b4933888ff777cda76564c40d640a95973ff8e43a9e6c4d15663" }]
 
 [[expect.diagnostics]]

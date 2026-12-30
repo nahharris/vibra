@@ -196,14 +196,14 @@ const BAD: &str = "fn bad {} r: I32 do return true endfn\n";
 const PREAMBLE: &str = "use @std.assert\n\nuse @app.math\n\n";
 
 const ADDS: &str =
-    "test \"adds\" do (assert.equal 3i32 (math.add 1i32 2i32)) endtest\n";
+    "test \"adds\" {} do (assert.equal 3i32 (math.add 1i32 2i32)) endtest\n";
 
 /// A test that does not check: an argument of the wrong type.
 const ADDS_ILL_TYPED: &str =
-    "test \"adds\" do (assert.equal true (math.add 1i32 2i32)) endtest\n";
+    "test \"adds\" {} do (assert.equal true (math.add 1i32 2i32)) endtest\n";
 
 const ADDS_WRONG: &str =
-    "test \"adds\" do (assert.equal 4i32 (math.add 1i32 2i32)) endtest\n";
+    "test \"adds\" {} do (assert.equal 4i32 (math.add 1i32 2i32)) endtest\n";
 
 /// A test whose closure reaches a form the checker does not support
 /// (`test_command`'s `UNAVAILABLE`).
@@ -212,7 +212,7 @@ const OPEN_TEST: &str = "interface Holder(T)\n  given {T: Iter}\n  fn pick\n    
                          do\n      let _ be (Iter.next source) endlet\n      \
                          return 1i32\n  endfn\nendinterface\n\n\
                          type Box of I32\n  impl (Holder (List I32))\n  endimpl\nendtype\n\n\
-                         test \"open\" do (assert.equal 1i32 (Holder.pick (Box 1i32) [1i32])) \
+                         test \"open\" {} do (assert.equal 1i32 (Holder.pick (Box 1i32) [1i32])) \
                          endtest\n";
 
 /// The same form in a function.
@@ -226,7 +226,7 @@ const OPEN: &str = "interface Holder(T)\n  given {T: Iter}\n  fn pick\n    \
 /// A test module that needs the import `lint` adds.
 fn needs_import(name: &str) -> String {
     format!(
-        "use @app.math\n\ntest \"{name}\" do assert.equal(3i32 math.add(1i32 2i32)) endtest\n"
+        "use @app.math\n\ntest \"{name}\" {} do assert.equal(3i32 math.add(1i32 2i32)) endtest\n"
     )
 }
 
@@ -1318,7 +1318,7 @@ fn denied_line(writer: Writer, tree: &TempDir) -> Vec<String> {
         Writer::Lint => {
             // A test that needs the import `lint` adds.
             let changed = format!(
-                "{}\ntest \"assert\" do assert.equal(1i32 1i32) endtest\n",
+                "{}\ntest \"assert\" {} do assert.equal(1i32 1i32) endtest\n",
                 tree.read("tests/helpers.vib")
             );
             renewed("tests/helpers.vib", &changed);

@@ -16,4 +16,4 @@ code = "@contract.obligationLost"
 level = "@error"
 source = "src/app/main.vib"
 span = { start = 22, end = 27 }
-related = [{ source = "src/app/main.vib", span = { start = 85, end = 108 } }]
+related = [{ source = "src/app/main.vib", span = { start = 71, end = 94 } }]

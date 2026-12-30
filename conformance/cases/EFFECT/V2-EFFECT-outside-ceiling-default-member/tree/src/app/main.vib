@@ -2,7 +2,7 @@ interface Log
   proc append
     {log: Self entry: Str} done: Void
   endproc
-  proc stamp {log: Self clock: Clock} d: Void do let _ be await (Clock.now clock) endlet return void endproc
+  proc stamp {log: Self clock: Clock} d: Void do let _ = await (Clock.now clock) return void endproc
 endinterface
 
 interface Clock

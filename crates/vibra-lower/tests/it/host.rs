@@ -133,7 +133,7 @@ fn the_symbols_are_the_reachable_operations() {
 #[test]
 fn a_host_member_is_one_transfer_on_its_receiver() {
     for read in [
-        "let _ be await DirReadText.read(notes at) endlet",
+        "let _ = await DirReadText.read(notes at)",
         "let plan be DirReadText.read(notes at) endlet
          let _ be await plan endlet
          let _ be await plan endlet",
@@ -183,7 +183,7 @@ fn a_host_member_is_one_transfer_on_its_receiver() {
 /// cases stand in the reverse order.
 #[test]
 fn the_shape_follows_the_checked_type() {
-    let target = reading("let _ be await DirReadText.read(notes at) endlet");
+    let target = reading("let _ = await DirReadText.read(notes at)");
     let reversed = with_cases(&target.program, "std.fs.FsError", |cases| {
         cases.reverse();
     })
@@ -213,7 +213,7 @@ fn the_shape_follows_the_checked_type() {
 /// one more is declared, or one carries a field.
 #[test]
 fn an_error_type_without_the_registered_cases_is_refused() {
-    let target = reading("let _ be await DirReadText.read(notes at) endlet");
+    let target = reading("let _ = await DirReadText.read(notes at)");
     let refused = Refusal::UnsupportedHost(HostBinding::Operation(HostOp::FsReadText));
     let edits: [fn(&mut Vec<Case>); 3] = [
         |cases| cases.retain(|case| case.name != "denied"),
@@ -243,7 +243,7 @@ fn a_test_world_member_needs_a_test_root_but_sub_lowers() {
         "fn unused {} r: Void do return void endfn",
         "use @std.assert
         use @std.test.TestWorld
-        test \"sample\" takes {world: TestWorld} performs {TestWorld}
+        test \"sample\" {world: TestWorld} performs {TestWorld}
           do let _ be await (TestWorld.clocks world) endlet endtest",
     );
     assert_eq!(
@@ -252,7 +252,7 @@ fn a_test_world_member_needs_a_test_root_but_sub_lowers() {
             TestWorldOp::Clocks
         )))
     );
-    let narrowed = reading("let _ be DirReadText.sub(notes at) endlet");
+    let narrowed = reading("let _ = DirReadText.sub(notes at)");
     assert!(lower_with_leaves(&narrowed.program, &leaves(&narrowed)).is_ok());
 }
 
@@ -379,7 +379,7 @@ fn a_call_a_model_could_receive_tests_its_receiver() {
         &source(crate::targets::MODEL_IMPL)
             .replace(
                 "return ExitCode(0u8)",
-                "let held: DirReadText be (Model 1u8) endlet return ExitCode(0u8)",
+                "let held: DirReadText = (Model 1u8) return ExitCode(0u8)",
             )
             .replacen(
                 USES,

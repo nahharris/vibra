@@ -1,1 +1,1 @@
-fn main {} r: I32 do let d be [1.0f64 = "x"] endlet return 1i32 endfn
+fn main {} r: I32 do let d = [1.0f64 = "x"] return 1i32 endfn

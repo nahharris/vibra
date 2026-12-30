@@ -2,6 +2,6 @@ type Rank of Atom endtype
 type Box of Rank endtype
 
 fn main {} r: Box do
-  let a be @rank."\u{41}" endlet
+  let a = @rank."\u{41}"
   return (Box (Rank a))
 endfn

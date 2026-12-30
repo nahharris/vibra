@@ -1,6 +1,6 @@
 fn main
   {} r: {Str (List Char)}
   do
-    let (Str scalars) be "hé" endlet
+    let (Str scalars) = "hé"
     return {(Str ['a' 'b']) scalars}
 endfn

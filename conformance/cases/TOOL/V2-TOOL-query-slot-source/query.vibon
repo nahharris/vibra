@@ -10,8 +10,8 @@
     source = {
       span = {
         sourceId = "src/app/math.vib"
-        start = 45u64
-        end = 64u64
+        start = 31u64
+        end = 50u64
         startPosition = {line = 2u64 column = 3u64}
         endPosition = {line = 2u64 column = 22u64}
       }

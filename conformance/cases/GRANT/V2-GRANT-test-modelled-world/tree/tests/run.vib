@@ -43,37 +43,37 @@ type Model of TestWorld
     proc directory
       {world: Self files: (Dict RelativePath Str) = [=]} grants: {readBytes: DirReadBytes readText: DirReadText list: DirList writeBytes: DirWriteBytes writeText: DirWriteText stat: DirStat}
       do
-        let (Model inner) be world endlet
+        let (Model inner) = world
         return await (TestWorld.directory inner files = files)
     endproc
     proc streams
       {world: Self stdin: Str = ""} grants: {stdinText: StdinText stdinBytes: StdinBytes stdoutText: StdoutText stdoutBytes: StdoutBytes stderrText: StderrText stderrBytes: StderrBytes}
       do
-        let (Model inner) be world endlet
+        let (Model inner) = world
         return await (TestWorld.streams inner stdin = stdin)
     endproc
     proc environment
       {world: Self variables: (Dict Str Str) = [=] arguments: (List Str) = []} grants: {variables: EnvReadVar arguments: EnvReadArgs}
       do
-        let (Model inner) be world endlet
+        let (Model inner) = world
         return await (TestWorld.environment inner variables = variables arguments = (List.append arguments "modelled"))
     endproc
     proc clocks
       {world: Self} grants: {wall: WallClock monotonic: MonotonicClock}
       do
-        let (Model inner) be world endlet
+        let (Model inner) = world
         return await (TestWorld.clocks inner)
     endproc
     proc random
       {world: Self} grant: RandomBytes
       do
-        let (Model inner) be world endlet
+        let (Model inner) = world
         return await (TestWorld.random inner)
     endproc
     proc output
       {world: Self} written: {stdout: Bytes stderr: Bytes}
       do
-        let (Model inner) be world endlet
+        let (Model inner) = world
         return await (TestWorld.output inner)
     endproc
   endimpl
@@ -83,8 +83,8 @@ proc readArguments
   {world: TestWorld} read: (List Str)
   performs {TestWorld EnvReadArgs}
   do
-    let {arguments = reader} be await (TestWorld.environment world) endlet
-    let (Result.ok value = list) be await (EnvReadArgs.read reader) else return ["failed"] endlet
+    let {arguments = reader} = await (TestWorld.environment world)
+    let (Result.ok value = list) = await (EnvReadArgs.read reader) otherwise return ["failed"] endlet
     return list
 endproc
 
@@ -92,7 +92,7 @@ test "sealed"
   {world: TestWorld}
   performs {TestWorld EnvReadArgs}
   do
-    let sealed be await (readArguments world) endlet
+    let sealed = await (readArguments world)
     (assert.equal [] sealed)
 endtest
 
@@ -100,6 +100,6 @@ test "modelled"
   {world: TestWorld}
   performs {TestWorld EnvReadArgs}
   do
-    let modelled be await (readArguments (Model world)) endlet
+    let modelled = await (readArguments (Model world))
     (assert.equal ["modelled"] modelled)
 endtest

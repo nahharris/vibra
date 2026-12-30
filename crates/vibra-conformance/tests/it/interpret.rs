@@ -278,7 +278,7 @@ fn the_root_is_the_function_the_entry_names() {
     };
     let shown =
         |value: &str| format!("{{format = @value.v2 typeInfo = @u8 value = {value}}}");
-    let main = "fn main {} r: U8 do\n  let {_ b} be {(first) (second)} endlet\n  return b\nendfn\n";
+    let main = "fn main {} r: U8 do\n  let {_ b} = {(first) (second)}\n  return b\nendfn\n";
     let first = "fn first {} r: U8 do return 1u8 endfn\n";
     let second = "fn second {} r: U8 do return 2u8 endfn\n";
     for order in [

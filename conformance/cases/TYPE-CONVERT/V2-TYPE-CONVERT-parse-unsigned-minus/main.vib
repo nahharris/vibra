@@ -3,6 +3,6 @@ use @std.core.ConversionError
 fn main
   {} r: (Result U8 ConversionError)
   do
-    let n: (Result U8 ConversionError) be (TryFrom.convert "-1") endlet
+    let n: (Result U8 ConversionError) = (TryFrom.convert "-1")
     return n
 endfn

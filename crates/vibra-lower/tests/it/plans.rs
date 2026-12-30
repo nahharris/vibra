@@ -203,25 +203,25 @@ fn a_guard_runs_at_each_await() {
         do let _ be (probe) endlet return n endproc";
     for (body, result, entered) in [
         (
-            "let first be await refused endlet let second be await allowed endlet",
+            "let first = await refused let second = await allowed",
             [7, 1],
             "guarded:2 isOne:2 guarded:3 isOne:3 probe:3",
         ),
         // The order is that of the awaits, not that of the constructions.
         (
-            "let first be await allowed endlet let second be await refused endlet",
+            "let first = await allowed let second = await refused",
             [1, 7],
             "guarded:2 isOne:2 probe:2 guarded:3 isOne:3",
         ),
         // One plan answers its guard at each await.
         (
-            "let first be await allowed endlet let second be await allowed endlet",
+            "let first = await allowed let second = await allowed",
             [1, 1],
             "guarded:2 isOne:2 probe:2 guarded:3 isOne:3 probe:3",
         ),
         // Building two plans evaluates nothing.
         (
-            "let first be 1u8 endlet let second be 1u8 endlet",
+            "let first = 1u8 let second = 1u8",
             [1, 1],
             "",
         ),
@@ -275,7 +275,7 @@ fn a_tail_await_is_a_tail_call() {
 #[test]
 fn tail_awaits_run_in_constant_space() {
     let program = lower_source(&deep());
-    let bare = lower_source(&deep().replace("let _ be probe() endlet\n", "\n"));
+    let bare = lower_source(&deep().replace("let _ = probe()\n", "\n"));
     let expected = std::iter::once((1, None))
         .chain((1..=DEEP).map(|parent| (parent + 1, Some(parent))))
         .collect::<Vec<_>>();

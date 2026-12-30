@@ -3,8 +3,8 @@ type Rank of U8
     fn compare
       {left: Self right: Self} order: Ordering
       do
-        let (Rank a) be left endlet
-        let (Rank b) be right endlet
+        let (Rank a) = left
+        let (Rank b) = right
         return (Ordered.compare b a)
     endfn
   endimpl
@@ -13,6 +13,6 @@ endtype
 fn main
   {} r: {(Option I32) (Option I32) (Option I32) (Option I32) (Option I32)}
   do
-    let d: (Dict Rank I32) be [(Rank 4u8) = 40i32 (Rank 9u8) = 90i32 (Rank 1u8) = 10i32] endlet
+    let d: (Dict Rank I32) = [(Rank 4u8) = 40i32 (Rank 9u8) = 90i32 (Rank 1u8) = 10i32]
     return {(d (Rank 9u8)) (d (Rank 1u8)) (d (Rank 5u8)) (d (Rank 0u8)) (d (Rank 10u8))}
 endfn

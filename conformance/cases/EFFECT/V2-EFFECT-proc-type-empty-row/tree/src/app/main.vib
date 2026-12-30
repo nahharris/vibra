@@ -27,4 +27,4 @@ proc note {m: Memory} done: Void performs {Log} do
   return await (Log.append m "x")
 endproc
 proc double {n: I32} twice: I32 do return (I32.add n n) endproc
-proc run {} r: I32 do let f: (Proc {I32} I32) be double endlet return await (f 2i32) endproc
+proc run {} r: I32 do let f: (Proc {I32} I32) = double return await (f 2i32) endproc

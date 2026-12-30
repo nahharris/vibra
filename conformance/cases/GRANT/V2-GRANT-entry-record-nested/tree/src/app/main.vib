@@ -6,10 +6,10 @@ proc main
   {io: {std: {out: StdoutText log: (Option StdoutText)}} tail: StdoutText} code: ExitCode
   performs {StdoutText}
   do
-    let _ be await (StdoutText.write io.std.out "out\n") endlet
-    let {std = {out = _ log = log}} be io endlet
-    let (Option.some value = writer) be log else return (ExitCode 1u8) endlet
-    let _ be await (StdoutText.write writer "log\n") endlet
-    let _ be await (StdoutText.write tail "tail\n") endlet
+    let _ = await (StdoutText.write io.std.out "out\n")
+    let {std = {out = _ log = log}} = io
+    let (Option.some value = writer) = log otherwise return (ExitCode 1u8) endlet
+    let _ = await (StdoutText.write writer "log\n")
+    let _ = await (StdoutText.write tail "tail\n")
     return (ExitCode 0u8)
 endproc

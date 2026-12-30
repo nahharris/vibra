@@ -7,9 +7,9 @@ proc build(T) {x: T} r: (List (List T)) do
 endproc
 
 test "twice" {} do
-  let plan be (build 7u8) endlet
-  let first be await plan endlet
-  let second be await plan endlet
+  let plan = (build 7u8)
+  let first = await plan
+  let second = await plan
   (assert.equal [[7u8]] first)
   (assert.equal first second)
 endtest

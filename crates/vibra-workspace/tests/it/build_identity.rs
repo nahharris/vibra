@@ -42,7 +42,7 @@ pub(crate) const SOURCE: &str = concat!(
     "  takes {code: ExitCode expected: U8}\n",
     "  {} same: Bool\n",
     "  do\n",
-    "    let (ExitCode value) be code endlet\n",
+    "    let (ExitCode value) = code\n",
     "    return (Equatable.equal value expected)\n",
     "endfn\n",
     "\n",
@@ -69,7 +69,7 @@ pub(crate) const SOURCE: &str = concat!(
     "  requires wanted else (ExitCode 7u8)\n",
     "  performs {DirReadText}\n",
     "  do\n",
-    "    let (Result.ok value = _) be await (DirReadText.read notes at) else\n",
+    "    let (Result.ok value = _) = await (DirReadText.read notes at) otherwise\n",
     "      return (ExitCode 3u8)\n",
     "    endlet\n",
     "    return (ExitCode 0u8)\n",
@@ -80,14 +80,14 @@ pub(crate) const SOURCE: &str = concat!(
     "  {} code: ExitCode\n",
     "  performs {DirReadText}\n",
     "  do\n",
-    "    let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet\n",
-    "    let plan be (readOnce notes at true) endlet\n",
-    "    let first be await plan endlet\n",
-    "    let (Option.some value = _) be (passed first) else\n",
+    "    let (Result.ok value = at) = (RelativePath [\"a.txt\"])\n",
+    "    let plan = (readOnce notes at true)\n",
+    "    let first = await plan\n",
+    "    let (Option.some value = _) = (passed first) otherwise\n",
     "      return first\n",
     "    endlet\n",
-    "    let second be await plan endlet\n",
-    "    let (Option.some value = _) be (passed second) else\n",
+    "    let second = await plan\n",
+    "    let (Option.some value = _) = (passed second) otherwise\n",
     "      return second\n",
     "    endlet\n",
     "    return (finished 0u8)\n",
@@ -405,7 +405,7 @@ fn atk_build_identity_moves_with_source() {
     let widened = changed(&unread, &fixed, &wider, READS);
     let reachable = wider.replace(
         "let plan be",
-        "let _ be await (EnvReadArgs.read args) endlet\n    let plan be",
+        "let _ = await (EnvReadArgs.read args)\n    let plan =",
     );
     changed(&widened, &fixed, &reachable, BOTH);
 }

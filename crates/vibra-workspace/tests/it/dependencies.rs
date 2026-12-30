@@ -157,7 +157,7 @@ fn a_dependency_s_declarations_carry_its_package() {
 /// `V2-PROJECT-path-dependency-from-test`.
 #[test]
 fn a_test_module_imports_a_dependency() {
-    let test = "use @std.assert\n\nuse @money.amount\n\ntest \"keeps cents\" do assert.equal(5i32 amount.cents(5i32)) endtest\n";
+    let test = "use @std.assert\n\nuse @money.amount\n\ntest \"keeps cents\" {} do assert.equal(5i32 amount.cents(5i32)) endtest\n";
     let tree = money_tree("dep-test", USES_MONEY, &[("tests/money.vib", test)]);
     let snapshot = capture(tree.path()).expect("captured");
     let run = run_tests(
@@ -760,7 +760,7 @@ fn a_chain_of_a_thousand_packages_loads_on_a_small_stack() {
 #[test]
 fn checking_a_program_reports_a_fault_of_its_own_library() {
     let document = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @greeting kind = @lib root = \"src/greeting\"} {name = @hello kind = @bin root = \"src/hello\" entry = @hello.main.main effects = [@std.io.StdoutText] grants = [@out = {provider = @host.io.stdout resource = {kind = @processStream} after = []}]}] dependencies = [=]}";
-    let main = "use @std.io.StdoutText\n\nuse @std.process.ExitCode\n\nuse @greeting.text\n\nproc main\n  {out: StdoutText} code: ExitCode\n  performs {StdoutText}\n  do\n    let _ be await (StdoutText.write out (text.hello)) endlet\n    return (ExitCode 0u8)\nendproc\n";
+    let main = "use @std.io.StdoutText\n\nuse @std.process.ExitCode\n\nuse @greeting.text\n\nproc main\n  {out: StdoutText} code: ExitCode\n  performs {StdoutText}\n  do\n    let _ = await (StdoutText.write out (text.hello))\n    return (ExitCode 0u8)\nendproc\n";
     let faulty = "fn hello\n  {} text: Str\n  visibility @public\n  do\n    return 1i32\nendfn\n";
     let tree = TempDir::project(
         "own-library-fault",

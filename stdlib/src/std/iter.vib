@@ -93,8 +93,8 @@ type MappedIter(In Out) of {source: (Iter Item = In) f: (Fn {In} Out)}
     fn next
       {value: Self} step: (Option {Item Self})
       do
-        let (MappedIter source = inner f = f) be value endlet
-        let (Option.some value = {item rest}) be (Iter.next inner) else
+        let (MappedIter source = inner f = f) = value
+        let (Option.some value = {item rest}) = (Iter.next inner) otherwise
           return (Option.none)
         endlet
         return (Option.some value = {(f item) (MappedIter source = rest f = f)})
@@ -110,11 +110,11 @@ type FilteredIter(T) of {source: (Iter Item = T) keep: (Fn {T} Bool)}
     fn next
       {value: Self} step: (Option {Item Self})
       do
-        let (FilteredIter source = inner keep = keep) be value endlet
-        let (Option.some value = {item rest}) be (Iter.next inner) else
+        let (FilteredIter source = inner keep = keep) = value
+        let (Option.some value = {item rest}) = (Iter.next inner) otherwise
           return (Option.none)
         endlet
-        let remainder be (FilteredIter source = rest keep = keep) endlet
+        let remainder = (FilteredIter source = rest keep = keep)
         if (keep item) do
           return (Option.some value = {item remainder})
         else
@@ -132,8 +132,8 @@ type SkippedIter(T) of {source: (Iter Item = T) count: U64}
     fn next
       {value: Self} step: (Option {Item Self})
       do
-        let (SkippedIter source = inner count = count) be value endlet
-        let (Option.some value = {item rest}) be (Iter.next inner) else
+        let (SkippedIter source = inner count = count) = value
+        let (Option.some value = {item rest}) = (Iter.next inner) otherwise
           return (Option.none)
         endlet
         if (Equatable.equal count 0u64) do
@@ -153,14 +153,14 @@ type TakenIter(T) of {source: (Iter Item = T) count: U64}
     fn next
       {value: Self} step: (Option {Item Self})
       do
-        let (TakenIter source = inner count = count) be value endlet
+        let (TakenIter source = inner count = count) = value
         if (Equatable.equal count 0u64) do
           return (Option.none)
         else
-          let (Option.some value = {item rest}) be (Iter.next inner) else
+          let (Option.some value = {item rest}) = (Iter.next inner) otherwise
             return (Option.none)
           endlet
-          let remainder be (TakenIter source = rest count = (U64.sub count 1u64)) endlet
+          let remainder = (TakenIter source = rest count = (U64.sub count 1u64))
           return (Option.some value = {item remainder})
         endif
     endfn

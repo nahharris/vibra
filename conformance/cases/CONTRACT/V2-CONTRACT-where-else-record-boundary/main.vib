@@ -5,7 +5,7 @@ endtype
 fn leftIsOne
   {a: {left: U8 right: U8}} ok: Bool
   do
-    let {left = l right = _} be a endlet
+    let {left = l right = _} = a
     return (Equatable.equal l 1u8)
 endfn
 

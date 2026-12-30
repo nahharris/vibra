@@ -1,11 +1,11 @@
 fn main {} r: U8 do
-  let v: (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List I32)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) be [] endlet
-  let g: Grow be (Box item = v) endlet
+  let v: (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List I32)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) = []
+  let g: Grow = (Box item = v)
   return (Grow.grow g)
 endfn
 interface Grow
   fn grow {x: Self} r: U8 do
-    let y be [[x]] endlet
+    let y = [[x]]
     return 0u8
   endfn
 endinterface

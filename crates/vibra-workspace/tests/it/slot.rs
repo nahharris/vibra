@@ -32,7 +32,7 @@ fn render takes {value: Self} returns text: Str do\n      return value.name\n   
 endfn\n  endimpl\nendtype\n";
 
 pub(crate) const TESTS: &str =
-    "use @std.assert\n\ntest \"doubles\" do assert.true(true) endtest\n";
+    "use @std.assert\n\ntest \"doubles\" {} do assert.true(true) endtest\n";
 
 pub(crate) const MONEY: &str = "{format = @project.v2 package = {name = \"money\" version = \"0.1.0\"} \
 targets = [{name = @money kind = @lib root = \"src/money\"}] dependencies = [=]}";

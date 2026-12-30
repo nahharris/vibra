@@ -3,6 +3,6 @@ fn main {} r: U8 do return (choose false) endfn
 fn spin {} r: Never do return (spin) endfn
 
 fn choose {stop: Bool} r: U8 ensures false else 9u8 do
-  let x be if stop do (spin) else 3u8 endif endlet
+  let x = if stop do (spin) else 3u8 endif
   return x
 endfn

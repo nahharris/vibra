@@ -1,13 +1,13 @@
 {
   format = @index.v2
-  revision = "sha256:0350eb4c68a0f7cf456555d34c831b1d2fba190cc815002ce8196be6f0ea7016"
+  revision = "sha256:d45ec2bfe939e1c49b67e32bd3b3572dedd63fcbc538d705f52f8f09c907c76b"
   declarations = [
     {
       id = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
       kind = @proc
       module = @hello.main
       access = @private
-      source = {sourceId = "src/hello/main.vib" start = 27u64 end = 99u64}
+      source = {sourceId = "src/hello/main.vib" start = 27u64 end = 94u64}
       text = "proc main returns code: ExitCode do return ExitCode(0u8) endproc"
       facts = {
         signature = {
@@ -30,7 +30,7 @@
         errors = []
         applications = [
           {
-            source = {sourceId = "src/hello/main.vib" start = 78u64 end = 91u64}
+            source = {sourceId = "src/hello/main.vib" start = 73u64 end = 86u64}
             kind = @constructor
             callee = "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
             positional = [@u8]
@@ -52,7 +52,7 @@
       id = "sha256:41feaa245bda2bfdfb22c9683000aaeb9063b7641f409a8d08713ac38d89adb5"
       kind = @module
       module = @hello.main
-      source = {sourceId = "src/hello/main.vib" start = 0u64 end = 100u64}
+      source = {sourceId = "src/hello/main.vib" start = 0u64 end = 95u64}
       text = "use @std.process.ExitCode proc main returns code: ExitCode do return ExitCode(0u8) endproc"
     }
   ]
@@ -61,13 +61,13 @@
     {
       from = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
       written = "ExitCode"
-      source = {sourceId = "src/hello/main.vib" start = 53u64 end = 61u64}
+      source = {sourceId = "src/hello/main.vib" start = 48u64 end = 56u64}
       to = "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
     }
     {
       from = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
       written = "ExitCode"
-      source = {sourceId = "src/hello/main.vib" start = 78u64 end = 86u64}
+      source = {sourceId = "src/hello/main.vib" start = 73u64 end = 81u64}
       to = "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
     }
   ]

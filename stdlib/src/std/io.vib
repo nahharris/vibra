@@ -128,7 +128,7 @@ proc readTextAfter
   {input: StdinText read: Str} outcome: (Result Str IoError)
   performs {StdinText}
   do
-    let chunk be try await (StdinText.read input 65536u64) endlet
+    let chunk = try await (StdinText.read input 65536u64)
     match chunk
       case ""
         return (Result.ok value = read)
@@ -142,7 +142,7 @@ proc readBytesAfter
   {input: StdinBytes read: Bytes} outcome: (Result Bytes IoError)
   performs {StdinBytes}
   do
-    let chunk be try await (StdinBytes.read input 65536u64) endlet
+    let chunk = try await (StdinBytes.read input 65536u64)
     if (Equatable.equal (Bytes.length chunk) 0u64) do
       return (Result.ok value = read)
     else

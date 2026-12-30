@@ -8,6 +8,6 @@ proc say
   {out: StdoutText} outcome: (Result Void FsError)
   performs {StdoutText}
   do
-    let _ be try await (StdoutText.write out "x") endlet
+    let _ = try await (StdoutText.write out "x")
     return (Result.ok value = void)
 endproc

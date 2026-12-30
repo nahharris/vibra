@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@pattern.irrefutableLetElse"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 48, end = 53 }
+span = { start = 34, end = 39 }

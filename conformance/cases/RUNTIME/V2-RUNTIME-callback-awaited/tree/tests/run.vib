@@ -11,7 +11,7 @@ type Counter of {ticks: I64}
 endtype
 
 proc twice {tick: (Proc {} I64 {Clock})} total: I64 performs {Clock} do
-  let a be await (tick) endlet
+  let a = await (tick)
   return (I64.add a await (tick))
 endproc
 

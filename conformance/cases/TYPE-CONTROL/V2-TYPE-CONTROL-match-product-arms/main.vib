@@ -8,6 +8,6 @@ fn pick {pair: {U8 {x: U8 y: (Option U8)}}} r: U8 do
   endmatch
 endfn
 fn again {n: U8} r: U8 do
-  let x be (again n) endlet
+  let x = (again n)
   return x
 endfn

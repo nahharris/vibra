@@ -2,7 +2,7 @@ fn normalizePair
   {{low = low high = high}: {low: I32 high: I32} includeDelta: Bool = true} pair: {first: I32 second: I32 delta: (Option I32)}
   visibility @public
   do
-    let {first second} be (ordered low high)
+    let {first second} = (ordered low high)
     if includeDelta then
       return {
         first: first

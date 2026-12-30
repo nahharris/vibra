@@ -91,19 +91,19 @@ test "actions"
   {world: TestWorld}
   performs {TestWorld DirReadText}
   do
-    let (Result.ok value = here) be (RelativePath []) endlet
-    let (Result.ok value = aTxt) be (RelativePath ["a.txt"]) endlet
-    let (Result.ok value = bBin) be (RelativePath ["b.bin"]) endlet
-    let (Result.ok value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
-    let (Result.ok value = subDir) be (RelativePath ["sub"]) endlet
-    let (Result.ok value = sTxt) be (RelativePath ["s.txt"]) endlet
-    let dir be await (TestWorld.directory world files = [aTxt = "A" bBin = "B" subTxt = "S"]) endlet
-    let policy be (FsPolicy.files
+    let (Result.ok value = here) = (RelativePath [])
+    let (Result.ok value = aTxt) = (RelativePath ["a.txt"])
+    let (Result.ok value = bBin) = (RelativePath ["b.bin"])
+    let (Result.ok value = subTxt) = (RelativePath ["sub" "s.txt"])
+    let (Result.ok value = subDir) = (RelativePath ["sub"])
+    let (Result.ok value = sTxt) = (RelativePath ["s.txt"])
+    let dir = await (TestWorld.directory world files = [aTxt = "A" bBin = "B" subTxt = "S"])
+    let policy = (FsPolicy.files
       prefix = here
       depth = (FileDepth.tree)
       actions = []
       names = (NameTest.anyName)
-    ) endlet    match (DirReadText.restrict dir.readText policy)
+    )    match (DirReadText.restrict dir.readText policy)
       case (Result.ok value = narrowed)
         (assert.equal (Result.err error = (FsError.denied)) await (DirReadText.read narrowed aTxt))
       case (Result.err error = _)

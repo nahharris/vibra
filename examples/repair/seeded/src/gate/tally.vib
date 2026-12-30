@@ -30,7 +30,7 @@ proc listNotes
   performs {DirList}
   visibility @public
   do
-    let (Result.ok value = here) be (RelativePath []) endlet
+    let (Result.ok value = here) = (RelativePath [])
     return await (DirList.entries list here)
 endproc
 
@@ -41,8 +41,8 @@ proc readNotes
   performs {DirReadText}
   visibility @public
   do
-    let (Option.some value = {name rest}) be (Iter.next names) else return tally endlet
-    let next be await (readNote reader name tally) endlet
+    let (Option.some value = {name rest}) = (Iter.next names) otherwise return tally endlet
+    let next = await (readNote reader name tally)
     return await (readNotes reader rest next)
 endproc
 
@@ -51,19 +51,19 @@ proc readNote
   {reader: DirReadText name: Str tally: Tally} read: Tally
   performs {DirReadText}
   do
-    let (Tally counts = counts shown = shown logged = logged) be tally endlet
-    let (Result.ok value = at) be (RelativePath [name]) else
+    let (Tally counts = counts shown = shown logged = logged) = tally
+    let (Result.ok value = at) = (RelativePath [name]) otherwise
       return (Tally
         counts = counts
         shown = shown
         logged = (line logged name "not a relative path")
       )
     endlet
-    let outcome be await (DirReadText.read reader at) endlet
+    let outcome = await (DirReadText.read reader at)
     match outcome
       case (Result.ok value = text)
-        let count be (lines.countLines text) endlet
-        let counted be (Str.concat (From.convert count) " lines") endlet
+        let count = (lines.countLines text)
+        let counted = (Str.concat (From.convert count) " lines")
         return (Tally
           counts = (List.append counts count)
           shown = (line shown (title name) counted)
@@ -90,8 +90,8 @@ proc record
   performs {DirWriteText}
   visibility @public
   do
-    let (Tally counts = _ shown = _ logged = logged) be tally endlet
-    let summarized be (Str.concat (metric.render summary) "\n") endlet
+    let (Tally counts = _ shown = _ logged = logged) = tally
+    let summarized = (Str.concat (metric.render summary) "\n")
     return await (sink (Str.concat logged (Str.concat summarized metricLine)))
 endproc
 
@@ -99,7 +99,7 @@ endproc
 fn title
   {name: Str} shown: Str
   do
-    let (Result.ok value = stem) be (paths.noteName name) else return name endlet
+    let (Result.ok value = stem) = (paths.noteName name) otherwise return name endlet
     return stem
 endfn
 

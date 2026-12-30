@@ -1125,7 +1125,7 @@ const NESTING_LIMIT: usize = 1_024;
 /// `NESTING_LIMIT + 1` `do` blocks around `1i32`.
 fn past_the_nesting_limit() -> String {
     format!(
-        "let x: I32 be {}1i32{} endlet\n",
+        "let x: I32 = {}1i32{}\n",
         "do ".repeat(NESTING_LIMIT + 1),
         " enddo".repeat(NESTING_LIMIT + 1)
     )
@@ -1133,7 +1133,7 @@ fn past_the_nesting_limit() -> String {
 
 /// A test module that does not parse: a string that reaches the end of the
 /// file, swallowing the `endlet` of its `let`.
-const UNPARSED_TEST: &str = "let x: Text be \"open endlet\n";
+const UNPARSED_TEST: &str = "let x: Text = \"open\n";
 
 /// Each test run of `runs` on `tree` stops before its check with the
 /// diagnostics `codes_of_run`, and no item; each states the approvals as

@@ -17,5 +17,5 @@ formatted = "formatted.vib"
 code = "@syntax.unmatchedDelimiter"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 46, end = 51 }
-related = [{ source = "src/app/main.vib", span = { start = 34, end = 36 } }]
+span = { start = 41, end = 46 }
+related = [{ source = "src/app/main.vib", span = { start = 29, end = 31 } }]

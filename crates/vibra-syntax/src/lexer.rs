@@ -25,7 +25,6 @@ use crate::literal::{decode_character, decode_string};
 pub const RESERVED_WORDS: &[&str] = &[
     "as",
     "await",
-    "be",
     "case",
     "do",
     "doc",
@@ -55,6 +54,7 @@ pub const RESERVED_WORDS: &[&str] = &[
     "match",
     "native",
     "of",
+    "otherwise",
     "performs",
     "proc",
     "procLambda",

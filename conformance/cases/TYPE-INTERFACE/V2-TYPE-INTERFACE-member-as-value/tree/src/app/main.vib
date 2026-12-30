@@ -1,7 +1,7 @@
 fn main
   {} r: I32
   do
-    let f: (Fn {Celsius} Str) be Printable.render endlet
+    let f: (Fn {Celsius} Str) = Printable.render
     return 1i32
 endfn
 

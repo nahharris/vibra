@@ -1,4 +1,4 @@
-let both: {Bool Bool} be {(Bool.true) (Bool.false)} endlet
+let both: {Bool Bool} = {(Bool.true) (Bool.false)}
 
 fn f {p: {Bool Bool}} r: I32 do
   return match p

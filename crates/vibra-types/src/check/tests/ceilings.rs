@@ -149,7 +149,7 @@ fn a_default_member_fits_its_complete_row() -> Result<(), String> {
 fn a_test_performs_within_its_row() -> Result<(), String> {
     let app = public_l();
     let test = "use @std.assert\nuse @app.main\n\
-                test \"t\" do let _ be await (main.note (main.Memory lines = [])) endlet endtest\n";
+                test \"t\" {} do let _ = await (main.note (main.Memory lines = [])) endtest\n";
     let result = in_tests(&app, test)?;
     let await_span = at(test, "await main.note(main.Memory(lines: []))", 0);
     assert_eq!(
@@ -189,7 +189,7 @@ fn a_test_performs_within_its_row() -> Result<(), String> {
         ]
     );
     let fits = "use @std.assert\nuse @app.main\n\
-                test \"t\" performs {main.Log} do \
+                test \"t\" {} performs {main.Log} do \
                 let _ be await (main.note (main.Memory lines = [])) endlet endtest\n";
     let result = in_tests(&app, fits)?;
     assert_eq!(seen(result.diagnostics()), []);
@@ -250,7 +250,7 @@ fn an_unused_root_is_a_warning_at_its_entry() -> Result<(), String> {
 fn an_unused_root_of_a_test_leaves_it_runnable() -> Result<(), String> {
     let app = public_l();
     let test = "use @std.assert\nuse @app.main\n\
-                test \"t\" performs {main.Log} do (assert.true true) endtest\n";
+                test \"t\" {} performs {main.Log} do (assert.true true) endtest\n";
     let result = in_tests(&app, test)?;
     assert_eq!(
         seen(result.diagnostics()),
@@ -885,8 +885,8 @@ fn the_checked_ir_rejects_an_impl_member_and_a_test_built_by_hand() -> Result<()
     // A test with the empty row: its twin is a test whose row holds `Log`.
     let app = public_l();
     let test = "use @std.assert\nuse @app.main\n\
-                test \"t\" do let _ be 0i32 endlet endtest\n\
-                test \"twin\" performs {main.Log} do \
+                test \"t\" {} do let _ be 0i32 endlet endtest\n\
+                test \"twin\" {} performs {main.Log} do \
                 let _ be await (main.note (main.Memory lines = [])) endlet endtest\n";
     let result = in_tests(&app, test)?;
     assert_eq!(seen(result.diagnostics()), []);

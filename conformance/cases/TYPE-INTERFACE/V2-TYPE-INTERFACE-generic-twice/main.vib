@@ -1,8 +1,8 @@
 fn main
   {} r: {Celsius Celsius}
   do
-    let a: Celsius be (From.convert 1i16) endlet
-    let b: Celsius be (From.convert 2i8) endlet
+    let a: Celsius = (From.convert 1i16)
+    let b: Celsius = (From.convert 2i8)
     return {a b}
 endfn
 

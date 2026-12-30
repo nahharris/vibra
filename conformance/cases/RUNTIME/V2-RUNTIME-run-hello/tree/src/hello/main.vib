@@ -6,6 +6,6 @@ proc main
   {out: StdoutText} code: ExitCode
   performs {StdoutText}
   do
-    let _ be await (StdoutText.write out "hello\n") endlet
+    let _ = await (StdoutText.write out "hello\n")
     return (ExitCode 0u8)
 endproc

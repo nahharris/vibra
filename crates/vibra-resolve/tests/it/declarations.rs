@@ -139,7 +139,7 @@ fn prelude_names_are_reserved() {
         span_of(parameter, "Option", 0),
         &[],
     );
-    let value = "let true: U8 be 1u8 endlet\n";
+    let value = "let true: U8 = 1u8\n";
     assert_one(
         &resolve_main(value),
         C::NameReservedValueSpelling,

@@ -7,11 +7,11 @@ fn source {pass: Bool} r: (Result Str U8) do
 endfn
 
 fn convert {pass: Bool} r: (Result U8 U8) do
-  let _ be try (source pass) endlet
+  let _ = try (source pass)
   return (Result.ok value = 3u8)
 endfn
 
 fn guarded {} r: (Result U8 U8) ensures false else (Result.err error = 9u8) do
-  let _ be try (source false) endlet
+  let _ = try (source false)
   return (Result.ok value = 1u8)
 endfn

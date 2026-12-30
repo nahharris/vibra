@@ -1,5 +1,5 @@
 fn main {} r: U8 do
-  let (Pair _ b) be (Pair (first) (second)) endlet
+  let (Pair _ b) = (Pair (first) (second))
   return b
 endfn
 

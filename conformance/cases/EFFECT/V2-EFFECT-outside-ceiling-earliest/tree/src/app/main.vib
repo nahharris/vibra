@@ -26,4 +26,4 @@ endtype
 proc note {m: Memory} done: Void performs {Log} do
   return await (Log.append m "x")
 endproc
-proc bad {m: Memory} d: Void do let _ be await (Log.append m "a") endlet return await (Log.append m "b") endproc
+proc bad {m: Memory} d: Void do let _ = await (Log.append m "a") return await (Log.append m "b") endproc

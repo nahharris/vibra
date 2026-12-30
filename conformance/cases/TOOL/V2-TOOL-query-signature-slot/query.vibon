@@ -17,8 +17,8 @@
           predicateIdentity = "sha256:f3c870e944033d6e6987ecef581ed5094a138bf3e8ff09402d86952cddbfef8b"
           source = {
             sourceId = "src/app/main.vib"
-            start = 131u64
-            end = 135u64
+            start = 103u64
+            end = 107u64
             startPosition = {line = 2u64 column = 46u64}
             endPosition = {line = 2u64 column = 50u64}
           }

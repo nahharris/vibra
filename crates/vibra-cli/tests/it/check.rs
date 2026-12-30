@@ -6,7 +6,7 @@ use crate::support::{LIBRARY, TempDir, codes, envelope_in};
 
 const VALID: &str = "fn answer {} r: I32 do return 42i32 endfn";
 const MISMATCH: &str =
-    "fn answer {} r: I32 do let x: I32 be \"a\" endlet return 42i32 endfn";
+    "fn answer {} r: I32 do let x: I32 = \"a\" return 42i32 endfn";
 
 const BINARY_AND_LIBRARY: &str = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"} {name = @hello kind = @bin root = \"src/hello\" entry = @hello.main.main effects = [] grants = [=]}] dependencies = [=]}";
 
@@ -140,7 +140,7 @@ fn check_test_takes_another_type() {
     // A test that takes another type than `TestWorld`: 51 bytes of imports
     // and a type before it, and `takes {world: World}` 13 bytes into it.
     let tests = "use @std.assert\n\ntype World of I32 endtype\n\n\
-                 test \"world\" takes {world: World} do endtest\n";
+                 test \"world\" {world: World} do endtest\n";
     let root = TempDir::project(
         "check-world",
         LIBRARY,
@@ -205,7 +205,7 @@ fn check_bin_target_missing_recipe() {
 fn check_covers_tests() {
     // The one fault is in the body of a `test`: `"a"` at bytes 50..53, on
     // line 3 from column 27.
-    let test = "use @std.assert\n\ntest \"a\" do let x: I32 be \"a\" endlet endtest";
+    let test = "use @std.assert\n\ntest \"a\" {} do let x: I32 = \"a\" endtest";
     let root = TempDir::project(
         "check-tests",
         LIBRARY,

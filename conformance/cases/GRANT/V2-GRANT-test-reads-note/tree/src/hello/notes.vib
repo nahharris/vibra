@@ -7,7 +7,7 @@ use @std.fs.RelativePath
 fn newlines
   {text: Str} count: U64
   do
-    let (Option.some value = {first rest}) be (Iter.next text) else
+    let (Option.some value = {first rest}) = (Iter.next text) otherwise
       return 0u64
     endlet
     match first
@@ -23,6 +23,6 @@ proc countLines
   performs {DirReadText}
   visibility @public
   do
-    let text be try await (DirReadText.read reader path) endlet
+    let text = try await (DirReadText.read reader path)
     return (Result.ok value = (U64.add 1u64 (newlines text)))
 endproc

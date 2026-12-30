@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use crate::support::{BINARY, ENTRY, LIBRARY, TempDir, codes, envelope_in};
 
 /// A test module that reaches `@app.main`.
-const TESTS: &str = "use @std.assert\n\nuse @app.main\n\ntest \"t\" do assert.equal(1i32 1i32) endtest\n";
+const TESTS: &str = "use @std.assert\n\nuse @app.main\n\ntest \"t\" {} do assert.equal(1i32 1i32) endtest\n";
 
 /// A constant construction of `Big` whose `where` predicate takes 2^30
 /// calls to evaluate: past the reduction limit of one compile-time
@@ -31,7 +31,7 @@ fn reductions() -> String {
         );
     }
     source.push_str(
-        "fn big {} r: I32 do let b be (Big 1i32) endlet return 0i32 endfn\n",
+        "fn big {} r: I32 do let b = (Big 1i32) return 0i32 endfn\n",
     );
     source
 }
@@ -150,7 +150,7 @@ fn test_items(label: &str, body: &str) -> Value {
 /// 97,000 test-world operations, each one an event of its audit trace, so the
 /// item reaches its work limit and its envelope passes the output bound.
 const WALL: &str = "use @std.test.TestWorld\n\nuse @std.time.WallClock\n\n\
-                    test \"wall\" takes {world: TestWorld} performs {TestWorld WallClock} do\n  \
+                    test \"wall\" {world: TestWorld} performs {TestWorld WallClock} do\n  \
                     let {wall = w} be await (TestWorld.clocks world) endlet\n  \
                     await (wallOuter w 450u64)\nendtest\n\n\
                     proc wallInner takes {g: WallClock k: U64} returns done: Void performs {WallClock} do\n  \

@@ -3,7 +3,7 @@ type Shape
   case dot
 endtype
 
-let unit: Shape be (Shape.circle r = 1i32) endlet
+let unit: Shape = (Shape.circle r = 1i32)
 
 fn f {s: Shape} r: I32 do
   return match s

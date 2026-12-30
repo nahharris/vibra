@@ -661,7 +661,7 @@ fn each_call_runs_against_a_fresh_snapshot() {
     assert_eq!(one.revision, two.revision);
     tree.write(
         "src/app/math.vib",
-        &MATH.replace("let limit: I32 be 1i32", "let limit: I32 be 2i32"),
+        &MATH.replace("let limit: I32 = 1i32", "let limit: I32 = 2i32"),
     );
     let third = run(&captured(&tree), "@app.math.current", &[], EVAL_LIMITS);
     assert_eq!(value(&third), document("@i32", "2i32"));

@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@syntax.invalidForm"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 30, end = 52 }
+span = { start = 25, end = 47 }

@@ -6,6 +6,6 @@ proc main
   {} code: ExitCode
   visibility @public
   do
-    let _ be (cents.cents) endlet
+    let _ = (cents.cents)
     return (ExitCode 0u8)
 endproc

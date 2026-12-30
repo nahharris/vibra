@@ -1,6 +1,6 @@
 fn f
   {} r: I32
   do
-    let a be 1i32 endlet
+    let a = 1i32
     return a
 endfn

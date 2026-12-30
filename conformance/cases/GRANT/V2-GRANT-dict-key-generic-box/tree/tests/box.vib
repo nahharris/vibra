@@ -27,7 +27,7 @@ test "box"
   {world: TestWorld}
   performs {TestWorld}
   do
-    let {readText = reader} be await (TestWorld.directory world) endlet
-    let names be [(Box reader) = "one"] endlet
+    let {readText = reader} = await (TestWorld.directory world)
+    let names = [(Box reader) = "one"]
     (assert.equal (Option.some value = "one") (names (Box reader)))
 endtest

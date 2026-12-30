@@ -23,9 +23,9 @@ endfn
 fn main
   {} r: {I8 I16 I8}
   do
-    let a: (Result I8 ConversionError) be (narrow 300i32) endlet
-    let b: (Result I16 ConversionError) be (narrow 300i32) endlet
-    let c: (Result I8 ConversionError) be (narrow 7i32) endlet
+    let a: (Result I8 ConversionError) = (narrow 300i32)
+    let b: (Result I16 ConversionError) = (narrow 300i32)
+    let c: (Result I8 ConversionError) = (narrow 7i32)
     match b
       case (Result.ok value = v)
         return {(small a) v (small c)}

@@ -13,7 +13,7 @@ fn spelled
   {} text: Str
   visibility @public
   do
-    let double be "double" endlet
+    let double = "double"
     return double
 endfn
 

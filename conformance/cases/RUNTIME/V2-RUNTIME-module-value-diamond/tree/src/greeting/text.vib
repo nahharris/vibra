@@ -6,6 +6,6 @@ fn hello
   {} text: Str
   visibility @public
   do
-    let _ be left.message endlet
+    let _ = left.message
     return right.message
 endfn

@@ -3,9 +3,9 @@ use @std.core.ConversionError
 fn main
   {} r: {(Result I8 ConversionError) (Result I8 ConversionError) (Result I8 ConversionError) (Result I8 ConversionError)}
   do
-    let a: (Result I8 ConversionError) be (TryFrom.convert "-12") endlet
-    let b: (Result I8 ConversionError) be (TryFrom.convert "300") endlet
-    let c: (Result I8 ConversionError) be (TryFrom.convert "1_0") endlet
-    let d: (Result I8 ConversionError) be (TryFrom.convert "+1") endlet
+    let a: (Result I8 ConversionError) = (TryFrom.convert "-12")
+    let b: (Result I8 ConversionError) = (TryFrom.convert "300")
+    let c: (Result I8 ConversionError) = (TryFrom.convert "1_0")
+    let d: (Result I8 ConversionError) = (TryFrom.convert "+1")
     return {a b c d}
 endfn

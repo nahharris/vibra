@@ -1,6 +1,6 @@
 fn main
   {} r: Bool
   do
-    let e: Equatable be 1i32 endlet
+    let e: Equatable = 1i32
     return (Equatable.equal e e)
 endfn

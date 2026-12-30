@@ -2,10 +2,10 @@ fn f
   {c: Bool} r: I32
   do
     if c do
-      let a be 1i32 endlet
+      let a = 1i32
       return a
     else
-      let a be 2i32 endlet
+      let a = 2i32
       return a
     endif
 endfn

@@ -56,10 +56,10 @@ proc main
   {args: EnvReadArgs notes: DirReadText} code: ExitCode
   performs {DirReadText}
   do
-    let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet
-    let model: DirReadText be (Model 1u8) endlet
-    let plans be (prepare notes model at) endlet
-    let (Result.err error = _) be await plans.model else
+    let (Result.ok value = at) = (RelativePath ["a.txt"])
+    let model: DirReadText = (Model 1u8)
+    let plans = (prepare notes model at)
+    let (Result.err error = _) = await plans.model otherwise
       return (ExitCode 2u8)
     endlet
     return (ExitCode 0u8)

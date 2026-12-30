@@ -1,4 +1,4 @@
-fn main {} r: I32 do let a be (pass 1i32) endlet return 1i32 endfn
+fn main {} r: I32 do let a = (pass 1i32) return 1i32 endfn
 
 fn pass
   {a: Any} r: Any

@@ -5,6 +5,6 @@ fn adder {k: I32} f: (Proc {I32} I32) do
 endfn
 
 test "captures" {} do
-  let f be (adder 2i32) endlet
+  let f = (adder 2i32)
   (assert.equal 5i32 await (f 3i32))
 endtest

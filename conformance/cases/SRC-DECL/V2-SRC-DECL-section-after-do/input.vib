@@ -1,1 +1,1 @@
-fn f {} r: I32 do return 1i32 takes {x: I32} endfn
+fn f {} r: I32 do return 1i32 visibility @public endfn

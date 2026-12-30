@@ -2,6 +2,6 @@
   format = @testRun.v2
   result = @command.testFailed
   tests = [
-    {name = @tests.math."adds" result = @test.assertionFailed failure = {kind = @assertion assertion = "assert.equal" expected = "4i32" actual = "3i32" primarySpan = {sourceId = "tests/math.vib" start = 47u64 end = 87u64}} auditTrace = {format = @auditTrace.v2 revision = "sha256:cb04c738e49f1177cc6f304bf18a730ad6958f669b3e1a57191e7c36ceaf99c5" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
+    {name = @tests.math."adds" result = @test.assertionFailed failure = {kind = @assertion assertion = "assert.equal" expected = "4i32" actual = "3i32" primarySpan = {sourceId = "tests/math.vib" start = 50u64 end = 90u64}} auditTrace = {format = @auditTrace.v2 revision = "sha256:3233984fed80d8906ff249b6751943eb19216f6b7365083e7cd42cbf508fa5aa" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
   ]
 }

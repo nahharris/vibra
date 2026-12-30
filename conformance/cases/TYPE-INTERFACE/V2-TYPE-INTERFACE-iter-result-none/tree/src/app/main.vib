@@ -1,6 +1,6 @@
 fn f
   {} r: (List I32)
   do
-    let held: (Result I32 Str) be (Result.ok value = 1i32) endlet
+    let held: (Result I32 Str) = (Result.ok value = 1i32)
     return (Iter.collect held)
 endfn

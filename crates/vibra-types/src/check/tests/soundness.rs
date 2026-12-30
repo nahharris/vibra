@@ -328,7 +328,7 @@ fn a_fact_is_about_a_binding_not_a_name() {
             .any(|(code, _)| *code == DiagnosticCode::NameRedeclaration)
     };
     let source = format!(
-        "{POS}fn f {{x: I32}} r: I32 do if (Ordered.greater x 0i32) do let x be (I32.sub x 1i32) endlet return (pos x) endif return 0i32 endfn\n"
+        "{POS}fn f {{x: I32}} r: I32 do if (Ordered.greater x 0i32) do let x = (I32.sub x 1i32) return (pos x) endif return 0i32 endfn\n"
     );
     assert!(redeclared(&source), "{source}");
     let source = format!(
@@ -509,7 +509,7 @@ fn a_closure_argument_is_its_own_slot_order() {
     // GUARD-4 through a closure: its parameters are positional, and a
     // proof over the closure's body is not read through.
     let source = format!(
-        "{POS}fn f {{x: I32}} r: I32 do let g be lambda {{a: I32 b: I32}} s: I32 do return a endlambda endlet if (Ordered.greater x 0i32) do return (pos (g 0i32 x)) endif return 0i32 endfn\n"
+        "{POS}fn f {{x: I32}} r: I32 do let g = lambda {{a: I32 b: I32}} s: I32 do return a endlambda if (Ordered.greater x 0i32) do return (pos (g 0i32 x)) endif return 0i32 endfn\n"
     );
     decides(
         &source,
@@ -521,12 +521,12 @@ fn a_closure_argument_is_its_own_slot_order() {
 fn a_branch_fact_ends_with_its_branch() {
     // GUARD-3: past `endif` the condition is no fact.
     let source = format!(
-        "{POS}fn f {{x: I32}} r: I32 do let y be if (Ordered.greater x 0i32) do 1i32 else 2i32 endif endlet return (pos x) endfn\n"
+        "{POS}fn f {{x: I32}} r: I32 do let y = if (Ordered.greater x 0i32) do 1i32 else 2i32 endif return (pos x) endfn\n"
     );
     decides(&source, &[(UNPROVED, "pos(x)")], &[(REQUIRES, UNKNOWN)]);
     // Nor past `endmatch`.
     let source = format!(
-        "{POS}fn f {{x: I32 o: Option(I32)}} r: I32 do let y be match o case (Option.some value = v) if (Ordered.greater x 0i32) do v else 0i32 endif case _ 0i32 endmatch endlet return (pos x) endfn\n"
+        "{POS}fn f {{x: I32 o: Option(I32)}} r: I32 do let y = match o case (Option.some value = v) if (Ordered.greater x 0i32) do v else 0i32 endif case _ 0i32 endmatch return (pos x) endfn\n"
     );
     decides(&source, &[(UNPROVED, "pos(x)")], &[(REQUIRES, UNKNOWN)]);
     // An argument evaluated before the branch is not inside it.

@@ -72,6 +72,6 @@ type Bool
   endimpl
 endtype
 
-let true: Bool visibility @public be (Bool.true) endlet
+let true: Bool = (Bool.true) visibility @public endlet
 
-let false: Bool visibility @public be (Bool.false) endlet
+let false: Bool = (Bool.false) visibility @public endlet

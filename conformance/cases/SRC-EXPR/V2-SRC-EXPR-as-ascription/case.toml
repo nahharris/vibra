@@ -2,7 +2,7 @@ id = "V2-SRC-EXPR-as-ascription"
 rule = "V2-SRC-EXPR-as-ascription"
 profile = "readerV2"
 operation = "reader"
-description = "01-source-language.md#exclusions: `as` in an expression is an invalid form at the `as`"
+description = "01-source-language.md#exclusions: A trailing ascription is invalid."
 
 [inputs]
 source = "input.vib"
@@ -13,4 +13,4 @@ verdict = "refuted"
 [[expect.diagnostics]]
 code = "@syntax.invalidForm"
 level = "@error"
-span = { start = 16, end = 18 }
+span = { start = 15, end = 21 }

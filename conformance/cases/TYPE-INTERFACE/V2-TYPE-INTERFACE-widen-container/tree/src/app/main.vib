@@ -1,7 +1,7 @@
 fn main
   {} r: I32
   do
-    let l: (List Printable) be [(User name = "Ada" id = (UserId 1u64))] endlet
+    let l: (List Printable) = [(User name = "Ada" id = (UserId 1u64))]
     return 1i32
 endfn
 
@@ -17,7 +17,7 @@ type User of {name: Str id: UserId}
     fn render
       {value: Self} text: Str
       do
-        let (User name = name id = _) be value endlet
+        let (User name = name id = _) = value
         return name
     endfn
   endimpl

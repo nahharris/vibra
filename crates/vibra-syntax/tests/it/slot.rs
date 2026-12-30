@@ -182,9 +182,9 @@ fn atk_edit_slot_parse_consumes_all() {
         (declaration("use", Owner::Module), "use @std.str"),
         (
             declaration("let", Owner::Module),
-            "let limit: I32 be 10i32 endlet",
+            "let limit: I32 = 10i32",
         ),
-        (declaration("test", Owner::Module), "test \"t\" do endtest"),
+        (declaration("test", Owner::Module), "test \"t\" {} do endtest"),
         (
             declaration("interface", Owner::Module),
             "interface I endinterface",
@@ -561,7 +561,7 @@ interface Printable\n  type Item endtype\n  fn render takes {value: Self} return
 fn half\n  takes {n: I32}\n  returns h: I32\n  requires (Ordered.greater n 0i32)\n  do\n    return n\nendfn\n\n\
 proc copy returns r: I32 performs {DirReadText} do\n  return 0i32\nendproc\n\n\
 let limit: I32 be 10i32 endlet\n\n\
-test \"counts\" do endtest\n";
+test \"counts\" {} do endtest\n";
 
 /// The same `Shape` written with its `visibility` before its cases, a
 /// layout the reader reads and the formatter reorders.

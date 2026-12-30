@@ -1,4 +1,4 @@
 fn f {} r: I32 do
-  let l: (List I32) be ["a"] endlet
+  let l: (List I32) = ["a"]
   return 0i32
 endfn

@@ -10,7 +10,7 @@ test "overflow"
   {world: TestWorld}
   performs {TestWorld MonotonicClock}
   do
-    let {monotonic = clock} be await (TestWorld.clocks world) endlet
+    let {monotonic = clock} = await (TestWorld.clocks world)
     (assert.equal (Result.ok value = 18446744073709551615u64) await (MonotonicClock.read clock))
     (assert.equal (Result.err error = (TimeError.unavailable)) await (MonotonicClock.read clock))
     (assert.equal (Result.err error = (TimeError.unavailable)) await (MonotonicClock.read clock))

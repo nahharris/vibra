@@ -316,7 +316,7 @@ fn the_ensures_predicate_runs_once_on_the_candidate() -> Result<(), String> {
         )
     };
     let base = reductions(&program("", ""))?;
-    let once = reductions(&program("", "let _ be c6(x) endlet"))? - base;
+    let once = reductions(&program("", "let _ = c6(x)"))? - base;
     let ensures = reductions(&program("ensures c6(r) else 0i32", ""))? - base;
     assert!(once > 100, "one evaluation costs {once}");
     assert!(

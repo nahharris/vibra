@@ -10,6 +10,15 @@ Plain imports end at the atom. Only an alias needs `enduse`, as in
 `use @std.io as io enduse`. The [import tests](../../crates/vibra-syntax/tests/it/source.rs)
 cover adjacent declarations and delimiter errors.
 
+[Callable signatures](../../crates/vibra-syntax/tests/it/callable.rs) put
+required arguments before defaulted labels in one vector. For example,
+`fn pick {value: I32 fallback: I32 = 0i32} result: I32 do return value endfn`
+accepts `(pick 1i32)` and `(pick 1i32 fallback = 2i32)`. Write `{}` for
+zero inputs. A [local binding](../../crates/vibra-syntax/tests/it/expr.rs)
+ends after the initializer, as in `let x = (pick 1i32)`. A fallback uses
+`otherwise … endlet`. Module values require a type and close with `endlet`
+only when followed by visibility or documentation clauses.
+
 For a runtime call, put the callee first inside parentheses. Write
 `(I32.add x y)` for addition, `(f)` for a zero-argument call and `f` to
 pass the function itself. In `((pick false) 2i32 n = 8i32)` the inner

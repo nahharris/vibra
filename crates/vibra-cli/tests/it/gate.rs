@@ -375,8 +375,8 @@ fn showing_the_callback_cannot_read() {
 /// The exit evidence: "a callback whose row exceeds its parameter's row".
 #[test]
 fn showing_the_callback_row() {
-    let old = "        performs {DirWriteText}\n        do\n          let Result.ok(value: at) be RelativePath([\"gate.log\"])";
-    let new = "        performs {DirWriteText DirReadText}\n        do\n          let Result.ok(value: at) be RelativePath([\"gate.log\"])";
+    let old = "        performs {DirWriteText}\n        do\n          let Result.ok(value: at) = RelativePath([\"gate.log\"])";
+    let new = "        performs {DirWriteText DirReadText}\n        do\n          let Result.ok(value: at) = RelativePath([\"gate.log\"])";
     let tree = variant("callback-row", &[("src/gate/main.vib", old, new)]);
     let (code, source, start, end) = one_error(tree.path());
     assert_eq!(code, "@type.argumentMismatch");

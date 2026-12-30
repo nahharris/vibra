@@ -160,6 +160,17 @@ A separate `cargo test --offline --locked -p vibra-syntax --test it -- the_admis
 failed both tests. The first unparsed chapter example is the new `greet`
 signature. The declaration section table still expects `given`.
 
+## Ordered signatures and binding boundaries
+
+All 44 tests selected by `cargo test --offline -p vibra-syntax --test it -- callable:: expr::` passed.
+The same 222 source and conditional conformance cases passed without cache
+after migration. A first run failed 101 cases, principally changed spans,
+revisions and tree or formatting snapshots. Rechecked lossless leaves,
+formatted parse and second formatting on the accepted reader fixtures.
+The wider syntax test run still had failures in editor positions, slots,
+nesting, declarations, reserved words and grammar checks. This result
+covers only the named selections.
+
 ## Remaining checks
 
 Revisit fixtures with embedded source, edits, origin maps, approvals and

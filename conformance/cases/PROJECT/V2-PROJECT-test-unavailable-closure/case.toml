@@ -16,4 +16,4 @@ testRun = "test-run.vibon"
 code = "@tool.unavailable"
 level = "@error"
 source = "src/app/holder.vib"
-span = { start = 239, end = 257 }
+span = { start = 220, end = 238 }

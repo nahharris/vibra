@@ -24,7 +24,7 @@ endtype
 fn get(S T) {s: S} r: T given {S: (Read T)} do return (Read.read s) endfn
 
 fn main {} r: {U8 U16} do
-  let a: U8 be (get (Box 0u8)) endlet
-  let b: U16 be (get (Box 0u8)) endlet
+  let a: U8 = (get (Box 0u8))
+  let b: U16 = (get (Box 0u8))
   return {a b}
 endfn

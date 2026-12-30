@@ -3,14 +3,14 @@ use @std.process.ExitCode
 fn lower
   {n: U64} r: U64
   do
-    let (Result.ok value = v) be (U64.subChecked n 1u64) else return 0u64 endlet
+    let (Result.ok value = v) = (U64.subChecked n 1u64) otherwise return 0u64 endlet
     return v
 endfn
 
 fn plus
   {a: U64 b: U64} r: U64
   do
-    let (Result.ok value = v) be (U64.addChecked a b) else return 0u64 endlet
+    let (Result.ok value = v) = (U64.addChecked a b) otherwise return 0u64 endlet
     return v
 endfn
 

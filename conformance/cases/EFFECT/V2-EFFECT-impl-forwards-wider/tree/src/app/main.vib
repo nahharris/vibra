@@ -15,7 +15,7 @@ endinterface
 type Memory of {lines: (List Str)}
   impl Log
     proc append {log: Self entry: Str} done: Void do
-      let _ be await (Clock.now log) endlet
+      let _ = await (Clock.now log)
       return void
     endproc
   endimpl

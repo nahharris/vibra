@@ -4,7 +4,7 @@ type Pos of I32
   where positive else @negative
 endtype
 
-let three: (Result Pos @negative) be (Pos 3i32) endlet
+let three: (Result Pos @negative) = (Pos 3i32)
 
 fn f {x: (Result Pos @negative)} r: I32 do
   return match x

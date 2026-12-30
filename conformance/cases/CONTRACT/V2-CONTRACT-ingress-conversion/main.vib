@@ -7,7 +7,7 @@ type Positive of I32
   endimpl
 endtype
 fn main {} r: {(Result Positive PositiveError) (Result Positive PositiveError)} do
-  let a: (Result Positive PositiveError) be (TryFrom.convert 0i32) endlet
-  let b: (Result Positive PositiveError) be (TryFrom.convert 1i32) endlet
+  let a: (Result Positive PositiveError) = (TryFrom.convert 0i32)
+  let b: (Result Positive PositiveError) = (TryFrom.convert 1i32)
   return {a b}
 endfn

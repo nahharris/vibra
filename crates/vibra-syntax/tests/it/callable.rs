@@ -187,7 +187,7 @@ fn a_do_that_starts_a_guard_operand_is_a_block() {
         "fn f {} r: Void requires block true endblock do return void endfn",
         "fn f {} r: Void ensures block true endblock do return void endfn",
         "proc p {} r: Void requires block true endblock do return void endproc",
-        "let g: (Fn {} Void) be lambda {} r: Void requires block true endblock do return void endlambda endlet",
+        "let g: (Fn {} Void) = lambda {} r: Void requires block true endblock do return void endlambda",
     ] {
         let document = source(text);
         assert!(document.diagnostics().is_empty(), "{text}");
@@ -234,21 +234,21 @@ fn the_signature_is_required_and_the_names_are_kept() {
     assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 0, text.len())]);
     // A brace that breaks its entry rule is invalid over the brace.
     let text = "fn f {x} r: I32 do return 1i32 endfn";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 11, 14)]);
-    let text = "fn f {x: I32} r: I32 do return 1i32 endfn";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 14, 22)]);
+    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 5, 8)]);
+    let text = "fn f {x: I32 =} r: I32 do return 1i32 endfn";
+    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 5, 15)]);
     // A reserved word is recovered as the label, the binder, the result
     // name, the declaration name, and a type parameter.
     let text =
         "fn f {role: Bool = false} r: Bool do return false endfn";
-    assert_eq!(diagnostics(text), [(NameReservedLabel, 15, 19)]);
+    assert_eq!(diagnostics(text), [(NameReservedLabel, 6, 10)]);
     let text = "fn f {return: I32} r: I32 do return 1i32 endfn";
-    assert_eq!(diagnostics(text), [(NameReservedDeclaration, 12, 18)]);
+    assert_eq!(diagnostics(text), [(NameReservedDeclaration, 6, 12)]);
     let text = "fn f {} return: I32 do return 1i32 endfn";
     let document = source(text);
     assert_eq!(
         codes(document.diagnostics()),
-        [(NameReservedDeclaration, 13, 19)]
+        [(NameReservedDeclaration, 8, 14)]
     );
     assert_eq!(callables(&document)[0].result().unwrap().0.text(), "return");
     let text = "fn try {} r: I32 do return 1i32 endfn";
@@ -282,41 +282,40 @@ fn generic_and_pattern_parameters() {
 #[test]
 fn sections_a_form_does_not_admit() {
     let text = "fn f {} r: I32 performs {X} do return 1i32 endfn";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidSection, 20, 32)]);
+    assert_eq!(diagnostics(text), [(SyntaxInvalidSection, 15, 27)]);
     let text = "proc p {} r: Void native \"x\" do return void endproc";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidSection, 23, 33)]);
+    assert_eq!(diagnostics(text), [(SyntaxInvalidSection, 18, 28)]);
     for section in [
         "where ready",
         "role @bool",
         "representation @public",
         "of U8",
-        "be 1i32",
     ] {
         let text = format!("fn f {{}} r: I32 {section} do return 1i32 endfn");
         assert_eq!(
             diagnostics(&text),
-            [(SyntaxInvalidSection, 20, 20 + section.len())],
+            [(SyntaxInvalidSection, 15, 15 + section.len())],
             "{text}"
         );
     }
     // A repeated guard is reported at the repeat.
     let text =
         "fn f {x: I32} r: I32 requires a requires b do return x endfn";
-    assert_eq!(diagnostics(text), [(SyntaxDuplicateSection, 46, 54)]);
+    assert_eq!(diagnostics(text), [(SyntaxDuplicateSection, 32, 40)]);
     // A guard is one expression and an optional `else` expression.
     let text = "fn f {} r: I32 requires visibility @public do return 1i32 endfn";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 20, 28)]);
+    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 15, 23)]);
     let text = "fn f {} r: I32 requires a b do return 1i32 endfn";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 20, 32)]);
+    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 15, 27)]);
     let text =
         "fn f {} r: I32 requires a else visibility @public do return 1i32 endfn";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 20, 35)]);
+    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 15, 30)]);
     // The body marker cannot supply a missing guard expression.
     for guard in ["requires", "requires a else"] {
         let text = format!("fn f {{}} r: I32 {guard} do return 1i32 endfn");
         assert_eq!(
             diagnostics(&text),
-            [(SyntaxInvalidForm, 20, 20 + guard.len())],
+            [(SyntaxInvalidForm, 15, 15 + guard.len())],
             "{text}"
         );
     }
@@ -364,11 +363,11 @@ fn external_definitions() {
     // Outside the standard library, an external declaration is reported
     // once, at `external`; `native` and a lone `symbol` at the section.
     let text = "fn f {} r: I32 external @compiler symbol \"x\" endfn";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidSection, 20, 38)]);
-    assert_eq!(diagnostics(native), [(SyntaxInvalidSection, 20, 30)]);
+    assert_eq!(diagnostics(text), [(SyntaxInvalidSection, 15, 33)]);
+    assert_eq!(diagnostics(native), [(SyntaxInvalidSection, 15, 25)]);
     assert_eq!(
         diagnostics(without_external),
-        [(SyntaxInvalidSection, 20, 30)]
+        [(SyntaxInvalidSection, 15, 25)]
     );
 }
 
@@ -376,11 +375,11 @@ fn external_definitions() {
 fn a_body_is_required_unless_abstract_or_external() {
     assert_eq!(
         diagnostics("fn f {} r: I32 endfn"),
-        [(SyntaxInvalidForm, 20, 25)]
+        [(SyntaxInvalidForm, 15, 20)]
     );
     assert_eq!(
         diagnostics("proc p {} r: Void endproc"),
-        [(SyntaxInvalidForm, 23, 30)]
+        [(SyntaxInvalidForm, 18, 25)]
     );
     // An empty body is grammatical.
     assert!(
@@ -428,16 +427,16 @@ fn members_and_implementation_members() {
     );
     // A named declaration inside a body is no expression.
     let text = "fn f {} r: I32 do fn g {} s: I32 do return 1i32 endfn return 1i32 endfn";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 23, 63)]);
+    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 18, 53)]);
     for inner in [
         "type B of U8 endtype",
         "interface I endinterface",
-        "test \"t\" do endtest",
+        "test \"t\" {} do endtest",
     ] {
         let text = format!("fn f {{}} r: I32 do {inner} return 1i32 endfn");
         assert_eq!(
             diagnostics(&text),
-            [(SyntaxInvalidForm, 23, 23 + inner.len())],
+            [(SyntaxInvalidForm, 18, 18 + inner.len())],
             "{text}"
         );
     }
@@ -495,14 +494,14 @@ fn anonymous_callables_have_distinct_openers_and_closers() {
         "lambda {} x: I32 do return 1i32 endfn",
         "procLambda {} x: I32 do return 1i32 endlambda",
     ] {
-        let source = format!("let value: (Fn {{}} I32) be {body} endlet");
+        let source = format!("let value: (Fn {{}} I32) = {body}");
         assert!(!diagnostics(&source).is_empty(), "{source}");
     }
 }
 
 #[test]
 fn anonymous_callables() {
-    let text = "let inc: (Fn {I32} I32) be lambda {value: I32} next: I32 do return (I32.add value 1i32) endlambda endlet";
+    let text = "let inc: (Fn {I32} I32) = lambda {value: I32} next: I32 do return (I32.add value 1i32) endlambda";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let Declaration::Let(value) = module(&document).unwrap().declarations()[0] else {
@@ -518,13 +517,13 @@ fn anonymous_callables() {
     assert!(callable.name().is_none());
     assert_eq!(callable.node().kind(), SyntaxKind::AnonFn);
     assert_eq!(callable.result().unwrap().0.text(), "next");
-    let text = "let p: (Proc {Str} Void {Out}) be procLambda {s: Str} r: Void performs {Out} do return void endprocLambda endlet";
+    let text = "let p: (Proc {Str} Void {Out}) = procLambda {s: Str} r: Void performs {Out} do return void endprocLambda";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     assert!(tree(text).contains("(anonProc procLambda _ (signature (params {"));
     // A name after the keyword makes it a declaration, no expression.
-    let text = "let g: (Fn {} I32) be fn h {} r: I32 do return 1i32 endfn endlet";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 22, 62)]);
+    let text = "let g: (Fn {} I32) = fn h {} r: I32 do return 1i32 endfn";
+    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 21, 56)]);
     // An anonymous callable has no name, visibility, doc, or provider; a
     // `fn` has no `performs`.
     for section in [
@@ -534,27 +533,27 @@ fn anonymous_callables() {
         "external @compiler",
     ] {
         let text = format!(
-            "let f: (Fn {{}} I32) be lambda {{}} r: I32 {section} do return 1i32 endlambda endlet"
+            "let f: (Fn {{}} I32) = lambda {{}} r: I32 {section} do return 1i32 endlambda"
         );
         assert_eq!(
             diagnostics(&text),
-            [(SyntaxInvalidSection, 44, 44 + section.len())],
+            [(SyntaxInvalidSection, 38, 38 + section.len())],
             "{text}"
         );
     }
     // Type parameters, `given`, and guards are admitted, and `do` is required.
     assert!(
-        diagnostics("let f: (Fn {} I32) be lambda(T) {} r: I32 given {T: Any} requires a else b ensures c do return 1i32 endlambda endlet")
+        diagnostics("let f: (Fn {} I32) = lambda(T) {} r: I32 given {T: Any} requires a else b ensures c do return 1i32 endlambda")
             .is_empty()
     );
-    let text = "let f: (Fn {} I32) be lambda {} r: I32 endlambda endlet";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 44, 53)]);
+    let text = "let f: (Fn {} I32) = lambda {} r: I32 endlambda";
+    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 38, 47)]);
 }
 
 #[test]
 fn test_declarations() {
     let text =
-        "test \"adds one\"\n  do\n    (assert.equal 2u64 (add 1u64 1u64))\nendtest";
+        "test \"adds one\" {}\n  do\n    (assert.equal 2u64 (add 1u64 1u64))\nendtest";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let view = tests(&document)[0];
@@ -563,33 +562,33 @@ fn test_declarations() {
     assert!(view.takes().is_none());
     let statements = view.body().unwrap().statements();
     assert!(matches!(statements.as_slice(), [Statement::Expr(_)]));
-    let text = "test \"reads\" takes {world: TestWorld} performs {TestWorld} do (assert.true true) endtest";
+    let text = "test \"reads\" {world: TestWorld} performs {TestWorld} do (assert.true true) endtest";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     assert_eq!(
         tree(text),
-        "(source (test test _ \"reads\" _ takes _ (params { (path world) : _ (path TestWorld) }) _ (performs performs _ (row { (path TestWorld) })) _ do _ (body (postfix (group ( (postfix assert . true) _ (postfix true) )))) _ endtest))"
+        "(source (test test _ \"reads\" _ (params { (path world) : _ (path TestWorld) }) _ (performs performs _ (row { (path TestWorld) })) _ do _ (body (postfix (group ( (postfix assert . true) _ (postfix true) )))) _ endtest))"
     );
     let view = tests(&document)[0];
     assert_eq!(view.takes().unwrap().0.node().kind(), SyntaxKind::Path);
     assert_eq!(view.performs().unwrap().paths()[0].dotted(), "TestWorld");
     // `takes` admits exactly one bare-name parameter; anything else is
     // `@syntax.invalidForm` at the section, from `takes` to its brace's end.
-    for params in ["{a: A b: B}", "{}", "{{a b}: A}"] {
-        let text = format!("test \"x\" takes {params} do (assert.true true) endtest");
+    for params in ["{a: A b: B}", "{{a b}: A}"] {
+        let text = format!("test \"x\" {params} do (assert.true true) endtest");
         assert_eq!(
             diagnostics(&text),
-            [(SyntaxInvalidForm, 9, 15 + params.len())],
+            [(SyntaxInvalidForm, 9, 9 + params.len())],
             "{text}"
         );
     }
     // The name is free.
-    let text = "test \"x\" takes {sandbox: TestWorld} do (assert.true true) endtest";
+    let text = "test \"x\" {sandbox: TestWorld} do (assert.true true) endtest";
     assert!(diagnostics(text).is_empty());
     // A test admits no `labelled` section.
     let text =
-        "test \"x\" labelled {world: TestWorld be w} do (assert.true true) endtest";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidSection, 9, 41)]);
+        "test \"x\" {world: TestWorld = w} do (assert.true true) endtest";
+    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 9, 31)]);
     // A test has a name and a body, and no signature but `takes`.
     let text = "test do endtest";
     assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 0, 15)]);
@@ -598,7 +597,7 @@ fn test_declarations() {
     let text = "test \"t\" endtest";
     assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 0, 16)]);
     let text = "test \"t\" {} r: Void do endtest";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidSection, 9, 24)]);
+    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 0, 30)]);
 }
 
 #[test]
@@ -607,7 +606,7 @@ fn fn_recovery() {
     let document = source(text);
     assert_eq!(
         codes(document.diagnostics()),
-        [(SyntaxUnmatchedDelimiter, 46, 51)]
+        [(SyntaxUnmatchedDelimiter, 41, 46)]
     );
     // The innermost unmatched delimiter is the parameter brace.
     let related = document.diagnostics()[0].related();

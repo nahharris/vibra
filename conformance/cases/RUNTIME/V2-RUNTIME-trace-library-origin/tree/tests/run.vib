@@ -10,6 +10,6 @@ test "reads all"
   {world: TestWorld}
   performs {TestWorld StdinText}
   do
-    let {stdinText = input} be await (TestWorld.streams world stdin = "hi") endlet
+    let {stdinText = input} = await (TestWorld.streams world stdin = "hi")
     (assert.equal (Result.ok value = "hi") await (io.readAllText input))
 endtest

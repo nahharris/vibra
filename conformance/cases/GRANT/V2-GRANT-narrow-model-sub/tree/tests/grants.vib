@@ -90,13 +90,13 @@ endfn
 test "sub"
   {} performs {DirReadText}
   do
-    let (Result.ok value = here) be (RelativePath []) endlet
-    let (Result.ok value = aTxt) be (RelativePath ["a.txt"]) endlet
-    let (Result.ok value = bBin) be (RelativePath ["b.bin"]) endlet
-    let (Result.ok value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
-    let (Result.ok value = subDir) be (RelativePath ["sub"]) endlet
-    let (Result.ok value = sTxt) be (RelativePath ["s.txt"]) endlet
-    let memory be (notes.view (notes.Memory text = "M")) endlet
+    let (Result.ok value = here) = (RelativePath [])
+    let (Result.ok value = aTxt) = (RelativePath ["a.txt"])
+    let (Result.ok value = bBin) = (RelativePath ["b.bin"])
+    let (Result.ok value = subTxt) = (RelativePath ["sub" "s.txt"])
+    let (Result.ok value = subDir) = (RelativePath ["sub"])
+    let (Result.ok value = sTxt) = (RelativePath ["s.txt"])
+    let memory = (notes.view (notes.Memory text = "M"))
     match (DirReadText.sub memory subDir)
       case (Result.ok value = narrowed)
         (assert.equal (Result.ok value = "M") await (DirReadText.read narrowed aTxt))

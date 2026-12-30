@@ -46,11 +46,11 @@ const MISTAKE: &str = "fn other\n  {} n: I32\n  visibility @public\n  do\n    re
 
 /// A module whose row names one interface twice: `@effect.duplicateRoot`,
 /// with its safe fix.
-const DUPLICATE: &str = "use @std.fs.DirReadText\n\nuse @std.fs.FsError\n\nuse @std.fs.RelativePath\n\nproc read\n  {reader: DirReadText} text: (Result Str FsError)\n  performs {DirReadText DirReadText}\n  do\n    let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet\n    return await (DirReadText.read reader at)\nendproc\n";
+const DUPLICATE: &str = "use @std.fs.DirReadText\n\nuse @std.fs.FsError\n\nuse @std.fs.RelativePath\n\nproc read\n  {reader: DirReadText} text: (Result Str FsError)\n  performs {DirReadText DirReadText}\n  do\n    let (Result.ok value = at) = (RelativePath [\"a.txt\"])\n    return await (DirReadText.read reader at)\nendproc\n";
 
 /// A module that reads the private representation of a type of `@std.iter`:
 /// `@name.inaccessibleRepresentation`, related to the type's name there.
-const PRIVATE: &str = "use @std.iter.MappedIter\n\nfn f\n  {m: (MappedIter I32 I32)} r: I32\n  visibility @public\n  do\n    let (MappedIter source = s f = g) be m endlet\n    return 1i32\nendfn\n";
+const PRIVATE: &str = "use @std.iter.MappedIter\n\nfn f\n  {m: (MappedIter I32 I32)} r: I32\n  visibility @public\n  do\n    let (MappedIter source = s f = g) = m\n    return 1i32\nendfn\n";
 
 /// Asserts that `document` answers a plan whose result has `expected`, the
 /// diagnostics `check` renders for that result, and no trap.
@@ -402,7 +402,7 @@ fn atk_fix_breadth_missing_import_beside_errors() {
             label,
             &[
                 ("src/app/m.vib", ONE),
-                ("tests/t.vib", "test \"t\" do endtest\n"),
+                ("tests/t.vib", "test \"t\" {} do endtest\n"),
             ],
             other,
         );
@@ -451,7 +451,7 @@ fn atk_fix_breadth_missing_import_lint() {
 }
 
 /// The test module of the review's `edit imports` probe.
-const IMPORTS_TEST: &str = "use @std.assert\n\nuse @app.ok\n\ntest \"only here\"\n  do\n    let k be (ok.one) endlet\nendtest\n";
+const IMPORTS_TEST: &str = "use @std.assert\n\nuse @app.ok\n\ntest \"only here\"\n  do\n    let k = (ok.one)\nendtest\n";
 
 /// `V2-TOOL-fix-imports-beside-errors` (RB-04): the plan of `edit imports
 /// tests/t.vib` is the same in a clean tree and beside a name error, a type
@@ -460,7 +460,7 @@ const IMPORTS_TEST: &str = "use @std.assert\n\nuse @app.ok\n\ntest \"only here\"
 /// write leaves that block.
 #[test]
 fn v2_tool_fix_imports_beside_errors() {
-    let sorted = "use @app.ok\n\nuse @std.assert\n\ntest \"only here\"\n  do\n    let k be (ok.one) endlet\nendtest\n";
+    let sorted = "use @app.ok\n\nuse @std.assert\n\ntest \"only here\"\n  do\n    let k = (ok.one)\nendtest\n";
     let mut plans = Vec::new();
     for (label, other) in ELSEWHERE {
         let tree = beside(
@@ -493,7 +493,7 @@ fn v2_tool_fix_imports_beside_errors() {
 /// leaves the tree unchanged.
 #[test]
 fn atk_fix_breadth_missing_import_assert_bound() {
-    let test = "use @app.ok\n\nfn assert\n  {} n: I32\n  do\n    return (ok.one)\nendfn\n\ntest \"t\"\n  do\n    let k be (assert) endlet\nendtest\n";
+    let test = "use @app.ok\n\nfn assert\n  {} n: I32\n  do\n    return (ok.one)\nendfn\n\ntest \"t\"\n  do\n    let k = (assert)\nendtest\n";
     let tree = TempDir::project(
         "rb12-bound",
         LIBRARY,

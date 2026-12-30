@@ -1,1 +1,1 @@
-fn run {p: (Option I32)} r: I32 do let (Option.some value = n) be p else 1i32 endlet return n endfn
+fn run {p: (Option I32)} r: I32 do let (Option.some value = n) = p otherwise 1i32 endlet return n endfn

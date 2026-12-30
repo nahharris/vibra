@@ -91,8 +91,9 @@ impl<'a> Construct<'a> {
             .map_or(self.node.span(), CstNode::span)
     }
 
-    fn positional_import(&self) -> bool {
-        self.keyword() == "use"
+    fn positional_only(&self) -> bool {
+        (self.keyword() == "let" && self.node.children().last().is_some_and(|n| n.kind()!=SyntaxKind::Missing && n.text(self.text)!="endlet"))
+            || self.keyword() == "use"
             && self
                 .node
                 .children()
@@ -103,7 +104,7 @@ impl<'a> Construct<'a> {
     /// The written closer, absent for positional imports and during recovery.
     #[must_use]
     pub fn closer(&self) -> Option<&'a CstNode> {
-        if self.positional_import() {
+        if self.positional_only() {
             return None;
         }
         self.node
@@ -117,7 +118,7 @@ impl<'a> Construct<'a> {
     #[must_use]
     pub fn contents(&self) -> &'a [CstNode] {
         let children = self.node.children();
-        if self.positional_import() {
+        if self.positional_only() {
             return &children[1..];
         }
         children

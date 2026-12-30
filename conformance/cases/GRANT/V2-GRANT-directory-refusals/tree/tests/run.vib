@@ -19,9 +19,9 @@ test "refusals"
   performs {TestWorld DirWriteText}
   do
     (assert.equal (Result.err error = (ScopeError.invalidPath)) (RelativePath [".."]))
-    let (Result.ok value = name) be (RelativePath ["n.txt"]) endlet
-    let (Result.ok value = here) be (RelativePath []) endlet
-    let {writeText = writer} be await (TestWorld.directory world) endlet
+    let (Result.ok value = name) = (RelativePath ["n.txt"])
+    let (Result.ok value = here) = (RelativePath [])
+    let {writeText = writer} = await (TestWorld.directory world)
     match (DirWriteText.restrict writer (FsPolicy.none))
       case (Result.ok value = denied)
         (assert.equal
@@ -31,14 +31,13 @@ test "refusals"
       case (Result.err error = _)
         (assert.true false)
     endmatch
-    let limits be
+    let limits =
       (GrantLimits
         invocations = (Option.some value = 0u64)
         inputBytes = (Option.none)
         outputBytes = (Option.none)
       )
-    endlet
-    let parent be (DirWriteText.limit writer limits) endlet
+    let parent = (DirWriteText.limit writer limits)
     match (DirWriteText.sub parent here)
       case (Result.ok value = child)
         (assert.equal

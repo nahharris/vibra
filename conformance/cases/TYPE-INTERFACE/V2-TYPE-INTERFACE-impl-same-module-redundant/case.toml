@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@type.redundantImplementation"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 162, end = 174 }
+span = { start = 139, end = 151 }

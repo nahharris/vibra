@@ -46,12 +46,12 @@ fn data(text: &str) -> String {
 #[test]
 fn layout_inside_a_part_is_removed() {
     assert_eq!(
-        source("let a: Atom be @a.( 1 ) endlet"),
-        "let a: Atom be @a.(1) endlet\n"
+        source("let a: Atom = @a.( 1 )"),
+        "let a: Atom = @a.(1)\n"
     );
     assert_eq!(
-        source("let a: Atom be @a.({ k = 1 }) endlet"),
-        "let a: Atom be @a.({k = 1}) endlet\n"
+        source("let a: Atom = @a.({ k = 1 })"),
+        "let a: Atom = @a.({k = 1})\n"
     );
     assert_eq!(data("[@a.( 1 ) @a.({ k = 1 })]"), "[@a.(1) @a.({k = 1})]\n");
     assert_eq!(data("@a.(\n  [\n    1\n    2\n  ]\n)"), "@a.([1 2])\n");
@@ -60,27 +60,27 @@ fn layout_inside_a_part_is_removed() {
 #[test]
 fn an_atom_is_printed_as_its_canonical_text() {
     assert_eq!(
-        source("let a: Atom be @a.\"\\u{41}\" endlet"),
-        "let a: Atom be @a.\"A\" endlet\n"
+        source("let a: Atom = @a.\"\\u{41}\""),
+        "let a: Atom = @a.\"A\"\n"
     );
     assert_eq!(
-        source("let a: Atom be @k.({b = 1 a = 2}) endlet"),
-        "let a: Atom be @k.({a = 2 b = 1}) endlet\n"
+        source("let a: Atom = @k.({b = 1 a = 2})"),
+        "let a: Atom = @k.({a = 2 b = 1})\n"
     );
     assert_eq!(data("{k = @a.\"\\u{41}\"}"), "{k = @a.\"A\"}\n");
     // A canonical atom is printed as written.
     let text = "@\"some/file/path.vibon\".targets.(@gate).effects";
     assert_eq!(data(text), format!("{text}\n"));
     assert_eq!(
-        source("let a: Atom be @tests.main.\"counts\" endlet"),
-        "let a: Atom be @tests.main.\"counts\" endlet\n"
+        source("let a: Atom = @tests.main.\"counts\""),
+        "let a: Atom = @tests.main.\"counts\"\n"
     );
 }
 
 #[test]
 fn a_comment_inside_a_part_moves_before_the_atom() {
     assert_eq!(
-        source("let a: Atom be @a.( // one\n  1 ) endlet"),
+        source("let a: Atom = @a.( // one\n  1 )"),
         "let a: Atom be\n  // one\n  @a.(1)\nendlet\n"
     );
     assert_eq!(

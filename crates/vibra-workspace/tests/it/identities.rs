@@ -444,7 +444,7 @@ fn repairing_a_body_states_the_witnesses_that_reach_it() {
 
 /// The test module of the missing-import row, after its imports.
 const STARTS: &str = "use @std.test.TestWorld\n\n\
-                      test \"starts\" takes {w: TestWorld} performs {TestWorld} do endtest\n";
+                      test \"starts\" {w: TestWorld} performs {TestWorld} do endtest\n";
 
 /// Row 5, the missing required import: `@module.missingRequiredImport` is a
 /// decided diagnostic, as the repeat is. The test keeps the claim and the
@@ -494,7 +494,7 @@ fn an_unsupported_form_in_a_body_keeps_the_claim_and_removes_the_witness() {
             ("keep.vib", KEEP),
             (
                 "holder.vib",
-                &HOLDER.replace("BODY", "let _ be Iter.next(source) endlet"),
+                &HOLDER.replace("BODY", "let _ = Iter.next(source)"),
             ),
         ],
     );
@@ -504,7 +504,7 @@ fn an_unsupported_form_in_a_body_keeps_the_claim_and_removes_the_witness() {
             ("keep.vib", KEEP),
             (
                 "holder.vib",
-                &HOLDER.replace("BODY", "let _ be 1i32 endlet"),
+                &HOLDER.replace("BODY", "let _ = 1i32"),
             ),
         ],
     );
@@ -601,9 +601,9 @@ fn check_beside_an_unsupported_form_states_what_does_not_rest_on_it() {
         (codes, obligations, records)
     };
     let (codes, obligations, types) =
-        tree("check-unsupported", "let _ be Iter.next(source) endlet");
+        tree("check-unsupported", "let _ = Iter.next(source)");
     let (clean, expected, document) =
-        tree("check-unsupported-repaired", "let _ be 1i32 endlet");
+        tree("check-unsupported-repaired", "let _ = 1i32");
     assert_eq!(codes, ["@tool.unavailable"]);
     assert!(clean.is_empty(), "{clean:?}");
     assert_eq!(expected.len(), 1, "{expected:?}");

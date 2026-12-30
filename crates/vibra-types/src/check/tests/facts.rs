@@ -108,7 +108,7 @@ fn an_atom_in_an_expression_is_an_atom_value() -> Result<(), String> {
 /// type expects it of its initializer, written.
 #[test]
 fn a_written_let_type_is_expected_and_written() -> Result<(), String> {
-    let source = "fn main {} r: I32 do let x: I32 be 1i32 endlet return x endfn\n";
+    let source = "fn main {} r: I32 do let x: I32 = 1i32 return x endfn\n";
     let result = clean(source)?;
     let fact = node(&result, source, "1i32", 0)?;
     assert_eq!(fact.expected, exact((Type::I32, true)));
@@ -121,7 +121,7 @@ fn a_written_let_type_is_expected_and_written() -> Result<(), String> {
 #[test]
 fn a_direct_call_has_its_application_fact() -> Result<(), String> {
     let source = format!(
-        "{DOUBLE}fn main {{}} r: I32 do let n be 2i32 endlet return (double n) endfn\n"
+        "{DOUBLE}fn main {{}} r: I32 do let n = 2i32 return (double n) endfn\n"
     );
     let result = clean(&source)?;
     let fact = node(&result, &source, "double(n)", 0)?;
@@ -406,7 +406,7 @@ fn a_sound_declaration_beside_a_broken_one_stays_exact() -> Result<(), String> {
 #[test]
 fn a_rejected_body_is_final_after_its_end() -> Result<(), String> {
     let source =
-        "proc main {} r: I32 do let a be 1i32 endlet return \"x\" endproc\n";
+        "proc main {} r: I32 do let a = 1i32 return \"x\" endproc\n";
     let result = check_source(SOURCE, source);
     assert!(result.has_errors());
     let main = declared(&result, source, "main")?;
@@ -815,7 +815,7 @@ fn an_import_path_is_an_entity_reference() -> Result<(), String> {
 #[test]
 fn a_discard_has_its_role_and_no_identity() -> Result<(), String> {
     let source = format!(
-        "{DOUBLE}fn main {{}} r: I32 do let _ be (double 1i32) endlet return 0i32 endfn\n"
+        "{DOUBLE}fn main {{}} r: I32 do let _ = (double 1i32) return 0i32 endfn\n"
     );
     let result = clean(&source)?;
     let fact = node(&result, &source, "_", 0)?;
@@ -834,7 +834,7 @@ fn binder(span: vibra_diagnostics::ByteSpan) -> Identity {
 /// `@localBinding`, and the local's type.
 #[test]
 fn a_local_use_has_its_binders_identity() -> Result<(), String> {
-    let source = "fn main {} r: I32 do let x be 1i32 endlet return x endfn\n";
+    let source = "fn main {} r: I32 do let x = 1i32 return x endfn\n";
     let result = clean(source)?;
     let identity = binder(at(source, "x", 0));
     let bound = node(&result, source, "x", 0)?;
@@ -1235,7 +1235,7 @@ fn an_awaited_plan_holds_its_row() -> Result<(), String> {
 
 /// The sound module of RQ-01: one function whose facts are all exact.
 const SOUND: &str =
-    "fn main {} r: I32 do\n  let a be 1i32 endlet\n  return a\nendfn\n";
+    "fn main {} r: I32 do\n  let a = 1i32\n  return a\nendfn\n";
 
 /// The source identity of the sound module of a [`super::workspace`].
 const SOUND_ID: &str = "src/app/sound.vib";
@@ -1484,7 +1484,7 @@ fn a_sound_module_keeps_its_facts_beside_one_that_does_not_resolve()
 #[test]
 fn a_sound_declaration_keeps_its_facts_beside_a_broken_one() -> Result<(), String> {
     let text = format!(
-        "fn bad {{}} r: I32 do\n  let x be endlet\n  return 2i32\nendfn\n\n{SOUND}"
+        "fn bad {{}} r: I32 do\n  let x =\n  return 2i32\nendfn\n\n{SOUND}"
     );
     let modules = [("@app.sound", text.as_str())];
     let result = super::workspace(&modules, &[], &["@app"])?;

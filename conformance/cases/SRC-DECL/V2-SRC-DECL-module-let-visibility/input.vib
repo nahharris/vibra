@@ -1,4 +1,3 @@
 let limit: U8
-  visibility @public
-  be 3u8
-endlet
+  = 3u8
+visibility @public endlet

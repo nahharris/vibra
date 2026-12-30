@@ -8,6 +8,6 @@ fn main {} r: U8 do
 endfn
 fn flag {} r: Bool do return (Bool.false) endfn
 fn again {n: U8} r: U8 do
-  let x be (again n) endlet
+  let x = (again n)
   return x
 endfn

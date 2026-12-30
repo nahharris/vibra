@@ -602,6 +602,8 @@ impl<'t> Level<'t> {
         let mut defaults = false;
         while self.next_sig().is_some() {
             let bare = self.next_is_label(":");
+            let before = self.diagnostics.len();
+            let name = self.peek_sig().map(|item| item.node.span());
             if !self.pattern(out) || !self.next_is_mark(":") {
                 self.malformed = true;
                 return;
@@ -610,6 +612,11 @@ impl<'t> Level<'t> {
             self.written_type(out);
             if self.malformed { return; }
             if self.next_is_mark("=") && bare {
+                if let Some(span) = name
+                    && self.diagnostics.get(before).is_some_and(|d| d.code() == DiagnosticCode::NameReservedDeclaration)
+                {
+                    self.diagnostics[before] = Diagnostic::new(DiagnosticCode::NameReservedLabel, span, "a reserved word cannot name a defaulted parameter");
+                }
                 defaults = true;
                 self.push_next(out);
                 if !self.expr(out) {

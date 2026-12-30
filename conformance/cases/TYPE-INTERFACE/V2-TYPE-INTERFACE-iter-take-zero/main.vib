@@ -16,7 +16,7 @@ type Naturals of U64
     fn next
       {value: Self} step: (Option {Item Self})
       do
-        let (Naturals n) be value endlet
+        let (Naturals n) = value
         return (Option.some value = {n (Naturals (U64.add n 1u64))})
     endfn
   endimpl

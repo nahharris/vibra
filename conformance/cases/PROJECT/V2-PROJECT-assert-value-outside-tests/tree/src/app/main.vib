@@ -3,6 +3,6 @@ use @std.assert
 fn check
   {} done: Void
   do
-    let f: (Fn {Bool} Void) be assert.true endlet
+    let f: (Fn {Bool} Void) = assert.true
     return void
 endfn

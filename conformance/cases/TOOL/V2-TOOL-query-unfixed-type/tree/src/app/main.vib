@@ -1,4 +1,4 @@
 fn main {} r: I32 do
-  let e be [] endlet
+  let e = []
   return 1i32
 endfn

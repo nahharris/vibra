@@ -1,4 +1,4 @@
-let half: I32 be 5i32 endlet
+let half: I32 = 5i32
 
 fn f {p: I32} r: I32 do
   return match p

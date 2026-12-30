@@ -45,8 +45,8 @@ type Bytes of (List U8)
     fn next
       {value: Self} step: (Option {Item Self})
       do
-        let (Bytes items) be value endlet
-        let (Option.some value = {first rest}) be (Iter.next items) else
+        let (Bytes items) = value
+        let (Option.some value = {first rest}) = (Iter.next items) otherwise
           return (Option.none)
         endlet
         return (Option.some value = {first (Bytes rest)})

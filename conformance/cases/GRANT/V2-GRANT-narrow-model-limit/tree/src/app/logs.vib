@@ -22,6 +22,6 @@ proc append
   performs {DirWriteText}
   visibility @public
   do
-    let (LogDir writer) be dir endlet
+    let (LogDir writer) = dir
     return await (DirWriteText.write writer at text)
 endproc

@@ -1,13 +1,13 @@
 {
   format = @index.v2
-  revision = "sha256:423e71ba1731b5f79c97aa3634dba523d80e79c90941cb2949b642a8b81086d9"
+  revision = "sha256:d524610a711428ec870a24ef52b74b2843845e06c39e162bc4380041d2521e00"
   declarations = [
     {
       id = "sha256:38304edee2883acde64ed2e694c58207ea6886ef84a14ba8416c8d3299c2c698"
       kind = @fn
       module = @hello.main
       access = @private
-      source = {sourceId = "src/hello/main.vib" start = 94u64 end = 144u64}
+      source = {sourceId = "src/hello/main.vib" start = 76u64 end = 121u64}
       text = "fn seven returns n: U8 do return 7u8 endfn"
       facts = {
         signature = {
@@ -30,7 +30,7 @@
       id = "sha256:41feaa245bda2bfdfb22c9683000aaeb9063b7641f409a8d08713ac38d89adb5"
       kind = @module
       module = @hello.main
-      source = {sourceId = "src/hello/main.vib" start = 0u64 end = 297u64}
+      source = {sourceId = "src/hello/main.vib" start = 0u64 end = 254u64}
       text = "interface Show fn render takes {value: Self} returns text: U8 endfn endinterface fn seven returns n: U8 do return 7u8 endfn type Name of U8 impl Show fn render takes {value: Self} returns text: U8 do return seven() endfn endimpl endtype"
     }
     {
@@ -39,7 +39,7 @@
       module = @hello.main
       owner = "sha256:967f512a8a4efdb34cfd1f015a7adfc140d41f2ef1632800bd5fe62c96b08be8"
       access = @private
-      source = {sourceId = "src/hello/main.vib" start = 17u64 end = 79u64}
+      source = {sourceId = "src/hello/main.vib" start = 17u64 end = 61u64}
       text = "fn render takes {value: Self} returns text: U8 endfn"
       facts = {
         signature = {
@@ -65,7 +65,7 @@
       kind = @interface
       module = @hello.main
       access = @private
-      source = {sourceId = "src/hello/main.vib" start = 0u64 end = 92u64}
+      source = {sourceId = "src/hello/main.vib" start = 0u64 end = 74u64}
       text = "interface Show fn render takes {value: Self} returns text: U8 endfn endinterface"
       facts = {errors = [] contracts = [] claimIdentity = "sha256:ba8ebc35796020224fad4d7b6e60d344c6d9f316948ba2051231d61ae476ea88" witnessIdentity = "sha256:b62cd73de16cb7696e0b137f91318386820b1ecb3931d3e7e5eeb365e1738e56"}
     }
@@ -74,7 +74,7 @@
       kind = @type
       module = @hello.main
       access = @private
-      source = {sourceId = "src/hello/main.vib" start = 146u64 end = 296u64}
+      source = {sourceId = "src/hello/main.vib" start = 123u64 end = 253u64}
       text = "type Name of U8 impl Show fn render takes {value: Self} returns text: U8 do return seven() endfn endimpl endtype"
       facts = {
         signature = {binders = [] typeInfo = @u8}
@@ -99,13 +99,13 @@
         }
         choices = [=]
       }
-      source = {sourceId = "src/hello/main.vib" start = 164u64 end = 288u64}
+      source = {sourceId = "src/hello/main.vib" start = 141u64 end = 245u64}
       text = "impl Show fn render takes {value: Self} returns text: U8 do return seven() endfn endimpl"
       members = [
         {
           id = "sha256:4e9169e2e4e2029694109210deca79ef0c6d4b53dc88633babb8a8af4e6bd3c0.render"
           member = "sha256:49df941570395f0baf0a7886aa8ced9753861bb85da69879f1afdb24e7063b6d"
-          source = {sourceId = "src/hello/main.vib" start = 178u64 end = 278u64}
+          source = {sourceId = "src/hello/main.vib" start = 155u64 end = 235u64}
           signature = {
             binders = []
             typeInfo = {
@@ -126,7 +126,7 @@
           facts = {
             applications = [
               {
-                source = {sourceId = "src/hello/main.vib" start = 261u64 end = 268u64}
+                source = {sourceId = "src/hello/main.vib" start = 218u64 end = 225u64}
                 kind = @function
                 callee = "sha256:38304edee2883acde64ed2e694c58207ea6886ef84a14ba8416c8d3299c2c698"
                 calleeType = {
@@ -149,37 +149,37 @@
     {
       from = "sha256:49df941570395f0baf0a7886aa8ced9753861bb85da69879f1afdb24e7063b6d"
       written = "U8"
-      source = {sourceId = "src/hello/main.vib" start = 69u64 end = 71u64}
+      source = {sourceId = "src/hello/main.vib" start = 51u64 end = 53u64}
       to = "sha256:597d3621e0ce7e478ae1b684ec088f17daf226c81c82a7bb37ffb24faf90182b"
     }
     {
       from = "sha256:38304edee2883acde64ed2e694c58207ea6886ef84a14ba8416c8d3299c2c698"
       written = "U8"
-      source = {sourceId = "src/hello/main.vib" start = 116u64 end = 118u64}
+      source = {sourceId = "src/hello/main.vib" start = 93u64 end = 95u64}
       to = "sha256:597d3621e0ce7e478ae1b684ec088f17daf226c81c82a7bb37ffb24faf90182b"
     }
     {
       from = "sha256:fbc5d6e64dbb77df1af3bd421d82a50eb7bda1a2503e237343bda6b4063c4a1c"
       written = "U8"
-      source = {sourceId = "src/hello/main.vib" start = 159u64 end = 161u64}
+      source = {sourceId = "src/hello/main.vib" start = 136u64 end = 138u64}
       to = "sha256:597d3621e0ce7e478ae1b684ec088f17daf226c81c82a7bb37ffb24faf90182b"
     }
     {
       from = "sha256:fbc5d6e64dbb77df1af3bd421d82a50eb7bda1a2503e237343bda6b4063c4a1c"
       written = "Show"
-      source = {sourceId = "src/hello/main.vib" start = 169u64 end = 173u64}
+      source = {sourceId = "src/hello/main.vib" start = 146u64 end = 150u64}
       to = "sha256:967f512a8a4efdb34cfd1f015a7adfc140d41f2ef1632800bd5fe62c96b08be8"
     }
     {
       from = "sha256:4e9169e2e4e2029694109210deca79ef0c6d4b53dc88633babb8a8af4e6bd3c0.render"
       written = "U8"
-      source = {sourceId = "src/hello/main.vib" start = 234u64 end = 236u64}
+      source = {sourceId = "src/hello/main.vib" start = 191u64 end = 193u64}
       to = "sha256:597d3621e0ce7e478ae1b684ec088f17daf226c81c82a7bb37ffb24faf90182b"
     }
     {
       from = "sha256:4e9169e2e4e2029694109210deca79ef0c6d4b53dc88633babb8a8af4e6bd3c0.render"
       written = "seven"
-      source = {sourceId = "src/hello/main.vib" start = 261u64 end = 266u64}
+      source = {sourceId = "src/hello/main.vib" start = 218u64 end = 223u64}
       to = "sha256:38304edee2883acde64ed2e694c58207ea6886ef84a14ba8416c8d3299c2c698"
     }
   ]

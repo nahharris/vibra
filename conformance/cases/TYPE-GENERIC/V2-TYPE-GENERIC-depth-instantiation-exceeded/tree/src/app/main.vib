@@ -1,6 +1,6 @@
 fn main {} r: U8 do
-  let a be (w64 1i32) endlet
-  let b be (w0 1i32) endlet
+  let a = (w64 1i32)
+  let b = (w0 1i32)
   return b
 endfn
 

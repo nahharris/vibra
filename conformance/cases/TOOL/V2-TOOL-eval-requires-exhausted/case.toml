@@ -17,4 +17,4 @@ verdict = "unknown"
 code = "@tool.limitExceeded"
 level = "@error"
 source = "src/app/heavy.vib"
-span = { start = 2436, end = 2442 }
+span = { start = 2002, end = 2008 }

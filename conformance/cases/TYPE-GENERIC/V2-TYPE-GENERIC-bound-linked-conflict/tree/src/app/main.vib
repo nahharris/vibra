@@ -1,7 +1,7 @@
 fn main
   {} r: I32
   do
-    let r: (Option Str) be (largest [3i32 1i32]) endlet
+    let r: (Option Str) = (largest [3i32 1i32])
     return 1i32
 endfn
 

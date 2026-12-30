@@ -622,8 +622,8 @@ fn the_last_statement_of_a_fn_or_a_proc_body_is_a_statement() {
 #[test]
 fn the_last_statement_of_a_test_body_is_a_statement() -> Result<(), String> {
     let source = format!(
-        "use @std.assert\n{COUNT}test \"last\" do (assert.true true) (count) endtest\n\
-         test \"inner\" do (count) (assert.true true) endtest\n"
+        "use @std.assert\n{COUNT}test \"last\" {{}} do (assert.true true) (count) endtest\n\
+         test \"inner\" {{}} do (count) (assert.true true) endtest\n"
     );
     let result = workspace(
         &[("@app.main", "")],
@@ -668,7 +668,7 @@ fn the_last_statement_of_a_let_fallback_is_a_statement() {
         [
             error(
                 DiagnosticCode::TypeMismatch,
-                at(&source, "let _ be 0i32 endlet count()", 0)
+                at(&source, "let _ = 0i32 count()", 0)
             ),
             error(DiagnosticCode::TypeMismatch, at(&source, "count()", 0)),
         ]
@@ -691,8 +691,8 @@ fn the_last_statement_of_a_branch_whose_value_is_used_gives_it() {
 fn reversed_aliases_reach_the_same_guard_constant() {
     let mut code = String::from("fn main {} r: I32 do return a0 endfn\n");
     for i in 0..128 {
-        code.push_str(&format!("let a{i}: I32 be a{} endlet\n", i + 1));
+        code.push_str(&format!("let a{i}: I32 = a{}\n", i + 1));
     }
-    code.push_str("let a128: I32 be 7i32 endlet\n");
+    code.push_str("let a128: I32 = 7i32\n");
     assert_eq!(super::run(&code), Ok(super::value("i32", "7i32")));
 }

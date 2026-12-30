@@ -1,5 +1,5 @@
 fn pick(U) {a: U b: U} m: U given {U: Ordered} do
-  let larger be lambda(T) {x: T y: T} z: T given {T: Ordered} do if (Ordered.greater x y) do return x else return y endif endlambda endlet
+  let larger = lambda(T) {x: T y: T} z: T given {T: Ordered} do if (Ordered.greater x y) do return x else return y endif endlambda
   return (larger a b)
 endfn
 fn main {} r: I32 do return (pick 5i32 2i32) endfn

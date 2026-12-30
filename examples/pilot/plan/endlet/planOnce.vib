@@ -25,7 +25,7 @@ proc runTwice
   performs {DirWriteText}
   visibility @public
   do
-    let plan be (prepare enabled writer at contents) endlet
+    let plan = (prepare enabled writer at contents)
     try await plan
     return (Result.ok value = 2u32)
 endproc

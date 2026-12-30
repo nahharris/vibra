@@ -2,7 +2,7 @@ id = "V2-SRC-DECL-section-after-do"
 rule = "V2-SRC-DECL-section-after-do"
 profile = "readerV2"
 operation = "reader"
-description = "01-source-language.md#grammar: a section written after do is @syntax.invalidForm at that section"
+description = "01-source-language.md#grammar: A section after do is invalid."
 
 [inputs]
 source = "input.vib"
@@ -13,4 +13,4 @@ verdict = "refuted"
 [[expect.diagnostics]]
 code = "@syntax.invalidForm"
 level = "@error"
-span = { start = 35, end = 49 }
+span = { start = 30, end = 48 }

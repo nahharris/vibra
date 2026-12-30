@@ -1,7 +1,7 @@
 fn main
   {} r: {(List U64) (List U64) (List U64)}
   do
-    let xs be [1u64 2u64] endlet
+    let xs = [1u64 2u64]
     return {
       (Iter.collect (Iter.take (Iter.map xs double) 5u64))
       (Iter.collect (Iter.skip xs 5u64))

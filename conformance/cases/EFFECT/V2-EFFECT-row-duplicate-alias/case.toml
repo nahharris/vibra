@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@effect.duplicateRoot"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 91, end = 98 }
-related = [{ source = "src/app/main.vib", span = { start = 83, end = 90 } }]
+span = { start = 86, end = 93 }
+related = [{ source = "src/app/main.vib", span = { start = 78, end = 85 } }]

@@ -3,8 +3,8 @@ type Key of U8
     fn compare
       {left: Self right: Self} order: Ordering
       do
-        let (Key l) be left endlet
-        let (Key r) be right endlet
+        let (Key l) = left
+        let (Key r) = right
         return (Ordered.compare r l)
     endfn
   endimpl

@@ -1,4 +1,4 @@
-let zero: I32 be 0i32 endlet
+let zero: I32 = 0i32
 
 fn f
   {x: I32} r: I32

@@ -3,6 +3,6 @@ use @std.fs.RelativePath
 fn parent
   {} found: RelativePath
   do
-    let (Result.ok value = path) be (RelativePath [".."]) endlet
+    let (Result.ok value = path) = (RelativePath [".."])
     return path
 endfn

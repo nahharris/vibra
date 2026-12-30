@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@type.invalidReturn"
 level = "@error"
 source = "tests/math.vib"
-span = { start = 35, end = 46 }
+span = { start = 38, end = 49 }

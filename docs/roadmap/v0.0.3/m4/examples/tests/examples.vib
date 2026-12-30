@@ -15,8 +15,8 @@ use @draft.math.adjust
 fn samples
   {} pair: {I32 I32}
   do
-    let base be (adjust 8i32) endlet
-    let high be (adjust 8i32 scale = 5i32) endlet
+    let base = (adjust 8i32)
+    let high = (adjust 8i32 scale = 5i32)
     return {base high}
 endfn
 
@@ -29,7 +29,7 @@ endfn
 fn firstAdjusted
   {items: (List I32)} result: I32
   do
-    let (Option.some value = head) be (items 0u64) else return 0i32 endlet
+    let (Option.some value = head) = (items 0u64) otherwise return 0i32 endlet
     return (transform
       head
       lambda
@@ -49,13 +49,12 @@ endfn
 fn prepare
   {} plan: (Intent Void {})
   do
-    let idle be
+    let idle =
       procLambda
         {} result: Void
         do
           return void
       endprocLambda
-    endlet
     return (idle)
 endfn
 
@@ -64,7 +63,7 @@ proc readSize
   performs {Reader}
   do
     if enabled do
-      let text be try await (Reader.read source 4096u64) endlet
+      let text = try await (Reader.read source 4096u64)
       return (Result.ok value = (Str.length text))
     endif
     return (Result.ok value = 0u64)
@@ -73,7 +72,7 @@ endproc
 fn applyNext
   {next: (Fn {} I32) step: (Fn {I32} I32)} result: I32
   do
-    let f be next endlet
+    let f = next
     return (step (f))
 endfn
 
@@ -120,14 +119,13 @@ proc run
   {out: StdoutText input: Str} outcome: (Result Void IoError)
   performs {StdoutText}
   do
-    let write be
+    let write =
       procLambda
         {text: Str} sent: (Result Void IoError)
         performs {StdoutText}
         do
           return await (StdoutText.write out text)
       endprocLambda
-    endlet
     return await (visit input write)
 endproc
 
@@ -218,7 +216,7 @@ type Octet of U8
     fn read
       {packet: Self} result: Item
       do
-        let (Octet value) be packet endlet
+        let (Octet value) = packet
         return value
     endfn
   endimpl
@@ -250,7 +248,7 @@ test "calls and matches"
     (assert.equal 0i32 (adjustPositive (Option.some value = -1i32)))
     (assert.equal 0i32 (adjustPositive (Option.none)))
     (assert.equal 5i32 (larger 5i32 3i32))
-    let batch be (Batch item = "tea" count = 2u32) endlet
+    let batch = (Batch item = "tea" count = 2u32)
     (assert.equal 2u32 batch.count)
 endtest
 
@@ -258,7 +256,7 @@ test "shapes"
   {} do
     (assert.equal {4i32 21i32 0i32} (measurements))
     (assert.equal 3i32 (recordTest (Shape.rectangle x = 3i32 y = 7i32)))
-    let response: Response be (Response.hit value = 6i32) endlet
+    let response: Response = (Response.hit value = 6i32)
     (assert.equal 6i32 (readResponse response))
     (assert.equal 0i32 (readResponse (Response.miss)))
 endtest
@@ -267,11 +265,11 @@ test "streams"
   {world: TestWorld}
   performs {TestWorld Reader StdoutText}
   do
-    let streams be await (TestWorld.streams world stdin = "éx") endlet
+    let streams = await (TestWorld.streams world stdin = "éx")
     (assert.equal (Result.ok value = 0u64) await (readSize streams.stdinText false))
     (assert.equal (Result.ok value = 2u64) await (readSize streams.stdinText true))
     (assert.equal (Result.ok value = void) await (run streams.stdoutText "hello"))
-    let output be await (TestWorld.output world) endlet
+    let output = await (TestWorld.output world)
     (assert.equal (Str.toUtf8 "hello") output.stdout)
 endtest
 
@@ -281,7 +279,7 @@ fn boundary
   {p: Bool v: I32} result: Void
   do
     if p do
-      let x be v endlet
+      let x = v
     else
       void
     endif
@@ -297,9 +295,9 @@ endfn
 fn measurements
   {} values: {I32 I32 I32}
   do
-    let disk be (Shape.circle radius = 4i32) endlet
-    let box be (Shape.rectangle x = 3i32 y = 7i32) endlet
-    let blank be (Shape.empty) endlet
+    let disk = (Shape.circle radius = 4i32)
+    let box = (Shape.rectangle x = 3i32 y = 7i32)
+    let blank = (Shape.empty)
     return {(measure disk) (measure box) (measure blank)}
 endfn
 
@@ -323,7 +321,7 @@ fn readFirst(T I)
   {items: I} value: (Option T)
   given {I: (Iter Item = T)}
   do
-    let (Option.some value = {item _}) be (Iter.next items) else
+    let (Option.some value = {item _}) = (Iter.next items) otherwise
       return (Option.none)
     endlet
     return (Option.some value = item)
@@ -355,36 +353,34 @@ endtype
 
 test "type assignments"
   {} do
-    let wire be (Wire 0u32) endlet
+    let wire = (Wire 0u32)
     (assert.equal 8u64 (Encoding.width wire 0u8))
     (assert.equal 16u64 (Encoding.width wire 0u16))
-    let pair be (scores 7i32 9i32) endlet
-    let (Score n) be pair.left endlet
+    let pair = (scores 7i32 9i32)
+    let (Score n) = pair.left
     (assert.equal 7i32 n)
-    let it: (Iter Item = U8) be [2u8] endlet
-    let first be
+    let it: (Iter Item = U8) = [2u8]
+    let first =
       match (Iter.next it)
         case (Option.some value = {value _})
           value
         case (Option.none)
           0u8
       endmatch
-    endlet
     (assert.equal 2u8 first)
     (assert.equal (Option.some value = 2u8) (readFirst [2u8]))
 endtest
 
 test "data and boundaries"
   {} do
-    let when be 1i32 endlet
-    let options: {ids: (List I32) sizes: (Dict Str I32) rest: (Dict Str I32)} be
+    let when = 1i32
+    let options: {ids: (List I32) sizes: (Dict Str I32) rest: (Dict Str I32)} =
       {ids = [3i32 8i32] sizes = ["s" = 4i32 "m" = 9i32] rest = [=]}
-    endlet
     (assert.equal (Option.some value = 9i32) (options.sizes "m"))
     (assert.equal (Option.none) (options.rest "m"))
-    let convert: (Fn {I32 scale: I32} I32) be adjust endlet
+    let convert: (Fn {I32 scale: I32} I32) = adjust
     (assert.equal 30i32 (convert 8i32 scale = 5i32))
-    let (Celsius x) be (Celsius when) endlet
+    let (Celsius x) = (Celsius when)
     (assert.equal 1i32 x)
     (assert.equal
       5i32
@@ -405,14 +401,13 @@ test "I/O errors"
   {world: TestWorld}
   performs {TestWorld Reader StdoutText}
   do
-    let streams be await (TestWorld.streams world stdin = "hello") endlet
-    let limits be
+    let streams = await (TestWorld.streams world stdin = "hello")
+    let limits =
       (GrantLimits
         invocations = (Option.some value = 0u64)
         inputBytes = (Option.none)
         outputBytes = (Option.none)
       )
-    endlet
     (assert.equal
       (Result.err error = (IoError.limitExceeded))
       await (readSize (Reader.limit streams.stdinText limits) true)

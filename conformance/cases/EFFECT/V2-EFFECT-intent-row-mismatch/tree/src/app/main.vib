@@ -26,4 +26,4 @@ endtype
 proc note {m: Memory} done: Void performs {Log} do
   return await (Log.append m "x")
 endproc
-fn prepare {m: Memory} r: I32 do let plan: (Intent Void {}) be (Log.append m "x") endlet return 1i32 endfn
+fn prepare {m: Memory} r: I32 do let plan: (Intent Void {}) = (Log.append m "x") return 1i32 endfn

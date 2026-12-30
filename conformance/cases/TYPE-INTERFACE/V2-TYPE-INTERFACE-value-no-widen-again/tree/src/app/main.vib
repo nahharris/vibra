@@ -1,8 +1,8 @@
 fn main
   {} r: I32
   do
-    let p: Printable be (User name = "Ada" id = (UserId 1u64)) endlet
-    let a: Any be p endlet
+    let p: Printable = (User name = "Ada" id = (UserId 1u64))
+    let a: Any = p
     return 1i32
 endfn
 
@@ -18,7 +18,7 @@ type User of {name: Str id: UserId}
     fn render
       {value: Self} text: Str
       do
-        let (User name = name id = _) be value endlet
+        let (User name = name id = _) = value
         return name
     endfn
   endimpl

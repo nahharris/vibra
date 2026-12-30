@@ -5,7 +5,7 @@ interface Holder(T)
   fn pick
     {holder: Self source: T} found: I32
     do
-      let _ be (Iter.next source) endlet
+      let _ = (Iter.next source)
       return 1i32
   endfn
 endinterface

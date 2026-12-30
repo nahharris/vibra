@@ -6,4 +6,4 @@ use @std.policy.GrantLimits
 
 use @std.policy.ScopeError
 
-fn f {d: DirReadText p: FsPolicy l: GrantLimits} r: (Result DirReadText ScopeError) do let n be (DirReadText.limit d l) endlet return (DirReadText.restrict n p) endfn
+fn f {d: DirReadText p: FsPolicy l: GrantLimits} r: (Result DirReadText ScopeError) do let n = (DirReadText.limit d l) return (DirReadText.restrict n p) endfn

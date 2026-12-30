@@ -24,7 +24,7 @@ endtype
 fn main
   {} r: U8
   do
-    let made: {Box U8} be (Make.make) endlet
+    let made: {Box U8} = (Make.make)
     match made
       case {_ n}
         return n

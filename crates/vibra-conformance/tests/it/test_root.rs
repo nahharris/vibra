@@ -313,25 +313,25 @@ fn matched_everywhere(case: &Case, name: &str) {
 fn every_assertion_passes_and_fails_as_the_hand_written_run_says() {
     let source = "use @std.assert\n\
                   \n\
-                  test \"true holds\" do (assert.true true) endtest\n\
+                  test \"true holds\" {} do (assert.true true) endtest\n\
                   \n\
-                  test \"true fails\" do (assert.true false) endtest\n\
+                  test \"true fails\" {} do (assert.true false) endtest\n\
                   \n\
-                  test \"false holds\" do (assert.false false) endtest\n\
+                  test \"false holds\" {} do (assert.false false) endtest\n\
                   \n\
-                  test \"false fails\" do (assert.false true) endtest\n\
+                  test \"false fails\" {} do (assert.false true) endtest\n\
                   \n\
-                  test \"bool equal\" do (assert.equal true true) endtest\n\
+                  test \"bool equal\" {} do (assert.equal true true) endtest\n\
                   \n\
-                  test \"bool differs\" do (assert.equal true false) endtest\n\
+                  test \"bool differs\" {} do (assert.equal true false) endtest\n\
                   \n\
-                  test \"u8 equal\" do (assert.equal 7u8 7u8) endtest\n\
+                  test \"u8 equal\" {} do (assert.equal 7u8 7u8) endtest\n\
                   \n\
-                  test \"u8 differs\" do (assert.equal 7u8 8u8) endtest\n\
+                  test \"u8 differs\" {} do (assert.equal 7u8 8u8) endtest\n\
                   \n\
-                  test \"str equal\" do (assert.equal \"warm\" \"warm\") endtest\n\
+                  test \"str equal\" {} do (assert.equal \"warm\" \"warm\") endtest\n\
                   \n\
-                  test \"str differs\" do (assert.equal \"warm\" \"cold\") endtest\n";
+                  test \"str differs\" {} do (assert.equal \"warm\" \"cold\") endtest\n";
     let corpus = scratch(
         "V2-PROJECT-test-root-assertions",
         source,
@@ -387,9 +387,9 @@ fn module_values_are_initialized_again_in_each_test() {
                   \n\
                   let greeting: Str be \"warm\" endlet\n\
                   \n\
-                  test \"reads\" do (assert.equal \"warm\" greeting) endtest\n\
+                  test \"reads\" {} do (assert.equal \"warm\" greeting) endtest\n\
                   \n\
-                  test \"reads again\" do (assert.equal \"warm\" greeting) endtest\n";
+                  test \"reads again\" {} do (assert.equal \"warm\" greeting) endtest\n";
     let corpus = scratch(
         "V2-PROJECT-test-root-fresh-module-values",
         source,
@@ -427,7 +427,7 @@ fn module_values_are_initialized_again_in_each_test() {
 fn an_equality_is_refused_for_no_operand_type() {
     let source = "use @std.assert\n\
                   \n\
-                  test \"bool\" do (assert.true true) endtest\n\
+                  test \"bool\" {} do (assert.true true) endtest\n\
                   \n\
                   test \"option\" do\n  \
                     let none: (Option U8) be (Option.none) endlet\n  \
@@ -517,7 +517,7 @@ fn interface_values_are_equal_by_held_type_and_held_value() {
 #[test]
 fn a_world_grant_hidden_in_a_collection_has_no_encoding() {
     let source = "use @std.assert\nuse @std.test.TestWorld\n\
-        test \"sealed\" takes {world: TestWorld} do\n\
+        test \"sealed\" {world: TestWorld} do\n\
           let hidden: Any be [world] endlet\n\
           (assert.equal hidden hidden)\nendtest\n";
     let corpus = scratch(
@@ -538,9 +538,9 @@ fn a_world_is_available_but_a_refused_form_still_refuses_the_case() {
                  \n\
                  use @std.test.TestWorld\n\
                  \n\
-                 test \"plain\" do (assert.true true) endtest\n\
+                 test \"plain\" {} do (assert.true true) endtest\n\
                  \n\
-                 test \"worldly\" takes {world: TestWorld} do (assert.true true) endtest\n";
+                 test \"worldly\" {world: TestWorld} do (assert.true true) endtest\n";
     let corpus = scratch(
         "V2-PROJECT-test-root-world",
         world,
@@ -557,7 +557,7 @@ fn a_world_is_available_but_a_refused_form_still_refuses_the_case() {
     let form = format!(
         "use @std.assert\n\
          \n\
-         test \"plain\" do (assert.true true) endtest\n\
+         test \"plain\" {} do (assert.true true) endtest\n\
          \n\
          test \"convert\" do\n  \
            {REFUSED}\n  \
@@ -795,9 +795,9 @@ fn a_trap_and_a_memory_event_end_only_their_own_test() {
 fn a_frame_that_is_not_the_tables_fails_the_harness() {
     let source = "use @std.assert\n\
                   \n\
-                  test \"one\" do (assert.true true) endtest\n\
+                  test \"one\" {} do (assert.true true) endtest\n\
                   \n\
-                  test \"two\" do (assert.false false) endtest\n";
+                  test \"two\" {} do (assert.false false) endtest\n";
     let corpus = scratch(
         "V2-PROJECT-test-root-frames",
         source,
@@ -959,14 +959,14 @@ const GENERIC: &str = "use @std.assert\n\
                            return void\n\
                        endfn\n\
                        \n\
-                       test \"points\" do (same (Point x = 1i32 y = 2i32) (Point x = 2i32 y = 2i32)) endtest\n\
+                       test \"points\" {} do (same (Point x = 1i32 y = 2i32) (Point x = 2i32 y = 2i32)) endtest\n\
                        \n\
                        test \"held\" do\n  \
                          let held: Any be lambda takes {v: I32} returns r: I32 do return v endlambda endlet\n  \
                          (same held held)\n\
                        endtest\n\
                        \n\
-                       test \"numbers\" do (same 1u8 1u8) endtest\n";
+                       test \"numbers\" {} do (same 1u8 1u8) endtest\n";
 
 /// The text of a declared `Point` of the generic source.
 fn point(x: u8, y: u8) -> String {

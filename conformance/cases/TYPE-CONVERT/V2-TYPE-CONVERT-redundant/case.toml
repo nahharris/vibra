@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@type.redundantConversion"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 225, end = 241 }
-related = [{ source = "src/app/main.vib", span = { start = 67, end = 80 } }]
+span = { start = 200, end = 216 }
+related = [{ source = "src/app/main.vib", span = { start = 62, end = 75 } }]

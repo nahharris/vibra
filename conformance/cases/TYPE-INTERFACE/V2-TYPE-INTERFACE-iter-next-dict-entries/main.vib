@@ -2,7 +2,7 @@ fn drain(T I)
   {source: I seen: (List T)} items: (List T)
   given {I: (Iter Item = T)}
   do
-    let (Option.some value = {item rest}) be (Iter.next source) else
+    let (Option.some value = {item rest}) = (Iter.next source) otherwise
       return seen
     endlet
     return (drain rest (List.append seen item))

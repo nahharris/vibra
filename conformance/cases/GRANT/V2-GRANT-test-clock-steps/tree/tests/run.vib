@@ -10,8 +10,8 @@ test "steps"
   {world: TestWorld}
   performs {TestWorld WallClock MonotonicClock}
   do
-    let {wall = wallA monotonic = monoA} be await (TestWorld.clocks world) endlet
-    let {wall = wallB monotonic = monoB} be await (TestWorld.clocks world) endlet
+    let {wall = wallA monotonic = monoA} = await (TestWorld.clocks world)
+    let {wall = wallB monotonic = monoB} = await (TestWorld.clocks world)
     (assert.equal (Result.ok value = 5i64) await (WallClock.read wallA))
     (assert.equal (Result.ok value = 5i64) await (WallClock.read wallB))
     (assert.equal (Result.ok value = 10u64) await (MonotonicClock.read monoA))

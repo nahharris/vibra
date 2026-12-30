@@ -431,7 +431,7 @@ fn an_import_used_only_as_a_constant_pattern_is_kept() {
         ),
         (
             "src/app/limits.vib",
-            "let zero: I32 visibility @public be 0i32 endlet\n",
+            "let zero: I32 visibility @public = 0i32 endlet\n",
         ),
         (
             MAIN,
@@ -468,7 +468,7 @@ fn a_binder_spelled_as_an_import_is_no_use_of_it() {
         ),
         (
             MAIN,
-            "use @std.str\n\nfn same\n  {str: Str} copy: Str\n  do\n    let model be str endlet\n    return model\nendfn\n",
+            "use @std.str\n\nfn same\n  {str: Str} copy: Str\n  do\n    let model = str\n    return model\nendfn\n",
         ),
     ] {
         tree.write(path, text);
@@ -497,7 +497,7 @@ fn a_binder_spelled_as_an_import_is_no_use_of_it() {
     assert!(proposal.plan.resulting_diagnostics.is_empty());
     assert_eq!(
         staged(&proposal, MAIN),
-        "fn same\n  {str: Str} copy: Str\n  do\n    let model be str endlet\n    return model\nendfn\n"
+        "fn same\n  {str: Str} copy: Str\n  do\n    let model = str\n    return model\nendfn\n"
     );
 }
 

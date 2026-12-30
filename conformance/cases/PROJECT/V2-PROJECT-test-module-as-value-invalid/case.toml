@@ -16,4 +16,4 @@ testRun = "test-run.vibon"
 code = "@name.wrongEntityKind"
 level = "@error"
 source = "tests/math.vib"
-span = { start = 58, end = 62 }
+span = { start = 60, end = 64 }

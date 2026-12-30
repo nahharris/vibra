@@ -292,7 +292,7 @@ resource = {kind = @fixedPath path = "data"}
 policy = {format = @scopePolicy.v1 family = @filesystem expression =
 {kind = @fileRule root = @notes prefix = [] depth = @tree actions = [@read]
 names = {kind = @suffix value = ".txt"}}} after = []}]"#;
-    let read = "let _ be await DirReadText.read(notes at) endlet";
+    let read = "let _ = await DirReadText.read(notes at)";
     for (read, expected) in [(read, &["fs.readText"][..]), ("", &[])] {
         let fixed = reading("", "@std.fs.DirReadText", fixed_path, read);
         assert!(lowered(&fixed).host_symbols().iter().eq(expected));

@@ -14,7 +14,7 @@ proc writeTwice
   {writer: DirWriteText at: RelativePath contents: Str} outcome: (Result Void FsError)
   performs {DirWriteText}
   do
-    let plan be (prepareWrite writer at contents) endlet
-    let _ be try await plan endlet
+    let plan = (prepareWrite writer at contents)
+    let _ = try await plan
     return await plan
 endproc

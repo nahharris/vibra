@@ -1,7 +1,7 @@
 fn main {} r: I32 do
-  let m be (Ordered.max (Box 3i32) (Box 5i32)) endlet
-  let d: (Dict (Box I32) I32) be [(Box 2i32) = 20i32 (Box 1i32) = 10i32] endlet
-  let (Box v) be m endlet
+  let m = (Ordered.max (Box 3i32) (Box 5i32))
+  let d: (Dict (Box I32) I32) = [(Box 2i32) = 20i32 (Box 1i32) = 10i32]
+  let (Box v) = m
   match (d (Box 1i32))
     case (Option.some value = w)
       return (I32.add v w)
@@ -16,8 +16,8 @@ type Box(T) of T
     fn compare
       {left: Self right: Self} order: Ordering
       do
-        let (Box l) be left endlet
-        let (Box r) be right endlet
+        let (Box l) = left
+        let (Box r) = right
         return (Ordered.compare l r)
     endfn
   endimpl

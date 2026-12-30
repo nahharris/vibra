@@ -102,13 +102,13 @@ test "closure"
   {world: TestWorld}
   performs {TestWorld DirReadText}
   do
-    let (Result.ok value = here) be (RelativePath []) endlet
-    let (Result.ok value = aTxt) be (RelativePath ["a.txt"]) endlet
-    let (Result.ok value = bBin) be (RelativePath ["b.bin"]) endlet
-    let (Result.ok value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
-    let (Result.ok value = subDir) be (RelativePath ["sub"]) endlet
-    let (Result.ok value = sTxt) be (RelativePath ["s.txt"]) endlet
-    let dir be await (TestWorld.directory world files = [aTxt = "A" bBin = "B" subTxt = "S"]) endlet
-    let plan be (reading dir.readText aTxt) endlet
+    let (Result.ok value = here) = (RelativePath [])
+    let (Result.ok value = aTxt) = (RelativePath ["a.txt"])
+    let (Result.ok value = bBin) = (RelativePath ["b.bin"])
+    let (Result.ok value = subTxt) = (RelativePath ["sub" "s.txt"])
+    let (Result.ok value = subDir) = (RelativePath ["sub"])
+    let (Result.ok value = sTxt) = (RelativePath ["s.txt"])
+    let dir = await (TestWorld.directory world files = [aTxt = "A" bBin = "B" subTxt = "S"])
+    let plan = (reading dir.readText aTxt)
     (assert.equal (Result.ok value = "A") await (plan))
 endtest

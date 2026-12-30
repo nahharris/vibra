@@ -64,13 +64,13 @@ fn a_value_part_matches_by_its_canonical_value() {
 #[test]
 fn a_written_singleton_reads_the_canonical_value() {
     assert_eq!(
-        faults("let a: @tests.main.\"counts\" be @tests.main.\"counts\" endlet\n"),
+        faults("let a: @tests.main.\"counts\" = @tests.main.\"counts\"\n"),
         []
     );
-    assert_eq!(faults("let a: @a.\"A\" be @a.\"\\u{41}\" endlet\n"), []);
-    assert_eq!(faults("let a: @a.\"\\u{41}\" be @a.\"A\" endlet\n"), []);
-    assert_eq!(faults("let a: @k.(1) be @k.( 1 ) endlet\n"), []);
-    let source = "let a: @a.\"b\" be @a.b endlet\n";
+    assert_eq!(faults("let a: @a.\"A\" = @a.\"\\u{41}\"\n"), []);
+    assert_eq!(faults("let a: @a.\"\\u{41}\" = @a.\"A\"\n"), []);
+    assert_eq!(faults("let a: @k.(1) = @k.( 1 )\n"), []);
+    let source = "let a: @a.\"b\" = @a.b\n";
     let found = faults(source);
     assert_eq!(
         found.iter().map(|(_, span)| *span).collect::<Vec<_>>(),
@@ -107,7 +107,7 @@ fn an_atom_is_encoded_as_its_canonical_text() {
 
 #[test]
 fn a_paren_after_a_word_is_an_application_of_the_atom() {
-    let source = "let x: Atom be (@thing 0).foo endlet\n";
+    let source = "let x: Atom = (@thing 0).foo\n";
     let found = faults(source);
     assert!(
         found

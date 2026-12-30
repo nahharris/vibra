@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@name.privateAccess"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 66, end = 72 }
+span = { start = 61, end = 67 }
 related = [{ source = "src/app/model.vib", span = { start = 45, end = 51 } }]

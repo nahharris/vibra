@@ -65,6 +65,7 @@ struct Frame {
     body: bool,
     /// Whether the next token is a name position.
     expect_name: bool,
+    initializer: bool,
 }
 
 impl Frame {
@@ -178,6 +179,7 @@ impl Matcher<'_> {
             section: None,
             body: false,
             expect_name,
+            initializer: false,
         });
     }
 
@@ -278,7 +280,12 @@ impl Matcher<'_> {
             .stack
             .last()
             .is_some_and(|frame| matches!(frame.kind, FrameKind::Group(_)));
-        in_group || opener_keyword(word).is_some() || is_section(word)
+        let result = self.stack.last().is_some_and(|frame| {
+            matches!(frame.opener_word(), Some("fn" | "proc" | "lambda" | "procLambda"))
+                && frame.section.is_none()
+                && frame.items.iter().rev().find(|n| !is_trivia(n)).is_some_and(|n| n.kind()==SyntaxKind::Brace)
+        });
+        in_group || result || opener_keyword(word).is_some() || is_section(word)
     }
 
     fn start_section(&mut self, token: Token, body: bool) {
@@ -326,6 +333,34 @@ impl Matcher<'_> {
             self.close(None);
         }
         self.close(Some(closer));
+    }
+
+    /// A binding ends with its single initializer. Groups and nested
+    /// constructs become one child only when their own frame closes.
+    fn binding_boundary(&mut self, token: Token, next: &str) {
+        let Some(frame) = self.stack.last_mut() else { return };
+        if frame.opener_word() != Some("let") || frame.section.is_some() || frame.body { return; }
+        if token.span.text(self.text) == Some("otherwise") {
+            frame.body = true;
+            return;
+        }
+        if token.kind == TokenKind::Equals {
+            frame.initializer = true;
+            return;
+        }
+        if !frame.initializer || token.kind == TokenKind::Dot
+            || matches!(token.span.text(self.text), Some("await" | "try" | "return"))
+            || next == "." { return; }
+        frame.initializer = false;
+        if next == "otherwise" || (frame.top_level && matches!(next, "visibility" | "doc")) {
+            frame.body = true;
+            return;
+        }
+        while let Some(frame) = self.stack.pop() {
+            self.target().push(CstNode::interior(construct_kind("let",frame.top_level),frame.items,frame.opener.start()));
+            // Recover a misplaced nested binding as one complete operand.
+            if !self.stack.last().is_some_and(|parent| parent.initializer) { break; }
+        }
     }
 
     /// Finish a positional import at its locator. Trivia following the
@@ -420,11 +455,13 @@ pub(crate) fn match_constructs(
     }
     for (index, (token, colon)) in tokens.iter().zip(colon_after).enumerate() {
         matcher.token(*token, colon);
-        if token.kind == TokenKind::Atom
-            && !tokens[index + 1..]
+        if token.kind.is_trivia() {continue;}
+        let next = tokens[index + 1..]
                 .iter()
                 .find(|next| !next.kind.is_trivia())
-                .is_some_and(|next| next.span.text(text) == Some("as"))
+                .and_then(|next| next.span.text(text)).unwrap_or_default();
+        matcher.binding_boundary(*token,next);
+        if token.kind == TokenKind::Atom && next != "as"
         {
             matcher.finish_import();
         }

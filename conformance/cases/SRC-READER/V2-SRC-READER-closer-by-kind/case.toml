@@ -13,5 +13,5 @@ verdict = "refuted"
 [[expect.diagnostics]]
 code = "@syntax.unmatchedDelimiter"
 level = "@error"
-span = { start = 31, end = 36 }
-related = [{ span = { start = 23, end = 28 } }]
+span = { start = 26, end = 31 }
+related = [{ span = { start = 18, end = 23 } }]

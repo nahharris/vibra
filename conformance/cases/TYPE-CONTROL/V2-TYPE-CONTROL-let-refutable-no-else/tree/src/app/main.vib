@@ -1,1 +1,1 @@
-fn f {items: (List I32)} r: I32 do let (Option.some value = h) be (items 0u64) endlet return h endfn
+fn f {items: (List I32)} r: I32 do let (Option.some value = h) = (items 0u64) return h endfn

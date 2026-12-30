@@ -1,1 +1,1 @@
-fn f {o: (Option I32)} r: (Result I32 Str) do let v be try o endlet return (Result.ok value = v) endfn
+fn f {o: (Option I32)} r: (Result I32 Str) do let v = try o return (Result.ok value = v) endfn

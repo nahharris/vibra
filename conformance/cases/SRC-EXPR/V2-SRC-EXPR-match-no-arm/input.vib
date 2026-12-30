@@ -1,1 +1,1 @@
-let n: U64 be match value endmatch endlet
+let n: U64 = match value endmatch

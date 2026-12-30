@@ -299,7 +299,7 @@ fn a_fault_or_a_limit_answers_before_the_subject() {
     assert_eq!(document["payload"], json!({}));
     let depth = 1_025;
     let module = format!(
-        "let x: I32 be {}1i32{} endlet\n",
+        "let x: I32 = {}1i32{}\n",
         "do ".repeat(depth),
         " enddo".repeat(depth)
     );

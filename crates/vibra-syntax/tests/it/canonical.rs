@@ -65,12 +65,12 @@ fn brackets_and_colons_follow_the_one_rule() {
     );
     assert_eq!(target_text("(From { I32 I32 })"), "(From {I32 I32})");
     assert_eq!(
-        whole("let d: (Dict Str I32) be [ = ] endlet"),
-        "let d: (Dict Str I32) be [=] endlet"
+        whole("let d: (Dict Str I32) = [ = ]"),
+        "let d: (Dict Str I32) = [=]"
     );
     assert_eq!(
-        whole("let x: (List I32) be [ 1i32 2i32 ] endlet"),
-        "let x: (List I32) be [1i32 2i32] endlet"
+        whole("let x: (List I32) = [ 1i32 2i32 ]"),
+        "let x: (List I32) = [1i32 2i32]"
     );
 }
 
@@ -116,12 +116,12 @@ fn every_other_token_keeps_its_spelling() {
 fn deep_nesting_needs_no_deep_stack() {
     const DEPTH: usize = 1_024;
     let source = format!(
-        "let x: I32 be {}1i32{} endlet",
+        "let x: I32 = {}1i32{}",
         "[ ".repeat(DEPTH),
         " ]".repeat(DEPTH)
     );
     let expected = format!(
-        "let x: I32 be {}1i32{} endlet",
+        "let x: I32 = {}1i32{}",
         "[".repeat(DEPTH),
         "]".repeat(DEPTH)
     );

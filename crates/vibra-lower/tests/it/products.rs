@@ -458,11 +458,11 @@ fn a_product_with_a_fallible_invariant_lowers() {
     for (declaration, construction) in [
         (
             "type Range of {low: U8 high: U8} where small else 7u8 endtype",
-            "let _ be Range(low: 1u8 high: 2u8) endlet",
+            "let _ = Range(low: 1u8 high: 2u8)",
         ),
         (
             "type Pair of {U8 U8} where both else 7u8 endtype",
-            "let _ be Pair(1u8 2u8) endlet",
+            "let _ = Pair(1u8 2u8)",
         ),
     ] {
         let source = |declaration: &str| {

@@ -1,1 +1,1 @@
-let n: I32 be block let a 1i32 endlet a endblock endlet
+let n: I32 = block let a otherwise return 1i32 endlet a endblock

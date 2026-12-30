@@ -6,12 +6,12 @@ fn combine {x: U8 z: U8 = 0u8 a: U8 = 0u8 b: U8 = 1u8} r: U8 do
 endfn
 
 proc pick {out: StdoutText} f: (Fn {U8 a: U8 b: U8 z: U8} U8) performs {StdoutText} do
-  let _ be await (StdoutText.write out "C") endlet
+  let _ = await (StdoutText.write out "C")
   return combine
 endproc
 
 proc mark {out: StdoutText text: Str n: U8} r: U8 performs {StdoutText} do
-  let _ be await (StdoutText.write out text) endlet
+  let _ = await (StdoutText.write out text)
   return n
 endproc
 
@@ -20,6 +20,6 @@ fn chosen {f: (Fn {U8 a: U8 b: U8 z: U8} U8)} r: (Fn {U8 a: U8 b: U8 z: U8} U8) 
 endfn
 
 proc main {out: StdoutText} code: ExitCode performs {StdoutText} do
-  let result be ((chosen await (pick out)) await (mark out "P" 6u8) z = await (mark out "Z" 8u8) a = await (mark out "A" 3u8)) endlet
+  let result = ((chosen await (pick out)) await (mark out "P" 6u8) z = await (mark out "Z" 8u8) a = await (mark out "A" 3u8))
   return (ExitCode result)
 endproc

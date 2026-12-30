@@ -205,7 +205,7 @@ fn calling(name: &str, argument: &str, rest: &str) -> String {
     assert_eq!(SOURCE.matches(end).count(), 1);
     let main = SOURCE.replace(
         end,
-        &format!("    let _ be {name}({argument}) endlet\n{end}"),
+        &format!("    let _ = {name}({argument})\n{end}"),
     );
     format!("{main}\n{rest}")
 }

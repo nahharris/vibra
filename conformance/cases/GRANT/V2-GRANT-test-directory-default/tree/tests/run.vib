@@ -10,7 +10,7 @@ test "empty"
   {world: TestWorld}
   performs {TestWorld DirList}
   do
-    let (Result.ok value = root) be (RelativePath []) endlet
-    let {list = lister} be await (TestWorld.directory world) endlet
+    let (Result.ok value = root) = (RelativePath [])
+    let {list = lister} = await (TestWorld.directory world)
     (assert.equal (Result.ok value = []) await (DirList.entries lister root))
 endtest

@@ -12,7 +12,7 @@ endfn
 fn pairOf
   {row: Row} pair: {Str I32}
   do
-    let (Row key = key amount = amount) be row endlet
+    let (Row key = key amount = amount) = row
     return {key 0i32}
 endfn
 

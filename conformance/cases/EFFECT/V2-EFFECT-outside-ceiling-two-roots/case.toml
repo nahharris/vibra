@@ -15,12 +15,12 @@ verdict = "refuted"
 code = "@effect.outsideCeiling"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 694, end = 717 }
-related = [{ source = "src/app/main.vib", span = { start = 700, end = 717 } }]
+span = { start = 591, end = 614 }
+related = [{ source = "src/app/main.vib", span = { start = 597, end = 614 } }]
 
 [[expect.diagnostics]]
 code = "@effect.outsideCeiling"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 734, end = 752 }
-related = [{ source = "src/app/main.vib", span = { start = 740, end = 752 } }]
+span = { start = 624, end = 641 }
+related = [{ source = "src/app/main.vib", span = { start = 629, end = 641 } }]

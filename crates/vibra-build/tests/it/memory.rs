@@ -24,7 +24,7 @@ fn recursion(tree: &Tree, profile: ArchiveProfile, finite: bool) -> Option<PathB
         "if Equatable.equal(n 0i32) then return Result.ok(value: 0i32) endif
          let value be try descend(I32.sub(n 1i32)) endlet"
     } else {
-        "let value be try descend(n) endlet"
+        "let value = try descend(n)"
     };
     let source = format!(
         "use @std.process.ExitCode

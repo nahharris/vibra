@@ -12,10 +12,10 @@ proc main
   {args: EnvReadArgs notes: {reader: DirReadText} out: StdoutText} code: ExitCode
   performs {EnvReadArgs DirReadText StdoutText}
   do
-    let (Result.ok value = path) be (RelativePath ["a.txt"]) endlet
-    let (Result.ok value = text) be await (DirReadText.read notes.reader path) else
+    let (Result.ok value = path) = (RelativePath ["a.txt"])
+    let (Result.ok value = text) = await (DirReadText.read notes.reader path) otherwise
       return (ExitCode 1u8)
     endlet
-    let _ be await (StdoutText.write out text) endlet
+    let _ = await (StdoutText.write out text)
     return (ExitCode 0u8)
 endproc

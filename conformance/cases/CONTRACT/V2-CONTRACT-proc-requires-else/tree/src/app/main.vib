@@ -1,2 +1,2 @@
 proc half {n: I32} r: I32 requires (Ordered.greater n 0i32) else 0i32 do return n endproc
-fn build {n: I32} r: I32 do let _ be (half n) endlet return 0i32 endfn
+fn build {n: I32} r: I32 do let _ = (half n) return 0i32 endfn

@@ -6,7 +6,7 @@ interface Log
     {log: Self entry: Str} done: Void
     performs {Clock}
     do
-      let _ be await (Log.append log entry) endlet
+      let _ = await (Log.append log entry)
       return await (Log.append log entry)
   endproc
 endinterface

@@ -278,9 +278,8 @@ fn module_let<'a>(
         next.push(Work::Form(node));
         return Some(());
     }
-    let be = contents.iter().position(|child| {
-        child.kind() == SyntaxKind::ReservedWord && child.text(text) == "be"
-    })?;
+    let be = contents.iter().position(|child| child.text(text) == "=")?;
+    let end = contents.iter().position(is_section)?;
     let head: Vec<&CstNode> = contents
         .get(..be)?
         .iter()
@@ -302,15 +301,9 @@ fn module_let<'a>(
                 .map_or("", |keyword| keyword.text(text)),
         )
     });
-    let mut units: Vec<Vec<Work<'a>>> = sections
-        .into_iter()
-        .map(|section| vec![Work::Tokens(vec![section])])
-        .collect();
-    // The value on the line of `be` when it fits, otherwise on the next line
-    // one step in, as in a `let`.
-    let mut be_steps = Vec::from(word(contents.get(be)?, "be"));
-    be_steps.extend(value_group(contents.get(be + 1..)?));
-    units.push(be_steps);
+    opener_steps.extend(word(contents.get(be)?, " ="));
+    opener_steps.extend(value_group(contents.get(be + 1..end)?));
+    let units = sections.into_iter().map(|section| vec![Work::Tokens(vec![section])]).collect();
     lay_out(opener_steps, units, closer, text, false, None, next);
     Some(())
 }
@@ -734,8 +727,8 @@ mod tests {
     #[test]
     fn a_nested_let_breaks_the_declaration() {
         assert_eq!(
-            layout("fn f {} r: I32 do let x: I32 be 1i32 endlet return x endfn"),
-            "fn f\n  {} r: I32\n  do\n    let x: I32 be 1i32 endlet\n    return x\nendfn\n"
+            layout("fn f {} r: I32 do let x: I32 = 1i32 return x endfn"),
+            "fn f\n  {} r: I32\n  do\n    let x: I32 = 1i32\n    return x\nendfn\n"
         );
     }
 
@@ -790,12 +783,12 @@ mod tests {
     fn a_callable_body_is_two_steps_in_and_empty_sections_are_removed() {
         assert_eq!(
             layout(
-                "proc p takes {} labelled {} performs {} {} r: Void do let x: I32 be 1i32 endlet return void endproc"
+                "proc p takes {} labelled {} performs {} {} r: Void do let x: I32 = 1i32 return void endproc"
             ),
-            "proc p\n  {} r: Void\n  do\n    let x: I32 be 1i32 endlet\n    return void\nendproc\n"
+            "proc p\n  {} r: Void\n  do\n    let x: I32 = 1i32\n    return void\nendproc\n"
         );
         assert_eq!(
-            layout("test \"t\" takes {w: World} do return void endtest"),
+            layout("test \"t\" {w: World} do return void endtest"),
             "test \"t\"\n  takes {w: World}\n  do\n    return void\nendtest\n"
         );
     }
@@ -871,13 +864,13 @@ mod tests {
     fn an_anonymous_callable_breaks_like_a_declaration() {
         assert_eq!(
             layout(
-                "let f: (Fn {} I32) be lambda {} r: I32 do return 1i32 endlambda endlet"
+                "let f: (Fn {} I32) = lambda {} r: I32 do return 1i32 endlambda"
             ),
             "let f: (Fn {} I32) be\n  lambda\n    {} r: I32\n    do\n      return 1i32\n  endlambda\nendlet\n"
         );
         assert_eq!(
-            layout("let f: (Fn {} Void) be lambda endlambda endlet"),
-            "let f: (Fn {} Void) be lambda endlambda endlet\n"
+            layout("let f: (Fn {} Void) = lambda endlambda"),
+            "let f: (Fn {} Void) = lambda endlambda\n"
         );
     }
 

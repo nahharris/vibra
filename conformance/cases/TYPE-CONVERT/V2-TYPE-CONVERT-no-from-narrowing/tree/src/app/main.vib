@@ -1,6 +1,6 @@
 fn main
   {} r: I32
   do
-    let n: I8 be (From.convert 1i32) endlet
+    let n: I8 = (From.convert 1i32)
     return 1i32
 endfn

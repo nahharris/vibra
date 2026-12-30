@@ -2,6 +2,6 @@ fn one(K V)
   {key: K value: V} n: I32
   given {K: Equatable}
   do
-    let single be [key = value] endlet
+    let single = [key = value]
     return 0i32
 endfn

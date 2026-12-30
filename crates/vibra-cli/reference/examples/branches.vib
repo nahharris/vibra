@@ -22,7 +22,7 @@ fn twice
   {value: I32} doubled: I32
   do
     return block
-      let sum be (I32.add value value) endlet
+      let sum = (I32.add value value)
       sum
     endblock
 endfn

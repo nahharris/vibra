@@ -6,10 +6,10 @@ test "members"
   {world: TestWorld}
   performs {TestWorld}
   do
-    let _ be await (TestWorld.directory world) endlet
-    let _ be await (TestWorld.streams world) endlet
-    let _ be await (TestWorld.environment world) endlet
-    let _ be await (TestWorld.clocks world) endlet
-    let _ be await (TestWorld.random world) endlet
+    let _ = await (TestWorld.directory world)
+    let _ = await (TestWorld.streams world)
+    let _ = await (TestWorld.environment world)
+    let _ = await (TestWorld.clocks world)
+    let _ = await (TestWorld.random world)
     (assert.equal {stdout = (Bytes []) stderr = (Bytes [])} await (TestWorld.output world))
 endtest

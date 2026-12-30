@@ -7,14 +7,13 @@ endproc
 proc two
   {} n: I32
   do
-    let again be
+    let again =
       procLambda
         {} n: I32
         do
           return await (one)
       endprocLambda
-    endlet
-    let first be await (one) endlet
-    let second be await (again) endlet
+    let first = await (one)
+    let second = await (again)
     return (I32.add first second)
 endproc

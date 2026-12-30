@@ -5,6 +5,6 @@ proc first
   performs {StdoutText StdoutText StdoutText}
   visibility @public
   do
-    let _ be await (StdoutText.write out "a") endlet
+    let _ = await (StdoutText.write out "a")
     return true
 endproc

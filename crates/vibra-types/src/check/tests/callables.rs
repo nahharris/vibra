@@ -394,14 +394,14 @@ fn a_constructor_with_nothing_expected_is_not_a_value() {
 fn inference_is_joint_over_every_operand() {
     let pick = "fn pick(T) {a: T b: T} r: T do return a endfn\n";
     let source = format!(
-        "fn main {{}} r: I64 do let n: I64 be (pick 1 2i64) endlet return n endfn\n{pick}"
+        "fn main {{}} r: I64 do let n: I64 = (pick 1 2i64) return n endfn\n{pick}"
     );
     assert_eq!(run(&source).as_deref(), Ok(value("i64", "1i64").as_str()));
     let source =
         format!("fn main {{}} r: I64 do return (pick 1 2i64) endfn\n{pick}");
     assert_eq!(run(&source).as_deref(), Ok(value("i64", "1i64").as_str()));
     let source = format!(
-        "fn main {{}} r: I32 do let n be (pick 1i32 \"x\") endlet return 1i32 endfn\n{pick}"
+        "fn main {{}} r: I32 do let n = (pick 1i32 \"x\") return 1i32 endfn\n{pick}"
     );
     assert_eq!(
         faults(&source),

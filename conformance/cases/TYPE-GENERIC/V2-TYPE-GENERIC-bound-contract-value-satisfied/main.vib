@@ -13,4 +13,4 @@ interface Feed(S)
 endinterface
 
 type Plain of U8 endtype
-fn main {} r: U8 do let g: (Fn {U8 I32} U8) be Feed.feed endlet return (g 0u8 5i32) endfn
+fn main {} r: U8 do let g: (Fn {U8 I32} U8) = Feed.feed return (g 0u8 5i32) endfn

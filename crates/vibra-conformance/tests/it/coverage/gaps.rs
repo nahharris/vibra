@@ -945,11 +945,11 @@ fn performed() -> BTreeSet<&'static str> {
 /// Whether the lowering takes a program that writes a value of `ty`.
 fn is_written(ty: HostType) -> bool {
     let value = match ty {
-        HostType::Str => "let _ be \"a\" endlet",
-        HostType::Bytes => "let _ be Bytes([65u8]) endlet",
-        HostType::U64 => "let _ be 10u64 endlet",
+        HostType::Str => "let _ = \"a\"",
+        HostType::Bytes => "let _ = Bytes([65u8])",
+        HostType::U64 => "let _ = 10u64",
         HostType::RelativePath => {
-            "let Result.ok(value: _) be RelativePath([\"a.txt\"]) endlet"
+            "let Result.ok(value: _) = RelativePath([\"a.txt\"])"
         }
         other => panic!(
             "no way to write a value of `{}` is stated here",
@@ -1595,12 +1595,12 @@ fn products_with_invariants_and_stored_plans_are_supported() {
     };
     let plain = "type Range of {low: U8 high: U8} endtype";
     for body in [
-        "let _ be {1u8 \"a\"} endlet",
-        "let _ be {} endlet",
-        "let _ be {b: 1u8 a: {2u8 3u8}} endlet",
-        "let _ be Range(high: 2u8 low: 1u8) endlet",
+        "let _ = {1u8 \"a\"}",
+        "let _ = {}",
+        "let _ = {b: 1u8 a: {2u8 3u8}}",
+        "let _ = Range(high: 2u8 low: 1u8)",
         // A plan alone is in the slice.
-        "let _ be work() endlet",
+        "let _ = work()",
     ] {
         assert_eq!(lowered(plain, body), Ok(()), "{body}");
     }
@@ -1608,7 +1608,7 @@ fn products_with_invariants_and_stored_plans_are_supported() {
         let declared =
             format!("type Range of {{low: U8 high: U8}} {invariant} endtype");
         assert_eq!(
-            lowered(&declared, "let _ be Range(high: 2u8 low: 1u8) endlet"),
+            lowered(&declared, "let _ = Range(high: 2u8 low: 1u8)"),
             Ok(()),
             "{invariant}"
         );
@@ -1616,11 +1616,11 @@ fn products_with_invariants_and_stored_plans_are_supported() {
     let held = "type Held of {plan: (Intent U8)} endtype
         type Job of (Intent U8) endtype";
     for body in [
-        "let _ be {plan: work()} endlet",
-        "let _ be {1u8 work()} endlet",
-        "let _ be Held(plan: work()) endlet",
-        "let _ be {job: Job(work())} endlet",
-        "let _ be {jobs: [work()]} endlet",
+        "let _ = {plan: work()}",
+        "let _ = {1u8 work()}",
+        "let _ = Held(plan: work())",
+        "let _ = {job: Job(work())}",
+        "let _ = {jobs: [work()]}",
     ] {
         assert_eq!(lowered(held, body), Ok(()), "{body}");
     }
@@ -1782,7 +1782,7 @@ fn a_host_operation_is_supported_exactly_when_a_program_can_perform_it() {
     let read = lowered(
         "StdinBytes",
         "@host.io.stdin",
-        "let _ be await StdinBytes.read(stream 10u64) endlet",
+        "let _ = await StdinBytes.read(stream 10u64)",
     );
     assert_eq!(read, Ok(()));
     for operation in ["io.stdinBytes", "io.stdinText", "random.generateBytes"] {

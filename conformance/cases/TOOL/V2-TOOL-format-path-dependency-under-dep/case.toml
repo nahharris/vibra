@@ -17,4 +17,4 @@ formatted = "formatted.vib"
 code = "@name.unknownSymbol"
 level = "@error"
 source = "dep/money/src/money/cents.vib"
-span = { start = 135, end = 142 }
+span = { start = 123, end = 123 }

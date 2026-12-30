@@ -45,10 +45,10 @@ type Str of (List Char)
     {value: Self} trimmed: Self
     visibility @public
     do
-      let (Str scalars) be value endlet
-      let rest be (withoutLeadingWhitespace scalars) endlet
-      let {_ end} be (Iter.fold rest {0u64 0u64} throughLastNonWhitespace) endlet
-      let (Option.some value = kept) be (List.slice rest 0u64 end) else
+      let (Str scalars) = value
+      let rest = (withoutLeadingWhitespace scalars)
+      let {_ end} = (Iter.fold rest {0u64 0u64} throughLastNonWhitespace)
+      let (Option.some value = kept) = (List.slice rest 0u64 end) otherwise
         return (Str [])
       endlet
       return (Str kept)
@@ -72,8 +72,8 @@ type Str of (List Char)
     fn next
       {value: Self} step: (Option {Item Self})
       do
-        let (Str scalars) be value endlet
-        let (Option.some value = {first rest}) be (Iter.next scalars) else
+        let (Str scalars) = value
+        let (Option.some value = {first rest}) = (Iter.next scalars) otherwise
           return (Option.none)
         endlet
         return (Option.some value = {first (Str rest)})
@@ -155,7 +155,7 @@ endtype
 fn withoutLeadingWhitespace
   {scalars: (List Char)} rest: (List Char)
   do
-    let (Option.some value = {first rest}) be (Iter.next scalars) else
+    let (Option.some value = {first rest}) = (Iter.next scalars) otherwise
       return scalars
     endlet
     if (Char.isAsciiWhitespace first) do
@@ -171,8 +171,8 @@ endfn
 fn throughLastNonWhitespace
   {seen: {U64 U64} scalar: Char} next: {U64 U64}
   do
-    let {count end} be seen endlet
-    let counted be (U64.add count 1u64) endlet
+    let {count end} = seen
+    let counted = (U64.add count 1u64)
     if (Char.isAsciiWhitespace scalar) do
       return {counted end}
     else

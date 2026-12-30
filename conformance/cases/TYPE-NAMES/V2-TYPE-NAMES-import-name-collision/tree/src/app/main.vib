@@ -1,2 +1,2 @@
 use @std.core
-let core: U8 be 1u8 endlet
+let core: U8 = 1u8

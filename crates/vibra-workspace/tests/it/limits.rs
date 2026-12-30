@@ -23,9 +23,9 @@ const SPIN: &str = "proc spin {n: U64} done: Void do\n  \
 
 const SPINS: &str = "test \"spins\" do\n  await (spin 0u64)\nendtest\n";
 
-const PASSES: &str = "test \"passes\" do (assert.true true) endtest\n";
+const PASSES: &str = "test \"passes\" {} do (assert.true true) endtest\n";
 
-const FAILS: &str = "test \"fails\" do (assert.equal 1i32 2i32) endtest\n";
+const FAILS: &str = "test \"fails\" {} do (assert.equal 1i32 2i32) endtest\n";
 
 /// The test module `tests/run.vib`: the assert import, `SPIN`, and `tests`.
 fn module(tests: &[&str]) -> String {
@@ -368,7 +368,7 @@ fn the_observation_records_the_exhausted_item() {
 fn memory_then_work_are_reached_in_the_order_the_items_ran() {
     let grows = "fn grow\n  {items: (List I32)} count: U64\n  do\n    \
                  return (grow (List.concat items items))\nendfn\n\n\
-                 test \"grows\" do (assert.equal 0u64 (grow [1i32])) endtest\n";
+                 test \"grows\" {} do (assert.equal 0u64 (grow [1i32])) endtest\n";
     let run = run(&module(&[grows, SPINS]), 1_000_000);
     assert_eq!(
         outcomes(&run),

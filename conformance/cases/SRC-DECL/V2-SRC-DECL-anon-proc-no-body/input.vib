@@ -1,1 +1,1 @@
-let p: (Proc {Str} Void {Out}) be procLambda {s: Str} r: Void performs {Out} endprocLambda endlet
+let p: (Proc {Str} Void {Out}) = procLambda {s: Str} r: Void performs {Out} endprocLambda

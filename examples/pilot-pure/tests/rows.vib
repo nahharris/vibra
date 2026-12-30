@@ -4,7 +4,7 @@ use @pilot.rows
 
 test "a later row of a key wins and the entries are in key order"
   {} do
-    let index be
+    let index =
       (rows.indexRows
         [
           (rows.Row key = "b" amount = 1i32)
@@ -12,7 +12,6 @@ test "a later row of a key wins and the entries are in key order"
           (rows.Row key = "b" amount = 3i32)
         ]
       )
-    endlet
     (assert.equal [{"a" 2i32} {"b" 3i32}] (Dict.entries index))
 endtest
 

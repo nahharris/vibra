@@ -3,7 +3,7 @@ use @std.assert
 type Point of {x: I32 y: I32} endtype
 
 fn same {expected: Point actual: Point} done: Void do
-    let check: (Fn {Point Point} Void) be assert.equal endlet
+    let check: (Fn {Point Point} Void) = assert.equal
     (check expected actual)
     return void
 endfn

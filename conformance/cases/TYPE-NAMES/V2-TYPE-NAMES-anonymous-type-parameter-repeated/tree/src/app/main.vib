@@ -1,6 +1,6 @@
 fn f
   {} r: I32
   do
-    let id be lambda(V V) {x: V} s: V do return x endlambda endlet
+    let id = lambda(V V) {x: V} s: V do return x endlambda
     return 1i32
 endfn

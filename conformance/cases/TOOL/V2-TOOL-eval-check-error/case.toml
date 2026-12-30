@@ -17,4 +17,4 @@ verdict = "refuted"
 code = "@type.mismatch"
 level = "@error"
 source = "src/app/broken.vib"
-span = { start = 32, end = 36 }
+span = { start = 27, end = 31 }

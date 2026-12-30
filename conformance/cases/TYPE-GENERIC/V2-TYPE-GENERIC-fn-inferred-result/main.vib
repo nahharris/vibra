@@ -1,2 +1,2 @@
-fn main {} r: (Option I32) do let o: (Option I32) be (none) endlet return o endfn
+fn main {} r: (Option I32) do let o: (Option I32) = (none) return o endfn
 fn none(T) {} r: (Option T) do return (Option.none) endfn

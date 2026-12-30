@@ -1,1 +1,1 @@
-let greeting: Str be "é" endlet
+let greeting: Str = "é"

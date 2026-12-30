@@ -7,6 +7,6 @@ proc main
   performs {StdoutText}
   requires false else (ExitCode 9u8)
   do
-    let _ be await (StdoutText.write out "hello\n") endlet
+    let _ = await (StdoutText.write out "hello\n")
     return (ExitCode 0u8)
 endproc

@@ -161,7 +161,7 @@ fn the_transfers_of_pending_work_are_the_operation_and_the_wrapper() {
           if (Equatable.equal n 0i32) do return acc endif
           BODY endfn";
     let step = "t.step(t I32.sub(n 1i32) I32.add(acc 1i32))";
-    let let_ = format!("let x be {step} endlet return x");
+    let let_ = format!("let x = {step} return x");
     let add = format!("return I32.add({step} 0i32)");
     let direct = |body| positioned(body, "", false);
     for (name, source, per_hop) in [
