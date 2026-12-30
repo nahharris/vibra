@@ -117,6 +117,8 @@ pub enum TokenKind {
     CloseBracket,
     /// `:`.
     Colon,
+    /// `=`.
+    Equals,
     /// `.`.
     Dot,
     /// A character that starts no token.
@@ -667,6 +669,7 @@ fn scan_token(
         '[' => (TokenKind::OpenBracket, 1),
         ']' => (TokenKind::CloseBracket, 1),
         ':' => (TokenKind::Colon, 1),
+        '=' => (TokenKind::Equals, 1),
         '.' => (TokenKind::Dot, 1),
         '\0' => (TokenKind::Undecodable, 1),
         '\u{FEFF}' if at == 0 => (TokenKind::Undecodable, character.len_utf8()),

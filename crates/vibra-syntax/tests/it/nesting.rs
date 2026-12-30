@@ -40,8 +40,8 @@ fn a_data_value_is_nested_one_level_in_each_bracket_form() {
     assert_eq!(deepest(&data("1u8")), 0);
     assert_eq!(deepest(&data("[1u8]")), 1);
     assert_eq!(deepest(&data("[[1u8]]")), 2);
-    assert_eq!(deepest(&data("{a: [1u8] b: 2u8}")), 2);
-    assert_eq!(deepest(&data("[\"k\": [1u8]]")), 2);
+    assert_eq!(deepest(&data("{a = [1u8] b = 2u8}")), 2);
+    assert_eq!(deepest(&data("[\"k\" = [1u8]]")), 2);
     // The innermost brackets are tokens of the outer form only.
     assert_eq!(deepest(&data("[[]]")), 1);
 }

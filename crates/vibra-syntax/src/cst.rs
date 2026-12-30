@@ -289,6 +289,7 @@ impl SyntaxKind {
             | TokenKind::OpenBracket
             | TokenKind::CloseBracket
             | TokenKind::Colon
+            | TokenKind::Equals
             | TokenKind::Dot
             | TokenKind::Stray
             | TokenKind::Undecodable => Self::Punctuation,

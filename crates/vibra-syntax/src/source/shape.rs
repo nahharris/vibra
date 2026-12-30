@@ -35,7 +35,7 @@
 //!   `@syntax.invalidForm` once over the balanced parenthesized form.
 //! - `{…}` is a record value when its first entry is labelled, then every
 //!   entry is; `[…]` is a dict when its first entry has a key, then every
-//!   entry has; `[:]` is the empty dict. A pattern brace follows the same
+//!   entry has; `[=]` is the empty dict. A pattern brace follows the same
 //!   rule, and a constructor pattern is positional or labelled. A form that
 //!   breaks its rule is `@syntax.invalidForm` over the form and is kept
 //!   unshaped in an `@error` node.
@@ -300,8 +300,8 @@ impl<'t> Level<'t> {
         self.peek_sig().is_some_and(|item| self.is_mark(item, mark))
     }
 
-    /// Whether the next significant item is a name followed by `:`: a label.
-    fn next_is_label(&self) -> bool {
+    /// Whether the next significant item is a name followed by a slot delimiter.
+    fn next_is_label(&self, delimiter: &str) -> bool {
         let Some(at) = self.next_sig() else {
             return false;
         };
@@ -314,14 +314,14 @@ impl<'t> Level<'t> {
         }) && self
             .sig_from(at + 1)
             .and_then(|colon| self.item(colon))
-            .is_some_and(|colon| self.is_mark(colon, ":"))
+            .is_some_and(|colon| self.is_mark(colon, delimiter))
     }
 
     fn push_diagnostic(&mut self, code: DiagnosticCode, span: ByteSpan, message: &str) {
         self.diagnostics.push(Diagnostic::new(code, span, message));
     }
 
-    /// Reads a label and its `:`; a reserved word is the label, reported.
+    /// Reads a label and its delimiter; a reserved word is the label, reported.
     fn label(&mut self, out: &mut Vec<Slot>) {
         self.trivia(out);
         if let Some(word) = self.bump() {
@@ -1019,7 +1019,7 @@ impl<'t> Level<'t> {
 
     fn argument_entries(&mut self, out: &mut Vec<Slot>) {
         while self.next_sig().is_some() {
-            if self.next_is_label() {
+            if self.next_is_label("=") {
                 self.label(out);
             }
             if !self.expr(out) {
@@ -1030,9 +1030,9 @@ impl<'t> Level<'t> {
     }
 
     fn product_entries(&mut self, out: &mut Vec<Slot>) {
-        let record = self.next_is_label();
+        let record = self.next_is_label("=");
         while self.next_sig().is_some() {
-            if self.next_is_label() != record {
+            if self.next_is_label("=") != record {
                 self.malformed = true;
                 return;
             }
@@ -1047,7 +1047,7 @@ impl<'t> Level<'t> {
     }
 
     fn collection_entries(&mut self, out: &mut Vec<Slot>) {
-        if self.next_is_mark(":") {
+        if self.next_is_mark("=") {
             self.push_next(out);
             if self.next_sig().is_some() {
                 self.malformed = true;
@@ -1060,7 +1060,7 @@ impl<'t> Level<'t> {
                 self.malformed = true;
                 return;
             }
-            let keyed = self.next_is_mark(":");
+            let keyed = self.next_is_mark("=");
             if *dict.get_or_insert(keyed) != keyed {
                 self.malformed = true;
                 return;
@@ -1076,9 +1076,9 @@ impl<'t> Level<'t> {
     }
 
     fn pattern_entries(&mut self, out: &mut Vec<Slot>, labels: bool) {
-        let labelled = self.next_is_label();
+        let labelled = self.next_is_label("=");
         while self.next_sig().is_some() {
-            if self.next_is_label() != labelled || (labelled && !labels) {
+            if self.next_is_label("=") != labelled || (labelled && !labels) {
                 self.malformed = true;
                 return;
             }

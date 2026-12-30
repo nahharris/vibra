@@ -291,7 +291,7 @@ impl<'a> Signature<'a> {
         let items = group_entries(labelled);
         let mut at = 0;
         let mut entries = Vec::new();
-        while let Some(name) = read_label(&items, &mut at, text) {
+        while let Some(name) = read_label(&items, &mut at, text, ":") {
             let Some(ty) = read_type(&items, &mut at, text) else {
                 break;
             };

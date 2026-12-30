@@ -29,7 +29,7 @@ fn accepted(text: &str) -> Document {
 #[test]
 fn every_literal_category_is_a_value() {
     let document = accepted(
-        "{text: \"a\\n\" ch: 'x' n: -7i64 u: 1u8 f: 2.5f64 e: 1e3 b: true a: @std.io v: void}",
+        "{text = \"a\\n\" ch = 'x' n = -7i64 u = 1u8 f = 2.5f64 e = 1e3 b = true a = @std.io v = void}",
     );
     let DataValue::Record(fields) = document.value().unwrap().value() else {
         panic!("a record");
@@ -55,7 +55,7 @@ fn every_literal_category_is_a_value() {
 
 #[test]
 fn the_brace_and_bracket_forms_are_their_productions() {
-    let document = accepted("[{1i32 \"a\"}  {} [] [:] [\"k\": {x: 1u8}]]");
+    let document = accepted("[{1i32 \"a\"}  {} [] [=] [\"k\" = {x = 1u8}]]");
     let root = document.root().unwrap();
     assert_eq!(root.kind(), SyntaxKind::Data);
     let list = &root.children()[0];
@@ -96,6 +96,16 @@ fn a_bracket_separates_adjacent_values() {
 }
 
 #[test]
+fn assignments_reject_old_delimiters_and_mixed_entries() {
+    for input in ["{x: 1}", "[:]", "[1: 2]", "[1 = 2 3]", "{x = 1 y}", "(f x)"] {
+        let document = data(input);
+        assert!(!document.diagnostics().is_empty(), "{input}");
+        assert!(document.value().is_none(), "{input}");
+    }
+    accepted("{x=1 y=[=] z=[{a=1}=2]}");
+}
+
+#[test]
 fn a_document_is_exactly_one_value() {
     assert_eq!(
         codes(data("{} {}").diagnostics()),
@@ -111,66 +121,66 @@ fn a_document_is_exactly_one_value() {
 #[test]
 fn identifiers_doc_strings_and_applications_are_not_data() {
     assert_eq!(
-        codes(data("{a: foo}").diagnostics()),
-        [(SyntaxInvalidForm, 4, 7)]
+        codes(data("{a = foo}").diagnostics()),
+        [(SyntaxInvalidForm, 5, 8)]
     );
     assert_eq!(
-        codes(data("{a: Option.some(value: 1i32)}").diagnostics()),
-        [(SyntaxInvalidForm, 4, 10)]
+        codes(data("{a = Option.some(value = 1i32)}").diagnostics()),
+        [(SyntaxInvalidForm, 5, 11)]
     );
     assert_eq!(
-        codes(data("{a: \"\"\"x\"\"\"}").diagnostics()),
-        [(SyntaxInvalidForm, 4, 11)]
+        codes(data("{a = \"\"\"x\"\"\"}").diagnostics()),
+        [(SyntaxInvalidForm, 5, 12)]
     );
     // A malformed name is reported once as a name, as a field name and as a
     // value.
     assert_eq!(
-        codes(data("{my_field: 1u8}").diagnostics()),
+        codes(data("{my_field = 1u8}").diagnostics()),
         [(SyntaxInvalidName, 1, 9)]
     );
     assert_eq!(
-        codes(data("{a: my_field}").diagnostics()),
-        [(SyntaxInvalidName, 4, 12)]
+        codes(data("{a = my_field}").diagnostics()),
+        [(SyntaxInvalidName, 5, 13)]
     );
     // The application's tokens are kept inside one error node.
-    let document = data("{a: Option.some(value: 1i32)}");
+    let document = data("{a = Option.some(value = 1i32)}");
     let field = &document.root().unwrap().children()[0].children()[1];
     assert_eq!(field.kind(), SyntaxKind::Field);
     let error = field.children().last().unwrap();
     assert_eq!(error.kind(), SyntaxKind::Error);
-    assert_eq!(error.span(), ByteSpan::new(4, 28));
+    assert_eq!(error.span(), ByteSpan::new(5, 30));
 }
 
 #[test]
 fn repeated_fields_and_keys_are_reported_at_the_later_one() {
     assert_eq!(
-        codes(data("{a: 1u8 a: 2u8}").diagnostics()),
-        [(DataDuplicateField, 8, 9)]
+        codes(data("{a = 1u8 a = 2u8}").diagnostics()),
+        [(DataDuplicateField, 9, 10)]
     );
     assert_eq!(
-        codes(data("[\"a\": 1u8 \"\\u{61}\": 2u8]").diagnostics()),
-        [(DataDuplicateKey, 10, 18)]
+        codes(data("[\"a\" = 1u8 \"\\u{61}\" = 2u8]").diagnostics()),
+        [(DataDuplicateKey, 11, 19)]
     );
     // Without a schema the written suffix is part of a number's value.
-    accepted("[1: \"a\" 1u8: \"b\"]");
+    accepted("[1 = \"a\" 1u8 = \"b\"]");
     assert_eq!(
-        codes(data("[1u8: \"a\" 01u8: \"b\"]").diagnostics()),
-        [(DataDuplicateKey, 10, 14)]
+        codes(data("[1u8 = \"a\" 01u8 = \"b\"]").diagnostics()),
+        [(DataDuplicateKey, 11, 15)]
     );
     assert_eq!(
-        codes(data("[{a: 1 b: 2}: 0 {b: 2 a: 1}: 1]").diagnostics()),
-        [(DataDuplicateKey, 16, 27)]
+        codes(data("[{a = 1 b = 2} = 0 {b = 2 a = 1} = 1]").diagnostics()),
+        [(DataDuplicateKey, 19, 32)]
     );
-    accepted("[0.0f64: 1 -0.0f64: 2]");
+    accepted("[0.0f64 = 1 -0.0f64 = 2]");
 }
 
 #[test]
 fn a_crossed_closer_closes_the_open_form_of_its_kind() {
-    let document = data("{a: [1u8 2u8}");
+    let document = data("{a = [1u8 2u8}");
     let diagnostics = document.diagnostics();
-    assert_eq!(codes(diagnostics), [(SyntaxUnmatchedDelimiter, 12, 13)]);
+    assert_eq!(codes(diagnostics), [(SyntaxUnmatchedDelimiter, 13, 14)]);
     assert_eq!(diagnostics[0].related().len(), 1);
-    assert_eq!(diagnostics[0].related()[0].span, ByteSpan::new(4, 5));
+    assert_eq!(diagnostics[0].related()[0].span, ByteSpan::new(5, 6));
     let record = &document.root().unwrap().children()[0];
     assert_eq!(record.kind(), SyntaxKind::Record);
     let list = record.children()[1].children().last().unwrap();
@@ -181,7 +191,7 @@ fn a_crossed_closer_closes_the_open_form_of_its_kind() {
 
 #[test]
 fn an_open_form_at_the_end_is_missing_its_closer() {
-    let document = data("{a: 1u8");
+    let document = data("{a = 1u8");
     assert_eq!(
         codes(document.diagnostics()),
         [(SyntaxUnmatchedDelimiter, 0, 1)]
@@ -259,18 +269,18 @@ fn deep_nesting_is_parsed_compared_and_dropped_without_recursion() {
 
 #[test]
 fn decoded_equality_ignores_spelling_and_record_order_only() {
-    let a = accepted("{x: \"a\" y: [1u8 2.50]}");
-    let b = accepted("{y: [01u8 2.5] x: \"\\u{61}\"}");
-    let c = accepted("{y: [1 2.5] x: \"a\"}");
-    let d = accepted("{y: [2u8 1u8] x: \"a\"}");
+    let a = accepted("{x = \"a\" y = [1u8 2.50]}");
+    let b = accepted("{y = [01u8 2.5] x = \"\\u{61}\"}");
+    let c = accepted("{y = [1 2.5] x = \"a\"}");
+    let d = accepted("{y = [2u8 1u8] x = \"a\"}");
     let same = |left: &Document, right: &Document| {
         left.value().unwrap().decoded_eq(right.value().unwrap())
     };
     assert!(same(&a, &b));
     assert!(!same(&a, &c), "a suffix is part of the value");
     assert!(!same(&a, &d), "a list keeps its order");
-    let e = accepted("[\"k\": 1 \"j\": [:]]");
-    let f = accepted("[\"j\": [:] \"k\": 1]");
+    let e = accepted("[\"k\" = 1 \"j\" = [=]]");
+    let f = accepted("[\"j\" = [=] \"k\" = 1]");
     assert!(same(&e, &f), "a dict is its set of entries");
 }
 
@@ -279,13 +289,13 @@ fn numbers_beyond_a_host_type_are_compared_exactly() {
     // A grammar-only reader has no range check; two written values that
     // overflow the host float, or whose exponent overflows 64 bits, are not
     // equal unless their exact values are.
-    accepted("[1e999f64: 0u8 1e998f64: 1u8]");
-    accepted("[1e39f32: 0u8 1e40f32: 1u8]");
-    accepted("[1e9223372036854775808: 0u8 1e9223372036854775809: 1u8]");
-    let text = "[1e999f64: 0u8 10e998f64: 1u8]";
+    accepted("[1e999f64 = 0u8 1e998f64 = 1u8]");
+    accepted("[1e39f32 = 0u8 1e40f32 = 1u8]");
+    accepted("[1e9223372036854775808 = 0u8 1e9223372036854775809 = 1u8]");
+    let text = "[1e999f64 = 0u8 10e998f64 = 1u8]";
     assert_eq!(
         codes(data(text).diagnostics()),
-        [(DataDuplicateKey, 15, 24)]
+        [(DataDuplicateKey, 16, 25)]
     );
 }
 

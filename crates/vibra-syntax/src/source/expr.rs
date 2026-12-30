@@ -53,17 +53,18 @@ pub(crate) fn is_word(node: &CstNode, text: &str, word: &str) -> bool {
     node.kind() == SyntaxKind::ReservedWord && node.text(text) == word
 }
 
-/// The label at `items[*at]`, a name followed by `:`; moves past both.
+/// The label at `items[*at]`, a name followed by the slot delimiter; moves past both.
 pub(crate) fn read_label<'a>(
     items: &[&'a CstNode],
     at: &mut usize,
     text: &'a str,
+    delimiter: &str,
 ) -> Option<Ident<'a>> {
     let name = items.get(*at)?;
     if !name.kind().is_leaf()
         || !items
             .get(*at + 1)
-            .is_some_and(|colon| is_mark(colon, text, ":"))
+            .is_some_and(|mark| is_mark(mark, text, delimiter))
     {
         return None;
     }
@@ -252,7 +253,7 @@ fn arguments<'a>(paren: &'a CstNode, text: &'a str) -> Vec<Argument<'a>> {
     let mut out = Vec::new();
     let mut at = 0;
     while at < items.len() {
-        let label = read_label(&items, &mut at, text);
+        let label = read_label(&items, &mut at, text, "=");
         let Some(value) = read_expr(&items, &mut at, text) else {
             break;
         };
@@ -274,7 +275,7 @@ pub enum Primary<'a> {
     Record(Vec<(Ident<'a>, Expr<'a>)>),
     /// `[a b]`.
     List(Vec<Expr<'a>>),
-    /// `[key: value …]`, `[:]` when empty.
+    /// `[key = value …]`, `[=]` when empty.
     Dict(Vec<(Expr<'a>, Expr<'a>)>),
     /// `if … endif`.
     If(If<'a>),
@@ -312,7 +313,7 @@ fn product<'a>(brace: &'a CstNode, text: &'a str) -> Primary<'a> {
     let mut fields = Vec::new();
     let mut components = Vec::new();
     while at < items.len() {
-        let label = read_label(&items, &mut at, text);
+        let label = read_label(&items, &mut at, text, "=");
         let Some(value) = read_expr(&items, &mut at, text) else {
             break;
         };
@@ -330,14 +331,14 @@ fn product<'a>(brace: &'a CstNode, text: &'a str) -> Primary<'a> {
 
 fn collection<'a>(bracket: &'a CstNode, text: &'a str) -> Primary<'a> {
     let items = group_entries(bracket);
-    if matches!(items.as_slice(), [colon] if is_mark(colon, text, ":")) {
+    if matches!(items.as_slice(), [colon] if is_mark(colon, text, "=")) {
         return Primary::Dict(Vec::new());
     }
     let mut at = 0;
     let mut elements = Vec::new();
     let mut entries = Vec::new();
     while let Some(key) = read_expr(&items, &mut at, text) {
-        if items.get(at).is_some_and(|colon| is_mark(colon, text, ":")) {
+        if items.get(at).is_some_and(|colon| is_mark(colon, text, "=")) {
             at += 1;
             let Some(value) = read_expr(&items, &mut at, text) else {
                 break;

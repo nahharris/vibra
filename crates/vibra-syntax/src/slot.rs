@@ -1463,8 +1463,8 @@ pub fn compose(
                     ComposeError("the container is no node".to_owned())
                 })?;
                 let plan = plans.entry(path.clone()).or_default();
-                // The `:` of an empty dict `[:]` marks it empty: the first
-                // entries take its place, so the composed dict holds no `:`
+                // The `=` of an empty dict `[=]` marks it empty: the first
+                // entries take its place, so the composed dict holds no `=`
                 // beside an entry.
                 if node.kind() == SyntaxKind::Dict
                     && fragment.nodes.iter().any(|item| !is_trivia(item))
@@ -1472,13 +1472,13 @@ pub fn compose(
                         .children()
                         .iter()
                         .any(|child| child.kind() == SyntaxKind::Entry)
-                    && let Some(colon) = node
+                    && let Some(equals) = node
                         .children()
                         .iter()
-                        .position(|child| child.text(text) == ":")
-                    && !plan.replaced.iter().any(|(first, ..)| *first == colon)
+                        .position(|child| child.text(text) == "=")
+                    && !plan.replaced.iter().any(|(first, ..)| *first == equals)
                 {
-                    plan.replaced.push((colon, colon + 1, Vec::new()));
+                    plan.replaced.push((equals, equals + 1, Vec::new()));
                 }
                 let items = fragment
                     .nodes
