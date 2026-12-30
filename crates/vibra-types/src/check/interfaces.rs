@@ -597,7 +597,7 @@ impl<'a> Program<'a> {
         };
         let binders = data.params.clone();
         let binder_spans = data
-            .view
+            .view?
             .params()
             .iter()
             .map(|param| param.span())
@@ -1576,7 +1576,7 @@ fn associated_reference(
                 pending.extend(labelled.into_iter().map(|(_, ty)| ty));
             }
             Some(TypeForm::Tuple(components)) => pending.extend(components),
-            Some(TypeForm::Record(fields)) => {
+            Some(TypeForm::Record(fields) | TypeForm::Enum(fields)) => {
                 pending.extend(fields.into_iter().map(|(_, ty)| ty))
             }
             Some(

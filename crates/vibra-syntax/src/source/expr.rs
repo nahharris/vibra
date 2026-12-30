@@ -315,6 +315,8 @@ fn arguments<'a>(paren: &'a CstNode, text: &'a str) -> Vec<Argument<'a>> {
 pub enum Primary<'a> {
     /// A callee with its own prefix, as in `(try factory x)`.
     Operand(Expr<'a>),
+    /// A case whose enum comes from the expected type.
+    Anonymous(Ident<'a>),
     /// A name.
     Name(Ident<'a>),
     /// A string, character, integer, float, or atom literal, or `void`.
@@ -340,6 +342,9 @@ pub enum Primary<'a> {
 impl<'a> Primary<'a> {
     fn of(node: &'a CstNode, text: &'a str) -> Option<Self> {
         Some(match node.kind() {
+            SyntaxKind::Path => {
+                Self::Anonymous(name_of(node.children().last()?, text)?)
+            }
             SyntaxKind::Identifier => Self::Name(name_of(node, text)?),
             SyntaxKind::String
             | SyntaxKind::Character
@@ -541,7 +546,9 @@ impl<'a> MatchArm<'a> {
         let items = significant(self.node);
         let mut at = 1;
         read_pattern(&items, &mut at, self.text)?;
-        if items.get(at)?.text(self.text) != "when" {return None;}
+        if items.get(at)?.text(self.text) != "when" {
+            return None;
+        }
         at += 1;
         read_expr(&items, &mut at, self.text)
     }

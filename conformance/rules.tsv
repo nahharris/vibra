@@ -277,6 +277,8 @@ V2-TYPE-CONTROL-never-join	active	02-type-system.md#return-and-never
 V2-TYPE-CONTROL-match-bool	active	02-type-system.md#coverage
 V2-TYPE-CONTROL-match-guarded-partial	active	02-type-system.md#coverage
 V2-TYPE-CONTROL-match-guarded	active	02-type-system.md#coverage
+V2-TYPE-CONTROL-match-anonymous	active	02-type-system.md#structural-and-declared-enums
+V2-TYPE-CONTROL-match-anonymous-untyped	active	02-type-system.md#structural-and-declared-enums
 V2-TYPE-CONTROL-match-positional	active	02-type-system.md#structural-and-declared-enums
 V2-TYPE-CONTROL-match-non-exhaustive	active	02-type-system.md#coverage
 V2-TYPE-CONTROL-match-unreachable	active	02-type-system.md#coverage

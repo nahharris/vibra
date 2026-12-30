@@ -1,0 +1,1 @@
+fn main {} n: I32 do let a = (.hit 2i32) return 1i32 endfn

@@ -2879,7 +2879,7 @@ fn invariants<'v>(
                     name: data.name.clone(),
                     name_span: data
                         .view
-                        .name()
+                        .and_then(|v| v.name())
                         .map_or_else(|| ByteSpan::empty_at(0), |name| name.span()),
                     entry: context.predicate_entry(*ty),
                     body,

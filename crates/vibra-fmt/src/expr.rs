@@ -249,6 +249,7 @@ fn tokens<'a>(nodes: &[&'a CstNode], text: &str, next: &mut Vec<Work<'a>>) {
 /// Schedules one form node.
 fn form<'a>(node: &'a CstNode, text: &str, next: &mut Vec<Work<'a>>) -> Option<()> {
     match node.kind() {
+        SyntaxKind::Path => next.push(Work::Tokens(vec![node])),
         SyntaxKind::Postfix => {
             let items = significant(node);
             let (primary, suffixes) = items.split_first()?;

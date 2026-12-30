@@ -797,6 +797,16 @@ mod tests {
     }
 
     #[test]
+    fn anonymous_enum_keeps_its_case_head() {
+        let source =
+            "fn pick {} item: enum {hit: I32 miss: {}} do return (.hit 1i32) endfn";
+        let printed = layout(source);
+        assert!(printed.contains("enum {hit: I32 miss: {}}"), "{printed}");
+        assert!(printed.contains("(.hit 1i32)"), "{printed}");
+        assert_eq!(layout(&printed), printed);
+    }
+
+    #[test]
     fn an_enum_fits_on_one_line() {
         assert_eq!(
             layout("type Color = enum {red:{} green:{}}"),

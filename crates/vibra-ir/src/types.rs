@@ -975,6 +975,9 @@ impl fmt::Display for Type {
                 write!(formatter, "(Intent {} {})", intent.result, intent.effects)
             }
             Self::Declared(id, arguments) => {
+                if let Some(text) = enum_display(id.path(), arguments) {
+                    return formatter.write_str(&text);
+                }
                 if arguments.is_empty() {
                     return formatter.write_str(id.name());
                 }
@@ -1034,4 +1037,38 @@ mod tests {
         assert!(!is_atom_path("std.\"io\""));
         assert!(!is_atom_path("k.(1)"));
     }
+}
+
+/// Decode the canonical anonymous enum path for source diagnostics.
+fn enum_display(path: &str, arguments: &[Type]) -> Option<String> {
+    let mut parts = path.strip_prefix("enum.Case.")?.split(".Case.");
+    let mut slots = arguments.iter();
+    let mut cases = Vec::new();
+    for case in &mut parts {
+        let mut fields = case.split('.');
+        let name = fields.next()?;
+        let payload = match fields.next()? {
+            "Empty" => "{}".to_owned(),
+            "Arg" => slots.next()?.to_string(),
+            "Fields" => {
+                let mut entries = Vec::new();
+                for field in fields.by_ref() {
+                    entries.push(format!("{field}: {}", slots.next()?));
+                }
+                if entries.is_empty() {
+                    return None;
+                }
+                format!("{{{}}}", entries.join(" "))
+            }
+            _ => return None,
+        };
+        if fields.next().is_some() {
+            return None;
+        }
+        cases.push(format!("{name}: {payload}"));
+    }
+    slots
+        .next()
+        .is_none()
+        .then(|| format!("enum {{{}}}", cases.join(" ")))
 }

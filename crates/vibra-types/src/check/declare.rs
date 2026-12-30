@@ -166,7 +166,8 @@ pub(crate) enum TypeKind {
 pub(crate) struct TypeData<'a> {
     pub(crate) module: usize,
     pub(crate) name: String,
-    pub(crate) view: TypeDecl<'a>,
+    pub(crate) view: Option<TypeDecl<'a>>,
+    pub(crate) origin: ByteSpan,
     pub(crate) identity: String,
     pub(crate) kind: TypeKind,
     /// The checked IR identity of a declared type.
@@ -657,7 +658,8 @@ impl<'a> Program<'a> {
                     self.types.push(TypeData {
                         module: module_index,
                         name: type_name.clone(),
-                        view: decl,
+                        view: Some(decl),
+                        origin: decl.construct().span(),
                         identity: identity("", "@type", name.text()),
                         kind: TypeKind::Unsupported,
                         id: None,
@@ -1192,6 +1194,14 @@ impl<'a> Program<'a> {
                     .map(|component| self.written_at(module, component, scope))
                     .collect::<Result<Vec<_>, _>>()?,
             )),
+            TypeForm::Enum(_) => {
+                let (id, _, args) = enum_shape(written)?;
+                let arguments = args
+                    .into_iter()
+                    .map(|arg| self.written_at(module, arg, scope))
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(Type::Declared(id, arguments))
+            }
             TypeForm::Record(fields) => {
                 let mut seen: BTreeMap<&str, ByteSpan> = BTreeMap::new();
                 for (name, _) in &fields {
@@ -1268,10 +1278,13 @@ impl<'a> Program<'a> {
             // states the type's invariant, whose predicate the bodies pass
             // checks. A `where` on a variant is a fault at the `where`, and
             // the variant is read without it.
-            let invariant = data.view.invariant();
-            let of_body = matches!(data.view.body(), Some(TypeBody::Of(_)));
+            let Some(view) = data.view else {
+                continue;
+            };
+            let invariant = view.invariant();
+            let of_body = matches!(view.body(), Some(TypeBody::Of(_)));
             if let Some(section) = invariant
-                && matches!(data.view.body(), Some(TypeBody::Cases(_)))
+                && matches!(view.body(), Some(TypeBody::Cases(_)))
             {
                 invalid.push((
                     data.module,
@@ -1284,8 +1297,8 @@ impl<'a> Program<'a> {
                 ));
             }
             let stated = invariant.filter(|_| of_body);
-            let plain = bounds_are_any(data.view.given());
-            let kind = match data.view.body() {
+            let plain = bounds_are_any(view.given());
+            let kind = match view.body() {
                 Some(TypeBody::Intrinsic(tag))
                     if plain && embedded && invariant.is_none() =>
                 {
@@ -1330,6 +1343,7 @@ impl<'a> Program<'a> {
         for (module, diagnostic) in invalid {
             self.fault(module, diagnostic);
         }
+        self.register_enums();
         self.ordered = self.ordered_receivers(pending_impls);
         let mut faults = Vec::new();
         loop {
@@ -1384,7 +1398,7 @@ impl<'a> Program<'a> {
                 continue;
             }
             let module = data.module;
-            let span = data.view.construct().span();
+            let span = data.origin;
             let what = format!("the type `{}`", data.name);
             self.unsupported(module, span, &what);
         }
@@ -1396,7 +1410,10 @@ impl<'a> Program<'a> {
     fn type_bounds(&mut self) {
         let mut read = Vec::new();
         for (index, data) in self.types.iter().enumerate() {
-            if data.view.given().is_none()
+            let Some(view) = data.view else {
+                continue;
+            };
+            if view.given().is_none()
                 || matches!(data.kind, TypeKind::Unsupported | TypeKind::Faulty)
             {
                 continue;
@@ -1407,13 +1424,8 @@ impl<'a> Program<'a> {
                 binders: &data.params,
                 associated: &[],
             };
-            let bounds = self.read_bounds(
-                data.module,
-                data.view.given(),
-                &data.params,
-                0,
-                scope,
-            );
+            let bounds =
+                self.read_bounds(data.module, view.given(), &data.params, 0, scope);
             read.push((index, bounds));
         }
         for (index, bounds) in read {
@@ -1428,7 +1440,7 @@ impl<'a> Program<'a> {
                 }
                 Err(why) => {
                     let module = data.module;
-                    let span = data.view.construct().span();
+                    let span = data.origin;
                     let what = format!("the bounds of `{}`", data.name);
                     self.no_type(module, span, &what, why);
                 }
@@ -1483,7 +1495,10 @@ impl<'a> Program<'a> {
             binders: &data.params,
             associated: &[],
         };
-        match data.view.body() {
+        let Some(view) = data.view else {
+            return Ok(data.kind.clone());
+        };
+        match view.body() {
             Some(TypeBody::Cases(cases)) => {
                 let mut read = Vec::new();
                 for case in cases {
@@ -1987,7 +2002,7 @@ pub(crate) fn written_depth(written: TypeExpr<'_>) -> usize {
                 .chain(labelled.into_iter().map(|(_, ty)| ty))
                 .collect(),
             Some(TypeForm::Tuple(components)) => components,
-            Some(TypeForm::Record(fields)) => {
+            Some(TypeForm::Record(fields) | TypeForm::Enum(fields)) => {
                 fields.into_iter().map(|(_, ty)| ty).collect()
             }
             Some(
@@ -2058,4 +2073,120 @@ fn holds_callable(ty: &Type) -> bool {
         callable |= matches!(inner, Type::Fn(_) | Type::Proc(_) | Type::Intent(_));
     });
     callable
+}
+
+// Intern one generic IR definition per structural shape. The actual slot
+// types are arguments, so substitution preserves the written calling convention.
+fn enum_shape(
+    written: TypeExpr<'_>,
+) -> Result<(TypeId, Vec<CaseData>, Vec<TypeExpr<'_>>), NoType> {
+    use sha2::{Digest, Sha256};
+    let Some(TypeForm::Enum(mut cases)) = written.form() else {
+        return Err(NoType::Unresolved);
+    };
+    cases.sort_by_key(|(name, _)| name.text());
+    let mut slots = Vec::new();
+    let mut layout = Vec::new();
+    let mut key = String::from("enum");
+    let mut seen = BTreeMap::new();
+    for (name, ty) in cases {
+        if let Some(previous) = seen.insert(name.text(), name.span()) {
+            return Err(NoType::Fault(Box::new(
+                Diagnostic::new(
+                    DiagnosticCode::NameRedeclaration,
+                    name.span(),
+                    "duplicate enum case",
+                )
+                .with_related(previous, "first case"),
+            )));
+        }
+        key.push_str(".Case.");
+        key.push_str(name.text());
+        let mut fields = Vec::new();
+        match ty.form() {
+            Some(TypeForm::Tuple(items)) if items.is_empty() => key.push_str(".Empty"),
+            Some(TypeForm::Record(mut named)) => {
+                key.push_str(".Fields");
+                named.sort_by_key(|(field, _)| field.text());
+                let mut labels = BTreeMap::new();
+                for (label, field) in named {
+                    if let Some(previous) = labels.insert(label.text(), label.span()) {
+                        return Err(NoType::Fault(Box::new(
+                            Diagnostic::new(
+                                DiagnosticCode::NameRedeclaration,
+                                label.span(),
+                                "duplicate payload field",
+                            )
+                            .with_related(previous, "first field"),
+                        )));
+                    }
+                    key.push('.');
+                    key.push_str(label.text());
+                    fields.push((label.text().to_owned(), Type::Binder(slots.len())));
+                    slots.push(field);
+                }
+            }
+            Some(_) => {
+                key.push_str(".Arg");
+                fields.push((
+                    vibra_ir::Case::POSITIONAL.to_owned(),
+                    Type::Binder(slots.len()),
+                ));
+                slots.push(ty);
+            }
+            None => return Err(NoType::Unresolved),
+        }
+        layout.push(CaseData {
+            name: name.text().to_owned(),
+            fields: (!fields.is_empty()).then_some(fields),
+        });
+    }
+    let digest = format!("{:x}", Sha256::digest(key.as_bytes()));
+    let id = TypeId::new(key, format!("sha256:{digest}"))
+        .map_err(|_| NoType::Unsupported)?;
+    Ok((id, layout, slots))
+}
+
+impl Program<'_> {
+    fn register_enums(&mut self) {
+        let mut known = BTreeSet::new();
+        for (module, unit) in self.modules.iter().enumerate() {
+            if !unit.in_scope {
+                continue;
+            }
+            let Some(source) = unit.view.as_ref() else {
+                continue;
+            };
+            let mut walk = vec![source.root()];
+            while let Some(node) = walk.pop() {
+                if node.children().is_empty() {
+                    continue;
+                }
+                walk.extend(node.children().iter().rev());
+                for written in TypeExpr::enums_in(node, source.text()) {
+                    let Ok((id, cases, slots)) = enum_shape(written) else {
+                        continue;
+                    };
+                    if !known.insert(id.clone()) {
+                        continue;
+                    }
+                    self.types.push(TypeData {
+                        module,
+                        name: id.path().to_owned(),
+                        origin: written.span(),
+                        view: None,
+                        identity: id.seed().to_owned(),
+                        id: Some(id),
+                        kind: TypeKind::Variant(cases),
+                        params: (0..slots.len()).map(|i| format!("T{i}")).collect(),
+                        bounds: vec![None; slots.len()],
+                        representation_public: true,
+                        invariant: false,
+                        fallible: false,
+                        members: BTreeMap::new(),
+                    });
+                }
+            }
+        }
+    }
 }

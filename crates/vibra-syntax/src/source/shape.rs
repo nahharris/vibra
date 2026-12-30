@@ -704,6 +704,11 @@ impl<'t> Level<'t> {
     fn type_end(&self) -> Option<usize> {
         let first = self.next_sig()?;
         let item = self.item(first)?;
+        if item.node.text(self.text) == "enum" {
+            let cases = self.sig_from(first + 1)?;
+            return (self.item(cases)?.node.kind() == SyntaxKind::Brace)
+                .then_some(cases + 1);
+        }
         if item.keyword {
             return None;
         }
@@ -807,13 +812,28 @@ impl<'t> Level<'t> {
                     self.malformed = true;
                 }
             }
-            if self.peek_sig().is_some_and(|item| item.node.kind()==SyntaxKind::Identifier && item.node.text(self.text)=="when") {
+            if self.peek_sig().is_some_and(|item| {
+                item.node.kind() == SyntaxKind::Identifier
+                    && item.node.text(self.text) == "when"
+            }) {
                 self.push_next(&mut arm);
-                if !self.expr(&mut arm) { self.malformed=true; }
+                if !self.expr(&mut arm) {
+                    self.malformed = true;
+                }
             }
-            if self.next_is_word("do") { self.push_next(&mut arm); } else { self.malformed=true; }
-            self.body(&mut arm, &|level,item| is_case(level,item) || level.is_word(item,"endcase"));
-            if self.next_is_word("endcase") { self.push_next(&mut arm); } else { self.malformed=true; }
+            if self.next_is_word("do") {
+                self.push_next(&mut arm);
+            } else {
+                self.malformed = true;
+            }
+            self.body(&mut arm, &|level, item| {
+                is_case(level, item) || level.is_word(item, "endcase")
+            });
+            if self.next_is_word("endcase") {
+                self.push_next(&mut arm);
+            } else {
+                self.malformed = true;
+            }
             out.push(Slot::Wrap(SyntaxKind::Arm, arm, at));
             arms += 1;
         }
@@ -893,7 +913,9 @@ impl<'t> Level<'t> {
             return;
         }
         self.push_next(out);
-        if !self.expr(out) { self.malformed = true; }
+        if !self.expr(out) {
+            self.malformed = true;
+        }
         self.sections(out, admissible_sections("let").unwrap_or_default());
     }
 
@@ -923,7 +945,6 @@ impl<'t> Level<'t> {
                 out.push(Slot::Ready(error_node(region)));
             }
         }
-
     }
 
     /// Shapes a section whose operand is one token: `doc` and its doc
@@ -976,8 +997,36 @@ impl<'t> Level<'t> {
 
     // Groups.
 
+    fn anonymous_head(&mut self, out: &mut Vec<Slot>, call: bool) -> bool {
+        if !self.next_is_mark(".") {
+            return false;
+        }
+        self.trivia(out);
+        let Some(dot) = self.bump() else { return false };
+        let at = dot.span().start();
+        if !self.peek_sig().is_some_and(|item| {
+            item.node.kind() == SyntaxKind::Identifier
+                && item.node.span().start() == dot.span().end()
+        }) {
+            self.malformed = true;
+            out.push(Slot::Ready(dot));
+            return true;
+        }
+        let mut parts = vec![Slot::Ready(dot)];
+        self.push_next(&mut parts);
+        let path = Slot::Wrap(SyntaxKind::Path, parts, at);
+        out.push(if call {
+            Slot::Wrap(SyntaxKind::Postfix, vec![path], at)
+        } else {
+            path
+        });
+        true
+    }
+
     fn argument_entries(&mut self, out: &mut Vec<Slot>) {
-        if self.next_is_label("=") || !self.expr(out) {
+        if !self.anonymous_head(out, true)
+            && (self.next_is_label("=") || !self.expr(out))
+        {
             self.malformed = true;
             return;
         }
@@ -1152,8 +1201,11 @@ fn visit(
         _ => {}
     }
     if let Some((construct, message)) = construct_role(role) {
-        let short = matches!(role,Role::Let|Role::ModuleLet) && children.last().is_some_and(|n| n.kind()!=SyntaxKind::Missing && n.text(text)!="endlet");
-        let closer = if short {None} else {children.pop()};
+        let short = matches!(role, Role::Let | Role::ModuleLet)
+            && children.last().is_some_and(|n| {
+                n.kind() != SyntaxKind::Missing && n.text(text) != "endlet"
+            });
+        let closer = if short { None } else { children.pop() };
         let mut rest = children.into_iter();
         let opener = rest.next();
         let start = opener
@@ -1205,7 +1257,9 @@ fn visit(
         Role::Product => level.product_entries(&mut slots),
         Role::Collection => level.collection_entries(&mut slots),
         Role::PatternArguments => {
-            if level
+            if level.anonymous_head(&mut slots, false) {
+                level.pattern_entries(&mut slots, true);
+            } else if level
                 .peek_sig()
                 .is_some_and(|item| item.node.kind() == SyntaxKind::Identifier)
             {
@@ -1325,7 +1379,11 @@ pub(crate) fn shape_where_operand(
         if !level.expr(&mut slots) {
             level.malformed = true;
         }
-        if level.next_is_word("endinvariant"){level.push_next(&mut slots);}else{level.malformed=true;}
+        if level.next_is_word("endinvariant") {
+            level.push_next(&mut slots);
+        } else {
+            level.malformed = true;
+        }
     }
     level.rest(&mut slots);
     sink.append(&mut level.diagnostics);

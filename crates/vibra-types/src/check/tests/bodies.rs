@@ -423,3 +423,85 @@ endfn\n";
         faults(generic)
     );
 }
+
+#[test]
+fn anonymous_enum_roundtrip() {
+    let source = "fn read {item: enum {miss: {} hit: I32}} n: I32 do
+        return match item
+            case (.hit x) do x endcase
+            case (.miss) do 0i32 endcase
+        endmatch
+    endfn
+    fn main {} n: I32 do
+        let item: enum {hit: I32 miss: {}} = (.hit 6i32)
+        return (read item)
+    endfn";
+    assert_eq!(run(source).as_deref(), Ok(value("i32", "6i32").as_str()));
+}
+
+#[test]
+fn anonymous_enum_requires_owner() {
+    for (src, expected) in [
+        (
+            "fn main {} n: I32 do let a = (.hit 2i32) return 1i32 endfn",
+            DiagnosticCode::TypeAmbiguousInference,
+        ),
+        (
+            "type A = enum {hit: I32} fn main {} n: A do return (.hit 2i32) endfn",
+            DiagnosticCode::TypeMismatch,
+        ),
+    ] {
+        assert!(
+            faults(src).iter().any(|(code, _)| *code == expected),
+            "{:?}",
+            faults(src)
+        );
+    }
+}
+
+#[test]
+fn anonymous_enum_named_slots_and_context() {
+    let source = "fn pick {} item: enum {hit: {y: I32 x: I32} miss: {}} do
+        return (.hit y = 2i32 x = 5i32)
+    endfn
+    fn read {item: enum {miss: {} hit: {x: I32 y: I32}}} n: I32 do
+        return match item
+            case (.hit x = a) do a endcase
+            case (.miss) do 0i32 endcase
+        endmatch
+    endfn
+    fn main {} n: I32 do return (I32.add (read (pick)) (read (.miss))) endfn";
+    assert_eq!(run(source).as_deref(), Ok(value("i32", "5i32").as_str()));
+}
+
+#[test]
+fn anonymous_enum_rejections() {
+    for (src, code) in [
+        (
+            "fn f {} x: enum {a: {} a: I32} do return (.a) endfn",
+            DiagnosticCode::NameRedeclaration,
+        ),
+        (
+            "fn f {} x: enum {a: {}} do return (.b) endfn",
+            DiagnosticCode::TypeMismatch,
+        ),
+        (
+            "fn f {} x: enum {a: {}} do return (.a 2i32) endfn",
+            DiagnosticCode::TypeArgumentMismatch,
+        ),
+    ] {
+        assert!(
+            faults(src).iter().any(|(found, _)| *found == code),
+            "{src}: {:?}",
+            faults(src)
+        );
+    }
+}
+
+#[test]
+fn anonymous_enum_missing_case() {
+    let notes = uncovered(
+        "fn f {x: enum {z: {} b: {} a: {}}} y: I32 do return match x case (.z) do 1i32 endcase endmatch endfn",
+    );
+    assert!(notes.iter().any(|s| s.contains("(.a)")), "{notes:?}");
+}

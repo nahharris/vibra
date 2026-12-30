@@ -332,6 +332,26 @@ impl<'a> BodyChecker<'_, 'a> {
                     .map(|segment| segment.text())
                     .collect::<Vec<_>>();
                 let path_span = path_span(&segments, span);
+                if path.anonymous() {
+                    if let [case] = names.as_slice()
+                        && let Some(index) = self.anonymous_case(ty.as_ref(), case)
+                    {
+                        return self.case_level(
+                            (index, case),
+                            &positional,
+                            &labelled,
+                            ty,
+                            span,
+                            path_span,
+                        );
+                    }
+                    self.report(
+                        DiagnosticCode::TypeMismatch,
+                        path_span,
+                        "a leading dot requires a case of the matched anonymous enum",
+                    );
+                    return (Kind::Error, Vec::new());
+                }
                 let unknown = || {
                     positional
                         .iter()

@@ -546,7 +546,7 @@ fn invariants(
         }
         let (Some(representation), Some(section), Some(text)) = (
             representation(&data.kind),
-            data.view.invariant(),
+            data.view.and_then(|v| v.invariant()),
             documents.get(data.module).and_then(Document::text),
         ) else {
             continue;
@@ -685,11 +685,9 @@ fn scope_at(
         };
         return (scope, body);
     }
-    let owner = program
-        .types
-        .iter()
-        .enumerate()
-        .find(|(_, data)| data.module == module && inside(data.view.node().span()));
+    let owner = program.types.iter().enumerate().find(|(_, data)| {
+        data.module == module && data.view.is_some() && inside(data.origin)
+    });
     match owner {
         Some((index, data)) => {
             let scope = CallableScope {
@@ -1959,7 +1957,7 @@ fn assemble(
         let span = pass
             .invariants
             .get(ty)
-            .map_or(data.view.construct().span(), |checked| checked.span);
+            .map_or(data.origin, |checked| checked.span);
         functions.push(CheckedFunction {
             name: format!("{}.where", data.name),
             signature: signature_record(

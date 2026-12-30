@@ -739,6 +739,18 @@ and `R` a row.
 | `Proc` | `kind = @proc`; `parameters`; `labels`; `result: T`; `effects: R` |
 | `Intent` | `kind = @intent`; `result: T`; `effects: R` |
 
+An anonymous enum MUST use the declared descriptor above with a structural
+key. The path starts with `@enum`. Append `.Case.name` for each case in
+UTF-8 name order, replacing `name` with the actual case name. Append
+`.Empty`, `.Arg` or `.Fields` for zero, one positional or named slots
+respectively. After `.Fields` append each field name as a path segment in
+UTF-8 order. Case and field names begin with lowercase letters. The seed
+is the SHA-256 identity of the UTF-8 path without its leading `@`.
+Arguments are the slot types in that same traversal. For example,
+`enum {miss: {} hit: I32}` uses `@enum.Case.hit.Arg.Case.miss.Empty`
+and `[@i32]`. This path identifies a structural shape and MUST NOT be
+resolved as an import or a declaration.
+
 - `List` has the wire tag `@list`. `Bool`, `Str`, `Bytes`, `Dict`,
   `Option`, and `Result` are ordinary declared library types and are encoded
   with their declared identities.

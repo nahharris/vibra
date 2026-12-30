@@ -489,7 +489,10 @@ impl<'s> Scope<'s> {
                     })
                     .collect::<Option<Vec<_>>>()?,
             )),
-            TypeForm::Atom(_) | TypeForm::Proc { .. } | TypeForm::Intent { .. } => None,
+            TypeForm::Enum(_)
+            | TypeForm::Atom(_)
+            | TypeForm::Proc { .. }
+            | TypeForm::Intent { .. } => None,
         }
     }
 }
