@@ -674,7 +674,7 @@ order.
 | `reservedWords` | list of `Str` | every reserved word of the source grammar |
 | `constructs` | list of `{opener: Str closer: Str}` | each opener keyword with its typed closer |
 | `sections` | list of `Str` | the section keywords in canonical order |
-| `admissibleSections` | list of `{kind: Str sections: list of Str}` | each declaration kind with the sections it admits, in canonical order; the anonymous `fn` and `proc` are `anonFn` and `anonProc` |
+| `admissibleSections` | list of `{kind: Str sections: list of Str}` | each declaration kind with the sections it admits, in canonical order; `lambda` and `procLambda` use the protocol tags `anonFn` and `anonProc` |
 | `tagSets` | list of `{section: Str tags: list of atoms}` | each section whose operand is a tag, with its closed tag set |
 | `typeHeads` | list of `Str` | the reserved type heads |
 | `expressionWords` | list of `Str` | the reserved words that are ordinary tokens of an expression |
@@ -1469,8 +1469,13 @@ runs a declaration.
 An edit is one or more **operations** over **slots**. A slot is one child of
 a list the grammar makes variable (a top-level form of a module, an item of
 a `type`, an `interface`, or an `impl`, a case of a variant, an entry of a
-project list or dict) or one named section of a declaration, present at
-most once. A slot is named by an atom, as
+project list or dict) or one section of a declaration. Each written
+`where` and `requires` has a separate span in source order. An edit MUST
+reject an ambiguous reference to several clauses. The `=` operand of a
+type declaration includes the entire type expression, including any
+`enum` opener and braces. The first labelled clause added to a positional
+declaration MUST add its typed closer exactly once. Removing the last
+clause MUST remove the closer when no body remains. A slot is named by an atom, as
 [Workspace queries](#workspace-queries) reads it. The written operations are
 `replace` (the node at the slot is replaced), `insert` (one or more items
 are appended to a container: a module, created with its directories when

@@ -195,6 +195,17 @@ removing only byte offsets produced equal documents. The next combined
 run left four related spans to fix and those four then passed in isolation.
 This evidence precedes the contextual keyword changes.
 
+## Contextual words and structural edits
+
+All 229 `vibra-syntax` integration tests passed on Windows. The 379-case
+selection covered SRC-DECL, SRC-EXPR, SRC-READER, SRC-CALLS, TYPE-GENERIC
+and the if and match cases of TYPE-CONTROL. Twelve reader expectations
+still treated clause words as reserved. Switched three reserved-name
+negatives to `type` and tested reading `visibility` as a binding in a
+function body. After updating token classifications, all 216 source
+cases passed together. The formatter corpus idempotence test passed.
+Dedicated layout tests still require migration.
+
 ## Remaining checks
 
 Revisit fixtures with embedded source, edits, origin maps, approvals and

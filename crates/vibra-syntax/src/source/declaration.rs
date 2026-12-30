@@ -400,9 +400,7 @@ pub(crate) fn check_sections(
             );
             continue;
         }
-        if current.kind().is_leaf() {
-            report_as(current, text, diagnostics);
-        } else {
+        if !current.kind().is_leaf() {
             stack.extend(current.children().iter().map(|child| (child, "")));
         }
     }
@@ -447,7 +445,7 @@ fn sections_before_name(construct: Construct<'_>, text: &str) -> Vec<ByteSpan> {
 }
 
 fn report_as(leaf: &CstNode, text: &str, diagnostics: &mut Vec<Diagnostic>) {
-    if leaf.kind() == SyntaxKind::ReservedWord && leaf.text(text) == "as" {
+    if leaf.text(text) == "as" {
         diagnostics.push(Diagnostic::new(
             DiagnosticCode::SyntaxInvalidForm,
             leaf.span(),
@@ -466,7 +464,7 @@ pub(crate) fn check_construct(
     let has_body = BODY_CONSTRUCTS.contains(&construct.keyword());
     for section in construct.sections() {
         let keyword = section.keyword();
-        if !matches!(keyword,"where"|"requires") && seen.contains(&keyword) {
+        if !matches!(keyword, "where" | "requires") && seen.contains(&keyword) {
             diagnostics.push(Diagnostic::new(
                 DiagnosticCode::SyntaxDuplicateSection,
                 section.keyword_span(),

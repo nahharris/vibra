@@ -1,9 +1,8 @@
 //! Expressions, statements, patterns, and the module value `let`.
 
 use vibra_diagnostics::DiagnosticCode::{
-    self, NameReservedDeclaration, NameReservedLabel,
-    SyntaxInvalidForm, SyntaxMisplacedBinding,
-    SyntaxUnmatchedDelimiter,
+    self, NameReservedDeclaration, NameReservedLabel, SyntaxInvalidForm,
+    SyntaxMisplacedBinding, SyntaxUnmatchedDelimiter,
 };
 use vibra_syntax::source::{
     Declaration, Expr, ExprForm, ModuleLet, Pattern, PatternForm, Postfix, Primary,
@@ -202,8 +201,7 @@ fn nullary_and_value() {
 
 #[test]
 fn labelled_arguments_keep_their_order() {
-    let document =
-        accepted("let u: User = (User id = (UserId 1u64) name = \"Ada\")");
+    let document = accepted("let u: User = (User id = (UserId 1u64) name = \"Ada\")");
     let value = values(&document)[0].value().unwrap();
     let [Suffix::Call(arguments)] =
         <[Suffix<'_>; 1]>::try_from(postfix(&value).suffixes()).unwrap()
@@ -320,8 +318,7 @@ fn elseif_has_one_closer_and_independent_bodies() {
 
 #[test]
 fn if_expression() {
-    let document =
-        accepted("let label: Str = if ready do \"go\" else \"wait\" endif");
+    let document = accepted("let label: Str = if ready do \"go\" else \"wait\" endif");
     let value = values(&document)[0].value().unwrap();
     let Some(Primary::If(view)) = postfix(&value).primary() else {
         panic!("an `if`");
@@ -383,8 +380,8 @@ fn a_match_with_no_arm_is_invalid() {
     );
     // Neither a subject nor a pattern is optional.
     assert_eq!(
-        diagnostics("let n: U64 = match case _ 0u64 endmatch"),
-        [(SyntaxInvalidForm, 13, 39)]
+        diagnostics("let n: U64 = match case _ do 0u64 endcase endmatch"),
+        [(SyntaxInvalidForm, 13, 50)]
     );
     assert_eq!(
         diagnostics("let n: U64 = match v case endmatch"),
@@ -394,9 +391,8 @@ fn a_match_with_no_arm_is_invalid() {
 
 #[test]
 fn do_block() {
-    let document = accepted(
-        "let n: I32 = block\n  let a = 1i32\n  (I32.add a a)\nendblock",
-    );
+    let document =
+        accepted("let n: I32 = block\n  let a = 1i32\n  (I32.add a a)\nendblock");
     let value = values(&document)[0].value().unwrap();
     let Some(Primary::Do(view)) = postfix(&value).primary() else {
         panic!("a `do` block");
@@ -438,8 +434,7 @@ fn let_else() {
     };
     assert!(matches!(fallback.form(), ExprForm::Return(_)));
     // A written type sits between the pattern and `be`.
-    let document =
-        accepted("let n: I32 = block let a: I32 = 1i32 a endblock");
+    let document = accepted("let n: I32 = block let a: I32 = 1i32 a endblock");
     let value = values(&document)[0].value().unwrap();
     let Some(Primary::Do(view)) = postfix(&value).primary() else {
         panic!("a `do` block");
@@ -487,7 +482,10 @@ fn local_bindings_require_one_initializer_and_only_allow_otherwise() {
         "let a = 1i32 otherwise return 0i32",
         "let a = 1i32 endlet",
     ] {
-        assert!(!diagnostics(&format!("let n: I32 = block {invalid} a endblock")).is_empty());
+        assert!(
+            !diagnostics(&format!("let n: I32 = block {invalid} a endblock"))
+                .is_empty()
+        );
     }
 }
 
@@ -564,7 +562,7 @@ fn applications_require_a_head_and_ordered_arguments() {
 
 #[test]
 fn a_reserved_label_is_recovered() {
-    let document = source("let u: User = (User role = 1u8)");
+    let document = source("let u: User = (User void = 1u8)");
     assert_eq!(codes(document.diagnostics()), [(NameReservedLabel, 20, 24)]);
     let value = values(&document)[0].value().unwrap();
     let [Suffix::Call(arguments)] =
@@ -573,10 +571,10 @@ fn a_reserved_label_is_recovered() {
         panic!("one application");
     };
     let label = arguments[0].label.unwrap();
-    assert_eq!(label.text(), "role");
+    assert_eq!(label.text(), "void");
     assert!(label.is_reserved());
     assert_eq!(
-        diagnostics("let r: R = {doc = 1u8}"),
+        diagnostics("let r: R = {try = 1u8}"),
         [(NameReservedLabel, 12, 15)]
     );
 }
@@ -606,12 +604,9 @@ fn a_reserved_opener_or_closer_as_a_label_is_one_reserved_label() {
         for (template, prefix) in [
             ("let x: U8 = (f W = 0u8)", "let x: U8 = (f "),
             ("let x: R = {W = 0u8}", "let x: R = {"),
-            (
-                "let x: R = {a = 1u8 W = 0u8}",
-                "let x: R = {a = 1u8 ",
-            ),
-            ("type A of {W: U8} endtype", "type A of {"),
-            ("type A of (Iter W = U8) endtype", "type A of (Iter "),
+            ("let x: R = {a = 1u8 W = 0u8}", "let x: R = {a = 1u8 "),
+            ("type A = {W: U8}", "type A = {"),
+            ("type A = (Iter W = U8)", "type A = (Iter "),
             (
                 "fn f {W: Bool = false} r: Void do return void endfn",
                 "fn f {",
@@ -768,9 +763,9 @@ fn a_mixed_constructor_pattern_is_invalid_over_its_form() {
 
 #[test]
 fn a_reserved_binder_is_recovered() {
-    let text = match_text(&["(Lookup.found value = where)"]);
+    let text = match_text(&["(Lookup.found value = await)"]);
     let document = source(&text);
-    let at = text.find("where").unwrap();
+    let at = text.find("await").unwrap();
     assert_eq!(
         codes(document.diagnostics()),
         [(NameReservedDeclaration, at, at + 5)]
@@ -847,7 +842,10 @@ fn module_value() {
 
 #[test]
 fn a_module_value_is_a_name_a_type_and_no_fallback() {
-    assert_eq!(diagnostics("let a: U8 ="), [(SyntaxUnmatchedDelimiter,0,3)]);
+    assert_eq!(
+        diagnostics("let a: U8 ="),
+        [(SyntaxUnmatchedDelimiter, 0, 3)]
+    );
     for text in [
         "let {a b}: {U8 U8} = {1u8 2u8}",
         "let a = 1u8",
@@ -864,15 +862,14 @@ fn a_module_value_is_a_name_a_type_and_no_fallback() {
 
 #[test]
 fn an_anonymous_callable_is_read_in_the_callable_grammar() {
-    let text =
-        "let f: (Fn {} I32) = lambda {} r: I32 do return 1i32 endlambda";
+    let text = "let f: (Fn {} I32) = lambda {} r: I32 do return 1i32 endlambda";
     assert!(diagnostics(text).is_empty());
     // Without `do`, it is invalid at its closer.
     let text = "let f: (Fn {} Void) = lambda {} r: Void endlambda";
     assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 40, 49)]);
     // A named declaration is no expression.
-    let text = "let f: U8 = type A of U8 endtype";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 12, 32)]);
+    let text = "let f: U8 = type A = U8";
+    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 12, 23)]);
 }
 
 #[test]
@@ -932,7 +929,9 @@ fn guarded_cases_keep_when_contextual_and_require_arm_delimiters() {
     let src = "let x: U8 = match v case when when when do 1u8 endcase case _ do 0u8 endcase endmatch";
     let doc = accepted(src);
     let x = values(&doc)[0].value().unwrap();
-    let Some(Primary::Match(view)) = postfix(&x).primary() else { panic!("expected match") };
+    let Some(Primary::Match(view)) = postfix(&x).primary() else {
+        panic!("expected match")
+    };
     assert!(view.arms()[0].guard().is_some());
     assert!(view.arms()[1].guard().is_none());
     for invalid in ["when when when", "endcase", "do"] {

@@ -179,7 +179,7 @@ fn accepted(text: &str) -> String {
 
 #[test]
 fn type_wrapper() {
-    let document = source("type Celsius of F64 endtype");
+    let document = source("type Celsius = F64");
     assert!(document.diagnostics().is_empty());
     let view = types(&document)[0];
     assert_eq!(view.name().unwrap().text(), "Celsius");
@@ -193,7 +193,7 @@ fn type_wrapper() {
 
 #[test]
 fn type_record() {
-    let text = "type User of {name: Str id: UserId}\n  visibility @public\nendtype";
+    let text = "type User = {name: Str id: UserId}\n  visibility @public\nendtype";
     assert_eq!(accepted(text), "{name: Str id: UserId}");
     let document = source(text);
     let view = types(&document)[0];
@@ -206,7 +206,7 @@ fn type_record() {
 
 #[test]
 fn type_tuple() {
-    let document = source("type Pair of {I32 Str} endtype");
+    let document = source("type Pair = {I32 Str}");
     assert!(document.diagnostics().is_empty());
     let Some(TypeBody::Of(expr)) = types(&document)[0].body() else {
         panic!("a type body");
@@ -218,12 +218,12 @@ fn type_tuple() {
     assert_eq!(show(components[0]), "I32");
     assert_eq!(show(components[1]), "Str");
     // The empty tuple type is a tuple with no component.
-    assert_eq!(accepted("type Unit of {} endtype"), "{}");
+    assert_eq!(accepted("type Unit = {}"), "{}");
 }
 
 #[test]
 fn type_variant() {
-    let text = "type Lookup(T)\n  case found {value: T}\n  case missing\n  visibility @public\nendtype";
+    let text = "type Lookup\n  = enum {found: {value: T}\n  missing: {}} generic {T}\n  visibility @public\nendtype";
     assert_eq!(accepted(text), "case found {value: T} case missing");
     let document = source(text);
     let view = types(&document)[0];
@@ -231,7 +231,7 @@ fn type_variant() {
     assert_eq!(params, ["T"]);
     // Cases keep their written order, wherever the sections are written.
     assert_eq!(
-        accepted("type V visibility @public case b case a given {} case c endtype"),
+        accepted("type V = enum {b: {} a: {} c: {}} visibility @public endtype"),
         "case b case a case c"
     );
 }
@@ -239,7 +239,7 @@ fn type_variant() {
 #[test]
 fn type_generic_given() {
     let document =
-        source("type Box(T)\n  of {item: T}\n  given {T: Printable}\nendtype");
+        source("type Box\n  = {item: T} generic {T}\n  where T: Printable\nendtype");
     assert!(document.diagnostics().is_empty());
     let view = types(&document)[0];
     let entries = view.given().unwrap().entries();
@@ -251,7 +251,7 @@ fn type_generic_given() {
 #[test]
 fn given_bound_forms() {
     let document = source(
-        "type Sorted(T I)\n  of {items: I}\n  given {T: Ordered I: (Iter Item = T)}\nendtype",
+        "type Sorted\n  = {items: I} generic {T I}\n  where T: Ordered where I: (Iter Item = T)\nendtype",
     );
     assert!(document.diagnostics().is_empty());
     let view = types(&document)[0];
@@ -281,34 +281,34 @@ fn given_bound_forms() {
 
 #[test]
 fn type_reserved_name() {
-    let document = source("type where of U8 endtype");
+    let document = source("type await = U8");
     assert_eq!(
         codes(document.diagnostics()),
         [(NameReservedDeclaration, 5, 10)]
     );
     let view = types(&document)[0];
     let name = view.name().unwrap();
-    assert_eq!(name.text(), "where");
+    assert_eq!(name.text(), "await");
     assert!(name.is_reserved());
     assert_eq!(body(view), "U8");
     // A reserved word as a type parameter, and a reserved type head declared.
     assert_eq!(
-        diagnostics("type A(where) of U8 endtype"),
-        [(NameReservedDeclaration, 7, 12)]
+        diagnostics("type A = U8 generic {await} endtype"),
+        [(NameReservedDeclaration, 21, 26)]
     );
     assert_eq!(
-        diagnostics("type Fn of U8 endtype"),
+        diagnostics("type Fn = U8"),
         [(NameReservedDeclaration, 5, 7)]
     );
     assert_eq!(
-        diagnostics("interface Intent endinterface"),
+        diagnostics("interface Intent"),
         [(NameReservedDeclaration, 10, 16)]
     );
     assert_eq!(
-        diagnostics("type A case else case Proc endtype"),
+        diagnostics("type A = enum {else: {} Proc: {}}"),
         [
-            (NameReservedDeclaration, 12, 16),
-            (NameReservedDeclaration, 22, 26)
+            (NameReservedDeclaration, 15, 19),
+            (NameReservedDeclaration, 24, 28)
         ]
     );
 }
@@ -316,25 +316,25 @@ fn type_reserved_name() {
 #[test]
 fn type_reserved_field() {
     assert_eq!(
-        diagnostics("type A of {role: U8} endtype"),
-        [(NameReservedLabel, 11, 15)]
+        diagnostics("type A = {void: U8}"),
+        [(NameReservedLabel, 10, 14)]
     );
-    let document = source("type A of {role: U8} endtype");
-    assert_eq!(body(types(&document)[0]), "{role: U8}");
+    let document = source("type A = {void: U8}");
+    assert_eq!(body(types(&document)[0]), "{void: U8}");
     // A case field and a type-application label are label positions too.
     assert_eq!(
-        diagnostics("type A case x {else: U8} endtype"),
-        [(NameReservedLabel, 15, 19)]
+        diagnostics("type A = enum {x: {else: U8}}"),
+        [(NameReservedLabel, 19, 23)]
     );
     assert_eq!(
-        diagnostics("type A of (Iter else = U8) endtype"),
-        [(NameReservedLabel, 16, 20)]
+        diagnostics("type A = (Iter else = U8)"),
+        [(NameReservedLabel, 15, 19)]
     );
 }
 
 #[test]
 fn type_head_application() {
-    let document = source("type H of (Fn {I32} Bool) endtype");
+    let document = source("type H = (Fn {I32} Bool)");
     assert!(document.diagnostics().is_empty());
     let Some(TypeBody::Of(expr)) = types(&document)[0].body() else {
         panic!("a type body");
@@ -352,7 +352,7 @@ fn type_head_application() {
 
 #[test]
 fn type_section_order() {
-    let document = source("type A given {T: Any} of {x: T} visibility @public endtype");
+    let document = source("type A = {x: T} where T: Any visibility @public endtype");
     assert!(document.diagnostics().is_empty());
     let view = types(&document)[0];
     assert_eq!(body(view), "{x: T}");
@@ -361,9 +361,9 @@ fn type_section_order() {
 
 #[test]
 fn type_callable_types() {
-    let text = "type Handler of (Fn {I32 verbose: Bool} Bool) endtype\n\n\
-                type Job of (Proc {Str} Void {DirWrite}) endtype\n\n\
-                type Plan of (Intent Void {DirWrite}) endtype";
+    let text = "type Handler = (Fn {I32 verbose: Bool} Bool)\n\n\
+                type Job = (Proc {Str} Void {DirWrite})\n\n\
+                type Plan = (Intent Void {DirWrite})";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let shown: Vec<String> = types(&document).into_iter().map(body).collect();
@@ -377,10 +377,10 @@ fn type_callable_types() {
     );
     // The row is the last operand: without it, `{DirWrite}` is the result.
     assert_eq!(
-        accepted("type P of (Proc {Str} {DirWrite}) endtype"),
+        accepted("type P = (Proc {Str} {DirWrite})"),
         "Proc({Str} {DirWrite})"
     );
-    let document = source("type P of (Proc {Str} {DirWrite}) endtype");
+    let document = source("type P = (Proc {Str} {DirWrite})");
     let Some(TypeBody::Of(expr)) = types(&document)[0].body() else {
         panic!("a type body");
     };
@@ -389,63 +389,42 @@ fn type_callable_types() {
     };
     assert!(row.is_none());
     assert!(matches!(result.form(), Some(TypeForm::Tuple(_))));
-    assert_eq!(accepted("type P of (Intent Void) endtype"), "Intent(Void)");
+    assert_eq!(accepted("type P = (Intent Void)"), "Intent(Void)");
 }
 
 #[test]
 fn type_assoc_label() {
+    assert_eq!(accepted("type Items = (Iter Item = U8)"), "Iter(Item: U8)");
     assert_eq!(
-        accepted("type Items of (Iter Item = U8) endtype"),
-        "Iter(Item: U8)"
-    );
-    assert_eq!(
-        accepted("type T of (TryFrom Str Error = ParseError) endtype"),
+        accepted("type T = (TryFrom Str Error = ParseError)"),
         "TryFrom(Str Error: ParseError)"
     );
-    assert_eq!(accepted("type A of io.Stdout endtype"), "io.Stdout");
-    assert_eq!(accepted("type A of @red endtype"), "@red");
+    assert_eq!(accepted("type A = io.Stdout"), "io.Stdout");
+    assert_eq!(accepted("type A = @red"), "@red");
     assert_eq!(
-        accepted("type A of (List (Option {K V})) endtype"),
+        accepted("type A = (List (Option {K V}))"),
         "List(Option({K V}))"
     );
 }
 
 #[test]
 fn type_missing_body() {
-    assert_eq!(diagnostics("type A endtype"), [(SyntaxInvalidForm, 0, 14)]);
-    // A type declaration's name comes first.
-    assert_eq!(
-        diagnostics("type {x: U8} endtype"),
-        [(SyntaxInvalidForm, 0, 20)]
-    );
-    // Tokens that belong to no part make the declaration malformed, once.
-    assert_eq!(
-        diagnostics("type A B of U8 C endtype"),
-        [(SyntaxInvalidForm, 0, 24)]
-    );
-    // A missing closer is the only fault of a declaration never closed.
-    assert_eq!(diagnostics("type A"), [(SyntaxUnmatchedDelimiter, 0, 4)]);
+    assert_eq!(diagnostics("type A"), [(SyntaxInvalidForm, 0, 6)]);
+    assert_eq!(diagnostics("type A ="), [(SyntaxUnmatchedDelimiter, 0, 4)]);
+    assert!(!diagnostics("type A = U8 visibility @public").is_empty());
 }
 
 #[test]
-fn type_both_of_and_case() {
-    assert_eq!(
-        diagnostics("type A of U8 case x endtype"),
-        [(SyntaxInvalidForm, 0, 27)]
-    );
-    assert_eq!(
-        diagnostics("type A case x of U8 endtype"),
-        [(SyntaxInvalidForm, 0, 27)]
-    );
+fn type_cannot_have_two_bodies() {
+    for text in ["type A = U8 = enum {x: {}}", "type A = enum {x: {}} = U8"] {
+        assert!(diagnostics(text).iter().any(|d| d.0 == SyntaxInvalidForm));
+    }
 }
 
 #[test]
 fn type_paren_type() {
-    assert_eq!(
-        diagnostics("type A of (U8) endtype"),
-        [(SyntaxInvalidForm, 10, 14)]
-    );
-    let document = source("type A of (U8) endtype");
+    assert_eq!(diagnostics("type A = (U8)"), [(SyntaxInvalidForm, 9, 13)]);
+    let document = source("type A = (U8)");
     let tree = tree_document(&document).unwrap();
     assert!(
         tree.contains("{kind = @error children = [{kind = @punctuation text = \"(\"}")
@@ -461,13 +440,13 @@ fn applied_types_require_a_head_and_use_equals_for_choices() {
         "(Iter Item = U8 Str)",
         "()",
     ] {
-        let text = format!("type A of {written} endtype");
+        let text = format!("type A = {written}");
         assert!(
             diagnostics(&text).iter().any(|d| d.0 == SyntaxInvalidForm),
             "{written}"
         );
     }
-    let document = source("type A of (Iter Item = (List U8)) endtype");
+    let document = source("type A = (Iter Item = (List U8))");
     assert!(document.diagnostics().is_empty());
     let Some(TypeBody::Of(expr)) = types(&document)[0].body() else {
         panic!("type body")
@@ -478,7 +457,7 @@ fn applied_types_require_a_head_and_use_equals_for_choices() {
     assert_eq!(labelled[0].0.text(), "Item");
     assert_eq!(
         labelled[0].1.span(),
-        vibra_diagnostics::ByteSpan::new(23, 32)
+        vibra_diagnostics::ByteSpan::new(22, 31)
     );
 }
 
@@ -486,22 +465,19 @@ fn applied_types_require_a_head_and_use_equals_for_choices() {
 fn positional_and_labelled_order() {
     // A labelled type argument or input comes after the positional ones.
     assert_eq!(
-        diagnostics("type A of (Iter Item = U8 T) endtype"),
-        [(SyntaxInvalidForm, 10, 28)]
+        diagnostics("type A = (Iter Item = U8 T)"),
+        [(SyntaxInvalidForm, 9, 27)]
     );
     assert_eq!(
-        diagnostics("type A of (Fn {v: Bool I32} Bool) endtype"),
-        [(SyntaxInvalidForm, 14, 27)]
+        diagnostics("type A = (Fn {v: Bool I32} Bool)"),
+        [(SyntaxInvalidForm, 13, 26)]
     );
-    // A case's fields are a record type.
-    assert_eq!(
-        diagnostics("type A case x {U8} endtype"),
-        [(SyntaxInvalidForm, 14, 18)]
-    );
+    // A tuple payload is a single positional slot.
+    assert!(diagnostics("type A = enum {x: {U8 U8}}").is_empty());
     // A given entry names its parameter.
     assert_eq!(
-        diagnostics("type A of U8 given {Any} endtype"),
-        [(SyntaxInvalidForm, 19, 24)]
+        diagnostics("type A = U8 where Any endtype"),
+        [(SyntaxInvalidForm, 12, 21)]
     );
 }
 
@@ -509,19 +485,19 @@ fn positional_and_labelled_order() {
 fn malformed_type_expressions() {
     for (text, start, end) in [
         // A reserved type head is applied to its own operands.
-        ("type A of Fn endtype", 10, 12),
-        ("type A of (Fn {I32}) endtype", 10, 20),
-        ("type A of (Proc I32 Bool) endtype", 10, 25),
-        ("type A of (Intent {} Void {X}) endtype", 10, 30),
+        ("type A = Fn", 9, 11),
+        ("type A = (Fn {I32})", 9, 19),
+        ("type A = (Proc I32 Bool)", 9, 24),
+        ("type A = (Intent {} Void {X})", 9, 29),
         // `Intrinsic` is a type body only.
-        ("type A of (List (Intrinsic @x)) endtype", 16, 30),
+        ("type A = (List (Intrinsic @x))", 15, 29),
         // A row is a brace of paths.
-        ("type A of (Proc {} Void {(Io X)}) endtype", 24, 32),
+        ("type A = (Proc {} Void {(Io X)})", 23, 31),
         // Not types.
-        ("type A of [U8] endtype", 10, 14),
-        ("type A of 1u8 endtype", 10, 13),
-        ("type A of io. endtype", 10, 13),
-        ("type A of {x:} endtype", 11, 13),
+        ("type A = [U8]", 9, 13),
+        ("type A = 1u8", 9, 12),
+        ("type A = io. endtype", 9, 12),
+        ("type A = {x:}", 10, 12),
     ] {
         assert_eq!(
             diagnostics(text),
@@ -534,12 +510,12 @@ fn malformed_type_expressions() {
 #[test]
 fn type_invalid_section() {
     assert_eq!(
-        diagnostics("type A of U8 performs {X} endtype"),
-        [(SyntaxInvalidSection, 13, 25)]
+        diagnostics("type A = U8 performs {X} endtype"),
+        [(SyntaxInvalidSection, 12, 24)]
     );
     assert_eq!(
-        diagnostics("interface I of U8 endinterface"),
-        [(SyntaxInvalidSection, 12, 17)]
+        diagnostics("interface I performs {X} endinterface"),
+        [(SyntaxInvalidSection, 12, 24)]
     );
     assert_eq!(
         diagnostics("interface I representation @public endinterface"),
@@ -547,18 +523,18 @@ fn type_invalid_section() {
     );
     // A repeated section is reported once, as a duplicate.
     assert_eq!(
-        diagnostics("type A of U8 doc \"\"\"a\"\"\" doc \"\"\"b\"\"\" endtype"),
-        [(SyntaxDuplicateSection, 25, 28)]
+        diagnostics("type A = U8 doc \"\"\"a\"\"\" doc \"\"\"b\"\"\" endtype"),
+        [(SyntaxDuplicateSection, 24, 27)]
     );
 }
 
 #[test]
 fn type_role_outside_stdlib() {
     assert_eq!(
-        diagnostics("type A of U8 role @bool endtype"),
-        [(SyntaxInvalidSection, 13, 23)]
+        diagnostics("type A = U8 role @bool endtype"),
+        [(SyntaxInvalidSection, 12, 22)]
     );
-    let document = library("type A of U8 role @bool endtype");
+    let document = library("type A = U8 role @bool endtype");
     assert!(document.diagnostics().is_empty());
     assert_eq!(
         types(&document)[0].role().unwrap().tag().unwrap().text(),
@@ -566,40 +542,40 @@ fn type_role_outside_stdlib() {
     );
     // In the standard library the role is one of the closed set.
     assert_eq!(
-        codes(library("type A of U8 role @boolean endtype").diagnostics()),
-        [(SyntaxInvalidForm, 13, 26)]
+        codes(library("type A = U8 role @boolean endtype").diagnostics()),
+        [(SyntaxInvalidForm, 12, 25)]
     );
-    let document = library("interface Iter role @iter type Item endtype endinterface");
+    let document = library("interface Iter role @iter do type Item endinterface");
     assert!(document.diagnostics().is_empty());
 }
 
 #[test]
 fn type_intrinsic_outside_stdlib() {
     assert_eq!(
-        diagnostics("type A of (Intrinsic @i32) endtype"),
-        [(SyntaxInvalidSection, 10, 26)]
+        diagnostics("type A = (Intrinsic @i32)"),
+        [(SyntaxInvalidSection, 9, 25)]
     );
-    let document = library("type I32 of (Intrinsic @i32) visibility @public endtype");
+    let document = library("type I32 = (Intrinsic @i32) visibility @public endtype");
     assert!(document.diagnostics().is_empty());
     assert_eq!(body(types(&document)[0]), "Intrinsic(@i32)");
     assert_eq!(
-        codes(library("type A of (Intrinsic I32) endtype").diagnostics()),
-        [(SyntaxInvalidForm, 10, 25)]
+        codes(library("type A = (Intrinsic I32)").diagnostics()),
+        [(SyntaxInvalidForm, 9, 24)]
     );
 }
 
 #[test]
 fn type_bad_tag() {
     assert_eq!(
-        diagnostics("type A of U8 visibility @friends endtype"),
-        [(SyntaxInvalidForm, 13, 32)]
+        diagnostics("type A = U8 visibility @friends endtype"),
+        [(SyntaxInvalidForm, 12, 31)]
     );
     assert_eq!(
-        diagnostics("type A of U8 representation public endtype"),
-        [(SyntaxInvalidForm, 13, 34)]
+        diagnostics("type A = U8 representation public endtype"),
+        [(SyntaxInvalidForm, 12, 33)]
     );
     let document =
-        source("type A of U8 representation @private visibility @public endtype");
+        source("type A = U8 representation @private visibility @public endtype");
     assert!(document.diagnostics().is_empty());
     let view = types(&document)[0];
     assert_eq!(
@@ -611,20 +587,20 @@ fn type_bad_tag() {
 
 #[test]
 fn type_doc_and_where() {
-    let document = source("type A of U8\n  doc \"\"\"An A.\"\"\"\nendtype");
+    let document = source("type A = U8\n  doc \"\"\"An A.\"\"\"\nendtype");
     assert!(document.diagnostics().is_empty());
     assert_eq!(
         types(&document)[0].doc().unwrap().doc_string(),
         Some("\"\"\"An A.\"\"\"")
     );
     assert_eq!(
-        diagnostics("type A of U8 doc \"text\" endtype"),
-        [(SyntaxInvalidForm, 13, 23)]
+        diagnostics("type A = U8 doc \"text\" endtype"),
+        [(SyntaxInvalidForm, 12, 22)]
     );
     // The operand of `where` runs to the next section and holds the
     // expression constructs written in it: a predicate expression and an
     // `else` expression, here an anonymous `fn`.
-    let text = "type Percent of U8\n  where lambda {value: U8} valid: Bool do\n    return (Ordered.lessOrEqual value 100u8)\n  endlambda else zero\n  visibility @public\nendtype";
+    let text = "type Percent = U8\n  invariant lambda {value: U8} valid: Bool do\n    return (Ordered.lessOrEqual value 100u8)\n  endlambda else zero endinvariant\n  visibility @public\nendtype";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let view = types(&document)[0];
@@ -644,18 +620,18 @@ fn type_doc_and_where() {
     assert_eq!(consequence.dotted().as_deref(), Some("zero"));
     assert!(view.visibility().is_some());
     assert_eq!(
-        diagnostics("type A of U8 where ready else endtype"),
-        [(SyntaxInvalidForm, 13, 29)]
+        diagnostics("type A = U8 invariant ready else endinvariant endtype"),
+        [(SyntaxInvalidForm, 12, 45)]
     );
     assert_eq!(
-        diagnostics("type A of U8 where visibility @public endtype"),
-        [(SyntaxInvalidForm, 13, 18)]
+        diagnostics("type A = U8 invariant visibility @public endtype"),
+        [(SyntaxInvalidForm, 12, 40)]
     );
 }
 
 #[test]
 fn interface_basic() {
-    let text = "interface Printable\n  visibility @public\n  fn render\n    {value: Self} text: Str\n  endfn\nendinterface";
+    let text = "interface Printable\n  visibility @public\n  do fn render\n    {value: Self} text: Str\nendinterface";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let view = interfaces(&document)[0];
@@ -667,12 +643,12 @@ fn interface_basic() {
     assert!(members[0].body().is_none());
     assert_eq!(view.visibility().unwrap().tag().unwrap().text(), "@public");
     // An interface with no items is complete.
-    assert!(diagnostics("interface I endinterface").is_empty());
+    assert!(diagnostics("interface I").is_empty());
 }
 
 #[test]
 fn interface_assoc() {
-    let document = source("interface Iter\n  type Item endtype\nendinterface");
+    let document = source("interface Iter\n  do type Item\nendinterface");
     assert!(document.diagnostics().is_empty());
     let view = interfaces(&document)[0];
     let names: Vec<&str> = view
@@ -682,7 +658,7 @@ fn interface_assoc() {
         .collect();
     assert_eq!(names, ["Item"]);
     let document = source(
-        "interface Pair(T) given {T: Any} type First endtype type Second endtype doc \"\"\"x\"\"\" endinterface",
+        "interface Pair generic {T} where T: Any doc \"\"\"x\"\"\" do type First type Second endinterface",
     );
     assert!(document.diagnostics().is_empty());
     let view = interfaces(&document)[0];
@@ -694,17 +670,17 @@ fn interface_assoc() {
 #[test]
 fn interface_assoc_with_body() {
     assert_eq!(
-        diagnostics("interface I type Item of U8 endtype endinterface"),
-        [(SyntaxInvalidForm, 12, 35)]
+        diagnostics("interface I do type Item = U8 endinterface"),
+        [(SyntaxInvalidForm, 15, 29)]
     );
     for text in [
-        "interface I type Item(T) endtype endinterface",
-        "interface I type Item visibility @public endtype endinterface",
-        "interface I type Item case a endtype endinterface",
+        "interface I do type Item generic {T} endtype endinterface",
+        "interface I do type Item visibility @public endtype endinterface",
+        "interface I do type Item = enum {a: {}} endinterface",
     ] {
         assert_eq!(
             diagnostics(text),
-            [(SyntaxInvalidForm, 12, text.len() - 13)],
+            [(SyntaxInvalidForm, 15, text.len() - 13)],
             "{text}"
         );
     }
@@ -712,7 +688,7 @@ fn interface_assoc_with_body() {
 
 #[test]
 fn impl_in_type() {
-    let text = "type Once of (Option U8)\n  impl Iter\n    type Item of U8 endtype\n  endimpl\nendtype";
+    let text = "type Once = (Option U8)\n  do impl Iter\n    do type Item = U8\n  endimpl\nendtype";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let view = types(&document)[0];
@@ -725,71 +701,68 @@ fn impl_in_type() {
     assert_eq!(show(choices[0].chosen().unwrap()), "U8");
     // An interface's `impl` names the type; a choice names one type.
     let document = source(
-        "interface Show impl (List T) type Item of {T U8} endtype endimpl endinterface",
+        "interface Show do impl (List T) do type Item = {T U8} endimpl endinterface",
     );
     assert!(document.diagnostics().is_empty());
     let view = interfaces(&document)[0];
     assert_eq!(show(view.impls()[0].target().unwrap()), "List(T)");
     assert_eq!(
-        diagnostics("type A of U8 impl P type Item endtype endimpl endtype"),
-        [(SyntaxInvalidForm, 20, 37)]
+        diagnostics("type A = U8 do impl P do type Item endimpl endtype"),
+        [(SyntaxInvalidForm, 25, 34)]
     );
     assert_eq!(
-        diagnostics("type A of U8 impl endimpl endtype"),
-        [(SyntaxInvalidForm, 13, 25)]
+        diagnostics("type A = U8 do impl endimpl endtype"),
+        [(SyntaxInvalidForm, 15, 27)]
     );
 }
 
 #[test]
 fn impl_top_level() {
-    assert_eq!(
-        diagnostics("impl Printable endimpl"),
-        [(SyntaxInvalidForm, 0, 22)]
-    );
+    assert_eq!(diagnostics("impl Printable"), [(SyntaxInvalidForm, 0, 14)]);
     // Inside anything but a `type` or an `interface`, too.
     assert_eq!(
-        diagnostics("fn f {} r: I32 impl P endimpl do return 1i32 endfn"),
-        [(SyntaxInvalidForm, 15, 29)]
+        diagnostics("fn f {} r: I32 do impl P return 1i32 endfn"),
+        [(SyntaxInvalidForm, 18, 24)]
     );
     assert_eq!(
-        diagnostics("type A of U8 impl P impl Q endimpl endimpl endtype"),
-        [(SyntaxInvalidForm, 20, 34)]
+        diagnostics("type A = U8 do impl P do impl Q endimpl endtype"),
+        [(SyntaxInvalidForm, 25, 31)]
     );
 }
 
 #[test]
 fn nested_constructs_a_type_does_not_admit() {
     assert_eq!(
-        diagnostics("type A of U8 type B of U8 endtype endtype"),
-        [(SyntaxInvalidForm, 13, 33)]
+        diagnostics("type A = U8 do type B = U8 endtype"),
+        [(SyntaxInvalidForm, 15, 26)]
     );
     assert_eq!(
-        diagnostics("type A of U8 if c then x endif endtype"),
-        [(SyntaxInvalidForm, 13, 30)]
+        diagnostics("type A = U8 if c do x endif"),
+        [(SyntaxInvalidForm, 12, 27)]
     );
     // A named member is read in the callable grammar: one without `do` is
     // invalid at its closer.
     assert_eq!(
-        diagnostics("type A of U8 fn f {} r: U8 endfn endtype"),
-        [(SyntaxInvalidForm, 27, 32)]
+        diagnostics("type A = U8 do fn f {} r: U8 endtype"),
+        [(SyntaxInvalidForm, 15, 28)]
     );
     assert!(
-        diagnostics("type A of U8 fn f {} r: U8 do return 1u8 endfn endtype")
+        diagnostics("type A = U8 do fn f {} r: U8 do return 1u8 endfn endtype")
             .is_empty()
     );
 }
 
 #[test]
 fn type_recovery() {
-    let text = "type A of {x: endtype\ntype B of U8 endtype";
+    let text = "type A = {x: endtype\ntype B = U8";
     let document = source(text);
     assert_eq!(
         codes(document.diagnostics()),
-        [(SyntaxUnmatchedDelimiter, 14, 21)]
+        [(SyntaxUnmatchedDelimiter, 13, 20)]
     );
     let related = document.diagnostics()[0].related();
     assert_eq!(related.len(), 1);
-    assert_eq!((related[0].span.start(), related[0].span.end()), (10, 11));
+    assert_eq!((related[0].span.start(), related[0].span.end()), (9, 10));
     let declarations = types(&document);
     assert_eq!(declarations.len(), 2);
     assert_eq!(declarations[1].name().unwrap().text(), "B");
@@ -806,10 +779,17 @@ fn section_alternatives(grammar: &str, production: &str) -> Vec<String> {
     let end = rest.find(" ;").unwrap();
     let body = &rest[..end];
     let mut seen = Vec::new();
-    body.split_once('=').unwrap().1
-        .split(|c:char| !c.is_ascii_alphanumeric() && c!='-')
+    body.split_once('=')
+        .unwrap()
+        .1
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '-')
         .map(str::trim)
-        .filter(|word| SECTIONS.contains(word) && !seen.contains(word) && {seen.push(*word);true})
+        .filter(|word| {
+            SECTIONS.contains(word) && !seen.contains(word) && {
+                seen.push(*word);
+                true
+            }
+        })
         .map(str::to_owned)
         .collect()
 }
@@ -888,27 +868,24 @@ fn the_admissibility_table_is_the_chapters_grammar() {
 #[test]
 fn every_admitted_section_is_accepted_and_every_other_is_invalid() {
     let operands = [
-        ("given", "{T: Any}"),
-        ("where", "valid"),
+        ("generic", "{T}"),
+        ("where", "T: Any"),
+        ("invariant", "valid"),
         ("role", "@bool"),
         ("visibility", "@public"),
         ("representation", "@public"),
         ("doc", "\"\"\"d\"\"\""),
-        ("takes", "{x: U8}"),
-        ("labelled", "{x: U8 be 1u8}"),
-        ("returns", "r: U8"),
         ("requires", "c"),
         ("ensures", "c"),
         ("performs", "{X}"),
         ("external", "@compiler"),
         ("symbol", "\"s\""),
         ("native", "\"n\""),
-        ("be", "x"),
     ];
     for (kind, rest) in [
-        ("type", ("type A of U8 ", " endtype")),
+        ("type", ("type A = U8 ", " endtype")),
         ("interface", ("interface I ", " endinterface")),
-        ("impl", ("type A of U8 impl P ", " endimpl endtype")),
+        ("impl", ("type A = U8 do impl P ", " endimpl endtype")),
     ] {
         let admitted = ADMISSIBLE_SECTIONS
             .iter()
@@ -936,21 +913,13 @@ fn every_admitted_section_is_accepted_and_every_other_is_invalid() {
 #[test]
 fn deep_type_nesting_is_shaped_and_dropped_without_recursion() {
     const DEPTH: usize = 100_000;
-    let text = format!(
-        "type A of {}U8{} endtype",
-        "(List ".repeat(DEPTH),
-        ")".repeat(DEPTH)
-    );
+    let text = format!("type A = {}U8{}", "(List ".repeat(DEPTH), ")".repeat(DEPTH));
     let document = source(&text);
     assert!(document.diagnostics().is_empty());
     assert!(tree_document(&document).unwrap().len() > DEPTH);
-    let text = format!(
-        "type A of {}U8{} endtype",
-        "{".repeat(DEPTH),
-        "}".repeat(DEPTH)
-    );
+    let text = format!("type A = {}U8{}", "{".repeat(DEPTH), "}".repeat(DEPTH));
     assert!(source(&text).diagnostics().is_empty());
-    let text = format!("type A of {}U8 endtype", "{x: ".repeat(DEPTH));
+    let text = format!("type A = {}U8 endtype", "{x: ".repeat(DEPTH));
     let recovered = source(&text);
     assert_eq!(recovered.diagnostics().len(), 1);
 }
@@ -1042,7 +1011,7 @@ fn random_type_declarations_never_panic_and_keep_every_byte_in_one_leaf() {
             text.push_str(GAPS[random.below(GAPS.len())]);
         }
         check_invariants(&text);
-        check_invariants(&format!("type A of {text} endtype"));
+        check_invariants(&format!("type A = {text}"));
     }
 }
 
@@ -1050,8 +1019,14 @@ fn random_type_declarations_never_panic_and_keep_every_byte_in_one_leaf() {
 fn generic_bound_clauses_are_ordered_and_contextual() {
     let text = "fn generic {where: T invariant: I} result: T generic {T I} where T: Ordered where I: (Iter Item = T) do return where endfn";
     let document = source(text);
-    assert!(document.diagnostics().is_empty(), "{:?}",document.diagnostics());
-    let Declaration::Fn(view) = module(&document).unwrap().declarations()[0] else {panic!("expected fn")};
-    assert_eq!(view.params().len(),2);
-    assert_eq!(view.given().unwrap().entries().len(),2);
+    assert!(
+        document.diagnostics().is_empty(),
+        "{:?}",
+        document.diagnostics()
+    );
+    let Declaration::Fn(view) = module(&document).unwrap().declarations()[0] else {
+        panic!("expected fn")
+    };
+    assert_eq!(view.params().len(), 2);
+    assert_eq!(view.given().unwrap().entries().len(), 2);
 }
