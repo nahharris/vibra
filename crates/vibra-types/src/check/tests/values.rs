@@ -52,9 +52,9 @@ fn a_proc_type_is_written_at_every_position() {
          return await (sink line) endproc"
     )));
     accepted(&with_l(&format!(
-        "fn pick takes {{m: Memory}} returns sink: {sink} do return proc takes \
+        "fn pick takes {{m: Memory}} returns sink: {sink} do return procLambda takes \
          {{line: Str}} returns d: Void performs {{Log}} do return await (Log.append m line) \
-         endproc endfn"
+         endprocLambda endfn"
     )));
     accepted(&with_l(&format!(
         "proc appendTo takes {{line: Str}} returns d: Void performs {{Log}} do \
@@ -344,8 +344,8 @@ fn a_named_proc_is_a_value_of_its_proc_type() {
     accepted(&with_emit(
         "proc run returns d: Void performs {Log} do \
          let s: (Proc {Str} Void {Log}) be note2 endlet \
-         let g be proc takes {line: Str} returns d: Void performs {Log} do \
-         return await (s line) endproc endlet \
+         let g be procLambda takes {line: Str} returns d: Void performs {Log} do \
+         return await (s line) endprocLambda endlet \
          return await (emit \"x\" g) endproc\n\
          proc note2 takes {line: Str} returns d: Void performs {Log} do \
          return await (Log.append (Memory lines = []) line) endproc",
@@ -386,8 +386,8 @@ fn a_proc_value_of_another_row_is_refused_at_every_value_position() {
     let source = with_emit(
         "proc run returns d: Void do \
          let s: (Proc {Str} Void {Log}) be note2 endlet \
-         let g be proc takes {line: Str} returns d: Void do \
-         return await (s line) endproc endlet return void endproc\n\
+         let g be procLambda takes {line: Str} returns d: Void do \
+         return await (s line) endprocLambda endlet return void endproc\n\
          proc note2 takes {line: Str} returns d: Void performs {Log} do \
          return await (Log.append (Memory lines = []) line) endproc",
     );
@@ -456,14 +456,14 @@ fn building_an_anonymous_proc_performs_nothing() {
     // `await` contributes to its own row.
     accepted(&with_l(
         "fn pick takes {m: Memory} returns sink: (Proc {Str} Void {Log}) do \
-         let s be proc takes {line: Str} returns d: Void performs {Log} do \
-         return await (Log.append m line) endproc endlet return s endfn",
+         let s be procLambda takes {line: Str} returns d: Void performs {Log} do \
+         return await (Log.append m line) endprocLambda endlet return s endfn",
     ));
     // In a `proc` with the empty row, building it is no `await`.
     accepted(&with_l(
         "proc build takes {m: Memory} returns r: I32 do \
-         let s be proc takes {line: Str} returns d: Void performs {Log} do \
-         return await (Log.append m line) endproc endlet return 1i32 endproc",
+         let s be procLambda takes {line: Str} returns d: Void performs {Log} do \
+         return await (Log.append m line) endprocLambda endlet return 1i32 endproc",
     ));
 }
 
@@ -471,8 +471,8 @@ fn building_an_anonymous_proc_performs_nothing() {
 fn an_anonymous_proc_lowers_to_a_closure_of_its_proc_type() {
     let source = with_l(
         "fn pick takes {m: Memory} returns sink: (Proc {Str} Void {Log}) do \
-         return proc takes {line: Str} returns d: Void performs {Log} do \
-         return await (Log.append m line) endproc endfn",
+         return procLambda takes {line: Str} returns d: Void performs {Log} do \
+         return await (Log.append m line) endprocLambda endfn",
     );
     let result = check_source(SOURCE, &source);
     assert_eq!(seen(result.diagnostics()), []);
@@ -575,7 +575,7 @@ fn an_awaited_callback_and_a_captured_local_check() {
          proc apply takes {f: (Proc {I32} I32) n: I32} returns r: I32 do \
          let a be await (f n) endlet return await (f a) endproc\n\
          fn adder takes {k: I32} returns f: (Proc {I32} I32) do \
-         return proc takes {n: I32} returns r: I32 do return (I32.add n k) endproc \
+         return procLambda takes {n: I32} returns r: I32 do return (I32.add n k) endprocLambda \
          endfn\n\
          proc run returns r: I32 do return await (apply (adder 1i32) 2i32) endproc\n",
     );

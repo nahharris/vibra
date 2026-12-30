@@ -149,8 +149,8 @@ fn test_failure() {
 /// Its imports take 24 bytes, so the test is line 3 from byte 24.
 const OBSERVE: &str = "use @std.assert\n\n\
                        test \"closures\" do \
-                       let a: Any be fn takes {n: I32} returns m: I32 do return n endfn endlet \
-                       let b: Any be fn takes {n: I32} returns m: I32 do return n endfn endlet \
+                       let a: Any be lambda takes {n: I32} returns m: I32 do return n endlambda endlet \
+                       let b: Any be lambda takes {n: I32} returns m: I32 do return n endlambda endlet \
                        (assert.equal a b) endtest\n";
 
 #[test]

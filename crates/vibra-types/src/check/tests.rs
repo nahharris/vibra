@@ -652,7 +652,7 @@ fn a_default_member_instantiates_its_associated_types() {
 #[test]
 fn a_construction_instantiates_the_invariant() {
     let declarations = "type Flagged(T) of {flag: Bool item: T} \
-                        where fn takes {f: {flag: Bool item: T}} returns ok: Bool do return (keep (Wrap inner = f)) endfn endtype\n\
+                        where lambda takes {f: {flag: Bool item: T}} returns ok: Bool do return (keep (Wrap inner = f)) endlambda endtype\n\
                         type Wrap(U) of {inner: U} endtype\n\
                         fn keep(K) takes {x: K} returns ok: Bool do return true endfn\n";
     let program = |levels: usize| {

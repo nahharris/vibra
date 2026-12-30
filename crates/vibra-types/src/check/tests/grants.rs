@@ -266,8 +266,8 @@ fn a_default_whose_type_holds_a_grant_is_not_constant() {
                 "fn take labelled {{held: {ty} be {default}}} returns r: Void do return void endfn\n"
             ),
             format!(
-                "fn outer returns r: Void do let f be fn labelled {{held: {ty} be {default}}} \
-                 returns s: Void do return void endfn endlet return (f) endfn\n"
+                "fn outer returns r: Void do let f be lambda labelled {{held: {ty} be {default}}} \
+                 returns s: Void do return void endlambda endlet return (f) endfn\n"
             ),
             format!(
                 "interface Takes\n  fn take\n    takes {{value: Self}}\n    \

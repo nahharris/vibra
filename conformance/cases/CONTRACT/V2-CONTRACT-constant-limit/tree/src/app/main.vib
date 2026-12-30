@@ -1,4 +1,4 @@
-type Big of I32 where fn takes {raw: I32} returns ok: Bool do return (f30 raw) endfn endtype
+type Big of I32 where lambda takes {raw: I32} returns ok: Bool do return (f30 raw) endlambda endtype
 fn f0 takes {x: I32} returns r: Bool do return (Ordered.greater x 0i32) endfn
 fn f1 takes {x: I32} returns r: Bool do return (Bool.and (f0 x) (f0 x)) endfn
 fn f2 takes {x: I32} returns r: Bool do return (Bool.and (f1 x) (f1 x)) endfn

@@ -1,4 +1,4 @@
-type Positive of I32 where fn takes {raw: I32} returns ok: Bool do return (Ordered.greater raw 0i32) endfn endtype
+type Positive of I32 where lambda takes {raw: I32} returns ok: Bool do return (Ordered.greater raw 0i32) endlambda endtype
 type UserId of U64 endtype
 type User of {name: Str id: UserId}
   fn nameLength takes {user: Self} returns n: U64 do return (Str.length user.name) endfn

@@ -67,8 +67,8 @@ fn calls_in_order(body: &Expr, names: &[String], order: &mut Vec<String>) {
 fn a_computed_callee_runs_before_reordered_operands() {
     let source = "fn main returns r: U8 do return ((make) b = (arg) (pos)) endfn\n\
                   fn make returns f: (Fn {U8 b: U8} U8) do \
-                  return fn takes {a: U8} labelled {b: U8 be 0u8} returns r: U8 \
-                  do return (U8.sub a b) endfn endfn\n\
+                  return lambda takes {a: U8} labelled {b: U8 be 0u8} returns r: U8 \
+                  do return (U8.sub a b) endlambda endfn\n\
                   fn arg returns r: U8 do return 1u8 endfn\n\
                   fn pos returns r: U8 do return 10u8 endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("u8", "9u8").as_str()));
@@ -245,8 +245,8 @@ fn a_default_may_mention_a_type_parameter() {
     // An anonymous `fn` whose default mentions the enclosing parameter.
     let source = "fn main returns r: U64 do return (wrap @a) endfn\n\
                   fn wrap(T) takes {v: T} returns r: U64 do \
-                  let g be fn takes {x: T} labelled {xs: (List T) be []} returns r: U64 do \
-                  return (List.length (List.append xs x)) endfn endlet \
+                  let g be lambda takes {x: T} labelled {xs: (List T) be []} returns r: U64 do \
+                  return (List.length (List.append xs x)) endlambda endlet \
                   return (U64.add (g v) (g v xs = [v v])) endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("u64", "4u64").as_str()));
 }
@@ -325,25 +325,25 @@ fn a_callable_type_names_each_label_once() {
 #[test]
 fn an_anonymous_fn_captures_by_value() {
     let source = "fn main returns r: I32 do let base be 10i32 endlet \
-                  let add be fn takes {x: I32} returns r: I32 do return (I32.add x base) endfn \
+                  let add be lambda takes {x: I32} returns r: I32 do return (I32.add x base) endlambda \
                   endlet return (add 1i32) endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "11i32").as_str()));
     // A capture through two anonymous callables.
     let source = "fn main returns r: I32 do let base be 10i32 endlet \
-                  let outer be fn returns g: (Fn {I32} I32) do \
-                  return fn takes {x: I32} returns r: I32 do return (I32.add x base) endfn \
-                  endfn endlet return ((outer) 2i32) endfn\n";
+                  let outer be lambda returns g: (Fn {I32} I32) do \
+                  return lambda takes {x: I32} returns r: I32 do return (I32.add x base) endlambda \
+                  endlambda endlet return ((outer) 2i32) endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "12i32").as_str()));
 }
 
 #[test]
 fn a_generic_anonymous_fn_elsewhere_takes_its_expected_type() {
     let source = "fn main returns r: I32 do \
-                  return (apply fn(T) takes {x: T} returns r: T do return x endfn 1i32) endfn\n\
+                  return (apply lambda(T) takes {x: T} returns r: T do return x endlambda 1i32) endfn\n\
                   fn apply takes {f: (Fn {I32} I32) v: I32} returns r: I32 do return (f v) endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "1i32").as_str()));
     let source = "fn main returns r: I32 do \
-                  let _ be fn(T) takes {x: T} returns r: T do return x endfn endlet \
+                  let _ be lambda(T) takes {x: T} returns r: T do return x endlambda endlet \
                   return 1i32 endfn\n";
     let start = source.find("fn(T)").unwrap_or(0);
     let end = source
@@ -416,8 +416,8 @@ fn inference_is_joint_over_every_operand() {
 fn a_tail_call_through_a_value_or_a_closure() {
     let source = "fn main returns r: U64 do return (count 100000u64) endfn\n\
                   fn count takes {n: U64} returns r: U64 do \
-                  let step be fn takes {m: U64} returns r: U64 do \
-                  if (Equatable.equal m 0u64) then return 0u64 endif return (count (U64.sub m 1u64)) endfn \
+                  let step be lambda takes {m: U64} returns r: U64 do \
+                  if (Equatable.equal m 0u64) then return 0u64 endif return (count (U64.sub m 1u64)) endlambda \
                   endlet return (step n) endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("u64", "0u64").as_str()));
 }
@@ -425,8 +425,8 @@ fn a_tail_call_through_a_value_or_a_closure() {
 #[test]
 fn an_anonymous_fn_has_labelled_defaults() {
     let source = "fn main returns r: I32 do \
-                  let f be fn takes {x: I32} labelled {d: I32 be 1i32} returns r: I32 do \
-                  return (I32.add x d) endfn endlet \
+                  let f be lambda takes {x: I32} labelled {d: I32 be 1i32} returns r: I32 do \
+                  return (I32.add x d) endlambda endlet \
                   return (I32.add (f 1i32) (f 1i32 d = 5i32)) endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "8i32").as_str()));
 }
@@ -434,12 +434,12 @@ fn an_anonymous_fn_has_labelled_defaults() {
 #[test]
 fn a_generic_anonymous_fn_captures_and_nests() {
     let source = "fn main returns r: I32 do let base be 1i32 endlet \
-                  let k be fn(T) takes {x: T} returns r: {T I32} do return {x base} endfn \
+                  let k be lambda(T) takes {x: T} returns r: {T I32} do return {x base} endlambda \
                   endlet let {_ n} be (k \"a\") endlet return n endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "1i32").as_str()));
     let source = "fn main returns r: I32 do return (wrap 3i32) endfn\n\
                   fn wrap(T) takes {v: T} returns r: T do \
-                  let id be fn(U) takes {x: U} returns r: U do return x endfn endlet \
+                  let id be lambda(U) takes {x: U} returns r: U do return x endlambda endlet \
                   return (id v) endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "3i32").as_str()));
 }

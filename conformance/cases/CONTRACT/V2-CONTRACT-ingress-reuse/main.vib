@@ -1,5 +1,5 @@
 type ByteValue of U8
-  where fn takes {raw: U8} returns ok: Bool do return (Bool.true) endfn
+  where lambda takes {raw: U8} returns ok: Bool do return (Bool.true) endlambda
   impl (From U8)
     fn convert takes {value: U8} returns converted: Self do return (ByteValue value) endfn
   endimpl

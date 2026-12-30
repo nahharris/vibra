@@ -5,11 +5,11 @@ fn main
     return (Iter.fold
       xs
       7i32
-      fn
+      lambda
         takes {acc: I32 x: I32}
         returns r: I32
         do
           return (I32.add acc x)
-      endfn
+      endlambda
     )
 endfn

@@ -1,6 +1,6 @@
 //! The roles of the reserved words in the source grammar.
 //!
-//! `docs/spec/01-source-language.md`, "Reserved words", lists the 47 words
+//! `docs/spec/01-source-language.md`, "Reserved words", lists the words
 //! ([`crate::RESERVED_WORDS`]). Every word has exactly one role here, and the
 //! lexer, the parser, the formatter, and the tests read these tables:
 //!
@@ -24,6 +24,8 @@ pub const CONSTRUCTS: &[(&str, &str)] = &[
     ("impl", "endimpl"),
     ("fn", "endfn"),
     ("proc", "endproc"),
+    ("lambda", "endlambda"),
+    ("procLambda", "endprocLambda"),
     ("let", "endlet"),
     ("test", "endtest"),
     ("use", "enduse"),
@@ -38,7 +40,7 @@ pub const TOP_LEVEL: &[&str] =
     &["use", "type", "interface", "fn", "proc", "let", "test"];
 
 /// The constructs in which `do` is the body section.
-pub const BODY_CONSTRUCTS: &[&str] = &["fn", "proc", "test"];
+pub const BODY_CONSTRUCTS: &[&str] = &["fn", "proc", "lambda", "procLambda", "test"];
 
 /// The section keywords, in the canonical order of the source chapter's
 /// "Canonical format". `as` and `be`, which that list does not name, come

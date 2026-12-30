@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@type.ambiguousInference"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 32, end = 81 }
+span = { start = 32, end = 89 }

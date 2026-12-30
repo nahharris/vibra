@@ -18,6 +18,6 @@ type Flag of Bool
   endimpl
 endtype
 fn main returns r: I32 do
-  let w be fn(T) takes {t: T} returns r: I32 given {T: Holder} do return (Holder.weigh t (Holder.first t)) endfn endlet
+  let w be lambda(T) takes {t: T} returns r: I32 given {T: Holder} do return (Holder.weigh t (Holder.first t)) endlambda endlet
   return (w (Box 4i32))
 endfn

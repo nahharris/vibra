@@ -121,8 +121,8 @@ fn guard_faults_are_reported_at_their_operand() {
 }
 
 const POSITIVE: &str = "type PositiveError case notPositive endtype\n\
-    type Positive of I32 where fn takes {raw: I32} returns ok: Bool \
-    do return (Ordered.greater raw 0i32) endfn else (PositiveError.notPositive) endtype\n";
+    type Positive of I32 where lambda takes {raw: I32} returns ok: Bool \
+    do return (Ordered.greater raw 0i32) endlambda else (PositiveError.notPositive) endtype\n";
 
 #[test]
 fn where_else_constructs_a_result() {
@@ -158,9 +158,9 @@ fn where_else_types_and_constants() {
         vec![(DiagnosticCode::TypeMismatch, at(&plain, "Positive(x)", 0))]
     );
     let nonconstant = "type E case bad {raw: I32} endtype\n\
-        type P of I32 where fn takes {raw: I32} returns ok: Bool do return true endfn \
+        type P of I32 where lambda takes {raw: I32} returns ok: Bool do return true endlambda \
         else (E.bad raw = 0i32) endtype\n\
-        type Q of I32 where fn takes {raw: I32} returns ok: Bool do return true endfn \
+        type Q of I32 where lambda takes {raw: I32} returns ok: Bool do return true endlambda \
         else (makeError 0i32) endtype\n\
         fn makeError takes {raw: I32} returns e: E do return (E.bad raw = raw) endfn\n";
     assert_eq!(

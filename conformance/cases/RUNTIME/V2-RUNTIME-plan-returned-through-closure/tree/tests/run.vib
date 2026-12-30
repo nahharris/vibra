@@ -10,7 +10,7 @@ endfn
 
 fn save takes {x: (List U8)} returns r: (Fn {} (Intent (List U8))) do
   let plan be (prepare echo x) endlet
-  return fn returns r: (Intent (List U8)) do return plan endfn
+  return lambda returns r: (Intent (List U8)) do return plan endlambda
 endfn
 
 test "stored" do

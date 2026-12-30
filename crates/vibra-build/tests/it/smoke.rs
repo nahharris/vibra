@@ -188,9 +188,9 @@ fn program_arguments() {
               endlet
               return (ExitCode 5u8)
             endlet
-            let text be (Iter.fold words \"\" fn
+            let text be (Iter.fold words \"\" lambda
               takes {all: Str one: Str} returns next: Str
-              do return (Str.concat all (Str.concat \"<\" (Str.concat one \">\"))) endfn)
+              do return (Str.concat all (Str.concat \"<\" (Str.concat one \">\"))) endlambda)
             endlet
             let (Result.ok value = _) be await (StdoutText.write out text)
               else return (ExitCode 7u8) endlet

@@ -1,4 +1,4 @@
 fn main returns r: I32 do
-  let c be fn takes {x: I32} returns s: I32 requires (Ordered.greater x 0i32) do return x endfn endlet
+  let c be lambda takes {x: I32} returns s: I32 requires (Ordered.greater x 0i32) do return x endlambda endlet
   return (c 0i32)
 endfn

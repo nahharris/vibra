@@ -1,1 +1,1 @@
-fn run labelled {p: (Proc {} I32) be proc returns r: I32 do return 1i32 endproc} returns r: I32 do return 0i32 endfn
+fn run labelled {p: (Proc {} I32) be procLambda returns r: I32 do return 1i32 endprocLambda} returns r: I32 do return 0i32 endfn

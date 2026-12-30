@@ -61,12 +61,12 @@ fn total(T)
     return (Iter.fold
       items
       0u64
-      fn
+      lambda
         takes {sum: U64 item: T}
         returns r: U64
         do
           return (U64.add sum (Priced.cents item))
-      endfn
+      endlambda
     )
 endfn
 
@@ -176,19 +176,19 @@ fn demo
         (Iter.map
           (Iter.filter
             stack
-            fn
+            lambda
               takes {p: Part}
               returns r: Bool
               do
                 return (Priced.above p 500u64)
-            endfn
+            endlambda
           )
-          fn
+          lambda
             takes {p: Part}
             returns r: Str
             do
               return p.name
-          endfn
+          endlambda
         )
       )
     endlet

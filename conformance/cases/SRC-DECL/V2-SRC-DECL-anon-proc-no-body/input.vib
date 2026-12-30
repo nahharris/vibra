@@ -1,1 +1,1 @@
-let p: (Proc {Str} Void {Out}) be proc takes {s: Str} returns r: Void performs {Out} endproc endlet
+let p: (Proc {Str} Void {Out}) be procLambda takes {s: Str} returns r: Void performs {Out} endprocLambda endlet

@@ -30,9 +30,9 @@ const SOURCE: &str = "use @std.process.ExitCode
       return (Iter.fold
         xs
         0u64
-        fn takes {seen: U64 n: U64} returns r: U64 do
+        lambda takes {seen: U64 n: U64} returns r: U64 do
           return (U64.add (U64.mul seen 100u64) n)
-        endfn
+        endlambda
       )
     endfn
     fn ends takes {ok: Bool} returns code: ExitCode do

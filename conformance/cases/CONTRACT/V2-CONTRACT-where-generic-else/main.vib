@@ -1,5 +1,5 @@
 type Present(T) of (Option T)
-  where fn
+  where lambda
     takes {o: (Option T)}
     returns ok: Bool
     do
@@ -7,7 +7,7 @@ type Present(T) of (Option T)
         case (Option.some value = _) (Bool.true)
         case (Option.none) (Bool.false)
       endmatch
-  endfn else @absent
+  endlambda else @absent
 endtype
 
 fn count(T)

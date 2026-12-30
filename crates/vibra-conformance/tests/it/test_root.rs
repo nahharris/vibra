@@ -435,7 +435,7 @@ fn an_equality_is_refused_for_no_operand_type() {
                   endtest\n\
                   \n\
                   test \"convert\" do\n  \
-                    let _ be fn labelled {d: (Dict U8 U8) be [1u8 = 2u8]} returns r: (Dict U8 U8) do return d endfn endlet\n  \
+                    let _ be lambda labelled {d: (Dict U8 U8) be [1u8 = 2u8]} returns r: (Dict U8 U8) do return d endlambda endlet\n  \
                     (assert.true true)\n\
                   endtest\n";
     let corpus = scratch(
@@ -962,7 +962,7 @@ const GENERIC: &str = "use @std.assert\n\
                        test \"points\" do (same (Point x = 1i32 y = 2i32) (Point x = 2i32 y = 2i32)) endtest\n\
                        \n\
                        test \"held\" do\n  \
-                         let held: Any be fn takes {v: I32} returns r: I32 do return v endfn endlet\n  \
+                         let held: Any be lambda takes {v: I32} returns r: I32 do return v endlambda endlet\n  \
                          (same held held)\n\
                        endtest\n\
                        \n\

@@ -1,4 +1,4 @@
-let inc: (Fn {I32} I32) be fn takes {x: I32} returns r: I32 do return (I32.add x 1i32) endfn endlet
+let inc: (Fn {I32} I32) be lambda takes {x: I32} returns r: I32 do return (I32.add x 1i32) endlambda endlet
 
 fn f
   takes {g: (Fn {I32} I32)}

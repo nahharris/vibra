@@ -94,7 +94,7 @@ fn an_expression_construct_and_a_let_statement_are_forms() {
     );
     assert_eq!(
         deepest(&source(
-            "let g: (Fn {I32} I32) be fn takes {x: I32} returns r: I32 do x endfn endlet"
+            "let g: (Fn {I32} I32) be lambda takes {x: I32} returns r: I32 do x endlambda endlet"
         )),
         2
     );

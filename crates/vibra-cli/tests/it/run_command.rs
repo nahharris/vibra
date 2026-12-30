@@ -110,9 +110,9 @@ fn assert_invalid_input(code: i32, document: &Value) {
 const ECHO: &str = "use @std.env.EnvReadArgs\n\nuse @std.io.StdoutText\n\n\
     use @std.process.ExitCode\n\n\
     fn lines\n  takes {items: (List Str)}\n  returns text: Str\n  do\n    \
-    return (Iter.fold\n      items\n      \"\"\n      fn\n        \
+    return (Iter.fold\n      items\n      \"\"\n      lambda\n        \
     takes {text: Str item: Str}\n        returns joined: Str\n        do\n          \
-    return (Str.concat (Str.concat text item) \"\\n\")\n      endfn\n    )\nendfn\n\n\
+    return (Str.concat (Str.concat text item) \"\\n\")\n      endlambda\n    )\nendfn\n\n\
     proc main\n  takes {args: EnvReadArgs out: StdoutText}\n  returns code: ExitCode\n  \
     performs {EnvReadArgs StdoutText}\n  do\n    \
     let (Result.ok value = items) be await (EnvReadArgs.read args) else\n      \

@@ -49,10 +49,10 @@ const CLOSURE: &[(&str, &str)] = &[(
     "use @std.process.ExitCode
     type Loop of {run: (Fn {Loop I32 I32} I32)} endtype
     proc main returns code: ExitCode do
-      let step be fn takes {l: Loop n: I32 acc: I32} returns r: I32 do
+      let step be lambda takes {l: Loop n: I32 acc: I32} returns r: I32 do
         if (Equatable.equal n 0i32) then return acc
         else return (l.run l (I32.sub n 1i32) (I32.add acc 1i32)) endif
-      endfn endlet
+      endlambda endlet
       if (Equatable.equal (step (Loop run = step) DEPTH 0i32) DEPTH)
       then return (ExitCode 0u8) else return (ExitCode 1u8) endif
     endproc",
@@ -66,9 +66,9 @@ const OWNED: &[(&str, &str)] = &[(
     fn hop takes {n: I32 acc: I32 k: I32} returns r: I32 do
       if (Equatable.equal n 0i32) then return acc
       else
-        let f be fn takes {m: I32 a: I32} returns r: I32 do
+        let f be lambda takes {m: I32 a: I32} returns r: I32 do
           return (hop m (I32.add a k) k)
-        endfn endlet
+        endlambda endlet
         return (f (I32.sub n 1i32) acc)
       endif endfn
     proc main returns code: ExitCode do

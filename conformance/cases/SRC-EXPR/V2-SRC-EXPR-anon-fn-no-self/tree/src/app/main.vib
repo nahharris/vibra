@@ -1,1 +1,1 @@
-fn f returns r: I32 do let g be fn takes {x: I32} returns r: I32 do return (g x) endfn endlet return (g 1i32) endfn
+fn f returns r: I32 do let g be lambda takes {x: I32} returns r: I32 do return (g x) endlambda endlet return (g 1i32) endfn

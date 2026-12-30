@@ -97,12 +97,12 @@ fn reading
   takes {grant: DirReadText at: RelativePath}
   returns plan: (Proc {} (Result Str FsError) {DirReadText})
   do
-    return proc
+    return procLambda
       returns outcome: (Result Str FsError)
       performs {DirReadText}
       do
         return await (DirReadText.read grant at)
-    endproc
+    endprocLambda
 endfn
 test "closure"
   takes {world: TestWorld}

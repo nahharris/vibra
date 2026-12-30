@@ -242,7 +242,7 @@ fn slow_module() -> String {
     text.push_str(
         "fn once18 takes {n: I32} returns r: Bool do return (g18 n) endfn\n\
 fn once19 takes {n: I32} returns r: Bool do return (g19 n) endfn\n\
-type Slow17 of I32 where fn takes {raw: I32} returns ok: Bool do return (g17 raw) endfn endtype\n\
+type Slow17 of I32 where lambda takes {raw: I32} returns ok: Bool do return (g17 raw) endlambda endtype\n\
 fn one17 takes {a: Slow17} returns r: Bool do return true endfn\n\
 fn three17 takes {a: Slow17 b: Slow17 c: Slow17} returns r: Bool do return true endfn\n\
 fn four17 takes {a: Slow17 b: Slow17 c: Slow17 d: Slow17} returns r: Bool do return true endfn\n",

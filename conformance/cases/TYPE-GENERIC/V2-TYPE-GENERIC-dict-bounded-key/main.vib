@@ -44,12 +44,12 @@ fn total(K)
     return (Iter.fold
       dict
       0i32
-      fn
+      lambda
         takes {acc: I32 entry: {K I32}}
         returns next: I32
         do
           let {_ v} be entry endlet
           return (I32.add acc v)
-      endfn
+      endlambda
     )
 endfn

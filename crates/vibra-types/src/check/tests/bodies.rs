@@ -260,7 +260,7 @@ fn try_without_an_enclosing_result_is_invalid() {
 /// evaluation, and one of a parameter that nothing establishes is unproved.
 #[test]
 fn bare_where_types_are_read() {
-    let source = "type Small of I32 where fn takes {v: I32} returns r: Bool do return (Ordered.greater v 0i32) endfn endtype\n\
+    let source = "type Small of I32 where lambda takes {v: I32} returns r: Bool do return (Ordered.greater v 0i32) endlambda endtype\n\
                   fn f takes {s: Small} returns r: I32 do return match s case (Small n) n endmatch endfn\n";
     assert_eq!(faults(source), []);
     let head = source

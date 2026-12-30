@@ -103,7 +103,7 @@ fn greet() {
     assert!(document.diagnostics().is_empty());
     assert_eq!(
         tree(text),
-        "(source (fnDecl fn _ greet _ (signature takes _ (params { (path name) : _ (path Str) }) _ returns _ greeting : _ (path Str)) _ (visibility visibility _ @public) _ do _ (body return _ (postfix Str . concat (group ( (postfix \"hello, \") _ (postfix name) )))) _ endfn) _)"
+        "(source (fnDecl fn _ greet _ (signature takes _ (params { (path name) : _ (path Str) }) _ returns _ greeting : _ (path Str)) _ (visibility visibility _ @public) _ do _ (body return _ (postfix (group ( (postfix Str . concat) _ (postfix \"hello, \") _ (postfix name) )))) _ endfn) _)"
     );
     let view = callables(&document)[0];
     assert_eq!(view.kind(), CallableKind::Fn);
@@ -169,7 +169,7 @@ fn labelled_and_guards() {
     assert!(view.ensures().is_none());
     // `ensures` reads the same way, and an anonymous `fn` in a guard
     // operand belongs to the operand.
-    let text = "fn f takes {x: I32} returns r: I32 ensures fn takes {v: I32} returns ok: Bool do return true endfn else 0i32 do return x endfn";
+    let text = "fn f takes {x: I32} returns r: I32 ensures lambda takes {v: I32} returns ok: Bool do return true endlambda else 0i32 do return x endfn";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let view = callables(&document)[0];
@@ -189,7 +189,7 @@ fn a_do_that_starts_a_guard_operand_is_a_block() {
         "fn f returns r: Void requires do true enddo do return void endfn",
         "fn f returns r: Void ensures do true enddo do return void endfn",
         "proc p returns r: Void requires do true enddo do return void endproc",
-        "let g: (Fn {} Void) be fn returns r: Void requires do true enddo do return void endfn endlet",
+        "let g: (Fn {} Void) be lambda returns r: Void requires do true enddo do return void endlambda endlet",
     ] {
         let document = source(text);
         assert!(document.diagnostics().is_empty(), "{text}");
@@ -502,8 +502,21 @@ fn only_a_type_member_among_members_declares_visibility() {
 }
 
 #[test]
+fn anonymous_callables_have_distinct_openers_and_closers() {
+    for body in [
+        "fn returns x: I32 do return 1i32 endfn",
+        "proc returns x: I32 do return 1i32 endproc",
+        "lambda returns x: I32 do return 1i32 endfn",
+        "procLambda returns x: I32 do return 1i32 endlambda",
+    ] {
+        let source = format!("let value: (Fn {{}} I32) be {body} endlet");
+        assert!(!diagnostics(&source).is_empty(), "{source}");
+    }
+}
+
+#[test]
 fn anonymous_callables() {
-    let text = "let inc: (Fn {I32} I32) be fn takes {value: I32} returns next: I32 do return (I32.add value 1i32) endfn endlet";
+    let text = "let inc: (Fn {I32} I32) be lambda takes {value: I32} returns next: I32 do return (I32.add value 1i32) endlambda endlet";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let Declaration::Let(value) = module(&document).unwrap().declarations()[0] else {
@@ -519,13 +532,13 @@ fn anonymous_callables() {
     assert!(callable.name().is_none());
     assert_eq!(callable.node().kind(), SyntaxKind::AnonFn);
     assert_eq!(callable.result().unwrap().0.text(), "next");
-    let text = "let p: (Proc {Str} Void {Out}) be proc takes {s: Str} returns r: Void performs {Out} do return void endproc endlet";
+    let text = "let p: (Proc {Str} Void {Out}) be procLambda takes {s: Str} returns r: Void performs {Out} do return void endprocLambda endlet";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
-    assert!(tree(text).contains("(anonProc proc _ (signature takes _ (params {"));
+    assert!(tree(text).contains("(anonProc procLambda _ (signature takes _ (params {"));
     // A name after the keyword makes it a declaration, no expression.
     let text = "let g: (Fn {} I32) be fn h returns r: I32 do return 1i32 endfn endlet";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 21, 61)]);
+    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 22, 62)]);
     // An anonymous callable has no name, visibility, doc, or provider; a
     // `fn` has no `performs`.
     for section in [
@@ -535,21 +548,21 @@ fn anonymous_callables() {
         "external @compiler",
     ] {
         let text = format!(
-            "let f: (Fn {{}} I32) be fn returns r: I32 {section} do return 1i32 endfn endlet"
+            "let f: (Fn {{}} I32) be lambda returns r: I32 {section} do return 1i32 endlambda endlet"
         );
         assert_eq!(
             diagnostics(&text),
-            [(SyntaxInvalidSection, 39, 39 + section.len())],
+            [(SyntaxInvalidSection, 44, 44 + section.len())],
             "{text}"
         );
     }
     // Type parameters, `given`, and guards are admitted, and `do` is required.
     assert!(
-        diagnostics("let f: (Fn {} I32) be fn(T) returns r: I32 given {T: Any} requires a else b ensures c do return 1i32 endfn endlet")
+        diagnostics("let f: (Fn {} I32) be lambda(T) returns r: I32 given {T: Any} requires a else b ensures c do return 1i32 endlambda endlet")
             .is_empty()
     );
-    let text = "let f: (Fn {} I32) be fn returns r: I32 endfn endlet";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 39, 44)]);
+    let text = "let f: (Fn {} I32) be lambda returns r: I32 endlambda endlet";
+    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 44, 53)]);
 }
 
 #[test]
@@ -569,7 +582,7 @@ fn test_declarations() {
     assert!(document.diagnostics().is_empty());
     assert_eq!(
         tree(text),
-        "(source (test test _ \"reads\" _ takes _ (params { (path world) : _ (path TestWorld) }) _ (performs performs _ (row { (path TestWorld) })) _ do _ (body (postfix assert . true (group ( (postfix true) )))) _ endtest))"
+        "(source (test test _ \"reads\" _ takes _ (params { (path world) : _ (path TestWorld) }) _ (performs performs _ (row { (path TestWorld) })) _ do _ (body (postfix (group ( (postfix assert . true) _ (postfix true) )))) _ endtest))"
     );
     let view = tests(&document)[0];
     assert_eq!(view.takes().unwrap().0.node().kind(), SyntaxKind::Path);

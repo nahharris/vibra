@@ -60,14 +60,14 @@ proc main
     let _ be await (StdoutText.write out (Str.concat shown total)) endlet
     let metricLine be await (report metrics summary) endlet
     let writeLog be
-      proc
+      procLambda
         takes {text: Str}
         returns outcome: (Result Void FsError)
         performs {DirWriteText}
         do
           let (Result.ok value = at) be (RelativePath ["gate.log"]) endlet
           return await (DirWriteText.write logs at text)
-      endproc
+      endprocLambda
     endlet
     let (Result.ok value = _) be
       await (tally.record found summary metricLine writeLog) else

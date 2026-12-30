@@ -81,7 +81,7 @@ M3 qualification remains a release prerequisite.
 | 01 | Syntax | [Freeze the grammar and independent examples](steps/01.md) | — | in progress | — |
 | 02 | Data | [Round-trip source data and VIBON](steps/02.md) | 01 | in progress | [Local checks](data-checks.md) |
 | 03 | Calls | [Apply values and types in one direction](steps/03.md) | 02 | in progress | [Local checks](data-checks.md) |
-| 04 | Forms | [Bind and branch with typed closers](steps/04.md) | 03 | not started | — |
+| 04 | Forms | [Bind and branch with typed closers](steps/04.md) | 03 | in progress | [Local checks](data-checks.md) |
 | 05 | Agents | [Teach and repair unseen programs](steps/05.md) | 04 | not started | — |
 | 06 | Release | [Qualify the final syntax on three hosts](steps/06.md) | 05 | not started | — |
 

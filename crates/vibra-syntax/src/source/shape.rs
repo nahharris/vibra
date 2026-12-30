@@ -183,22 +183,6 @@ fn construct_keyword<'t>(node: &CstNode, text: &'t str) -> Option<&'t str> {
         .flatten()
 }
 
-/// Whether a generic `fn` or `proc` construct is named.
-fn is_named_callable(node: &CstNode) -> bool {
-    let children = node.children();
-    children
-        .get(1..children.len().saturating_sub(1))
-        .unwrap_or_default()
-        .iter()
-        .find(|child| !is_trivia(child))
-        .is_some_and(|first| {
-            matches!(
-                first.kind(),
-                SyntaxKind::Identifier | SyntaxKind::ReservedWord
-            )
-        })
-}
-
 /// How an expression's first item starts it.
 enum Start {
     /// A primary, which suffixes may follow.
@@ -512,8 +496,8 @@ impl<'t> Level<'t> {
                     );
                     Start::Alone(Slot::Visit(node, Role::Let))
                 }
-                Some(word @ ("fn" | "proc")) if !is_named_callable(&node) => {
-                    let kind = if word == "fn" {
+                Some(word @ ("lambda" | "procLambda")) => {
+                    let kind = if word == "lambda" {
                         CallableKind::Fn
                     } else {
                         CallableKind::Proc

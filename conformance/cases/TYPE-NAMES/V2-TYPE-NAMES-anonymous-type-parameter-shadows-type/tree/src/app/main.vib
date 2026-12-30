@@ -5,6 +5,6 @@ endtype
 fn f
   returns r: I32
   do
-    let id be fn(T) takes {x: T} returns s: T do return x endfn endlet
+    let id be lambda(T) takes {x: T} returns s: T do return x endlambda endlet
     return 1i32
 endfn

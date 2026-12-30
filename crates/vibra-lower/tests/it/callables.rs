@@ -86,9 +86,9 @@ fn each_use_of_a_generic_anonymous_callable_is_a_closure_at_its_type_arguments()
     let source = format!(
         "{WRAP}
         fn sample returns r: (List (List U8)) do
-          let one be fn(T) takes {{x: T}} returns r: (List T) do
+          let one be lambda(T) takes {{x: T}} returns r: (List T) do
             return (wrap x)
-          endfn endlet
+          endlambda endlet
           let _ be (one \"a\") endlet
           return (one (one 7u8))
         endfn"
@@ -128,9 +128,9 @@ fn a_use_at_the_creators_parameter_reads_the_creators_descriptor() {
     let source = format!(
         "{WRAP}
         fn make(T) takes {{x: T}} returns r: (List (List T)) do
-          let one be fn(U) takes {{y: U}} returns r: (List U) do
+          let one be lambda(U) takes {{y: U}} returns r: (List U) do
             return (wrap y)
-          endfn endlet
+          endlambda endlet
           let _ be (one 1u8) endlet
           return (one (one x))
         endfn
@@ -189,12 +189,12 @@ fn a_type_parameter_named_as_another_callables_is_its_own() {
     let source = format!(
         "{WRAP}
         fn make(V) takes {{v: V}} returns r: (List (List (List V))) do
-          let inner be fn(T) takes {{x: T}} returns r: (List T) do
+          let inner be lambda(T) takes {{x: T}} returns r: (List T) do
             return (wrap x)
-          endfn endlet
-          let outer be fn(T) takes {{x: T}} returns r: (List (List T)) do
+          endlambda endlet
+          let outer be lambda(T) takes {{x: T}} returns r: (List (List T)) do
             return (inner (inner x))
-          endfn endlet
+          endlambda endlet
           let _ be (outer 1u8) endlet
           return (outer [v])
         endfn
@@ -247,7 +247,7 @@ fn a_type_argument_no_operand_fixes_comes_from_the_expected_type() {
     let source = format!(
         "{WRAP}
         fn sample returns r: (List (List U8)) do
-          let empty be fn(T) returns r: (List T) do return [] endfn endlet
+          let empty be lambda(T) returns r: (List T) do return [] endlambda endlet
           let none: (List Str) be (empty) endlet
           let some: (List U8) be (empty) endlet
           return (wrap some)

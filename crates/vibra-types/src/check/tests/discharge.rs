@@ -658,8 +658,8 @@ fn a_call_of_a_member_with_a_bare_requires_is_an_obligation() {
 #[test]
 fn an_anonymous_callable_states_its_guards_where_it_is_written() {
     let source = "fn f takes {n: I32} returns r: I32 do \
-         let c be fn takes {x: I32} returns s: I32 requires (Ordered.greater x 0i32) \
-         ensures (Ordered.greater s 0i32) do return x endfn endlet \
+         let c be lambda takes {x: I32} returns s: I32 requires (Ordered.greater x 0i32) \
+         ensures (Ordered.greater s 0i32) do return x endlambda endlet \
          let d be c endlet \
          if (Ordered.greater n 0i32) then return (c n) else return (d 1i32) endif endfn\n";
     assert_eq!(faults(source), []);
@@ -686,8 +686,8 @@ fn an_anonymous_callable_states_its_guards_where_it_is_written() {
         assert_eq!(obligation.predicate(), identity);
     }
     let source = "fn f takes {n: I32} returns r: I32 do \
-         let c be fn takes {x: I32} returns s: I32 requires (Ordered.greater x 0i32) \
-         do return x endfn endlet return (c n) endfn\n";
+         let c be lambda takes {x: I32} returns s: I32 requires (Ordered.greater x 0i32) \
+         do return x endlambda endlet return (c n) endfn\n";
     assert_eq!(
         faults(source),
         [(DiagnosticCode::ContractUnproved, at(source, "c(n)", 0))]
@@ -714,7 +714,7 @@ fn an_anonymous_callable_keeps_no_obligation_as_a_value() {
     );
     let source = format!(
         "fn main returns r: I32 do let c be {closure} endlet \
-         let g be fn returns t: I32 do return (c 1i32) endfn endlet return (g) endfn\n"
+         let g be lambda returns t: I32 do return (c 1i32) endlambda endlet return (g) endfn\n"
     );
     let call = at(&source, "c(1i32)", 0);
     assert_eq!(
@@ -728,8 +728,8 @@ fn an_anonymous_callable_keeps_no_obligation_as_a_value() {
         "{POSITIVE}fn applyP takes {{f: (Fn {{Positive}} I32)}} returns r: I32 do \
          return (f (Positive 1i32)) endfn\n\
          fn main returns r: I32 do \
-         return (applyP fn takes {{Positive(raw): Positive}} returns s: I32 \
-         requires (isPositive raw) do return raw endfn) endfn\n"
+         return (applyP lambda takes {{Positive(raw): Positive}} returns s: I32 \
+         requires (isPositive raw) do return raw endlambda) endfn\n"
     );
     assert_eq!(faults(&source), []);
 }
@@ -764,16 +764,16 @@ fn a_where_operand_is_a_function_value() {
         )]
     );
     let source = format!(
-        "{POS}type Pos of I32 where fn takes {{v: I32}} returns b: Bool \
-         do return (Ordered.greater (pos v) 0i32) endfn endtype\n{construct}"
+        "{POS}type Pos of I32 where lambda takes {{v: I32}} returns b: Bool \
+         do return (Ordered.greater (pos v) 0i32) endlambda endtype\n{construct}"
     );
     assert_eq!(
         faults(&source),
         [(DiagnosticCode::ContractUnproved, at(&source, "pos(v)", 0))]
     );
     let source = format!(
-        "type Pos of I32 where fn takes {{v: I32}} returns b: Bool \
-         ensures (Ordered.greater v 5i32) do return (Ordered.greater v 0i32) endfn endtype\n{construct}"
+        "type Pos of I32 where lambda takes {{v: I32}} returns b: Bool \
+         ensures (Ordered.greater v 5i32) do return (Ordered.greater v 0i32) endlambda endtype\n{construct}"
     );
     assert_eq!(
         faults(&source),
@@ -783,9 +783,9 @@ fn a_where_operand_is_a_function_value() {
         )]
     );
     let source = format!(
-        "type Pos of I32 where fn takes {{v: I32}} returns b: Bool \
+        "type Pos of I32 where lambda takes {{v: I32}} returns b: Bool \
          requires (Ordered.greater v 0i32) else (Bool.false) ensures b \
-         do return (Bool.true) endfn endtype\n{construct}"
+         do return (Bool.true) endlambda endtype\n{construct}"
     );
     assert_eq!(faults(&source), []);
     assert_eq!(

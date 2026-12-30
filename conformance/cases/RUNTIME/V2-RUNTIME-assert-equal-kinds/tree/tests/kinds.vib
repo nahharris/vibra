@@ -74,12 +74,12 @@ endtest
 
 test "a generic operand that cannot be shown" do
   let held: Any be
-    fn
+    lambda
       takes {v: I32}
       returns r: I32
       do
         return v
-    endfn
+    endlambda
   endlet
   (same held held)
 endtest

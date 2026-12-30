@@ -132,7 +132,7 @@ fn is_expression_construct(node: &CstNode, text: &str) -> bool {
     };
     match construct.keyword() {
         "if" | "match" | "do" => true,
-        "fn" | "proc" => !is_named(construct),
+        "lambda" | "procLambda" => true,
         _ => false,
     }
 }

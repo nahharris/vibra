@@ -509,7 +509,7 @@ fn a_closure_argument_is_its_own_slot_order() {
     // GUARD-4 through a closure: its parameters are positional, and a
     // proof over the closure's body is not read through.
     let source = format!(
-        "{POS}fn f takes {{x: I32}} returns r: I32 do let g be fn takes {{a: I32 b: I32}} returns s: I32 do return a endfn endlet if (Ordered.greater x 0i32) then return (pos (g 0i32 x)) endif return 0i32 endfn\n"
+        "{POS}fn f takes {{x: I32}} returns r: I32 do let g be lambda takes {{a: I32 b: I32}} returns s: I32 do return a endlambda endlet if (Ordered.greater x 0i32) then return (pos (g 0i32 x)) endif return 0i32 endfn\n"
     );
     decides(
         &source,
