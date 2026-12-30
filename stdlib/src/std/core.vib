@@ -44,7 +44,7 @@ interface Ordered
     takes {left: Self right: Self}
     returns holds: Bool
     do
-      match Ordered.compare(left right)
+      match (Ordered.compare left right)
         case Ordering.less()
           return true
         case _
@@ -55,7 +55,7 @@ interface Ordered
     takes {left: Self right: Self}
     returns holds: Bool
     do
-      match Ordered.compare(left right)
+      match (Ordered.compare left right)
         case Ordering.greater()
           return false
         case _
@@ -66,7 +66,7 @@ interface Ordered
     takes {left: Self right: Self}
     returns holds: Bool
     do
-      match Ordered.compare(left right)
+      match (Ordered.compare left right)
         case Ordering.greater()
           return true
         case _
@@ -77,7 +77,7 @@ interface Ordered
     takes {left: Self right: Self}
     returns holds: Bool
     do
-      match Ordered.compare(left right)
+      match (Ordered.compare left right)
         case Ordering.less()
           return false
         case _
@@ -88,7 +88,7 @@ interface Ordered
     takes {left: Self right: Self}
     returns least: Self
     do
-      match Ordered.compare(left right)
+      match (Ordered.compare left right)
         case Ordering.greater()
           return right
         case _
@@ -99,7 +99,7 @@ interface Ordered
     takes {left: Self right: Self}
     returns greatest: Self
     do
-      match Ordered.compare(left right)
+      match (Ordered.compare left right)
         case Ordering.less()
           return right
         case _
@@ -110,11 +110,11 @@ interface Ordered
     takes {value: Self low: Self high: Self}
     returns holds: Bool
     do
-      match Ordered.compare(value low)
+      match (Ordered.compare value low)
         case Ordering.less()
           return false
         case _
-          match Ordered.compare(value high)
+          match (Ordered.compare value high)
             case Ordering.greater()
               return false
             case _

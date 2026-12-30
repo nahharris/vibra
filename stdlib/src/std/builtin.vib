@@ -41,23 +41,23 @@ type Char of Intrinsic(@char)
     returns holds: Bool
     visibility @public
     do
-      return Ordered.inRange(value '0' '9')
+      return (Ordered.inRange value '0' '9')
   endfn
   fn isAsciiAlphabetic
     takes {value: Self}
     returns holds: Bool
     visibility @public
     do
-      return Bool.or(Ordered.inRange(value 'A' 'Z') Ordered.inRange(value 'a' 'z'))
+      return (Bool.or (Ordered.inRange value 'A' 'Z') (Ordered.inRange value 'a' 'z'))
   endfn
   fn isAsciiWhitespace
     takes {value: Self}
     returns holds: Bool
     visibility @public
     do
-      return Bool.or(
-        Bool.or(Equatable.equal(value ' ') Equatable.equal(value '\t'))
-        Bool.or(Equatable.equal(value '\n') Equatable.equal(value '\r'))
+      return (Bool.or
+        (Bool.or (Equatable.equal value ' ') (Equatable.equal value '\t'))
+        (Bool.or (Equatable.equal value '\n') (Equatable.equal value '\r'))
       )
   endfn
   impl Equatable
@@ -65,7 +65,7 @@ type Char of Intrinsic(@char)
       takes {left: Self right: Self}
       returns same: Bool
       do
-        return Equatable.equal(Char.toU32(left) Char.toU32(right))
+        return (Equatable.equal (Char.toU32 left) (Char.toU32 right))
     endfn
   endimpl
   impl Ordered
@@ -73,7 +73,7 @@ type Char of Intrinsic(@char)
       takes {left: Self right: Self}
       returns order: Ordering
       do
-        return Ordered.compare(Char.toU32(left) Char.toU32(right))
+        return (Ordered.compare (Char.toU32 left) (Char.toU32 right))
     endfn
   endimpl
 endtype

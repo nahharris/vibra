@@ -14,9 +14,9 @@ type Option(T)
       do
         match value
           case Option.some(value = item)
-            return Option.some(value = {item Option.none()})
+            return (Option.some value = {item (Option.none)})
           case Option.none()
-            return Option.none()
+            return (Option.none)
         endmatch
     endfn
   endimpl

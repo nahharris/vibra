@@ -42,14 +42,14 @@ endtype
 // name profile of the scope policies. The empty path names that directory.
 // Two paths compare their names in order, each name as a `Str`.
 type RelativePath of List(Str)
-  where validNames else ScopeError.invalidPath()
+  where validNames else (ScopeError.invalidPath)
   visibility @public
   impl Equatable
     fn equal
       takes {left: Self right: Self}
       returns same: Bool
       do
-        match Ordered.compare(left right)
+        match (Ordered.compare left right)
           case Ordering.equal()
             return true
           case _
@@ -64,7 +64,7 @@ type RelativePath of List(Str)
       do
         let RelativePath(leftNames) be left endlet
         let RelativePath(rightNames) be right endlet
-        return compareLexicographic(leftNames rightNames)
+        return (compareLexicographic leftNames rightNames)
     endfn
   endimpl
 endtype

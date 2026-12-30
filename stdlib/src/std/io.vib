@@ -123,7 +123,7 @@ proc readAllText
   performs {StdinText}
   visibility @public
   do
-    return await readTextAfter(input "")
+    return await (readTextAfter input "")
 endproc
 
 // Standard input read as bytes to its end: the concatenation of the reads of
@@ -134,7 +134,7 @@ proc readAllBytes
   performs {StdinBytes}
   visibility @public
   do
-    return await readBytesAfter(input Bytes([]))
+    return await (readBytesAfter input (Bytes []))
 endproc
 
 // One turn of `readAllText`: `read` is the text read so far.
@@ -143,12 +143,12 @@ proc readTextAfter
   returns outcome: Result(Str IoError)
   performs {StdinText}
   do
-    let chunk be try await StdinText.read(input 65536u64) endlet
+    let chunk be try await (StdinText.read input 65536u64) endlet
     match chunk
       case ""
-        return Result.ok(value = read)
+        return (Result.ok value = read)
       case _
-        return await readTextAfter(input Str.concat(read chunk))
+        return await (readTextAfter input (Str.concat read chunk))
     endmatch
 endproc
 
@@ -158,10 +158,10 @@ proc readBytesAfter
   returns outcome: Result(Bytes IoError)
   performs {StdinBytes}
   do
-    let chunk be try await StdinBytes.read(input 65536u64) endlet
-    if Equatable.equal(Bytes.length(chunk) 0u64) then
-      return Result.ok(value = read)
+    let chunk be try await (StdinBytes.read input 65536u64) endlet
+    if (Equatable.equal (Bytes.length chunk) 0u64) then
+      return (Result.ok value = read)
     else
-      return await readBytesAfter(input Bytes.concat(read chunk))
+      return await (readBytesAfter input (Bytes.concat read chunk))
     endif
 endproc

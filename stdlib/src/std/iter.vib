@@ -14,38 +14,38 @@ interface Iter
     takes {value: Self f: Fn({Item} Out)}
     returns mapped: Iter(Item: Out)
     do
-      return MappedIter(source = value f = f)
+      return (MappedIter source = value f = f)
   endfn
   fn filter
     takes {value: Self keep: Fn({Item} Bool)}
     returns filtered: Iter(Item: Item)
     do
-      return FilteredIter(source = value keep = keep)
+      return (FilteredIter source = value keep = keep)
   endfn
   fn skip
     takes {value: Self count: U64}
     returns skipped: Iter(Item: Item)
     do
-      return SkippedIter(source = value count = count)
+      return (SkippedIter source = value count = count)
   endfn
   fn take
     takes {value: Self count: U64}
     returns taken: Iter(Item: Item)
     do
-      return TakenIter(source = value count = count)
+      return (TakenIter source = value count = count)
   endfn
   fn collect
     takes {value: Self}
     returns items: List(Item)
     do
-      return Iter.fold(
+      return (Iter.fold
         value
         []
         fn
           takes {gathered: List(Item) item: Item}
           returns appended: List(Item)
           do
-            return List.append(gathered item)
+            return (List.append gathered item)
         endfn
       )
   endfn
@@ -53,9 +53,9 @@ interface Iter
     takes {value: Self initial: Acc step: Fn({Acc Item} Acc)}
     returns folded: Acc
     do
-      match Iter.next(value)
+      match (Iter.next value)
         case Option.some(value = {item rest})
-          return Iter.fold(rest step(initial item) step)
+          return (Iter.fold rest (step initial item) step)
         case Option.none()
           return initial
       endmatch
@@ -71,22 +71,22 @@ fn compareLexicographic(T I)
   given {T: Ordered I: Iter(Item: T)}
   visibility @public
   do
-    match Iter.next(left)
+    match (Iter.next left)
       case Option.none()
-        match Iter.next(right)
+        match (Iter.next right)
           case Option.none()
-            return Ordering.equal()
+            return (Ordering.equal)
           case Option.some(value = _)
-            return Ordering.less()
+            return (Ordering.less)
         endmatch
       case Option.some(value = {leftItem leftRest})
-        match Iter.next(right)
+        match (Iter.next right)
           case Option.none()
-            return Ordering.greater()
+            return (Ordering.greater)
           case Option.some(value = {rightItem rightRest})
-            match Ordered.compare(leftItem rightItem)
+            match (Ordered.compare leftItem rightItem)
               case Ordering.equal()
-                return compareLexicographic(leftRest rightRest)
+                return (compareLexicographic leftRest rightRest)
               case order
                 return order
             endmatch
@@ -104,10 +104,10 @@ type MappedIter(In Out) of {source: Iter(Item: In) f: Fn({In} Out)}
       returns step: Option({Item Self})
       do
         let MappedIter(source = inner f = f) be value endlet
-        let Option.some(value = {item rest}) be Iter.next(inner) else
-          return Option.none()
+        let Option.some(value = {item rest}) be (Iter.next inner) else
+          return (Option.none)
         endlet
-        return Option.some(value = {f(item) MappedIter(source = rest f = f)})
+        return (Option.some value = {(f item) (MappedIter source = rest f = f)})
     endfn
   endimpl
 endtype
@@ -122,14 +122,14 @@ type FilteredIter(T) of {source: Iter(Item: T) keep: Fn({T} Bool)}
       returns step: Option({Item Self})
       do
         let FilteredIter(source = inner keep = keep) be value endlet
-        let Option.some(value = {item rest}) be Iter.next(inner) else
-          return Option.none()
+        let Option.some(value = {item rest}) be (Iter.next inner) else
+          return (Option.none)
         endlet
-        let remainder be FilteredIter(source = rest keep = keep) endlet
-        if keep(item) then
-          return Option.some(value = {item remainder})
+        let remainder be (FilteredIter source = rest keep = keep) endlet
+        if (keep item) then
+          return (Option.some value = {item remainder})
         else
-          return Iter.next(remainder)
+          return (Iter.next remainder)
         endif
     endfn
   endimpl
@@ -145,13 +145,13 @@ type SkippedIter(T) of {source: Iter(Item: T) count: U64}
       returns step: Option({Item Self})
       do
         let SkippedIter(source = inner count = count) be value endlet
-        let Option.some(value = {item rest}) be Iter.next(inner) else
-          return Option.none()
+        let Option.some(value = {item rest}) be (Iter.next inner) else
+          return (Option.none)
         endlet
-        if Equatable.equal(count 0u64) then
-          return Option.some(value = {item SkippedIter(source = rest count = 0u64)})
+        if (Equatable.equal count 0u64) then
+          return (Option.some value = {item (SkippedIter source = rest count = 0u64)})
         else
-          return Iter.next(SkippedIter(source = rest count = U64.sub(count 1u64)))
+          return (Iter.next (SkippedIter source = rest count = (U64.sub count 1u64)))
         endif
     endfn
   endimpl
@@ -167,14 +167,14 @@ type TakenIter(T) of {source: Iter(Item: T) count: U64}
       returns step: Option({Item Self})
       do
         let TakenIter(source = inner count = count) be value endlet
-        if Equatable.equal(count 0u64) then
-          return Option.none()
+        if (Equatable.equal count 0u64) then
+          return (Option.none)
         else
-          let Option.some(value = {item rest}) be Iter.next(inner) else
-            return Option.none()
+          let Option.some(value = {item rest}) be (Iter.next inner) else
+            return (Option.none)
           endlet
-          let remainder be TakenIter(source = rest count = U64.sub(count 1u64)) endlet
-          return Option.some(value = {item remainder})
+          let remainder be (TakenIter source = rest count = (U64.sub count 1u64)) endlet
+          return (Option.some value = {item remainder})
         endif
     endfn
   endimpl

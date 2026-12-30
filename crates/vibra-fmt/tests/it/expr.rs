@@ -35,24 +35,24 @@ fn tokens(text: &str) -> Vec<String> {
 fn a_value_that_fits_is_one_line() {
     for text in [
         "let defaultRetries: U8 be 3u8 endlet",
-        "let a: I32 be choose(c)(x) endlet",
-        "let u: User be User(id = UserId(1u64) name = \"Ada\") endlet",
-        "let n: U64 be Str.length(user.name) endlet",
+        "let a: I32 be ((choose c) x) endlet",
+        "let u: User be (User id = (UserId 1u64) name = \"Ada\") endlet",
+        "let n: U64 be (Str.length user.name) endlet",
         "let t: {Str U64} be {\"Ada\" 42u64} endlet",
         "let r: {name: Str id: U64} be {name = \"Ada\" id = 42u64} endlet",
         "let d: Dict(Str Str) be [\"name\" = \"Ada\" \"role\" = \"dev\"] endlet",
         "let e: Dict(Str Str) be [=] endlet",
         "let z: List(I32) be [] endlet",
         "let label: Str be if ready then \"go\" else \"wait\" endif endlet",
-        "let n: I32 be do return try await f() enddo endlet",
+        "let n: I32 be do return try await (f) enddo endlet",
         "let n: U8 be match v case _ 0u8 endmatch endlet",
     ] {
         assert_eq!(format(text), format!("{text}\n"));
     }
     // Spacing is canonical whatever was written.
     assert_eq!(
-        format("let  a:I32  be\n  f(  x\n y )  endlet"),
-        "let a: I32 be f(x y) endlet\n"
+        format("let  a:I32  be\n  (f  x\n y )  endlet"),
+        "let a: I32 be (f x y) endlet\n"
     );
 }
 
@@ -265,7 +265,7 @@ fn only_a_document_with_a_diagnostic_is_returned_unchanged() {
 #[test]
 fn the_formatter_never_reorders_arguments_fields_entries_or_statements() {
     for text in [
-        "let u: User be User(id = UserId(1u64) name = \"Ada\" role2 = x) endlet",
+        "let u: User be (User id = (UserId 1u64) name = \"Ada\" role2 = x) endlet",
         "let r: R be {zeta = 1u8 alpha = 2u8 mid = {b a}} endlet",
         "let d: Dict(Str Str) be [\"z\" = \"1\" \"a\" = \"2\"] endlet",
         "let n: I32 be do\n  let b be second() endlet\n  let a be first() endlet\n  f(b a)\nenddo endlet",

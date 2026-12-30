@@ -60,6 +60,21 @@ workspace (66). The uncached selector above also included `SRC-DECL-use-`,
 import edit still pinned the previous source bytes. After recalculating
 their document hashes and full-file span, both passed on rerun.
 
+## Runtime applications
+
+The prefix application reader, resolver, type checker and formatter share
+the source order of nested call groups. The checker measures a callee
+separately from its enclosing application. A prefixed head retains its
+`try`, `await` or `return` operand. The build-time standard library review
+passed after updating the module bytes and digests.
+
+The uncached `SRC-CALLS-` selection passed all 49 cases, including the
+new positional-after-label rejection. The indirect order trace now writes
+`C P Z A` in that order. The callee writes C before the positional operand
+writes P. The two named operands write Z and A in source order. The host
+expression tests include 100,000 nested applications. Full fixture
+migration, native comparisons and the other application forms remain open.
+
 ## Remaining checks
 
 Revisit fixtures with embedded source, edits, origin maps, approvals and

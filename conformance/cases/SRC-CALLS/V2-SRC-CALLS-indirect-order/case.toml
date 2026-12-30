@@ -2,7 +2,7 @@ id = "V2-SRC-CALLS-indirect-order"
 rule = "V2-SRC-CALLS-indirect-order"
 profile = "interpreterV2"
 operation = "workspaceRun"
-description = "01 Application. A computed callee writes C, then reversed labels around a positional operand write Z P A. The omitted b and the parameter permutation give 8 + 1 - (6 + 3) = 0."
+description = "01 Application. A computed callee writes C, then the positional operand and two named operands write P Z A. The omitted b and the parameter permutation give 8 + 1 - (6 + 3) = 0."
 
 [inputs]
 tree = "tree"

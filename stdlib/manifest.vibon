@@ -9,22 +9,22 @@
     }
     {
       path = @std.bool
-      digest = "sha256:13417f012cb71cb05c87bd81d44acd5d90c89285f8c93e15c9593c03bfe9f70a"
+      digest = "sha256:cea3c2cd371539f735d83b743813b06b446523e37053aa56d814cbc0524749cf"
       languageRoles = [@bool]
     }
     {
       path = @std.builtin
-      digest = "sha256:f7a456d723ab4111a0e6516b4049a3178061228f57820beb3561af9196b257bc"
+      digest = "sha256:24604a67a8804bca55ce4301a2efe6b1e4aa24bc790133864b3200b01d05d6b8"
       languageRoles = [@dict]
     }
     {
       path = @std.bytes
-      digest = "sha256:2cfc9782887839ee3bca93ca2dee3a65676a6610ad78b12e6bf1a51d09c66732"
+      digest = "sha256:e332ef98192b1dd09cfe33e379a49827d999bad8c3ad8f25fa2d7850c1f4a972"
       languageRoles = [@bytes]
     }
     {
       path = @std.core
-      digest = "sha256:ca08993f7a1bdd95304a53dc4d6aec8983581ca1564ee1b7cf4e3351bdf8dc9a"
+      digest = "sha256:e761499e3aa50479879aef58026aec96a9ea43ba1662904bdfbde9789137518d"
       languageRoles = [@encodable @equatable @ordered]
     }
     {
@@ -34,22 +34,22 @@
     }
     {
       path = @std.fs
-      digest = "sha256:ab240ceabe90040008fccbcdca00e76e4fc9e0019098d183f7dad0f5f18ce225"
+      digest = "sha256:4bd9e9c719ff38b19d1b1e922cf4dfea41d752396f404797064ff94bdd1181a3"
       languageRoles = []
     }
     {
       path = @std.io
-      digest = "sha256:f03f02d8d5b05b3897031b60c893806c986cef5801c2edfff5b5060f55263174"
+      digest = "sha256:a0b10ee7a00091eecda5465da572223769384e00c2b16be29ff7b848ea0325aa"
       languageRoles = []
     }
     {
       path = @std.iter
-      digest = "sha256:7d338c2f6de511527895caec6837708b38574c92be379aa0cca9e368f2c518c6"
+      digest = "sha256:9afe7df8ac920660f2cbb202873e3bd55a0b108037cdbe7ef7d90eb916916794"
       languageRoles = [@iter]
     }
     {
       path = @std.option
-      digest = "sha256:44e5cb2471f7d32640877542309df48a3713984cbad75a8e3be4c841b4be287b"
+      digest = "sha256:d8f0e917852cbe909824373ecfbfb1fecac17ceb237a82d59cc23a3132da4a5e"
       languageRoles = [@option]
     }
     {
@@ -74,7 +74,7 @@
     }
     {
       path = @std.str
-      digest = "sha256:959874290bebbf30f5df02ff5d194fd502a1ff5d017b24e70a91986d869a72a3"
+      digest = "sha256:b84a76110bb5e7e43e5f76976f0a2f33ca2be1fd31b5723880adabf9f093058f"
       languageRoles = [@str]
     }
     {

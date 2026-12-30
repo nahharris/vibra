@@ -153,11 +153,11 @@ fn brackets_and_colons() {
 
 #[test]
 fn application_and_projection() {
-    let document = read("fn h returns r: I32 do return f ( g ( x ) y ) endfn");
+    let document = read("fn h returns r: I32 do return ( f ( g x ) y ) endfn");
     let postfix = first_of(document.root().expect("a tree"), SyntaxKind::Postfix);
     assert_eq!(
         canonical_text(&document, postfix).as_deref(),
-        Some("f(g(x) y)")
+        Some("(f (g x) y)")
     );
     let document = read("fn h returns r: Str do return user . name endfn");
     let postfix = first_of(document.root().expect("a tree"), SyntaxKind::Postfix);
