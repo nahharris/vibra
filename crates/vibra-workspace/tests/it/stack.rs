@@ -31,8 +31,7 @@ use crate::support::TempDir;
 pub(crate) const PROJECT: &str = "{format = @project.v2 package = {name = \"probe\" version = \"0.1.0\"} targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main effects = [] grants = [=]}] dependencies = [=]}";
 
 /// The test that reads the value.
-const TEST: &str =
-    "use @app.main\n\ntest \"reads x\" {} do let _ = main.x endtest\n";
+const TEST: &str = "use @app.main\n\ntest \"reads x\" {} do let _ = main.x endtest\n";
 
 /// The shapes, by name.
 const SHAPES: &[&str] = &[
@@ -90,7 +89,7 @@ fn module(shape: &str, n: usize) -> String {
             "I32",
             format!(
                 "{}1i32{}",
-                "if Ordered.greater(1i32 0i32) then ".repeat(n - 2),
+                "if (Ordered.greater 1i32 0i32) then ".repeat(n - 2),
                 " else 0i32 endif".repeat(n - 2)
             ),
         ),

@@ -2,11 +2,12 @@ use @app.shape.Shape
 
 type Circle = I32
   visibility @public
-  do impl Shape
-    do fn area
-      {value: Self} n: I32
+  do
+    impl Shape
       do
-        return 3i32
-    endfn
-  endimpl
+        fn area {value: Self} n: I32
+          do
+            return 3i32
+        endfn
+    endimpl
 endtype

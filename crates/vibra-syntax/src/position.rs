@@ -194,7 +194,7 @@ pub fn admitted_sections(kind: &str, owner: Owner) -> Vec<&'static str> {
 /// which closes every body, last.
 #[must_use]
 pub fn rank(word: &str) -> usize {
-    if matches!(word, "=" | "case") {
+    if matches!(word, "=" | "case" | "signature") {
         return 0;
     }
     section_rank(word).map_or(usize::MAX, |n| n + 1)

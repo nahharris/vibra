@@ -19,21 +19,11 @@ use crate::support::{LIBRARY, TempDir};
 
 /// A type with two `fn` members, one of them guarded, and a `proc` member,
 /// a function that constructs it, and a `proc` that applies the member.
-const MODEL: &str = "type User of {name: Str}\n  \
-fn nameLength takes {user: Self} returns n: U64 do\n    \
-return (Str.length user.name)\n  endfn\n  \
-fn clamp takes {x: I32} returns r: I32 requires (Ordered.greater x 0i32) do\n    \
-return x\n  endfn\n  \
-proc greet takes {user: Self} returns r: (Result I32 Str) do\n    \
-return (Result.ok value = 1i32)\n  endproc\nendtype\n\n\
-fn make {} u: User do\n  return (User name = \"a\")\nendfn\n\n\
-proc plan {} r: (Result I32 Str) do\n  return await (User.greet (make))\nendproc\n";
+const MODEL: &str = "type User = {name: Str}\n  do fn nameLength {user: Self} n: U64 do\n    return (Str.length user.name)\n  endfn\n  fn clamp {x: I32} r: I32 requires (Ordered.greater x 0i32) do\n    return x\n  endfn\n  proc greet {user: Self} r: (Result I32 Str) do\n    return (Result.ok value = 1i32)\n  endproc\nendtype\n\nfn make {} u: User do\n  return (User name = \"a\")\nendfn\n\nproc plan {} r: (Result I32 Str) do\n  return await (User.greet (make))\nendproc\n";
 
 /// A type with a member that checks on its own and one whose body has a
 /// type error.
-const BOX: &str = "type Box of {n: I32}\n  \
-fn good returns r: I32 do\n    return 1i32\n  endfn\n  \
-fn bad {} r: I32 do\n    return \"x\"\n  endfn\nendtype\n";
+const BOX: &str = "type Box = {n: I32}\n  do fn good {} r: I32 do\n    return 1i32\n  endfn\n  fn bad {} r: I32 do\n    return \"x\"\n  endfn\nendtype\n";
 
 /// The fields of a declaration record, in the chapter's order.
 const DECLARATION: [&str; 9] = [
@@ -286,8 +276,8 @@ fn the_facts_of_a_declaration_hold_every_field() {
         field(guard, "source"),
         &span(
             MODEL,
-            "Ordered.greater(x 0i32)",
-            "Ordered.greater(x 0i32)".len()
+            "(Ordered.greater x 0i32)",
+            "(Ordered.greater x 0i32)".len()
         )
     );
     assert_eq!(field(guard, "callee"), &Json::Null);
@@ -300,7 +290,7 @@ fn the_facts_of_a_declaration_hold_every_field() {
         field(facts, "contracts"),
         &Json::Array(vec![Json::Object(vec![
             ("kind".to_owned(), string("@requires")),
-            ("predicate".to_owned(), string("Ordered.greater(x 0i32)")),
+            ("predicate".to_owned(), string("(Ordered.greater x 0i32)")),
             ("consequence".to_owned(), Json::Null),
         ])])
     );
@@ -343,8 +333,8 @@ fn the_facts_of_a_declaration_hold_every_field() {
         field(construction, "source"),
         &span(
             MODEL,
-            "Result.ok(value: 1i32)",
-            "Result.ok(value: 1i32)".len()
+            "(Result.ok value = 1i32)",
+            "(Result.ok value = 1i32)".len()
         )
     );
     assert_eq!(field(construction, "resultType"), result);
@@ -364,8 +354,8 @@ fn the_facts_of_a_declaration_hold_every_field() {
         [
             span(
                 MODEL,
-                "Str.length(user.name)",
-                "Str.length(user.name)".len()
+                "(Str.length user.name)",
+                "(Str.length user.name)".len()
             ),
             span(MODEL, "user.name)", "user.name".len()),
         ],
@@ -451,7 +441,7 @@ fn applications_are_every_application_of_the_subject() {
     assert_eq!(field(construction, "callee"), &string(&user));
     assert_eq!(
         field(construction, "source"),
-        &span(MODEL, "User(name: \"a\")", "User(name: \"a\")".len())
+        &span(MODEL, "(User name = \"a\")", "(User name = \"a\")".len())
     );
     assert_eq!(field(construction, "positional"), &Json::Array(Vec::new()));
     assert_eq!(
@@ -469,7 +459,7 @@ fn applications_are_every_application_of_the_subject() {
     assert_eq!(field(plan, "callee"), &string(&greet));
     assert_eq!(
         field(plan, "source"),
-        &span(MODEL, "User.greet(make())", "User.greet(make())".len())
+        &span(MODEL, "(User.greet (make))", "(User.greet (make))".len())
     );
     assert_eq!(field(field(plan, "calleeType"), "kind"), &string("@proc"));
     assert_eq!(
@@ -498,10 +488,8 @@ fn an_expansion_without_its_inputs_is_unavailable() {
         let member = expansion(&capture, subject, expand);
         assert!(member.value.is_none(), "{subject} {expand:?}: {member:?}");
     }
-    let (_broken, unresolved) = captured(
-        "expand-unresolved",
-        "fn f {} r: I32 do return (g) endfn\n",
-    );
+    let (_broken, unresolved) =
+        captured("expand-unresolved", "fn f {} r: I32 do return (g) endfn\n");
     for (expand, status) in [
         (Expand::References, MemberStatus::Exact),
         (Expand::Calls, MemberStatus::Recovered),
@@ -594,11 +582,7 @@ fn declarations_are_the_records_of_the_package() {
 
 /// An interface whose abstract operation writes no `performs` and whose
 /// operation with a body writes `{Clock}`.
-const LOG: &str = "interface Log\n  proc append {log: Self entry: Str} done: Void endproc\n  \
-proc appendTwice takes {log: Self entry: Str} returns done: Void performs {Clock} do\n    \
-let _ be await (Log.append log entry) endlet\n    return await (Log.append log entry)\n  \
-endproc\nendinterface\n\n\
-interface Clock\n  proc now {clock: Self} at: I64 endproc\nendinterface\n";
+const LOG: &str = "interface Log\n  do proc append {log: Self entry: Str} done: Void\n  proc appendTwice {log: Self entry: Str} done: Void performs {Clock} do\n    let _ = await (Log.append log entry)\n    return await (Log.append log entry)\n  endproc\nendinterface\n\ninterface Clock\n  do proc now {clock: Self} at: I64\nendinterface\n";
 
 /// The entity reference record of the interface `name` of `@app.model`.
 fn interface_root(name: &str) -> Json {
@@ -643,7 +627,7 @@ fn the_ceiling_is_the_projection_s_and_needs_no_body() {
         field(&twice, "ceiling"),
         &row(vec![interface_root("Clock"), interface_root("Log")])
     );
-    let offset = LOG.find("Log.append(log entry) endlet").expect("the await");
+    let offset = LOG.find("(Log.append log entry)").expect("the await");
     let options = QueryOptions {
         include: vec![Include::Effects],
         expand: Vec::new(),
@@ -807,15 +791,7 @@ fn ri13_a_name_error_elsewhere_leaves_the_records_stated() {
 /// body that calls `broken`; and the operation `appendBroken`, which writes
 /// `{Clock}`, awaits `Log.append`, and then returns a value of the wrong
 /// type.
-const BODY_SIDE: &str = "fn one {} n: I32 do return 1i32 endfn\n\n\
-fn twice {} n: I32 do\n  let _ be (one) endlet\n  let _ be (one) endlet\n  return \"x\"\nendfn\n\n\
-fn broken {} n: I32 do return \"x\" endfn\n\n\
-fn caller returns n: I32 do return (broken) endfn\n\n\
-interface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\n  \
-proc appendBroken takes {log: Self entry: Str} returns done: Void performs {Clock} do\n    \
-let _ be await (Log.append log entry) endlet\n    return 1i32\n  \
-endproc\nendinterface\n\n\
-interface Clock\n  proc now {clock: Self} at: I64 endproc\nendinterface\n";
+const BODY_SIDE: &str = "fn one {} n: I32 do return 1i32 endfn\n\nfn twice {} n: I32 do\n  let _ = (one)\n  let _ = (one)\n  return \"x\"\nendfn\n\nfn broken {} n: I32 do return \"x\" endfn\n\nfn caller {} n: I32 do return (broken) endfn\n\ninterface Log\n  do proc append {log: Self entry: Str} done: Void\n  proc appendBroken {log: Self entry: Str} done: Void performs {Clock} do\n    let _ = await (Log.append log entry)\n    return 1i32\n  endproc\nendinterface\n\ninterface Clock\n  do proc now {clock: Self} at: I64\nendinterface\n";
 
 /// The `facts` of the declaration `name` of `owner` and `kind` in the
 /// `declarations` expansion of [`BODY_SIDE`].
@@ -910,17 +886,13 @@ fn ri13_a_sound_body_that_reaches_no_witness_states_its_applications() {
 /// `Source`, its abstract member `first` and the implementation of it on
 /// `I32`; `helper`, which applies `Source.first` through the contract; and
 /// `caller`, which calls `helper`.
-const RB07: &str = "interface Source\n  visibility @public\n  fn first\n    {value: Self} item: I32\n  endfn\n  \
-impl I32\n    fn first\n      takes {value: Self}\n      returns item: I32\n      do\n        return value\n    endfn\n  endimpl\nendinterface\n\n\
-fn helper\n  returns n: I32\n  visibility @public\n  do\n    return (Source.first 7i32)\nendfn\n\n\
-fn caller\n  {} n: I32\n  visibility @public\n  do\n    return (helper)\nendfn\n";
+const RB07: &str = "interface Source\n  visibility @public\n  do fn first\n    {value: Self} item: I32\n  impl I32\n    do fn first\n      {value: Self} item: I32\n      do\n        return value\n    endfn\n  endimpl\nendinterface\n\nfn helper\n  {} n: I32\n  visibility @public\n  do\n    return (Source.first 7i32)\nendfn\n\nfn caller\n  {} n: I32\n  visibility @public\n  do\n    return (helper)\nendfn\n";
 
 /// The test module of RB-07: it calls `caller` and holds a name error.
-const RB07_TEST: &str = "use @std.assert\n\nuse @app.m\n\ntest \"t\"\n  do\n    assert.equal(m.caller() missing())\nendtest\n";
+const RB07_TEST: &str = "use @std.assert\n\nuse @app.m\n\ntest \"t\" {}\n  do\n    (assert.equal (m.caller) (missing))\nendtest\n";
 
 /// A module of `@app` whose header holds a name error.
-const HEADER_NAME_ERROR: &str =
-    "fn odd {x: Missing} n: I32 do return 1i32 endfn\n";
+const HEADER_NAME_ERROR: &str = "fn odd {x: Missing} n: I32 do return 1i32 endfn\n";
 
 /// A module of `@app` whose body holds a type error.
 const BODY_TYPE_ERROR: &str = "fn bad {} n: I32 do return \"x\" endfn\n";
@@ -1235,9 +1207,7 @@ fn rb23_members_at_a_module_are_its_top_level_declarations() {
 }
 
 /// An `impl` member whose body calls a top-level function.
-const IMPL_CALLS: &str = "interface Source\n  visibility @public\n  fn first\n    {value: Self} item: I32\n  endfn\n  \
-impl I32\n    fn first\n      takes {value: Self}\n      returns item: I32\n      do\n        return (helper)\n    endfn\n  endimpl\nendinterface\n\n\
-fn helper\n  {} n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
+const IMPL_CALLS: &str = "interface Source\n  visibility @public\n  do fn first\n    {value: Self} item: I32\n  impl I32\n    do fn first\n      {value: Self} item: I32\n      do\n        return (helper)\n    endfn\n  endimpl\nendinterface\n\nfn helper\n  {} n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
 
 /// Q34 and Q66, `V2-TOOL-fix-query-calls-from-impl-member`: `calls` and
 /// `applications` hold the applications of every body of the local
@@ -1250,7 +1220,7 @@ fn calls_hold_the_applications_of_an_impl_member_s_body() {
     let (_directory, capture) =
         captured_files("impl-calls", &[("src/app/m.vib", IMPL_CALLS)]);
     let helper = anchor("@app.m", "", "@fn", "helper");
-    let call = u64::try_from(IMPL_CALLS.find("helper()").expect("the call"))
+    let call = u64::try_from(IMPL_CALLS.find("(helper)").expect("the call"))
         .expect("an offset");
     let (index, members) = answered(&capture, "@app.m.helper");
     for (expand, member) in &members {

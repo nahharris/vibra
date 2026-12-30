@@ -874,11 +874,11 @@ pub mod fixtures {
         digest(label.as_bytes())
     }
 
-    /// `src/app/math.vib`: `double` at `3..9`, its body `return x + x` at
-    /// `41..53`, and two calls of `double` in `quad` at `106..112` and
-    /// `118..124`.
-    pub const MATH: &str = "fn double {x: U8} r: U8 do return x + x endfn\n\
-fn quad {x: U8} r: U8 do return (double x) + (double x) endfn\n";
+    /// `src/app/math.vib`: `double` at `3..9`, its body `return (U8.add x x)` at
+    /// `27..46`, and two calls of `double` in `quad` at `94..100` and
+    /// `105..111`.
+    pub const MATH: &str = "fn double {x: U8} r: U8 do return (U8.add x x) endfn\n\
+fn quad {x: U8} r: U8 do return (U8.add (double x) (double x)) endfn\n";
 
     /// `src/app/main.vib`: the import of `@app.math.double` at `4..20`.
     pub const MAIN: &str =
@@ -890,11 +890,11 @@ fn quad {x: U8} r: U8 do return (double x) + (double x) endfn\n";
     /// The module the fixture `C` creates at `src/app/text.vib`.
     pub const TEXT: &str = "fn shout {} r: I32 do return 1i32 endfn\n";
 
-    /// `src/app/io.vib`: the `performs {}` row of `log` at `24..35`.
+    /// `src/app/io.vib`: the `performs {}` row of `log` at `19..30`.
     pub const IO: &str = "proc log {} r: I32 performs {} do return 0i32 endproc\n";
 
     /// `project.vibon`: the `path` of the binding `store` of the target
-    /// `gate`, `"data"`, at `197..203`.
+    /// `gate`, `"data"`, at `211..217`.
     pub const PROJECT: &str = "{format = @project.v2 package = {name = \"gate\" version = \"0.1.0\"} \
 targets = [{name = @gate kind = @program root = \"src/gate\" entry = @gate.main.main effects = [] \
 grants = {store = {provider = @std.fs.dir path = \"data\"}}}] dependencies = [=]}\n";
@@ -943,13 +943,13 @@ grants = {store = {provider = @std.fs.dir path = \"data\"}}}] dependencies = [=]
             .captured("src/app/math.vib", MATH.as_bytes())
             .operation(Operation::Replace {
                 subject: atom("@app.math.double.do"),
-                text: "return x * 2u8".to_owned(),
+                text: "return (U8.mul x 2u8)".to_owned(),
             })
             .edit(edit(
                 "src/app/math.vib",
                 MATH,
-                ByteSpan::new(41, 53),
-                "return x * 2u8",
+                ByteSpan::new(27, 46),
+                "return (U8.mul x 2u8)",
                 "@block",
             ))
             .build()
@@ -972,7 +972,7 @@ grants = {store = {provider = @std.fs.dir path = \"data\"}}}] dependencies = [=]
             .operation(Operation::Imports {
                 path: "src/app/main.vib".to_owned(),
             })
-            .edit(edit(math, MATH, ByteSpan::new(118, 124), "twice", "@name"))
+            .edit(edit(math, MATH, ByteSpan::new(105, 111), "twice", "@name"))
             .edit(edit(
                 "src/app/main.vib",
                 MAIN,
@@ -981,7 +981,7 @@ grants = {store = {provider = @std.fs.dir path = \"data\"}}}] dependencies = [=]
                 "@atom",
             ))
             .edit(edit(math, MATH, ByteSpan::new(3, 9), "twice", "@name"))
-            .edit(edit(math, MATH, ByteSpan::new(106, 112), "twice", "@name"))
+            .edit(edit(math, MATH, ByteSpan::new(94, 100), "twice", "@name"))
             .postcondition(Postcondition::witness(
                 id("app.main.main"),
                 Some(id("witness main before")),
@@ -1070,7 +1070,7 @@ grants = {store = {provider = @std.fs.dir path = \"data\"}}}] dependencies = [=]
         edit(
             "project.vibon",
             PROJECT,
-            ByteSpan::new(197, 203),
+            ByteSpan::new(211, 217),
             "\"cache\"",
             "@string",
         )
@@ -1132,7 +1132,7 @@ grants = {store = {provider = @std.fs.dir path = \"data\"}}}] dependencies = [=]
             .edit(edit(
                 "src/app/io.vib",
                 IO,
-                ByteSpan::new(24, 35),
+                ByteSpan::new(19, 30),
                 "performs {Console}",
                 "@performs",
             ))

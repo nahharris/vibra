@@ -1164,7 +1164,9 @@ pub(super) fn slot_source(
 ) -> Option<(ByteSpan, String)> {
     let text = source_text(capture, &slot.path)?;
     let span = match slot.kind {
-        SlotKind::Section(_) if !slot.span.is_empty() => {
+        SlotKind::Section(keyword)
+            if keyword != "signature" && !slot.span.is_empty() =>
+        {
             operand_span(&text, &slot.path, slot.span).unwrap_or(slot.span)
         }
         _ => slot.span,

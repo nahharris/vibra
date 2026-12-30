@@ -13,7 +13,7 @@ fn the_input_carries_the_package_every_unit_with_its_bytes_and_the_library() {
         &[
             (
                 "src/app/model.vib",
-                "type User of U8\n  visibility @public\nendtype\n",
+                "type User = U8\n  visibility @public\nendtype\n",
             ),
             ("tests/model.vib", "use @app.model.User\n"),
         ],
@@ -51,7 +51,7 @@ fn the_input_carries_the_package_every_unit_with_its_bytes_and_the_library() {
                 vec![(
                     "@app.model".to_owned(),
                     "src/app/model.vib".to_owned(),
-                    b"type User of U8\n  visibility @public\nendtype\n".to_vec()
+                    b"type User = U8\n  visibility @public\nendtype\n".to_vec()
                 )]
             ),
             (

@@ -164,7 +164,7 @@ fn each_interface_outside_the_ceiling_is_reported_once() {
     let document = project("@app.main.main", "[]", false);
     let result = check(&document, &[("src/app/main.vib", &source)], None);
     let effects = ByteSpan::new(
-        at(&document, "effects = []").start() + 9,
+        at(&document, "effects = []").start() + "effects = ".len(),
         at(&document, "effects = []").end(),
     );
     let related = result

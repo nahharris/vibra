@@ -2,7 +2,7 @@ use @std.assert
 
 use @app.math
 
-test "doubles"
-  {} do
+test "doubles" {}
+  do
     (assert.equal 4i32 (math.double 2i32))
 endtest

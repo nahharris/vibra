@@ -4,8 +4,7 @@ use @std.fs.FsError
 
 use @std.fs.RelativePath
 
-proc read
-  {reader: DirReadText} text: (Result Str FsError)
+proc read {reader: DirReadText} text: (Result Str FsError)
   performs {DirReadText DirReadText}
   do
     let (Result.ok value = at) = (RelativePath ["a.txt"])

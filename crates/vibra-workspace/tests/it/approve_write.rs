@@ -68,12 +68,11 @@ const OTHER_MAIN: &str = "use @std.io.StdoutText
 use @std.process.ExitCode
 
 proc main
-  takes {out: StdoutText}
-  returns code: ExitCode
+  {out: StdoutText} code: ExitCode
   performs {StdoutText}
   visibility @public
   do
-    let _ be await (StdoutText.write out \"other\\n\") endlet
+    let _ = await (StdoutText.write out \"other\\n\")
     return (ExitCode 0u8)
 endproc
 ";
@@ -83,7 +82,7 @@ fn two_targets(label: &str) -> TempDir {
     let tree = gate(label);
     let project =
         tree.read("project.vibon")
-            .replacen("  ]\n  dependencies:", OTHER_TARGET, 1);
+            .replacen("  ]\n  dependencies =", OTHER_TARGET, 1);
     assert!(project.contains("@other.main.main"));
     tree.write("project.vibon", &project);
     tree.write("src/other/main.vib", OTHER_MAIN);
@@ -221,7 +220,8 @@ fn failure() -> std::io::Error {
 /// approval of `@gate` becomes stale with the cause `@binding`.
 fn change_policy(tree: &TempDir) {
     let project = tree.read("project.vibon");
-    let changed = project.replacen("names: [\"gate.log\"]", "names: [\"gate.txt\"]", 1);
+    let changed =
+        project.replacen("names = [\"gate.log\"]", "names = [\"gate.txt\"]", 1);
     assert_ne!(project, changed);
     tree.write("project.vibon", &changed);
 }

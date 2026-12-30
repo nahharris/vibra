@@ -689,6 +689,18 @@ fn select<'a>(
         // included, since a module introduces no section; a string selects
         // a test.
         (Item::Module(module), AtomPart::Word(word)) => bindings_named(module, word),
+        (Item::Type(_) | Item::Let(_), AtomPart::Text(symbol)) if symbol == "=" => item
+            .construct()
+            .into_iter()
+            .flat_map(|owner| section_spans(owner, "=", text))
+            .map(|span| Item::Section("=", span))
+            .collect(),
+        (Item::Callable(..), AtomPart::Word(name)) if *name == "signature" => item
+            .construct()
+            .into_iter()
+            .flat_map(|owner| section_spans(owner, "signature", text))
+            .map(|span| Item::Section("signature", span))
+            .collect(),
         (Item::Module(module), AtomPart::Text(name)) if tests => module
             .declarations()
             .into_iter()

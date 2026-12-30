@@ -50,7 +50,7 @@ fn package(name: &str, libraries: &[&str], dependencies: &str) -> String {
 
 const AMOUNT: &str = "fn cents\n  {value: I32} result: I32\n  visibility @public\n  do\n    return value\nendfn\n\nfn secret\n  {value: I32} result: I32\n  do\n    return value\nendfn\n";
 
-const USES_MONEY: &str = "use @money.amount\n\nfn total\n  {value: I32} result: I32\n  do\n    return amount.cents(value)\nendfn\n";
+const USES_MONEY: &str = "use @money.amount\n\nfn total\n  {value: I32} result: I32\n  do\n    return (amount.cents value)\nendfn\n";
 
 /// A path dependency `"money"` on `lib/money`, with `main` as the root's
 /// module and `extra` beside them.
@@ -157,7 +157,7 @@ fn a_dependency_s_declarations_carry_its_package() {
 /// `V2-PROJECT-path-dependency-from-test`.
 #[test]
 fn a_test_module_imports_a_dependency() {
-    let test = "use @std.assert\n\nuse @money.amount\n\ntest \"keeps cents\" {} do assert.equal(5i32 amount.cents(5i32)) endtest\n";
+    let test = "use @std.assert\n\nuse @money.amount\n\ntest \"keeps cents\" {} do (assert.equal 5i32 (amount.cents 5i32)) endtest\n";
     let tree = money_tree("dep-test", USES_MONEY, &[("tests/money.vib", test)]);
     let snapshot = capture(tree.path()).expect("captured");
     let run = run_tests(
@@ -338,7 +338,7 @@ fn the_key_selects_one_of_several_libraries() {
 /// it has in the whole snapshot.
 #[test]
 fn a_dependency_imports_its_own_modules() {
-    let inner = "use @money.amount\n\nfn twice\n  {value: I32} result: I32\n  visibility @public\n  do\n    return amount.cents(value)\nendfn\n";
+    let inner = "use @money.amount\n\nfn twice\n  {value: I32} result: I32\n  visibility @public\n  do\n    return (amount.cents value)\nendfn\n";
     let tree = money_tree(
         "dep-self-import",
         "use @money.twice\n",
@@ -357,7 +357,7 @@ fn transitive(label: &str, main: &str) -> TempDir {
         "\"units\" = {kind = @path path = \"lib/units\"}",
     );
     let units = package("units", &["units"], "");
-    let amount = "use @units.scale\n\nfn cents\n  {value: I32} result: I32\n  visibility @public\n  do\n    return scale.one(value)\nendfn\n";
+    let amount = "use @units.scale\n\nfn cents\n  {value: I32} result: I32\n  visibility @public\n  do\n    return (scale.one value)\nendfn\n";
     let scale = "fn one\n  {value: I32} result: I32\n  visibility @public\n  do\n    return value\nendfn\n";
     TempDir::project(
         label,
@@ -704,8 +704,8 @@ fn a_dependency_is_fingerprinted_in_the_snapshot() {
 /// dependency's declaration.
 #[test]
 fn a_root_may_be_a_dependency_s_operation_interface() {
-    let log = "interface Log\n  visibility @public\n  proc append\n    {log: Self entry: Str} done: Void\n  endproc\nendinterface\n";
-    let main = "use @money.log.Log\n\nproc note(L) {sink: L} done: Void given {L: Log} performs {Log} do\n  return await Log.append(sink \"x\")\nendproc\n";
+    let log = "interface Log\n  visibility @public\n  do proc append\n    {log: Self entry: Str} done: Void\nendinterface\n";
+    let main = "use @money.log.Log\n\nproc note {sink: L} done: Void generic {L} where L: Log performs {Log} do\n  return await (Log.append sink \"x\")\nendproc\n";
     let tree = money_tree(
         "dep-operation",
         main,

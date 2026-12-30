@@ -297,7 +297,7 @@ mod corpus_claims {
         let bytes = first.record("@app.main", "", "f").canonical_bytes();
         assert!(
             bytes.contains(
-                "defaults = [\"by\" = \"2i32\"] guards = [{kind = @requires predicate = \"Ordered.greater(x 0i32)\"}]"
+                "defaults = [\"by\" = \"2i32\"] guards = [{kind = @requires predicate = \"(Ordered.greater x 0i32)\"}]"
             ),
             "{bytes}"
         );
@@ -906,15 +906,14 @@ mod fix_identity {
     /// The interface of RI-01, with `block` written in it.
     fn source(block: &str) -> String {
         format!(
-            "interface Source\n  type Item endtype\n  \
-             fn size {{value: Self}} n: I32 endfn\n{block}endinterface\n"
+            "interface Source\n  do type Item\n  fn size {{value: Self}} n: I32\n{block}endinterface\n"
         )
     }
 
     /// An `impl` of `Source` for `receiver` that chooses `item`.
     fn block(receiver: &str, item: &str) -> String {
         format!(
-            "  impl {receiver}\n    type Item of {item} endtype\n    \
+            "  impl {receiver}\n    do type Item = {item}\n    \
              fn size {{value: Self}} n: I32 do return 1i32 endfn\n  endimpl\n"
         )
     }
@@ -926,11 +925,11 @@ mod fix_identity {
         "U8",
         "Char",
         "F64",
-        "List(I32)",
+        "(List I32)",
         "Bool",
         "Str",
         "Bytes",
-        "Option(I32)",
+        "(Option I32)",
     ];
 
     /// RI-01, `V2-TOOL-fix-identity-impl-receivers`: for each receiver, the
@@ -1010,11 +1009,12 @@ mod fix_identity {
     fn ri01_a_types_claim_holds_the_implementations_written_in_it() {
         let module = |in_type: &str| {
             format!(
-                "type Box of I32\n  visibility @public\n{in_type}endtype\n\n{}",
+                "type Box = I32\n  visibility @public\n{in_type}endtype\n\n{}",
                 source("")
             )
         };
-        let nested = |item: &str| block("Source", item);
+        let nested =
+            |item: &str| format!("  do {}", block("Source", item).trim_start());
         let (_a, plain) = tree("ri01-type-plain", &module(""));
         let (_b, small) = tree("ri01-type-u8", &module(&nested("U8")));
         let (_c, large) = tree("ri01-type-u16", &module(&nested("U16")));
@@ -1029,9 +1029,8 @@ mod fix_identity {
     /// states them in declaration order.
     #[test]
     fn ri10_the_order_of_a_types_fields_is_in_its_claim() {
-        let user = |fields: &str| {
-            format!("type User of {fields} visibility @public endtype\n")
-        };
+        let user =
+            |fields: &str| format!("type User = {fields} visibility @public endtype\n");
         let (_a, first) = tree("ri10-fields-a", &user("{name: Str id: I32}"));
         let (_b, second) = tree("ri10-fields-b", &user("{id: I32 name: Str}"));
         assert_ne!(first.claim("", "User"), second.claim("", "User"));
@@ -1048,10 +1047,10 @@ mod fix_identity {
     /// another claim.
     #[test]
     fn ri10_the_order_of_cases_and_of_a_cases_fields_is_in_the_claim() {
-        let shape = |cases: &str| format!("type Shape\n{cases}endtype\n");
-        let circle = "  case circle {radius: F64}\n";
-        let square = "  case square {side: F64 tag: I32}\n";
-        let swapped = "  case square {tag: I32 side: F64}\n";
+        let shape = |cases: &str| format!("type Shape = enum {{\n{cases}}}\n");
+        let circle = "  circle: {radius: F64}\n";
+        let square = "  square: {side: F64 tag: I32}\n";
+        let swapped = "  square: {tag: I32 side: F64}\n";
         let (_a, first) = tree("ri10-cases-a", &shape(&format!("{circle}{square}")));
         let (_b, second) = tree("ri10-cases-b", &shape(&format!("{square}{circle}")));
         let (_c, third) = tree("ri10-cases-c", &shape(&format!("{circle}{swapped}")));
@@ -1081,9 +1080,7 @@ mod fix_identity {
     /// `guard`, and `body`.
     fn boxed(default: &str, guard: &str, body: &str) -> String {
         format!(
-            "type Box of {{n: I32}}\n  visibility @public\n  \
-             fn scale takes {{self: Self}} labelled {{by: I32 be {default}}} returns r: I32 \
-             {guard}visibility @public do return {body} endfn\nendtype\n"
+            "type Box = {{n: I32}}\n  visibility @public\n  do fn scale {{self: Self by: I32 = {default}}} r: I32 {guard}visibility @public do return {body} endfn\nendtype\n"
         )
     }
 
@@ -1103,12 +1100,12 @@ mod fix_identity {
     /// is the member's name and claim identity.
     #[test]
     fn ri11_an_owners_claim_changes_with_every_members_claim() {
-        let guard = "requires Ordered.greater(by 0i32) ";
-        let other = "requires Ordered.greater(by 1i32) ";
+        let guard = "requires (Ordered.greater by 0i32) ";
+        let other = "requires (Ordered.greater by 1i32) ";
         let (_a, base) = tree("ri11-base", &boxed("2i32", guard, "by"));
         let (_b, default) = tree("ri11-default", &boxed("3i32", guard, "by"));
         let (_c, guarded) = tree("ri11-guard", &boxed("2i32", other, "by"));
-        let (_d, body) = tree("ri11-body", &boxed("2i32", guard, "I32.add(by 1i32)"));
+        let (_d, body) = tree("ri11-body", &boxed("2i32", guard, "(I32.add by 1i32)"));
         for (changed, what) in [(&default, "default"), (&guarded, "guard")] {
             assert_ne!(
                 base.claim("Box", "scale"),

@@ -2,12 +2,13 @@ use @app.source.Source
 
 type Word = Str
   visibility @public
-  do impl Source
-    do type Item = Str
-    fn first
-      {value: Self} item: Item
+  do
+    impl Source
       do
-        return "w"
-    endfn
-  endimpl
+        type Item = Str
+        fn first {value: Self} item: Item
+          do
+            return "w"
+        endfn
+    endimpl
 endtype

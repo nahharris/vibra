@@ -2,16 +2,15 @@ use @app.source.Source
 
 use @app.square.Square
 
-fn firstOf
-  {value: T} n: I32 generic {T}
+fn firstOf {value: T} n: I32
+  generic {T}
   where T: (Source Item = I32)
   visibility @public
   do
     return (Source.first value)
 endfn
 
-fn total
-  {} n: I32
+fn total {} n: I32
   visibility @public
   do
     return (firstOf (Square 1i32))

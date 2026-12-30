@@ -278,7 +278,7 @@ mod corpus_witnesses {
             "0.1.0",
             "@app.main",
             "Box",
-            "Feed(U8)",
+            "(Feed U8)",
         );
         let member_choice = |witnesses: &Witnesses| {
             member(witnesses, show)
@@ -311,7 +311,7 @@ mod corpus_witnesses {
         );
         let (before, after) = (corpus(id, "tree"), corpus(id, "variant"));
         let show = "@app.main.show";
-        let block = "@app.main.Box.impl.\"Feed(@\\\"A\\\")\"";
+        let block = "@app.main.Box.impl.\"(Feed @\\\"A\\\")\"";
         assert_eq!(member(&before, show).choices, member(&after, show).choices);
         assert!(!member(&before, show).choices.is_empty());
         assert_eq!(witness(&before, show), witness(&after, show));
@@ -678,14 +678,14 @@ fn vector_record() -> WitnessRecord {
 fn atk_witness_vector_framing() {
     let vector = vector_record();
     let bytes = vector.canonical_bytes();
-    assert_eq!(bytes.len(), 263);
+    assert_eq!(bytes.len(), 259);
     assert!(
         bytes.starts_with("{format = @witness.v2 members = [{path = @hello.main.main")
     );
     assert!(bytes.ends_with("uses = [] choices = []}] dependencies = []}"));
     assert_eq!(
         vector.identity(),
-        "sha256:f9f075baf6ef2b83d2264aec3b41617b3baea8bd58c1c5b8bdc26adbbd3a200e"
+        "sha256:b8bedac7c2ae9d70c407e2fc19208173263fa783d5388ab1713ccd211acd3194"
     );
     let read =
         WitnessRecord::decode(None, bytes.as_bytes()).expect("the vector decodes");
@@ -696,7 +696,7 @@ fn atk_witness_vector_framing() {
         "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @hello kind = @lib root = \"src/hello\"}] dependencies = [=]}",
         &[(
             "src/hello/main.vib",
-            "use @std.process.ExitCode\n\nproc main\n  {} code: ExitCode\n  do\n    return ExitCode(0u8)\nendproc\n",
+            "use @std.process.ExitCode\n\nproc main\n  {} code: ExitCode\n  do\n    return (ExitCode 0u8)\nendproc\n",
         )],
     );
     let witnesses = witnesses_at(hello.path());
@@ -728,8 +728,9 @@ fn atk_witness_vector_framing() {
 #[test]
 fn atk_witness_ordinals_after_normalization() {
     let library = "fn helper\n  {} r: I32\n  do\n    return 1i32\nendfn\n\nfn pick\n  {a: Atom b: I32} r: Atom\n  do\n    return a\nendfn\n";
-    let written = "proc p performs {} {} r: Atom do return (pick @k.\"\\u{41}\" (helper)) endproc\n";
-    let formatted = "proc p\n  {} r: Atom\n  do\n    return (pick @k.\"A\" (helper))\nendproc\n";
+    let written = "proc p {} r: Atom performs {} do return (pick @k.\"\\u{41}\" (helper)) endproc\n";
+    let formatted =
+        "proc p {} r: Atom\n  do\n    return (pick @k.\"A\" (helper))\nendproc\n";
     let at = |label: &str, text: &str| {
         let tree = project(
             label,
@@ -973,7 +974,7 @@ fn atk_witness_deep_chain() {
         let next = if at + 1 == LENGTH {
             "1i32".to_owned()
         } else {
-            format!("f{}()", at + 1)
+            format!("(f{})", at + 1)
         };
         text.push_str(&format!("fn f{at} {{}} n: I32 do return {next} endfn\n"));
     }
@@ -1017,10 +1018,10 @@ fn a_type_in_a_let_annotation_is_a_dependency() {
         let tree = project(label, &[("src/app/main.vib", &format!("{score}\n{body}"))]);
         witnesses_at(tree.path())
     };
-    let before = at("witness-let-before", "type Score of I32\nendtype\n");
+    let before = at("witness-let-before", "type Score = I32\n");
     let after = at(
         "witness-let-after",
-        "type Score of I32\n  visibility @private\nendtype\n",
+        "type Score = I32\n  visibility @private\nendtype\n",
     );
     let score = identity(&before, "@app.main.Score");
     assert!(dependencies(&before, "@app.main.f").contains(&score));
@@ -1068,17 +1069,8 @@ fn unchanged_bindings_and_layout_keep_the_witness() {
 /// so the test's witness lists it, as a function's lists the same choice.
 #[test]
 fn a_choice_in_a_test_body_is_in_the_tests_witness() {
-    let app = "interface Shown\n  visibility @public\n  \
-               fn render takes {value: Self} returns text: Str endfn\nendinterface\n\n\
-               type User of {name: Str}\n  visibility @public\n  impl Shown\n    \
-               fn render takes {value: Self} returns text: Str do\n      \
-               return value.name\n    endfn\n  endimpl\nendtype\n\n\
-               fn viaStatic takes {u: User} returns text: Str do\n  \
-               return (Shown.render u)\nendfn\n";
-    let tests = "use @std.assert\n\nuse @app.main.Shown\n\n\
-                 use @app.main.User\n\n\
-                 test \"renders\" do\n  \
-                 (assert.true (Equatable.equal (Shown.render (User name = \"a\")) \"a\"))\nendtest\n";
+    let app = "interface Shown\n  visibility @public\n  do fn render {value: Self} text: Str\nendinterface\n\ntype User = {name: Str}\n  visibility @public\n  do impl Shown\n    do fn render {value: Self} text: Str do\n      return value.name\n    endfn\n  endimpl\nendtype\n\nfn viaStatic {u: User} text: Str do\n  return (Shown.render u)\nendfn\n";
+    let tests = "use @std.assert\n\nuse @app.main.Shown\n\nuse @app.main.User\n\ntest \"renders\" {} do\n  (assert.true (Equatable.equal (Shown.render (User name = \"a\")) \"a\"))\nendtest\n";
     let directory = project(
         "witness-test-choice",
         &[("src/app/main.vib", app), ("tests/main.vib", tests)],

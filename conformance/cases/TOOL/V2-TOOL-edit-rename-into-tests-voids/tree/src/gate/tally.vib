@@ -25,8 +25,7 @@ type Tally = {counts: (List U64) shown: Str logged: Str}
 endtype
 
 // The names of the entries of the directory `list` holds.
-proc listNotes
-  {list: DirList} names: (Result (List Str) FsError)
+proc listNotes {list: DirList} names: (Result (List Str) FsError)
   performs {DirList}
   visibility @public
   do
@@ -36,24 +35,25 @@ endproc
 
 // Each of `names` read through `reader`, in order, added to `tally`. A name
 // whose read fails is logged with its error and not counted.
-proc readNotes
-  {reader: DirReadText names: (List Str) tally: Tally} read: Tally
+proc readNotes {reader: DirReadText names: (List Str) tally: Tally} read: Tally
   performs {DirReadText}
   visibility @public
   do
-    let (Option.some value = {name rest}) = (Iter.next names) otherwise return tally endlet
+    let (Option.some value = {name rest}) = (Iter.next names) otherwise
+      return tally
+    endlet
     let next = await (readNote reader name tally)
     return await (readNotes reader rest next)
 endproc
 
 // One name read through `reader` and added to `tally`.
-proc readNote
-  {reader: DirReadText name: Str tally: Tally} read: Tally
+proc readNote {reader: DirReadText name: Str tally: Tally} read: Tally
   performs {DirReadText}
   do
     let (Tally counts = counts shown = shown logged = logged) = tally
     let (Result.ok value = at) = (RelativePath [name]) otherwise
-      return (Tally
+      return (
+        Tally
         counts = counts
         shown = shown
         logged = (line logged name "not a relative path")
@@ -64,24 +64,27 @@ proc readNote
       case (Result.ok value = text) do
         let count = (lines.countLines text)
         let counted = (Str.concat (From.convert count) " line(s)")
-        return (Tally
+        return (
+          Tally
           counts = (List.append counts count)
           shown = (line shown (title name) counted)
           logged = (line logged name counted)
-        ) endcase
+        )
+      endcase
       case (Result.err error = error) do
-        return (Tally
+        return (
+          Tally
           counts = counts
           shown = shown
           logged = (line logged name (describe error))
-        ) endcase
+        )
+      endcase
     endmatch
 endproc
 
 // The log of a tally: its lines, the summary, and the line of the metric.
 // `sink` is the only way the log reaches a file.
-proc record
-  {
+proc record {
     tally: Tally
     summary: metric.Summary
     metricLine: Str
@@ -96,48 +99,56 @@ proc record
 endproc
 
 // A note's name without its extension, or the whole name when it has none.
-fn title
-  {name: Str} shown: Str
+fn title {name: Str} shown: Str
   do
     let (Result.ok value = stem) = (paths.noteName name) otherwise return name endlet
     return stem
 endfn
 
 // `text` followed by the line `name: what`.
-fn line
-  {text: Str name: Str what: Str} longer: Str
+fn line {text: Str name: Str what: Str} longer: Str
   visibility @public
   do
     return (Str.concat text (Str.concat name (Str.concat ": " (Str.concat what "\n"))))
 endfn
 
 // A filesystem error in words.
-fn describe
-  {error: FsError} text: Str
+fn describe {error: FsError} text: Str
   visibility @public
   do
     return match error
       case (FsError.notFound) do
-        "not found" endcase
+        "not found"
+      endcase
       case (FsError.permissionDenied) do
-        "permission denied" endcase
+        "permission denied"
+      endcase
       case (FsError.notAFile) do
-        "not a file" endcase
+        "not a file"
+      endcase
       case (FsError.notADirectory) do
-        "not a directory" endcase
+        "not a directory"
+      endcase
       case (FsError.invalidPath) do
-        "invalid path" endcase
+        "invalid path"
+      endcase
       case (FsError.invalidText) do
-        "not text" endcase
+        "not text"
+      endcase
       case (FsError.other) do
-        "failed" endcase
+        "failed"
+      endcase
       case (FsError.denied) do
-        "denied" endcase
+        "denied"
+      endcase
       case (FsError.limitExceeded) do
-        "limit exceeded" endcase
+        "limit exceeded"
+      endcase
       case (FsError.unsupported) do
-        "unsupported" endcase
+        "unsupported"
+      endcase
       case (FsError.outcomeUnknown) do
-        "outcome unknown" endcase
+        "outcome unknown"
+      endcase
     endmatch
 endfn

@@ -201,23 +201,15 @@ fn fixture(project: &str, source: &str) -> (BuildIdentity, Evidence) {
 
 /// The fixed module, its entry calling the function `name` before it ends.
 fn calling(name: &str, argument: &str, rest: &str) -> String {
-    let end = "    return finished(0u8)\n";
+    let end = "    return (finished 0u8)\n";
     assert_eq!(SOURCE.matches(end).count(), 1);
-    let main = SOURCE.replace(
-        end,
-        &format!("    let _ = {name}({argument})\n{end}"),
-    );
+    let main = SOURCE.replace(end, &format!("    let _ = ({name} {argument})\n{end}"));
     format!("{main}\n{rest}")
 }
 
 /// A contract, its implementation for `I32`, and a call that rests on it
 /// through a bound, which no name of the call spells.
-const SHOWN: &str = "interface Display\n  fn render\n    takes {value: Self}\n    \
-     returns text: Str\n  endfn\n  impl I32\n    fn render\n      takes {value: Self}\n      \
-     {} text: Str\n      do\n        return \"i32\"\n    endfn\n  endimpl\n\
-     endinterface\n\nfn show(T)\n  takes {x: T}\n  given {T: Display}\n  \
-     returns text: Str\n  do\n    return (Display.render x)\nendfn\n\n\
-     fn caller\n  {} text: Str\n  do\n    return (show 1i32)\nendfn\n";
+const SHOWN: &str = "interface Display\n  do fn render\n    {value: Self} text: Str\n  impl I32\n    do fn render\n      {value: Self} text: Str\n      do\n        return \"i32\"\n    endfn\n  endimpl\nendinterface\n\nfn show\n  {x: T} text: Str\n  generic {T}\n  where T: Display\n  do\n    return (Display.render x)\nendfn\n\nfn caller\n  {} text: Str\n  do\n    return (show 1i32)\nendfn\n";
 
 /// Two functions, each of which reaches the other.
 const RECURSIVE: &str = "fn ping {n: I32} r: I32 do return (pong n) endfn\n\n\
@@ -283,14 +275,14 @@ fn the_fixed_tree_states_its_closure_and_its_bindings() {
     let from = PROJECT
         .find("{format = @scopePolicy.v1")
         .expect("the policy");
-    let length = PROJECT[from..].find(" after:").expect("its end");
+    let length = PROJECT[from..].find(" after =").expect("its end");
     assert_eq!(
         evidence.bindings,
         [
-            ("@args".to_owned(), recipe("@args: ", " @notes: "), None),
+            ("@args".to_owned(), recipe("@args = ", " @notes = "), None),
             (
                 "@notes".to_owned(),
-                recipe("@notes: ", "]}] dependencies:"),
+                recipe("@notes = ", "]}] dependencies ="),
                 Some(hash(&PROJECT.as_bytes()[from..from + length])),
             ),
         ]
@@ -427,7 +419,7 @@ fn an_unselected_neighbour_moves_the_identity_and_not_the_evidence() {
     assert_eq!(first.1, second.1);
 
     let project = PROJECT.replace(
-        "] dependencies:",
+        "] dependencies =",
         " {name = @helper kind = @lib root = \"src/helper\"}] dependencies =",
     );
     let helper = "src/helper/other.vib";
@@ -452,8 +444,7 @@ fn an_unselected_neighbour_moves_the_identity_and_not_the_evidence() {
 #[test]
 fn the_closure_crosses_a_dependency() {
     const LIB: &str = r#"{format = @project.v2 package = {name = "pair" version = "0.1.0"} targets = [{name = @pair kind = @lib root = "src"}] dependencies = [=]}"#;
-    const VALUE: &str =
-        "fn value {} n: U8 visibility @public do return 0u8 endfn\n";
+    const VALUE: &str = "fn value {} n: U8 visibility @public do return 0u8 endfn\n";
     let project = PROJECT.replace(
         "dependencies = [=]",
         r#"dependencies = ["pair" = {kind = @path path = "deps/pair"}]"#,
@@ -473,7 +464,7 @@ fn the_closure_crosses_a_dependency() {
             (MAIN, &main),
             (
                 "deps/pair/src/imported.vib",
-                "use @pair.reached\nfn value {} n: U8 visibility @public do return reached.value() endfn\n",
+                "use @pair.reached\nfn value {} n: U8 visibility @public do return (reached.value) endfn\n",
             ),
             ("deps/pair/src/reached.vib", VALUE),
             ("deps/pair/src/unimported.vib", VALUE),
@@ -535,7 +526,7 @@ fn a_snapshot_the_target_was_not_prepared_from_is_refused() {
 #[test]
 fn the_approval_of_the_target_alone_is_stated() {
     let project = PROJECT.replace(
-        "] dependencies:",
+        "] dependencies =",
         " {name = @other kind = @bin root = \"src/other\" entry = @other.main.main effects = [] grants = [=]}] dependencies =",
     );
     let tree = TempDir::project(
@@ -545,7 +536,7 @@ fn the_approval_of_the_target_alone_is_stated() {
             (MAIN, SOURCE),
             (
                 "src/other/main.vib",
-                "use @std.process.ExitCode\nproc main {} code: ExitCode performs {} do return ExitCode(0u8) endproc\n",
+                "use @std.process.ExitCode\nproc main {} code: ExitCode performs {} do return (ExitCode 0u8) endproc\n",
             ),
         ],
     );

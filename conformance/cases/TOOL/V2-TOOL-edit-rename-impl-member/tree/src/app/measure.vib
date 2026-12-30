@@ -4,23 +4,21 @@ use @app.shape.Shape
 
 use @app.square.Square
 
-fn measure
-  {shape: T} n: I32 generic {T}
+fn measure {shape: T} n: I32
+  generic {T}
   where T: Shape
   visibility @public
   do
     return (Shape.area shape)
 endfn
 
-fn total
-  {} n: I32
+fn total {} n: I32
   visibility @public
   do
     return (I32.add (measure (Square 1i32)) (Shape.area (Circle 2i32)))
 endfn
 
-fn doubled
-  {} n: I32
+fn doubled {} n: I32
   visibility @public
   do
     return (Shape.twice (Square 1i32))

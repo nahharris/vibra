@@ -39,34 +39,30 @@ pub(crate) const SOURCE: &str = concat!(
     "use @std.process.ExitCode\n",
     "\n",
     "fn isCode\n",
-    "  takes {code: ExitCode expected: U8}\n",
-    "  {} same: Bool\n",
+    "  {code: ExitCode expected: U8} same: Bool\n",
     "  do\n",
     "    let (ExitCode value) = code\n",
     "    return (Equatable.equal value expected)\n",
     "endfn\n",
     "\n",
     "fn passed\n",
-    "  takes {code: ExitCode}\n",
-    "  {} outcome: (Option ExitCode)\n",
-    "  requires (isCode code 0u8) else (Option.none)\n",
+    "  {code: ExitCode} outcome: (Option ExitCode)\n",
+    "  requires (isCode code 0u8) else (Option.none) endrequires\n",
     "  do\n",
     "    return (Option.some value = code)\n",
     "endfn\n",
     "\n",
     "fn finished\n",
-    "  takes {value: U8}\n",
-    "  {} code: ExitCode\n",
+    "  {value: U8} code: ExitCode\n",
     "  requires (Equatable.equal value 0u8)\n",
-    "  ensures (isCode code 0u8) else (ExitCode 9u8)\n",
+    "  ensures (isCode code 0u8) else (ExitCode 9u8) endensures\n",
     "  do\n",
     "    return (ExitCode value)\n",
     "endfn\n",
     "\n",
     "proc readOnce\n",
-    "  takes {notes: DirReadText at: RelativePath wanted: Bool}\n",
-    "  {} code: ExitCode\n",
-    "  requires wanted else (ExitCode 7u8)\n",
+    "  {notes: DirReadText at: RelativePath wanted: Bool} code: ExitCode\n",
+    "  requires wanted else (ExitCode 7u8) endrequires\n",
     "  performs {DirReadText}\n",
     "  do\n",
     "    let (Result.ok value = _) = await (DirReadText.read notes at) otherwise\n",
@@ -76,8 +72,7 @@ pub(crate) const SOURCE: &str = concat!(
     "endproc\n",
     "\n",
     "proc main\n",
-    "  takes {args: EnvReadArgs notes: DirReadText}\n",
-    "  {} code: ExitCode\n",
+    "  {args: EnvReadArgs notes: DirReadText} code: ExitCode\n",
     "  performs {DirReadText}\n",
     "  do\n",
     "    let (Result.ok value = at) = (RelativePath [\"a.txt\"])\n",
@@ -141,7 +136,7 @@ pub(crate) fn hash(bytes: &[u8]) -> String {
 // form. The two seeds use chapter 02's declaration framing, independently
 // of the checked entry. The toolchain and revision use chapter 05.
 fn expected(source: &str, project: &str, symbols: &str) -> String {
-    let toolchain = r#"{format = @toolchain.v2 version = "0.0.3" grammar = "sourceV2" checker = "staticV2" stdlib = "sha256:56ccff001ab4f6f6a7b654dfe5d8ae9a5939827e9d4d2baa5d2baf8754542e3c" drivers = "systemV2" policy = "scopePolicyV1" registry = {major = 2u32 minor = 0u32}}"#;
+    let toolchain = r#"{format = @toolchain.v2 version = "0.0.3" grammar = "sourceV2" checker = "staticV2" stdlib = "sha256:c58fa22c0103f71f10f8cfa4c91949e322175bd65374b960f624d5e15a87684e" drivers = "systemV2" policy = "scopePolicyV1" registry = {major = 2u32 minor = 0u32}}"#;
     let revision = framed(
         "vibraWorkspaceRevisionV2",
         Some(3),
@@ -213,7 +208,7 @@ fn atk_build_identity_platform_independent() {
     let built = fixture(PROJECT, SOURCE);
     assert_eq!(
         built.semantic_identity,
-        "sha256:6e632f6d3ce765aa4deb4b06082a8224312ddeba021ec28705f19588df84f5ef"
+        "sha256:33eae5a6d67fe02dbb32f874586d0f1f5e55cef39e5eb2243e34ad8dff43a872"
     );
 }
 
@@ -404,7 +399,7 @@ fn atk_build_identity_moves_with_source() {
     );
     let widened = changed(&unread, &fixed, &wider, READS);
     let reachable = wider.replace(
-        "let plan be",
+        "let plan =",
         "let _ = await (EnvReadArgs.read args)\n    let plan =",
     );
     changed(&widened, &fixed, &reachable, BOTH);
@@ -537,8 +532,7 @@ fn sources_follow_the_selected_binary_and_its_local_imports_only() {
 #[test]
 fn a_dependency_contributes_the_modules_an_import_reaches() {
     const LIB: &str = r#"{format = @project.v2 package = {name = "pair" version = "0.1.0"} targets = [{name = @pair kind = @lib root = "src"}] dependencies = [=]}"#;
-    const REACHED: &str =
-        "fn value {} n: U8 visibility @public do return 0u8 endfn\n";
+    const REACHED: &str = "fn value {} n: U8 visibility @public do return 0u8 endfn\n";
     const IMPORTED: &str = "use @pair.reached\nfn value {} n: U8 visibility @public do return (reached.value) endfn\n";
     // A type error: the check of the program covers no module it does not
     // import.

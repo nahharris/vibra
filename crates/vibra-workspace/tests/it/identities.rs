@@ -22,11 +22,7 @@ use crate::support::{LIBRARY, TempDir};
 
 /// The module every row keeps sound: a type with a member, a function, and a
 /// caller of that function.
-const KEEP: &str = "type Pair of {left: I32}\n  \
-fn first takes {pair: Self} returns r: I32 do\n    return pair.left\n  endfn\n\
-endtype\n\n\
-fn keep returns r: I32 do\n  return 1i32\nendfn\n\n\
-fn twice {} r: I32 do\n  return (I32.add (keep) (keep))\nendfn\n";
+const KEEP: &str = "type Pair = {left: I32}\n  do fn first {pair: Self} r: I32 do\n    return pair.left\n  endfn\nendtype\n\nfn keep {} r: I32 do\n  return 1i32\nendfn\n\nfn twice {} r: I32 do\n  return (I32.add (keep) (keep))\nendfn\n";
 
 /// The declarations of [`KEEP`], by owner and name.
 const KEPT: [(&str, &str); 4] =
@@ -255,8 +251,7 @@ fn a_module_with_no_canonical_text_leaves_no_witness_anywhere() {
 }
 
 /// The interfaces of row 5.
-const LOG: &str = "interface Log\n  proc append {log: Self entry: Str} done: Void endproc\n\
-                   endinterface\n\n";
+const LOG: &str = "interface Log\n  do proc append {log: Self entry: Str} done: Void\nendinterface\n\n";
 
 /// The `ceiling` and `effects` of the `facts` record of `identity` in the
 /// `declarations` expansion of `capture`.
@@ -294,9 +289,7 @@ fn rows(capture: &WorkspaceCapture, identity: &str) -> (Json, Json) {
 #[test]
 fn a_repeat_in_a_row_leaves_every_fact_decided() {
     let written = |row: &str| {
-        format!(
-            "{LOG}proc p {{}} d: Void performs {row} do\n  return void\nendproc\n"
-        )
+        format!("{LOG}proc p {{}} d: Void performs {row} do\n  return void\nendproc\n")
     };
     let broken = Tree::of("repeat", &[("keep.vib", &written("{Log Log}"))]);
     let repaired = Tree::of("repeat-repaired", &[("keep.vib", &written("{Log}"))]);
@@ -475,12 +468,7 @@ fn a_missing_required_import_leaves_the_tests_identities() {
 /// The module of the body row: `pick`'s contract call on `T`, whose bound
 /// leaves `Item` open, is a form this checker does not support, after the
 /// corpus case `V2-PROJECT-test-unavailable-closure`.
-pub(crate) const HOLDER: &str = "interface Holder(T)\n  given {T: Iter}\n  \
-fn pick\n    takes {holder: Self source: T}\n    returns found: I32\n    do\n      \
-BODY\n      return 1i32\n  endfn\nendinterface\n\n\
-type Box of I32\n  visibility @public\n  impl (Holder (List I32))\n  endimpl\nendtype\n\n\
-fn viaHolder\n  takes {}\n  returns found: I32\n  visibility @public\n  do\n    \
-return (Holder.pick (Box 1i32) [1i32])\nendfn\n";
+pub(crate) const HOLDER: &str = "interface Holder generic {T}\n  where T: Iter\n  do fn pick\n    {holder: Self source: T} found: I32\n    do\n      BODY\n      return 1i32\n  endfn\nendinterface\n\ntype Box = I32\n  visibility @public\n  do impl (Holder (List I32))\nendtype\n\nfn viaHolder\n  {} found: I32\n  visibility @public\n  do\n    return (Holder.pick (Box 1i32) [1i32])\nendfn\n";
 
 /// Row 8, a body the checker does not record as written: the choice of
 /// `Item` is a placeholder, not the type the text gives. `pick` keeps the
@@ -494,7 +482,7 @@ fn an_unsupported_form_in_a_body_keeps_the_claim_and_removes_the_witness() {
             ("keep.vib", KEEP),
             (
                 "holder.vib",
-                &HOLDER.replace("BODY", "let _ = Iter.next(source)"),
+                &HOLDER.replace("BODY", "let _ = (Iter.next source)"),
             ),
         ],
     );
@@ -502,10 +490,7 @@ fn an_unsupported_form_in_a_body_keeps_the_claim_and_removes_the_witness() {
         "unsupported-body-repaired",
         &[
             ("keep.vib", KEEP),
-            (
-                "holder.vib",
-                &HOLDER.replace("BODY", "let _ = 1i32"),
-            ),
+            ("holder.vib", &HOLDER.replace("BODY", "let _ = 1i32")),
         ],
     );
     for name in [("Holder", "pick"), ("", "viaHolder")] {
@@ -526,13 +511,12 @@ fn an_unsupported_form_in_a_body_keeps_the_claim_and_removes_the_witness() {
 #[test]
 fn a_limit_reached_on_a_guard_checked_as_written_keeps_both() {
     let mut chain = String::from(
-        "fn guarded {x: I32} r: I32 requires (f30 1i32) else 0i32 do return x endfn\n\
-         fn f0 {x: I32} r: Bool do return (Ordered.greater x 0i32) endfn\n",
+        "fn guarded {x: I32} r: I32 requires (f30 1i32) else 0i32 endrequires do return x endfn\nfn f0 {x: I32} r: Bool do return (Ordered.greater x 0i32) endfn\n",
     );
     for at in 1..=30 {
         let below = at - 1;
         chain.push_str(&format!(
-            "fn f{at} {{x: I32}} r: Bool do return (Bool.and f({below} x) f({below} x)) endfn\n"
+            "fn f{at} {{x: I32}} r: Bool do return (Bool.and (f{below} x) (f{below} x)) endfn\n"
         ));
     }
     chain.push_str("fn main {} r: I32 do return (guarded 1i32) endfn\n");
@@ -593,7 +577,7 @@ fn check_beside_an_unsupported_form_states_what_does_not_rest_on_it() {
         // The records, without the obligations, which the line above reads.
         let records = result.types_document().map(|document| {
             document
-                .split(" obligations: [")
+                .split(" obligations = [")
                 .next()
                 .unwrap_or_default()
                 .to_owned()
@@ -601,7 +585,7 @@ fn check_beside_an_unsupported_form_states_what_does_not_rest_on_it() {
         (codes, obligations, records)
     };
     let (codes, obligations, types) =
-        tree("check-unsupported", "let _ = Iter.next(source)");
+        tree("check-unsupported", "let _ = (Iter.next source)");
     let (clean, expected, document) =
         tree("check-unsupported-repaired", "let _ = 1i32");
     assert_eq!(codes, ["@tool.unavailable"]);

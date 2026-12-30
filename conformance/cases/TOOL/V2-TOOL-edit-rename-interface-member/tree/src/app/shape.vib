@@ -1,10 +1,9 @@
 interface Shape
   visibility @public
-  do fn area
-    {value: Self} n: I32
-  fn twice
-    {value: Self} n: I32
-    do
-      return (I32.add (Shape.area value) (Shape.area value))
-  endfn
+  do
+    fn area {value: Self} n: I32
+    fn twice {value: Self} n: I32
+      do
+        return (I32.add (Shape.area value) (Shape.area value))
+    endfn
 endinterface

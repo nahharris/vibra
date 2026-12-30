@@ -381,7 +381,7 @@ fn atk_approve_code_under_repair_shown() {
     assert_eq!(presentation(&gate()).code_under_repair, ["@gate"]);
     let tree = gate_copy("present-repair");
     let project = tree.read("project.vibon").replacen(
-        "  ]\n  dependencies:",
+        "  ]\n  dependencies =",
         "    {name = @gateLib kind = @lib root = \"src/gateLib\"}\n  ]\n  dependencies =",
         1,
     );

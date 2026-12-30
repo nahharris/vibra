@@ -789,7 +789,8 @@ run-time type. The type chapter defines irrefutability and coverage.
 spaces and tabs before a comment that ends a line:
 
 - UTF-8, LF line endings, one trailing newline, no trailing whitespace;
-- two-space indentation and a limit of 88 columns;
+- two-space indentation and a limit of 88 columns. Indentation MUST stop
+  increasing at 86 spaces so even deeply nested input leaves room for a token;
 - one blank line between top-level forms, which keep their written order;
   the imports are already first, as the [grammar](#grammar) requires;
 - one space between tokens on a line; none inside `(`, `)`, `{`, `}`, `[`,

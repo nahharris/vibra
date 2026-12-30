@@ -27,7 +27,7 @@ const SOURCE: &str = "fn f {} answer: Str do return \"ok\" endfn";
 fn the_chapters_test_vector() {
     assert_eq!(
         workspace_revision(&vector(SOURCE)).expect("unique records"),
-        "sha256:5fdc01744c45544c5765d4ec386b7a45bb990bc4b4c0ca415493546c7f36c8ec"
+        "sha256:36e700404d77769a9940f0df3587732b4443018678575618dd041da1afcfb7ff"
     );
 }
 
@@ -157,7 +157,7 @@ fn a_revision_needs_exactly_one_toolchain_record() {
 /// computes from the bytes alone. The example files, library manifest
 /// and release field of the toolchain record are all inputs.
 const SCRIPT_REVISION_OF_HELLO: &str =
-    "sha256:fee3eefa92ebe4f13f1e67334232837098b547a29a10dd176cc54071260b05bb";
+    "sha256:cdcaf46402dbcf77fe945f2fa8cb48b5c1e0715a9b5b4bdfd4b771d096fd0f40";
 
 #[test]
 fn the_script_agrees_with_the_engine() {

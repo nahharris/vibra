@@ -26,13 +26,10 @@ pub(crate) const MAIN: &str = "fn main {} r: I32 do\n  return 0i32\nendfn\n";
 pub(crate) const MATH: &str = "use @money.cents as str enduse\n\n\
 fn double {x: I32} r: I32 do\n  return (I32.add x x)\nendfn\n";
 
-pub(crate) const MODEL: &str = "interface Printable\n  fn render {value: Self} text: Str endfn\n\
-endinterface\n\ntype User of {name: Str}\n  impl Printable\n    \
-fn render takes {value: Self} returns text: Str do\n      return value.name\n    \
-endfn\n  endimpl\nendtype\n";
+pub(crate) const MODEL: &str = "interface Printable\n  do fn render {value: Self} text: Str\nendinterface\n\ntype User = {name: Str}\n  do impl Printable\n    do fn render {value: Self} text: Str do\n      return value.name\n    endfn\n  endimpl\nendtype\n";
 
 pub(crate) const TESTS: &str =
-    "use @std.assert\n\ntest \"doubles\" {} do assert.true(true) endtest\n";
+    "use @std.assert\n\ntest \"doubles\" {} do (assert.true true) endtest\n";
 
 pub(crate) const MONEY: &str = "{format = @project.v2 package = {name = \"money\" version = \"0.1.0\"} \
 targets = [{name = @money kind = @lib root = \"src/money\"}] dependencies = [=]}";
@@ -208,17 +205,10 @@ fn each_part_is_a_key_at_its_node() {
     // A written section, a signature part, and the body.
     expect(
         &capture,
-        "@app.math.double.takes",
+        "@app.math.double.signature",
         math,
-        span_of(MATH, "takes {x: I32}", None),
-        SlotKind::Section("takes"),
-    );
-    expect(
-        &capture,
-        "@app.math.double.returns",
-        math,
-        span_of(MATH, "{} r: I32", None),
-        SlotKind::Section("returns"),
+        span_of(MATH, "{x: I32} r: I32", None),
+        SlotKind::Section("signature"),
     );
     expect(
         &capture,
@@ -229,7 +219,7 @@ fn each_part_is_a_key_at_its_node() {
     );
     // An absent section: the empty span after the last written section
     // that precedes it, `returns`.
-    let after_returns = span_of(MATH, "{} r: I32", None).end();
+    let after_returns = span_of(MATH, "{x: I32} r: I32", None).end();
     expect(
         &capture,
         "@app.math.double.requires",
@@ -246,16 +236,16 @@ fn each_part_is_a_key_at_its_node() {
     );
     expect(
         &capture,
-        "@app.model.User.of",
+        "@app.model.User.\"=\"",
         model,
-        span_of(MODEL, "of {name: Str}", None),
-        SlotKind::Section("of"),
+        span_of(MODEL, "= {name: Str}", None),
+        SlotKind::Section("="),
     );
     expect(
         &capture,
         "@app.model.Printable.render",
         model,
-        span_of(MODEL, "fn render", Some("endfn")),
+        span_of(MODEL, "fn render", Some("text: Str")),
         SlotKind::Fn,
     );
     let block = span_of(MODEL, "impl Printable", Some("endimpl"));
@@ -481,7 +471,7 @@ fn the_ordinal_settles_a_candidate_set_from_syntax() {
 
 /// The interface whose reader recovered an associated type named `doc`, a
 /// section word of an interface.
-const SHOW: &str = "interface Show\n  type doc endtype\nendinterface\n";
+const SHOW: &str = "interface Show\n  do type doc\nendinterface\n";
 
 /// A module whose reader recovered a declaration named `do`.
 const RECOVERED: &str = "fn do {} r: I32 do\n  return 2i32\nendfn\n";
@@ -507,7 +497,7 @@ fn a_reserved_word_is_a_section_and_a_recovered_name() {
         SlotKind::Fn,
     );
     let absent = ByteSpan::empty_at("interface Show".len());
-    let member = span_of(SHOW, "type doc", Some("endtype"));
+    let member = span_of(SHOW, "type doc", None);
     assert_eq!(
         slot(&capture, "@app.show.Show.doc"),
         Err(SlotRefusal::Ambiguous(vec![
@@ -538,12 +528,10 @@ fn a_reserved_word_is_a_section_and_a_recovered_name() {
 }
 
 /// A block whose target holds a line comment, with a choice.
-const LIST: &str = "type Once of (Option U8)\n  impl (Iter // c\n U8 )\n    \
-type Item of U8 endtype\n  endimpl\nendtype\n";
+const LIST: &str = "type Once = (Option U8)\n  do impl (Iter // c\n U8 )\n    do type Item = U8\n  endimpl\nendtype\n";
 
 /// A block whose target holds an atom written with an escape.
-const FEED: &str =
-    "type Feed of {x: I32}\n  impl (Feed @\"\\u{41}\")\n  endimpl\nendtype\n";
+const FEED: &str = "type Feed = {x: I32}\n  do impl (Feed @\"\\u{41}\")\nendtype\n";
 
 /// Q46: a block is selected by the canonical text of its target, comments
 /// and spacing dropped and atoms canonicalized; any other spelling selects
@@ -568,12 +556,12 @@ fn a_block_is_selected_by_the_canonical_text_of_its_target() {
         &capture,
         "@app.list.Once.impl.\"(Iter U8)\".Item",
         "src/app/list.vib",
-        span_of(LIST, "type Item", Some("endtype")),
+        span_of(LIST, "type Item = U8", None),
         SlotKind::AssociatedChoice,
     );
     invalid(&capture, "@app.list.Once.impl.\"(Iter  U8 )\"");
     invalid(&capture, "@app.list.Once.impl.\"(Iter  // c\\n U8 )\"");
-    let feed = span_of(FEED, "impl (Feed", Some("endimpl"));
+    let feed = span_of(FEED, "impl (Feed", Some(")"));
     for subject in [
         "@app.feed.Feed.impl.\"(Feed @\\\"A\\\")\"",
         "@app.feed.Feed.impl.\"(Feed @\\\"\\u{41}\\\")\"",

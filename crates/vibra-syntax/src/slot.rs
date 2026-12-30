@@ -199,6 +199,11 @@ fn section_host(construct: &str, keyword: &str) -> Option<Host> {
                 if fn_kind { of_fn } else { of_proc }
             };
             match keyword {
+                "signature" => host(
+                    format!("{construct} slot "),
+                    pick(" do endfn", " do endproc"),
+                    kind,
+                ),
                 "do" => host(
                     format!("{construct} slot {{}} slot: {{}} do "),
                     pick("\nendfn", "\nendproc"),
@@ -463,8 +468,7 @@ pub fn holds_place(span: ByteSpan, place: ByteSpan) -> bool {
 /// written order, each with its word and span: a section node is its own
 /// span; a keyword leaf spans to the end of its operand, the last
 /// significant node before the next section or nested declaration, so `do`
-/// spans its body; the parts of a signature (`takes`, `labelled`,
-/// `returns`) are sections of their own.
+/// spans its body. The vector and result form one signature slot.
 fn written_sections(children: &[CstNode], text: &str) -> Vec<(&'static str, ByteSpan)> {
     let mut written = Vec::new();
     let mut open: Option<(&'static str, ByteSpan)> = None;
@@ -481,7 +485,7 @@ fn written_sections(children: &[CstNode], text: &str) -> Vec<(&'static str, Byte
         }
         if child.kind() == SyntaxKind::Signature {
             written.extend(open.take());
-            stack.push(child.children().iter());
+            written.push(("signature", child.span()));
             continue;
         }
         if let Some(word) = opens_section(child, text) {
@@ -723,6 +727,14 @@ fn yielded<'a>(
 ) -> Result<Vec<&'a CstNode>, Box<Diagnostic>> {
     let children = container.children();
     let run: Vec<&CstNode> = match kind {
+        SlotKind::Section {
+            keyword: "signature",
+            ..
+        } => children
+            .iter()
+            .filter(|child| child.kind() == SyntaxKind::Signature)
+            .take(1)
+            .collect(),
         SlotKind::Section { keyword, .. } => {
             // From the section's keyword, written just before the text, to the
             // last child the text holds.
@@ -1937,7 +1949,7 @@ fn sections(node: &CstNode, text: &str) -> Vec<(&'static str, ByteSpan)> {
         }
         if child.kind() == SyntaxKind::Signature {
             written.extend(open.take());
-            levels.push(child.children().iter());
+            written.push(("signature", child.span()));
             continue;
         }
         if let Some(word) = opens_section(child, text) {

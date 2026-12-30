@@ -162,8 +162,8 @@ const EXAMPLE: &str = r#"{
 /// one space between elements.
 const EXAMPLE_CANONICAL: &str = concat!(
     r#"{format = @approval.v2 target = @hello "#,
-    r#"entry: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad" "#,
-    r#"claim: "sha256:cb751abac030a18afb8628a850b862ce120c4b3b75ff79fa05334a9e5430505d" "#,
+    r#"entry = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad" "#,
+    r#"claim = "sha256:cb751abac030a18afb8628a850b862ce120c4b3b75ff79fa05334a9e5430505d" "#,
     r#"bindings = [{leaf = @out recipe = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"}] "#,
     r#"files = [{sourceId = "project.vibon" digest = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"} "#,
     r#"{sourceId = "tests/main.vib" digest = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"}] "#,
@@ -220,7 +220,7 @@ fn round_trip() {
 #[test]
 fn atk_approval_no_signature_is_data() {
     let signed = EXAMPLE.replace(
-        "  toolchain:",
+        "  toolchain =",
         "  signature = \"sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f\"\n  toolchain =",
     );
     let faults = Approval::decode("approvals/hello.vibon", signed.as_bytes())

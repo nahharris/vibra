@@ -23,7 +23,7 @@ fn project(effects: &str, grants: &str) -> String {
 fn entry(uses: &[&str], takes: &str, performs: &str, body: &str) -> String {
     let mut text = String::new();
     for path in uses.iter().chain(&["@std.process.ExitCode"]) {
-        text.push_str(&format!("use {path} enduse\n\n"));
+        text.push_str(&format!("use {path}\n\n"));
     }
     text.push_str(&format!(
         "proc main\n  {{{takes}}} code: ExitCode\n  \
@@ -39,8 +39,7 @@ fn hello(code: &str) -> String {
         "out: StdoutText",
         "StdoutText",
         &format!(
-            "    let _ be await StdoutText.write(out \"hello\\n\") endlet\n    \
-             return ExitCode({code})\n"
+            "    let _ = await (StdoutText.write out \"hello\\n\")\n    return (ExitCode {code})\n"
         ),
     )
 }
@@ -77,7 +76,7 @@ fn v2_runtime_run_fresh_world() {
     let document = project(
         "@std.fs.DirReadText @std.fs.DirWriteText",
         &format!(
-            "@reader: {} @writer: {}",
+            "@reader = {} @writer = {}",
             rule("@reader", "@read"),
             rule("@writer", "@create @replace")
         ),
@@ -91,11 +90,7 @@ fn v2_runtime_run_fresh_world() {
         ],
         "reader: DirReadText writer: DirWriteText",
         "DirReadText DirWriteText",
-        "    let Result.ok(value: path) be RelativePath([\"f.txt\"]) endlet\n    \
-         let before be await DirReadText.read(reader path) endlet\n    \
-         let _ be await DirWriteText.write(writer path \"x\") endlet\n    \
-         match before\n      case Result.err(error: FsError.notFound())\n        \
-         return ExitCode(0u8)\n      case _\n        return ExitCode(1u8)\n    endmatch\n",
+        "    let (Result.ok value = path) = (RelativePath [\"f.txt\"])\n    let before = await (DirReadText.read reader path)\n    let _ = await (DirWriteText.write writer path \"x\")\n    match before\n      case (Result.err error = (FsError.notFound)) do\n        return (ExitCode 0u8)\n      endcase\n      case _ do\n        return (ExitCode 1u8)\n      endcase\n    endmatch\n",
     );
     let shared = world("{format = @hostWorld.v2 directories = [\"/data\"]}");
     for _ in 0..2 {
@@ -137,10 +132,7 @@ fn v2_runtime_run_target_selection() {
         &[
             ("src/a/main.vib", text.as_str()),
             ("src/b/main.vib", text.as_str()),
-            (
-                "src/c/lib.vib",
-                "fn one {} r: I32 do return 1i32 endfn\n",
-            ),
+            ("src/c/lib.vib", "fn one {} r: I32 do return 1i32 endfn\n"),
         ],
     );
     let snapshot = capture(tree.path()).expect("the tree captures");
@@ -338,7 +330,7 @@ fn atk_observation_single_writer() {
         names,
         [
             defined,
-            launch("format!(\"format: {TARGET_RUN_FORMAT}\"),"),
+            launch("format!(\"format = {TARGET_RUN_FORMAT}\"),"),
             launch("TARGET_RUN_FORMAT,"),
         ],
         "the constant is named where it is defined, by the one writer, and by \
@@ -534,8 +526,7 @@ fn prepared_target_names_the_project_span_and_runs_the_same_entry() {
         &["@std.io.StdoutText"],
         "out: StdoutText",
         "StdoutText",
-        "    let _ be await StdoutText.write(out \"hello\\n\") endlet\n    \
-         let _ be loop(0i32) endlet\n    return ExitCode(0u8)\n",
+        "    let _ = await (StdoutText.write out \"hello\\n\")\n    let _ = (loop 0i32)\n    return (ExitCode 0u8)\n",
     )
     .replace(
         "proc main",

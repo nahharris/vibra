@@ -1,3 +1,6 @@
 use @std.assert
 
-test "doubles" {} do (assert.true true) endtest
+test "doubles" {}
+  do
+    (assert.true true)
+endtest

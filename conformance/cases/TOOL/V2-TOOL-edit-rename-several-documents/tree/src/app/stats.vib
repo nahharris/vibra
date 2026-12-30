@@ -1,7 +1,6 @@
 use @app.math
 
-fn sixteen
-  {} r: I32
+fn sixteen {} r: I32
   visibility @public
   do
     return (math.double 8i32)

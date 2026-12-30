@@ -21,7 +21,7 @@ const MAIN: &str = "fn answer {} r: I32 do return 42i32 endfn\n";
 const SPIN: &str = "proc spin {n: U64} done: Void do\n  \
                     return await (spin (U64.add n 1u64))\nendproc\n";
 
-const SPINS: &str = "test \"spins\" do\n  await (spin 0u64)\nendtest\n";
+const SPINS: &str = "test \"spins\" {} do\n  await (spin 0u64)\nendtest\n";
 
 const PASSES: &str = "test \"passes\" {} do (assert.true true) endtest\n";
 
@@ -84,26 +84,7 @@ fn count(source: &str) -> u64 {
 fn writer(count: u64, bytes: usize) -> String {
     let text = "x".repeat(bytes);
     format!(
-        "use @std.assert\n\nuse @std.test.TestWorld\n\n\
-         use @std.fs.DirReadText\n\nuse @std.fs.DirWriteText\n\n\
-         use @std.fs.RelativePath\n\n\
-         proc writeAll\n  takes {{writer: DirWriteText remaining: U64}}\n  \
-         returns done: Void\n  performs {{DirWriteText}}\n  do\n    \
-         let (Result.ok value = next) be (U64.subChecked remaining 1u64) else\n      \
-         return void\n    endlet\n    \
-         let (Result.ok value = at) be \
-         (RelativePath [(Str.concat (From.convert remaining) \".txt\")]) else\n      \
-         return void\n    endlet\n    \
-         let _ be await (DirWriteText.write writer at \"{text}\") endlet\n    \
-         return await (writeAll writer next)\nendproc\n\n\
-         test \"writes\"\n  takes {{world: TestWorld}}\n  \
-         performs {{TestWorld DirReadText DirWriteText}}\n  do\n    \
-         let {{readText = reader writeText = writer}} be \
-         await (TestWorld.directory world) endlet\n    \
-         await (writeAll writer {count}u64)\n    \
-         let (Result.ok value = first) be (RelativePath [\"1.txt\"]) endlet\n    \
-         (assert.equal (Result.ok value = \"{text}\") await (DirReadText.read reader first))\n\
-         endtest\n"
+        "use @std.assert\n\nuse @std.test.TestWorld\n\nuse @std.fs.DirReadText\n\nuse @std.fs.DirWriteText\n\nuse @std.fs.RelativePath\n\nproc writeAll\n  {{writer: DirWriteText remaining: U64}} done: Void\n  performs {{DirWriteText}}\n  do\n    let (Result.ok value = next) = (U64.subChecked remaining 1u64) otherwise\n      return void\n    endlet\n    let (Result.ok value = at) = (RelativePath [(Str.concat (From.convert remaining) \".txt\")]) otherwise\n      return void\n    endlet\n    let _ = await (DirWriteText.write writer at \"{text}\")\n    return await (writeAll writer next)\nendproc\n\ntest \"writes\"\n  {{world: TestWorld}}\n  performs {{TestWorld DirReadText DirWriteText}}\n  do\n    let {{readText = reader writeText = writer}} = await (TestWorld.directory world)\n    await (writeAll writer {count}u64)\n    let (Result.ok value = first) = (RelativePath [\"1.txt\"])\n    (assert.equal (Result.ok value = \"{text}\") await (DirReadText.read reader first))\nendtest\n"
     )
 }
 
@@ -208,10 +189,10 @@ fn each_world_operation_is_charged_per_call_and_per_byte() {
 fn world_test(uses: &[&str], performs: &str, body: &str) -> String {
     let mut text = String::from("use @std.assert\n\nuse @std.test.TestWorld\n\n");
     for path in uses {
-        text.push_str(&format!("use {path} enduse\n\n"));
+        text.push_str(&format!("use {path}\n\n"));
     }
     text.push_str(&format!(
-        "test \"moves\"\n  takes {{world: TestWorld}}\n  performs {{TestWorld {performs}}}\n  do\n{body}endtest\n"
+        "test \"moves\"\n  {{world: TestWorld}}\n  performs {{TestWorld {performs}}}\n  do\n{body}endtest\n"
     ));
     text
 }
@@ -221,8 +202,7 @@ fn stdin_read(input: &str) -> String {
         &["@std.io.StdinText"],
         "StdinText",
         &format!(
-            "    let {{stdinText: input}} be await TestWorld.streams(world stdin: \"{input}\") endlet\n    \
-             let _ be await StdinText.read(input 65536u64) endlet\n"
+            "    let {{stdinText = input}} = await (TestWorld.streams world stdin = \"{input}\")\n    let _ = await (StdinText.read input 65536u64)\n"
         ),
     )
 }
@@ -232,10 +212,7 @@ fn entries_read(name: &str) -> String {
         &["@std.fs.DirList", "@std.fs.RelativePath"],
         "DirList",
         &format!(
-            "    let Result.ok(value: file) be RelativePath([\"{name}\"]) endlet\n    \
-             let Result.ok(value: here) be RelativePath([]) endlet\n    \
-             let {{list: lister}} be await TestWorld.directory(world files: [file: \"x\"]) endlet\n    \
-             let _ be await DirList.entries(lister here) endlet\n"
+            "    let (Result.ok value = file) = (RelativePath [\"{name}\"])\n    let (Result.ok value = here) = (RelativePath [])\n    let {{list = lister}} = await (TestWorld.directory world files = [file = \"x\"])\n    let _ = await (DirList.entries lister here)\n"
         ),
     )
 }
@@ -245,8 +222,7 @@ fn args_read(argument: &str) -> String {
         &["@std.env.EnvReadArgs"],
         "EnvReadArgs",
         &format!(
-            "    let {{arguments: args}} be await TestWorld.environment(world arguments: [\"{argument}\"]) endlet\n    \
-             let _ be await EnvReadArgs.read(args) endlet\n"
+            "    let {{arguments = args}} = await (TestWorld.environment world arguments = [\"{argument}\"])\n    let _ = await (EnvReadArgs.read args)\n"
         ),
     )
 }
@@ -256,9 +232,7 @@ fn var_read(name: &str, value: &str) -> String {
         &["@std.env.EnvReadVar"],
         "EnvReadVar",
         &format!(
-            "    let name be \"{name}\" endlet\n    \
-             let {{variables: vars}} be await TestWorld.environment(world variables: [name: \"{value}\"]) endlet\n    \
-             let _ be await EnvReadVar.read(vars name) endlet\n"
+            "    let name = \"{name}\"\n    let {{variables = vars}} = await (TestWorld.environment world variables = [name = \"{value}\"])\n    let _ = await (EnvReadVar.read vars name)\n"
         ),
     )
 }
@@ -268,8 +242,7 @@ fn random_read(bytes: usize) -> String {
         &["@std.random.RandomBytes"],
         "RandomBytes",
         &format!(
-            "    let generator be await TestWorld.random(world) endlet\n    \
-             let _ be await RandomBytes.generate(generator {bytes}u64) endlet\n"
+            "    let generator = await (TestWorld.random world)\n    let _ = await (RandomBytes.generate generator {bytes}u64)\n"
         ),
     )
 }
@@ -279,9 +252,7 @@ fn path_write(name: &str) -> String {
         &["@std.fs.DirWriteText", "@std.fs.RelativePath"],
         "DirWriteText",
         &format!(
-            "    let Result.ok(value: at) be RelativePath([\"{name}\"]) endlet\n    \
-             let {{writeText: writer}} be await TestWorld.directory(world) endlet\n    \
-             let _ be await DirWriteText.write(writer at \"x\") endlet\n"
+            "    let (Result.ok value = at) = (RelativePath [\"{name}\"])\n    let {{writeText = writer}} = await (TestWorld.directory world)\n    let _ = await (DirWriteText.write writer at \"x\")\n"
         ),
     )
 }

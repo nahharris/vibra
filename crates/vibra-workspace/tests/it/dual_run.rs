@@ -192,7 +192,7 @@ pub(crate) fn materialize(
 /// `document` with every `@fixedPath` re-rooted under `root`: the path is a
 /// virtual path of the world, relative ones taken under `/`.
 pub(crate) fn reroot_fixed_paths(document: &str, root: &Path) -> String {
-    const OPEN: &str = "{kind: @fixedPath path: \"";
+    const OPEN: &str = "{kind = @fixedPath path = \"";
     let mut out = String::new();
     let mut rest = document;
     while let Some(at) = rest.find(OPEN) {
@@ -503,7 +503,7 @@ pub(crate) fn compare(world: &Observed, system: &Observed) -> Result<(), String>
         Some(what) => {
             let mut report = format!("the halves disagree: {what} (world / system)\n");
             let _ = writeln!(report, "world:  {world:?}");
-            let _ = writeln!(report, "system = {system:?}");
+            let _ = writeln!(report, "system: {system:?}");
             Err(report)
         }
     }
@@ -603,7 +603,7 @@ pub(crate) fn copy_project(
         "",
         dest_actions,
         ANY_NAME,
-        "after: []",
+        "after = []",
     );
     project(
         "@std.env.EnvReadArgs @std.fs.DirReadText @std.fs.DirWriteText @std.io.StdoutText",
@@ -621,22 +621,27 @@ pub(crate) fn copy_default() -> String {
 /// `notFound` 31, `denied` 32, `limitExceeded` 33, `invalidText` 34,
 /// `invalidPath` 35, any other 39. A write adds 10.
 const READ_CODE: &str = "fn readCode
-  takes {error: FsError}
-  returns code: U8
+  {error: FsError} code: U8
   do
     match error
-      case (FsError.notFound)
+      case (FsError.notFound) do
         return 31u8
-      case (FsError.denied)
+      endcase
+      case (FsError.denied) do
         return 32u8
-      case (FsError.limitExceeded)
+      endcase
+      case (FsError.limitExceeded) do
         return 33u8
-      case (FsError.invalidText)
+      endcase
+      case (FsError.invalidText) do
         return 34u8
-      case (FsError.invalidPath)
+      endcase
+      case (FsError.invalidPath) do
         return 35u8
-      case _
+      endcase
+      case _ do
         return 39u8
+      endcase
     endmatch
 endfn
 ";
@@ -665,50 +670,54 @@ use @std.process.ExitCode
 
 {READ_CODE}
 proc deliver
-  takes {{dest: DirWriteText out: StdoutText path: RelativePath text: Str}}
-  returns code: ExitCode
+  {{dest: DirWriteText out: StdoutText path: RelativePath text: Str}} code: ExitCode
   performs {{DirWriteText StdoutText}}
   do
     match await (DirWriteText.write dest path text)
-      case (Result.err error = error)
+      case (Result.err error = error) do
         return (ExitCode (U8.add 10u8 (readCode error)))
-      case _
-        let _ be await (StdoutText.write out text) endlet
+      endcase
+      case _ do
+        let _ = await (StdoutText.write out text)
         return (ExitCode 0u8)
+      endcase
     endmatch
 endproc
 
 proc copy
-  takes {{source: DirReadText dest: DirWriteText out: StdoutText names: List(Str)}}
-  returns code: ExitCode
+  {{source: DirReadText dest: DirWriteText out: StdoutText names: (List Str)}} code: ExitCode
   performs {{DirReadText DirWriteText StdoutText}}
   do
-    let (Result.ok value = path) be (RelativePath names) else
+    let (Result.ok value = path) = (RelativePath names) otherwise
       return (ExitCode 21u8)
     endlet
     match await (DirReadText.read source path)
-      case (Result.err error = error)
+      case (Result.err error = error) do
         return (ExitCode (readCode error))
-      case (Result.ok value = text)
+      endcase
+      case (Result.ok value = text) do
         return await (deliver dest out path text)
+      endcase
     endmatch
 endproc
 
 proc main
-  takes {{args: EnvReadArgs source: DirReadText dest: DirWriteText out: StdoutText}}
-  returns code: ExitCode
+  {{args: EnvReadArgs source: DirReadText dest: DirWriteText out: StdoutText}} code: ExitCode
   performs {{EnvReadArgs DirReadText DirWriteText StdoutText}}
   do
-    let (Result.ok value = arguments) be await (EnvReadArgs.read args) else
+    let (Result.ok value = arguments) = await (EnvReadArgs.read args) otherwise
       return (ExitCode 22u8)
     endlet
     match arguments
-      case [_ first]
+      case [_ first] do
         return await (copy source dest out [first])
-      case [_ first second]
+      endcase
+      case [_ first second] do
         return await (copy source dest out [first second])
-      case _
+      endcase
+      case _ do
         return (ExitCode 20u8)
+      endcase
     endmatch
 endproc
 "
@@ -719,7 +728,7 @@ endproc
 pub(crate) fn uses(paths: &[&str]) -> String {
     let mut text = String::new();
     for path in paths.iter().chain(&["@std.process.ExitCode"]) {
-        let _ = write!(text, "use {path} enduse\n\n");
+        let _ = write!(text, "use {path}\n\n");
     }
     text
 }
@@ -825,20 +834,23 @@ fn dual_listing() {
     );
     let main = format!(
         "{}proc main
-  takes {{list: DirList}}
-  returns code: ExitCode
+  {{list: DirList}} code: ExitCode
   performs {{DirList}}
   do
-    let (Result.ok value = path) be (RelativePath [\"d\"]) endlet
+    let (Result.ok value = path) = (RelativePath [\"d\"])
     match await (DirList.entries list path)
-      case (Result.ok value = [\"A\" \"a\" \"b\"])
+      case (Result.ok value = [\"A\" \"a\" \"b\"]) do
         return (ExitCode 0u8)
-      case (Result.ok value = _)
+      endcase
+      case (Result.ok value = _) do
         return (ExitCode 1u8)
-      case (Result.err error = (FsError.denied))
+      endcase
+      case (Result.err error = (FsError.denied)) do
         return (ExitCode 32u8)
-      case _
+      endcase
+      case _ do
         return (ExitCode 39u8)
+      endcase
     endmatch
 endproc
 ",
@@ -877,34 +889,33 @@ fn dual_replace_then_read() {
         "@std.fs.DirReadText @std.fs.DirWriteText @std.io.StdoutText",
         &format!(
             "@out = {STDOUT} {} {}",
-            file_rule("@reader", out, "", "@read", ANY_NAME, "after: []"),
+            file_rule("@reader", out, "", "@read", ANY_NAME, "after = []"),
             file_rule(
                 "@writer",
                 out,
                 "",
                 "@create @replace",
                 ANY_NAME,
-                "after: []"
+                "after = []"
             ),
         ),
     );
     let main = format!(
         "{}proc main
-  takes {{reader: DirReadText writer: DirWriteText out: StdoutText}}
-  returns code: ExitCode
+  {{reader: DirReadText writer: DirWriteText out: StdoutText}} code: ExitCode
   performs {{DirReadText DirWriteText StdoutText}}
   do
-    let (Result.ok value = path) be (RelativePath [\"n.txt\"]) endlet
-    let (Result.ok value = _) be await (DirWriteText.write writer path \"one\") else
+    let (Result.ok value = path) = (RelativePath [\"n.txt\"])
+    let (Result.ok value = _) = await (DirWriteText.write writer path \"one\") otherwise
       return (ExitCode 41u8)
     endlet
-    let (Result.ok value = _) be await (DirWriteText.write writer path \"two\") else
+    let (Result.ok value = _) = await (DirWriteText.write writer path \"two\") otherwise
       return (ExitCode 42u8)
     endlet
-    let (Result.ok value = text) be await (DirReadText.read reader path) else
+    let (Result.ok value = text) = await (DirReadText.read reader path) otherwise
       return (ExitCode 43u8)
     endlet
-    let _ be await (StdoutText.write out text) endlet
+    let _ = await (StdoutText.write out text)
     return (ExitCode 0u8)
 endproc
 ",

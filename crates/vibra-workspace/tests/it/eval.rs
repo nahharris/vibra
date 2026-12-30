@@ -18,36 +18,10 @@ use vibra_workspace::{Discovery, Expectations, WorkspaceCapture, check_snapshot}
 use crate::support::{LIBRARY, TempDir};
 
 /// The functions of `@app.math`.
-const MATH: &str = "fn double {n: I32} r: I32 do return (I32.add n n) endfn\n\
-fn half takes {n: I32} returns r: I32 requires (Ordered.greater n 0i32) do return n endfn\n\
-fn sum takes {a: I32 b: I32} returns r: I32 do return (I32.add a b) endfn\n\
-fn scaled takes {n: I32} labelled {by: I32 be 3i32} returns r: I32 do return (I32.add n by) endfn\n\
-fn first(T) takes {x: T} returns r: T do return x endfn\n\
-fn adder returns r: (Fn {I32} I32) do return double endfn\n\
-fn hidden returns r: Any do return double endfn\n\
-fn planned returns r: Any do return (work) endfn\n\
-fn built returns r: I32 do let p be (work) endlet return 1i32 endfn\n\
-proc work returns r: I32 do return 1i32 endproc\n\
-fn spin takes {n: I32} returns r: I32 do return (spin n) endfn\n\
-fn grow takes {n: I32} returns r: (List I32) do return (List.append (grow n) n) endfn\n\
-let limit: I32 be 1i32 endlet\n\
-fn current {} r: I32 do return limit endfn\n";
+const MATH: &str = "fn double {n: I32} r: I32 do return (I32.add n n) endfn\nfn half {n: I32} r: I32 requires (Ordered.greater n 0i32) do return n endfn\nfn sum {a: I32 b: I32} r: I32 do return (I32.add a b) endfn\nfn scaled {n: I32 by: I32 = 3i32} r: I32 do return (I32.add n by) endfn\nfn first {x: T} r: T generic {T} do return x endfn\nfn adder {} r: (Fn {I32} I32) do return double endfn\nfn hidden {} r: Any do return double endfn\nfn planned {} r: Any do return (work) endfn\nfn built {} r: I32 do let p = (work) return 1i32 endfn\nproc work {} r: I32 do return 1i32 endproc\nfn spin {n: I32} r: I32 do return (spin n) endfn\nfn grow {n: I32} r: (List I32) do return (List.append (grow n) n) endfn\nlet limit: I32 = 1i32\nfn current {} r: I32 do return limit endfn\n";
 
 /// The types and functions of `@app.model`.
-const MODEL: &str = "type Positive of I32 where lambda {raw: I32} ok: Bool do return (Ordered.greater raw 0i32) endlambda endtype\n\
-type UserId of U64 endtype\n\
-type User of {name: Str id: UserId}\n  \
-fn nameLength takes {user: Self} returns n: U64 do return (Str.length user.name) endfn\n\
-endtype\n\
-type Shape\n  case circle {radius: F64}\n  case square {side: F64}\nendtype\n\
-fn idOf takes {user: User} returns r: U64 do let (UserId raw) be user.id endlet return raw endfn\n\
-fn rawId takes {id: UserId} returns r: U64 do let (UserId raw) be id endlet return raw endfn\n\
-fn echo takes {text: Str} returns r: Str do return text endfn\n\
-fn ignore takes {xs: (List Any)} returns r: I32 do return 42i32 endfn\n\
-fn positive takes {p: Positive} returns r: Positive do return p endfn\n\
-fn radius takes {s: Shape} returns r: F64 do match s case (Shape.circle radius = r) return r case (Shape.square side = x) return x endmatch endfn\n\
-fn count takes {xs: (List I32)} returns r: U64 do return (List.length xs) endfn\n\
-fn table {d: (Dict Str I32)} r: (Dict Str I32) do return d endfn\n";
+const MODEL: &str = "type Positive = I32 invariant lambda {raw: I32} ok: Bool do return (Ordered.greater raw 0i32) endlambda endtype\ntype UserId = U64\ntype User = {name: Str id: UserId}\n  do fn nameLength {user: Self} n: U64 do return (Str.length user.name) endfn\nendtype\ntype Shape\n  = enum {circle: {radius: F64}\n  square: {side: F64}}\nfn idOf {user: User} r: U64 do let (UserId raw) = user.id return raw endfn\nfn rawId {id: UserId} r: U64 do let (UserId raw) = id return raw endfn\nfn echo {text: Str} r: Str do return text endfn\nfn ignore {xs: (List Any)} r: I32 do return 42i32 endfn\nfn positive {p: Positive} r: Positive do return p endfn\nfn radius {s: Shape} r: F64 do match s case (Shape.circle radius = r) do return r endcase case (Shape.square side = x) do return x endcase endmatch endfn\nfn count {xs: (List I32)} r: U64 do return (List.length xs) endfn\nfn table {d: (Dict Str I32)} r: (Dict Str I32) do return d endfn\n";
 
 /// A module that imports an operation interface of `@std.io`.
 const IO: &str = "use @std.io.StdoutText\n\
@@ -389,7 +363,7 @@ fn the_call_boundary_discharges_a_bare_requires() {
     let [refuted] = diagnostics.as_slice() else {
         panic!("{diagnostics:?}");
     };
-    let predicate = "Ordered.greater(n 0i32)";
+    let predicate = "(Ordered.greater n 0i32)";
     let start = MATH
         .find(&format!("requires {predicate}"))
         .expect("the predicate")
@@ -416,12 +390,10 @@ fn a_discharge_stopped_by_a_limit_is_unknown() {
     for level in 1..=30 {
         let below = level - 1;
         chain.push_str(&format!(
-            "fn f{level} {{x: I32}} r: Bool do return (Bool.and f({below} x) f({below} x)) endfn\n"
+            "fn f{level} {{x: I32}} r: Bool do return (Bool.and (f{below} x) (f{below} x)) endfn\n"
         ));
     }
-    chain.push_str(
-        "fn heavy {n: I32} r: I32 requires (f30 n) do return n endfn\n",
-    );
+    chain.push_str("fn heavy {n: I32} r: I32 requires (f30 n) do return n endfn\n");
     let tree =
         TempDir::project("eval-heavy", LIBRARY, &[("src/app/heavy.vib", &chain)]);
     let capture = captured(&tree);
@@ -443,11 +415,11 @@ fn a_discharge_stopped_by_a_limit_is_unknown() {
         panic!("{diagnostics:?}");
     };
     let start =
-        chain.find("requires f30(n)").expect("the predicate") + "requires ".len();
+        chain.find("requires (f30 n)").expect("the predicate") + "requires ".len();
     assert_eq!(limit.code(), DiagnosticCode::ToolLimitExceeded);
     assert_eq!(
         (limit.primary_span().start(), limit.primary_span().end()),
-        (start, start + "f30(n)".len())
+        (start, start + "(f30 n)".len())
     );
     assert_eq!(reached, &["compileTimeReductions".to_owned()]);
     assert!(unknown);
@@ -460,7 +432,7 @@ fn a_discharge_stopped_by_a_limit_is_unknown() {
 /// call the checker does not read, and nothing is evaluated.
 #[test]
 fn a_requires_outside_the_fragment_does_not_check() {
-    let source = "fn f {xs: (List I32)} r: I32 requires match (Iter.collect xs) case [] true case _ false endmatch do return 1i32 endfn\n";
+    let source = "fn f {xs: (List I32)} r: I32 requires match (Iter.collect xs) case [] do true endcase case _ do false endcase endmatch do return 1i32 endfn\n";
     let tree =
         TempDir::project("eval-unsupported", LIBRARY, &[("src/app/main.vib", source)]);
     let capture = captured(&tree);
@@ -481,7 +453,7 @@ fn a_requires_outside_the_fragment_does_not_check() {
     else {
         panic!("{result:?}");
     };
-    let start = source.find("Iter.collect(xs)").expect("the call");
+    let start = source.find("(Iter.collect xs)").expect("the call");
     assert_eq!(
         diagnostics
             .iter()
@@ -494,7 +466,7 @@ fn a_requires_outside_the_fragment_does_not_check() {
         [(
             DiagnosticCode::ContractUnsupportedPredicate,
             start,
-            start + "Iter.collect(xs)".len()
+            start + "(Iter.collect xs)".len()
         )]
     );
     assert!(

@@ -2,23 +2,20 @@
 
 use @app.math
 
-fn eight
-  {} r: I32
+fn eight {} r: I32
   visibility @public
   do
     return (math.double 4i32)
 endfn
 
-fn spelled
-  {} text: Str
+fn spelled {} text: Str
   visibility @public
   do
     let double = "double"
     return double
 endfn
 
-fn kind
-  {} name: Atom
+fn kind {} name: Atom
   visibility @public
   do
     return @double

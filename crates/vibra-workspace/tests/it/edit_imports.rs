@@ -36,21 +36,17 @@ const PINNED: &str = "V2-TOOL-edit-imports-pinned-voids";
 const MAIN: &str = "src/app/main.vib";
 
 /// The bodies every tree of the sorted rows shares, after its imports.
-const BODIES: &str = "fn origin
-  returns cents: model.Cents
+const BODIES: &str = "fn origin {} cents: model.Cents
   do
     return (model.Cents 0i32)
 endfn
 
-fn success
-  returns code: ExitCode
+fn success {} code: ExitCode
   do
     return (ExitCode 0u8)
 endfn
 
-fn same
-  takes {text: str.Str}
-  returns copy: str.Str
+fn same {text: str.Str} copy: str.Str
   do
     return text
 endfn
@@ -174,15 +170,12 @@ fn a_written_as_is_kept() {
 
 use @std.str
 
-fn origin
-  returns cents: money.Cents
+fn origin {} cents: money.Cents
   do
     return (money.Cents 0i32)
 endfn
 
-fn same
-  takes {text: str.Str}
-  returns copy: str.Str
+fn same {text: str.Str} copy: str.Str
   do
     return text
 endfn
@@ -202,15 +195,12 @@ use @app.model
 
 use @std.str
 
-fn origin
-  returns cents: model.Cents
+fn origin {} cents: model.Cents
   do
     return (model.Cents 0i32)
 endfn
 
-fn same
-  takes {text: str.Str}
-  returns copy: str.Str
+fn same {text: str.Str} copy: str.Str
   do
     return text
 endfn
@@ -274,8 +264,7 @@ fn an_unused_import_is_removed_with_its_comment() {
         staged(&proposal, MAIN),
         "use @app.model
 
-fn origin
-  returns cents: model.Cents
+fn origin {} cents: model.Cents
   do
     return (model.Cents 0i32)
 endfn
@@ -392,7 +381,7 @@ fn the_required_import_of_a_test_module_is_kept() {
         ),
         (
             MAIN,
-            "use @std.assert\n\nfn one\n  {} r: I32\n  do\n    return 1i32\nendfn\n",
+            "use @std.assert\n\nfn one {} r: I32\n  do\n    return 1i32\nendfn\n",
         ),
     ] {
         tree.write(path, text);
@@ -402,7 +391,7 @@ fn the_required_import_of_a_test_module_is_kept() {
     };
     assert_eq!(
         staged(&proposal, MAIN),
-        "fn one\n  {} r: I32\n  do\n    return 1i32\nendfn\n"
+        "fn one {} r: I32\n  do\n    return 1i32\nendfn\n"
     );
 }
 
@@ -431,11 +420,11 @@ fn an_import_used_only_as_a_constant_pattern_is_kept() {
         ),
         (
             "src/app/limits.vib",
-            "let zero: I32 visibility @public = 0i32 endlet\n",
+            "let zero: I32 = 0i32 visibility @public endlet\n",
         ),
         (
             MAIN,
-            "use @std.str\n\nuse @app.limits.zero\n\nfn f\n  {x: I32} r: I32\n  do\n    match x case zero return 1i32 case _ return 0i32 endmatch\nendfn\n",
+            "use @std.str\n\nuse @app.limits.zero\n\nfn f {x: I32} r: I32\n  do\n    match x case zero do return 1i32 endcase case _ do return 0i32 endcase endmatch\nendfn\n",
         ),
     ] {
         tree.write(path, text);
@@ -450,7 +439,7 @@ fn an_import_used_only_as_a_constant_pattern_is_kept() {
     );
     assert_eq!(
         staged(&proposal, MAIN),
-        "use @app.limits.zero\n\nfn f\n  {x: I32} r: I32\n  do\n    match x case zero return 1i32 case _ return 0i32 endmatch\nendfn\n"
+        "use @app.limits.zero\n\nfn f {x: I32} r: I32\n  do\n    match x case zero do return 1i32 endcase case _ do return 0i32 endcase endmatch\nendfn\n"
     );
 }
 
@@ -468,7 +457,7 @@ fn a_binder_spelled_as_an_import_is_no_use_of_it() {
         ),
         (
             MAIN,
-            "use @std.str\n\nfn same\n  {str: Str} copy: Str\n  do\n    let model = str\n    return model\nendfn\n",
+            "use @std.str\n\nfn same {str: Str} copy: Str\n  do\n    let model = str\n    return model\nendfn\n",
         ),
     ] {
         tree.write(path, text);
@@ -497,7 +486,7 @@ fn a_binder_spelled_as_an_import_is_no_use_of_it() {
     assert!(proposal.plan.resulting_diagnostics.is_empty());
     assert_eq!(
         staged(&proposal, MAIN),
-        "fn same\n  {str: Str} copy: Str\n  do\n    let model = str\n    return model\nendfn\n"
+        "fn same {str: Str} copy: Str\n  do\n    let model = str\n    return model\nendfn\n"
     );
 }
 
