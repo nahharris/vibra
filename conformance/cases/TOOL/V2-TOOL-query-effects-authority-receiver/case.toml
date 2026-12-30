@@ -7,7 +7,7 @@ description = "05-tooling.md#effect-and-authority-projections: the receiver of a
 [inputs]
 tree = "tree"
 project = "tree/project.vibon"
-subject = 'src/app/main.vib:229'
+subject = 'src/app/main.vib:186'
 include = ["effects"]
 [expect]
 verdict = "accepted"

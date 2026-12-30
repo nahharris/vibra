@@ -1,11 +1,17 @@
 {
-  subject = "src/app/math.vib:84"
-  resolvedKind = "position"
-  identity = {canonical = "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5" kind = "@fn"}
+  expansions = [=]
+  identity = {
+    canonical = "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5"
+    kind = "@fn"
+  }
   metadata = {
-    identity = {canonical = "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5" kind = "@fn"}
-    nodeId = "src/app/math.vib#84-85"
+    identity = {
+      canonical = "sha256:dc90ffe971c2646004b0cb7e02bbc1c5b94ad54875ff2e2a5859b44af3ebcde5"
+      kind = "@fn"
+    }
+    nodeId = "src/app/math.vib#79-80"
     resolvedKind = "position"
   }
-  expansions = [=]
+  resolvedKind = "position"
+  subject = "src/app/math.vib:79"
 }

@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@effect.invalidReference"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 586, end = 592 }
+span = { start = 589, end = 595 }

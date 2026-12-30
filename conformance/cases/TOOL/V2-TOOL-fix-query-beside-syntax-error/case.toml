@@ -7,7 +7,7 @@ description = "05-tooling.md#structural-position-and-semantic-envelope: a comple
 [inputs]
 tree = "tree"
 project = "tree/project.vibon"
-subject = 'src/app/sound.vib:58'
+subject = 'src/app/sound.vib:45'
 include = ["context", "type", "signature", "effects"]
 
 [expect]

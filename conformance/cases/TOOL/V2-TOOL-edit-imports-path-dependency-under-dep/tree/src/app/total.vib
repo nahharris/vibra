@@ -1,7 +1,6 @@
 use @money.cents
 
-fn total
-  {} r: I32
+fn total {} r: I32
   visibility @public
   do
     return (cents.cents)

@@ -1,12 +1,4 @@
 {
-  subject = "@app.main.Ranked.rank"
-  resolvedKind = "entity"
-  identity = {kind = "@fn" canonical = "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"}
-  metadata = {
-    identity = {canonical = "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81" kind = "@fn"}
-    nodeId = "src/app/main.vib#19-77"
-    resolvedKind = "entity"
-  }
   expansions = {
     calls = [
       {
@@ -24,7 +16,7 @@
         labels = [=]
         positional = [{kind = "@self"}]
         resultType = "@i32"
-        source = {end = 178u64 sourceId = "src/app/main.vib" start = 160u64}
+        source = {end = 139u64 sourceId = "src/app/main.vib" start = 120u64}
       }
       {
         callee = @null
@@ -41,7 +33,7 @@
         labels = [=]
         positional = [{kind = "@self"}]
         resultType = "@i32"
-        source = {end = 197u64 sourceId = "src/app/main.vib" start = 179u64}
+        source = {end = 159u64 sourceId = "src/app/main.vib" start = 140u64}
       }
       {
         callee = @null
@@ -58,7 +50,7 @@
         labels = [=]
         positional = ["@i32"]
         resultType = "@i32"
-        source = {end = 401u64 sourceId = "src/app/main.vib" start = 384u64}
+        source = {end = 342u64 sourceId = "src/app/main.vib" start = 324u64}
       }
       {
         callee = @null
@@ -75,7 +67,7 @@
         labels = [=]
         positional = [{index = 0u64 kind = "@binder"}]
         resultType = "@i32"
-        source = {end = 583u64 sourceId = "src/app/main.vib" start = 565u64}
+        source = {end = 512u64 sourceId = "src/app/main.vib" start = 493u64}
       }
       {
         callee = @null
@@ -106,8 +98,22 @@
           }
         ]
         resultType = "@i32"
-        source = {end = 679u64 sourceId = "src/app/main.vib" start = 660u64}
+        source = {end = 593u64 sourceId = "src/app/main.vib" start = 573u64}
       }
     ]
   }
+  identity = {
+    canonical = "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
+    kind = "@fn"
+  }
+  metadata = {
+    identity = {
+      canonical = "sha256:3bafdc3b7bce3a8d6131783495bb163be1fd8760e7ab0fc1f0cb65faf869cc81"
+      kind = "@fn"
+    }
+    nodeId = "src/app/main.vib#22-54"
+    resolvedKind = "entity"
+  }
+  resolvedKind = "entity"
+  subject = "@app.main.Ranked.rank"
 }

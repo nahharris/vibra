@@ -1,16 +1,18 @@
 {
+  applied = true
   plan = {
-    schemaVersion = 2u64
-    toolVersion = "0.0.3"
-    workspaceRevision = "sha256:c31b85848c5749360b62bd8ba6a7e80192d01e57cd0a91052520808c47b555b8"
-    operations = [{kind = "@replace" subject = "@app.config.mode.be" text = "@k.( 1 )"}]
+    complete = true
     documents = []
     edits = []
-    resultingDiagnostics = []
+    operations = [
+      {kind = "@replace" subject = "@app.config.mode.\"=\"" text = "@k.( 1 )"}
+    ]
     postconditions = []
+    resultingDiagnostics = []
+    schemaVersion = 2u64
+    toolVersion = "0.0.3"
     voids = []
-    complete = true
+    workspaceRevision = "sha256:c31b85848c5749360b62bd8ba6a7e80192d01e57cd0a91052520808c47b555b8"
   }
-  applied = true
   resultingRevision = "sha256:c31b85848c5749360b62bd8ba6a7e80192d01e57cd0a91052520808c47b555b8"
 }

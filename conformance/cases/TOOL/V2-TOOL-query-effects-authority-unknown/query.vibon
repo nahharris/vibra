@@ -1,18 +1,92 @@
 {
-  subject = "src/app/main.vib:336"
-  resolvedKind = "position"
-  identity = {canonical = "sha256:63db04aa219f67a8c2a7a71b81c6c5282c808bea87b8e912ba3a4e3068b55461" kind = "@proc"}
+  expansions = [=]
+  identity = {
+    canonical = "sha256:63db04aa219f67a8c2a7a71b81c6c5282c808bea87b8e912ba3a4e3068b55461"
+    kind = "@proc"
+  }
   metadata = {
     effects = {
-      enclosing = {status = "exact" value = {identity = {status = "exact" value = {canonical = "sha256:63db04aa219f67a8c2a7a71b81c6c5282c808bea87b8e912ba3a4e3068b55461" kind = "@proc"}} kind = {status = "exact" value = "proc"} ceiling = {status = "exact" value = {roots = [{path = "@std.fs.DirReadText" seed = "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"} {path = "@std.fs.DirWriteText" seed = "sha256:e03b6a65648810ba974443409f4c9a5fe4a4632d61d16a26117675686d74a15d"}]}} performed = {status = "exact" value = {roots = [{path = "@std.fs.DirReadText" seed = "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"} {path = "@std.fs.DirWriteText" seed = "sha256:e03b6a65648810ba974443409f4c9a5fe4a4632d61d16a26117675686d74a15d"}]}}}}
       application = {status = "exact" value = @null}
-      target = {status = "exact" value = @null}
-      authority = {status = "exact" value = [{name = "reader" operationInterface = {path = "@std.fs.DirReadText" seed = "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"} leaf = @null policy = @null limits = @null status = "unavailable"} {name = "writer" operationInterface = {path = "@std.fs.DirWriteText" seed = "sha256:e03b6a65648810ba974443409f4c9a5fe4a4632d61d16a26117675686d74a15d"} leaf = @null policy = @null limits = @null status = "unavailable"}]}
+      authority = {
+        status = "exact"
+        value = [
+          {
+            leaf = @null
+            limits = @null
+            name = "reader"
+            operationInterface = {
+              path = "@std.fs.DirReadText"
+              seed = "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"
+            }
+            policy = @null
+            status = "unavailable"
+          }
+          {
+            leaf = @null
+            limits = @null
+            name = "writer"
+            operationInterface = {
+              path = "@std.fs.DirWriteText"
+              seed = "sha256:e03b6a65648810ba974443409f4c9a5fe4a4632d61d16a26117675686d74a15d"
+            }
+            policy = @null
+            status = "unavailable"
+          }
+        ]
+      }
       awaited = {status = "exact" value = @null}
+      enclosing = {
+        status = "exact"
+        value = {
+          ceiling = {
+            status = "exact"
+            value = {
+              roots = [
+                {
+                  path = "@std.fs.DirReadText"
+                  seed = "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"
+                }
+                {
+                  path = "@std.fs.DirWriteText"
+                  seed = "sha256:e03b6a65648810ba974443409f4c9a5fe4a4632d61d16a26117675686d74a15d"
+                }
+              ]
+            }
+          }
+          identity = {
+            status = "exact"
+            value = {
+              canonical = "sha256:63db04aa219f67a8c2a7a71b81c6c5282c808bea87b8e912ba3a4e3068b55461"
+              kind = "@proc"
+            }
+          }
+          kind = {status = "exact" value = "proc"}
+          performed = {
+            status = "exact"
+            value = {
+              roots = [
+                {
+                  path = "@std.fs.DirReadText"
+                  seed = "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"
+                }
+                {
+                  path = "@std.fs.DirWriteText"
+                  seed = "sha256:e03b6a65648810ba974443409f4c9a5fe4a4632d61d16a26117675686d74a15d"
+                }
+              ]
+            }
+          }
+        }
+      }
+      target = {status = "exact" value = @null}
     }
-    identity = {canonical = "sha256:63db04aa219f67a8c2a7a71b81c6c5282c808bea87b8e912ba3a4e3068b55461" kind = "@proc"}
-    nodeId = "src/app/main.vib#336-342"
+    identity = {
+      canonical = "sha256:63db04aa219f67a8c2a7a71b81c6c5282c808bea87b8e912ba3a4e3068b55461"
+      kind = "@proc"
+    }
+    nodeId = "src/app/main.vib#293-299"
     resolvedKind = "position"
   }
-  expansions = [=]
+  resolvedKind = "position"
+  subject = "src/app/main.vib:293"
 }

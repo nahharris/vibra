@@ -1,5 +1,4 @@
-fn f
-  {} r: // the result
+fn f {} r: // the result
   I32
   do
     return 1i32

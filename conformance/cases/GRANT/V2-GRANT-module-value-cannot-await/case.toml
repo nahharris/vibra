@@ -18,4 +18,4 @@ verdict = "refuted"
 code = "@effect.invalidAwait"
 level = "@error"
 source = "tests/grants.vib"
-span = { start = 1895, end = 1908 }
+span = { start = 1900, end = 1914 }

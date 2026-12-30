@@ -1,6 +1,5 @@
-type A
-  = {
-    x: U8
-    // the second
-    y: U8
-  }
+type A = {
+  x: U8
+  // the second
+  y: U8
+}

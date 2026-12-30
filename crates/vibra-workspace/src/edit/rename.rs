@@ -415,10 +415,7 @@ fn locator_of(document: &Document, span: ByteSpan) -> Option<(&CstNode, bool)> {
         .children()
         .iter()
         .find(|child| child.kind() == SyntaxKind::Atom)?;
-    let alias = node
-        .leaves()
-        .iter()
-        .any(|leaf| leaf.kind() == SyntaxKind::ReservedWord && leaf.text(text) == "as");
+    let alias = import_alias(node, text).is_some();
     Some((locator, alias))
 }
 
@@ -752,15 +749,7 @@ fn import_name(document: &Document, span: ByteSpan) -> Option<ByteSpan> {
     let (locator, alias) = locator_of(document, span)?;
     if alias {
         let (node, _) = declaration_node(document, span)?;
-        let leaves = node.leaves();
-        let at = leaves.iter().position(|leaf| {
-            leaf.kind() == SyntaxKind::ReservedWord && leaf.text(text) == "as"
-        })?;
-        return leaves
-            .get(at + 1..)?
-            .iter()
-            .find(|leaf| leaf.kind() == SyntaxKind::Identifier)
-            .map(|leaf| leaf.span());
+        return import_alias(node, text);
     }
     let words = Atom::of(locator, text)?.words()?;
     let last = words.last()?;
@@ -999,4 +988,13 @@ pub mod hook {
             bypassed.iter().any(|directory| root.starts_with(directory))
         })
     }
+}
+
+fn import_alias(node: &CstNode, text: &str) -> Option<ByteSpan> {
+    let vibra_syntax::source::Declaration::Use(import) =
+        vibra_syntax::source::Declaration::new(node, text)?
+    else {
+        return None;
+    };
+    import.alias().map(|name| name.span())
 }

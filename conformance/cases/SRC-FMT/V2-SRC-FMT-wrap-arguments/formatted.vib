@@ -1,5 +1,6 @@
 let r: Report =
-  (Report.build
+  (
+    Report.build
     customerName = "Ada Lovelace"
     accountNumber = 12345678u64
     region = "emea"

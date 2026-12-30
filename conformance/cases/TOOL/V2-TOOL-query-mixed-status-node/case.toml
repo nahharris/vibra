@@ -7,7 +7,7 @@ description = "07-diagnostics-and-conformance.md#recovery: one node holds exact,
 [inputs]
 tree = "tree"
 project = "tree/project.vibon"
-subject = 'src/app/main.vib:113'
+subject = 'src/app/main.vib:89'
 include = ["context", "type", "signature"]
 
 [expect]

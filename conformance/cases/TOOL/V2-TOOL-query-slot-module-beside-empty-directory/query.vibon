@@ -1,11 +1,17 @@
 {
-  subject = "@app.text"
-  resolvedKind = "slot"
-  identity = {canonical = "sha256:e306be26dab4a48e4713834d53042c834787fc40cf601eb09d489b0d0c1e54cc" kind = "@module"}
+  expansions = [=]
+  identity = {
+    canonical = "sha256:e306be26dab4a48e4713834d53042c834787fc40cf601eb09d489b0d0c1e54cc"
+    kind = "@module"
+  }
   metadata = {
-    identity = {canonical = "sha256:e306be26dab4a48e4713834d53042c834787fc40cf601eb09d489b0d0c1e54cc" kind = "@module"}
-    nodeId = "src/app/text.vib#0-46"
+    identity = {
+      canonical = "sha256:e306be26dab4a48e4713834d53042c834787fc40cf601eb09d489b0d0c1e54cc"
+      kind = "@module"
+    }
+    nodeId = "src/app/text.vib#0-41"
     resolvedKind = "slot"
   }
-  expansions = [=]
+  resolvedKind = "slot"
+  subject = "@app.text"
 }

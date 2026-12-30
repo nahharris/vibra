@@ -1,17 +1,23 @@
 {
-  subject = "@app.main.User.impl.\"Printable\""
-  resolvedKind = "slot"
-  identity = {canonical = "sha256:6e3479ebf099b24228ae9507540e98e9f7fba637d13ece1e639a4563eccb7d96" kind = "@impl"}
+  expansions = [=]
+  identity = {
+    canonical = "sha256:6e3479ebf099b24228ae9507540e98e9f7fba637d13ece1e639a4563eccb7d96"
+    kind = "@impl"
+  }
   metadata = {
-    identity = {canonical = "sha256:6e3479ebf099b24228ae9507540e98e9f7fba637d13ece1e639a4563eccb7d96" kind = "@impl"}
-    nodeId = "src/app/main.vib#117-230"
+    identity = {
+      canonical = "sha256:6e3479ebf099b24228ae9507540e98e9f7fba637d13ece1e639a4563eccb7d96"
+      kind = "@impl"
+    }
+    nodeId = "src/app/main.vib#102-204"
     resolvedKind = "slot"
     signature = {
-      declaration = {status = "exact" value = @null}
       application = {status = "unavailable" value = @null}
-      pattern = {status = "unavailable" value = @null}
+      declaration = {status = "exact" value = @null}
       obligations = {status = "exact" value = []}
+      pattern = {status = "unavailable" value = @null}
     }
   }
-  expansions = [=]
+  resolvedKind = "slot"
+  subject = "@app.main.User.impl.\"Printable\""
 }

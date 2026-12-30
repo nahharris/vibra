@@ -1,5 +1,4 @@
-fn answer
-  {} r: I32
+fn answer {} r: I32
   do
     return 42i32
 endfn

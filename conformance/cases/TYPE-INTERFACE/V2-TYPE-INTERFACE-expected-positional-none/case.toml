@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@type.ambiguousImplementation"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 42, end = 61 }
+span = { start = 42, end = 63 }

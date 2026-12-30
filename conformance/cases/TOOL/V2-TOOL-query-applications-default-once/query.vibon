@@ -1,12 +1,4 @@
 {
-  subject = "@app.main.Ranked.twice"
-  resolvedKind = "entity"
-  identity = {kind = "@fn" canonical = "sha256:df6a268606b6ceef577ae173cf62e5b3f528e468addbb0ec174cda290b6996cc"}
-  metadata = {
-    identity = {canonical = "sha256:df6a268606b6ceef577ae173cf62e5b3f528e468addbb0ec174cda290b6996cc" kind = "@fn"}
-    nodeId = "src/app/main.vib#80-206"
-    resolvedKind = "entity"
-  }
   expansions = {
     applications = [
       {
@@ -24,7 +16,7 @@
         labels = [=]
         positional = ["@i32"]
         resultType = "@i32"
-        source = {end = 471u64 sourceId = "src/app/main.vib" start = 453u64}
+        source = {end = 408u64 sourceId = "src/app/main.vib" start = 389u64}
       }
     ]
     calls = [
@@ -43,8 +35,22 @@
         labels = [=]
         positional = ["@i32"]
         resultType = "@i32"
-        source = {end = 471u64 sourceId = "src/app/main.vib" start = 453u64}
+        source = {end = 408u64 sourceId = "src/app/main.vib" start = 389u64}
       }
     ]
   }
+  identity = {
+    canonical = "sha256:df6a268606b6ceef577ae173cf62e5b3f528e468addbb0ec174cda290b6996cc"
+    kind = "@fn"
+  }
+  metadata = {
+    identity = {
+      canonical = "sha256:df6a268606b6ceef577ae173cf62e5b3f528e468addbb0ec174cda290b6996cc"
+      kind = "@fn"
+    }
+    nodeId = "src/app/main.vib#57-168"
+    resolvedKind = "entity"
+  }
+  resolvedKind = "entity"
+  subject = "@app.main.Ranked.twice"
 }

@@ -18,4 +18,4 @@ code = "@syntax.unmatchedDelimiter"
 level = "@error"
 source = "src/app/main.vib"
 span = { start = 41, end = 46 }
-related = [{ source = "src/app/main.vib", span = { start = 29, end = 31 } }]
+related = [{ source = "src/app/main.vib", span = { start = 11, end = 12 } }]

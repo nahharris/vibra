@@ -6,8 +6,8 @@
       id = "sha256:41feaa245bda2bfdfb22c9683000aaeb9063b7641f409a8d08713ac38d89adb5"
       kind = @module
       module = @hello.main
-      source = {sourceId = "src/hello/main.vib" start = 0u64 end = 247u64}
-      text = "interface Log proc append takes {log: Self entry: Str} returns done: Void endproc endinterface type Memory of {lines: List(Str)} impl Log proc append takes {log: Self entry: Str} returns done: Void do return void endproc endimpl endtype"
+      source = {sourceId = "src/hello/main.vib" start = 0u64 end = 248u64}
+      text = "interface Log do proc append {log: Self entry: Str} done: Void endinterface type Memory = {lines: (List Str)} do impl Log do proc append {log: Self entry: Str} done: Void do return void endproc endimpl endtype"
     }
     {
       id = "sha256:5d2c21e423a678e34d625965b06b09ac8bcbb54e4a6cacda7d1c57e50ab004ac"
@@ -15,8 +15,8 @@
       module = @hello.main
       access = @private
       source = {sourceId = "src/hello/main.vib" start = 0u64 end = 81u64}
-      text = "interface Log proc append takes {log: Self entry: Str} returns done: Void endproc endinterface"
-      facts = {errors = [] contracts = [] claimIdentity = "sha256:d20cfe1b99fb40996acb86553d234b1856b45332a58a01beaa64f7ef151ae4db" witnessIdentity = "sha256:52a5a8ddae50dde71ce165ec5a7b9c74c59faacff1d137f119139309d3e05b65"}
+      text = "interface Log do proc append {log: Self entry: Str} done: Void endinterface"
+      facts = {errors = [] contracts = [] claimIdentity = "sha256:3ab31685d75aec2851f29d7c7478e606f0fc5e55561726f5142d81e83088f965" witnessIdentity = "sha256:52b98288649e2526301c0e1d2913f9888376c15de40dc6ed6f6daabb5643d6b2"}
     }
     {
       id = "sha256:a3b7591995b6914e2f67b0848c8d8de3a9920f9d3330fa7dbcca77faff622254"
@@ -24,8 +24,8 @@
       module = @hello.main
       owner = "sha256:5d2c21e423a678e34d625965b06b09ac8bcbb54e4a6cacda7d1c57e50ab004ac"
       access = @private
-      source = {sourceId = "src/hello/main.vib" start = 19u64 end = 69u64}
-      text = "proc append takes {log: Self entry: Str} returns done: Void endproc"
+      source = {sourceId = "src/hello/main.vib" start = 19u64 end = 68u64}
+      text = "proc append {log: Self entry: Str} done: Void"
       facts = {
         signature = {
           binders = []
@@ -57,8 +57,8 @@
         }
         errors = []
         contracts = []
-        claimIdentity = "sha256:86a78c94fae2707385d46ddfa60a56f89df80d2827a15c18c120c14421b6248b"
-        witnessIdentity = "sha256:73628659cb35483c0287a6aa73f0ef77935b6d60b18ecdcad292924ce1c8c02f"
+        claimIdentity = "sha256:b40919aedbda2428904dd5a50c0eea28aa644e5329a9b1cefb51fbef652126f8"
+        witnessIdentity = "sha256:2fae144e3c6355c54c2b10036a4b0a9dca84adc07acb22080a984d204624a4d3"
       }
     }
     {
@@ -66,8 +66,8 @@
       kind = @type
       module = @hello.main
       access = @private
-      source = {sourceId = "src/hello/main.vib" start = 83u64 end = 247u64}
-      text = "type Memory of {lines: List(Str)} impl Log proc append takes {log: Self entry: Str} returns done: Void do return void endproc endimpl endtype"
+      source = {sourceId = "src/hello/main.vib" start = 83u64 end = 248u64}
+      text = "type Memory = {lines: (List Str)} do impl Log do proc append {log: Self entry: Str} done: Void do return void endproc endimpl endtype"
       facts = {
         signature = {
           binders = []
@@ -78,8 +78,8 @@
         }
         errors = []
         contracts = []
-        claimIdentity = "sha256:51a24acd6bb6b310005506e88088eece23f2ca0b3b8a2259a64b1302fb472792"
-        witnessIdentity = "sha256:b4b9497ff9337df5c906a47bb4986529ab73ffa4fb2a53a4db68546926187b8c"
+        claimIdentity = "sha256:51d173540ec686e4a0818e9e7804c55ea9a35c8f57bcc31e2ce37509b4c6aa4f"
+        witnessIdentity = "sha256:4b5d09c370469abfef74f605bf52cf9b7b3f310ba25de066dad59cd96be20838"
       }
     }
   ]
@@ -97,13 +97,13 @@
         }
         choices = [=]
       }
-      source = {sourceId = "src/hello/main.vib" start = 118u64 end = 239u64}
-      text = "impl Log proc append takes {log: Self entry: Str} returns done: Void do return void endproc endimpl"
+      source = {sourceId = "src/hello/main.vib" start = 122u64 end = 240u64}
+      text = "impl Log do proc append {log: Self entry: Str} done: Void do return void endproc endimpl"
       members = [
         {
           id = "sha256:0fe7564485382d61e62f9d61eb803da846856db1776763dcc497c6ad1fc0a5d9.append"
           member = "sha256:a3b7591995b6914e2f67b0848c8d8de3a9920f9d3330fa7dbcca77faff622254"
-          source = {sourceId = "src/hello/main.vib" start = 137u64 end = 229u64}
+          source = {sourceId = "src/hello/main.vib" start = 138u64 end = 230u64}
           signature = {
             binders = []
             typeInfo = {
@@ -131,7 +131,7 @@
               }
             }
           }
-          text = "proc append takes {log: Self entry: Str} returns done: Void do return void endproc"
+          text = "proc append {log: Self entry: Str} done: Void do return void endproc"
           facts = {
             effects = {roots = []}
             applications = []
@@ -156,31 +156,31 @@
     {
       from = "sha256:ae17f686293932909773d2c24131d842d69a93f8753559e85c55b993519ae5ee"
       written = "List"
-      source = {sourceId = "src/hello/main.vib" start = 105u64 end = 109u64}
+      source = {sourceId = "src/hello/main.vib" start = 106u64 end = 110u64}
       to = "sha256:58273595fa7101aedb164ee474e4deed307012dc077a493e68abf74b08094028"
     }
     {
       from = "sha256:ae17f686293932909773d2c24131d842d69a93f8753559e85c55b993519ae5ee"
       written = "Str"
-      source = {sourceId = "src/hello/main.vib" start = 110u64 end = 113u64}
+      source = {sourceId = "src/hello/main.vib" start = 111u64 end = 114u64}
       to = "sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a"
     }
     {
       from = "sha256:ae17f686293932909773d2c24131d842d69a93f8753559e85c55b993519ae5ee"
       written = "Log"
-      source = {sourceId = "src/hello/main.vib" start = 126u64 end = 129u64}
+      source = {sourceId = "src/hello/main.vib" start = 127u64 end = 130u64}
       to = "sha256:5d2c21e423a678e34d625965b06b09ac8bcbb54e4a6cacda7d1c57e50ab004ac"
     }
     {
       from = "sha256:0fe7564485382d61e62f9d61eb803da846856db1776763dcc497c6ad1fc0a5d9.append"
       written = "Str"
-      source = {sourceId = "src/hello/main.vib" start = 173u64 end = 176u64}
+      source = {sourceId = "src/hello/main.vib" start = 174u64 end = 177u64}
       to = "sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a"
     }
     {
       from = "sha256:0fe7564485382d61e62f9d61eb803da846856db1776763dcc497c6ad1fc0a5d9.append"
       written = "Void"
-      source = {sourceId = "src/hello/main.vib" start = 184u64 end = 188u64}
+      source = {sourceId = "src/hello/main.vib" start = 185u64 end = 189u64}
       to = "sha256:d7d4186d15c985bf178a3ce2c62ebd8c67645a88e362fde28585f917690c9bc5"
     }
   ]

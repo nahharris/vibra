@@ -29,7 +29,7 @@
         name = "show"
       }
       access = @public
-      span = {sourceId = "src/app/model.vib" start = 42u64 end = 77u64}
+      span = {sourceId = "src/app/model.vib" start = 42u64 end = 76u64}
     }
     {
       identity = "sha256:de990bb05c67ed404c74dcfd603fc6f9766d6f42305b4b278ce6edd245e5e25e"

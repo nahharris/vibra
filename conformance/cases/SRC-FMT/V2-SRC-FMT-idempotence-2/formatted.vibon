@@ -9,7 +9,11 @@
       entry = @hello.main.main
       effects = [@std.env.EnvReadArgs @std.fs.DirReadText @std.io.StdoutText]
       grants = [
-        @args = {provider = @host.env.args resource = {kind = @processArguments} after = []}
+        @args = {
+          provider = @host.env.args
+          resource = {kind = @processArguments}
+          after = []
+        }
         @notes = {
           provider = @host.fs.directory
           resource = {kind = @argumentPath index = 0u64 source = @args}
@@ -27,7 +31,11 @@
           }
           after = [@args]
         }
-        @out = {provider = @host.io.stdout resource = {kind = @processStream} after = []}
+        @out = {
+          provider = @host.io.stdout
+          resource = {kind = @processStream}
+          after = []
+        }
       ]
     }
   ]

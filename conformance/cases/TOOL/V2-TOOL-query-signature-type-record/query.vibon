@@ -1,17 +1,23 @@
 {
-  subject = "@app.main.Shape"
-  resolvedKind = "entity"
-  identity = {canonical = "sha256:eab8dc326d3996205786813c0c38d435225ee316f33ee992693d64ac94ecb604" kind = "@type"}
+  expansions = [=]
+  identity = {
+    canonical = "sha256:eab8dc326d3996205786813c0c38d435225ee316f33ee992693d64ac94ecb604"
+    kind = "@type"
+  }
   metadata = {
-    identity = {canonical = "sha256:eab8dc326d3996205786813c0c38d435225ee316f33ee992693d64ac94ecb604" kind = "@type"}
-    nodeId = "src/app/main.vib#0-59"
+    identity = {
+      canonical = "sha256:eab8dc326d3996205786813c0c38d435225ee316f33ee992693d64ac94ecb604"
+      kind = "@type"
+    }
+    nodeId = "src/app/main.vib#0-55"
     resolvedKind = "entity"
     signature = {
-      declaration = {status = "exact" value = {binders = []}}
       application = {status = "unavailable" value = @null}
-      pattern = {status = "unavailable" value = @null}
+      declaration = {status = "exact" value = {binders = []}}
       obligations = {status = "exact" value = []}
+      pattern = {status = "unavailable" value = @null}
     }
   }
-  expansions = [=]
+  resolvedKind = "entity"
+  subject = "@app.main.Shape"
 }

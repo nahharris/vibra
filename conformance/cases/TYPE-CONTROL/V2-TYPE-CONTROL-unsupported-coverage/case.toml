@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@pattern.unsupportedCoverage"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 98, end = 364577 }
+span = { start = 84, end = 409608 }

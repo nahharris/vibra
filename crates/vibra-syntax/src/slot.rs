@@ -601,12 +601,28 @@ pub fn section_spans(
 /// section keyword, a second declaration or operand. No fault is invalid
 /// input.
 pub fn parse(kind: SlotKind, text: &str) -> Result<Fragment, Vec<Diagnostic>> {
+    // A type accepts both body members and enum entries. Parse an entry
+    // inside the braces so the reader sees exactly the same grammar.
+    if matches!(kind, SlotKind::Items { container: "type" })
+        && let Some(host) = host_of(SlotKind::Case)
+        && let Ok(fragment) = parse_in_host(kind, text, host)
+    {
+        return Ok(fragment);
+    }
     let Some(host) = host_of(kind) else {
         return Err(vec![invalid_form(
             ByteSpan::empty_at(0),
             "the grammar has no node of this kind",
         )]);
     };
+    parse_in_host(kind, text, host)
+}
+
+fn parse_in_host(
+    kind: SlotKind,
+    text: &str,
+    host: Host,
+) -> Result<Fragment, Vec<Diagnostic>> {
     let offset = host.before.len();
     let region = ByteSpan::new(offset, offset + text.len());
     let mut bytes = host.before.clone().into_bytes();
@@ -1333,6 +1349,13 @@ fn insert_index(
         SyntaxKind::List | SyntaxKind::Dict | SyntaxKind::Record
     ) {
         return children.len().saturating_sub(1);
+    }
+    if item.kind() == SyntaxKind::Case
+        && let Some(close) = children
+            .iter()
+            .position(|n| n.kind() == SyntaxKind::Punctuation && n.text(text) == "}")
+    {
+        return close;
     }
     // A construct: after the last child of a group up to the item's, before
     // the closer.
