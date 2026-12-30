@@ -1,5 +1,5 @@
 fn main returns r: U8 do
-  let Pair(_ b) be Pair(first() second()) endlet
+  let Pair(_ b) be (Pair (first) (second)) endlet
   return b
 endfn
 
@@ -8,7 +8,7 @@ type Pair of {U8 U8}
     takes {p: {U8 U8}}
     returns ok: Bool
     do
-      return Bool.true()
+      return (Bool.true)
   endfn
 endtype
 

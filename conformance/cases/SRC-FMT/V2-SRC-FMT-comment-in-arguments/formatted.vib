@@ -1,5 +1,5 @@
 let a: I32 be
-  f(
+  (f
     x // why
     y
   )

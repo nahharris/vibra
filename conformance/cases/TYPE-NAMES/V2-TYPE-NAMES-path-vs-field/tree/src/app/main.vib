@@ -4,5 +4,5 @@ fn f
   takes {user: User}
   returns r: U64
   do
-    return List.length(user.names)
+    return (List.length user.names)
 endfn

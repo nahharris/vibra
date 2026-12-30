@@ -9,11 +9,11 @@ type User of {name: Str}
     returns text: Str
     visibility @public
     do
-      return Str.concat("hello " user.name)
+      return (Str.concat "hello " user.name)
   endfn
   impl Printable
     fn render takes {value: Self} returns text: Str do
-      return User.greet(value)
+      return (User.greet value)
     endfn
   endimpl
 endtype
@@ -23,5 +23,5 @@ fn welcome
   returns text: Str
   visibility @public
   do
-    return User.greet(user)
+    return (User.greet user)
 endfn

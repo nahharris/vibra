@@ -6,10 +6,10 @@ fn same(T)
   returns done: Void
   given {T: Encodable}
   do
-    assert.equal(expected actual)
+    (assert.equal expected actual)
     return void
 endfn
 
 fn one takes {} returns r: I32 do return 1i32 endfn
 
-test "functions" do same(one one) endtest
+test "functions" do (same one one) endtest

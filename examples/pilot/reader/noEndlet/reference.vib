@@ -11,7 +11,7 @@ proc readOptional
   visibility @public
   do
     let Option.some(value = grant) be reader else
-      return Result.ok(value = fallback)
+      return (Result.ok value = fallback)
     endlet
-    return await DirReadText.read(grant at)
+    return await (DirReadText.read grant at)
 endproc

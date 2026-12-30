@@ -2,4 +2,4 @@ use @std.assert
 
 use @app.math
 
-test "adds" do assert.equal(3i32 math.add(1i32 2i32)) endtest
+test "adds" do (assert.equal 3i32 (math.add 1i32 2i32)) endtest

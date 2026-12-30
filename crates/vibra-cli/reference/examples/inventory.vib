@@ -31,9 +31,9 @@ fn inBounds
   takes {value: I32}
   returns ok: Bool
   do
-    return Bool.and(
-      Ordered.greaterOrEqual(value 0i32)
-      Ordered.lessOrEqual(value 100i32)
+    return (Bool.and
+      (Ordered.greaterOrEqual value 0i32)
+      (Ordered.lessOrEqual value 100i32)
     )
 endfn
 
@@ -43,24 +43,24 @@ fn toPercent
   returns made: Option(Percent)
   visibility @public
   do
-    if inBounds(raw) then return Option.some(value = Percent(raw)) endif
-    return Option.none()
+    if (inBounds raw) then return (Option.some value = (Percent raw)) endif
+    return (Option.none)
 endfn
 
 // A zero threshold returns the error and skips the body.
 fn level
   takes {item: Item threshold: U64}
   returns stock: Result(Stock StockError)
-  requires Ordered.greater(threshold 0u64)
-    else Result.err(error = StockError.noThreshold())
+  requires (Ordered.greater threshold 0u64)
+    else (Result.err error = (StockError.noThreshold))
   visibility @public
   do
     let Item(name = _ count = count) be item endlet
-    if Equatable.equal(count 0u64) then return Result.ok(value = Stock.empty()) endif
-    if Ordered.less(count threshold) then
-      return Result.ok(value = Stock.low(remaining = count))
+    if (Equatable.equal count 0u64) then return (Result.ok value = (Stock.empty)) endif
+    if (Ordered.less count threshold) then
+      return (Result.ok value = (Stock.low remaining = count))
     endif
-    return Result.ok(value = Stock.plenty())
+    return (Result.ok value = (Stock.plenty))
 endfn
 
 // reorderLevel is a constant pattern: it matches 1u64 and binds nothing.
@@ -75,7 +75,7 @@ fn describe
       case Stock.low(remaining = reorderLevel)
         "reorder now"
       case Stock.low(remaining = remaining)
-        Str.concat("only " From.convert(remaining))
+        (Str.concat "only " (From.convert remaining))
       case Stock.plenty()
         "plenty"
     endmatch
@@ -86,8 +86,8 @@ fn firstCount
   returns count: Option(U64)
   visibility @public
   do
-    let first be try items(0u64) endlet
-    return Option.some(value = first.count)
+    let first be try (items 0u64) endlet
+    return (Option.some value = first.count)
 endfn
 
 fn total
@@ -95,14 +95,14 @@ fn total
   returns sum: U64
   visibility @public
   do
-    return Iter.fold(
+    return (Iter.fold
       items
       0u64
       fn
         takes {gathered: U64 item: Item}
         returns next: U64
         do
-          return U64.add(gathered item.count)
+          return (U64.add gathered item.count)
       endfn
     )
 endfn
@@ -114,8 +114,8 @@ fn spread
   returns width: I32
   visibility @public
   do
-    let gap be I32.sub(high low) endlet
-    return if Ordered.less(gap floor) then floor else gap endif
+    let gap be (I32.sub high low) endlet
+    return if (Ordered.less gap floor) then floor else gap endif
 endfn
 
 proc joined
@@ -124,9 +124,9 @@ proc joined
   performs {DirReadText}
   visibility @public
   do
-    let head be try await DirReadText.read(reader first) endlet
-    let tail be try await DirReadText.read(reader second) endlet
-    return Result.ok(value = Str.concat(head tail))
+    let head be try await (DirReadText.read reader first) endlet
+    let tail be try await (DirReadText.read reader second) endlet
+    return (Result.ok value = (Str.concat head tail))
 endproc
 
 // Builds the plan of a read; the caller decides when to run it.
@@ -135,5 +135,5 @@ fn later
   returns plan: Intent(Result(Str FsError) {DirReadText})
   visibility @public
   do
-    return DirReadText.read(reader at)
+    return (DirReadText.read reader at)
 endfn

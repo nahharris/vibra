@@ -3,6 +3,6 @@ use @std.core.ConversionError
 fn main
   returns r: Result(U64 ConversionError)
   do
-    let n: Result(U64 ConversionError) be TryFrom.convert(-1i32) endlet
+    let n: Result(U64 ConversionError) be (TryFrom.convert -1i32) endlet
     return n
 endfn

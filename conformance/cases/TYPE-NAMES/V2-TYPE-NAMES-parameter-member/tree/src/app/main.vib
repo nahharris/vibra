@@ -12,5 +12,5 @@ fn viaParameter(T)
   given {T: Source}
   visibility @public
   do
-    return T.first(value)
+    return (T.first value)
 endfn

@@ -3,5 +3,5 @@ use @std.process.ExitCode
 proc main
   returns code: ExitCode
   do
-    return ExitCode(0u8)
+    return (ExitCode 0u8)
 endproc

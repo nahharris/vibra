@@ -13,6 +13,6 @@ fn message
       case Greeting.world()
         "Hello, world!"
       case Greeting.named(name = name)
-        Str.concat("Hello, " Str.concat(name "!"))
+        (Str.concat "Hello, " (Str.concat name "!"))
     endmatch
 endfn

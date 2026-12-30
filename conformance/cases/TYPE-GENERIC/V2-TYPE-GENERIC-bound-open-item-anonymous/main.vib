@@ -7,7 +7,7 @@ type Box of I32
   impl Holder
     type Item of I32 endtype
     fn first takes {value: Self} returns r: I32 do let Box(x) be value endlet return x endfn
-    fn weigh takes {value: Self item: I32} returns r: I32 do return I32.add(item 1i32) endfn
+    fn weigh takes {value: Self item: I32} returns r: I32 do return (I32.add item 1i32) endfn
   endimpl
 endtype
 type Flag of Bool
@@ -18,6 +18,6 @@ type Flag of Bool
   endimpl
 endtype
 fn main returns r: I32 do
-  let w be fn(T) takes {t: T} returns r: I32 given {T: Holder} do return Holder.weigh(t Holder.first(t)) endfn endlet
-  return w(Box(4i32))
+  let w be fn(T) takes {t: T} returns r: I32 given {T: Holder} do return (Holder.weigh t (Holder.first t)) endfn endlet
+  return (w (Box 4i32))
 endfn

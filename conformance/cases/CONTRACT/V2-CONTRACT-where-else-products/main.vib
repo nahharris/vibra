@@ -31,7 +31,7 @@ fn flagCode takes {r: Result(Enabled U8)} returns n: U8 do
   endmatch
 endfn
 fn main returns r: {U8 U8 U8 U8 U8 U8} do
-  return {rangeCode(Range(a = Bool.true() z = 2u8)) rangeCode(Range(z = 1u8 a = Bool.false()))
-    pairCode(Pair(1u8 Bool.true())) pairCode(Pair(2u8 Bool.false()))
-    flagCode(Enabled(Bool.true())) flagCode(Enabled(Bool.false()))}
+  return {(rangeCode (Range a = (Bool.true) z = 2u8)) (rangeCode (Range z = 1u8 a = (Bool.false)))
+    (pairCode (Pair 1u8 (Bool.true))) (pairCode (Pair 2u8 (Bool.false)))
+    (flagCode (Enabled (Bool.true))) (flagCode (Enabled (Bool.false)))}
 endfn

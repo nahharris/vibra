@@ -16,13 +16,13 @@ type Memory of {files: List(Str)}
       takes {grant: Self policy: FsPolicy}
       returns narrowed: Result(Self ScopeError)
       do
-        return Result.ok(value = grant)
+        return (Result.ok value = grant)
     endfn
     fn sub
       takes {grant: Self prefix: RelativePath}
       returns narrowed: Result(Self ScopeError)
       do
-        return Result.ok(value = grant)
+        return (Result.ok value = grant)
     endfn
     fn limit
       takes {grant: Self limits: GrantLimits}

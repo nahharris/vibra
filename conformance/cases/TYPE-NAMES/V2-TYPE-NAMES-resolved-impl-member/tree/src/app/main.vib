@@ -8,4 +8,4 @@ type A of I32
   endimpl
 endtype
 
-fn main returns r: I32 do return Sized.size(A(2i32)) endfn
+fn main returns r: I32 do return (Sized.size (A 2i32)) endfn

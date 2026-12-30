@@ -7,7 +7,7 @@ fn indexRows
   returns index: Dict(Str I32)
   visibility @public
   do
-    return From.convert(Iter.collect(Iter.map(rows pairOf)))
+    return (From.convert (Iter.collect (Iter.map rows pairOf)))
 endfn
 
 fn pairOf
@@ -23,5 +23,5 @@ fn latest
   returns amount: Option(I32)
   visibility @public
   do
-    return indexRows(rows)(key)
+    return ((indexRows rows) key)
 endfn

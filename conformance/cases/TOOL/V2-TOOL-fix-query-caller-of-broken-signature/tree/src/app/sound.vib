@@ -3,6 +3,6 @@ fn bad returns r: Nope do
 endfn
 
 fn caller returns r: I32 do
-  let k be bad() endlet
+  let k be (bad) endlet
   return 2i32
 endfn

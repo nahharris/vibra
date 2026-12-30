@@ -4,8 +4,8 @@ fn firstSum
   returns total: I32
   do
     let {low high} be pair endlet
-    let width be I32.sub(high low) endlet
-    let Option.some(value = head) be items(0u64) else return width endlet
-    let _ be I32.add(head head) endlet
-    return I32.add(head width)
+    let width be (I32.sub high low) endlet
+    let Option.some(value = head) be (items 0u64) else return width endlet
+    let _ be (I32.add head head) endlet
+    return (I32.add head width)
 endfn

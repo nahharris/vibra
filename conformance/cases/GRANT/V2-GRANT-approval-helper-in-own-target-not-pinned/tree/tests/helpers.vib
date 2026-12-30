@@ -6,5 +6,5 @@ fn label
   returns text: Str
   visibility @public
   do
-    return util.label()
+    return (util.label)
 endfn

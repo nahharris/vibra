@@ -3,5 +3,5 @@ use @app.lib.helper
 fn f
   returns n: I32
   do
-    return helper()
+    return (helper)
 endfn

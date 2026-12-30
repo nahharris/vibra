@@ -3,9 +3,9 @@ interface Log
 endinterface
 
 proc loop returns d: Void performs {Log} do
-  return await loop()
+  return await (loop)
 endproc
 
 proc run returns d: Void do
-  return await loop()
+  return await (loop)
 endproc

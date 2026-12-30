@@ -1,7 +1,7 @@
 fn main
   returns r: U8
   do
-    return pick({a = 3u8 b = 9u8})
+    return (pick {a = 3u8 b = 9u8})
 endfn
 
 fn pick

@@ -34,4 +34,4 @@ use @std.random.RandomBytes
 
 use @std.process.ExitCode
 
-proc main takes {dirReadBytes: DirReadBytes dirReadText: DirReadText dirList: DirList dirWriteBytes: DirWriteBytes dirWriteText: DirWriteText dirStat: DirStat stdinText: StdinText stdinBytes: StdinBytes stdoutText: StdoutText stdoutBytes: StdoutBytes stderrText: StderrText stderrBytes: StderrBytes envReadVar: EnvReadVar envReadArgs: EnvReadArgs wallClock: WallClock monotonicClock: MonotonicClock randomBytes: RandomBytes} returns code: ExitCode do return ExitCode(0u8) endproc
+proc main takes {dirReadBytes: DirReadBytes dirReadText: DirReadText dirList: DirList dirWriteBytes: DirWriteBytes dirWriteText: DirWriteText dirStat: DirStat stdinText: StdinText stdinBytes: StdinBytes stdoutText: StdoutText stdoutBytes: StdoutBytes stderrText: StderrText stderrBytes: StderrBytes envReadVar: EnvReadVar envReadArgs: EnvReadArgs wallClock: WallClock monotonicClock: MonotonicClock randomBytes: RandomBytes} returns code: ExitCode do return (ExitCode 0u8) endproc

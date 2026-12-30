@@ -4,7 +4,7 @@ fn show
   takes {c: Celsius}
   returns text: Str
   do
-    return Printable.render(c)
+    return (Printable.render c)
 endfn
 
 interface Printable

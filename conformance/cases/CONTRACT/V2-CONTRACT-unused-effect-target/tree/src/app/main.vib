@@ -10,5 +10,5 @@ type Memory of {lines: List(Str)}
   endimpl
 endtype
 
-let memory: Memory be Memory(lines = []) endlet
-proc main returns code: ExitCode do return ExitCode(0u8) endproc
+let memory: Memory be (Memory lines = []) endlet
+proc main returns code: ExitCode do return (ExitCode 0u8) endproc

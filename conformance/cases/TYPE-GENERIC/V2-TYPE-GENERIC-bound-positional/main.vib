@@ -1,7 +1,7 @@
 fn main
   returns r: Celsius
   do
-    let c: Celsius be widen(2i16) endlet
+    let c: Celsius be (widen 2i16) endlet
     return c
 endfn
 
@@ -10,7 +10,7 @@ fn widen(T)
   returns r: T
   given {T: From(I16)}
   do
-    return From.convert(n)
+    return (From.convert n)
 endfn
 
 type Celsius of I32
@@ -19,7 +19,7 @@ type Celsius of I32
       takes {value: I16}
       returns converted: Self
       do
-        return Celsius(From.convert(value))
+        return (Celsius (From.convert value))
     endfn
   endimpl
 endtype

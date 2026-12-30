@@ -4,5 +4,5 @@ use @app.math
 
 test "doubles"
   do
-    assert.equal(4i32 math.double(2i32))
+    (assert.equal 4i32 (math.double 2i32))
 endtest

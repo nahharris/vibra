@@ -7,11 +7,11 @@ fn ascending
   returns ok: Bool
   do
     let {a b} be p endlet
-    return Ordered.less(a b)
+    return (Ordered.less a b)
 endfn
 
 fn make returns r: Pair do
-  return Pair(2u8 1u8)
+  return (Pair 2u8 1u8)
 endfn
 
 fn fine returns r: U8 do

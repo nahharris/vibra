@@ -3,5 +3,5 @@ fn greet
   returns greeting: Str
   visibility @public
   do
-    return Str.concat("hello, " name)
+    return (Str.concat "hello, " name)
 endfn

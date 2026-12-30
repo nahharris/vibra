@@ -1,7 +1,7 @@
 use @std.fs.DirReadText
 
 fn first
-  labelled {reader: Option(DirReadText) be Option.none()}
+  labelled {reader: Option(DirReadText) be (Option.none)}
   returns found: Bool
   do
     match reader

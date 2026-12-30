@@ -6,7 +6,7 @@ fn even
       case 0i32
         return true
       case _
-        return odd(I32.sub(n 1i32))
+        return (odd (I32.sub n 1i32))
     endmatch
 endfn
 
@@ -18,6 +18,6 @@ fn odd
       case 0i32
         return false
       case _
-        return even(I32.sub(n 1i32))
+        return (even (I32.sub n 1i32))
     endmatch
 endfn

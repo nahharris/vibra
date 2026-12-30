@@ -3,7 +3,7 @@ type User of {name: Str id: UserId}
     takes {user: Self}
     returns length: U64
     do
-      return Str.length(user.name)
+      return (Str.length user.name)
   endfn
   impl Printable
     fn render

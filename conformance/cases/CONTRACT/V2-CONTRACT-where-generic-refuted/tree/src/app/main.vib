@@ -9,6 +9,6 @@ fn isSet(T)
     return f.flag
 endfn
 fn main returns r: I32 do
-  let Flagged(flag = _ item = v) be Flagged(flag = Bool.false() item = 7i32) endlet
+  let Flagged(flag = _ item = v) be (Flagged flag = (Bool.false) item = 7i32) endlet
   return v
 endfn

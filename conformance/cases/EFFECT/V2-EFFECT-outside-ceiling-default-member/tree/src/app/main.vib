@@ -3,7 +3,7 @@ interface Log
     takes {log: Self entry: Str}
     returns done: Void
   endproc
-  proc stamp takes {log: Self clock: Clock} returns d: Void do let _ be await Clock.now(clock) endlet return void endproc
+  proc stamp takes {log: Self clock: Clock} returns d: Void do let _ be await (Clock.now clock) endlet return void endproc
 endinterface
 
 interface Clock
@@ -26,5 +26,5 @@ type Memory of {lines: List(Str)}
 endtype
 
 proc note takes {m: Memory} returns done: Void performs {Log} do
-  return await Log.append(m "x")
+  return await (Log.append m "x")
 endproc

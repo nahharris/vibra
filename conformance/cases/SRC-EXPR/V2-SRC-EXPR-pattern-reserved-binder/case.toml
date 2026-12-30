@@ -14,4 +14,4 @@ tree = "tree.vibon"
 [[expect.diagnostics]]
 code = "@name.reservedDeclaration"
 level = "@error"
-span = { start = 46, end = 51 }
+span = { start = 47, end = 52 }

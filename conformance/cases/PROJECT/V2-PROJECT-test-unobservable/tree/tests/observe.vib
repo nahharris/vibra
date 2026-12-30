@@ -17,5 +17,5 @@ test "closures" do
         return n
     endfn
   endlet
-  assert.equal(a b)
+  (assert.equal a b)
 endtest

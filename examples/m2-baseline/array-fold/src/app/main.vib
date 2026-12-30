@@ -4,8 +4,8 @@ proc main
   returns code: ExitCode
   visibility @public
   do
-    if Equatable.equal(
-      Iter.fold(
+    if (Equatable.equal
+      (Iter.fold
         [
           1i32
           1i32
@@ -1013,13 +1013,13 @@ proc main
           takes {a: I32 b: I32}
           returns r: I32
           do
-            return I32.add(a b)
+            return (I32.add a b)
         endfn
       )
       1000i32
     ) then
-      return ExitCode(0u8)
+      return (ExitCode 0u8)
     else
-      return ExitCode(1u8)
+      return (ExitCode 1u8)
     endif
 endproc

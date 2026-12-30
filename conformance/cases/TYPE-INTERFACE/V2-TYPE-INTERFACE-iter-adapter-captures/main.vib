@@ -2,14 +2,14 @@ fn shifted
   takes {items: List(U64)}
   returns r: Iter(Item: U64)
   do
-    let more be List.append(items 0u64) endlet
-    return Iter.map(
+    let more be (List.append items 0u64) endlet
+    return (Iter.map
       items
       fn
         takes {n: U64}
         returns r: U64
         do
-          return U64.add(n List.length(more))
+          return (U64.add n (List.length more))
       endfn
     )
 endfn
@@ -17,7 +17,7 @@ endfn
 fn main
   returns r: {List(U64) List(U64)}
   do
-    let held be shifted([10u64 20u64]) endlet
-    let Option.some(value = {_ rest}) be Iter.next(held) else return {[] []} endlet
-    return {Iter.collect(rest) Iter.collect(held)}
+    let held be (shifted [10u64 20u64]) endlet
+    let Option.some(value = {_ rest}) be (Iter.next held) else return {[] []} endlet
+    return {(Iter.collect rest) (Iter.collect held)}
 endfn

@@ -6,4 +6,4 @@ use @std.fs.DirList
 
 use @std.process.ExitCode
 
-proc main takes {logs: Option({reader: DirReadText})} returns code: ExitCode do return ExitCode(0u8) endproc
+proc main takes {logs: Option({reader: DirReadText})} returns code: ExitCode do return (ExitCode 0u8) endproc

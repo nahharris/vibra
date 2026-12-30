@@ -1,7 +1,7 @@
 fn main returns r: I32 do
-  let d be build([{2i32 20i32} {1i32 10i32}]) endlet
-  let e be one(3i32 300i32) endlet
-  return I32.add(I32.add(lookup(d 1i32 0i32) total(d)) lookup(e 3i32 0i32))
+  let d be (build [{2i32 20i32} {1i32 10i32}]) endlet
+  let e be (one 3i32 300i32) endlet
+  return (I32.add (I32.add (lookup d 1i32 0i32) (total d)) (lookup e 3i32 0i32))
 endfn
 
 fn one(K V)
@@ -19,7 +19,7 @@ fn build(K V)
   returns built: Dict(K V)
   given {K: Ordered}
   do
-    let converted: Dict(K V) be From.convert(pairs) endlet
+    let converted: Dict(K V) be (From.convert pairs) endlet
     return converted
 endfn
 
@@ -28,7 +28,7 @@ fn lookup(K V)
   returns found: V
   given {K: Ordered}
   do
-    match dict(key)
+    match (dict key)
       case Option.some(value = v)
         return v
       case Option.none()
@@ -41,7 +41,7 @@ fn total(K)
   returns sum: I32
   given {K: Ordered}
   do
-    return Iter.fold(
+    return (Iter.fold
       dict
       0i32
       fn
@@ -49,7 +49,7 @@ fn total(K)
         returns next: I32
         do
           let {_ v} be entry endlet
-          return I32.add(acc v)
+          return (I32.add acc v)
       endfn
     )
 endfn

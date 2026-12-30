@@ -8,8 +8,8 @@ interface Log
     returns done: Void
     performs {Clock}
     do
-      let _ be await Log.append(log entry) endlet
-      return await Log.append(log entry)
+      let _ be await (Log.append log entry) endlet
+      return await (Log.append log entry)
   endproc
 endinterface
 

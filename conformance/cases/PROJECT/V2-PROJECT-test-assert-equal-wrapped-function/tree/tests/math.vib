@@ -6,4 +6,4 @@ fn one takes {} returns r: I32 do return 1i32 endfn
 // has an encoding.
 type Wrapped of Fn({} I32) endtype
 
-test "wrapped" do assert.equal(Wrapped(one) Wrapped(one)) endtest
+test "wrapped" do (assert.equal (Wrapped one) (Wrapped one)) endtest

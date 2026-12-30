@@ -6,7 +6,7 @@ type Countdown of U8
       takes {value: Self}
       returns step: Option({Item Self})
       do
-        return Option.none()
+        return (Option.none)
     endfn
   endimpl
 endtype

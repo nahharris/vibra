@@ -6,7 +6,7 @@ interface Holder(T)
     takes {holder: Self source: T}
     returns found: I32
     do
-      let _ be Iter.next(source) endlet
+      let _ be (Iter.next source) endlet
       return 1i32
   endfn
 endinterface
@@ -22,5 +22,5 @@ fn viaHolder
   returns found: I32
   visibility @public
   do
-    return Holder.pick(Box(1i32) [1i32])
+    return (Holder.pick (Box 1i32) [1i32])
 endfn

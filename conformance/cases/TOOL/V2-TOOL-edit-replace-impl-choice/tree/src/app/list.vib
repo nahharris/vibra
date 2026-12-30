@@ -5,7 +5,7 @@ type Octets of {xs: List(U8)}
       takes {value: Self}
       returns step: Option({Item Self})
       do
-        return Option.none()
+        return (Option.none)
     endfn
   endimpl
 endtype

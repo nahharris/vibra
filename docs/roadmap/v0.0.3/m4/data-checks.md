@@ -78,6 +78,15 @@ passed together. The host
 expression tests include 100,000 nested applications. Full fixture
 migration, native comparisons and the other application forms remain open.
 
+The combined uncached selection of `SRC-EXPR-`, `SRC-DECL-`,
+`SRC-READER-` and `SRC-CALLS-` passed 215 cases, including both traces.
+For the separate source migration, compare the previous and new reader
+diagnostic counts on 3,365 non-NUL inputs outside the call family,
+standard library and historical witness. Of these, 2,062 changed. No
+accepted input became rejected. Four previously rejected inputs changed
+diagnostic counts, including two copies of a recovery example. This
+comparison cannot establish equivalent semantics or identical spans.
+
 ## Remaining checks
 
 Revisit fixtures with embedded source, edits, origin maps, approvals and

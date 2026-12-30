@@ -1,5 +1,5 @@
 fn main returns r: U8 do
-  return Hold.hold(Box(0u8))
+  return (Hold.hold (Box 0u8))
 endfn
 interface Hold
   type Item endtype

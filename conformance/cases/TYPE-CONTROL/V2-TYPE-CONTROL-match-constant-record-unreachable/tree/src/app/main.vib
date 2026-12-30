@@ -1,4 +1,4 @@
-let corner: {x: I32 y: Bool} be {x = 1i32 y = Bool.true()} endlet
+let corner: {x: I32 y: Bool} be {x = 1i32 y = (Bool.true)} endlet
 
 fn f takes {p: {x: I32 y: Bool}} returns r: I32 do
   return match p

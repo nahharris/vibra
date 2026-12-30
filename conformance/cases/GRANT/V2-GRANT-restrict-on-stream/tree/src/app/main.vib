@@ -4,4 +4,4 @@ use @std.io.StdoutText
 
 use @std.policy.ScopeError
 
-fn f takes {out: StdoutText p: FsPolicy} returns r: Result(StdoutText ScopeError) do return StdoutText.restrict(out p) endfn
+fn f takes {out: StdoutText p: FsPolicy} returns r: Result(StdoutText ScopeError) do return (StdoutText.restrict out p) endfn

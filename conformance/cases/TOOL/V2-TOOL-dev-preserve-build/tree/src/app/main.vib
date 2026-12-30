@@ -4,5 +4,5 @@ proc main
   returns code: ExitCode
   visibility @public
   do
-    return ExitCode(7u8)
+    return (ExitCode 7u8)
 endproc

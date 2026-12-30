@@ -25,6 +25,6 @@ type Memory of {lines: List(Str)}
 endtype
 
 proc note takes {m: Memory} returns done: Void performs {Log} do
-  return await Log.append(m "x")
+  return await (Log.append m "x")
 endproc
 fn pick returns r: I32 do let f be fn takes {line: Str} returns d: Void performs {Log} do return void endfn endlet return 1i32 endfn

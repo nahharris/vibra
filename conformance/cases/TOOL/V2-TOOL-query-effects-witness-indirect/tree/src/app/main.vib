@@ -7,7 +7,7 @@ proc emit
   returns outcome: Result(Void FsError)
   performs {DirWriteText}
   do
-    return await sink(line)
+    return await (sink line)
 endproc
 
 proc save
@@ -15,5 +15,5 @@ proc save
   returns outcome: Result(Void FsError)
   performs {DirWriteText}
   do
-    return await emit("note" sink)
+    return await (emit "note" sink)
 endproc

@@ -25,7 +25,7 @@ type Memory of {lines: List(Str)}
 endtype
 
 proc note takes {m: Memory} returns done: Void performs {Log} do
-  return await Log.append(m "x")
+  return await (Log.append m "x")
 endproc
 type Hooks of {onLine: Proc({Str} Void {Log})} endtype
-proc fire takes {hooks: Hooks} returns d: Void performs {Log} do return await hooks.onLine("x") endproc
+proc fire takes {hooks: Hooks} returns d: Void performs {Log} do return await (hooks.onLine "x") endproc

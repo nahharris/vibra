@@ -4,7 +4,7 @@ fn lower
   takes {n: U64}
   returns r: U64
   do
-    let Result.ok(value = v) be U64.subChecked(n 1u64) else return 0u64 endlet
+    let Result.ok(value = v) be (U64.subChecked n 1u64) else return 0u64 endlet
     return v
 endfn
 
@@ -18,7 +18,7 @@ type Chain of {next: List(Chain)}
           case {[] []}
             return true
           case {[a] [b]}
-            return Equatable.equal(a b)
+            return (Equatable.equal a b)
           case _
             return false
         endmatch
@@ -30,20 +30,20 @@ fn build
   takes {n: U64 tip: Chain}
   returns r: Chain
   do
-    if Equatable.equal(n 0u64) then return tip endif
-    return build(lower(n) Chain(next = [tip]))
+    if (Equatable.equal n 0u64) then return tip endif
+    return (build (lower n) (Chain next = [tip]))
 endfn
 
 proc main
   returns code: ExitCode
   visibility @public
   do
-    if Equatable.equal(
-      build(5000u64 Chain(next = []))
-      build(5000u64 Chain(next = []))
+    if (Equatable.equal
+      (build 5000u64 (Chain next = []))
+      (build 5000u64 (Chain next = []))
     ) then
-      return ExitCode(0u8)
+      return (ExitCode 0u8)
     else
-      return ExitCode(1u8)
+      return (ExitCode 1u8)
     endif
 endproc

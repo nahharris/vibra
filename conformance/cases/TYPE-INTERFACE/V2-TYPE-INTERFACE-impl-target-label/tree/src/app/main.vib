@@ -6,7 +6,7 @@ type Once of Option(U8)
       takes {value: Self}
       returns step: Option({U8 Self})
       do
-        return Option.none()
+        return (Option.none)
     endfn
   endimpl
 endtype

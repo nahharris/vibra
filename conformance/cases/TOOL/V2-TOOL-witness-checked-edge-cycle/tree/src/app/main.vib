@@ -8,7 +8,7 @@ interface Display
       takes {value: Self}
       returns text: Str
       do
-        return a(value)
+        return (a value)
     endfn
   endimpl
 endinterface
@@ -17,5 +17,5 @@ fn a
   takes {n: I32}
   returns text: Str
   do
-    return Display.render(n)
+    return (Display.render n)
 endfn

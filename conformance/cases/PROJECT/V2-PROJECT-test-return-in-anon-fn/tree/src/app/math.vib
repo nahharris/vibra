@@ -3,5 +3,5 @@ fn add
   returns sum: I32
   visibility @public
   do
-    return I32.add(left right)
+    return (I32.add left right)
 endfn

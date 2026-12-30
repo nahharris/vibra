@@ -1,5 +1,5 @@
 use @std.core.ArithmeticError
 
 fn main returns r: Result(I16 ArithmeticError) do
-  return I16.remChecked(-7i16 3i16)
+  return (I16.remChecked -7i16 3i16)
 endfn

@@ -9,6 +9,6 @@ proc say
   returns outcome: Result(Void IoError)
   performs {StdoutText}
   do
-    await StdoutText.write(out "x")
-    return Result.ok(value = void)
+    await (StdoutText.write out "x")
+    return (Result.ok value = void)
 endproc

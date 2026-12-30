@@ -16,4 +16,4 @@ formatted = "formatted.vib"
 code = "@syntax.unmatchedDelimiter"
 level = "@error"
 span = { start = 17, end = 23 }
-related = [{ span = { start = 15, end = 16 } }]
+related = [{ span = { start = 14, end = 15 } }]

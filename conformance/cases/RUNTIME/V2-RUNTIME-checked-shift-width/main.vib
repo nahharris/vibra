@@ -1,5 +1,5 @@
 use @std.core.ArithmeticError
 
 fn main returns r: Result(U8 ArithmeticError) do
-  return U8.shiftLeftChecked(0u8 8u32)
+  return (U8.shiftLeftChecked 0u8 8u32)
 endfn

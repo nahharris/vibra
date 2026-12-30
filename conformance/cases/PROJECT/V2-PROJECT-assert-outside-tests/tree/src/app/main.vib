@@ -4,6 +4,6 @@ fn check
   takes {}
   returns done: Void
   do
-    assert.true(true)
+    (assert.true true)
     return void
 endfn

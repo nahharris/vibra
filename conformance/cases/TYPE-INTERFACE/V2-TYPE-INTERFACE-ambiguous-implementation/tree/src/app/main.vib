@@ -1,7 +1,7 @@
 fn main
   returns r: I32
   do
-    let v: Celsius be From.convert(1) endlet
+    let v: Celsius be (From.convert 1) endlet
     return 1i32
 endfn
 
@@ -11,7 +11,7 @@ type Celsius of I32
       takes {value: I16}
       returns converted: Self
       do
-        return Celsius(From.convert(value))
+        return (Celsius (From.convert value))
     endfn
   endimpl
   impl From(I8)
@@ -19,7 +19,7 @@ type Celsius of I32
       takes {value: I8}
       returns converted: Self
       do
-        return Celsius(From.convert(value))
+        return (Celsius (From.convert value))
     endfn
   endimpl
 endtype

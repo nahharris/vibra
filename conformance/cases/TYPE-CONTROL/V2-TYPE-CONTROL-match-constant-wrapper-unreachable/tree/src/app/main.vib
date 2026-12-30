@@ -1,6 +1,6 @@
 type Box of I32 endtype
 
-let small: Box be Box(3i32) endlet
+let small: Box be (Box 3i32) endlet
 
 fn f takes {p: Box} returns r: I32 do
   return match p

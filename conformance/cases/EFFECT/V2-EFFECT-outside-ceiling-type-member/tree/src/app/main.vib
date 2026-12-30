@@ -14,7 +14,7 @@ interface Shown
 endinterface
 
 type Memory of {lines: List(Str)}
-  proc flush takes {self: Self} returns d: Void do return await note(self) endproc
+  proc flush takes {self: Self} returns d: Void do return await (note self) endproc
   impl Log
     proc append takes {log: Self entry: Str} returns done: Void do
       return void
@@ -26,5 +26,5 @@ type Memory of {lines: List(Str)}
 endtype
 
 proc note takes {m: Memory} returns done: Void performs {Log} do
-  return await Log.append(m "x")
+  return await (Log.append m "x")
 endproc

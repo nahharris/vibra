@@ -15,5 +15,5 @@ formatted = "formatted.vibon"
 [[expect.diagnostics]]
 code = "@syntax.unmatchedDelimiter"
 level = "@error"
-span = { start = 12, end = 13 }
-related = [{ span = { start = 4, end = 5 } }]
+span = { start = 13, end = 14 }
+related = [{ span = { start = 5, end = 6 } }]

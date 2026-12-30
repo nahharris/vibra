@@ -2,4 +2,4 @@ use @std.assert
 
 use @app.main
 
-test "empty row" performs {} do assert.true(true) endtest
+test "empty row" performs {} do (assert.true true) endtest

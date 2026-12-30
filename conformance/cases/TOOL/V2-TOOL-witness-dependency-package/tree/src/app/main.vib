@@ -3,5 +3,5 @@ use @money.amount.cents
 fn price
   returns n: I32
   do
-    return cents(5i32)
+    return (cents 5i32)
 endfn

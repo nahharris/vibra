@@ -6,4 +6,4 @@ type Missing of I32 endtype
 
 test "row" performs {Missing} do endtest
 
-test "plain" do assert.true(true) endtest
+test "plain" do (assert.true true) endtest

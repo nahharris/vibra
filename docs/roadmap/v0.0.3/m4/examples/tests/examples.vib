@@ -15,8 +15,8 @@ use @draft.math.adjust
 fn samples
   returns pair: {I32 I32}
   do
-    let base be adjust(8i32) endlet
-    let high be adjust(8i32 scale = 5i32) endlet
+    let base be (adjust 8i32) endlet
+    let high be (adjust 8i32 scale = 5i32) endlet
     return {base high}
 endfn
 
@@ -24,21 +24,21 @@ fn transform
   takes {x: I32 f: Fn({I32} I32)}
   returns result: I32
   do
-    return f(x)
+    return (f x)
 endfn
 
 fn firstAdjusted
   takes {items: List(I32)}
   returns result: I32
   do
-    let Option.some(value = head) be items(0u64) else return 0i32 endlet
-    return transform(
+    let Option.some(value = head) be (items 0u64) else return 0i32 endlet
+    return (transform
       head
       fn
         takes {u: I32}
         returns z: I32
         do
-          return adjust(u)
+          return (adjust u)
       endfn
     )
 endfn
@@ -60,7 +60,7 @@ fn prepare
           return void
       endproc
     endlet
-    return idle()
+    return (idle)
 endfn
 
 proc readSize
@@ -69,10 +69,10 @@ proc readSize
   performs {Reader}
   do
     if enabled then
-      let text be try await Reader.read(source 4096u64) endlet
-      return Result.ok(value = Str.length(text))
+      let text be try await (Reader.read source 4096u64) endlet
+      return (Result.ok value = (Str.length text))
     endif
-    return Result.ok(value = 0u64)
+    return (Result.ok value = 0u64)
 endproc
 
 fn applyNext
@@ -80,7 +80,7 @@ fn applyNext
   returns result: I32
   do
     let f be next endlet
-    return step(f())
+    return (step (f))
 endfn
 
 fn pick
@@ -94,7 +94,7 @@ fn shift
   takes {up: Bool x: I32}
   returns result: I32
   do
-    return pick(up)(x 2i32)
+    return ((pick up) x 2i32)
 endfn
 
 // Today the successful pattern needs an explicit test of the guard.
@@ -104,7 +104,7 @@ fn adjustPositive
   do
     match item
       case Option.some(value = n)
-        if Ordered.greater(n 0i32) then return adjust(n) endif
+        if (Ordered.greater n 0i32) then return (adjust n) endif
         return 0i32
       case Option.none()
         return 0i32
@@ -116,7 +116,7 @@ fn larger(T)
   returns selected: T
   given {T: Ordered}
   do
-    return if Ordered.greater(a b) then a else b endif
+    return if (Ordered.greater a b) then a else b endif
 endfn
 
 proc visit
@@ -124,7 +124,7 @@ proc visit
   returns outcome: Result(Void IoError)
   performs {StdoutText}
   do
-    return await write(input)
+    return await (write input)
 endproc
 
 proc run
@@ -138,10 +138,10 @@ proc run
         returns sent: Result(Void IoError)
         performs {StdoutText}
         do
-          return await StdoutText.write(out text)
+          return await (StdoutText.write out text)
       endproc
     endlet
-    return await visit(input write)
+    return await (visit input write)
 endproc
 
 type Batch(T) of {item: T count: U32}
@@ -150,7 +150,7 @@ type Batch(T) of {item: T count: U32}
     takes {raw: {item: T count: U32}}
     returns ok: Bool
     do
-      return Ordered.greater(raw.count 0u32)
+      return (Ordered.greater raw.count 0u32)
   endfn
 endtype
 
@@ -169,7 +169,7 @@ fn measure
       case Shape.circle(radius = r)
         return r
       case Shape.rectangle(x = w y = h)
-        return I32.mul(w h)
+        return (I32.mul w h)
       case Shape.empty()
         return 0i32
     endmatch
@@ -208,18 +208,18 @@ endproc
 
 test "defaults and fallbacks"
   do
-    assert.equal({18i32 30i32} samples())
-    assert.equal(0i32 firstAdjusted([]))
-    assert.equal(18i32 firstAdjusted([8i32]))
-    assert.equal("hot" label(true true))
-    assert.equal("warm" label(false true))
-    assert.equal("cold" label(false false))
-    assert.equal(
-      Option.some(value = 3i32)
-      await unwrap(nested(Option.some(value = Option.some(value = 3i32))))
+    (assert.equal {18i32 30i32} (samples))
+    (assert.equal 0i32 (firstAdjusted []))
+    (assert.equal 18i32 (firstAdjusted [8i32]))
+    (assert.equal "hot" (label true true))
+    (assert.equal "warm" (label false true))
+    (assert.equal "cold" (label false false))
+    (assert.equal
+      (Option.some value = 3i32)
+      await (unwrap (nested (Option.some value = (Option.some value = 3i32))))
     )
-    assert.equal(Option.none() await unwrap(nested(Option.none())))
-    await prepare()
+    (assert.equal (Option.none) await (unwrap (nested (Option.none))))
+    await (prepare)
 endtest
 
 // The proposed associated constant has no counterpart in the current grammar.
@@ -246,13 +246,13 @@ endtype
 
 test "calls and matches"
   do
-    assert.equal(7u8 Packet.read(Octet(7u8)))
-    assert.equal(3i32 shift(false 5i32))
-    assert.equal(7i32 shift(true 5i32))
-    assert.equal(7i32 I32.sub(5i32 -2i32))
-    assert.equal(
+    (assert.equal 7u8 (Packet.read (Octet 7u8)))
+    (assert.equal 3i32 (shift false 5i32))
+    (assert.equal 7i32 (shift true 5i32))
+    (assert.equal 7i32 (I32.sub 5i32 -2i32))
+    (assert.equal
       18i32
-      applyNext(
+      (applyNext
         fn
           returns r: I32
           do
@@ -262,38 +262,38 @@ test "calls and matches"
           takes {n: I32}
           returns r: I32
           do
-            return adjust(n)
+            return (adjust n)
         endfn
       )
     )
-    assert.equal(18i32 adjustPositive(Option.some(value = 8i32)))
-    assert.equal(0i32 adjustPositive(Option.some(value = 0i32)))
-    assert.equal(0i32 adjustPositive(Option.some(value = -1i32)))
-    assert.equal(0i32 adjustPositive(Option.none()))
-    assert.equal(5i32 larger(5i32 3i32))
-    let batch be Batch(item = "tea" count = 2u32) endlet
-    assert.equal(2u32 batch.count)
+    (assert.equal 18i32 (adjustPositive (Option.some value = 8i32)))
+    (assert.equal 0i32 (adjustPositive (Option.some value = 0i32)))
+    (assert.equal 0i32 (adjustPositive (Option.some value = -1i32)))
+    (assert.equal 0i32 (adjustPositive (Option.none)))
+    (assert.equal 5i32 (larger 5i32 3i32))
+    let batch be (Batch item = "tea" count = 2u32) endlet
+    (assert.equal 2u32 batch.count)
 endtest
 
 test "shapes"
   do
-    assert.equal({4i32 21i32 0i32} measurements())
-    assert.equal(3i32 recordTest(Shape.rectangle(x = 3i32 y = 7i32)))
-    let response: Response be Response.hit(value = 6i32) endlet
-    assert.equal(6i32 readResponse(response))
-    assert.equal(0i32 readResponse(Response.miss()))
+    (assert.equal {4i32 21i32 0i32} (measurements))
+    (assert.equal 3i32 (recordTest (Shape.rectangle x = 3i32 y = 7i32)))
+    let response: Response be (Response.hit value = 6i32) endlet
+    (assert.equal 6i32 (readResponse response))
+    (assert.equal 0i32 (readResponse (Response.miss)))
 endtest
 
 test "streams"
   takes {world: TestWorld}
   performs {TestWorld Reader StdoutText}
   do
-    let streams be await TestWorld.streams(world stdin = "éx") endlet
-    assert.equal(Result.ok(value = 0u64) await readSize(streams.stdinText false))
-    assert.equal(Result.ok(value = 2u64) await readSize(streams.stdinText true))
-    assert.equal(Result.ok(value = void) await run(streams.stdoutText "hello"))
-    let output be await TestWorld.output(world) endlet
-    assert.equal(Str.toUtf8("hello") output.stdout)
+    let streams be await (TestWorld.streams world stdin = "éx") endlet
+    (assert.equal (Result.ok value = 0u64) await (readSize streams.stdinText false))
+    (assert.equal (Result.ok value = 2u64) await (readSize streams.stdinText true))
+    (assert.equal (Result.ok value = void) await (run streams.stdoutText "hello"))
+    let output be await (TestWorld.output world) endlet
+    (assert.equal (Str.toUtf8 "hello") output.stdout)
 endtest
 
 type Celsius of I32 endtype
@@ -314,16 +314,16 @@ fn hooksTest
   takes {hooks: {run: Fn({I32} I32)}}
   returns result: I32
   do
-    return hooks.run(5i32)
+    return (hooks.run 5i32)
 endfn
 
 fn measurements
   returns values: {I32 I32 I32}
   do
-    let disk be Shape.circle(radius = 4i32) endlet
-    let box be Shape.rectangle(x = 3i32 y = 7i32) endlet
-    let blank be Shape.empty() endlet
-    return {measure(disk) measure(box) measure(blank)}
+    let disk be (Shape.circle radius = 4i32) endlet
+    let box be (Shape.rectangle x = 3i32 y = 7i32) endlet
+    let blank be (Shape.empty) endlet
+    return {(measure disk) (measure box) (measure blank)}
 endfn
 
 fn recordTest
@@ -341,7 +341,7 @@ fn scores
   takes {x: I32 y: I32}
   returns result: Pair(Score)
   do
-    return Pair(left = Score(x) right = Score(y))
+    return (Pair left = (Score x) right = (Score y))
 endfn
 
 fn readFirst(T I)
@@ -349,10 +349,10 @@ fn readFirst(T I)
   returns value: Option(T)
   given {I: Iter(Item: T)}
   do
-    let Option.some(value = {item _}) be Iter.next(items) else
-      return Option.none()
+    let Option.some(value = {item _}) be (Iter.next items) else
+      return (Option.none)
     endlet
-    return Option.some(value = item)
+    return (Option.some value = item)
 endfn
 
 // Today's grammar selects these keys through a method with a typed operand.
@@ -384,23 +384,23 @@ endtype
 
 test "type assignments"
   do
-    let wire be Wire(0u32) endlet
-    assert.equal(8u64 Encoding.width(wire 0u8))
-    assert.equal(16u64 Encoding.width(wire 0u16))
-    let pair be scores(7i32 9i32) endlet
+    let wire be (Wire 0u32) endlet
+    (assert.equal 8u64 (Encoding.width wire 0u8))
+    (assert.equal 16u64 (Encoding.width wire 0u16))
+    let pair be (scores 7i32 9i32) endlet
     let Score(n) be pair.left endlet
-    assert.equal(7i32 n)
+    (assert.equal 7i32 n)
     let it: Iter(Item: U8) be [2u8] endlet
     let first be
-      match Iter.next(it)
+      match (Iter.next it)
         case Option.some(value = {value _})
           value
         case Option.none()
           0u8
       endmatch
     endlet
-    assert.equal(2u8 first)
-    assert.equal(Option.some(value = 2u8) readFirst([2u8]))
+    (assert.equal 2u8 first)
+    (assert.equal (Option.some value = 2u8) (readFirst [2u8]))
 endtest
 
 test "data and boundaries"
@@ -409,15 +409,15 @@ test "data and boundaries"
     let options: {ids: List(I32) sizes: Dict(Str I32) rest: Dict(Str I32)} be
       {ids = [3i32 8i32] sizes = ["s" = 4i32 "m" = 9i32] rest = [=]}
     endlet
-    assert.equal(Option.some(value = 9i32) options.sizes("m"))
-    assert.equal(Option.none() options.rest("m"))
+    (assert.equal (Option.some value = 9i32) (options.sizes "m"))
+    (assert.equal (Option.none) (options.rest "m"))
     let convert: Fn({I32 scale: I32} I32) be adjust endlet
-    assert.equal(30i32 convert(8i32 scale = 5i32))
-    let Celsius(x) be Celsius(when) endlet
-    assert.equal(1i32 x)
-    assert.equal(
+    (assert.equal 30i32 (convert 8i32 scale = 5i32))
+    let Celsius(x) be (Celsius when) endlet
+    (assert.equal 1i32 x)
+    (assert.equal
       5i32
-      hooksTest(
+      (hooksTest
         {
           run = fn
             takes {i: I32}
@@ -428,27 +428,27 @@ test "data and boundaries"
         }
       )
     )
-    boundary(true x)
+    (boundary true x)
 endtest
 
 test "I/O errors"
   takes {world: TestWorld}
   performs {TestWorld Reader StdoutText}
   do
-    let streams be await TestWorld.streams(world stdin = "hello") endlet
+    let streams be await (TestWorld.streams world stdin = "hello") endlet
     let limits be
-      GrantLimits(
-        invocations = Option.some(value = 0u64)
-        inputBytes = Option.none()
-        outputBytes = Option.none()
+      (GrantLimits
+        invocations = (Option.some value = 0u64)
+        inputBytes = (Option.none)
+        outputBytes = (Option.none)
       )
     endlet
-    assert.equal(
-      Result.err(error = IoError.limitExceeded())
-      await readSize(Reader.limit(streams.stdinText limits) true)
+    (assert.equal
+      (Result.err error = (IoError.limitExceeded))
+      await (readSize (Reader.limit streams.stdinText limits) true)
     )
-    assert.equal(
-      Result.err(error = IoError.limitExceeded())
-      await run(StdoutText.limit(streams.stdoutText limits) "hello")
+    (assert.equal
+      (Result.err error = (IoError.limitExceeded))
+      await (run (StdoutText.limit streams.stdoutText limits) "hello")
     )
 endtest

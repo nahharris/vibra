@@ -8,7 +8,7 @@ fn outcome
   takes {names: List(Str)}
   returns found: Str
   do
-    match RelativePath(names)
+    match (RelativePath names)
       case Result.err(error = ScopeError.invalidPath())
         return "invalidPath"
       case Result.err(error = _)
@@ -20,7 +20,7 @@ endfn
 
 test "invalidPath"
   do
-    assert.equal("invalidPath" outcome([".."]))
-    assert.equal("invalidPath" outcome(["a" "NUL.txt"]))
-    assert.equal("ok" outcome(["a.txt"]))
+    (assert.equal "invalidPath" (outcome [".."]))
+    (assert.equal "invalidPath" (outcome ["a" "NUL.txt"]))
+    (assert.equal "ok" (outcome ["a.txt"]))
 endtest

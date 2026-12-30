@@ -1,9 +1,9 @@
 fn main
   returns r: List(U64)
   do
-    let nothing be Iter.filter(Naturals(0u64) never) endlet
-    let _ be Iter.skip(nothing 1u64) endlet
-    let _ be Iter.map(nothing double) endlet
+    let nothing be (Iter.filter (Naturals 0u64) never) endlet
+    let _ be (Iter.skip nothing 1u64) endlet
+    let _ be (Iter.map nothing double) endlet
     return [7u64]
 endfn
 
@@ -18,7 +18,7 @@ fn double
   takes {n: U64}
   returns r: U64
   do
-    return U64.mul(n 2u64)
+    return (U64.mul n 2u64)
 endfn
 
 type Naturals of U64
@@ -29,7 +29,7 @@ type Naturals of U64
       returns step: Option({Item Self})
       do
         let Naturals(n) be value endlet
-        return Option.some(value = {n Naturals(U64.add(n 1u64))})
+        return (Option.some value = {n (Naturals (U64.add n 1u64))})
     endfn
   endimpl
 endtype

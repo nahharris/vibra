@@ -5,5 +5,5 @@ fn render(T)
   returns code: U8
   given {T: Shown}
   do
-    return Shown.show(value)
+    return (Shown.show value)
 endfn

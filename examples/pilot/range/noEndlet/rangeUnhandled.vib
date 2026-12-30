@@ -4,7 +4,7 @@ type RangeError
 endtype
 
 type Range of {low: I32 high: I32}
-  where orderedRange else RangeError.invalid()
+  where orderedRange else (RangeError.invalid)
   visibility @public
 endtype
 
@@ -12,10 +12,10 @@ fn orderedRange
   takes {bounds: {low: I32 high: I32}}
   returns ok: Bool
   do
-    return Ordered.lessOrEqual(bounds.low bounds.high)
+    return (Ordered.lessOrEqual bounds.low bounds.high)
 endfn
 
-let reversed: Result(Range RangeError) be Range(low = 5i32 high = 2i32)
+let reversed: Result(Range RangeError) be (Range low = 5i32 high = 2i32)
 
 fn makeRange
   takes {low: I32 high: I32}

@@ -9,10 +9,10 @@ proc main
   returns code: ExitCode
   performs {StdoutText}
   do
-    match await StdoutText.write(out "hello")
+    match await (StdoutText.write out "hello")
       case Result.err(error = IoError.limitExceeded())
-        return ExitCode(5u8)
+        return (ExitCode 5u8)
       case _
-        return ExitCode(0u8)
+        return (ExitCode 0u8)
     endmatch
 endproc

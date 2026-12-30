@@ -4,5 +4,5 @@ fn sixteen
   returns r: I32
   visibility @public
   do
-    return math.double(8i32)
+    return (math.double 8i32)
 endfn

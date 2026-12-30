@@ -15,7 +15,7 @@ fn wrap
   returns dir: LogDir
   visibility @public
   do
-    return LogDir(writer)
+    return (LogDir writer)
 endfn
 
 proc append
@@ -25,5 +25,5 @@ proc append
   visibility @public
   do
     let LogDir(writer) be dir endlet
-    return await DirWriteText.write(writer at text)
+    return await (DirWriteText.write writer at text)
 endproc

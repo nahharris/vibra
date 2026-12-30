@@ -1,5 +1,5 @@
 use @std.assert
 
-test "zeta" do assert.true(true) endtest
+test "zeta" do (assert.true true) endtest
 
-test "alpha" do assert.true(true) endtest
+test "alpha" do (assert.true true) endtest

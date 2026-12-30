@@ -11,13 +11,13 @@ fn ok takes {x: Pick} returns r: Bool
     endmatch
 endfn
 fn need takes {x: Pick} returns r: Void
-  requires ok(x)
+  requires (ok x)
   do return void
 endfn
 fn run takes {x: Pick} returns r: Void
   do
     match x
-      case Pick.pick(value = _) return need(x)
+      case Pick.pick(value = _) return (need x)
       case Pick.empty() return void
     endmatch
 endfn

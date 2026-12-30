@@ -5,16 +5,16 @@ fn mapOptional(A B)
   do
     return match item
       case Option.some(value = value)
-        Option.some(value = f(value))
+        (Option.some value = (f value))
       case Option.none()
-        Option.none()
+        (Option.none)
     endmatch
 endfn
 
 fn clampPositive
   takes {value: I32}
   returns clamped: I32
-  requires Ordered.greater(value 0i32) else 0i32
+  requires (Ordered.greater value 0i32) else 0i32
   visibility @public
   do
     return value
@@ -25,13 +25,13 @@ fn adjust
   returns adjusted: Option(I32)
   visibility @public
   do
-    return mapOptional(
+    return (mapOptional
       item
       fn
         takes {value: I32}
         returns next: I32
         do
-          return I32.add(clampPositive(value) offset)
+          return (I32.add (clampPositive value) offset)
       endfn
     )
 endfn

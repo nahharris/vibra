@@ -8,5 +8,5 @@ fn prepareWrite
   takes {writer: DirWriteText at: RelativePath contents: Str}
   returns plan: Intent(Result(Void FsError) {DirWriteText})
   do
-    return DirWriteText.write(writer at contents)
+    return (DirWriteText.write writer at contents)
 endfn

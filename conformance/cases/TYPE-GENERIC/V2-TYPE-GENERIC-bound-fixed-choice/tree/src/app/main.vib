@@ -13,5 +13,5 @@ fn outer(I)
   returns r: Void
   given {I: Iter(Item: U8)}
   do
-    return needsU8(x)
+    return (needsU8 x)
 endfn

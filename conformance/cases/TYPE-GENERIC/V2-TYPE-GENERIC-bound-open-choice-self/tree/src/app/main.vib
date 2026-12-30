@@ -18,6 +18,6 @@ interface Source
     takes {value: Self}
     returns r: Void
     do
-      return needsU8(value)
+      return (needsU8 value)
   endfn
 endinterface

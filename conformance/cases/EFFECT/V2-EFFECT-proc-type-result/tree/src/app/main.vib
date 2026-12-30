@@ -25,6 +25,6 @@ type Memory of {lines: List(Str)}
 endtype
 
 proc note takes {m: Memory} returns done: Void performs {Log} do
-  return await Log.append(m "x")
+  return await (Log.append m "x")
 endproc
-fn pick takes {m: Memory} returns sink: Proc({Str} Void {Log}) do return proc takes {line: Str} returns d: Void performs {Log} do return await Log.append(m line) endproc endfn
+fn pick takes {m: Memory} returns sink: Proc({Str} Void {Log}) do return proc takes {line: Str} returns d: Void performs {Log} do return await (Log.append m line) endproc endfn

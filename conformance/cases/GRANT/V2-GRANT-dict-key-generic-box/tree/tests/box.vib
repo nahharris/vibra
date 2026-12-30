@@ -20,7 +20,7 @@ type Box(T) of T
       takes {left: Self right: Self}
       returns order: Ordering
       do
-        return Ordering.equal()
+        return (Ordering.equal)
     endfn
   endimpl
 endtype
@@ -29,7 +29,7 @@ test "box"
   takes {world: TestWorld}
   performs {TestWorld}
   do
-    let {readText = reader} be await TestWorld.directory(world) endlet
-    let names be [Box(reader) = "one"] endlet
-    assert.equal(Option.some(value = "one") names(Box(reader)))
+    let {readText = reader} be await (TestWorld.directory world) endlet
+    let names be [(Box reader) = "one"] endlet
+    (assert.equal (Option.some value = "one") (names (Box reader)))
 endtest

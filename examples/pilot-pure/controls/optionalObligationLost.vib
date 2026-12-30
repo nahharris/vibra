@@ -4,16 +4,16 @@ fn mapOptional(A B)
   do
     return match item
       case Option.some(value = value)
-        Option.some(value = f(value))
+        (Option.some value = (f value))
       case Option.none()
-        Option.none()
+        (Option.none)
     endmatch
 endfn
 
 fn strictPositive
   takes {value: I32}
   returns same: I32
-  requires Ordered.greater(value 0i32)
+  requires (Ordered.greater value 0i32)
   do
     return value
 endfn
@@ -22,5 +22,5 @@ fn lost
   takes {item: Option(I32)}
   returns mapped: Option(I32)
   do
-    return mapOptional(item strictPositive)
+    return (mapOptional item strictPositive)
 endfn

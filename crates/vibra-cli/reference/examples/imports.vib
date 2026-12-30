@@ -6,5 +6,5 @@ use @std.policy.ScopeError
 fn notes
   returns path: Result(RelativePath ScopeError)
   do
-    return RelativePath(["notes" "a.txt"])
+    return (RelativePath ["notes" "a.txt"])
 endfn

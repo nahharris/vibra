@@ -8,7 +8,7 @@ fn make
   returns token: Token
   visibility @public
   do
-    return Token(raw)
+    return (Token raw)
 endfn
 
 fn echo

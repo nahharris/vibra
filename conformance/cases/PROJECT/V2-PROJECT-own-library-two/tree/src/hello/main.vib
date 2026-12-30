@@ -11,7 +11,7 @@ proc main
   returns code: ExitCode
   performs {StdoutText}
   do
-    let _ be await StdoutText.write(out text.hello()) endlet
-    let _ be await StdoutText.write(out bang()) endlet
-    return ExitCode(0u8)
+    let _ be await (StdoutText.write out (text.hello)) endlet
+    let _ be await (StdoutText.write out (bang)) endlet
+    return (ExitCode 0u8)
 endproc

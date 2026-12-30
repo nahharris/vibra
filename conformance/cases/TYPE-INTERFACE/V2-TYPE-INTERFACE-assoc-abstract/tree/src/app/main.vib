@@ -5,7 +5,7 @@ fn head(I)
   returns r: U8
   given {I: Iter}
   do
-    match Iter.next(it)
+    match (Iter.next it)
       case Option.some(value = {item _})
         return item
       case Option.none()

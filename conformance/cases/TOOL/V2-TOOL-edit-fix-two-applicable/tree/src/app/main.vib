@@ -9,8 +9,8 @@ proc read
   returns text: Result(Str FsError)
   performs {DirReadText DirReadText}
   do
-    let Result.ok(value = at) be RelativePath(["a.txt"]) endlet
-    return await DirReadText.read(reader at)
+    let Result.ok(value = at) be (RelativePath ["a.txt"]) endlet
+    return await (DirReadText.read reader at)
 endproc
 
 proc again
@@ -18,6 +18,6 @@ proc again
   returns text: Result(Str FsError)
   performs {DirReadText DirReadText}
   do
-    let Result.ok(value = at) be RelativePath(["a.txt"]) endlet
-    return await DirReadText.read(reader at)
+    let Result.ok(value = at) be (RelativePath ["a.txt"]) endlet
+    return await (DirReadText.read reader at)
 endproc

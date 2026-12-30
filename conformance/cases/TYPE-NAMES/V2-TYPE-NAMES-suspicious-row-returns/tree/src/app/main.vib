@@ -25,6 +25,6 @@ type Memory of {lines: List(Str)}
 endtype
 
 proc note takes {m: Memory} returns done: Void performs {Log} do
-  return await Log.append(m "x")
+  return await (Log.append m "x")
 endproc
 fn pair takes {a: Log b: Clock} returns both: {Log Clock} do return {a b} endfn

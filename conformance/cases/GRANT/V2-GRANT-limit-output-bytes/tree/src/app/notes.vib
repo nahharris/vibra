@@ -18,14 +18,14 @@ fn newlines
   takes {text: Str}
   returns count: U64
   do
-    let Option.some(value = {first rest}) be Iter.next(text) else
+    let Option.some(value = {first rest}) be (Iter.next text) else
       return 0u64
     endlet
     match first
       case '\n'
-        return U64.add(1u64 newlines(rest))
+        return (U64.add 1u64 (newlines rest))
       case _
-        return newlines(rest)
+        return (newlines rest)
     endmatch
 endfn
 
@@ -35,8 +35,8 @@ proc countLines
   performs {DirReadText}
   visibility @public
   do
-    let text be try await DirReadText.read(reader path) endlet
-    return Result.ok(value = U64.add(1u64 newlines(text)))
+    let text be try await (DirReadText.read reader path) endlet
+    return (Result.ok value = (U64.add 1u64 (newlines text)))
 endproc
 
 // Reads one file through whatever `reader` holds.
@@ -46,7 +46,7 @@ proc readNote
   performs {DirReadText}
   visibility @public
   do
-    return await DirReadText.read(reader at)
+    return await (DirReadText.read reader at)
 endproc
 
 // The chapter's three shapes: a required grant, an optional one, a bundle.
@@ -62,15 +62,15 @@ proc report
   performs {DirReadText DirWriteText StdoutText}
   visibility @public
   do
-    let text be try await DirReadText.read(notes at) endlet
+    let text be try await (DirReadText.read notes at) endlet
     match metrics
       case Option.some(value = sender)
-        let _ be await StdoutText.write(sender text) endlet
+        let _ be await (StdoutText.write sender text) endlet
       case Option.none()
         let _ be text endlet
     endmatch
-    let _ be try await DirWriteText.write(logs.writer log text) endlet
-    return await DirReadText.read(logs.reader log)
+    let _ be try await (DirWriteText.write logs.writer log text) endlet
+    return await (DirReadText.read logs.reader log)
 endproc
 
 // Views any implementation as a `DirReadText`.
@@ -90,19 +90,19 @@ type Memory of {text: Str}
       takes {grant: Self at: RelativePath}
       returns outcome: Result(Str FsError)
       do
-        return Result.ok(value = grant.text)
+        return (Result.ok value = grant.text)
     endproc
     fn restrict
       takes {grant: Self policy: FsPolicy}
       returns narrowed: Result(Self ScopeError)
       do
-        return Result.ok(value = grant)
+        return (Result.ok value = grant)
     endfn
     fn sub
       takes {grant: Self prefix: RelativePath}
       returns narrowed: Result(Self ScopeError)
       do
-        return Result.ok(value = grant)
+        return (Result.ok value = grant)
     endfn
     fn limit
       takes {grant: Self limits: GrantLimits}
@@ -122,27 +122,27 @@ type Forward of {inner: DirReadText}
       takes {grant: Self at: RelativePath}
       returns outcome: Result(Str FsError)
       do
-        return await DirReadText.read(grant.inner at)
+        return await (DirReadText.read grant.inner at)
     endproc
     fn restrict
       takes {grant: Self policy: FsPolicy}
       returns narrowed: Result(Self ScopeError)
       do
-        let inner be try DirReadText.restrict(grant.inner policy) endlet
-        return Result.ok(value = Forward(inner = inner))
+        let inner be try (DirReadText.restrict grant.inner policy) endlet
+        return (Result.ok value = (Forward inner = inner))
     endfn
     fn sub
       takes {grant: Self prefix: RelativePath}
       returns narrowed: Result(Self ScopeError)
       do
-        let inner be try DirReadText.sub(grant.inner prefix) endlet
-        return Result.ok(value = Forward(inner = inner))
+        let inner be try (DirReadText.sub grant.inner prefix) endlet
+        return (Result.ok value = (Forward inner = inner))
     endfn
     fn limit
       takes {grant: Self limits: GrantLimits}
       returns narrowed: Self
       do
-        return Forward(inner = DirReadText.limit(grant.inner limits))
+        return (Forward inner = (DirReadText.limit grant.inner limits))
     endfn
   endimpl
 endtype

@@ -13,7 +13,7 @@ type Box(T) of T
       takes {value: Self}
       returns n: I32
       do
-        return Grow.grow(value)
+        return (Grow.grow value)
     endfn
   endimpl
 endtype

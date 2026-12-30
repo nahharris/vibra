@@ -1,7 +1,7 @@
 fn main
   returns r: I32
   do
-    let unread be Read.read(Box(0u8)) endlet
+    let unread be (Read.read (Box 0u8)) endlet
     return 1i32
 endfn
 

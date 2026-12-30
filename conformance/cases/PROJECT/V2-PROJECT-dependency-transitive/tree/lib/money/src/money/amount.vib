@@ -5,5 +5,5 @@ fn cents
   returns result: I32
   visibility @public
   do
-    return scale.one(value)
+    return (scale.one value)
 endfn

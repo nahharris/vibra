@@ -1,5 +1,5 @@
 interface Sized
-  fn size takes {value: Self n: I32} returns r: I32 requires Ordered.greater(n 0u8) endfn
+  fn size takes {value: Self n: I32} returns r: I32 requires (Ordered.greater n 0u8) endfn
 endinterface
 type Wrap(T) of T
   impl Sized
@@ -11,4 +11,4 @@ type A of I32
     fn size takes {value: Self m: I32} returns s: I32 do return m endfn
   endimpl
 endtype
-fn main returns r: I32 do return Sized.size(Wrap(1i32) 4i32) endfn
+fn main returns r: I32 do return (Sized.size (Wrap 1i32) 4i32) endfn

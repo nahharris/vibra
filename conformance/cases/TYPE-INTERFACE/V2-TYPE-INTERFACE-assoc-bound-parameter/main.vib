@@ -1,15 +1,15 @@
-fn main returns r: Option(U8) do return first(Once(Option.some(value = 1u8))) endfn
+fn main returns r: Option(U8) do return (first (Once (Option.some value = 1u8))) endfn
 
 fn first(T I)
   takes {it: I}
   returns r: Option(T)
   given {I: Iter(Item: T)}
   do
-    match Iter.next(it)
+    match (Iter.next it)
       case Option.some(value = {item _})
-        return Option.some(value = item)
+        return (Option.some value = item)
       case Option.none()
-        return Option.none()
+        return (Option.none)
     endmatch
 endfn
 
@@ -22,9 +22,9 @@ type Once of Option(U8)
       do
         match value
           case Once(Option.some(value = item))
-            return Option.some(value = {item Once(Option.none())})
+            return (Option.some value = {item (Once (Option.none))})
           case Once(Option.none())
-            return Option.none()
+            return (Option.none)
         endmatch
     endfn
   endimpl

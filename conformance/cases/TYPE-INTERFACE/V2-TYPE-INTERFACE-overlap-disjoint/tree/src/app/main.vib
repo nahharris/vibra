@@ -7,7 +7,7 @@ type Tag
       takes {value: I8}
       returns converted: Self
       do
-        return Tag.only()
+        return (Tag.only)
     endfn
   endimpl
   impl From(I16)
@@ -15,7 +15,7 @@ type Tag
       takes {value: I16}
       returns converted: Self
       do
-        return Tag.only()
+        return (Tag.only)
     endfn
   endimpl
 endtype

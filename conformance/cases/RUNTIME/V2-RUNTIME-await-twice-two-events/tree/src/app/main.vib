@@ -7,8 +7,8 @@ proc main
   returns code: ExitCode
   performs {StdoutText}
   do
-    let plan be StdoutText.write(out "hi\n") endlet
+    let plan be (StdoutText.write out "hi\n") endlet
     let _ be await plan endlet
     let _ be await plan endlet
-    return ExitCode(0u8)
+    return (ExitCode 0u8)
 endproc

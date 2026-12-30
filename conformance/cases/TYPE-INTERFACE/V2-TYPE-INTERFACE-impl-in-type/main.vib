@@ -1,4 +1,4 @@
-fn main returns r: Str do return Printable.render(User(name = "Ada" id = UserId(1u64))) endfn
+fn main returns r: Str do return (Printable.render (User name = "Ada" id = (UserId 1u64))) endfn
 
 interface Printable
   fn render

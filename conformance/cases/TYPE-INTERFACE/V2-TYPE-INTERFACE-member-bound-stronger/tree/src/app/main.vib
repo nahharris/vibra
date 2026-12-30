@@ -14,7 +14,7 @@ type Box of U8
       returns r: T
       given {T: Ordered}
       do
-        return Ordered.max(item item)
+        return (Ordered.max item item)
     endfn
   endimpl
 endtype

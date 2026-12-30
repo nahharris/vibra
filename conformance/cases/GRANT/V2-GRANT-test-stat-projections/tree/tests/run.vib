@@ -14,19 +14,19 @@ test "stat"
   takes {world: TestWorld}
   performs {TestWorld DirStat}
   do
-    let Result.ok(value = note) be RelativePath(["n.txt"]) endlet
-    let Result.ok(value = missing) be RelativePath(["m.txt"]) endlet
-    let {stat = statter} be await TestWorld.directory(world files = [note = "hello"])
+    let Result.ok(value = note) be (RelativePath ["n.txt"]) endlet
+    let Result.ok(value = missing) be (RelativePath ["m.txt"]) endlet
+    let {stat = statter} be await (TestWorld.directory world files = [note = "hello"])
     endlet
-    match await DirStat.stat(statter note)
+    match await (DirStat.stat statter note)
       case Result.ok(value = info)
-        assert.equal(5u64 info.size)
-        assert.equal(FsKind.file() info.kind)
+        (assert.equal 5u64 info.size)
+        (assert.equal (FsKind.file) info.kind)
       case Result.err(error = _)
-        assert.true(false)
+        (assert.true false)
     endmatch
-    assert.equal(
-      Result.err(error = FsError.notFound())
-      await DirStat.stat(statter missing)
+    (assert.equal
+      (Result.err error = (FsError.notFound))
+      await (DirStat.stat statter missing)
     )
 endtest

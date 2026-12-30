@@ -8,12 +8,12 @@ fn firstOf(T)
   given {T: Source(Item: I32)}
   visibility @public
   do
-    return Source.first(value)
+    return (Source.first value)
 endfn
 
 fn total
   returns n: I32
   visibility @public
   do
-    return firstOf(Square(1i32))
+    return (firstOf (Square 1i32))
 endfn

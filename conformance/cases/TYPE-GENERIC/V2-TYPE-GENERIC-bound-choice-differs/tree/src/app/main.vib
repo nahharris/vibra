@@ -1,4 +1,4 @@
-fn main returns r: Void do return needsU8(Wide(0u16)) endfn
+fn main returns r: Void do return (needsU8 (Wide 0u16)) endfn
 
 fn needsU8(I)
   takes {x: I}
@@ -15,7 +15,7 @@ type Wide of U16
       takes {value: Self}
       returns step: Option({Item Self})
       do
-        return Option.none()
+        return (Option.none)
     endfn
   endimpl
 endtype

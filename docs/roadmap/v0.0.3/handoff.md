@@ -1,6 +1,6 @@
 # v0.0.3 implementation handoff
 
-**Resume native qualification at M3 and syntax design at M4.** The release [gate](README.md#release-gate)
+**Resume native qualification at M3 and syntax implementation at M4.** The release [gate](README.md#release-gate)
 and the four milestone READMEs define scope. Each tracking row links to a
 guide. Read the brief, the common procedure below and the corresponding
 [Nexus validation lines](../nexus/plan-v0.0.3.md) together. Step numbers
@@ -21,6 +21,12 @@ its gate. The owner authorized local work without waiting for CI. M4 starts with
 change for anonymous enums, coordinated grammar and machine schemas,
 diagnostics and independent positive and negative vectors. Use the target grammar on the local integration branch. Keep the cutover
 local until its consumers agree. No release qualification is claimed.
+
+The [local checks](m4/data-checks.md) cover the value delimiters, plain
+imports and runtime prefix calls. Steps 01–03 remain open. Finish type
+applications, constructor patterns and selectors before treating the call
+cutover as complete. Recompute affected tool and native observations from
+the final syntax, including dependencies, spans and revision pins.
 
 Run `python -B docs/roadmap/check_design.py`,
 the offline [study checks](m4/study/README.md#reproduction-and-limits),

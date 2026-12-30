@@ -238,7 +238,7 @@ fn tokens<'a>(nodes: &[&'a CstNode], text: &str, next: &mut Vec<Work<'a>>) {
         if let Some(previous) = previous {
             let glued_after = matches!(previous, "(" | "{" | "[" | ".");
             let glued_before =
-                punctuation && matches!(token, ")" | "}" | "]" | ":" | ".");
+                punctuation && matches!(token, ")" | "}" | "]" | "(" | ":" | ".");
             if !glued_after && !glued_before {
                 written.push(' ');
             }

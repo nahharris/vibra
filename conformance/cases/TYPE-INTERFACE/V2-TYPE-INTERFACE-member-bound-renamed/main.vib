@@ -13,9 +13,9 @@ type Box of U8
       returns r: U
       given {U: Ordered}
       do
-        return Ordered.max(item other)
+        return (Ordered.max item other)
     endfn
   endimpl
 endtype
 
-fn main returns r: I32 do return Pick.pick(Box(0u8) 3i32 2i32) endfn
+fn main returns r: I32 do return (Pick.pick (Box 0u8) 3i32 2i32) endfn

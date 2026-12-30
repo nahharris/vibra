@@ -51,7 +51,7 @@ proc readStdinText
   returns outcome: Result(Str IoError)
   performs {StdinText}
   do
-    return await StdinText.read(grant 4096u64)
+    return await (StdinText.read grant 4096u64)
 endproc
 
 proc readStdinBytes
@@ -59,7 +59,7 @@ proc readStdinBytes
   returns outcome: Result(Bytes IoError)
   performs {StdinBytes}
   do
-    return await StdinBytes.read(grant 4096u64)
+    return await (StdinBytes.read grant 4096u64)
 endproc
 
 proc writeStdoutText
@@ -67,7 +67,7 @@ proc writeStdoutText
   returns outcome: Result(Void IoError)
   performs {StdoutText}
   do
-    return await StdoutText.write(grant value)
+    return await (StdoutText.write grant value)
 endproc
 
 proc writeStdoutBytes
@@ -75,7 +75,7 @@ proc writeStdoutBytes
   returns outcome: Result(Void IoError)
   performs {StdoutBytes}
   do
-    return await StdoutBytes.write(grant value)
+    return await (StdoutBytes.write grant value)
 endproc
 
 proc writeStderrText
@@ -83,7 +83,7 @@ proc writeStderrText
   returns outcome: Result(Void IoError)
   performs {StderrText}
   do
-    return await StderrText.write(grant value)
+    return await (StderrText.write grant value)
 endproc
 
 proc writeStderrBytes
@@ -91,7 +91,7 @@ proc writeStderrBytes
   returns outcome: Result(Void IoError)
   performs {StderrBytes}
   do
-    return await StderrBytes.write(grant value)
+    return await (StderrBytes.write grant value)
 endproc
 
 proc readFileBytes
@@ -99,7 +99,7 @@ proc readFileBytes
   returns outcome: Result(Bytes FsError)
   performs {DirReadBytes}
   do
-    return await DirReadBytes.read(grant at)
+    return await (DirReadBytes.read grant at)
 endproc
 
 proc readFileText
@@ -107,7 +107,7 @@ proc readFileText
   returns outcome: Result(Str FsError)
   performs {DirReadText}
   do
-    return await DirReadText.read(grant at)
+    return await (DirReadText.read grant at)
 endproc
 
 proc listEntries
@@ -115,7 +115,7 @@ proc listEntries
   returns outcome: Result(List(Str) FsError)
   performs {DirList}
   do
-    return await DirList.entries(grant at)
+    return await (DirList.entries grant at)
 endproc
 
 proc writeFileBytes
@@ -123,7 +123,7 @@ proc writeFileBytes
   returns outcome: Result(Void FsError)
   performs {DirWriteBytes}
   do
-    return await DirWriteBytes.write(grant at contents)
+    return await (DirWriteBytes.write grant at contents)
 endproc
 
 proc writeFileText
@@ -131,7 +131,7 @@ proc writeFileText
   returns outcome: Result(Void FsError)
   performs {DirWriteText}
   do
-    return await DirWriteText.write(grant at contents)
+    return await (DirWriteText.write grant at contents)
 endproc
 
 proc statEntry
@@ -139,7 +139,7 @@ proc statEntry
   returns outcome: Result(FsMetadata FsError)
   performs {DirStat}
   do
-    return await DirStat.stat(grant at)
+    return await (DirStat.stat grant at)
 endproc
 
 proc readVariable
@@ -147,7 +147,7 @@ proc readVariable
   returns outcome: Result(Str EnvError)
   performs {EnvReadVar}
   do
-    return await EnvReadVar.read(grant name)
+    return await (EnvReadVar.read grant name)
 endproc
 
 proc readArguments
@@ -155,7 +155,7 @@ proc readArguments
   returns outcome: Result(List(Str) EnvError)
   performs {EnvReadArgs}
   do
-    return await EnvReadArgs.read(grant)
+    return await (EnvReadArgs.read grant)
 endproc
 
 proc readWall
@@ -163,7 +163,7 @@ proc readWall
   returns outcome: Result(I64 TimeError)
   performs {WallClock}
   do
-    return await WallClock.read(grant)
+    return await (WallClock.read grant)
 endproc
 
 proc readMonotonic
@@ -171,7 +171,7 @@ proc readMonotonic
   returns outcome: Result(U64 TimeError)
   performs {MonotonicClock}
   do
-    return await MonotonicClock.read(grant)
+    return await (MonotonicClock.read grant)
 endproc
 
 proc generateBytes
@@ -179,5 +179,5 @@ proc generateBytes
   returns outcome: Result(Bytes RandomError)
   performs {RandomBytes}
   do
-    return await RandomBytes.generate(grant count)
+    return await (RandomBytes.generate grant count)
 endproc

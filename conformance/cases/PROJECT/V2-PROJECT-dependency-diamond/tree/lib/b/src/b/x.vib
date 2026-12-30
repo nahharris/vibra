@@ -5,5 +5,5 @@ fn one
   returns result: I32
   visibility @public
   do
-    return u.one(value)
+    return (u.one value)
 endfn

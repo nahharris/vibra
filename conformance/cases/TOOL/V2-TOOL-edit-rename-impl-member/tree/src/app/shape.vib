@@ -8,6 +8,6 @@ interface Shape
     takes {value: Self}
     returns n: I32
     do
-      return I32.add(Shape.area(value) Shape.area(value))
+      return (I32.add (Shape.area value) (Shape.area value))
   endfn
 endinterface

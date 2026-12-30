@@ -8,10 +8,10 @@ fn same(T)
   given {T: Encodable}
   do
     let check: Fn({T T} Void) be assert.equal endlet
-    check(expected actual)
+    (check expected actual)
     return void
 endfn
 
-test "ints" do same(1i32 1i32) endtest
+test "ints" do (same 1i32 1i32) endtest
 
-test "texts" do same(Point(x = 1i32 y = 2i32) Point(x = 2i32 y = 2i32)) endtest
+test "texts" do (same (Point x = 1i32 y = 2i32) (Point x = 2i32 y = 2i32)) endtest

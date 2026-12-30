@@ -31,8 +31,8 @@ proc listNotes
   performs {DirList}
   visibility @public
   do
-    let Result.ok(value = here) be RelativePath([]) endlet
-    return await DirList.entries(list here)
+    let Result.ok(value = here) be (RelativePath []) endlet
+    return await (DirList.entries list here)
 endproc
 
 // Each of `names` read through `reader`, in order, added to `tally`. A name
@@ -43,9 +43,9 @@ proc readNotes
   performs {DirReadText}
   visibility @public
   do
-    let Option.some(value = {name rest}) be Iter.next(names) else return tally endlet
-    let next be await readNote(reader name tally) endlet
-    return await readNotes(reader rest next)
+    let Option.some(value = {name rest}) be (Iter.next names) else return tally endlet
+    let next be await (readNote reader name tally) endlet
+    return await (readNotes reader rest next)
 endproc
 
 // One name read through `reader` and added to `tally`.
@@ -55,28 +55,28 @@ proc readNote
   performs {DirReadText}
   do
     let Tally(counts = counts shown = shown logged = logged) be tally endlet
-    let Result.ok(value = at) be RelativePath([name]) else
-      return Tally(
+    let Result.ok(value = at) be (RelativePath [name]) else
+      return (Tally
         counts = counts
         shown = shown
-        logged = line(logged name "not a relative path")
+        logged = (line logged name "not a relative path")
       )
     endlet
-    let outcome be await DirReadText.read(reader at) endlet
+    let outcome be await (DirReadText.read reader at) endlet
     match outcome
       case Result.ok(value = text)
-        let count be lines.countLines(text) endlet
-        let counted be Str.concat(From.convert(count) " lines") endlet
-        return Tally(
-          counts = List.append(counts count)
-          shown = line(shown title(name) counted)
-          logged = line(logged name counted)
+        let count be (lines.countLines text) endlet
+        let counted be (Str.concat (From.convert count) " lines") endlet
+        return (Tally
+          counts = (List.append counts count)
+          shown = (line shown (title name) counted)
+          logged = (line logged name counted)
         )
       case Result.err(error = error)
-        return Tally(
+        return (Tally
           counts = counts
           shown = shown
-          logged = line(logged title(name) describe(error))
+          logged = (line logged (title name) (describe error))
         )
     endmatch
 endproc
@@ -95,8 +95,8 @@ proc record
   visibility @public
   do
     let Tally(counts = _ shown = _ logged = logged) be tally endlet
-    let summarized be Str.concat(metric.render(summary) "\n") endlet
-    return await sink(Str.concat(logged Str.concat(summarized metricLine)))
+    let summarized be (Str.concat (metric.render summary) "\n") endlet
+    return await (sink (Str.concat logged (Str.concat summarized metricLine)))
 endproc
 
 // A note's name without its extension, or the whole name when it has none.
@@ -104,7 +104,7 @@ fn title
   takes {name: Str}
   returns shown: Str
   do
-    let Result.ok(value = stem) be paths.noteName(name) else return name endlet
+    let Result.ok(value = stem) be (paths.noteName name) else return name endlet
     return stem
 endfn
 
@@ -114,7 +114,7 @@ fn line
   returns longer: Str
   visibility @public
   do
-    return Str.concat(text Str.concat(name Str.concat(": " Str.concat(what "\n"))))
+    return (Str.concat text (Str.concat name (Str.concat ": " (Str.concat what "\n"))))
 endfn
 
 // A filesystem error in words.

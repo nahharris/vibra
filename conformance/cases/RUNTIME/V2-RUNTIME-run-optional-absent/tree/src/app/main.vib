@@ -11,8 +11,8 @@ proc main
   do
     match metrics
       case Option.none()
-        return ExitCode(0u8)
+        return (ExitCode 0u8)
       case _
-        return ExitCode(1u8)
+        return (ExitCode 1u8)
     endmatch
 endproc

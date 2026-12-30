@@ -1,8 +1,8 @@
 fn main
   returns r: Str
   do
-    let p: Printable be User(name = "Ada" id = UserId(1u64)) endlet
-    return Printable.render(p)
+    let p: Printable be (User name = "Ada" id = (UserId 1u64)) endlet
+    return (Printable.render p)
 endfn
 
 interface Printable

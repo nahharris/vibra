@@ -7,7 +7,7 @@ type Key of {reader: DirReadText rank: I32}
       takes {left: Self right: Self}
       returns same: Bool
       do
-        return Equatable.equal(left.rank right.rank)
+        return (Equatable.equal left.rank right.rank)
     endfn
   endimpl
   impl Ordered
@@ -15,7 +15,7 @@ type Key of {reader: DirReadText rank: I32}
       takes {left: Self right: Self}
       returns order: Ordering
       do
-        return Ordered.compare(left.rank right.rank)
+        return (Ordered.compare left.rank right.rank)
     endfn
   endimpl
 endtype

@@ -6,11 +6,11 @@ fn isPositive
   takes {value: I32}
   returns ok: Bool
   do
-    return Ordered.greater(value 0i32)
+    return (Ordered.greater value 0i32)
 endfn
 
 fn zero
   returns made: Positive
   do
-    return Positive(0i32)
+    return (Positive 0i32)
 endfn

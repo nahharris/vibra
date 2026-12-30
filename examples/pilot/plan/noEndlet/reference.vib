@@ -7,11 +7,11 @@ use @std.fs.RelativePath
 proc emit
   takes {enabled: Bool writer: DirWriteText at: RelativePath contents: Str}
   returns outcome: Result(Void FsError)
-  requires enabled else Result.ok(value = void)
+  requires enabled else (Result.ok value = void)
   performs {DirWriteText}
   visibility @public
   do
-    return await DirWriteText.write(writer at contents)
+    return await (DirWriteText.write writer at contents)
 endproc
 
 fn prepare
@@ -19,7 +19,7 @@ fn prepare
   returns plan: Intent(Result(Void FsError) {DirWriteText})
   visibility @public
   do
-    return emit(enabled writer at contents)
+    return (emit enabled writer at contents)
 endfn
 
 proc runTwice
@@ -28,7 +28,7 @@ proc runTwice
   performs {DirWriteText}
   visibility @public
   do
-    let plan be prepare(enabled writer at contents)
+    let plan be (prepare enabled writer at contents)
     try await plan
     try await plan
     return Result.ok(value: 2u32)

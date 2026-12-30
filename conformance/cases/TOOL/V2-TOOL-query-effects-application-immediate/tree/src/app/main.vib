@@ -11,5 +11,5 @@ proc copyNote
   returns outcome: Result(Void FsError)
   performs {DirReadText DirWriteText}
   do
-    return await DirWriteText.write(writer path try await DirReadText.read(reader path))
+    return await (DirWriteText.write writer path try await (DirReadText.read reader path))
 endproc

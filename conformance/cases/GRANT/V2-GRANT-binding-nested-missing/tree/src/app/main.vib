@@ -2,4 +2,4 @@ use @std.fs.DirReadText
 
 use @std.process.ExitCode
 
-proc main takes {logs: {app: {reader: DirReadText}}} returns code: ExitCode do return ExitCode(0u8) endproc
+proc main takes {logs: {app: {reader: DirReadText}}} returns code: ExitCode do return (ExitCode 0u8) endproc

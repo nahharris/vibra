@@ -1,4 +1,4 @@
-fn main returns r: U8 do let o: Option(U8) be none() endlet match o case Option.none() return 1u8 case _ return 0u8 endmatch endfn
+fn main returns r: U8 do let o: Option(U8) be (none) endlet match o case Option.none() return 1u8 case _ return 0u8 endmatch endfn
 
 interface Feed(S)
   given {S: Ordered}
@@ -9,4 +9,4 @@ interface Feed(S)
 endinterface
 
 type Plain of U8 endtype
-fn none(T) returns r: Option(T) given {T: Ordered} do return Option.none() endfn
+fn none(T) returns r: Option(T) given {T: Ordered} do return (Option.none) endfn

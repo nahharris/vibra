@@ -11,7 +11,7 @@ interface Pad
     labelled {extra: U8 be 1u8}
     returns r: U8
     do
-      return U8.add(Pad.pad(value) extra)
+      return (U8.add (Pad.pad value) extra)
   endfn
 endinterface
 

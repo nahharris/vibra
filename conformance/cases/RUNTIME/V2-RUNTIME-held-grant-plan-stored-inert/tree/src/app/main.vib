@@ -20,19 +20,19 @@ type Model of U8
       takes {grant: Self at: RelativePath}
       returns outcome: Result(Str FsError)
       do
-        return Result.err(error = FsError.notFound())
+        return (Result.err error = (FsError.notFound))
     endproc
     fn restrict
       takes {grant: Self policy: FsPolicy}
       returns narrowed: Result(Self ScopeError)
       do
-        return Result.ok(value = grant)
+        return (Result.ok value = grant)
     endfn
     fn sub
       takes {grant: Self prefix: RelativePath}
       returns narrowed: Result(Self ScopeError)
       do
-        return Result.ok(value = grant)
+        return (Result.ok value = grant)
     endfn
     fn limit
       takes {grant: Self limits: GrantLimits}
@@ -54,7 +54,7 @@ fn prepare
   takes {notes: DirReadText model: DirReadText at: RelativePath}
   returns plans: Plans
   do
-    return Plans(grant = DirReadText.read(notes at) model = DirReadText.read(model at))
+    return (Plans grant = (DirReadText.read notes at) model = (DirReadText.read model at))
 endfn
 
 proc main
@@ -62,11 +62,11 @@ proc main
   returns code: ExitCode
   performs {DirReadText}
   do
-    let Result.ok(value = at) be RelativePath(["a.txt"]) endlet
-    let model: DirReadText be Model(1u8) endlet
-    let plans be prepare(notes model at) endlet
+    let Result.ok(value = at) be (RelativePath ["a.txt"]) endlet
+    let model: DirReadText be (Model 1u8) endlet
+    let plans be (prepare notes model at) endlet
     let Result.err(error = _) be await plans.model else
-      return ExitCode(2u8)
+      return (ExitCode 2u8)
     endlet
-    return ExitCode(0u8)
+    return (ExitCode 0u8)
 endproc

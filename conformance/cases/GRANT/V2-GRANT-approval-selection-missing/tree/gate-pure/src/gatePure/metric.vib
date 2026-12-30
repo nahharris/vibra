@@ -7,7 +7,7 @@ fn summarize
   returns summary: Summary
   visibility @public
   do
-    return Iter.fold(counts Summary(notes = 0u64 lines = 0u64 longest = 0u64) add)
+    return (Iter.fold counts (Summary notes = 0u64 lines = 0u64 longest = 0u64) add)
 endfn
 
 fn add
@@ -15,10 +15,10 @@ fn add
   returns next: Summary
   do
     let Summary(notes = notes lines = lines longest = longest) be summary endlet
-    let widest be larger(count longest) endlet
-    return Summary(
-      notes = U64.add(notes 1u64)
-      lines = U64.add(lines count)
+    let widest be (larger count longest) endlet
+    return (Summary
+      notes = (U64.add notes 1u64)
+      lines = (U64.add lines count)
       longest = widest
     )
 endfn
@@ -27,17 +27,17 @@ fn larger
   takes {left: U64 right: U64}
   returns largest: U64
   do
-    if Ordered.greater(left right) then return left endif
+    if (Ordered.greater left right) then return left endif
     return right
 endfn
 
 fn perNote
   takes {lines: U64 notes: U64}
   returns mean: U64
-  requires Ordered.greater(notes 0u64)
+  requires (Ordered.greater notes 0u64)
   visibility @public
   do
-    let Result.ok(value = mean) be U64.divChecked(lines notes) else return 0u64 endlet
+    let Result.ok(value = mean) be (U64.divChecked lines notes) else return 0u64 endlet
     return mean
 endfn
 
@@ -47,10 +47,10 @@ fn meanLines
   visibility @public
   do
     let Summary(notes = notes lines = lines longest = _) be summary endlet
-    if Ordered.greater(notes 0u64) then
-      return Option.some(value = perNote(lines notes))
+    if (Ordered.greater notes 0u64) then
+      return (Option.some value = (perNote lines notes))
     endif
-    return Option.none()
+    return (Option.none)
 endfn
 
 fn render
@@ -59,6 +59,6 @@ fn render
   visibility @public
   do
     let Summary(notes = notes lines = lines longest = _) be summary endlet
-    let counted be Str.concat(From.convert(notes) " notes, ") endlet
-    return Str.concat(counted Str.concat(From.convert(lines) " lines"))
+    let counted be (Str.concat (From.convert notes) " notes, ") endlet
+    return (Str.concat counted (Str.concat (From.convert lines) " lines"))
 endfn

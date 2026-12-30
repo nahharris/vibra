@@ -13,4 +13,4 @@ type Box of U8
   endimpl
 endtype
 
-fn main returns r: U8 do return Feed.feed(Box(0u8) 1u8) endfn
+fn main returns r: U8 do return (Feed.feed (Box 0u8) 1u8) endfn

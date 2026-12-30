@@ -20,5 +20,5 @@ fn show
   takes {x: Box}
   returns text: Str
   do
-    return Feed.feed(x @"A")
+    return (Feed.feed x @"A")
 endfn

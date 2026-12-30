@@ -24,10 +24,10 @@ type Box of U8
   endimpl
 endtype
 
-fn get(S T) takes {s: S} returns r: T given {S: Read(T)} do return Read.read(s) endfn
+fn get(S T) takes {s: S} returns r: T given {S: Read(T)} do return (Read.read s) endfn
 
 fn main returns r: {U8 U16} do
-  let a: U8 be get(Box(0u8)) endlet
-  let b: U16 be get(Box(0u8)) endlet
+  let a: U8 be (get (Box 0u8)) endlet
+  let b: U16 be (get (Box 0u8)) endlet
   return {a b}
 endfn

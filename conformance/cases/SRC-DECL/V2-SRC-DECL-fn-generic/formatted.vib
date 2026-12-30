@@ -3,5 +3,5 @@ fn first(T)
   returns head: Option(T)
   visibility @public
   do
-    return items(0u64)
+    return (items 0u64)
 endfn

@@ -14,4 +14,4 @@ endinterface
 interface Shown
   fn show takes {value: Self} returns text: Str endfn
 endinterface
-test "row" performs {Log} do assert.true(true) endtest
+test "row" performs {Log} do (assert.true true) endtest

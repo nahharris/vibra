@@ -1,7 +1,7 @@
 fn main
   returns r: I32
   do
-    let c: Celsius be make([]) endlet
+    let c: Celsius be (make []) endlet
     return 1i32
 endfn
 
@@ -10,11 +10,11 @@ fn make(T S)
   returns r: T
   given {T: From(S)}
   do
-    match Iter.next(sources)
+    match (Iter.next sources)
       case Option.some(value = {first _})
-        return From.convert(first)
+        return (From.convert first)
       case Option.none()
-        return make(sources)
+        return (make sources)
     endmatch
 endfn
 
@@ -24,7 +24,7 @@ type Celsius of I32
       takes {value: I32}
       returns converted: Self
       do
-        return Celsius(value)
+        return (Celsius value)
     endfn
   endimpl
 endtype
