@@ -16,4 +16,4 @@ code = "@pattern.nonExhaustive"
 level = "@error"
 source = "src/app/main.vib"
 span = { start = 93, end = 192 }
-notes = ["{Bool.false() Bool.false()}"]
+notes = ["{(Bool.false) (Bool.false)}"]

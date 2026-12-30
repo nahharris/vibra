@@ -1254,7 +1254,9 @@ fn case_signature(definition: &TypeDefinition, name: &str) -> Result<String, Omi
     let case = definition
         .case(name)
         .ok_or_else(|| Omission::new("the checked type has no such case"))?;
-    let type_info = if case.fields.is_empty() {
+    let type_info = if let Some(arg) = case.positional() {
+        Type::Tuple(vec![arg.clone()])
+    } else if case.fields.is_empty() {
         Type::Tuple(Vec::new())
     } else {
         Type::Record(

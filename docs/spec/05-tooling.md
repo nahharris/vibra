@@ -805,7 +805,7 @@ A `@claim.v2` record has these fields, in this order:
 | `access` | atom | `@public` or `@private` |
 | `representationAccess` | optional atom | `@public` or `@private`, for a type: the access of its representation |
 | `signature` | optional [signature record](06-runtime.md#open-signatures) | for a callable, a type, an interface, or a module value: its binders with their bounds, its receiver slot, and its type when it has one |
-| `order` | optional list of `Str` | for a type, the names of the fields of the record written after `of`, or of its cases, in declaration order, empty for any other body; for a case, the names of its fields in declaration order, empty for a case without fields; absent for every other declaration |
+| `order` | optional list of `Str` | for a type, the names of the fields of the record written after `=`, or of its cases, in declaration order, empty for any other body; for a case, the names of its fields in declaration order, empty for a nullary or positional case; absent for every other declaration |
 | `defaults` | dict from `Str` label to `Str` | the canonical source text of the constant default of each labelled parameter; written even when empty |
 | `guards` | list of `{kind: Atom predicate: Str consequence: Str}` in written order | `consequence` optional; `kind` one of `@requires`, `@ensures`, `@where`; each text the canonical source of the expression |
 | `implementations` | list of [implementation records](06-runtime.md#open-signatures) | every implementation written in the declaration, sorted by the canonical bytes of `contract`, then of `receiver` |

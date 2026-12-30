@@ -1374,7 +1374,7 @@ a security proof, or the clean-machine acceptance of the CLI.
 
 Not part of this language, and not accepted under any compatibility mode:
 
-- untagged unions and anonymous enums;
+- untagged unions and implicit union inference;
 - type ascription and `as` narrowing;
 - tuple indexing and variadic calls;
 - loops and assignment;

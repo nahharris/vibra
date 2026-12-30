@@ -728,7 +728,15 @@ impl<'a> BodyChecker<'_, 'a> {
         };
         let fields = declared.unwrap_or_default();
         let fieldless = data.case(case).is_some_and(|known| known.fields.is_none());
-        let shape = if fieldless {
+        let single =
+            matches!(fields.as_slice(),[(key,_)] if key==vibra_ir::Case::POSITIONAL);
+        let shape = if single {
+            (positional.len() == 1 && labelled.is_empty())
+                .then(|| (vec![vibra_ir::Case::POSITIONAL.to_owned()], vec![0]))
+                .ok_or_else(|| {
+                    format!("the case `{case}` takes one positional pattern")
+                })
+        } else if fieldless {
             (positional.is_empty() && labelled.is_empty())
                 .then(|| (Vec::new(), Vec::new()))
                 .ok_or_else(|| format!("the case `{case}` has no fields"))
@@ -752,10 +760,11 @@ impl<'a> BodyChecker<'_, 'a> {
         if self.hidden(owner, path_span) {
             return (Kind::Error, unknown());
         }
-        let children = labelled
+        let children = positional
             .iter()
+            .chain(labelled.iter().map(|(_, pat)| pat))
             .zip(&positions)
-            .map(|((_, pattern), position)| {
+            .map(|(pattern, position)| {
                 let field = fields
                     .get(*position)
                     .map(|(_, field)| field.instantiate(&arguments));

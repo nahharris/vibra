@@ -16,4 +16,4 @@ code = "@pattern.nonExhaustive"
 level = "@error"
 source = "src/app/main.vib"
 span = { start = 87, end = 223 }
-notes = ["Option.some(value: Shape.empty())"]
+notes = ["(Option.some value = (Shape.empty))"]

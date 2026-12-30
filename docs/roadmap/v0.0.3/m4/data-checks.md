@@ -209,6 +209,11 @@ all 21 unit and 65 integration tests. Refreshed five changed declaration
 layouts, checked a second formatting pass and reran all 77 SRC-DECL
 cases with the rebuilt conformance library. All passed.
 
+Six focused checker tests and all 41 TYPE-CONTROL match cases passed
+after distinguishing positional enum payloads from labelled and empty
+cases. The checker tests include tuple destructuring, generic substitution,
+invalid arity and positional value encoding.
+
 ## Remaining checks
 
 Revisit fixtures with embedded source, edits, origin maps, approvals and

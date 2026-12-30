@@ -1489,7 +1489,14 @@ impl<'a> Program<'a> {
                 for case in cases {
                     let name = case.name().ok_or(NoType::Unresolved)?.text().to_owned();
                     let fields = match case.fields() {
-                        None => None,
+                        None => case
+                            .positional()
+                            .map(|ty| {
+                                self.written(module, ty, scope).map(|ty| {
+                                    vec![(vibra_ir::Case::POSITIONAL.to_owned(), ty)]
+                                })
+                            })
+                            .transpose()?,
                         Some(fields) => Some(
                             fields
                                 .into_iter()

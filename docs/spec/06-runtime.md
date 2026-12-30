@@ -399,8 +399,12 @@ Three core types are used below:
 | `ArithmeticError` | `overflow`, `divisionByZero`, `invalidShift` |
 | `ConversionError` | `outOfRange`, `invalidFormat`, `unrepresentable` |
 
-A case without fields is constructed by a call with no arguments, such as
-`Ordering.less()`.
+A case with a written `{}` payload MUST be constructed by a call with
+no arguments, such as `(Ordering.less)`. A record payload supplies named
+fields. Every other payload supplies one positional argument. The case
+signature records these shapes as the empty tuple, the record, or a
+one-element tuple containing the payload type, respectively. Substitution
+MUST preserve the slot shape.
 
 ### Integer operations
 
@@ -875,7 +879,7 @@ record. Every other compound value is one of these closed records:
 | list | `kind = @list`; `values`: list of encoded elements in order |
 | dict | `kind = @dict`; `entries`: list of entries in `Ordered` key order, each the encoding of the anonymous tuple of its key and value, `{kind = @tuple values = [k v]}` |
 | record | `kind = @record`; `typeInfo: T`, present only for a declared record; `fields`: record of encoded fields |
-| variant | `kind = @enum`; `typeInfo: T`; `variant`: the case name as an atom; `payload`: a record of the case's encoded fields in declaration order, only for a case that has fields |
+| variant | `kind = @enum`; `typeInfo: T`; `variant`: the case name as an atom; omit both payload keys for an empty case, use `payload` for the record of named fields in declaration order, or `argument` for the single encoded positional argument |
 | wrapper | `kind = @wrapper`; `typeInfo: T`; `value`: the encoded representation |
 | interface value | `kind = @interface`; `held`: the held value's complete observation, the record `{format = @value.v2 typeInfo = T value = v}` of its concrete type |
 
@@ -888,7 +892,9 @@ record. Every other compound value is one of these closed records:
   field, because the observation's own type already gives its shape.
 - Declared fields and cases keep declaration order. Anonymous record fields
   use canonical name order. A variant's `payload` has no `kind` and no
-  `typeInfo` of its own: `payload: {radius: 1.5f64}`.
+  `typeInfo` of its own. For example, `payload = {radius = 1.5f64}`
+  and `argument = 1.5f64` encode different case shapes. An encoder MUST
+  never invent a field name for a positional slot.
 - A case name is the resolved source name.
 - `Bool` has no form of its own. A `Bool` value is the variant record of
   its declaration, `{kind = @enum typeInfo = T variant = @true}` or

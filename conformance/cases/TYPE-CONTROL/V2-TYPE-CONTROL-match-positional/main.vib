@@ -1,0 +1,14 @@
+type Box = enum {some: T empty: {}} generic {T} endtype
+
+fn read {box: (Box {x: I32})} r: I32
+  do
+    match box
+      case (Box.some item) do return item.x endcase
+      case (Box.empty) do return 1i32 endcase
+    endmatch
+endfn
+
+fn main {} r: {I32 I32}
+  do
+    return {(read (Box.some {x = 4i32})) (read (Box.empty))}
+endfn
