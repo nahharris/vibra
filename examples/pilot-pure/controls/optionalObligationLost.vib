@@ -1,6 +1,5 @@
 fn mapOptional(A B)
-  takes {item: (Option A) f: (Fn {A} B)}
-  returns mapped: (Option B)
+  {item: (Option A) f: (Fn {A} B)} mapped: (Option B)
   do
     return match item
       case (Option.some value = value)
@@ -11,16 +10,14 @@ fn mapOptional(A B)
 endfn
 
 fn strictPositive
-  takes {value: I32}
-  returns same: I32
+  {value: I32} same: I32
   requires (Ordered.greater value 0i32)
   do
     return value
 endfn
 
 fn lost
-  takes {item: (Option I32)}
-  returns mapped: (Option I32)
+  {item: (Option I32)} mapped: (Option I32)
   do
     return (mapOptional item strictPositive)
 endfn

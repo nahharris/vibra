@@ -19,7 +19,7 @@ use @std.fs.RelativePath
 use @pilot.reader
 
 test "no reader gives the fallback"
-  performs {DirReadText}
+  {} performs {DirReadText}
   do
     let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet
     (assert.equal
@@ -29,7 +29,7 @@ test "no reader gives the fallback"
 endtest
 
 test "a reader reads the file"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld DirReadText}
   do
     let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet
@@ -42,7 +42,7 @@ test "a reader reads the file"
 endtest
 
 test "a missing file is the error, not the fallback"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld DirReadText}
   do
     let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet
@@ -54,7 +54,7 @@ test "a missing file is the error, not the fallback"
 endtest
 
 test "a path outside the reader's policy is denied"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld DirReadText}
   do
     let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet
@@ -69,8 +69,7 @@ endtest
 // The reader limited to the file `b.txt`, or the reader itself if the
 // restriction is refused.
 fn onlyB
-  takes {grant: DirReadText}
-  returns narrowed: DirReadText
+  {grant: DirReadText} narrowed: DirReadText
   do
     let (Result.ok value = here) be (RelativePath []) endlet
     let policy be
@@ -88,7 +87,7 @@ fn onlyB
 endfn
 
 test "an empty file reads as empty text"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld DirReadText}
   do
     let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet

@@ -3,8 +3,7 @@ use @std.process.ExitCode
 type Part of {name: Str unitCents: U64 count: U64}
   impl Priced
     fn cents
-      takes {value: Self}
-      returns r: U64
+      {value: Self} r: U64
       do
         return (U64.mul value.unitCents value.count)
     endfn
@@ -13,12 +12,10 @@ endtype
 
 interface Priced
   fn cents
-    takes {value: Self}
-    returns r: U64
+    {value: Self} r: U64
   endfn
   fn above
-    takes {value: Self limit: U64}
-    returns r: Bool
+    {value: Self limit: U64} r: Bool
     do
       match (Ordered.compare (Priced.cents value) limit)
         case (Ordering.greater)
@@ -30,8 +27,7 @@ interface Priced
 endinterface
 
 fn walk
-  takes {line: Part rounds: U64}
-  returns r: U64
+  {line: Part rounds: U64} r: U64
   do
     let (Result.ok value = left) be (U64.subChecked rounds 1u64) else
       return line.count
@@ -45,8 +41,7 @@ endfn
 type Service of {name: Str hours: U64}
   impl Priced
     fn cents
-      takes {value: Self}
-      returns r: U64
+      {value: Self} r: U64
       do
         return (U64.mul value.hours 9000u64)
     endfn
@@ -54,16 +49,14 @@ type Service of {name: Str hours: U64}
 endtype
 
 fn total(T)
-  takes {items: (List T)}
-  returns r: U64
+  {items: (List T)} r: U64
   given {T: Priced}
   do
     return (Iter.fold
       items
       0u64
       lambda
-        takes {sum: U64 item: T}
-        returns r: U64
+        {sum: U64 item: T} r: U64
         do
           return (U64.add sum (Priced.cents item))
       endlambda
@@ -73,8 +66,7 @@ endfn
 type Sku of U32
   impl Ordered
     fn compare
-      takes {left: Self right: Self}
-      returns r: Ordering
+      {left: Self right: Self} r: Ordering
       do
         let (Sku a) be left endlet
         let (Sku b) be right endlet
@@ -83,8 +75,7 @@ type Sku of U32
   endimpl
   impl Equatable
     fn equal
-      takes {left: Self right: Self}
-      returns r: Bool
+      {left: Self right: Self} r: Bool
       do
         let (Sku a) be left endlet
         let (Sku b) be right endlet
@@ -99,8 +90,7 @@ type StockError
 endtype
 
 fn reserve
-  takes {stock: (Dict Sku U64) key: Sku wanted: U64}
-  returns r: (Result U64 StockError)
+  {stock: (Dict Sku U64) key: Sku wanted: U64} r: (Result U64 StockError)
   do
     let (Option.some value = held) be (stock key) else
       return (Result.err error = (StockError.unknown key = key))
@@ -115,8 +105,7 @@ type Stack of {items: (List Part)}
   impl Iter
     type Item of Part endtype
     fn next
-      takes {value: Self}
-      returns r: (Option {Part Self})
+      {value: Self} r: (Option {Part Self})
       do
         let (Result.ok value = last) be (U64.subChecked (List.length value.items) 1u64) else
           return (Option.none)
@@ -133,14 +122,13 @@ type Stack of {items: (List Part)}
 endtype
 
 fn push
-  takes {s: Stack p: Part}
-  returns r: Stack
+  {s: Stack p: Part} r: Stack
   do
     return (Stack items = (List.append s.items p))
 endfn
 
 fn demo
-  returns r: Bool
+  {} r: Bool
   do
     let bolt be (Part name = "bolt" unitCents = 25u64 count = 40u64) endlet
     let gear be (Part name = "gear" unitCents = 1200u64 count = 2u64) endlet
@@ -177,15 +165,13 @@ fn demo
           (Iter.filter
             stack
             lambda
-              takes {p: Part}
-              returns r: Bool
+              {p: Part} r: Bool
               do
                 return (Priced.above p 500u64)
             endlambda
           )
           lambda
-            takes {p: Part}
-            returns r: Str
+            {p: Part} r: Str
             do
               return p.name
           endlambda
@@ -200,7 +186,7 @@ fn demo
 endfn
 
 proc main
-  returns code: ExitCode
+  {} code: ExitCode
   visibility @public
   do
     if (demo) do return (ExitCode 0u8) else return (ExitCode 1u8) endif

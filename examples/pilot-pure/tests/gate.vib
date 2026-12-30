@@ -3,7 +3,7 @@ use @std.assert
 use @pilot.gate
 
 test "a disabled gate refuses"
-  do
+  {} do
     (assert.equal
       (Result.err error = (gate.GateError.disabled))
       (gate.viaGate gate.gateAmount false 4i32)
@@ -11,12 +11,12 @@ test "a disabled gate refuses"
 endtest
 
 test "an enabled gate passes a positive amount"
-  do
+  {} do
     (assert.equal (Result.ok value = 4i32) (gate.viaGate gate.gateAmount true 4i32))
 endtest
 
 test "an enabled gate refuses an amount that is not positive"
-  do
+  {} do
     (assert.equal
       (Result.err error = (gate.GateError.nonPositive))
       (gate.viaGate gate.gateAmount true -4i32)

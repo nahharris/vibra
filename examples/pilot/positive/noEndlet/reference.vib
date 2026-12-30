@@ -9,16 +9,14 @@ type Positive of I32
 endtype
 
 fn isPositive
-  takes {value: I32}
-  returns ok: Bool
+  {value: I32} ok: Bool
   visibility @public
   do
     return (Ordered.greater value 0i32)
 endfn
 
 fn makePositive
-  takes {raw: I32}
-  returns made: (Result Positive PositiveError)
+  {raw: I32} made: (Result Positive PositiveError)
   visibility @public
   do
     if (isPositive raw) do return (Result.ok value = (Positive raw)) endif
@@ -26,8 +24,7 @@ fn makePositive
 endfn
 
 fn readPositive
-  takes {(Positive inner): Positive}
-  returns value: I32
+  {(Positive inner): Positive} value: I32
   ensures (isPositive value)
   visibility @public
   do

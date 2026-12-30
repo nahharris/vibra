@@ -1,6 +1,5 @@
 fn countLines
-  takes {text: Str}
-  returns count: U64
+  {text: Str} count: U64
   visibility @public
   do
     let (Str scalars) be text endlet
@@ -10,8 +9,7 @@ fn countLines
 endfn
 
 fn step
-  takes {state: {U64 Bool} scalar: Char}
-  returns next: {U64 Bool}
+  {state: {U64 Bool} scalar: Char} next: {U64 Bool}
   do
     let {breaks _} be state endlet
     if (Equatable.equal scalar '\n') do return {(U64.add breaks 1u64) false} endif

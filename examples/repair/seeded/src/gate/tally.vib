@@ -26,8 +26,7 @@ endtype
 
 // The names of the entries of the directory `list` holds.
 proc listNotes
-  takes {list: DirList}
-  returns names: (Result (List Str) FsError)
+  {list: DirList} names: (Result (List Str) FsError)
   performs {DirList}
   visibility @public
   do
@@ -38,8 +37,7 @@ endproc
 // Each of `names` read through `reader`, in order, added to `tally`. A name
 // whose read fails is logged with its error and not counted.
 proc readNotes
-  takes {reader: DirReadText names: (List Str) tally: Tally}
-  returns read: Tally
+  {reader: DirReadText names: (List Str) tally: Tally} read: Tally
   performs {DirReadText}
   visibility @public
   do
@@ -50,8 +48,7 @@ endproc
 
 // One name read through `reader` and added to `tally`.
 proc readNote
-  takes {reader: DirReadText name: Str tally: Tally}
-  returns read: Tally
+  {reader: DirReadText name: Str tally: Tally} read: Tally
   performs {DirReadText}
   do
     let (Tally counts = counts shown = shown logged = logged) be tally endlet
@@ -84,13 +81,12 @@ endproc
 // The log of a tally: its lines, the summary, and the line of the metric.
 // `sink` is the only way the log reaches a file.
 proc record
-  takes {
+  {
     tally: Tally
     summary: metric.Summary
     metricLine: Str
     sink: (Proc {Str} (Result Void FsError) {DirWriteText})
-  }
-  returns outcome: (Result Void FsError)
+  } outcome: (Result Void FsError)
   performs {DirWriteText}
   visibility @public
   do
@@ -101,8 +97,7 @@ endproc
 
 // A note's name without its extension, or the whole name when it has none.
 fn title
-  takes {name: Str}
-  returns shown: Str
+  {name: Str} shown: Str
   do
     let (Result.ok value = stem) be (paths.noteName name) else return name endlet
     return stem
@@ -110,8 +105,7 @@ endfn
 
 // `text` followed by the line `name: what`.
 fn line
-  takes {text: Str name: Str what: Str}
-  returns longer: Str
+  {text: Str name: Str what: Str} longer: Str
   visibility @public
   do
     return (Str.concat text (Str.concat name (Str.concat ": " (Str.concat what "\n"))))
@@ -119,8 +113,7 @@ endfn
 
 // A filesystem error in words.
 fn describe
-  takes {error: FsError}
-  returns text: Str
+  {error: FsError} text: Str
   visibility @public
   do
     return match error

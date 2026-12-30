@@ -13,8 +13,7 @@ use @stats.count
 // The first argument supplies the directory at startup. Pass the file
 // name separately so the program never needs an unrestricted path.
 proc main
-  takes {args: EnvReadArgs notes: DirReadText out: StdoutText}
-  returns code: ExitCode
+  {args: EnvReadArgs notes: DirReadText out: StdoutText} code: ExitCode
   performs {EnvReadArgs DirReadText StdoutText}
   visibility @public
   do

@@ -4,8 +4,7 @@ endtype
 
 // Completed lines, word starts, widest line, current width and word state.
 fn step
-  takes {state: {U64 U64 U64 U64 Bool} scalar: Char}
-  returns next: {U64 U64 U64 U64 Bool}
+  {state: {U64 U64 U64 U64 Bool} scalar: Char} next: {U64 U64 U64 U64 Bool}
   do
     let {lines words widest width inside} be state endlet
     if (Equatable.equal scalar '\n') do
@@ -21,16 +20,14 @@ fn step
 endfn
 
 fn larger
-  takes {left: U64 right: U64}
-  returns largest: U64
+  {left: U64 right: U64} largest: U64
   do
     if (Ordered.greater left right) do return left endif
     return right
 endfn
 
 fn summarize
-  takes {source: Str}
-  returns summary: Summary
+  {source: Str} summary: Summary
   visibility @public
   do
     let (Str scalars) be source endlet
@@ -43,8 +40,7 @@ fn summarize
 endfn
 
 fn countWords
-  takes {line: Str}
-  returns total: U64
+  {line: Str} total: U64
   visibility @public
   do
     let (Summary lines = _ words = words longest = _) be (summarize line) endlet
@@ -52,15 +48,13 @@ fn countWords
 endfn
 
 fn field
-  takes {label: Str value: U64}
-  returns text: Str
+  {label: Str value: U64} text: Str
   do
     return (Str.concat label (Str.concat (From.convert value) "\n"))
 endfn
 
 fn render
-  takes {summary: Summary}
-  returns text: Str
+  {summary: Summary} text: Str
   visibility @public
   do
     let (Summary lines = lines words = words longest = longest) be summary endlet

@@ -3,8 +3,7 @@ use @std.process.ExitCode
 use @std.io.StdoutText
 
 proc writeAll
-  takes {items: (Iter Item = Str) out: StdoutText}
-  returns code: ExitCode
+  {items: (Iter Item = Str) out: StdoutText} code: ExitCode
   performs {StdoutText}
   do
     match (Iter.next items)
@@ -19,8 +18,7 @@ proc writeAll
 endproc
 
 proc main
-  takes {out: StdoutText}
-  returns code: ExitCode
+  {out: StdoutText} code: ExitCode
   performs {StdoutText}
   visibility @public
   do

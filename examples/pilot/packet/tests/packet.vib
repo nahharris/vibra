@@ -3,7 +3,7 @@ use @std.assert
 use @pilot.packet
 
 test "an item scores its two points and its code"
-  do
+  {} do
     (assert.equal
       (Option.some value = 12i32)
       (packet.packetScore (packet.Packet.item points = [2i32 3i32] code = 7i32))
@@ -11,7 +11,7 @@ test "an item scores its two points and its code"
 endtest
 
 test "the stop code scores nothing"
-  do
+  {} do
     (assert.equal
       (Option.none)
       (packet.packetScore (packet.Packet.item points = [2i32 3i32] code = 99i32))
@@ -19,7 +19,7 @@ test "the stop code scores nothing"
 endtest
 
 test "the wrong number of points scores nothing"
-  do
+  {} do
     (assert.equal
       (Option.none)
       (packet.packetScore (packet.Packet.item points = [2i32] code = 7i32))
@@ -27,12 +27,12 @@ test "the wrong number of points scores nothing"
 endtest
 
 test "an empty packet scores nothing"
-  do
+  {} do
     (assert.equal (Option.none) (packet.packetScore (packet.Packet.empty)))
 endtest
 
 test "three points score nothing"
-  do
+  {} do
     (assert.equal
       (Option.none)
       (packet.packetScore (packet.Packet.item points = [1i32 2i32 3i32] code = 7i32))
@@ -40,7 +40,7 @@ test "three points score nothing"
 endtest
 
 test "negative points are added"
-  do
+  {} do
     (assert.equal
       (Option.some value = -10i32)
       (packet.packetScore (packet.Packet.item points = [-5i32 -6i32] code = 1i32))
@@ -48,7 +48,7 @@ test "negative points are added"
 endtest
 
 test "the score saturates"
-  do
+  {} do
     (assert.equal
       (Option.some value = 2147483647i32)
       (packet.packetScore (packet.Packet.item points = [2147483647i32 1i32] code = 0i32))

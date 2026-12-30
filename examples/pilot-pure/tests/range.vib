@@ -3,27 +3,27 @@ use @std.assert
 use @pilot.range
 
 test "an ordered range has its span"
-  do
+  {} do
     (assert.equal 3i32 (range.spanOr 2i32 5i32 -7i32))
 endtest
 
 test "a reversed range gives the fallback"
-  do
+  {} do
     (assert.equal -7i32 (range.spanOr 5i32 2i32 -7i32))
 endtest
 
 test "equal bounds span zero"
-  do
+  {} do
     (assert.equal 0i32 (range.spanOr 4i32 4i32 -7i32))
 endtest
 
 test "the constant reversed range is handled"
-  do
+  {} do
     (assert.equal -7i32 (range.reversedSpanOr -7i32))
 endtest
 
 test "a reversed construction is the error"
-  do
+  {} do
     (assert.equal
       (Result.err error = (range.RangeError.invalid))
       (range.makeRange 5i32 2i32)
