@@ -88,19 +88,26 @@ fn nested_and_product_shapes_are_spelled() {
 fn a_list_witness_names_an_uncovered_length() {
     let list = |arms: &str| {
         format!(
-            "fn f {{xs: List(U8)}} r: U8 do return match xs {arms} endmatch endfn\n"
+            "fn f {{xs: (List U8)}} r: U8 do return match xs {arms} endmatch endfn\n"
         )
     };
-    assert_eq!(uncovered(&list("case [] 0u8")), ["[_]"]);
-    assert_eq!(uncovered(&list("case [] 0u8 case [x] x")), ["[_ _]"]);
-    assert_eq!(uncovered(&list("case [x] x")), ["[]"]);
-    assert_eq!(uncovered(&list("case [] 0u8 case [1u8] 1u8")), ["[_]"]);
-    assert_eq!(uncovered(&list("case [] 0u8 case [x _ _] x")), ["[_]"]);
-    let source = "fn f {xs: (List (List U8))} r: U8 do return match xs \
-                  case [] 0u8 case [[]] 1u8 endmatch endfn\n";
+    assert_eq!(uncovered(&list("case [] do 0u8 endcase")), ["[_]"]);
+    assert_eq!(
+        uncovered(&list("case [] do 0u8 endcase case [x] do x endcase")),
+        ["[_ _]"]
+    );
+    assert_eq!(uncovered(&list("case [x] do x endcase")), ["[]"]);
+    assert_eq!(
+        uncovered(&list("case [] do 0u8 endcase case [1u8] do 1u8 endcase")),
+        ["[_]"]
+    );
+    assert_eq!(
+        uncovered(&list("case [] do 0u8 endcase case [x _ _] do x endcase")),
+        ["[_]"]
+    );
+    let source = "fn f {xs: (List (List U8))} r: U8 do return match xs case [] do 0u8 endcase case [[]] do 1u8 endcase endmatch endfn\n";
     assert_eq!(uncovered(source), ["[[_]]"]);
-    let source = "fn f {xs: (List Never)} r: U8 do return match xs \
-                  case [] 0u8 endmatch endfn\n";
+    let source = "fn f {xs: (List Never)} r: U8 do return match xs case [] do 0u8 endcase endmatch endfn\n";
     assert_eq!(uncovered(source), Vec::<String>::new());
 }
 
@@ -109,8 +116,8 @@ fn a_list_witness_names_an_uncovered_length() {
 #[test]
 fn unreachable_arms_relate_the_earliest_covering_arm() {
     let source = shape_match(
-        "case Shape.circle(radius: _) 1i32 case Shape.square(side: _) 2i32 \
-         case Shape.empty() 3i32 case Shape.square(side: 4i32) 4i32",
+        "case (Shape.circle radius = _) do 1i32 endcase case (Shape.square side = _) do 2i32 endcase \
+         case (Shape.empty) do 3i32 endcase case (Shape.square side = 4i32) do 4i32 endcase",
     );
     let result = check_source(SOURCE, &source);
     let found = result
@@ -129,12 +136,11 @@ fn unreachable_arms_relate_the_earliest_covering_arm() {
         found,
         [(
             DiagnosticCode::PatternUnreachableArm,
-            at(&source, "Shape.square(side: 4i32)", 0),
-            vec![at(&source, "Shape.square(side: _)", 0)]
+            at(&source, "(Shape.square side = 4i32)", 0),
+            vec![at(&source, "(Shape.square side = _)", 0)]
         )]
     );
-    let source = "fn f {x: (Result I32 Never)} r: I32 do return match x \
-                  case (Result.ok value = v) v case (Result.err error = _) 0i32 endmatch endfn\n";
+    let source = "fn f {x: (Result I32 Never)} r: I32 do return match x case (Result.ok value = v) do v endcase case (Result.err error = _) do 0i32 endcase endmatch endfn\n";
     let result = check_source(SOURCE, source);
     let found = result
         .diagnostics()
@@ -151,7 +157,7 @@ fn unreachable_arms_relate_the_earliest_covering_arm() {
         found,
         [(
             DiagnosticCode::PatternUnreachableArm,
-            at(source, "Result.err(error: _)", 0),
+            at(source, "(Result.err error = _)", 0),
             0
         )]
     );
@@ -174,11 +180,10 @@ fn bool_product(width: usize) -> String {
             })
             .collect::<Vec<_>>()
             .join(" ");
-        arms.push_str(&format!(" case {{{components}}} 1i32"));
+        arms.push_str(&format!(" case {{{components}}} do 1i32 endcase"));
     }
     format!(
-        "fn f takes {{t: {{{ty}}}}} {{}} r: I32 do return match t{arms} \
-         case _ 0i32 endmatch endfn\n"
+        "fn f {{t: {{{ty}}}}} r: I32 do return match t{arms} case _ do 0i32 endcase endmatch endfn\n"
     )
 }
 
@@ -207,26 +212,16 @@ fn coverage_has_a_fixed_limit() {
 /// Patterns of every kind take their value apart at run time.
 #[test]
 fn patterns_bind_at_run_time() {
-    let source = "fn main {} r: I32 do let {a b} be {1i32 2i32} endlet \
-                  return (I32.add a b) endfn\n";
+    let source =
+        "fn main {} r: I32 do let {a b} = {1i32 2i32} return (I32.add a b) endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "3i32").as_str()));
-    let source = "fn main {} r: I32 do return (f {3i32 4i32}) endfn\n\
-                  fn f {{a b}: {I32 I32}} r: I32 do return (I32.add a b) endfn\n";
+    let source = "fn main {} r: I32 do return (f {3i32 4i32}) endfn\nfn f {{a b}: {I32 I32}} r: I32 do return (I32.add a b) endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "7i32").as_str()));
-    let source = "fn main {} r: I32 do return (I32.add (f [5i32]) (f [])) endfn\n\
-                  fn f takes {l: (List I32)} returns r: I32 do \
-                  let [head] be l else return 10i32 endlet return head endfn\n";
+    let source = "fn main {} r: I32 do return (I32.add (f [5i32]) (f [])) endfn\nfn f {l: (List I32)} r: I32 do let [head] = l otherwise return 10i32 endlet return head endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "15i32").as_str()));
-    let source = "let zero: I32 be 0i32 endlet\n\
-                  fn main returns r: I32 do return (I32.add (f 0i32) (f 5i32)) endfn\n\
-                  fn f takes {n: I32} returns r: I32 do \
-                  return match n case zero 100i32 case 5i32 1i32 case _ 2i32 endmatch endfn\n";
+    let source = "let zero: I32 = 0i32\nfn main {} r: I32 do return (I32.add (f 0i32) (f 5i32)) endfn\nfn f {n: I32} r: I32 do return match n case zero do 100i32 endcase case 5i32 do 1i32 endcase case _ do 2i32 endcase endmatch endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "101i32").as_str()));
-    let source = "type Celsius of F64 endtype\n\
-                  type User of {name: Str id: I32} endtype\n\
-                  fn main returns r: I32 do let (Celsius c) be (Celsius 1.5f64) endlet \
-                  let {x = x} be {x = 2i32 y = 3i32} endlet \
-                  return match (User name = \"Ada\" id = 4i32) case (User id = i) (I32.add i x) endmatch endfn\n";
+    let source = "type Celsius = F64\ntype User = {name: Str id: I32}\nfn main {} r: I32 do let (Celsius c) = (Celsius 1.5f64) let {x = x} = {x = 2i32 y = 3i32} return match (User name = \"Ada\" id = 4i32) case (User id = i) do (I32.add i x) endcase endmatch endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "6i32").as_str()));
 }
 
@@ -234,12 +229,7 @@ fn patterns_bind_at_run_time() {
 /// payload.
 #[test]
 fn try_propagates() {
-    let source = "fn main {} r: I32 do return (I32.add (g (Option.some value = 1i32)) \
-                  (g (Option.none))) endfn\n\
-                  fn g takes {o: (Option I32)} returns r: I32 do \
-                  return match (f o) case (Option.some value = v) v case (Option.none) 10i32 endmatch endfn\n\
-                  fn f takes {o: (Option I32)} returns r: (Option I32) do \
-                  let v be try o endlet return (Option.some value = (I32.add v 1i32)) endfn\n";
+    let source = "fn main {} r: I32 do return (I32.add (g (Option.some value = 1i32)) (g (Option.none))) endfn\nfn g {o: (Option I32)} r: I32 do return match (f o) case (Option.some value = v) do v endcase case (Option.none) do 10i32 endcase endmatch endfn\nfn f {o: (Option I32)} r: (Option I32) do let v = try o return (Option.some value = (I32.add v 1i32)) endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "12i32").as_str()));
 }
 
@@ -247,8 +237,7 @@ fn try_propagates() {
 /// invalid; the same rule makes it invalid directly in a `test` body.
 #[test]
 fn try_without_an_enclosing_result_is_invalid() {
-    let source = "let o: (Option I32) be (Option.none) endlet\n\
-                  let x: I32 be try o endlet\n";
+    let source = "let o: (Option I32) = (Option.none)\nlet x: I32 = try o\n";
     assert_eq!(
         faults(source),
         [(DiagnosticCode::TypeInvalidTry, at(source, "try o", 0))]
@@ -260,8 +249,7 @@ fn try_without_an_enclosing_result_is_invalid() {
 /// evaluation, and one of a parameter that nothing establishes is unproved.
 #[test]
 fn bare_where_types_are_read() {
-    let source = "type Small of I32 where lambda {v: I32} r: Bool do return (Ordered.greater v 0i32) endlambda endtype\n\
-                  fn f {s: Small} r: I32 do return match s case (Small n) n endmatch endfn\n";
+    let source = "type Small = I32 invariant lambda {v: I32} r: Bool do return (Ordered.greater v 0i32) endlambda endtype\nfn f {s: Small} r: I32 do return match s case (Small n) do n endcase endmatch endfn\n";
     assert_eq!(faults(source), []);
     let head = source
         .lines()
@@ -272,7 +260,10 @@ fn bare_where_types_are_read() {
     let source = format!("{head}fn g {{x: I32}} r: Small do return (Small x) endfn\n");
     assert_eq!(
         faults(&source),
-        [(DiagnosticCode::ContractUnproved, at(&source, "Small(x)", 0))]
+        [(
+            DiagnosticCode::ContractUnproved,
+            at(&source, "(Small x)", 0)
+        )]
     );
 }
 

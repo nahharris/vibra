@@ -696,10 +696,10 @@ fn an_expectation_that_numbers_the_entry_one_is_not_the_run() {
             .expect("UTF-8");
     let mut lowered = text.clone();
     for (written, lower) in [
-        ("invocation: 4u64", "invocation: 3u64"),
-        ("parent: 3u64", "parent: 2u64"),
-        ("invocation: 6u64", "invocation: 5u64"),
-        ("parent: 5u64", "parent: 4u64"),
+        ("invocation = 4u64", "invocation = 3u64"),
+        ("parent = 3u64", "parent = 2u64"),
+        ("invocation = 6u64", "invocation = 5u64"),
+        ("parent = 5u64", "parent = 4u64"),
     ] {
         assert_eq!(lowered.matches(written).count(), 1, "{written}");
         lowered = lowered.replace(written, lower);

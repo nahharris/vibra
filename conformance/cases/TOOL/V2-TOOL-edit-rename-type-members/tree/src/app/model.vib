@@ -1,24 +1,26 @@
 interface Printable
-  do fn render {value: Self} text: Str
+  do
+    fn render {value: Self} text: Str
 endinterface
 
 type User = {name: Str}
   visibility @public
-  do fn greet
-    {user: Self} text: Str
-    visibility @public
-    do
-      return (Str.concat "hello " user.name)
-  endfn
-  impl Printable
-    do fn render {value: Self} text: Str do
-      return (User.greet value)
+  do
+    fn greet {user: Self} text: Str
+      visibility @public
+      do
+        return (Str.concat "hello " user.name)
     endfn
-  endimpl
+    impl Printable
+      do
+        fn render {value: Self} text: Str
+          do
+            return (User.greet value)
+        endfn
+    endimpl
 endtype
 
-fn welcome
-  {user: User} text: Str
+fn welcome {user: User} text: Str
   visibility @public
   do
     return (User.greet user)

@@ -1,1 +1,1 @@
-[{kind = @insert subject = @app.model.Labelled text = "fn caption takes {value: Self} returns text: Str endfn"}]
+[{kind = @insert subject = @app.model.Labelled text = "fn caption {value: Self} text: Str"}]

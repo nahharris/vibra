@@ -1,6 +1,6 @@
 interface Source
   visibility @public
-  do type Item
-  fn first
-    {value: Self} item: Item
+  do
+    type Item
+    fn first {value: Self} item: Item
 endinterface

@@ -1,7 +1,6 @@
 use @app.model.User
 
-fn hello
-  {user: User} text: Str
+fn hello {user: User} text: Str
   visibility @public
   do
     return (User.greet user)

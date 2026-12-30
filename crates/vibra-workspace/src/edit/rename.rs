@@ -312,11 +312,14 @@ fn name_token(
     let mut leaves = node.leaves().into_iter().filter(|leaf| {
         !matches!(leaf.kind(), SyntaxKind::Whitespace | SyntaxKind::Comment)
     });
-    let opener = leaves.next()?;
-    if opener.kind() != SyntaxKind::ReservedWord {
+    let first = leaves.next()?;
+    let name = if node.kind() == SyntaxKind::Case {
+        first
+    } else if first.kind() == SyntaxKind::ReservedWord {
+        leaves.next()?
+    } else {
         return None;
-    }
-    let name = leaves.next()?;
+    };
     (name.kind() == SyntaxKind::Identifier
         && name.text(text) == declaration.anchor().name())
     .then(|| name.span())

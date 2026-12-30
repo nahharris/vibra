@@ -265,17 +265,17 @@ operation that returns a typed error is charged the call alone.
 encloses the tokens written inside it:
 
 - a bracket form `(…)`, `[…]`, or `{…}`, and a construct of an expression
-  or a statement (`do … enddo`, `if … endif`, `match … endmatch`, a
-  `let … endlet` statement, an anonymous `fn … endfn` or `proc … endproc`),
+  or a statement (`block … endblock`, `if … endif`, `match … endmatch`, a
+  `let … endlet` statement, a `lambda … endlambda` or `procLambda … endprocLambda`),
   the tokens between its opener and its closer;
 - `return`, `try`, and `await`, the tokens of the expression after them;
-- each application `(…)` and field read `.name` of a `postfix`, the tokens
-  of the form it applies to, so in `f(a)(b)` the second application
-  encloses `f(a)`.
+- each field read `.name` of a `postfix`, the tokens of the form it
+  selects from. In `((f a) b)` the outer call encloses `(f a)` by the
+  bracket rule alone.
 
 A declaration encloses nothing, and neither does its `do` section, which
 its own closer ends. A token is nested one level in each form that encloses
-it: in `let x: I32 be do [y] enddo endlet`, `y` is nested two levels. Each
+it: in `let x = block [y] endblock`, `y` is nested two levels. Each
 link of a chain is a form, so in `return try await y`, `y.a.b`, and
 `y()()`, `y` is nested three, two, and two levels, and in `if c then 1i32
 else if d then 2i32 else 3i32 endif endif` the second `if` is nested one
@@ -727,9 +727,9 @@ recorded in startup evidence, not in the snapshot.
 
 Test vector (raw bytes, no trailing newline): `project/project.vibon` holds
 `project`; `source/src/main.vib` holds
-`fn f returns answer: Str do return "ok" endfn`; `toolchain/@toolchain`
+`fn f {} answer: Str do return "ok" endfn`; `toolchain/@toolchain`
 holds `toolchain`. The revision is
-`sha256:5fdc01744c45544c5765d4ec386b7a45bb990bc4b4c0ca415493546c7f36c8ec`.
+`sha256:36e700404d77769a9940f0df3587732b4443018678575618dd041da1afcfb7ff`.
 The vector tests the framing only; its contents are not a valid project.
 Host tests MUST cover it and an edit of equal length.
 
@@ -903,8 +903,8 @@ record below has 457 canonical bytes and hashes to
 
 Its canonical bytes begin `{format = @claim.v2 declaration = "sha256:213e`
 and end `implementations = [] targets = []}`. The witness record below has
-263 canonical bytes and hashes to
-`sha256:f9f075baf6ef2b83d2264aec3b41617b3baea8bd58c1c5b8bdc26adbbd3a200e`:
+259 canonical bytes and hashes to
+`sha256:b8bedac7c2ae9d70c407e2fc19208173263fa783d5388ab1713ccd211acd3194`:
 
 ```vibon
 {
@@ -913,7 +913,7 @@ and end `implementations = [] targets = []}`. The witness record below has
     {
       path = @hello.main.main
       declaration = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-      body = "proc main returns code: ExitCode do return ExitCode(0u8) endproc"
+      body = "proc main {} code: ExitCode do return (ExitCode 0u8) endproc"
       uses = []
       choices = []
     }
@@ -1005,7 +1005,11 @@ selects a child module (an existing one, or one to create, the words after
 the last existing container being the path of the module to create and its
 missing directories), a declaration or import of that name, a member, case,
 or associated type, a field of a record value, or a member or choice
-of an `impl` block; a reserved word selects the section it introduces, and
+of an `impl` block. A callable's `signature` selects its complete parameter
+vector and named result as one required slot. The quoted part `"="`
+selects the mandatory right-hand side of a module binding or a type
+declaration. For example, `@app.model.Shape."="` accepts `enum {dot: {}}`.
+A clause word selects the section it introduces, and
 `impl` the `impl` blocks of an owner; a string selects a test of a module
 (`@tests.main."counts"`), an `impl` block by the canonical text of its
 target (`@app.model.User.impl."Printable"`), or, as the first part, the
@@ -1384,7 +1388,7 @@ writes is a reference to the library's type:
       module = @hello.main
       access = @private
       source = {sourceId = "src/hello/main.vib" start = 34u64 end = 106u64}
-      text = "proc main returns code: ExitCode do return ExitCode(0u8) endproc"
+      text = "proc main {} code: ExitCode do return (ExitCode 0u8) endproc"
       facts = {
         signature = {
           binders = []
@@ -1429,7 +1433,7 @@ writes is a reference to the library's type:
       kind = @module
       module = @hello.main
       source = {sourceId = "src/hello/main.vib" start = 0u64 end = 107u64}
-      text = "use @std.process.ExitCode proc main returns code: ExitCode do return ExitCode(0u8) endproc"
+      text = "use @std.process.ExitCode proc main {} code: ExitCode do return (ExitCode 0u8) endproc"
     }
   ]
   implementations = []

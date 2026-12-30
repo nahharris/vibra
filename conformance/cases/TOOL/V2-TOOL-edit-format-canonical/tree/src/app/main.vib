@@ -1,13 +1,11 @@
 use @app.model
 
-fn origin
-  {} cents: model.Cents
+fn origin {} cents: model.Cents
   do
     return (model.Cents 0i32)
 endfn
 
-fn twice
-  {n: I32} r: I32
+fn twice {n: I32} r: I32
   do
     return n
 endfn

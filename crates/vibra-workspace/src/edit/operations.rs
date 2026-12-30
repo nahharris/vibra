@@ -481,7 +481,7 @@ fn parent_of(document: &Document, span: ByteSpan) -> Option<&CstNode> {
 fn required(construct: &str, keyword: &str) -> bool {
     matches!(
         (construct, keyword),
-        ("fn" | "proc", "returns") | ("let", "be")
+        ("fn" | "proc", "signature") | ("let" | "type", "=")
     )
 }
 

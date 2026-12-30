@@ -255,7 +255,7 @@ fn the_assert_import_is_inserted_into_a_test_module() {
     assert!(plan.resulting_diagnostics.is_empty(), "{plan:?}");
     assert_eq!(
         staged(&proposal, "tests/smoke.vib"),
-        "use @std.assert\n\ntest \"starts\"\n  do\nendtest\n"
+        "use @std.assert\n\ntest \"starts\" {}\n  do\nendtest\n"
     );
 }
 
@@ -269,8 +269,7 @@ fn the_assert_import_is_inserted_in_sorted_position() {
     );
     tree.write(
         "tests/smoke.vib",
-        "use @app.main\n\nuse @std.test.TestWorld\n\n\
-         test \"starts\"\n  takes {world: TestWorld}\n  do\n    let _ = (main.one)\nendtest\n",
+        "use @app.main\n\nuse @std.test.TestWorld\n\ntest \"starts\"\n  {world: TestWorld}\n  do\n    let _ = (main.one)\nendtest\n",
     );
     let answer = plan(&capture(&tree), &[fix("@tests.smoke")]).expect("an answer");
     let Planned::Plan(proposal) = answer else {
@@ -403,8 +402,7 @@ fn each_fix_written_leaves_no_diagnostic_of_its_code() {
 fn replace_body() -> Operation {
     Operation::Replace {
         subject: atom("@app.main.read.do"),
-        text: "let Result.ok(value: at) be RelativePath([\"b.txt\"]) endlet\n\
-               return await DirReadText.read(reader at)"
+        text: "let (Result.ok value = at) = (RelativePath [\"b.txt\"])\nreturn await (DirReadText.read reader at)"
             .to_owned(),
     }
 }

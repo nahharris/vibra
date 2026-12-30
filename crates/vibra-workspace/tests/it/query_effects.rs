@@ -17,24 +17,10 @@ use crate::support::{LIBRARY, TempDir};
 
 /// `save` awaits `emit`, which awaits its callback: the chain of the row
 /// `{DirWriteText}` has a hop through `emit` and one through `sink`.
-const CHAIN: &str = "use @std.fs.DirWriteText\n\nuse @std.fs.FsError\n\n\
-proc emit\n  takes {line: Str sink: (Proc {Str} (Result Void FsError) {DirWriteText})}\n  \
-returns outcome: (Result Void FsError)\n  performs {DirWriteText}\n  do\n    \
-return await (sink line)\nendproc\n\n\
-proc save\n  takes {sink: (Proc {Str} (Result Void FsError) {DirWriteText})}\n  \
-returns outcome: (Result Void FsError)\n  performs {DirWriteText}\n  do\n    \
-return await (emit \"note\" sink)\nendproc\n";
+const CHAIN: &str = "use @std.fs.DirWriteText\n\nuse @std.fs.FsError\n\nproc emit\n  {line: Str sink: (Proc {Str} (Result Void FsError) {DirWriteText})} outcome: (Result Void FsError)\n  performs {DirWriteText}\n  do\n    return await (sink line)\nendproc\n\nproc save\n  {sink: (Proc {Str} (Result Void FsError) {DirWriteText})} outcome: (Result Void FsError)\n  performs {DirWriteText}\n  do\n    return await (emit \"note\" sink)\nendproc\n";
 
 /// The entry of a binary target with a policy on `@notes.reader`.
-const ENTRY: &str = "use @std.env.EnvReadArgs\n\nuse @std.fs.DirReadText\n\n\
-use @std.fs.RelativePath\n\nuse @std.io.StdoutText\n\n\
-use @std.process.ExitCode\n\n\
-proc main\n  takes {args: EnvReadArgs notes: {reader: DirReadText} out: StdoutText}\n  \
-returns code: ExitCode\n  performs {EnvReadArgs DirReadText StdoutText}\n  do\n    \
-let (Result.ok value = path) be (RelativePath [\"a.txt\"]) endlet\n    \
-let (Result.ok value = text) be await (DirReadText.read notes.reader path) else\n      \
-return (ExitCode 1u8)\n    endlet\n    \
-let _ be await (StdoutText.write out text) endlet\n    return (ExitCode 0u8)\nendproc\n";
+const ENTRY: &str = "use @std.env.EnvReadArgs\n\nuse @std.fs.DirReadText\n\nuse @std.fs.RelativePath\n\nuse @std.io.StdoutText\n\nuse @std.process.ExitCode\n\nproc main\n  {args: EnvReadArgs notes: {reader: DirReadText} out: StdoutText} code: ExitCode\n  performs {EnvReadArgs DirReadText StdoutText}\n  do\n    let (Result.ok value = path) = (RelativePath [\"a.txt\"])\n    let (Result.ok value = text) = await (DirReadText.read notes.reader path) otherwise\n      return (ExitCode 1u8)\n    endlet\n    let _ = await (StdoutText.write out text)\n    return (ExitCode 0u8)\nendproc\n";
 
 /// The project of [`ENTRY`].
 const BIN: &str = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} \
@@ -129,7 +115,7 @@ const FIELDS: [&str; 5] =
 #[test]
 fn the_witness_is_the_chain_the_diagnostic_reports() {
     let (_directory, capture) = captured("effects-witness", LIBRARY, CHAIN);
-    let (subject, _) = at(CHAIN, "emit(\"note\"", 4);
+    let (subject, _) = at(CHAIN, "(emit \"note\"", 0);
     let result = answer(&capture, &subject, true);
     let [(Expand::EffectWitnesses, witnesses)] = result.expansions.as_slice() else {
         panic!("{:?}", result.expansions);
@@ -303,7 +289,7 @@ fn effects_at(capture: &WorkspaceCapture, subject: &str) -> Json {
 #[test]
 fn the_report_of_an_await_is_one_value() {
     let (_entry_directory, entry) = captured("effects-await-entry", BIN, ENTRY);
-    let (subject, _) = at(ENTRY, "DirReadText.read(", 16);
+    let (subject, _) = at(ENTRY, "(DirReadText.read ", 0);
     let effects = effects_at(&entry, &subject);
     let awaited = field(&effects, "awaited");
     assert!(has_status(awaited, "exact"), "{awaited:?}");
@@ -339,7 +325,7 @@ fn the_report_of_an_await_is_one_value() {
     );
 
     let (_chain_directory, chain) = captured("effects-await-plan", LIBRARY, CHAIN);
-    let (subject, _) = at(CHAIN, "emit(\"note\"", 4);
+    let (subject, _) = at(CHAIN, "(emit \"note\"", 0);
     let awaited = field(&effects_at(&chain, &subject), "awaited").clone();
     assert!(has_status(&awaited, "exact"), "{awaited:?}");
     assert_eq!(field(&awaited, "value"), &Json::Null);
@@ -417,7 +403,7 @@ fn only_a_query_with_effects_records_them() {
     let check = check_snapshot(snapshot, None, &Expectations::default());
     assert!(!check.has_errors(), "{:?}", check.diagnostics());
     assert!(check.check().expect("a check").facts().effects().is_empty());
-    let (subject, _) = at(CHAIN, "sink(line)", 4);
+    let (subject, _) = at(CHAIN, "(sink line)", 0);
     let result = answer(&capture, &subject, false);
     let [(Include::Effects, effects)] = result.metadata.as_slice() else {
         panic!("{:?}", result.metadata);
@@ -436,7 +422,7 @@ fn only_a_query_with_effects_records_them() {
 #[test]
 fn every_subject_kind_has_the_five_fields() {
     let (_directory, capture) = captured("effects-shape", BIN, ENTRY);
-    let (position, _) = at(ENTRY, "DirReadText.read(", 16);
+    let (position, _) = at(ENTRY, "(DirReadText.read ", 0);
     for subject in [
         position.as_str(),
         "@app.main.main",
@@ -460,24 +446,21 @@ fn every_subject_kind_has_the_five_fields() {
 /// resolution error lies in, every field of the member is unavailable.
 #[test]
 fn an_unresolved_import_leaves_the_effects_of_a_sound_body() {
-    let text = "use @app.missing\n\n\
-                proc main returns r: I32 do\n  return await (log 2i32)\nendproc\n\n\
-                proc log takes {n: I32} returns r: I32 do return n endproc\n\n\
-                proc bad {} r: I32 do\n  return await (log nope)\nendproc\n";
+    let text = "use @app.missing\n\nproc main {} r: I32 do\n  return await (log 2i32)\nendproc\n\nproc log {n: I32} r: I32 do return n endproc\n\nproc bad {} r: I32 do\n  return await (log nope)\nendproc\n";
     let (_directory, capture) = captured("effects-unresolved", LIBRARY, text);
     let effects_at = |needle: &str| {
-        let (subject, _) = at(text, needle, 3);
+        let (subject, _) = at(text, needle, 0);
         let result = answer(&capture, &subject, false);
         let [(Include::Effects, effects)] = result.metadata.as_slice() else {
             panic!("{:?}", result.metadata);
         };
         value(effects).clone()
     };
-    let sound = effects_at("log(2i32)");
+    let sound = effects_at("(log 2i32)");
     for name in FIELDS {
         assert!(has_status(field(&sound, name), "exact"), "{name}");
     }
-    let broken = effects_at("log(nope)");
+    let broken = effects_at("(log nope)");
     for name in FIELDS {
         assert!(has_status(field(&broken, name), "unavailable"), "{name}");
     }
@@ -489,11 +472,9 @@ fn an_unresolved_import_leaves_the_effects_of_a_sound_body() {
 /// decided there. Outside it the enclosing body is the `proc` around it.
 #[test]
 fn inside_an_anonymous_fn_the_enclosing_body_is_the_fn() {
-    let text = "proc main {} r: I32 do\n  \
-                let twice be lambda takes {n: I32} returns m: I32 do return (I32.add n n) endlambda endlet\n  \
-                return (twice 1i32)\nendproc\n";
+    let text = "proc main {} r: I32 do\n  let twice = lambda {n: I32} m: I32 do return (I32.add n n) endlambda\n  return (twice 1i32)\nendproc\n";
     let (_directory, capture) = captured("effects-anonymous-fn", LIBRARY, text);
-    let (inside, _) = at(text, "add(n n)", 3);
+    let (inside, _) = at(text, "(I32.add n n)", 0);
     let effects = effects_at(&capture, &inside);
     let enclosing = field(&effects, "enclosing");
     assert!(has_status(enclosing, "exact"), "{enclosing:?}");
@@ -519,7 +500,7 @@ fn inside_an_anonymous_fn_the_enclosing_body_is_the_fn() {
     );
     let authority = field(&effects, "authority");
     assert_eq!(authority, &field_json("exact", Json::Array(Vec::new())));
-    let (outside, _) = at(text, "twice(1i32)", 5);
+    let (outside, _) = at(text, "(twice 1i32)", 0);
     let effects = effects_at(&capture, &outside);
     let body = field(field(&effects, "enclosing"), "value");
     assert_eq!(
@@ -537,9 +518,7 @@ fn field_json(status: &str, value: Json) -> Json {
 }
 
 /// The probe of RQ-04 (step 27 review): a procedure that takes one grant.
-const EMIT: &str = "use @std.io.StdoutText\n\nuse @std.io.IoError\n\n\
-proc emit\n  takes {out: StdoutText}\n  returns outcome: (Result Void IoError)\n  \
-performs {StdoutText}\n  do\n    return await (StdoutText.write out \"x\")\nendproc\n";
+const EMIT: &str = "use @std.io.StdoutText\n\nuse @std.io.IoError\n\nproc emit\n  {out: StdoutText} outcome: (Result Void IoError)\n  performs {StdoutText}\n  do\n    return await (StdoutText.write out \"x\")\nendproc\n";
 
 /// The rendered payload of `subject` with `context` and `effects`.
 fn context_and_effects(capture: &WorkspaceCapture, subject: &str) -> String {
@@ -565,7 +544,12 @@ fn authority_is_never_more_certain_than_the_visible_locals() {
     let (_emit, capture) = captured("effects-authority-join", LIBRARY, EMIT);
     let parameter = at(EMIT, "out: StdoutText", 0).0;
     let end = at(EMIT, "endproc", 0).0;
-    for subject in ["@app.main.emit", "@app.main.emit.takes", &parameter, &end] {
+    for subject in [
+        "@app.main.emit",
+        "@app.main.emit.signature",
+        &parameter,
+        &end,
+    ] {
         let answer = context_and_effects(&capture, subject);
         assert!(
             answer.contains(&format!("\"authority\":{unavailable}")),

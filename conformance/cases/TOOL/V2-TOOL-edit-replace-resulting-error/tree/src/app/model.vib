@@ -1,23 +1,28 @@
 interface Printable
-  do fn render {value: Self} text: Str
+  do
+    fn render {value: Self} text: Str
 endinterface
 
 interface Labelled
-  do fn label {value: Self} text: Str
+  do
+    fn label {value: Self} text: Str
 endinterface
 
-type Shape
-  = enum {circle: {radius: I32}
-  square: {side: I32} visibility @public}
+type Shape = enum {circle: {radius: I32} square: {side: I32}}
+  visibility @public
 endtype
 
 type User = {name: Str}
-  do fn nameLength {user: Self} n: I32 do
-    return 0i32
-  endfn
-  impl Printable
-    do fn render {value: Self} text: Str do
-      return value.name
+  do
+    fn nameLength {user: Self} n: I32
+      do
+        return 0i32
     endfn
-  endimpl
+    impl Printable
+      do
+        fn render {value: Self} text: Str
+          do
+            return value.name
+        endfn
+    endimpl
 endtype

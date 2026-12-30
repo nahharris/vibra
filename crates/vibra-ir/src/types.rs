@@ -950,7 +950,7 @@ impl fmt::Display for Type {
             Self::Never => formatter.write_str("Never"),
             Self::Any => formatter.write_str("Any"),
             Self::AtomSingleton(atom) => write!(formatter, "@{atom}"),
-            Self::List(element) => write!(formatter, "List({element})"),
+            Self::List(element) => write!(formatter, "(List {element})"),
             Self::Tuple(values) => {
                 formatter.write_str("{")?;
                 write_list(formatter, values)?;
@@ -962,39 +962,38 @@ impl fmt::Display for Type {
                 formatter.write_str("}")
             }
             Self::Fn(signature) => {
-                formatter.write_str("Fn(")?;
+                formatter.write_str("(Fn ")?;
                 write_inputs(formatter, &signature.parameters, &signature.labels)?;
                 write!(formatter, " {})", signature.result)
             }
             Self::Proc(signature) => {
-                formatter.write_str("Proc(")?;
+                formatter.write_str("(Proc ")?;
                 write_inputs(formatter, &signature.parameters, &signature.labels)?;
                 write!(formatter, " {} {})", signature.result, signature.effects)
             }
             Self::Intent(intent) => {
-                write!(formatter, "Intent({} {})", intent.result, intent.effects)
+                write!(formatter, "(Intent {} {})", intent.result, intent.effects)
             }
             Self::Declared(id, arguments) => {
-                formatter.write_str(id.name())?;
-                if !arguments.is_empty() {
-                    formatter.write_str("(")?;
-                    write_list(formatter, arguments)?;
-                    formatter.write_str(")")?;
+                if arguments.is_empty() {
+                    return formatter.write_str(id.name());
                 }
-                Ok(())
+                write!(formatter, "({} ", id.name())?;
+                write_list(formatter, arguments)?;
+                formatter.write_str(")")
             }
             Self::Interface(id, arguments, choices) => {
-                formatter.write_str(id.name())?;
-                if !arguments.is_empty() || !choices.is_empty() {
-                    formatter.write_str("(")?;
-                    write_list(formatter, arguments)?;
-                    if !arguments.is_empty() && !choices.is_empty() {
-                        formatter.write_str(" ")?;
-                    }
-                    write_named(formatter, choices)?;
-                    formatter.write_str(")")?;
+                if arguments.is_empty() && choices.is_empty() {
+                    return formatter.write_str(id.name());
                 }
-                Ok(())
+                write!(formatter, "({}", id.name())?;
+                for argument in arguments {
+                    write!(formatter, " {argument}")?;
+                }
+                for (name, choice) in choices.entries() {
+                    write!(formatter, " {name} = {choice}")?;
+                }
+                formatter.write_str(")")
             }
             Self::Binder(index) => write!(formatter, "#{index}"),
             Self::SelfType => formatter.write_str("Self"),

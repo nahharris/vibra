@@ -11,14 +11,7 @@ use vibra_diagnostics::{ByteSpan, DiagnosticCode};
 use super::{SOURCE, at, faults, run, value};
 use crate::check::check_source;
 
-const FEED_IN_INTERFACE: &str = "interface Feed(S) given {S: Ordered} \
-     fn feed takes {x: Self item: S} returns r: U8 endfn \
-     fn make takes {x: Self} returns r: (Option S) endfn \
-     impl U8 \
-     fn feed takes {x: Self item: S} returns r: U8 do return 1u8 endfn \
-     fn make takes {x: Self} returns r: (Option S) do return (Option.none) endfn \
-     endimpl endinterface\n\
-     type Plain of U8 endtype\n";
+const FEED_IN_INTERFACE: &str = "interface Feed generic {S} where S: Ordered do fn feed {x: Self item: S} r: U8 fn make {x: Self} r: (Option S) impl U8 do fn feed {x: Self item: S} r: U8 do return 1u8 endfn fn make {x: Self} r: (Option S) do return (Option.none) endfn endimpl endinterface\ntype Plain = U8\n";
 
 /// Asserts that `source` has exactly one diagnostic, `@type.unsatisfiedBound`
 /// at the `nth` `needle`, related to the first written `Ordered`.
@@ -57,14 +50,13 @@ fn breach_at(source: &str, span: ByteSpan) {
 
 #[test]
 fn a_bounded_declared_type_meets_its_bound_in_every_position() {
-    let pair =
-        "type Pair(T) of T given {T: Ordered} endtype\ntype Plain of U8 endtype\n";
+    let pair = "type Pair = T generic {T} where T: Ordered endtype\ntype Plain = U8\n";
     for body in [
         "fn f {p: (Pair Plain)} r: U8 do return 1u8 endfn\n",
         "fn f {} r: (Option (Pair Plain)) do return (Option.none) endfn\n",
         "fn f {} r: U8 do let p: (List (Pair Plain)) = [] return 1u8 endfn\n",
-        "type Holder of {p: (Pair Plain)} endtype\n",
-        "type Holder of (Pair Plain) endtype\n",
+        "type Holder = {p: (Pair Plain)}\n",
+        "type Holder = (Pair Plain)\n",
         "fn f {g: (Fn {(Pair Plain)} U8)} r: U8 do return 1u8 endfn\n",
     ] {
         breach(&format!("{pair}{body}"), "Plain", 1);
@@ -73,22 +65,18 @@ fn a_bounded_declared_type_meets_its_bound_in_every_position() {
     let source = format!(
         "{pair}fn f {{}} r: U8 do let p = (Pair (Plain 1u8)) return 1u8 endfn\n"
     );
-    breach(&source, "Plain(1u8)", 0);
+    breach(&source, "(Plain 1u8)", 0);
     // A type parameter meets the bound only through its own bound.
-    let source = format!(
-        "{pair}fn f(T) {{p: Pair(T)}} r: U8 do return 1u8 endfn\n"
-    );
+    let source =
+        format!("{pair}fn f {{p: (Pair T)}} r: U8 generic {{T}} do return 1u8 endfn\n");
     breach_at(&source, first(&source, "T)}", 0));
     let source = format!(
-        "{pair}fn f(T) {{p: Pair(T)}} r: U8 given {{T: Ordered}} \
-         do return 1u8 endfn\nfn g {{p: Pair(U8)}} r: U8 do return 1u8 endfn\n"
+        "{pair}fn f {{p: (Pair T)}} r: U8 generic {{T}} where T: Ordered \
+         do return 1u8 endfn\nfn g {{p: (Pair U8)}} r: U8 do return 1u8 endfn\n"
     );
     assert_eq!(faults(&source), Vec::new());
     // Inside the type, its parameter has the members of its bound.
-    let source = "fn main {} r: U8 do return (Pair.larger (Pair 3u8) 5u8) endfn\n\
-                  type Pair(T) of T given {T: Ordered} \
-                  fn larger takes {p: Self other: T} returns r: T \
-                  do let (Pair v) be p endlet return (Ordered.max v other) endfn endtype\n";
+    let source = "fn main {} r: U8 do return (Pair.larger (Pair 3u8) 5u8) endfn\ntype Pair = T generic {T} where T: Ordered do fn larger {p: Self other: T} r: T do let (Pair v) = p return (Ordered.max v other) endfn endtype\n";
     assert_eq!(run(source).as_deref(), Ok(value("u8", "5u8").as_str()));
 }
 
@@ -97,19 +85,16 @@ fn a_parameter_only_the_expected_type_fixes_meets_its_bound_once_fixed() {
     // The implementation in the interface is selected while `S` is still
     // open, so its bound waits until the expected type fixes `S`.
     for (annotation, needle) in [
-        (
-            "let o: (Option Plain) = (Feed.make 0u8)",
-            "Option(Plain)",
-        ),
+        ("let o: (Option Plain) = (Feed.make 0u8)", "(Option Plain)"),
         (
             "let o: (Option (Option Plain)) = (Feed.make 0u8)",
-            "Option(Option(Plain))",
+            "(Option (Option Plain))",
         ),
     ] {
-        let make = if needle == "Option(Plain)" {
+        let make = if needle == "(Option Plain)" {
             FEED_IN_INTERFACE.to_owned()
         } else {
-            FEED_IN_INTERFACE.replace("Option(S)", "Option(Option(S))")
+            FEED_IN_INTERFACE.replace("(Option S)", "(Option (Option S))")
         };
         let source =
             format!("{make}fn f {{}} r: U8 do {annotation} return 1u8 endfn\n");
@@ -118,11 +103,8 @@ fn a_parameter_only_the_expected_type_fixes_meets_its_bound_once_fixed() {
     let source = format!(
         "{FEED_IN_INTERFACE}fn h {{}} r: (Option Plain) do return (Feed.make 0u8) endfn\n"
     );
-    breach(&source, "Option(Plain)", 0);
-    let source = "fn f {} r: U8 do let o: (Option Plain) be (none) endlet return 1u8 endfn\n\
-                  fn none(T) returns r: (Option T) given {T: Ordered} \
-                  do return (Option.none) endfn\n\
-                  type Plain of U8 endtype\n";
+    breach(&source, "(Option Plain)", 0);
+    let source = "fn f {} r: U8 do let o: (Option Plain) = (none) return 1u8 endfn\nfn none {} r: (Option T) generic {T} where T: Ordered do return (Option.none) endfn\ntype Plain = U8\n";
     let result = check_source(SOURCE, source);
     let codes = result
         .diagnostics()
@@ -133,12 +115,11 @@ fn a_parameter_only_the_expected_type_fixes_meets_its_bound_once_fixed() {
         codes,
         vec![(
             DiagnosticCode::TypeUnsatisfiedBound,
-            at(source, "Option(Plain)", 0)
+            at(source, "(Option Plain)", 0)
         )]
     );
     let source = format!(
-        "fn main {{}} r: U8 do let o: (Option U8) be (Feed.make 0u8) endlet return 1u8 endfn\n\
-         {FEED_IN_INTERFACE}"
+        "fn main {{}} r: U8 do let o: (Option U8) = (Feed.make 0u8) return 1u8 endfn\n{FEED_IN_INTERFACE}"
     );
     assert_eq!(run(&source).as_deref(), Ok(value("u8", "1u8").as_str()));
 }

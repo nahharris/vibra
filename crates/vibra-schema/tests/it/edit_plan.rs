@@ -23,10 +23,9 @@ use vibra_schema::{
 
 const EDIT_SCHEMA_ID: &str = "urn:vibra:schema:v2:edit";
 
-const MATH: &str = "fn double {x: U8} r: U8 do return x + x endfn\n\
-fn quad {x: U8} r: U8 do return (double x) + (double x) endfn\n";
-const MAIN: &str =
-    "use @app.math.double\nfn main {} r: I32 do return 0i32 endfn\n";
+const MATH: &str = "fn double {x: U8} r: U8 do return (U8.add x x) endfn\n\
+fn quad {x: U8} r: U8 do return (U8.add (double x) (double x)) endfn\n";
+const MAIN: &str = "use @app.math.double\nfn main {} r: I32 do return 0i32 endfn\n";
 const TEXT: &str = "fn shout {} r: I32 do return 1i32 endfn\n";
 const IO: &str = "proc log {} r: I32 performs {} do return 0i32 endproc\n";
 const PROJECT: &str = "{format = @project.v2 package = {name = \"gate\" version = \"0.1.0\"} \
@@ -161,14 +160,14 @@ fn p() -> EditPlanDocument {
     plan(
         vec![OperationDocument::Replace {
             subject: "@app.math.double.do".to_owned(),
-            text: "return x * 2u8".to_owned(),
+            text: "return (U8.mul x 2u8)".to_owned(),
         }],
         vec![document("src/app/math.vib", ChangeDocument::Changed)],
         vec![edit(
             "src/app/math.vib",
             MATH,
-            (41, 53),
-            "return x * 2u8",
+            (27, 46),
+            "return (U8.mul x 2u8)",
             "@block",
         )],
     )
@@ -199,8 +198,8 @@ fn s() -> EditPlanDocument {
                 "@atom",
             ),
             edit(math, MATH, (3, 9), "twice", "@name"),
-            edit(math, MATH, (106, 112), "twice", "@name"),
-            edit(math, MATH, (118, 124), "twice", "@name"),
+            edit(math, MATH, (94, 100), "twice", "@name"),
+            edit(math, MATH, (105, 111), "twice", "@name"),
         ],
     );
     plan.postconditions = vec![
@@ -260,7 +259,7 @@ fn binding_plan() -> EditPlanDocument {
         vec![edit(
             "project.vibon",
             PROJECT,
-            (197, 203),
+            (211, 217),
             "\"cache\"",
             "@string",
         )],
@@ -292,7 +291,7 @@ fn l() -> EditPlanDocument {
         vec![edit(
             "src/app/io.vib",
             IO,
-            (24, 35),
+            (19, 30),
             "performs {Console}",
             "@performs",
         )],

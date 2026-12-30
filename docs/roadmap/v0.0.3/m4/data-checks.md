@@ -214,6 +214,24 @@ after distinguishing positional enum payloads from labelled and empty
 cases. The checker tests include tuple destructuring, generic substitution,
 invalid arity and positional value encoding.
 
+The resolver integration suite passed all 101 tests. The checker library
+passed 317 of 322 in one run and the remaining five on a focused rerun.
+These runs cover the expression and callee spans of prefix calls, local
+names, ordered arguments, effects, contract proofs and member identity.
+A further focused run passed three checker tests and two IR tests after
+updating the display of applied types.
+
+## Workspace and editing
+
+The `vibra-workspace` integration run excluding the deep chain test passed
+617 tests with four ignored. The three failures passed on a focused rerun
+along with the 100,000-link chains. This includes the file and claim pins,
+the single observation writer, prefix call spans, edits to complete signatures,
+and rename through enum cases. All 22 formatter library tests passed,
+including bounded indentation with 1,000 levels. The unbounded version
+exceeded 17 GB on nested calls. The four-test rerun stayed below the
+1 GB process cutoff.
+
 ## Remaining checks
 
 Revisit fixtures with embedded source, edits, origin maps, approvals and

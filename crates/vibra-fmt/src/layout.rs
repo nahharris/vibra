@@ -173,9 +173,15 @@ struct Writer {
 }
 
 impl Writer {
+    // Exact syntax may be formatted even beyond the source nesting limit.
+    // Keep room for a token and avoid quadratic padding on deep input.
+    fn line_indent(&self) -> usize {
+        self.indent.min((WIDTH - 1) / INDENT.len())
+    }
+
     fn column(&self) -> usize {
         if self.at_line_start {
-            self.indent * INDENT.len()
+            self.line_indent() * INDENT.len()
         } else {
             self.column + self.pending
         }
@@ -196,10 +202,10 @@ impl Writer {
             return;
         }
         if self.at_line_start {
-            for _ in 0..self.indent {
+            for _ in 0..self.line_indent() {
                 self.out.push_str(INDENT);
             }
-            self.column = self.indent * INDENT.len();
+            self.column = self.line_indent() * INDENT.len();
             self.at_line_start = false;
         }
         for _ in 0..self.pending {
@@ -320,6 +326,15 @@ mod tests {
             render(&group(&[&long, "b"])),
             format!("[\n  {long}\n  b\n]")
         );
+    }
+
+    #[test]
+    fn deep_indentation_is_bounded_and_unwinds() {
+        let mut items = vec![Item::Indent; 1000];
+        items.extend([Item::Hard, Item::Text("x".to_owned())]);
+        items.extend(vec![Item::Dedent; 999]);
+        items.extend([Item::Hard, Item::Text("y".to_owned())]);
+        assert_eq!(render(&items), format!("\n{}x\n  y", " ".repeat(86)));
     }
 
     #[test]

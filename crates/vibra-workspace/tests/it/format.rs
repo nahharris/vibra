@@ -9,8 +9,7 @@ use vibra_workspace::{Discovery, Expectations, WorkspaceCapture, plan_format};
 use crate::support::{LIBRARY, TempDir, link_directory};
 
 const MESSY: &str = "fn  id {x:I32} r:I32 do return x endfn";
-const CANONICAL: &str =
-    "fn id\n  {x: I32} r: I32\n  do\n    return x\nendfn\n";
+const CANONICAL: &str = "fn id {x: I32} r: I32\n  do\n    return x\nendfn\n";
 
 fn plan(root: &TempDir, path: &str) -> vibra_workspace::FormatPlan {
     let capture = WorkspaceCapture::capture(root.path(), Discovery::Exact);

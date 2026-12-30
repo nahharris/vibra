@@ -40,7 +40,7 @@ fn a_position_answers_its_structural_record() {
     let expected = format!(
         "\"syntax\":{{\"schemaVersion\":2,\"offset\":{offset},\"sourceId\":\"src/app/math.vib\",\
          \"span\":{{\"sourceId\":\"src/app/math.vib\",\"start\":{offset},\"end\":{},\
-         \"startPosition\":{{\"line\":4,\"column\":18}},\"endPosition\":{{\"line\":4,\"column\":19}}}},\
+         \"startPosition\":{{\"line\":4,\"column\":19}},\"endPosition\":{{\"line\":4,\"column\":20}}}},\
          \"mode\":\"source\",\"syntaxKind\":\"@identifier\",\"category\":\"expression\",\
          \"status\":\"exact\",\"permittedForms\":null,\"permittedLabels\":null}}",
         offset + 1
@@ -71,7 +71,7 @@ fn recovery_and_data_mode() {
     let broken = "fn f {} r: I32 do return 1i32 endfn\n}\n";
     let directory = tree("structural-recovered", &[("src/app/broken.vib", broken)]);
     let capture = captured(&directory);
-    let brace = broken.find('}').expect("the brace");
+    let brace = broken.rfind('}').expect("the brace");
     let result = answer(&capture, &format!("src/app/broken.vib:{brace}"));
     assert_eq!(member(&result).status, MemberStatus::Recovered);
     let rendered = result.payload().to_string();

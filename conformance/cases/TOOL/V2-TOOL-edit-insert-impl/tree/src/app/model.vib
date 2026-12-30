@@ -8,7 +8,7 @@ endinterface
 
 type Shape
   = enum {circle: {radius: I32}
-  square: {side: I32} visibility @public}
+  square: {side: I32}} visibility @public
 endtype
 
 type User = {name: Str}

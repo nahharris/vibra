@@ -17,22 +17,19 @@ fn atom(text: &str) -> String {
 
 #[test]
 fn a_word_and_a_string_part_are_two_constant_patterns() {
-    let f = "fn f {x: Atom} r: I32 do match x case @a.b return 1i32 \
-             case @a.\"b\" return 2i32 case _ return 3i32 endmatch endfn\n";
+    let f = "fn f {x: Atom} r: I32 do match x case @a.b do return 1i32 endcase case @a.\"b\" do return 2i32 endcase case _ do return 3i32 endcase endmatch endfn\n";
     assert_eq!(faults(f), []);
     for (argument, expected) in
         [("@a.b", "1i32"), ("@a.\"b\"", "2i32"), ("@a.c", "3i32")]
     {
-        let source =
-            format!("{f}fn main {{}} r: I32 do return (f {argument}) endfn\n");
+        let source = format!("{f}fn main {{}} r: I32 do return (f {argument}) endfn\n");
         assert_eq!(run(&source), Ok(value("i32", expected)), "{argument}");
     }
 }
 
 #[test]
 fn two_spellings_of_one_atom_are_one_constant_pattern() {
-    let source = "fn f {x: Atom} r: I32 do match x case @a.\"A\" return 1i32 \
-                  case @a.\"\\u{41}\" return 2i32 case _ return 3i32 endmatch endfn\n";
+    let source = "fn f {x: Atom} r: I32 do match x case @a.\"A\" do return 1i32 endcase case @a.\"\\u{41}\" do return 2i32 endcase case _ do return 3i32 endcase endmatch endfn\n";
     let second = at(source, "@a.\"\\u{41}\"", 0);
     let found = faults(source);
     assert!(
@@ -46,8 +43,7 @@ fn two_spellings_of_one_atom_are_one_constant_pattern() {
 
 #[test]
 fn a_value_part_matches_by_its_canonical_value() {
-    let f = "fn f {x: Atom} r: I32 do match x case @k.(1) return 1i32 \
-             case _ return 2i32 endmatch endfn\n";
+    let f = "fn f {x: Atom} r: I32 do match x case @k.(1) do return 1i32 endcase case _ do return 2i32 endcase endmatch endfn\n";
     for (argument, expected) in [
         ("@k.(1)", "1i32"),
         ("@k.( 1 )", "1i32"),
@@ -55,8 +51,7 @@ fn a_value_part_matches_by_its_canonical_value() {
         ("@k.(1u8)", "2i32"),
         ("@k.\"1\"", "2i32"),
     ] {
-        let source =
-            format!("{f}fn main {{}} r: I32 do return (f {argument}) endfn\n");
+        let source = format!("{f}fn main {{}} r: I32 do return (f {argument}) endfn\n");
         assert_eq!(run(&source), Ok(value("i32", expected)), "{argument}");
     }
 }
@@ -77,20 +72,16 @@ fn a_written_singleton_reads_the_canonical_value() {
         [at(source, "@a.b", 0)],
         "{found:?}"
     );
-    let g = "fn g {x: @a.\"\\u{41}\"} r: I32 do match x case @a.\"A\" \
-             return 1i32 endmatch endfn\n";
+    let g = "fn g {x: @a.\"\\u{41}\"} r: I32 do match x case @a.\"A\" do return 1i32 endcase endmatch endfn\n";
     let source = format!("{g}fn main {{}} r: I32 do return (g @a.\"A\") endfn\n");
     assert_eq!(run(&source), Ok(value("i32", "1i32")));
 }
 
 #[test]
 fn an_inferred_singleton_is_the_canonical_text() {
-    let source = "fn g {x: @k.\"x y\"} r: I32 do match x case @k.\"x y\" \
-                  return 1i32 endmatch endfn\n\
-                  fn main {} r: I32 do let a be @k.\"x y\" endlet return (g a) endfn\n";
+    let source = "fn g {x: @k.\"x y\"} r: I32 do match x case @k.\"x y\" do return 1i32 endcase endmatch endfn\nfn main {} r: I32 do let a = @k.\"x y\" return (g a) endfn\n";
     assert_eq!(run(source), Ok(value("i32", "1i32")));
-    let source = "fn g {x: @k.(1)} r: I32 do return 1i32 endfn\n\
-                  fn main {} r: I32 do let a be @k.( 01 ) endlet return (g a) endfn\n";
+    let source = "fn g {x: @k.(1)} r: I32 do return 1i32 endfn\nfn main {} r: I32 do let a = @k.( 01 ) return (g a) endfn\n";
     assert_eq!(run(source), Ok(value("i32", "1i32")));
 }
 
@@ -100,9 +91,8 @@ fn an_atom_is_encoded_as_its_canonical_text() {
         let source = format!("fn main {{}} r: Atom do return {written} endfn\n");
         assert_eq!(run(&source), Ok(atom("@a.\"A\"")), "{written}");
     }
-    let source =
-        "fn main {} r: Atom do return @x.({b: [2 1] a: \"s\"}).(@y) endfn\n";
-    assert_eq!(run(source), Ok(atom("@x.({a: \"s\" b: [2 1]}).(@y)")));
+    let source = "fn main {} r: Atom do return @x.({b = [2 1] a = \"s\"}).(@y) endfn\n";
+    assert_eq!(run(source), Ok(atom("@x.({a = \"s\" b = [2 1]}).(@y)")));
 }
 
 #[test]

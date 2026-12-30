@@ -29,7 +29,7 @@ const FORMAT_NOT_A_MODULE: &str = "V2-TOOL-edit-format-not-a-module";
 const MAIN: &str = "src/app/main.vib";
 
 /// The canonical print of the module `main.vib` of the `format` cases.
-const CANONICAL: &str = "use @app.model\n\nfn origin\n  {} cents: model.Cents\n  do\n    return model.Cents(0i32)\nendfn\n\nfn twice\n  {n: I32} r: I32\n  do\n    return n\nendfn\n";
+const CANONICAL: &str = "use @app.model\n\nfn origin {} cents: model.Cents\n  do\n    return (model.Cents 0i32)\nendfn\n\nfn twice {n: I32} r: I32\n  do\n    return n\nendfn\n";
 
 fn capture(tree: &TempDir) -> WorkspaceCapture {
     WorkspaceCapture::capture(tree.path(), Discovery::Exact)
@@ -275,7 +275,7 @@ fn format_and_a_replace_in_one_module_plan_in_either_order() {
     assert_eq!(first.plan.edits.len(), 1);
     assert_eq!(
         staged(&first, MAIN),
-        CANONICAL.replace("model.Cents(0i32)", "model.Cents(1i32)")
+        CANONICAL.replace("(model.Cents 0i32)", "(model.Cents 1i32)")
     );
 }
 

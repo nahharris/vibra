@@ -1,12 +1,10 @@
-fn double
-  {n: I32} r: I32
+fn double {n: I32} r: I32
   visibility @public
   do
     return (I32.add n n)
 endfn
 
-fn quad
-  {n: I32} r: I32
+fn quad {n: I32} r: I32
   visibility @public
   do
     return (double (double n))

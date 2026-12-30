@@ -75,7 +75,7 @@ pub(crate) const P: &str = "V2-TOOL-edit-replace-body";
 /// `cents`, in `money/src/money/` and `src/app/`.
 fn two_directories() -> Vec<Operation> {
     decode_operations_operand(
-        "[{kind = @replace subject = @app.math.double.do text = \"return I32.mul(n 2i32)\"} \
+        "[{kind = @replace subject = @app.math.double.do text = \"return (I32.mul n 2i32)\"} \
          {kind = @replace subject = @money.cents.cents.do text = \"return 200i32\"}]",
     )
     .expect("operations")
@@ -84,7 +84,7 @@ fn two_directories() -> Vec<Operation> {
 /// The one-directory plan: two documents of `src/app/`.
 fn one_directory() -> Vec<Operation> {
     decode_operations_operand(
-        "[{kind = @replace subject = @app.math.double.do text = \"return I32.mul(n 2i32)\"} \
+        "[{kind = @replace subject = @app.math.double.do text = \"return (I32.mul n 2i32)\"} \
          {kind = @replace subject = @app.io.copy.do text = \"return 1i32\"}]",
     )
     .expect("operations")
@@ -508,7 +508,7 @@ fn atk_edit_apply_directory_flush_failed() {
 fn between_moves() -> Vec<Operation> {
     decode_operations_operand(
         "[{kind = @replace subject = @gatePure.paths.logName.do \
-         text = \"return Str.concat(name \\\".text\\\")\"} \
+         text = \"return (Str.concat name \\\".text\\\")\"} \
          {kind = @replace subject = @tests.helpers.label.do text = \"return \\\"labels\\\"\"}]",
     )
     .expect("operations")
@@ -518,7 +518,7 @@ fn between_moves() -> Vec<Operation> {
 fn first_move_only() -> Vec<Operation> {
     decode_operations_operand(
         "[{kind = @replace subject = @gatePure.paths.logName.do \
-         text = \"return Str.concat(name \\\".text\\\")\"}]",
+         text = \"return (Str.concat name \\\".text\\\")\"}]",
     )
     .expect("operations")
 }
@@ -800,7 +800,7 @@ fn atk_edit_apply_empty_directory_no_collision() {
         return;
     };
     let beside = decode_operations_operand(
-        "[{kind: @insert subject: @app.deep text: \"fn other {} r: I32 do return 2i32 endfn\"}]",
+        "[{kind = @insert subject = @app.deep text = \"fn other {} r: I32 do return 2i32 endfn\"}]",
     )
     .expect("operations");
     let outcome = write(tree.path(), &beside);
@@ -1636,11 +1636,9 @@ fn atk_edit_apply_installed_object_checked() {
     let seen = Arc::clone(&exchanged);
     let _hook = hook::install(tree.path(), move |point| {
         if matches!(point, Point::Identity(_)) {
-            let result = std::fs::write(
-                &other,
-                "fn exchanged {} r: I32 do return 3i32 endfn\n",
-            )
-            .and_then(|()| std::fs::rename(&other, &destination));
+            let result =
+                std::fs::write(&other, "fn exchanged {} r: I32 do return 3i32 endfn\n")
+                    .and_then(|()| std::fs::rename(&other, &destination));
             *seen.lock().unwrap_or_else(PoisonError::into_inner) = Some(result);
         }
         Ok(())

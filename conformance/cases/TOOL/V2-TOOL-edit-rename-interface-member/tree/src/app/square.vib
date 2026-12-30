@@ -2,11 +2,12 @@ use @app.shape.Shape
 
 type Square = I32
   visibility @public
-  do impl Shape
-    do fn area
-      {value: Self} n: I32
+  do
+    impl Shape
       do
-        return 4i32
-    endfn
-  endimpl
+        fn area {value: Self} n: I32
+          do
+            return 4i32
+        endfn
+    endimpl
 endtype

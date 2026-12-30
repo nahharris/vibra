@@ -20,22 +20,7 @@ use crate::check::{
 /// A library with a module value, an interface with a default member, two
 /// implementations of it, a generic function bounded by it, and plain
 /// functions that call each other.
-const APP: &str = "let limit: I32 be 10i32 endlet\n\n\
-    interface Sized\n  fn size takes {value: Self} returns r: I32 endfn\n  \
-    fn more takes {value: Self} returns r: I32 do\n    \
-    return (I32.add (Sized.size value) 100i32)\n  endfn\nendinterface\n\n\
-    type Small of I32\n  impl Sized\n    fn size takes {value: Self} returns r: I32 \
-    do return 1i32 endfn\n  endimpl\nendtype\n\n\
-    type Large of I32\n  impl Sized\n    fn size takes {value: Self} returns r: I32 \
-    do return 9i32 endfn\n  endimpl\nendtype\n\n\
-    fn show(T) takes {x: T} returns r: I32 given {T: Sized} do\n  \
-    return (Sized.more x)\nendfn\n\n\
-    fn leaf\n  takes {x: I32}\n  returns r: I32\n  visibility @public\n  do\n    \
-    return (I32.add x 511i32)\nendfn\n\n\
-    fn twig\n  takes {x: I32}\n  returns r: I32\n  visibility @public\n  do\n    \
-    return (I32.add x 222i32)\nendfn\n\n\
-    fn main\n  returns r: I32\n  visibility @public\n  do\n    \
-    return (I32.add (leaf limit) (I32.add (show (Small 1i32)) (show (Large 2i32))))\nendfn\n";
+const APP: &str = "let limit: I32 = 10i32\n\ninterface Sized\n  do fn size {value: Self} r: I32\n  fn more {value: Self} r: I32 do\n    return (I32.add (Sized.size value) 100i32)\n  endfn\nendinterface\n\ntype Small = I32\n  do impl Sized\n    do fn size {value: Self} r: I32 do return 1i32 endfn\n  endimpl\nendtype\n\ntype Large = I32\n  do impl Sized\n    do fn size {value: Self} r: I32 do return 9i32 endfn\n  endimpl\nendtype\n\nfn show {x: T} r: I32 generic {T} where T: Sized do\n  return (Sized.more x)\nendfn\n\nfn leaf\n  {x: I32} r: I32\n  visibility @public\n  do\n    return (I32.add x 511i32)\nendfn\n\nfn twig\n  {x: I32} r: I32\n  visibility @public\n  do\n    return (I32.add x 222i32)\nendfn\n\nfn main\n  {} r: I32\n  visibility @public\n  do\n    return (I32.add (leaf limit) (I32.add (show (Small 1i32)) (show (Large 2i32))))\nendfn\n";
 
 /// A test module over [`APP`].
 const TESTS: &str = "use @std.assert\n\nuse @app.main\n\n\
@@ -172,9 +157,9 @@ fn a_literal_edit_checks_one_body_and_does_not_resolve() -> Result<(), String> {
 #[test]
 fn a_body_edit_that_is_no_literal_resolves_and_checks_one_body() -> Result<(), String> {
     // The call names another function of the same length.
-    let edited = edit(APP, "leaf(limit)", "twig(limit)")?;
+    let edited = edit(APP, "(leaf limit)", "(twig limit)")?;
     // A name that resolves to nothing is the resolution's to report.
-    let unknown = edit(APP, "leaf(limit)", "loaf(limit)")?;
+    let unknown = edit(APP, "(leaf limit)", "(loaf limit)")?;
     let reports =
         replay(&[alone(APP)?, alone(&edited)?, alone(&unknown)?, alone(APP)?])?;
     let [_, there, unknown, back] = reports.as_slice() else {
@@ -191,13 +176,9 @@ fn an_edit_of_a_length_or_of_a_header_is_checked_whole() -> Result<(), String> {
     let longer = edit(APP, "511i32", "5110i32")?;
     let literal = edit(&longer, "222i32", "223i32")?;
     // The parameter of `leaf` has another name, of the same length.
-    let header = edit(
-        &literal,
-        "fn leaf\n  takes {x: I32}",
-        "fn leaf\n  takes {y: I32}",
-    )?;
+    let header = edit(&literal, "fn leaf\n  {x: I32}", "fn leaf\n  {y: I32}")?;
     // The module value is no body.
-    let value = edit(&literal, "be 10i32 endlet", "be 20i32 endlet")?;
+    let value = edit(&literal, "= 10i32", "= 20i32")?;
     let reports = replay(&[
         alone(APP)?,
         alone(&longer)?,
@@ -226,7 +207,11 @@ fn an_edit_of_a_length_or_of_a_header_is_checked_whole() -> Result<(), String> {
 fn an_edit_that_moves_the_end_of_a_body_is_checked_whole() -> Result<(), String> {
     // The module is as long as it was, and the body of `twig` ends a byte
     // earlier.
-    let shorter = edit(APP, "I32.add(x 222i32)\nendfn", "I32.add(x 22i32) \nendfn")?;
+    let shorter = edit(
+        APP,
+        "(I32.add x 222i32)\nendfn",
+        "(I32.add x 22i32) \nendfn",
+    )?;
     let reports = replay(&[alone(APP)?, alone(&shorter)?, alone(APP)?])?;
     let [_, shorter, back] = reports.as_slice() else {
         return Err(format!("{reports:?}"));
@@ -241,7 +226,7 @@ fn a_declaration_added_moves_every_index_after_it() -> Result<(), String> {
     // A function before the others moves the program index of each.
     let added = format!(
         "fn first {{}} r: I32 do return 7i32 endfn\n\n{}",
-        edit(APP, "leaf(limit)", "leaf(first())")?
+        edit(APP, "(leaf limit)", "(leaf (first))")?
     );
     let edited = edit(&added, "511i32", "510i32")?;
     let removed = edit(APP, "222i32", "221i32")?;
@@ -278,8 +263,8 @@ fn an_edit_that_fails_to_type_is_reported_and_restored() -> Result<(), String> {
 #[test]
 fn an_edit_that_does_not_parse_keeps_the_check_before_it() -> Result<(), String> {
     // Of the same length, and of another.
-    let unbalanced = edit(APP, "I32.add(x 511i32)", "I32.add(x 511i32(")?;
-    let cut = edit(APP, "return I32.add(x 511i32)\nendfn", "return I32.add(x")?;
+    let unbalanced = edit(APP, "(I32.add x 511i32)", "I32.add(x 511i32(")?;
+    let cut = edit(APP, "return (I32.add x 511i32)\nendfn", "return I32.add(x")?;
     for broken in [unbalanced, cut] {
         assert!(check(&alone(&broken)?).has_errors());
         let edited = edit(APP, "222i32", "221i32")?;
@@ -311,7 +296,7 @@ fn the_members_of_an_interface_and_its_implementations_are_bodies() -> Result<()
     // function that selects among them.
     let member = edit(APP, "do return 9i32 endfn", "do return 8i32 endfn")?;
     let default = edit(&member, "100i32", "200i32")?;
-    let generic = edit(&default, "return Sized.more(x)", "return Sized.size(x)")?;
+    let generic = edit(&default, "return (Sized.more x)", "return (Sized.size x)")?;
     let reports = replay(&[
         alone(APP)?,
         alone(&member)?,
@@ -333,10 +318,8 @@ fn the_members_of_an_interface_and_its_implementations_are_bodies() -> Result<()
 fn a_cycle_through_a_body_comes_and_goes_with_the_body() -> Result<(), String> {
     // The initializer of `seed` calls `grow`, whose body names `seed` or
     // does not.
-    let cyclic = "let seed: I32 be (grow 1i32) endlet\n\n\
-        fn grow takes {x: I32} returns r: I32 do return (I32.add x seed) endfn\n\n\
-        fn step {x: I32} r: I32 do return (grow x) endfn\n";
-    let acyclic = edit(cyclic, "I32.add(x seed)", "I32.add(x 4i32)")?;
+    let cyclic = "let seed: I32 = (grow 1i32)\n\nfn grow {x: I32} r: I32 do return (I32.add x seed) endfn\n\nfn step {x: I32} r: I32 do return (grow x) endfn\n";
+    let acyclic = edit(cyclic, "(I32.add x seed)", "(I32.add x 4i32)")?;
     let before = check(&alone(cyclic)?);
     let after = check(&alone(&acyclic)?);
     assert_ne!(
@@ -363,21 +346,7 @@ fn what_a_body_hands_the_program_is_handed_again() -> Result<(), String> {
     // Each body writes a row that repeats a root and an application of a
     // bounded interface, which the program keeps once whoever writes it
     // first; the body edited comes before, between, and after the others.
-    let source = "interface Log proc append {log: Self entry: Str} d: Void \
-        endproc endinterface\n\
-        type Memory of I32 impl Log proc append takes {log: Self entry: Str} \
-        returns d: Void do return void endproc endimpl endtype\n\
-        interface Feed(S) given {S: Ordered} \
-        fn feed takes {x: Self item: S} returns r: U8 endfn endinterface\n\
-        type Plain of U8 endtype\n\
-        fn one returns r: I32 do let _: (Proc {Memory Str} Void {Log Log}) be \
-        Log.append endlet return 1i32 endfn\n\
-        fn two takes {f: (Option I32)} returns r: I32 do \
-        let g: (Option (Feed Plain)) be (Option.none) endlet return 2i32 endfn\n\
-        fn three returns r: I32 do let _: (Proc {Memory Str} Void {Log Log}) be \
-        Log.append endlet return 3i32 endfn\n\
-        fn four returns r: I32 do \
-        let g: (Option (Feed Plain)) be (Option.none) endlet return 4i32 endfn\n";
+    let source = "interface Log do proc append {log: Self entry: Str} d: Void endinterface\ntype Memory = I32 do impl Log do proc append {log: Self entry: Str} d: Void do return void endproc endimpl endtype\ninterface Feed generic {S} where S: Ordered do fn feed {x: Self item: S} r: U8 endinterface\ntype Plain = U8\nfn one {} r: I32 do let _: (Proc {Memory Str} Void {Log Log}) = Log.append return 1i32 endfn\nfn two {f: (Option I32)} r: I32 do let g: (Option (Feed Plain)) = (Option.none) return 2i32 endfn\nfn three {} r: I32 do let _: (Proc {Memory Str} Void {Log Log}) = Log.append return 3i32 endfn\nfn four {} r: I32 do let g: (Option (Feed Plain)) = (Option.none) return 4i32 endfn\n";
     let mut steps = vec![alone(source)?];
     for (from, to) in [
         ("return 1i32", "return 5i32"),
@@ -390,8 +359,8 @@ fn what_a_body_hands_the_program_is_handed_again() -> Result<(), String> {
     // A body that no longer writes the row leaves it to the next one.
     let unrepeated = edit(
         source,
-        "{Log Log}) be Log.append endlet return 1i32",
-        "{Log    }) be Log.append endlet return 1i32",
+        "{Log Log}) = Log.append return 1i32",
+        "{Log    }) = Log.append return 1i32",
     )?;
     steps.push(alone(&unrepeated)?);
     steps.push(alone(source)?);
@@ -530,11 +499,7 @@ fn sessions_nest_and_end() -> Result<(), String> {
 fn a_target_is_resolved_against_the_program_of_each_check() -> Result<(), String> {
     let program = |code: &str| {
         format!(
-            "use @std.process.ExitCode\n\n\
-             fn pick takes {{x: U64}} returns r: U64 do return {code} endfn\n\n\
-             proc main\n  returns code: ExitCode\n  visibility @public\n  do\n    \
-             if (Equatable.equal (pick 0u64) 7u64) do\n      return (ExitCode 0u8)\n    \
-             else\n      return (ExitCode 1u8)\n    endif\nendproc\n"
+            "use @std.process.ExitCode\n\nfn pick {{x: U64}} r: U64 do return {code} endfn\n\nproc main\n  {{}} code: ExitCode\n  visibility @public\n  do\n    if (Equatable.equal (pick 0u64) 7u64) do\n      return (ExitCode 0u8)\n    else\n      return (ExitCode 1u8)\n    endif\nendproc\n"
         )
     };
     let entry = "@app.main.main";
