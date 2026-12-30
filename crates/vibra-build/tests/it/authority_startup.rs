@@ -46,19 +46,19 @@ pub(crate) fn built(
 /// The recipe of the arguments, with `limits`, which is empty or a field.
 pub(crate) fn arguments(limits: &str) -> String {
     format!(
-        "@args: {{provider: @host.env.args resource: {{kind: @processArguments}} \
-         {limits} after: []}}\n"
+        "@args = {{provider = @host.env.args resource = {{kind = @processArguments}} \
+         {limits} after = []}}\n"
     )
 }
 
 /// The recipe of `leaf` over the directory the argument at `index` names.
 pub(crate) fn directory(leaf: &str, index: usize) -> String {
     format!(
-        "@{leaf}: {{provider: @host.fs.directory
-        resource: {{kind: @argumentPath index: {index}u64 source: @args}}
-        policy: {{format: @scopePolicy.v1 family: @filesystem expression:
-        {{kind: @fileRule root: @{leaf} prefix: [] depth: @tree actions: [@read]
-        names: {{kind: @anyName}}}}}} after: [@args]}}\n"
+        "@{leaf} = {{provider = @host.fs.directory
+        resource = {{kind = @argumentPath index = {index}u64 source = @args}}
+        policy = {{format = @scopePolicy.v1 family = @filesystem expression =
+        {{kind = @fileRule root = @{leaf} prefix = [] depth = @tree actions = [@read]
+        names = {{kind = @anyName}}}}}} after = [@args]}}\n"
     )
 }
 
@@ -67,12 +67,12 @@ pub(crate) fn recipe(leaf: &str, provider: Provider) -> String {
     let resource = match provider {
         Provider::FsDirectory => return directory(leaf, 2),
         Provider::IoStdin | Provider::IoStdout | Provider::IoStderr => {
-            "kind: @processStream"
+            "kind = @processStream"
         }
-        Provider::EnvVars => "kind: @variableSet names: [\"HOME\"]",
-        Provider::EnvArgs => "kind: @processArguments",
-        Provider::TimeWall | Provider::TimeMonotonic => "kind: @systemClock",
-        Provider::Random => "kind: @systemRandom",
+        Provider::EnvVars => "kind = @variableSet names = [\"HOME\"]",
+        Provider::EnvArgs => "kind = @processArguments",
+        Provider::TimeWall | Provider::TimeMonotonic => "kind = @systemClock",
+        Provider::Random => "kind = @systemRandom",
     };
     let provider = provider.atom();
     format!("@{leaf}: {{provider: {provider} resource: {{{resource}}} after: []}}\n")
@@ -125,8 +125,8 @@ fn of_provider(tree: &Tree, row: &ProviderRow, optional: bool) -> Option<PathBuf
               returns code: ExitCode performs {{StdoutText}}
               do
                 {check}
-                let Option.some(value: stream) be out else return ExitCode(6u8) endlet
-                let Result.ok(value: _) be await StdoutText.write(stream \"entered\")
+                let Option.some(value = stream) be out else return ExitCode(6u8) endlet
+                let Result.ok(value = _) be await StdoutText.write(stream \"entered\")
                   else return ExitCode(7u8) endlet
                 return ExitCode(0u8)
               endproc"
@@ -290,7 +290,7 @@ fn the_real_clocks_and_random_keep_their_properties() {
         proc ticks takes {mono: MonotonicClock left: I32 last: U64}
           returns code: ExitCode performs {MonotonicClock}
           do
-            let Result.ok(value: now) be await MonotonicClock.read(mono)
+            let Result.ok(value = now) be await MonotonicClock.read(mono)
               else return ExitCode(2u8) endlet
             if before(now last) then return ExitCode(3u8) endif
             if Equatable.equal(left 0i32) then return ExitCode(0u8) endif
@@ -300,15 +300,15 @@ fn the_real_clocks_and_random_keep_their_properties() {
           takes {mono: MonotonicClock random: RandomBytes wall: WallClock}
           returns code: ExitCode performs {MonotonicClock RandomBytes WallClock}
           do
-            let Result.ok(value: _) be await WallClock.read(wall)
+            let Result.ok(value = _) be await WallClock.read(wall)
               else return ExitCode(4u8) endlet
-            let Result.ok(value: none) be await RandomBytes.generate(random 0u64)
+            let Result.ok(value = none) be await RandomBytes.generate(random 0u64)
               else return ExitCode(5u8) endlet
             if Bool.not(Equatable.equal(Bytes.length(none) 0u64))
             then return ExitCode(6u8) endif
-            let Result.ok(value: one) be await RandomBytes.generate(random 32u64)
+            let Result.ok(value = one) be await RandomBytes.generate(random 32u64)
               else return ExitCode(7u8) endlet
-            let Result.ok(value: two) be await RandomBytes.generate(random 32u64)
+            let Result.ok(value = two) be await RandomBytes.generate(random 32u64)
               else return ExitCode(8u8) endlet
             if Bool.not(Equatable.equal(Bytes.length(one) 32u64))
             then return ExitCode(9u8) endif
@@ -370,7 +370,7 @@ fn controlled(executable: &Path, driver: &str, world: &str) -> Controlled {
         let mut ran = run(executable, &[quota, &control], world.as_bytes());
         let line = ran.stderr.pop().expect("the line of the driver");
         let line = line
-            .strip_prefix("driver: [")
+            .strip_prefix("driver = [")
             .and_then(|line| line.strip_suffix(']'))
             .unwrap_or_else(|| panic!("{line}: {ran:?}"));
         let counters = ran.stderr.pop().expect("the line of the counters");
@@ -399,21 +399,21 @@ use @std.io.StdoutText enduse
 use @std.process.ExitCode enduse
 proc main takes {out: StdoutText} returns code: ExitCode performs {StdoutText}
   do
-    let Result.ok(value: _) be await StdoutText.write(out \"first\")
+    let Result.ok(value = _) be await StdoutText.write(out \"first\")
       else return ExitCode(2u8) endlet
     let outcome be await StdoutText.write(out \"second\") endlet
-    let Result.ok(value: _) be outcome else
-      let Result.err(error: IoError.outcomeUnknown()) be outcome else
+    let Result.ok(value = _) be outcome else
+      let Result.err(error = IoError.outcomeUnknown()) be outcome else
         return ExitCode(3u8)
       endlet
       return ExitCode(5u8)
     endlet
-    let Result.ok(value: _) be await StdoutText.write(out \"third\")
+    let Result.ok(value = _) be await StdoutText.write(out \"third\")
       else return ExitCode(4u8) endlet
     return ExitCode(0u8)
   endproc";
 
-const EMPTY_WORLD: &str = "{format: @hostWorld.v2}";
+const EMPTY_WORLD: &str = "{format = @hostWorld.v2}";
 
 fn writes(tree: &Tree) -> Option<PathBuf> {
     let harness = ArchiveProfile::Harness;
@@ -495,10 +495,10 @@ fn reads_paths(
     limits: &str,
     last: &str,
 ) -> Option<PathBuf> {
-    let io = "@io: {provider: @host.io.stdout resource: {kind: @processStream} \
-              after: [@first]}\n";
+    let io = "@io = {provider = @host.io.stdout resource = {kind = @processStream} \
+              after = [@first]}\n";
     let last_leaf =
-        directory("last", 1).replace("after: [@args]", "after: [@args @io]");
+        directory("last", 1).replace("after = [@args]", "after = [@args @io]");
     let leaves = [
         arguments(limits),
         directory("first", 0),
@@ -519,7 +519,7 @@ fn reads_paths(
               takes {{args: EnvReadArgs first: DirReadText io: StdoutText last: {last}}}
               returns code: ExitCode performs {{StdoutText}}
               do
-                let Result.ok(value: _) be await StdoutText.write(io \"entered\")
+                let Result.ok(value = _) be await StdoutText.write(io \"entered\")
                   else return ExitCode(7u8) endlet
                 return ExitCode(0u8)
               endproc"
@@ -527,8 +527,8 @@ fn reads_paths(
     )
 }
 
-const PATHS_WORLD: &str = "{format: @hostWorld.v2 directories: [\"/held\"]
-    args: [\"/held\" \"/absent\"]}";
+const PATHS_WORLD: &str = "{format = @hostWorld.v2 directories = [\"/held\"]
+    args = [\"/held\" \"/absent\"]}";
 
 /// 06 Entry outcome: "On every ending of the process (…, or a failed startup)
 /// every acquired grant is released, in reverse acquisition order", and a
@@ -545,7 +545,7 @@ fn an_acquisition_that_fails_releases_the_others_in_reverse() {
     for (name, limits, last, code, status, reached) in [
         (
             "failed",
-            "limits: {invocations: 1u64}",
+            "limits = {invocations = 1u64}",
             "Option(DirReadText)",
             DiagnosticCode::GrantAcquisitionFailed,
             "@failed",
@@ -667,7 +667,7 @@ fn a_random_source_never_supplies_a_missing_stream() {
                     proc main takes {{entropy: RandomBytes first: {first}}}
                       returns code: ExitCode performs {{RandomBytes}}
                       do
-                        let Result.ok(value: bytes) be await RandomBytes.generate(entropy 1u64)
+                        let Result.ok(value = bytes) be await RandomBytes.generate(entropy 1u64)
                           else return ExitCode(7u8) endlet
                         if Bool.not(Equatable.equal(Bytes.length(bytes) 1u64))
                           then return ExitCode(8u8) endif

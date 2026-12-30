@@ -2,8 +2,8 @@
 //! encoding": `@type.v2`, `@value.v2`, the signature record, and the
 //! implementation record, written as canonical bytes
 //! (`docs/spec/04-programs-and-packages.md`, "Decoded values and canonical
-//! bytes"): UTF-8 on one line, one space between elements and after each
-//! `:`, no trailing newline, and an empty compound as `{}`, `[]`, or `[:]`.
+//! bytes"): UTF-8 on one line, one space between elements and on each side of
+//! `=` except in `[=]`, no trailing newline, and an empty compound as `{}`, `[]`, or `[=]`.
 //!
 //! This crate writes the bytes itself; no reader exists here.
 
@@ -166,7 +166,7 @@ fn write_spaced<T>(
     Ok(())
 }
 
-/// Appends a dict from `Str` names to `T`s in canonical name order: `[:]`
+/// Appends a dict from `Str` names to `T`s in canonical name order: `[=]`
 /// when it is empty.
 fn write_type_dict(
     out: &mut String,
@@ -174,13 +174,13 @@ fn write_type_dict(
     open: bool,
 ) -> Result<(), EncodeError> {
     if named.is_empty() {
-        out.push_str("[:]");
+        out.push_str("[=]");
         return Ok(());
     }
     out.push('[');
     write_spaced(out, named.entries(), |out, (name, ty)| {
         write_string(out, name);
-        out.push_str(": ");
+        out.push_str(" = ");
         write_type(out, ty, open)
     })?;
     out.push(']');
@@ -199,14 +199,14 @@ fn write_type_list(
 }
 
 fn write_entity(out: &mut String, entity: &EntityRef) {
-    out.push_str("path: ");
+    out.push_str("path = ");
     write_atom(out, entity.path());
-    out.push_str(" seed: ");
+    out.push_str(" seed = ");
     write_string(out, entity.seed());
 }
 
 fn write_row(out: &mut String, row: &Row) {
-    out.push_str("{roots: [");
+    out.push_str("{roots = [");
     for (index, root) in row.roots().iter().enumerate() {
         if index != 0 {
             out.push(' ');
@@ -227,78 +227,78 @@ fn write_type(out: &mut String, ty: &Type, open: bool) -> Result<(), EncodeError
     }
     match ty {
         Type::AtomSingleton(atom) => {
-            out.push_str("{kind: @atomSingleton atom: ");
+            out.push_str("{kind = @atomSingleton atom = ");
             write_atom(out, atom);
             out.push('}');
         }
         Type::List(element) => {
-            out.push_str("{kind: @list arguments: [");
+            out.push_str("{kind = @list arguments = [");
             write_type(out, element, open)?;
             out.push_str("]}");
         }
         Type::Tuple(values) => {
-            out.push_str("{kind: @tuple arguments: ");
+            out.push_str("{kind = @tuple arguments = ");
             write_type_list(out, values, open)?;
             out.push('}');
         }
         Type::Record(fields) => {
-            out.push_str("{kind: @record fields: {");
+            out.push_str("{kind = @record fields = {");
             write_spaced(out, fields.entries(), |out, (name, value)| {
                 out.push_str(name);
-                out.push_str(": ");
+                out.push_str(" = ");
                 write_type(out, value, open)
             })?;
             out.push_str("}}");
         }
         Type::Fn(signature) => {
-            out.push_str("{kind: @fn parameters: ");
+            out.push_str("{kind = @fn parameters = ");
             write_type_list(out, &signature.parameters, open)?;
-            out.push_str(" labels: ");
+            out.push_str(" labels = ");
             write_type_dict(out, &signature.labels, open)?;
-            out.push_str(" result: ");
+            out.push_str(" result = ");
             write_type(out, &signature.result, open)?;
             out.push('}');
         }
         Type::Proc(signature) => {
-            out.push_str("{kind: @proc parameters: ");
+            out.push_str("{kind = @proc parameters = ");
             write_type_list(out, &signature.parameters, open)?;
-            out.push_str(" labels: ");
+            out.push_str(" labels = ");
             write_type_dict(out, &signature.labels, open)?;
-            out.push_str(" result: ");
+            out.push_str(" result = ");
             write_type(out, &signature.result, open)?;
-            out.push_str(" effects: ");
+            out.push_str(" effects = ");
             write_row(out, &signature.effects);
             out.push('}');
         }
         Type::Intent(intent) => {
-            out.push_str("{kind: @intent result: ");
+            out.push_str("{kind = @intent result = ");
             write_type(out, &intent.result, open)?;
-            out.push_str(" effects: ");
+            out.push_str(" effects = ");
             write_row(out, &intent.effects);
             out.push('}');
         }
         Type::Declared(id, arguments) => {
-            out.push_str("{kind: @declared ");
+            out.push_str("{kind = @declared ");
             write_entity(out, id.entity());
-            out.push_str(" arguments: ");
+            out.push_str(" arguments = ");
             write_type_list(out, arguments, open)?;
             out.push('}');
         }
         Type::Interface(id, arguments, choices) => {
-            out.push_str("{kind: @interface ");
+            out.push_str("{kind = @interface ");
             write_entity(out, id.entity());
-            out.push_str(" arguments: ");
+            out.push_str(" arguments = ");
             write_type_list(out, arguments, open)?;
-            out.push_str(" choices: ");
+            out.push_str(" choices = ");
             write_type_dict(out, choices, open)?;
             out.push('}');
         }
         Type::Binder(index) if open => {
-            let _ = write!(out, "{{kind: @binder index: {index}u64}}");
+            let _ = write!(out, "{{kind = @binder index = {index}u64}}");
         }
-        Type::SelfType if open => out.push_str("{kind: @self}"),
+        Type::SelfType if open => out.push_str("{kind = @self}"),
         Type::Associated(name) if open => {
-            out.push_str("{kind: @associated name: ");
+            out.push_str("{kind = @associated name = ");
             write_string(out, name);
             out.push('}');
         }
@@ -325,7 +325,7 @@ pub fn encode_type(ty: &Type) -> Result<String, EncodeError> {
 /// As [`encode_type`].
 pub fn type_document(ty: &Type) -> Result<String, EncodeError> {
     Ok(format!(
-        "{{format: @type.v2 typeInfo: {}}}",
+        "{{format = @type.v2 typeInfo = {}}}",
         encode_type(ty)?
     ))
 }
@@ -359,16 +359,16 @@ impl InterfaceKey {
 fn write_key(out: &mut String, key: &InterfaceKey) -> Result<(), EncodeError> {
     out.push('{');
     write_entity(out, key.interface.entity());
-    out.push_str(" arguments: ");
+    out.push_str(" arguments = ");
     write_type_list(out, &key.arguments, true)?;
     out.push('}');
     Ok(())
 }
 
 fn write_bound(out: &mut String, bound: &Bound) -> Result<(), EncodeError> {
-    out.push_str("{contract: ");
+    out.push_str("{contract = ");
     write_key(out, &bound.contract)?;
-    out.push_str(" choices: ");
+    out.push_str(" choices = ");
     write_type_dict(out, &bound.choices, true)?;
     out.push('}');
     Ok(())
@@ -377,10 +377,10 @@ fn write_bound(out: &mut String, bound: &Bound) -> Result<(), EncodeError> {
 fn write_binders(out: &mut String, binders: &[Binder]) -> Result<(), EncodeError> {
     out.push('[');
     write_spaced(out, binders, |out, binder| {
-        out.push_str("{name: ");
+        out.push_str("{name = ");
         write_string(out, binder.name());
         if let Some(bound) = binder.bound() {
-            out.push_str(" bound: ");
+            out.push_str(" bound = ");
             write_bound(out, bound)?;
         }
         out.push('}');
@@ -413,12 +413,12 @@ impl SignatureRecord {
     /// None for a record that was built, which holds only valid open forms;
     /// the result keeps the writer's signature.
     pub fn encode(&self) -> Result<String, EncodeError> {
-        let mut out = String::from("{binders: ");
+        let mut out = String::from("{binders = ");
         write_binders(&mut out, self.binders())?;
         if let Some(receiver) = self.receiver() {
-            let _ = write!(out, " receiver: {receiver}u64");
+            let _ = write!(out, " receiver = {receiver}u64");
         }
-        out.push_str(" typeInfo: ");
+        out.push_str(" typeInfo = ");
         write_type(&mut out, self.type_info(), true)?;
         out.push('}');
         Ok(out)
@@ -433,13 +433,13 @@ impl ImplementationRecord {
     ///
     /// As [`SignatureRecord::encode`].
     pub fn encode(&self) -> Result<String, EncodeError> {
-        let mut out = String::from("{binders: ");
+        let mut out = String::from("{binders = ");
         write_binders(&mut out, self.binders())?;
-        out.push_str(" contract: ");
+        out.push_str(" contract = ");
         write_key(&mut out, self.contract())?;
-        out.push_str(" receiver: ");
+        out.push_str(" receiver = ");
         write_type(&mut out, self.receiver(), true)?;
-        out.push_str(" choices: ");
+        out.push_str(" choices = ");
         write_type_dict(&mut out, self.choices(), true)?;
         out.push('}');
         Ok(out)
@@ -493,7 +493,7 @@ fn write_float(out: &mut String, finite: impl fmt::Debug, suffix: &str) {
 }
 
 fn write_non_finite(out: &mut String, nan: bool, negative: bool) {
-    out.push_str("{kind: @nonFinite value: ");
+    out.push_str("{kind = @nonFinite value = ");
     out.push_str(match (nan, negative) {
         (true, _) => "@nan",
         (false, false) => "@positiveInfinity",
@@ -577,11 +577,11 @@ fn write_value(
             }
             Piece::Field(name, value, ty) => {
                 out.push_str(&name);
-                out.push_str(": ");
+                out.push_str(" = ");
                 pending.push(Piece::Value(value, ty));
             }
             Piece::Entry(key, key_type, item, item_type) => {
-                out.push_str("{kind: @tuple values: [");
+                out.push_str("{kind = @tuple values = [");
                 pending.extend([
                     Piece::Text("]}"),
                     Piece::Value(item, item_type),
@@ -664,14 +664,14 @@ fn write_node<'v>(
             if held_type.is_interface_value() || held_type.depth() > Type::MAX_DEPTH {
                 return Err(mismatch(ty, value));
             }
-            out.push_str("{kind: @interface held: {format: @value.v2 typeInfo: ");
+            out.push_str("{kind = @interface held = {format = @value.v2 typeInfo = ");
             write_type(out, held_type, false)?;
-            out.push_str(" value: ");
+            out.push_str(" value = ");
             pending.push(Piece::Text("}}"));
             pending.push(Piece::Value(held, Rc::new(held_type.clone())));
         }
         (Type::List(element), Value::List(items)) => {
-            out.push_str("{kind: @list values: [");
+            out.push_str("{kind = @list values = [");
             let element = Rc::new(Type::clone(element));
             let children = items
                 .iter()
@@ -680,7 +680,7 @@ fn write_node<'v>(
             nest(pending, children, "]}");
         }
         (Type::Tuple(types), Value::Tuple(values)) if types.len() == values.len() => {
-            out.push_str("{kind: @tuple values: [");
+            out.push_str("{kind = @tuple values = [");
             let children = values
                 .iter()
                 .zip(types)
@@ -690,7 +690,7 @@ fn write_node<'v>(
         }
         (Type::Record(fields), Value::Record(written)) => {
             let children = field_pieces(fields.entries(), written, ty, value)?;
-            out.push_str("{kind: @record fields: {");
+            out.push_str("{kind = @record fields = {");
             nest(pending, children, "}}");
         }
         (Type::Declared(id, arguments), _) => {
@@ -716,7 +716,7 @@ fn write_declared<'v>(
             return Ok(());
         }
         (Some(Library::Bytes), Value::Bytes(bytes)) => {
-            out.push_str("{kind: @bytes values: [");
+            out.push_str("{kind = @bytes values = [");
             write_spaced(out, bytes, |out, byte| {
                 let _ = write!(out, "{byte}u8");
                 Ok(())
@@ -728,7 +728,7 @@ fn write_declared<'v>(
             let [key, item] = arguments else {
                 return Err(mismatch(ty, value));
             };
-            out.push_str("{kind: @dict entries: [");
+            out.push_str("{kind = @dict entries = [");
             let (key, item) = (Rc::new(key.clone()), Rc::new(item.clone()));
             let children = entries
                 .iter()
@@ -767,7 +767,7 @@ fn write_declared<'v>(
         (TypeBody::Tuple(types), Value::Tuple(values))
             if types.len() == values.len() =>
         {
-            let _ = write!(out, "{{kind: @tuple typeInfo: {type_info} values: [");
+            let _ = write!(out, "{{kind = @tuple typeInfo = {type_info} values = [");
             let children = values
                 .iter()
                 .zip(types)
@@ -779,11 +779,11 @@ fn write_declared<'v>(
         }
         (TypeBody::Record(fields), Value::Record(written)) => {
             let children = field_pieces(&instantiate(fields), written, ty, value)?;
-            let _ = write!(out, "{{kind: @record typeInfo: {type_info} fields: {{");
+            let _ = write!(out, "{{kind = @record typeInfo = {type_info} fields = {{");
             nest(pending, children, "}}");
         }
         (TypeBody::Wrapper(representation), Value::Wrapper(inner)) => {
-            let _ = write!(out, "{{kind: @wrapper typeInfo: {type_info} value: ");
+            let _ = write!(out, "{{kind = @wrapper typeInfo = {type_info} value = ");
             pending.push(Piece::Text("}"));
             pending.push(Piece::Value(
                 inner,
@@ -792,7 +792,7 @@ fn write_declared<'v>(
         }
         (TypeBody::Variant(_), Value::Variant { case, fields }) => {
             let declared = definition.case(case).ok_or_else(|| mismatch(ty, value))?;
-            let _ = write!(out, "{{kind: @enum typeInfo: {type_info} variant: ");
+            let _ = write!(out, "{{kind = @enum typeInfo = {type_info} variant = ");
             write_atom(out, case);
             if declared.fields.is_empty() {
                 if !fields.is_empty() {
@@ -802,7 +802,7 @@ fn write_declared<'v>(
             } else {
                 let children =
                     field_pieces(&instantiate(&declared.fields), fields, ty, value)?;
-                out.push_str(" payload: {");
+                out.push_str(" payload = {");
                 nest(pending, children, "}}");
             }
         }
@@ -817,9 +817,9 @@ fn write_document(
     ty: &Type,
     table: &TypeTable,
 ) -> Result<(), EncodeError> {
-    out.push_str("{format: @value.v2 typeInfo: ");
+    out.push_str("{format = @value.v2 typeInfo = ");
     write_type(out, ty, false)?;
-    out.push_str(" value: ");
+    out.push_str(" value = ");
     write_value(out, value, ty, table)?;
     out.push('}');
     Ok(())
@@ -844,7 +844,7 @@ pub fn encode_value(
 }
 
 /// The canonical bytes of the `@value.v2` document of `value` at `ty`:
-/// `{format: @value.v2 typeInfo: T value: v}`.
+/// `{format = @value.v2 typeInfo = T value = v}`.
 ///
 /// # Errors
 ///

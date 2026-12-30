@@ -17,7 +17,7 @@ type Sorted(T) of List(T)
     do
       let Sorted(items) be sorted endlet
       match items(0u64)
-        case Option.some(value: v)
+        case Option.some(value = v)
           return Ordered.max(v fallback)
         case Option.none()
           return fallback

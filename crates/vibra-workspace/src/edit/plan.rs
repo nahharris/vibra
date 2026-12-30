@@ -895,9 +895,9 @@ fn quad takes {x: U8} returns r: U8 do return double(x) + double(x) endfn\n";
 
     /// `project.vibon`: the `path` of the binding `store` of the target
     /// `gate`, `"data"`, at `197..203`.
-    pub const PROJECT: &str = "{format: @project.v2 package: {name: \"gate\" version: \"0.1.0\"} \
-targets: [{name: @gate kind: @program root: \"src/gate\" entry: @gate.main.main effects: [] \
-grants: {store: {provider: @std.fs.dir path: \"data\"}}}] dependencies: [:]}\n";
+    pub const PROJECT: &str = "{format = @project.v2 package = {name = \"gate\" version = \"0.1.0\"} \
+targets = [{name = @gate kind = @program root = \"src/gate\" entry = @gate.main.main effects = [] \
+grants = {store = {provider = @std.fs.dir path = \"data\"}}}] dependencies = [=]}\n";
 
     /// Every fixture document, by workspace path.
     #[must_use]

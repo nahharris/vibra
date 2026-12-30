@@ -21,8 +21,8 @@ use vibra_workspace::{
     edit::staged::StagedTree,
 };
 
-const PROJECT: &str = r#"{format: @project.v2 package: {name: "core" version: "0.1.0"}
-targets: [{name: @app kind: @lib root: "src/app"}] dependencies: [:]}"#;
+const PROJECT: &str = r#"{format = @project.v2 package = {name = "core" version = "0.1.0"}
+targets = [{name = @app kind = @lib root = "src/app"}] dependencies = [=]}"#;
 const TEST: &str = "use @std.assert enduse
 use @app.core enduse
 test \"sample\" do let _ be await core.sample() endlet endtest";
@@ -352,7 +352,7 @@ pub(super) const POSITIONS: [Position; 20] = [
         declarations: "fn absent returns r: Option(U8) do return Option.none() endfn
             proc outer returns r: U8 do
               let _ be probe() endlet
-              let Option.some(value: n) be absent() else return await leaf(3u8) endlet
+              let Option.some(value = n) be absent() else return await leaf(3u8) endlet
               return n
             endproc",
         body: "return [await outer() await leaf(4u8)]",
@@ -395,7 +395,7 @@ pub(super) const POSITIONS: [Position; 20] = [
     Position {
         name: "awaited as the subject of a pattern",
         declarations: "proc maybe takes {n: U8} returns r: Option(U8)
-            do let _ be probe() endlet return Option.some(value: n) endproc",
+            do let _ be probe() endlet return Option.some(value = n) endproc",
         body: "let plan be maybe(3u8) endlet
             let Option.some(value: first) be await plan else return [] endlet
             let Option.some(value: second) be await maybe(4u8) else return [] endlet

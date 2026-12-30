@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@grant.bindingCycle"
 level = "@error"
 source = "project.vibon"
-span = { start = 644, end = 646 }
-related = [{ source = "project.vibon", span = { start = 397, end = 399 } }]
+span = { start = 689, end = 691 }
+related = [{ source = "project.vibon", span = { start = 425, end = 427 } }]

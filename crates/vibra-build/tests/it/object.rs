@@ -201,7 +201,7 @@ fn the_fixtures_object_is_admitted() {
 
         let project = case_tree(name).join("project.vibon");
         let project = std::fs::read_to_string(project).unwrap();
-        let named = "name: @app";
+        let named = "name = @app";
         assert_eq!(project.matches(named).count(), 1, "{name}");
         let end = project.find(named).unwrap() + named.len();
         let span = ByteSpan::new(end - "@app".len(), end);
@@ -263,7 +263,7 @@ fn reading(takes: &str, effects: &str, grants: &str, read: &str) -> PreparedTarg
             proc main takes {{{takes}notes: DirReadText}}
               returns code: ExitCode performs {{DirReadText}}
               do
-                let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
+                let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet
                 {read}
                 return ExitCode(0u8)
               endproc"
@@ -287,11 +287,11 @@ fn atk_native_symbols_equal() {
     assert!(!symbols(&unread).contains(&"fs.readText".to_owned()));
 
     // Startup performs nothing for a fixed path: the three lists are one.
-    let fixed_path = r#"[@notes: {provider: @host.fs.directory
-resource: {kind: @fixedPath path: "data"}
-policy: {format: @scopePolicy.v1 family: @filesystem expression:
-{kind: @fileRule root: @notes prefix: [] depth: @tree actions: [@read]
-names: {kind: @suffix value: ".txt"}}} after: []}]"#;
+    let fixed_path = r#"[@notes = {provider = @host.fs.directory
+resource = {kind = @fixedPath path = "data"}
+policy = {format = @scopePolicy.v1 family = @filesystem expression =
+{kind = @fileRule root = @notes prefix = [] depth = @tree actions = [@read]
+names = {kind = @suffix value = ".txt"}}} after = []}]"#;
     let read = "let _ be await DirReadText.read(notes at) endlet";
     for (read, expected) in [(read, &["fs.readText"][..]), ("", &[])] {
         let fixed = reading("", "@std.fs.DirReadText", fixed_path, read);

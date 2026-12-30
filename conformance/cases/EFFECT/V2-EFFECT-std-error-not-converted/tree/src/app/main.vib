@@ -10,5 +10,5 @@ proc say
   performs {StdoutText}
   do
     let _ be try await StdoutText.write(out "x") endlet
-    return Result.ok(value: void)
+    return Result.ok(value = void)
 endproc

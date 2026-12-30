@@ -28,11 +28,11 @@ test "keys"
   takes {world: TestWorld}
   performs {TestWorld}
   do
-    let {readText: reader} be await TestWorld.directory(world) endlet
-    let high be Key(reader: reader rank: 2i32) endlet
-    let low be Key(reader: reader rank: 1i32) endlet
-    let names be [high: "high" low: "low"] endlet
-    assert.equal(Option.some(value: "low") names(low))
+    let {readText = reader} be await TestWorld.directory(world) endlet
+    let high be Key(reader = reader rank = 2i32) endlet
+    let low be Key(reader = reader rank = 1i32) endlet
+    let names be [high = "high" low = "low"] endlet
+    assert.equal(Option.some(value = "low") names(low))
     let walked be Iter.fold(
       Dict.entries(names)
       ""

@@ -26,5 +26,5 @@ fn orderedChoice
   returns choice: Result(I32 OrderError)
   visibility @public
   do
-    return Result.ok(value: chooseUpper(low high))
+    return Result.ok(value = chooseUpper(low high))
 endfn

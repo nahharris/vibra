@@ -6,4 +6,4 @@ use @std.fs.DirList enduse
 
 use @std.process.ExitCode enduse
 
-proc main takes {{reader: r writer: w}: {reader: DirReadText writer: DirWriteText}} returns code: ExitCode do return ExitCode(0u8) endproc
+proc main takes {{reader = r writer = w}: {reader: DirReadText writer: DirWriteText}} returns code: ExitCode do return ExitCode(0u8) endproc

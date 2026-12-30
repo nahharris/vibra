@@ -51,14 +51,14 @@ pub(crate) fn path(library: Library) -> &'static str {
 /// arguments' encodings.
 pub(crate) fn declared(library: Library, arguments: &str) -> String {
     format!(
-        "{{kind: @declared path: @{} seed: \"{SEED}\" arguments: [{arguments}]}}",
+        "{{kind = @declared path = @{} seed = \"{SEED}\" arguments = [{arguments}]}}",
         path(library)
     )
 }
 
 /// `{kind: @declared …}` of the declaration at `path`, with no arguments.
 pub(crate) fn example(path: &str) -> String {
-    format!("{{kind: @declared path: @{path} seed: \"{SEED}\" arguments: []}}")
+    format!("{{kind = @declared path = @{path} seed = \"{SEED}\" arguments = []}}")
 }
 
 pub(crate) fn library_type(library: Library, arguments: Vec<Type>) -> Type {

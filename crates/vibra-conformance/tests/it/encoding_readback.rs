@@ -103,28 +103,28 @@ fn every_structural_type_reads_back() {
     agree_type(
         "list",
         &Type::list(Type::I32),
-        "{kind: @list arguments: [@i32]}",
+        "{kind = @list arguments = [@i32]}",
     );
     agree_type(
         "tuple",
         &Type::Tuple(vec![Type::I32, str_type.clone()]),
-        &format!("{{kind: @tuple arguments: [@i32 {str_encoding}]}}"),
+        &format!("{{kind = @tuple arguments = [@i32 {str_encoding}]}}"),
     );
     agree_type(
         "empty tuple",
         &Type::Tuple(Vec::new()),
-        "{kind: @tuple arguments: []}",
+        "{kind = @tuple arguments = []}",
     );
     agree_type(
         "record",
         &Type::record([("b".to_owned(), str_type), ("a".to_owned(), Type::I32)])
             .unwrap(),
-        &format!("{{kind: @record fields: {{a: @i32 b: {str_encoding}}}}}"),
+        &format!("{{kind = @record fields = {{a = @i32 b = {str_encoding}}}}}"),
     );
     agree_type(
         "atom singleton",
         &Type::AtomSingleton("ready".to_owned()),
-        "{kind: @atomSingleton atom: @ready}",
+        "{kind = @atomSingleton atom = @ready}",
     );
     agree_type(
         "fn",
@@ -134,14 +134,14 @@ fn every_structural_type_reads_back() {
             result: bool_type,
         }),
         &format!(
-            "{{kind: @fn parameters: [@i32] labels: [\"verbose\": {bool_encoding}] \
-             result: {bool_encoding}}}"
+            "{{kind = @fn parameters = [@i32] labels = [\"verbose\" = {bool_encoding}] \
+             result = {bool_encoding}}}"
         ),
     );
     agree_type(
         "fn without labels",
         &Type::function(FnType::new(Vec::new(), Type::Void)),
-        "{kind: @fn parameters: [] labels: [:] result: @void}",
+        "{kind = @fn parameters = [] labels = [=] result = @void}",
     );
     agree_type(
         "proc",
@@ -151,7 +151,7 @@ fn every_structural_type_reads_back() {
             result: Type::Void,
             effects: Row::empty(),
         })),
-        "{kind: @proc parameters: [@i32] labels: [:] result: @void effects: {roots: []}}",
+        "{kind = @proc parameters = [@i32] labels = [=] result = @void effects = {roots = []}}",
     );
     let root = |path: &str| EntityRef::new(path, SEED).unwrap();
     agree_type(
@@ -161,9 +161,9 @@ fn every_structural_type_reads_back() {
             effects: Row::new([root("std.time.Clock"), root("std.fs.Files")]).unwrap(),
         })),
         &format!(
-            "{{kind: @intent result: @void effects: {{roots: [\
-             {{path: @std.fs.Files seed: \"{SEED}\"}} \
-             {{path: @std.time.Clock seed: \"{SEED}\"}}]}}}}"
+            "{{kind = @intent result = @void effects = {{roots = [\
+             {{path = @std.fs.Files seed = \"{SEED}\"}} \
+             {{path = @std.time.Clock seed = \"{SEED}\"}}]}}}}"
         ),
     );
     agree_type(
@@ -179,8 +179,8 @@ fn every_structural_type_reads_back() {
             named(vec![("Item", Type::U8)]),
         ),
         &format!(
-            "{{kind: @interface path: @std.iter.Iter seed: \"{SEED}\" arguments: [] \
-             choices: [\"Item\": @u8]}}"
+            "{{kind = @interface path = @std.iter.Iter seed = \"{SEED}\" arguments = [] \
+             choices = [\"Item\" = @u8]}}"
         ),
     );
 }
@@ -192,10 +192,10 @@ fn the_chapter_type_examples_read_back() {
         &Type::Declared(id("example.count.Positive"), Vec::new()),
         r#"
 {
-  kind: @declared
-  path: @example.count.Positive
-  seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-  arguments: []
+  kind = @declared
+  path = @example.count.Positive
+  seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+  arguments = []
 }
 "#,
     );
@@ -212,20 +212,20 @@ fn the_chapter_type_examples_read_back() {
         &type_document(&ty).unwrap(),
         r#"
 {
-  format: @type.v2
-  typeInfo: {
-    kind: @fn
-    parameters: [
+  format = @type.v2
+  typeInfo = {
+    kind = @fn
+    parameters = [
       {
-        kind: @interface
-        path: @std.iter.Iter
-        seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-        arguments: []
-        choices: ["Item": @u8]
+        kind = @interface
+        path = @std.iter.Iter
+        seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+        arguments = []
+        choices = ["Item" = @u8]
       }
     ]
-    labels: [:]
-    result: {kind: @list arguments: [@u8]}
+    labels = [=]
+    result = {kind = @list arguments = [@u8]}
   }
 }
 "#,
@@ -248,16 +248,16 @@ fn the_signature_and_implementation_records_read_back() {
         &first.encode().unwrap(),
         r#"
 {
-  binders: [{name: "T"}]
-  typeInfo: {
-    kind: @fn
-    parameters: [{kind: @list arguments: [{kind: @binder index: 0u64}]}]
-    labels: [:]
-    result: {
-      kind: @declared
-      path: @std.option.Option
-      seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-      arguments: [{kind: @binder index: 0u64}]
+  binders = [{name = "T"}]
+  typeInfo = {
+    kind = @fn
+    parameters = [{kind = @list arguments = [{kind = @binder index = 0u64}]}]
+    labels = [=]
+    result = {
+      kind = @declared
+      path = @std.option.Option
+      seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      arguments = [{kind = @binder index = 0u64}]
     }
   }
 }
@@ -276,14 +276,13 @@ fn the_signature_and_implementation_records_read_back() {
         vec!["Item".to_owned()],
     )
     .unwrap();
-    let self_item =
-        "{kind: @tuple arguments: [{kind: @associated name: \"Item\"} {kind: @self}]}";
+    let self_item = "{kind = @tuple arguments = [{kind = @associated name = \"Item\"} {kind = @self}]}";
     agree(
         "the signature record of Iter.next",
         &next.encode().unwrap(),
         &format!(
-            "{{binders: [] receiver: 0u64 typeInfo: {{kind: @fn parameters: [{{kind: @self}}] \
-             labels: [:] result: {}}}}}",
+            "{{binders = [] receiver = 0u64 typeInfo = {{kind = @fn parameters = [{{kind = @self}}] \
+             labels = [=] result = {}}}}}",
             declared(Library::Option, self_item)
         ),
     );
@@ -305,9 +304,9 @@ fn the_signature_and_implementation_records_read_back() {
         "a bound",
         &bounded.encode().unwrap(),
         &format!(
-            "{{binders: [{{name: \"T\" bound: {{contract: {{path: @std.ordered.Ordered seed: \
-             \"{SEED}\" arguments: []}} choices: [:]}}}}] typeInfo: {{kind: @fn parameters: \
-             [{{kind: @binder index: 0u64}}] labels: [:] result: {{kind: @binder index: 0u64}}}}}}"
+            "{{binders = [{{name = \"T\" bound = {{contract = {{path = @std.ordered.Ordered seed = \
+             \"{SEED}\" arguments = []}} choices = [=]}}}}] typeInfo = {{kind = @fn parameters = \
+             [{{kind = @binder index = 0u64}}] labels = [=] result = {{kind = @binder index = 0u64}}}}}}"
         ),
     );
     let implementation = ImplementationRecord::new(
@@ -321,9 +320,9 @@ fn the_signature_and_implementation_records_read_back() {
         "an implementation record",
         &implementation.encode().unwrap(),
         &format!(
-            "{{binders: [{{name: \"T\"}}] contract: {{path: @std.iter.Iter seed: \"{SEED}\" \
-             arguments: []}} receiver: {{kind: @list arguments: [{{kind: @binder index: 0u64}}]}} \
-             choices: [\"Item\": {{kind: @binder index: 0u64}}]}}"
+            "{{binders = [{{name = \"T\"}}] contract = {{path = @std.iter.Iter seed = \"{SEED}\" \
+             arguments = []}} receiver = {{kind = @list arguments = [{{kind = @binder index = 0u64}}]}} \
+             choices = [\"Item\" = {{kind = @binder index = 0u64}}]}}"
         ),
     );
 }
@@ -335,21 +334,21 @@ fn every_value_example_reads_back() {
         "bytes",
         &Value::Bytes(vec![1, 2, 255]),
         &library_type(Library::Bytes, Vec::new()),
-        "{kind: @bytes values: [1u8 2u8 255u8]}",
+        "{kind = @bytes values = [1u8 2u8 255u8]}",
     );
     let pair = Value::Tuple(vec![Value::I32(1), Value::I32(-2)]);
     agree_value(
         "anonymous tuple",
         &pair,
         &Type::Tuple(vec![Type::I32, Type::I32]),
-        "{kind: @tuple values: [1i32 -2i32]}",
+        "{kind = @tuple values = [1i32 -2i32]}",
     );
     agree_value(
         "declared tuple",
         &pair,
         &Type::Declared(id("example.geometry.Pair"), Vec::new()),
         &format!(
-            "{{kind: @tuple typeInfo: {} values: [1i32 -2i32]}}",
+            "{{kind = @tuple typeInfo = {} values = [1i32 -2i32]}}",
             example("example.geometry.Pair")
         ),
     );
@@ -357,7 +356,7 @@ fn every_value_example_reads_back() {
         "list",
         &Value::List(vec![Value::U8(3), Value::U8(1)]),
         &Type::list(Type::U8),
-        "{kind: @list values: [3u8 1u8]}",
+        "{kind = @list values = [3u8 1u8]}",
     );
     agree_value(
         "dict",
@@ -366,8 +365,8 @@ fn every_value_example_reads_back() {
             (Value::Str("b".to_owned()), Value::I32(2)),
         ]),
         &library_type(Library::Dict, vec![str_type.clone(), Type::I32]),
-        "{kind: @dict entries: [{kind: @tuple values: [\"a\" 1i32]} \
-         {kind: @tuple values: [\"b\" 2i32]}]}",
+        "{kind = @dict entries = [{kind = @tuple values = [\"a\" 1i32]} \
+         {kind = @tuple values = [\"b\" 2i32]}]}",
     );
     let point = Value::Record(vec![
         ("x".to_owned(), Value::I32(1)),
@@ -378,7 +377,7 @@ fn every_value_example_reads_back() {
         &point,
         &Type::Declared(id("example.geometry.Point"), Vec::new()),
         &format!(
-            "{{kind: @record typeInfo: {} fields: {{y: 2i32 x: 1i32}}}}",
+            "{{kind = @record typeInfo = {} fields = {{y = 2i32 x = 1i32}}}}",
             example("example.geometry.Point")
         ),
     );
@@ -387,7 +386,7 @@ fn every_value_example_reads_back() {
         &point,
         &Type::record([("y".to_owned(), Type::I32), ("x".to_owned(), Type::I32)])
             .unwrap(),
-        "{kind: @record fields: {x: 1i32 y: 2i32}}",
+        "{kind = @record fields = {x = 1i32 y = 2i32}}",
     );
     let option = library_type(Library::Option, vec![Type::I32]);
     let option_encoding = declared(Library::Option, "@i32");
@@ -399,7 +398,7 @@ fn every_value_example_reads_back() {
         },
         &option,
         &format!(
-            "{{kind: @enum typeInfo: {option_encoding} variant: @some payload: {{value: 5i32}}}}"
+            "{{kind = @enum typeInfo = {option_encoding} variant = @some payload = {{value = 5i32}}}}"
         ),
     );
     agree_value(
@@ -409,14 +408,14 @@ fn every_value_example_reads_back() {
             fields: Vec::new(),
         },
         &option,
-        &format!("{{kind: @enum typeInfo: {option_encoding} variant: @none}}"),
+        &format!("{{kind = @enum typeInfo = {option_encoding} variant = @none}}"),
     );
     agree_value(
         "bool",
         &Value::bool(true),
         &library_type(Library::Bool, Vec::new()),
         &format!(
-            "{{kind: @enum typeInfo: {} variant: @true}}",
+            "{{kind = @enum typeInfo = {} variant = @true}}",
             declared(Library::Bool, "")
         ),
     );
@@ -425,7 +424,7 @@ fn every_value_example_reads_back() {
         &Value::Wrapper(Box::new(Value::f64(1.5))),
         &Type::Declared(id("example.units.Meters"), Vec::new()),
         &format!(
-            "{{kind: @wrapper typeInfo: {} value: 1.5f64}}",
+            "{{kind = @wrapper typeInfo = {} value = 1.5f64}}",
             example("example.units.Meters")
         ),
     );
@@ -460,17 +459,17 @@ fn every_scalar_value_reads_back() {
         (
             Value::F32(0xFFC0_1234),
             Type::F32,
-            "{kind: @nonFinite value: @nan}",
+            "{kind = @nonFinite value = @nan}",
         ),
         (
             Value::F64(0x7FF0_0000_0000_0001),
             Type::F64,
-            "{kind: @nonFinite value: @nan}",
+            "{kind = @nonFinite value = @nan}",
         ),
         (
             Value::f32(f32::INFINITY),
             Type::F32,
-            "{kind: @nonFinite value: @positiveInfinity}",
+            "{kind = @nonFinite value = @positiveInfinity}",
         ),
     ] {
         agree_value(text, &value, &ty, text);
@@ -483,12 +482,12 @@ fn the_chapter_value_examples_read_back() {
     agree(
         "200u8",
         &value_document(&Value::U8(200), &Type::U8, &types).unwrap(),
-        "{format: @value.v2 typeInfo: @u8 value: 200u8}",
+        "{format = @value.v2 typeInfo = @u8 value = 200u8}",
     );
     agree(
         "negative infinity",
         &value_document(&Value::f64(f64::NEG_INFINITY), &Type::F64, &types).unwrap(),
-        "{format: @value.v2 typeInfo: @f64 value: {kind: @nonFinite value: @negativeInfinity}}",
+        "{format = @value.v2 typeInfo = @f64 value = {kind = @nonFinite value = @negativeInfinity}}",
     );
     let record = Type::record([
         ("scale".to_owned(), Type::F64),
@@ -504,9 +503,9 @@ fn the_chapter_value_examples_read_back() {
         &value_document(&value, &record, &types).unwrap(),
         r"
 {
-  format: @value.v2
-  typeInfo: {kind: @record fields: {ratio: @f32 scale: @f64}}
-  value: {kind: @record fields: {ratio: -0.0f32 scale: 1e20f64}}
+  format = @value.v2
+  typeInfo = {kind = @record fields = {ratio = @f32 scale = @f64}}
+  value = {kind = @record fields = {ratio = -0.0f32 scale = 1e20f64}}
 }
 ",
     );
@@ -521,6 +520,6 @@ fn the_chapter_value_examples_read_back() {
             &types,
         )
         .unwrap(),
-        "{kind: @interface held: {format: @value.v2 typeInfo: @u8 value: 200u8}}",
+        "{kind = @interface held = {format = @value.v2 typeInfo = @u8 value = 200u8}}",
     );
 }

@@ -41,13 +41,13 @@ const CHAIN: &[(&str, &str)] = &[(
     "main",
     "use @std.process.ExitCode enduse
     type Chain case end case link {rest: List(Chain)} endtype
-    let kept: Chain be Chain.link(rest: [Chain.end()]) endlet
+    let kept: Chain be Chain.link(rest = [Chain.end()]) endlet
     fn grow takes {n: I32 rest: Chain} returns r: Chain do
       if Equatable.equal(n 0i32) then return rest
-      else return grow(I32.sub(n 1i32) Chain.link(rest: [rest])) endif endfn
+      else return grow(I32.sub(n 1i32) Chain.link(rest = [rest])) endif endfn
     fn linked takes {chain: Chain} returns r: Bool do
       return match chain
-        case Chain.link(rest: _) Bool.true()
+        case Chain.link(rest = _) Bool.true()
         case Chain.end() Bool.false() endmatch endfn
     proc main returns code: ExitCode do
       if Bool.not(linked(kept)) then return ExitCode(1u8) endif
@@ -112,7 +112,7 @@ fn a_control_the_harness_cannot_take_runs_nothing_natively() {
         return;
     };
     let source = SUM[0].1.replace("DEPTH", "1i32");
-    let prepared = target_of(&project("", "[:]"), &[("main", &source)]);
+    let prepared = target_of(&project("", "[=]"), &[("main", &source)]);
     let built =
         build_root(&prepared.program, RootKind::Expression, "root", &options).unwrap();
     let runs = |arguments: &[&str]| run(&built.executable, arguments, b"");

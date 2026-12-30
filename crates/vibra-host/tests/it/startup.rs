@@ -200,21 +200,21 @@ impl Driver for Rig {
 /// `W` with `args` and the variables `env`.
 fn world(args: &[&str], env: &[(&str, &str)]) -> HostWorld {
     let mut text = String::from(
-        "{format: @hostWorld.v2 directories: [\"/notes\"] files: [\"/notes/a.txt\": \"hello\"]",
+        "{format = @hostWorld.v2 directories = [\"/notes\"] files = [\"/notes/a.txt\" = \"hello\"]",
     );
     if !env.is_empty() {
         let entries = env
             .iter()
-            .map(|(name, value)| format!("\"{name}\": \"{value}\""))
+            .map(|(name, value)| format!("\"{name}\" = \"{value}\""))
             .collect::<Vec<_>>();
-        text.push_str(&format!(" env: [{}]", entries.join(" ")));
+        text.push_str(&format!(" env = [{}]", entries.join(" ")));
     }
     if !args.is_empty() {
         let args = args
             .iter()
             .map(|arg| format!("\"{arg}\""))
             .collect::<Vec<_>>();
-        text.push_str(&format!(" args: [{}]", args.join(" ")));
+        text.push_str(&format!(" args = [{}]", args.join(" ")));
     }
     text.push('}');
     decode_world(Some("world.vibon"), text.as_bytes()).expect("a valid world")
@@ -228,9 +228,9 @@ fn w() -> HostWorld {
 fn notes_policy(root: &str) -> Policy {
     policy::decode(
         format!(
-            "{{format: @scopePolicy.v1 family: @filesystem expression: {{kind: @fileRule \
-             root: {root} prefix: [] depth: @tree actions: [@read] names: {{kind: @suffix \
-             value: \".txt\"}}}}}}"
+            "{{format = @scopePolicy.v1 family = @filesystem expression = {{kind = @fileRule \
+             root = {root} prefix = [] depth = @tree actions = [@read] names = {{kind = @suffix \
+             value = \".txt\"}}}}}}"
         )
         .as_bytes(),
     )
@@ -1002,13 +1002,13 @@ fn recipe_identity_of_each_binding() {
     assert_eq!(
         identity("@args"),
         identity_of(
-            "{provider: @host.env.args resource: {kind: @processArguments} after: []}"
+            "{provider = @host.env.args resource = {kind = @processArguments} after = []}"
         )
     );
     assert_eq!(
         identity("@out"),
         identity_of(
-            "{provider: @host.io.stdout resource: {kind: @processStream} after: []}"
+            "{provider = @host.io.stdout resource = {kind = @processStream} after = []}"
         )
     );
     let notes = &plan.leaves[1];

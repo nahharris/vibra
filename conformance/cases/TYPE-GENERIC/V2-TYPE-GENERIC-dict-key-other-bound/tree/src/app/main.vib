@@ -3,6 +3,6 @@ fn one(K V)
   returns n: I32
   given {K: Equatable}
   do
-    let single be [key: value] endlet
+    let single be [key = value] endlet
     return 0i32
 endfn

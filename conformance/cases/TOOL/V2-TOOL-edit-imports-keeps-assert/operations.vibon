@@ -1,1 +1,1 @@
-[{kind: @imports path: "tests/main.vib"}]
+[{kind = @imports path = "tests/main.vib"}]

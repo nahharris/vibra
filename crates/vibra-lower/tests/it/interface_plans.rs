@@ -68,7 +68,7 @@ type Late of U8
   endimpl
 endtype
 type Stored of {plan: Intent(U8 {Clock})} endtype
-fn prepare takes {clock: Clock} returns r: Stored do return Stored(plan: Clock.now(clock)) endfn
+fn prepare takes {clock: Clock} returns r: Stored do return Stored(plan = Clock.now(clock)) endfn
 ";
 
 /// Two plans are built through interface values by a function and stored in
@@ -80,7 +80,7 @@ fn repeated_awaits_retain_the_held_receiver() {
     let program = lower_source(&format!(
         "{CLOCK}
         proc sample returns r: List(U8) performs {{Clock}} do
-          let pa be prepare(Counter(ticks: 3u8)).plan endlet
+          let pa be prepare(Counter(ticks = 3u8)).plan endlet
           let pb be prepare(Late(4u8)).plan endlet
           let x be await pa endlet
           let y be await pb endlet
@@ -160,7 +160,7 @@ fn a_deferred_rebox_keeps_its_continuation_live() {
         endtype
         type Stored of {plan: Intent({U8 Source} {Source})} endtype
         fn prepare takes {source: Source} returns r: Stored do
-          return Stored(plan: Source.take(source))
+          return Stored(plan = Source.take(source))
         endfn
         proc again takes {source: Source} returns r: {U8 Source} performs {Source} do
           return await Source.take(source)

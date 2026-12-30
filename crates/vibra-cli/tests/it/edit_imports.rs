@@ -57,7 +57,7 @@ fn path(case: &str) -> String {
     let text = std::fs::read_to_string(cases().join(case).join("operations.vibon"))
         .expect("operations");
     text.trim()
-        .strip_prefix("[{kind: @imports path: \"")
+        .strip_prefix("[{kind = @imports path = \"")
         .and_then(|rest| rest.strip_suffix("\"}]"))
         .expect("one imports operation")
         .to_owned()

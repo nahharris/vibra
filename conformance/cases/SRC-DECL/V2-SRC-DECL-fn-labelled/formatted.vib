@@ -3,7 +3,7 @@ fn splitCents
   labelled {roundUp: Bool be false}
   returns shares: Result(List(Cents) SplitError)
   requires Ordered.greaterOrEqual(parts 1i32)
-    else Result.err(error: SplitError.noParts())
+    else Result.err(error = SplitError.noParts())
   do
-    return Result.ok(value: divide(total parts roundUp: roundUp))
+    return Result.ok(value = divide(total parts roundUp = roundUp))
 endfn

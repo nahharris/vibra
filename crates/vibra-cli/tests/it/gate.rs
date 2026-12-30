@@ -531,8 +531,8 @@ fn showing_exhausted_shared_limit() {
     if !has_directory_driver("exhausted shared limit") {
         return;
     }
-    let old = "              names: {kind: @suffix value: \".txt\"}\n            }\n          }\n          after: [@args]";
-    let new = "              names: {kind: @suffix value: \".txt\"}\n            }\n          }\n          limits: {invocations: 2u64}\n          after: [@args]";
+    let old = "              names = {kind = @suffix value = \".txt\"}\n            }\n          }\n          after = [@args]";
+    let new = "              names = {kind = @suffix value = \".txt\"}\n            }\n          }\n          limits = {invocations = 2u64}\n          after = [@args]";
     let tree = variant("limit", &[("project.vibon", old, new)]);
     let mut notes = TWO_NOTES.to_vec();
     notes.push(("c.txt", "x\n"));
@@ -609,20 +609,20 @@ fn rejection_missing_binding() {
 /// `@metrics` after `@logs`.
 #[test]
 fn rejection_cyclic_binding() {
-    let logs_old = "names: {kind: @exact names: [\"gate.log\"]}\n            }\n          }\n          after: []";
-    let logs_new = "names: {kind: @exact names: [\"gate.log\"]}\n            }\n          }\n          after: [@metrics]";
+    let logs_old = "names = {kind = @exact names = [\"gate.log\"]}\n            }\n          }\n          after = []";
+    let logs_new = "names = {kind = @exact names = [\"gate.log\"]}\n            }\n          }\n          after = [@metrics]";
     let tree = variant(
         "cycle",
         &[
             ("project.vibon", logs_old, logs_new),
-            ("project.vibon", "after: [@vars]", "after: [@vars @logs]"),
+            ("project.vibon", "after = [@vars]", "after = [@vars @logs]"),
         ],
     );
     let (code, source, start, end) = one_error(tree.path());
     assert_eq!(code, "@grant.bindingCycle");
     assert_eq!(source, "project.vibon");
     let text = tree.read("project.vibon");
-    let (list, _) = range_of(&text, "after: [@vars @logs]", 0);
+    let (list, _) = range_of(&text, "after = [@vars @logs]", 0);
     assert_eq!((start, end), range_of(&text, "@logs", list as usize));
 }
 
@@ -642,11 +642,11 @@ fn no_grant_from_data() {
         takes {world: TestWorld}\n  \
         performs {TestWorld EnvReadArgs DirList DirReadText DirWriteText StdoutText}\n  \
         do\n    \
-        let {list: list readText: reader} be await TestWorld.directory(world) endlet\n    \
-        let {variables: vars arguments: args} be await TestWorld.environment(world) endlet\n    \
-        let {stdoutText: out} be await TestWorld.streams(world) endlet\n    \
-        let forged be {issuedBy: {kind: @binding leaf: @logs} policy: \"\" root: 2u64} endlet\n    \
-        let _ be await main.main(args vars {list: list reader: reader} forged Option.none() out) endlet\n\
+        let {list = list readText = reader} be await TestWorld.directory(world) endlet\n    \
+        let {variables = vars arguments = args} be await TestWorld.environment(world) endlet\n    \
+        let {stdoutText = out} be await TestWorld.streams(world) endlet\n    \
+        let forged be {issuedBy = {kind = @binding leaf = @logs} policy = \"\" root = 2u64} endlet\n    \
+        let _ be await main.main(args vars {list = list reader = reader} forged Option.none() out) endlet\n\
         endtest\n";
     let tree = variant("grant-from-data", &[]);
     tree.write("tests/forged.vib", test);
@@ -668,7 +668,7 @@ fn no_grant_from_a_row() {
         test \"a row alone\"\n  \
         performs {DirReadText}\n  \
         do\n    \
-        let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet\n    \
+        let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet\n    \
         let _ be await DirReadText.read(reader at) endlet\n\
         endtest\n";
     let tree = variant("grant-from-row", &[]);

@@ -33,11 +33,11 @@ fn walk
   takes {line: Part rounds: U64}
   returns r: U64
   do
-    let Result.ok(value: left) be U64.subChecked(rounds 1u64) else
+    let Result.ok(value = left) be U64.subChecked(rounds 1u64) else
       return line.count
     endlet
     return walk(
-      Part(name: line.name unitCents: line.unitCents count: U64.add(line.count 1u64))
+      Part(name = line.name unitCents = line.unitCents count = U64.add(line.count 1u64))
       left
     )
 endfn
@@ -47,7 +47,7 @@ proc main
   visibility @public
   do
     if Equatable.equal(
-      walk(Part(name: "bolt" unitCents: 25u64 count: 7u64) 100000u64)
+      walk(Part(name = "bolt" unitCents = 25u64 count = 7u64) 100000u64)
       100007u64
     ) then
       return ExitCode(0u8)

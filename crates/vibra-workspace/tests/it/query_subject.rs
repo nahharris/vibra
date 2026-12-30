@@ -167,7 +167,7 @@ fn each_subject_has_its_kind_identity_and_node() {
 /// captured, with no revision and `metadata.diagnostic` asked or not.
 #[test]
 fn a_code_subject_reads_the_registry() {
-    let directory = TempDir::project("query-code", "{format: @project.v2}", &[]);
+    let directory = TempDir::project("query-code", "{format = @project.v2}", &[]);
     let capture = WorkspaceCapture::capture(directory.path(), Discovery::Exact);
     assert!(capture.snapshot().is_none());
     let result = answer(&capture, "@type.mismatch");
@@ -303,7 +303,7 @@ fn an_ambiguous_subject_relates_each_candidate() {
 fn a_capture_fault_answers_the_capture_diagnostics() {
     let directory = TempDir::project(
         "query-fault",
-        "{format: @project.v2 package: {name: \"t\"}}",
+        "{format = @project.v2 package = {name = \"t\"}}",
         &[],
     );
     let capture = WorkspaceCapture::capture(directory.path(), Discovery::Exact);

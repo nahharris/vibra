@@ -621,9 +621,9 @@ fn test_without_a_project_is_not_found() {
 const CONFLICTING: &str = "use @std.assert enduse\n\nuse @std.test.TestWorld enduse\n\n\
     use @std.fs.RelativePath enduse\n\n\
     test \"conflict\"\n  takes {world: TestWorld}\n  performs {TestWorld}\n  do\n    \
-    let Result.ok(value: a) be RelativePath([\"a\"]) endlet\n    \
-    let Result.ok(value: b) be RelativePath([\"a\" \"b\"]) endlet\n    \
-    let _ be await TestWorld.directory(world files: [a: \"1\" b: \"2\"]) endlet\nendtest\n";
+    let Result.ok(value = a) be RelativePath([\"a\"]) endlet\n    \
+    let Result.ok(value = b) be RelativePath([\"a\" \"b\"]) endlet\n    \
+    let _ be await TestWorld.directory(world files = [a = \"1\" b = \"2\"]) endlet\nendtest\n";
 
 /// 04 "Test worlds and grants" and 05 "Tests and selection": a conflicting
 /// fixture ends its test `@test.invalid` with `@test.conflictingFixture` at
@@ -667,8 +667,8 @@ const READ_ALL: &str = "use @std.assert enduse\n\nuse @std.test.TestWorld enduse
                         use @std.io enduse\n\nuse @std.io.StdinText enduse\n\n\
                         test \"reads all\"\n  takes {world: TestWorld}\n  \
                         performs {TestWorld StdinText}\n  do\n    \
-                        let {stdinText: input} be await TestWorld.streams(world stdin: \"hi\") endlet\n    \
-                        assert.equal(Result.ok(value: \"hi\") await io.readAllText(input))\nendtest\n";
+                        let {stdinText = input} be await TestWorld.streams(world stdin = \"hi\") endlet\n    \
+                        assert.equal(Result.ok(value = \"hi\") await io.readAllText(input))\nendtest\n";
 
 /// 06 "Audit trace": an event's origin is the `await` that ran the host
 /// call, here `await StdinText.read(input 65536u64)` at bytes 3565 to 3601
@@ -807,11 +807,11 @@ fn test_gate_selector_runs_one_item() {
 const TWO_WRITES: &str = "use @std.assert enduse\n\nuse @std.test.TestWorld enduse\n\n\
     use @std.fs.DirWriteText enduse\n\nuse @std.fs.RelativePath enduse\n\n\
     test \"writes two\"\n  takes {world: TestWorld}\n  performs {TestWorld DirWriteText}\n  do\n    \
-    let Result.ok(value: a) be RelativePath([\"a.txt\"]) endlet\n    \
-    let Result.ok(value: b) be RelativePath([\"b.txt\"]) endlet\n    \
-    let {writeText: writer} be await TestWorld.directory(world) endlet\n    \
-    assert.equal(Result.ok(value: void) await DirWriteText.write(writer a \"one\"))\n    \
-    assert.equal(Result.ok(value: void) await DirWriteText.write(writer b \"two\"))\nendtest\n";
+    let Result.ok(value = a) be RelativePath([\"a.txt\"]) endlet\n    \
+    let Result.ok(value = b) be RelativePath([\"b.txt\"]) endlet\n    \
+    let {writeText = writer} be await TestWorld.directory(world) endlet\n    \
+    assert.equal(Result.ok(value = void) await DirWriteText.write(writer a \"one\"))\n    \
+    assert.equal(Result.ok(value = void) await DirWriteText.write(writer b \"two\"))\nendtest\n";
 
 /// Row "trace per item" (05 `TestItem`, "the test's events in completion
 /// order"): a test with two host calls has two `@host` events of phase

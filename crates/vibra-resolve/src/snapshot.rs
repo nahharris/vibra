@@ -438,7 +438,7 @@ impl Resolution {
     #[must_use]
     pub fn canonical_text(&self) -> String {
         let mut out = format!(
-            "{{format: {RESOLVED_FORMAT} package: {{name: {} version: {}}} modules: [",
+            "{{format = {RESOLVED_FORMAT} package = {{name = {} version = {}}} modules = [",
             canonical_string(self.package.name()),
             canonical_string(self.package.version())
         );
@@ -446,32 +446,32 @@ impl Resolution {
             separate(&mut out, index);
             let _ = write!(
                 out,
-                "{{path: {} unit: {} sourceId: {}}}",
+                "{{path = {} unit = {} sourceId = {}}}",
                 module.path,
                 module.unit,
                 canonical_string(&module.source_id)
             );
         }
-        out.push_str("] declarations: [");
+        out.push_str("] declarations = [");
         for (index, declaration) in self.declarations.iter().enumerate() {
             separate(&mut out, index);
             let anchor = &declaration.anchor;
             let _ = write!(
                 out,
-                "{{identity: {} anchor: {{package: {} version: {} module: {}",
+                "{{identity = {} anchor = {{package = {} version = {} module = {}",
                 canonical_string(declaration.identity.as_str()),
                 canonical_string(anchor.package()),
                 canonical_string(anchor.version()),
                 anchor.module()
             );
             if !anchor.owner().is_empty() {
-                let _ = write!(out, " owner: {}", canonical_string(anchor.owner()));
+                let _ = write!(out, " owner = {}", canonical_string(anchor.owner()));
             }
             match &declaration.implementation {
                 Some(target) => {
                     let _ = write!(
                         out,
-                        " kind: @impl name: {}}} member: {}",
+                        " kind = @impl name = {}}} member = {}",
                         canonical_string(target),
                         canonical_string(anchor.name()),
                     );
@@ -479,7 +479,7 @@ impl Resolution {
                 None => {
                     let _ = write!(
                         out,
-                        " kind: {} name: {}}}",
+                        " kind = {} name = {}}}",
                         anchor.kind().as_atom(),
                         canonical_string(anchor.name()),
                     );
@@ -487,32 +487,32 @@ impl Resolution {
             }
             let _ = write!(
                 out,
-                " access: {} span: {}}}",
+                " access = {} span = {}}}",
                 declaration.access.as_atom(),
                 span_record(&declaration.source_id, declaration.span)
             );
         }
-        out.push_str("] imports: [");
+        out.push_str("] imports = [");
         for (index, import) in self.imports.iter().enumerate() {
             separate(&mut out, index);
             let _ = write!(
                 out,
-                "{{span: {} path: {} name: {}",
+                "{{span = {} path = {} name = {}",
                 span_record(&import.source_id, import.span),
                 import.path,
                 canonical_string(&import.name)
             );
             if let Some(to) = &import.to {
-                let _ = write!(out, " to: {}", canonical_string(to.as_str()));
+                let _ = write!(out, " to = {}", canonical_string(to.as_str()));
             }
             out.push('}');
         }
-        out.push_str("] references: [");
+        out.push_str("] references = [");
         for (index, reference) in self.references.iter().enumerate() {
             separate(&mut out, index);
             let _ = write!(
                 out,
-                "{{span: {} to: {}}}",
+                "{{span = {} to = {}}}",
                 span_record(&reference.source_id, reference.span),
                 canonical_string(reference.to.as_str())
             );

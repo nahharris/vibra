@@ -8,7 +8,7 @@ fn newlines
   takes {text: Str}
   returns count: U64
   do
-    let Option.some(value: {first rest}) be Iter.next(text) else
+    let Option.some(value = {first rest}) be Iter.next(text) else
       return 0u64
     endlet
     match first
@@ -26,5 +26,5 @@ proc countLines
   visibility @public
   do
     let text be try await DirReadText.read(reader path) endlet
-    return Result.ok(value: U64.add(1u64 newlines(text)))
+    return Result.ok(value = U64.add(1u64 newlines(text)))
 endproc

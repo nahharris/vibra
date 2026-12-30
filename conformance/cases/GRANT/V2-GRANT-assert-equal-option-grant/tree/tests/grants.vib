@@ -40,10 +40,10 @@ fn textOnly
   returns policy: FsPolicy
   do
     return FsPolicy.files(
-      prefix: at
-      depth: FileDepth.tree()
-      actions: [FileAction.read()]
-      names: NameTest.suffix(value: ".txt")
+      prefix = at
+      depth = FileDepth.tree()
+      actions = [FileAction.read()]
+      names = NameTest.suffix(value = ".txt")
     )
 endfn
 
@@ -53,10 +53,10 @@ fn anyFile
   returns policy: FsPolicy
   do
     return FsPolicy.files(
-      prefix: at
-      depth: FileDepth.tree()
-      actions: [FileAction.read()]
-      names: NameTest.anyName()
+      prefix = at
+      depth = FileDepth.tree()
+      actions = [FileAction.read()]
+      names = NameTest.anyName()
     )
 endfn
 
@@ -65,9 +65,9 @@ fn callsAtMost
   returns limits: GrantLimits
   do
     return GrantLimits(
-      invocations: Option.some(value: count)
-      inputBytes: Option.none()
-      outputBytes: Option.none()
+      invocations = Option.some(value = count)
+      inputBytes = Option.none()
+      outputBytes = Option.none()
     )
 endfn
 
@@ -76,9 +76,9 @@ fn inputAtMost
   returns limits: GrantLimits
   do
     return GrantLimits(
-      invocations: Option.none()
-      inputBytes: Option.some(value: count)
-      outputBytes: Option.none()
+      invocations = Option.none()
+      inputBytes = Option.some(value = count)
+      outputBytes = Option.none()
     )
 endfn
 
@@ -87,21 +87,21 @@ fn outputAtMost
   returns limits: GrantLimits
   do
     return GrantLimits(
-      invocations: Option.none()
-      inputBytes: Option.none()
-      outputBytes: Option.some(value: count)
+      invocations = Option.none()
+      inputBytes = Option.none()
+      outputBytes = Option.some(value = count)
     )
 endfn
 test "equal"
   takes {world: TestWorld}
   performs {TestWorld}
   do
-    let Result.ok(value: here) be RelativePath([]) endlet
-    let Result.ok(value: aTxt) be RelativePath(["a.txt"]) endlet
-    let Result.ok(value: bBin) be RelativePath(["b.bin"]) endlet
-    let Result.ok(value: subTxt) be RelativePath(["sub" "s.txt"]) endlet
-    let Result.ok(value: subDir) be RelativePath(["sub"]) endlet
-    let Result.ok(value: sTxt) be RelativePath(["s.txt"]) endlet
-    let dir be await TestWorld.directory(world files: [aTxt: "A" bBin: "B" subTxt: "S"]) endlet
-    assert.equal(Option.some(value: dir.readText) Option.none())
+    let Result.ok(value = here) be RelativePath([]) endlet
+    let Result.ok(value = aTxt) be RelativePath(["a.txt"]) endlet
+    let Result.ok(value = bBin) be RelativePath(["b.bin"]) endlet
+    let Result.ok(value = subTxt) be RelativePath(["sub" "s.txt"]) endlet
+    let Result.ok(value = subDir) be RelativePath(["sub"]) endlet
+    let Result.ok(value = sTxt) be RelativePath(["s.txt"]) endlet
+    let dir be await TestWorld.directory(world files = [aTxt = "A" bBin = "B" subTxt = "S"]) endlet
+    assert.equal(Option.some(value = dir.readText) Option.none())
 endtest

@@ -513,7 +513,7 @@ a grant's [effective policy](#narrowing). A node is one expression record or
 one name-test record; an entry is one element of a `prefix`, `actions`, or
 `names` list. The depth is the nesting of expression and name-test records,
 a lone record counting one, so a file rule whose `names` is
-`{kind: @anyName}` has depth 2; to it is added one for each `restrict` and
+`{kind = @anyName}` has depth 2; to it is added one for each `restrict` and
 each `sub` in the grant's ancestry, and a `limit` adds nothing. These
 numbers are an engineering default of the first tool profile, not a
 measured capacity.

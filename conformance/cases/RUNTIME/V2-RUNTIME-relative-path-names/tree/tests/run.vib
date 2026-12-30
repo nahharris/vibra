@@ -7,9 +7,9 @@ fn rejected
   returns r: Bool
   do
     match RelativePath(names)
-      case Result.err(error: _)
+      case Result.err(error = _)
         return true
-      case Result.ok(value: _)
+      case Result.ok(value = _)
         return false
     endmatch
 endfn

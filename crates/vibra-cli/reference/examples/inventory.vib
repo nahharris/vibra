@@ -43,7 +43,7 @@ fn toPercent
   returns made: Option(Percent)
   visibility @public
   do
-    if inBounds(raw) then return Option.some(value: Percent(raw)) endif
+    if inBounds(raw) then return Option.some(value = Percent(raw)) endif
     return Option.none()
 endfn
 
@@ -52,15 +52,15 @@ fn level
   takes {item: Item threshold: U64}
   returns stock: Result(Stock StockError)
   requires Ordered.greater(threshold 0u64)
-    else Result.err(error: StockError.noThreshold())
+    else Result.err(error = StockError.noThreshold())
   visibility @public
   do
-    let Item(name: _ count: count) be item endlet
-    if Equatable.equal(count 0u64) then return Result.ok(value: Stock.empty()) endif
+    let Item(name = _ count = count) be item endlet
+    if Equatable.equal(count 0u64) then return Result.ok(value = Stock.empty()) endif
     if Ordered.less(count threshold) then
-      return Result.ok(value: Stock.low(remaining: count))
+      return Result.ok(value = Stock.low(remaining = count))
     endif
-    return Result.ok(value: Stock.plenty())
+    return Result.ok(value = Stock.plenty())
 endfn
 
 // reorderLevel is a constant pattern: it matches 1u64 and binds nothing.
@@ -72,9 +72,9 @@ fn describe
     return match stock
       case Stock.empty()
         "none"
-      case Stock.low(remaining: reorderLevel)
+      case Stock.low(remaining = reorderLevel)
         "reorder now"
-      case Stock.low(remaining: remaining)
+      case Stock.low(remaining = remaining)
         Str.concat("only " From.convert(remaining))
       case Stock.plenty()
         "plenty"
@@ -87,7 +87,7 @@ fn firstCount
   visibility @public
   do
     let first be try items(0u64) endlet
-    return Option.some(value: first.count)
+    return Option.some(value = first.count)
 endfn
 
 fn total
@@ -126,7 +126,7 @@ proc joined
   do
     let head be try await DirReadText.read(reader first) endlet
     let tail be try await DirReadText.read(reader second) endlet
-    return Result.ok(value: Str.concat(head tail))
+    return Result.ok(value = Str.concat(head tail))
 endproc
 
 // Builds the plan of a read; the caller decides when to run it.

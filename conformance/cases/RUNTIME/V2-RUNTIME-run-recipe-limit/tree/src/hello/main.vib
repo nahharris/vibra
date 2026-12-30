@@ -10,7 +10,7 @@ proc main
   performs {StdoutText}
   do
     match await StdoutText.write(out "hello")
-      case Result.err(error: IoError.limitExceeded())
+      case Result.err(error = IoError.limitExceeded())
         return ExitCode(5u8)
       case _
         return ExitCode(0u8)

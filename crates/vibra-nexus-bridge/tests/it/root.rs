@@ -119,14 +119,14 @@ mod harness {
     }
 
     /// A test table's input with a whole world.
-    const TEST_INPUT: &[u8] = b"@testInput.v1\nr\nstd\n0.0.2\n{format: @hostWorld.v2}";
+    const TEST_INPUT: &[u8] = b"@testInput.v1\nr\nstd\n0.0.2\n{format = @hostWorld.v2}";
 
     /// Standard inputs of a refused object: none, the valid input of each kind
     /// of object, and bytes that are the input of no kind.
     const INPUTS: [&[u8]; 5] = [
         b"",
         TEST_INPUT,
-        b"{format: @hostWorld.v2}",
+        b"{format = @hostWorld.v2}",
         b"@testInput.v1\nr\nstd\n0.0.2\n{",
         b"\xff\xfe",
     ];
@@ -415,22 +415,22 @@ mod harness {
         for (fixture, fact, found) in [
             // Another version, another root, and bytes that are no record.
             (
-                with("{format: @rootRecord.v2 root: @expression}"),
+                with("{format = @rootRecord.v2 root = @expression}"),
                 "launch record",
                 "bytes whose record is rejected",
             ),
             (
-                with("{format: @rootRecord.v1 root: @tests}"),
+                with("{format = @rootRecord.v1 root = @tests}"),
                 "launch record",
                 "bytes whose root is rejected",
             ),
             (
-                with("{format: @rootRecord.v1 root: @expression} "),
+                with("{format = @rootRecord.v1 root = @expression} "),
                 "launch record",
                 "bytes whose canonical spelling is rejected",
             ),
             (
-                with("{format: @rootRecord.v1"),
+                with("{format = @rootRecord.v1"),
                 "launch record",
                 "bytes whose record is rejected",
             ),
@@ -484,7 +484,7 @@ mod harness {
             root: RootKind::Expression,
             tests: Vec::new(),
         });
-        let world = b"{format: @hostWorld.v2}";
+        let world = b"{format = @hostWorld.v2}";
         // A root given an argument or an input: the failure is the harness's.
         for (arguments, input, reason) in [
             (
@@ -528,7 +528,7 @@ mod harness {
         // And the program itself still runs as a program, with its document.
         let (status, stdout, _) = process(&fixture::entry_code(3), &["one"], world);
         assert_eq!(status, 3);
-        assert!(stdout.starts_with("{format: @targetRun.v2 "), "{stdout}");
+        assert!(stdout.starts_with("{format = @targetRun.v2 "), "{stdout}");
     }
 
     thread_local! {
@@ -593,7 +593,7 @@ mod harness {
     fn test_input_rejects_wrong_versions_and_truncation_before_any_test() {
         let table = tested(fixture::entry_code(7), vec![0]);
         for bytes in [
-            b"@testInput.v2\nr\nstd\n0.0.2\n{format: @hostWorld.v2}".as_slice(),
+            b"@testInput.v2\nr\nstd\n0.0.2\n{format = @hostWorld.v2}".as_slice(),
             b"@testInput.v1\nr\nstd\n",
             b"@testInput.v1\nr\nstd\n0.0.2\n{",
         ] {
@@ -606,7 +606,7 @@ mod harness {
         let (status, out, _) = process(
             &table,
             &["one"],
-            b"@testInput.v1\nr\nstd\n0.0.2\n{format: @hostWorld.v2}",
+            b"@testInput.v1\nr\nstd\n0.0.2\n{format = @hostWorld.v2}",
         );
         assert_eq!(status, 0);
         assert_eq!(frame(&out).root, RootKind::Test);
@@ -679,7 +679,7 @@ mod harness {
     #[test]
     fn a_test_table_the_harness_does_not_admit_is_refused_before_any_step() {
         let mut no_table = fixture::entry_code(0);
-        no_table.launch_record = b"{format: @rootRecord.v1 root: @test}".to_vec();
+        no_table.launch_record = b"{format = @rootRecord.v1 root = @test}".to_vec();
         for (fixture, fact, found) in [
             (no_table, "launch record", "bytes whose tests is rejected"),
             (

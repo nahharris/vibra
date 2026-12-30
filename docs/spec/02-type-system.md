@@ -527,7 +527,7 @@ conversion, and never uses a later use to type an earlier binding. Inference
 never invents `Never`, but a written type that fixes a type argument to `Never`
 binds it: `Result.ok(value: void)` checked against a written `Result(Void
 Never)` is accepted. When no unique type follows for a literal, an empty `[]` or
-`[:]`, an absent `Option`, or a generic argument, the checker reports
+`[=]`, an absent `Option`, or a generic argument, the checker reports
 `@type.ambiguousInference` with one note per missing constraint and the places
 where a written type would supply it.
 

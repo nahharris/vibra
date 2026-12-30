@@ -354,7 +354,7 @@ fn a_stored_plan_keeps_its_callee_and_operand() {
         fn operand returns r: U8 do return 7u8 endfn
         type Held of {plan: Intent(U8)} endtype
         fn prepare returns r: Held do
-          return Held(plan: choose()(operand()))
+          return Held(plan = choose()(operand()))
         endfn
         proc sample returns r: List(U8) do
           let plan be prepare().plan endlet
@@ -424,15 +424,15 @@ fn propagation_inspects_an_await_before_running_the_next_plan() {
     let code = lower_source(
         "
         proc first takes {pass: Bool} returns r: Option(U8) do
-          if pass then return Option.some(value: 3u8) else return Option.none() endif
+          if pass then return Option.some(value = 3u8) else return Option.none() endif
         endproc
         proc later returns r: U8 do return 5u8 endproc
         proc attempt takes {pass: Bool} returns r: Option(List(U8)) do
-          return Option.some(value: [1u8 try await first(pass) await later()])
+          return Option.some(value = [1u8 try await first(pass) await later()])
         endproc
         proc sample returns r: List(U8) do
           let Option.none() be await attempt(false) else return [] endlet
-          let Option.some(value: xs) be await attempt(true) else return [] endlet
+          let Option.some(value = xs) be await attempt(true) else return [] endlet
           return xs
         endproc",
     );
@@ -488,12 +488,12 @@ fn fallback_awaits_one_subject_and_only_the_selected_procedure() {
     {
         let program = lower_source(&format!(
             "proc subject takes {{pass: Bool}} returns r: Option(U8) do
-               if pass then return Option.some(value: 7u8) else return Option.none() endif
+               if pass then return Option.some(value = 7u8) else return Option.none() endif
              endproc
              proc success takes {{n: U8}} returns r: U8 do return n endproc
              proc failure returns r: U8 do return 3u8 endproc
              proc sample returns r: List(U8) do
-               let Option.some(value: n) be await subject({pass}) else
+               let Option.some(value = n) be await subject({pass}) else
                  return [await failure()]
                endlet
                return [await success(n)]

@@ -474,7 +474,7 @@ fn notes(recipe: &str) -> RecordedLeaf {
 }
 
 /// A recipe the broker decodes, with a policy.
-const NOTES: &str = "{provider: @host.fs.directory resource: {kind: @fixedPath path: \"/notes\"} policy: {format: @scopePolicy.v1 family: @filesystem expression: {kind: @fileRule root: @notes prefix: [] depth: @tree actions: [@read] names: {kind: @suffix value: \".txt\"}}} after: []}";
+const NOTES: &str = "{provider = @host.fs.directory resource = {kind = @fixedPath path = \"/notes\"} policy = {format = @scopePolicy.v1 family = @filesystem expression = {kind = @fileRule root = @notes prefix = [] depth = @tree actions = [@read] names = {kind = @suffix value = \".txt\"}}} after = []}";
 
 /// The bytes of a launch record whose one leaf is bound by `recipe`.
 fn record_of(recipe: &str) -> Vec<u8> {
@@ -498,10 +498,10 @@ fn whole_with_a_startup_read() -> Vec<u8> {
     whole_record(
         &NOTES
             .replace(
-                "{kind: @fixedPath path: \"/notes\"}",
-                "{kind: @argumentPath index: 0u64 source: @log}",
+                "{kind = @fixedPath path = \"/notes\"}",
+                "{kind = @argumentPath index = 0u64 source = @log}",
             )
-            .replace("after: []", "after: [@log]"),
+            .replace("after: []", "after = [@log]"),
     )
 }
 

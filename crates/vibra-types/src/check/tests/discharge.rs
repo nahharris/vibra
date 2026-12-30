@@ -66,7 +66,7 @@ fn a_constant_argument_is_decided_by_evaluation() {
         found,
         [(
             ObligationStatus::Refuted,
-            Some("{kind: @record fields: {x: 0i32}}")
+            Some("{kind = @record fields = {x = 0i32}}")
         )]
     );
 }
@@ -179,17 +179,17 @@ fn the_negation_of_a_condition_is_read_as_its_defining_relation() {
 
 #[test]
 fn a_match_arm_supplies_its_case() {
-    let source = "fn isSome takes {o: Option(I32)} returns r: Bool do match o case Option.some(value: v) return true case _ return false endmatch endfn\n\
+    let source = "fn isSome takes {o: Option(I32)} returns r: Bool do match o case Option.some(value = v) return true case _ return false endmatch endfn\n\
          fn posOpt takes {o: Option(I32)} returns r: I32 requires isSome(o) do return 1i32 endfn\n";
     discharges(
         &format!(
-            "{source}fn f takes {{o: Option(I32)}} returns r: I32 do match o case Option.some(value: v) return posOpt(o) case _ return 0i32 endmatch endfn\n"
+            "{source}fn f takes {{o: Option(I32)}} returns r: I32 do match o case Option.some(value = v) return posOpt(o) case _ return 0i32 endmatch endfn\n"
         ),
         &[],
         &[(REQUIRES, PASSED, &["GUARD-3"])],
     );
     let source = format!(
-        "{source}fn f takes {{o: Option(I32)}} returns r: I32 do match o case Option.some(value: v) return 0i32 case _ return posOpt(o) endmatch endfn\n"
+        "{source}fn f takes {{o: Option(I32)}} returns r: I32 do match o case Option.some(value = v) return 0i32 case _ return posOpt(o) endmatch endfn\n"
     );
     discharges(
         &source,
@@ -445,8 +445,8 @@ fn an_ensures_holds_at_every_exit() {
         &[(ObligationKind::Ensures, UNKNOWN, &[])],
     );
     discharges(
-        "fn isSome takes {o: Option(I32)} returns r: Bool do match o case Option.some(value: v) return true case _ return false endmatch endfn\n\
-         fn t takes {o: Option(I32)} returns r: Option(I32) ensures isSome(r) do let v be try o endlet return Option.some(value: v) endfn\n",
+        "fn isSome takes {o: Option(I32)} returns r: Bool do match o case Option.some(value = v) return true case _ return false endmatch endfn\n\
+         fn t takes {o: Option(I32)} returns r: Option(I32) ensures isSome(r) do let v be try o endlet return Option.some(value = v) endfn\n",
         &[(UNPROVED, "isSome(r)")],
         &[(ObligationKind::Ensures, UNKNOWN, &[])],
     );
@@ -820,8 +820,8 @@ fn an_implementation_member_has_its_blocks_identity_and_its_name() {
     assert_eq!(ensures.as_deref(), Some(member.as_str()));
     let document = checked.types_document().unwrap_or_default();
     assert!(
-        document.contains(&format!("callables: [{{declaration: \"{member}\""))
-            || document.contains(&format!(" {{declaration: \"{member}\" signature:")),
+        document.contains(&format!("callables = [{{declaration = \"{member}\""))
+            || document.contains(&format!(" {{declaration = \"{member}\" signature =")),
         "{document}"
     );
 }

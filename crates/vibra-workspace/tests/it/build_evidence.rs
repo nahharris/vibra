@@ -88,7 +88,7 @@ impl Evidence {
                 ]),
             )],
         );
-        let document = format!("{{format: @evidence.v1 evidence: {record}}}");
+        let document = format!("{{format = @evidence.v1 evidence = {record}}}");
         let (decoded, faults) = decode(&schema, None, document.as_bytes()).into_parts();
         let decoded = decoded.unwrap_or_else(|| panic!("{faults:?}\n{record}"));
         assert_eq!(decoded.canonical_bytes(), document);
@@ -264,9 +264,9 @@ fn the_fixed_tree_states_its_closure_and_its_bindings() {
     );
     assert_eq!(exit_code.seed, seed);
     let record = format!(
-        "{{format: @claim.v2 declaration: \"{seed}\" kind: @type access: @public \
-         representationAccess: @public signature: {{binders: [] typeInfo: @u8}} order: [] \
-         defaults: [:] guards: [] implementations: [] targets: []}}"
+        "{{format = @claim.v2 declaration = \"{seed}\" kind = @type access = @public \
+         representationAccess = @public signature = {{binders = [] typeInfo = @u8}} order = [] \
+         defaults = [=] guards = [] implementations = [] targets = []}}"
     );
     assert_eq!(
         exit_code.claim.as_deref(),
@@ -281,7 +281,7 @@ fn the_fixed_tree_states_its_closure_and_its_bindings() {
         hash(format!("vibraRecipeIdentityV2\0{text}").as_bytes())
     };
     let from = PROJECT
-        .find("{format: @scopePolicy.v1")
+        .find("{format = @scopePolicy.v1")
         .expect("the policy");
     let length = PROJECT[from..].find(" after:").expect("its end");
     assert_eq!(
@@ -428,7 +428,7 @@ fn an_unselected_neighbour_moves_the_identity_and_not_the_evidence() {
 
     let project = PROJECT.replace(
         "] dependencies:",
-        " {name: @helper kind: @lib root: \"src/helper\"}] dependencies:",
+        " {name = @helper kind = @lib root = \"src/helper\"}] dependencies =",
     );
     let helper = "src/helper/other.vib";
     let tree = TempDir::project(
@@ -451,12 +451,12 @@ fn an_unselected_neighbour_moves_the_identity_and_not_the_evidence() {
 /// module no import reaches.
 #[test]
 fn the_closure_crosses_a_dependency() {
-    const LIB: &str = r#"{format: @project.v2 package: {name: "pair" version: "0.1.0"} targets: [{name: @pair kind: @lib root: "src"}] dependencies: [:]}"#;
+    const LIB: &str = r#"{format = @project.v2 package = {name = "pair" version = "0.1.0"} targets = [{name = @pair kind = @lib root = "src"}] dependencies = [=]}"#;
     const VALUE: &str =
         "fn value returns n: U8 visibility @public do return 0u8 endfn\n";
     let project = PROJECT.replace(
-        "dependencies: [:]",
-        r#"dependencies: ["pair": {kind: @path path: "deps/pair"}]"#,
+        "dependencies = [=]",
+        r#"dependencies = ["pair" = {kind = @path path = "deps/pair"}]"#,
     );
     let main = format!(
         "use @pair.imported enduse\n{}",
@@ -536,7 +536,7 @@ fn a_snapshot_the_target_was_not_prepared_from_is_refused() {
 fn the_approval_of_the_target_alone_is_stated() {
     let project = PROJECT.replace(
         "] dependencies:",
-        " {name: @other kind: @bin root: \"src/other\" entry: @other.main.main effects: [] grants: [:]}] dependencies:",
+        " {name = @other kind = @bin root = \"src/other\" entry = @other.main.main effects = [] grants = [=]}] dependencies =",
     );
     let tree = TempDir::project(
         "evidence-approval",
@@ -572,7 +572,7 @@ fn the_approval_of_the_target_alone_is_stated() {
     assert_eq!(
         current.text,
         format!(
-            "{} approval: {{identity: \"{identity}\" state: @current}}}}",
+            "{} approval = {{identity = \"{identity}\" state = @current}}}}",
             bare.text.strip_suffix('}').expect("a record")
         )
     );

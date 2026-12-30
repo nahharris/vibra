@@ -89,20 +89,20 @@ fn writer(count: u64, bytes: usize) -> String {
          use @std.fs.RelativePath enduse\n\n\
          proc writeAll\n  takes {{writer: DirWriteText remaining: U64}}\n  \
          returns done: Void\n  performs {{DirWriteText}}\n  do\n    \
-         let Result.ok(value: next) be U64.subChecked(remaining 1u64) else\n      \
+         let Result.ok(value = next) be U64.subChecked(remaining 1u64) else\n      \
          return void\n    endlet\n    \
-         let Result.ok(value: at) be \
+         let Result.ok(value = at) be \
          RelativePath([Str.concat(From.convert(remaining) \".txt\")]) else\n      \
          return void\n    endlet\n    \
          let _ be await DirWriteText.write(writer at \"{text}\") endlet\n    \
          return await writeAll(writer next)\nendproc\n\n\
          test \"writes\"\n  takes {{world: TestWorld}}\n  \
          performs {{TestWorld DirReadText DirWriteText}}\n  do\n    \
-         let {{readText: reader writeText: writer}} be \
+         let {{readText = reader writeText = writer}} be \
          await TestWorld.directory(world) endlet\n    \
          await writeAll(writer {count}u64)\n    \
-         let Result.ok(value: first) be RelativePath([\"1.txt\"]) endlet\n    \
-         assert.equal(Result.ok(value: \"{text}\") await DirReadText.read(reader first))\n\
+         let Result.ok(value = first) be RelativePath([\"1.txt\"]) endlet\n    \
+         assert.equal(Result.ok(value = \"{text}\") await DirReadText.read(reader first))\n\
          endtest\n"
     )
 }
@@ -343,18 +343,19 @@ fn the_observation_records_the_exhausted_item() {
     let run = run(&module(&[SPINS, PASSES]), 100_000);
     let document = run.document();
     assert!(
-        document.contains("result: @command.operationalFailure"),
+        document.contains("result = @command.operationalFailure"),
         "{document}"
     );
     assert!(
         document.contains(
-            "{name: @tests.run.\"spins\" result: @test.exhausted auditTrace:"
+            "{name = @tests.run.\"spins\" result = @test.exhausted auditTrace ="
         ),
         "{document}"
     );
     assert!(
-        document
-            .contains("{name: @tests.run.\"passes\" result: @test.passed auditTrace:"),
+        document.contains(
+            "{name = @tests.run.\"passes\" result = @test.passed auditTrace ="
+        ),
         "{document}"
     );
 }

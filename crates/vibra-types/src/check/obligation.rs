@@ -141,11 +141,11 @@ impl Obligation {
         let counterexample = self
             .counterexample
             .as_ref()
-            .map(|text| format!(" counterexample: {}", quoted(text)))
+            .map(|text| format!(" counterexample = {}", quoted(text)))
             .unwrap_or_default();
         format!(
-            "{{declaration: {} predicate: {} kind: @{} span: {{sourceId: {} start: {}u64 \
-             end: {}u64}} status: @{} rules: [{}] dependencies: [{}]{counterexample}}}",
+            "{{declaration = {} predicate = {} kind = @{} span = {{sourceId = {} start = {}u64 \
+             end = {}u64}} status = @{} rules = [{}] dependencies = [{}]{counterexample}}}",
             quoted(&self.declaration),
             quoted(&self.predicate),
             self.kind.atom(),

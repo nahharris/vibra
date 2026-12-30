@@ -228,9 +228,9 @@ fn verify_pair(
     let artifact = digest(&bytes);
     let manifest_hash = digest(&file);
     let record = format!(
-        "{{format: @buildSelection.v1 target: {target} triple: \"{triple}\" \
-         generation: \"{generation}\" executableDigest: \"{artifact}\" \
-         manifestDigest: \"{manifest_hash}\"}}"
+        "{{format = @buildSelection.v1 target = {target} triple = \"{triple}\" \
+         generation = \"{generation}\" executableDigest = \"{artifact}\" \
+         manifestDigest = \"{manifest_hash}\"}}"
     );
     let selection = format_document(&parse_data(None, record.as_bytes()))
         .ok_or_else(|| error("cannot lay out selection"))?;

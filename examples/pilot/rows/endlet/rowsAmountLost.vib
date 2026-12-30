@@ -14,7 +14,7 @@ fn pairOf
   takes {row: Row}
   returns pair: {Str I32}
   do
-    let Row(key: key amount: amount) be row endlet
+    let Row(key = key amount = amount) be row endlet
     return {key 0i32}
 endfn
 

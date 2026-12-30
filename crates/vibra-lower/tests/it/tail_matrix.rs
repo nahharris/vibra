@@ -156,7 +156,7 @@ fn reboxing_and_widening_keep_one_activation_and_no_other_ending_does() {
 #[test]
 fn the_transfers_of_pending_work_are_the_operation_and_the_wrapper() {
     let table = "type Table of {step: Fn({Table I32 I32} I32)} endtype
-        fn sample returns r: I32 do return go(Table(step: go) DEPTH 0i32) endfn
+        fn sample returns r: I32 do return go(Table(step = go) DEPTH 0i32) endfn
         fn go takes {t: Table n: I32 acc: I32} returns r: I32 do
           if Equatable.equal(n 0i32) then return acc endif
           BODY endfn";

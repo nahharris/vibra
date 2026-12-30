@@ -12,7 +12,7 @@
 //! expr        = "return", expr | unary ;
 //! unary       = "try", unary | "await", unary | postfix ;
 //! postfix     = primary, { "(", { argument }, ")" | ".", identifier } ;
-//! argument    = expr | identifier, ":", expr ;
+//! argument    = expr | identifier, "=", expr ;
 //! if          = "if", expr, "then", body, [ "else", body ], "endif" ;
 //! match       = "match", expr, arm, { arm }, "endmatch" ;
 //! arm         = "case", pattern, body ;
@@ -1135,7 +1135,7 @@ const fn group_message(role: Role) -> &'static str {
             "a brace value is all positional (a tuple) or all labelled (a record)"
         }
         Role::Collection => {
-            "a bracket value is all elements (a list) or all `key: value` entries (a dict)"
+            "a bracket value is all elements (a list) or all `key = value` entries (a dict)"
         }
         Role::PatternArguments => {
             "a constructor pattern is all positional or all labelled patterns"
@@ -1146,7 +1146,7 @@ const fn group_message(role: Role) -> &'static str {
         Role::PatternList => "a list pattern holds patterns only",
         Role::Params => "parameters are `pattern: Type` entries",
         Role::Labelled => "labelled parameters are `name: Type be default` entries",
-        _ => "arguments are expressions, each with an optional `label:`",
+        _ => "arguments are expressions, each with an optional `label =`",
     }
 }
 

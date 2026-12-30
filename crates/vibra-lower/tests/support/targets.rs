@@ -40,9 +40,9 @@ pub(super) const MODEL_IMPL: &str = "impl DirReadText
 /// `effects` is its ceiling and `grants` its recipes.
 pub(super) fn project(effects: &str, grants: &str) -> String {
     format!(
-        r#"{{format: @project.v2 package: {{name: "core" version: "0.1.0"}}
-targets: [{{name: @app kind: @bin root: "src/app" entry: @app.main.main
-effects: [{effects}] grants: {grants}}}] dependencies: [:]}}"#
+        r#"{{format = @project.v2 package = {{name = "core" version = "0.1.0"}}
+targets = [{{name = @app kind = @bin root = "src/app" entry = @app.main.main
+effects = [{effects}] grants = {grants}}}] dependencies = [=]}}"#
     )
 }
 
@@ -52,16 +52,17 @@ effects: [{effects}] grants: {grants}}}] dependencies: [:]}}"#
 pub(super) fn directories(leaves: &[&str], limits: &str) -> String {
     let directories = leaves.iter().enumerate().map(|(index, leaf)| {
         format!(
-            r#"@{leaf}: {{provider: @host.fs.directory
-resource: {{kind: @argumentPath index: {index}u64 source: @args}}
-policy: {{format: @scopePolicy.v1 family: @filesystem expression:
-{{kind: @fileRule root: @{leaf} prefix: [] depth: @tree actions: [@read]
-names: {{kind: @suffix value: ".txt"}}}}}} {limits} after: [@args]}}"#
+            r#"@{leaf} = {{provider = @host.fs.directory
+resource = {{kind = @argumentPath index = {index}u64 source = @args}}
+policy = {{format = @scopePolicy.v1 family = @filesystem expression =
+{{kind = @fileRule root = @{leaf} prefix = [] depth = @tree actions = [@read]
+names = {{kind = @suffix value = ".txt"}}}}}} {limits} after = [@args]}}"#
         )
     });
-    let args = "@args: {provider: @host.env.args resource: {kind: @processArguments} \
-                after: []}"
-        .to_owned();
+    let args =
+        "@args = {provider = @host.env.args resource = {kind = @processArguments} \
+                after = []}"
+            .to_owned();
     let recipes = std::iter::once(args).chain(directories);
     format!("[{}]", recipes.collect::<Vec<_>>().join("\n"))
 }
@@ -145,8 +146,8 @@ pub(super) fn imported_model(extra: &str) -> PreparedTarget {
         proc main takes {{args: EnvReadArgs notes: DirReadText}}
           returns code: ExitCode performs {{DirReadText}}
           do
-            let Result.ok(value: at) be RelativePath(["a.txt"]) endlet
-            let Result.ok(value: _) be await DirReadText.read(notes at) else return ExitCode(7u8) endlet
+            let Result.ok(value = at) be RelativePath(["a.txt"]) endlet
+            let Result.ok(value = _) be await DirReadText.read(notes at) else return ExitCode(7u8) endlet
             {extra}
             return ExitCode(0u8)
         endproc"#
@@ -324,11 +325,11 @@ pub(super) struct StatTarget {
 pub(super) const STAT: StatTarget = StatTarget {
     symbol: "fs.metadataStat",
     interface: "std.fs.DirStat",
-    recipe: r#"provider: @host.fs.directory
-            resource: {kind: @fixedPath path: "data"}
-            policy: {format: @scopePolicy.v1 family: @filesystem expression:
-              {kind: @directoryRule root: @leaf prefix: [] depth: @tree
-               actions: [@stat]}}"#,
+    recipe: r#"provider = @host.fs.directory
+            resource = {kind = @fixedPath path = "data"}
+            policy = {format = @scopePolicy.v1 family = @filesystem expression =
+              {kind = @directoryRule root = @leaf prefix = [] depth = @tree
+               actions = [@stat]}}"#,
     call: "let Result.ok(value: at) be RelativePath([]) endlet
                let _ be await DirStat.stat(leaf at) endlet",
 };
@@ -345,7 +346,7 @@ impl StatTarget {
         target(
             &project(
                 &format!("@{interface}"),
-                &format!("[@leaf: {{{recipe} after: []}}]"),
+                &format!("[@leaf = {{{recipe} after = []}}]"),
             ),
             &format!(
                 "use @{interface} enduse

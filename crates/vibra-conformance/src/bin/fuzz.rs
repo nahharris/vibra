@@ -542,7 +542,7 @@ const DATA_WORDS: &[&str] = &[
     "my_field",
     "\"open",
     "1q",
-    "[:]",
+    "[=]",
     "{}",
     "[]",
 ];

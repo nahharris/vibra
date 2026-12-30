@@ -15,10 +15,10 @@ fn projects_to(json: &str, expected: &str) -> bool {
 #[test]
 fn the_projection_follows_its_table() {
     for (json, expected) in [
-        (r#"{"line": 1, "column": 2}"#, "{column: 2u64 line: 1u64}"),
+        (r#"{"line": 1, "column": 2}"#, "{column = 2u64 line = 1u64}"),
         (
             r#"{"sha256:ab": "x", "src/app": "y"}"#,
-            r#"["sha256:ab": "x" "src/app": "y"]"#,
+            r#"["sha256:ab" = "x" "src/app" = "y"]"#,
         ),
         ("[[1, 2], [], [[3]]]", "[[1u64 2u64] [] [[3u64]]]"),
         ("2", "2u64"),
@@ -33,14 +33,14 @@ fn the_projection_follows_its_table() {
     }
     assert_eq!(
         to_vibon(r#"{"line": 1, "column": 2}"#).expect("projects"),
-        "{column: 2u64 line: 1u64}"
+        "{column = 2u64 line = 1u64}"
     );
     // A key that is a reserved word, or not an identifier, makes a dict.
-    assert!(projects_to(r#"{"type": 1}"#, r#"["type": 1u64]"#));
-    assert!(projects_to(r#"{"a-b": 1}"#, r#"["a-b": 1u64]"#));
+    assert!(projects_to(r#"{"type": 1}"#, r#"["type" = 1u64]"#));
+    assert!(projects_to(r#"{"a-b": 1}"#, r#"["a-b" = 1u64]"#));
     // A record and a dict whose keys spell alike are two values.
-    assert!(!projects_to(r#"{"a": 1}"#, r#"["a": 1u64]"#));
-    assert!(!projects_to(r#"{"sha256:ab": 1}"#, "{a: 1u64}"));
+    assert!(!projects_to(r#"{"a": 1}"#, r#"["a" = 1u64]"#));
+    assert!(!projects_to(r#"{"sha256:ab": 1}"#, "{a = 1u64}"));
 }
 
 /// `ATK-projection-reordered-keys`: two serializations of one object
@@ -51,8 +51,8 @@ fn atk_projection_reordered_keys() {
     let record = [r#"{"b": 1, "a": 2}"#, r#"{"a": 2, "b": 1}"#];
     let dict = [r#"{"b:": 1, "a:": 2}"#, r#"{"a:": 2, "b:": 1}"#];
     for (pair, expected) in [
-        (record, "{a: 2u64 b: 1u64}"),
-        (dict, r#"["a:": 2u64 "b:": 1u64]"#),
+        (record, "{a = 2u64 b = 1u64}"),
+        (dict, r#"["a:" = 2u64 "b:" = 1u64]"#),
     ] {
         let projected = pair.map(|json| to_vibon(json).expect("projects"));
         assert_eq!(projected[0], expected);
@@ -62,7 +62,7 @@ fn atk_projection_reordered_keys() {
     // before `é` (0xC3 0xA9).
     assert_eq!(
         to_vibon(r#"{"é": 1, "a": 2, "B": 3}"#).expect("projects"),
-        r#"["B": 3u64 "a": 2u64 "é": 1u64]"#
+        r#"["B" = 3u64 "a" = 2u64 "é" = 1u64]"#
     );
 }
 
@@ -89,17 +89,20 @@ fn atk_projection_boundary_numbers() {
 
 /// `ATK-projection-empty-object`: `{}` projects to the empty dict, never a
 /// record, at the top of a payload and nested in a dict's value, and the
-/// expectation `expansions: [:]` compares equal.
+/// expectation `expansions = [=]` compares equal.
 #[test]
 fn atk_projection_empty_object() {
-    assert_eq!(to_vibon("{}").expect("projects"), "[:]");
+    assert_eq!(to_vibon("{}").expect("projects"), "[=]");
     let payload =
         r#"{"subject": "@workspace", "metadata": {"nodeId": "x"}, "expansions": {}}"#;
     assert!(projects_to(
         payload,
-        r#"{expansions: [:] metadata: {nodeId: "x"} subject: "@workspace"}"#
+        r#"{expansions = [=] metadata = {nodeId = "x"} subject = "@workspace"}"#
     ));
-    assert!(projects_to(r#"{"sha256:ab": {}}"#, r#"["sha256:ab": [:]]"#));
+    assert!(projects_to(
+        r#"{"sha256:ab": {}}"#,
+        r#"["sha256:ab" = [=]]"#
+    ));
     assert!(
         !projects_to("{}", "{}"),
         "the empty tuple is not the empty dict"
@@ -137,14 +140,14 @@ fn atk_projection_out_of_domain_refused() {
 /// laid out over several lines, with a comment, equals the projection.
 #[test]
 fn the_projection_compares_as_values() {
-    let expectation = "// the compact metadata\n{\n  subject: \"@workspace\"\n\n  \
-                       expansions: [:]\n  counts: [\n    1u64\n    -2i64\n  ]\n}\n";
+    let expectation = "// the compact metadata\n{\n  subject = \"@workspace\"\n\n  \
+                       expansions = [=]\n  counts = [\n    1u64\n    -2i64\n  ]\n}\n";
     let json = r#"{"counts":[1,-2],"expansions":{},"subject":"@workspace"}"#;
     assert!(
         same_value("expected/query.vibon", expectation.as_bytes(), json)
             .expect("both decode")
     );
-    assert!(same_value("bad.vibon", b"{a: ", json).is_err());
+    assert!(same_value("bad.vibon", b"{a = ", json).is_err());
 }
 
 /// A document nested far deeper than any host stack would allow for a

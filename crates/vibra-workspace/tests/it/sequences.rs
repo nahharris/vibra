@@ -55,7 +55,7 @@ pub(crate) fn module(shape: &str, n: usize) -> (String, i64) {
         // The same, each binding taken out of an `Option`.
         "letElses" => {
             text.push_str(
-                "fn f returns r: I32 visibility @public do\n  let Option.some(value: a0) be Option.some(value: 1i32) else return 0i32 endlet\n",
+                "fn f returns r: I32 visibility @public do\n  let Option.some(value = a0) be Option.some(value = 1i32) else return 0i32 endlet\n",
             );
             for k in 1..n {
                 let _ = writeln!(
@@ -87,7 +87,7 @@ pub(crate) fn module(shape: &str, n: usize) -> (String, i64) {
             text.push_str("] endlet\n");
             let _ = writeln!(
                 text,
-                "fn f returns r: I32 visibility @public do\n  let Option.some(value: first) be x(0u64) else return 0i32 endlet\n  let Option.some(value: last) be x({}u64) else return 0i32 endlet\n  return I32.add(first last)\nendfn",
+                "fn f returns r: I32 visibility @public do\n  let Option.some(value = first) be x(0u64) else return 0i32 endlet\n  let Option.some(value = last) be x({}u64) else return 0i32 endlet\n  return I32.add(first last)\nendfn",
                 n - 1
             );
             i64::try_from(n - 1).expect("a size")

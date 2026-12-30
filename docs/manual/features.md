@@ -1,7 +1,12 @@
 # Feature map
 
 The [M4 target grammar](../spec/01-source-language.md#grammar) is under implementation.
-The examples below describe the last integrated CLI. A new spelling is
+On the local implementation branch, record fields, dictionary entries,
+pattern fields and call labels use `=` for values. Write `[=]` for an empty
+dictionary. See [data decoding](../../crates/vibra-syntax/tests/it/data.rs),
+[formatting](../../crates/vibra-fmt/tests/it/data.rs) and
+[project loading](../../crates/vibra-workspace/tests/it/project.rs).
+Other examples below describe the last integrated CLI. A new spelling is
 supported only once its reader, checker, tools and conformance cases land together.
 
 This is a topic-level map of the active repository. A milestone exit is

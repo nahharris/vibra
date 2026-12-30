@@ -31,14 +31,14 @@ use crate::trace::header;
 
 /// The chapter's example world.
 const W: &str = r#"{
-  format: @hostWorld.v2
-  stdin: "x\ny"
-  directories: ["/notes"]
-  files: ["/notes/a.txt": "hello" "/notes/raw.bin": {kind: @bytes values: [0u8 255u8]}]
-  env: ["HOME": "/home/vibra"]
-  args: ["/notes"]
-  clock: {wall: 1700000000000000000i64 monotonic: 0u64 step: 1000u64}
-  random: {seed: 42u64}
+  format = @hostWorld.v2
+  stdin = "x\ny"
+  directories = ["/notes"]
+  files = ["/notes/a.txt": "hello" "/notes/raw.bin": {kind = @bytes values = [0u8 255u8]}]
+  env = ["HOME": "/home/vibra"]
+  args = ["/notes"]
+  clock = {wall = 1700000000000000000i64 monotonic = 0u64 step = 1000u64}
+  random = {seed = 42u64}
 }"#;
 
 pub(super) fn decoded(text: &str) -> HostWorld {
@@ -126,8 +126,8 @@ fn acquire_all(driver: &mut dyn Driver, notes: bool) -> Ids {
 /// A file rule over the whole held directory with `actions` and `test`.
 pub(super) fn files_rule(actions: &str, test: &str) -> Policy {
     policy(&format!(
-        "{{kind: @fileRule root: @testWorld prefix: [] depth: @tree actions: [{actions}] \
-         names: {test}}}"
+        "{{kind = @fileRule root = @testWorld prefix = [] depth = @tree actions = [{actions}] \
+         names = {test}}}"
     ))
 }
 
@@ -341,7 +341,7 @@ fn decode_the_example() {
 
 #[test]
 fn decode_the_minimum() {
-    let world = decoded("{format: @hostWorld.v2}");
+    let world = decoded("{format = @hostWorld.v2}");
     assert_eq!(world, HostWorld::default());
     let filesystem = world.filesystem();
     assert!(filesystem.is_directory(&[]));
@@ -365,8 +365,8 @@ fn decode_the_minimum() {
 #[test]
 fn unknown_field() {
     let document = W.replace(
-        "random: {seed: 42u64}",
-        "random: {seed: 42u64}\n  network: []",
+        "random = {seed = 42u64}",
+        "random = {seed = 42u64}\n  network = []",
     );
     assert_eq!(rejected(&document), [DiagnosticCode::DataInvalidShape]);
 }
@@ -380,18 +380,18 @@ fn version_1() {
 #[test]
 fn clock_with_no_member() {
     assert_eq!(
-        rejected("{format: @hostWorld.v2 clock: {}}"),
+        rejected("{format = @hostWorld.v2 clock = {}}"),
         [DiagnosticCode::DataInvalidShape]
     );
     assert_eq!(
-        rejected("{format: @hostWorld.v2 random: {}}"),
+        rejected("{format = @hostWorld.v2 random = {}}"),
         [DiagnosticCode::DataInvalidShape]
     );
 }
 
 #[test]
 fn clock_with_one_member() {
-    let world = decoded("{format: @hostWorld.v2 clock: {step: 1000u64}}");
+    let world = decoded("{format = @hostWorld.v2 clock = {step = 1000u64}}");
     assert_eq!(
         world.clock(),
         Clock {
@@ -422,10 +422,10 @@ fn clock_with_one_member() {
 #[test]
 fn unsuffixed_integer() {
     for document in [
-        "{format: @hostWorld.v2 random: {seed: 42}}",
-        "{format: @hostWorld.v2 clock: {wall: 5}}",
-        "{format: @hostWorld.v2 stdin: {kind: @bytes values: [1]}}",
-        "{format: @hostWorld.v2 files: [\"/a\": {kind: @bytes values: [1u8 2]}]}",
+        "{format = @hostWorld.v2 random = {seed = 42}}",
+        "{format = @hostWorld.v2 clock = {wall = 5}}",
+        "{format = @hostWorld.v2 stdin = {kind = @bytes values = [1]}}",
+        "{format = @hostWorld.v2 files = [\"/a\" = {kind = @bytes values = [1u8 2]}]}",
     ] {
         assert_eq!(
             rejected(document),
@@ -435,8 +435,8 @@ fn unsuffixed_integer() {
     }
     // A literal of another width or out of range fails decoding too.
     for document in [
-        "{format: @hostWorld.v2 random: {seed: 42u32}}",
-        "{format: @hostWorld.v2 stdin: {kind: @bytes values: [256u8]}}",
+        "{format = @hostWorld.v2 random = {seed = 42u32}}",
+        "{format = @hostWorld.v2 stdin = {kind = @bytes values = [256u8]}}",
     ] {
         assert_eq!(
             rejected(document),
@@ -454,7 +454,7 @@ fn path_not_canonical() {
     ] {
         assert_eq!(
             rejected(&format!(
-                "{{format: @hostWorld.v2 files: [\"{path}\": \"x\"]}}"
+                "{{format = @hostWorld.v2 files = [\"{path}\" = \"x\"]}}"
             )),
             [DiagnosticCode::DataInvalidValue],
             "file {path:?}"
@@ -462,7 +462,7 @@ fn path_not_canonical() {
         if !path.is_empty() {
             assert_eq!(
                 rejected(&format!(
-                    "{{format: @hostWorld.v2 directories: [\"{path}\"]}}"
+                    "{{format = @hostWorld.v2 directories = [\"{path}\"]}}"
                 )),
                 [DiagnosticCode::DataInvalidValue],
                 "directory {path:?}"
@@ -471,11 +471,13 @@ fn path_not_canonical() {
     }
     // A content of another form is the wrong shape.
     assert_eq!(
-        rejected("{format: @hostWorld.v2 files: [\"/a\": [1u8]]}"),
+        rejected("{format = @hostWorld.v2 files = [\"/a\" = [1u8]]}"),
         [DiagnosticCode::DataInvalidShape]
     );
     assert_eq!(
-        rejected("{format: @hostWorld.v2 stdin: {kind: @bytes values: [] extra: 1u8}}"),
+        rejected(
+            "{format = @hostWorld.v2 stdin = {kind = @bytes values = [] extra = 1u8}}"
+        ),
         [DiagnosticCode::DataInvalidShape]
     );
 }
@@ -483,10 +485,10 @@ fn path_not_canonical() {
 #[test]
 fn file_and_directory_conflict() {
     for document in [
-        "{format: @hostWorld.v2 files: [\"/a\": \"x\" \"/a/b\": \"y\"]}",
-        "{format: @hostWorld.v2 directories: [\"/a\"] files: [\"/a\": \"x\"]}",
-        "{format: @hostWorld.v2 directories: [\"/a/b\"] files: [\"/a\": \"x\"]}",
-        "{format: @hostWorld.v2 directories: [\"/a\" \"/a\"]}",
+        "{format = @hostWorld.v2 files = [\"/a\" = \"x\" \"/a/b\" = \"y\"]}",
+        "{format = @hostWorld.v2 directories = [\"/a\"] files = [\"/a\" = \"x\"]}",
+        "{format = @hostWorld.v2 directories = [\"/a/b\"] files = [\"/a\" = \"x\"]}",
+        "{format = @hostWorld.v2 directories = [\"/a\" \"/a\"]}",
     ] {
         assert_eq!(
             rejected(document),
@@ -496,7 +498,7 @@ fn file_and_directory_conflict() {
     }
     // A file given twice is a repeated key.
     assert_eq!(
-        rejected("{format: @hostWorld.v2 files: [\"/a\": \"x\" \"/a\": \"y\"]}"),
+        rejected("{format = @hostWorld.v2 files = [\"/a\" = \"x\" \"/a\" = \"y\"]}"),
         [DiagnosticCode::DataDuplicateKey]
     );
 }
@@ -504,14 +506,14 @@ fn file_and_directory_conflict() {
 #[test]
 fn root_as_a_file() {
     assert_eq!(
-        rejected("{format: @hostWorld.v2 files: [\"/\": \"x\"]}"),
+        rejected("{format = @hostWorld.v2 files = [\"/\" = \"x\"]}"),
         [DiagnosticCode::DataInvalidValue]
     );
 }
 
 #[test]
 fn implied_ancestors() {
-    let world = decoded("{format: @hostWorld.v2 files: [\"/a/b/c.txt\": \"x\"]}");
+    let world = decoded("{format = @hostWorld.v2 files = [\"/a/b/c.txt\" = \"x\"]}");
     let mut driver = WorldDriver::new(&world);
     let ids = acquire_all(&mut driver, false);
     let mut cx = Context::new(&mut driver, header());
@@ -598,7 +600,7 @@ fn read_a_directory() {
 #[test]
 fn list() {
     let world = decoded(
-        "{format: @hostWorld.v2 files: [\"/notes/b\": \"\" \"/notes/A\": \"\" \"/notes/a\": \"\"]}",
+        "{format = @hostWorld.v2 files = [\"/notes/b\" = \"\" \"/notes/A\" = \"\" \"/notes/a\" = \"\"]}",
     );
     let mut driver = WorldDriver::new(&world);
     let notes = directory(&mut driver, "/notes");
@@ -795,7 +797,7 @@ fn stdin_once() {
 #[test]
 fn stdin_invalid_text() {
     let world =
-        decoded("{format: @hostWorld.v2 stdin: {kind: @bytes values: [255u8]}}");
+        decoded("{format = @hostWorld.v2 stdin = {kind = @bytes values = [255u8]}}");
     let mut driver = WorldDriver::new(&world);
     let ids = acquire_all(&mut driver, false);
     let mut cx = Context::new(&mut driver, header());
@@ -890,7 +892,7 @@ fn stdin_text_below_a_scalar() {
 #[test]
 fn stdin_text_takes_whole_scalars() {
     // Q30: U+20AC then `a`, read with a count of 4, then again.
-    let world = decoded("{format: @hostWorld.v2 stdin: \"\u{20ac}a\"}");
+    let world = decoded("{format = @hostWorld.v2 stdin = \"\u{20ac}a\"}");
     let mut driver = WorldDriver::new(&world);
     let ids = acquire_all(&mut driver, false);
     let mut cx = Context::new(&mut driver, header());
@@ -901,7 +903,7 @@ fn stdin_text_takes_whole_scalars() {
     );
     assert_eq!(count(&mut cx, HostOp::IoStdinText, stdin, 4), text(""));
     // A count that ends inside a scalar returns the whole scalars before it.
-    let world = decoded("{format: @hostWorld.v2 stdin: \"ab\u{20ac}\"}");
+    let world = decoded("{format = @hostWorld.v2 stdin = \"ab\u{20ac}\"}");
     let mut driver = WorldDriver::new(&world);
     let ids = acquire_all(&mut driver, false);
     let mut cx = Context::new(&mut driver, header());
@@ -995,7 +997,8 @@ fn variable_present_absent() {
 #[test]
 fn unholdable_name() {
     // The world holds a variable no environment can: it is still absent.
-    let world = decoded("{format: @hostWorld.v2 env: [\"A=B\": \"v\" \"\": \"w\"]}");
+    let world =
+        decoded("{format = @hostWorld.v2 env = [\"A=B\" = \"v\" \"\" = \"w\"]}");
     let mut driver = WorldDriver::new(&world);
     let ids = acquire_all(&mut driver, false);
     let mut cx = Context::new(&mut driver, header());
@@ -1068,7 +1071,7 @@ fn monotonic_clock() {
 #[test]
 fn monotonic_overflow() {
     let world = decoded(
-        "{format: @hostWorld.v2 clock: {monotonic: 18446744073709551615u64 step: 1u64}}",
+        "{format = @hostWorld.v2 clock = {monotonic = 18446744073709551615u64 step = 1u64}}",
     );
     let mut driver = WorldDriver::new(&world);
     let ids = acquire_all(&mut driver, false);
@@ -1257,10 +1260,10 @@ fn error_row(
 #[test]
 fn atk_driver_error_not_fault() {
     let world = decoded(
-        "{format: @hostWorld.v2 stdin: {kind: @bytes values: [255u8]} \
-         directories: [\"/notes\"] \
-         files: [\"/notes/a.txt\": \"hello\" \"/notes/raw.bin\": {kind: @bytes values: [0u8 255u8]}] \
-         clock: {monotonic: 18446744073709551615u64}}",
+        "{format = @hostWorld.v2 stdin = {kind = @bytes values = [255u8]} \
+         directories = [\"/notes\"] \
+         files = [\"/notes/a.txt\" = \"hello\" \"/notes/raw.bin\" = {kind = @bytes values = [0u8 255u8]}] \
+         clock = {monotonic = 18446744073709551615u64}}",
     );
     let mut driver = WorldDriver::new(&world);
     let ids = acquire_all(&mut driver, true);
@@ -1427,7 +1430,7 @@ fn gate_before_content() {
         &mut cx,
         HostInterface::DirReadBytes,
         notes,
-        Some(files_rule("@read", "{kind: @suffix value: \".txt\"}")),
+        Some(files_rule("@read", "{kind = @suffix value = \".txt\"}")),
         None,
         Limits::default(),
     );

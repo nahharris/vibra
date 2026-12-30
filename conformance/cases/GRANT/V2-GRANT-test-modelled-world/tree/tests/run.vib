@@ -42,11 +42,11 @@ type Model of TestWorld
   impl TestWorld
     proc directory
       takes {world: Self}
-      labelled {files: Dict(RelativePath Str) be [:]}
+      labelled {files: Dict(RelativePath Str) be [=]}
       returns grants: {readBytes: DirReadBytes readText: DirReadText list: DirList writeBytes: DirWriteBytes writeText: DirWriteText stat: DirStat}
       do
         let Model(inner) be world endlet
-        return await TestWorld.directory(inner files: files)
+        return await TestWorld.directory(inner files = files)
     endproc
     proc streams
       takes {world: Self}
@@ -54,15 +54,15 @@ type Model of TestWorld
       returns grants: {stdinText: StdinText stdinBytes: StdinBytes stdoutText: StdoutText stdoutBytes: StdoutBytes stderrText: StderrText stderrBytes: StderrBytes}
       do
         let Model(inner) be world endlet
-        return await TestWorld.streams(inner stdin: stdin)
+        return await TestWorld.streams(inner stdin = stdin)
     endproc
     proc environment
       takes {world: Self}
-      labelled {variables: Dict(Str Str) be [:] arguments: List(Str) be []}
+      labelled {variables: Dict(Str Str) be [=] arguments: List(Str) be []}
       returns grants: {variables: EnvReadVar arguments: EnvReadArgs}
       do
         let Model(inner) be world endlet
-        return await TestWorld.environment(inner variables: variables arguments: List.append(arguments "modelled"))
+        return await TestWorld.environment(inner variables = variables arguments = List.append(arguments "modelled"))
     endproc
     proc clocks
       takes {world: Self}
@@ -93,8 +93,8 @@ proc readArguments
   returns read: List(Str)
   performs {TestWorld EnvReadArgs}
   do
-    let {arguments: reader} be await TestWorld.environment(world) endlet
-    let Result.ok(value: list) be await EnvReadArgs.read(reader) else return ["failed"] endlet
+    let {arguments = reader} be await TestWorld.environment(world) endlet
+    let Result.ok(value = list) be await EnvReadArgs.read(reader) else return ["failed"] endlet
     return list
 endproc
 

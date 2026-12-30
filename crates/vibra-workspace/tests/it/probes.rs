@@ -23,7 +23,7 @@ fn project(dependencies: &str) -> String {
         dependencies
     };
     format!(
-        "{{format: @project.v2 package: {{name: \"probe\" version: \"0.1.0\"}} targets: [{{name: @app kind: @bin root: \"src/app\" entry: @app.main.main effects: [] grants: [:]}}] dependencies: [{dependencies}]}}"
+        "{{format = @project.v2 package = {{name = \"probe\" version = \"0.1.0\"}} targets = [{{name = @app kind = @bin root = \"src/app\" entry = @app.main.main effects = [] grants = [=]}}] dependencies = [{dependencies}]}}"
     )
 }
 
@@ -261,20 +261,24 @@ pub(crate) fn probe_files(name: &str, n: usize) -> Vec<(String, String)> {
         }
         // Package `p1` depends on `p2`, …, each beneath the workspace root.
         "dependencyChain" => {
-            dependencies.push_str("\"p1\": {kind: @path path: \"deps/p1\"}");
+            dependencies.push_str("\"p1\" = {kind = @path path = \"deps/p1\"}");
             main.push_str("use @p1.m enduse\n\n");
             main.push_str(&entry("m.v"));
             main.push_str("let x: I32 visibility @public be m.v endlet\n");
             for k in 1..=n {
                 let next = if k < n {
-                    format!("\"p{}\": {{kind: @path path: \"../p{}\"}}", k + 1, k + 1)
+                    format!(
+                        "\"p{}\" = {{kind = @path path = \"../p{}\"}}",
+                        k + 1,
+                        k + 1
+                    )
                 } else {
                     ":".to_owned()
                 };
                 directory.write(
                     &format!("deps/p{k}/project.vibon"),
                     &format!(
-                        "{{format: @project.v2 package: {{name: \"p{k}\" version: \"0.1.0\"}} targets: [{{name: @p{k} kind: @lib root: \"src\"}}] dependencies: [{next}]}}"
+                        "{{format = @project.v2 package = {{name = \"p{k}\" version = \"0.1.0\"}} targets = [{{name = @p{k} kind = @lib root = \"src\"}}] dependencies = [{next}]}}"
                     ),
                 );
                 let module = if k < n {

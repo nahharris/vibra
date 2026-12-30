@@ -30,7 +30,7 @@ type Naturals of U64
     fn next takes {value: Self} returns step: Option({Item Self}) do
       let Naturals(at) be value endlet
       let n be pull(at) endlet
-      return Option.some(value: {n Naturals(U64.add(n 1u64))})
+      return Option.some(value = {n Naturals(U64.add(n 1u64))})
     endfn
   endimpl
 endtype
@@ -40,7 +40,7 @@ type Range of {at: U64 end: U64}
     fn next takes {value: Self} returns step: Option({Item Self}) do
       let n be pull(value.at) endlet
       if Equatable.equal(n value.end) then return Option.none()
-      else return Option.some(value: {n Range(at: U64.add(n 1u64) end: value.end)})
+      else return Option.some(value = {n Range(at = U64.add(n 1u64) end = value.end)})
       endif
     endfn
   endimpl
@@ -48,7 +48,7 @@ endtype
 fn double takes {n: U64} returns r: U64 do return U64.mul(n 2u64) endfn
 fn fourth takes {n: U64} returns r: Bool do
   match U64.remChecked(n 4u64)
-    case Result.ok(value: 0u64) return true
+    case Result.ok(value = 0u64) return true
     case _ return false
   endmatch
 endfn
@@ -96,7 +96,7 @@ fn one_result_enters_only_what_reaches_it() {
         &format!(
             "{chain}
             fn sample returns r: U64 do
-              let Option.some(value: {{item _}}) be Iter.next(chain()) else return 0u64 endlet
+              let Option.some(value = {{item _}}) be Iter.next(chain()) else return 0u64 endlet
               return item
             endfn"
         ),
@@ -108,8 +108,8 @@ fn one_result_enters_only_what_reaches_it() {
         &format!(
             "{chain}
             fn sample returns r: List(U64) do
-              let Option.some(value: {{one rest}}) be Iter.next(chain()) else return [] endlet
-              let Option.some(value: {{two _}}) be Iter.next(rest) else return [] endlet
+              let Option.some(value = {{one rest}}) be Iter.next(chain()) else return [] endlet
+              let Option.some(value = {{two _}}) be Iter.next(rest) else return [] endlet
               return [one two]
             endfn"
         ),
@@ -208,7 +208,7 @@ fn exhaustion_ends_a_partial_chain() {
 fn split_consumers_of_one_adapter_are_independent() {
     enters(
         "fn sample returns r: {List(U64) List(U64)} do
-          let mapped be Iter.map(Range(at: 0u64 end: 4u64) double) endlet
+          let mapped be Iter.map(Range(at = 0u64 end = 4u64) double) endlet
           return {Iter.collect(Iter.take(mapped 2u64)) Iter.collect(Iter.skip(mapped 2u64))}
         endfn",
         Value::Tuple(vec![numbers(&[0, 2]), numbers(&[4, 6])]),
@@ -237,7 +237,7 @@ fn captures_and_the_source_live_as_long_as_an_adapter() {
         endfn
         fn sample returns r: {List(U64) List(U64) List(U64)} do
           let held be shifted([10u64 20u64] [\"a\" \"b\"]) endlet
-          let Option.some(value: {_ rest}) be Iter.next(held) else return {[] [] []} endlet
+          let Option.some(value = {_ rest}) be Iter.next(held) else return {[] [] []} endlet
           return {Iter.collect(rest) Iter.collect(held) Iter.collect(shifted([30u64] [\"a\"]))}
         endfn",
         Value::Tuple(vec![numbers(&[23]), numbers(&[13, 23]), numbers(&[])]),

@@ -1,1 +1,1 @@
-{code: @tool.unsupportedValue typeInfo: @any}
+{code = @tool.unsupportedValue typeInfo = @any}

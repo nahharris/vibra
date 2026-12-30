@@ -23,11 +23,11 @@ def package(release, bin_dir):
                         "--crate-type=lib", "--emit=obj", "-Cpanic=abort", "-O",
                         str(bridge / "worker_main.rs"), "-o", str(shim)], check=True)
         artifacts["entry.obj"] = shim.read_bytes()
-    pin = ('{\n  format: @developmentRuntime.v1\n'
-           f'  archivePin: "{digest(archive)}"\n'
-           f'  runtime: "{digest(artifacts[dll])}"\n'
-           f'  imports: "{digest(artifacts[dll + ".lib"])}"\n'
-           f'  entry: "{digest(artifacts["entry.obj"])}"\n}}\n')
+    pin = ('{\n  format = @developmentRuntime.v1\n'
+           f'  archivePin = "{digest(archive)}"\n'
+           f'  runtime = "{digest(artifacts[dll])}"\n'
+           f'  imports = "{digest(artifacts[dll + ".lib"])}"\n'
+           f'  entry = "{digest(artifacts["entry.obj"])}"\n}}\n')
     root = installed / "worker"
     root.mkdir()
     for name, data in artifacts.items():

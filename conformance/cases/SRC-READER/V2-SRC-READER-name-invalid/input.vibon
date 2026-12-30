@@ -1,1 +1,1 @@
-{my_field: 1u8}
+{my_field = 1u8}

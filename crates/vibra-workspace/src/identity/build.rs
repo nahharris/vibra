@@ -122,7 +122,7 @@ fn grants(plan: &BindingPlan) -> String {
     // Binding validation walks the typed dict in canonical key order.
     let leaves = &plan.leaves;
     if leaves.is_empty() {
-        return "[:]".to_owned();
+        return "[=]".to_owned();
     }
     let bindings = leaves
         .iter()
@@ -134,7 +134,7 @@ fn grants(plan: &BindingPlan) -> String {
                 &leaf.limits,
                 &leaf.after,
             );
-            format!("{}: {binding}", leaf.name)
+            format!("{} = {binding}", leaf.name)
         })
         .collect::<Vec<_>>()
         .join(" ");
@@ -197,7 +197,7 @@ pub fn build_identity(
         .into_iter()
         .map(|(id, digest)| {
             format!(
-                "{{sourceId: {} digest: \"{digest}\"}}",
+                "{{sourceId = {} digest = \"{digest}\"}}",
                 canonical_string(id)
             )
         })
@@ -207,7 +207,7 @@ pub fn build_identity(
         .into_iter()
         .map(|(name, hash)| {
             format!(
-                "{{name: {} contentHash: \"{hash}\"}}",
+                "{{name = {} contentHash = \"{hash}\"}}",
                 canonical_string(name)
             )
         })
@@ -217,7 +217,7 @@ pub fn build_identity(
         .ceiling
         .roots()
         .iter()
-        .map(|root| format!("{{path: @{} seed: \"{}\"}}", root.path(), root.seed()))
+        .map(|root| format!("{{path = @{} seed = \"{}\"}}", root.path(), root.seed()))
         .collect::<Vec<_>>()
         .join(" ");
     let grants = grants(prepared.plan);
@@ -234,9 +234,9 @@ pub fn build_identity(
         .collect::<Vec<_>>()
         .join(" ");
     let record = format!(
-        "{{format: @buildIdentity.v2 toolchain: {toolchain} revision: \"{revision}\" target: {name} \
-         sources: [{sources}] dependencies: [{dependencies}] effects: [{effects}] grants: {grants} \
-         registry: {{major: {HOST_REGISTRY_MAJOR}u32 minor: {minor}u32 symbols: [{symbols}]}}}}"
+        "{{format = @buildIdentity.v2 toolchain = {toolchain} revision = \"{revision}\" target = {name} \
+         sources = [{sources}] dependencies = [{dependencies}] effects = [{effects}] grants = {grants} \
+         registry = {{major = {HOST_REGISTRY_MAJOR}u32 minor = {minor}u32 symbols = [{symbols}]}}}}"
     );
     let mut hash = Sha256::new();
     hash.update(b"vibraSemanticIdentityV2\0");

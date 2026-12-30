@@ -251,13 +251,13 @@ fn an_implementation_is_bounded_only_as_its_enclosing_type() {
     let source = "type Box(T) of {item: T} impl Equatable \
                   fn equal takes {left: Self right: Self} returns r: Bool \
                   do return Bool.true() endfn endimpl endtype\n\
-                  fn f returns r: Bool do return Equatable.equal(Box(item: 1u8) Box(item: 2u8)) \
+                  fn f returns r: Bool do return Equatable.equal(Box(item = 1u8) Box(item = 2u8)) \
                   endfn\n";
     assert_eq!(faults(source), Vec::new());
     // The bound an implementation needs is written on its type, and the
     // implementation passes the parameter through with that bound.
     let source = "fn main returns r: U8 do \
-                  match Equatable.equal(Box(item: 1u8) Box(item: 1u8)) \
+                  match Equatable.equal(Box(item = 1u8) Box(item = 1u8)) \
                   case Bool.true() return 1u8 case Bool.false() return 0u8 endmatch endfn\n\
                   type Box(T) of {item: T} given {T: Equatable} impl Equatable \
                   fn equal takes {left: Self right: Self} returns r: Bool \

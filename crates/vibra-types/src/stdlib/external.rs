@@ -862,7 +862,7 @@ mod tests {
     }
 
     const VARIABLES: &str =
-        "variables: Dict(Str Str) be [:] arguments: List(Str) be []";
+        "variables: Dict(Str Str) be [=] arguments: List(Str) be []";
 
     #[test]
     fn a_test_world_row_on_test_world_is_accepted() {
@@ -876,11 +876,11 @@ mod tests {
         let mismatch = vec![DiagnosticCode::ExternalSignatureMismatch];
         let grants = "{variables: EnvReadVar arguments: EnvReadArgs}";
         let swapped = environment(
-            "arguments: List(Str) be [] variables: Dict(Str Str) be [:]",
+            "arguments: List(Str) be [] variables: Dict(Str Str) be [=]",
             grants,
         );
         assert_eq!(codes(check("@std.test", &swapped)), mismatch);
-        let missing = environment("variables: Dict(Str Str) be [:]", grants);
+        let missing = environment("variables: Dict(Str Str) be [=]", grants);
         assert_eq!(codes(check("@std.test", &missing)), mismatch);
         let result = environment(VARIABLES, "{variables: EnvReadVar}");
         assert_eq!(codes(check("@std.test", &result)), mismatch);

@@ -15,4 +15,4 @@ verdict = "accepted"
 code = "@contract.unusedEffect"
 level = "@warning"
 source = "project.vibon"
-span = { start = 144, end = 163 }
+span = { start = 154, end = 173 }

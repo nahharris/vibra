@@ -62,7 +62,7 @@ fn a_file_that_is_not_utf8_plans_no_edit() {
             "src/app/main.vib",
             &b"fn f\xff returns r: I32 do return 1i32 endfn\n"[..],
         ),
-        ("data.vibon", &b"{name: \"\xff\"}\n"[..]),
+        ("data.vibon", &b"{name = \"\xff\"}\n"[..]),
     ] {
         std::fs::write(root.join(path), bytes).expect("written");
         let plan = plan(&root, path);

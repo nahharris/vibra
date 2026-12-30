@@ -23,7 +23,7 @@ const FLOOD: usize = 16 << 20;
 
 /// What a child writes before it is cut, and what a hanging child writes
 /// before it hangs: a frame with no end.
-const PLAUSIBLE: &[u8] = b"{format: @targetRun.v2 result: {ok: 0}}\n";
+const PLAUSIBLE: &[u8] = b"{format = @targetRun.v2 result = {ok = 0}}\n";
 
 /// How long a child that hangs is given.
 const SHORT: Duration = Duration::from_secs(10);

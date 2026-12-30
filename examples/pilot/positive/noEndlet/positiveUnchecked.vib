@@ -21,7 +21,7 @@ fn makePositive
   returns made: Result(Positive PositiveError)
   visibility @public
   do
-    return Result.ok(value: Positive(raw))
+    return Result.ok(value = Positive(raw))
 endfn
 
 fn readPositive

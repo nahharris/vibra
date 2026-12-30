@@ -77,7 +77,7 @@ fn refused() -> Vec<(PreparedTarget, &'static str)> {
             proc main takes {{args: EnvReadArgs notes: DirReadText}}
               returns code: ExitCode performs {{DirReadText}}
               do
-                let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
+                let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet
                 {REFUSED}
                 return ExitCode(0u8)
               endproc{REFUSED_TYPE}"
@@ -107,7 +107,7 @@ fn a_refused_form_is_unavailable_and_emits_nothing() {
 fn unavailable_points_to_the_literal_or_call_in_the_source() {
     // The diagnostic points to the default literal inside the closure.
     let (form, name) = ("Refused(1u8 2u8)", form::OTHER_LITERAL);
-    let grants = directories(&["notes"], "").replace("after: []}", "after: []} @clock: {provider: @host.time.monotonic resource: {kind: @systemClock} after: []}");
+    let grants = directories(&["notes"], "").replace("after: []}", "after = []} @clock = {provider = @host.time.monotonic resource = {kind = @systemClock} after = []}");
     let source = format!(
         r#"use @std.env.EnvReadArgs enduse
         use @std.fs.DirReadText enduse
@@ -117,7 +117,7 @@ fn unavailable_points_to_the_literal_or_call_in_the_source() {
         proc main takes {{args: EnvReadArgs notes: DirReadText clock: MonotonicClock}}
           returns code: ExitCode performs {{DirReadText MonotonicClock}}
           do
-            let Result.ok(value: at) be RelativePath(["é.txt"]) endlet
+            let Result.ok(value = at) be RelativePath(["é.txt"]) endlet
             {REFUSED}
             return ExitCode(0u8)
           endproc{REFUSED_TYPE}"#
@@ -167,7 +167,7 @@ fn file_failure_creating_the_work_directory() {
     let prepared = target(
         &project(
             "@std.io.StdoutText",
-            "[@out: {provider: @host.io.stdout resource: {kind: @processStream} after: []}]",
+            "[@out = {provider = @host.io.stdout resource = {kind = @processStream} after = []}]",
         ),
         r#"use @std.process.ExitCode enduse
            use @std.io.StdoutText enduse

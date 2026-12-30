@@ -153,8 +153,8 @@ impl GrantOrigin {
     #[must_use]
     pub fn canonical_bytes(&self) -> String {
         match self {
-            Self::Binding { leaf } => format!("{{kind: @binding leaf: {leaf}}}"),
-            Self::TestWorld => "{kind: @testWorld}".to_owned(),
+            Self::Binding { leaf } => format!("{{kind = @binding leaf = {leaf}}}"),
+            Self::TestWorld => "{kind = @testWorld}".to_owned(),
         }
     }
 
@@ -190,18 +190,18 @@ impl GrantProjection {
     /// `limits` when a bound is set, then `root`.
     #[must_use]
     pub fn canonical_bytes(&self) -> String {
-        let mut out = String::from("{issuedBy: ");
+        let mut out = String::from("{issuedBy = ");
         out.push_str(&self.issued_by.canonical_bytes());
-        out.push_str(" policy: ");
+        out.push_str(" policy = ");
         out.push_str(&canonical_string(&self.policy));
-        out.push_str(" rights: [");
+        out.push_str(" rights = [");
         out.push_str(&entity(&self.rights));
         out.push(']');
         if let Some(limits) = &self.limits {
-            out.push_str(" limits: ");
+            out.push_str(" limits = ");
             out.push_str(&limits.canonical_bytes());
         }
-        let _ = write!(out, " root: {}u64}}", self.root);
+        let _ = write!(out, " root = {}u64}}", self.root);
         out
     }
 
@@ -231,7 +231,7 @@ impl GrantProjection {
 /// The entity reference record of `entity`.
 fn entity(entity: &EntityRef) -> String {
     format!(
-        "{{path: @{} seed: {}}}",
+        "{{path = @{} seed = {}}}",
         entity.path(),
         canonical_string(entity.seed())
     )
@@ -348,19 +348,19 @@ impl StartupEvent {
     #[must_use]
     pub fn canonical_bytes(&self) -> String {
         let mut out = format!(
-            "{{kind: @startup binding: {} provider: {} status: {}",
+            "{{kind = @startup binding = {} provider = {} status = {}",
             self.binding,
             self.provider.atom(),
             self.status.atom()
         );
         if let Some(grant) = &self.grant {
-            out.push_str(" grant: ");
+            out.push_str(" grant = ");
             out.push_str(&grant.canonical_bytes());
         }
         if let Some(failure) = &self.failure {
             let _ = write!(
                 out,
-                " failure: {{code: {} message: {}}}",
+                " failure = {{code = {} message = {}}}",
                 failure.code.atom(),
                 canonical_string(&failure.message)
             );
@@ -442,26 +442,26 @@ impl HostEvent {
     /// chapter's table.
     #[must_use]
     pub fn canonical_bytes(&self) -> String {
-        let mut out = format!("{{kind: @host invocation: {}u64", self.invocation);
+        let mut out = format!("{{kind = @host invocation = {}u64", self.invocation);
         if let Some(parent) = self.parent {
-            let _ = write!(out, " parent: {parent}u64");
+            let _ = write!(out, " parent = {parent}u64");
         }
         let _ = write!(
             out,
-            " phase: {} op: {} driver: {}",
+            " phase = {} op = {} driver = {}",
             self.phase.atom(),
             canonical_string(self.op.symbol()),
             driver_bytes(&self.driver)
         );
         if let Some(origin) = &self.origin {
-            out.push_str(" origin: ");
+            out.push_str(" origin = ");
             out.push_str(&origin_bytes(origin));
         }
-        out.push_str(" grant: ");
+        out.push_str(" grant = ");
         out.push_str(&self.grant.canonical_bytes());
-        out.push_str(" args: [");
+        out.push_str(" args = [");
         out.push_str(&self.args.join(" "));
-        out.push_str("] result: ");
+        out.push_str("] result = ");
         out.push_str(&self.result);
         out.push('}');
         out
@@ -492,7 +492,7 @@ impl HostEvent {
 
 fn driver_bytes(driver: &DriverIdentity) -> String {
     format!(
-        "{{provider: {} version: {}}}",
+        "{{provider = {} version = {}}}",
         driver.provider,
         canonical_string(&driver.version)
     )
@@ -612,29 +612,29 @@ fn driver_key(driver: &DriverIdentity) -> (&[u8], &[u8]) {
 #[must_use]
 pub fn encode(trace: &AuditTrace) -> String {
     let mut out = format!(
-        "{{format: {TRACE_FORMAT} revision: {}",
+        "{{format = {TRACE_FORMAT} revision = {}",
         canonical_string(&trace.revision)
     );
     if let Some(target) = &trace.target {
-        out.push_str(" target: ");
+        out.push_str(" target = ");
         out.push_str(target);
     }
-    out.push_str(" drivers: [");
+    out.push_str(" drivers = [");
     let drivers = trace.drivers.iter().map(driver_bytes).collect::<Vec<_>>();
     out.push_str(&drivers.join(" "));
-    out.push_str("] policies: [");
+    out.push_str("] policies = [");
     if trace.policies.is_empty() {
-        out.push(':');
+        out.push('=');
     }
     for (index, (hash, policy)) in trace.policies.iter().enumerate() {
         if index > 0 {
             out.push(' ');
         }
         out.push_str(&canonical_string(hash));
-        out.push_str(": ");
+        out.push_str(" = ");
         out.push_str(&policy.canonical_bytes());
     }
-    let _ = write!(out, "] redaction: {} events: [", trace.redaction);
+    let _ = write!(out, "] redaction = {} events = [", trace.redaction);
     let events = trace
         .events
         .iter()
@@ -721,7 +721,7 @@ fn declared_bytes(
     arguments: &[String],
 ) -> String {
     format!(
-        "{{kind: @declared path: {module}.{name} seed: {} arguments: [{}]}}",
+        "{{kind = @declared path = {module}.{name} seed = {} arguments = [{}]}}",
         canonical_string(seed),
         arguments.join(" ")
     )
@@ -741,7 +741,7 @@ fn type_bytes(ty: Ty, library: &StdlibIdentity) -> String {
         );
     }
     format!(
-        "{{kind: @list arguments: [{}]}}",
+        "{{kind = @list arguments = [{}]}}",
         type_bytes(Ty::Str, library)
     )
 }
@@ -751,7 +751,7 @@ fn string_list_bytes(names: &[String]) -> String {
         .iter()
         .map(|name| canonical_string(name))
         .collect::<Vec<_>>();
-    format!("{{kind: @list values: [{}]}}", names.join(" "))
+    format!("{{kind = @list values = [{}]}}", names.join(" "))
 }
 
 fn bytes_bytes(bytes: &[u8]) -> String {
@@ -759,7 +759,7 @@ fn bytes_bytes(bytes: &[u8]) -> String {
         .iter()
         .map(|byte| format!("{byte}u8"))
         .collect::<Vec<_>>();
-    format!("{{kind: @bytes values: [{}]}}", values.join(" "))
+    format!("{{kind = @bytes values = [{}]}}", values.join(" "))
 }
 
 /// The canonical value encoding of one argument after the grant: a `Str` as
@@ -772,7 +772,7 @@ pub fn argument_bytes(argument: &HostArgument<'_>, library: &StdlibIdentity) -> 
         HostArgument::Text(text) => canonical_string(text),
         HostArgument::Bytes(bytes) => bytes_bytes(bytes),
         HostArgument::Path(names) => format!(
-            "{{kind: @wrapper typeInfo: {} value: {}}}",
+            "{{kind = @wrapper typeInfo = {} value = {}}}",
             type_bytes(Ty::RelativePath, library),
             string_list_bytes(names)
         ),
@@ -782,7 +782,7 @@ pub fn argument_bytes(argument: &HostArgument<'_>, library: &StdlibIdentity) -> 
 
 /// The variant record of a fieldless case of the declared type `ty`.
 fn case_bytes(ty: &str, case: &str) -> String {
-    format!("{{kind: @enum typeInfo: {ty} variant: @{case}}}")
+    format!("{{kind = @enum typeInfo = {ty} variant = @{case}}}")
 }
 
 /// The canonical value encoding of `op`'s complete `Result` value `reply`.
@@ -812,7 +812,7 @@ pub fn result_bytes(
         HostReply::Err(case) if case.error() == row.error => (
             "err",
             format!(
-                "error: {}",
+                "error = {}",
                 case_bytes(&type_bytes(error, library), case.case())
             ),
         ),
@@ -832,18 +832,18 @@ pub fn result_bytes(
                         HostFsKind::Other => "other",
                     };
                     format!(
-                        "{{kind: @record typeInfo: {} fields: {{kind: {} size: {size}u64}}}}",
+                        "{{kind = @record typeInfo = {} fields = {{kind = {} size = {size}u64}}}}",
                         type_bytes(Ty::FsMetadata, library),
                         case_bytes(&type_bytes(Ty::FsKind, library), kind)
                     )
                 }
                 _ => return Err(wrong()),
             };
-            ("ok", format!("value: {value}"))
+            ("ok", format!("value = {value}"))
         }
     };
     Ok(format!(
-        "{{kind: @enum typeInfo: {result_type} variant: @{variant} payload: {{{payload}}}}}"
+        "{{kind = @enum typeInfo = {result_type} variant = @{variant} payload = {{{payload}}}}}"
     ))
 }
 
@@ -1031,7 +1031,7 @@ fn read_type(node: &DataNode, ty: Ty) -> Result<String, Fault> {
         return Err(value(written.span(), "a list type has one argument"));
     };
     Ok(format!(
-        "{{kind: @list arguments: [{}]}}",
+        "{{kind = @list arguments = [{}]}}",
         read_type(element, Ty::Str)?
     ))
 }
@@ -1087,7 +1087,7 @@ fn read_value(node: &DataNode, ty: Ty) -> Result<String, Fault> {
             let type_info = read_type(fields.required("typeInfo")?, ty)?;
             let names = read_string_list(fields.required("value")?)?;
             Ok(format!(
-                "{{kind: @wrapper typeInfo: {type_info} value: {names}}}"
+                "{{kind = @wrapper typeInfo = {type_info} value = {names}}}"
             ))
         }
         Ty::FsKind => read_case(node, ty, &FS_KIND_CASES),
@@ -1100,7 +1100,7 @@ fn read_value(node: &DataNode, ty: Ty) -> Result<String, Fault> {
             let kind = read_value(inner.required("kind")?, Ty::FsKind)?;
             let size = read_value(inner.required("size")?, Ty::U64)?;
             Ok(format!(
-                "{{kind: @record typeInfo: {type_info} fields: {{kind: {kind} size: {size}}}}}"
+                "{{kind = @record typeInfo = {type_info} fields = {{kind = {kind} size = {size}}}}}"
             ))
         }
     }
@@ -1130,7 +1130,7 @@ fn read_result(node: &DataNode, op: HostOp) -> Result<String, Fault> {
     let payload = record(fields.required("payload")?, &[field], &[])?;
     let inner = read_value(payload.required(field)?, ty)?;
     Ok(format!(
-        "{{kind: @enum typeInfo: {type_info} variant: @{case} payload: {{{field}: {inner}}}}}"
+        "{{kind = @enum typeInfo = {type_info} variant = @{case} payload = {{{field} = {inner}}}}}"
     ))
 }
 

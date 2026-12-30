@@ -402,7 +402,10 @@ fn spinning(tree: &Tree, profile: ArchiveProfile, transfers: u32) -> Option<Path
     let program = target(
         &project(
             "@std.env.EnvReadArgs @std.fs.DirReadText",
-            &directories(&["notes"], &format!("limits: {{invocations: {limit}u64}}")),
+            &directories(
+                &["notes"],
+                &format!("limits = {{invocations = {limit}u64}}"),
+            ),
         ),
         &format!(
             "use @std.env.EnvReadArgs enduse
@@ -414,8 +417,8 @@ fn spinning(tree: &Tree, profile: ArchiveProfile, transfers: u32) -> Option<Path
               returns code: ExitCode performs {{DirReadText}}
               do
                 let outcome be await DirReadText.read(notes at) endlet
-                let Result.ok(value: _) be outcome else
-                  let Result.err(error: FsError.limitExceeded()) be outcome else
+                let Result.ok(value = _) be outcome else
+                  let Result.err(error = FsError.limitExceeded()) be outcome else
                     return ExitCode(6u8)
                   endlet
                   return ExitCode(5u8)
@@ -426,7 +429,7 @@ fn spinning(tree: &Tree, profile: ArchiveProfile, transfers: u32) -> Option<Path
             proc main takes {{args: EnvReadArgs notes: DirReadText}}
               returns code: ExitCode performs {{DirReadText}}
               do
-                let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
+                let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet
                 return await hop0(notes at)
               endproc"
         ),
@@ -451,8 +454,8 @@ fn counter(ran: &Ran, name: &str) -> u64 {
 /// the refusal of the read after them.
 #[test]
 fn native_tail_awaits_reuse_their_activation() {
-    let world = b"{format: @hostWorld.v2 directories: [\"/notes\"]
-        files: [\"/notes/a.txt\": \"hello\"] args: [\"/notes\"]}";
+    let world = b"{format = @hostWorld.v2 directories = [\"/notes\"]
+        files = [\"/notes/a.txt\" = \"hello\"] args = [\"/notes\"]}";
     let mut peaks = Vec::new();
     for transfers in [1_000, 10_000] {
         let tree = Tree::new("spinning");

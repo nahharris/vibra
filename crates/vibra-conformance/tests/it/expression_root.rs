@@ -54,16 +54,16 @@ use crate::support::{
 };
 use crate::targets::{REFUSED, REFUSED_TYPE, refusing};
 
-const U8_SEVEN: &str = "{format: @value.v2 typeInfo: @u8 value: 7u8}";
-const VOID: &str = "{format: @value.v2 typeInfo: @void value: void}";
-const STR_WARM: &str = "{format: @value.v2 typeInfo: {kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []} value: \"warm\"}";
-const BOOL_TYPE: &str = "{kind: @declared path: @std.bool.Bool seed: \"sha256:4268661a9b49c6b0bb8e217b87210f192a927e613ae076c3286270365f3334c7\" arguments: []}";
+const U8_SEVEN: &str = "{format = @value.v2 typeInfo = @u8 value = 7u8}";
+const VOID: &str = "{format = @value.v2 typeInfo = @void value = void}";
+const STR_WARM: &str = "{format = @value.v2 typeInfo = {kind = @declared path = @std.str.Str seed = \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments = []} value = \"warm\"}";
+const BOOL_TYPE: &str = "{kind = @declared path = @std.bool.Bool seed = \"sha256:4268661a9b49c6b0bb8e217b87210f192a927e613ae076c3286270365f3334c7\" arguments = []}";
 
 /// The document of the `Bool` whose case is `case`.
 fn bool_document(case: &str) -> String {
     format!(
-        "{{format: @value.v2 typeInfo: {BOOL_TYPE} value: {{kind: @enum typeInfo: \
-         {BOOL_TYPE} variant: @{case}}}}}"
+        "{{format = @value.v2 typeInfo = {BOOL_TYPE} value = {{kind = @enum typeInfo = \
+         {BOOL_TYPE} variant = @{case}}}}}"
     )
 }
 
@@ -271,7 +271,7 @@ fn a_refused_form_and_an_unsupported_result_type_are_named() {
 fn variant_tags_and_fields_follow_the_checked_declaration() {
     let checked = program(
         "type Pair case left {z: U8 a: U8} case right {z: U8 a: U8} endtype
-        fn main returns r: Pair do return Pair.right(a: 1u8 z: 2u8) endfn",
+        fn main returns r: Pair do return Pair.right(a = 1u8 z = 2u8) endfn",
     );
     let rendering = Rendering::of_entry(&checked).expect("renderable");
     let tree = |variant, kind| {
@@ -397,7 +397,7 @@ fn wrappers_require_one_cell_and_the_checked_representation() {
         let document = rendering.document(&good, &[]).expect("encoded");
         assert_eq!(
             document
-                .matches(&format!("path: @app.main.{name} "))
+                .matches(&format!("path = @app.main.{name} "))
                 .count(),
             2
         );
@@ -435,14 +435,14 @@ fn wrappers_require_one_cell_and_the_checked_representation() {
         .expect("a bare invariant is converted")
         .document(&one, &[])
         .expect("encoded");
-    assert!(document.contains("path: @app.main.Good "), "{document}");
+    assert!(document.contains("path = @app.main.Good "), "{document}");
     let fallible = program("type Good of U8 where fn takes {n: U8} returns b: Bool do return Bool.true() endfn else 0u8 endtype
-        fn main returns r: Good do let Result.ok(value: good) be Good(1u8) endlet return good endfn");
+        fn main returns r: Good do let Result.ok(value = good) be Good(1u8) endlet return good endfn");
     let document = Rendering::of_entry(&fallible)
         .expect("a fallible invariant is converted")
         .document(&one, &[])
         .expect("encoded");
-    assert!(document.contains("path: @app.main.Good "), "{document}");
+    assert!(document.contains("path = @app.main.Good "), "{document}");
 }
 
 fn check_roots(ids: &[&str]) {
@@ -703,11 +703,11 @@ fn a_hand_built_float_is_rendered_from_its_bits_with_one_nan() {
     };
     let non_finite = |ty: &str, value: &str| {
         format!(
-            "{{format: @value.v2 typeInfo: @{ty} value: {{kind: @nonFinite value: @{value}}}}}"
+            "{{format = @value.v2 typeInfo = @{ty} value = {{kind = @nonFinite value = @{value}}}}}"
         )
     };
     let finite = |ty: &str, text: &str| {
-        format!("{{format: @value.v2 typeInfo: @{ty} value: {text}{ty}}}")
+        format!("{{format = @value.v2 typeInfo = @{ty} value = {text}{ty}}}")
     };
     for bits in [0x7FC0_0000, 0xFFC0_0000, 0x7F80_0001, 0xFFFF_FFFF_u64] {
         assert_eq!(
@@ -1171,7 +1171,7 @@ fn compare_answers_less_equal_and_greater_on_every_executor() {
         .iter()
         .filter_map(|(_, document)| {
             ["less", "equal", "greater"].into_iter().find(|variant| {
-                document.ends_with(&format!(" variant: @{variant}}}}}"))
+                document.ends_with(&format!(" variant = @{variant}}}}}"))
             })
         })
         .collect();
@@ -1556,10 +1556,10 @@ fn stand_in(directory: &std::path::Path, output: &str, status: i32) -> PathBuf {
 }
 
 /// The frame of the literal-suffix root, written by hand in the one layout.
-const SEVEN_FRAME: &str = "{format: @rootFrame.v4 root: @expression ending: @returned \
-    diagnostics: [] counters: {yields: 0u64 peakFrames: 1u64 tailTransfers: 0u64 \
-    peakLive: 64u64 live: 0u64 retained: 0u64} dispatches: [] payload: [{node: @scalar \
-    class: 0u8 bits: 7u64}]}";
+const SEVEN_FRAME: &str = "{format = @rootFrame.v4 root = @expression ending = @returned \
+    diagnostics = [] counters = {yields = 0u64 peakFrames = 1u64 tailTransfers = 0u64 \
+    peakLive = 64u64 live = 0u64 retained = 0u64} dispatches = [] payload = [{node = @scalar \
+    class = 0u8 bits = 7u64}]}";
 
 const COUNTERS: RootCounters = RootCounters {
     yields: 0,
@@ -1678,7 +1678,7 @@ fn an_injected_frame_is_read_under_its_closed_schema() {
     };
     let payload_at = SEVEN_FRAME.find(" payload: ").expect("a payload");
     let cut_payload = SEVEN_FRAME.get(..payload_at + 20).expect("a prefix");
-    let target_run = "{format: @targetRun.v2 result: @ok applicationCode: 7u8}";
+    let target_run = "{format = @targetRun.v2 result = @ok applicationCode = 7u8}";
     let rejected_record = "the standard output is no frame: its record is rejected";
     let rejected_payload = "the standard output is no frame: its payload is rejected";
     let rejected_diagnostics =
@@ -1741,7 +1741,7 @@ fn an_injected_frame_is_read_under_its_closed_schema() {
             "another root",
             format!(
                 "{}\n",
-                SEVEN_FRAME.replace("root: @expression", "root: @tests")
+                SEVEN_FRAME.replace("root = @expression", "root = @tests")
             ),
             0,
             "the standard output is no frame: its root is rejected",
@@ -1886,7 +1886,7 @@ fn an_injected_frame_is_read_under_its_closed_schema() {
 
 // --- Products -----------------------------------------------------------------
 
-const STR_TYPE: &str = "{kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []}";
+const STR_TYPE: &str = "{kind = @declared path = @std.str.Str seed = \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments = []}";
 
 /// `fn main` returning `expression` at the type `result`, after
 /// `declarations`.
@@ -1940,7 +1940,7 @@ fn product_roots() -> Vec<(&'static str, String, Value)> {
         ),
         (
             "V2-RUNTIME-root-record-reversed",
-            product_source("", "{a: U8 b: Str}", "{b: \"warm\" a: 7u8}"),
+            product_source("", "{a: U8 b: Str}", "{b = \"warm\" a = 7u8}"),
             fields(&[("a", Value::U8(7)), ("b", text("warm"))]),
         ),
         (
@@ -2030,7 +2030,7 @@ fn field_roots() -> Vec<(&'static str, String, Value)> {
         ),
         (
             "V2-RUNTIME-root-field-structural",
-            product_source("", "Str", "{b: \"x\" a: \"y\"}.b"),
+            product_source("", "Str", "{b = \"x\" a = \"y\"}.b"),
             text("x"),
         ),
         (
@@ -2044,7 +2044,7 @@ fn field_roots() -> Vec<(&'static str, String, Value)> {
         ),
         (
             "V2-RUNTIME-root-field-temporary",
-            "type User of {name: Str} endtype\nfn take takes {s: Str} returns r: Str do return s endfn\nfn main returns r: Str do return take(User(name: \"held\").name) endfn\n"
+            "type User of {name: Str} endtype\nfn take takes {s: Str} returns r: Str do return s endfn\nfn main returns r: Str do return take(User(name = \"held\").name) endfn\n"
                 .to_owned(),
             text("held"),
         ),
@@ -2057,8 +2057,8 @@ fn field_roots() -> Vec<(&'static str, String, Value)> {
 #[test]
 fn field_roots_match_their_documents_on_the_stepper() {
     let corpus = committed_corpus();
-    let ada = "{format: @value.v2 typeInfo: {kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []} value: \"Ada\"}";
-    let x = "{format: @value.v2 typeInfo: {kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []} value: \"x\"}";
+    let ada = "{format = @value.v2 typeInfo = {kind = @declared path = @std.str.Str seed = \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments = []} value = \"Ada\"}";
+    let x = "{format = @value.v2 typeInfo = {kind = @declared path = @std.str.Str seed = \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments = []} value = \"x\"}";
     matches_document(&committed(&corpus, "V2-TYPE-NOMINAL-field-read-str"), ada);
     matches_document(&committed(&corpus, "V2-TYPE-NOMINAL-field-read"), ada);
     matches_document(
@@ -2082,8 +2082,8 @@ fn field_roots_match_on_native_code_at_both_quotas() {
         );
     }
     let committed_corpus = committed_corpus();
-    let ada = "{format: @value.v2 typeInfo: {kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []} value: \"Ada\"}";
-    let x = "{format: @value.v2 typeInfo: {kind: @declared path: @std.str.Str seed: \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments: []} value: \"x\"}";
+    let ada = "{format = @value.v2 typeInfo = {kind = @declared path = @std.str.Str seed = \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments = []} value = \"Ada\"}";
+    let x = "{format = @value.v2 typeInfo = {kind = @declared path = @std.str.Str seed = \"sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a\" arguments = []} value = \"x\"}";
     let mut cases = vec![
         (
             committed(&committed_corpus, "V2-TYPE-NOMINAL-field-read-str"),
@@ -2158,12 +2158,12 @@ fn product_roots_match_their_documents_on_the_stepper() {
     // Two documents written out whole: a structural tuple, and a structural
     // record whose value was written against the canonical order.
     let tuple = format!(
-        "{{format: @value.v2 typeInfo: {{kind: @tuple arguments: [@u8 {STR_TYPE}]}} \
-         value: {{kind: @tuple values: [7u8 \"warm\"]}}}}"
+        "{{format = @value.v2 typeInfo = {{kind = @tuple arguments = [@u8 {STR_TYPE}]}} \
+         value = {{kind = @tuple values = [7u8 \"warm\"]}}}}"
     );
     let record = format!(
-        "{{format: @value.v2 typeInfo: {{kind: @record fields: {{a: @u8 b: {STR_TYPE}}}}} \
-         value: {{kind: @record fields: {{a: 7u8 b: \"warm\"}}}}}}"
+        "{{format = @value.v2 typeInfo = {{kind = @record fields = {{a = @u8 b = {STR_TYPE}}}}} \
+         value = {{kind = @record fields = {{a = 7u8 b = \"warm\"}}}}}}"
     );
     for (id, source, value) in product_roots() {
         let document = document_at(&source, value);
@@ -2178,7 +2178,7 @@ fn product_roots_match_their_documents_on_the_stepper() {
 }
 
 const EMPTY_TUPLE: &str = "V2-TYPE-NOMINAL-empty-tuple";
-const EMPTY_TUPLE_DOCUMENT: &str = "{format: @value.v2 typeInfo: {kind: @tuple arguments: []} value: {kind: @tuple values: []}}";
+const EMPTY_TUPLE_DOCUMENT: &str = "{format = @value.v2 typeInfo = {kind = @tuple arguments = []} value = {kind = @tuple values = []}}";
 
 /// The same on native code: one executable for each case, the document of the
 /// stepper at both quotas, status zero and nothing on standard error.
@@ -2304,7 +2304,7 @@ fn a_product_of_the_wrong_kind_or_arity_is_a_named_failure() {
         Ok(1)
     };
     let a_tuple = product_source("", "{U8 Str}", "{7u8 \"warm\"}");
-    let a_record = product_source("", "{a: U8 b: Str}", "{a: 7u8 b: \"warm\"}");
+    let a_record = product_source("", "{a: U8 b: Str}", "{a = 7u8 b = \"warm\"}");
     let a_declared = product_source(
         "type User of {id: U8 name: Str} endtype\n",
         "User",
@@ -3036,14 +3036,14 @@ fn linked_hand_built_roots_agree_with_the_stepper() {
                 }
                 // Guide 68, the first acceptance line, in a linked process.
                 if name == DESCRIPTORS && budget.bytes != 0 {
-                    assert_three_leaves(&linked, &format!("linked: {what}"));
-                    assert_three_leaves(&stepped, &format!("stepped: {what}"));
+                    assert_three_leaves(&linked, &format!("linked = {what}"));
+                    assert_three_leaves(&stepped, &format!("stepped = {what}"));
                 }
                 // Guide 12: the pairing of a held value with its type, and
                 // one held value at two types, in a linked process.
                 if name == INTERFACES && budget.bytes != 0 {
-                    assert_two_interfaces(&linked, &format!("linked: {what}"));
-                    assert_two_interfaces(&stepped, &format!("stepped: {what}"));
+                    assert_two_interfaces(&linked, &format!("linked = {what}"));
+                    assert_two_interfaces(&stepped, &format!("stepped = {what}"));
                 }
                 // Guide 25: the capture outlives the frame that made the
                 // value, and a slot past the captures is a defect of the
@@ -3226,8 +3226,8 @@ fn assert_trap_observation(observation: &Observation, quota: Quota, executor: &s
     );
 }
 
-const ANY_BYTE: &str = "{format: @value.v2 typeInfo: @any value: {kind: @interface held: \
-                        {format: @value.v2 typeInfo: @u8 value: 200u8}}}";
+const ANY_BYTE: &str = "{format = @value.v2 typeInfo = @any value = {kind = @interface held = \
+                        {format = @value.v2 typeInfo = @u8 value = 200u8}}}";
 
 /// Guide 12, the first acceptance line: the `U8` 200 widened to `Any`, a list
 /// of two interface values with different held types, and a value widened

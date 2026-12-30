@@ -50,15 +50,15 @@ pub type Recipe = (&'static str, &'static str);
 
 /// The process arguments.
 pub const ARGS: Recipe = (
-    "{provider: @host.env.args resource: {kind: @processArguments} after: []}",
-    "sha256:1da163cfe646db833307d96150a8d84b55afedc0fc64b1d877032060500275ff",
+    "{provider = @host.env.args resource = {kind = @processArguments} after = []}",
+    "sha256:6c9b772f5c276cbdcd2b000183d2e2c1253005bbad2a46a0dd7c2912e1d951cd",
 );
 
 /// The directory the first argument names, with the policy of a grant that
 /// reads text files.
 pub const NOTES: Recipe = (
-    "{provider: @host.fs.directory resource: {kind: @argumentPath index: 0u64 source: @args} policy: {format: @scopePolicy.v1 family: @filesystem expression: {kind: @fileRule root: @notes prefix: [] depth: @tree actions: [@read] names: {kind: @suffix value: \".txt\"}}} after: [@args]}",
-    "sha256:6b727fa409b44c5e10beac220765d1eb5dd3ca200bfbe4ec3bfb6d9ee4e6ce87",
+    "{provider = @host.fs.directory resource = {kind = @argumentPath index = 0u64 source = @args} policy = {format = @scopePolicy.v1 family = @filesystem expression = {kind = @fileRule root = @notes prefix = [] depth = @tree actions = [@read] names = {kind = @suffix value = \".txt\"}}} after = [@args]}",
+    "sha256:5bca518b479510a4b35d6013234bb87fe657954c92175fdd87b127c7311f19df",
 );
 
 /// The roots of a ceiling of every interface of the registry, in the order a
@@ -73,7 +73,7 @@ fn every_interface() -> String {
                     .library
                     .seed(interface.module(), "@interface", interface.name());
             let path = interface.owner().path();
-            (path.clone(), format!("{{path: {path} seed: \"{seed}\"}}"))
+            (path.clone(), format!("{{path = {path} seed = \"{seed}\"}}"))
         })
         .to_vec();
     roots.sort();
@@ -96,13 +96,13 @@ fn record_under(leaves: &[(&str, &str, bool, Recipe)], ceiling: &str) -> Vec<u8>
         .map(|(name, interface, optional, (recipe, identity))| {
             let recipe = recipe.replace('"', "\\\"");
             format!(
-                "{{name: {name} operationInterface: {interface} optional: {optional} recipe: \"{recipe}\" recipeIdentity: \"{identity}\"}}"
+                "{{name = {name} operationInterface = {interface} optional = {optional} recipe = \"{recipe}\" recipeIdentity = \"{identity}\"}}"
             )
         })
         .collect::<Vec<_>>()
         .join(" ");
     format!(
-        "{{format: @launchRecord.v1 target: @app targetOrigin: {{sourceId: \"project.vibon\" start: 80u64 end: 84u64}} revision: \"sha256:{}\" library: {{package: \"std\" version: \"0.0.2\"}} row: [] ceiling: [{ceiling}] leaves: [{leaves}]}}",
+        "{{format = @launchRecord.v1 target = @app targetOrigin = {{sourceId = \"project.vibon\" start = 80u64 end = 84u64}} revision = \"sha256:{}\" library = {{package = \"std\" version = \"0.0.2\"}} row = [] ceiling = [{ceiling}] leaves = [{leaves}]}}",
         "0".repeat(64)
     )
     .into_bytes()

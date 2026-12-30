@@ -25,8 +25,8 @@ use vibra_workspace::{
 use crate::source::agrees;
 use crate::support::{LIMIT, Refusing, checked};
 
-const PROJECT: &str = r#"{format: @project.v2 package: {name: "core" version: "0.1.0"}
-targets: [{name: @app kind: @lib root: "src/app"}] dependencies: [:]}"#;
+const PROJECT: &str = r#"{format = @project.v2 package = {name = "core" version = "0.1.0"}
+targets = [{name = @app kind = @lib root = "src/app"}] dependencies = [=]}"#;
 
 const MODEL: &str = "\
 type Token of U8
@@ -215,7 +215,7 @@ fn a_private_field_is_read_in_the_owner_and_public_or_omitted_stays_open() {
           representation @private
         endtype
         fn sample returns r: U8 do
-          return Point(x: 3u8 y: 9u8).x
+          return Point(x = 3u8 y = 9u8).x
         endfn";
     holds(field, Value::U8(3));
 
@@ -355,7 +355,7 @@ fn origin
   returns point: Point
   visibility @public
   do
-    return Point(x: 0u8 y: 0u8)
+    return Point(x = 0u8 y = 0u8)
 endfn
 ",
         "\
@@ -565,8 +565,8 @@ fn ingress_private_factory_checks_the_instantiated_representation() {
             "use @app.model enduse
              fn sample returns r: U8 do
                match model.make(Bool.{flag}())
-                 case Result.ok(value: t) return model.read(t)
-                 case Result.err(error: e) return e
+                 case Result.ok(value = t) return model.read(t)
+                 case Result.err(error = e) return e
                endmatch
              endfn"
         );

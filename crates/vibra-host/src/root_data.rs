@@ -34,7 +34,7 @@ const FRAME_FORMAT: &str = "@rootFrame.v4";
 
 /// What every root record starts with, of whatever version: the bytes that
 /// tell it from a launch record.
-const RECORD_TAG: &[u8] = b"{format: @rootRecord.";
+const RECORD_TAG: &[u8] = b"{format = @rootRecord.";
 
 /// The most bytes of a root record: those of a launch record.
 pub const MAX_ROOT_RECORD_BYTES: usize = crate::launch_data::MAX_RECORD_BYTES;
@@ -94,7 +94,7 @@ fn u32_list(values: &[u32]) -> String {
 /// Writes a root record.
 #[must_use]
 pub fn encode_record(record: &RootRecord) -> String {
-    let mut out = format!("{{format: {RECORD_FORMAT}");
+    let mut out = format!("{{format = {RECORD_FORMAT}");
     field(&mut out, "root", record.root.as_atom());
     if record.root == RootKind::Test {
         field(&mut out, "tests", &u32_list(&record.tests));
@@ -511,7 +511,7 @@ pub struct TestTable {
 fn field(out: &mut String, name: &str, value: &str) {
     out.push(' ');
     out.push_str(name);
-    out.push_str(": ");
+    out.push_str(" = ");
     out.push_str(value);
 }
 
@@ -552,7 +552,7 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
 }
 
 fn write_node(out: &mut String, node: &Node) {
-    out.push_str("{node:");
+    out.push_str("{node =");
     let kind = |out: &mut String, kind: &u8| field(out, "kind", &number(kind, "u8"));
     match node {
         Node::Scalar { class, bits } => {
@@ -608,7 +608,7 @@ fn list_of<T>(items: &[T], write: impl Fn(&mut String, &T)) -> String {
 
 fn diagnostics_text(diagnostics: &[FrameDiagnostic]) -> String {
     list_of(diagnostics, |out, diagnostic| {
-        out.push_str("{code: ");
+        out.push_str("{code = ");
         out.push_str(diagnostic.code.as_atom());
         field(out, "level", diagnostic.level.as_atom());
         if let Some(origin) = &diagnostic.origin {
@@ -632,15 +632,15 @@ fn counters_text(counters: &RootCounters) -> String {
         retained,
     } = counters;
     format!(
-        "{{yields: {yields}u64 peakFrames: {peak_frames}u64 tailTransfers: \
-         {tail_transfers}u64 peakLive: {peak_live}u64 live: {live}u64 retained: \
+        "{{yields = {yields}u64 peakFrames = {peak_frames}u64 tailTransfers = \
+         {tail_transfers}u64 peakLive = {peak_live}u64 live = {live}u64 retained = \
          {retained}u64}}"
     )
 }
 
 fn dispatches_text(dispatches: &[FrameDispatch]) -> String {
     list_of(dispatches, |out, dispatch| {
-        out.push_str("{op: ");
+        out.push_str("{op = ");
         out.push_str(&canonical_string(&dispatch.symbol));
         field(out, "invocation", &number(dispatch.invocation, "u64"));
         field(out, "room", &number(dispatch.room, "u64"));
@@ -654,7 +654,7 @@ fn tree_text(tree: &Tree) -> String {
 
 fn types_text(rows: &[TypeRow]) -> String {
     list_of(rows, |out, row| {
-        out.push_str("{index: ");
+        out.push_str("{index = ");
         out.push_str(&number(row.index, "u32"));
         field(out, "form", &number(row.form, "u32"));
         field(out, "head", &number(row.head, "u32"));
@@ -664,7 +664,7 @@ fn types_text(rows: &[TypeRow]) -> String {
 }
 
 fn failure_text(failure: &FrameFailure) -> String {
-    let mut out = String::from("{row: ");
+    let mut out = String::from("{row = ");
     out.push_str(&canonical_string(&failure.row.symbol()));
     if let Some(origin) = &failure.origin {
         field(
@@ -685,7 +685,7 @@ fn failure_text(failure: &FrameFailure) -> String {
 }
 
 fn report_text(out: &mut String, report: &TestReport) {
-    out.push_str("{ending: ");
+    out.push_str("{ending = ");
     out.push_str(report.ending.as_atom());
     field(out, "diagnostics", &diagnostics_text(&report.diagnostics));
     field(out, "counters", &counters_text(&report.counters));
@@ -706,7 +706,7 @@ fn report_text(out: &mut String, report: &TestReport) {
 /// Writes a frame, on one line and without its line end.
 #[must_use]
 pub fn encode_frame(frame: &Frame) -> String {
-    let mut out = format!("{{format: {FRAME_FORMAT}");
+    let mut out = format!("{{format = {FRAME_FORMAT}");
     field(&mut out, "root", frame.root.as_atom());
     field(&mut out, "ending", frame.ending.as_atom());
     field(

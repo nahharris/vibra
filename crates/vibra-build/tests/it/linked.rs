@@ -57,7 +57,7 @@ fn tools_command() -> &'static str {
 }
 
 /// A world with nothing in it.
-const WORLD: &str = "{format: @hostWorld.v2}";
+const WORLD: &str = "{format = @hostWorld.v2}";
 
 const PROFILES: [ArchiveProfile; 2] = [ArchiveProfile::System, ArchiveProfile::Harness];
 
@@ -398,7 +398,7 @@ on_each_target! {
             let origin = trap.origin.expect("an origin");
             assert_eq!(origin.source_id, "app/main.vib");
             assert_eq!((origin.start, origin.end), (20, 34));
-            let record = "origin: {sourceId: \"app/main.vib\" start: 20u64 end: 34u64}";
+            let record = "origin = {sourceId = \"app/main.vib\" start = 20u64 end = 34u64}";
             assert!(ran.stdout.contains(record), "{}", ran.stdout);
         }
     }

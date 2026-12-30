@@ -10,5 +10,5 @@ proc broken
   performs {DirWriteText}
   do
     let _ be await DirWriteText.write(writer at "x") endlet
-    return Result.ok(value: 1i32)
+    return Result.ok(value = 1i32)
 endproc

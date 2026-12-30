@@ -1,4 +1,4 @@
-fn main returns r: Option({U8 Once}) do return Iter.next(Once(Option.some(value: 1u8))) endfn
+fn main returns r: Option({U8 Once}) do return Iter.next(Once(Option.some(value = 1u8))) endfn
 
 type Once of Option(U8)
   impl Iter
@@ -8,8 +8,8 @@ type Once of Option(U8)
       returns step: Option({Item Self})
       do
         match value
-          case Once(Option.some(value: item))
-            return Option.some(value: {item Once(Option.none())})
+          case Once(Option.some(value = item))
+            return Option.some(value = {item Once(Option.none())})
           case Once(Option.none())
             return Option.none()
         endmatch

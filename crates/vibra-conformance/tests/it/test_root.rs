@@ -44,8 +44,8 @@ use vibra_workspace::{
 use crate::support::{committed_corpus, rules, scratch_directory, write};
 use crate::targets::{REFUSED, REFUSED_TYPE, refusing_set};
 
-const PROJECT: &str = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}";
-const BOOL_TYPE: &str = "{kind: @declared path: @std.bool.Bool seed: \"sha256:4268661a9b49c6b0bb8e217b87210f192a927e613ae076c3286270365f3334c7\" arguments: []}";
+const PROJECT: &str = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}";
+const BOOL_TYPE: &str = "{kind = @declared path = @std.bool.Bool seed = \"sha256:4268661a9b49c6b0bb8e217b87210f192a927e613ae076c3286270365f3334c7\" arguments = []}";
 #[test]
 fn world_fixtures_and_conflict_are_isolated() {
     let corpus = committed_corpus();
@@ -69,9 +69,9 @@ test "writes"
   takes {world: TestWorld}
   performs {TestWorld StdoutText}
   do
-    let {stdoutText: out} be await TestWorld.streams(world stdin: "a") endlet
+    let {stdoutText = out} be await TestWorld.streams(world stdin = "a") endlet
     let _ be await StdoutText.write(out "x") endlet
-    let {stdout: bytes} be await TestWorld.output(world) endlet
+    let {stdout = bytes} be await TestWorld.output(world) endlet
     assert.equal(1u64 Bytes.length(bytes))
 endtest
 
@@ -79,7 +79,7 @@ test "fresh"
   takes {world: TestWorld}
   performs {TestWorld}
   do
-    let {stdout: bytes} be await TestWorld.output(world) endlet
+    let {stdout = bytes} be await TestWorld.output(world) endlet
     assert.equal(0u64 Bytes.length(bytes))
 endtest
 "#;
@@ -114,7 +114,7 @@ endtest
                 "{document}"
             );
             assert!(
-                document.contains("issuedBy: {kind: @testWorld}"),
+                document.contains("issuedBy = {kind = @testWorld}"),
                 "{document}"
             );
         }
@@ -134,7 +134,7 @@ fn quoted(text: &str) -> String {
 
 /// The canonical text of the `Bool` whose case is `case`.
 fn bool_text(case: &str) -> String {
-    format!("{{kind: @enum typeInfo: {BOOL_TYPE} variant: @{case}}}")
+    format!("{{kind = @enum typeInfo = {BOOL_TYPE} variant = @{case}}}")
 }
 
 /// What one test of a hand-written run says.
@@ -193,14 +193,14 @@ fn scratch(id: &str, source: &str, items: &[(&str, Item<'_>)], result: &str) -> 
         Corpus::discover(base.join("cases")).expect("the scratch corpus loads");
     let revision = revision(only(&corpus));
     let trace = format!(
-        "{{format: @auditTrace.v2 revision: \"{revision}\" drivers: [{{provider: \
-         @hostWorld.v2 version: \"0.0.2\"}}] policies: [:] redaction: @none events: []}}"
+        "{{format = @auditTrace.v2 revision = \"{revision}\" drivers = [{{provider = \
+         @hostWorld.v2 version = \"0.0.2\"}}] policies = [=] redaction = @none events = []}}"
     );
     let span = |call: &str| {
         let start = source.find(call).unwrap_or_else(|| panic!("`{call}`"));
         assert_eq!(source.matches(call).count(), 1, "`{call}` once");
         format!(
-            "primarySpan: {{sourceId: \"{TESTS}\" start: {start}u64 end: {}u64}}",
+            "primarySpan = {{sourceId = \"{TESTS}\" start = {start}u64 end = {}u64}}",
             start + call.len()
         )
     };
@@ -210,23 +210,23 @@ fn scratch(id: &str, source: &str, items: &[(&str, Item<'_>)], result: &str) -> 
             let name = format!("@tests.t.{}", quoted(name));
             match item {
                 Item::Unobservable(call) => format!(
-                    "    {{name: {name} result: @test.assertionFailed failure: {{kind: \
-                     @observation assertion: \"assert.equal\" {} observationError: \
-                     {{code: @tool.unsupportedValue typeInfo: @any}}}} auditTrace: {trace}}}",
+                    "    {{name = {name} result = @test.assertionFailed failure = {{kind = \
+                     @observation assertion = \"assert.equal\" {} observationError = \
+                     {{code = @tool.unsupportedValue typeInfo = @any}}}} auditTrace = {trace}}}",
                     span(call)
                 ),
                 Item::Passed => {
-                    format!("    {{name: {name} result: @test.passed auditTrace: {trace}}}")
+                    format!("    {{name = {name} result = @test.passed auditTrace = {trace}}}")
                 }
                 Item::Failed(row, call) => format!(
-                    "    {{name: {name} result: @test.assertionFailed failure: {{kind: \
-                     @assertion assertion: \"{row}\" {}}} auditTrace: {trace}}}",
+                    "    {{name = {name} result = @test.assertionFailed failure = {{kind = \
+                     @assertion assertion = \"{row}\" {}}} auditTrace = {trace}}}",
                     span(call)
                 ),
                 Item::Unequal(call, expected, actual) => format!(
-                    "    {{name: {name} result: @test.assertionFailed failure: {{kind: \
-                     @assertion assertion: \"assert.equal\" expected: {} actual: {} {}}} \
-                     auditTrace: {trace}}}",
+                    "    {{name = {name} result = @test.assertionFailed failure = {{kind = \
+                     @assertion assertion = \"assert.equal\" expected = {} actual = {} {}}} \
+                     auditTrace = {trace}}}",
                     quoted(expected),
                     quoted(actual),
                     span(call)
@@ -235,7 +235,7 @@ fn scratch(id: &str, source: &str, items: &[(&str, Item<'_>)], result: &str) -> 
         })
         .collect();
     let document = format!(
-        "{{\n  format: @testRun.v2\n  result: {result}\n  tests: [\n{}\n  ]\n}}\n",
+        "{{\n  format = @testRun.v2\n  result = {result}\n  tests = [\n{}\n  ]\n}}\n",
         tests.join("\n")
     );
     write(&base, &format!("{directory}/test-run.vibon"), &document);
@@ -435,7 +435,7 @@ fn an_equality_is_refused_for_no_operand_type() {
                   endtest\n\
                   \n\
                   test \"convert\" do\n  \
-                    let _ be fn labelled {d: Dict(U8 U8) be [1u8: 2u8]} returns r: Dict(U8 U8) do return d endfn endlet\n  \
+                    let _ be fn labelled {d: Dict(U8 U8) be [1u8 = 2u8]} returns r: Dict(U8 U8) do return d endfn endlet\n  \
                     assert.true(true)\n\
                   endtest\n";
     let corpus = scratch(
@@ -454,7 +454,7 @@ fn an_equality_is_refused_for_no_operand_type() {
 /// The text of the interface value that holds `value` at the type `ty`.
 fn held(ty: &str, value: &str) -> String {
     format!(
-        "{{kind: @interface held: {{format: @value.v2 typeInfo: {ty} value: {value}}}}}"
+        "{{kind = @interface held = {{format = @value.v2 typeInfo = {ty} value = {value}}}}}"
     )
 }
 
@@ -862,12 +862,12 @@ fn every_type_the_process_compares_is_one_it_renders() {
                     assert.equal(\"warm\" \"warm\")\n  \
                     assert.equal([1u8] [1u8])\n  \
                     assert.equal('a' 'a')\n  \
-                    assert.equal(Point(x: 1i32 y: 2i32) Point(x: 1i32 y: 2i32))\n  \
+                    assert.equal(Point(x = 1i32 y = 2i32) Point(x = 1i32 y = 2i32))\n  \
                     assert.equal(Shape.empty() Shape.empty())\n  \
                     assert.equal(Celsius(1.5f64) Celsius(1.5f64))\n  \
-                    assert.equal({a: 1i32 b: \"b\"} {a: 1i32 b: \"b\"})\n  \
+                    assert.equal({a = 1i32 b = \"b\"} {a = 1i32 b = \"b\"})\n  \
                     assert.equal({1i32 @red} {1i32 @red})\n  \
-                    assert.equal(Option.some(value: 1u8) Option.some(value: 1u8))\n\
+                    assert.equal(Option.some(value = 1u8) Option.some(value = 1u8))\n\
                   endtest\n";
     let corpus = scratch(
         "V2-PROJECT-test-root-compared-types",
@@ -915,8 +915,8 @@ fn every_value_kind_compares_and_renders_on_every_executor() {
         .find(|case| case.manifest().id == "V2-RUNTIME-assert-equal-kinds")
         .expect("the case");
     let document = case.read_file("test-run.vibon").expect("the run reads");
-    let revision = format!("revision: \"{}\"", revision(case));
-    assert_eq!(document.matches("revision: ").count(), 9);
+    let revision = format!("revision = \"{}\"", revision(case));
+    assert_eq!(document.matches("revision = ").count(), 9);
     assert_eq!(document.matches(&revision).count(), 9, "{revision}");
     matched_everywhere(
         case,
@@ -959,7 +959,7 @@ const GENERIC: &str = "use @std.assert enduse\n\
                            return void\n\
                        endfn\n\
                        \n\
-                       test \"points\" do same(Point(x: 1i32 y: 2i32) Point(x: 2i32 y: 2i32)) endtest\n\
+                       test \"points\" do same(Point(x = 1i32 y = 2i32) Point(x = 2i32 y = 2i32)) endtest\n\
                        \n\
                        test \"held\" do\n  \
                          let held: Any be fn takes {v: I32} returns r: I32 do return v endfn endlet\n  \
@@ -971,8 +971,8 @@ const GENERIC: &str = "use @std.assert enduse\n\
 /// The text of a declared `Point` of the generic source.
 fn point(x: u8, y: u8) -> String {
     format!(
-        "{{kind: @record typeInfo: {{kind: @declared path: @tests.t.Point seed: \
-         \"sha256:{POINT_SEED}\" arguments: []}} fields: {{x: {x}i32 y: {y}i32}}}}"
+        "{{kind = @record typeInfo = {{kind = @declared path = @tests.t.Point seed = \
+         \"sha256:{POINT_SEED}\" arguments = []}} fields = {{x = {x}i32 y = {y}i32}}}}"
     )
 }
 

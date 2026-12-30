@@ -25,8 +25,8 @@ return Str.length(user.name)\n  endfn\n  \
 fn clamp takes {x: I32} returns r: I32 requires Ordered.greater(x 0i32) do\n    \
 return x\n  endfn\n  \
 proc greet takes {user: Self} returns r: Result(I32 Str) do\n    \
-return Result.ok(value: 1i32)\n  endproc\nendtype\n\n\
-fn make returns u: User do\n  return User(name: \"a\")\nendfn\n\n\
+return Result.ok(value = 1i32)\n  endproc\nendtype\n\n\
+fn make returns u: User do\n  return User(name = \"a\")\nendfn\n\n\
 proc plan returns r: Result(I32 Str) do\n  return await User.greet(make())\nendproc\n";
 
 /// A type with a member that checks on its own and one whose body has a
@@ -198,7 +198,7 @@ fn members_are_the_declaration_records_of_the_members() {
             "@proc",
             member_span("proc greet", "endproc"),
             "proc greet takes {user: Self} returns r: Result(I32 Str) do \
-             return Result.ok(value: 1i32) endproc",
+             return Result.ok(value = 1i32) endproc",
         ),
     ];
     expected.sort_by(|left, right| left.0.as_bytes().cmp(right.0.as_bytes()));

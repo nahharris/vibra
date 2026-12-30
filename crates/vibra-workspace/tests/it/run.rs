@@ -13,9 +13,9 @@ use crate::support::{TempDir, capture};
 /// A project of one binary target `@app` rooted at `src/app`.
 fn project(effects: &str, grants: &str) -> String {
     format!(
-        "{{format: @project.v2 package: {{name: \"hello\" version: \"0.1.0\"}} \
-         targets: [{{name: @app kind: @bin root: \"src/app\" entry: @app.main.main \
-         effects: [{effects}] grants: [{grants}]}}] dependencies: [:]}}"
+        "{{format = @project.v2 package = {{name = \"hello\" version = \"0.1.0\"}} \
+         targets = [{{name = @app kind = @bin root = \"src/app\" entry = @app.main.main \
+         effects = [{effects}] grants = [{grants}]}}] dependencies = [=]}}"
     )
 }
 
@@ -68,10 +68,10 @@ fn run_in(
 fn v2_runtime_run_fresh_world() {
     let rule = |leaf: &str, actions: &str| {
         format!(
-            "{{provider: @host.fs.directory resource: {{kind: @fixedPath path: \"data\"}} \
-             policy: {{format: @scopePolicy.v1 family: @filesystem expression: {{kind: \
-             @fileRule root: {leaf} prefix: [] depth: @tree actions: [{actions}] names: \
-             {{kind: @anyName}}}}}} after: []}}"
+            "{{provider = @host.fs.directory resource = {{kind = @fixedPath path = \"data\"}} \
+             policy = {{format = @scopePolicy.v1 family = @filesystem expression = {{kind = \
+             @fileRule root = {leaf} prefix = [] depth = @tree actions = [{actions}] names = \
+             {{kind = @anyName}}}}}} after = []}}"
         )
     };
     let document = project(
@@ -97,7 +97,7 @@ fn v2_runtime_run_fresh_world() {
          match before\n      case Result.err(error: FsError.notFound())\n        \
          return ExitCode(0u8)\n      case _\n        return ExitCode(1u8)\n    endmatch\n",
     );
-    let shared = world("{format: @hostWorld.v2 directories: [\"/data\"]}");
+    let shared = world("{format = @hostWorld.v2 directories = [\"/data\"]}");
     for _ in 0..2 {
         let outcome = run_in(&document, &main, &shared, MemoryBudget::DEFAULT);
         assert_eq!(
@@ -113,19 +113,19 @@ fn v2_runtime_run_target_selection() {
     let target = |name: &str, kind: &str| {
         let entry = if kind == "@bin" {
             format!(
-                " entry: {name}.main.main effects: [@std.io.StdoutText] grants: [@out: {STDOUT}]"
+                " entry = {name}.main.main effects = [@std.io.StdoutText] grants = [@out = {STDOUT}]"
             )
         } else {
             String::new()
         };
         format!(
-            "{{name: {name} kind: {kind} root: \"src/{}\"{entry}}}",
+            "{{name = {name} kind = {kind} root = \"src/{}\"{entry}}}",
             name.trim_start_matches('@')
         )
     };
     let document = format!(
-        "{{format: @project.v2 package: {{name: \"hello\" version: \"0.1.0\"}} targets: [{} {} {}] \
-         dependencies: [:]}}",
+        "{{format = @project.v2 package = {{name = \"hello\" version = \"0.1.0\"}} targets = [{} {} {}] \
+         dependencies = [=]}}",
         target("@a", "@bin"),
         target("@b", "@bin"),
         target("@c", "@lib")
@@ -240,8 +240,8 @@ fn the_writer_scan_reads_code_outside_comments_and_unit_tests() {
             atom("text.push_str(\"@targetRun.v2\");"),
         ),
         (
-            "let text = \"{format: @targetRun.v2 result: @command.ok}\";\n",
-            atom("let text = \"{format: @targetRun.v2 result: @command.ok}\";"),
+            "let text = \"{format = @targetRun.v2 result = @command.ok}\";\n",
+            atom("let text = \"{format = @targetRun.v2 result = @command.ok}\";"),
         ),
         (
             "let site = \"https://example.test\"; write(\"@targetRun.v2\"); // twice\n",
@@ -259,13 +259,13 @@ fn the_writer_scan_reads_code_outside_comments_and_unit_tests() {
         ),
         (
             "fn shipped() {}\n\n#[cfg(test)]\nmod tests {\n    \
-             const EXPECTED: &str = \"{format: @targetRun.v2}\";\n}\n",
+             const EXPECTED: &str = \"{format = @targetRun.v2}\";\n}\n",
             neither(),
         ),
         (
             "fn shipped() {}\n\n#[cfg(test)]\n#[expect(\n    clippy::panic,\n    \
              reason = \"tests panic\"\n)]\nmod tests {\n    \
-             const EXPECTED: &str = \"{format: @targetRun.v2}\";\n}\n",
+             const EXPECTED: &str = \"{format = @targetRun.v2}\";\n}\n",
             neither(),
         ),
         (
@@ -504,15 +504,15 @@ fn prepared_target_names_the_project_span_and_runs_the_same_entry() {
     };
     assert_eq!(exit_code.path(), "std.process.ExitCode");
     let exit_type = format!(
-        "{{kind: @declared path: @std.process.ExitCode seed: \"{}\" arguments: []}}",
+        "{{kind = @declared path = @std.process.ExitCode seed = \"{}\" arguments = []}}",
         exit_code.seed()
     );
     assert_eq!(
         outcome.program_result.as_deref(),
         Some(
             format!(
-                "{{format: @value.v2 typeInfo: {exit_type} value: {{kind: @wrapper \
-                 typeInfo: {exit_type} value: 7u8}}}}"
+                "{{format = @value.v2 typeInfo = {exit_type} value = {{kind = @wrapper \
+                 typeInfo = {exit_type} value = 7u8}}}}"
             )
             .as_str()
         )

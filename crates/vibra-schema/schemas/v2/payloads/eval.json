@@ -15,7 +15,7 @@
     "value": {
       "oneOf": [
         { "type": "null" },
-        { "type": "string", "pattern": "^\\{format: @value\\.v2 typeInfo: .+ value: .+\\}$" }
+        { "type": "string", "pattern": "^\\{format = @value\\.v2 typeInfo = .+ value = .+\\}$" }
       ]
     },
     "observationError": {

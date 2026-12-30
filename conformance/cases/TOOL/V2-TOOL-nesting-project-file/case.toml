@@ -15,4 +15,4 @@ verdict = "unknown"
 code = "@tool.limitExceeded"
 level = "@error"
 source = "project.vibon"
-span = { start = 1163, end = 1164 }
+span = { start = 1173, end = 1174 }

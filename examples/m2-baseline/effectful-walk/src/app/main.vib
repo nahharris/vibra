@@ -8,7 +8,7 @@ proc writeAll
   performs {StdoutText}
   do
     match Iter.next(items)
-      case Option.some(value: {first rest})
+      case Option.some(value = {first rest})
         let Result.ok() be await StdoutText.write(out first) else
           return ExitCode(1u8)
         endlet

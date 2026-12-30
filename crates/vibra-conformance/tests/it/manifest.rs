@@ -1058,8 +1058,8 @@ fn manifest_keys_belong_to_their_operations() {
 /// that names no function is invalid input to `eval`.
 #[test]
 fn the_new_handlers_run_their_cases() {
-    let project = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} \
-                   targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}";
+    let project = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} \
+                   targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}";
     let cases = [
         (
             "V2-TOOL-query-x",
@@ -1106,7 +1106,7 @@ fn the_new_handlers_run_their_cases() {
         write(
             &root,
             &format!("{directory}/ops.vibon"),
-            "[{kind: @format path: \"src/app/main.vib\"}]",
+            "[{kind = @format path = \"src/app/main.vib\"}]",
         );
     }
     let corpus = Corpus::discover(&root).expect("the corpus loads");
@@ -1132,8 +1132,8 @@ fn every_edit_kind_is_planned_through_the_table() {
     write(
         &root,
         "project.vibon",
-        "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} \
-         targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}",
+        "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} \
+         targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}",
     );
     write(&root, "src/app/main.vib", "");
     let capture = WorkspaceCapture::capture(&root, Discovery::Exact);

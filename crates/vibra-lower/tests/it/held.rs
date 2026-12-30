@@ -161,17 +161,17 @@ interface Split
       takes {value: Self}
       returns r: {Self Option(Self) Result(U16 Self) List(Self) {left: Self right: U16}}
       do
-        return {value Option.some(value: 10u16) Result.err(error: 200u16) [3000u16 4000u16] {left: 50000u16 right: 6u16}}
+        return {value Option.some(value = 10u16) Result.err(error = 200u16) [3000u16 4000u16] {left = 50000u16 right = 6u16}}
     endfn
   endimpl
 endinterface
 fn sample returns r: U16 do
   let s: Split be 1u16 endlet
   let {a b c d e} be Split.parts(s) endlet
-  let Option.some(value: bb) be b else return 0u16 endlet
-  let Result.err(error: cc) be c else return 0u16 endlet
+  let Option.some(value = bb) be b else return 0u16 endlet
+  let Result.err(error = cc) be c else return 0u16 endlet
   let [d1 d2] be d else return 0u16 endlet
-  let {left: l right: r} be e endlet
+  let {left = l right = r} be e endlet
   let sum be U16.add(Split.size(a) U16.add(Split.size(bb) U16.add(Split.size(cc) Split.size(d1)))) endlet
   return U16.add(sum U16.add(Split.size(d2) U16.add(Split.size(l) r)))
 endfn";
@@ -223,7 +223,7 @@ interface Weigh
     fn weigh takes {value: Self} labelled {extra: List(U8) be []} returns r: U64 do return U64.add(List.length(extra) 10u64) endfn
   endimpl
 endinterface
-fn measure takes {value: Weigh(Unit: U8)} returns r: U64 do return U64.add(Weigh.weigh(value) Weigh.weigh(value extra: [1u8 2u8])) endfn
+fn measure takes {value: Weigh(Unit: U8)} returns r: U64 do return U64.add(Weigh.weigh(value) Weigh.weigh(value extra = [1u8 2u8])) endfn
 fn sample returns r: U64 do
   let a: Weigh(Unit: U8) be 5u8 endlet
   return measure(a)

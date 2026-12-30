@@ -29,9 +29,9 @@ const MAIN: &str =
     "use @app.math.double enduse\nfn main returns r: I32 do return 0i32 endfn\n";
 const TEXT: &str = "fn shout returns r: I32 do return 1i32 endfn\n";
 const IO: &str = "proc log returns r: I32 performs {} do return 0i32 endproc\n";
-const PROJECT: &str = "{format: @project.v2 package: {name: \"gate\" version: \"0.1.0\"} \
-targets: [{name: @gate kind: @program root: \"src/gate\" entry: @gate.main.main effects: [] \
-grants: {store: {provider: @std.fs.dir path: \"data\"}}}] dependencies: [:]}\n";
+const PROJECT: &str = "{format = @project.v2 package = {name = \"gate\" version = \"0.1.0\"} \
+targets = [{name = @gate kind = @program root = \"src/gate\" entry = @gate.main.main effects = [] \
+grants = {store = {provider = @std.fs.dir path = \"data\"}}}] dependencies = [=]}\n";
 
 /// A well-formed digest named by `label`: 64 hexadecimal digits of an FNV-1a
 /// hash of the label, repeated.

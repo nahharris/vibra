@@ -47,9 +47,9 @@ const SHAPE: &str = "
 type Shape case circle {radius: U8} case pair {inner: Option(U8) other: U8} endtype
 fn pick takes {s: Shape} returns r: U8 do
   return match s
-    case Shape.pair(inner: Option.some(value: v)) first(v)
-    case Shape.pair(other: o) second(o)
-    case Shape.circle(radius: d) third(d)
+    case Shape.pair(inner = Option.some(value = v)) first(v)
+    case Shape.pair(other = o) second(o)
+    case Shape.circle(radius = d) third(d)
   endmatch
 endfn";
 
@@ -89,8 +89,8 @@ fn a_failed_arm_releases_what_it_read() {
             "type Entry case item {{name: Str tag: Option(U8)}} case blank endtype
             fn label takes {{e: Entry}} returns r: Str do
               return match e
-                case Entry.item(name: n tag: Option.some(value: _)) n
-                case Entry.item(tag: Option.none()) \"untagged\"
+                case Entry.item(name = n tag = Option.some(value = _)) n
+                case Entry.item(tag = Option.none()) \"untagged\"
                 case _ \"blank\"
               endmatch
             endfn
@@ -112,11 +112,11 @@ fn a_failed_arm_releases_what_it_read() {
 #[test]
 fn the_subject_is_evaluated_once() {
     let source = "
-        fn make returns r: Option(U8) do return Option.some(value: 5u8) endfn
+        fn make returns r: Option(U8) do return Option.some(value = 5u8) endfn
         fn sample returns r: U8 do
           return match make()
             case Option.none() first(0u8)
-            case Option.some(value: v) second(v)
+            case Option.some(value = v) second(v)
           endmatch
         endfn";
     assert_eq!(selects(source, 5), ["sample", "make", "second"]);
@@ -128,24 +128,24 @@ fn the_subject_is_evaluated_once() {
 #[test]
 fn products_and_bool_cases_are_tested() {
     let tuple = "fn sample returns r: U8 do
-        return match {1u8 Option.some(value: 2u8)}
+        return match {1u8 Option.some(value = 2u8)}
           case {a Option.none()} first(a)
-          case {_ Option.some(value: b)} second(b)
+          case {_ Option.some(value = b)} second(b)
         endmatch endfn";
     assert_eq!(selects(tuple, 2), ["sample", "second"]);
     let record = "fn absent returns r: Option(U8) do return Option.none() endfn
         fn sample returns r: U8 do
-        return match {x: 1u8 y: absent()}
-          case {y: Option.some(value: b)} first(b)
-          case {x: a} second(a)
+        return match {x = 1u8 y = absent()}
+          case {y = Option.some(value = b)} first(b)
+          case {x = a} second(a)
         endmatch endfn";
     assert_eq!(selects(record, 1), ["sample", "absent", "second"]);
     let declared = "type Range of {low: U8 high: U8} endtype
         type Duo of {U8 Option(U8)} endtype
         fn sample returns r: U8 do
-          let high be match Range(low: 1u8 high: 9u8) case Range(high: h) h endmatch endlet
+          let high be match Range(low = 1u8 high = 9u8) case Range(high = h) h endmatch endlet
           return match Duo(high Option.none())
-            case Duo(_ Option.some(value: b)) first(b)
+            case Duo(_ Option.some(value = b)) first(b)
             case Duo(a _) second(a)
           endmatch endfn";
     assert_eq!(selects(declared, 9), ["sample", "second"]);
@@ -161,27 +161,27 @@ fn products_and_bool_cases_are_tested() {
 #[test]
 fn bodies_join_where_they_complete() {
     let all_leave = "fn pick takes {o: Option(U8)} returns r: U8 do
-          match o case Option.none() return first(0u8) case Option.some(value: v) return second(v) endmatch
+          match o case Option.none() return first(0u8) case Option.some(value = v) return second(v) endmatch
         endfn
-        fn sample returns r: U8 do return pick(Option.some(value: 3u8)) endfn";
+        fn sample returns r: U8 do return pick(Option.some(value = 3u8)) endfn";
     assert_eq!(selects(all_leave, 3), ["sample", "pick", "second"]);
     let some_leave = "fn pick takes {o: Option(U8)} returns r: U8 do
-          let x be match o case Option.none() return first(0u8) case Option.some(value: v) v endmatch endlet
+          let x be match o case Option.none() return first(0u8) case Option.some(value = v) v endmatch endlet
           return second(x)
         endfn
-        fn sample returns r: U8 do return pick(Option.some(value: 6u8)) endfn";
+        fn sample returns r: U8 do return pick(Option.some(value = 6u8)) endfn";
     assert_eq!(selects(some_leave, 6), ["sample", "pick", "second"]);
     let nested = "fn pick takes {a: Option(U8) b: Option(U8)} returns r: U8 do
           return match a
-            case Option.some(value: v)
-              match b case Option.some(value: w) first(w) case Option.none() second(v) endmatch
+            case Option.some(value = v)
+              match b case Option.some(value = w) first(w) case Option.none() second(v) endmatch
             case Option.none() third(0u8)
           endmatch
         endfn
-        fn sample returns r: U8 do return pick(Option.some(value: 8u8) Option.none()) endfn";
+        fn sample returns r: U8 do return pick(Option.some(value = 8u8) Option.none()) endfn";
     assert_eq!(selects(nested, 8), ["sample", "pick", "second"]);
     let statement = "fn sample returns r: U8 do
-          match Option.some(value: 1u8) case Option.some(value: _) void case Option.none() void endmatch
+          match Option.some(value = 1u8) case Option.some(value = _) void case Option.none() void endmatch
           return first(3u8)
         endfn";
     assert_eq!(selects(statement, 3), ["sample", "first"]);
@@ -219,7 +219,7 @@ fn an_exhausted_subject_is_a_defect_never_a_value() {
 
     let last_cannot_fail = format!(
         "{MARKS}\nfn sample returns r: U8 do
-          return match Option.some(value: 2u8) case Option.none() first(0u8) case _ second(2u8) endmatch
+          return match Option.some(value = 2u8) case Option.none() first(0u8) case _ second(2u8) endmatch
         endfn"
     );
     assert_eq!(traps(&lower(&checked(&last_cannot_fail).1).unwrap()), []);
@@ -231,7 +231,7 @@ fn an_exhausted_subject_is_a_defect_never_a_value() {
 fn a_non_exhaustive_match_is_refused_by_the_checker() {
     let diagnostics = refused_by_checker(
         "fn sample returns r: U8 do
-          return match Option.some(value: 1u8) case Option.some(value: v) v endmatch
+          return match Option.some(value = 1u8) case Option.some(value = v) v endmatch
         endfn",
     );
     assert!(
@@ -279,10 +279,10 @@ fn integer_and_bool_literals_select_their_arm() {
           return match flag() case true first(1u8) case false second(2u8) endmatch endfn";
     assert_eq!(selects(flag, 2), ["sample", "flag", "second"]);
     let nested = "fn sample returns r: U8 do
-          return match Option.some(value: 1u8)
+          return match Option.some(value = 1u8)
             case Option.none() first(0u8)
-            case Option.some(value: 1u8) second(1u8)
-            case Option.some(value: v) third(v)
+            case Option.some(value = 1u8) second(1u8)
+            case Option.some(value = v) third(v)
           endmatch endfn";
     assert_eq!(selects(nested, 1), ["sample", "second"]);
     let cold = "fn sample returns r: U8 do
@@ -335,8 +335,8 @@ const CONSTANTS: &str = "
 type Shape case circle {r: U8} case dot endtype
 let zero: U8 be 0u8 endlet
 let origin: {U8 U8} be {0u8 0u8} endlet
-let corner: {x: U8 y: Bool} be {x: 1u8 y: Bool.true()} endlet
-let unit: Shape be Shape.circle(r: 1u8) endlet
+let corner: {x: U8 y: Bool} be {x = 1u8 y = Bool.true()} endlet
+let unit: Shape be Shape.circle(r = 1u8) endlet
 let pair: List(U8) be [1u8 2u8] endlet
 fn empty returns r: List(U8) do return [] endfn";
 

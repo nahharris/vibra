@@ -16,8 +16,8 @@ const MODEL: &str = "type User of {name: Str}\n  \
 fn nameLength takes {user: Self} returns n: U64 do\n    \
 return Str.length(user.name)\n  endfn\n  \
 proc greet takes {user: Self} returns r: Result(I32 Str) do\n    \
-return Result.ok(value: 1i32)\n  endproc\nendtype\n\n\
-fn make returns u: User do\n  return User(name: \"a\")\nendfn\n\n\
+return Result.ok(value = 1i32)\n  endproc\nendtype\n\n\
+fn make returns u: User do\n  return User(name = \"a\")\nendfn\n\n\
 proc plan returns r: Result(I32 Str) do\n  return await User.greet(make())\nendproc\n";
 
 const BROKEN: &str = "fn broken returns r: I32 do\n  return \"x\"\nendfn\n\n\

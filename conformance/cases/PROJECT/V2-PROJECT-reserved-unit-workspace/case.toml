@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@project.reservedUnitName"
 level = "@error"
 source = "project.vibon"
-span = { start = 80, end = 90 }
+span = { start = 86, end = 96 }

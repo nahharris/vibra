@@ -7,7 +7,7 @@ use @std.fs.RelativePath enduse
 proc emit
   takes {enabled: Bool writer: DirWriteText at: RelativePath contents: Str}
   returns outcome: Result(Void FsError)
-  requires enabled else Result.ok(value: void)
+  requires enabled else Result.ok(value = void)
   performs {DirWriteText}
   visibility @public
   do

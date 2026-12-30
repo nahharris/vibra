@@ -1,4 +1,4 @@
-fn main returns r: Bool do return isOne(Once(Option.some(value: 1u8))) endfn
+fn main returns r: Bool do return isOne(Once(Option.some(value = 1u8))) endfn
 
 fn isOne(I)
   takes {it: I}
@@ -6,7 +6,7 @@ fn isOne(I)
   given {I: Iter(Item: U8)}
   do
     match Iter.next(it)
-      case Option.some(value: {n _})
+      case Option.some(value = {n _})
         return Equatable.equal(n 1u8)
       case Option.none()
         return false
@@ -21,8 +21,8 @@ type Once of Option(U8)
       returns step: Option({Item Self})
       do
         match value
-          case Once(Option.some(value: item))
-            return Option.some(value: {item Once(Option.none())})
+          case Once(Option.some(value = item))
+            return Option.some(value = {item Once(Option.none())})
           case Once(Option.none())
             return Option.none()
         endmatch

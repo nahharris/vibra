@@ -23,4 +23,4 @@ span = { start = 281, end = 292 }
 code = "@grant.requiredUnavailable"
 level = "@error"
 source = "project.vibon"
-span = { start = 302, end = 580 }
+span = { start = 319, end = 615 }

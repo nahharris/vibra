@@ -54,7 +54,7 @@ fn subject(case: &str) -> String {
     let text = std::fs::read_to_string(cases().join(case).join("operations.vibon"))
         .expect("operations");
     text.trim()
-        .strip_prefix("[{kind: @fix subject: ")
+        .strip_prefix("[{kind = @fix subject = ")
         .and_then(|rest| rest.strip_suffix("}]"))
         .expect("one fix")
         .to_owned()
@@ -235,7 +235,7 @@ fn atk_edit_fix_pinned_denied() {
 #[test]
 fn a_plan_with_a_fix_is_the_same_in_either_order() {
     let replace = r#"{kind: @replace subject: @app.main.read.do text: "let Result.ok(value: at) be RelativePath([\"b.txt\"]) endlet\nreturn await DirReadText.read(reader at)"}"#;
-    let fix = "{kind: @fix subject: @app.main.read}";
+    let fix = "{kind = @fix subject = @app.main.read}";
     let mut plans = Vec::new();
     for list in [format!("[{replace} {fix}]"), format!("[{fix} {replace}]")] {
         let directory = case_tree(DUPLICATE);

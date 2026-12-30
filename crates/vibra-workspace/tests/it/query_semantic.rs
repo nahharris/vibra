@@ -377,7 +377,7 @@ const SHAPES: &str = "type User of {name: Str age: I32} endtype\n\n\
                       let k be match n\n    case 0i32 limit\n    case limit 1i32\n    \
                       case _ I32.add(u.age n)\n  endmatch endlet\n  \
                       return match s\n    case Shape.dot() k\n    \
-                      case Shape.box(width: w height: _) I32.mul(w k)\n  endmatch\nendfn\n";
+                      case Shape.box(width = w height = _) I32.mul(w k)\n  endmatch\nendfn\n";
 
 /// The identity of the declaration of `hello` 0.1.0 by the formula of
 /// chapter 02, "Declared types".
@@ -490,11 +490,11 @@ fn the_head_of_a_projection_has_its_type() {
 /// `provider` names a driver, which is no declaration.
 #[test]
 fn a_project_reference_has_its_typed_slots_role() {
-    let project = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} \
-                   targets: [{name: @app kind: @bin root: \"src/app\" entry: @app.main.main \
-                   effects: [@std.io.StdoutText @app.main.Missing] grants: [@out: {provider: \
-                   @host.io.stdout resource: {kind: @processStream} after: []}]}] \
-                   dependencies: [:]}";
+    let project = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} \
+                   targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main \
+                   effects = [@std.io.StdoutText @app.main.Missing] grants = [@out = {provider = \
+                   @host.io.stdout resource = {kind = @processStream} after = []}]}] \
+                   dependencies = [=]}";
     let main = "proc main returns r: Void do\n  return void\nendproc\n";
     let directory = TempDir::project(
         "semantic-project-reference",
@@ -655,7 +655,7 @@ let q be double(p p) endlet\n  return I32.add(z ok)\nendfn\n";
 /// A `match` whose `case` words are parts of it.
 const MATCHED: &str = "type Pick\n  case pick {value: I32}\n  case empty\nendtype\n\
 fn run takes {x: Pick} returns r: I32\n  do\n    match x\n      \
-case Pick.pick(value: v) return v\n      case Pick.empty() return 0i32\n    \
+case Pick.pick(value = v) return v\n      case Pick.empty() return 0i32\n    \
 endmatch\nendfn\n";
 
 /// The span `<sourceId>#<start>-<end>` of `needle`'s `nth` occurrence in
@@ -786,11 +786,11 @@ fn a_comment_holds_no_semantic_fact() {
 /// effects of its body.
 #[test]
 fn a_position_in_a_dependency_answers_every_member() {
-    let project = "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} \
-targets: [{name: @app kind: @lib root: \"src/app\"}] \
-dependencies: [\"money\": {kind: @path path: \"money\"}]}";
-    let money = "{format: @project.v2 package: {name: \"money\" version: \"0.1.0\"} \
-targets: [{name: @money kind: @lib root: \"src/money\"}] dependencies: [:]}";
+    let project = "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} \
+targets = [{name = @app kind = @lib root = \"src/app\"}] \
+dependencies = [\"money\" = {kind = @path path = \"money\"}]}";
+    let money = "{format = @project.v2 package = {name = \"money\" version = \"0.1.0\"} \
+targets = [{name = @money kind = @lib root = \"src/money\"}] dependencies = [=]}";
     let cents = "fn cents takes {n: I32} returns r: I32\n  visibility @public\n  do\n  \
 return I32.add(n 100i32)\nendfn\n";
     let main = "use @money.cents enduse\n\nfn total returns r: I32 do\n  \

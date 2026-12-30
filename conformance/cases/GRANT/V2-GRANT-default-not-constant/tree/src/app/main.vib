@@ -5,7 +5,7 @@ fn first
   returns found: Bool
   do
     match reader
-      case Option.some(value: _)
+      case Option.some(value = _)
         return true
       case Option.none()
         return false

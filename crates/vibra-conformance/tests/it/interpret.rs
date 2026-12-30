@@ -222,7 +222,7 @@ fn an_interpret_run_that_traps_is_unknown_with_the_trap_diagnostic() {
             "V2-RUNTIME-interpret-trap-expects-result",
             source,
             "verdict = \"accepted\"\nresult = \"result.vibon\"\n",
-            Some("{format: @value.v2 typeInfo: @u8 value: 7u8}\n"),
+            Some("{format = @value.v2 typeInfo = @u8 value = 7u8}\n"),
         );
         let compared = Observation {
             verdict: observation.verdict,
@@ -248,7 +248,7 @@ fn an_interpret_run_that_traps_is_unknown_with_the_trap_diagnostic() {
         "V2-RUNTIME-interpret-trap-handler",
         source,
         "verdict = \"accepted\"\nresult = \"result.vibon\"\n",
-        Some("{format: @value.v2 typeInfo: @u8 value: 7u8}\n"),
+        Some("{format = @value.v2 typeInfo = @u8 value = 7u8}\n"),
     );
     let case = only_case(&corpus);
     let observed = InterpretHandler
@@ -277,7 +277,7 @@ fn the_root_is_the_function_the_entry_names() {
         other => panic!("the source did not run to a result: {other:?}"),
     };
     let shown =
-        |value: &str| format!("{{format: @value.v2 typeInfo: @u8 value: {value}}}");
+        |value: &str| format!("{{format = @value.v2 typeInfo = @u8 value = {value}}}");
     let main = "fn main returns r: U8 do\n  let {_ b} be {first() second()} endlet\n  return b\nendfn\n";
     let first = "fn first returns r: U8 do return 1u8 endfn\n";
     let second = "fn second returns r: U8 do return 2u8 endfn\n";

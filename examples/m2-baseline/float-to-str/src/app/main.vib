@@ -4,7 +4,7 @@ fn lower
   takes {n: U64}
   returns r: U64
   do
-    let Result.ok(value: v) be U64.subChecked(n 1u64) else return 0u64 endlet
+    let Result.ok(value = v) be U64.subChecked(n 1u64) else return 0u64 endlet
     return v
 endfn
 
@@ -12,7 +12,7 @@ fn plus
   takes {a: U64 b: U64}
   returns r: U64
   do
-    let Result.ok(value: v) be U64.addChecked(a b) else return 0u64 endlet
+    let Result.ok(value = v) be U64.addChecked(a b) else return 0u64 endlet
     return v
 endfn
 

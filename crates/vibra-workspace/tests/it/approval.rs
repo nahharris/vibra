@@ -133,42 +133,42 @@ fn related_sources(diagnostic: &Diagnostic) -> Vec<String> {
 
 /// The `@approval.v2` example of 05, laid out over several lines.
 const EXAMPLE: &str = r#"{
-  format: @approval.v2
-  target: @hello
-  entry: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-  claim: "sha256:ee7305039b18bffa7745b5a96ed3790419bb8d26782a75558a3c5a354004302a"
-  bindings: [
+  format = @approval.v2
+  target = @hello
+  entry = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+  claim = "sha256:ee7305039b18bffa7745b5a96ed3790419bb8d26782a75558a3c5a354004302a"
+  bindings = [
     {
-      leaf: @out
-      recipe: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+      leaf = @out
+      recipe = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
     }
   ]
-  files: [
+  files = [
     {
-      sourceId: "project.vibon"
-      digest: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+      sourceId = "project.vibon"
+      digest = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
     }
     {
-      sourceId: "tests/main.vib"
-      digest: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+      sourceId = "tests/main.vib"
+      digest = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
     }
   ]
-  selection: [@tests.main."prints"]
-  toolchain: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+  selection = [@tests.main."prints"]
+  toolchain = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
 }
 "#;
 
 /// The canonical bytes of [`EXAMPLE`]: one line, its fields in schema order,
 /// one space between elements.
 const EXAMPLE_CANONICAL: &str = concat!(
-    r#"{format: @approval.v2 target: @hello "#,
+    r#"{format = @approval.v2 target = @hello "#,
     r#"entry: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad" "#,
     r#"claim: "sha256:ee7305039b18bffa7745b5a96ed3790419bb8d26782a75558a3c5a354004302a" "#,
-    r#"bindings: [{leaf: @out recipe: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"}] "#,
-    r#"files: [{sourceId: "project.vibon" digest: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"} "#,
-    r#"{sourceId: "tests/main.vib" digest: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"}] "#,
-    r#"selection: [@tests.main."prints"] "#,
-    r#"toolchain: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"}"#,
+    r#"bindings = [{leaf = @out recipe = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"}] "#,
+    r#"files = [{sourceId = "project.vibon" digest = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"} "#,
+    r#"{sourceId = "tests/main.vib" digest = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"}] "#,
+    r#"selection = [@tests.main."prints"] "#,
+    r#"toolchain = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"}"#,
 );
 
 /// `V2-GRANT-approval-decode-example`: the example of 05 decodes, its
@@ -187,8 +187,8 @@ fn decode_example() {
     assert_eq!(approval.canonical_bytes(), EXAMPLE_CANONICAL);
     // The selector is an atom: the same text as a string is a shape fault.
     let as_string = EXAMPLE.replace(
-        "selection: [@tests.main.\"prints\"]",
-        "selection: [\"@tests.main.prints\"]",
+        "selection = [@tests.main.\"prints\"]",
+        "selection = [\"@tests.main.prints\"]",
     );
     let faults = Approval::decode("approvals/hello.vibon", as_string.as_bytes())
         .expect_err("a string is not an atom");
@@ -221,7 +221,7 @@ fn round_trip() {
 fn atk_approval_no_signature_is_data() {
     let signed = EXAMPLE.replace(
         "  toolchain:",
-        "  signature: \"sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f\"\n  toolchain:",
+        "  signature = \"sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f\"\n  toolchain =",
     );
     let faults = Approval::decode("approvals/hello.vibon", signed.as_bytes())
         .expect_err("an unknown field is refused");
@@ -325,7 +325,7 @@ fn atk_approval_lock_pinned_when_read() {
     let before = snapshot(tree.path());
     tree.write(
         "project-lock.vibon",
-        "{format: @projectLock.v2 packages: []}\n",
+        "{format = @projectLock.v2 packages = []}\n",
     );
     let after = snapshot(tree.path());
     assert_eq!(approval::pinned(&before), approval::pinned(&after));
@@ -504,7 +504,12 @@ fn pin_refuses_a_stale_approval() {
 fn pin_refuses_a_changed_binding_once() {
     let tree = tree_a("pin-binding");
     let identity = sha(tree.read(APPROVAL).as_bytes());
-    edit(&tree, "project.vibon", "value: \".txt\"", "value: \".md\"");
+    edit(
+        &tree,
+        "project.vibon",
+        "value = \".txt\"",
+        "value = \".md\"",
+    );
     let checked = check_snapshot(&snapshot(tree.path()), None, &pinned_to(&identity));
     let [refusal] = checked.diagnostics() else {
         panic!("one diagnostic: {:?}", checked.diagnostics());

@@ -1,5 +1,5 @@
 fn normalizePair
-  takes {{low: low high: high}: {low: I32 high: I32}}
+  takes {{low = low high = high}: {low: I32 high: I32}}
   labelled {includeDelta: Bool be false}
   returns pair: {first: I32 second: I32 delta: Option(I32)}
   visibility @public

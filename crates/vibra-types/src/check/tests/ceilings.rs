@@ -149,7 +149,7 @@ fn a_default_member_fits_its_complete_row() -> Result<(), String> {
 fn a_test_performs_within_its_row() -> Result<(), String> {
     let app = public_l();
     let test = "use @std.assert enduse\nuse @app.main enduse\n\
-                test \"t\" do let _ be await main.note(main.Memory(lines: [])) endlet endtest\n";
+                test \"t\" do let _ be await main.note(main.Memory(lines = [])) endlet endtest\n";
     let result = in_tests(&app, test)?;
     let await_span = at(test, "await main.note(main.Memory(lines: []))", 0);
     assert_eq!(
@@ -190,7 +190,7 @@ fn a_test_performs_within_its_row() -> Result<(), String> {
     );
     let fits = "use @std.assert enduse\nuse @app.main enduse\n\
                 test \"t\" performs {main.Log} do \
-                let _ be await main.note(main.Memory(lines: [])) endlet endtest\n";
+                let _ be await main.note(main.Memory(lines = [])) endlet endtest\n";
     let result = in_tests(&app, fits)?;
     assert_eq!(seen(result.diagnostics()), []);
     Ok(())
@@ -887,7 +887,7 @@ fn the_checked_ir_rejects_an_impl_member_and_a_test_built_by_hand() -> Result<()
     let test = "use @std.assert enduse\nuse @app.main enduse\n\
                 test \"t\" do let _ be 0i32 endlet endtest\n\
                 test \"twin\" performs {main.Log} do \
-                let _ be await main.note(main.Memory(lines: [])) endlet endtest\n";
+                let _ be await main.note(main.Memory(lines = [])) endlet endtest\n";
     let result = in_tests(&app, test)?;
     assert_eq!(seen(result.diagnostics()), []);
     let set = result.test_set().ok_or("no test set")?;

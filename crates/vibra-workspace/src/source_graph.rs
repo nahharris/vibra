@@ -168,14 +168,14 @@ impl SourceGraph {
     /// The canonical `@sourceGraph.v1` text: one line, no trailing newline.
     #[must_use]
     pub fn canonical_text(&self) -> String {
-        let mut out = format!("{{format: {GRAPH_FORMAT} units: [");
+        let mut out = format!("{{format = {GRAPH_FORMAT} units = [");
         for (index, unit) in self.units.iter().enumerate() {
             if index > 0 {
                 out.push(' ');
             }
             let _ = write!(
                 out,
-                "{{name: {} kind: {} modules: [",
+                "{{name = {} kind = {} modules = [",
                 unit.name,
                 unit.kind.as_atom()
             );
@@ -185,7 +185,7 @@ impl SourceGraph {
                 }
                 let _ = write!(
                     out,
-                    "{{path: {} sourceId: {} bytesHex: {}}}",
+                    "{{path = {} sourceId = {} bytesHex = {}}}",
                     module.path,
                     canonical_string(&module.source_id),
                     canonical_string(&module.bytes_hex)
@@ -193,14 +193,14 @@ impl SourceGraph {
             }
             out.push_str("]}");
         }
-        out.push_str("] dependencies: [");
+        out.push_str("] dependencies = [");
         for (index, dependency) in self.dependencies.iter().enumerate() {
             if index > 0 {
                 out.push(' ');
             }
             let _ = write!(
                 out,
-                "{{name: {} kind: {} source: {}",
+                "{{name = {} kind = {} source = {}",
                 canonical_string(&dependency.name),
                 dependency.kind.as_atom(),
                 canonical_string(&dependency.source)
@@ -208,7 +208,7 @@ impl SourceGraph {
 
             let _ = write!(
                 out,
-                " status: {} span: {}}}",
+                " status = {} span = {}}}",
                 dependency.status(),
                 span_record(&dependency.source_id, dependency.span)
             );

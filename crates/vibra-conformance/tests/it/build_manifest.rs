@@ -485,7 +485,7 @@ impl Manifest {
         let fields = PORTABLE
             .map(|name| format!("{name}: {}", self.slice(at(root, name))))
             .join(" ");
-        format!("{{format: @buildIdentity.v2 {fields}}}")
+        format!("{{format = @buildIdentity.v2 {fields}}}")
     }
 
     /// The field of the first relation that does not hold.
@@ -670,7 +670,7 @@ fn the_chapter_shows_the_first_manifest_and_its_digest() {
     let example = std::str::from_utf8(FIRST.manifest).expect("UTF-8");
     assert!(chapter.contains(&format!("```vibon\n{example}```\n")));
     assert!(chapter.contains(&format!("`{}`", FIRST.manifest_digest)));
-    assert!(!chapter.contains("format: @build.v2"));
+    assert!(!chapter.contains("format = @build.v2"));
 }
 
 #[test]
@@ -819,12 +819,12 @@ fn written_order_is_layout_and_not_value() {
     let manifest = read(&FIRST);
     let canonical = manifest.canonical();
     // The target before the format.
-    let fields = edited(canonical, " target: @hello triple:", " triple:");
-    let moved = "{target: @hello format: @build.v3";
-    let fields = edited(&fields, "{format: @build.v3", moved);
+    let fields = edited(canonical, " target = @hello triple =", " triple:");
+    let moved = "{target = @hello format = @build.v3";
+    let fields = edited(&fields, "{format = @build.v3", moved);
     // Two entries of a dict.
-    let verifier = "\"enable_verifier\": \"true\"";
-    let pic = "\"is_pic\": \"true\"";
+    let verifier = "\"enable_verifier\" = \"true\"";
+    let pic = "\"is_pic\" = \"true\"";
     let sorted = format!("{verifier} {pic}");
     let entries = edited(canonical, &sorted, &format!("{pic} {verifier}"));
     for written in [fields, entries] {
@@ -844,7 +844,7 @@ fn an_implementation_member_has_a_compound_seed() {
         .map(|item| text(item, "seed"))
         .find(|seed| *seed != entry)
         .expect("a dependency");
-    let field = format!("seed: \"{seed}\"");
+    let field = format!("seed = \"{seed}\"");
     for (suffix, valid) in [
         (".equal", true),
         (".Item", true),
@@ -852,7 +852,7 @@ fn an_implementation_member_has_a_compound_seed() {
         (".a.b", false),
         (".1", false),
     ] {
-        let member = format!("seed: \"{seed}{suffix}\"");
+        let member = format!("seed = \"{seed}{suffix}\"");
         let value = manifest.canonical().replacen(&field, &member, 1);
         assert_ne!(value, manifest.canonical());
         assert_eq!(read_manifest(value.as_bytes()).is_ok(), valid, "{suffix}");
@@ -867,31 +867,31 @@ fn the_schema_reader_refuses_each_malformed_manifest() {
     let manifest = read(&FIRST);
     let canonical = manifest.canonical();
     let upper = FIRST.revision.to_uppercase().replace("SHA256", "sha256");
-    let digest = format!("manifestDigest: \"{}\" outputs: [", FIRST.manifest_digest);
+    let digest = format!("manifestDigest = \"{}\" outputs = [", FIRST.manifest_digest);
     for (from, to, code) in [
         // Another major is another format, whatever its fields.
         ("@build.v3", "@build.v2", DataInvalidValue),
         ("@build.v3", "@build.v4", DataInvalidValue),
         // The record has no field for its own digest, nor any other.
-        ("outputs: [", digest.as_str(), DataInvalidShape),
+        ("outputs = [", digest.as_str(), DataInvalidShape),
         ("cpu: ", "host: \"build01\" cpu: ", DataInvalidShape),
-        ("dependencies: [] ", "", DataInvalidShape),
-        ("dependencies: []", "dependencies: [:]", DataInvalidShape),
+        ("dependencies = [] ", "", DataInvalidShape),
+        ("dependencies = []", "dependencies = [=]", DataInvalidShape),
         (
-            "target: @hello ",
-            "target: @hello target: @hello ",
+            "target = @hello ",
+            "target = @hello target = @hello ",
             DataDuplicateField,
         ),
         (
             "\"is_pic\": ",
-            "\"opt_level\": \"none\" \"is_pic\": ",
+            "\"opt_level\" = \"none\" \"is_pic\" = ",
             DataDuplicateKey,
         ),
         (" @out: {provider", " @notes: {provider", DataDuplicateKey),
         (FIRST.revision, upper.as_str(), DataInvalidValue),
         ("28u32", "28u64", DataInvalidValue),
-        ("state: @current", "state: @unchecked", DataInvalidValue),
-        ("profile: @system", "profile: @harness", DataInvalidValue),
+        ("state = @current", "state = @unchecked", DataInvalidValue),
+        ("profile = @system", "profile = @harness", DataInvalidValue),
         ("sdk: \"10.0.22621.0\"", "sdk: \"\"", DataInvalidValue),
     ] {
         let refused = read_manifest(edited(canonical, from, to).as_bytes());
@@ -907,17 +907,17 @@ fn the_reader_refuses_each_broken_relation() {
     let canonical = manifest.canonical();
     let zeros = format!("sha256:{}", "0".repeat(64));
     let itself = format!(
-        "outputs: [{{path: \"program.build.vibon\" digest: \"{}\"}} ",
+        "outputs = [{{path = \"program.build.vibon\" digest = \"{}\"}} ",
         FIRST.manifest_digest
     );
-    let source = format!("sources: [{{sourceId: \"src/z\" digest: \"{zeros}\"}} ");
+    let source = format!("sources = [{{sourceId = \"src/z\" digest = \"{zeros}\"}} ");
     let dependencies = format!(
-        "dependencies: [{{name: \"b\" contentHash: \"{zeros}\"}} \
-         {{name: \"a\" contentHash: \"{zeros}\"}}]"
+        "dependencies = [{{name = \"b\" contentHash = \"{zeros}\"}} \
+         {{name = \"a\" contentHash = \"{zeros}\"}}]"
     );
     let entry = "entry: \"sha256:213e3a01";
-    let artifact = format!("artifactIdentity: \"{}\"", FIRST.executable_digest);
-    let foreign = format!("artifactIdentity: \"{}\"", SECOND.executable_digest);
+    let artifact = format!("artifactIdentity = \"{}\"", FIRST.executable_digest);
+    let foreign = format!("artifactIdentity = \"{}\"", SECOND.executable_digest);
     let swapped = "symbols: [\"io.stdoutText\" \"fs.readText\"]";
     let repeated = "symbols: [\"fs.readText\" \"fs.readText\"]";
     let symbols = "symbols: [\"fs.readText\" \"io.stdoutText\"]";
@@ -926,25 +926,25 @@ fn the_reader_refuses_each_broken_relation() {
         ("cpu: \"x86-64\"", "cpu: \"native\"", "cpu"),
         ("windows_fastcall", "system_v", "callingConvention"),
         ("sources: [", source.as_str(), "sources"),
-        ("dependencies: []", dependencies.as_str(), "dependencies"),
+        ("dependencies = []", dependencies.as_str(), "dependencies"),
         (
-            "effects: [{path: @std.fs.",
-            "effects: [{path: @std.zed.",
+            "effects = [{path = @std.fs.",
+            "effects = [{path = @std.zed.",
             "effects",
         ),
         (symbols, swapped, "symbols"),
         (symbols, repeated, "symbols"),
-        ("path: @hello.main.Note.", "path: @z.", "declarations"),
+        ("path = @hello.main.Note.", "path = @z.", "declarations"),
         (entry, "entry: \"sha256:213e3a02", "entry"),
-        ("leaf: @notes", "leaf: @zed", "bindings"),
-        ("leaf: @notes", "leaf: @logs", "bindings"),
+        ("leaf = @notes", "leaf = @zed", "bindings"),
+        ("leaf = @notes", "leaf = @logs", "bindings"),
         (
             "inputs: [",
-            "inputs: [{kind: @library argument: \"ntdll.lib\"} ",
+            "inputs = [{kind = @library argument = \"ntdll.lib\"} ",
             "inputs",
         ),
         // The manifest is no output of its own, and a path is a name alone.
-        ("outputs: [", itself.as_str(), "outputs"),
+        ("outputs = [", itself.as_str(), "outputs"),
         ("\"program.exe\"", "\"program\"", "outputs"),
         ("\"program.exe\"", "\"out/program.exe\"", "outputs"),
         (artifact.as_str(), foreign.as_str(), "artifactIdentity"),
@@ -953,7 +953,7 @@ fn the_reader_refuses_each_broken_relation() {
             SECOND.semantic_identity,
             "semanticIdentity",
         ),
-        ("target: @hello", "target: @other", "semanticIdentity"),
+        ("target = @hello", "target = @other", "semanticIdentity"),
     ] {
         let refused = read_manifest(edited(canonical, from, to).as_bytes());
         assert_eq!(refused.err(), Some(Refusal::Relation(field)), "{to}");

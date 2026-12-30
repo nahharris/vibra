@@ -18,22 +18,22 @@ proc main
   performs {EnvReadArgs DirReadText StdoutText}
   visibility @public
   do
-    let Result.ok(value: arguments) be await EnvReadArgs.read(args) else
+    let Result.ok(value = arguments) be await EnvReadArgs.read(args) else
       return ExitCode(1u8)
     endlet
     if Bool.not(Equatable.equal(List.length(arguments) 2u64)) then
       return ExitCode(2u8)
     endif
-    let Option.some(value: {_ rest}) be Iter.next(arguments) else
+    let Option.some(value = {_ rest}) be Iter.next(arguments) else
       return ExitCode(2u8)
     endlet
-    let Option.some(value: {name _}) be Iter.next(rest) else return ExitCode(2u8) endlet
-    let Result.ok(value: at) be RelativePath([name]) else return ExitCode(2u8) endlet
-    let Result.ok(value: text) be await DirReadText.read(notes at) else
+    let Option.some(value = {name _}) be Iter.next(rest) else return ExitCode(2u8) endlet
+    let Result.ok(value = at) be RelativePath([name]) else return ExitCode(2u8) endlet
+    let Result.ok(value = text) be await DirReadText.read(notes at) else
       return ExitCode(1u8)
     endlet
     let report be count.render(count.summarize(text)) endlet
-    let Result.ok(value: _) be await StdoutText.write(out report) else
+    let Result.ok(value = _) be await StdoutText.write(out report) else
       return ExitCode(1u8)
     endlet
     return ExitCode(0u8)

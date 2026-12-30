@@ -6,7 +6,7 @@ fn head(I)
   given {I: Iter}
   do
     match Iter.next(it)
-      case Option.some(value: {item _})
+      case Option.some(value = {item _})
         return item
       case Option.none()
         return 0u8

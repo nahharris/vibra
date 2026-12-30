@@ -216,7 +216,7 @@ fn a_repeat_in_a_target_effects_list_is_removed_from_the_project_file() {
     assert_eq!(plan.edits.len(), 1, "{:?}", plan.edits);
     assert!(plan.resulting_diagnostics.is_empty(), "{plan:?}");
     let text = staged(&proposal, "project.vibon");
-    assert!(text.contains("effects: [@app.main.Log]"), "{text}");
+    assert!(text.contains("effects = [@app.main.Log]"), "{text}");
     assert!(
         plan.postconditions
             .iter()

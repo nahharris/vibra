@@ -423,7 +423,7 @@ fn laid_out(canonical: &str) -> Checked<String> {
 fn push_field(record: &mut String, name: &str, value: &str) {
     record.push(' ');
     record.push_str(name);
-    record.push_str(": ");
+    record.push_str(" = ");
     record.push_str(value);
 }
 
@@ -532,7 +532,7 @@ impl Manifest {
 
     /// The canonical `@buildIdentity.v2` record of this manifest's own fields.
     fn portable(&self) -> Checked<String> {
-        let mut record = String::from("{format: @buildIdentity.v2");
+        let mut record = String::from("{format = @buildIdentity.v2");
         for name in PORTABLE {
             push_field(&mut record, name, self.part(name)?);
         }
@@ -722,7 +722,7 @@ fn verify_image(
 /// read as the one field of a record whose format is never written.
 fn is_canonical(slot: Slot, text: &str) -> bool {
     let schema = Schema::new("@part", vec![required("value", slot)]);
-    let written = format!("{{format: @part value: {text}}}");
+    let written = format!("{{format = @part value = {text}}}");
     let document = typed(&schema, written.as_bytes());
     document.is_ok_and(|document| document.canonical_bytes() == written)
 }
@@ -767,9 +767,9 @@ pub fn assemble(
     let root = identity.root();
     let artifact = canonical_string(&sha256(executable));
     let output = canonical_string(row.executable);
-    let outputs = format!("[{{path: {output} digest: {artifact}}}]");
+    let outputs = format!("[{{path = {output} digest = {artifact}}}]");
     let semantic = canonical_string(semantic_identity);
-    let mut record = String::from("{format: @build.v3");
+    let mut record = String::from("{format = @build.v3");
     for name in PORTABLE {
         push_field(&mut record, name, field_of(root, portable, name)?);
         if name == "target" {
@@ -893,8 +893,8 @@ mod tests {
 
     /// The platform record of the first pair with the baseline of `row`.
     fn platform_for(platform: &str, row: &Platform) -> String {
-        let cpu = format!("cpu: \"{}\"", row.cpu);
-        let platform = edited(platform, "cpu: \"x86-64\"", &cpu);
+        let cpu = format!("cpu = \"{}\"", row.cpu);
+        let platform = edited(platform, "cpu = \"x86-64\"", &cpu);
         let convention = format!("\"{}\"", row.convention);
         edited(&platform, "\"windows_fastcall\"", &convention)
     }
@@ -925,7 +925,7 @@ mod tests {
             let portable = Inputs::of(vector).portable;
             let identity = tagged(SEMANTIC_TAG, portable.as_bytes());
             assert_eq!(identity, vector.semantic_identity);
-            for absent in ["triple:", "evidence:", "platform:", "outputs:"] {
+            for absent in ["triple =", "evidence:", "platform:", "outputs ="] {
                 assert!(!portable.contains(absent), "{absent}");
             }
         }
@@ -941,7 +941,7 @@ mod tests {
             inputs.platform = platform_for(&inputs.platform, row);
             let file = inputs.assemble().expect("a manifest");
             let manifest = read(file.as_bytes()).expect("a valid manifest");
-            let path = format!("path: \"{}\"", row.executable);
+            let path = format!("path = \"{}\"", row.executable);
             assert!(manifest.canonical().contains(&path), "{path}");
             assert_eq!(manifest.text("triple"), Some(row.triple));
             let semantic = manifest.text("semanticIdentity");
@@ -992,8 +992,8 @@ mod tests {
 
         // The portable record depends on no triple.
         let mut inputs = Inputs::of(&FIRST);
-        let triple = format!(" triple: \"{TRIPLE}\" sources: [");
-        inputs.portable = edited(&inputs.portable, " sources: [", &triple);
+        let triple = format!(" triple = \"{TRIPLE}\" sources = [");
+        inputs.portable = edited(&inputs.portable, " sources = [", &triple);
         assert_eq!(inputs.assemble(), Err("portable"));
 
         let mut inputs = Inputs::of(&FIRST);
@@ -1001,21 +1001,21 @@ mod tests {
         assert_eq!(inputs.assemble(), Err("evidence"));
 
         let mut inputs = Inputs::of(&FIRST);
-        let host = "host: \"build01\" cpu: ";
-        inputs.platform = edited(&inputs.platform, "cpu: ", host);
+        let host = "host = \"build01\" cpu = ";
+        inputs.platform = edited(&inputs.platform, "cpu = ", host);
         assert_eq!(inputs.assemble(), Err("platform"));
     }
 
     #[test]
     fn the_writer_refuses_records_whose_relations_do_not_hold() {
         let mut inputs = Inputs::of(&FIRST);
-        let leaf = "leaf: @notes";
-        inputs.evidence = edited(&inputs.evidence, leaf, "leaf: @logs");
+        let leaf = "leaf = @notes";
+        inputs.evidence = edited(&inputs.evidence, leaf, "leaf = @logs");
         assert_eq!(inputs.assemble(), Err("bindings"));
 
         let mut inputs = Inputs::of(&FIRST);
-        let library = "inputs: [{kind: @library argument: \"ntdll.lib\"} ";
-        inputs.platform = edited(&inputs.platform, "inputs: [", library);
+        let library = "inputs = [{kind = @library argument = \"ntdll.lib\"} ";
+        inputs.platform = edited(&inputs.platform, "inputs = [", library);
         assert_eq!(inputs.assemble(), Err("inputs"));
     }
 
@@ -1028,7 +1028,7 @@ mod tests {
         assert_eq!(first, Err("executable"));
         let second = verify(file.as_bytes(), SECOND.executable, TARGET, TRIPLE);
         let canonical = second.expect("a valid pair");
-        let artifact = format!("artifactIdentity: \"{}\"", SECOND.executable_digest);
+        let artifact = format!("artifactIdentity = \"{}\"", SECOND.executable_digest);
         assert!(canonical.contains(&artifact));
     }
 
@@ -1082,10 +1082,10 @@ mod tests {
         let line = manifest.canonical();
         let unended = file.trim_end();
         let blank = format!("{file}\n");
-        let indented = edited(file, "\n  revision:", "\n    revision:");
+        let indented = edited(file, "\n  revision =", "\n    revision =");
         // Written order is layout and not value: the value is the same.
-        let grammar = "    grammar: \"sourceV2\"\n";
-        let checker = "    checker: \"staticV2\"\n";
+        let grammar = "    grammar = \"sourceV2\"\n";
+        let checker = "    checker = \"staticV2\"\n";
         let written = format!("{grammar}{checker}");
         let moved = edited(file, &written, &format!("{checker}{grammar}"));
         let files: [&str; 5] = [line, unended, &blank, &indented, &moved];
@@ -1104,21 +1104,21 @@ mod tests {
             ("@build.v3", "@build.v4", VALUE),
             ("@build.v3", "@buildIdentity.v2", VALUE),
             // The record has no field for a host, nor any other.
-            ("cpu: ", "host: \"build01\" cpu: ", SHAPE),
-            ("dependencies: [] ", "", SHAPE),
-            ("dependencies: []", "dependencies: [:]", SHAPE),
+            ("cpu = ", "host = \"build01\" cpu = ", SHAPE),
+            ("dependencies = [] ", "", SHAPE),
+            ("dependencies = []", "dependencies = [=]", SHAPE),
             ("28u32", "28u64", VALUE),
-            ("state: @current", "state: @unchecked", VALUE),
-            ("profile: @system", "profile: @harness", VALUE),
-            ("sdk: \"10.0.22621.0\"", "sdk: \"\"", VALUE),
+            ("state = @current", "state = @unchecked", VALUE),
+            ("profile = @system", "profile = @harness", VALUE),
+            ("sdk = \"10.0.22621.0\"", "sdk = \"\"", VALUE),
         ] {
             let refused = refusal(&edited(canonical, from, to));
             assert_eq!(refused, Some(code), "{to}");
         }
-        let target = "target: @hello ";
+        let target = "target = @hello ";
         let twice = edited(canonical, target, &target.repeat(2));
         assert_eq!(refusal(&twice), Some("@data.duplicateField"));
-        let keyed = edited(canonical, " @out: {provider", " @notes: {provider");
+        let keyed = edited(canonical, " @out = {provider", " @notes = {provider");
         assert_eq!(refusal(&keyed), Some("@data.duplicateKey"));
         assert_eq!(refusal(canonical), None);
     }
@@ -1128,47 +1128,47 @@ mod tests {
         let manifest = read(FIRST.manifest).expect("the fixed manifest");
         let canonical = manifest.canonical();
         let zeros = format!("\"sha256:{}\"", "0".repeat(64));
-        let source = format!("sources: [{{sourceId: \"src/z\" digest: {zeros}}} ");
+        let source = format!("sources = [{{sourceId = \"src/z\" digest = {zeros}}} ");
         let dependencies = format!(
-            "dependencies: [{{name: \"b\" contentHash: {zeros}}} \
-             {{name: \"a\" contentHash: {zeros}}}]"
+            "dependencies = [{{name = \"b\" contentHash = {zeros}}} \
+             {{name = \"a\" contentHash = {zeros}}}]"
         );
-        let swapped = "symbols: [\"io.stdoutText\" \"fs.readText\"]";
-        let repeated = "symbols: [\"fs.readText\" \"fs.readText\"]";
-        let symbols = "symbols: [\"fs.readText\" \"io.stdoutText\"]";
-        let entry = "entry: \"sha256:213e3a01";
-        let policy = "policy: \"sha256:7c5a3b88";
-        let listed = format!("{{path: \"program.build.vibon\" digest: {zeros}}}");
-        let itself = format!("outputs: [{listed} ");
-        let artifact = format!("artifactIdentity: \"{}\"", FIRST.executable_digest);
-        let foreign = format!("artifactIdentity: \"{}\"", SECOND.executable_digest);
+        let swapped = "symbols = [\"io.stdoutText\" \"fs.readText\"]";
+        let repeated = "symbols = [\"fs.readText\" \"fs.readText\"]";
+        let symbols = "symbols = [\"fs.readText\" \"io.stdoutText\"]";
+        let entry = "entry = \"sha256:213e3a01";
+        let policy = "policy = \"sha256:7c5a3b88";
+        let listed = format!("{{path = \"program.build.vibon\" digest = {zeros}}}");
+        let itself = format!("outputs = [{listed} ");
+        let artifact = format!("artifactIdentity = \"{}\"", FIRST.executable_digest);
+        let foreign = format!("artifactIdentity = \"{}\"", SECOND.executable_digest);
         for (from, to, field) in [
             ("x86_64-pc-windows-msvc", "x86_64-pc-windows-gnu", "triple"),
-            ("cpu: \"x86-64\"", "cpu: \"native\"", "cpu"),
+            ("cpu = \"x86-64\"", "cpu = \"native\"", "cpu"),
             ("windows_fastcall", "system_v", "callingConvention"),
-            ("sources: [", source.as_str(), "sources"),
-            ("dependencies: []", dependencies.as_str(), "dependencies"),
+            ("sources = [", source.as_str(), "sources"),
+            ("dependencies = []", dependencies.as_str(), "dependencies"),
             (
-                "effects: [{path: @std.fs.",
-                "effects: [{path: @std.zed.",
+                "effects = [{path = @std.fs.",
+                "effects = [{path = @std.zed.",
                 "effects",
             ),
             (symbols, swapped, "symbols"),
             (symbols, repeated, "symbols"),
-            ("path: @hello.main.Note.", "path: @z.", "declarations"),
-            (entry, "entry: \"sha256:213e3a02", "entry"),
+            ("path = @hello.main.Note.", "path = @z.", "declarations"),
+            (entry, "entry = \"sha256:213e3a02", "entry"),
             // A policy that is not in its normal form is no recipe.
-            ("actions: [@read]", "actions: [@read @read]", "grants"),
-            ("leaf: @notes", "leaf: @zed", "bindings"),
-            ("leaf: @notes", "leaf: @logs", "bindings"),
-            (policy, "policy: \"sha256:7c5a3b89", "bindings"),
+            ("actions = [@read]", "actions = [@read @read]", "grants"),
+            ("leaf = @notes", "leaf = @zed", "bindings"),
+            ("leaf = @notes", "leaf = @logs", "bindings"),
+            (policy, "policy = \"sha256:7c5a3b89", "bindings"),
             (
-                "inputs: [",
-                "inputs: [{kind: @library argument: \"ntdll.lib\"} ",
+                "inputs = [",
+                "inputs = [{kind = @library argument = \"ntdll.lib\"} ",
                 "inputs",
             ),
             // The manifest is no output of its own, and a path is a name alone.
-            ("outputs: [", itself.as_str(), "outputs"),
+            ("outputs = [", itself.as_str(), "outputs"),
             ("\"program.exe\"", "\"program\"", "outputs"),
             ("\"program.exe\"", "\"out/program.exe\"", "outputs"),
             (artifact.as_str(), foreign.as_str(), "artifactIdentity"),
@@ -1177,7 +1177,7 @@ mod tests {
                 SECOND.semantic_identity,
                 "semanticIdentity",
             ),
-            ("target: @hello", "target: @other", "semanticIdentity"),
+            ("target = @hello", "target = @other", "semanticIdentity"),
         ] {
             let refused = refusal(&edited(canonical, from, to));
             assert_eq!(refused, Some(field), "{to}");
@@ -1189,8 +1189,8 @@ mod tests {
     #[test]
     fn a_changed_pin_moves_the_manifest_and_neither_identity() {
         let manifest = read(FIRST.manifest).expect("the fixed manifest");
-        let pinned = " linker: \"14.43.34808\"";
-        let moved = " linker: \"14.44.35207\"";
+        let pinned = " linker = \"14.43.34808\"";
+        let moved = " linker = \"14.44.35207\"";
         let changed = edited(manifest.canonical(), pinned, moved);
         let file = laid_out(&changed).expect("a layout");
         let pair = verify(file.as_bytes(), FIRST.executable, TARGET, TRIPLE);

@@ -1,7 +1,7 @@
 {
-  format: @testRun.v2
-  result: @command.testFailed
-  tests: [
-    {name: @tests.same."texts" result: @test.assertionFailed failure: {kind: @assertion assertion: "assert.equal" expected: "{kind: @record typeInfo: {kind: @declared path: @tests.same.Point seed: \"sha256:a241713529ef5c687bb019d34d6d525ab47ad2436ea44bf8c963c763f6e12052\" arguments: []} fields: {x: 1i32 y: 2i32}}" actual: "{kind: @record typeInfo: {kind: @declared path: @tests.same.Point seed: \"sha256:a241713529ef5c687bb019d34d6d525ab47ad2436ea44bf8c963c763f6e12052\" arguments: []} fields: {x: 2i32 y: 2i32}}" primarySpan: {sourceId: "tests/same.vib" start: 196u64 end: 218u64}} auditTrace: {format: @auditTrace.v2 revision: "sha256:0060e5fa94020b2234198f405204b85014f0e6e41536ce86b81873bcd7eed7ac" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
+  format = @testRun.v2
+  result = @command.testFailed
+  tests = [
+    {name = @tests.same."texts" result = @test.assertionFailed failure = {kind = @assertion assertion = "assert.equal" expected = "{kind = @record typeInfo = {kind = @declared path = @tests.same.Point seed = \"sha256:a241713529ef5c687bb019d34d6d525ab47ad2436ea44bf8c963c763f6e12052\" arguments = []} fields = {x = 1i32 y = 2i32}}" actual = "{kind = @record typeInfo = {kind = @declared path = @tests.same.Point seed = \"sha256:a241713529ef5c687bb019d34d6d525ab47ad2436ea44bf8c963c763f6e12052\" arguments = []} fields = {x = 2i32 y = 2i32}}" primarySpan = {sourceId = "tests/same.vib" start = 196u64 end = 218u64}} auditTrace = {format = @auditTrace.v2 revision = "sha256:4753c9b3e37d8b2ad26dd0dde164044dcbc63894444c92974b1fe8672c5e8b1d" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
   ]
 }

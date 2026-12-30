@@ -288,7 +288,7 @@ fn an_ambiguous_subject_is_one_invalid_plan() {
 fn a_fault_or_a_limit_answers_before_the_subject() {
     let fault = TempDir::project(
         "cli-query-fault",
-        "{format: @project.v2 package: {name: \"t\"}}",
+        "{format = @project.v2 package = {name = \"t\"}}",
         &[],
     );
     let (code, document) = query(&fault, &["@workspace"]);

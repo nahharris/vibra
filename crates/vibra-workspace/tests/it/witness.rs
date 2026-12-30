@@ -19,7 +19,7 @@ use vibra_workspace::{COMMAND_STACK, Expectations, check_snapshot, resolve_input
 use crate::support::{TempDir, capture};
 
 /// The project of the trees this file writes.
-const PROJECT: &str = "{format: @project.v2 package: {name: \"app\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}";
+const PROJECT: &str = "{format = @project.v2 package = {name = \"app\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}";
 
 /// What the witnesses of one tree rest on.
 struct Inputs {
@@ -680,9 +680,9 @@ fn atk_witness_vector_framing() {
     let bytes = vector.canonical_bytes();
     assert_eq!(bytes.len(), 255);
     assert!(
-        bytes.starts_with("{format: @witness.v2 members: [{path: @hello.main.main")
+        bytes.starts_with("{format = @witness.v2 members = [{path = @hello.main.main")
     );
-    assert!(bytes.ends_with("uses: [] choices: []}] dependencies: []}"));
+    assert!(bytes.ends_with("uses = [] choices = []}] dependencies = []}"));
     assert_eq!(
         vector.identity(),
         "sha256:9076ce3d767feabf024770671dd09ada2af942a348e3deea2e860f9e4728e326"
@@ -693,7 +693,7 @@ fn atk_witness_vector_framing() {
 
     let hello = TempDir::project(
         "witness-hello",
-        "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: [{name: @hello kind: @lib root: \"src/hello\"}] dependencies: [:]}",
+        "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @hello kind = @lib root = \"src/hello\"}] dependencies = [=]}",
         &[(
             "src/hello/main.vib",
             "use @std.process.ExitCode enduse\n\nproc main\n  returns code: ExitCode\n  do\n    return ExitCode(0u8)\nendproc\n",
@@ -1078,7 +1078,7 @@ fn a_choice_in_a_test_body_is_in_the_tests_witness() {
     let tests = "use @std.assert enduse\n\nuse @app.main.Shown enduse\n\n\
                  use @app.main.User enduse\n\n\
                  test \"renders\" do\n  \
-                 assert.true(Equatable.equal(Shown.render(User(name: \"a\")) \"a\"))\nendtest\n";
+                 assert.true(Equatable.equal(Shown.render(User(name = \"a\")) \"a\"))\nendtest\n";
     let directory = project(
         "witness-test-choice",
         &[("src/app/main.vib", app), ("tests/main.vib", tests)],

@@ -285,7 +285,7 @@ fn refuse_output_overlap_even_for_an_unselected_target_or_unused_dependency() {
     }
     let library = BINARY.replace(
         "] dependencies:",
-        " {name: @helper kind: @lib root: \".vibra-build/auxiliary\"}] dependencies:",
+        " {name = @helper kind = @lib root = \".vibra-build/auxiliary\"}] dependencies =",
     );
     let local = TempDir::project(
         "unselected",
@@ -297,10 +297,10 @@ fn refuse_output_overlap_even_for_an_unselected_target_or_unused_dependency() {
     );
     overlapping(&local, &cli, triple);
     let dependency = BINARY.replace(
-        "dependencies: [:]",
-        "dependencies: [\"helper\": {kind: @path path: \".vibra-build/helper\"}]",
+        "dependencies = [=]",
+        "dependencies = [\"helper\" = {kind = @path path = \".vibra-build/helper\"}]",
     );
-    let helper = r#"{format: @project.v2 package: {name: "helper" version: "0.1.0"} targets: [{name: @helper kind: @lib root: "src"}] dependencies: [:]}"#;
+    let helper = r#"{format = @project.v2 package = {name = "helper" version = "0.1.0"} targets = [{name = @helper kind = @lib root = "src"}] dependencies = [=]}"#;
     let external = TempDir::project(
         "unused-dependency",
         &dependency,

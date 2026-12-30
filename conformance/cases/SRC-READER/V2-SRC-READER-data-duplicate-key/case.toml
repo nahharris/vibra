@@ -13,4 +13,4 @@ verdict = "refuted"
 [[expect.diagnostics]]
 code = "@data.duplicateKey"
 level = "@error"
-span = { start = 10, end = 18 }
+span = { start = 11, end = 19 }

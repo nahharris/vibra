@@ -1,5 +1,5 @@
 let n: U64 be match value
-  case Option.some(value: text)
+  case Option.some(value = text)
     Str.length(text)
   case Option.none()
     0u64

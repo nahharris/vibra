@@ -15,7 +15,7 @@ type Celsius of I32
       takes {value: I8}
       returns converted: Result(Self I32)
       do
-        return Result.ok(value: Celsius(From.convert(value)))
+        return Result.ok(value = Celsius(From.convert(value)))
     endfn
   endimpl
 endtype

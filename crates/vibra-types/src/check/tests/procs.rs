@@ -85,12 +85,12 @@ fn the_types_document_lists_a_proc_with_its_proc_type() -> Result<(), String> {
     let document = result.types_document().unwrap_or_default();
     assert!(
         document.contains(
-            "typeInfo: {kind: @proc parameters: [@i32] labels: [:] result: @i32 \
-             effects: {roots: []}}"
+            "typeInfo = {kind = @proc parameters = [@i32] labels = [=] result = @i32 \
+             effects = {roots = []}}"
         ),
         "{document}"
     );
-    assert!(!document.contains("kind: @fn"), "{document}");
+    assert!(!document.contains("kind = @fn"), "{document}");
     Ok(())
 }
 
@@ -126,7 +126,7 @@ fn procs_as_members_generic_labelled_and_recursive() -> Result<(), String> {
         "proc scale takes {n: I32} labelled {by: I32 be 2i32} returns r: I32 do \
          return I32.add(n by) endproc\n\
          proc run returns r: I32 do let a be await scale(1i32) endlet \
-         return await scale(a by: 3i32) endproc",
+         return await scale(a by = 3i32) endproc",
     ))?;
     accepted(&with_p(
         "proc down takes {n: I32} returns r: I32 do if Ordered.greater(n 0i32) then \
@@ -153,7 +153,7 @@ fn a_proc_member_has_a_proc_identity() -> Result<(), String> {
             name,
         );
         assert!(
-            document.contains(&format!("{{declaration: \"{identity}\"")),
+            document.contains(&format!("{{declaration = \"{identity}\"")),
             "{name}: {document}"
         );
     }
@@ -184,7 +184,7 @@ fn the_operand_of_await_is_a_plan() -> Result<(), String> {
     // A `Result` holding a plan is no plan.
     let source = with_p(
         "fn wrap(T) takes {value: T} returns r: Result(T I32) do \
-         return Result.ok(value: value) endfn\n\
+         return Result.ok(value = value) endfn\n\
          proc run returns r: I32 do return await wrap(double(1i32)) endproc",
     );
     assert_eq!(

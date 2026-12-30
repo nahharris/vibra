@@ -1,6 +1,6 @@
 {
-  format: @project.v2
-  package: {name: "draft" version: "0.1.0"}
-  targets: [{name: @draft kind: @lib root: "src/draft"}]
-  dependencies: [:]
+  format = @project.v2
+  package = {name = "draft" version = "0.1.0"}
+  targets = [{name = @draft kind = @lib root = "src/draft"}]
+  dependencies = [=]
 }

@@ -83,7 +83,7 @@ fn a_dict_steps_through_its_entries_in_key_order() {
         "Iter.next([1i32: \"a\"])",
         step(entry(1, "a"), Value::Dict(Vec::new())),
     );
-    let empty = "fn empty returns r: Dict(I32 Str) do return [:] endfn";
+    let empty = "fn empty returns r: Dict(I32 Str) do return [=] endfn";
     gives(empty, ty, "Iter.next(empty())", none());
 }
 
@@ -107,7 +107,7 @@ fn the_library_iterators_step_to_a_remainder_of_their_own_type() {
     gives("", text, "Iter.next(\"\")", none());
 
     let held = "fn opened takes {b: Bytes} returns r: {U8 List(U8)} do
-        let Option.some(value: {first rest}) be Iter.next(b) else return {0u8 []} endlet
+        let Option.some(value = {first rest}) be Iter.next(b) else return {0u8 []} endlet
         let Bytes(items) be rest endlet
         return {first items}
       endfn";
@@ -137,7 +137,7 @@ fn the_library_iterators_step_to_a_remainder_of_their_own_type() {
 fn a_recursive_walk_drains_its_input_in_order() {
     let walk = "fn walk(T I) takes {source: I seen: List(T)} returns r: List(T)
         given {I: Iter(Item: T)} do
-        let Option.some(value: {item rest}) be Iter.next(source) else return seen endlet
+        let Option.some(value = {item rest}) be Iter.next(source) else return seen endlet
         return walk(rest List.append(seen item))
       endfn
       fn begin takes {xs: List(U8)} returns r: List(U8) do return walk(xs []) endfn
@@ -158,7 +158,7 @@ fn a_recursive_walk_drains_its_input_in_order() {
 fn consumers_of_one_input_are_independent() {
     agrees(
         "fn last takes {xs: List(U8) seen: U8} returns r: U8 do
-           let Option.some(value: {item rest}) be Iter.next(xs) else return seen endlet
+           let Option.some(value = {item rest}) be Iter.next(xs) else return seen endlet
            return last(rest item)
          endfn
          fn sample returns r: {U8 Option({U8 List(U8)}) Option({U8 List(U8)}) List(U8)} do

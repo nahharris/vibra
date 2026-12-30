@@ -707,7 +707,7 @@ fn one_lint_repairs_every_repeat_of_a_row() {
         (
             "V2-EFFECT-target-effects-duplicate-thrice",
             "project.vibon",
-            "effects: [@std.io.StdoutText]",
+            "effects = [@std.io.StdoutText]",
         ),
     ] {
         let directory = TempDir::new(&format!("lint-{case}"));
@@ -757,7 +757,7 @@ fn one_lint_repairs_every_repeat_of_a_row() {
 fn a_fix_after_a_trailing_comment_keeps_the_blank_line() {
     let directory = TempDir::project(
         "lint-trailing-comment",
-        "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}",
+        "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}",
         &[
             (
                 "src/app/ok.vib",
@@ -829,7 +829,7 @@ fn preview_refused_where_its_write_is() {
         let tree = |label: &str| {
             TempDir::project(
                 label,
-                "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}",
+                "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}",
                 &[("src/app/m.vib", module), ("tests/t.vib", &text)],
             )
         };

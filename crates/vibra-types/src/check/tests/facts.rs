@@ -175,7 +175,7 @@ fn a_proc_application_is_a_plan_and_its_await_has_the_plan() -> Result<(), Strin
 fn a_construction_has_its_constructor_and_result_type() -> Result<(), String> {
     let source = "type User of {name: Str id: UserId} endtype\n\
                   type UserId of U64 endtype\n\
-                  fn main returns r: User do return User(name: \"a\" id: UserId(1u64)) endfn\n";
+                  fn main returns r: User do return User(name = \"a\" id = UserId(1u64)) endfn\n";
     let result = clean(source)?;
     let fact = node(&result, source, "User(name: \"a\" id: UserId(1u64))", 0)?;
     let application = fact
@@ -621,8 +621,8 @@ fn a_member_type_argument_distinguishes_two_choices() -> Result<(), String> {
                   returns y: Self do return x endfn\nendinterface\n\
                   type Box of I32\n  impl Picker endimpl\nendtype\n\
                   fn main returns r: Box do \
-                  let a be Picker.pick(Box(1i32) spare: [1i32]) endlet \
-                  return Picker.pick(a spare: [\"s\"]) endfn\n";
+                  let a be Picker.pick(Box(1i32) spare = [1i32]) endlet \
+                  return Picker.pick(a spare = [\"s\"]) endfn\n";
     let result = clean(source)?;
     let defaults = own_edges(&result)
         .into_iter()
@@ -650,7 +650,7 @@ fn each_conformance_a_bound_rests_on_is_an_edge() -> Result<(), String> {
              endtype\n\
              fn show(T) takes {{x: T}} returns r: I32 given {{T: Sized}} do \
              return Sized.size(x) endfn\n\
-             fn main returns r: I32 do return show(Pair(a: Small(4i32) b: Flag(true))) endfn\n"
+             fn main returns r: I32 do return show(Pair(a = Small(4i32) b = Flag(true))) endfn\n"
         )
     };
     let count = |source: &str| -> Result<Vec<CheckedEdge>, String> {
@@ -734,8 +734,8 @@ fn each_slot_gives_its_context() -> Result<(), String> {
                   let g be fn takes {z: I32} returns s: I32 do return z endfn endlet \
                   if Ordered.greater(a b) then return 7i32 else return g(y) endif endfn\n\
                   fn safe takes {x: I32} returns r: Result(I32 E) \
-                  requires Ordered.greater(x 1i32) else Result.err(error: E.bad()) do \
-                  return Result.ok(value: x) endfn\n\
+                  requires Ordered.greater(x 1i32) else Result.err(error = E.bad()) do \
+                  return Result.ok(value = x) endfn\n\
                   proc main returns r: I32 do return pick(8i32) endproc\n";
     let result = check_source(SOURCE, source);
     let context = |needle: &str, nth: usize| -> Result<NodeContext, String> {
@@ -888,9 +888,9 @@ const SHAPE: &str = "type Shape\n  case circle {radius: F64}\n  case empty\nendt
 fn a_variant_pattern_has_its_pattern_fact() -> Result<(), String> {
     let source = format!(
         "{SHAPE}fn area takes {{s: Shape}} returns out: F64 do \
-         return match s case Shape.circle(radius: r) r case Shape.empty() 0.0f64 \
+         return match s case Shape.circle(radius = r) r case Shape.empty() 0.0f64 \
          endmatch endfn\n\
-         fn main returns out: Shape do return Shape.circle(radius: 2.0f64) endfn\n"
+         fn main returns out: Shape do return Shape.circle(radius = 2.0f64) endfn\n"
     );
     let result = clean(&source)?;
     let shape = declared(&result, &source, "Shape")?;
@@ -934,7 +934,7 @@ fn a_variant_pattern_has_its_pattern_fact() -> Result<(), String> {
 fn each_level_of_a_nested_pattern_has_its_pattern_fact() -> Result<(), String> {
     let source = "type Pair\n  case both {items: {I32 I32}}\n  case none\nendtype\n\
                   fn sum takes {p: Pair} returns out: I32 do \
-                  return match p case Pair.both(items: {a b}) I32.add(a b) \
+                  return match p case Pair.both(items = {a b}) I32.add(a b) \
                   case Pair.none() 0i32 endmatch endfn\n";
     let result = clean(source)?;
     let tuple = at(source, "{a b}", 0);
@@ -1668,7 +1668,7 @@ fn a_choice_in_a_test_is_an_edge_from_the_test() -> Result<(), String> {
     let tests = "use @std.assert enduse\n\nuse @app.main.Shown enduse\n\n\
                  use @app.main.User enduse\n\n\
                  test \"renders\" do\n  \
-                 assert.true(Equatable.equal(Shown.render(User(name: \"a\")) \"a\"))\nendtest\n";
+                 assert.true(Equatable.equal(Shown.render(User(name = \"a\")) \"a\"))\nendtest\n";
     let result = super::workspace(
         &[("@app.main", app)],
         &[("@tests.main", tests)],

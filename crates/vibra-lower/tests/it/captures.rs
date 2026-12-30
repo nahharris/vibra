@@ -601,7 +601,7 @@ fn indirect_defaults_run_once_in_label_order_after_written_operands() {
         fn pick returns f: Fn({U8 a: U8 b: U8 z: U8} List(U8)) do return gather endfn
         fn last returns r: U8 do return 9u8 endfn
         fn first returns r: U8 do return 1u8 endfn
-        fn sample returns r: List(U8) do return pick()(z: last() first()) endfn";
+        fn sample returns r: List(U8) do return pick()(z = last() first()) endfn";
     let program = agrees(source, bytes(&[1, 2, 3, 9]));
     for quota in [1, UNBOUNDED] {
         let ran = crate::support::stepped(&program, quota);
@@ -652,9 +652,9 @@ fn an_early_return_drops_the_held_callee_and_skips_later_arguments() {
           let k be [3u8] endlet
           let f be fn takes {x: U8 y: U8} labelled {z: U8 be 4u8} returns r: Option(U8) do
             let _ be k endlet
-            return Option.some(value: x)
+            return Option.some(value = x)
           endfn endlet
-          return f(z: 9u8 try stop() spin())
+          return f(z = 9u8 try stop() spin())
         endfn";
     agrees(
         source,

@@ -748,14 +748,14 @@ The `toolchain` record is a `@toolchain.v2` document:
 
 ```vibon
 {
-  format: @toolchain.v2
-  version: "0.0.3"
-  grammar: "sourceV2"
-  checker: "staticV2"
-  stdlib: "sha256:b0a01b9ed7965e19c20623df7700a40bbbfc397bcd89afbb80d432f9e27df3f7"
-  drivers: "systemV2"
-  policy: "scopePolicyV1"
-  registry: {major: 2u32 minor: 0u32}
+  format = @toolchain.v2
+  version = "0.0.3"
+  grammar = "sourceV2"
+  checker = "staticV2"
+  stdlib = "sha256:b0a01b9ed7965e19c20623df7700a40bbbfc397bcd89afbb80d432f9e27df3f7"
+  drivers = "systemV2"
+  policy = "scopePolicyV1"
+  registry = {major = 2u32 minor = 0u32}
 }
 ```
 
@@ -824,10 +824,10 @@ claim is the same under its renaming, as under the renaming of a positional
 parameter; a guard that names it is canonical text in `guards`, so a rename
 changes a claim exactly when a guard says so. A test performs its row and the
 runner calls it, so its claim describes it as a procedure: `signature` is
-`{binders: [] typeInfo: {kind: @proc parameters: P labels: [:] result: @void
+`{binders: [] typeInfo: {kind: @proc parameters: P labels: [=] result: @void
 effects: R}}`, where `P` is `[]`, or the type `@std.test.TestWorld` when `takes`
 is written, and `R` is the written row, the empty row when `performs` is
-omitted; `defaults` is `[:]` and `guards` is empty.
+omitted; `defaults` is `[=]` and `guards` is empty.
 
 A **target fact** is `{target: Atom effects: E bindings: B}`: the target's
 name; its admission ceiling `E`, a list of entity reference records sorted
@@ -875,50 +875,50 @@ record below has 436 canonical bytes and hashes to
 
 ```vibon
 {
-  format: @claim.v2
-  declaration: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-  kind: @proc
-  access: @public
-  signature: {
-    binders: []
-    typeInfo: {
-      kind: @proc
-      parameters: []
-      labels: [:]
-      result: {
-        kind: @declared
-        path: @std.process.ExitCode
-        seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-        arguments: []
+  format = @claim.v2
+  declaration = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+  kind = @proc
+  access = @public
+  signature = {
+    binders = []
+    typeInfo = {
+      kind = @proc
+      parameters = []
+      labels = [=]
+      result = {
+        kind = @declared
+        path = @std.process.ExitCode
+        seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+        arguments = []
       }
-      effects: {roots: []}
+      effects = {roots = []}
     }
   }
-  defaults: [:]
-  guards: []
-  implementations: []
-  targets: []
+  defaults = [=]
+  guards = []
+  implementations = []
+  targets = []
 }
 ```
 
-Its canonical bytes begin `{format: @claim.v2 declaration: "sha256:213e`
+Its canonical bytes begin `{format = @claim.v2 declaration = "sha256:213e`
 and end `implementations: [] targets: []}`. The witness record below has
 255 canonical bytes and hashes to
 `sha256:9076ce3d767feabf024770671dd09ada2af942a348e3deea2e860f9e4728e326`:
 
 ```vibon
 {
-  format: @witness.v2
-  members: [
+  format = @witness.v2
+  members = [
     {
-      path: @hello.main.main
-      declaration: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-      body: "proc main returns code: ExitCode do return ExitCode(0u8) endproc"
-      uses: []
-      choices: []
+      path = @hello.main.main
+      declaration = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      body = "proc main returns code: ExitCode do return ExitCode(0u8) endproc"
+      uses = []
+      choices = []
     }
   ]
-  dependencies: []
+  dependencies = []
 }
 ```
 
@@ -967,28 +967,28 @@ digests are placeholders:
 
 ```vibon
 {
-  format: @approval.v2
-  target: @hello
-  entry: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-  claim: "sha256:ee7305039b18bffa7745b5a96ed3790419bb8d26782a75558a3c5a354004302a"
-  bindings: [
+  format = @approval.v2
+  target = @hello
+  entry = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+  claim = "sha256:ee7305039b18bffa7745b5a96ed3790419bb8d26782a75558a3c5a354004302a"
+  bindings = [
     {
-      leaf: @out
-      recipe: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+      leaf = @out
+      recipe = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
     }
   ]
-  files: [
+  files = [
     {
-      sourceId: "project.vibon"
-      digest: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+      sourceId = "project.vibon"
+      digest = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
     }
     {
-      sourceId: "tests/main.vib"
-      digest: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+      sourceId = "tests/main.vib"
+      digest = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
     }
   ]
-  selection: [@tests.main."prints"]
-  toolchain: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+  selection = [@tests.main."prints"]
+  toolchain = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
 }
 ```
 
@@ -1375,76 +1375,76 @@ writes is a reference to the library's type:
 
 ```vibon
 {
-  format: @index.v2
-  revision: "sha256:0075c06eb6f96f9fa0cefbf0c54b96e74fc03452dfddc89767ef88c7912fcb7c"
-  declarations: [
+  format = @index.v2
+  revision = "sha256:0075c06eb6f96f9fa0cefbf0c54b96e74fc03452dfddc89767ef88c7912fcb7c"
+  declarations = [
     {
-      id: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-      kind: @proc
-      module: @hello.main
-      access: @private
-      source: {sourceId: "src/hello/main.vib" start: 34u64 end: 106u64}
-      text: "proc main returns code: ExitCode do return ExitCode(0u8) endproc"
-      facts: {
-        signature: {
-          binders: []
-          typeInfo: {
-            kind: @proc
-            parameters: []
-            labels: [:]
-            result: {
-              kind: @declared
-              path: @std.process.ExitCode
-              seed: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
-              arguments: []
+      id = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      kind = @proc
+      module = @hello.main
+      access = @private
+      source = {sourceId = "src/hello/main.vib" start = 34u64 end = 106u64}
+      text = "proc main returns code: ExitCode do return ExitCode(0u8) endproc"
+      facts = {
+        signature = {
+          binders = []
+          typeInfo = {
+            kind = @proc
+            parameters = []
+            labels = [=]
+            result = {
+              kind = @declared
+              path = @std.process.ExitCode
+              seed = "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+              arguments = []
             }
-            effects: {roots: []}
+            effects = {roots = []}
           }
         }
-        ceiling: {roots: []}
-        effects: {roots: []}
-        errors: []
-        applications: [
+        ceiling = {roots = []}
+        effects = {roots = []}
+        errors = []
+        applications = [
           {
-            source: {sourceId: "src/hello/main.vib" start: 85u64 end: 98u64}
-            kind: @constructor
-            callee: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
-            positional: [@u8]
-            labels: [:]
-            resultType: {
-              kind: @declared
-              path: @std.process.ExitCode
-              seed: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
-              arguments: []
+            source = {sourceId = "src/hello/main.vib" start = 85u64 end = 98u64}
+            kind = @constructor
+            callee = "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+            positional = [@u8]
+            labels = [=]
+            resultType = {
+              kind = @declared
+              path = @std.process.ExitCode
+              seed = "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+              arguments = []
             }
           }
         ]
-        contracts: []
-        claimIdentity: "sha256:49815f192b7130ecc3f3251f0df5644b869838d8030e14eb59c0f7281a7f118c"
-        witnessIdentity: "sha256:88c5b55f43833ad739719f7038b81994712ad116d4e075d302213df6b9e22fc7"
+        contracts = []
+        claimIdentity = "sha256:49815f192b7130ecc3f3251f0df5644b869838d8030e14eb59c0f7281a7f118c"
+        witnessIdentity = "sha256:88c5b55f43833ad739719f7038b81994712ad116d4e075d302213df6b9e22fc7"
       }
     }
     {
-      id: "sha256:41feaa245bda2bfdfb22c9683000aaeb9063b7641f409a8d08713ac38d89adb5"
-      kind: @module
-      module: @hello.main
-      source: {sourceId: "src/hello/main.vib" start: 0u64 end: 107u64}
-      text: "use @std.process.ExitCode enduse proc main returns code: ExitCode do return ExitCode(0u8) endproc"
+      id = "sha256:41feaa245bda2bfdfb22c9683000aaeb9063b7641f409a8d08713ac38d89adb5"
+      kind = @module
+      module = @hello.main
+      source = {sourceId = "src/hello/main.vib" start = 0u64 end = 107u64}
+      text = "use @std.process.ExitCode enduse proc main returns code: ExitCode do return ExitCode(0u8) endproc"
     }
   ]
-  implementations: []
-  references: [
+  implementations = []
+  references = [
     {
-      from: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-      written: "ExitCode"
-      source: {sourceId: "src/hello/main.vib" start: 60u64 end: 68u64}
-      to: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+      from = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      written = "ExitCode"
+      source = {sourceId = "src/hello/main.vib" start = 60u64 end = 68u64}
+      to = "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
     }
     {
-      from: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-      written: "ExitCode"
-      source: {sourceId: "src/hello/main.vib" start: 85u64 end: 93u64}
-      to: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+      from = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      written = "ExitCode"
+      source = {sourceId = "src/hello/main.vib" start = 85u64 end = 93u64}
+      to = "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
     }
   ]
 }
@@ -1804,13 +1804,13 @@ The pin is a UTF-8 record with LF endings and a final LF. Use this form,
 replacing A, D, I and E by lowercase SHA-256 hex of those four inputs in
 order.
 
-```text
+```vibon
 {
-  format: @developmentRuntime.v1
-  archivePin: "sha256:A"
-  runtime: "sha256:D"
-  imports: "sha256:I"
-  entry: "sha256:E"
+  format = @developmentRuntime.v1
+  archivePin = "sha256:A"
+  runtime = "sha256:D"
+  imports = "sha256:I"
+  entry = "sha256:E"
 }
 ```
 

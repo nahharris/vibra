@@ -307,13 +307,13 @@ fn a_self_result_is_reboxed() {
     let set = CheckedModuleSet::try_new(counter_parts(main)).unwrap();
     let execution = run(&program(set, BASE + 1), MemoryBudget::DEFAULT).unwrap();
     let ty = format!(
-        "{{kind: @interface path: @test.counter.Counter seed: \"{SEED}\" arguments: [] choices: [:]}}"
+        "{{kind = @interface path = @test.counter.Counter seed = \"{SEED}\" arguments = [] choices = [=]}}"
     );
     assert_eq!(
         execution.canonical,
         format!(
-            "{{format: @value.v2 typeInfo: {ty} value: \
-             {{kind: @interface held: {{format: @value.v2 typeInfo: @u64 value: 4u64}}}}}}"
+            "{{format = @value.v2 typeInfo = {ty} value = \
+             {{kind = @interface held = {{format = @value.v2 typeInfo = @u64 value = 4u64}}}}}}"
         )
     );
 }

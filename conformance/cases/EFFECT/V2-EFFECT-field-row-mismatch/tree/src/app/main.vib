@@ -30,4 +30,4 @@ endproc
 proc emit takes {line: Str sink: Proc({Str} Void {Log})} returns d: Void performs {Log} do return await sink(line) endproc
 proc quiet takes {line: Str} returns d: Void do return void endproc
 type Hooks of {onLine: Proc({Str} Void {Log})} endtype
-fn make returns h: Hooks do return Hooks(onLine: quiet) endfn
+fn make returns h: Hooks do return Hooks(onLine = quiet) endfn

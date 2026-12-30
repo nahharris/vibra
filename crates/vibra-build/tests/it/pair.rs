@@ -19,7 +19,7 @@ use crate::discovery::Tree;
 use crate::image::descriptor;
 use crate::linked::{ended, run, stage_probe};
 
-const PROJECT: &str = r#"{format: @project.v2 package: {name: "hello" version: "0.1.0"} targets: [{name: @app kind: @bin root: "src/app" entry: @app.main.main effects: [] grants: [:]}] dependencies: [:]}
+const PROJECT: &str = r#"{format = @project.v2 package = {name = "hello" version = "0.1.0"} targets = [{name = @app kind = @bin root = "src/app" entry = @app.main.main effects = [] grants = [=]}] dependencies = [=]}
 "#;
 
 const MAIN: &str = "use @std.process.ExitCode enduse\n\n\
@@ -109,7 +109,7 @@ fn exercise_installation(profile: &Profile) {
     let harness = archive(ArchiveProfile::Harness).unwrap();
     let hash = digest(&fs::read(&system).unwrap());
     let record = format!(
-        "{{\n  format: @archivePin.v1\n  triple: \"{triple}\"\n  digest: \"{hash}\"\n}}\n"
+        "{{\n  format = @archivePin.v1\n  triple = \"{triple}\"\n  digest = \"{hash}\"\n}}\n"
     );
     let build = |name: &str| produce_pair(snapshot, &prepared, triple, Path::new(name));
     let refused = |name: &str, expected| {
@@ -162,7 +162,7 @@ fn exercise_installation(profile: &Profile) {
         ),
         (
             "duplicate-pin-field",
-            record.replace("  digest:", &format!("  digest: \"{hash}\"\n  digest:")),
+            record.replace("  digest:", &format!("  digest = \"{hash}\"\n  digest =")),
         ),
         ("noncanonical-pin", record.trim_end().to_owned()),
     ] {
@@ -232,7 +232,7 @@ fn exercise_installation(profile: &Profile) {
         assert!(text.contains(version.as_str()));
     }
     for (key, value) in profile.target.flags() {
-        let flag = format!("\"{key}\": \"{value}\"");
+        let flag = format!("\"{key}\" = \"{value}\"");
         assert!(text.contains(&flag), "{key}");
     }
     assert!(manifest::verify(&file, b"wrong", "@app", triple).is_err());

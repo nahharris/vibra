@@ -15,7 +15,7 @@ use vibra_workspace::{Discovery, WorkspaceCapture};
 
 use crate::support::TempDir;
 
-const PROJECT: &str = "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}\n";
+const PROJECT: &str = "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}\n";
 
 const MAIN: &str = "src/app/main.vib";
 

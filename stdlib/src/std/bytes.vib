@@ -52,10 +52,10 @@ type Bytes of List(U8)
       returns step: Option({Item Self})
       do
         let Bytes(items) be value endlet
-        let Option.some(value: {first rest}) be Iter.next(items) else
+        let Option.some(value = {first rest}) be Iter.next(items) else
           return Option.none()
         endlet
-        return Option.some(value: {first Bytes(rest)})
+        return Option.some(value = {first Bytes(rest)})
     endfn
   endimpl
 endtype

@@ -140,7 +140,7 @@ fn a_run_qualifies_the_target_of_this_host_alone() {
 
     let path = cases.join("RUNTIME").join(ID).join("target-run.vibon");
     let text = std::fs::read_to_string(&path).expect("the expectation reads");
-    let altered = text.replacen("value: \"hello\"", "value: \"goodbye\"", 1);
+    let altered = text.replacen("value = \"hello\"", "value = \"goodbye\"", 1);
     assert_ne!(altered, text);
     std::fs::write(&path, altered).expect("the copy is written");
     let (status, stdout, _) = qualify(&cases, host);
@@ -149,7 +149,7 @@ fn a_run_qualifies_the_target_of_this_host_alone() {
     assert!(stdout.contains(&named), "{stdout}");
     std::fs::write(&path, text).expect("the copy is restored");
     let (status, stdout, stderr) = qualify(&cases, host);
-    assert_eq!(status, Some(0), "restored: {stdout}{stderr}");
+    assert_eq!(status, Some(0), "restored = {stdout}{stderr}");
 }
 
 /// A host of a supported platform must have its target, whatever the build
@@ -464,14 +464,14 @@ fn a_wrong_native_origin_fails_the_target_at_either_quota() {
     assert!(faults("", "", None).is_empty());
     for (before, after, field) in [
         (
-            "sourceId: \"src/app/main.vib\"",
-            "sourceId: \"src/app/wrong.vib\"",
+            "sourceId = \"src/app/main.vib\"",
+            "sourceId = \"src/app/wrong.vib\"",
             "origin.sourceId",
         ),
         ("start: 837u64", "start: 838u64", "origin.start"),
         ("end: 869u64", "end: 868u64", "origin.end"),
         (
-            "origin: {sourceId: \"src/app/main.vib\" start: 837u64 end: 869u64}",
+            "origin = {sourceId = \"src/app/main.vib\" start = 837u64 end = 869u64}",
             "",
             "origin",
         ),

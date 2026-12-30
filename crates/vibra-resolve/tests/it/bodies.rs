@@ -88,7 +88,7 @@ fn a_binding_of_a_do_block_ends_with_it() {
 
 #[test]
 fn a_binding_of_an_arm_ends_with_it() {
-    let text = "fn f takes {o: Option(I32)} returns r: I32 do match o case Option.some(value: v) return v case Option.none() return v endmatch endfn\n";
+    let text = "fn f takes {o: Option(I32)} returns r: I32 do match o case Option.some(value = v) return v case Option.none() return v endmatch endfn\n";
     assert_one(
         &resolve_main(text),
         C::NameUnknownSymbol,
@@ -135,13 +135,13 @@ fn an_anonymous_callable_sees_an_enclosing_local() {
 
 #[test]
 fn a_fallback_binds_in_its_own_scope_before_the_pattern_binds() {
-    let text = "fn f takes {o: Option(I32)} returns r: I32 do let Option.some(value: z) be o else do let z be 1i32 endlet return z enddo endlet return z endfn\n";
+    let text = "fn f takes {o: Option(I32)} returns r: I32 do let Option.some(value = z) be o else do let z be 1i32 endlet return z enddo endlet return z endfn\n";
     assert_clean(&resolve_main(text));
 }
 
 #[test]
 fn a_let_else_binder_is_not_visible_in_its_value() {
-    let text = "fn f takes {o: Option(I32)} returns r: I32 do let Option.some(value: x) be x else return 0i32 endlet return x endfn\n";
+    let text = "fn f takes {o: Option(I32)} returns r: I32 do let Option.some(value = x) be x else return 0i32 endlet return x endfn\n";
     assert_one(
         &resolve_main(text),
         C::NameUnknownSymbol,
@@ -163,7 +163,7 @@ fn f
       let b be a endlet
       return b
     else
-      let Option.some(value: c) be Option.some(value: q) else
+      let Option.some(value = c) be Option.some(value = q) else
         return a
       endlet
       return c
@@ -230,7 +230,7 @@ let zero: I32 be 0i32 endlet
 fn each_visible_name_has_its_binders_span() {
     let text = "fn f takes {x: Option(I32)} returns r: I32 do\n  \
                 let a be 1i32 endlet\n  \
-                return match x\n    case Option.some(value: n) n\n    \
+                return match x\n    case Option.some(value = n) n\n    \
                 case Option.none() a\n  endmatch\nendfn\n";
     let resolution = resolve_main(text);
     assert_clean(&resolution);
@@ -431,7 +431,7 @@ fn true_and_false_are_constant_patterns() {
 
 #[test]
 fn a_constant_reaches_through_names_and_constructions() {
-    let text = "type Point of {x: I32} endtype\nlet origin: Point be Point(x: zero) endlet\nlet zero: I32 be other endlet\nlet other: I32 be 0i32 endlet\nfn f takes {p: Point} returns r: I32 do match p case origin return 1i32 case _ return 0i32 endmatch endfn\n";
+    let text = "type Point of {x: I32} endtype\nlet origin: Point be Point(x = zero) endlet\nlet zero: I32 be other endlet\nlet other: I32 be 0i32 endlet\nfn f takes {p: Point} returns r: I32 do match p case origin return 1i32 case _ return 0i32 endmatch endfn\n";
     assert_clean(&resolve_main(text));
 }
 
@@ -509,7 +509,7 @@ fn a_prelude_spelling_is_reserved_at_every_binder_site_and_still_binds() {
             name,
         );
         let fallback = format!(
-            "fn f takes {{o: Option(I32)}} returns r: I32 do let Option.some(value: {name}) be o else return 0i32 endlet return {name} endfn\n"
+            "fn f takes {{o: Option(I32)}} returns r: I32 do let Option.some(value = {name}) be o else return 0i32 endlet return {name} endfn\n"
         );
         reserved(
             &fallback,
@@ -517,7 +517,7 @@ fn a_prelude_spelling_is_reserved_at_every_binder_site_and_still_binds() {
             name,
         );
         let arm = format!(
-            "fn f takes {{o: Option(I32)}} returns r: I32 do match o case Option.some(value: {name}) return {name} case _ return 0i32 endmatch endfn\n"
+            "fn f takes {{o: Option(I32)}} returns r: I32 do match o case Option.some(value = {name}) return {name} case _ return 0i32 endmatch endfn\n"
         );
         reserved(
             &arm,
@@ -600,7 +600,7 @@ fn a_local_s_later_parts_are_field_reads() {
 
 #[test]
 fn a_module_value_s_later_parts_are_field_reads() {
-    let text = "type Point of {x: I32} endtype\nlet origin: Point be Point(x: 0i32) endlet\nfn f returns r: I32 do return origin.x endfn\n";
+    let text = "type Point of {x: I32} endtype\nlet origin: Point be Point(x = 0i32) endlet\nfn f returns r: I32 do return origin.x endfn\n";
     let resolution = resolve_main(text);
     assert_clean(&resolution);
     assert!(has_reference(

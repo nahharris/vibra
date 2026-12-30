@@ -32,12 +32,12 @@ proc main
   returns code: ExitCode
   performs {DirReadText}
   do
-    let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
+    let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet
     let plan be DirReadText.read(notes at) endlet
-    let Result.ok(value: _) be await plan else return ExitCode(1u8) endlet
-    let Result.ok(value: _) be await plan else return ExitCode(2u8) endlet
-    let Option.some(value: held) be extra else return ExitCode(3u8) endlet
-    let Result.err(error: FsError.notFound()) be await DirReadText.read(held at) else
+    let Result.ok(value = _) be await plan else return ExitCode(1u8) endlet
+    let Result.ok(value = _) be await plan else return ExitCode(2u8) endlet
+    let Option.some(value = held) be extra else return ExitCode(3u8) endlet
+    let Result.err(error = FsError.notFound()) be await DirReadText.read(held at) else
       return ExitCode(0u8)
     endlet
     return ExitCode(4u8)
@@ -59,11 +59,11 @@ fn world(directories: &[&str], files: &[&str]) -> HostWorld {
     let files = if files.is_empty() {
         String::new()
     } else {
-        format!("files: [{files}]")
+        format!("files = [{files}]")
     };
     let text = format!(
-        "{{format: @hostWorld.v2 directories: [{directories}] {files} \
-         args: [\"/notes\" \"/extra\"]}}"
+        "{{format = @hostWorld.v2 directories = [{directories}] {files} \
+         args = [\"/notes\" \"/extra\"]}}"
     );
     decode_world(Some("world.vibon"), text.as_bytes())
         .unwrap_or_else(|diagnostics| panic!("{text}\n{diagnostics:?}"))
@@ -135,7 +135,7 @@ fn a_read_end_to_end() {
         ("", &both[1..], &files[1..], None, 0),
         // Each await of the plan is one invocation of the grant. The second
         // cannot reserve one, so nothing is dispatched and no event is kept.
-        ("limits: {invocations: 1u64}", &both, &files, Some(2), 1),
+        ("limits = {invocations = 1u64}", &both, &files, Some(2), 1),
     ] {
         let target = target(
             &project(EFFECTS, &directories(&["notes", "extra"], limits)),
@@ -164,10 +164,10 @@ fn a_reply_matches_the_patterns_of_the_checked_error_type() {
                 proc main takes {{args: EnvReadArgs notes: DirReadText}}
                   returns code: ExitCode performs {{DirReadText}}
                   do
-                    let Result.ok(value: at) be RelativePath([\"{name}\"]) endlet
+                    let Result.ok(value = at) be RelativePath([\"{name}\"]) endlet
                     let got be await DirReadText.read(notes at) endlet
-                    let Result.err(error: FsError.denied()) be got else
-                      let Result.err(error: FsError.notFound()) be got else
+                    let Result.err(error = FsError.denied()) be got else
+                      let Result.err(error = FsError.notFound()) be got else
                         return ExitCode(0u8)
                       endlet
                       return ExitCode(1u8)

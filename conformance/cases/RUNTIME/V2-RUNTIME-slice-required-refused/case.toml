@@ -17,4 +17,4 @@ targetRun = "target-run.vibon"
 code = "@grant.requiredUnavailable"
 level = "@error"
 source = "project.vibon"
-span = { start = 283, end = 561 }
+span = { start = 300, end = 596 }

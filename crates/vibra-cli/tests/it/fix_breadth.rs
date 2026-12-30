@@ -46,11 +46,11 @@ const MISTAKE: &str = "fn other\n  returns n: I32\n  visibility @public\n  do\n 
 
 /// A module whose row names one interface twice: `@effect.duplicateRoot`,
 /// with its safe fix.
-const DUPLICATE: &str = "use @std.fs.DirReadText enduse\n\nuse @std.fs.FsError enduse\n\nuse @std.fs.RelativePath enduse\n\nproc read\n  takes {reader: DirReadText}\n  returns text: Result(Str FsError)\n  performs {DirReadText DirReadText}\n  do\n    let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet\n    return await DirReadText.read(reader at)\nendproc\n";
+const DUPLICATE: &str = "use @std.fs.DirReadText enduse\n\nuse @std.fs.FsError enduse\n\nuse @std.fs.RelativePath enduse\n\nproc read\n  takes {reader: DirReadText}\n  returns text: Result(Str FsError)\n  performs {DirReadText DirReadText}\n  do\n    let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet\n    return await DirReadText.read(reader at)\nendproc\n";
 
 /// A module that reads the private representation of a type of `@std.iter`:
 /// `@name.inaccessibleRepresentation`, related to the type's name there.
-const PRIVATE: &str = "use @std.iter.MappedIter enduse\n\nfn f\n  takes {m: MappedIter(I32 I32)}\n  returns r: I32\n  visibility @public\n  do\n    let MappedIter(source: s f: g) be m endlet\n    return 1i32\nendfn\n";
+const PRIVATE: &str = "use @std.iter.MappedIter enduse\n\nfn f\n  takes {m: MappedIter(I32 I32)}\n  returns r: I32\n  visibility @public\n  do\n    let MappedIter(source = s f = g) be m endlet\n    return 1i32\nendfn\n";
 
 /// Asserts that `document` answers a plan whose result has `expected`, the
 /// diagnostics `check` renders for that result, and no trap.
@@ -118,7 +118,11 @@ fn atk_fix_breadth_render_std_related_tree() {
     let lines: [&[&str]; 4] = [
         &["edit", "rename", "@app.m.two", "second"],
         &["edit", "imports", "src/app/m.vib"],
-        &["edit", "plan", "[{kind: @format path: \"src/app/m.vib\"}]"],
+        &[
+            "edit",
+            "plan",
+            "[{kind = @format path = \"src/app/m.vib\"}]",
+        ],
         &[
             "edit",
             "replace",
@@ -521,7 +525,7 @@ fn atk_fix_breadth_missing_import_assert_bound() {
 }
 
 /// The project file of the package `util`, a library `@util`.
-const UTIL_PROJECT: &str = "{format: @project.v2 package: {name: \"util\" version: \"0.1.0\"} targets: [{name: @util kind: @lib root: \"src/util\"}] dependencies: [:]}\n";
+const UTIL_PROJECT: &str = "{format = @project.v2 package = {name = \"util\" version = \"0.1.0\"} targets = [{name = @util kind = @lib root = \"src/util\"}] dependencies = [=]}\n";
 
 /// The module `@util.n`, whose `one` the rename renames.
 const UTIL_N: &str =
@@ -543,7 +547,7 @@ fn v2_tool_fix_rename_path_dependency() {
     let app = caller("two");
     let tree = TempDir::project(
         "rb06-path",
-        "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [\"util\": {kind: @path path: \"util\"}]}",
+        "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [\"util\" = {kind = @path path = \"util\"}]}",
         &[
             ("util/project.vibon", UTIL_PROJECT),
             ("util/src/util/n.vib", UTIL_N),
@@ -575,13 +579,13 @@ fn v2_tool_fix_rename_path_dependency_chain() {
     let more = caller("three");
     let tree = TempDir::project(
         "rb06-chain",
-        "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [\"more\": {kind: @path path: \"more\"} \"util\": {kind: @path path: \"util\"}]}",
+        "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [\"more\" = {kind = @path path = \"more\"} \"util\" = {kind = @path path = \"util\"}]}",
         &[
             ("util/project.vibon", UTIL_PROJECT),
             ("util/src/util/n.vib", UTIL_N),
             (
                 "more/project.vibon",
-                "{format: @project.v2 package: {name: \"more\" version: \"0.1.0\"} targets: [{name: @more kind: @lib root: \"src/more\"}] dependencies: [\"util\": {kind: @path path: \"../util\"}]}\n",
+                "{format = @project.v2 package = {name = \"more\" version = \"0.1.0\"} targets = [{name = @more kind = @lib root = \"src/more\"}] dependencies = [\"util\" = {kind = @path path = \"../util\"}]}\n",
             ),
             ("more/src/more/k.vib", &more),
             ("src/app/m.vib", &app),
@@ -613,7 +617,7 @@ fn v2_tool_fix_rename_path_dependency_chain() {
 fn v2_tool_fix_rename_path_dependency_voids() {
     let tree = TempDir::project(
         "rb06-voids",
-        "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"} {name: @hello kind: @bin root: \"src/hello\" entry: @hello.main.main effects: [] grants: [:]}] dependencies: [\"util\": {kind: @path path: \"util\"}]}",
+        "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"} {name = @hello kind = @bin root = \"src/hello\" entry = @hello.main.main effects = [] grants = [=]}] dependencies = [\"util\" = {kind = @path path = \"util\"}]}",
         &[
             ("util/project.vibon", UTIL_PROJECT),
             ("util/src/util/n.vib", UTIL_N),
@@ -649,12 +653,12 @@ fn v2_tool_fix_rename_path_dependency_voids() {
 /// `entry` and `effects` are `entry` and `effects`, in canonical form.
 fn canonical_project(entry: &str, effects: &str) -> String {
     format!(
-        "{{\n  format: @project.v2\n  package: {{name: \"t\" version: \"0.1.0\"}}\n  targets: [\n    {{\n      name: @app\n      kind: @bin\n      root: \"src/app\"\n      entry: {entry}\n      effects: {effects}\n      grants: [:]\n    }}\n  ]\n  dependencies: [:]\n}}\n"
+        "{{\n  format = @project.v2\n  package = {{name = \"t\" version = \"0.1.0\"}}\n  targets = [\n    {{\n      name = @app\n      kind = @bin\n      root = \"src/app\"\n      entry = {entry}\n      effects = {effects}\n      grants = [=]\n    }}\n  ]\n  dependencies = [=]\n}}\n"
     )
 }
 
 /// The review's project file of that target, on one line: not canonical.
-const ONE_LINE_PROJECT: &str = "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @bin root: \"src/app\" entry: @app.main.main effects: [] grants: [:]}] dependencies: [:]}";
+const ONE_LINE_PROJECT: &str = "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main effects = [] grants = [=]}] dependencies = [=]}";
 
 /// The review's entry module.
 const ENTRY: &str = "use @std.process.ExitCode enduse\n\nproc main\n  returns code: ExitCode\n  visibility @public\n  do\n    return ExitCode(0u8)\nendproc\n";
@@ -781,7 +785,7 @@ fn v2_tool_fix_rename_entry_voids() {
 
 /// The entry module of a target whose ceiling names a local operation
 /// interface `Log`.
-const LOGGING: &str = "use @std.process.ExitCode enduse\n\ninterface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\nendinterface\n\ntype Memory of {lines: List(Str)}\n  impl Log\n    proc append takes {log: Self entry: Str} returns done: Void do return void endproc\n  endimpl\nendtype\n\nlet memory: Memory be Memory(lines: []) endlet\nproc main returns code: ExitCode performs {Log} do\n  await Log.append(memory \"start\")\n  return ExitCode(0u8)\nendproc\n";
+const LOGGING: &str = "use @std.process.ExitCode enduse\n\ninterface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\nendinterface\n\ntype Memory of {lines: List(Str)}\n  impl Log\n    proc append takes {log: Self entry: Str} returns done: Void do return void endproc\n  endimpl\nendtype\n\nlet memory: Memory be Memory(lines = []) endlet\nproc main returns code: ExitCode performs {Log} do\n  await Log.append(memory \"start\")\n  return ExitCode(0u8)\nendproc\n";
 
 /// `V2-TOOL-fix-rename-effects-entry` (RB-18): an entry of a target's
 /// `effects` list resolves to the operation interface it names, so the
@@ -848,7 +852,7 @@ fn v2_tool_fix_imports_insert_composed() {
         let insert = format!(
             "{{kind: @insert subject: {module} text: \"fn four returns n: I32 do return 4i32 endfn\"}}"
         );
-        let imports = format!("{{kind: @imports path: \"{path}\"}}");
+        let imports = format!("{{kind = @imports path = \"{path}\"}}");
         for (order, plan) in [
             ("insert first", pair(&insert, &imports)),
             ("imports first", pair(&imports, &insert)),
@@ -864,7 +868,7 @@ fn v2_tool_fix_imports_insert_composed() {
     let tree = slots_tree("rb20-replace");
     let plan = pair(
         "{kind: @insert subject: @app.m text: \"fn four returns n: I32 do return 4i32 endfn\"}",
-        "{kind: @replace subject: @app.m.two.do text: \"return 2i32\"}",
+        "{kind = @replace subject = @app.m.two.do text = \"return 2i32\"}",
     );
     let (code, document) = json_line(&tree, &["edit", "plan", &plan]);
     assert_eq!(code, 0, "{document}");
@@ -881,9 +885,9 @@ fn v2_tool_fix_imports_insert_use_invalid() {
         ("@app.s", "src/app/s.vib", SORTED),
     ] {
         let insert = format!(
-            "{{kind: @insert subject: {module} text: \"use @std.fs.FsError enduse\"}}"
+            "{{kind = @insert subject = {module} text = \"use @std.fs.FsError enduse\"}}"
         );
-        let imports = format!("{{kind: @imports path: \"{path}\"}}");
+        let imports = format!("{{kind = @imports path = \"{path}\"}}");
         for (order, plan) in [
             ("insert first", pair(&insert, &imports)),
             ("imports first", pair(&imports, &insert)),

@@ -146,7 +146,7 @@ proc readTextAfter
     let chunk be try await StdinText.read(input 65536u64) endlet
     match chunk
       case ""
-        return Result.ok(value: read)
+        return Result.ok(value = read)
       case _
         return await readTextAfter(input Str.concat(read chunk))
     endmatch
@@ -160,7 +160,7 @@ proc readBytesAfter
   do
     let chunk be try await StdinBytes.read(input 65536u64) endlet
     if Equatable.equal(Bytes.length(chunk) 0u64) then
-      return Result.ok(value: read)
+      return Result.ok(value = read)
     else
       return await readBytesAfter(input Bytes.concat(read chunk))
     endif

@@ -327,7 +327,7 @@ fn verifies(pair: &Pair) -> bool {
 fn for_linux() -> Pair {
     let pair = first();
     let read = crate::manifest::read(&pair.manifest).unwrap();
-    let mut portable = String::from("{format: @buildIdentity.v2");
+    let mut portable = String::from("{format = @buildIdentity.v2");
     for field in PORTABLE {
         let value = read.slice(field).unwrap();
         portable.push_str(&format!(" {field}: {value}"));
@@ -355,9 +355,9 @@ fn selection(name: &str, pair: &Pair) -> String {
     let executable = digest(&pair.executable);
     let manifest = digest(&pair.manifest);
     format!(
-        "{{\n  format: @buildSelection.v1\n  target: {TARGET}\n  \
-         triple: \"{TRIPLE}\"\n  generation: \"{name}\"\n  \
-         executableDigest: \"{executable}\"\n  manifestDigest: \"{manifest}\"\n}}\n"
+        "{{\n  format = @buildSelection.v1\n  target = {TARGET}\n  \
+         triple = \"{TRIPLE}\"\n  generation = \"{name}\"\n  \
+         executableDigest = \"{executable}\"\n  manifestDigest = \"{manifest}\"\n}}\n"
     )
 }
 
@@ -375,14 +375,14 @@ fn malformed_records(record: &str) -> [(&'static str, String); 3] {
         ),
         (
             "duplicate field",
-            record.replace("  target:", &format!("  target: {TARGET}\n  target:")),
+            record.replace("  target:", &format!("  target = {TARGET}\n  target =")),
         ),
     ]
 }
 
 /// Whether the selection file `record` names the generation `name`.
 fn selects(record: Option<&[u8]>, name: &str) -> bool {
-    let field = format!("generation: \"{name}\"\n");
+    let field = format!("generation = \"{name}\"\n");
     record.is_some_and(|record| String::from_utf8_lossy(record).contains(&field))
 }
 
