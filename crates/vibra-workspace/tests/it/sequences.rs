@@ -43,9 +43,7 @@ pub(crate) fn module(shape: &str, n: usize) -> (String, i64) {
     let expected = match shape {
         // `a0` is 1, each later `a` one more: `f` is `a0 + a(n-1)`.
         "lets" => {
-            text.push_str(
-                "fn f {} r: I32 visibility @public do\n  let a0 = 1i32\n",
-            );
+            text.push_str("fn f {} r: I32 visibility @public do\n  let a0 = 1i32\n");
             for k in 1..n {
                 let _ = writeln!(text, "  let a{k} = I32.add(a{} 1i32)", k - 1);
             }
@@ -69,9 +67,7 @@ pub(crate) fn module(shape: &str, n: usize) -> (String, i64) {
         }
         // `n` statements that each read the first binding, then the result.
         "statements" => {
-            text.push_str(
-                "fn f {} r: I32 visibility @public do\n  let a0 = 2i32\n",
-            );
+            text.push_str("fn f {} r: I32 visibility @public do\n  let a0 = 2i32\n");
             for _ in 0..n {
                 text.push_str("  if Equatable.equal(a0 0i32) then return 0i32 endif\n");
             }
@@ -87,7 +83,7 @@ pub(crate) fn module(shape: &str, n: usize) -> (String, i64) {
             text.push_str("] endlet\n");
             let _ = writeln!(
                 text,
-                "fn f {} r: I32 visibility @public do\n  let (Option.some value = first) = (x 0u64) otherwise return 0i32 endlet\n  let (Option.some value = last) = (x {}u64) otherwise return 0i32 endlet\n  return (I32.add first last)\nendfn",
+                "fn f {{}} r: I32 visibility @public do\n  let (Option.some value = first) = (x 0u64) otherwise return 0i32 endlet\n  let (Option.some value = last) = (x {}u64) otherwise return 0i32 endlet\n  return (I32.add first last)\nendfn",
                 n - 1
             );
             i64::try_from(n - 1).expect("a size")
@@ -101,7 +97,7 @@ pub(crate) fn module(shape: &str, n: usize) -> (String, i64) {
             text.push_str("  case _ 0i32\nendmatch endfn\n");
             let _ = writeln!(
                 text,
-                "fn f {} r: I32 visibility @public do return (I32.add (g 0i32) (g {}i32)) endfn",
+                "fn f {{}} r: I32 visibility @public do return (I32.add (g 0i32) (g {}i32)) endfn",
                 n - 1
             );
             i64::try_from(n - 1).expect("a size")
@@ -123,7 +119,7 @@ fn project(shape: &str, n: usize) -> TempDir {
     directory.write(
         "tests/main.vib",
         &format!(
-            "use @std.assert\n\nuse @app.main\n\ntest \"f\" {} do assert.equal(main.f() {expected}i32) endtest\n"
+            "use @std.assert\n\nuse @app.main\n\ntest \"f\" {{}} do assert.equal(main.f() {expected}i32) endtest\n"
         ),
     );
     directory

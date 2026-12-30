@@ -180,9 +180,23 @@ in the preceding combined run. This checks interpreter behavior. Native
 lowering of the temporary subject slot and repeated binder use remains to
 be qualified.
 
+## Declaration tails and ordered contracts
+
+The chapter example and admissibility checks passed after the declaration
+migration. `cargo check --offline --tests --workspace` compiled all test
+targets. The three selected `vibra-types` tests (`ordered_preconditions`
+and `guarded_cases`) passed. The runtime probes check first failure,
+skipping postconditions and the successful path for lambdas and functions.
+The static test checks independent obligations at the same call span.
+
+Of 174 uncached `CONTRACT-` cases, 98 initially failed. Corrected missing
+typed closers and updated diagnostic spans. For the changed type snapshots,
+removing only byte offsets produced equal documents. The next combined
+run left four related spans to fix and those four then passed in isolation.
+This evidence precedes the contextual keyword changes.
+
 ## Remaining checks
 
 Revisit fixtures with embedded source, edits, origin maps, approvals and
-build identities after the source cutover. The grammar table and source
-chapter examples still require the new source reader. Re-run the focused
+build identities after the source cutover. Re-run the focused
 checks on the combined revision before accepting either step.

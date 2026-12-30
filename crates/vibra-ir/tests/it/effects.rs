@@ -98,7 +98,7 @@ fn function(name: &str, ty: Type, body: Node, slot_count: usize) -> CheckedFunct
         signature: SignatureRecord::new(Vec::new(), ty).unwrap(),
         defaults: Vec::new(),
         body: FunctionBody::Expr(Box::new(body)),
-        entry_guard: None,
+        entry_guard: Vec::new(),
         exit_guard: None,
         slot_count,
         origin: origin(),
@@ -245,7 +245,7 @@ fn await_in_a_fn_closure_inside_a_procedure() {
             },
             Vec::new(),
         )),
-        entry_guard: None,
+        entry_guard: Vec::new(),
         exit_guard: None,
     };
     let body = node(Expr::Let {
@@ -487,7 +487,7 @@ fn host_function(name: &str, record: SignatureRecord) -> CheckedFunction {
         signature: record,
         defaults: Vec::new(),
         body: FunctionBody::Host(HostBinding::Operation(HostOp::FsReadText)),
-        entry_guard: None,
+        entry_guard: Vec::new(),
         exit_guard: None,
         slot_count: 2,
         origin: origin(),

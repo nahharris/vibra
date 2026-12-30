@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@contract.unsupportedPredicate"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 36, end = 44 }
+span = { start = 37, end = 46 }

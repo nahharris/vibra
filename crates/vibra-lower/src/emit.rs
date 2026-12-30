@@ -218,7 +218,7 @@ pub(super) fn program(
                 Frame::new(shared, name, scope, None, taken, None)?.body(
                     &mut origins,
                     Input::Default(&node),
-                    None,
+                    &[],
                     None,
                     0..0,
                 )?
@@ -232,7 +232,7 @@ pub(super) fn program(
                 Frame::new(shared, name, scope, Some(env), 1, None)?.body(
                     &mut origins,
                     Input::Default(&node),
-                    None,
+                    &[],
                     None,
                     0..0,
                 )?
@@ -835,7 +835,7 @@ impl<'a> Frame<'a> {
         frame.body(
             origins,
             Input::Source(&closure.body),
-            closure.entry_guard.as_ref(),
+            closure.entry_guard.as_slice(),
             closure.exit_guard.as_ref(),
             0..params,
         )
@@ -887,7 +887,7 @@ impl<'a> Frame<'a> {
                     &function.name,
                     body,
                     index(params.count())?,
-                    function.entry_guard.as_ref(),
+                    function.entry_guard.as_slice(),
                     function.exit_guard.as_ref(),
                     Scope::of(function),
                 )
@@ -899,7 +899,7 @@ impl<'a> Frame<'a> {
                     &global.name,
                     Input::Source(&global.initializer),
                     0,
-                    None,
+                    &[][..],
                     None,
                     Scope::default(),
                 )
@@ -937,14 +937,14 @@ impl<'a> Frame<'a> {
         mut self,
         origins: &mut Vec<SourceOrigin>,
         body: Input<'a>,
-        entry: Option<&'a Guard>,
+        entry: &'a [Guard],
         exit: Option<&'a ExitGuard>,
         operands: Range<u32>,
     ) -> Result<Function> {
         let operands = || operands.clone().map(Slot);
         self.bindings = operands().enumerate().collect();
         let mut frame = self;
-        if let Some(guard) = entry {
+        for guard in entry {
             frame.guard(guard)?;
         }
         let dst = frame.slot()?;

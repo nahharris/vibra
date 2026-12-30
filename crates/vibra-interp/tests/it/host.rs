@@ -465,7 +465,7 @@ fn host_function(name: &str, ty: Type, binding: HostBinding) -> CheckedFunction 
         signature: member_signature(ty),
         defaults,
         body: FunctionBody::Host(binding),
-        entry_guard: None,
+        entry_guard: Vec::new(),
         exit_guard: None,
         slot_count,
         origin: origin(),

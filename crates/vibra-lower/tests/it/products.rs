@@ -401,7 +401,7 @@ fn an_operand_that_returns_ends_the_product_early() {
     let source = |absent: &str| {
         format!(
             "{TRACED}
-            fn text {} r: Str do return \"held\" endfn
+            fn text {{}} r: Str do return \"held\" endfn
             fn absent returns r: (Option U8) do return {absent} endfn
             fn sample returns r: {{a: Str b: U8 c: U8 d: U8}} do
               return {{a = (text) c = (three)
@@ -453,7 +453,8 @@ fn fallible_invariants_run_once_in_written_order() {
 /// The same type without the invariant lowers to the same result.
 #[test]
 fn a_product_with_a_fallible_invariant_lowers() {
-    let predicates = "fn small {raw: {low: U8 high: U8}} ok: Bool do return (Bool.true) endfn
+    let predicates =
+        "fn small {raw: {low: U8 high: U8}} ok: Bool do return (Bool.true) endfn
         fn both {raw: {U8 U8}} ok: Bool do return (Bool.true) endfn";
     for (declaration, construction) in [
         (
@@ -468,7 +469,7 @@ fn a_product_with_a_fallible_invariant_lowers() {
         let source = |declaration: &str| {
             format!(
                 "{predicates}\n{declaration}
-                fn sample {} r: U8 do {construction} return 1u8 endfn"
+                fn sample {{}} r: U8 do {construction} return 1u8 endfn"
             )
         };
         let fallible = lower(&checked(&source(declaration)).1).unwrap();
@@ -576,9 +577,9 @@ fn a_proved_invariant_leaves_no_predicate_and_one_evaluation_of_each_operand() {
           return (Ordered.lessOrEqual r.low r.high)
         endfn
         fn small {n: U8} ok: Bool do return (Ordered.less n 9u8) endfn";
-    let always =
-        "where fn {p: {U8 U8}} ok: Bool do return (Bool.true) endfn";
-    let anywhere = "where fn {r: {high: U8 low: U8}} ok: Bool do return (Bool.true) endfn";
+    let always = "where fn {p: {U8 U8}} ok: Bool do return (Bool.true) endfn";
+    let anywhere =
+        "where fn {r: {high: U8 low: U8}} ok: Bool do return (Bool.true) endfn";
     let pair = tuple(vec![Scalar(2), Scalar(1)]);
     // Declared against the canonical order of its names.
     let range = record(vec![Scalar(2), Scalar(1)]);
@@ -619,7 +620,7 @@ fn a_proved_invariant_leaves_no_predicate_and_one_evaluation_of_each_operand() {
         let source = |declaration: String| {
             format!(
                 "{calls}\n{named}\n{declaration}
-                fn sample {} r: {result} do return {expression} endfn"
+                fn sample {{}} r: {result} do return {expression} endfn"
             )
         };
         let proved = source(declaration.replace('_', invariant));
@@ -656,17 +657,17 @@ fn an_unproved_or_refuted_invariant_is_no_program_to_lower() {
         fn make takes {{low: U8 high: U8}} returns r: Range do
           return (Range low = low high = high)
         endfn
-        fn sample {} r: Range do return (make 1u8 2u8) endfn"
+        fn sample {{}} r: Range do return (make 1u8 2u8) endfn"
     );
     assert!(refused_by_checker(&unproved).contains("ContractUnproved"));
     let refuted = format!(
         "{declarations}
-        fn sample {} r: Range do return (Range low = 2u8 high = 1u8) endfn"
+        fn sample {{}} r: Range do return (Range low = 2u8 high = 1u8) endfn"
     );
     assert!(refused_by_checker(&refuted).contains("ContractRefuted"));
     let proved = format!(
         "{declarations}
-        fn sample {} r: Range do return (Range low = 1u8 high = 2u8) endfn"
+        fn sample {{}} r: Range do return (Range low = 1u8 high = 2u8) endfn"
     );
     let (program, held, _) = entered(&proved);
     assert_eq!(held, record(vec![Scalar(2), Scalar(1)]));

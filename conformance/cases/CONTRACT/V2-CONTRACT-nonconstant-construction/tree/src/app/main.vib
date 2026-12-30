@@ -1,5 +1,5 @@
 fn f {x: I32} r: I32 do let (Result.ok value = p) = (Positive x) return (unwrap p) endfn
 type PositiveError = enum {notPositive: {}}
-type Positive = I32 invariant lambda {raw: I32} ok: Bool do return (Ordered.greater raw 0i32) endlambda else (PositiveError.notPositive) endtype
+type Positive = I32 invariant lambda {raw: I32} ok: Bool do return (Ordered.greater raw 0i32) endlambda else (PositiveError.notPositive) endinvariant endtype
 fn unwrap {p: Positive} raw: I32 do let (Positive raw) = p return raw endfn
 fn code {p: (Result Positive PositiveError)} r: I32 do match p case (Result.ok value = q) do return (unwrap q) endcase case (Result.err error = (PositiveError.notPositive)) do return -1i32 endcase endmatch endfn

@@ -63,7 +63,7 @@ fn a_call_on_a_parameter_selects_the_member_of_the_row_of_its_type() {
     let source = format!(
         "{HOLDER}
 fn weight(T) takes {{t: T}} returns r: I32 given {{T: Holder}} do return (Holder.weigh t (Holder.first t)) endfn
-fn sample {} r: I32 do return (I32.add (weight (Box 4i32)) (weight (Flag (Bool.true)))) endfn"
+fn sample {{}} r: I32 do return (I32.add (weight (Box 4i32)) (weight (Flag (Bool.true)))) endfn"
     );
     let program = agrees(&source, Value::I32(15));
     assert_eq!(
@@ -103,7 +103,7 @@ fn a_selected_call_in_tail_position_is_a_tail_transfer() {
     let source = format!(
         "{HOLDER}
 fn weigh(T) takes {{t: T item: I32}} returns r: I32 given {{T: Holder(Item: I32)}} do return (Holder.weigh t item) endfn
-fn sample {} r: I32 do return (weigh (Box 1i32) 41i32) endfn"
+fn sample {{}} r: I32 do return (weigh (Box 1i32) 41i32) endfn"
     );
     let program = agrees(&source, Value::I32(42));
     let tail = program
@@ -138,7 +138,7 @@ type Bag(T) of T given {{T: Holder}}
   endimpl
 endtype
 fn total(S) takes {{s: S}} returns r: I32 given {{S: Sized}} do return (Sized.size s) endfn
-fn sample {} r: I32 do return (I32.add (total (Bag (Box 4i32))) (total (Bag (Flag (Bool.false))))) endfn"
+fn sample {{}} r: I32 do return (I32.add (total (Bag (Box 4i32))) (total (Bag (Flag (Bool.false))))) endfn"
     );
     let program = agrees(&source, Value::I32(25));
     let choices = selections(&program)
@@ -488,7 +488,7 @@ interface Read
   fn extra takes {{x: Self}} returns r: U8 do return (Read.read x) endfn
 endinterface
 type Box of U8 impl Read {members} endimpl endtype
-fn sample {} r: U8 do return 1u8 endfn"
+fn sample {{}} r: U8 do return 1u8 endfn"
         );
         let diagnostics = crate::support::refused_by_checker(&source);
         assert!(diagnostics.contains(expected), "{diagnostics}");

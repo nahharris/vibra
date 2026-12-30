@@ -105,7 +105,7 @@ fn atk_native_guard_no_trap() {
     for (arg, result, last) in [(0, 7, "denied"), (1, 2, "body")] {
         let source = format!(
             "{ENTRY}
-            fn sample {} r: U8 do return (guarded {arg}u8) endfn"
+            fn sample {{}} r: U8 do return (guarded {arg}u8) endfn"
         );
         let program = lower(&checked(&source).1).unwrap();
         let f = guarded(&program);
@@ -148,7 +148,7 @@ fn atk_native_bare_guard_no_code() {
     let clause = "requires Equatable.equal(n 1u8)";
     let source = format!(
         "fn guarded {{n: U8}} r: U8 {clause} do return n endfn
-        fn sample {} r: U8 do return (guarded 1u8) endfn"
+        fn sample {{}} r: U8 do return (guarded 1u8) endfn"
     );
     let mut guarded = agrees(&source, Value::U8(1));
     let mut plain = agrees(&source.replace(clause, ""), Value::U8(1));
@@ -163,7 +163,7 @@ fn bare_guard_at_plan_construction() {
     let clause = "requires Equatable.equal(n 1u8)";
     let source = format!(
         "proc work {{n: U8}} r: U8 {clause} do return n endproc
-        fn sample {} r: U8 do let plan be (work 1u8) endlet return 2u8 endfn"
+        fn sample {{}} r: U8 do let plan be (work 1u8) endlet return 2u8 endfn"
     );
     let (_, guarded) = checked(&source);
     let (_, plain) = checked(&source.replace(clause, ""));
@@ -173,7 +173,7 @@ fn bare_guard_at_plan_construction() {
         let Body::Function(id) = body else { panic!() };
         let mut left = guarded.module_set().functions()[id].clone();
         let right = &plain.module_set().functions()[id];
-        assert!(left.entry_guard.is_none());
+        assert!(left.entry_guard.is_empty());
         let (FunctionBody::Expr(a), FunctionBody::Expr(b)) = (&left.body, &right.body)
         else {
             panic!()
@@ -192,7 +192,7 @@ fn bare_guard_of_a_procedure_adds_no_code() {
     let clause = "requires Equatable.equal(n 1u8)";
     let built = format!(
         "proc work {{n: U8}} r: U8 {clause} do return n endproc
-        fn sample {} r: U8 do let plan be (work 1u8) endlet return 2u8 endfn"
+        fn sample {{}} r: U8 do let plan be (work 1u8) endlet return 2u8 endfn"
     );
     let mut guarded = agrees(&built, Value::U8(2));
     let mut plain = agrees(&built.replace(clause, ""), Value::U8(2));
@@ -288,7 +288,7 @@ fn atk_native_exit_guard_once() {
             fn guarded takes {{n: U8}} returns r: U8
               ensures (accepted r) else (replace r)
               do return (body n) endfn
-            fn sample {} r: U8 do return (guarded {n}u8) endfn"
+            fn sample {{}} r: U8 do return (guarded {n}u8) endfn"
         );
         let program = lower(&checked(&source).1).unwrap();
         exit_edges(&program, 1);
@@ -312,7 +312,7 @@ fn both_body_returns_use_one_exit() {
                 let (Option.some value = n) be x else return 2u8 endlet
                 return (body n)
             endfn
-            fn sample {} r: U8 do return (guarded {arg}) endfn"
+            fn sample {{}} r: U8 do return (guarded {arg}) endfn"
         );
         exit_edges(&lower(&checked(&source).1).unwrap(), 2);
         let program = agrees(&source, Value::U8(result));
@@ -333,7 +333,7 @@ fn entry_failure_skips_body_and_exit() {
               requires allowed else 7u8
               ensures (accepted r) else (replace r)
               do return (body 2u8) endfn
-            fn sample {} r: U8 do return (guarded {arg}) endfn"
+            fn sample {{}} r: U8 do return (guarded {arg}) endfn"
         );
         let program = lower(&checked(&source).1).unwrap();
         exit_edges(&program, 1);
@@ -474,7 +474,7 @@ fn nested_entry_guards_stop_at_first_failure() {
     ] {
         let source = format!("fn inner {{permit: Bool}} r: U8 requires permit else 4u8 do return 5u8 endfn
             fn guarded takes {{permit: Bool next: Bool}} returns r: U8 requires permit else 3u8 do return (inner next) endfn
-            fn sample {} r: U8 do return (guarded {first} {second}) endfn");
+            fn sample {{}} r: U8 do return (guarded {first} {second}) endfn");
         let program = agrees(&source, Value::U8(value));
         guarded(&program);
         for f in &program.functions {
@@ -772,7 +772,7 @@ fn a_bare_member_requires_leaves_no_code_in_either_implementation() {
             for (arg, result) in [(1, vec![1, own]), (0, vec![7])] {
                 let source = format!(
                     "{CALLABLE}\n{bare}
-                    fn sample {} r: (List U8) do return (measure ({receiver} 1u8) {arg}u8) endfn"
+                    fn sample {{}} r: (List U8) do return (measure ({receiver} 1u8) {arg}u8) endfn"
                 )
                 .replace("MEMBER", member);
                 let program = agrees(&source, list(&result));

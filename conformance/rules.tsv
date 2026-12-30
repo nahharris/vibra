@@ -1004,6 +1004,7 @@ V2-CONTRACT-guard-else-limit	active	07-diagnostics-and-conformance.md#runtime-an
 V2-CONTRACT-guard-else-folds	active	07-diagnostics-and-conformance.md#runtime-and-tool-failures
 V2-CONTRACT-anonymous-requires-ok	active	02-type-system.md#guards-and-callable-types
 V2-CONTRACT-anonymous-requires-refuted	active	02-type-system.md#guards-and-callable-types
+V2-CONTRACT-ordered-requires-refuted	active	02-type-system.md#guards-and-callable-types
 V2-CONTRACT-anonymous-requires-unproved	active	02-type-system.md#guards-and-callable-types
 V2-CONTRACT-anonymous-requires-else	active	02-type-system.md#guards-and-callable-types
 V2-CONTRACT-anonymous-ensures-ok	active	02-type-system.md#guards-and-callable-types

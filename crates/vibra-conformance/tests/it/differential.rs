@@ -2222,7 +2222,7 @@ fn a_refused_form_is_a_refusal_of_the_run() {
         &crate::targets::project("", "[=]"),
         &format!(
             "use @std.process.ExitCode
-            proc main {} code: ExitCode do {} return (ExitCode 0u8) endproc{}",
+            proc main {{}} code: ExitCode do {} return (ExitCode 0u8) endproc{}",
             crate::targets::REFUSED,
             crate::targets::REFUSED_TYPE
         ),

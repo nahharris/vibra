@@ -269,9 +269,7 @@ fn bare_where_types_are_read() {
         .map_or(String::new(), |line| format!("{line}\n"));
     let source = format!("{head}fn g {{}} r: Small do return (Small 1i32) endfn\n");
     assert_eq!(faults(&source), []);
-    let source = format!(
-        "{head}fn g {{x: I32}} r: Small do return (Small x) endfn\n"
-    );
+    let source = format!("{head}fn g {{x: I32}} r: Small do return (Small x) endfn\n");
     assert_eq!(
         faults(&source),
         [(DiagnosticCode::ContractUnproved, at(&source, "Small(x)", 0))]
@@ -285,9 +283,8 @@ fn bare_where_types_are_read() {
 fn deeply_nested_patterns_are_checked_iteratively() {
     let depth = 20_000;
     let pattern = format!("{}x{}", "[".repeat(depth), "]".repeat(depth));
-    let source = format!(
-        "fn f {{}} r: I32 do let {pattern} = 1i32 return 0i32 endfn\n"
-    );
+    let source =
+        format!("fn f {{}} r: I32 do let {pattern} = 1i32 return 0i32 endfn\n");
     assert_eq!(
         faults(&source),
         [(DiagnosticCode::TypeMismatch, at(&source, &pattern, 0))]
@@ -302,12 +299,75 @@ fn guarded_cases_bind_before_testing_and_continue_on_false() {
         endmatch endfn
         fn main {} r: I32 do return (I32.add (pick false) (pick true)) endfn\n";
     assert_eq!(run(src).as_deref(), Ok(value("i32", "10i32").as_str()));
-    let recursive = format!("fn again {{b: Bool}} r: Bool do return (again b) endfn\n{}",src.replace("when b", "when (again b)"));
-    assert!(faults(&recursive).iter().any(|(code,_)| *code==DiagnosticCode::ContractUnsupportedPredicate));
+    let recursive = format!(
+        "fn again {{b: Bool}} r: Bool do return (again b) endfn\n{}",
+        src.replace("when b", "when (again b)")
+    );
+    assert!(
+        faults(&recursive)
+            .iter()
+            .any(|(code, _)| *code == DiagnosticCode::ContractUnsupportedPredicate)
+    );
     let partial = src.replace("case _ do 3i32 endcase", "");
     assert!(!uncovered(&partial).is_empty());
     let mismatch = src.replace("when b", "when 1i32");
-    assert!(faults(&mismatch).iter().any(|(code,_)| *code==DiagnosticCode::TypeMismatch));
+    assert!(
+        faults(&mismatch)
+            .iter()
+            .any(|(code, _)| *code == DiagnosticCode::TypeMismatch)
+    );
     let dead = src.replace("case b", "case _ do 1i32 endcase case b");
-    assert!(faults(&dead).iter().any(|(code,_)| *code==DiagnosticCode::PatternUnreachableArm));
+    assert!(
+        faults(&dead)
+            .iter()
+            .any(|(code, _)| *code == DiagnosticCode::PatternUnreachableArm)
+    );
+}
+
+#[test]
+fn ordered_preconditions_stop_at_first_failure() {
+    for (args, expected) in [
+        ("false false", "1i32"),
+        ("true false", "2i32"),
+        ("true true", "3i32"),
+    ] {
+        for (head, tail) in [
+            ("fn pick", "endfn"),
+            ("let pick: (Fn {Bool Bool} I32) = lambda", "endlambda"),
+        ] {
+            let source = format!(
+                "{head} {{a: Bool b: Bool}} r: I32
+                requires a else 1i32 endrequires
+                requires b else 2i32 endrequires
+                ensures false else 3i32 endensures
+                do return 0i32 {tail}
+                fn main {{}} r: I32 do return (pick {args}) endfn\n"
+            );
+            assert_eq!(
+                run(&source).as_deref(),
+                Ok(value("i32", expected).as_str()),
+                "{source}"
+            );
+        }
+    }
+}
+
+#[test]
+fn ordered_preconditions_prove_each_bare_clause() {
+    let src =
+        "fn pick {a: Bool b: Bool} r: Bool requires a requires b do return b endfn
+fn main {} r: Bool do return (pick true false) endfn\n";
+    assert!(
+        faults(src)
+            .iter()
+            .any(|(code, _)| *code == DiagnosticCode::ContractRefuted),
+        "{:?}",
+        faults(src)
+    );
+    assert!(faults(&src.replace("true false", "true true")).is_empty());
+    assert!(
+        faults(&src.replace("requires a", "requires a else false endrequires"))
+            .iter()
+            .any(|(code, _)| *code == DiagnosticCode::SyntaxInvalidForm)
+    );
 }

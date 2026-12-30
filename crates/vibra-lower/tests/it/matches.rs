@@ -94,7 +94,7 @@ fn a_failed_arm_releases_what_it_read() {
                 case _ \"blank\"
               endmatch
             endfn
-            fn sample {} r: Str do return (label {entry}) endfn"
+            fn sample {{}} r: Str do return (label {entry}) endfn"
         )
     };
     agrees(
@@ -250,7 +250,7 @@ fn integer_and_bool_literals_select_their_arm() {
             "fn pick {{n: U8}} r: U8 do
               return match n case 1u8 (first 1u8) case 200u8 (second 200u8) case (v third v) endmatch
             endfn
-            fn sample {} r: U8 do return (pick {subject}) endfn"
+            fn sample {{}} r: U8 do return (pick {subject}) endfn"
         )
     };
     assert_eq!(selects(&pick("1u8"), 1), ["sample", "pick", "first"]);
@@ -262,7 +262,7 @@ fn integer_and_bool_literals_select_their_arm() {
             "fn pick {{n: I64}} r: U8 do
               return match n case -9223372036854775808i64 (first 1u8) case 9223372036854775807i64 (second 2u8) case _ (third 3u8) endmatch
             endfn
-            fn sample {} r: U8 do return (pick {subject}) endfn"
+            fn sample {{}} r: U8 do return (pick {subject}) endfn"
         )
     };
     assert_eq!(
@@ -302,7 +302,7 @@ fn str_and_atom_literals_compare_their_text() {
             "fn pick {{s: Str}} r: U8 do
               return match s case \"a\" (first 1u8) case \"ab\" (second 2u8) case _ (third 3u8) endmatch
             endfn
-            fn sample {} r: U8 do return (pick {subject}) endfn"
+            fn sample {{}} r: U8 do return (pick {subject}) endfn"
         )
     };
     assert_eq!(selects(&text("\"a\""), 1), ["sample", "pick", "first"]);
@@ -314,7 +314,7 @@ fn str_and_atom_literals_compare_their_text() {
             "fn pick {{x: Atom}} r: U8 do
               return match x case @k.(1) (first 1u8) case @k.\"A\" (second 2u8) case _ (third 3u8) endmatch
             endfn
-            fn sample {} r: U8 do return (pick {subject}) endfn"
+            fn sample {{}} r: U8 do return (pick {subject}) endfn"
         )
     };
     assert_eq!(selects(&atom("@k.(1)"), 1), ["sample", "pick", "first"]);
@@ -416,7 +416,7 @@ fn a_list_pattern_matches_exactly_its_length() {
                 case _ (third 1u8)
               endmatch
             endfn
-            fn sample {} r: U8 do return (pick {subject}) endfn"
+            fn sample {{}} r: U8 do return (pick {subject}) endfn"
         )
     };
     assert_eq!(selects(&pick("[4u8 9u8]"), 4), ["sample", "pick", "first"]);
@@ -437,7 +437,7 @@ fn a_list_pattern_matches_exactly_its_length() {
                 case _ \"none\"
               endmatch
             endfn
-            fn sample {} r: Str do return (pick {subject}) endfn"
+            fn sample {{}} r: Str do return (pick {subject}) endfn"
         )
     };
     agrees(&nested("[[\"a\" \"x\"] []]"), Value::Str("a".into()));
@@ -457,7 +457,7 @@ fn no_element_is_read_before_the_length() {
         "{MARKS}\nfn pick {{items: List(U8)}} r: U8 do
           return match items case [a b c] (first c) case _ (second 0u8) endmatch
         endfn
-        fn sample {} r: U8 do return (pick [1u8 2u8]) endfn"
+        fn sample {{}} r: U8 do return (pick [1u8 2u8]) endfn"
     );
     let program = lower(&checked(&source).1).unwrap();
     let pick = program

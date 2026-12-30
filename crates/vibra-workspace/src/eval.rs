@@ -410,10 +410,11 @@ fn call(
             Err(ArgumentRefusal::Limit(limit)) => return Ok(limited(limit, limits)),
         }
     }
-    if let Some(predicate) = result.bare_requires(index)
-        && let Some(stopped) = discharge(set, function, signature, predicate, &values)?
-    {
-        return Ok(stopped);
+    for predicate in result.bare_requires(index) {
+        if let Some(stopped) = discharge(set, function, signature, predicate, &values)?
+        {
+            return Ok(stopped);
+        }
     }
     let node = |expr| Node::new(expr, function.origin.clone());
     let expr = Expr::Call {

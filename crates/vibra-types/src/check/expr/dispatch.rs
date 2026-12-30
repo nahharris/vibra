@@ -1974,7 +1974,7 @@ impl<'a> BodyChecker<'_, 'a> {
             captures: Vec::new(),
             defaults,
             body,
-            entry_guard: None,
+            entry_guard: Vec::new(),
             exit_guard: None,
         };
         Some(self.node(

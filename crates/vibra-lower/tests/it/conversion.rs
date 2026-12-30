@@ -58,7 +58,7 @@ fn a_converted_callable_keeps_its_checks() {
         ] {
             let source = format!(
                 "{CALLABLE}\n{CONVERTED}
-                fn sample {} r: (List U8) do {} endfn",
+                fn sample {{}} r: (List U8) do {} endfn",
                 body.replace("ARG", &format!("{arg}u8"))
             );
             let program = agrees(&source, list(&result));
@@ -112,7 +112,7 @@ fn a_guard_with_else_leaves_the_callable_type_unchanged() {
 fn an_indirect_call_of_a_converted_callable_still_replaces_the_caller() {
     let source = format!(
         "{CALLABLE}\n{CONVERTED}
-        fn sample {} r: (List U8) do return (apply guarded 1u8) endfn"
+        fn sample {{}} r: (List U8) do return (apply guarded 1u8) endfn"
     );
     let program = lower(&checked(&source).1).unwrap();
     let apply = named(&program, "apply");
@@ -185,7 +185,7 @@ fn a_proved_guard_leaves_no_predicate_and_evaluates_operands_once() {
         let source = format!(
             "{OPERANDS}
             fn guarded takes {{n: U8}} returns r: U8 {clause} do return (body n) endfn
-            fn sample {} r: U8 do return (guarded (double 3u8)) endfn"
+            fn sample {{}} r: U8 do return (guarded (double 3u8)) endfn"
         );
         let plain = source.replace(clause, "");
         assert_eq!(stripped(&source), stripped(&plain), "{clause}");
@@ -222,7 +222,7 @@ fn a_guard_proved_false_selects_its_consequence() {
     let source = format!(
         "{OPERANDS}
         fn guarded takes {{n: U8}} returns r: U8 requires (allowed 0u8) else 7u8 do return (body n) endfn
-        fn sample {} r: U8 do return (guarded (double 3u8)) endfn"
+        fn sample {{}} r: U8 do return (guarded (double 3u8)) endfn"
     );
     let program = agrees(&source, Value::U8(7));
     watched(&program, &["allowed", "double", "body"], &["double"]);
@@ -243,7 +243,7 @@ fn only_a_remaining_exit_check_keeps_a_return_call_from_replacing() {
         let source = format!(
             "{OPERANDS}
             fn guarded takes {{n: U8}} returns r: U8 {clause} do return (body n) endfn
-            fn sample {} r: U8 do return (guarded 1u8) endfn"
+            fn sample {{}} r: U8 do return (guarded 1u8) endfn"
         );
         let program = agrees_any(&source);
         let tail = guarded(&program).blocks.iter().any(|b| {

@@ -9,7 +9,8 @@ use super::{SOURCE, at, faults};
 use crate::check::{ObligationKind, ObligationStatus, check_source};
 
 /// `pos`, whose bare `requires` states that its argument is positive.
-const POS: &str = "fn pos {x: I32} r: I32 requires (Ordered.greater x 0i32) do return x endfn\n";
+const POS: &str =
+    "fn pos {x: I32} r: I32 requires (Ordered.greater x 0i32) do return x endfn\n";
 
 /// The kind, status, and rules of every obligation of `source`.
 fn obligations(source: &str) -> Vec<(ObligationKind, ObligationStatus, Vec<String>)> {
@@ -454,9 +455,8 @@ fn an_ensures_holds_at_every_exit() {
 
 #[test]
 fn a_bare_where_holds_at_every_construction() {
-    let construct = |body: &str| {
-        format!("{POSITIVE}fn f {{x: I32}} r: Positive do {body} endfn\n")
-    };
+    let construct =
+        |body: &str| format!("{POSITIVE}fn f {{x: I32}} r: Positive do {body} endfn\n");
     discharges(
         &construct("return Positive(3i32)"),
         &[],
@@ -536,7 +536,7 @@ fn a_discharged_bare_guard_leaves_no_guard_node() {
             set.functions()
                 .iter()
                 .find(|function| function.name.ends_with(".pick"))
-                .map(|pick| (pick.entry_guard.is_some(), pick.exit_guard.is_some()))
+                .map(|pick| (!pick.entry_guard.is_empty(), pick.exit_guard.is_some()))
         })
     };
     assert_eq!(guards(source), Some((false, false)));
@@ -700,9 +700,9 @@ fn an_anonymous_callable_states_its_guards_where_it_is_written() {
 /// as much as an argument.
 #[test]
 fn an_anonymous_callable_keeps_no_obligation_as_a_value() {
-    let apply =
-        "fn apply {f: (Fn {I32} I32)} r: I32 do return (f 1i32) endfn\n";
-    let closure = "fn {x: I32} s: I32 requires (Ordered.greater x 0i32) do return x endfn";
+    let apply = "fn apply {f: (Fn {I32} I32)} r: I32 do return (f 1i32) endfn\n";
+    let closure =
+        "fn {x: I32} s: I32 requires (Ordered.greater x 0i32) do return x endfn";
     let source =
         format!("{apply}fn main {{}} r: I32 do return (apply {closure}) endfn\n");
     assert_eq!(
@@ -739,8 +739,7 @@ fn an_anonymous_callable_keeps_no_obligation_as_a_value() {
 /// `ensures` and calls state obligations for the type.
 #[test]
 fn a_where_operand_is_a_function_value() {
-    let construct =
-        "fn main {} r: I32 do let (Pos x) = (Pos 1i32) return x endfn\n";
+    let construct = "fn main {} r: I32 do let (Pos x) = (Pos 1i32) return x endfn\n";
     let source = format!(
         "type Pos of I32 where isPos endtype\n\
          fn isPos takes {{v: I32}} returns b: Bool requires (Ordered.greater v 0i32) \

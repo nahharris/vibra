@@ -320,10 +320,7 @@ fn the_text_and_character_rows_lower_and_run() {
         "fn sample {} r: Str do let text: Str = (From.convert -128i8) return text endfn",
         Value::Str("-128".to_owned()),
     );
-    agrees(
-        "fn sample {} r: Char do return 'a' endfn",
-        Value::Char('a'),
-    );
+    agrees("fn sample {} r: Char do return 'a' endfn", Value::Char('a'));
     agrees(
         "fn sample {} r: U32 do return (Char.toU32 '\\u{10FFFF}') endfn",
         Value::U32(0x10_FFFF),
@@ -477,14 +474,13 @@ fn integers_at_their_limits_through_every_row() {
         let mut calls = Vec::new();
         let mut values = Vec::new();
         for (i, (expr, expected)) in rows.into_iter().enumerate() {
-            writeln!(source, "fn row{i} {{}} r: {ty} do return {expr} endfn")
-                .unwrap();
+            writeln!(source, "fn row{i} {{}} r: {ty} do return {expr} endfn").unwrap();
             calls.push(format!("row{i}()"));
             values.push(expected);
         }
         write!(
             source,
-            "fn sample {} r: (List {ty}) do return [{}] endfn",
+            "fn sample {{}} r: (List {ty}) do return [{}] endfn",
             calls.join(" ")
         )
         .unwrap();
@@ -666,9 +662,8 @@ fn atom_constants_keep_the_checked_value_part() {
         (r#"@a."A""#, r#"a."A""#),
         (r#"@a."B""#, r#"a."B""#),
     ] {
-        let source = format!(
-            "fn sample {{}} r: Atom do let x = {literal} return x endfn"
-        );
+        let source =
+            format!("fn sample {{}} r: Atom do let x = {literal} return x endfn");
         let code = agrees(&source, Value::Atom(expected.into()));
         assert_eq!(
             code.constants,
@@ -721,7 +716,7 @@ fn values_alone_and_nested() {
             format!("{imports}\nfn sample {{}} r: {ty} do return {expr} endfn");
         agrees(&source, expected.clone());
         let source = format!("{imports}\nfn hold {{x: {ty}}} r: (List {ty}) do return [x x] endfn
-            fn sample {} r: (List {ty}) do let x: {ty} be {expr} endlet return (hold x) endfn");
+            fn sample {{}} r: (List {ty}) do let x: {ty} be {expr} endlet return (hold x) endfn");
         agrees(&source, Value::List(vec![expected.clone(), expected]));
         let negative = source.replace(
             "do return [x x]",
@@ -846,7 +841,7 @@ fn forms_in_each_position() {
         both(
             &format!(
                 "let answer: U8 be (leaf) endlet
-                fn sample {} r: (List U8) do return [{argument}] endfn"
+                fn sample {{}} r: (List U8) do return [{argument}] endfn"
             ),
             Value::List(vec![Value::U8(19)]),
         );
@@ -1158,7 +1153,7 @@ fn dynamic_contract_reaches_implementations_and_default() {
         let (_, program) = checked(&format!(
             "{declarations}
             {header} do let _ be Read.extra(x) endlet return Read.get(x) endfn
-            fn sample {} r: U8 do return readValue(Box(1u8)) endfn"
+            fn sample {{}} r: U8 do return readValue(Box(1u8)) endfn"
         ));
         let reached = program.reachable();
         let set = program.module_set();
@@ -1181,7 +1176,7 @@ fn dynamic_contract_reaches_implementations_and_default() {
     }
     let source = format!(
         "{declarations}
-        fn sample {} r: U8 do return (Read.extra (Box 1u8)) endfn"
+        fn sample {{}} r: U8 do return (Read.extra (Box 1u8)) endfn"
     );
     let program = agrees(&source, Value::U8(0));
     assert_eq!(program.functions.len(), 2);
@@ -1214,10 +1209,7 @@ fn reductions_follow_only_the_selected_checked_nodes() {
             5,
         ),
         // Let, literal, Return, WidenAtom and the variable it widens.
-        (
-            "fn sample {} r: Atom do let x = @a return x endfn",
-            5,
-        ),
+        ("fn sample {} r: Atom do let x = @a return x endfn", 5),
     ] {
         let program = lower(&checked(source).1).unwrap();
         let code = Evaluator::from_verified(verified(&program).unwrap()).unwrap();
@@ -1376,7 +1368,7 @@ fn refuses_unsupported_subforms() {
     agrees(
         &format!(
             "{CORE}\nfn generic(T) {{x: T}} r: Ordering given {{T: Ordered}} do return (Ordered.compare x x) endfn
-            fn sample {} r: Ordering do return (generic @a) endfn"
+            fn sample {{}} r: Ordering do return (generic @a) endfn"
         ),
         Value::Variant {
             case: "equal".into(),
@@ -1387,7 +1379,7 @@ fn refuses_unsupported_subforms() {
     agrees(
         &format!(
             "{CORE}\ntype Good of U8 where lambda {{n: U8}} b: Bool do return (Bool.true) endlambda else 'a' endtype
-          fn sample {} r: (Result Good Char) do return (Good 1u8) endfn"
+          fn sample {{}} r: (Result Good Char) do return (Good 1u8) endfn"
         ),
         Value::Variant {
             case: "ok".to_owned(),

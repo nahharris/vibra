@@ -25,6 +25,13 @@ continues to the next arm. Include enough unguarded arms to cover every
 value. See the [running example](../../conformance/cases/TYPE-CONTROL/V2-TYPE-CONTROL-match-guarded/main.vib)
 and [incomplete match](../../conformance/cases/TYPE-CONTROL/V2-TYPE-CONTROL-match-guarded-partial/case.toml).
 
+Write bare `requires` clauses first. The caller must prove
+[each predicate](../../conformance/cases/CONTRACT/V2-CONTRACT-ordered-requires-refuted/case.toml).
+Then write entry checks as `requires predicate else result endrequires`.
+The first false check returns its result immediately. Later checks, the
+body and `ensures` are skipped. The [interpreter tests](../../crates/vibra-types/src/check/tests/bodies.rs)
+exercise the same ordering for named functions and lambdas.
+
 For a runtime call, put the callee first inside parentheses. Write
 `(I32.add x y)` for addition, `(f)` for a zero-argument call and `f` to
 pass the function itself. In `((pick false) 2i32 n = 8i32)` the inner

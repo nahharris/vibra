@@ -110,7 +110,7 @@ pub struct CheckedFunction {
     /// What it runs.
     pub body: FunctionBody,
     /// `requires C else V`, when the function has one.
-    pub entry_guard: Option<Guard>,
+    pub entry_guard: Vec<Guard>,
     /// `ensures C else V`, when the function has one.
     pub exit_guard: Option<ExitGuard>,
     /// The number of slots its activation has: its argument slots first.
@@ -144,7 +144,7 @@ impl CheckedFunction {
                 intrinsic,
                 type_arguments,
             },
-            entry_guard: None,
+            entry_guard: Vec::new(),
             exit_guard: None,
             slot_count,
             origin,
@@ -1239,7 +1239,7 @@ impl CheckedModuleSet {
             FunctionBody::Host(_) => {}
         }
         checker.in_guard = true;
-        if let Some(guard) = &function.entry_guard {
+        for guard in &function.entry_guard {
             self.check_guard(&mut checker, guard, &result, &mut gathered)?;
         }
         if let Some(exit) = &function.exit_guard {

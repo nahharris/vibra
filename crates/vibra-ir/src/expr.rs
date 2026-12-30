@@ -929,7 +929,7 @@ pub struct ClosureBody {
     /// The body.
     pub body: Node,
     /// `requires C else V`, when the closure has one.
-    pub entry_guard: Option<Guard>,
+    pub entry_guard: Vec<Guard>,
     /// `ensures C else V`, when the closure has one.
     pub exit_guard: Option<ExitGuard>,
 }

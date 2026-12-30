@@ -850,7 +850,7 @@ fn v2_tool_fix_imports_insert_composed() {
     );
     for (module, path) in [("@app.m", "src/app/m.vib"), ("@app.s", "src/app/s.vib")] {
         let insert = format!(
-            "{{kind: @insert subject: {module} text: \"fn four {} n: I32 do return 4i32 endfn\"}}"
+            "{{kind: @insert subject: {module} text: \"fn four {{}} n: I32 do return 4i32 endfn\"}}"
         );
         let imports = format!("{{kind = @imports path = \"{path}\"}}");
         for (order, plan) in [

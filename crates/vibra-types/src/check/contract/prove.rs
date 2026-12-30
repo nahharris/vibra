@@ -80,7 +80,7 @@ struct Guarded<'v> {
     types: Vec<Type>,
     entry: Entry,
     /// The `requires`, bare or with `else`: a fact of the body.
-    precondition: Option<&'v CheckedGuard>,
+    preconditions: Vec<&'v CheckedGuard>,
     /// The bare `requires`.
     requires: Option<&'v CheckedGuard>,
     requires_certified: bool,
@@ -135,7 +135,7 @@ struct Invariant<'v> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Guard {
     /// The function at this checked index.
-    Function(usize),
+    Function(usize, usize),
     /// The type at this program index.
     Type(usize),
 }
@@ -252,7 +252,7 @@ struct Prover<'v> {
     /// The call terms whose `requires` was discharged.
     discharged: BTreeSet<Term>,
     activations: usize,
-    decided: BTreeMap<(usize, ByteSpan, ObligationKind), Decided>,
+    decided: BTreeMap<(usize, ByteSpan, ObligationKind, usize), Decided>,
     /// The checked index of each member a program's own `impl` supplies at
     /// a closed receiver, by interface, interface arguments, receiver, and
     /// member name.
@@ -379,7 +379,11 @@ pub(super) fn discharge(
             checked.guards.entry.as_ref(),
             checked.guards.exit.as_ref().map(|(_, guard)| guard),
         ];
-        for guard in guards.into_iter().flatten() {
+        for guard in guards
+            .into_iter()
+            .flatten()
+            .chain(&checked.guards.following)
+        {
             for node in std::iter::once(&guard.predicate).chain(&guard.consequence) {
                 bodies.push(Body {
                     owner,
@@ -611,7 +615,7 @@ impl<'v> Prover<'v> {
                     (
                         ObligationKind::Requires,
                         *span,
-                        Guard::Function(entry),
+                        Guard::Function(entry, 0),
                         verdict,
                     )
                 }
@@ -681,7 +685,7 @@ impl<'v> Prover<'v> {
                     (
                         ObligationKind::Requires,
                         *span,
-                        Guard::Function(entry),
+                        Guard::Function(entry, 0),
                         verdict,
                     )
                 }
@@ -759,8 +763,9 @@ impl<'v> Prover<'v> {
                     walked.started.push(function);
                     if let Some(data) = self.guarded.get(&function) {
                         let bare = data
-                            .requires
+                            .preconditions
                             .iter()
+                            .filter(|g| g.consequence.is_none())
                             .chain(data.ensures.iter().map(|(_, guard)| guard))
                             .map(|guard| &guard.predicate);
                         guards.extend(bare);
@@ -839,9 +844,19 @@ impl<'v> Prover<'v> {
                     self.missed(&mut env, &mut facts, subject, pattern);
                 }
                 Task::Call(node) => {
-                    if let Some(found) =
-                        self.call(&mut env, &facts, body, node, evaluator)
-                    {
+                    let mut passed = true;
+                    for index in 0.. {
+                        let Some(found) = self.call(
+                            &mut env,
+                            &facts,
+                            body,
+                            node,
+                            evaluator,
+                            (index, passed),
+                        ) else {
+                            break;
+                        };
+                        passed &= matches!(found.verdict, Verdict::Passed(_));
                         walked.found.push(found);
                     }
                 }
@@ -1029,6 +1044,7 @@ impl<'v> Prover<'v> {
         body: Body<'v>,
         node: &Node,
         evaluator: &mut Evaluator<'_>,
+        (index, prior_passed): (usize, bool),
     ) -> Option<Found> {
         let (Expr::Call { target, arguments } | Expr::TailCall { target, arguments }) =
             &node.expr
@@ -1071,7 +1087,12 @@ impl<'v> Prover<'v> {
         };
         let function = &function;
         let data = self.guarded.get(function)?;
-        let guard = data.requires?;
+        let guard = data
+            .preconditions
+            .get(index)
+            .copied()
+            .filter(|g| g.consequence.is_none())?;
+        let last = index + 1 == data.preconditions.len();
         let span = node.origin.span();
         let found = |verdict| Found {
             kind: ObligationKind::Requires,
@@ -1079,7 +1100,7 @@ impl<'v> Prover<'v> {
             module: body.module,
             copied: body.copied,
             span,
-            guard: Guard::Function(*function),
+            guard: Guard::Function(*function, index),
             verdict,
         };
         if !data.requires_certified {
@@ -1138,7 +1159,7 @@ impl<'v> Prover<'v> {
         let types = data.types.clone();
         let predicate = &guard.predicate;
         let decided = self.constant(
-            (body.owner, span, ObligationKind::Requires),
+            (body.owner, span, ObligationKind::Requires, index),
             predicate,
             &slots,
             &names,
@@ -1176,7 +1197,7 @@ impl<'v> Prover<'v> {
                 }
             }
         };
-        if matches!(verdict, Verdict::Passed(_)) {
+        if prior_passed && last && matches!(verdict, Verdict::Passed(_)) {
             self.discharged.insert(call);
         }
         Some(found(self.with_values(verdict, &globals)))
@@ -1254,7 +1275,7 @@ impl<'v> Prover<'v> {
         };
         let mut verdict = None;
         if let (Some(constant), Some(entry)) = (&constant, entry) {
-            let key = (body.owner, span, ObligationKind::Where);
+            let key = (body.owner, span, ObligationKind::Where, 0);
             let decided = match self.decided.get(&key) {
                 Some(decided) => decided.clone(),
                 None => {
@@ -1395,7 +1416,7 @@ impl<'v> Prover<'v> {
         }
         let decided = if value.is_some() {
             self.constant(
-                (body.owner, span, ObligationKind::Ensures),
+                (body.owner, span, ObligationKind::Ensures, 0),
                 &guard.predicate,
                 &slots,
                 &names,
@@ -1447,28 +1468,26 @@ impl<'v> Prover<'v> {
     /// `function`, whose activation `env` is: the body runs only when it
     /// holds.
     fn precondition(&mut self, env: &mut Env, facts: &mut FactSet, function: usize) {
-        let Some(guard) = self
-            .guarded
-            .get(&function)
-            .and_then(|data| data.precondition)
-        else {
+        let Some(data) = self.guarded.get(&function) else {
             return;
         };
-        let (term, _, globals) = facts::build_reading(
-            &mut self.terms,
-            &self.vocabulary,
-            env,
-            &guard.predicate,
-        );
-        let evidence = self.values_read(Evidence::of(SUBSTITUTION), &globals);
-        facts.assume(&mut self.terms, &self.vocabulary, term, true, evidence);
+        for guard in data.preconditions.clone() {
+            let (term, _, globals) = facts::build_reading(
+                &mut self.terms,
+                &self.vocabulary,
+                env,
+                &guard.predicate,
+            );
+            let evidence = self.values_read(Evidence::of(SUBSTITUTION), &globals);
+            facts.assume(&mut self.terms, &self.vocabulary, term, true, evidence);
+        }
     }
 
     /// Decides `predicate` by evaluation (`GUARD-1`) when every slot it
     /// reads is one of `slots` with a constant argument.
     fn constant(
         &mut self,
-        key: (usize, ByteSpan, ObligationKind),
+        key: (usize, ByteSpan, ObligationKind, usize),
         predicate: &Node,
         slots: &BTreeMap<usize, (Term, ByteSpan)>,
         names: &[String],
@@ -1666,20 +1685,23 @@ impl<'v> Prover<'v> {
         let Some(data) = self.guarded.get(&function) else {
             return true;
         };
-        let Some(guard) = data.requires else {
-            return true;
-        };
-        let mut env = Env::new(self.activation(), true);
-        let (goal, _) = facts::build(
-            &mut self.terms,
-            &self.vocabulary,
-            &mut env,
-            &guard.predicate,
-        );
-        matches!(
-            self.establish(&FactSet::default(), &[goal]),
-            Proof::Proven(_)
-        )
+        data.preconditions
+            .clone()
+            .into_iter()
+            .filter(|guard| guard.consequence.is_none())
+            .all(|guard| {
+                let mut env = Env::new(self.activation(), true);
+                let (goal, _) = facts::build(
+                    &mut self.terms,
+                    &self.vocabulary,
+                    &mut env,
+                    &guard.predicate,
+                );
+                matches!(
+                    self.establish(&FactSet::default(), &[goal]),
+                    Proof::Proven(_)
+                )
+            })
     }
 
     /// Reports every obligation and writes its record.
@@ -1734,11 +1756,11 @@ impl<'v> Prover<'v> {
         };
         let module = found.module;
         let (predicate, guard_module, guard_span, name_span, what) = match found.guard {
-            Guard::Function(function) => {
+            Guard::Function(function, index) => {
                 let Some(data) = self.guarded.get(&function) else {
                     return;
                 };
-                let Some(guard) = data.requires else {
+                let Some(guard) = data.preconditions.get(index).copied() else {
                     return;
                 };
                 (
@@ -2542,10 +2564,16 @@ fn guarded<'v>(
             continue;
         };
         let (entry_ok, exit_ok) = certified.get(index).copied().unwrap_or_default();
-        let entry = match &checked.guards.entry {
-            None => Entry::None,
-            Some(guard) if guard.consequence.is_none() => Entry::Bare,
-            Some(_) => Entry::Else,
+        let entry = if checked
+            .guards
+            .preconditions()
+            .any(|g| g.consequence.is_some())
+        {
+            Entry::Else
+        } else if checked.guards.entry.is_some() {
+            Entry::Bare
+        } else {
+            Entry::None
         };
         let requires = checked
             .guards
@@ -2600,7 +2628,7 @@ fn guarded<'v>(
                 names,
                 types,
                 entry,
-                precondition: checked.guards.entry.as_ref(),
+                preconditions: checked.guards.preconditions().collect(),
                 requires,
                 requires_certified: entry_ok,
                 ensures,
@@ -2659,10 +2687,12 @@ fn closures<'v>(
             let (entry_ok, exit_ok) =
                 certified.get(&closure.body).copied().unwrap_or_default();
             let guards = &closure.guards;
-            let entry = match &guards.entry {
-                None => Entry::None,
-                Some(guard) if guard.consequence.is_none() => Entry::Bare,
-                Some(_) => Entry::Else,
+            let entry = if guards.preconditions().any(|g| g.consequence.is_some()) {
+                Entry::Else
+            } else if guards.entry.is_some() {
+                Entry::Bare
+            } else {
+                Entry::None
             };
             let signature = &closure.signature;
             let labels = signature
@@ -2685,7 +2715,7 @@ fn closures<'v>(
                     names: closure.names.clone(),
                     types,
                     entry,
-                    precondition: guards.entry.as_ref(),
+                    preconditions: guards.preconditions().collect(),
                     requires: guards
                         .entry
                         .as_ref()
@@ -2767,8 +2797,16 @@ fn contracts<'v>(
                 labels: signature.labels.names().map(str::to_owned).collect(),
                 names: contract.names.clone(),
                 types,
-                entry: Entry::Bare,
-                precondition: Some(requires),
+                entry: if contract
+                    .guards
+                    .preconditions()
+                    .any(|g| g.consequence.is_some())
+                {
+                    Entry::Else
+                } else {
+                    Entry::Bare
+                },
+                preconditions: contract.guards.preconditions().collect(),
                 requires: Some(requires),
                 requires_certified: certified.get(key).copied().unwrap_or_default(),
                 ensures: None,
@@ -2801,7 +2839,7 @@ fn invariants<'v>(
         // `else` fails its result is not its body's.
         let (body, named) = match &invariant.predicate {
             Predicate::Anonymous(closure) => (
-                (closure.entry_guard.is_none() && closure.exit_guard.is_none())
+                (closure.entry_guard.is_empty() && closure.exit_guard.is_none())
                     .then_some((&closure.body, None)),
                 None,
             ),

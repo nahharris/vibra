@@ -24,8 +24,8 @@ local until its consumers agree. No release qualification is claimed.
 
 The [local checks](m4/data-checks.md) cover the value delimiters, plain
 imports, runtime calls, type applications, constructor patterns, anonymous
-callable openers, conditionals, ordered signatures, short bindings and guarded case arms.
-Steps 01 through 04 remain open. Continue with declaration tails and contract handling.
+callable openers, conditionals, ordered signatures, short bindings, guarded case arms,
+declaration tails and ordered preconditions. Steps 01 through 04 remain open.
 Finish selectors and anonymous enum constructors before treating the call
 cutover as complete. Recompute affected tool and native observations from
 the final syntax, including dependencies, spans and revision pins.

@@ -131,11 +131,8 @@ pub(super) fn imported_model(extra: &str) -> PreparedTarget {
         use @std.policy.ScopeError
         type Model of U8 {} endtype
         let stored: DirReadText be (Model 1u8) endlet
-        fn sample {} r: DirReadText visibility @public do return stored endfn",
-        MODEL_IMPL.replace(
-            "do return Result.err",
-            "do let _ = 1i32 return Result.err"
-        )
+        fn sample {{}} r: DirReadText visibility @public do return stored endfn",
+        MODEL_IMPL.replace("do return Result.err", "do let _ = 1i32 return Result.err")
     );
     let main = format!(
         r#"use @app.models.sample

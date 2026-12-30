@@ -226,7 +226,7 @@ const OPEN: &str = "interface Holder(T)\n  given {T: Iter}\n  fn pick\n    \
 /// A test module that needs the import `lint` adds.
 fn needs_import(name: &str) -> String {
     format!(
-        "use @app.math\n\ntest \"{name}\" {} do assert.equal(3i32 math.add(1i32 2i32)) endtest\n"
+        "use @app.math\n\ntest \"{name}\" {{}} do assert.equal(3i32 math.add(1i32 2i32)) endtest\n"
     )
 }
 
@@ -1318,7 +1318,7 @@ fn denied_line(writer: Writer, tree: &TempDir) -> Vec<String> {
         Writer::Lint => {
             // A test that needs the import `lint` adds.
             let changed = format!(
-                "{}\ntest \"assert\" {} do assert.equal(1i32 1i32) endtest\n",
+                "{}\ntest \"assert\" {{}} do assert.equal(1i32 1i32) endtest\n",
                 tree.read("tests/helpers.vib")
             );
             renewed("tests/helpers.vib", &changed);

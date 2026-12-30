@@ -557,7 +557,7 @@ fn a_world_is_available_but_a_refused_form_still_refuses_the_case() {
     let form = format!(
         "use @std.assert\n\
          \n\
-         test \"plain\" {} do (assert.true true) endtest\n\
+         test \"plain\" {{}} do (assert.true true) endtest\n\
          \n\
          test \"convert\" do\n  \
            {REFUSED}\n  \

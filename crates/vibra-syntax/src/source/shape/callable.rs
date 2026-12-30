@@ -13,7 +13,7 @@ use crate::source::keyword::{
     IMPLEMENTATION_MEMBER_EXCLUDED, INTERFACE_MEMBER_EXCLUDED,
     STANDARD_LIBRARY_SECTIONS, admissible_sections,
 };
-use crate::source::type_decl::{report_declared_name, parameter_clause};
+use crate::source::type_decl::{parameter_clause, report_declared_name};
 use crate::source::types::{Role as TypeRole, shape_group};
 
 /// Where a `fn` or `proc` is written.
@@ -156,6 +156,7 @@ struct Parts<'t> {
     /// span by the generic section rules.
     reported: bool,
     after_do: bool,
+    runtime_requires: bool,
 }
 
 /// Whether a node is a group or a construct closed as missing.
@@ -189,8 +190,14 @@ pub(super) fn visit_form(
     text: &str,
     sink: &mut Vec<Diagnostic>,
 ) -> (SyntaxKind, Vec<Slot>, usize) {
-    let short = children.last().is_some_and(|n| n.kind()!=SyntaxKind::Missing && !matches!(n.text(text),"endfn"|"endproc"|"endtest"|"endlambda"|"endprocLambda"));
-    let closer = if short { None } else {children.pop()};
+    let short = children.last().is_some_and(|n| {
+        n.kind() != SyntaxKind::Missing
+            && !matches!(
+                n.text(text),
+                "endfn" | "endproc" | "endtest" | "endlambda" | "endprocLambda"
+            )
+    });
+    let closer = if short { None } else { children.pop() };
     let mut rest = children.into_iter();
     let opener = rest.next();
     let start = opener
@@ -219,7 +226,8 @@ pub(super) fn visit_form(
     if recovered || inner_recovered {
         return (form.node_kind(), slots, span.start());
     }
-    let mut incomplete = level.malformed || (short && form.place()!=Place::InterfaceMember);
+    let mut incomplete =
+        level.malformed || (short && form.place() != Place::InterfaceMember);
     match form {
         Form::Callable(_) => {
             incomplete |= !parts.returns;
@@ -306,15 +314,19 @@ impl<'t> Level<'t> {
             }
         }
         self.trivia(out);
-        let Some(brace) = self.peek_in(None).filter(|i| i.node.kind() == SyntaxKind::Brace) else {
+        let Some(brace) = self
+            .peek_in(None)
+            .filter(|i| i.node.kind() == SyntaxKind::Brace)
+        else {
             self.malformed = true;
             return;
         };
         let span = brace.node.span();
         if form == Form::Test {
             let entries = crate::source::expr::group_entries(&brace.node);
-            let valid = entries.is_empty() || (one_bare_param(&brace.node, self.text)
-                && !entries.iter().any(|n| n.text(self.text) == "="));
+            let valid = entries.is_empty()
+                || (one_bare_param(&brace.node, self.text)
+                    && !entries.iter().any(|n| n.text(self.text) == "="));
             parts.test_takes = Some((span, valid));
             if let Some(node) = self.bump() {
                 out.push(Slot::Visit(node, Role::Params));
@@ -325,7 +337,12 @@ impl<'t> Level<'t> {
         if let Some(node) = self.bump() {
             signature.push(Slot::Visit(node, Role::Params));
         }
-        if self.peek_in(None).is_some_and(|i| matches!(i.node.kind(), SyntaxKind::Identifier | SyntaxKind::ReservedWord)) {
+        if self.peek_in(None).is_some_and(|i| {
+            matches!(
+                i.node.kind(),
+                SyntaxKind::Identifier | SyntaxKind::ReservedWord
+            )
+        }) {
             self.trivia(&mut signature);
             if let Some(name) = self.bump() {
                 report_declared_name(&name, self.text, &mut self.diagnostics);
@@ -379,7 +396,8 @@ impl<'t> Level<'t> {
                 continue;
             }
             let word = item.node.text(self.text);
-            let repeated = !matches!(word,"where"|"requires") && parts.seen.contains(&word);
+            let repeated =
+                !matches!(word, "where" | "requires") && parts.seen.contains(&word);
             if !repeated {
                 parts.seen.push(word);
                 if parts.after_do {
@@ -464,10 +482,14 @@ impl<'t> Level<'t> {
             return;
         }
         match word {
-            "requires" | "ensures" => self.guard(out, word),
+            "requires" | "ensures" => self.guard(out, word, parts),
             "generic" | "where" => {
                 let region = self.region();
-                out.push(Slot::Ready(parameter_clause(region,self.text,&mut self.diagnostics)));
+                out.push(Slot::Ready(parameter_clause(
+                    region,
+                    self.text,
+                    &mut self.diagnostics,
+                )));
             }
             "performs" => {
                 let region = self.region();
@@ -518,7 +540,7 @@ impl<'t> Level<'t> {
 
     /// `requires expr [else expr]` or `ensures expr [else expr]`: the
     /// operand runs to the next section.
-    fn guard(&mut self, out: &mut Vec<Slot>, word: &str) {
+    fn guard(&mut self, out: &mut Vec<Slot>, word: &str, parts: &mut Parts<'_>) {
         let at = self
             .item(self.pos)
             .map_or(0, |item| item.node.span().start());
@@ -533,13 +555,28 @@ impl<'t> Level<'t> {
         if !self.expr(&mut slots) {
             self.malformed = true;
         }
-        if self.next_is_word("else") {
+        let runtime = self.next_is_word("else");
+        if word == "requires" {
+            if parts.runtime_requires && !runtime {
+                self.push_diagnostic(DiagnosticCode::SyntaxInvalidForm,ByteSpan::new(at,self.last_end),"bare preconditions must precede all entry checks with consequences");
+            }
+            parts.runtime_requires |= runtime;
+        }
+        if runtime {
             self.push_next(&mut slots);
             if !self.expr(&mut slots) {
                 self.malformed = true;
             }
-            let closer=if word=="requires" {"endrequires"} else {"endensures"};
-            if self.next_is_word(closer){self.push_next(&mut slots);}else{self.malformed=true;}
+            let closer = if word == "requires" {
+                "endrequires"
+            } else {
+                "endensures"
+            };
+            if self.next_is_word(closer) {
+                self.push_next(&mut slots);
+            } else {
+                self.malformed = true;
+            }
         }
         self.strays(&mut slots, &|_, item| item.keyword);
         let invalid = std::mem::replace(&mut self.malformed, outer);
@@ -606,12 +643,20 @@ impl<'t> Level<'t> {
             }
             self.push_next(out);
             self.written_type(out);
-            if self.malformed { return; }
+            if self.malformed {
+                return;
+            }
             if self.next_is_mark("=") && bare {
                 if let Some(span) = name
-                    && self.diagnostics.get(before).is_some_and(|d| d.code() == DiagnosticCode::NameReservedDeclaration)
+                    && self.diagnostics.get(before).is_some_and(|d| {
+                        d.code() == DiagnosticCode::NameReservedDeclaration
+                    })
                 {
-                    self.diagnostics[before] = Diagnostic::new(DiagnosticCode::NameReservedLabel, span, "a reserved word cannot name a defaulted parameter");
+                    self.diagnostics[before] = Diagnostic::new(
+                        DiagnosticCode::NameReservedLabel,
+                        span,
+                        "a reserved word cannot name a defaulted parameter",
+                    );
                 }
                 defaults = true;
                 self.push_next(out);

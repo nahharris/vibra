@@ -106,7 +106,7 @@ fn a_tail_await_of_a_held_plan_replaces_the_activation() {
               if (Equatable.equal n 0i32) do return acc endif
               let next be (hop (I32.sub n 1i32) (I32.add acc 1i32)) endlet
               {step} endproc
-            proc sample {} r: I32 do return await (hop DEPTH 0i32) endproc"
+            proc sample {{}} r: I32 do return await (hop DEPTH 0i32) endproc"
         );
         assert_eq!(bounded(name, &source), None);
     }

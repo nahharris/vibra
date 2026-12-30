@@ -229,10 +229,10 @@ fn await_twice() {
 /// and whose body is `body`.
 fn guarded(predicate: Node, body: Node) -> CheckedFunction {
     CheckedFunction {
-        entry_guard: Some(Guard {
+        entry_guard: vec![Guard {
             predicate,
             consequence: int(-1),
-        }),
+        }],
         ..procedure("guarded", vec![Type::I32], Type::I32, body, 1)
     }
 }
@@ -388,7 +388,7 @@ fn a_plan_captured_by_a_closure() {
             captures: vec![intent(Type::I32)],
             defaults: Vec::new(),
             body: ret(await_(captured)),
-            entry_guard: None,
+            entry_guard: Vec::new(),
             exit_guard: None,
         }),
         captures: vec![call(BASE, vec![int(1)])],

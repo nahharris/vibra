@@ -1,3 +1,3 @@
 type PositiveError = enum {notPositive: {}}
-type Positive = I32 invariant isPositive else (PositiveError.notPositive) endtype
+type Positive = I32 invariant isPositive else (PositiveError.notPositive) endinvariant endtype
 fn isPositive {raw: I32} ok: Bool do return (Ordered.greater raw 0i32) endfn

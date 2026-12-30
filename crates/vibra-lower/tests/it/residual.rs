@@ -105,7 +105,7 @@ fn a_match_on_a_function_binds_it() {
         agrees(
             &format!(
                 "fn k {{}} r: U8 do return 7u8 endfn
-fn sample {} r: U8 do return match {subject} case (f f) endmatch endfn"
+fn sample {{}} r: U8 do return match {subject} case (f f) endmatch endfn"
             ),
             Value::U8(7),
         );

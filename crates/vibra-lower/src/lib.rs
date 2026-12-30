@@ -1133,11 +1133,12 @@ fn function_items<'p>(
 /// The items of the guards of one callable: each guard's form, then its
 /// predicate and its consequence.
 fn guard_items<'p>(
-    entry_guard: Option<&'p Guard>,
+    entry_guard: &'p [Guard],
     exit_guard: Option<&'p ExitGuard>,
     items: &mut Vec<Item<'p>>,
 ) {
     let guards = entry_guard
+        .iter()
         .map(|guard| (form::ENTRY_GUARD, guard))
         .into_iter()
         .chain(exit_guard.map(|exit| (form::EXIT_GUARD, &exit.guard)));
@@ -1556,22 +1557,14 @@ fn packed_patterns_atom_and_tuple_keys_and_package_wrappers_lower() {
         ("let Str(xs) = Str(['a'])", None, 1),
         ("let Bytes(xs) = Bytes([])", None, 1),
         // Two atom keys are compared by the structural order of atoms.
-        (
-            "let d: (Dict Atom U8) = [@y = 1u8 @x = 2u8]",
-            None,
-            2,
-        ),
+        ("let d: (Dict Atom U8) = [@y = 1u8 @x = 2u8]", None, 2),
         (
             // The sole pair cannot invoke either comparator.
             "let d: (Dict {I32 I32} U8) = [{1i32 2i32} = 1u8]",
             None,
             1,
         ),
-        (
-            "let d: (Dict I32 U8) = [2i32 = 1u8 1i32 = 2u8]",
-            None,
-            4,
-        ),
+        ("let d: (Dict I32 U8) = [2i32 = 1u8 1i32 = 2u8]", None, 4),
         ("let Packet(xs) = Packet([65u8])", None, 1),
     ] {
         let target = targets::target(
@@ -1579,7 +1572,7 @@ fn packed_patterns_atom_and_tuple_keys_and_package_wrappers_lower() {
             &format!(
                 "use @std.process.ExitCode
              type Packet of (List U8) endtype
-             proc main {} code: ExitCode do {body} return (ExitCode 0u8) endproc"
+             proc main {{}} code: ExitCode do {body} return (ExitCode 0u8) endproc"
             ),
         );
         let mut count = 0;
@@ -1790,7 +1783,7 @@ mod tests {
                     slot: 0,
                     value_type: Type::I32,
                 }),
-                entry_guard: None,
+                entry_guard: Vec::new(),
                 exit_guard: None,
             }),
             captures: vec![int(9)],

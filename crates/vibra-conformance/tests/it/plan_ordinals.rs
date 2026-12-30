@@ -46,7 +46,7 @@ fn function(name: &str, ty: Type, body: Node, slot_count: usize) -> CheckedFunct
         context: BodyContext::Pure,
         signature: SignatureRecord::new(vec![], ty).unwrap(),
         defaults: vec![],
-        entry_guard: None,
+        entry_guard: Vec::new(),
         exit_guard: None,
         body: FunctionBody::Expr(Box::new(body)),
         slot_count,
