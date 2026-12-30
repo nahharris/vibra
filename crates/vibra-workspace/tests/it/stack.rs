@@ -32,7 +32,7 @@ pub(crate) const PROJECT: &str = "{format = @project.v2 package = {name = \"prob
 
 /// The test that reads the value.
 const TEST: &str =
-    "use @app.main enduse\n\ntest \"reads x\" do let _ be main.x endlet endtest\n";
+    "use @app.main\n\ntest \"reads x\" do let _ be main.x endlet endtest\n";
 
 /// The shapes, by name.
 const SHAPES: &[&str] = &[
@@ -44,7 +44,7 @@ const STAGES: &[&str] = &["capture", "resolve", "check", "test", "run", "fmt"];
 
 /// The module of `shape` with its form nested `n` levels deep.
 fn module(shape: &str, n: usize) -> String {
-    let entry = "use @std.process.ExitCode enduse\n\nproc main returns code: ExitCode do let _ be x endlet return ExitCode(0u8) endproc\n";
+    let entry = "use @std.process.ExitCode\n\nproc main returns code: ExitCode do let _ be x endlet return ExitCode(0u8) endproc\n";
     let value = |ty: &str, init: String| {
         format!("{entry}\nlet x: {ty} visibility @public be {init} endlet\n")
     };

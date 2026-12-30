@@ -294,7 +294,8 @@ fn every_fenced_block_of_the_specification_is_read() {
 
 #[test]
 fn the_scanner_tracks_tilde_fences_and_matching_delimiters() {
-    let markdown = "# Example\n~~~vibon\n{text: \"value\"}\n```\n~~~\n\n```vibra\nuse @a enduse\n```\n";
+    let markdown =
+        "# Example\n~~~vibon\n{text: \"value\"}\n```\n~~~\n\n```vibra\nuse @a\n```\n";
     let found = fences(markdown);
     assert_eq!(found.len(), 2);
     assert_eq!(found[0].info, "vibon");
@@ -302,14 +303,14 @@ fn the_scanner_tracks_tilde_fences_and_matching_delimiters() {
     assert_eq!(found[0].text, "{text = \"value\"}\n```\n");
     assert_eq!(found[1].info, "vibra");
     assert_eq!(found[1].line, 7);
-    assert_eq!(found[1].text, "use @a enduse\n");
+    assert_eq!(found[1].text, "use @a\n");
 }
 
 #[test]
 fn an_unclosed_fence_runs_to_the_end_of_the_file() {
-    let found = fences("```vibra\nuse @a enduse\n");
+    let found = fences("```vibra\nuse @a\n");
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].text, "use @a enduse\n");
+    assert_eq!(found[0].text, "use @a\n");
     let numbered = read_fences("x.md", "```text\nx\n```\n```vibon\n[]\n```\n");
     assert_eq!(numbered.len(), 1);
     assert_eq!(numbered[0].0, 1);

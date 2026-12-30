@@ -1,5 +1,5 @@
-use @std.assert enduse
+use @std.assert
 
-use @app.main enduse
+use @app.main
 
 test "twice" do let plan be main.double(2i32) endlet assert.equal(8i32 I32.add(await plan await plan)) endtest

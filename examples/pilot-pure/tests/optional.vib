@@ -1,6 +1,6 @@
-use @std.assert enduse
+use @std.assert
 
-use @pilot.optional enduse
+use @pilot.optional
 
 test "nothing stays nothing"
   do

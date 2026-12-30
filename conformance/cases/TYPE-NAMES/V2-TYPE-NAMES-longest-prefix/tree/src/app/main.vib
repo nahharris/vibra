@@ -1,4 +1,4 @@
-use @app.model enduse
+use @app.model
 
 fn f
   takes {u: model.User}

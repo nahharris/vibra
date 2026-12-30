@@ -405,7 +405,7 @@ fn an_executor_states_its_own_ending_as_a_tool_ending() {
         }
     }
 
-    let document = project("@std.io.StdoutText", &format!("@out: {STDOUT}"));
+    let document = project("@std.io.StdoutText", &format!("@out = {STDOUT}"));
     let main = hello("0u8");
     let tree = TempDir::project("run", &document, &[("src/app/main.vib", &main)]);
     let snapshot = capture(tree.path()).expect("snapshot");
@@ -464,7 +464,7 @@ fn an_executor_states_its_own_ending_as_a_tool_ending() {
 fn prepared_target_names_the_project_span_and_runs_the_same_entry() {
     use vibra_host::world::WorldDriver;
     use vibra_workspace::run::prepare_target;
-    let document = project("@std.io.StdoutText", &format!("@out: {STDOUT}"));
+    let document = project("@std.io.StdoutText", &format!("@out = {STDOUT}"));
     let main = hello("7u8");
     let tree = TempDir::project("run", &document, &[("src/app/main.vib", &main)]);
     let snapshot = capture(tree.path()).expect("snapshot");

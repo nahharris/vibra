@@ -1,14 +1,14 @@
-use @std.env.EnvReadArgs enduse
+use @std.env.EnvReadArgs
 
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
-use @std.io.StdoutText enduse
+use @std.io.StdoutText
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
-use @stats.count enduse
+use @stats.count
 
 // The first argument supplies the directory at startup. Pass the file
 // name separately so the program never needs an unrestricted path.

@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@module.assertionOutsideTests"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 100, end = 111 }
+span = { start = 93, end = 104 }

@@ -1,6 +1,6 @@
-use @std.assert enduse
+use @std.assert
 
-use @pilot.range enduse
+use @pilot.range
 
 test "an ordered range has its span"
   do

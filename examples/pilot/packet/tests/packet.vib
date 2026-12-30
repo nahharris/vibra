@@ -1,6 +1,6 @@
-use @std.assert enduse
+use @std.assert
 
-use @pilot.packet enduse
+use @pilot.packet
 
 test "an item scores its two points and its code"
   do

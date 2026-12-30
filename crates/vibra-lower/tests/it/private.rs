@@ -264,7 +264,7 @@ fn the_owner_builds_and_matches_a_private_variant() {
 #[test]
 fn a_factory_value_crosses_the_import_and_returns_unchanged() {
     let main = "\
-use @app.model enduse
+use @app.model
 
 fn sample returns r: U8 do
   return model.read(model.echo(model.make(7u8)))
@@ -294,7 +294,7 @@ fn imported_private_uses_are_refused_before_lowering() {
     let constructed = refused_pair(
         MODEL,
         "\
-use @app.model enduse
+use @app.model
 
 fn sample returns r: U8 do
   return model.read(model.Token(7u8))
@@ -312,7 +312,7 @@ fn later returns r: U8 do return 1u8 endfn
     let unwrapped = refused_pair(
         MODEL,
         "\
-use @app.model enduse
+use @app.model
 
 fn sample returns r: U8 do
   let model.Token(raw) be model.make(7u8) endlet
@@ -329,7 +329,7 @@ endfn
     let matched = refused_pair(
         MODEL,
         "\
-use @app.model enduse
+use @app.model
 
 fn sample returns r: U8 do
   return match model.make(7u8)
@@ -359,7 +359,7 @@ fn origin
 endfn
 ",
         "\
-use @app.model enduse
+use @app.model
 
 fn sample returns r: U8 do
   return model.origin().x
@@ -389,7 +389,7 @@ fn yes
 endfn
 ",
         "\
-use @app.model enduse
+use @app.model
 
 fn sample returns r: model.Flag do
   return model.Flag.on()
@@ -423,7 +423,7 @@ fn read
 endfn
 ";
     let public_main = "\
-use @app.model enduse
+use @app.model
 
 fn sample returns r: U8 do
   return model.read(model.Token(4u8))
@@ -444,7 +444,7 @@ fn read
 endfn
 ";
     let omitted_main = "\
-use @app.model enduse
+use @app.model
 
 fn sample returns r: U8 do
   return model.read(model.Token(5u8))
@@ -460,7 +460,7 @@ fn a_same_shaped_type_from_another_module_is_not_the_imported_type() {
     let diagnostics = refused_pair(
         MODEL,
         "\
-use @app.model enduse
+use @app.model
 
 type Other of U8
   visibility @public
@@ -483,7 +483,7 @@ endfn
 #[test]
 fn a_forged_brand_is_refused_and_never_lowered() {
     let owner = "
-        use @std.fs.DirWriteText enduse
+        use @std.fs.DirWriteText
         type LogDir of DirWriteText
           visibility @public
           representation @private
@@ -495,7 +495,7 @@ fn a_forged_brand_is_refused_and_never_lowered() {
 
     let forged = refused_pair(
         "\
-use @std.fs.DirWriteText enduse
+use @std.fs.DirWriteText
 
 type LogDir of DirWriteText
   visibility @public
@@ -511,8 +511,8 @@ fn wrap
 endfn
 ",
         "\
-use @app.model enduse
-use @std.fs.DirWriteText enduse
+use @app.model
+use @std.fs.DirWriteText
 
 fn sample takes {writer: DirWriteText} returns r: model.LogDir do
   return model.LogDir(writer)
@@ -562,7 +562,7 @@ fn ingress_private_factory_checks_the_instantiated_representation() {
           do let Token(n _) be token endlet return n endfn";
     for (flag, expected) in [("true", 4), ("false", 9)] {
         let main = format!(
-            "use @app.model enduse
+            "use @app.model
              fn sample returns r: U8 do
                match model.make(Bool.{flag}())
                  case Result.ok(value = t) return model.read(t)

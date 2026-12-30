@@ -1,4 +1,4 @@
-use @std.assert enduse
+use @std.assert
 
 test "bad" do assert.true(1i32) endtest
 

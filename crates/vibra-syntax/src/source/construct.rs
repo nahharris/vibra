@@ -357,6 +357,28 @@ impl Matcher<'_> {
         self.close(Some(closer));
     }
 
+    /// Finish a positional import at its locator. Trivia following the
+    /// atom belongs to the module unless the next token introduces an alias.
+    fn finish_import(&mut self) {
+        let Some(frame) = self.stack.last() else {
+            return;
+        };
+        if frame.opener_word() != Some("use")
+            || frame.section.is_some()
+            || !matches!(frame.items.last(), Some(item) if item.kind() == SyntaxKind::Atom)
+        {
+            return;
+        }
+        if let Some(frame) = self.stack.pop() {
+            let kind = construct_kind("use", frame.top_level);
+            self.target().push(CstNode::interior(
+                kind,
+                frame.items,
+                frame.opener.start(),
+            ));
+        }
+    }
+
     /// Closes the innermost frame with its closer, or as missing.
     fn close(&mut self, closer: Option<Token>) {
         let Some(mut frame) = self.stack.pop() else {
@@ -425,8 +447,16 @@ pub(crate) fn match_constructs(
             next_is_colon = matches!(token.kind, TokenKind::Colon | TokenKind::Equals);
         }
     }
-    for (token, colon) in tokens.iter().zip(colon_after) {
+    for (index, (token, colon)) in tokens.iter().zip(colon_after).enumerate() {
         matcher.token(*token, colon);
+        if token.kind == TokenKind::Atom
+            && !tokens[index + 1..]
+                .iter()
+                .find(|next| !next.kind.is_trivia())
+                .is_some_and(|next| next.span.text(text) == Some("as"))
+        {
+            matcher.finish_import();
+        }
     }
     matcher.finish()
 }

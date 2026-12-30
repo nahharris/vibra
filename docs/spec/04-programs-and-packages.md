@@ -393,13 +393,13 @@ record shape, `@data.invalidShape` at the field name, as
 [Project file](#project-file) states.
 
 ```vibra
-use @std.env.EnvReadArgs enduse
+use @std.env.EnvReadArgs
 
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.io.StdoutText enduse
+use @std.io.StdoutText
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
 proc main
   takes {args: EnvReadArgs notes: DirReadText out: Option(StdoutText)}
@@ -591,9 +591,9 @@ resolve against the module's declarations. A walk that reaches no module is
 `@module.unknownPath`.
 
 ```vibra
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @hello.model enduse
+use @hello.model
 
 use @billing.cents as money enduse
 ```
@@ -831,15 +831,15 @@ snapshot but of no target. A target module cannot name `@tests`
 `@module.testOutsideTests` over the whole declaration.
 
 ```vibra
-use @std.assert enduse
+use @std.assert
 
-use @std.test.TestWorld enduse
+use @std.test.TestWorld
 
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
-use @hello.notes enduse
+use @hello.notes
 
 test "counts the lines of a note"
   takes {world: TestWorld}

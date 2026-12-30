@@ -14,12 +14,12 @@
     }
     {
       path = @std.builtin
-      digest = "sha256:80f1280a0490a7916755e886d81c35236aa1416c245764be26267f23e11bfe7c"
+      digest = "sha256:f7a456d723ab4111a0e6516b4049a3178061228f57820beb3561af9196b257bc"
       languageRoles = [@dict]
     }
     {
       path = @std.bytes
-      digest = "sha256:8e4c6155e38c9579054593ee0a0697fe1c3fd97f916b36cda60ddfef4491bbd0"
+      digest = "sha256:2cfc9782887839ee3bca93ca2dee3a65676a6610ad78b12e6bf1a51d09c66732"
       languageRoles = [@bytes]
     }
     {
@@ -29,17 +29,17 @@
     }
     {
       path = @std.env
-      digest = "sha256:7580b660bc1e57774fbc58e6c6fd7edd9611aca2cf2ecb2301916ed28e585b41"
+      digest = "sha256:bd3ce2dc038c725313f9de0c6d595303b68ac79fcef86207a211a2cb39781d23"
       languageRoles = []
     }
     {
       path = @std.fs
-      digest = "sha256:bfe8de5d0ccb2be343f2160b1e1d2f001defa8a9c2a415f9bacd4619823ac3b4"
+      digest = "sha256:ab240ceabe90040008fccbcdca00e76e4fc9e0019098d183f7dad0f5f18ce225"
       languageRoles = []
     }
     {
       path = @std.io
-      digest = "sha256:2d06122f0f461e7655f8a0d01d9fa33e7b8f1e5f499ea83eb72fb5512781f53e"
+      digest = "sha256:f03f02d8d5b05b3897031b60c893806c986cef5801c2edfff5b5060f55263174"
       languageRoles = []
     }
     {
@@ -64,7 +64,7 @@
     }
     {
       path = @std.random
-      digest = "sha256:eee207c30d45df1d7f73758f686a753400063b5cc21df55fe04bbbe194afbf71"
+      digest = "sha256:70f7b100082d169679ca9a282c3500f9646bfb1bfdceb840d0ff5171ff195516"
       languageRoles = []
     }
     {
@@ -74,17 +74,17 @@
     }
     {
       path = @std.str
-      digest = "sha256:d16203d95e1da8386d64fd3d0a91b5d4d8036be508f50a7a81fc8a10b309a200"
+      digest = "sha256:959874290bebbf30f5df02ff5d194fd502a1ff5d017b24e70a91986d869a72a3"
       languageRoles = [@str]
     }
     {
       path = @std.test
-      digest = "sha256:e3fedc4525809488c81d00e3397941a1d6af9ba47f7c8b1375590583aaeece85"
+      digest = "sha256:92facc66c6a82c4045552508aeb5c738475397aae5e9191ca2ec8ec48c76972e"
       languageRoles = []
     }
     {
       path = @std.time
-      digest = "sha256:47f80f2efc8b93b78437dff06921f804782ca30a1d743652f3c4d55c0c73ab1a"
+      digest = "sha256:5685dd28b51b2b2341309554439fa02609220ebfa76d7637be9708b0992f0b27"
       languageRoles = []
     }
   ]

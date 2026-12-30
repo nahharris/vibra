@@ -139,7 +139,7 @@ fn check_test_takes_another_type() {
     let source = "fn answer returns r: I32 do return 42i32 endfn\n";
     // A test that takes another type than `TestWorld`: 51 bytes of imports
     // and a type before it, and `takes {world: World}` 13 bytes into it.
-    let tests = "use @std.assert enduse\n\ntype World of I32 endtype\n\n\
+    let tests = "use @std.assert\n\ntype World of I32 endtype\n\n\
                  test \"world\" takes {world: World} do endtest\n";
     let root = TempDir::project(
         "check-world",
@@ -160,7 +160,7 @@ fn check_test_takes_another_type() {
 #[test]
 fn check_bin_target_passed() {
     // An entry that takes no grant needs no recipe, so its target checks.
-    let entry = "use @std.process.ExitCode enduse\n\n\
+    let entry = "use @std.process.ExitCode\n\n\
                  proc main returns code: ExitCode do return ExitCode(0u8) endproc\n";
     let root = TempDir::project(
         "check-bin-passed",
@@ -177,7 +177,7 @@ fn check_bin_target_passed() {
 fn check_bin_target_missing_recipe() {
     // The entry takes a grant leaf and `grants` has no recipe for it: the
     // target is refuted at its `grants` field, related to the parameter.
-    let entry = "use @std.io.StdoutText enduse\n\nuse @std.process.ExitCode enduse\n\n\
+    let entry = "use @std.io.StdoutText\n\nuse @std.process.ExitCode\n\n\
                  proc main takes {out: StdoutText} returns code: ExitCode do return ExitCode(0u8) endproc\n";
     let root = TempDir::project(
         "check-bin",
@@ -205,8 +205,7 @@ fn check_bin_target_missing_recipe() {
 fn check_covers_tests() {
     // The one fault is in the body of a `test`: `"a"` at bytes 50..53, on
     // line 3 from column 27.
-    let test =
-        "use @std.assert enduse\n\ntest \"a\" do let x: I32 be \"a\" endlet endtest";
+    let test = "use @std.assert\n\ntest \"a\" do let x: I32 be \"a\" endlet endtest";
     let root = TempDir::project(
         "check-tests",
         LIBRARY,

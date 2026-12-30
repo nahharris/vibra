@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@name.unknownSymbol"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 86, end = 92 }
+span = { start = 79, end = 85 }
 related = [{ source = "@std.policy", span = { start = 285, end = 295 } }]

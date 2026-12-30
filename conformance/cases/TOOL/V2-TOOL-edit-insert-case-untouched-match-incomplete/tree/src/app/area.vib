@@ -1,4 +1,4 @@
-use @app.model.Shape enduse
+use @app.model.Shape
 
 fn area
   takes {shape: Shape}

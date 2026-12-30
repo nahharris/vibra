@@ -1358,7 +1358,7 @@ target is the library `@hello` with its root at `src/hello`, and whose one
 module, `src/hello/main.vib`, is:
 
 ```vibra
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
 proc main
   returns code: ExitCode
@@ -1429,7 +1429,7 @@ writes is a reference to the library's type:
       kind = @module
       module = @hello.main
       source = {sourceId = "src/hello/main.vib" start = 0u64 end = 107u64}
-      text = "use @std.process.ExitCode enduse proc main returns code: ExitCode do return ExitCode(0u8) endproc"
+      text = "use @std.process.ExitCode proc main returns code: ExitCode do return ExitCode(0u8) endproc"
     }
   ]
   implementations = []

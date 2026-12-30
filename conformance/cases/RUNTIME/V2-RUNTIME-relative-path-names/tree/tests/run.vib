@@ -1,6 +1,6 @@
-use @std.assert enduse
+use @std.assert
 
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
 fn rejected
   takes {names: List(Str)}

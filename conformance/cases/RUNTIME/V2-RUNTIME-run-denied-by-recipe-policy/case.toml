@@ -17,10 +17,10 @@ targetRun = "target-run.vibon"
 code = "@contract.unusedEffect"
 level = "@warning"
 source = "src/app/main.vib"
-span = { start = 309, end = 320 }
+span = { start = 267, end = 278 }
 
 [[expect.diagnostics]]
 code = "@contract.unusedEffect"
 level = "@warning"
 source = "src/app/main.vib"
-span = { start = 333, end = 343 }
+span = { start = 291, end = 301 }

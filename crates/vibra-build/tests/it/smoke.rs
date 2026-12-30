@@ -174,10 +174,10 @@ fn program_arguments() {
         &tree,
         "@std.env.EnvReadArgs @std.io.StdoutText",
         &[arguments(""), recipe("out", Provider::IoStdout)],
-        "use @std.env.EnvError enduse
-        use @std.env.EnvReadArgs enduse
-        use @std.io.StdoutText enduse
-        use @std.process.ExitCode enduse
+        "use @std.env.EnvError
+        use @std.env.EnvReadArgs
+        use @std.io.StdoutText
+        use @std.process.ExitCode
         proc main takes {args: EnvReadArgs out: StdoutText}
           returns code: ExitCode performs {EnvReadArgs StdoutText}
           do
@@ -216,9 +216,9 @@ fn program_arguments() {
         &tree,
         "@std.env.EnvReadArgs",
         &[arguments(""), directory("dir", 0)],
-        "use @std.env.EnvReadArgs enduse
-        use @std.fs.DirReadText enduse
-        use @std.process.ExitCode enduse
+        "use @std.env.EnvReadArgs
+        use @std.fs.DirReadText
+        use @std.process.ExitCode
         proc main takes {args: EnvReadArgs dir: DirReadText}
           returns code: ExitCode
           do return ExitCode(0u8) endproc",
@@ -253,11 +253,11 @@ fn streams() {
             recipe("input", Provider::IoStdin),
             recipe("out", Provider::IoStdout),
         ],
-        "use @std.io enduse
-        use @std.io.StderrBytes enduse
-        use @std.io.StdinBytes enduse
-        use @std.io.StdoutBytes enduse
-        use @std.process.ExitCode enduse
+        "use @std.io
+        use @std.io.StderrBytes
+        use @std.io.StdinBytes
+        use @std.io.StdoutBytes
+        use @std.process.ExitCode
         proc main takes {input: StdinBytes out: StdoutBytes err: StderrBytes}
           returns code: ExitCode performs {StdinBytes StdoutBytes StderrBytes}
           do
@@ -304,8 +304,8 @@ fn status() {
         &tree,
         "@std.io.StdinBytes",
         &[recipe("input", Provider::IoStdin)],
-        "use @std.io.StdinBytes enduse
-        use @std.process.ExitCode enduse
+        "use @std.io.StdinBytes
+        use @std.process.ExitCode
         proc main takes {input: StdinBytes}
           returns code: ExitCode performs {StdinBytes}
           do
@@ -396,10 +396,10 @@ fn closed_pipe(started: &[Started]) {
             recipe("err", Provider::IoStderr),
             recipe("out", Provider::IoStdout),
         ],
-        "use @std.io.IoError enduse
-        use @std.io.StderrText enduse
-        use @std.io.StdoutText enduse
-        use @std.process.ExitCode enduse
+        "use @std.io.IoError
+        use @std.io.StderrText
+        use @std.io.StdoutText
+        use @std.process.ExitCode
         proc main takes {out: StdoutText err: StderrText}
           returns code: ExitCode performs {StdoutText StderrText}
           do
@@ -418,9 +418,9 @@ fn closed_pipe(started: &[Started]) {
         &other,
         "@std.env.EnvReadArgs",
         &[arguments(""), directory("dir", 0)],
-        "use @std.env.EnvReadArgs enduse
-        use @std.fs.DirReadText enduse
-        use @std.process.ExitCode enduse
+        "use @std.env.EnvReadArgs
+        use @std.fs.DirReadText
+        use @std.process.ExitCode
         proc main takes {args: EnvReadArgs dir: DirReadText}
           returns code: ExitCode
           do return ExitCode(0u8) endproc",

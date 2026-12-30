@@ -16,4 +16,4 @@ targetRun = "target-run.vibon"
 code = "@type.argumentMismatch"
 level = "@error"
 source = "src/hello/main.vib"
-span = { start = 233, end = 236 }
+span = { start = 219, end = 222 }

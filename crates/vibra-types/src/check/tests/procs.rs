@@ -291,8 +291,8 @@ fn plans_and_worlds_are_checked() -> Result<(), String> {
     );
     assert_eq!(faults(&source), []);
     // A test that takes a world is checked and lowered beside the others.
-    let test = "use @std.assert enduse\n\
-                use @std.test.TestWorld enduse\n\
+    let test = "use @std.assert\n\
+                use @std.test.TestWorld\n\
                 test \"world\" takes {world: TestWorld} do assert.true(true) endtest\n\
                 test \"plain\" do assert.true(true) endtest\n";
     let result = in_tests("", test)?;
@@ -329,7 +329,7 @@ fn test_function<'r>(
 
 #[test]
 fn a_test_body_runs_in_a_procedure_context_with_the_empty_row() -> Result<(), String> {
-    let test = "use @std.assert enduse\nuse @app.math enduse\n\
+    let test = "use @std.assert\nuse @app.math\n\
                 test \"awaits\" do assert.equal(4i32 await math.double(2i32)) endtest\n\
                 test \"empty row\" performs {} do assert.true(true) endtest\n";
     let result = in_tests(MATH, test)?;
@@ -355,7 +355,7 @@ fn a_test_body_runs_in_a_procedure_context_with_the_empty_row() -> Result<(), St
 
 #[test]
 fn await_at_any_depth_of_a_test_body() -> Result<(), String> {
-    let test = "use @std.assert enduse\nuse @app.math enduse\n\
+    let test = "use @std.assert\nuse @app.math\n\
                 test \"deep\" do \
                 let plan be math.double(1i32) endlet \
                 let a be do let x be await plan endlet I32.add(x 1i32) enddo endlet \
@@ -372,7 +372,7 @@ fn await_at_any_depth_of_a_test_body() -> Result<(), String> {
 
 #[test]
 fn await_in_an_anonymous_fn_of_a_test_body() -> Result<(), String> {
-    let test = "use @std.assert enduse\nuse @app.math enduse\n\
+    let test = "use @std.assert\nuse @app.math\n\
                 test \"anon\" do \
                 let f be fn returns r: I32 do return await math.double(1i32) endfn endlet \
                 assert.equal(2i32 f()) endtest\n";

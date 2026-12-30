@@ -1,6 +1,6 @@
-use @std.assert enduse
+use @std.assert
 
-use @pilot.pair enduse
+use @pilot.pair
 
 test "a reversed pair is ordered with its delta"
   do

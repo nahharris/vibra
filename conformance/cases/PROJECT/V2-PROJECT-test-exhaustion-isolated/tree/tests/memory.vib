@@ -1,4 +1,4 @@
-use @std.assert enduse
+use @std.assert
 
 fn grow
   takes {items: List(I32)}

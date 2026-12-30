@@ -696,7 +696,7 @@ fn atk_witness_vector_framing() {
         "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @hello kind = @lib root = \"src/hello\"}] dependencies = [=]}",
         &[(
             "src/hello/main.vib",
-            "use @std.process.ExitCode enduse\n\nproc main\n  returns code: ExitCode\n  do\n    return ExitCode(0u8)\nendproc\n",
+            "use @std.process.ExitCode\n\nproc main\n  returns code: ExitCode\n  do\n    return ExitCode(0u8)\nendproc\n",
         )],
     );
     let witnesses = witnesses_at(hello.path());
@@ -1075,8 +1075,8 @@ fn a_choice_in_a_test_body_is_in_the_tests_witness() {
                return value.name\n    endfn\n  endimpl\nendtype\n\n\
                fn viaStatic takes {u: User} returns text: Str do\n  \
                return Shown.render(u)\nendfn\n";
-    let tests = "use @std.assert enduse\n\nuse @app.main.Shown enduse\n\n\
-                 use @app.main.User enduse\n\n\
+    let tests = "use @std.assert\n\nuse @app.main.Shown\n\n\
+                 use @app.main.User\n\n\
                  test \"renders\" do\n  \
                  assert.true(Equatable.equal(Shown.render(User(name = \"a\")) \"a\"))\nendtest\n";
     let directory = project(

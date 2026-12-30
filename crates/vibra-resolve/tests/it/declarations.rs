@@ -14,7 +14,7 @@ fn names_collide_across_namespaces() {
 
 #[test]
 fn two_imports_with_one_name_collide() {
-    let text = "use @std.core enduse\nuse @std.bool as core enduse\n";
+    let text = "use @std.core\nuse @std.bool as core enduse\n";
     assert_one(
         &resolve_main(text),
         C::NameRedeclaration,

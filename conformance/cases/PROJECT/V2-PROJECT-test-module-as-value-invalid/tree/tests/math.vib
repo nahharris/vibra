@@ -1,6 +1,6 @@
-use @std.assert enduse
+use @std.assert
 
-use @app.math enduse
+use @app.math
 
 test "static" do let _ be math endlet endtest
 

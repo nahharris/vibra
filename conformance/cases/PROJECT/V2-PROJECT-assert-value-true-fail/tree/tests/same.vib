@@ -1,4 +1,4 @@
-use @std.assert enduse
+use @std.assert
 
 fn same takes {ok: Bool} returns done: Void do
     let check: Fn({Bool} Void) be assert.true endlet

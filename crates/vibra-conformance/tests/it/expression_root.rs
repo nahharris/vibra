@@ -1292,7 +1292,7 @@ fn the_checker_rejects_what_an_integer_type_has_no_operation_for() {
     for unsigned in ["U8", "U16", "U32", "U64"] {
         let literal = format!("1{}", unsigned.to_lowercase());
         programs.push((
-            format!("use @std.core.ArithmeticError enduse\nfn f returns r: Result({unsigned} ArithmeticError) do return {unsigned}.negChecked({literal}) endfn\n"),
+            format!("use @std.core.ArithmeticError\nfn f returns r: Result({unsigned} ArithmeticError) do return {unsigned}.negChecked({literal}) endfn\n"),
             "@name.unknownSymbol",
         ));
         programs.push((
@@ -3309,7 +3309,7 @@ fn a_visible_callable_refutes_only_the_selected_root_before_execution() {
 #[test]
 fn a_grant_in_a_held_list_is_sealed_and_siblings_are_still_checked() {
     let program = program(
-        "use @std.fs.DirReadText enduse\nfn main returns r: Any do let grants: List(DirReadText) be [] endlet return grants endfn\n",
+        "use @std.fs.DirReadText\nfn main returns r: Any do let grants: List(DirReadText) be [] endlet return grants endfn\n",
     );
     let (lowered, rendering) = lowered_root(&program).unwrap();
     let index = lowered

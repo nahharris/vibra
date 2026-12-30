@@ -3,7 +3,7 @@
 // `@compiler` intrinsics, and its order is the lexicographic walk of
 // `compareLexicographic`.
 
-use @std.iter.compareLexicographic enduse
+use @std.iter.compareLexicographic
 
 type Bytes of List(U8)
   role @bytes

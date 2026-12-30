@@ -1,4 +1,4 @@
-use @units.u enduse
+use @units.u
 
 fn one
   takes {value: I32}

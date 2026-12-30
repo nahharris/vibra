@@ -38,7 +38,7 @@ fn rooted(body: &str) -> PreparedTarget {
     target(
         &project("", "[=]"),
         &format!(
-            "use @std.process.ExitCode enduse
+            "use @std.process.ExitCode
             proc main returns code: ExitCode do {body} endproc"
         ),
     )

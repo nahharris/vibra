@@ -1,4 +1,4 @@
-use @std.assert enduse
+use @std.assert
 
 // A recursive declared type with no callable in it.
 type Tree of {children: List(Tree) label: I32} endtype

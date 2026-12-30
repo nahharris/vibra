@@ -1,13 +1,13 @@
 {
   format = @index.v2
-  revision = "sha256:6e2a1fa0f10e95b6cf7b05592bfc0aafc570a2663186f0713efd2a846b1f2dcd"
+  revision = "sha256:8a5e96905132bd989731f243b769668018892bc0990de5acbcfdf43a3d74a03b"
   declarations = [
     {
       id = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
       kind = @proc
       module = @hello.main
       access = @private
-      source = {sourceId = "src/hello/main.vib" start = 34u64 end = 106u64}
+      source = {sourceId = "src/hello/main.vib" start = 27u64 end = 99u64}
       text = "proc main returns code: ExitCode do return ExitCode(0u8) endproc"
       facts = {
         signature = {
@@ -30,7 +30,7 @@
         errors = []
         applications = [
           {
-            source = {sourceId = "src/hello/main.vib" start = 85u64 end = 98u64}
+            source = {sourceId = "src/hello/main.vib" start = 78u64 end = 91u64}
             kind = @constructor
             callee = "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
             positional = [@u8]
@@ -52,8 +52,8 @@
       id = "sha256:41feaa245bda2bfdfb22c9683000aaeb9063b7641f409a8d08713ac38d89adb5"
       kind = @module
       module = @hello.main
-      source = {sourceId = "src/hello/main.vib" start = 0u64 end = 107u64}
-      text = "use @std.process.ExitCode enduse proc main returns code: ExitCode do return ExitCode(0u8) endproc"
+      source = {sourceId = "src/hello/main.vib" start = 0u64 end = 100u64}
+      text = "use @std.process.ExitCode proc main returns code: ExitCode do return ExitCode(0u8) endproc"
     }
   ]
   implementations = []
@@ -61,13 +61,13 @@
     {
       from = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
       written = "ExitCode"
-      source = {sourceId = "src/hello/main.vib" start = 60u64 end = 68u64}
+      source = {sourceId = "src/hello/main.vib" start = 53u64 end = 61u64}
       to = "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
     }
     {
       from = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
       written = "ExitCode"
-      source = {sourceId = "src/hello/main.vib" start = 85u64 end = 93u64}
+      source = {sourceId = "src/hello/main.vib" start = 78u64 end = 86u64}
       to = "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
     }
   ]

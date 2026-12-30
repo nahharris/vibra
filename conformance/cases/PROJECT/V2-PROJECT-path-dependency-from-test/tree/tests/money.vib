@@ -1,5 +1,5 @@
-use @std.assert enduse
+use @std.assert
 
-use @money.amount enduse
+use @money.amount
 
 test "keeps cents" do assert.equal(5i32 amount.cents(5i32)) endtest

@@ -85,7 +85,7 @@ fn overlap_is_decided_without_implementations_elsewhere() {
         // Another module of the package implements its own interface for
         // the same receiver, and `From` for a type of its own.
         let elsewhere = format!(
-            "use @app.main.{receiver} enduse\n\
+            "use @app.main.{receiver}\n\
              interface Shout\n\
              fn shout takes {{value: Self}} returns text: Str endfn\n\
              impl {applied} fn shout takes {{value: Self}} returns text: Str do return \"loud\" endfn endimpl\n\
@@ -158,7 +158,7 @@ fn pairs() -> Vec<(&'static str, &'static str, bool)> {
 fn every_integer_pair_converts_by_from_or_try_from() {
     let pairs = pairs();
     assert_eq!(pairs.len(), 56);
-    let mut source = String::from("use @std.core.ConversionError enduse\n");
+    let mut source = String::from("use @std.core.ConversionError\n");
     for (from, to, total) in &pairs {
         if *total {
             source.push_str(&format!(
@@ -199,7 +199,7 @@ fn no_partial_integer_pair_has_from() {
 
 #[test]
 fn no_total_integer_pair_has_try_from() {
-    let mut source = String::from("use @std.core.ConversionError enduse\n");
+    let mut source = String::from("use @std.core.ConversionError\n");
     let total = pairs()
         .into_iter()
         .filter(|(_, _, total)| *total)

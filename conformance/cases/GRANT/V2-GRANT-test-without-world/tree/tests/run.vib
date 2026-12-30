@@ -1,5 +1,5 @@
-use @std.assert enduse
+use @std.assert
 
-use @std.test.TestWorld enduse
+use @std.test.TestWorld
 
 test "no world" do let _ be TestWorld.clocks(world) endlet endtest

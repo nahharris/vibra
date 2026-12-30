@@ -1,7 +1,7 @@
-use @app.model enduse
+use @app.model
 
 // Strings.
-use @std.str enduse
+use @std.str
 
 fn origin
   returns cents: model.Cents

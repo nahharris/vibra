@@ -30,20 +30,20 @@ fn bundled(sources: &[String], awaits: bool) -> (String, Vec<(String, String)>) 
                     &format!("interface {numbered} visibility @public"),
                 );
                 if awaits {
-                    uses.push_str(&format!("use @app.m{at}.{numbered} enduse\n"));
+                    uses.push_str(&format!("use @app.m{at}.{numbered}\n"));
                     row.push_str(&format!("{numbered} "));
                     effects.push_str(&format!("@app.m{at}.{numbered} "));
                 }
             }
         }
-        uses.push_str(&format!("use @app.m{at}.sample{at} enduse\n"));
+        uses.push_str(&format!("use @app.m{at}.sample{at}\n"));
         checks.push_str(&format!(
             "if Bool.not(Equatable.equal({run}sample{at}() DEPTH)) then return ExitCode(1u8) endif\n"
         ));
         modules.push((format!("m{at}"), source));
     }
     let main = format!(
-        "{uses}use @std.process.ExitCode enduse
+        "{uses}use @std.process.ExitCode
         proc main returns code: ExitCode performs {{{row}}} do
           {checks} return ExitCode(0u8) endproc"
     );

@@ -1,6 +1,6 @@
-use @std.assert enduse
+use @std.assert
 
-use @gatePure.metric enduse
+use @gatePure.metric
 
 test "a summary counts notes and lines and keeps the longest"
   do

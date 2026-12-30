@@ -317,6 +317,12 @@ fn module_let<'a>(
 
 /// A `use`: its sections by keyword, each operand written flat.
 fn generic<'a>(node: &'a CstNode, text: &str, next: &mut Vec<Work<'a>>) -> Option<()> {
+    if node.kind() == SyntaxKind::Use
+        && node.children().last()?.kind() == SyntaxKind::Atom
+    {
+        next.push(Work::Tokens(significant(node)));
+        return Some(());
+    }
     let (opener, contents, closer) = frame(node)?;
     let parts = split(contents, |child| {
         if child.kind() != SyntaxKind::Section {

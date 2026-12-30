@@ -381,7 +381,7 @@ endfn";
 
 #[test]
 fn destination_dispatch_reaches_only_the_requested_parser() {
-    let source = r#"use @std.core.ConversionError enduse
+    let source = r#"use @std.core.ConversionError
 fn parse(T) takes {s: Str} returns r: Result(T ConversionError)
   given {T: TryFrom(Str Error: ConversionError)} do return TryFrom.convert(s) endfn
 fn sample returns r: Result(U8 ConversionError) do return parse("-1") endfn"#;

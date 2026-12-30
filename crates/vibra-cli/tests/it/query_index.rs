@@ -240,7 +240,7 @@ fn beside_a_module_that_does_not_parse_no_list_is_stated() {
 const PINNED: &str = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main effects = [] grants = [=]}] dependencies = [=]}";
 
 /// The entry module of [`PINNED`].
-const PINNED_MAIN: &str = "use @std.process.ExitCode enduse\n\nfn one returns n: I32 do return 1i32 endfn\n\nproc main returns code: ExitCode do return ExitCode(0u8) endproc\n";
+const PINNED_MAIN: &str = "use @std.process.ExitCode\n\nfn one returns n: I32 do return 1i32 endfn\n\nproc main returns code: ExitCode do return ExitCode(0u8) endproc\n";
 
 /// RB-19, `V2-TOOL-fix-index-plan-unparsed-module`: a plan over a snapshot
 /// with a module that does not parse is `complete: false`, with empty
@@ -337,9 +337,9 @@ const LEAF_UNPARSED: &str =
 /// and an edit pinned to the approval is refused.
 #[test]
 fn an_entry_whose_closure_does_not_parse_has_no_claim() {
-    let main_direct = "use @std.process.ExitCode enduse\n\nuse @app.bad enduse\n\nproc main returns code: ExitCode do let k be bad.f() endlet return ExitCode(0u8) endproc\n";
-    let main_through = "use @std.process.ExitCode enduse\n\nuse @app.mid enduse\n\nproc main returns code: ExitCode do let k be mid.g() endlet return ExitCode(0u8) endproc\n";
-    let mid = "use @app.bad enduse\n\nfn g\n  returns n: I32\n  visibility @public\n  do\n    return bad.f()\nendfn\n";
+    let main_direct = "use @std.process.ExitCode\n\nuse @app.bad\n\nproc main returns code: ExitCode do let k be bad.f() endlet return ExitCode(0u8) endproc\n";
+    let main_through = "use @std.process.ExitCode\n\nuse @app.mid\n\nproc main returns code: ExitCode do let k be mid.g() endlet return ExitCode(0u8) endproc\n";
+    let mid = "use @app.bad\n\nfn g\n  returns n: I32\n  visibility @public\n  do\n    return bad.f()\nendfn\n";
     let approvals = |document: &serde_json::Value| {
         document["approvals"]
             .as_array()
@@ -446,7 +446,7 @@ fn an_entry_whose_closure_does_not_parse_has_no_claim() {
 fn an_entry_whose_effects_do_not_parse_has_no_claim() {
     let ops = "interface Log\n  visibility @public\n  proc append\n    takes {log: Self entry: Str}\n    returns done: Void\n  endproc\nendinterface\n";
     let ops_unparsed = "interface Log\n  visibility @public\n  proc append\n    takes {log: Self entry: Str}\n    returns done: Void\n    do\n      return (void\n  endproc\nendinterface\n";
-    let main = "use @std.process.ExitCode enduse\n\nproc main returns code: ExitCode do return ExitCode(0u8) endproc\n";
+    let main = "use @std.process.ExitCode\n\nproc main returns code: ExitCode do return ExitCode(0u8) endproc\n";
     let json = |tree: &TempDir, arguments: &[&str]| {
         let mut line = vec!["--format", "json"];
         line.extend_from_slice(arguments);

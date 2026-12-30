@@ -1,10 +1,10 @@
-use @std.io.StdoutText enduse
+use @std.io.StdoutText
 
-use @std.process enduse
+use @std.process
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
-use @app.shapes.Printable enduse
+use @app.shapes.Printable
 
 proc quiet
   returns r: I32

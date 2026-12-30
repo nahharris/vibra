@@ -34,7 +34,7 @@ use super::expr::{Reference, Target};
 /// The module path the required import resolves to.
 const ASSERT_MODULE: &str = "@std.assert";
 
-/// The local name the fix's import, `use @std.assert enduse`, binds.
+/// The local name the fix's import, `use @std.assert`, binds.
 const ASSERT_NAME: &str = "assert";
 
 /// What [`declaration_faults`] found.

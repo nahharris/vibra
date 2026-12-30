@@ -59,11 +59,11 @@ fn world_fixtures_and_conflict_are_isolated() {
 
 #[test]
 fn world_output_is_local_and_the_write_is_submitted_once() {
-    let source = r#"use @std.assert enduse
+    let source = r#"use @std.assert
 
-use @std.test.TestWorld enduse
+use @std.test.TestWorld
 
-use @std.io.StdoutText enduse
+use @std.io.StdoutText
 
 test "writes"
   takes {world: TestWorld}
@@ -311,7 +311,7 @@ fn matched_everywhere(case: &Case, name: &str) {
 /// operands. Every executor writes the hand-written run, at both quotas.
 #[test]
 fn every_assertion_passes_and_fails_as_the_hand_written_run_says() {
-    let source = "use @std.assert enduse\n\
+    let source = "use @std.assert\n\
                   \n\
                   test \"true holds\" do assert.true(true) endtest\n\
                   \n\
@@ -383,7 +383,7 @@ fn every_assertion_passes_and_fails_as_the_hand_written_run_says() {
 /// the same work and each keeps the value after its run.
 #[test]
 fn module_values_are_initialized_again_in_each_test() {
-    let source = "use @std.assert enduse\n\
+    let source = "use @std.assert\n\
                   \n\
                   let greeting: Str be \"warm\" endlet\n\
                   \n\
@@ -425,7 +425,7 @@ fn module_values_are_initialized_again_in_each_test() {
 /// in another test, matches on every executor.
 #[test]
 fn an_equality_is_refused_for_no_operand_type() {
-    let source = "use @std.assert enduse\n\
+    let source = "use @std.assert\n\
                   \n\
                   test \"bool\" do assert.true(true) endtest\n\
                   \n\
@@ -465,7 +465,7 @@ fn held(ty: &str, value: &str) -> String {
 /// shows each operand with the type it holds.
 #[test]
 fn interface_values_are_equal_by_held_type_and_held_value() {
-    let source = "use @std.assert enduse\n\
+    let source = "use @std.assert\n\
                   \n\
                   test \"one type\" do\n  \
                     let a: Any be 7u8 endlet\n  \
@@ -516,7 +516,7 @@ fn interface_values_are_equal_by_held_type_and_held_value() {
 
 #[test]
 fn a_world_grant_hidden_in_a_collection_has_no_encoding() {
-    let source = "use @std.assert enduse\nuse @std.test.TestWorld enduse\n\
+    let source = "use @std.assert\nuse @std.test.TestWorld\n\
         test \"sealed\" takes {world: TestWorld} do\n\
           let hidden: Any be [world] endlet\n\
           assert.equal(hidden hidden)\nendtest\n";
@@ -534,9 +534,9 @@ fn a_world_grant_hidden_in_a_collection_has_no_encoding() {
 /// only constructed IR has, refuses the whole suite before any test runs.
 #[test]
 fn a_world_is_available_but_a_refused_form_still_refuses_the_case() {
-    let world = "use @std.assert enduse\n\
+    let world = "use @std.assert\n\
                  \n\
-                 use @std.test.TestWorld enduse\n\
+                 use @std.test.TestWorld\n\
                  \n\
                  test \"plain\" do assert.true(true) endtest\n\
                  \n\
@@ -555,7 +555,7 @@ fn a_world_is_available_but_a_refused_form_still_refuses_the_case() {
     matched_everywhere(case, "a_test_that_takes_its_world");
 
     let form = format!(
-        "use @std.assert enduse\n\
+        "use @std.assert\n\
          \n\
          test \"plain\" do assert.true(true) endtest\n\
          \n\
@@ -793,7 +793,7 @@ fn a_trap_and_a_memory_event_end_only_their_own_test() {
 /// or of another root is no answer for the case.
 #[test]
 fn a_frame_that_is_not_the_tables_fails_the_harness() {
-    let source = "use @std.assert enduse\n\
+    let source = "use @std.assert\n\
                   \n\
                   test \"one\" do assert.true(true) endtest\n\
                   \n\
@@ -847,7 +847,7 @@ fn a_frame_that_is_not_the_tables_fails_the_harness() {
 /// `assert.equal of another type`, which the walk names and lowers.
 #[test]
 fn every_type_the_process_compares_is_one_it_renders() {
-    let source = "use @std.assert enduse\n\
+    let source = "use @std.assert\n\
                   \n\
                   type Point of {x: I32 y: I32} endtype\n\
                   \n\
@@ -946,7 +946,7 @@ fn every_value_kind_compares_and_renders_on_every_executor() {
 }
 
 /// The source of a generic comparison: `same` compares at its own parameter.
-const GENERIC: &str = "use @std.assert enduse\n\
+const GENERIC: &str = "use @std.assert\n\
                        \n\
                        type Point of {x: I32 y: I32} endtype\n\
                        \n\
@@ -1174,7 +1174,7 @@ fn rejects_replay(id: &str, label: &str, expected: &[(&str, u64)]) {
 /// inside an indirectly entered helper keeps its own span.
 #[test]
 fn assertion_values_report_the_invocation_that_failed() {
-    let source = r#"use @std.assert enduse
+    let source = r#"use @std.assert
 
 fn check takes {predicate: Fn({Bool} Void)} returns done: Void do
     predicate(false)

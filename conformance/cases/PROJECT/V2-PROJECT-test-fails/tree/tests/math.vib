@@ -1,5 +1,5 @@
-use @std.assert enduse
+use @std.assert
 
-use @app.math enduse
+use @app.math
 
 test "adds" do assert.equal(4i32 math.add(1i32 2i32)) endtest

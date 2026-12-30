@@ -173,7 +173,7 @@ fn the_reference_keeps_the_rounds_of_the_demo_flat() {
         let ticks = std::fs::read_to_string(ticks).unwrap();
         let [few, demo] = [100, 1_000].map(|rounds| {
             let core = format!(
-                "use @app.ticks enduse
+                "use @app.ticks
                 fn onward takes {{round: ticks.Round remaining: U64}} returns text: Str
                   do return ticks.count(round remaining) endfn
                 fn sample returns text: Str

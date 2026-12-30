@@ -346,7 +346,7 @@ fn a_snapshot_past_the_nesting_limit_answers_the_limit_alone() {
 }
 
 /// The tree of the step 27 review's probes RQ-07, RQ-08, RQ-10, and RQ-11.
-pub(crate) const PROBE: &str = "use @std.io.StdoutText enduse\n\n\
+pub(crate) const PROBE: &str = "use @std.io.StdoutText\n\n\
 interface Printable\n  fn render takes {value: Self} returns text: Str endfn\nendinterface\n\n\
 type User of {name: Str}\n  visibility @public\n  impl Printable\n    \
 fn render takes {value: Self} returns text: Str do\n      return value.name\n    endfn\n  \

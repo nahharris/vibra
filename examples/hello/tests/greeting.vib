@@ -1,6 +1,6 @@
-use @std.assert enduse
+use @std.assert
 
-use @hello.greeting enduse
+use @hello.greeting
 
 test "greets the world"
   do

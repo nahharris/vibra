@@ -1,4 +1,4 @@
-use @hello.main enduse
+use @hello.main
 
 fn hello
   returns text: Str

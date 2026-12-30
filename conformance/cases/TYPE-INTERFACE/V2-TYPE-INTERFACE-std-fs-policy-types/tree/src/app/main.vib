@@ -1,16 +1,16 @@
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.fs.FileAction enduse
+use @std.fs.FileAction
 
-use @std.fs.FileDepth enduse
+use @std.fs.FileDepth
 
-use @std.fs.FsPolicy enduse
+use @std.fs.FsPolicy
 
-use @std.fs.NameTest enduse
+use @std.fs.NameTest
 
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
-use @std.policy.ScopeError enduse
+use @std.policy.ScopeError
 
 fn readTextFiles
   takes {notes: DirReadText}

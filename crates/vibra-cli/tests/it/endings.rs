@@ -193,7 +193,7 @@ fn grow takes {n: I32} returns r: List(I32) do return List.append(grow(n) n) end
 const BAD: &str = "fn bad returns r: I32 do return true endfn\n";
 
 /// The imports of a test module that calls `math.add`.
-const PREAMBLE: &str = "use @std.assert enduse\n\nuse @app.math enduse\n\n";
+const PREAMBLE: &str = "use @std.assert\n\nuse @app.math\n\n";
 
 const ADDS: &str = "test \"adds\" do assert.equal(3i32 math.add(1i32 2i32)) endtest\n";
 
@@ -225,7 +225,7 @@ const OPEN: &str = "interface Holder(T)\n  given {T: Iter}\n  fn pick\n    \
 /// A test module that needs the import `lint` adds.
 fn needs_import(name: &str) -> String {
     format!(
-        "use @app.math enduse\n\ntest \"{name}\" do assert.equal(3i32 math.add(1i32 2i32)) endtest\n"
+        "use @app.math\n\ntest \"{name}\" do assert.equal(3i32 math.add(1i32 2i32)) endtest\n"
     )
 }
 

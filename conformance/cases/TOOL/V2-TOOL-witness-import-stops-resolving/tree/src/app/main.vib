@@ -1,4 +1,4 @@
-use @app.lib.helper enduse
+use @app.lib.helper
 
 fn f
   returns n: I32

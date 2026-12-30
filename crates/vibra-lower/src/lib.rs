@@ -1533,8 +1533,8 @@ fn bytes_and_str_pack_before_emission() {
     ] {
         let target = targets::target(
             &targets::project(&format!("@std.io.{interface}"), grants),
-            &format!("use @std.process.ExitCode enduse
-                use @std.io.{interface} enduse
+            &format!("use @std.process.ExitCode
+                use @std.io.{interface}
                 proc main takes {{out: {interface}}} returns code: ExitCode performs {{{interface}}}
                   do let _ be await {interface}.write(out {payload}) endlet
                      return ExitCode(0u8)
@@ -1577,7 +1577,7 @@ fn packed_patterns_atom_and_tuple_keys_and_package_wrappers_lower() {
         let target = targets::target(
             &targets::project("", "[=]"),
             &format!(
-                "use @std.process.ExitCode enduse
+                "use @std.process.ExitCode
              type Packet of List(U8) endtype
              proc main returns code: ExitCode do {body} return ExitCode(0u8) endproc"
             ),

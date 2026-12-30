@@ -24,11 +24,11 @@ use crate::targets::{
 };
 
 const USES: &str = "
-use @std.env.EnvReadArgs enduse
-use @std.fs.DirReadText enduse
-use @std.fs.FsError enduse
-use @std.fs.RelativePath enduse
-use @std.process.ExitCode enduse
+use @std.env.EnvReadArgs
+use @std.fs.DirReadText
+use @std.fs.FsError
+use @std.fs.RelativePath
+use @std.process.ExitCode
 ";
 
 const EFFECTS: &str = "@std.env.EnvReadArgs @std.fs.DirReadText";
@@ -241,8 +241,8 @@ fn all_registered_operations_have_rows() {
 fn a_test_world_member_needs_a_test_root_but_sub_lowers() {
     let test = checked_test_with(
         "fn unused returns r: Void do return void endfn",
-        "use @std.assert enduse
-        use @std.test.TestWorld enduse
+        "use @std.assert
+        use @std.test.TestWorld
         test \"sample\" takes {world: TestWorld} performs {TestWorld}
           do let _ be await TestWorld.clocks(world) endlet endtest",
     );
@@ -267,9 +267,9 @@ fn constants_cannot_smuggle_a_model_through_a_wrapper() {
         &project(EFFECTS, &directories(&["notes"], "")),
         &format!(
             r#"{USES}
-            use @std.fs.FsPolicy enduse
-            use @std.policy.GrantLimits enduse
-            use @std.policy.ScopeError enduse
+            use @std.fs.FsPolicy
+            use @std.policy.GrantLimits
+            use @std.policy.ScopeError
             type Model of U8 {} endtype
             type Envelope of DirReadText endtype
             fn fetch takes {{v: DirReadText}} returns r: Envelope do return Envelope(v) endfn
@@ -385,9 +385,9 @@ fn a_call_a_model_could_receive_tests_its_receiver() {
                 USES,
                 &format!(
                     "{USES}
-                use @std.fs.FsPolicy enduse
-                use @std.policy.GrantLimits enduse
-                use @std.policy.ScopeError enduse"
+                use @std.fs.FsPolicy
+                use @std.policy.GrantLimits
+                use @std.policy.ScopeError"
                 ),
                 1,
             ),
@@ -408,9 +408,9 @@ fn a_call_a_model_could_receive_tests_its_receiver() {
 fn a_held_plan_keeps_a_grant_on_the_sealed_edge_only() {
     let main = format!(
         "{USES}
-        use @std.fs.FsPolicy enduse
-        use @std.policy.GrantLimits enduse
-        use @std.policy.ScopeError enduse
+        use @std.fs.FsPolicy
+        use @std.policy.GrantLimits
+        use @std.policy.ScopeError
         type Model of U8 {} endtype
         proc main takes {{args: EnvReadArgs notes: DirReadText}}
           returns code: ExitCode performs {{DirReadText}}

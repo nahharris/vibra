@@ -1,5 +1,5 @@
-use @std.io.StdoutText enduse
-use @std.process.ExitCode enduse
+use @std.io.StdoutText
+use @std.process.ExitCode
 
 fn combine takes {x: U8} labelled {z: U8 be 0u8 a: U8 be 0u8 b: U8 be 1u8} returns r: U8 do
   return U8.sub(U8.add(z b) U8.add(x a))

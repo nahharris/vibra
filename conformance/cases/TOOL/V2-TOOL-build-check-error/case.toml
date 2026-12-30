@@ -17,4 +17,4 @@ commandResult = "@command.diagnostics"
 code = "@name.unknownSymbol"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 89, end = 96 }
+span = { start = 82, end = 89 }

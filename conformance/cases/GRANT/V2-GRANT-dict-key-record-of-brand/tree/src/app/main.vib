@@ -1,4 +1,4 @@
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
 // A brand over a grant, compared and ordered by the rank its own code reads.
 type Key of {reader: DirReadText rank: I32}

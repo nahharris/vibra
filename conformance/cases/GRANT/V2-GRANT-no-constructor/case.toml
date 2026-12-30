@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@type.argumentMismatch"
 level = "@error"
 source = "tests/grants.vib"
-span = { start = 2245, end = 2257 }
+span = { start = 2119, end = 2131 }

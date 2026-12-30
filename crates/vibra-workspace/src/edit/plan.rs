@@ -882,7 +882,7 @@ fn quad takes {x: U8} returns r: U8 do return double(x) + double(x) endfn\n";
 
     /// `src/app/main.vib`: the import of `@app.math.double` at `4..20`.
     pub const MAIN: &str =
-        "use @app.math.double enduse\nfn main returns r: I32 do return 0i32 endfn\n";
+        "use @app.math.double\nfn main returns r: I32 do return 0i32 endfn\n";
 
     /// `src/app/old.vib`, which the fixture `C` removes.
     pub const OLD: &str = "fn old returns r: I32 do return 0i32 endfn\n";

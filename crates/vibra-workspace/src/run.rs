@@ -1048,8 +1048,8 @@ mod tests {
     /// Writes once to each stream, then `tail`.
     fn source(tail: &str) -> String {
         format!(
-            "use @std.io.StderrText enduse\n\nuse @std.io.StdoutText enduse\n\n\
-             use @std.process.ExitCode enduse\n\n\
+            "use @std.io.StderrText\n\nuse @std.io.StdoutText\n\n\
+             use @std.process.ExitCode\n\n\
              fn loop\n  takes {{n: I32}}\n  returns r: I32\n  do\n    \
              return I32.add(1i32 loop(n))\nendfn\n\n\
              proc main\n  takes {{err: StderrText out: StdoutText}}\n  \

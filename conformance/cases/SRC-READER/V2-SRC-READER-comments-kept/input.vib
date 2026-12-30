@@ -1,6 +1,6 @@
 // head
-use @std.io enduse // trail
+use @std.io // trail
 
 
 // own line
-use @std.fs enduse
+use @std.fs

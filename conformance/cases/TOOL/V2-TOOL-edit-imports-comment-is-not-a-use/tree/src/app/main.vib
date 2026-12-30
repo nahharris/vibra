@@ -1,6 +1,6 @@
-use @app.model enduse
+use @app.model
 
-use @std.str enduse
+use @std.str
 
 // Returns `str`, which names nothing here.
 fn label

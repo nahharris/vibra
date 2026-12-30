@@ -1,4 +1,4 @@
-use @app.helper enduse
+use @app.helper
 
 fn main returns r: I32 do
   return 3i32

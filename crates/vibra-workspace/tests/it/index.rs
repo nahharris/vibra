@@ -318,7 +318,7 @@ fn the_index_covers_the_local_package() {
             ),
             (
                 "src/app/main.vib",
-                "use @money.cents enduse\n\nfn twice returns r: I32 do\n  return I32.add(cents.cents() cents.cents())\nendfn\n",
+                "use @money.cents\n\nfn twice returns r: I32 do\n  return I32.add(cents.cents() cents.cents())\nendfn\n",
             ),
         ],
     );
@@ -529,7 +529,7 @@ fn a_module_has_no_access_and_no_facts() {
     assert_eq!(
         get(module, "text"),
         &Json::string(
-            "use @std.process.ExitCode enduse proc main returns code: ExitCode do return ExitCode(0u8) endproc"
+            "use @std.process.ExitCode proc main returns code: ExitCode do return ExitCode(0u8) endproc"
         )
     );
 }

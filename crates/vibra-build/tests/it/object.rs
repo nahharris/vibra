@@ -223,9 +223,9 @@ fn the_leaves_have_the_entrys_order_and_the_plan_that_of_startup() {
             "@std.env.EnvReadArgs @std.fs.DirReadText",
             &directories(&["notes", "extra"], ""),
         ),
-        "use @std.env.EnvReadArgs enduse
-        use @std.fs.DirReadText enduse
-        use @std.process.ExitCode enduse
+        "use @std.env.EnvReadArgs
+        use @std.fs.DirReadText
+        use @std.process.ExitCode
         proc main takes {extra: DirReadText notes: DirReadText args: EnvReadArgs}
           returns code: ExitCode
           do return ExitCode(0u8) endproc",
@@ -256,10 +256,10 @@ fn reading(takes: &str, effects: &str, grants: &str, read: &str) -> PreparedTarg
     target(
         &project(effects, grants),
         &format!(
-            "use @std.env.EnvReadArgs enduse
-            use @std.fs.DirReadText enduse
-            use @std.fs.RelativePath enduse
-            use @std.process.ExitCode enduse
+            "use @std.env.EnvReadArgs
+            use @std.fs.DirReadText
+            use @std.fs.RelativePath
+            use @std.process.ExitCode
             proc main takes {{{takes}notes: DirReadText}}
               returns code: ExitCode performs {{DirReadText}}
               do

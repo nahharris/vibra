@@ -16,7 +16,7 @@ use crate::support::{
 };
 
 const MAIN: &str = "src/app/main.vib";
-const ENTRY: &str = "use @std.process.ExitCode enduse\n\n\
+const ENTRY: &str = "use @std.process.ExitCode\n\n\
     proc main returns code: ExitCode performs {} do return ExitCode(0u8) endproc\n";
 
 fn install(tree: &TempDir, profile: &Profile) -> PathBuf {
@@ -198,7 +198,7 @@ fn development_run_never_changes_the_published_pair() {
             7,
         ),
         (
-            "use @std.process.ExitCode enduse\nproc main returns code: ExitCode performs {} do return ExitCode(false) endproc\n",
+            "use @std.process.ExitCode\nproc main returns code: ExitCode performs {} do return ExitCode(false) endproc\n",
             1,
         ),
     ] {

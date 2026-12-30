@@ -1,5 +1,5 @@
-use @std.assert enduse
+use @std.assert
 
-use @app.math enduse
+use @app.math
 
 test "functions" do assert.equal(math.add math.add) endtest

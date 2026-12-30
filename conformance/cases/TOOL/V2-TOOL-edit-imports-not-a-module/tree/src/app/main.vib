@@ -1,6 +1,6 @@
-use @std.str enduse
+use @std.str
 
-use @app.model enduse
+use @app.model
 
 fn origin
   returns cents: model.Cents

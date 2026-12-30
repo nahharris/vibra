@@ -37,7 +37,7 @@ def stage(root):
     )
     (project / "tests").mkdir()
     (project / "tests/math.vib").write_text(
-        'use @std.assert enduse\n\nuse @app.math enduse\n\n'
+        'use @std.assert\n\nuse @app.math\n\n'
         'test "answer" do assert.equal(42i32 math.answer()) endtest\n',
         encoding="utf-8",
     )

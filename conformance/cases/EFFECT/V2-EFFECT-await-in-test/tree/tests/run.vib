@@ -1,5 +1,5 @@
-use @std.assert enduse
+use @std.assert
 
-use @app.main enduse
+use @app.main
 
 test "awaits" do assert.equal(4i32 await main.double(2i32)) endtest

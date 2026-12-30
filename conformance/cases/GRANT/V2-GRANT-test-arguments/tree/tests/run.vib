@@ -1,8 +1,8 @@
-use @std.assert enduse
+use @std.assert
 
-use @std.test.TestWorld enduse
+use @std.test.TestWorld
 
-use @std.env.EnvReadArgs enduse
+use @std.env.EnvReadArgs
 
 test "arguments"
   takes {world: TestWorld}

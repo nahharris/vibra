@@ -1,6 +1,6 @@
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
-use @std.io.StdoutText enduse
+use @std.io.StdoutText
 
 proc writeAll
   takes {items: Iter(Item: Str) out: StdoutText}

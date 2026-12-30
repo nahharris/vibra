@@ -1,4 +1,4 @@
-use @app.source.Source enduse
+use @app.source.Source
 
 type Square of I32
   visibility @public

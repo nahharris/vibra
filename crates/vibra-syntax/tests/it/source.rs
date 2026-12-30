@@ -88,7 +88,7 @@ fn every_reserved_word_is_rejected_as_an_identifier() {
 
 #[test]
 fn use_plain() {
-    let document = source("use @std.io enduse");
+    let document = source("use @std.io");
     assert!(document.diagnostics().is_empty());
     let uses = module(&document).unwrap().uses();
     assert_eq!(uses.len(), 1);
@@ -99,8 +99,30 @@ fn use_plain() {
         tree_document(&document).unwrap(),
         "{format = @tree.v2 root = {kind = @source children = [{kind = @use children = [\
          {kind = @reservedWord text = \"use\"} {kind = @whitespace text = \" \"} \
-         {kind = @atom text = \"@std.io\"} {kind = @whitespace text = \" \"} \
-         {kind = @reservedWord text = \"enduse\"}]}]}}"
+         {kind = @atom text = \"@std.io\"}]}]}}"
+    );
+}
+
+#[test]
+fn positional_import_boundaries() {
+    for separator in [" ", "\n", " // import\n"] {
+        let text = format!("use @a{separator}use @b as c enduse");
+        let doc = source(&text);
+        assert!(doc.diagnostics().is_empty());
+        let imports = module(&doc).unwrap().uses();
+        assert_eq!(imports.len(), 2);
+        assert!(imports[0].construct().closer().is_none());
+        assert_eq!(imports[0].construct().span().end(), 6);
+        assert_eq!(imports[1].name(), Some("c"));
+        assert!(imports[1].construct().closer().is_some());
+    }
+    assert_eq!(
+        diagnostics("use @a enduse"),
+        [(SyntaxUnmatchedDelimiter, 7, 13)]
+    );
+    assert_eq!(
+        diagnostics("use @a as x"),
+        [(SyntaxUnmatchedDelimiter, 0, 3)]
     );
 }
 
@@ -111,7 +133,7 @@ fn use_alias_and_exact_case() {
     let uses = module(&document).unwrap().uses();
     assert_eq!(uses[0].alias().unwrap().text(), "money");
     assert_eq!(uses[0].name(), Some("money"));
-    let document = source("use @Billing.CENTS enduse");
+    let document = source("use @Billing.CENTS");
     assert!(document.diagnostics().is_empty());
     let uses = module(&document).unwrap().uses();
     assert_eq!(
@@ -133,21 +155,21 @@ fn use_alias_reserved() {
 
 #[test]
 fn use_late() {
-    let text = "type A of U8 endtype\n\nuse @std.io enduse";
+    let text = "type A of U8 endtype\n\nuse @std.io";
     assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 22, 25)]);
     let document = source(text);
     let declarations = module(&document).unwrap().declarations();
     assert!(matches!(declarations[0], Declaration::Type(_)));
     assert!(matches!(declarations[1], Declaration::Use(_)));
     // A use after a use is not late.
-    assert!(diagnostics("use @a enduse use @b enduse").is_empty());
+    assert!(diagnostics("use @a use @b").is_empty());
 }
 
 #[test]
 fn as_outside_use() {
     assert_eq!(
-        diagnostics("use @std.io enduse\nas"),
-        [(SyntaxInvalidForm, 19, 21)]
+        diagnostics("use @std.io as io enduse\nas"),
+        [(SyntaxInvalidForm, 25, 27)]
     );
     assert_eq!(
         diagnostics("fn f returns r: I32 as x do return 1i32 endfn"),
@@ -175,25 +197,22 @@ fn use_missing_locator_string_locator_and_missing_alias() {
 
 #[test]
 fn use_extra_tokens_repeated_as_and_other_sections() {
-    assert_eq!(
-        diagnostics("use @a @b enduse"),
-        [(SyntaxInvalidForm, 0, 16)]
-    );
+    assert_eq!(diagnostics("use @a @b"), [(SyntaxInvalidForm, 7, 9)]);
     assert_eq!(
         diagnostics("use @a as b c enduse"),
         [(SyntaxInvalidForm, 0, 20)]
     );
     assert_eq!(
-        diagnostics("use @a if x endif enduse"),
-        [(SyntaxInvalidForm, 0, 24)]
+        diagnostics("use @a if x endif"),
+        [(SyntaxInvalidForm, 7, 17)]
     );
     assert_eq!(
         diagnostics("use @a as b as c enduse"),
         [(SyntaxDuplicateSection, 12, 14)]
     );
     assert_eq!(
-        diagnostics("use @a visibility @public enduse"),
-        [(SyntaxInvalidSection, 7, 25)]
+        diagnostics("use @a as b visibility @public enduse"),
+        [(SyntaxInvalidSection, 12, 30)]
     );
 }
 
@@ -208,10 +227,7 @@ fn top_paren() {
 
 #[test]
 fn a_run_of_top_level_tokens_is_one_invalid_form_and_keeps_its_constructs_whole() {
-    assert_eq!(
-        diagnostics("x y z\nuse @a enduse"),
-        [(SyntaxInvalidForm, 0, 5)]
-    );
+    assert_eq!(diagnostics("x y z\nuse @a"), [(SyntaxInvalidForm, 0, 5)]);
     assert_eq!(
         diagnostics("if c then x endif"),
         [(SyntaxInvalidForm, 0, 17)]
@@ -221,12 +237,12 @@ fn a_run_of_top_level_tokens_is_one_invalid_form_and_keeps_its_constructs_whole(
 
 #[test]
 fn closer_wrong() {
-    let document = source("use @std.io endfn");
+    let document = source("use @std.io as io endfn");
     assert_eq!(
         codes(document.diagnostics()),
         [
             (SyntaxUnmatchedDelimiter, 0, 3),
-            (SyntaxUnmatchedDelimiter, 12, 17)
+            (SyntaxUnmatchedDelimiter, 18, 23)
         ]
     );
     let uses = module(&document).unwrap().uses();
@@ -236,6 +252,7 @@ fn closer_wrong() {
         use_node
             .children()
             .iter()
+            .flat_map(|item| item.children())
             .any(|child| child.kind() == SyntaxKind::Error)
     );
     assert_eq!(
@@ -314,8 +331,8 @@ fn every_form_is_read_in_its_own_grammar() {
 
 #[test]
 fn recovery_then_valid() {
-    let document = source("use @a enduse\n???\nuse @b enduse");
-    assert_eq!(codes(document.diagnostics()), [(SyntaxInvalidForm, 14, 17)]);
+    let document = source("use @a\n???\nuse @b");
+    assert_eq!(codes(document.diagnostics()), [(SyntaxInvalidForm, 7, 10)]);
     let uses = module(&document).unwrap().uses();
     let locators: Vec<&str> = uses
         .iter()

@@ -19,7 +19,7 @@ fn bill
   do
     if Bool.not(valid) then return -2i32 endif
     match ticket
-      case Ticket.ride(cost = n)
+      case Ticket.ride(cost: n)
         if Ordered.greater(n 0i32) then return I32.add(I32.mul(n scale) fee) endif
         return 0i32
       case Ticket.free()
@@ -30,7 +30,7 @@ endfn
 fn quote
   returns amount: I32
   do
-    return bill(Ticket.ride(cost = 4i32) true true scale = 5i32)
+    return bill(Ticket.ride(cost: 4i32) true true scale: 5i32)
 endfn
 
 proc send
@@ -76,7 +76,7 @@ fn bump
   takes {items: List(I32)}
   returns r: I32
   do
-    let Option.some(value = n) be items(0u64) else return 0i32 endlet
+    let Option.some(value: n) be items(0u64) else return 0i32 endlet
     let inc be
       fn
         takes {x: I32}
@@ -96,9 +96,9 @@ endtype
 fn unpack
   returns r: I32
   do
-    let ans: Answer be Answer.hit(value = bump([4i32])) endlet
+    let ans: Answer be Answer.hit(value: bump([4i32])) endlet
     match ans
-      case Answer.hit(value = v)
+      case Answer.hit(value: v)
         return v
       case Answer.miss()
         return 0i32
@@ -111,13 +111,13 @@ test "composition values"
     assert.equal(-1i32 bill(Ticket.free() false false))
     assert.equal(-2i32 bill(Ticket.free() true false))
     assert.equal(0i32 bill(Ticket.free() true true))
-    assert.equal(0i32 bill(Ticket.ride(cost = -1i32) true true))
-    assert.equal(11i32 bill(Ticket.ride(cost = 4i32) true true))
+    assert.equal(0i32 bill(Ticket.ride(cost: -1i32) true true))
+    assert.equal(11i32 bill(Ticket.ride(cost: 4i32) true true))
     assert.equal(0i32 bump([]))
     assert.equal(5i32 unpack())
-    let batch be Batch(value = 5i32 count = 1u32) endlet
+    let batch be Batch(value: 5i32 count: 1u32) endlet
     assert.equal(1u32 batch.count)
-    let extra: Dict(Str I32) be [=] endlet
+    let extra: Dict(Str I32) be [:] endlet
     assert.equal(Option.none() extra("absent"))
 endtest
 
@@ -126,9 +126,9 @@ test "composition output"
   performs {TestWorld StdoutText}
   do
     let streams be await TestWorld.streams(world) endlet
-    assert.equal(Result.ok(value = void) await show(streams.stdoutText quote()))
-    assert.equal(Result.ok(value = void) await show(streams.stdoutText -1i32))
-    assert.equal(Result.ok(value = void) await show(streams.stdoutText 0i32))
+    assert.equal(Result.ok(value: void) await show(streams.stdoutText quote()))
+    assert.equal(Result.ok(value: void) await show(streams.stdoutText -1i32))
+    assert.equal(Result.ok(value: void) await show(streams.stdoutText 0i32))
     let output be await TestWorld.output(world) endlet
     assert.equal(Str.toUtf8("paiderrorfree") output.stdout)
 endtest
@@ -151,12 +151,12 @@ endfn
 fn probe
   returns flags: {Bool Bool}
   do
-    return {approve(true) approve(true enabled = false)}
+    return {approve(true) approve(true enabled: false)}
 endfn
 
 test "transfer module"
   do
-    let entry be Entry(key = "ok" rank = 1u32) endlet
+    let entry be Entry(key: "ok" rank: 1u32) endlet
     assert.equal(1u32 entry.rank)
     assert.equal({true false} probe())
     assert.equal(false approve(false))

@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use crate::support::{BINARY, ENTRY, LIBRARY, TempDir, codes, envelope_in};
 
 /// A test module that reaches `@app.main`.
-const TESTS: &str = "use @std.assert enduse\n\nuse @app.main enduse\n\ntest \"t\" do assert.equal(1i32 1i32) endtest\n";
+const TESTS: &str = "use @std.assert\n\nuse @app.main\n\ntest \"t\" do assert.equal(1i32 1i32) endtest\n";
 
 /// A constant construction of `Big` whose `where` predicate takes 2^30
 /// calls to evaluate: past the reduction limit of one compile-time
@@ -131,7 +131,7 @@ const SPINS: &str = "proc spin takes {n: U64} returns done: Void do\n  \
 /// The envelope of `vibra --format json test` over the test module
 /// `tests/run.vib` holding the assert import and `body`.
 fn test_items(label: &str, body: &str) -> Value {
-    let module = format!("use @std.assert enduse\n\n{body}");
+    let module = format!("use @std.assert\n\n{body}");
     let directory = TempDir::project(
         label,
         LIBRARY,
@@ -149,7 +149,7 @@ fn test_items(label: &str, body: &str) -> Value {
 /// The probe of RQ-03 (step 27 review): a test whose item awaits about
 /// 97,000 test-world operations, each one an event of its audit trace, so the
 /// item reaches its work limit and its envelope passes the output bound.
-const WALL: &str = "use @std.test.TestWorld enduse\n\nuse @std.time.WallClock enduse\n\n\
+const WALL: &str = "use @std.test.TestWorld\n\nuse @std.time.WallClock\n\n\
                     test \"wall\" takes {world: TestWorld} performs {TestWorld WallClock} do\n  \
                     let {wall = w} be await TestWorld.clocks(world) endlet\n  \
                     await wallOuter(w 450u64)\nendtest\n\n\
@@ -169,7 +169,7 @@ const WALL: &str = "use @std.test.TestWorld enduse\n\nuse @std.time.WallClock en
 /// format of the same run answers. The counts are kept.
 #[test]
 fn an_exhausted_envelope_keeps_every_limit_and_the_suite_result() {
-    let module = format!("use @std.assert enduse\n\n{WALL}");
+    let module = format!("use @std.assert\n\n{WALL}");
     let directory = TempDir::project(
         "limit-test-exhausted-envelope",
         LIBRARY,

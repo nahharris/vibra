@@ -36,9 +36,9 @@ const OTHER_TARGET: &str = "    {
   dependencies =";
 
 /// The program of `@other`.
-const OTHER_MAIN: &str = "use @std.io.StdoutText enduse
+const OTHER_MAIN: &str = "use @std.io.StdoutText
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
 proc main
   takes {out: StdoutText}

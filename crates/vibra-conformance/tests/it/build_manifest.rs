@@ -887,7 +887,7 @@ fn the_schema_reader_refuses_each_malformed_manifest() {
             "\"opt_level\" = \"none\" \"is_pic\" = ",
             DataDuplicateKey,
         ),
-        (" @out: {provider", " @notes: {provider", DataDuplicateKey),
+        (" @out = {provider", " @notes = {provider", DataDuplicateKey),
         (FIRST.revision, upper.as_str(), DataInvalidValue),
         ("28u32", "28u64", DataInvalidValue),
         ("state = @current", "state = @unchecked", DataInvalidValue),

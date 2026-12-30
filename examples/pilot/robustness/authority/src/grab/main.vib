@@ -1,8 +1,8 @@
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
 proc main
   takes {home: DirReadText}

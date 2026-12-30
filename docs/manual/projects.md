@@ -176,9 +176,9 @@ Here is the selected test from `tests/greeting.vib`. It constructs a
 named greeting and compares the rendered text with the expectation.
 
 ```vibra
-use @std.assert enduse
+use @std.assert
 
-use @hello.greeting enduse
+use @hello.greeting
 
 test "greets by name"
   do

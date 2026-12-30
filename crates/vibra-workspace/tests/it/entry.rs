@@ -9,7 +9,7 @@ use vibra_workspace::{WorkspaceCheck, check_snapshot};
 
 use crate::support::{TempDir, capture};
 
-const EXIT: &str = "use @std.process.ExitCode enduse\n\n";
+const EXIT: &str = "use @std.process.ExitCode\n\n";
 
 /// A project of one binary target `@app` with `entry` and `effects`, a
 /// second binary target `@tool` when `tool` is set, and an empty `grants`.
@@ -64,7 +64,7 @@ fn main_proc() -> String {
 #[test]
 fn a_checked_entry_hands_admission_its_row_and_ceiling() {
     let source = format!(
-        "{EXIT}use @std.io.StdoutText enduse\n\n\
+        "{EXIT}use @std.io.StdoutText\n\n\
          proc main returns code: ExitCode performs {{StdoutText}} do return ExitCode(0u8) endproc\n"
     );
     let document = project("@app.main.main", "[@std.io.StdoutText]", false);
@@ -158,7 +158,7 @@ fn project_file_diagnostics_come_first_in_span_order() {
 #[test]
 fn each_interface_outside_the_ceiling_is_reported_once() {
     let source = format!(
-        "{EXIT}use @std.io.StdoutText enduse\n\nuse @std.io.StderrText enduse\n\n\
+        "{EXIT}use @std.io.StdoutText\n\nuse @std.io.StderrText\n\n\
          proc main returns code: ExitCode performs {{StdoutText StderrText}} do return ExitCode(0u8) endproc\n"
     );
     let document = project("@app.main.main", "[]", false);

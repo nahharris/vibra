@@ -1,4 +1,4 @@
-use @app.source.Source enduse
+use @app.source.Source
 
 type Word of Str
   visibility @public

@@ -16,7 +16,7 @@ const MATH: &str = "fn double takes {n: I32} returns twice: I32 do\n  return I32
 
 const MODEL: &str = "type Shape\n  case circle {radius: I32}\n  case square {side: I32}\nendtype\n\ntype Single\n  case only {value: I32}\nendtype\n\ntype User of {name: Str}\n  fn nameLength takes {user: Self} returns n: I32 do\n    return 0i32\n  endfn\nendtype\n";
 
-const IO: &str = "use @std.fs.DirReadText enduse\n\nuse @std.fs.DirWriteText enduse\n\nproc copy returns r: I32 performs {DirReadText} do\n  return 0i32\nendproc\n";
+const IO: &str = "use @std.fs.DirReadText\n\nuse @std.fs.DirWriteText\n\nproc copy returns r: I32 performs {DirReadText} do\n  return 0i32\nendproc\n";
 
 /// `text` as the formatter prints it: the documents of the tree are
 /// canonical, so a plan's edits are those of its slots alone.
@@ -254,10 +254,10 @@ fn inserted_items_go_to_their_place() {
         PROJECT,
         &[(
             "src/app/math.vib",
-            "// imports\nuse @std.text enduse\n\nfn f returns r: I32 do return 1i32 endfn\n",
+            "// imports\nuse @std.text\n\nfn f returns r: I32 do return 1i32 endfn\n",
         )],
     );
-    let plan = the_plan(&directory, &[insert("@app.math", "use @std.assert enduse")]);
+    let plan = the_plan(&directory, &[insert("@app.math", "use @std.assert")]);
     let text = after(&directory, &plan, "src/app/math.vib");
     let (new, comment, old) = (
         text.find("use @std.assert").unwrap(),
@@ -444,7 +444,7 @@ fn a_widened_ceiling_is_a_ceiling_change() {
 
 /// A module that can spell `@std.fs.DirReadText` two ways: by its own
 /// import and through its module's.
-const RESPELL: &str = "use @std.fs enduse\n\nuse @std.fs.DirReadText enduse\n\nproc copy returns r: I32 performs {DirReadText} do\n  return 0i32\nendproc\n";
+const RESPELL: &str = "use @std.fs\n\nuse @std.fs.DirReadText\n\nproc copy returns r: I32 performs {DirReadText} do\n  return 0i32\nendproc\n";
 
 /// `V2-TOOL-edit-replace-performs-respelled-no-ceiling`: a ceiling respelled
 /// through another import that binds the same roots changes no ceiling.
@@ -466,7 +466,7 @@ fn a_respelled_ceiling_is_no_ceiling_change() {
 
 /// A module of two procedures under a ceiling that admits a write; the
 /// second performs only a read.
-const FILES: &str = "use @std.fs.DirReadText enduse\n\nuse @std.fs.DirWriteText enduse\n\nuse @std.fs.FsError enduse\n\nuse @std.fs.RelativePath enduse\n\nproc copyNote takes {reader: DirReadText writer: DirWriteText path: RelativePath} returns outcome: Result(Str FsError) performs {DirReadText DirWriteText} do\n  return await DirReadText.read(reader path)\nendproc\n";
+const FILES: &str = "use @std.fs.DirReadText\n\nuse @std.fs.DirWriteText\n\nuse @std.fs.FsError\n\nuse @std.fs.RelativePath\n\nproc copyNote takes {reader: DirReadText writer: DirWriteText path: RelativePath} returns outcome: Result(Str FsError) performs {DirReadText DirWriteText} do\n  return await DirReadText.read(reader path)\nendproc\n";
 
 /// `V2-TOOL-edit-replace-body-postcondition-effects`: a body that performs
 /// more changes `@effects` and the witness, and no `@ceiling` or `@claim`
@@ -766,7 +766,7 @@ fn a_dependency_inserted_into_an_empty_dict_is_captured() {
                 "@\"project.vibon\".dependencies",
                 "\"money\" = {kind = @path path = \"money\"}",
             ),
-            insert("@app.math", "use @money.cents enduse"),
+            insert("@app.math", "use @money.cents"),
             replace("@app.math.quad.do", "return cents.cents()"),
         ],
     );

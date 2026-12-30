@@ -312,7 +312,7 @@ fn a_later_let_of_the_same_name_is_a_redeclaration() {
 
 #[test]
 fn a_binder_may_not_shadow_a_name_of_the_module_scope() {
-    let import = "use @std.core enduse\nfn f returns r: I32 do let core be 1i32 endlet return core endfn\n";
+    let import = "use @std.core\nfn f returns r: I32 do let core be 1i32 endlet return core endfn\n";
     assert_one(
         &resolve_main(import),
         C::NameRedeclaration,
@@ -613,7 +613,7 @@ fn a_module_value_s_later_parts_are_field_reads() {
 #[test]
 fn the_longest_entity_prefix_is_the_path() {
     let model = "type User of {x: I32}\n  visibility @public\n  fn nameLength takes {u: Self} returns n: User visibility @public do return u endfn\nendtype\n";
-    let main = "use @app.model enduse\nfn f takes {u: model.User} returns r: I32 do return model.User.nameLength(u).x endfn\n";
+    let main = "use @app.model\nfn f takes {u: model.User} returns r: I32 do return model.User.nameLength(u).x endfn\n";
     let resolution = resolve_modules(&[("@app.model", model), ("@app.main", main)]);
     assert_clean(&resolution);
     let to = Anchor::new("hello", "0.1.0", "@app.model", "User", K::Fn, "nameLength")

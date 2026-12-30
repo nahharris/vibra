@@ -77,12 +77,12 @@ endfn
 fn the_header_stays_first_and_a_comment_moves_with_its_import() {
     let main = "// Header.
 
-use @std.str enduse
+use @std.str
 
 // Free between imports.
 
 // The model.
-use @app.model enduse
+use @app.model
 
 fn origin
   returns cents: model.Cents
@@ -109,11 +109,11 @@ endfn
         "// Header.
 
 // The model.
-use @app.model enduse
+use @app.model
 
 // Free between imports.
 
-use @std.str enduse
+use @std.str
 
 fn origin
   returns cents: model.Cents
@@ -136,9 +136,9 @@ endfn
 #[test]
 fn a_header_directly_above_the_first_import_moves_with_it() {
     let main = "// Header.
-use @std.str enduse
+use @std.str
 
-use @app.model enduse
+use @app.model
 
 fn origin
   returns cents: model.Cents
@@ -161,9 +161,8 @@ endfn
         }],
     );
     assert!(
-        staged(&proposal, MAIN).starts_with(
-            "use @app.model enduse\n\n// Header.\nuse @std.str enduse\n\n"
-        ),
+        staged(&proposal, MAIN)
+            .starts_with("use @app.model\n\n// Header.\nuse @std.str\n\n"),
         "{}",
         staged(&proposal, MAIN)
     );
@@ -266,7 +265,7 @@ fn the_assert_import_goes_after_a_free_header_and_above_an_attached_one() {
     );
     assert_eq!(
         staged(&free, "tests/main.vib"),
-        "// Header.\n\nuse @std.assert enduse\n\ntest \"runs\"\n  do\nendtest\n"
+        "// Header.\n\nuse @std.assert\n\ntest \"runs\"\n  do\nendtest\n"
     );
     let attached = proposal(
         "comments-fix-attached",
@@ -281,7 +280,7 @@ fn the_assert_import_goes_after_a_free_header_and_above_an_attached_one() {
     );
     assert_eq!(
         staged(&attached, "tests/main.vib"),
-        "use @std.assert enduse\n\n// Header.\ntest \"runs\"\n  do\nendtest\n"
+        "use @std.assert\n\n// Header.\ntest \"runs\"\n  do\nendtest\n"
     );
 }
 

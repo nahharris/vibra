@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@effect.invalidAwait"
 level = "@error"
 source = "tests/run.vib"
-span = { start = 98, end = 121 }
+span = { start = 84, end = 107 }

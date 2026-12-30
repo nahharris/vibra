@@ -2,17 +2,17 @@
 // that crosses the import edge, is refused one append by its guard, awaits one
 // stored plan twice, and copies the log if the target has a mirror.
 
-use @std.env.EnvReadArgs enduse
+use @std.env.EnvReadArgs
 
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.fs.DirWriteText enduse
+use @std.fs.DirWriteText
 
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
-use @app.ticks enduse
+use @app.ticks
 
 type Job of {step: Intent(U8 {DirReadText DirWriteText})} endtype
 

@@ -1,4 +1,4 @@
-use @app.shape.Shape enduse
+use @app.shape.Shape
 
 type Circle of I32
   visibility @public

@@ -223,7 +223,7 @@ fn two_roots_are_sorted_by_path() -> Result<(), String> {
 fn an_import_name_never_identifies_a_root() -> Result<(), String> {
     let log = "interface Log visibility @public proc append takes {log: Self entry: Str} \
                returns done: Void endproc endinterface\n";
-    let main = "use @app.log enduse\nuse @app.log.Log as Journal enduse\n\
+    let main = "use @app.log\nuse @app.log.Log as Journal enduse\n\
                 proc p returns d: Void performs {log.Log Journal} do return void endproc\n";
     let result = modules(&[("@app.log", log), ("@app.main", main)])?;
     assert_eq!(
@@ -369,7 +369,7 @@ fn an_implementation_in_an_interface_or_generic_keeps_its_member_row()
     let note = "type Note of I32 visibility @public endtype\n";
     let main = |row: &str| {
         format!(
-            "use @app.note.Note enduse\n\
+            "use @app.note.Note\n\
              interface Log\n  proc append takes {{log: Self entry: Str}} returns done: Void endproc\n  \
              impl Note\n    proc append takes {{log: Self entry: Str}} returns done: Void{row} \
              do return void endproc\n  endimpl\nendinterface\n\
@@ -622,9 +622,9 @@ fn the_narrowing_members_are_pure_rows_at_self() -> Result<(), String> {
 #[test]
 fn a_model_of_an_operation_interface_supplies_its_bound_members() -> Result<(), String>
 {
-    let source = "use @std.fs.DirReadText enduse\n\nuse @std.fs.FsError enduse\n\n\
-                  use @std.fs.FsPolicy enduse\n\nuse @std.fs.RelativePath enduse\n\n\
-                  use @std.policy.GrantLimits enduse\n\nuse @std.policy.ScopeError enduse\n\n\
+    let source = "use @std.fs.DirReadText\n\nuse @std.fs.FsError\n\n\
+                  use @std.fs.FsPolicy\n\nuse @std.fs.RelativePath\n\n\
+                  use @std.policy.GrantLimits\n\nuse @std.policy.ScopeError\n\n\
                   type Memory of {files: List(Str)}\n  impl DirReadText\n    \
                   proc read takes {grant: Self at: RelativePath} \
                   returns outcome: Result(Str FsError) do \

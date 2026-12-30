@@ -1,4 +1,4 @@
-use @money.log.Log enduse
+use @money.log.Log
 
 proc note(L) takes {sink: L} returns done: Void given {L: Log} performs {Log} do
   return await Log.append(sink "x")

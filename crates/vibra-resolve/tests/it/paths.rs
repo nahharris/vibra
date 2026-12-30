@@ -46,7 +46,7 @@ fn resolution_leaves_a_row_entry_that_names_nothing_to_the_checker() {
     for text in [
         "proc p returns r: U8 performs {Nope} do return 1u8 endproc\n",
         "proc p returns r: U8 performs {Nope.Deeper} do return 1u8 endproc\n",
-        "use @std.option enduse\n\
+        "use @std.option\n\
          proc p returns r: U8 performs {option.Nope} do return 1u8 endproc\n",
         "test \"t\" performs {Nope} do endtest\n",
     ] {
@@ -118,10 +118,7 @@ fn a_value_or_a_module_in_a_type_position() {
         &[],
     );
     let module = resolve_modules(&[
-        (
-            "@app.main",
-            "use @app.model enduse\n\ntype A of model endtype\n",
-        ),
+        ("@app.main", "use @app.model\n\ntype A of model endtype\n"),
         ("@app.model", ""),
     ]);
     assert_eq!(codes(&module), [C::NameWrongEntityKind]);
@@ -261,7 +258,7 @@ fn a_prelude_path_reaches_its_members() {
 fn a_failed_import_reports_nothing_more_at_its_uses() {
     let resolution = resolve_modules(&[(
         "@app.main",
-        "use @app.nothere enduse\n\ntype A of nothere.User endtype\n",
+        "use @app.nothere\n\ntype A of nothere.User endtype\n",
     )]);
     assert_eq!(codes(&resolution), [C::ModuleUnknownPath]);
 }

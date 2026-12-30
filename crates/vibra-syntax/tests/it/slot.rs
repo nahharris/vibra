@@ -14,7 +14,7 @@ use vibra_syntax::source::keyword::{
 };
 use vibra_syntax::{CstNode, Document, SyntaxKind, parse_source};
 
-const MATH: &str = "use @std.str enduse\n\nfn double takes {n: I32} returns twice: I32 do\n  return I32.add(n n)\nendfn\n";
+const MATH: &str = "use @std.str\n\nfn double takes {n: I32} returns twice: I32 do\n  return I32.add(n n)\nendfn\n";
 
 fn fn_section(keyword: &'static str) -> SlotKind {
     SlotKind::Section {
@@ -179,7 +179,7 @@ fn atk_edit_slot_parse_consumes_all() {
         (declaration("type", Owner::Interface), "type Item endtype"),
         (declaration("type", Owner::Impl), "type Item of U16 endtype"),
         (declaration("impl", Owner::Type), "impl Printable endimpl"),
-        (declaration("use", Owner::Module), "use @std.str enduse"),
+        (declaration("use", Owner::Module), "use @std.str"),
         (
             declaration("let", Owner::Module),
             "let limit: I32 be 10i32 endlet",
@@ -229,7 +229,7 @@ fn atk_edit_slot_parse_consumes_all() {
             SlotKind::Items {
                 container: "module",
             },
-            "use @std.str enduse",
+            "use @std.str",
         ),
         (SlotKind::DataValue, "{kind = @path path = \"money\"}"),
         (
@@ -273,7 +273,7 @@ fn a_body_is_composed_in_place() {
     );
     assert_eq!(
         text,
-        "use @std.str enduse\n\nfn double takes {n: I32} returns twice: I32 do return I32.mul(n 2i32)\nendfn\n"
+        "use @std.str\n\nfn double takes {n: I32} returns twice: I32 do return I32.mul(n 2i32)\nendfn\n"
     );
     assert!(parse_source(None, text.as_bytes()).diagnostics().is_empty());
 }
@@ -355,7 +355,7 @@ fn atk_edit_slot_places_section() {
     };
     let text = composed.document().text().unwrap();
     assert_eq!(shape(&parse_source(None, text.as_bytes())), Ok(()));
-    let misplaced = "use @std.str enduse\n\nfn double takes {n: I32} returns twice: I32 do\n  return I32.add(n n)\nrequires Ordered.greater(n 0i32)\nendfn\n";
+    let misplaced = "use @std.str\n\nfn double takes {n: I32} returns twice: I32 do\n  return I32.add(n n)\nrequires Ordered.greater(n 0i32)\nendfn\n";
     assert!(shape(&parse_source(None, misplaced.as_bytes())).is_err());
 }
 
@@ -364,14 +364,15 @@ fn atk_edit_slot_places_section() {
 /// form; a removal leaves the rest.
 #[test]
 fn items_are_inserted_in_their_place() {
-    let source = "// imports\nuse @std.text enduse\n\nfn f returns r: I32 do return 1i32 endfn\n";
+    let source =
+        "// imports\nuse @std.text\n\nfn f returns r: I32 do return 1i32 endfn\n";
     let document = parse_source(None, source.as_bytes());
     let root = document.root().unwrap().span();
     let first = parse(
         SlotKind::Items {
             container: "module",
         },
-        "use @std.str enduse",
+        "use @std.str",
     )
     .unwrap();
     let text = composed_text(
@@ -382,14 +383,14 @@ fn items_are_inserted_in_their_place() {
         }],
     );
     assert!(
-        text.starts_with("use @std.str enduse\n// imports\nuse @std.text"),
+        text.starts_with("use @std.str\n// imports\nuse @std.text"),
         "{text:?}"
     );
     let last = parse(
         SlotKind::Items {
             container: "module",
         },
-        "use @std.zip enduse",
+        "use @std.zip",
     )
     .unwrap();
     let text = composed_text(
@@ -399,10 +400,7 @@ fn items_are_inserted_in_their_place() {
             fragment: &last,
         }],
     );
-    assert!(
-        text.contains("use @std.text enduse use @std.zip enduse"),
-        "{text:?}"
-    );
+    assert!(text.contains("use @std.text use @std.zip"), "{text:?}");
     let declaration = parse(
         SlotKind::Items {
             container: "module",
@@ -436,7 +434,7 @@ fn items_are_inserted_in_their_place() {
     let removed = composed_text(
         &document,
         &[Change::Remove {
-            span: span_of(source, "use @std.text enduse"),
+            span: span_of(source, "use @std.text"),
         }],
     );
     assert!(
@@ -554,7 +552,7 @@ fn the_shape_is_the_slots_and_the_comments() {
 /// reaches: a type with a `case` list and one with `of`, members, an `impl`
 /// block with a choice and a member, an interface with an associated type,
 /// a `fn` with some sections written, a `proc`, a module value, and a test.
-const EVERY: &str = "use @std.str as text enduse\n\nuse @std.fs enduse\n\n\
+const EVERY: &str = "use @std.str as text enduse\n\nuse @std.fs\n\n\
 type Shape\n  case circle {radius: I32}\n  case square {side: I32}\n  visibility @public\nendtype\n\n\
 type Reading of I32\n  visibility @public\nendtype\n\n\
 type User of {name: Str}\n  fn nameLength takes {user: Self} returns n: I32 do\n    return 0i32\n  endfn\n  \
@@ -687,7 +685,9 @@ fn place_faults(
             let fault =
                 |what: &str| format!("{name}: the place {at} of `{keyword}` {what}");
             let span = node.span();
-            if !(span.start() < at && at < span.end()) {
+            if kind == "use" && keyword == "as" {
+                assert_eq!(at, span.end());
+            } else if !(span.start() < at && at < span.end()) {
                 faults.push(fault("is not inside the declaration"));
             }
             // A signature groups sections of the declaration's own: its parts
@@ -1012,6 +1012,42 @@ fn a_name_and_a_locator_are_one_token_composed_in_place() {
         composed,
         MATH.replace("double", "twice")
             .replace("@std.str", "@app.math.twice")
+    );
+}
+
+#[test]
+fn editing_an_import_alias_updates_its_closer() {
+    let plain = "use @a";
+    let doc = parse_source(None, plain.as_bytes());
+    let alias = parse(
+        SlotKind::Section {
+            construct: "use",
+            keyword: "as",
+        },
+        "local",
+    )
+    .unwrap();
+    let extended = composed_text(
+        &doc,
+        &[Change::Replace {
+            span: ByteSpan::empty_at(plain.len()),
+            fragment: &alias,
+        }],
+    );
+    assert_eq!(
+        extended.split_whitespace().collect::<Vec<_>>(),
+        ["use", "@a", "as", "local", "enduse"]
+    );
+    let doc = parse_source(None, extended.as_bytes());
+    assert!(doc.diagnostics().is_empty());
+    let import = Construct::new(&doc.root().unwrap().children()[0], &extended).unwrap();
+    let span = section_spans(import, "as", &extended)[0];
+    let short = composed_text(&doc, &[Change::Remove { span }]);
+    assert_eq!(short.trim(), plain);
+    assert!(
+        parse_source(None, short.as_bytes())
+            .diagnostics()
+            .is_empty()
     );
 }
 

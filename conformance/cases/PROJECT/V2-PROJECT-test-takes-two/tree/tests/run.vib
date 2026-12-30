@@ -1,5 +1,5 @@
-use @std.assert enduse
+use @std.assert
 
-use @std.test.TestWorld enduse
+use @std.test.TestWorld
 
 test "two" takes {a: TestWorld b: TestWorld} do assert.true(true) endtest

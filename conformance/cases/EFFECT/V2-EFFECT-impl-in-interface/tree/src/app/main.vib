@@ -1,4 +1,4 @@
-use @app.note.Note enduse
+use @app.note.Note
 
 interface Log
   proc append

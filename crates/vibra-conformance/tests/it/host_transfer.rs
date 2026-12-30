@@ -33,7 +33,7 @@ fn checked(name: &'static str) -> (CheckedProgram, Scenario) {
         hold.release();
     }
     let source = format!(
-        r#"use @std.fs.FsError enduse
+        r#"use @std.fs.FsError
 
 {}
 

@@ -1,8 +1,8 @@
-use @app.model enduse
+use @app.model
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
-use @std.str enduse
+use @std.str
 
 fn origin
   returns cents: model.Cents

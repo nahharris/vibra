@@ -408,11 +408,11 @@ fn spinning(tree: &Tree, profile: ArchiveProfile, transfers: u32) -> Option<Path
             ),
         ),
         &format!(
-            "use @std.env.EnvReadArgs enduse
-            use @std.fs.DirReadText enduse
-            use @std.fs.FsError enduse
-            use @std.fs.RelativePath enduse
-            use @std.process.ExitCode enduse
+            "use @std.env.EnvReadArgs
+            use @std.fs.DirReadText
+            use @std.fs.FsError
+            use @std.fs.RelativePath
+            use @std.process.ExitCode
             proc hop0 takes {{notes: DirReadText at: RelativePath}}
               returns code: ExitCode performs {{DirReadText}}
               do

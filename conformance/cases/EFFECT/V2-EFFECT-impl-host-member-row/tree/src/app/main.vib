@@ -1,16 +1,16 @@
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.fs.FsError enduse
+use @std.fs.FsError
 
-use @std.fs.FsPolicy enduse
+use @std.fs.FsPolicy
 
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
-use @std.policy.GrantLimits enduse
+use @std.policy.GrantLimits
 
-use @std.policy.ScopeError enduse
+use @std.policy.ScopeError
 
-use @std.io.StdoutText enduse
+use @std.io.StdoutText
 
 type Memory of {files: List(Str)}
   impl DirReadText

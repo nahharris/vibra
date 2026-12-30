@@ -1,4 +1,4 @@
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
 fn parent
   returns found: RelativePath

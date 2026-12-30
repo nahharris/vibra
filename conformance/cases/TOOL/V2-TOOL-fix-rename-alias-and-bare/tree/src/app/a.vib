@@ -1,4 +1,4 @@
-use @app.model.User enduse
+use @app.model.User
 
 use @app.model.User as U enduse
 

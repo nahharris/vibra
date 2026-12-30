@@ -1,4 +1,4 @@
-use @std.io.StdoutText enduse
+use @std.io.StdoutText
 
 proc first
   takes {out: StdoutText}

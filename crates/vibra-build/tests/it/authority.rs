@@ -61,9 +61,9 @@ impl Fixture {
         let program = target(
             &project,
             &format!(
-                "use @std.env.EnvReadArgs enduse
-            use @std.fs.RelativePath enduse
-            use @std.process.ExitCode enduse
+                "use @std.env.EnvReadArgs
+            use @std.fs.RelativePath
+            use @std.process.ExitCode
             {source}"
             ),
         );
@@ -140,9 +140,9 @@ fn writer(f: &Fixture, body: &str) -> Option<Command> {
         "",
         &format!(
             "
-        use @std.fs.DirWriteText enduse
-        use @std.fs.FsError enduse
-        use @std.policy.ScopeError enduse
+        use @std.fs.DirWriteText
+        use @std.fs.FsError
+        use @std.policy.ScopeError
         proc main takes {{args: EnvReadArgs dir: DirWriteText}}
           returns code: ExitCode performs {{DirWriteText}}
           do
@@ -231,8 +231,8 @@ fn reader() -> Fixture {
 fn smoke_host_directory_shared_limit() {
     let f = reader();
     let Some(mut command) = f.build("@std.fs.DirReadText", "", r#"
-        use @std.fs.DirReadText enduse
-        use @std.fs.FsError enduse
+        use @std.fs.DirReadText
+        use @std.fs.FsError
         proc main takes {args: EnvReadArgs dir: DirReadText}
           returns code: ExitCode performs {DirReadText}
           do
@@ -269,10 +269,10 @@ fn smoke_host_directory_substitution() {
         "@std.fs.DirReadText @std.io.StdinText @std.io.StdoutText",
         STREAMS,
         r#"
-        use @std.fs.DirReadText enduse
-        use @std.fs.FsError enduse
-        use @std.io.StdinText enduse
-        use @std.io.StdoutText enduse
+        use @std.fs.DirReadText
+        use @std.fs.FsError
+        use @std.io.StdinText
+        use @std.io.StdoutText
         proc main takes {args: EnvReadArgs dir: DirReadText input: StdinText out: StdoutText}
           returns code: ExitCode performs {DirReadText StdinText StdoutText}
           do

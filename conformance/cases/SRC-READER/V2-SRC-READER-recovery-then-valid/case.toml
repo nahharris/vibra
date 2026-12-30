@@ -14,4 +14,4 @@ formatted = "formatted.vib"
 [[expect.diagnostics]]
 code = "@syntax.invalidForm"
 level = "@error"
-span = { start = 14, end = 17 }
+span = { start = 7, end = 10 }

@@ -459,7 +459,7 @@ fn the_closure_crosses_a_dependency() {
         r#"dependencies = ["pair" = {kind = @path path = "deps/pair"}]"#,
     );
     let main = format!(
-        "use @pair.imported enduse\n{}",
+        "use @pair.imported\n{}",
         calling(
             "used",
             "",
@@ -473,7 +473,7 @@ fn the_closure_crosses_a_dependency() {
             (MAIN, &main),
             (
                 "deps/pair/src/imported.vib",
-                "use @pair.reached enduse\nfn value returns n: U8 visibility @public do return reached.value() endfn\n",
+                "use @pair.reached\nfn value returns n: U8 visibility @public do return reached.value() endfn\n",
             ),
             ("deps/pair/src/reached.vib", VALUE),
             ("deps/pair/src/unimported.vib", VALUE),
@@ -545,7 +545,7 @@ fn the_approval_of_the_target_alone_is_stated() {
             (MAIN, SOURCE),
             (
                 "src/other/main.vib",
-                "use @std.process.ExitCode enduse\nproc main takes {} returns code: ExitCode performs {} do return ExitCode(0u8) endproc\n",
+                "use @std.process.ExitCode\nproc main takes {} returns code: ExitCode performs {} do return ExitCode(0u8) endproc\n",
             ),
         ],
     );

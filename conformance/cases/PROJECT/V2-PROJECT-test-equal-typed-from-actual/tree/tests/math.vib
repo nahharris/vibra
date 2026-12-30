@@ -1,5 +1,5 @@
-use @std.assert enduse
+use @std.assert
 
-use @app.math enduse
+use @app.math
 
 test "typed" do assert.equal(Result.ok(value = 2u64) math.count()) endtest

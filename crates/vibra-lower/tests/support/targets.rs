@@ -123,12 +123,12 @@ pub(super) fn target_of(project: &str, modules: &[(&str, &str)]) -> PreparedTarg
 /// Calling sample reaches the widening through its module initializer.
 pub(super) fn imported_model(extra: &str) -> PreparedTarget {
     let model = format!(
-        "use @std.fs.DirReadText enduse
-        use @std.fs.RelativePath enduse
-        use @std.fs.FsError enduse
-        use @std.fs.FsPolicy enduse
-        use @std.policy.GrantLimits enduse
-        use @std.policy.ScopeError enduse
+        "use @std.fs.DirReadText
+        use @std.fs.RelativePath
+        use @std.fs.FsError
+        use @std.fs.FsPolicy
+        use @std.policy.GrantLimits
+        use @std.policy.ScopeError
         type Model of U8 {} endtype
         let stored: DirReadText be Model(1u8) endlet
         fn sample returns r: DirReadText visibility @public do return stored endfn",
@@ -138,11 +138,11 @@ pub(super) fn imported_model(extra: &str) -> PreparedTarget {
         )
     );
     let main = format!(
-        r#"use @app.models.sample enduse
-        use @std.env.EnvReadArgs enduse
-        use @std.fs.DirReadText enduse
-        use @std.fs.RelativePath enduse
-        use @std.process.ExitCode enduse
+        r#"use @app.models.sample
+        use @std.env.EnvReadArgs
+        use @std.fs.DirReadText
+        use @std.fs.RelativePath
+        use @std.process.ExitCode
         proc main takes {{args: EnvReadArgs notes: DirReadText}}
           returns code: ExitCode performs {{DirReadText}}
           do
@@ -349,9 +349,9 @@ impl StatTarget {
                 &format!("[@leaf = {{{recipe} after = []}}]"),
             ),
             &format!(
-                "use @{interface} enduse
-                use @std.fs.RelativePath enduse
-                use @std.process.ExitCode enduse
+                "use @{interface}
+                use @std.fs.RelativePath
+                use @std.process.ExitCode
                 proc main takes {{leaf: {name}}} returns code: ExitCode
                   performs {{{name}}}
                   do {call} return ExitCode(0u8) endproc"

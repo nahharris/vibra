@@ -1,6 +1,6 @@
-use @std.assert enduse
+use @std.assert
 
-use @stats.count enduse
+use @stats.count
 
 test "words are runs of non-whitespace"
   do

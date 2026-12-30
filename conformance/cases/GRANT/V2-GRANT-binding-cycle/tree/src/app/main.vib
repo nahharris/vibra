@@ -1,5 +1,5 @@
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
 proc main takes {a: DirReadText b: DirReadText} returns code: ExitCode do return ExitCode(0u8) endproc

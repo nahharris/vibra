@@ -16,4 +16,4 @@ testRun = "test-run.vibon"
 code = "@effect.invalidReference"
 level = "@error"
 source = "tests/run.vib"
-span = { start = 96, end = 103 }
+span = { start = 82, end = 89 }

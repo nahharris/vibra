@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@module.unknownPath"
 level = "@error"
 source = "src/hello/main.vib"
-span = { start = 69, end = 83 }
+span = { start = 55, end = 69 }

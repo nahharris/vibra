@@ -16,7 +16,7 @@
         name = "Account"
       }
       access = @private
-      span = {sourceId = "src/app/main.vib" start = 23u64 end = 57u64}
+      span = {sourceId = "src/app/main.vib" start = 16u64 end = 50u64}
     }
     {
       identity = "sha256:ab9ab700ecafc45005e26482ae70ef043dcc6afeb827589f4f9c7d38950d21de"
@@ -33,7 +33,7 @@
   ]
   imports = [
     {
-      span = {sourceId = "src/app/main.vib" start = 0u64 end = 21u64}
+      span = {sourceId = "src/app/main.vib" start = 0u64 end = 14u64}
       path = @app.model
       name = "model"
       to = "sha256:975ffd1b26f44e995f3fe66cc5238f90177361d5dc250174e230e06fa3df23e8"
@@ -41,7 +41,7 @@
   ]
   references = [
     {
-      span = {sourceId = "src/app/main.vib" start = 39u64 end = 49u64}
+      span = {sourceId = "src/app/main.vib" start = 32u64 end = 42u64}
       to = "sha256:ab9ab700ecafc45005e26482ae70ef043dcc6afeb827589f4f9c7d38950d21de"
     }
     {

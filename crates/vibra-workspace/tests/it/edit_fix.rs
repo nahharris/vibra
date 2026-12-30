@@ -243,7 +243,7 @@ fn a_repeat_in_a_target_effects_list_is_removed_from_the_project_file() {
     assert_eq!(voids, [("@app", vec![(CauseKind::File, "project.vibon")])]);
 }
 
-/// `V2-TOOL-edit-fix-missing-import`: `use @std.assert enduse` inserted into
+/// `V2-TOOL-edit-fix-missing-import`: `use @std.assert` inserted into
 /// the test module; no resulting diagnostic.
 #[test]
 fn the_assert_import_is_inserted_into_a_test_module() {
@@ -255,7 +255,7 @@ fn the_assert_import_is_inserted_into_a_test_module() {
     assert!(plan.resulting_diagnostics.is_empty(), "{plan:?}");
     assert_eq!(
         staged(&proposal, "tests/smoke.vib"),
-        "use @std.assert enduse\n\ntest \"starts\"\n  do\nendtest\n"
+        "use @std.assert\n\ntest \"starts\"\n  do\nendtest\n"
     );
 }
 
@@ -269,7 +269,7 @@ fn the_assert_import_is_inserted_in_sorted_position() {
     );
     tree.write(
         "tests/smoke.vib",
-        "use @app.main enduse\n\nuse @std.test.TestWorld enduse\n\n\
+        "use @app.main\n\nuse @std.test.TestWorld\n\n\
          test \"starts\"\n  takes {world: TestWorld}\n  do\n    let _ be main.one() endlet\nendtest\n",
     );
     let answer = plan(&capture(&tree), &[fix("@tests.smoke")]).expect("an answer");
@@ -281,12 +281,9 @@ fn the_assert_import_is_inserted_in_sorted_position() {
         text.find(needle)
             .unwrap_or_else(|| panic!("{needle}: {text}"))
     };
+    assert!(at("use @app.main") < at("use @std.assert"), "{text}");
     assert!(
-        at("use @app.main enduse") < at("use @std.assert enduse"),
-        "{text}"
-    );
-    assert!(
-        at("use @std.assert enduse") < at("use @std.test.TestWorld enduse"),
+        at("use @std.assert") < at("use @std.test.TestWorld"),
         "{text}"
     );
 }

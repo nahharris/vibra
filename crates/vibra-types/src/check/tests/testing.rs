@@ -43,7 +43,7 @@ fn run(result: &CheckResult, name: &str) -> Result<TestExecution, String> {
 
 #[test]
 fn a_test_lowers_to_a_function_the_interpreter_runs() -> Result<(), String> {
-    let tests = "use @std.assert enduse\n\nuse @app.math enduse\n\n\
+    let tests = "use @std.assert\n\nuse @app.math\n\n\
                  test \"adds\" do assert.equal(3i32 math.add(1i32 2i32)) endtest\n\n\
                  test \"fails\" do\n  assert.equal(4i32 math.add(1i32 2i32))\n  \
                  assert.true(false)\nendtest\n";
@@ -115,7 +115,7 @@ fn a_test_reaching_an_anonymous_proc_through_the_library_runs() -> Result<(), St
          do return x endproc endlet\n    \
          return 1i32\nendfn\n"
     );
-    let tests = "use @std.assert enduse\n\nuse @app.math enduse\n\n\
+    let tests = "use @std.assert\n\nuse @app.math\n\n\
                  test \"closure\" do assert.equal(1i32 math.viaClosure()) endtest\n\n\
                  test \"plain\" do assert.equal(3i32 math.add(1i32 2i32)) endtest\n";
     let result = check(&app, &[("@tests.math", tests)], &["@tests"])?;
@@ -131,8 +131,8 @@ fn a_test_reaching_an_anonymous_proc_through_the_library_runs() -> Result<(), St
 }
 #[test]
 fn a_test_takes_one_test_world_under_any_name() -> Result<(), String> {
-    let tests = "use @std.assert enduse\n\n\
-                 use @std.test.TestWorld enduse\n\n\
+    let tests = "use @std.assert\n\n\
+                 use @std.test.TestWorld\n\n\
                  test \"world\" takes {sandbox: TestWorld} do endtest\n\n\
                  test \"plain\" do assert.true(true) endtest\n";
     let result = check(MATH, &[("@tests.math", tests)], &["@tests"])?;
@@ -149,7 +149,7 @@ fn a_test_takes_one_test_world_under_any_name() -> Result<(), String> {
 #[test]
 fn a_test_that_takes_another_type_is_an_invalid_form_at_the_section()
 -> Result<(), String> {
-    let tests = "use @std.assert enduse\n\n\
+    let tests = "use @std.assert\n\n\
                  type World of I32 endtype\n\n\
                  test \"world\" takes {world: World} do endtest\n\n\
                  test \"plain\" do assert.true(true) endtest\n";
@@ -171,7 +171,7 @@ fn a_test_that_takes_another_type_is_an_invalid_form_at_the_section()
 /// `@effect.invalidReference` at the entry, an error, so no test runs.
 #[test]
 fn a_test_row_that_names_a_type_is_an_invalid_reference() -> Result<(), String> {
-    let tests = "use @std.assert enduse\n\n\
+    let tests = "use @std.assert\n\n\
                  type Missing of I32 endtype\n\n\
                  test \"effects\" performs {Missing} do endtest\n\n\
                  test \"plain\" do assert.true(true) endtest\n";
@@ -189,8 +189,8 @@ fn a_test_row_that_names_a_type_is_an_invalid_reference() -> Result<(), String> 
 
 #[test]
 fn a_module_path_covers_that_test_module_only() -> Result<(), String> {
-    let a = "use @std.assert enduse\n\ntest \"a\" do assert.true(true) endtest\n";
-    let b = "use @std.assert enduse\n\ntest \"b\" do assert.true(1i32) endtest\n";
+    let a = "use @std.assert\n\ntest \"a\" do assert.true(true) endtest\n";
+    let b = "use @std.assert\n\ntest \"b\" do assert.true(1i32) endtest\n";
     let result = check(MATH, &[("@tests.a", a), ("@tests.b", b)], &["@tests.a"])?;
     assert!(!result.has_errors(), "{:#?}", result.diagnostics());
     let names = result

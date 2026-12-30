@@ -1,8 +1,8 @@
 //! The seven top-level forms and the checks of this step.
 //!
 //! `docs/spec/01-source-language.md`, "Declarations": Vibra has exactly seven
-//! top-level forms. `use` is complete here (`use atom [as identifier]
-//! enduse`); `type`, `interface`, `fn`, `proc`, `test`, and the module value
+//! top-level forms. `use` is complete here (`use atom [as identifier
+//! enduse]`); `type`, `interface`, `fn`, `proc`, `test`, and the module value
 //! `let` have their own modules. The generic section rules of "Grammar" apply
 //! to every construct: a repeated section is
 //! `@syntax.duplicateSection` at the repeated keyword; in a `fn`, `proc`, or
@@ -28,7 +28,7 @@ use crate::lexer::{AtomEvent, TokenKind, is_identifier, scan_atom};
 /// One top-level form of a module.
 #[derive(Clone, Copy, Debug)]
 pub enum Declaration<'a> {
-    /// `use … enduse`.
+    /// `use @path` or `use @path as name enduse`.
     Use(Use<'a>),
     /// `type … endtype`.
     Type(TypeDecl<'a>),
@@ -211,7 +211,7 @@ impl<'a> Ident<'a> {
     }
 }
 
-/// `use atom [as identifier] enduse`.
+/// `use atom [as identifier enduse]`.
 #[derive(Clone, Copy, Debug)]
 pub struct Use<'a> {
     construct: Construct<'a>,
@@ -343,7 +343,7 @@ pub(crate) fn check_use(node: &CstNode, text: &str, diagnostics: &mut Vec<Diagno
         diagnostics.push(Diagnostic::new(
             DiagnosticCode::SyntaxInvalidForm,
             node.span(),
-            "a `use` is `use`, one atom, an optional `as` and one name, and `enduse`",
+            "write `use @path` or `use @path as name enduse`",
         ));
     }
 }

@@ -87,9 +87,9 @@ Every form ends with its own closer, such as `endtype`, `endmatch`, and
 `tests/greeting.vib` imports the module and checks two results:
 
 ```vibra
-use @std.assert enduse
+use @std.assert
 
-use @hello.greeting enduse
+use @hello.greeting
 
 test "greets the world"
   do

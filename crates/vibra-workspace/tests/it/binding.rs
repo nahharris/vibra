@@ -21,10 +21,10 @@ fn plan_of<'c>(check: &'c WorkspaceCheck, target: &str) -> Option<&'c BindingPla
 }
 
 /// The chapter's `main`, under the root of [`BINARY`].
-const MAIN: &str = "use @std.env.EnvReadArgs enduse\n\n\
-                    use @std.fs.DirReadText enduse\n\n\
-                    use @std.io.StdoutText enduse\n\n\
-                    use @std.process.ExitCode enduse\n\n\
+const MAIN: &str = "use @std.env.EnvReadArgs\n\n\
+                    use @std.fs.DirReadText\n\n\
+                    use @std.io.StdoutText\n\n\
+                    use @std.process.ExitCode\n\n\
                     proc main\n  \
                     takes {args: EnvReadArgs notes: DirReadText out: Option(StdoutText)}\n  \
                     returns code: ExitCode\n  \
@@ -160,7 +160,7 @@ fn a_cycle_of_three_is_reported_once_related_along_it() {
         directory("@b", "@a"),
         directory("@c", "@b")
     );
-    let main = "use @std.fs.DirReadText enduse\n\nuse @std.process.ExitCode enduse\n\n\
+    let main = "use @std.fs.DirReadText\n\nuse @std.process.ExitCode\n\n\
                 proc main takes {a: DirReadText b: DirReadText c: DirReadText} \
                 returns code: ExitCode do return ExitCode(0u8) endproc\n";
     let result = check(&document, main);

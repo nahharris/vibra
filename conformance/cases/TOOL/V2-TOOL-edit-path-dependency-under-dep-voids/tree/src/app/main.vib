@@ -1,6 +1,6 @@
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
-use @money.cents enduse
+use @money.cents
 
 proc main
   returns code: ExitCode

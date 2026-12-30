@@ -1,8 +1,8 @@
-use @app.circle.Circle enduse
+use @app.circle.Circle
 
-use @app.shape.Shape enduse
+use @app.shape.Shape
 
-use @app.square.Square enduse
+use @app.square.Square
 
 fn measure(T)
   takes {shape: T}

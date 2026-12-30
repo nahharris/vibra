@@ -1,4 +1,4 @@
-use @money.cents enduse
+use @money.cents
 
 fn total
   returns r: I32

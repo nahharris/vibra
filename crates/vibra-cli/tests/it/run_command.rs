@@ -107,8 +107,8 @@ fn assert_invalid_input(code: i32, document: &Value) {
 }
 
 /// An entry that writes each of its arguments followed by a line feed.
-const ECHO: &str = "use @std.env.EnvReadArgs enduse\n\nuse @std.io.StdoutText enduse\n\n\
-    use @std.process.ExitCode enduse\n\n\
+const ECHO: &str = "use @std.env.EnvReadArgs\n\nuse @std.io.StdoutText\n\n\
+    use @std.process.ExitCode\n\n\
     fn lines\n  takes {items: List(Str)}\n  returns text: Str\n  do\n    \
     return Iter.fold(\n      items\n      \"\"\n      fn\n        \
     takes {text: Str item: Str}\n        returns joined: Str\n        do\n          \
@@ -469,8 +469,8 @@ fn stdin_pipe_slow_producer() {
 
 /// An entry that reads one text window of at most four bytes from its
 /// standard input and writes it.
-const READ_FOUR: &str = "use @std.io.StdinText enduse\n\nuse @std.io.StdoutText enduse\n\n\
-    use @std.process.ExitCode enduse\n\n\
+const READ_FOUR: &str = "use @std.io.StdinText\n\nuse @std.io.StdoutText\n\n\
+    use @std.process.ExitCode\n\n\
     proc main\n  takes {input: StdinText out: StdoutText}\n  returns code: ExitCode\n  \
     performs {StdinText StdoutText}\n  do\n    \
     let Result.ok(value = text) be await StdinText.read(input 4u64) else\n      \
@@ -521,7 +521,7 @@ const BYTE_255_PROJECT: &str = "{format = @project.v2 package = {name = \"bytes\
     effects = [@std.io.StdoutBytes] grants = [@out = {provider = @host.io.stdout \
     resource = {kind = @processStream} after = []}]}] dependencies = [=]}";
 
-const BYTE_255: &str = "use @std.io.StdoutBytes enduse\n\nuse @std.process.ExitCode enduse\n\n\
+const BYTE_255: &str = "use @std.io.StdoutBytes\n\nuse @std.process.ExitCode\n\n\
     proc main\n  takes {out: StdoutBytes}\n  returns code: ExitCode\n  \
     performs {StdoutBytes}\n  do\n    \
     let _ be await StdoutBytes.write(out Bytes([255u8])) endlet\n    \

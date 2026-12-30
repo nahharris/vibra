@@ -1,6 +1,6 @@
-use @std.assert enduse
+use @std.assert
 
-use @app.shapes enduse
+use @app.shapes
 
 test "tuple" do
   let _ be {assert.equal(1i32 2i32) assert.equal(3i32 4i32)} endlet

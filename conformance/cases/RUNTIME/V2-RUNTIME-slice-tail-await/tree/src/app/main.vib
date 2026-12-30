@@ -1,12 +1,12 @@
-use @std.env.EnvReadArgs enduse
+use @std.env.EnvReadArgs
 
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.fs.FsError enduse
+use @std.fs.FsError
 
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
 fn isCode
   takes {code: ExitCode expected: U8}

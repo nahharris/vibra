@@ -11,7 +11,7 @@ use crate::test_tree::Tree;
 const PROJECT: &str = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} \
                        targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}";
 
-const TESTS: &str = "use @std.assert enduse\n\n\
+const TESTS: &str = "use @std.assert\n\n\
                      test \"first\" do assert.true(true) endtest\n\n\
                      test \"second\" do assert.true(true) endtest\n";
 
@@ -138,7 +138,7 @@ fn a_trap_record_writes_its_origin_when_known() -> Result<(), String> {
     TRAP_FIRST.set(false);
     let mut run = run.map_err(|error| error.to_string())?;
     // `assert.true(true)` of the first test: line 3 of `TESTS` starts at
-    // byte 24 (`use @std.assert enduse` is 22 bytes, then two line feeds),
+    // byte 24 (`use @std.assert` is 22 bytes, then two line feeds),
     // and `test "first" do ` is 16 bytes, so the call spans 40..57.
     let first = run.items.first_mut().ok_or("no selected test")?;
     first.outcome = TestOutcome::Trap {

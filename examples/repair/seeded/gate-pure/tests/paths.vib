@@ -1,8 +1,8 @@
-use @std.assert enduse
+use @std.assert
 
-use @gatePure.paths enduse
+use @gatePure.paths
 
-use @gatePure.errors enduse
+use @gatePure.errors
 
 test "a text file is a note named by its stem"
   do

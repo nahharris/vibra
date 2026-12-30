@@ -1,1 +1,1 @@
-[{kind = @insert subject = @app.math text = "use @std.str enduse"}]
+[{kind = @insert subject = @app.math text = "use @std.str"}]

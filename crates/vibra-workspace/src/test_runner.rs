@@ -1053,16 +1053,16 @@ mod isolation {
                            \"0.1.0\"} targets = [{name = @app kind = @lib root = \
                            \"src/app\"}] dependencies = [=]}";
 
-    const MAIN: &str = "use @std.io.StdoutText enduse\n\n\
-                        use @std.io.IoError enduse\n\n\
+    const MAIN: &str = "use @std.io.StdoutText\n\n\
+                        use @std.io.IoError\n\n\
                         proc emit\n  takes {grant: StdoutText}\n  \
                         returns outcome: Result(Void IoError)\n  \
                         performs {StdoutText}\n  visibility @public\n  do\n    \
                         return await StdoutText.write(grant \"x\")\nendproc\n";
 
-    const TESTS: &str = "use @std.assert enduse\n\n\
-                         use @std.test.TestWorld enduse\n\n\
-                         use @std.io.StdoutText enduse\n\n\
+    const TESTS: &str = "use @std.assert\n\n\
+                         use @std.test.TestWorld\n\n\
+                         use @std.io.StdoutText\n\n\
                          test \"traps\"\n  takes {world: TestWorld}\n  \
                          performs {TestWorld StdoutText}\n  do\n    \
                          let {stdoutText = out} be await TestWorld.streams(world) endlet\n    \
@@ -1077,10 +1077,10 @@ mod isolation {
 
     /// The tests of the entry tree: one test reaches `emit`, so that it is
     /// lowered.
-    const ENTRY_TESTS: &str = "use @std.assert enduse\n\n\
-                               use @std.test.TestWorld enduse\n\n\
-                               use @std.io.StdoutText enduse\n\n\
-                               use @app.main enduse\n\n\
+    const ENTRY_TESTS: &str = "use @std.assert\n\n\
+                               use @std.test.TestWorld\n\n\
+                               use @std.io.StdoutText\n\n\
+                               use @app.main\n\n\
                                test \"emits\"\n  takes {world: TestWorld}\n  \
                                performs {TestWorld StdoutText}\n  do\n    \
                                let {stdoutText = out} be await TestWorld.streams(world) endlet\n    \

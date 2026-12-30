@@ -23,8 +23,8 @@ use vibra_workspace::{
 
 const PROJECT: &str = r#"{format = @project.v2 package = {name = "core" version = "0.1.0"}
 targets = [{name = @app kind = @lib root = "src/app"}] dependencies = [=]}"#;
-const TEST: &str = "use @std.assert enduse
-use @app.core enduse
+const TEST: &str = "use @std.assert
+use @app.core
 test \"sample\" do let _ be await core.sample() endlet endtest";
 pub(super) const LIMIT: u64 = 256 * 1024 * 1024;
 
