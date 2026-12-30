@@ -3,8 +3,8 @@
 On 2026-12-29, 9b29e57af recorded the target grammar, b04a04edf changed
 the shared syntax and formatter, and 297689ca9 migrated consumers and
 fixtures. These are intermediate commits on the local integration path.
-Steps 01 and 02 remain open. The branch still has the previous declaration
-and call grammar while the value delimiters change.
+Steps 01 through 04 remain open. Those first commits retained the previous
+declaration and call grammar during the value delimiter change.
 
 ## Independent comparisons on Windows
 
@@ -115,6 +115,21 @@ The `expr:: callable:: anonymous` host selection passed 43 syntax and 13
 formatter tests. The `reserved_word lexer::` selection passed 15 syntax
 tests. After adjusting the affected spans, all 215 cases above passed
 with the new openers. These checks do not cover the remaining M4 forms.
+
+## Workspace checks after the application changes
+
+On the local integration of `0bb56b00c` and `a0b27671d`, the independent
+revision script refreshed 202 snapshots and then four more after updating
+fixture approval pins. Only example and conformance inputs are involved.
+The fixed build vector was reproduced from the previous fixture bytes and
+framing before computing its replacement. The hello vector comes from
+`conformance/tools/revisions.ps1 -Tree examples/hello`.
+
+The workspace filters `build_identity:: edit_imports:: slot:: revision::`
+passed 51 tests. The uncached `PROJECT-`, `TOOL-edit-imports-` and
+`GRANT-approval-current` selection initially passed 129 of 152 cases.
+After correcting source spans, rerunning the failed IDs as substrings
+selected 24 cases including all 23 failures. All 24 passed.
 
 ## Remaining checks
 

@@ -224,7 +224,7 @@ fn each_part_is_a_key_at_its_node() {
         &capture,
         "@app.math.double.do",
         math,
-        span_of(MATH, "do\n  return I32.add(x x)", None),
+        span_of(MATH, "do\n  return (I32.add x x)", None),
         SlotKind::Section("do"),
     );
     // An absent section: the empty span after the last written section
@@ -556,27 +556,27 @@ fn a_block_is_selected_by_the_canonical_text_of_its_target() {
         &[("src/app/list.vib", LIST), ("src/app/feed.vib", FEED)],
     );
     let capture = captured(&directory);
-    let block = span_of(LIST, "impl Iter", Some("endimpl"));
+    let block = span_of(LIST, "impl (Iter", Some("endimpl"));
     expect(
         &capture,
-        "@app.list.Once.impl.\"Iter(U8)\"",
+        "@app.list.Once.impl.\"(Iter U8)\"",
         "src/app/list.vib",
         block,
         SlotKind::Impl,
     );
     expect(
         &capture,
-        "@app.list.Once.impl.\"Iter(U8)\".Item",
+        "@app.list.Once.impl.\"(Iter U8)\".Item",
         "src/app/list.vib",
         span_of(LIST, "type Item", Some("endtype")),
         SlotKind::AssociatedChoice,
     );
-    invalid(&capture, "@app.list.Once.impl.\"Iter( U8 )\"");
-    invalid(&capture, "@app.list.Once.impl.\"Iter( // c\\n U8 )\"");
-    let feed = span_of(FEED, "impl Feed", Some("endimpl"));
+    invalid(&capture, "@app.list.Once.impl.\"(Iter  U8 )\"");
+    invalid(&capture, "@app.list.Once.impl.\"(Iter  // c\\n U8 )\"");
+    let feed = span_of(FEED, "impl (Feed", Some("endimpl"));
     for subject in [
-        "@app.feed.Feed.impl.\"Feed(@\\\"A\\\")\"",
-        "@app.feed.Feed.impl.\"Feed(@\\\"\\u{41}\\\")\"",
+        "@app.feed.Feed.impl.\"(Feed @\\\"A\\\")\"",
+        "@app.feed.Feed.impl.\"(Feed @\\\"\\u{41}\\\")\"",
     ] {
         assert_eq!(
             slot(&capture, subject).map(|slot| slot.span),

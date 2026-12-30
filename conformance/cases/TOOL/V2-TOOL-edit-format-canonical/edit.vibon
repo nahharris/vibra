@@ -2,7 +2,7 @@
   plan = {
     schemaVersion = 2u64
     toolVersion = "0.0.3"
-    workspaceRevision = "sha256:8d7d1e24c17515c8e0c76aca2c04f25920fa6a1238b2e5bacb6f3931cea8fec6"
+    workspaceRevision = "sha256:93e60b1ff64eee60b2f348df6da20aeeaea9cd6ea06e90f332f07feedffbcc33"
     operations = [{kind = "@format" path = "src/app/main.vib"}]
     documents = []
     edits = []
@@ -12,5 +12,5 @@
     complete = true
   }
   applied = true
-  resultingRevision = "sha256:8d7d1e24c17515c8e0c76aca2c04f25920fa6a1238b2e5bacb6f3931cea8fec6"
+  resultingRevision = "sha256:93e60b1ff64eee60b2f348df6da20aeeaea9cd6ea06e90f332f07feedffbcc33"
 }
