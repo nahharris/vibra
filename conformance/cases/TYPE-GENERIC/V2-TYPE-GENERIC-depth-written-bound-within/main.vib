@@ -6,7 +6,7 @@ interface Grow
   fn grow {x: Self} r: U8 endfn
 endinterface
 
-type Box(E) of {item: E}
+type Box generic {E} of {item: E}
   impl Grow
     fn grow {x: Self} r: U8 do
       let y = [[[x]]]
@@ -15,4 +15,4 @@ type Box(E) of {item: E}
   endimpl
 endtype
 
-type Holder(T) of {item: T} given {T: Grow} endtype
+type Holder generic {T} of {item: T} where T: Grow endtype

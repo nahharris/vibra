@@ -466,7 +466,7 @@ pub(crate) fn check_construct(
     let has_body = BODY_CONSTRUCTS.contains(&construct.keyword());
     for section in construct.sections() {
         let keyword = section.keyword();
-        if seen.contains(&keyword) {
+        if keyword != "where" && seen.contains(&keyword) {
             diagnostics.push(Diagnostic::new(
                 DiagnosticCode::SyntaxDuplicateSection,
                 section.keyword_span(),

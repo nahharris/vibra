@@ -240,11 +240,10 @@ required    = "let", identifier, ":", type-expr ;
 impl        = "impl", type-expr, [ "do", { member | assoc-choice | constant }, "endimpl" ] ;
 assoc-choice = "type", identifier, "=", type-expr ;
 constant    = required, "=", expr ;
-fn-decl     = "fn", identifier, signature, [ tail, "endfn" ] ;
-proc-decl   = "proc", identifier, signature, [ tail, "endproc" ] ;
-tail        = { clause }, [ "do", body ] ;
-clause      = generic | where | requires | ensures | performs | visibility
-            | external | symbol | native | doc ;
+fn-decl     = "fn", identifier, signature, [ { fn-clause }, [ "do", body ], "endfn" ] ;
+proc-decl   = "proc", identifier, signature, [ { proc-clause }, [ "do", body ], "endproc" ] ;
+fn-clause   = generic | where | requires | ensures | visibility | external | symbol | native | doc ;
+proc-clause = generic | where | requires | ensures | performs | visibility | external | symbol | doc ;
 signature   = params, identifier, ":", type-expr ;
 params      = "{", { pattern, ":", type-expr }, { identifier, ":", type-expr, "=", expr }, "}" ;
 generic     = "generic", "{", identifier, { identifier }, "}" ;

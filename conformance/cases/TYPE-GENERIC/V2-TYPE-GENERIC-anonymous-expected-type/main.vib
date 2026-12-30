@@ -1,5 +1,5 @@
 fn main {} r: {(List I32) (List Str)} do
-  let empty = lambda(T) {} r: (List T) do return [] endlambda
+  let empty = lambda {} r: (List T) generic {T} do return [] endlambda
   let a: (List I32) = (empty)
   let b: (List Str) = (empty)
   return {a b}

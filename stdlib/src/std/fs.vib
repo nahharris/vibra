@@ -42,7 +42,7 @@ endtype
 // name profile of the scope policies. The empty path names that directory.
 // Two paths compare their names in order, each name as a `Str`.
 type RelativePath of (List Str)
-  where validNames else (ScopeError.invalidPath)
+  invariant validNames else (ScopeError.invalidPath)
   visibility @public
   impl Equatable
     fn equal

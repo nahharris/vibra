@@ -18,11 +18,11 @@ type Flag of Bool
   endimpl
 endtype
 interface Sized
-  fn size(T) {value: Self t: T} r: I32 given {T: Holder} endfn
+  fn size {value: Self t: T} r: I32 generic {T} where T: Holder endfn
 endinterface
 type Unit of I32
   impl Sized
-    fn size(T) {value: Self t: T} r: I32 given {T: Holder} do return (Holder.weigh t (Holder.first t)) endfn
+    fn size {value: Self t: T} r: I32 generic {T} where T: Holder do return (Holder.weigh t (Holder.first t)) endfn
   endimpl
 endtype
 fn main {} r: I32 do return (Sized.size (Unit 0i32) (Flag (Bool.true))) endfn

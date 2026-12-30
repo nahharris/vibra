@@ -2,6 +2,6 @@ interface Has
   type Item endtype
   fn get
     {x: Self} r: Item
-    given {Item: Ordered}
+    where Item: Ordered
   endfn
 endinterface

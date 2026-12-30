@@ -2,9 +2,9 @@ use @app.source.Source
 
 use @app.square.Square
 
-fn firstOf(T)
-  {value: T} n: I32
-  given {T: (Source Item = I32)}
+fn firstOf
+  {value: T} n: I32 generic {T}
+  where T: (Source Item = I32)
   visibility @public
   do
     return (Source.first value)

@@ -164,7 +164,7 @@ fn typed_rank(node: &CstNode, text: &str) -> Option<(usize, bool)> {
             Some((section_rank("of")?, true))
         }
         SyntaxKind::Case => Some((section_rank("of")?, false)),
-        SyntaxKind::Given
+        SyntaxKind::TypeParams | SyntaxKind::Given
         | SyntaxKind::Where
         | SyntaxKind::Visibility
         | SyntaxKind::Representation
@@ -373,7 +373,7 @@ fn callable_rank(node: &CstNode, text: &str) -> Option<(usize, bool)> {
             }
             _ => None,
         },
-        SyntaxKind::Given
+        SyntaxKind::TypeParams | SyntaxKind::Given
         | SyntaxKind::Requires
         | SyntaxKind::Ensures
         | SyntaxKind::Performs
@@ -592,17 +592,7 @@ fn typed_unit<'a>(unit: &Unit<'a>, text: &str) -> Option<Vec<Work<'a>>> {
                 steps.extend([emit(Item::Text(" ".to_owned())), Work::Type(record)]);
             }
         }
-        SyntaxKind::Given => {
-            let items = significant(first);
-            let keyword = items.first()?;
-            let brace: Vec<&CstNode> = items
-                .iter()
-                .copied()
-                .filter(|child| child.kind() == SyntaxKind::Brace)
-                .collect();
-            steps.extend(word(keyword, "given "));
-            steps.push(Work::Type(brace));
-        }
+        SyntaxKind::Given | SyntaxKind::TypeParams => steps.push(Work::Tokens(vec![first])),
         SyntaxKind::Where => {
             let items = significant(first);
             let (keyword, operand) = items.split_first()?;
@@ -613,7 +603,7 @@ fn typed_unit<'a>(unit: &Unit<'a>, text: &str) -> Option<Vec<Work<'a>>> {
                 Some(at) => (operand.get(..at)?, operand.get(at..)),
                 None => (operand, None),
             };
-            steps.extend(word(keyword, "where "));
+            steps.extend(word(keyword, "invariant "));
             steps.push(Work::Expr(predicate.to_vec()));
             if let Some((else_word, consequence)) =
                 consequence.and_then(<[_]>::split_first)

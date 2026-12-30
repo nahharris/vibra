@@ -2,9 +2,9 @@ use @std.assert
 
 type Point of {x: I32 y: I32} endtype
 
-fn same(T)
-  {expected: T actual: T} done: Void
-  given {T: Encodable}
+fn same
+  {expected: T actual: T} done: Void generic {T}
+  where T: Encodable
   do
     let check: (Fn {T T} Void) = assert.equal
     (check expected actual)

@@ -1,7 +1,7 @@
 interface Pick
-  fn pick(T)
-    {x: Self item: T} r: T
-    given {T: Ordered}
+  fn pick
+    {x: Self item: T} r: T generic {T}
+    where T: Ordered
   endfn
 endinterface
 
@@ -9,7 +9,7 @@ type Plain of U8 endtype
 
 type Box of U8
   impl Pick
-    fn pick(T) {x: Self item: T} r: T given {T: Ordered} do return item endfn
+    fn pick {x: Self item: T} r: T generic {T} where T: Ordered do return item endfn
   endimpl
 endtype
 fn f {} r: U8 do let g: (Fn {Box Plain} Plain) = Pick.pick return 1u8 endfn

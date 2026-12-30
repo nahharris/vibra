@@ -1,4 +1,4 @@
-interface Make(T)
+interface Make generic {T}
   fn make
     {} r: {Self T}
   endfn

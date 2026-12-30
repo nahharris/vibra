@@ -5,9 +5,9 @@ interface Source
   endfn
 endinterface
 
-fn viaParameter(T)
-  {value: T} n: I32
-  given {T: Source}
+fn viaParameter
+  {value: T} n: I32 generic {T}
+  where T: Source
   visibility @public
   do
     return (T.first value)

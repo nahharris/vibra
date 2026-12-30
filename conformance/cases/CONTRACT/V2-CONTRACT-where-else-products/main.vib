@@ -1,10 +1,10 @@
-type Range of {z: U8 a: Bool} where valid else 7u8 endtype
+type Range of {z: U8 a: Bool} invariant valid else 7u8 endtype
 fn valid {raw: {a: Bool z: U8}} ok: Bool do
   match raw
     case {a = b} do return b endcase
   endmatch
 endfn
-type Pair of {U8 Bool} where ordered else 9u8 endtype
+type Pair of {U8 Bool} invariant ordered else 9u8 endtype
 fn ordered {raw: {U8 Bool}} ok: Bool do
   match raw
     case {_ b} do return b endcase
@@ -22,7 +22,7 @@ fn pairCode {r: (Result Pair U8)} n: U8 do
     case (Result.err error = e) do return e endcase
   endmatch
 endfn
-type Enabled of Bool where enabled else 8u8 endtype
+type Enabled of Bool invariant enabled else 8u8 endtype
 fn enabled {b: Bool} ok: Bool do return b endfn
 fn flagCode {r: (Result Enabled U8)} n: U8 do
   match r

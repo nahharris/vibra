@@ -17,12 +17,12 @@ verdict = "refuted"
 code = "@type.unsatisfiedBound"
 level = "@error"
 source = "tests/grants.vib"
-span = { start = 2379, end = 2390 }
-related = [{ source = "tests/grants.vib", span = { start = 1620, end = 1629 } }]
+span = { start = 2393, end = 2404 }
+related = [{ source = "tests/grants.vib", span = { start = 1629, end = 1637 } }]
 
 [[expect.diagnostics]]
 code = "@type.unsatisfiedBound"
 level = "@error"
 source = "tests/grants.vib"
-span = { start = 2426, end = 2437 }
-related = [{ source = "tests/grants.vib", span = { start = 1737, end = 1744 } }]
+span = { start = 2440, end = 2451 }
+related = [{ source = "tests/grants.vib", span = { start = 1753, end = 1759 } }]

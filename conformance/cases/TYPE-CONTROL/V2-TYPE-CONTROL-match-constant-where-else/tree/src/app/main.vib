@@ -1,7 +1,7 @@
 fn positive {x: I32} ok: Bool do return (Ordered.greater x 0i32) endfn
 
 type Pos of I32
-  where positive else @negative
+  invariant positive else @negative
 endtype
 
 let three: (Result Pos @negative) = (Pos 3i32)

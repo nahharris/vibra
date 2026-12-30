@@ -1,5 +1,5 @@
-interface Feed(S)
-  given {S: Ordered}
+interface Feed generic {S}
+  where S: Ordered
   fn feed
     {x: Self item: S} r: U8
   endfn

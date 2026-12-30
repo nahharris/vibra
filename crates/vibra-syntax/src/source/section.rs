@@ -237,7 +237,7 @@ impl<'a> Given<'a> {
     /// The view of a `@given` node of the document `text`.
     #[must_use]
     pub fn new(node: &'a CstNode, text: &'a str) -> Option<Self> {
-        (node.kind() == SyntaxKind::Given).then_some(Self { node, text })
+        (node.kind() == SyntaxKind::Given || node.children().iter().any(|n|n.kind()==SyntaxKind::Given)).then_some(Self { node, text })
     }
 
     /// The node.
@@ -249,20 +249,9 @@ impl<'a> Given<'a> {
     /// The entries, each a type parameter and its bound, in written order.
     #[must_use]
     pub fn entries(&self) -> Vec<(Ident<'a>, TypeExpr<'a>)> {
-        let Some(brace) = self
-            .node
-            .children()
-            .iter()
-            .find(|child| child.kind() == SyntaxKind::Brace)
-        else {
-            return Vec::new();
-        };
-        let children = brace.children();
-        let inner = children
-            .get(1..children.len().saturating_sub(1))
-            .unwrap_or_default();
-        type_entries(inner, self.text)
-            .into_iter()
+        std::iter::once(self.node).chain(self.node.children())
+            .filter(|n|n.kind()==SyntaxKind::Given)
+            .flat_map(|n|type_entries(n.children().get(1..).unwrap_or_default(),self.text))
             .filter_map(|(label, bound)| Some((label?, bound)))
             .collect()
     }

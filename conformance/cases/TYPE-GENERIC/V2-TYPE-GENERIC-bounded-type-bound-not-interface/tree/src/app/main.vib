@@ -1,3 +1,3 @@
-type Bad(T) of T
-  given {T: I32}
+type Bad generic {T} of T
+  where T: I32
 endtype

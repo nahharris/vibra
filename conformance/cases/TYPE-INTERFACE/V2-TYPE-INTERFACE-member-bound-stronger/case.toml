@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@type.mismatch"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 204, end = 211 }
+span = { start = 221, end = 228 }
 related = [{ source = "src/app/main.vib", span = { start = 60, end = 64 } }]

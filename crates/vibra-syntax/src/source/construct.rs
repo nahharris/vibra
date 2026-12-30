@@ -190,6 +190,21 @@ impl Matcher<'_> {
             self.leaf(token);
             return;
         }
+        if token.kind == TokenKind::Identifier && !colon
+            && let Some(word @ ("where" | "generic" | "invariant")) = token.span.text(self.text)
+            && let Some(frame) = self.stack.last()
+            && matches!(frame.opener_word(), Some("type" | "interface" | "fn" | "proc" | "lambda" | "procLambda"))
+            && !frame.expect_name && !frame.body
+        {
+            let region = frame.section.as_ref().unwrap_or(&frame.items);
+            let mut operands = region.iter().rev().filter(|n| !is_trivia(n));
+            let previous = operands.next().map(|n| n.text(self.text));
+            if operands.next().is_some() && !matches!(previous,Some(":" | "." | "=" | "else" | "try" | "await")) {
+                self.start_section(token,false);
+                return;
+            }
+            let _ = word;
+        }
         let word = if token.kind == TokenKind::ReservedWord {
             token.span.text(self.text).unwrap_or_default()
         } else {
@@ -293,7 +308,7 @@ impl Matcher<'_> {
             return;
         };
         frame.close_section();
-        frame.section = Some(vec![CstNode::leaf(SyntaxKind::ReservedWord, token.span)]);
+        frame.section = Some(vec![CstNode::leaf(SyntaxKind::of_token(token.kind), token.span)]);
         frame.body = body;
     }
 

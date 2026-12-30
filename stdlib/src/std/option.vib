@@ -1,7 +1,7 @@
 // The optional value, which plays the `@option` role: lookups and `try`
 // answer with it.
 
-type Option(T)
+type Option generic {T}
   case none
   case some {value: T}
   role @option

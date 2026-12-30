@@ -9,7 +9,7 @@ type A of I32
     fn size {value: Self m: I32} s: I32 do return m endfn
   endimpl
 endtype
-type Wrap(T) of T
+type Wrap generic {T} of T
   impl Sized
     fn size {value: Self m: I32} s: I32 do return (I32.add m 1i32) endfn
   endimpl

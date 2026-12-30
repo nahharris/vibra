@@ -1,11 +1,11 @@
-type Range(T) of {low: T high: T}
-  given {T: Ordered}
-  where ordered
+type Range generic {T} of {low: T high: T}
+  where T: Ordered
+  invariant ordered
 endtype
 
-fn ordered(T)
-  {r: {low: T high: T}} ok: Bool
-  given {T: Ordered}
+fn ordered
+  {r: {low: T high: T}} ok: Bool generic {T}
+  where T: Ordered
   do
     return (Ordered.lessOrEqual r.low r.high)
 endfn

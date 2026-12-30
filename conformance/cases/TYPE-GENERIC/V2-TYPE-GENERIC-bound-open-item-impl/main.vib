@@ -20,7 +20,7 @@ endtype
 interface Sized
   fn size {value: Self} r: I32 endfn
 endinterface
-type Bag(T) of T given {T: Holder}
+type Bag generic {T} of T where T: Holder
   impl Sized
     fn size {value: Self} r: I32 do let (Bag t) = value return (Holder.weigh t (Holder.first t)) endfn
   endimpl

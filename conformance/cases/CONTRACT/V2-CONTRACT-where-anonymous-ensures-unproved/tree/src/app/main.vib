@@ -1,2 +1,2 @@
-type Pos of I32 where lambda {v: I32} b: Bool ensures (Ordered.greater v 5i32) do return (Ordered.greater v 0i32) endlambda endtype
+type Pos of I32 invariant lambda {v: I32} b: Bool ensures (Ordered.greater v 5i32) do return (Ordered.greater v 0i32) endlambda endtype
 fn main {} r: I32 do let (Pos x) = (Pos 1i32) return x endfn

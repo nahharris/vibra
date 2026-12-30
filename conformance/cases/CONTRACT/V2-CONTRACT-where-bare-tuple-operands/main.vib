@@ -4,7 +4,7 @@ fn main {} r: U8 do
 endfn
 
 type Pair of {U8 U8}
-  where lambda
+  invariant lambda
     {p: {U8 U8}} ok: Bool
     do
       return (Bool.true)

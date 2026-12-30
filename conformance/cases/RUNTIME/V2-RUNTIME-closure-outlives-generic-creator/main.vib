@@ -1,5 +1,5 @@
-fn wrap(T) {x: T} r: (List T) do return [x] endfn
-fn make(T) {x: T} f: (Fn {} (List (List T))) do
+fn wrap {x: T} r: (List T) generic {T} do return [x] endfn
+fn make {x: T} f: (Fn {} (List (List T))) generic {T} do
   return lambda {} r: (List (List T)) do return (wrap (wrap x)) endlambda
 endfn
 fn main {} r: (List (List U8)) do

@@ -1,4 +1,4 @@
 fn main {} r: I32 do
-  let f = lambda(T) {x: T opt: (Option T) = (Option.none)} r: I32 do match opt case (Option.none) do return 4i32 endcase case (Option.some value = v) do return 2i32 endcase endmatch endlambda
+  let f = lambda {x: T opt: (Option T) = (Option.none)} r: I32 generic {T} do match opt case (Option.none) do return 4i32 endcase case (Option.some value = v) do return 2i32 endcase endmatch endlambda
   return (f 1i32)
 endfn

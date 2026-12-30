@@ -123,14 +123,14 @@ interface Encodable
   visibility @public
 endinterface
 
-interface From(Source)
+interface From generic {Source}
   visibility @public
   fn convert
     {value: Source} converted: Self
   endfn
 endinterface
 
-interface TryFrom(Source)
+interface TryFrom generic {Source}
   visibility @public
   type Error endtype
   fn convert

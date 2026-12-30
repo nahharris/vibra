@@ -1,5 +1,5 @@
-type Tree(T)
-  given {T: Ordered}
+type Tree generic {T}
+  where T: Ordered
   case leaf
   case node {value: T}
 endtype

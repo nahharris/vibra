@@ -12,4 +12,4 @@ interface Shown
   fn show {value: Self} text: Str endfn
 endinterface
 type Memory of {lines: (List Str)} impl Log proc append {log: Self entry: Str} done: Void do return void endproc endimpl endtype
-fn build(T) {m: T} unit: Void given {T: Log} do let _ = (Log.append m "x") return void endfn
+fn build {m: T} unit: Void generic {T} where T: Log do let _ = (Log.append m "x") return void endfn

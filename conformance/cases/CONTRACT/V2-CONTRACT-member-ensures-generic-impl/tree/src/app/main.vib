@@ -1,7 +1,7 @@
 interface Sized
   fn size {value: Self n: I32} r: I32 ensures (Ordered.greater r 0i32) endfn
 endinterface
-type Wrap(T) of T
+type Wrap generic {T} of T
   impl Sized
     fn size {value: Self m: I32} s: I32 do return m endfn
   endimpl

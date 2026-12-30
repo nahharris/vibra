@@ -48,9 +48,9 @@ type Service of {name: Str hours: U64}
   endimpl
 endtype
 
-fn total(T)
-  {items: (List T)} r: U64
-  given {T: Priced}
+fn total
+  {items: (List T)} r: U64 generic {T}
+  where T: Priced
   do
     return (Iter.fold
       items

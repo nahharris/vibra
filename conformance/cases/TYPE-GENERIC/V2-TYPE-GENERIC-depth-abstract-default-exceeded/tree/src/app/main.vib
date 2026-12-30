@@ -7,12 +7,12 @@ interface Pick
   fn pick {x: Self f: (Fn {Self} U8) = wrap} r: U8 endfn
 endinterface
 
-fn wrap(T) {x: T} r: U8 do
+fn wrap {x: T} r: U8 generic {T} do
   let y = [[x]]
   return 0u8
 endfn
 
-type Box(T) of {item: T}
+type Box generic {T} of {item: T}
   impl Pick
     fn pick {x: Self f: (Fn {Self} U8) = wrap} r: U8 do return 0u8 endfn
   endimpl

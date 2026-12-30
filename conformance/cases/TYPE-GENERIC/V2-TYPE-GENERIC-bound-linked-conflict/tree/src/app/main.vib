@@ -5,9 +5,9 @@ fn main
     return 1i32
 endfn
 
-fn largest(T I)
-  {items: I} r: (Option T)
-  given {T: Ordered I: (Iter Item = T)}
+fn largest
+  {items: I} r: (Option T) generic {T I}
+  where T: Ordered where I: (Iter Item = T)
   do
     match (Iter.next items)
       case (Option.some value = {first rest}) do
@@ -17,9 +17,9 @@ fn largest(T I)
     endmatch
 endfn
 
-fn largestFrom(T I)
-  {best: T items: I} r: T
-  given {T: Ordered I: (Iter Item = T)}
+fn largestFrom
+  {best: T items: I} r: T generic {T I}
+  where T: Ordered where I: (Iter Item = T)
   do
     match (Iter.next items)
       case (Option.some value = {item rest}) do

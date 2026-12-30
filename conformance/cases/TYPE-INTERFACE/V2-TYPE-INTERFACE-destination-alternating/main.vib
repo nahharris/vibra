@@ -9,9 +9,9 @@ type Offset of I32
   endimpl
 endtype
 
-fn widen(T)
-  {n: I16} r: T
-  given {T: (From I16)}
+fn widen
+  {n: I16} r: T generic {T}
+  where T: (From I16)
   do
     return (From.convert n)
 endfn

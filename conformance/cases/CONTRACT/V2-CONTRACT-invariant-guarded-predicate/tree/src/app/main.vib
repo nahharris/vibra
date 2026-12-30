@@ -1,4 +1,4 @@
-type Positive of I32 where isPositive endtype
+type Positive of I32 invariant isPositive endtype
 fn isPositive {v: I32} r: Bool
   requires (Ordered.greater v 100i32) else true
   do return (Ordered.greater v 0i32)

@@ -1,5 +1,5 @@
 type Positive of I32
-  where lambda {n: I32} ok: Bool do return (Ordered.greater n 0i32) endlambda
+  invariant lambda {n: I32} ok: Bool do return (Ordered.greater n 0i32) endlambda
   else {(Bytes [1u8]) (Str ['é'])}
 endtype
 fn main {} r: U8 do

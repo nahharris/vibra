@@ -45,8 +45,9 @@ pub const BODY_CONSTRUCTS: &[&str] = &["fn", "proc", "lambda", "procLambda", "te
 /// last: each is the only reorderable section of its form.
 pub const SECTIONS: &[&str] = &[
     "of",
-    "given",
+    "generic",
     "where",
+    "invariant",
     "requires",
     "ensures",
     "performs",
@@ -85,20 +86,21 @@ pub const ADMISSIBLE_SECTIONS: &[(&str, &[&str])] = &[
     (
         "type",
         &[
-            "given",
+            "generic",
             "where",
+            "invariant",
             "role",
             "visibility",
             "representation",
             "doc",
         ],
     ),
-    ("interface", &["given", "role", "visibility", "doc"]),
+    ("interface", &["generic", "where", "role", "visibility", "doc"]),
     ("impl", &[]),
     (
         "fn",
         &[
-            "given",
+            "generic", "where",
             "requires",
             "ensures",
             "visibility",
@@ -111,7 +113,7 @@ pub const ADMISSIBLE_SECTIONS: &[(&str, &[&str])] = &[
     (
         "proc",
         &[
-            "given",
+            "generic", "where",
             "requires",
             "ensures",
             "performs",
@@ -121,8 +123,8 @@ pub const ADMISSIBLE_SECTIONS: &[(&str, &[&str])] = &[
             "doc",
         ],
     ),
-    ("anonFn", &["given", "requires", "ensures"]),
-    ("anonProc", &["given", "requires", "ensures", "performs"]),
+    ("anonFn", &["generic", "where", "requires", "ensures"]),
+    ("anonProc", &["generic", "where", "requires", "ensures", "performs"]),
     ("test", &["performs"]),
     ("let", &["visibility", "doc"]),
 ];
@@ -136,7 +138,7 @@ pub const SIGNATURE_SECTIONS: &[&str] = &[];
 /// guards; and `visibility`, from the source chapter's "`impl`", because it
 /// has the access of the interface member it implements.
 pub const IMPLEMENTATION_MEMBER_EXCLUDED: &[&str] =
-    &["requires", "ensures", "where", "visibility"];
+    &["requires", "ensures", "visibility"];
 
 /// The sections a member of an `interface` does not declare: `visibility`,
 /// from the source chapter's "`interface`", because a member has the

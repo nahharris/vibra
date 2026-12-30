@@ -1,2 +1,2 @@
-fn parse(T) {text: Str} r: (Result T Str) do return (Result.err error = text) endfn
+fn parse {text: Str} r: (Result T Str) generic {T} do return (Result.err error = text) endfn
 fn f {text: Str quick: Bool} r: (Result U16 Str) do let port = if quick do 80u16 else try (parse text) endif return (Result.ok value = port) endfn

@@ -1,2 +1,2 @@
-type Box(T) of {item: T} endtype
+type Box generic {T} of {item: T} endtype
 fn f {b: (Box I32 Str)} r: I32 do return 1i32 endfn

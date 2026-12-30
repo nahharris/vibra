@@ -1,4 +1,4 @@
-fn pick(T) {a: T b: T} r: T do
+fn pick {a: T b: T} r: T generic {T} do
   return a
 endfn
 

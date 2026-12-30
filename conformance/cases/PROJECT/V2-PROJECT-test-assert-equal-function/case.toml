@@ -15,4 +15,4 @@ code = "@type.unsatisfiedBound"
 level = "@error"
 source = "tests/math.vib"
 span = { start = 69, end = 77 }
-related = [{ source = "@std.assert", span = { start = 507, end = 516 } }]
+related = [{ source = "@std.assert", span = { start = 515, end = 524 } }]

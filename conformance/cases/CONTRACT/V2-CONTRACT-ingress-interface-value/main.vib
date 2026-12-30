@@ -1,4 +1,4 @@
-type Positive of I32 where isPositive endtype
+type Positive of I32 invariant isPositive endtype
 fn isPositive {v: I32} r: Bool do return (Ordered.greater v 0i32) endfn
 interface Holder fn held {value: Self} r: Positive endfn endinterface
 type Box of Positive impl Holder fn held {value: Self} r: Positive do let (Box p) = value return p endfn endimpl endtype

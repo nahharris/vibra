@@ -1,3 +1,3 @@
-interface Feed(T) fn feed {value: Self item: T} text: Str endfn endinterface
+interface Feed generic {T} fn feed {value: Self item: T} text: Str endfn endinterface
 type Box of {n: I32} impl (Feed @"\u{41}") fn feed {value: Self item: @"\u{41}"} text: Str do return "box" endfn endimpl endtype
 fn show {x: Box} text: Str do return (Feed.feed x @"\u{41}") endfn

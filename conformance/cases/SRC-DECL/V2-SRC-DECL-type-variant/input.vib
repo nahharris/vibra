@@ -1,4 +1,4 @@
-type Lookup(T)
+type Lookup generic {T}
   case found {value: T}
   case missing
   visibility @public

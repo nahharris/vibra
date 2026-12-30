@@ -1,1 +1,1 @@
-type Box(T) of {item: T} given {T: U8} endtype
+type Box generic {T} of {item: T} where T: U8 endtype

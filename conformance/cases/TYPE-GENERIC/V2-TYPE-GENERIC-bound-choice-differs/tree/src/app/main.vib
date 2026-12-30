@@ -1,8 +1,8 @@
 fn main {} r: Void do return (needsU8 (Wide 0u16)) endfn
 
-fn needsU8(I)
-  {x: I} r: Void
-  given {I: (Iter Item = U8)}
+fn needsU8
+  {x: I} r: Void generic {I}
+  where I: (Iter Item = U8)
   do
     return void
 endfn

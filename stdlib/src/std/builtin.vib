@@ -1441,7 +1441,7 @@ type F64 of (Intrinsic @f64)
   endimpl
 endtype
 
-type List(T) of (Intrinsic @list)
+type List generic {T} of (Intrinsic @list)
   visibility @public
   fn length
     {items: Self} count: U64
@@ -1477,7 +1477,7 @@ type List(T) of (Intrinsic @list)
   endimpl
 endtype
 
-type Dict(K V) of (List {K V})
+type Dict generic {K V} of (List {K V})
   role @dict
   visibility @public
   representation @private

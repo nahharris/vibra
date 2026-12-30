@@ -1,4 +1,4 @@
-type Positive of I32 where isPositive endtype
+type Positive of I32 invariant isPositive endtype
 fn isPositive {v: I32} r: Bool do return (Ordered.greater v 0i32) endfn
 fn f {x: I32} r: Positive do if (isPositive x) do return (Positive x) else return (Positive 1i32) endif endfn
 fn main {} r: Positive do return (f 4i32) endfn

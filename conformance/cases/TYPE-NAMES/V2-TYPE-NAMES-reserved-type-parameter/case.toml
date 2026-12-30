@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@name.reservedDeclaration"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 9, end = 15 }
+span = { start = 18, end = 24 }

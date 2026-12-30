@@ -1,6 +1,6 @@
-fn exhausted(T I)
-  {source: I} done: Bool
-  given {I: (Iter Item = T)}
+fn exhausted
+  {source: I} done: Bool generic {T I}
+  where I: (Iter Item = T)
   do
     let (Option.some value = _) = (Iter.next source) otherwise
       return true

@@ -4,7 +4,7 @@ type RangeError
 endtype
 
 type Range of {low: I32 high: I32}
-  where orderedRange else (RangeError.invalid)
+  invariant orderedRange else (RangeError.invalid)
   visibility @public
 endtype
 

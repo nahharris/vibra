@@ -1,8 +1,8 @@
 fn main {} r: I32 do return 1i32 endfn
 
-fn show(U)
-  {v: U} r: Str
-  given {U: Printable}
+fn show
+  {v: U} r: Str generic {U}
+  where U: Printable
   do
     return (Printable.render v)
 endfn
@@ -13,7 +13,7 @@ interface Printable
   endfn
 endinterface
 
-type Box(T) of T
+type Box generic {T} of T
   impl Printable
     fn render
       {value: Self} text: Str

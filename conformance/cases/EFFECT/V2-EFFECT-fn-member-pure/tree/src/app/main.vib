@@ -12,4 +12,4 @@ interface Shown
   fn show {value: Self} text: Str endfn
 endinterface
 interface Both proc go {b: Self} d: Void endproc fn name {b: Self} n: Str endfn endinterface
-fn label(T) {b: T} n: Str given {T: Both} do return (Both.name b) endfn
+fn label {b: T} n: Str generic {T} where T: Both do return (Both.name b) endfn

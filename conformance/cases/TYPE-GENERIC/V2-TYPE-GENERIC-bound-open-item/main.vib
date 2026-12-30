@@ -17,5 +17,5 @@ type Flag of Bool
     fn weigh {value: Self item: Bool} r: I32 do if item do return 10i32 else return 20i32 endif endfn
   endimpl
 endtype
-fn weight(T) {t: T} r: I32 given {T: Holder} do return (Holder.weigh t (Holder.first t)) endfn
+fn weight {t: T} r: I32 generic {T} where T: Holder do return (Holder.weigh t (Holder.first t)) endfn
 fn main {} r: I32 do return (I32.add (weight (Box 4i32)) (weight (Flag (Bool.true)))) endfn

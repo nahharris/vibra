@@ -1,5 +1,5 @@
-fn make(T) {x: T} r: (List Any) do
-  let pair = lambda(U) {y: U} p: Any do return {x y} endlambda
+fn make {x: T} r: (List Any) generic {T} do
+  let pair = lambda {y: U} p: Any generic {U} do return {x y} endlambda
   return [(pair 1i32) (pair x) (pair [x])]
 endfn
 fn main {} r: {(List Any) (List Any)} do return {(make 200u8) (make "k")} endfn

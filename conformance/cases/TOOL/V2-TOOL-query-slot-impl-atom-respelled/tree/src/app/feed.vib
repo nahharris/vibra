@@ -1,4 +1,4 @@
-interface Feed(A)
+interface Feed generic {A}
 endinterface
 
 type Source of {x: I32}

@@ -2,6 +2,6 @@
   format = @testRun.v2
   result = @command.testFailed
   tests = [
-    {name = @tests.observe."closures" result = @test.assertionFailed failure = {kind = @observation assertion = "assert.equal" primarySpan = {sourceId = "tests/observe.vib" start = 217u64 end = 235u64} observationError = {code = @tool.unsupportedValue typeInfo = @any}} auditTrace = {format = @auditTrace.v2 revision = "sha256:664edba5b2b770846bae7aa30142e87e643cce3e1a817c8045a8ce1c7e4ab30f" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
+    {name = @tests.observe."closures" result = @test.assertionFailed failure = {kind = @observation assertion = "assert.equal" primarySpan = {sourceId = "tests/observe.vib" start = 217u64 end = 235u64} observationError = {code = @tool.unsupportedValue typeInfo = @any}} auditTrace = {format = @auditTrace.v2 revision = "sha256:6b4424859f7b5eddfa3e4041b7f6eb8c7c3224ef414624ebdf9d1e4939da163d" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
   ]
 }

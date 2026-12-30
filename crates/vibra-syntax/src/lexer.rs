@@ -46,7 +46,6 @@ pub const RESERVED_WORDS: &[&str] = &[
     "ensures",
     "external",
     "fn",
-    "given",
     "if",
     "impl",
     "interface",
@@ -72,7 +71,6 @@ pub const RESERVED_WORDS: &[&str] = &[
     "use",
     "visibility",
     "void",
-    "where",
 ];
 
 /// Whether `text` is one of the [`RESERVED_WORDS`].

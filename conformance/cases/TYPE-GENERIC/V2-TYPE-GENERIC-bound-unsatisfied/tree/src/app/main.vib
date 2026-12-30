@@ -1,8 +1,8 @@
 fn main {} r: Str do return (show 1i32) endfn
 
-fn show(T)
-  {v: T} r: Str
-  given {T: Printable}
+fn show
+  {v: T} r: Str generic {T}
+  where T: Printable
   do
     return (Printable.render v)
 endfn

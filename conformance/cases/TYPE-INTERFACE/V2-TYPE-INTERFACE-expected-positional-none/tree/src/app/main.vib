@@ -5,7 +5,7 @@ fn main
     return 1i32
 endfn
 
-interface Read(T)
+interface Read generic {T}
   fn read
     {x: Self} r: T
   endfn

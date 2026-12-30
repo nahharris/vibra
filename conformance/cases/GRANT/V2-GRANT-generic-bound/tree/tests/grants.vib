@@ -87,16 +87,16 @@ fn outputAtMost
       outputBytes = (Option.some value = count)
     )
 endfn
-fn equalTo(T)
-  {left: T right: T} same: Bool
-  given {T: Equatable}
+fn equalTo
+  {left: T right: T} same: Bool generic {T}
+  where T: Equatable
   do
     return (Equatable.equal left right)
 endfn
 
-fn largest(T)
-  {left: T right: T} most: T
-  given {T: Ordered}
+fn largest
+  {left: T right: T} most: T generic {T}
+  where T: Ordered
   do
     if (Ordered.greater left right) do
       return left

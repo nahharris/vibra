@@ -1,8 +1,8 @@
 fn main {} r: I32 do return 1i32 endfn
 
-fn needsU8(S)
-  {x: S} r: Void
-  given {S: (Source Item = U8)}
+fn needsU8
+  {x: S} r: Void generic {S}
+  where S: (Source Item = U8)
   do
     return void
 endfn

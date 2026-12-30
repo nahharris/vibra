@@ -17,5 +17,5 @@ type Flag of Bool
     fn weigh {value: Self item: Bool} r: I32 do if item do return 10i32 else return 20i32 endif endfn
   endimpl
 endtype
-fn pass(T) {t: T} r: I32 given {T: Holder} do let i = (Holder.first t) let j = i return (Holder.weigh t j) endfn
+fn pass {t: T} r: I32 generic {T} where T: Holder do let i = (Holder.first t) let j = i return (Holder.weigh t j) endfn
 fn main {} r: I32 do return (pass (Flag (Bool.false))) endfn

@@ -1,15 +1,15 @@
 interface Pick
-  fn pick(T)
-    {x: Self item: T other: T} r: T
-    given {T: Ordered}
+  fn pick
+    {x: Self item: T other: T} r: T generic {T}
+    where T: Ordered
   endfn
 endinterface
 
 type Box of U8
   impl Pick
-    fn pick(U)
-      {x: Self item: U other: U} r: U
-      given {U: Ordered}
+    fn pick
+      {x: Self item: U other: U} r: U generic {U}
+      where U: Ordered
       do
         return (Ordered.max item other)
     endfn

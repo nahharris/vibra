@@ -18,7 +18,7 @@ type Flag of Bool
   endimpl
 endtype
 interface Sized
-  fn size(T) {value: Self t: T} r: I32 given {T: Holder} do return (Holder.weigh t (Holder.first t)) endfn
+  fn size {value: Self t: T} r: I32 generic {T} where T: Holder do return (Holder.weigh t (Holder.first t)) endfn
 endinterface
 type Unit of I32
   impl Sized endimpl

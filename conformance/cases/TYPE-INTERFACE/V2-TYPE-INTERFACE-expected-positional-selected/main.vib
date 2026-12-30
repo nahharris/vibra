@@ -1,4 +1,4 @@
-interface Read(T)
+interface Read generic {T}
   fn read
     {x: Self} r: T
   endfn
@@ -21,7 +21,7 @@ type Box of U8
   endimpl
 endtype
 
-fn get(S T) {s: S} r: T given {S: (Read T)} do return (Read.read s) endfn
+fn get {s: S} r: T generic {S T} where S: (Read T) do return (Read.read s) endfn
 
 fn main {} r: {U8 U16} do
   let a: U8 = (get (Box 0u8))

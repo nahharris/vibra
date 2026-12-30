@@ -1,5 +1,6 @@
-type Lookup (T)
+type Lookup
   case found {value: T}
   case missing
+  generic {T}
   visibility @public
 endtype

@@ -1,15 +1,15 @@
 fn main {} r: I32 do return 1i32 endfn
 
-fn needsU8(I)
-  {x: I} r: Void
-  given {I: (Iter Item = U8)}
+fn needsU8
+  {x: I} r: Void generic {I}
+  where I: (Iter Item = U8)
   do
     return void
 endfn
 
-fn outer(I)
-  {x: I} r: Void
-  given {I: Iter}
+fn outer
+  {x: I} r: Void generic {I}
+  where I: Iter
   do
     return (needsU8 x)
 endfn

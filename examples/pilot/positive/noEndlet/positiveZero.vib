@@ -4,7 +4,7 @@ type PositiveError
 endtype
 
 type Positive of I32
-  where isPositive
+  invariant isPositive
   visibility @public
 endtype
 

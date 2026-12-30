@@ -11,6 +11,6 @@ interface Grow
   endfn
 endinterface
 
-type Box(T) of {item: T}
+type Box generic {T} of {item: T}
   impl Grow endimpl
 endtype

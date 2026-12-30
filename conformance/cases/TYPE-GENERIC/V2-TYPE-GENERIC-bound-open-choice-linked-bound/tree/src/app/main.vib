@@ -1,15 +1,15 @@
 fn main {} r: I32 do return 1i32 endfn
 
-fn needsItem(T I)
-  {x: I} r: Void
-  given {T: Ordered I: (Iter Item = T)}
+fn needsItem
+  {x: I} r: Void generic {T I}
+  where T: Ordered where I: (Iter Item = T)
   do
     return void
 endfn
 
-fn outer(I)
-  {x: I} r: Void
-  given {I: Iter}
+fn outer
+  {x: I} r: Void generic {I}
+  where I: Iter
   do
     return (needsItem x)
 endfn

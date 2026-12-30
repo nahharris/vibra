@@ -1,5 +1,5 @@
 type Positive of I32
-  where isPositive
+  invariant isPositive
 endtype
 
 fn isPositive

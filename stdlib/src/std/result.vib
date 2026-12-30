@@ -1,7 +1,7 @@
 // The fallible value, which plays the `@result` role: `try`, fallible
 // construction, and unhandled-failure checking recognize it.
 
-type Result(T E)
+type Result generic {T E}
   case ok {value: T}
   case err {error: E}
   role @result

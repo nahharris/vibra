@@ -2,9 +2,9 @@ interface Holder
   type Item endtype
   fn first {value: Self} r: Item endfn
   fn weigh {value: Self item: Item} r: I32 endfn
-  fn score(T)
-    {value: Self other: T bonus: I32 = 2i32} r: I32
-    given {T: Holder}
+  fn score
+    {value: Self other: T bonus: I32 = 2i32} r: I32 generic {T}
+    where T: Holder
     do
       let item: Item = (Holder.first value)
       return (I32.add (Holder.weigh value item) (I32.add (Holder.weigh other (Holder.first other)) bonus))
@@ -24,5 +24,5 @@ type Flag of Bool
     fn weigh {value: Self item: Bool} r: I32 do if item do return 10i32 else return 20i32 endif endfn
   endimpl
 endtype
-fn measure(S T) {s: S t: T} r: I32 given {S: Holder T: Holder} do return (Holder.score s t) endfn
+fn measure {s: S t: T} r: I32 generic {S T} where S: Holder where T: Holder do return (Holder.score s t) endfn
 fn main {} r: I32 do return (I32.add (measure (Box 4i32) (Flag (Bool.true))) (measure (Flag (Bool.false)) (Box 6i32))) endfn

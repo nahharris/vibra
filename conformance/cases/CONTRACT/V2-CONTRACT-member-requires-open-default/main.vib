@@ -1,10 +1,10 @@
 interface Sized
   fn size {value: Self n: I32 = 1i32} r: I32 requires (Ordered.greater n 0i32) endfn
 endinterface
-type Wrap(T) of T
+type Wrap generic {T} of T
   impl Sized
     fn size {value: Self n: I32 = 1i32} s: I32 do return n endfn
   endimpl
 endtype
-fn measure(T) {t: T} r: I32 given {T: Sized} do return (I32.add (Sized.size t) (Sized.size t n = 5i32)) endfn
+fn measure {t: T} r: I32 generic {T} where T: Sized do return (I32.add (Sized.size t) (Sized.size t n = 5i32)) endfn
 fn main {} r: I32 do return (measure (Wrap 1i32)) endfn

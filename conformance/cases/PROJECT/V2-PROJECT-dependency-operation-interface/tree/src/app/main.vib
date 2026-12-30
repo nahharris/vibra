@@ -1,5 +1,5 @@
 use @money.log.Log
 
-proc note(L) {sink: L} done: Void given {L: Log} performs {Log} do
+proc note {sink: L} done: Void generic {L} where L: Log performs {Log} do
   return await (Log.append sink "x")
 endproc

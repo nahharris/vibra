@@ -17,5 +17,5 @@ type Flag of Bool
     fn weigh {value: Self item: Bool} r: I32 do if item do return 10i32 else return 20i32 endif endfn
   endimpl
 endtype
-fn mix(T U) {t: T u: U} r: I32 given {T: Holder U: Holder} do return (Holder.weigh t (Holder.first u)) endfn
+fn mix {t: T u: U} r: I32 generic {T U} where T: Holder where U: Holder do return (Holder.weigh t (Holder.first u)) endfn
 fn main {} r: I32 do return (mix (Box 4i32) (Box 1i32)) endfn

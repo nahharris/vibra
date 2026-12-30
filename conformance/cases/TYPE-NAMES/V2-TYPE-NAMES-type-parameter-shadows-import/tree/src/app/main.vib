@@ -1,7 +1,7 @@
 use @std.fs.FsError
 
-fn keep(FsError)
-  {value: FsError} same: FsError
+fn keep
+  {value: FsError} same: FsError generic {FsError}
   do
     return value
 endfn

@@ -6,7 +6,7 @@ interface Grow
   endfn
 endinterface
 
-type Box(T) of T
+type Box generic {T} of T
   impl Grow
     fn grow
       {value: Self} n: I32

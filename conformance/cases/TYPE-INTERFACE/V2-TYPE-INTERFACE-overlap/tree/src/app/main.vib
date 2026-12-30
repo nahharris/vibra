@@ -1,6 +1,6 @@
 fn main {} r: I32 do return 1i32 endfn
 
-type Tag(T)
+type Tag generic {T}
   case only
   impl (From T)
     fn convert

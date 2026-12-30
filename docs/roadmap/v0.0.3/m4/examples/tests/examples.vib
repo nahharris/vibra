@@ -101,9 +101,9 @@ fn adjustPositive
     endmatch
 endfn
 
-fn larger(T)
-  {a: T b: T} selected: T
-  given {T: Ordered}
+fn larger
+  {a: T b: T} selected: T generic {T}
+  where T: Ordered
   do
     return if (Ordered.greater a b) do a else b endif
 endfn
@@ -129,9 +129,9 @@ proc run
     return await (visit input write)
 endproc
 
-type Batch(T) of {item: T count: U32}
-  given {T: Ordered}
-  where lambda
+type Batch generic {T} of {item: T count: U32}
+  where T: Ordered
+  invariant lambda
     {raw: {item: T count: U32}} ok: Bool
     do
       return (Ordered.greater raw.count 0u32)
@@ -309,7 +309,7 @@ endfn
 
 type Score of I32 endtype
 
-type Pair(T) of {left: T right: T} endtype
+type Pair generic {T} of {left: T right: T} endtype
 
 fn scores
   {x: I32 y: I32} result: (Pair Score)
@@ -317,9 +317,9 @@ fn scores
     return (Pair left = (Score x) right = (Score y))
 endfn
 
-fn readFirst(T I)
-  {items: I} value: (Option T)
-  given {I: (Iter Item = T)}
+fn readFirst
+  {items: I} value: (Option T) generic {T I}
+  where I: (Iter Item = T)
   do
     let (Option.some value = {item _}) = (Iter.next items) otherwise
       return (Option.none)
@@ -328,7 +328,7 @@ fn readFirst(T I)
 endfn
 
 // Today's grammar selects these keys through a method with a typed operand.
-interface Encoding(Unit)
+interface Encoding generic {Unit}
   fn width
     {wire: Self sample: Unit} bits: U64
   endfn

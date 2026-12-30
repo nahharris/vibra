@@ -1,5 +1,5 @@
-type Sorted(T) of (List T)
-  given {T: Ordered}
+type Sorted generic {T} of (List T)
+  where T: Ordered
 endtype
 type Plain of I32 endtype
 fn f {s: (List (Option (Sorted Plain)))} r: I32 do return 0i32 endfn

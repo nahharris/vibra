@@ -1,4 +1,4 @@
 type A of {x: T}
-  given {T: Any}
+  where T: Any
   visibility @public
 endtype

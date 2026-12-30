@@ -1,8 +1,8 @@
 use @std.assert
 
-fn wrap(T) {x: T} r: (List T) do return [x] endfn
+fn wrap {x: T} r: (List T) generic {T} do return [x] endfn
 
-proc build(T) {x: T} r: (List (List T)) do
+proc build {x: T} r: (List (List T)) generic {T} do
   return (wrap (wrap x))
 endproc
 

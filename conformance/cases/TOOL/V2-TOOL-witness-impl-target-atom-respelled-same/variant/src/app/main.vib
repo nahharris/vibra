@@ -1,4 +1,4 @@
-interface Feed(T)
+interface Feed generic {T}
   fn feed
     {value: Self item: T} text: Str
   endfn
