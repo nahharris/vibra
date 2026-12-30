@@ -1,5 +1,5 @@
 use @std.assert
 
 test "starts"
-  do
+  {} do
 endtest

@@ -3,8 +3,7 @@ use @std.process.ExitCode
 type Part of {name: Str unitCents: U64 count: U64}
   impl Priced
     fn cents
-      takes {value: Self}
-      returns r: U64
+      {value: Self} r: U64
       do
         return (U64.mul value.unitCents value.count)
     endfn
@@ -13,12 +12,10 @@ endtype
 
 interface Priced
   fn cents
-    takes {value: Self}
-    returns r: U64
+    {value: Self} r: U64
   endfn
   fn above
-    takes {value: Self limit: U64}
-    returns r: Bool
+    {value: Self limit: U64} r: Bool
     do
       match (Ordered.compare (Priced.cents value) limit)
         case (Ordering.greater)
@@ -30,8 +27,7 @@ interface Priced
 endinterface
 
 fn walk
-  takes {line: Part rounds: U64}
-  returns r: U64
+  {line: Part rounds: U64} r: U64
   do
     let (Result.ok value = left) be (U64.subChecked rounds 1u64) else
       return line.count
@@ -43,7 +39,7 @@ fn walk
 endfn
 
 proc main
-  returns code: ExitCode
+  {} code: ExitCode
   visibility @public
   do
     if (Equatable.equal

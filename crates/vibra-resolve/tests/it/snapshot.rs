@@ -14,7 +14,7 @@ fn id(module: &str, owner: &str, kind: DeclarationKind, name: &str) -> String {
 #[test]
 fn the_snapshot_is_the_closed_record_in_its_orders() {
     let main = "use @app.model\n\ntype Account of model.User endtype\n";
-    let model = "type User of @user\n  visibility @public\n  fn make returns u: Self do return (User @user) endfn\nendtype\n";
+    let model = "type User of @user\n  visibility @public\n  fn make {} u: Self do return (User @user) endfn\nendtype\n";
     let resolution = resolve_modules(&[("@app.model", model), ("@app.main", main)]);
     assert!(resolution.diagnostics().is_empty());
     let mut declarations = [

@@ -1,4 +1,4 @@
-proc double takes {n: I32} returns twice: I32 do
+proc double {n: I32} twice: I32 do
   return (I32.add n n)
 endproc
-type Box of {n: I32} proc twice takes {self: Self} returns r: I32 do return await (double self.n) endproc endtype
+type Box of {n: I32} proc twice {self: Self} r: I32 do return await (double self.n) endproc endtype

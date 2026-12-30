@@ -1,31 +1,28 @@
 use @std.process.ExitCode
 
 fn lower
-  takes {n: U64}
-  returns r: U64
+  {n: U64} r: U64
   do
     let (Result.ok value = v) be (U64.subChecked n 1u64) else return 0u64 endlet
     return v
 endfn
 
 fn plus
-  takes {a: U64 b: U64}
-  returns r: U64
+  {a: U64 b: U64} r: U64
   do
     let (Result.ok value = v) be (U64.addChecked a b) else return 0u64 endlet
     return v
 endfn
 
 fn spin
-  takes {n: U64 total: U64}
-  returns r: U64
+  {n: U64 total: U64} r: U64
   do
     if (Equatable.equal n 0u64) do return total endif
     return (spin (lower n) (plus total 1u64))
 endfn
 
 proc main
-  returns code: ExitCode
+  {} code: ExitCode
   visibility @public
   do
     if (Equatable.equal (spin 1000000u64 0u64) 1000000u64) do

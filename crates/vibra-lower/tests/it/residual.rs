@@ -49,7 +49,7 @@ fn a_call_of_an_interface_nothing_implements_lowers_and_never_runs() {
         "U8.add(1u8 Lonely.get(v))",
     ] {
         let program = seven(&format!(
-            "fn sample returns r: U8 do
+            "fn sample {{}} r: U8 do
   let x: (Option Lonely) be (Option.none) endlet
   return match x case (Option.some value = v) {call} case (Option.none) 7u8 endmatch
 endfn"
@@ -65,7 +65,7 @@ endfn"
     }
     // A member that is a procedure, and one in a callable that is not called.
     seven(
-        "fn sample returns r: U8 do
+        "fn sample {} r: U8 do
   let x: (List Lonely) be [] endlet
   let f be lambda takes {v: Lonely} returns r: U8 do return (Lonely.get v) endlambda endlet
   let (Option.some value = v) be (x 0u64) else return 7u8 endlet
@@ -80,7 +80,7 @@ endfn",
 fn a_dict_constant_is_the_list_of_its_pairs_in_key_order() {
     let program = agrees(
         "
-fn pick labelled {xs: (Dict U8 Str) be [2u8 = \"b\" 1u8 = \"a\" 2u8 = \"c\"]} returns r: (Dict U8 Str) do return xs endfn
+fn pick {xs: (Dict U8 Str) = [2u8 = \"b\" 1u8 = \"a\" 2u8 = \"c\"]} r: (Dict U8 Str) do return xs endfn
 fn sample returns r: Str do
   let xs be (pick) endlet
   let (Option.some value = a) be (xs 1u8) else return \"\" endlet
@@ -101,11 +101,11 @@ endfn",
 /// writes one included.
 #[test]
 fn a_match_on_a_function_binds_it() {
-    for subject in ["k", "fn returns r: U8 do return 7u8 endfn"] {
+    for subject in ["k", "fn {} r: U8 do return 7u8 endfn"] {
         agrees(
             &format!(
-                "fn k returns r: U8 do return 7u8 endfn
-fn sample returns r: U8 do return match {subject} case (f f) endmatch endfn"
+                "fn k {{}} r: U8 do return 7u8 endfn
+fn sample {} r: U8 do return match {subject} case (f f) endmatch endfn"
             ),
             Value::U8(7),
         );

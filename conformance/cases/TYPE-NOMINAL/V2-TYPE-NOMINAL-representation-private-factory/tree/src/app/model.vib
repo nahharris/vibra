@@ -4,24 +4,21 @@ type Token of U8
 endtype
 
 fn make
-  takes {raw: U8}
-  returns token: Token
+  {raw: U8} token: Token
   visibility @public
   do
     return (Token raw)
 endfn
 
 fn echo
-  takes {token: Token}
-  returns same: Token
+  {token: Token} same: Token
   visibility @public
   do
     return token
 endfn
 
 fn read
-  takes {token: Token}
-  returns raw: U8
+  {token: Token} raw: U8
   visibility @public
   do
     let (Token raw) be token endlet

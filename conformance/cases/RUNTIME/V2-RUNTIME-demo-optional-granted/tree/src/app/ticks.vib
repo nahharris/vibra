@@ -7,8 +7,7 @@ type Round of {run: (Fn {Round U64} Str)}
 endtype
 
 fn count
-  takes {round: Round remaining: U64}
-  returns text: Str
+  {round: Round remaining: U64} text: Str
   visibility @public
   do
     if (Equatable.equal remaining 0u64) do

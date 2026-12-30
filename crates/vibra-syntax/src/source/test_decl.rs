@@ -83,13 +83,10 @@ impl<'a> Test<'a> {
     #[must_use]
     pub fn takes_section(&self) -> Option<ByteSpan> {
         let contents = self.construct().contents();
-        let keyword = contents
-            .iter()
-            .find(|child| child.kind().is_leaf() && child.text(self.text) == "takes")?;
         let params = contents
             .iter()
             .find(|child| child.kind() == SyntaxKind::Params)?;
-        Some(ByteSpan::new(keyword.span().start(), params.span().end()))
+        Some(params.span())
     }
 
     /// The `performs` row.

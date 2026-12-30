@@ -19,7 +19,7 @@ use vibra_nexus::types::interned_bytes;
 use crate::generics::{descriptors, interned, named, resolved};
 use crate::source::agrees;
 
-const WRAP: &str = "fn wrap(T) takes {x: T} returns r: (List T) do return [x] endfn";
+const WRAP: &str = "fn wrap(T) {x: T} r: (List T) do return [x] endfn";
 
 fn list(items: Vec<Value>) -> Value {
     Value::List(items)

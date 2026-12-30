@@ -1,8 +1,7 @@
 use @gatePure.errors.GateError
 
 fn noteName
-  takes {file: Str}
-  returns name: (Result Str GateError)
+  {file: Str} name: (Result Str GateError)
   visibility @public
   do
     let length be (Str.length file) endlet
@@ -25,8 +24,7 @@ fn noteName
 endfn
 
 fn logName
-  takes {name: Str}
-  returns file: Str
+  {name: Str} file: Str
   visibility @public
   do
     return (Str.concat name ".log")

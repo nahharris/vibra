@@ -1,8 +1,7 @@
-let inc: (Fn {I32} I32) be lambda takes {x: I32} returns r: I32 do return (I32.add x 1i32) endlambda endlet
+let inc: (Fn {I32} I32) be lambda {x: I32} r: I32 do return (I32.add x 1i32) endlambda endlet
 
 fn f
-  takes {g: (Fn {I32} I32)}
-  returns r: I32
+  {g: (Fn {I32} I32)} r: I32
   do
     match g
       case inc

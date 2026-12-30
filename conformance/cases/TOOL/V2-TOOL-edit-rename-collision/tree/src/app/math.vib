@@ -1,22 +1,19 @@
 fn double
-  takes {n: I32}
-  returns r: I32
+  {n: I32} r: I32
   visibility @public
   do
     return (I32.add n n)
 endfn
 
 fn triple
-  takes {n: I32}
-  returns r: I32
+  {n: I32} r: I32
   visibility @public
   do
     return (I32.add n (double n))
 endfn
 
 fn quad
-  takes {n: I32}
-  returns r: I32
+  {n: I32} r: I32
   visibility @public
   do
     return (triple (double n))

@@ -3,14 +3,14 @@
 use @app.math
 
 fn eight
-  returns r: I32
+  {} r: I32
   visibility @public
   do
     return (math.double 4i32)
 endfn
 
 fn spelled
-  returns text: Str
+  {} text: Str
   visibility @public
   do
     let double be "double" endlet
@@ -18,7 +18,7 @@ fn spelled
 endfn
 
 fn kind
-  returns name: Atom
+  {} name: Atom
   visibility @public
   do
     return @double

@@ -1,10 +1,10 @@
 use @std.assert
 
-fn adder takes {k: I32} returns f: (Proc {I32} I32) do
-  return procLambda takes {n: I32} returns r: I32 do return (I32.add n k) endprocLambda
+fn adder {k: I32} f: (Proc {I32} I32) do
+  return procLambda {n: I32} r: I32 do return (I32.add n k) endprocLambda
 endfn
 
-test "captures" do
+test "captures" {} do
   let f be (adder 2i32) endlet
   (assert.equal 5i32 await (f 3i32))
 endtest

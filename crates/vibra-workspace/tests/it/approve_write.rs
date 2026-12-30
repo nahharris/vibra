@@ -232,7 +232,7 @@ fn type_error(tree: &TempDir) {
     tree.write(
         "src/gate/tally.vib",
         &format!(
-            "{tally}\nfn broken\n  returns r: I32\n  do\n    return \"text\"\nendfn\n"
+            "{tally}\nfn broken\n  {{}} r: I32\n  do\n    return \"text\"\nendfn\n"
         ),
     );
 }
@@ -475,7 +475,7 @@ fn refused_on_error_in(tree: &TempDir, path: &str) {
     let text = tree.read(path);
     tree.write(
         path,
-        &format!("{text}\nfn wrong returns r: I32 do return \"text\" endfn\n"),
+        &format!("{text}\nfn wrong {{}} r: I32 do return \"text\" endfn\n"),
     );
     let outcome = write(tree.path(), "@gate");
     let Some(Checked::Refused { diagnostics, .. }) = &outcome.checked else {

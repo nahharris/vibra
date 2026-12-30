@@ -68,7 +68,7 @@ fn a_subject_that_is_no_position_has_no_record() {
 /// read in `data` mode.
 #[test]
 fn recovery_and_data_mode() {
-    let broken = "fn f returns r: I32 do return 1i32 endfn\n}\n";
+    let broken = "fn f {} r: I32 do return 1i32 endfn\n}\n";
     let directory = tree("structural-recovered", &[("src/app/broken.vib", broken)]);
     let capture = captured(&directory);
     let brace = broken.find('}').expect("the brace");

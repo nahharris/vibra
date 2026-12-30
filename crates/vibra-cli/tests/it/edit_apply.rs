@@ -298,7 +298,7 @@ fn atk_edit_apply_directory_flush_failed() {
     let tree = case_tree(P);
     tree.write(
         "src/app/math.vib",
-        "fn  one returns r:I32 do return 1i32 endfn",
+        "fn  one {} r:I32 do return 1i32 endfn",
     );
     let _hook = hook::install(tree.path(), |point| match point {
         Point::Flush(_) => Err(failure()),
@@ -552,11 +552,11 @@ const BUSY_FORMS: &[Forms] = &[
         command: "edit insert",
         captured: edit_forms!(
             "@gate.main",
-            "\"fn extra returns r: I32 do return 1i32 endfn\""
+            "\"fn extra {} r: I32 do return 1i32 endfn\""
         ),
         spelled: &[&[
             "no subject",
-            "\"fn extra returns r: I32 do return 1i32 endfn\"",
+            "\"fn extra {} r: I32 do return 1i32 endfn\"",
         ]],
         free: &[],
     },
@@ -1545,7 +1545,7 @@ fn atk_fix_edit_preview_creates_nothing() {
 #[test]
 fn atk_fix_edit_pin_before_the_plan() {
     let (tree, pin) = stale_gate();
-    let nested = "[{kind: @replace subject: @tests.helpers.label text: \"fn label returns text: Str do return \\\"a\\\" endfn\"} {kind: @replace subject: @tests.helpers.label.do text: \"return \\\"b\\\"\"}]";
+    let nested = "[{kind: @replace subject: @tests.helpers.label text: \"fn label {} text: Str do return \\\"a\\\" endfn\"} {kind: @replace subject: @tests.helpers.label.do text: \"return \\\"b\\\"\"}]";
     for arguments in [
         vec![
             "edit",
@@ -1773,7 +1773,7 @@ fn atk_fix_edit_stale_pin_renders_everywhere() {
                 "edit",
                 "insert",
                 "@gate.tally",
-                "\"fn extra returns r: I32 do return 1i32 endfn\"",
+                "\"fn extra {} r: I32 do return 1i32 endfn\"",
             ],
             true,
         ),
@@ -2028,7 +2028,7 @@ fn atk_fix_edit_section_text_carries_no_member() {
     let tree = case_tree(P);
     tree.write(
         "src/app/all.vib",
-        "type Box of {v: I32}\n  visibility @public\n  fn get takes {b: Self} returns r: I32 do\n    return 1i32\n  endfn\nendtype\n",
+        "type Box of {v: I32}\n  visibility @public\n  fn get {b: Self} r: I32 do\n    return 1i32\n  endfn\nendtype\n",
     );
     refused_both_ways(
         &tree,
@@ -2036,7 +2036,7 @@ fn atk_fix_edit_section_text_carries_no_member() {
             "edit",
             "replace",
             "@app.all.Box.visibility",
-            "\"@public fn evil returns n: I32 do return 2i32 endfn\"",
+            "\"@public fn evil {} n: I32 do return 2i32 endfn\"",
         ],
         1,
         "@command.diagnostics",
@@ -2048,7 +2048,7 @@ fn atk_fix_edit_section_text_carries_no_member() {
             "edit",
             "replace",
             "@app.all.Box.visibility",
-            "\"@public fn evil returns n: I32 do return 2i32 endfn\"",
+            "\"@public fn evil {} n: I32 do return 2i32 endfn\"",
         ],
     );
     assert_eq!(answer.document["payload"]["plan"], Value::Null);
@@ -2110,7 +2110,7 @@ fn atk_fix_edit_rejected_module_name_is_invalid_input() {
                 "edit",
                 "insert",
                 subject,
-                "\"fn helper returns r: I32 do return 1i32 endfn\"",
+                "\"fn helper {} r: I32 do return 1i32 endfn\"",
             ],
             2,
             "@command.invalidInput",
@@ -2145,7 +2145,7 @@ fn atk_fix_edit_insert_into_an_empty_dependency_unit() {
             "edit",
             "insert",
             "@money.cents",
-            "\"fn cents returns r: I32 do return 100i32 endfn\"",
+            "\"fn cents {} r: I32 do return 100i32 endfn\"",
             "--write",
         ],
     );
@@ -2161,7 +2161,7 @@ fn atk_fix_edit_insert_into_an_empty_dependency_unit() {
             "edit",
             "insert",
             "@std.fresh",
-            "\"fn f returns r: I32 do return 1i32 endfn\"",
+            "\"fn f {} r: I32 do return 1i32 endfn\"",
         ],
         2,
         "@command.invalidInput",
@@ -2180,7 +2180,7 @@ fn atk_fix_edit_replace_creates_nothing() {
             "edit",
             "replace",
             "@app.newmod",
-            "\"fn helper returns r: I32 do return 1i32 endfn\"",
+            "\"fn helper {} r: I32 do return 1i32 endfn\"",
         ],
         2,
         "@command.invalidInput",
@@ -2286,7 +2286,7 @@ fn atk_fix_edit_cross_two_sections_stale_revision() {
 #[test]
 fn atk_fix_edit_cross_absent_module_stale_pin() {
     let (tree, pin) = stale_gate();
-    let text = "\"fn helper returns r: I32 do return 1i32 endfn\"";
+    let text = "\"fn helper {} r: I32 do return 1i32 endfn\"";
     let before = contents(tree.path(), true);
     let pinned = json(
         tree.path(),
@@ -2394,8 +2394,8 @@ fn atk_fmt_write_path_dependency_under_dep() {
     let canonical = tree.read(DEP_MODULE);
     let loosen = |text: &str| {
         text.replacen(
-            "fn cents\n  returns r: I32\n",
-            "fn cents returns r: I32\n",
+            "fn cents\n  {} r: I32\n",
+            "fn cents {} r: I32\n",
             1,
         )
     };

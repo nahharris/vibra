@@ -7,8 +7,7 @@ use @std.io.StdoutText
 use @std.process.ExitCode
 
 proc main
-  takes {input: StdinText out: StdoutText}
-  returns code: ExitCode
+  {input: StdinText out: StdoutText} code: ExitCode
   performs {StdinText StdoutText}
   do
     let (Result.ok value = text) be await (io.readAllText input) else

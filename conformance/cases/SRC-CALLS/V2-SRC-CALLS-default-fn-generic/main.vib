@@ -1,3 +1,3 @@
-fn main returns r: {I32 U8 I32} do return {(pick 1i32) (pick 2u8) (pick 5i32 f = dec)} endfn
-fn dec takes {x: I32} returns r: I32 do return (I32.sub x 1i32) endfn
-fn pick(T) takes {v: T} labelled {f: (Fn {T} T) be lambda takes {x: T} returns r: T do return x endlambda} returns r: T do return (f v) endfn
+fn main {} r: {I32 U8 I32} do return {(pick 1i32) (pick 2u8) (pick 5i32 f = dec)} endfn
+fn dec {x: I32} r: I32 do return (I32.sub x 1i32) endfn
+fn pick(T) {v: T f: (Fn {T} T) = lambda {x: T} r: T do return x endlambda} r: T do return (f v) endfn

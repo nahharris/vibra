@@ -74,7 +74,7 @@ fn exact<T: Clone>(value: T) -> Fact<T> {
 }
 
 const DOUBLE: &str =
-    "fn double takes {n: I32} returns r: I32 do return (I32.add n n) endfn\n";
+    "fn double {n: I32} r: I32 do return (I32.add n n) endfn\n";
 
 /// 05: "A role comes from the grammar or schema slot": a literal argument
 /// is `@literal`, its type is observed and expected, the expected type not
@@ -82,7 +82,7 @@ const DOUBLE: &str =
 #[test]
 fn a_literal_argument_has_its_role_and_types() -> Result<(), String> {
     let source =
-        format!("{DOUBLE}fn main returns r: I32 do return (double 1i32) endfn\n");
+        format!("{DOUBLE}fn main {{}} r: I32 do return (double 1i32) endfn\n");
     let result = clean(&source)?;
     let fact = node(&result, &source, "1i32", 0)?;
     assert_eq!(fact.role, exact(NodeRole::Literal));
@@ -96,7 +96,7 @@ fn a_literal_argument_has_its_role_and_types() -> Result<(), String> {
 /// 05: "`@std.io` is an atom value in an expression".
 #[test]
 fn an_atom_in_an_expression_is_an_atom_value() -> Result<(), String> {
-    let source = "fn main returns r: Atom do return @std.io endfn\n";
+    let source = "fn main {} r: Atom do return @std.io endfn\n";
     let result = clean(source)?;
     let fact = node(&result, source, "@std.io", 0)?;
     assert_eq!(fact.role, exact(NodeRole::AtomValue));
@@ -108,7 +108,7 @@ fn an_atom_in_an_expression_is_an_atom_value() -> Result<(), String> {
 /// type expects it of its initializer, written.
 #[test]
 fn a_written_let_type_is_expected_and_written() -> Result<(), String> {
-    let source = "fn main returns r: I32 do let x: I32 be 1i32 endlet return x endfn\n";
+    let source = "fn main {} r: I32 do let x: I32 be 1i32 endlet return x endfn\n";
     let result = clean(source)?;
     let fact = node(&result, source, "1i32", 0)?;
     assert_eq!(fact.expected, exact((Type::I32, true)));
@@ -121,7 +121,7 @@ fn a_written_let_type_is_expected_and_written() -> Result<(), String> {
 #[test]
 fn a_direct_call_has_its_application_fact() -> Result<(), String> {
     let source = format!(
-        "{DOUBLE}fn main returns r: I32 do let n be 2i32 endlet return (double n) endfn\n"
+        "{DOUBLE}fn main {{}} r: I32 do let n be 2i32 endlet return (double n) endfn\n"
     );
     let result = clean(&source)?;
     let fact = node(&result, &source, "double(n)", 0)?;
@@ -148,8 +148,8 @@ fn a_direct_call_has_its_application_fact() -> Result<(), String> {
 /// `await` has the plan's type, which holds its row.
 #[test]
 fn a_proc_application_is_a_plan_and_its_await_has_the_plan() -> Result<(), String> {
-    let source = "proc double takes {n: I32} returns r: I32 do return (I32.add n n) endproc\n\
-                  proc main returns r: I32 do return await (double 2i32) endproc\n";
+    let source = "proc double {n: I32} r: I32 do return (I32.add n n) endproc\n\
+                  proc main {} r: I32 do return await (double 2i32) endproc\n";
     let result = clean(source)?;
     let plan = node(&result, source, "double(2i32)", 0)?;
     let application = plan
@@ -175,7 +175,7 @@ fn a_proc_application_is_a_plan_and_its_await_has_the_plan() -> Result<(), Strin
 fn a_construction_has_its_constructor_and_result_type() -> Result<(), String> {
     let source = "type User of {name: Str id: UserId} endtype\n\
                   type UserId of U64 endtype\n\
-                  fn main returns r: User do return (User name = \"a\" id = (UserId 1u64)) endfn\n";
+                  fn main {} r: User do return (User name = \"a\" id = (UserId 1u64)) endfn\n";
     let result = clean(source)?;
     let fact = node(&result, source, "User(name: \"a\" id: UserId(1u64))", 0)?;
     let application = fact
@@ -203,7 +203,7 @@ fn a_construction_has_its_constructor_and_result_type() -> Result<(), String> {
     let source = "type E case bad endtype\ntype Even of I32 where isPositive else (E.bad) endtype\n\
                   fn isPositive takes {raw: I32} returns ok: Bool do \
                   return (Ordered.greater raw 0i32) endfn\n\
-                  fn main returns r: (Result Even E) do return (Even 4i32) endfn\n";
+                  fn main {} r: (Result Even E) do return (Even 4i32) endfn\n";
     let result = clean(source)?;
     let fact = node(&result, source, "Even(4i32)", 0)?;
     let application = fact
@@ -229,7 +229,7 @@ fn a_construction_has_its_constructor_and_result_type() -> Result<(), String> {
 #[test]
 fn a_contract_call_has_its_dispatch() -> Result<(), String> {
     let source =
-        "fn main returns r: Ordering do return (Ordered.compare 1i32 2i32) endfn\n";
+        "fn main {} r: Ordering do return (Ordered.compare 1i32 2i32) endfn\n";
     let result = clean(source)?;
     let fact = node(&result, source, "Ordered.compare(1i32 2i32)", 0)?;
     let application = fact
@@ -256,7 +256,7 @@ fn a_contract_call_has_its_dispatch() -> Result<(), String> {
     assert_eq!(dispatch.receiver, Type::I32);
     let source = "type Celsius of I32\n  impl (From I32)\n    fn convert takes {value: I32} \
                   returns converted: Self do return (Celsius value) endfn\n  endimpl\nendtype\n\
-                  fn main returns r: Celsius do return (From.convert 3i32) endfn\n";
+                  fn main {} r: Celsius do return (From.convert 3i32) endfn\n";
     let result = clean(source)?;
     let fact = node(&result, source, "From.convert(3i32)", 0)?;
     let dispatch = fact
@@ -293,14 +293,14 @@ fn a_static_selection_names_its_member() -> Result<(), String> {
             .ok_or(format!("no dispatch: {fact:#?}"))
     };
     let source =
-        "fn main returns r: Ordering do return (Ordered.compare 1i32 2i32) endfn\n";
+        "fn main {} r: Ordering do return (Ordered.compare 1i32 2i32) endfn\n";
     let dispatch = dispatch_at(source, "Ordered.compare(1i32 2i32)")?;
     assert_eq!(dispatch.selection, Selection::Static);
     let selected = dispatch.selected.clone().ok_or(format!("{dispatch:#?}"))?;
     assert!(selected.ends_with(".compare"), "{dispatch:#?}");
     assert_ne!(selected, dispatch.member, "{dispatch:#?}");
     let source =
-        "fn main returns r: Ordering do return (Ordered.compare @low @low) endfn\n";
+        "fn main {} r: Ordering do return (Ordered.compare @low @low) endfn\n";
     let dispatch = dispatch_at(source, "Ordered.compare(@low @low)")?;
     assert_eq!(dispatch.selection, Selection::Static, "{dispatch:#?}");
     assert_eq!(dispatch.selected, None, "{dispatch:#?}");
@@ -314,7 +314,7 @@ fn a_static_selection_names_its_member() -> Result<(), String> {
 #[test]
 fn a_failed_call_mixes_statuses() -> Result<(), String> {
     let source =
-        format!("{DOUBLE}fn main returns r: I32 do return (double \"x\") endfn\n");
+        format!("{DOUBLE}fn main {{}} r: I32 do return (double \"x\") endfn\n");
     let result = check_source(SOURCE, &source);
     assert!(result.has_errors());
     let fact = node(&result, &source, "double(\"x\")", 0)?;
@@ -377,8 +377,8 @@ fn a_projection_and_a_lookup_apply_their_operand() -> Result<(), String> {
 #[test]
 fn a_sound_declaration_beside_a_broken_one_stays_exact() -> Result<(), String> {
     let source = format!(
-        "{DOUBLE}fn good returns r: I32 do return (double 1i32) endfn\n\
-         fn bad returns r: I32 do let y be 5i32 endlet return (double \"x\") endfn\n"
+        "{DOUBLE}fn good {{}} r: I32 do return (double 1i32) endfn\n\
+         fn bad {{}} r: I32 do let y be 5i32 endlet return (double \"x\") endfn\n"
     );
     let result = check_source(SOURCE, &source);
     let good = node(&result, &source, "double(1i32)", 0)?;
@@ -406,7 +406,7 @@ fn a_sound_declaration_beside_a_broken_one_stays_exact() -> Result<(), String> {
 #[test]
 fn a_rejected_body_is_final_after_its_end() -> Result<(), String> {
     let source =
-        "proc main returns r: I32 do let a be 1i32 endlet return \"x\" endproc\n";
+        "proc main {} r: I32 do let a be 1i32 endlet return \"x\" endproc\n";
     let result = check_source(SOURCE, source);
     assert!(result.has_errors());
     let main = declared(&result, source, "main")?;
@@ -427,12 +427,12 @@ fn a_rejected_body_is_final_after_its_end() -> Result<(), String> {
 
 /// Two `Sized` implementations and a `Pair` whose implementation rests on
 /// both.
-const SIZED: &str = "interface Sized\n  fn size takes {value: Self} returns r: I32 endfn\n\
+const SIZED: &str = "interface Sized\n  fn size {value: Self} r: I32 endfn\n\
                      endinterface\n\
                      type Small of I32\n  impl Sized\n    fn size takes {value: Self} \
                      returns r: I32 do return 1i32 endfn\n  endimpl\nendtype\n\
                      type Flag of Bool\n  impl Sized\n    fn size takes {value: Self} \
-                     returns r: I32 do return 2i32 endfn\n  endimpl\nendtype\n";
+                     {} r: I32 do return 2i32 endfn\n  endimpl\nendtype\n";
 
 /// A check that records no fact ([`crate::without_facts`], the check behind
 /// every command but `query`) still has every checked edge, an output of
@@ -440,7 +440,7 @@ const SIZED: &str = "interface Sized\n  fn size takes {value: Self} returns r: I
 #[test]
 fn a_check_without_facts_keeps_its_checked_edges() -> Result<(), String> {
     let source = format!(
-        "{SIZED}fn main returns r: I32 do return (Sized.size (Small 1i32)) endfn\n"
+        "{SIZED}fn main {{}} r: I32 do return (Sized.size (Small 1i32)) endfn\n"
     );
     let recorded = clean(&source)?;
     let bare = crate::without_facts(|| clean(&source))?;
@@ -457,7 +457,7 @@ fn a_check_without_facts_keeps_its_checked_edges() -> Result<(), String> {
 #[test]
 fn a_selected_member_is_one_edge() -> Result<(), String> {
     let source = format!(
-        "{SIZED}fn main returns r: I32 do return (Sized.size (Small 1i32)) endfn\n"
+        "{SIZED}fn main {{}} r: I32 do return (Sized.size (Small 1i32)) endfn\n"
     );
     let result = clean(&source)?;
     let main = declared(&result, &source, "main")?;
@@ -479,7 +479,7 @@ fn a_selected_member_is_one_edge() -> Result<(), String> {
 /// `@defaultMember` edge to the default's declaration.
 #[test]
 fn a_default_member_is_one_edge() -> Result<(), String> {
-    let source = "fn main returns r: Bool do return (Ordered.less 1i32 2i32) endfn\n";
+    let source = "fn main {} r: Bool do return (Ordered.less 1i32 2i32) endfn\n";
     let result = clean(source)?;
     let defaults = own_edges(&result)
         .into_iter()
@@ -498,9 +498,9 @@ fn a_default_member_is_one_edge() -> Result<(), String> {
 #[test]
 fn a_bound_rests_on_a_conformance_edge() -> Result<(), String> {
     let source = format!(
-        "{SIZED}fn show(T) takes {{x: T}} returns r: I32 given {{T: Sized}} do \
+        "{SIZED}fn show(T) {{x: T}} r: I32 given {{T: Sized}} do \
          return (Sized.size x) endfn\n\
-         fn main returns r: I32 do return (show (Small 1i32)) endfn\n"
+         fn main {{}} r: I32 do return (show (Small 1i32)) endfn\n"
     );
     let result = clean(&source)?;
     let main = declared(&result, &source, "main")?;
@@ -524,7 +524,7 @@ fn a_bound_rests_on_a_conformance_edge() -> Result<(), String> {
 fn a_choice_identity_does_not_follow_the_targets_layout() -> Result<(), String> {
     let edges = |target: &str| -> Result<(String, String), String> {
         let source = format!(
-            "interface Feed(S)\n  fn feed takes {{x: Self item: S}} returns r: U8 endfn\n\
+            "interface Feed(S)\n  fn feed {{x: Self item: S}} r: U8 endfn\n\
              endinterface\n\
              type Box of U8\n  impl {target}\n    fn feed takes {{x: Self item: U8}} \
              returns r: U8 do return 1u8 endfn\n  endimpl\nendtype\n\
@@ -568,7 +568,7 @@ fn a_choice_identity_does_not_follow_the_targets_layout() -> Result<(), String> 
 fn each_site_is_its_own_edge() -> Result<(), String> {
     let calls = |first: &str, second: &str| {
         format!(
-            "fn main returns r: Bool do \
+            "fn main {{}} r: Bool do \
              let a be (Ordered.less {first}) endlet let b be (Ordered.less {second}) endlet \
              let c be (Ordered.less 3i32 4i32) endlet let d be (Ordered.less 3i64 4i64) endlet \
              return a endfn\n"
@@ -650,7 +650,7 @@ fn each_conformance_a_bound_rests_on_is_an_edge() -> Result<(), String> {
              endtype\n\
              fn show(T) takes {{x: T}} returns r: I32 given {{T: Sized}} do \
              return (Sized.size x) endfn\n\
-             fn main returns r: I32 do return (show (Pair a = (Small 4i32) b = (Flag true))) endfn\n"
+             fn main {{}} r: I32 do return (show (Pair a = (Small 4i32) b = (Flag true))) endfn\n"
         )
     };
     let count = |source: &str| -> Result<Vec<CheckedEdge>, String> {
@@ -682,7 +682,7 @@ fn each_conformance_a_bound_rests_on_is_an_edge() -> Result<(), String> {
 #[test]
 fn a_direct_call_has_no_edge() -> Result<(), String> {
     let source =
-        format!("{DOUBLE}fn main returns r: I32 do return (double 2i32) endfn\n");
+        format!("{DOUBLE}fn main {{}} r: I32 do return (double 2i32) endfn\n");
     let result = clean(&source)?;
     let main = declared(&result, &source, "main")?;
     assert!(
@@ -701,7 +701,7 @@ fn a_failed_selection_has_no_edge() -> Result<(), String> {
         "{SIZED}type Other of I32 endtype\n\
          fn show(T) takes {{x: T}} returns r: I32 given {{T: Sized}} do \
          return (Sized.size x) endfn\n\
-         fn main returns r: I32 do return (show (Other 1i32)) endfn\n"
+         fn main {{}} r: I32 do return (show (Other 1i32)) endfn\n"
     );
     let result = check_source(SOURCE, &source);
     assert!(
@@ -736,7 +736,7 @@ fn each_slot_gives_its_context() -> Result<(), String> {
                   fn safe takes {x: I32} returns r: (Result I32 E) \
                   requires (Ordered.greater x 1i32) else (Result.err error = (E.bad)) do \
                   return (Result.ok value = x) endfn\n\
-                  proc main returns r: I32 do return (pick 8i32) endproc\n";
+                  proc main {} r: I32 do return (pick 8i32) endproc\n";
     let result = check_source(SOURCE, source);
     let context = |needle: &str, nth: usize| -> Result<NodeContext, String> {
         let fact = node(&result, source, needle, nth)?;
@@ -775,7 +775,7 @@ fn each_slot_gives_its_context() -> Result<(), String> {
     assert_eq!(context("8i32", 0)?, NodeContext::Argument);
     // A `returns` entry is `result`, as a `takes` entry is `parameter`: its
     // name and the names of its type.
-    let returns = at(source, "returns r: I32 do let a", 0).start();
+    let returns = at(source, "{} r: I32 do let a", 0).start();
     for (start, len) in [(returns + 8, 1), (returns + 11, 3)] {
         let span = vibra_diagnostics::ByteSpan::new(start, start + len);
         let fact = result
@@ -798,7 +798,7 @@ fn each_slot_gives_its_context() -> Result<(), String> {
 /// reference in an import".
 #[test]
 fn an_import_path_is_an_entity_reference() -> Result<(), String> {
-    let source = "use @std.io\nfn main returns r: Atom do return @std.io endfn\n";
+    let source = "use @std.io\nfn main {} r: Atom do return @std.io endfn\n";
     let result = check_source(SOURCE, source);
     assert_eq!(
         node(&result, source, "@std.io", 0)?.role,
@@ -815,7 +815,7 @@ fn an_import_path_is_an_entity_reference() -> Result<(), String> {
 #[test]
 fn a_discard_has_its_role_and_no_identity() -> Result<(), String> {
     let source = format!(
-        "{DOUBLE}fn main returns r: I32 do let _ be (double 1i32) endlet return 0i32 endfn\n"
+        "{DOUBLE}fn main {{}} r: I32 do let _ be (double 1i32) endlet return 0i32 endfn\n"
     );
     let result = clean(&source)?;
     let fact = node(&result, &source, "_", 0)?;
@@ -834,7 +834,7 @@ fn binder(span: vibra_diagnostics::ByteSpan) -> Identity {
 /// `@localBinding`, and the local's type.
 #[test]
 fn a_local_use_has_its_binders_identity() -> Result<(), String> {
-    let source = "fn main returns r: I32 do let x be 1i32 endlet return x endfn\n";
+    let source = "fn main {} r: I32 do let x be 1i32 endlet return x endfn\n";
     let result = clean(source)?;
     let identity = binder(at(source, "x", 0));
     let bound = node(&result, source, "x", 0)?;
@@ -853,7 +853,7 @@ fn a_local_use_has_its_binders_identity() -> Result<(), String> {
 /// identity, its context is `parameter`, and a use of it refers to it.
 #[test]
 fn a_parameter_is_a_binder() -> Result<(), String> {
-    let source = "fn add takes {n: I32} labelled {k: I32 be 1i32} returns r: I32 do \
+    let source = "fn add {n: I32 k: I32 = 1i32} r: I32 do \
                   return (I32.add n k) endfn\n";
     let result = clean(source)?;
     for (name, nth) in [("n", 0), ("k", 0)] {
@@ -886,10 +886,10 @@ const SHAPE: &str = "type Shape\n  case circle {radius: F64}\n  case empty\nendt
 #[test]
 fn a_variant_pattern_has_its_pattern_fact() -> Result<(), String> {
     let source = format!(
-        "{SHAPE}fn area takes {{s: Shape}} returns out: F64 do \
+        "{SHAPE}fn area {{s: Shape}} out: F64 do \
          return match s case (Shape.circle radius = r) r case (Shape.empty) 0.0f64 \
          endmatch endfn\n\
-         fn main returns out: Shape do return (Shape.circle radius = 2.0f64) endfn\n"
+         fn main {{}} out: Shape do return (Shape.circle radius = 2.0f64) endfn\n"
     );
     let result = clean(&source)?;
     let shape = declared(&result, &source, "Shape")?;
@@ -983,7 +983,7 @@ fn each_level_of_a_nested_pattern_has_its_pattern_fact() -> Result<(), String> {
 fn a_type_parameter_is_a_binder() -> Result<(), String> {
     let source = "type Box(T) of {value: T} endtype\n\
                   fn same(U) takes {x: U} returns y: U do return x endfn\n\
-                  fn main returns r: I32 do return (same 1i32) endfn\n";
+                  fn main {} r: I32 do return (same 1i32) endfn\n";
     let result = clean(source)?;
     for (name, uses) in [
         ("T", &[NodeContext::Module][..]),
@@ -1029,7 +1029,7 @@ fn self_is_a_code_reference_to_its_declaration() -> Result<(), String> {
 /// library.
 #[test]
 fn self_in_an_interfaces_impl_names_the_type_implemented_for() -> Result<(), String> {
-    let source = "interface Display\n  fn render takes {value: Self} returns text: Str endfn\n\
+    let source = "interface Display\n  fn render {value: Self} text: Str endfn\n\
                   \x20 impl I32\n    fn render takes {value: Self} returns text: Str do \
                   return \"i32\" endfn\n  endimpl\nendinterface\n";
     let result = clean(source)?;
@@ -1107,7 +1107,7 @@ fn given_bounds_and_associated_types_have_their_roles() -> Result<(), String> {
 #[test]
 fn a_use_of_a_function_is_a_code_reference() -> Result<(), String> {
     let source =
-        format!("{DOUBLE}fn main returns r: I32 do return (double 2i32) endfn\n");
+        format!("{DOUBLE}fn main {{}} r: I32 do return (double 2i32) endfn\n");
     let result = clean(&source)?;
     let fact = node(&result, &source, "double", 1)?;
     assert_eq!(fact.role, exact(NodeRole::CodeReference));
@@ -1124,7 +1124,7 @@ fn a_use_of_a_function_is_a_code_reference() -> Result<(), String> {
 #[test]
 fn a_type_in_a_type_position_is_a_code_reference() -> Result<(), String> {
     let source = "type UserId of U64 endtype\n\
-                  fn same takes {u: UserId} returns r: UserId do return u endfn\n";
+                  fn same {u: UserId} r: UserId do return u endfn\n";
     let result = clean(source)?;
     let identity = Identity::Declaration(declared(&result, source, "UserId")?);
     let taken = node(&result, source, "UserId", 1)?;
@@ -1161,7 +1161,7 @@ fn a_use_of_a_variant_is_a_code_reference() -> Result<(), String> {
     Ok(())
 }
 
-const LOG: &str = "interface Log\n  proc append takes {log: Self entry: Str} returns done: Void \
+const LOG: &str = "interface Log\n  proc append {log: Self entry: Str} done: Void \
                    endproc\nendinterface\n\
                    type Memory of {lines: (List Str)}\n  impl Log\n    proc append \
                    takes {log: Self entry: Str} returns done: Void do return void \
@@ -1172,7 +1172,7 @@ const LOG: &str = "interface Log\n  proc append takes {log: Self entry: Str} ret
 #[test]
 fn a_performs_entry_is_a_code_reference() -> Result<(), String> {
     let source = format!(
-        "{LOG}proc note takes {{m: Memory}} returns done: Void performs {{Log}} do \
+        "{LOG}proc note {{m: Memory}} done: Void performs {{Log}} do \
          return await (Log.append m \"x\") endproc\n"
     );
     let result = clean(&source)?;
@@ -1216,7 +1216,7 @@ fn a_header_has_its_declaration_fact() -> Result<(), String> {
 #[test]
 fn an_awaited_plan_holds_its_row() -> Result<(), String> {
     let source = format!(
-        "{LOG}proc note takes {{m: Memory}} returns done: Void performs {{Log}} do \
+        "{LOG}proc note {{m: Memory}} done: Void performs {{Log}} do \
          return await (Log.append m \"x\") endproc\n"
     );
     let result = clean(&source)?;
@@ -1235,7 +1235,7 @@ fn an_awaited_plan_holds_its_row() -> Result<(), String> {
 
 /// The sound module of RQ-01: one function whose facts are all exact.
 const SOUND: &str =
-    "fn main returns r: I32 do\n  let a be 1i32 endlet\n  return a\nendfn\n";
+    "fn main {} r: I32 do\n  let a be 1i32 endlet\n  return a\nendfn\n";
 
 /// The source identity of the sound module of a [`super::workspace`].
 const SOUND_ID: &str = "src/app/sound.vib";
@@ -1343,10 +1343,10 @@ fn standings(result: &CheckResult) -> std::collections::BTreeMap<String, BodySta
 /// checker drops the block it reports.
 #[test]
 fn a_decided_error_leaves_every_body_as_the_repaired_text() -> Result<(), String> {
-    const LOG: &str = "interface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\nendinterface\n\n";
+    const LOG: &str = "interface Log\n  proc append {log: Self entry: Str} done: Void endproc\nendinterface\n\n";
     let row = |row: &str| {
         format!(
-            "{LOG}proc p takes {{log: Log}} returns d: Void performs {row} do\n  return await (Log.append log \"x\")\nendproc\n"
+            "{LOG}proc p {{log: Log}} d: Void performs {row} do\n  return await (Log.append log \"x\")\nendproc\n"
         )
     };
     const TEST: &str = "test \"starts\"\n  do\nendtest\n";
@@ -1422,20 +1422,20 @@ fn a_decided_error_leaves_every_body_as_the_repaired_text() -> Result<(), String
 const BROKEN: [(&str, &str); 5] = [
     (
         "an unknown name",
-        "fn bad returns r: I32 do\n  return nope\nendfn\n",
+        "fn bad {} r: I32 do\n  return nope\nendfn\n",
     ),
     ("a missing import", "use @app.missing.Thing\n"),
     (
         "a redeclaration",
-        "fn bad returns r: I32 do return 1i32 endfn\n\nfn bad returns r: I32 do return 2i32 endfn\n",
+        "fn bad {} r: I32 do return 1i32 endfn\n\nfn bad {} r: I32 do return 2i32 endfn\n",
     ),
     (
         "a syntax error",
-        "fn bad returns r: I32 do\n  return (1i32\nendfn\n",
+        "fn bad {} r: I32 do\n  return (1i32\nendfn\n",
     ),
     (
         "an unknown type",
-        "fn bad returns r: Nope do\n  return 1i32\nendfn\n",
+        "fn bad {} r: Nope do\n  return 1i32\nendfn\n",
     ),
 ];
 
@@ -1484,7 +1484,7 @@ fn a_sound_module_keeps_its_facts_beside_one_that_does_not_resolve()
 #[test]
 fn a_sound_declaration_keeps_its_facts_beside_a_broken_one() -> Result<(), String> {
     let text = format!(
-        "fn bad returns r: I32 do\n  let x be endlet\n  return 2i32\nendfn\n\n{SOUND}"
+        "fn bad {{}} r: I32 do\n  let x be endlet\n  return 2i32\nendfn\n\n{SOUND}"
     );
     let modules = [("@app.sound", text.as_str())];
     let result = super::workspace(&modules, &[], &["@app"])?;
@@ -1513,9 +1513,9 @@ fn a_sound_declaration_keeps_its_facts_beside_a_broken_one() -> Result<(), Strin
 /// keeps its own.
 #[test]
 fn a_caller_of_a_broken_signature_has_no_exact_fact() -> Result<(), String> {
-    let text = "fn bad returns r: Nope do\n  return 1i32\nendfn\n\n\
+    let text = "fn bad {} r: Nope do\n  return 1i32\nendfn\n\n\
                 fn caller returns r: I32 do\n  let k be (bad) endlet\n  return 2i32\nendfn\n\n\
-                fn other returns r: I32 do\n  return 3i32\nendfn\n";
+                fn other {} r: I32 do\n  return 3i32\nendfn\n";
     let modules = [("@app.sound", text)];
     let result = super::workspace(&modules, &[], &["@app"])?;
     assert!(result.has_errors());
@@ -1545,8 +1545,8 @@ fn a_caller_of_a_broken_signature_has_no_exact_fact() -> Result<(), String> {
 /// a function whose body does not resolve keeps its facts.
 #[test]
 fn a_caller_of_a_broken_body_keeps_its_facts() -> Result<(), String> {
-    let text = "fn bad returns r: I32 do\n  return nope\nendfn\n\n\
-                fn caller returns r: I32 do\n  return (bad)\nendfn\n";
+    let text = "fn bad {} r: I32 do\n  return nope\nendfn\n\n\
+                fn caller {} r: I32 do\n  return (bad)\nendfn\n";
     let modules = [("@app.sound", text)];
     let result = super::workspace(&modules, &[], &["@app"])?;
     assert!(result.has_errors());
@@ -1563,7 +1563,7 @@ fn a_caller_of_a_broken_body_keeps_its_facts() -> Result<(), String> {
 
 /// The probe of RQ-02: two calls whose `T` the checker cannot decide, the
 /// binders they initialize, and what is computed from them.
-const UNDECIDED: &str = "fn pick(T) takes {a: T b: T} returns r: T do\n  return a\nendfn\n\n\
+const UNDECIDED: &str = "fn pick(T) {a: T b: T} r: T do\n  return a\nendfn\n\n\
                          fn main takes {p: I32} returns r: I32 do\n  \
                          let y be (pick 1i32 \"x\") endlet\n  \
                          let w be (pick \"x\" 1i32) endlet\n  \
@@ -1626,7 +1626,7 @@ fn a_fact_computed_from_a_recovered_fact_is_recovered() -> Result<(), String> {
 /// binds the written type, which rests on nothing.
 #[test]
 fn a_chain_of_lets_keeps_the_recovered_status() -> Result<(), String> {
-    let source = "fn pick(T) takes {a: T b: T} returns r: T do\n  return a\nendfn\n\n\
+    let source = "fn pick(T) {a: T b: T} r: T do\n  return a\nendfn\n\n\
                   fn main returns r: I32 do\n  \
                   let a be (pick 1i32 \"x\") endlet\n  \
                   let b be a endlet\n  \
@@ -1779,8 +1779,8 @@ fn each_impl_member_names_the_interface_member_it_implements() -> Result<(), Str
 #[test]
 fn an_unpaired_impl_member_has_no_record() -> Result<(), String> {
     let source = IMPLEMENTED
-        .replacen("    fn area\n      takes {value: Self}\n      returns n: I32\n      do\n        return 3i32", "    fn\n      takes {value: Self}\n      returns n: I32\n      do\n        return 3i32", 1)
-        .replacen("  endimpl\nendtype\n\ntype Circle", "    fn perimeter\n      takes {value: Self}\n      returns n: I32\n      do\n        return 8i32\n    endfn\n  endimpl\nendtype\n\ntype Circle", 1);
+        .replacen("    fn area\n      {value: Self} n: I32\n      do\n        return 3i32", "    fn\n      {value: Self} n: I32\n      do\n        return 3i32", 1)
+        .replacen("  endimpl\nendtype\n\ntype Circle", "    fn perimeter\n      {value: Self} n: I32\n      do\n        return 8i32\n    endfn\n  endimpl\nendtype\n\ntype Circle", 1);
     assert_ne!(source, IMPLEMENTED);
     let result = check_source(SOURCE, &source);
     let facts = result.facts();
@@ -1805,7 +1805,7 @@ fn an_unavailable_header_is_undecided_unless_recorded_as_written() -> Result<(),
 {
     use vibra_diagnostics::{Diagnostic, DiagnosticCode};
     use vibra_resolve::{PackageId, ResolveInput, SourceModule, SourceUnit, UnitKind};
-    let source = "fn bad takes {n: I32} returns r: I32 do\n  return n\nendfn\n";
+    let source = "fn bad {n: I32} r: I32 do\n  return n\nendfn\n";
     clean(source)?;
     let stdlib = crate::stdlib::load_stdlib().map_err(|error| error.to_string())?;
     let resolution = vibra_resolve::resolve(&ResolveInput::new(

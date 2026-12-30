@@ -1,8 +1,7 @@
 use @std.fs.FsError
 
 fn describe
-  takes {e: FsError}
-  returns n: I32
+  {e: FsError} n: I32
   do
     match e
     case (FsError.notFound)

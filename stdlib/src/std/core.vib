@@ -28,8 +28,7 @@ interface Equatable
   role @equatable
   visibility @public
   fn equal
-    takes {left: Self right: Self}
-    returns same: Bool
+    {left: Self right: Self} same: Bool
   endfn
 endinterface
 
@@ -37,12 +36,10 @@ interface Ordered
   role @ordered
   visibility @public
   fn compare
-    takes {left: Self right: Self}
-    returns order: Ordering
+    {left: Self right: Self} order: Ordering
   endfn
   fn less
-    takes {left: Self right: Self}
-    returns holds: Bool
+    {left: Self right: Self} holds: Bool
     do
       match (Ordered.compare left right)
         case (Ordering.less)
@@ -52,8 +49,7 @@ interface Ordered
       endmatch
   endfn
   fn lessOrEqual
-    takes {left: Self right: Self}
-    returns holds: Bool
+    {left: Self right: Self} holds: Bool
     do
       match (Ordered.compare left right)
         case (Ordering.greater)
@@ -63,8 +59,7 @@ interface Ordered
       endmatch
   endfn
   fn greater
-    takes {left: Self right: Self}
-    returns holds: Bool
+    {left: Self right: Self} holds: Bool
     do
       match (Ordered.compare left right)
         case (Ordering.greater)
@@ -74,8 +69,7 @@ interface Ordered
       endmatch
   endfn
   fn greaterOrEqual
-    takes {left: Self right: Self}
-    returns holds: Bool
+    {left: Self right: Self} holds: Bool
     do
       match (Ordered.compare left right)
         case (Ordering.less)
@@ -85,8 +79,7 @@ interface Ordered
       endmatch
   endfn
   fn min
-    takes {left: Self right: Self}
-    returns least: Self
+    {left: Self right: Self} least: Self
     do
       match (Ordered.compare left right)
         case (Ordering.greater)
@@ -96,8 +89,7 @@ interface Ordered
       endmatch
   endfn
   fn max
-    takes {left: Self right: Self}
-    returns greatest: Self
+    {left: Self right: Self} greatest: Self
     do
       match (Ordered.compare left right)
         case (Ordering.less)
@@ -107,8 +99,7 @@ interface Ordered
       endmatch
   endfn
   fn inRange
-    takes {value: Self low: Self high: Self}
-    returns holds: Bool
+    {value: Self low: Self high: Self} holds: Bool
     do
       match (Ordered.compare value low)
         case (Ordering.less)
@@ -135,8 +126,7 @@ endinterface
 interface From(Source)
   visibility @public
   fn convert
-    takes {value: Source}
-    returns converted: Self
+    {value: Source} converted: Self
   endfn
 endinterface
 
@@ -144,7 +134,6 @@ interface TryFrom(Source)
   visibility @public
   type Error endtype
   fn convert
-    takes {value: Source}
-    returns converted: (Result Self Error)
+    {value: Source} converted: (Result Self Error)
   endfn
 endinterface

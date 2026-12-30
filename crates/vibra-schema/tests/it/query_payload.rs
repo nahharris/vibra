@@ -95,7 +95,7 @@ fn invalid_plan() -> Value {
         ByteSpan::new(32, 95),
         "candidate (1)",
     );
-    let math = "use @money.cents as str enduse\n\nfn str returns r: I32 do return 1i32 endfn\n";
+    let math = "use @money.cents as str enduse\n\nfn str {} r: I32 do return 1i32 endfn\n";
     let indexes = std::collections::BTreeMap::from([(
         "src/app/math.vib".to_owned(),
         LineIndex::new(math),

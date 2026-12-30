@@ -354,7 +354,7 @@ endimpl\nendtype\n\n\
 // leading comment of one\n\
 fn one returns r: I32 do return 1i32 endfn // trailing\n\n\
 proc quiet returns r: Void performs {} do return void endproc\n\n\
-fn bare returns r: Void do\n  // only a comment\n  return void\nendfn\n";
+fn bare {} r: Void do\n  // only a comment\n  return void\nendfn\n";
 
 /// The rendered payload of `subject` over `capture` with `include`.
 fn payload(capture: &WorkspaceCapture, subject: &str, include: &[Include]) -> String {
@@ -380,7 +380,7 @@ fn a_section_names_its_operand_and_an_absent_one_no_node() {
     let capture = captured(&directory);
     let one = PROBE.find("fn one").expect("one");
     let bare = PROBE.find("fn bare").expect("bare");
-    let place = one + "fn one returns r: I32".len();
+    let place = one + "fn one {} r: I32".len();
     let operand = |from: usize, text: &'static str| {
         let start = PROBE[from..].find(text).expect("the operand") + from;
         (start, start + text.len(), text)

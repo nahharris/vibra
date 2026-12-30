@@ -148,7 +148,7 @@ fn an_operation_interface_member_has_a_proc_type_with_its_owner() -> Result<(), 
 #[test]
 fn a_member_row_adds_to_its_owner_sorted_by_path() -> Result<(), String> {
     let source = with_interfaces(
-        "interface Audit proc record takes {a: Self entry: Str} returns done: Void \
+        "interface Audit proc record {a: Self entry: Str} done: Void \
          performs {Log} endproc endinterface\n",
     );
     let set = accepted(&source)?;
@@ -162,9 +162,9 @@ fn a_member_row_adds_to_its_owner_sorted_by_path() -> Result<(), String> {
 #[test]
 fn a_fn_member_of_an_operation_interface_is_pure() -> Result<(), String> {
     let source = with_interfaces(
-        "interface Both proc go takes {b: Self} returns d: Void endproc \
+        "interface Both proc go {b: Self} d: Void endproc \
          fn name takes {b: Self} returns n: Str endfn endinterface\n\
-         fn label(T) takes {b: T} returns n: Str given {T: Both} do return (Both.name b) endfn\n",
+         fn label(T) {b: T} n: Str given {T: Both} do return (Both.name b) endfn\n",
     );
     let set = accepted(&source)?;
     assert!(matches!(
@@ -182,7 +182,7 @@ fn a_fn_member_of_an_operation_interface_is_pure() -> Result<(), String> {
 #[test]
 fn a_proc_row_resolves_and_is_its_ceiling() -> Result<(), String> {
     let source = with_interfaces(&format!(
-        "{MEMORY}proc p takes {{m: Memory}} returns d: Void performs {{Log}} do \
+        "{MEMORY}proc p {{m: Memory}} d: Void performs {{Log}} do \
          let _ be (Log.append m \"x\") endlet return void endproc\n"
     ));
     // The body builds a plan and performs nothing.
@@ -203,7 +203,7 @@ fn a_proc_row_resolves_and_is_its_ceiling() -> Result<(), String> {
 #[test]
 fn two_roots_are_sorted_by_path() -> Result<(), String> {
     let source = with_interfaces(
-        "proc p returns d: Void performs {Log Clock} do return void endproc\n",
+        "proc p {} d: Void performs {Log Clock} do return void endproc\n",
     );
     let set = accepted_unused(
         &source,
@@ -222,9 +222,9 @@ fn two_roots_are_sorted_by_path() -> Result<(), String> {
 #[test]
 fn an_import_name_never_identifies_a_root() -> Result<(), String> {
     let log = "interface Log visibility @public proc append takes {log: Self entry: Str} \
-               returns done: Void endproc endinterface\n";
+               {} done: Void endproc endinterface\n";
     let main = "use @app.log\nuse @app.log.Log as Journal enduse\n\
-                proc p returns d: Void performs {log.Log Journal} do return void endproc\n";
+                proc p {} d: Void performs {log.Log Journal} do return void endproc\n";
     let result = modules(&[("@app.log", log), ("@app.main", main)])?;
     assert_eq!(
         located(&result),
@@ -236,7 +236,7 @@ fn an_import_name_never_identifies_a_root() -> Result<(), String> {
     );
     // One spelling alone is the declaration's root, whatever its name.
     let main = "use @app.log.Log as Journal enduse\n\
-                proc p returns d: Void performs {Journal} do return void endproc\n";
+                proc p {} d: Void performs {Journal} do return void endproc\n";
     let result = modules(&[("@app.log", log), ("@app.main", main)])?;
     // The body performs nothing of it.
     assert_eq!(
@@ -259,7 +259,7 @@ fn an_import_name_never_identifies_a_root() -> Result<(), String> {
 fn every_position_of_a_row_resolves_its_entries() -> Result<(), String> {
     // A `proc` member of a type.
     let good = with_interfaces(
-        "type T of I32 proc m returns d: Void performs {Log} do return void endproc endtype\n",
+        "type T of I32 proc m {} d: Void performs {Log} do return void endproc endtype\n",
     );
     let set = accepted_unused(&good, &[entry(&good, "{Log}", "Log")])?;
     assert_eq!(
@@ -267,7 +267,7 @@ fn every_position_of_a_row_resolves_its_entries() -> Result<(), String> {
         ["app.main.Log"]
     );
     let bad = with_interfaces(
-        "type T of I32 proc m returns d: Void performs {Shown} do return void endproc endtype\n",
+        "type T of I32 proc m {} d: Void performs {Shown} do return void endproc endtype\n",
     );
     assert_eq!(
         faults(&bad),
@@ -275,7 +275,7 @@ fn every_position_of_a_row_resolves_its_entries() -> Result<(), String> {
     );
     // A member of an interface.
     let bad = with_interfaces(
-        "interface Audit proc record takes {a: Self} returns d: Void performs {Shown} \
+        "interface Audit proc record {a: Self} d: Void performs {Shown} \
          endproc endinterface\n",
     );
     assert_eq!(
@@ -283,10 +283,10 @@ fn every_position_of_a_row_resolves_its_entries() -> Result<(), String> {
         [(DiagnosticCode::EffectInvalidReference, at(&bad, "Shown", 1))]
     );
     // A member of an implementation.
-    let audit = "interface Audit proc record takes {a: Self} returns d: Void \
+    let audit = "interface Audit proc record {a: Self} d: Void \
                  performs {Log} endproc endinterface\n";
     let good = with_interfaces(&format!(
-        "{audit}type A of I32 impl Audit proc record takes {{a: Self}} returns d: Void \
+        "{audit}type A of I32 impl Audit proc record {{a: Self}} d: Void \
          performs {{Log}} do return void endproc endimpl endtype\n"
     ));
     let set = accepted(&good)?;
@@ -295,7 +295,7 @@ fn every_position_of_a_row_resolves_its_entries() -> Result<(), String> {
         ["app.main.Audit", "app.main.Log"]
     );
     let bad = with_interfaces(&format!(
-        "{audit}type A of I32 impl Audit proc record takes {{a: Self}} returns d: Void \
+        "{audit}type A of I32 impl Audit proc record {{a: Self}} d: Void \
          performs {{Shown}} do return void endproc endimpl endtype\n"
     ));
     assert_eq!(
@@ -322,7 +322,7 @@ fn an_implementation_keeps_its_member_row() -> Result<(), String> {
     // Wider: at the `performs` section.
     let wider = with_interfaces(
         "type Memory of I32 impl Log proc append takes {log: Self entry: Str} \
-         returns done: Void performs {Clock} do return void endproc endimpl endtype\n",
+         {} done: Void performs {Clock} do return void endproc endimpl endtype\n",
     );
     assert_eq!(
         faults(&wider),
@@ -332,11 +332,11 @@ fn an_implementation_keeps_its_member_row() -> Result<(), String> {
         )]
     );
     // Narrower: at the member's name.
-    let audit = "interface Audit proc record takes {a: Self entry: Str} returns done: Void \
+    let audit = "interface Audit proc record {a: Self entry: Str} done: Void \
                  performs {Log} endproc endinterface\n";
     let narrower = with_interfaces(&format!(
         "{audit}type A of I32 impl Audit proc record takes {{a: Self entry: Str}} \
-         returns done: Void do return void endproc endimpl endtype\n"
+         {{}} done: Void do return void endproc endimpl endtype\n"
     ));
     assert_eq!(
         faults(&narrower),
@@ -345,7 +345,7 @@ fn an_implementation_keeps_its_member_row() -> Result<(), String> {
     // The owner in the member's own row.
     let owner = with_interfaces(
         "type Memory of I32 impl Log proc append takes {log: Self entry: Str} \
-         returns done: Void performs {Log} do return void endproc endimpl endtype\n",
+         {} done: Void performs {Log} do return void endproc endimpl endtype\n",
     );
     assert_eq!(
         faults(&owner),
@@ -354,7 +354,7 @@ fn an_implementation_keeps_its_member_row() -> Result<(), String> {
     // A `fn` for the `proc`.
     let kind = with_interfaces(
         "type Memory of I32 impl Log fn append takes {log: Self entry: Str} \
-         returns done: Void do return void endfn endimpl endtype\n",
+         {} done: Void do return void endfn endimpl endtype\n",
     );
     assert_eq!(
         faults(&kind),
@@ -373,7 +373,7 @@ fn an_implementation_in_an_interface_or_generic_keeps_its_member_row()
              interface Log\n  proc append takes {{log: Self entry: Str}} returns done: Void endproc\n  \
              impl Note\n    proc append takes {{log: Self entry: Str}} returns done: Void{row} \
              do return void endproc\n  endimpl\nendinterface\n\
-             interface Clock proc now takes {{clock: Self}} returns at: I64 endproc endinterface\n"
+             interface Clock proc now {{clock: Self}} at: I64 endproc endinterface\n"
         )
     };
     let good = main("");
@@ -402,7 +402,7 @@ fn an_implementation_in_an_interface_or_generic_keeps_its_member_row()
     let generic = |row: &str| {
         with_interfaces(&format!(
             "type Box(T) of {{item: T}}\n  impl Log\n    proc append takes {{log: Self entry: Str}} \
-             returns done: Void{row} do return void endproc\n  endimpl\nendtype\n"
+             {{}} done: Void{row} do return void endproc\n  endimpl\nendtype\n"
         ))
     };
     let set = accepted(&generic(""))?;
@@ -432,14 +432,14 @@ fn applying_a_contract_proc_member_builds_a_plan_with_its_row() -> Result<(), St
     ];
     for (binders, takes, given) in receivers {
         let built = with_interfaces(&format!(
-            "{MEMORY}fn build{binders} takes {{{takes}}} returns unit: Void{given} do \
+            "{MEMORY}fn build{binders} {{{takes}}} unit: Void{given} do \
              let _ be (Log.append m \"x\") endlet return void endfn\n"
         ));
         accepted(&built)?;
         // Its type is `Intent(Void {Log})` with the member's complete row,
         // which the mismatch at a `Void` result names.
         let returned = with_interfaces(&format!(
-            "{MEMORY}fn build{binders} takes {{{takes}}} returns unit: Void{given} do \
+            "{MEMORY}fn build{binders} {{{takes}}} unit: Void{given} do \
              return (Log.append m \"x\") endfn\n"
         ));
         let result = check_source(SOURCE, &returned);
@@ -462,7 +462,7 @@ fn applying_a_contract_proc_member_builds_a_plan_with_its_row() -> Result<(), St
 
 #[test]
 fn a_default_proc_member_has_its_owner_row() -> Result<(), String> {
-    let source = "interface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\n  \
+    let source = "interface Log\n  proc append {log: Self entry: Str} done: Void endproc\n  \
                   proc appendTwice takes {log: Self entry: Str} returns done: Void do \
                   let _ be (Log.append log entry) endlet return void endproc\nendinterface\n";
     let set = accepted(source)?;
@@ -485,7 +485,7 @@ fn a_default_proc_member_has_its_owner_row() -> Result<(), String> {
 #[test]
 fn every_application_of_a_generic_operation_interface_is_one_root() -> Result<(), String>
 {
-    let source = "interface Store(T) proc put takes {s: Self value: T} returns d: Void endproc \
+    let source = "interface Store(T) proc put {s: Self value: T} d: Void endproc \
                   endinterface\n\
                   proc p takes {a: (Store Str) b: (Store I32)} returns d: Void performs {Store} do \
                   return void endproc\n";
@@ -494,9 +494,9 @@ fn every_application_of_a_generic_operation_interface_is_one_root() -> Result<()
         roots(function_type(&set, "main.p").as_ref()),
         ["app.main.Store"]
     );
-    let source = "interface Store(T) proc put takes {s: Self value: T} returns d: Void endproc \
+    let source = "interface Store(T) proc put {s: Self value: T} d: Void endproc \
                   endinterface\n\
-                  proc p returns d: Void performs {Store Store} do return void endproc\n";
+                  proc p {} d: Void performs {Store Store} do return void endproc\n";
     assert_eq!(
         faults(source),
         [(DiagnosticCode::EffectDuplicateRoot, at(source, "Store", 2))]
@@ -515,7 +515,7 @@ fn every_operation_interface() -> String {
             interface.name()
         ));
     }
-    source.push_str("fn f returns r: I32 do return 1i32 endfn\n");
+    source.push_str("fn f {} r: I32 do return 1i32 endfn\n");
     source
 }
 

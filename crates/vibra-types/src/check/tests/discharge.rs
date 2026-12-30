@@ -9,7 +9,7 @@ use super::{SOURCE, at, faults};
 use crate::check::{ObligationKind, ObligationStatus, check_source};
 
 /// `pos`, whose bare `requires` states that its argument is positive.
-const POS: &str = "fn pos takes {x: I32} returns r: I32 requires (Ordered.greater x 0i32) do return x endfn\n";
+const POS: &str = "fn pos {x: I32} r: I32 requires (Ordered.greater x 0i32) do return x endfn\n";
 
 /// The kind, status, and rules of every obligation of `source`.
 fn obligations(source: &str) -> Vec<(ObligationKind, ObligationStatus, Vec<String>)> {
@@ -45,10 +45,10 @@ const REQUIRES: ObligationKind = ObligationKind::Requires;
 
 #[test]
 fn a_constant_argument_is_decided_by_evaluation() {
-    let source = format!("{POS}fn main returns r: I32 do return (pos 5i32) endfn\n");
+    let source = format!("{POS}fn main {{}} r: I32 do return (pos 5i32) endfn\n");
     assert_eq!(faults(&source), []);
     assert_eq!(obligations(&source), [passed(REQUIRES, &["GUARD-1"])]);
-    let source = format!("{POS}fn main returns r: I32 do return (pos 0i32) endfn\n");
+    let source = format!("{POS}fn main {{}} r: I32 do return (pos 0i32) endfn\n");
     assert_eq!(
         faults(&source),
         [(
@@ -75,7 +75,7 @@ fn a_constant_argument_is_decided_by_evaluation() {
 fn a_dominating_branch_holds_only_inside_it() {
     let branch = |then: &str, otherwise: &str| {
         format!(
-            "{POS}fn f takes {{y: I32}} returns r: I32 do if (Ordered.greater y 0i32) do return {then} else return {otherwise} endif endfn\n"
+            "{POS}fn f {{y: I32}} r: I32 do if (Ordered.greater y 0i32) do return {then} else return {otherwise} endif endfn\n"
         )
     };
     let source = branch("pos(y)", "0i32");
@@ -126,26 +126,26 @@ const UNPROVED: DiagnosticCode = DiagnosticCode::ContractUnproved;
 /// A function `name` of `a` and `b` whose bare `requires` is `predicate`.
 fn requiring(name: &str, predicate: &str) -> String {
     format!(
-        "fn {name} takes {{a: I32 b: I32}} returns r: I32 requires {predicate} do return a endfn\n"
+        "fn {name} {{a: I32 b: I32}} r: I32 requires {predicate} do return a endfn\n"
     )
 }
 
 /// `f` of `x` and `y` returning `call` when `condition` holds.
 fn when(condition: &str, call: &str) -> String {
     format!(
-        "fn f takes {{x: I32 y: I32 z: I32}} returns r: I32 do if {condition} do return {call} else return 0i32 endif endfn\n"
+        "fn f {{x: I32 y: I32 z: I32}} r: I32 do if {condition} do return {call} else return 0i32 endif endfn\n"
     )
 }
 
 /// `Positive`, whose bare `where` is the named predicate `isPositive`.
 const POSITIVE: &str = "type Positive of I32 where isPositive endtype\n\
-     fn isPositive takes {v: I32} returns r: Bool do return (Ordered.greater v 0i32) endfn\n";
+     fn isPositive {v: I32} r: Bool do return (Ordered.greater v 0i32) endfn\n";
 
 #[test]
 fn a_type_invariant_supplies_its_own_predicate() {
     let body = |ty: &str| {
         format!(
-            "{POS}fn f takes {{p: {ty}}} returns r: I32 do let {ty}(raw) be p endlet return (pos raw) endfn\n"
+            "{POS}fn f {{p: {ty}}} r: I32 do let {ty}(raw) be p endlet return (pos raw) endfn\n"
         )
     };
     discharges(
@@ -154,7 +154,7 @@ fn a_type_invariant_supplies_its_own_predicate() {
         &[(REQUIRES, PASSED, &["GUARD-2"])],
     );
     let non_negative = "type NonNegative of I32 where isNonNegative endtype\n\
-         fn isNonNegative takes {v: I32} returns r: Bool do return (Ordered.greaterOrEqual v 0i32) endfn\n";
+         fn isNonNegative {v: I32} r: Bool do return (Ordered.greaterOrEqual v 0i32) endfn\n";
     discharges(
         &format!("{non_negative}{}", body("NonNegative")),
         &[(UNPROVED, "pos(raw)")],
@@ -164,11 +164,11 @@ fn a_type_invariant_supplies_its_own_predicate() {
 
 #[test]
 fn the_negation_of_a_condition_is_read_as_its_defining_relation() {
-    let source = "fn nonpos takes {x: I32} returns r: I32 requires (Ordered.lessOrEqual x 0i32) do return x endfn\n\
-         fn f takes {y: I32} returns r: I32 do if (Ordered.greater y 0i32) do return 0i32 else return (nonpos y) endif endfn\n";
+    let source = "fn nonpos {x: I32} r: I32 requires (Ordered.lessOrEqual x 0i32) do return x endfn\n\
+         fn f {y: I32} r: I32 do if (Ordered.greater y 0i32) do return 0i32 else return (nonpos y) endif endfn\n";
     discharges(source, &[], &[(REQUIRES, PASSED, &["GUARD-3", "GUARD-6"])]);
     let source = format!(
-        "{POS}fn f takes {{y: I32}} returns r: I32 do if (Ordered.greater y 0i32) do return 1i32 endif return (pos y) endfn\n"
+        "{POS}fn f {{y: I32}} r: I32 do if (Ordered.greater y 0i32) do return 1i32 endif return (pos y) endfn\n"
     );
     discharges(
         &source,
@@ -179,17 +179,17 @@ fn the_negation_of_a_condition_is_read_as_its_defining_relation() {
 
 #[test]
 fn a_match_arm_supplies_its_case() {
-    let source = "fn isSome takes {o: (Option I32)} returns r: Bool do match o case (Option.some value = v) return true case _ return false endmatch endfn\n\
-         fn posOpt takes {o: (Option I32)} returns r: I32 requires (isSome o) do return 1i32 endfn\n";
+    let source = "fn isSome {o: (Option I32)} r: Bool do match o case (Option.some value = v) return true case _ return false endmatch endfn\n\
+         fn posOpt {o: (Option I32)} r: I32 requires (isSome o) do return 1i32 endfn\n";
     discharges(
         &format!(
-            "{source}fn f takes {{o: Option(I32)}} returns r: I32 do match o case (Option.some value = v) return (posOpt o) case _ return 0i32 endmatch endfn\n"
+            "{source}fn f {{o: Option(I32)}} r: I32 do match o case (Option.some value = v) return (posOpt o) case _ return 0i32 endmatch endfn\n"
         ),
         &[],
         &[(REQUIRES, PASSED, &["GUARD-3"])],
     );
     let source = format!(
-        "{source}fn f takes {{o: Option(I32)}} returns r: I32 do match o case (Option.some value = v) return 0i32 case _ return (posOpt o) endmatch endfn\n"
+        "{source}fn f {{o: Option(I32)}} r: I32 do match o case (Option.some value = v) return 0i32 case _ return (posOpt o) endmatch endfn\n"
     );
     discharges(
         &source,
@@ -202,14 +202,14 @@ fn a_match_arm_supplies_its_case() {
 fn substitution_renames_aliases_and_arguments() {
     discharges(
         &format!(
-            "{POS}fn f takes {{y: I32}} returns r: I32 do let z be y endlet if (Ordered.greater y 0i32) do return (pos z) else return 0i32 endif endfn\n"
+            "{POS}fn f {{y: I32}} r: I32 do let z be y endlet if (Ordered.greater y 0i32) do return (pos z) else return 0i32 endif endfn\n"
         ),
         &[],
         &[(REQUIRES, PASSED, &["GUARD-4", "GUARD-3"])],
     );
     discharges(
         &format!(
-            "{POS}fn g takes {{a: I32}} returns r: I32 requires (Ordered.greater a 0i32) do return (pos a) endfn\n"
+            "{POS}fn g {{a: I32}} r: I32 requires (Ordered.greater a 0i32) do return (pos a) endfn\n"
         ),
         &[],
         &[(REQUIRES, PASSED, &["GUARD-4"])],
@@ -224,21 +224,21 @@ fn the_boolean_structure_projects_and_introduces_and() {
     );
     discharges(
         &format!(
-            "{POS}fn k takes {{a: I32 b: I32}} returns r: I32 requires (Bool.and (Ordered.greater a 0i32) (Ordered.greater b 0i32)) do return (pos a) endfn\n"
+            "{POS}fn k {{a: I32 b: I32}} r: I32 requires (Bool.and (Ordered.greater a 0i32) (Ordered.greater b 0i32)) do return (pos a) endfn\n"
         ),
         &[],
         &[(REQUIRES, PASSED, &["GUARD-4", "GUARD-5"])],
     );
     discharges(
         &format!(
-            "{h}fn f takes {{a: I32 b: I32}} returns r: I32 do if (Ordered.greater a 0i32) do if (Ordered.greater b 0i32) do return (h a b) else return 0i32 endif else return 0i32 endif endfn\n"
+            "{h}fn f {{a: I32 b: I32}} r: I32 do if (Ordered.greater a 0i32) do if (Ordered.greater b 0i32) do return (h a b) else return 0i32 endif else return 0i32 endif endfn\n"
         ),
         &[],
         &[(REQUIRES, PASSED, &["GUARD-3", "GUARD-5"])],
     );
     discharges(
         &format!(
-            "{POS}fn f takes {{a: I32 b: I32}} returns r: I32 do if (Bool.or (Ordered.greater a 0i32) (Ordered.greater b 0i32)) do return (pos a) else return 0i32 endif endfn\n"
+            "{POS}fn f {{a: I32 b: I32}} r: I32 do if (Bool.or (Ordered.greater a 0i32) (Ordered.greater b 0i32)) do return (pos a) else return 0i32 endif endfn\n"
         ),
         &[(UNPROVED, "pos(a)")],
         &[(REQUIRES, UNKNOWN, &[])],
@@ -408,7 +408,7 @@ fn only_the_listed_relations_carry_facts() {
 fn a_proven_ensures_holds_for_a_result_whose_requires_was_discharged() {
     discharges(
         &format!(
-            "{POS}fn mk returns r: I32 ensures (Ordered.greater r 0i32) do return 1i32 endfn\nfn f returns r: I32 do return (pos (mk)) endfn\n"
+            "{POS}fn mk {{}} r: I32 ensures (Ordered.greater r 0i32) do return 1i32 endfn\nfn f {{}} r: I32 do return (pos (mk)) endfn\n"
         ),
         &[],
         &[
@@ -418,7 +418,7 @@ fn a_proven_ensures_holds_for_a_result_whose_requires_was_discharged() {
     );
     discharges(
         &format!(
-            "{POS}fn mk takes {{a: I32}} returns r: I32 requires (Ordered.greater a 0i32) else 1i32 ensures (Ordered.greater r 0i32) do return a endfn\nfn f takes {{y: I32}} returns r: I32 do return (pos (mk y)) endfn\n"
+            "{POS}fn mk {{a: I32}} r: I32 requires (Ordered.greater a 0i32) else 1i32 ensures (Ordered.greater r 0i32) do return a endfn\nfn f {{y: I32}} r: I32 do return (pos (mk y)) endfn\n"
         ),
         &[(UNPROVED, "pos(mk(y))")],
         &[
@@ -431,7 +431,7 @@ fn a_proven_ensures_holds_for_a_result_whose_requires_was_discharged() {
 #[test]
 fn an_ensures_holds_at_every_exit() {
     discharges(
-        "fn bad returns r: I32 ensures (Ordered.greater r 0i32) do return 0i32 endfn\n",
+        "fn bad {} r: I32 ensures (Ordered.greater r 0i32) do return 0i32 endfn\n",
         &[(DiagnosticCode::ContractRefuted, "Ordered.greater(r 0i32)")],
         &[(
             ObligationKind::Ensures,
@@ -440,13 +440,13 @@ fn an_ensures_holds_at_every_exit() {
         )],
     );
     discharges(
-        "fn two takes {y: I32} returns r: I32 ensures (Ordered.greater r 0i32) do if (Ordered.greater y 0i32) do return y else return y endif endfn\n",
+        "fn two {y: I32} r: I32 ensures (Ordered.greater r 0i32) do if (Ordered.greater y 0i32) do return y else return y endif endfn\n",
         &[(UNPROVED, "Ordered.greater(r 0i32)")],
         &[(ObligationKind::Ensures, UNKNOWN, &[])],
     );
     discharges(
-        "fn isSome takes {o: (Option I32)} returns r: Bool do match o case (Option.some value = v) return true case _ return false endmatch endfn\n\
-         fn t takes {o: (Option I32)} returns r: (Option I32) ensures (isSome r) do let v be try o endlet return (Option.some value = v) endfn\n",
+        "fn isSome {o: (Option I32)} r: Bool do match o case (Option.some value = v) return true case _ return false endmatch endfn\n\
+         fn t {o: (Option I32)} r: (Option I32) ensures (isSome r) do let v be try o endlet return (Option.some value = v) endfn\n",
         &[(UNPROVED, "isSome(r)")],
         &[(ObligationKind::Ensures, UNKNOWN, &[])],
     );
@@ -455,7 +455,7 @@ fn an_ensures_holds_at_every_exit() {
 #[test]
 fn a_bare_where_holds_at_every_construction() {
     let construct = |body: &str| {
-        format!("{POSITIVE}fn f takes {{x: I32}} returns r: Positive do {body} endfn\n")
+        format!("{POSITIVE}fn f {{x: I32}} r: Positive do {body} endfn\n")
     };
     discharges(
         &construct("return Positive(3i32)"),
@@ -482,7 +482,7 @@ fn a_bare_where_holds_at_every_construction() {
 #[test]
 fn a_function_value_keeps_no_obligation() {
     let source = format!(
-        "{POS}fn main returns r: I32 do let f: (Fn {{I32}} I32) be pos endlet return (f 1i32) endfn\n"
+        "{POS}fn main {{}} r: I32 do let f: (Fn {{I32}} I32) be pos endlet return (f 1i32) endfn\n"
     );
     assert_eq!(
         faults(&source),
@@ -492,12 +492,12 @@ fn a_function_value_keeps_no_obligation() {
         )]
     );
     let source = format!(
-        "{POSITIVE}fn posP takes {{Positive(raw): Positive}} returns r: I32 requires (isPositive raw) do return raw endfn\n\
-         fn main returns r: I32 do let f: (Fn {{Positive}} I32) be posP endlet return (f (Positive 1i32)) endfn\n"
+        "{POSITIVE}fn posP {{Positive(raw): Positive}} r: I32 requires (isPositive raw) do return raw endfn\n\
+         fn main {{}} r: I32 do let f: (Fn {{Positive}} I32) be posP endlet return (f (Positive 1i32)) endfn\n"
     );
     assert_eq!(faults(&source), []);
-    let source = "fn posElse takes {x: I32} returns r: I32 requires (Ordered.greater x 0i32) else -1i32 do return x endfn\n\
-         fn main returns r: I32 do let f: (Fn {I32} I32) be posElse endlet return (f 0i32) endfn\n";
+    let source = "fn posElse {x: I32} r: I32 requires (Ordered.greater x 0i32) else -1i32 do return x endfn\n\
+         fn main {} r: I32 do let f: (Fn {I32} I32) be posElse endlet return (f 0i32) endfn\n";
     assert_eq!(
         super::run(source).as_deref(),
         Ok(super::value("i32", "-1i32").as_str())
@@ -510,7 +510,7 @@ fn a_function_value_keeps_no_obligation() {
 #[test]
 fn a_discharged_guard_leaves_no_code() {
     let guard = "requires Ordered.greater(x 0i32) ";
-    let main = "fn main returns r: I32 do return (pos 5i32) endfn\n";
+    let main = "fn main {} r: I32 do return (pos 5i32) endfn\n";
     let guarded = format!("{POS}{main}");
     let plain = guarded.replacen(guard, &" ".repeat(guard.len()), 1);
     assert_ne!(guarded, plain);
@@ -527,8 +527,8 @@ fn a_discharged_guard_leaves_no_code() {
 /// an entry guard.
 #[test]
 fn a_discharged_bare_guard_leaves_no_guard_node() {
-    let source = "fn pick takes {n: I32} returns r: I32 requires (Ordered.greater n 0i32) do return n endfn\n\
-                  fn main returns r: I32 do return (pick 5i32) endfn\n";
+    let source = "fn pick {n: I32} r: I32 requires (Ordered.greater n 0i32) do return n endfn\n\
+                  fn main {} r: I32 do return (pick 5i32) endfn\n";
     let guards = |text: &str| {
         let result = check_source(SOURCE, text);
         assert_eq!(result.diagnostics(), []);
@@ -553,11 +553,11 @@ fn a_discharged_bare_guard_leaves_no_guard_node() {
 /// that implements it with the body `body`.
 fn sized(guards: &str, implementations: &[(&str, &str)]) -> String {
     let mut source = format!(
-        "interface Sized fn size takes {{value: Self n: I32}} returns r: I32 {guards} endfn endinterface\n"
+        "interface Sized fn size {{value: Self n: I32}} r: I32 {guards} endfn endinterface\n"
     );
     for (name, body) in implementations {
         source.push_str(&format!(
-            "type {name} of I32 impl Sized fn size takes {{value: Self m: I32}} returns s: I32 do {body} endfn endimpl endtype\n"
+            "type {name} of I32 impl Sized fn size {{value: Self m: I32}} s: I32 do {body} endfn endimpl endtype\n"
         ));
     }
     source
@@ -599,25 +599,25 @@ fn an_implementation_establishes_the_contract_ensures() {
 fn a_call_of_a_member_with_a_bare_requires_is_an_obligation() {
     let contract = sized("requires Ordered.greater(n 0i32)", &[("A", "return m")]);
     let source = format!(
-        "{contract}fn main returns r: I32 do return (Sized.size (A 1i32) 1i32) endfn\n"
+        "{contract}fn main {{}} r: I32 do return (Sized.size (A 1i32) 1i32) endfn\n"
     );
     assert_eq!(faults(&source), []);
     let source = format!(
-        "{contract}fn main returns r: I32 do return (Sized.size (A 1i32) 0i32) endfn\n"
+        "{contract}fn main {{}} r: I32 do return (Sized.size (A 1i32) 0i32) endfn\n"
     );
     assert_eq!(
         faults(&source).first().map(|(code, _)| *code),
         Some(DiagnosticCode::ContractRefuted)
     );
     let source = format!(
-        "{contract}fn f(T) takes {{v: T}} returns r: I32 given {{T: Sized}} \
+        "{contract}fn f(T) {{v: T}} r: I32 given {{T: Sized}} \
          do return (Sized.size v 1i32) endfn\n"
     );
     assert_eq!(faults(&source), []);
     assert_eq!(obligations(&source), [passed(REQUIRES, &["GUARD-1"])]);
     let open = |call: &str| {
         format!(
-            "{contract}fn f(T) takes {{v: T k: I32}} returns r: I32 given {{T: Sized}} \
+            "{contract}fn f(T) {{v: T k: I32}} r: I32 given {{T: Sized}} \
              do return {call} endfn\n"
         )
     };
@@ -641,8 +641,8 @@ fn a_call_of_a_member_with_a_bare_requires_is_an_obligation() {
         open("if Ordered.greater(k 0i32) then Sized.size(v k) else 0i32 endif");
     assert_eq!(faults(&source), []);
     let source = format!(
-        "{contract}fn f takes {{v: Sized}} returns r: I32 do return (Sized.size v 2i32) endfn\n\
-         fn main returns r: I32 do return (f (A 1i32)) endfn\n"
+        "{contract}fn f {{v: Sized}} r: I32 do return (Sized.size v 2i32) endfn\n\
+         fn main {{}} r: I32 do return (f (A 1i32)) endfn\n"
     );
     assert_eq!(faults(&source), []);
     assert_eq!(
@@ -657,7 +657,7 @@ fn a_call_of_a_member_with_a_bare_requires_is_an_obligation() {
 /// obligation belonging to the declaration the callable is written in.
 #[test]
 fn an_anonymous_callable_states_its_guards_where_it_is_written() {
-    let source = "fn f takes {n: I32} returns r: I32 do \
+    let source = "fn f {n: I32} r: I32 do \
          let c be lambda takes {x: I32} returns s: I32 requires (Ordered.greater x 0i32) \
          ensures (Ordered.greater s 0i32) do return x endlambda endlet \
          let d be c endlet \
@@ -685,7 +685,7 @@ fn an_anonymous_callable_states_its_guards_where_it_is_written() {
         assert_eq!(obligation.declaration(), identity);
         assert_eq!(obligation.predicate(), identity);
     }
-    let source = "fn f takes {n: I32} returns r: I32 do \
+    let source = "fn f {n: I32} r: I32 do \
          let c be lambda takes {x: I32} returns s: I32 requires (Ordered.greater x 0i32) \
          do return x endlambda endlet return (c n) endfn\n";
     assert_eq!(
@@ -701,10 +701,10 @@ fn an_anonymous_callable_states_its_guards_where_it_is_written() {
 #[test]
 fn an_anonymous_callable_keeps_no_obligation_as_a_value() {
     let apply =
-        "fn apply takes {f: (Fn {I32} I32)} returns r: I32 do return (f 1i32) endfn\n";
-    let closure = "fn takes {x: I32} returns s: I32 requires (Ordered.greater x 0i32) do return x endfn";
+        "fn apply {f: (Fn {I32} I32)} r: I32 do return (f 1i32) endfn\n";
+    let closure = "fn {x: I32} s: I32 requires (Ordered.greater x 0i32) do return x endfn";
     let source =
-        format!("{apply}fn main returns r: I32 do return (apply {closure}) endfn\n");
+        format!("{apply}fn main {{}} r: I32 do return (apply {closure}) endfn\n");
     assert_eq!(
         faults(&source),
         [(
@@ -713,8 +713,8 @@ fn an_anonymous_callable_keeps_no_obligation_as_a_value() {
         )]
     );
     let source = format!(
-        "fn main returns r: I32 do let c be {closure} endlet \
-         let g be lambda returns t: I32 do return (c 1i32) endlambda endlet return (g) endfn\n"
+        "fn main {{}} r: I32 do let c be {closure} endlet \
+         let g be lambda {{}} t: I32 do return (c 1i32) endlambda endlet return (g) endfn\n"
     );
     let call = at(&source, "c(1i32)", 0);
     assert_eq!(
@@ -725,7 +725,7 @@ fn an_anonymous_callable_keeps_no_obligation_as_a_value() {
         )]
     );
     let source = format!(
-        "{POSITIVE}fn applyP takes {{f: (Fn {{Positive}} I32)}} returns r: I32 do \
+        "{POSITIVE}fn applyP takes {{f: (Fn {{Positive}} I32)}} {{}} r: I32 do \
          return (f (Positive 1i32)) endfn\n\
          fn main returns r: I32 do \
          return (applyP lambda takes {{Positive(raw): Positive}} returns s: I32 \
@@ -740,7 +740,7 @@ fn an_anonymous_callable_keeps_no_obligation_as_a_value() {
 #[test]
 fn a_where_operand_is_a_function_value() {
     let construct =
-        "fn main returns r: I32 do let (Pos x) be (Pos 1i32) endlet return x endfn\n";
+        "fn main {} r: I32 do let (Pos x) be (Pos 1i32) endlet return x endfn\n";
     let source = format!(
         "type Pos of I32 where isPos endtype\n\
          fn isPos takes {{v: I32}} returns b: Bool requires (Ordered.greater v 0i32) \
@@ -753,7 +753,7 @@ fn a_where_operand_is_a_function_value() {
             at(&source, "isPos", 0)
         )]
     );
-    let closure = "fn takes {v: I32} returns b: Bool requires (Ordered.greater v 0i32) \
+    let closure = "fn {v: I32} b: Bool requires (Ordered.greater v 0i32) \
                    do return (Bool.true) endfn";
     let source = format!("type Pos of I32 where {closure} endtype\n{construct}");
     assert_eq!(
@@ -764,7 +764,7 @@ fn a_where_operand_is_a_function_value() {
         )]
     );
     let source = format!(
-        "{POS}type Pos of I32 where lambda takes {{v: I32}} returns b: Bool \
+        "{POS}type Pos of I32 where lambda {{v: I32}} b: Bool \
          do return (Ordered.greater (pos v) 0i32) endlambda endtype\n{construct}"
     );
     assert_eq!(
@@ -772,7 +772,7 @@ fn a_where_operand_is_a_function_value() {
         [(DiagnosticCode::ContractUnproved, at(&source, "pos(v)", 0))]
     );
     let source = format!(
-        "type Pos of I32 where lambda takes {{v: I32}} returns b: Bool \
+        "type Pos of I32 where lambda {{v: I32}} b: Bool \
          ensures (Ordered.greater v 5i32) do return (Ordered.greater v 0i32) endlambda endtype\n{construct}"
     );
     assert_eq!(
@@ -783,7 +783,7 @@ fn a_where_operand_is_a_function_value() {
         )]
     );
     let source = format!(
-        "type Pos of I32 where lambda takes {{v: I32}} returns b: Bool \
+        "type Pos of I32 where lambda {{v: I32}} b: Bool \
          requires (Ordered.greater v 0i32) else (Bool.false) ensures b \
          do return (Bool.true) endlambda endtype\n{construct}"
     );
@@ -801,7 +801,7 @@ fn a_where_operand_is_a_function_value() {
 fn an_implementation_member_has_its_blocks_identity_and_its_name() {
     let contract = sized("ensures Ordered.greater(r 0i32)", &[("A", "return m")]);
     let source = format!(
-        "{contract}fn main returns r: I32 do return (Sized.size (A 1i32) 1i32) endfn\n"
+        "{contract}fn main {{}} r: I32 do return (Sized.size (A 1i32) 1i32) endfn\n"
     );
     let block = vibra_resolve::implementation_identity(
         super::super::SOURCE_PACKAGE,

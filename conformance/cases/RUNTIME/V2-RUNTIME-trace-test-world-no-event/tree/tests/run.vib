@@ -3,7 +3,7 @@ use @std.assert
 use @std.test.TestWorld
 
 test "members"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld}
   do
     let _ be await (TestWorld.directory world) endlet

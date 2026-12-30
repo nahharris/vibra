@@ -85,12 +85,12 @@ mod coordination {
             &[
                 (
                     "src/app/main.vib",
-                    "fn f returns r: I32 do return 1i32 endfn\n",
+                    "fn f {} r: I32 do return 1i32 endfn\n",
                 ),
                 ("lib/money/project.vibon", &money),
                 (
                     "lib/money/src/money/amount.vib",
-                    "fn g returns r: I32 do return 2i32 endfn\n",
+                    "fn g {} r: I32 do return 2i32 endfn\n",
                 ),
             ],
         );

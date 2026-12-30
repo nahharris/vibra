@@ -1,5 +1,5 @@
 fn main
-  returns r: {I32 I32 Bool Bool}
+  {} r: {I32 I32 Bool Bool}
   do
     return {
       (Ordered.min 1i32 1i32)

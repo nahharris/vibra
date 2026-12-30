@@ -533,7 +533,7 @@ fn return_try_await_nest_as_prefixes() {
 fn return_is_not_the_operand_of_try_or_await() {
     // `unary = "try", unary | "await", unary | postfix`: `return` starts an
     // `expr`, never a `unary`, so it cannot follow `try` or `await`.
-    let text = "fn f returns r: Void do try return void endfn";
+    let text = "fn f {} r: Void do try return void endfn";
     assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 0, text.len())]);
     assert_eq!(
         diagnostics("let n: I32 be block await return (f) endblock endlet"),
@@ -550,7 +550,7 @@ fn return_is_not_the_operand_of_try_or_await() {
     // `return` before them, and `return` after `return`, stay valid.
     accepted("let n: I32 be block return try await (f) endblock endlet");
     accepted("let n: I32 be block return return (f) endblock endlet");
-    accepted("fn f returns r: Void do return try void endfn");
+    accepted("fn f {} r: Void do return try void endfn");
 }
 
 #[test]
@@ -624,7 +624,7 @@ fn a_reserved_opener_or_closer_as_a_label_is_one_reserved_label() {
             ("type A of {W: U8} endtype", "type A of {"),
             ("type A of (Iter W = U8) endtype", "type A of (Iter "),
             (
-                "fn f labelled {W: Bool be false} returns r: Void do return void endfn",
+                "fn f {W: Bool = false} r: Void do return void endfn",
                 "fn f labelled {",
             ),
             (
@@ -657,7 +657,7 @@ fn a_reserved_opener_or_closer_as_a_label_is_one_reserved_label() {
     assert_eq!(label.text(), "if");
     assert!(label.is_reserved());
     // A binder or a result name that is an opener is the recovered name.
-    let text = "fn f takes {do: I32} returns if: I32 do return 1i32 endfn";
+    let text = "fn f {do: I32} if: I32 do return 1i32 endfn";
     assert_eq!(
         diagnostics(text),
         [
@@ -666,7 +666,7 @@ fn a_reserved_opener_or_closer_as_a_label_is_one_reserved_label() {
         ]
     );
     // The word after `returns` is the result name, a closer included.
-    let text = "fn f returns endblock: I32 do return 1i32 endfn";
+    let text = "fn f {} endblock: I32 do return 1i32 endfn";
     assert_eq!(diagnostics(text), [(NameReservedDeclaration, 13, 21)]);
     // A closer before `:` still closes its construct: a dict key may be an
     // `if`.
@@ -891,10 +891,10 @@ fn a_module_value_is_a_name_a_type_and_no_fallback() {
 #[test]
 fn an_anonymous_callable_is_read_in_the_callable_grammar() {
     let text =
-        "let f: (Fn {} I32) be lambda returns r: I32 do return 1i32 endlambda endlet";
+        "let f: (Fn {} I32) be lambda {} r: I32 do return 1i32 endlambda endlet";
     assert!(diagnostics(text).is_empty());
     // Without `do`, it is invalid at its closer.
-    let text = "let f: (Fn {} Void) be lambda returns r: Void endlambda endlet";
+    let text = "let f: (Fn {} Void) be lambda {} r: Void endlambda endlet";
     assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 46, 55)]);
     // A named declaration is no expression.
     let text = "let f: U8 be type A of U8 endtype endlet";

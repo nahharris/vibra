@@ -1,16 +1,14 @@
-fn main returns r: Str do return (show (User name = "Ada" id = (UserId 1u64))) endfn
+fn main {} r: Str do return (show (User name = "Ada" id = (UserId 1u64))) endfn
 
 fn show(T)
-  takes {v: T}
-  returns r: Str
+  {v: T} r: Str
   given {T: Printable}
   do
     return (Printable.render v)
 endfn
 interface Printable
   fn render
-    takes {value: Self}
-    returns text: Str
+    {value: Self} text: Str
   endfn
 endinterface
 type UserId of U64 endtype
@@ -18,8 +16,7 @@ type UserId of U64 endtype
 type User of {name: Str id: UserId}
   impl Printable
     fn render
-      takes {value: Self}
-      returns text: Str
+      {value: Self} text: Str
       do
         let (User name = name id = _) be value endlet
         return name

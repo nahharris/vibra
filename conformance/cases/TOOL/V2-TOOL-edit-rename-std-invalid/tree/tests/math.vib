@@ -3,6 +3,6 @@ use @std.assert
 use @app.math
 
 test "doubles"
-  do
+  {} do
     (assert.equal 4i32 (math.double 2i32))
 endtest

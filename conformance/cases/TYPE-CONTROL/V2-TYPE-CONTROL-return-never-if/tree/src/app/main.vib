@@ -1,5 +1,5 @@
-fn spin takes {n: I32} returns r: Never do return (spin n) endfn
+fn spin {n: I32} r: Never do return (spin n) endfn
 
-fn f takes {n: I32} returns r: I32 do
+fn f {n: I32} r: I32 do
   return if (Ordered.greater n 0i32) do (spin n) else (spin n) endif
 endfn

@@ -1,4 +1,4 @@
-fn main returns r: U8 do
+fn main {} r: U8 do
   match (flag)
     case (Bool.true)
       return (again 1u8)
@@ -6,8 +6,8 @@ fn main returns r: U8 do
       return 2u8
   endmatch
 endfn
-fn flag returns r: Bool do return (Bool.false) endfn
-fn again takes {n: U8} returns r: U8 do
+fn flag {} r: Bool do return (Bool.false) endfn
+fn again {n: U8} r: U8 do
   let x be (again n) endlet
   return x
 endfn

@@ -170,7 +170,7 @@ fn a_value_through_an_interface_value_is_not_checked_again() {
 /// source.
 #[test]
 fn an_interpret_run_that_traps_is_unknown_with_the_trap_diagnostic() {
-    let source = "fn main returns r: U8 do return 7u8 endfn\n";
+    let source = "fn main {} r: U8 do return 7u8 endfn\n";
     let outcome = interpret("main.vib", source, "@app.main.main", INTERPRET_BUDGET)
         .expect("the source declares main");
     assert!(
@@ -278,9 +278,9 @@ fn the_root_is_the_function_the_entry_names() {
     };
     let shown =
         |value: &str| format!("{{format = @value.v2 typeInfo = @u8 value = {value}}}");
-    let main = "fn main returns r: U8 do\n  let {_ b} be {(first) (second)} endlet\n  return b\nendfn\n";
-    let first = "fn first returns r: U8 do return 1u8 endfn\n";
-    let second = "fn second returns r: U8 do return 2u8 endfn\n";
+    let main = "fn main {} r: U8 do\n  let {_ b} be {(first) (second)} endlet\n  return b\nendfn\n";
+    let first = "fn first {} r: U8 do return 1u8 endfn\n";
+    let second = "fn second {} r: U8 do return 2u8 endfn\n";
     for order in [
         format!("{first}{second}{main}"),
         format!("{first}{main}{second}"),
@@ -295,8 +295,8 @@ fn the_root_is_the_function_the_entry_names() {
 
     // An accepted source whose function the entry does not name, or names
     // with a parameter, has no root.
-    let takes = "fn first takes {x: U8} returns r: U8 do return 1u8 endfn\n\
-                 fn main returns r: U8 do return (first 7u8) endfn\n";
+    let takes = "fn first {x: U8} r: U8 do return 1u8 endfn\n\
+                 fn main {} r: U8 do return (first 7u8) endfn\n";
     assert_eq!(result(takes, "@app.main.main"), shown("1u8"));
     for entry in [
         "@app.main.first",
@@ -308,14 +308,14 @@ fn the_root_is_the_function_the_entry_names() {
             .expect_err("the entry names no root");
         assert_eq!(error.entry(), entry);
     }
-    let labelled = "fn first labelled {x: U8 be 1u8} returns r: U8 do return x endfn\n";
+    let labelled = "fn first {x: U8 = 1u8} r: U8 do return x endfn\n";
     assert!(
         interpret("main.vib", labelled, "@app.main.first", INTERPRET_BUDGET).is_err()
     );
 
     // A check that refutes the source reports the check alone, whatever the
     // entry names.
-    let refuted = "fn main returns r: U8 do return true endfn\n";
+    let refuted = "fn main {} r: U8 do return true endfn\n";
     for entry in ["@app.main.main", "@app.main.absent"] {
         let outcome = interpret("main.vib", refuted, entry, INTERPRET_BUDGET)
             .expect("a refuted check is reported");
@@ -389,11 +389,11 @@ fn only_case(corpus: &Corpus) -> &Case {
 /// finds.
 #[test]
 fn the_loader_holds_the_entry_to_the_source() {
-    let source = "fn first returns r: U8 do return 1u8 endfn\n\
+    let source = "fn first {} r: U8 do return 1u8 endfn\n\
                   fn taking takes {x: U8} returns r: U8 do return x endfn\n\
                   fn labelling labelled {x: U8 be 1u8} returns r: U8 do return x endfn\n\
                   type Box case box endtype\n\
-                  fn main returns r: U8 do return 2u8 endfn\n";
+                  fn main {} r: U8 do return 2u8 endfn\n";
     let expect = "verdict = \"accepted\"\n";
     let loads = |id: &str, entry: &str| {
         scratch_entry(id, source, &format!("entry = '{entry}'\n"), expect, None)
@@ -434,7 +434,7 @@ fn the_loader_holds_the_entry_to_the_source() {
         assert!(error.contains(needle), "{entry}: {error}");
     }
     // A source the check refutes is held to its entry as written.
-    let refuted = "fn main returns r: U8 do return true endfn\n";
+    let refuted = "fn main {} r: U8 do return true endfn\n";
     scratch_entry(
         "V2-RUNTIME-entry-refuted",
         refuted,

@@ -36,8 +36,7 @@ use @app.logs
 
 // Reads only `.txt` files below `at`: the chapter's `textOnly`.
 fn textOnly
-  takes {at: RelativePath}
-  returns policy: FsPolicy
+  {at: RelativePath} policy: FsPolicy
   do
     return (FsPolicy.files
       prefix = at
@@ -49,8 +48,7 @@ endfn
 
 // Reads every file below `at`.
 fn anyFile
-  takes {at: RelativePath}
-  returns policy: FsPolicy
+  {at: RelativePath} policy: FsPolicy
   do
     return (FsPolicy.files
       prefix = at
@@ -61,8 +59,7 @@ fn anyFile
 endfn
 
 fn callsAtMost
-  takes {count: U64}
-  returns limits: GrantLimits
+  {count: U64} limits: GrantLimits
   do
     return (GrantLimits
       invocations = (Option.some value = count)
@@ -72,8 +69,7 @@ fn callsAtMost
 endfn
 
 fn inputAtMost
-  takes {count: U64}
-  returns limits: GrantLimits
+  {count: U64} limits: GrantLimits
   do
     return (GrantLimits
       invocations = (Option.none)
@@ -83,8 +79,7 @@ fn inputAtMost
 endfn
 
 fn outputAtMost
-  takes {count: U64}
-  returns limits: GrantLimits
+  {count: U64} limits: GrantLimits
   do
     return (GrantLimits
       invocations = (Option.none)
@@ -94,18 +89,17 @@ fn outputAtMost
 endfn
 // A procedure that reads `at` through the grant it captures.
 fn reading
-  takes {grant: DirReadText at: RelativePath}
-  returns plan: (Proc {} (Result Str FsError) {DirReadText})
+  {grant: DirReadText at: RelativePath} plan: (Proc {} (Result Str FsError) {DirReadText})
   do
     return procLambda
-      returns outcome: (Result Str FsError)
+      {} outcome: (Result Str FsError)
       performs {DirReadText}
       do
         return await (DirReadText.read grant at)
     endprocLambda
 endfn
 test "closure"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld DirReadText}
   do
     let (Result.ok value = here) be (RelativePath []) endlet

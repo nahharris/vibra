@@ -3,12 +3,11 @@ type Flagged(T) of {flag: Bool item: T}
 endtype
 
 fn isSet(T)
-  takes {f: {flag: Bool item: T}}
-  returns ok: Bool
+  {f: {flag: Bool item: T}} ok: Bool
   do
     return f.flag
 endfn
-fn main returns r: I32 do
+fn main {} r: I32 do
   let (Flagged flag = _ item = v) be (Flagged flag = (Bool.true) item = 7i32) endlet
   return v
 endfn

@@ -1,4 +1,4 @@
-fn f takes {t: {Bool Bool Bool Bool Bool Bool Bool Bool Bool Bool Bool Bool}} returns r: I32 do
+fn f {t: {Bool Bool Bool Bool Bool Bool Bool Bool Bool Bool Bool Bool}} r: I32 do
   match t
     case {false false false false false false false false false false false false} return 1i32
     case {false false false false false false false false false false false true} return 1i32

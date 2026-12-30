@@ -7,7 +7,7 @@ use @std.fs.DirList
 use @std.fs.RelativePath
 
 test "two files"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld DirList}
   do
     let (Result.ok value = a) be (RelativePath ["b.txt"]) endlet

@@ -1,8 +1,7 @@
 use @units.u
 
 fn one
-  takes {value: I32}
-  returns result: I32
+  {value: I32} result: I32
   visibility @public
   do
     return (u.one value)

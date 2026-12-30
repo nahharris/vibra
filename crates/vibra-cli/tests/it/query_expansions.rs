@@ -17,11 +17,11 @@ fn nameLength takes {user: Self} returns n: U64 do\n    \
 return (Str.length user.name)\n  endfn\n  \
 proc greet takes {user: Self} returns r: (Result I32 Str) do\n    \
 return (Result.ok value = 1i32)\n  endproc\nendtype\n\n\
-fn make returns u: User do\n  return (User name = \"a\")\nendfn\n\n\
-proc plan returns r: (Result I32 Str) do\n  return await (User.greet (make))\nendproc\n";
+fn make {} u: User do\n  return (User name = \"a\")\nendfn\n\n\
+proc plan {} r: (Result I32 Str) do\n  return await (User.greet (make))\nendproc\n";
 
-const BROKEN: &str = "fn broken returns r: I32 do\n  return \"x\"\nendfn\n\n\
-fn caller returns r: I32 do\n  return (broken)\nendfn\n";
+const BROKEN: &str = "fn broken {} r: I32 do\n  return \"x\"\nendfn\n\n\
+fn caller {} r: I32 do\n  return (broken)\nendfn\n";
 
 /// The envelope of `subject` with every expansion of this step: exit 0,
 /// and one member per expansion.
@@ -131,10 +131,10 @@ fn an_expansion_past_the_bound_is_the_exhausted_envelope() {
     let name = format!("n{}", "a".repeat(NAME - 1));
     let calls = vec![format!("{name}(x)"); 100].join(" ");
     let mut text =
-        format!("fn {name} takes {{x: I32}} returns r: I32 do return x endfn\n");
+        format!("fn {name} {{x: I32}} r: I32 do return x endfn\n");
     for index in 0..2 {
         text.push_str(&format!(
-            "\nfn use{index} takes {{x: I32}} returns r: List(I32) do return [{calls}] endfn\n"
+            "\nfn use{index} {{x: I32}} r: List(I32) do return [{calls}] endfn\n"
         ));
     }
     let tree = TempDir::project(
@@ -179,8 +179,8 @@ fn an_expansion_past_the_bound_is_the_exhausted_envelope() {
 /// `V2-TYPE-NAMES-parameter-unknown-member`.
 #[test]
 fn a_member_through_its_interface_s_path_is_closed() {
-    let module = "interface Source\n  visibility @public\n  fn first\n    takes {value: Self}\n    returns item: I32\n  endfn\nendinterface\n\n\
-fn viaParameter(T)\n  takes {value: T}\n  returns n: I32\n  given {T: Source}\n  visibility @public\n  do\n    return (Source.first value)\nendfn\n";
+    let module = "interface Source\n  visibility @public\n  fn first\n    {value: Self} item: I32\n  endfn\nendinterface\n\n\
+fn viaParameter(T)\n  {value: T} n: I32\n  given {T: Source}\n  visibility @public\n  do\n    return (Source.first value)\nendfn\n";
     let tree =
         TempDir::project("cli-through-path", LIBRARY, &[("src/app/m.vib", module)]);
     let (code, checked) = envelope_in(tree.path(), &["--format", "json", "check"]);

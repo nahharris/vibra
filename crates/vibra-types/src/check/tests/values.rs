@@ -14,9 +14,9 @@ use crate::check::check_source;
 
 /// `emit`, which awaits its callback, and `quiet`, a `proc` with the empty
 /// row.
-const EMIT: &str = "proc emit takes {line: Str sink: (Proc {Str} Void {Log})} returns d: Void \
+const EMIT: &str = "proc emit {line: Str sink: (Proc {Str} Void {Log})} d: Void \
                     performs {Log} do return await (sink line) endproc\n\
-                    proc quiet takes {line: Str} returns d: Void do return void endproc\n";
+                    proc quiet {line: Str} d: Void do return void endproc\n";
 
 /// `L`, `EMIT`, and then `rest`.
 fn with_emit(rest: &str) -> String {
@@ -48,18 +48,18 @@ fn accepted(source: &str) {
 fn a_proc_type_is_written_at_every_position() {
     let sink = "Proc({Str} Void {Log})";
     accepted(&with_l(&format!(
-        "proc emit takes {{line: Str sink: {sink}}} returns d: Void performs {{Log}} do \
+        "proc emit {{line: Str sink: {sink}}} d: Void performs {{Log}} do \
          return await (sink line) endproc"
     )));
     accepted(&with_l(&format!(
-        "fn pick takes {{m: Memory}} returns sink: {sink} do return procLambda takes \
+        "fn pick {{m: Memory}} sink: {sink} do return procLambda takes \
          {{line: Str}} returns d: Void performs {{Log}} do return await (Log.append m line) \
          endprocLambda endfn"
     )));
     accepted(&with_l(&format!(
-        "proc appendTo takes {{line: Str}} returns d: Void performs {{Log}} do \
+        "proc appendTo {{line: Str}} d: Void performs {{Log}} do \
          return await (Log.append (Memory lines = []) line) endproc\n\
-         fn keep returns r: I32 do let s: {sink} be appendTo endlet return 1i32 endfn"
+         fn keep {{}} r: I32 do let s: {sink} be appendTo endlet return 1i32 endfn"
     )));
     accepted(&with_l(&format!(
         "type Hooks of {{onLine: {sink}}} endtype\n\
@@ -67,7 +67,7 @@ fn a_proc_type_is_written_at_every_position() {
          return await (hooks.onLine \"x\") endproc"
     )));
     accepted(&with_l(&format!(
-        "proc each takes {{sinks: List({sink})}} returns d: Void do return void endproc"
+        "proc each {{sinks: List({sink})}} d: Void do return void endproc"
     )));
     accepted(&with_l(&format!(
         "type Sink of {sink} endtype\n\
@@ -75,7 +75,7 @@ fn a_proc_type_is_written_at_every_position() {
          let (Sink run) be sink endlet return await (run \"x\") endproc"
     )));
     accepted(&with_l(
-        "fn prepare takes {m: Memory} returns plan: (Intent Void {Log}) do \
+        "fn prepare {m: Memory} plan: (Intent Void {Log}) do \
          return (Log.append m \"x\") endfn",
     ));
 }
@@ -86,17 +86,17 @@ fn a_row_that_does_not_resolve_is_reported_at_every_position() {
     for (rest, nth) in [
         (
             format!(
-                "proc emit takes {{sink: {bad}}} returns d: Void do return void endproc"
+                "proc emit {{sink: {bad}}} d: Void do return void endproc"
             ),
             1,
         ),
         (
-            format!("fn pick returns sink: {bad} do return (pick) endfn"),
+            format!("fn pick {{}} sink: {bad} do return (pick) endfn"),
             1,
         ),
         (
             format!(
-                "fn keep takes {{s: (Proc {{Str}} Void)}} returns r: I32 do \
+                "fn keep takes {{s: (Proc {{Str}} Void)}} {{}} r: I32 do \
                  let t: {bad} be s endlet return 1i32 endfn"
             ),
             1,
@@ -104,7 +104,7 @@ fn a_row_that_does_not_resolve_is_reported_at_every_position() {
         (format!("type Hooks of {{onLine: {bad}}} endtype"), 1),
         (
             format!(
-                "proc each takes {{sinks: List({bad})}} returns d: Void do return void endproc"
+                "proc each {{sinks: List({bad})}} d: Void do return void endproc"
             ),
             1,
         ),
@@ -129,11 +129,11 @@ fn a_row_that_does_not_resolve_is_reported_at_every_position() {
 #[test]
 fn an_omitted_row_is_the_empty_row() {
     // `double` has the empty row, so it is a `Proc({I32} I32)`.
-    let source = "proc double takes {n: I32} returns twice: I32 do return (I32.add n n) endproc\n\
+    let source = "proc double {n: I32} twice: I32 do return (I32.add n n) endproc\n\
                   proc run returns r: I32 do let f: (Proc {I32} I32) be double endlet \
                   return await (f 2i32) endproc\n";
     accepted(source);
-    let source = "proc double takes {n: I32} returns twice: I32 do return (I32.add n n) endproc\n\
+    let source = "proc double {n: I32} twice: I32 do return (I32.add n n) endproc\n\
                   proc run returns r: I32 do let f: (Proc {I32} I32 {}) be double endlet \
                   return await (f 2i32) endproc\n";
     accepted(source);
@@ -144,7 +144,7 @@ fn an_omitted_row_is_the_empty_row() {
 #[test]
 fn a_row_written_as_the_result_is_suspicious() {
     let source = with_l(
-        "fn keep takes {s: (Proc {Str} {Log})} returns r: I32 do return 1i32 endfn",
+        "fn keep {s: (Proc {Str} {Log})} r: I32 do return 1i32 endfn",
     );
     assert_eq!(
         seen_in(&source),
@@ -154,7 +154,7 @@ fn a_row_written_as_the_result_is_suspicious() {
         )]
     );
     let source = with_l(
-        "fn keep takes {p: (Intent {Log Clock})} returns r: I32 do return 1i32 endfn",
+        "fn keep {p: (Intent {Log Clock})} r: I32 do return 1i32 endfn",
     );
     assert_eq!(
         seen_in(&source),
@@ -165,8 +165,8 @@ fn a_row_written_as_the_result_is_suspicious() {
     );
     // Read twice, as a parameter type is, it is reported once.
     let source = with_l(
-        "proc keep takes {s: (Proc {Str} {Log})} returns r: I32 do return 1i32 endproc\n\
-         proc run returns r: I32 do return 1i32 endproc",
+        "proc keep {s: (Proc {Str} {Log})} r: I32 do return 1i32 endproc\n\
+         proc run {} r: I32 do return 1i32 endproc",
     );
     assert_eq!(
         seen_in(&source),
@@ -180,18 +180,18 @@ fn a_row_written_as_the_result_is_suspicious() {
 #[test]
 fn a_row_that_is_written_or_a_result_that_is_no_row_is_not_suspicious() {
     accepted(&with_l(
-        "fn keep takes {s: (Proc {Str} {Log} {Log})} returns r: I32 do return 1i32 endfn",
+        "fn keep {s: (Proc {Str} {Log} {Log})} r: I32 do return 1i32 endfn",
     ));
     // A `returns` type is never reported.
     accepted(&with_l(
-        "fn pair takes {a: Memory} returns both: {Memory Memory} do return {a a} endfn",
+        "fn pair {a: Memory} both: {Memory Memory} do return {a a} endfn",
     ));
     // A component that is no operation interface.
     accepted(&with_l(
-        "fn keep takes {s: (Proc {Str} {Log Shown})} returns r: I32 do return 1i32 endfn",
+        "fn keep {s: (Proc {Str} {Log Shown})} r: I32 do return 1i32 endfn",
     ));
     accepted(&with_l(
-        "fn keep takes {s: (Proc {Str} {Memory})} returns r: I32 do return 1i32 endfn",
+        "fn keep {s: (Proc {Str} {Memory})} r: I32 do return 1i32 endfn",
     ));
 }
 
@@ -201,7 +201,7 @@ fn a_row_that_is_written_or_a_result_that_is_no_row_is_not_suspicious() {
 /// An anonymous `proc` of `Sink`'s parameters with the row `row`.
 fn sink_closure(row: &str) -> String {
     format!(
-        "proc takes {{line: Str}} returns d: Void {row} do \
+        "proc {{line: Str}} d: Void {row} do \
          return await (Log.append (Memory lines = []) line) endproc"
     )
 }
@@ -210,12 +210,12 @@ fn sink_closure(row: &str) -> String {
 fn an_argument_row_compares_exactly() {
     let exact = sink_closure("performs {Log}");
     accepted(&with_emit(&format!(
-        "proc run returns d: Void performs {{Log}} do return await (emit \"x\" {exact}) endproc"
+        "proc run {{}} d: Void performs {{Log}} do return await (emit \"x\" {exact}) endproc"
     )));
-    let wider = "proc takes {line: Str} returns d: Void performs {Log Clock} do \
+    let wider = "proc {line: Str} d: Void performs {Log Clock} do \
                  return await (Log.append (Memory lines = []) line) endproc";
     let source = with_emit(&format!(
-        "proc run returns d: Void performs {{Log}} do return await (emit \"x\" {wider}) endproc"
+        "proc run {{}} d: Void performs {{Log}} do return await (emit \"x\" {wider}) endproc"
     ));
     assert_eq!(
         seen_in(&source),
@@ -224,9 +224,9 @@ fn an_argument_row_compares_exactly() {
             at(&source, wider, 0)
         )]
     );
-    let narrower = "proc takes {line: Str} returns d: Void do return void endproc";
+    let narrower = "proc {line: Str} d: Void do return void endproc";
     let source = with_emit(&format!(
-        "proc run returns d: Void performs {{Log}} do return await (emit \"x\" {narrower}) \
+        "proc run {{}} d: Void performs {{Log}} do return await (emit \"x\" {narrower}) \
          endproc"
     ));
     assert_eq!(
@@ -238,10 +238,10 @@ fn an_argument_row_compares_exactly() {
     );
     // A procedure that performs less is wrapped in an anonymous `proc` that
     // declares the wider row, whose unused root is a warning.
-    let wrapped = "proc takes {line: Str} returns d: Void performs {Log} do \
+    let wrapped = "proc {line: Str} d: Void performs {Log} do \
                    return await (quiet line) endproc";
     let source = with_emit(&format!(
-        "proc run returns d: Void performs {{Log}} do return await (emit \"x\" {wrapped}) \
+        "proc run {{}} d: Void performs {{Log}} do return await (emit \"x\" {wrapped}) \
          endproc"
     ));
     let log = source
@@ -262,10 +262,10 @@ fn a_field_row_compares_exactly() {
                  proc appendTo takes {line: Str} returns d: Void performs {Log} do \
                  return await (Log.append (Memory lines = []) line) endproc\n";
     accepted(&with_emit(&format!(
-        "{hooks}fn make returns h: Hooks do return (Hooks onLine = appendTo) endfn"
+        "{hooks}fn make {{}} h: Hooks do return (Hooks onLine = appendTo) endfn"
     )));
     let source = with_emit(&format!(
-        "{hooks}fn make returns h: Hooks do return (Hooks onLine = quiet) endfn"
+        "{hooks}fn make {{}} h: Hooks do return (Hooks onLine = quiet) endfn"
     ));
     assert_eq!(
         seen_in(&source),
@@ -279,11 +279,11 @@ fn a_field_row_compares_exactly() {
 #[test]
 fn a_let_annotation_row_compares_exactly() {
     accepted(&with_l(
-        "fn prepare takes {m: Memory} returns r: I32 do \
+        "fn prepare {m: Memory} r: I32 do \
          let plan: (Intent Void {Log}) be (Log.append m \"x\") endlet return 1i32 endfn",
     ));
     let source = with_l(
-        "fn prepare takes {m: Memory} returns r: I32 do \
+        "fn prepare {m: Memory} r: I32 do \
          let plan: (Intent Void {}) be (Log.append m \"x\") endlet return 1i32 endfn",
     );
     assert_eq!(
@@ -297,16 +297,16 @@ fn a_let_annotation_row_compares_exactly() {
 
 #[test]
 fn a_row_compares_exactly_where_a_type_parameter_is_inferred() {
-    let call = "proc call(T) takes {f: (Proc {T} Void {Log}) x: T} returns d: Void \
+    let call = "proc call(T) {f: (Proc {T} Void {Log}) x: T} d: Void \
                 performs {Log} do return await (f x) endproc\n";
     accepted(&with_emit(&format!(
-        "{call}proc appendTo takes {{line: Str}} returns d: Void performs {{Log}} do \
+        "{call}proc appendTo {{line: Str}} d: Void performs {{Log}} do \
          return await (Log.append (Memory lines = []) line) endproc\n\
-         proc run returns d: Void performs {{Log}} do return await (call appendTo \"x\") \
+         proc run {{}} d: Void performs {{Log}} do return await (call appendTo \"x\") \
          endproc"
     )));
     let source = with_emit(&format!(
-        "{call}proc run returns d: Void performs {{Log}} do return await (call quiet \"x\") \
+        "{call}proc run {{}} d: Void performs {{Log}} do return await (call quiet \"x\") \
          endproc"
     ));
     assert_eq!(
@@ -324,25 +324,25 @@ fn a_row_compares_exactly_where_a_type_parameter_is_inferred() {
 #[test]
 fn a_named_proc_is_a_value_of_its_proc_type() {
     accepted(&with_emit(
-        "proc appendTo takes {line: Str} returns d: Void performs {Log} do \
+        "proc appendTo {line: Str} d: Void performs {Log} do \
          return await (Log.append (Memory lines = []) line) endproc\n\
-         proc run returns d: Void performs {Log} do return await (emit \"x\" appendTo) endproc",
+         proc run {} d: Void performs {Log} do return await (emit \"x\" appendTo) endproc",
     ));
     accepted(&with_emit(
-        "type Out of {n: I32} proc write takes {line: Str} returns d: Void performs {Log} do \
+        "type Out of {n: I32} proc write {line: Str} d: Void performs {Log} do \
          return await (Log.append (Memory lines = []) line) endproc endtype\n\
-         proc run returns d: Void performs {Log} do return await (emit \"x\" Out.write) \
+         proc run {} d: Void performs {Log} do return await (emit \"x\" Out.write) \
          endproc",
     ));
     // A contract `proc` member at a closed receiver has the member's row.
     accepted(&with_l(
-        "proc run takes {m: Memory} returns d: Void performs {Log} do \
+        "proc run {m: Memory} d: Void performs {Log} do \
          let f: (Proc {Memory Str} Void {Log}) be Log.append endlet \
          return await (f m \"x\") endproc",
     ));
     // A `proc` value captured in a closure.
     accepted(&with_emit(
-        "proc run returns d: Void performs {Log} do \
+        "proc run {} d: Void performs {Log} do \
          let s: (Proc {Str} Void {Log}) be note2 endlet \
          let g be procLambda takes {line: Str} returns d: Void performs {Log} do \
          return await (s line) endprocLambda endlet \
@@ -356,9 +356,9 @@ fn a_named_proc_is_a_value_of_its_proc_type() {
 fn a_proc_value_of_another_row_is_refused_at_every_value_position() {
     // A member of a type with the empty row.
     let source = with_emit(
-        "type Out of {n: I32} proc write takes {line: Str} returns d: Void do \
+        "type Out of {n: I32} proc write {line: Str} d: Void do \
          return void endproc endtype\n\
-         proc run returns d: Void performs {Log} do return await (emit \"x\" Out.write) \
+         proc run {} d: Void performs {Log} do return await (emit \"x\" Out.write) \
          endproc",
     );
     assert_eq!(
@@ -370,7 +370,7 @@ fn a_proc_value_of_another_row_is_refused_at_every_value_position() {
     );
     // A contract `proc` member keeps its complete row.
     let source = with_l(
-        "proc run takes {m: Memory} returns d: Void do \
+        "proc run {m: Memory} d: Void do \
          let f: (Proc {Memory Str} Void) be Log.append endlet \
          return await (f m \"x\") endproc",
     );
@@ -384,7 +384,7 @@ fn a_proc_value_of_another_row_is_refused_at_every_value_position() {
     // A procedure value captured in an anonymous `proc` whose row omits the
     // value's: the hop through the captured name is indirect.
     let source = with_emit(
-        "proc run returns d: Void do \
+        "proc run {} d: Void do \
          let s: (Proc {Str} Void {Log}) be note2 endlet \
          let g be procLambda takes {line: Str} returns d: Void do \
          return await (s line) endprocLambda endlet return void endproc\n\
@@ -408,12 +408,12 @@ fn a_proc_value_of_another_row_is_refused_at_every_value_position() {
 #[test]
 fn a_named_proc_value_follows_the_rules_of_fn_values() {
     // A bare `requires` is refused at the conversion, related to the guard.
-    let call = "proc call takes {f: (Proc {I32} Void)} returns d: Void do \
+    let call = "proc call {f: (Proc {I32} Void)} d: Void do \
                 return await (f 1i32) endproc\n";
     let source = format!(
-        "{call}proc pos takes {{n: I32}} returns d: Void \
+        "{call}proc pos {{n: I32}} d: Void \
          requires (Ordered.greater n 0i32) do return void endproc\n\
-         proc run returns d: Void do return await (call pos) endproc\n"
+         proc run {{}} d: Void do return await (call pos) endproc\n"
     );
     assert_eq!(
         seen_in(&source),
@@ -429,15 +429,15 @@ fn a_named_proc_value_follows_the_rules_of_fn_values() {
     );
     // A guard with `else` travels with the value.
     accepted(&format!(
-        "{call}proc pos takes {{n: I32}} returns d: Void \
+        "{call}proc pos {{n: I32}} d: Void \
          requires (Ordered.greater n 0i32) else void do return void endproc\n\
-         proc run returns d: Void do return await (call pos) endproc\n"
+         proc run {{}} d: Void do return await (call pos) endproc\n"
     ));
 }
 #[test]
 fn a_proc_with_a_mismatched_row_is_no_value_of_the_type() {
     let source = with_emit(
-        "proc run returns d: Void performs {Log} do return await (emit \"x\" quiet) endproc",
+        "proc run {} d: Void performs {Log} do return await (emit \"x\" quiet) endproc",
     );
     assert_eq!(
         seen_in(&source),
@@ -455,13 +455,13 @@ fn building_an_anonymous_proc_performs_nothing() {
     // The `fn` builds the closure and performs nothing; the closure's own
     // `await` contributes to its own row.
     accepted(&with_l(
-        "fn pick takes {m: Memory} returns sink: (Proc {Str} Void {Log}) do \
+        "fn pick {m: Memory} sink: (Proc {Str} Void {Log}) do \
          let s be procLambda takes {line: Str} returns d: Void performs {Log} do \
          return await (Log.append m line) endprocLambda endlet return s endfn",
     ));
     // In a `proc` with the empty row, building it is no `await`.
     accepted(&with_l(
-        "proc build takes {m: Memory} returns r: I32 do \
+        "proc build {m: Memory} r: I32 do \
          let s be procLambda takes {line: Str} returns d: Void performs {Log} do \
          return await (Log.append m line) endprocLambda endlet return 1i32 endproc",
     ));
@@ -470,7 +470,7 @@ fn building_an_anonymous_proc_performs_nothing() {
 #[test]
 fn an_anonymous_proc_lowers_to_a_closure_of_its_proc_type() {
     let source = with_l(
-        "fn pick takes {m: Memory} returns sink: (Proc {Str} Void {Log}) do \
+        "fn pick {m: Memory} sink: (Proc {Str} Void {Log}) do \
          return procLambda takes {line: Str} returns d: Void performs {Log} do \
          return await (Log.append m line) endprocLambda endfn",
     );
@@ -523,7 +523,7 @@ fn closure_of(node: &Node) -> Option<Type> {
 #[test]
 fn a_callback_contributes_its_row_marked_indirect() {
     let source = format!(
-        "{L}proc emit takes {{line: Str sink: (Proc {{Str}} Void {{Log}})}} returns d: Void \
+        "{L}proc emit takes {{line: Str sink: (Proc {{Str}} Void {{Log}})}} {{}} d: Void \
          do return await (sink line) endproc\n"
     );
     let result = check_source(SOURCE, &source);
@@ -555,11 +555,11 @@ fn a_callback_contributes_its_row_marked_indirect() {
 #[test]
 fn a_returned_plan_is_built_not_tail_called() {
     let source = with_l(
-        "fn prepare takes {m: Memory} returns plan: (Intent Void {Log}) do \
+        "fn prepare {m: Memory} plan: (Intent Void {Log}) do \
          return (Log.append m \"x\") endfn\n\
          fn twice takes {n: I32} returns plan: (Intent I32) do return (double n) endfn\n\
          proc double takes {n: I32} returns r: I32 do return (I32.add n n) endproc\n\
-         proc main returns r: I32 do return await (twice 2i32) endproc",
+         proc main {} r: I32 do return await (twice 2i32) endproc",
     );
     accepted(&source);
 }
@@ -571,13 +571,13 @@ fn a_returned_plan_is_built_not_tail_called() {
 #[test]
 fn an_awaited_callback_and_a_captured_local_check() {
     accepted(
-        "proc double takes {n: I32} returns r: I32 do return (I32.add n n) endproc\n\
+        "proc double {n: I32} r: I32 do return (I32.add n n) endproc\n\
          proc apply takes {f: (Proc {I32} I32) n: I32} returns r: I32 do \
          let a be await (f n) endlet return await (f a) endproc\n\
          fn adder takes {k: I32} returns f: (Proc {I32} I32) do \
          return procLambda takes {n: I32} returns r: I32 do return (I32.add n k) endprocLambda \
          endfn\n\
-         proc run returns r: I32 do return await (apply (adder 1i32) 2i32) endproc\n",
+         proc run {} r: I32 do return await (apply (adder 1i32) 2i32) endproc\n",
     );
 }
 // The last statement of a body whose value is not used: "An expression
@@ -587,11 +587,11 @@ fn an_awaited_callback_and_a_captured_local_check() {
 // and the `else` of a `let` leaves on every path.
 
 /// `count`, a `fn` whose result is `I32`.
-const COUNT: &str = "fn count returns n: I32 do return 1i32 endfn\n";
+const COUNT: &str = "fn count {} n: I32 do return 1i32 endfn\n";
 
 #[test]
 fn the_last_statement_of_a_fn_or_a_proc_body_is_a_statement() {
-    let source = format!("{COUNT}fn run returns d: Void do (count) endfn\n");
+    let source = format!("{COUNT}fn run {{}} d: Void do (count) endfn\n");
     assert_eq!(
         seen_in(&source),
         [
@@ -599,7 +599,7 @@ fn the_last_statement_of_a_fn_or_a_proc_body_is_a_statement() {
             error(DiagnosticCode::TypeMissingReturn, at(&source, "count()", 0)),
         ]
     );
-    let source = format!("{COUNT}proc run returns d: Void do (count) endproc\n");
+    let source = format!("{COUNT}proc run {{}} d: Void do (count) endproc\n");
     assert_eq!(
         seen_in(&source),
         [
@@ -608,8 +608,8 @@ fn the_last_statement_of_a_fn_or_a_proc_body_is_a_statement() {
         ]
     );
     // A plan whose `await` was forgotten, last in a `proc` body.
-    let source = "proc one returns n: I32 do return 1i32 endproc\n\
-                  proc run returns n: I32 do (one) endproc\n";
+    let source = "proc one {} n: I32 do return 1i32 endproc\n\
+                  proc run {} n: I32 do (one) endproc\n";
     assert_eq!(
         seen_in(source),
         [
@@ -644,7 +644,7 @@ fn the_last_statement_of_a_test_body_is_a_statement() -> Result<(), String> {
 #[test]
 fn the_last_statement_of_a_let_fallback_is_a_statement() {
     let source = format!(
-        "{COUNT}fn run takes {{o: Option(I32)}} returns r: I32 do \
+        "{COUNT}fn run {{o: Option(I32)}} r: I32 do \
          let (Option.some value = v) be o else (count) endlet return v endfn\n"
     );
     // One fault at the statement, which is the whole fallback: the fallback
@@ -659,7 +659,7 @@ fn the_last_statement_of_a_let_fallback_is_a_statement() {
     // With two statements the fallback is a span of its own, and both are
     // reported.
     let source = format!(
-        "{COUNT}fn run takes {{o: Option(I32)}} returns r: I32 do \
+        "{COUNT}fn run {{o: Option(I32)}} r: I32 do \
          let (Option.some value = v) be o else let _ be 0i32 endlet (count) endlet \
          return v endfn\n"
     );
@@ -678,18 +678,18 @@ fn the_last_statement_of_a_let_fallback_is_a_statement() {
 #[test]
 fn the_last_statement_of_a_branch_whose_value_is_used_gives_it() {
     accepted(&format!(
-        "{COUNT}fn run takes {{go: Bool}} returns r: I32 do \
+        "{COUNT}fn run {{go: Bool}} r: I32 do \
          return if go do (count) else 2i32 endif endfn\n"
     ));
     accepted(&format!(
-        "{COUNT}fn run returns r: I32 do let a be block let b be 1i32 endlet (count) endblock \
+        "{COUNT}fn run {{}} r: I32 do let a be block let b be 1i32 endlet (count) endblock \
          endlet return a endfn\n"
     ));
 }
 
 #[test]
 fn reversed_aliases_reach_the_same_guard_constant() {
-    let mut code = String::from("fn main returns r: I32 do return a0 endfn\n");
+    let mut code = String::from("fn main {} r: I32 do return a0 endfn\n");
     for i in 0..128 {
         code.push_str(&format!("let a{i}: I32 be a{} endlet\n", i + 1));
     }

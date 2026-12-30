@@ -1,5 +1,5 @@
 fn main
-  returns r: {Str Str Str Str Str Str}
+  {} r: {Str Str Str Str Str Str}
   do
     let zero: F64 be 0.0f64 endlet
     let a: Str be (From.convert (F64.div zero zero)) endlet

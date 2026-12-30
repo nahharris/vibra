@@ -3,8 +3,7 @@ use @app.source.Source
 use @app.square.Square
 
 fn firstOf(T)
-  takes {value: T}
-  returns n: I32
+  {value: T} n: I32
   given {T: (Source Item = I32)}
   visibility @public
   do
@@ -12,7 +11,7 @@ fn firstOf(T)
 endfn
 
 fn total
-  returns n: I32
+  {} n: I32
   visibility @public
   do
     return (firstOf (Square 1i32))

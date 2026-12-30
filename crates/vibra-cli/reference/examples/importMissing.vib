@@ -1,6 +1,6 @@
 // `RelativePath` is not a prelude name: it needs its `use`.
 fn root
-  returns path: Bool
+  {} path: Bool
   do
     return match (RelativePath [])
       case (Result.ok value = _)

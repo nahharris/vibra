@@ -1,4 +1,4 @@
-fn f returns r: I32 visibility @public do
+fn f {} r: I32 visibility @public do
   let a0 be 1i32 endlet
   let a1 be (I32.add a0 1i32) endlet
   let a2 be (I32.add a1 1i32) endlet

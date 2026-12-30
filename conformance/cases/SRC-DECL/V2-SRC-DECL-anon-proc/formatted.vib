@@ -1,7 +1,6 @@
 let p: (Proc {Str} Void {Out}) be
   procLambda
-    takes {s: Str}
-    returns r: Void
+    {s: Str} r: Void
     performs {Out}
     do
       return void

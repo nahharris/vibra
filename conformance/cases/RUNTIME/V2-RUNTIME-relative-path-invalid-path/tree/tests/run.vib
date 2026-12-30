@@ -5,8 +5,7 @@ use @std.fs.RelativePath
 use @std.policy.ScopeError
 
 fn outcome
-  takes {names: (List Str)}
-  returns found: Str
+  {names: (List Str)} found: Str
   do
     match (RelativePath names)
       case (Result.err error = (ScopeError.invalidPath))
@@ -19,7 +18,7 @@ fn outcome
 endfn
 
 test "invalidPath"
-  do
+  {} do
     (assert.equal "invalidPath" (outcome [".."]))
     (assert.equal "invalidPath" (outcome ["a" "NUL.txt"]))
     (assert.equal "ok" (outcome ["a.txt"]))

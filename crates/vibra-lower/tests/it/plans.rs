@@ -198,7 +198,7 @@ fn construction_emits_no_transfer() {
 /// and invocation identity": "A `requires … else` runs on each one."
 #[test]
 fn a_guard_runs_at_each_await() {
-    let declarations = "proc guarded takes {n: U8} returns r: U8
+    let declarations = "proc guarded {n: U8} r: U8
         requires (isOne n) else 7u8
         do let _ be (probe) endlet return n endproc";
     for (body, result, entered) in [
@@ -397,7 +397,7 @@ fn an_entry_that_is_a_procedure() {
         ("ensures isOne(r) else 9u8", 9),
     ] {
         let program = lower_source(&format!(
-            "{COMMON} proc sample returns r: U8 {guards} do return 3u8 endproc"
+            "{COMMON} proc sample {{}} r: U8 {guards} do return 3u8 endproc"
         ));
         assert!(
             program
@@ -452,7 +452,7 @@ fn propagation_inspects_an_await_before_running_the_next_plan() {
 #[test]
 fn divergence_selects_only_the_live_procedure() {
     let code = lower_source(
-        "fn loopForever returns r: Never do return (loopForever) endfn
+        "fn loopForever {} r: Never do return (loopForever) endfn
          proc spin returns r: Never do return (loopForever) endproc
          proc selected returns r: U8 do return 7u8 endproc
          proc sample returns r: (List U8) do
@@ -487,7 +487,7 @@ fn fallback_awaits_one_subject_and_only_the_selected_procedure() {
     for (pass, selected, expected) in [("true", "success", 7), ("false", "failure", 3)]
     {
         let program = lower_source(&format!(
-            "proc subject takes {{pass: Bool}} returns r: (Option U8) do
+            "proc subject {{pass: Bool}} r: (Option U8) do
                if pass do return (Option.some value = 7u8) else return (Option.none) endif
              endproc
              proc success takes {{n: U8}} returns r: U8 do return n endproc

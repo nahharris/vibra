@@ -1,15 +1,13 @@
 interface Log
   proc append
-    takes {log: Self entry: Str}
-    returns done: Void
+    {log: Self entry: Str} done: Void
   endproc
 endinterface
 
 type Memory of {lines: (List Str)}
   impl Log
     proc append
-      takes {log: Self entry: Str}
-      returns done: Void
+      {log: Self entry: Str} done: Void
       do
         return void
     endproc

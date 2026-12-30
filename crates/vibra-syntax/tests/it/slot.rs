@@ -14,7 +14,7 @@ use vibra_syntax::source::keyword::{
 };
 use vibra_syntax::{CstNode, Document, SyntaxKind, parse_source};
 
-const MATH: &str = "use @std.str\n\nfn double takes {n: I32} returns twice: I32 do\n  return (I32.add n n)\nendfn\n";
+const MATH: &str = "use @std.str\n\nfn double {n: I32} twice: I32 do\n  return (I32.add n n)\nendfn\n";
 
 fn fn_section(keyword: &'static str) -> SlotKind {
     SlotKind::Section {
@@ -67,7 +67,7 @@ fn a_body_is_the_section_with_its_keyword() {
 /// closes the host early; it is the token after the node.
 #[test]
 fn a_text_that_closes_early_is_rejected_at_the_closer() {
-    let text = "return 1i32 endfn fn evil returns n: I32 do return 2i32";
+    let text = "return 1i32 endfn fn evil {} n: I32 do return 2i32";
     let at = text.find("endfn").unwrap();
     assert_eq!(
         faults(fn_section("do"), text),
@@ -89,7 +89,7 @@ fn a_section_where_a_statement_belongs_is_rejected() {
 /// `V2-TOOL-edit-replace-text-two-declarations-syntax`.
 #[test]
 fn two_declarations_are_rejected_at_the_second() {
-    let text = "fn a returns r: I32 do return 1i32 endfn fn b returns r: I32 do return 2i32 endfn";
+    let text = "fn a {} r: I32 do return 1i32 endfn fn b {} r: I32 do return 2i32 endfn";
     let second = text.rfind("fn b").unwrap();
     assert_eq!(
         faults(
@@ -162,18 +162,18 @@ fn the_empty_text_is_an_empty_module_and_an_empty_body() {
 fn atk_edit_slot_parse_consumes_all() {
     let declaration = |opener, owner| SlotKind::Declaration { opener, owner };
     let valid: &[(SlotKind, &str)] = &[
-        (SlotKind::Module, "fn a returns r: I32 do return 1i32 endfn"),
+        (SlotKind::Module, "fn a {} r: I32 do return 1i32 endfn"),
         (
             declaration("fn", Owner::Module),
-            "fn a returns r: I32 do return 1i32 endfn",
+            "fn a {} r: I32 do return 1i32 endfn",
         ),
         (
             declaration("fn", Owner::Type),
-            "fn a takes {u: Self} returns r: I32 do return 1i32 endfn",
+            "fn a {u: Self} r: I32 do return 1i32 endfn",
         ),
         (
             declaration("proc", Owner::Impl),
-            "proc a returns r: I32 do return 1i32 endproc",
+            "proc a {} r: I32 do return 1i32 endproc",
         ),
         (declaration("type", Owner::Module), "type T of I32 endtype"),
         (declaration("type", Owner::Interface), "type Item endtype"),
@@ -217,13 +217,13 @@ fn atk_edit_slot_parse_consumes_all() {
         ),
         (
             SlotKind::Items { container: "type" },
-            "case a fn f returns r: I32 do return 1i32 endfn",
+            "case a fn f {} r: I32 do return 1i32 endfn",
         ),
         (
             SlotKind::Items {
                 container: "interface",
             },
-            "fn f returns r: I32 endfn",
+            "fn f {} r: I32 endfn",
         ),
         (
             SlotKind::Items {
@@ -273,7 +273,7 @@ fn a_body_is_composed_in_place() {
     );
     assert_eq!(
         text,
-        "use @std.str\n\nfn double takes {n: I32} returns twice: I32 do return (I32.mul n 2i32)\nendfn\n"
+        "use @std.str\n\nfn double {n: I32} twice: I32 do return (I32.mul n 2i32)\nendfn\n"
     );
     assert!(parse_source(None, text.as_bytes()).diagnostics().is_empty());
 }
@@ -355,7 +355,7 @@ fn atk_edit_slot_places_section() {
     };
     let text = composed.document().text().unwrap();
     assert_eq!(shape(&parse_source(None, text.as_bytes())), Ok(()));
-    let misplaced = "use @std.str\n\nfn double takes {n: I32} returns twice: I32 do\n  return (I32.add n n)\nrequires (Ordered.greater n 0i32)\nendfn\n";
+    let misplaced = "use @std.str\n\nfn double {n: I32} twice: I32 do\n  return (I32.add n n)\nrequires (Ordered.greater n 0i32)\nendfn\n";
     assert!(shape(&parse_source(None, misplaced.as_bytes())).is_err());
 }
 
@@ -365,7 +365,7 @@ fn atk_edit_slot_places_section() {
 #[test]
 fn items_are_inserted_in_their_place() {
     let source =
-        "// imports\nuse @std.text\n\nfn f returns r: I32 do return 1i32 endfn\n";
+        "// imports\nuse @std.text\n\nfn f {} r: I32 do return 1i32 endfn\n";
     let document = parse_source(None, source.as_bytes());
     let root = document.root().unwrap().span();
     let first = parse(
@@ -405,14 +405,14 @@ fn items_are_inserted_in_their_place() {
         SlotKind::Items {
             container: "module",
         },
-        "fn g returns r: I32 do return 2i32 endfn",
+        "fn g {} r: I32 do return 2i32 endfn",
     )
     .unwrap();
     let two = parse(
         SlotKind::Items {
             container: "module",
         },
-        "fn h returns r: I32 do return 3i32 endfn",
+        "fn h {} r: I32 do return 3i32 endfn",
     )
     .unwrap();
     let text = composed_text(
@@ -449,14 +449,14 @@ fn items_are_inserted_in_their_place() {
 /// The construct that encloses a section, and the owner of a member.
 #[test]
 fn the_enclosing_construct_names_the_owner() {
-    let source = "type User of {name: Str}\n  impl Printable\n    fn render takes {value: Self} returns text: Str do return value.name endfn\n  endimpl\nendtype\n";
+    let source = "type User of {name: Str}\n  impl Printable\n    fn render {value: Self} text: Str do return value.name endfn\n  endimpl\nendtype\n";
     let document = parse_source(None, source.as_bytes());
     let body = span_of(source, "do return value.name");
     let found = enclosing(&document, body).unwrap();
     assert_eq!((found.opener, found.owner), ("fn", Owner::Impl));
     let member = span_of(
         source,
-        "fn render takes {value: Self} returns text: Str do return value.name endfn",
+        "fn render {value: Self} text: Str do return value.name endfn",
     );
     let found = enclosing(&document, member).unwrap();
     assert_eq!((found.opener, found.owner), ("impl", Owner::Type));
@@ -499,7 +499,7 @@ fn every_construct_and_section_of_the_tables_has_a_host() {
 /// changed, breaks it.
 #[test]
 fn the_shape_is_the_slots_and_the_comments() {
-    let source = "fn f returns r: I32 do\n  // first\n  return 1i32\nendfn\n";
+    let source = "fn f {} r: I32 do\n  // first\n  return 1i32\nendfn\n";
     let document = parse_source(None, source.as_bytes());
     let fragment = parse(fn_section("do"), "// first\nreturn 2i32").unwrap();
     let span = span_of(source, "do\n  // first\n  return 1i32");
@@ -527,12 +527,12 @@ fn the_shape_is_the_slots_and_the_comments() {
     assert_eq!(shape(&reread), Ok(()));
     let moved = parse_source(
         None,
-        b"fn f returns r: I32 do\n  return 2i32\n  // first\nendfn\n",
+        b"fn f {} r: I32 do\n  return 2i32\n  // first\nendfn\n",
     );
     assert!(shape(&moved).is_err());
     let changed = parse_source(
         None,
-        b"fn f returns r: I32 do\n  // first\n  return 3i32\nendfn\n",
+        b"fn f {} r: I32 do\n  // first\n  return 3i32\nendfn\n",
     );
     assert!(shape(&changed).is_err());
     let wrong = same_shape(
@@ -921,9 +921,9 @@ const OPERANDS: &[(&str, &str)] = &[
 /// What a text may carry after a section's operand in the rows of RE-07:
 /// a member `fn`, a member `proc`, an `impl` block, and a `case`.
 const AFTER_OPERAND: &[&str] = &[
-    "fn evil returns n: I32 do return 2i32 endfn",
-    "proc evil returns n: I32 do return 2i32 endproc",
-    "impl Printable fn render takes {value: Self} returns text: Str do return \"\" endfn endimpl",
+    "fn evil {} n: I32 do return 2i32 endfn",
+    "proc evil {} n: I32 do return 2i32 endproc",
+    "impl Printable fn render {value: Self} text: Str do return \"\" endfn endimpl",
     "case evil {n: I32}",
 ];
 

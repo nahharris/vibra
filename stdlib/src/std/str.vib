@@ -12,43 +12,37 @@ type Str of (List Char)
   role @str
   visibility @public
   fn length
-    takes {value: Self}
-    returns count: U64
+    {value: Self} count: U64
     visibility @public
     external @compiler
     symbol "str.length"
   endfn
   fn concat
-    takes {left: Self right: Self}
-    returns joined: Self
+    {left: Self right: Self} joined: Self
     visibility @public
     external @compiler
     symbol "str.concat"
   endfn
   fn slice
-    takes {value: Self start: U64 end: U64}
-    returns part: (Option Self)
+    {value: Self start: U64 end: U64} part: (Option Self)
     visibility @public
     external @compiler
     symbol "str.slice"
   endfn
   fn toUtf8
-    takes {value: Self}
-    returns encoded: Bytes
+    {value: Self} encoded: Bytes
     visibility @public
     external @compiler
     symbol "str.toUtf8"
   endfn
   fn fromUtf8
-    takes {encoded: Bytes}
-    returns decoded: (Result Self ConversionError)
+    {encoded: Bytes} decoded: (Result Self ConversionError)
     visibility @public
     external @compiler
     symbol "str.fromUtf8"
   endfn
   fn trim
-    takes {value: Self}
-    returns trimmed: Self
+    {value: Self} trimmed: Self
     visibility @public
     do
       let (Str scalars) be value endlet
@@ -61,16 +55,14 @@ type Str of (List Char)
   endfn
   impl Equatable
     fn equal
-      takes {left: Self right: Self}
-      returns same: Bool
+      {left: Self right: Self} same: Bool
       external @compiler
       symbol "str.equal"
     endfn
   endimpl
   impl Ordered
     fn compare
-      takes {left: Self right: Self}
-      returns order: Ordering
+      {left: Self right: Self} order: Ordering
       do
         return (compareLexicographic left right)
     endfn
@@ -78,8 +70,7 @@ type Str of (List Char)
   impl Iter
     type Item of Char endtype
     fn next
-      takes {value: Self}
-      returns step: (Option {Item Self})
+      {value: Self} step: (Option {Item Self})
       do
         let (Str scalars) be value endlet
         let (Option.some value = {first rest}) be (Iter.next scalars) else
@@ -90,80 +81,70 @@ type Str of (List Char)
   endimpl
   impl (From I8)
     fn convert
-      takes {value: I8}
-      returns converted: Self
+      {value: I8} converted: Self
       external @compiler
       symbol "i8.toStr"
     endfn
   endimpl
   impl (From I16)
     fn convert
-      takes {value: I16}
-      returns converted: Self
+      {value: I16} converted: Self
       external @compiler
       symbol "i16.toStr"
     endfn
   endimpl
   impl (From I32)
     fn convert
-      takes {value: I32}
-      returns converted: Self
+      {value: I32} converted: Self
       external @compiler
       symbol "i32.toStr"
     endfn
   endimpl
   impl (From I64)
     fn convert
-      takes {value: I64}
-      returns converted: Self
+      {value: I64} converted: Self
       external @compiler
       symbol "i64.toStr"
     endfn
   endimpl
   impl (From U8)
     fn convert
-      takes {value: U8}
-      returns converted: Self
+      {value: U8} converted: Self
       external @compiler
       symbol "u8.toStr"
     endfn
   endimpl
   impl (From U16)
     fn convert
-      takes {value: U16}
-      returns converted: Self
+      {value: U16} converted: Self
       external @compiler
       symbol "u16.toStr"
     endfn
   endimpl
   impl (From U32)
     fn convert
-      takes {value: U32}
-      returns converted: Self
+      {value: U32} converted: Self
       external @compiler
       symbol "u32.toStr"
     endfn
   endimpl
   impl (From U64)
     fn convert
-      takes {value: U64}
-      returns converted: Self
+      {value: U64} converted: Self
       external @compiler
       symbol "u64.toStr"
     endfn
   endimpl
   impl (From F32)
     fn convert
-      takes {value: F32}
-      returns converted: Self
+      {value: F32} converted: Self
       external @compiler
       symbol "f32.toStr"
     endfn
   endimpl
   impl (From F64)
     fn convert
-      takes {value: F64}
-      returns converted: Self
+      {value: F64} converted: Self
       external @compiler
       symbol "f64.toStr"
     endfn
@@ -172,8 +153,7 @@ endtype
 
 // The scalars after the longest prefix of ASCII whitespace.
 fn withoutLeadingWhitespace
-  takes {scalars: (List Char)}
-  returns rest: (List Char)
+  {scalars: (List Char)} rest: (List Char)
   do
     let (Option.some value = {first rest}) be (Iter.next scalars) else
       return scalars
@@ -189,8 +169,7 @@ endfn
 // the count of scalars seen, and the count up to the last one that is not
 // whitespace.
 fn throughLastNonWhitespace
-  takes {seen: {U64 U64} scalar: Char}
-  returns next: {U64 U64}
+  {seen: {U64 U64} scalar: Char} next: {U64 U64}
   do
     let {count end} be seen endlet
     let counted be (U64.add count 1u64) endlet

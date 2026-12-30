@@ -1,8 +1,7 @@
-fn main returns r: I32 do return 1i32 endfn
+fn main {} r: I32 do return 1i32 endfn
 
 fn show(U)
-  takes {v: U}
-  returns r: Str
+  {v: U} r: Str
   given {U: Printable}
   do
     return (Printable.render v)
@@ -10,16 +9,14 @@ endfn
 
 interface Printable
   fn render
-    takes {value: Self}
-    returns text: Str
+    {value: Self} text: Str
   endfn
 endinterface
 
 type Box(T) of T
   impl Printable
     fn render
-      takes {value: Self}
-      returns text: Str
+      {value: Self} text: Str
       do
         return (show (Box value))
     endfn

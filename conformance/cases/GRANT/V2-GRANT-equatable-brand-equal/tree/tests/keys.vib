@@ -8,23 +8,21 @@ use @std.fs.DirReadText
 type Key of {reader: DirReadText rank: I32}
   impl Equatable
     fn equal
-      takes {left: Self right: Self}
-      returns same: Bool
+      {left: Self right: Self} same: Bool
       do
         return (Equatable.equal left.rank right.rank)
     endfn
   endimpl
   impl Ordered
     fn compare
-      takes {left: Self right: Self}
-      returns order: Ordering
+      {left: Self right: Self} order: Ordering
       do
         return (Ordered.compare left.rank right.rank)
     endfn
   endimpl
 endtype
 test "equal"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld}
   do
     let {readText = reader} be await (TestWorld.directory world) endlet

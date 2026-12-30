@@ -23,7 +23,7 @@ fn uncovered(source: &str) -> Vec<String> {
 /// A function matching a `Shape` with `arms`.
 fn shape_match(arms: &str) -> String {
     format!(
-        "{SHAPE}fn f takes {{s: Shape}} returns r: I32 do \
+        "{SHAPE}fn f {{s: Shape}} r: I32 do \
          return match s {arms} endmatch endfn\n"
     )
 }
@@ -63,19 +63,19 @@ fn first_uncovered_shape_in_declaration_order() {
 #[test]
 fn nested_and_product_shapes_are_spelled() {
     let source = format!(
-        "{SHAPE}fn f takes {{o: Option(Shape)}} returns r: I32 do return match o \
+        "{SHAPE}fn f {{o: Option(Shape)}} r: I32 do return match o \
          case (Option.some value = (Shape.circle radius = r)) r \
          case (Option.some value = (Shape.square side = s)) s \
          case (Option.none) 0i32 endmatch endfn\n"
     );
     assert_eq!(uncovered(&source), ["Option.some(value: Shape.empty())"]);
-    let source = "fn f takes {t: {Bool Bool}} returns r: I32 do return match t \
+    let source = "fn f {t: {Bool Bool}} r: I32 do return match t \
                   case {true _} 1i32 case {false true} 2i32 endmatch endfn\n";
     assert_eq!(uncovered(source), ["{Bool.false() Bool.false()}"]);
-    let source = "fn f takes {t: {a: I32 b: Bool}} returns r: I32 do return match t \
+    let source = "fn f {t: {a: I32 b: Bool}} r: I32 do return match t \
                   case {b = true} 1i32 endmatch endfn\n";
     assert_eq!(uncovered(source), ["{a: _ b: Bool.false()}"]);
-    let source = "fn f takes {l: (List I32)} returns r: I32 do return match l \
+    let source = "fn f {l: (List I32)} r: I32 do return match l \
                   case [] 0i32 case [a] a endmatch endfn\n";
     assert_eq!(uncovered(source), ["[_ _]"]);
 }
@@ -88,7 +88,7 @@ fn nested_and_product_shapes_are_spelled() {
 fn a_list_witness_names_an_uncovered_length() {
     let list = |arms: &str| {
         format!(
-            "fn f takes {{xs: List(U8)}} returns r: U8 do return match xs {arms} endmatch endfn\n"
+            "fn f {{xs: List(U8)}} r: U8 do return match xs {arms} endmatch endfn\n"
         )
     };
     assert_eq!(uncovered(&list("case [] 0u8")), ["[_]"]);
@@ -96,10 +96,10 @@ fn a_list_witness_names_an_uncovered_length() {
     assert_eq!(uncovered(&list("case [x] x")), ["[]"]);
     assert_eq!(uncovered(&list("case [] 0u8 case [1u8] 1u8")), ["[_]"]);
     assert_eq!(uncovered(&list("case [] 0u8 case [x _ _] x")), ["[_]"]);
-    let source = "fn f takes {xs: (List (List U8))} returns r: U8 do return match xs \
+    let source = "fn f {xs: (List (List U8))} r: U8 do return match xs \
                   case [] 0u8 case [[]] 1u8 endmatch endfn\n";
     assert_eq!(uncovered(source), ["[[_]]"]);
-    let source = "fn f takes {xs: (List Never)} returns r: U8 do return match xs \
+    let source = "fn f {xs: (List Never)} r: U8 do return match xs \
                   case [] 0u8 endmatch endfn\n";
     assert_eq!(uncovered(source), Vec::<String>::new());
 }
@@ -133,7 +133,7 @@ fn unreachable_arms_relate_the_earliest_covering_arm() {
             vec![at(&source, "Shape.square(side: _)", 0)]
         )]
     );
-    let source = "fn f takes {x: (Result I32 Never)} returns r: I32 do return match x \
+    let source = "fn f {x: (Result I32 Never)} r: I32 do return match x \
                   case (Result.ok value = v) v case (Result.err error = _) 0i32 endmatch endfn\n";
     let result = check_source(SOURCE, source);
     let found = result
@@ -177,7 +177,7 @@ fn bool_product(width: usize) -> String {
         arms.push_str(&format!(" case {{{components}}} 1i32"));
     }
     format!(
-        "fn f takes {{t: {{{ty}}}}} returns r: I32 do return match t{arms} \
+        "fn f takes {{t: {{{ty}}}}} {{}} r: I32 do return match t{arms} \
          case _ 0i32 endmatch endfn\n"
     )
 }
@@ -207,13 +207,13 @@ fn coverage_has_a_fixed_limit() {
 /// Patterns of every kind take their value apart at run time.
 #[test]
 fn patterns_bind_at_run_time() {
-    let source = "fn main returns r: I32 do let {a b} be {1i32 2i32} endlet \
+    let source = "fn main {} r: I32 do let {a b} be {1i32 2i32} endlet \
                   return (I32.add a b) endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "3i32").as_str()));
-    let source = "fn main returns r: I32 do return (f {3i32 4i32}) endfn\n\
-                  fn f takes {{a b}: {I32 I32}} returns r: I32 do return (I32.add a b) endfn\n";
+    let source = "fn main {} r: I32 do return (f {3i32 4i32}) endfn\n\
+                  fn f {{a b}: {I32 I32}} r: I32 do return (I32.add a b) endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "7i32").as_str()));
-    let source = "fn main returns r: I32 do return (I32.add (f [5i32]) (f [])) endfn\n\
+    let source = "fn main {} r: I32 do return (I32.add (f [5i32]) (f [])) endfn\n\
                   fn f takes {l: (List I32)} returns r: I32 do \
                   let [head] be l else return 10i32 endlet return head endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "15i32").as_str()));
@@ -234,7 +234,7 @@ fn patterns_bind_at_run_time() {
 /// payload.
 #[test]
 fn try_propagates() {
-    let source = "fn main returns r: I32 do return (I32.add (g (Option.some value = 1i32)) \
+    let source = "fn main {} r: I32 do return (I32.add (g (Option.some value = 1i32)) \
                   (g (Option.none))) endfn\n\
                   fn g takes {o: (Option I32)} returns r: I32 do \
                   return match (f o) case (Option.some value = v) v case (Option.none) 10i32 endmatch endfn\n\
@@ -260,17 +260,17 @@ fn try_without_an_enclosing_result_is_invalid() {
 /// evaluation, and one of a parameter that nothing establishes is unproved.
 #[test]
 fn bare_where_types_are_read() {
-    let source = "type Small of I32 where lambda takes {v: I32} returns r: Bool do return (Ordered.greater v 0i32) endlambda endtype\n\
-                  fn f takes {s: Small} returns r: I32 do return match s case (Small n) n endmatch endfn\n";
+    let source = "type Small of I32 where lambda {v: I32} r: Bool do return (Ordered.greater v 0i32) endlambda endtype\n\
+                  fn f {s: Small} r: I32 do return match s case (Small n) n endmatch endfn\n";
     assert_eq!(faults(source), []);
     let head = source
         .lines()
         .next()
         .map_or(String::new(), |line| format!("{line}\n"));
-    let source = format!("{head}fn g returns r: Small do return (Small 1i32) endfn\n");
+    let source = format!("{head}fn g {{}} r: Small do return (Small 1i32) endfn\n");
     assert_eq!(faults(&source), []);
     let source = format!(
-        "{head}fn g takes {{x: I32}} returns r: Small do return (Small x) endfn\n"
+        "{head}fn g {{x: I32}} r: Small do return (Small x) endfn\n"
     );
     assert_eq!(
         faults(&source),
@@ -286,7 +286,7 @@ fn deeply_nested_patterns_are_checked_iteratively() {
     let depth = 20_000;
     let pattern = format!("{}x{}", "[".repeat(depth), "]".repeat(depth));
     let source = format!(
-        "fn f returns r: I32 do let {pattern} be 1i32 endlet return 0i32 endfn\n"
+        "fn f {{}} r: I32 do let {pattern} be 1i32 endlet return 0i32 endfn\n"
     );
     assert_eq!(
         faults(&source),

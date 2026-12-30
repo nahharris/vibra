@@ -26,17 +26,17 @@ const KEEP: &str = "type Pair of {left: I32}\n  \
 fn first takes {pair: Self} returns r: I32 do\n    return pair.left\n  endfn\n\
 endtype\n\n\
 fn keep returns r: I32 do\n  return 1i32\nendfn\n\n\
-fn twice returns r: I32 do\n  return (I32.add (keep) (keep))\nendfn\n";
+fn twice {} r: I32 do\n  return (I32.add (keep) (keep))\nendfn\n";
 
 /// The declarations of [`KEEP`], by owner and name.
 const KEPT: [(&str, &str); 4] =
     [("", "Pair"), ("Pair", "first"), ("", "keep"), ("", "twice")];
 
 /// A function whose body has a type error.
-const BAD: &str = "fn bad returns r: I32 do\n  return \"x\"\nendfn\n";
+const BAD: &str = "fn bad {} r: I32 do\n  return \"x\"\nendfn\n";
 
 /// [`BAD`] repaired.
-const GOOD: &str = "fn bad returns r: I32 do\n  return 1i32\nendfn\n";
+const GOOD: &str = "fn bad {} r: I32 do\n  return 1i32\nendfn\n";
 
 /// One tree, captured, resolved, checked, and its identities.
 struct Tree {
@@ -166,7 +166,7 @@ fn a_type_error_in_another_module_removes_nothing() {
 /// Row 1: an unresolved name in another module.
 #[test]
 fn an_unresolved_name_in_another_module_removes_nothing() {
-    let unresolved = "fn bad returns r: I32 do\n  return (missing)\nendfn\n";
+    let unresolved = "fn bad {} r: I32 do\n  return (missing)\nendfn\n";
     let broken = Tree::of(
         "beside-name",
         &[("keep.vib", KEEP), ("other.vib", unresolved)],
@@ -201,7 +201,7 @@ fn a_type_error_in_a_body_keeps_the_claim_and_removes_the_witness() {
 /// undecided, so there is no claim, and the reason names that field.
 #[test]
 fn an_unknown_parameter_type_removes_the_claim_naming_the_field() {
-    let unknown = "fn bad takes {n: Missing} returns r: I32 do\n  return 1i32\nendfn\n";
+    let unknown = "fn bad {n: Missing} r: I32 do\n  return 1i32\nendfn\n";
     let broken = Tree::of(
         "header-error",
         &[("keep.vib", KEEP), ("other.vib", unknown)],
@@ -217,8 +217,8 @@ fn an_unknown_parameter_type_removes_the_claim_naming_the_field() {
 /// dependency that has none.
 #[test]
 fn the_callers_of_a_broken_declaration_keep_their_claims_and_no_witness() {
-    let callers = "fn caller returns r: I32 do\n  return (bad)\nendfn\n\n\
-                   fn top returns r: I32 do\n  return (caller)\nendfn\n";
+    let callers = "fn caller {} r: I32 do\n  return (bad)\nendfn\n\n\
+                   fn top {} r: I32 do\n  return (caller)\nendfn\n";
     let broken = Tree::of("callers", &[("other.vib", &format!("{BAD}\n{callers}"))]);
     let repaired = Tree::of(
         "callers-repaired",
@@ -239,7 +239,7 @@ fn the_callers_of_a_broken_declaration_keep_their_claims_and_no_witness() {
 /// witness, and no identity of any declaration is computed, as before.
 #[test]
 fn a_module_with_no_canonical_text_leaves_no_witness_anywhere() {
-    let unreadable = "fn bad returns r: I32 do\n  return\nendfn\n";
+    let unreadable = "fn bad {} r: I32 do\n  return\nendfn\n";
     let tree = Tree::of(
         "no-canonical",
         &[("keep.vib", KEEP), ("other.vib", unreadable)],
@@ -255,7 +255,7 @@ fn a_module_with_no_canonical_text_leaves_no_witness_anywhere() {
 }
 
 /// The interfaces of row 5.
-const LOG: &str = "interface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\n\
+const LOG: &str = "interface Log\n  proc append {log: Self entry: Str} done: Void endproc\n\
                    endinterface\n\n";
 
 /// The `ceiling` and `effects` of the `facts` record of `identity` in the
@@ -295,7 +295,7 @@ fn rows(capture: &WorkspaceCapture, identity: &str) -> (Json, Json) {
 fn a_repeat_in_a_row_leaves_every_fact_decided() {
     let written = |row: &str| {
         format!(
-            "{LOG}proc p returns d: Void performs {row} do\n  return void\nendproc\n"
+            "{LOG}proc p {{}} d: Void performs {row} do\n  return void\nendproc\n"
         )
     };
     let broken = Tree::of("repeat", &[("keep.vib", &written("{Log Log}"))]);
@@ -381,8 +381,8 @@ fn an_error_in_the_entry_signature_makes_the_approval_stale() {
 /// and for each declaration that reaches it, and nothing for the others.
 #[test]
 fn repairing_a_body_states_the_witnesses_that_reach_it() {
-    let callers = "fn caller returns r: I32 do\n  return (bad)\nendfn\n\n\
-                   fn top returns r: I32 do\n  return (caller)\nendfn\n";
+    let callers = "fn caller {} r: I32 do\n  return (bad)\nendfn\n\n\
+                   fn top {} r: I32 do\n  return (caller)\nendfn\n";
     let tree = Tree::of(
         "repair",
         &[
@@ -526,16 +526,16 @@ fn an_unsupported_form_in_a_body_keeps_the_claim_and_removes_the_witness() {
 #[test]
 fn a_limit_reached_on_a_guard_checked_as_written_keeps_both() {
     let mut chain = String::from(
-        "fn guarded takes {x: I32} returns r: I32 requires (f30 1i32) else 0i32 do return x endfn\n\
-         fn f0 takes {x: I32} returns r: Bool do return (Ordered.greater x 0i32) endfn\n",
+        "fn guarded {x: I32} r: I32 requires (f30 1i32) else 0i32 do return x endfn\n\
+         fn f0 {x: I32} r: Bool do return (Ordered.greater x 0i32) endfn\n",
     );
     for at in 1..=30 {
         let below = at - 1;
         chain.push_str(&format!(
-            "fn f{at} takes {{x: I32}} returns r: Bool do return (Bool.and f({below} x) f({below} x)) endfn\n"
+            "fn f{at} {{x: I32}} r: Bool do return (Bool.and f({below} x) f({below} x)) endfn\n"
         ));
     }
-    chain.push_str("fn main returns r: I32 do return (guarded 1i32) endfn\n");
+    chain.push_str("fn main {} r: I32 do return (guarded 1i32) endfn\n");
     let tree = Tree::of("limit-reached", &[("main.vib", &chain)]);
     for name in ["guarded", "main"] {
         let (claim, witness) = tree.both("@app.main", "", name);
@@ -548,8 +548,8 @@ fn a_limit_reached_on_a_guard_checked_as_written_keeps_both() {
 
 /// A module beside the body row's with an obligation: the bare `requires`
 /// of `positive` at its call in `usePositive`.
-const GUARD: &str = "fn positive takes {n: I32} returns r: I32 requires (Ordered.greater n 0i32) do\n  \
-return n\nendfn\n\nfn usePositive returns r: I32 do\n  return (positive 1i32)\nendfn\n";
+const GUARD: &str = "fn positive {n: I32} r: I32 requires (Ordered.greater n 0i32) do\n  \
+return n\nendfn\n\nfn usePositive {} r: I32 do\n  return (positive 1i32)\nendfn\n";
 
 /// Row 8, what `check` states beside an unsupported form: the one
 /// `@tool.unavailable`, the obligation of `usePositive` at the site and with

@@ -1,7 +1,7 @@
 use @std.policy
 
 fn f
-  returns limits: policy.GrantLimits
+  {} limits: policy.GrantLimits
   do
     return (policy.GrantLimits
       invocations = (Option.some value = 3u64)

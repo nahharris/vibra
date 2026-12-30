@@ -1,6 +1,5 @@
 proc down
-  takes {n: I32}
-  returns r: I32
+  {n: I32} r: I32
   visibility @public
   do
     if (Ordered.greater n 0i32) do return await (down (I32.sub n 1i32)) endif

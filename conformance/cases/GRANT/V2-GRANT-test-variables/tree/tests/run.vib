@@ -7,7 +7,7 @@ use @std.env.EnvReadVar
 use @std.env.EnvError
 
 test "variables"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld EnvReadVar}
   do
     let {variables = reader} be await (TestWorld.environment world variables = ["HOME" = "/h"]) endlet

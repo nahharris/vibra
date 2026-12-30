@@ -21,7 +21,7 @@ fn vector(source: &str) -> Vec<RevisionRecord> {
     ]
 }
 
-const SOURCE: &str = "fn f returns answer: Str do return \"ok\" endfn";
+const SOURCE: &str = "fn f {} answer: Str do return \"ok\" endfn";
 
 #[test]
 fn the_chapters_test_vector() {

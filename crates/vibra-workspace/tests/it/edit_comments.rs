@@ -201,7 +201,7 @@ fn replacing_the_first_declaration_keeps_the_header_and_replaces_its_comment() {
         &[(MAIN, TWO_FUNCTIONS)],
         &[Operation::Replace {
             subject: atom("@app.main.f"),
-            text: "// New.\nfn f returns r: I32 do return 3i32 endfn".to_owned(),
+            text: "// New.\nfn f {} r: I32 do return 3i32 endfn".to_owned(),
         }],
     );
     assert_eq!(
@@ -343,7 +343,7 @@ fn replacing_a_member_keeps_a_free_comment_and_replaces_its_own() {
         &[(MAIN, MEMBERS)],
         &[Operation::Replace {
             subject: atom("@app.main.User.size"),
-            text: "fn size takes {user: Self} returns n: I32 do return 2i32 endfn"
+            text: "fn size {user: Self} n: I32 do return 2i32 endfn"
                 .to_owned(),
         }],
     );

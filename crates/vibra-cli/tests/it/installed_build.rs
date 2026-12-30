@@ -17,7 +17,7 @@ use crate::support::{
 
 const MAIN: &str = "src/app/main.vib";
 const ENTRY: &str = "use @std.process.ExitCode\n\n\
-    proc main returns code: ExitCode performs {} do return (ExitCode 0u8) endproc\n";
+    proc main {} code: ExitCode performs {} do return (ExitCode 0u8) endproc\n";
 
 fn install(tree: &TempDir, profile: &Profile) -> PathBuf {
     let bin = tree.join("tools");
@@ -198,7 +198,7 @@ fn development_run_never_changes_the_published_pair() {
             7,
         ),
         (
-            "use @std.process.ExitCode\nproc main returns code: ExitCode performs {} do return ExitCode(false) endproc\n",
+            "use @std.process.ExitCode\nproc main {} code: ExitCode performs {} do return ExitCode(false) endproc\n",
             1,
         ),
     ] {
@@ -272,7 +272,7 @@ fn refuse_output_overlap_even_for_an_unselected_target_or_unused_dependency() {
     let cli = install(&installation, profile);
     let triple = profile.target.triple();
     let main = ENTRY;
-    let function = "fn value returns n: U8 visibility @public do return 0u8 endfn\n";
+    let function = "fn value {} n: U8 visibility @public do return 0u8 endfn\n";
     let app = |root: &str| {
         TempDir::project(
             "input-root",
@@ -555,7 +555,7 @@ fn installed_build_keeps_current_and_stale_approval_facts() {
         if state == "@stale" {
             tree.write(
                 "tests/support.vib",
-                "fn value returns n: U8 visibility @public do return 0u8 endfn\n",
+                "fn value {} n: U8 visibility @public do return 0u8 endfn\n",
             );
         }
         let reference = invoke(&["check", "@app"]);

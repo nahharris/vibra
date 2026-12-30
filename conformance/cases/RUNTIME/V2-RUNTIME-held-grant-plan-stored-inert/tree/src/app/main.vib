@@ -17,26 +17,22 @@ use @std.process.ExitCode
 type Model of U8
   impl DirReadText
     proc read
-      takes {grant: Self at: RelativePath}
-      returns outcome: (Result Str FsError)
+      {grant: Self at: RelativePath} outcome: (Result Str FsError)
       do
         return (Result.err error = (FsError.notFound))
     endproc
     fn restrict
-      takes {grant: Self policy: FsPolicy}
-      returns narrowed: (Result Self ScopeError)
+      {grant: Self policy: FsPolicy} narrowed: (Result Self ScopeError)
       do
         return (Result.ok value = grant)
     endfn
     fn sub
-      takes {grant: Self prefix: RelativePath}
-      returns narrowed: (Result Self ScopeError)
+      {grant: Self prefix: RelativePath} narrowed: (Result Self ScopeError)
       do
         return (Result.ok value = grant)
     endfn
     fn limit
-      takes {grant: Self limits: GrantLimits}
-      returns narrowed: Self
+      {grant: Self limits: GrantLimits} narrowed: Self
       do
         return grant
     endfn
@@ -51,15 +47,13 @@ endtype
 
 // Builds one plan through each receiver and stores both: nothing is read.
 fn prepare
-  takes {notes: DirReadText model: DirReadText at: RelativePath}
-  returns plans: Plans
+  {notes: DirReadText model: DirReadText at: RelativePath} plans: Plans
   do
     return (Plans grant = (DirReadText.read notes at) model = (DirReadText.read model at))
 endfn
 
 proc main
-  takes {args: EnvReadArgs notes: DirReadText}
-  returns code: ExitCode
+  {args: EnvReadArgs notes: DirReadText} code: ExitCode
   performs {DirReadText}
   do
     let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet

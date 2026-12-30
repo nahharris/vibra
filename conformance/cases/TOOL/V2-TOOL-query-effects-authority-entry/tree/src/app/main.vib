@@ -9,8 +9,7 @@ use @std.io.StdoutText
 use @std.process.ExitCode
 
 proc main
-  takes {args: EnvReadArgs notes: {reader: DirReadText} out: StdoutText}
-  returns code: ExitCode
+  {args: EnvReadArgs notes: {reader: DirReadText} out: StdoutText} code: ExitCode
   performs {EnvReadArgs DirReadText StdoutText}
   do
     let (Result.ok value = path) be (RelativePath ["a.txt"]) endlet

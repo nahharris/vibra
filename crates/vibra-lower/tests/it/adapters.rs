@@ -75,7 +75,7 @@ fn enters(rest: &str, expected: Value, entered: &str) -> Program {
 #[track_caller]
 fn collects(expression: &str, expected: &[u64], entered: &str) {
     enters(
-        &format!("fn sample returns r: (List U64) do return {expression} endfn"),
+        &format!("fn sample {{}} r: (List U64) do return {expression} endfn"),
         numbers(expected),
         entered,
     );
@@ -87,7 +87,7 @@ fn collects(expression: &str, expected: &[u64], entered: &str) {
 /// filter rejected included.
 #[test]
 fn one_result_enters_only_what_reaches_it() {
-    let chain = "fn chain returns r: (Iter Item = U64) do
+    let chain = "fn chain {} r: (Iter Item = U64) do
         return (Iter.filter (Iter.map (Iter.skip (Naturals 0u64) 1u64) double) fourth)
       endfn";
     // 0 is skipped; 1 doubles to 2, which is rejected; 2 doubles to 4.
@@ -123,7 +123,7 @@ fn one_result_enters_only_what_reaches_it() {
 #[test]
 fn an_unused_adapter_enters_nothing() {
     enters(
-        "fn sample returns r: U8 do
+        "fn sample {} r: U8 do
           let mapped be (Iter.map (Naturals 0u64) double) endlet
           let _ be (Iter.filter mapped fourth) endlet
           let _ be (Iter.skip mapped 3u64) endlet
@@ -207,7 +207,7 @@ fn exhaustion_ends_a_partial_chain() {
 #[test]
 fn split_consumers_of_one_adapter_are_independent() {
     enters(
-        "fn sample returns r: {(List U64) (List U64)} do
+        "fn sample {} r: {(List U64) (List U64)} do
           let mapped be (Iter.map (Range at = 0u64 end = 4u64) double) endlet
           return {(Iter.collect (Iter.take mapped 2u64)) (Iter.collect (Iter.skip mapped 2u64))}
         endfn",
@@ -223,7 +223,7 @@ fn split_consumers_of_one_adapter_are_independent() {
 #[test]
 fn captures_and_the_source_live_as_long_as_an_adapter() {
     enters(
-        "fn shifted takes {base: (List U64) names: (List Str)} returns r: (Iter Item = U64) do
+        "fn shifted {base: (List U64) names: (List Str)} r: (Iter Item = U64) do
           let more be (List.append base 1u64) endlet
           return (Iter.map
             (Iter.filter

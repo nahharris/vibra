@@ -1,15 +1,15 @@
-fn main returns r: U8 do
+fn main {} r: U8 do
   let v: (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List I32))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) be [] endlet
   let w be (Flagged flag = (Bool.true) item = v) endlet
   let x be (Flagged flag = (Bool.true) item = 1i32) endlet
   return 0u8
 endfn
 type Flagged(T) of {flag: Bool item: T}
-  where lambda takes {f: {flag: Bool item: T}} returns ok: Bool do return (keep (Wrap inner = f)) endlambda
+  where lambda {f: {flag: Bool item: T}} ok: Bool do return (keep (Wrap inner = f)) endlambda
 endtype
 
 type Wrap(U) of {inner: U} endtype
 
-fn keep(K) takes {x: K} returns ok: Bool do
+fn keep(K) {x: K} ok: Bool do
   return true
 endfn

@@ -1,7 +1,7 @@
 use @std.core.ConversionError
 
 fn main
-  returns r: {(Result Str ConversionError) (Result Str ConversionError) (Result Str ConversionError) (Result Str ConversionError) (Result Str ConversionError) (Result Str ConversionError)}
+  {} r: {(Result Str ConversionError) (Result Str ConversionError) (Result Str ConversionError) (Result Str ConversionError) (Result Str ConversionError) (Result Str ConversionError)}
   do
     return {
       (Str.fromUtf8 (Bytes [192u8 175u8]))

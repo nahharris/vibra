@@ -183,7 +183,7 @@ fn scratch(id: &str, source: &str, items: &[(&str, Item<'_>)], result: &str) -> 
     write(
         &base,
         &format!("{directory}/tree/src/app/main.vib"),
-        "fn one returns r: U8 do return 1u8 endfn\n",
+        "fn one {} r: U8 do return 1u8 endfn\n",
     );
     write(&base, &format!("{directory}/tree/{TESTS}"), source);
     // The document needs the revision of the tree it describes, so it is
@@ -1186,8 +1186,8 @@ fn inner takes {flag: Bool} returns done: Void do
     return void
 endfn
 
-test "tail" do (check assert.false) endtest
-test "direct" do
+test "tail" {} do (check assert.false) endtest
+test "direct" {} do
     let invoke: (Fn {Bool} Void) be inner endlet
     (invoke false)
 endtest

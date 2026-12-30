@@ -2,4 +2,4 @@ use @std.assert
 
 use @std.test.TestWorld
 
-test "t" takes {w: TestWorld} performs {TestWorld} do endtest
+test "t" {w: TestWorld} performs {TestWorld} do endtest

@@ -12,11 +12,11 @@ use crate::support::TempDir;
 
 const PROJECT: &str = "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}";
 
-const MATH: &str = "fn double takes {n: I32} returns twice: I32 do\n  return (I32.add n n)\nendfn\n\nfn quad takes {n: I32} returns q: I32 do\n  return (double (double n))\nendfn\n";
+const MATH: &str = "fn double {n: I32} twice: I32 do\n  return (I32.add n n)\nendfn\n\nfn quad {n: I32} q: I32 do\n  return (double (double n))\nendfn\n";
 
-const MODEL: &str = "type Shape\n  case circle {radius: I32}\n  case square {side: I32}\nendtype\n\ntype Single\n  case only {value: I32}\nendtype\n\ntype User of {name: Str}\n  fn nameLength takes {user: Self} returns n: I32 do\n    return 0i32\n  endfn\nendtype\n";
+const MODEL: &str = "type Shape\n  case circle {radius: I32}\n  case square {side: I32}\nendtype\n\ntype Single\n  case only {value: I32}\nendtype\n\ntype User of {name: Str}\n  fn nameLength {user: Self} n: I32 do\n    return 0i32\n  endfn\nendtype\n";
 
-const IO: &str = "use @std.fs.DirReadText\n\nuse @std.fs.DirWriteText\n\nproc copy returns r: I32 performs {DirReadText} do\n  return 0i32\nendproc\n";
+const IO: &str = "use @std.fs.DirReadText\n\nuse @std.fs.DirWriteText\n\nproc copy {} r: I32 performs {DirReadText} do\n  return 0i32\nendproc\n";
 
 /// `text` as the formatter prints it: the documents of the tree are
 /// canonical, so a plan's edits are those of its slots alone.
@@ -164,7 +164,7 @@ fn a_returns_replaced_changes_the_claim() {
         &[replace("@app.math.double.returns", "twice: I64")],
     );
     assert!(
-        after(&directory, &plan, "src/app/math.vib").contains("returns twice: I64\n")
+        after(&directory, &plan, "src/app/math.vib").contains("{} twice: I64\n")
     );
     assert!(
         kinds(&plan, PostconditionKind::Claim) >= 1,
@@ -209,7 +209,7 @@ fn a_required_section_removed_is_invalid_input() {
 #[test]
 fn a_text_that_closes_early_is_a_syntax_rejection() {
     let directory = tree("ops-closes-early");
-    let text = "return 1i32 endfn fn evil returns n: I32 do return 2i32";
+    let text = "return 1i32 endfn fn evil {} n: I32 do return 2i32";
     let answer = planned(&directory, &[replace("@app.math.double.do", text)]);
     let Planned::Syntax(diagnostics, texts) = answer else {
         panic!("{answer:?}");
@@ -233,7 +233,7 @@ fn inserted_items_go_to_their_place() {
         &directory,
         &[insert(
             "@app.math",
-            "fn triple takes {n: I32} returns t: I32 do return (I32.mul n 3i32) endfn",
+            "fn triple {n: I32} t: I32 do return (I32.mul n 3i32) endfn",
         )],
     );
     let text = after(&directory, &plan, "src/app/math.vib");
@@ -254,7 +254,7 @@ fn inserted_items_go_to_their_place() {
         PROJECT,
         &[(
             "src/app/math.vib",
-            "// imports\nuse @std.text\n\nfn f returns r: I32 do return 1i32 endfn\n",
+            "// imports\nuse @std.text\n\nfn f {} r: I32 do return 1i32 endfn\n",
         )],
     );
     let plan = the_plan(&directory, &[insert("@app.math", "use @std.assert")]);
@@ -289,7 +289,7 @@ fn nesting_slots_are_an_invalid_plan() {
         &[
             replace(
                 "@app.math.double",
-                "fn double takes {n: I32} returns twice: I32 do return n endfn",
+                "fn double {n: I32} twice: I32 do return n endfn",
             ),
             replace("@app.math.double.do", "return n"),
         ],
@@ -309,8 +309,8 @@ fn two_inserts_keep_their_order() {
     let plan = the_plan(
         &directory,
         &[
-            insert("@app.math", "fn b returns r: I32 do return 2i32 endfn"),
-            insert("@app.math", "fn a returns r: I32 do return 1i32 endfn"),
+            insert("@app.math", "fn b {} r: I32 do return 2i32 endfn"),
+            insert("@app.math", "fn a {} r: I32 do return 1i32 endfn"),
         ],
     );
     let text = after(&directory, &plan, "src/app/math.vib");
@@ -333,7 +333,7 @@ fn an_insert_into_a_missing_module_creates_it() {
             &directory,
             &[insert(
                 subject,
-                "fn helper returns r: I32 do return 1i32 endfn",
+                "fn helper {} r: I32 do return 1i32 endfn",
             )],
         );
         assert_eq!(plan.documents.len(), 1, "{plan:?}");
@@ -363,7 +363,7 @@ fn an_unknown_unit_selects_nothing() {
         &directory,
         &[insert(
             "@nope.util",
-            "fn f returns r: I32 do return 1i32 endfn",
+            "fn f {} r: I32 do return 1i32 endfn",
         )],
     );
     assert!(matches!(answer, Planned::InvalidInput(_)), "{answer:?}");
@@ -444,7 +444,7 @@ fn a_widened_ceiling_is_a_ceiling_change() {
 
 /// A module that can spell `@std.fs.DirReadText` two ways: by its own
 /// import and through its module's.
-const RESPELL: &str = "use @std.fs\n\nuse @std.fs.DirReadText\n\nproc copy returns r: I32 performs {DirReadText} do\n  return 0i32\nendproc\n";
+const RESPELL: &str = "use @std.fs\n\nuse @std.fs.DirReadText\n\nproc copy {} r: I32 performs {DirReadText} do\n  return 0i32\nendproc\n";
 
 /// `V2-TOOL-edit-replace-performs-respelled-no-ceiling`: a ceiling respelled
 /// through another import that binds the same roots changes no ceiling.
@@ -466,7 +466,7 @@ fn a_respelled_ceiling_is_no_ceiling_change() {
 
 /// A module of two procedures under a ceiling that admits a write; the
 /// second performs only a read.
-const FILES: &str = "use @std.fs.DirReadText\n\nuse @std.fs.DirWriteText\n\nuse @std.fs.FsError\n\nuse @std.fs.RelativePath\n\nproc copyNote takes {reader: DirReadText writer: DirWriteText path: RelativePath} returns outcome: Result(Str FsError) performs {DirReadText DirWriteText} do\n  return await DirReadText.read(reader path)\nendproc\n";
+const FILES: &str = "use @std.fs.DirReadText\n\nuse @std.fs.DirWriteText\n\nuse @std.fs.FsError\n\nuse @std.fs.RelativePath\n\nproc copyNote {reader: DirReadText writer: DirWriteText path: RelativePath} outcome: Result(Str FsError) performs {DirReadText DirWriteText} do\n  return await DirReadText.read(reader path)\nendproc\n";
 
 /// `V2-TOOL-edit-replace-body-postcondition-effects`: a body that performs
 /// more changes `@effects` and the witness, and no `@ceiling` or `@claim`
@@ -515,16 +515,16 @@ fn swapped_imports_change_the_uses() {
         &[
             (
                 "src/app/one.vib",
-                "fn first returns r: I32 visibility @public do\n  return 1i32\nendfn\n",
+                "fn first {} r: I32 visibility @public do\n  return 1i32\nendfn\n",
             ),
             (
                 "src/app/two.vib",
-                "fn second returns r: I32 visibility @public do\n  return 2i32\nendfn\n",
+                "fn second {} r: I32 visibility @public do\n  return 2i32\nendfn\n",
             ),
             (
                 "src/app/user.vib",
                 "use @app.one.first as a enduse\n\nuse @app.two.second as b enduse\n\n\
-                 fn sum returns r: I32 do\n  return (I32.sub (a) (b))\nendfn\n",
+                 fn sum {} r: I32 do\n  return (I32.sub (a) (b))\nendfn\n",
             ),
         ],
     );
@@ -621,7 +621,7 @@ fn atk_edit_report_recomputed() {
             replace("@app.math.double.do", "return I32.mul(n 2i32)"),
             insert(
                 "@app.math",
-                "fn triple takes {n: I32} returns t: I32 do return (I32.mul n 3i32) endfn",
+                "fn triple {n: I32} t: I32 do return (I32.mul n 3i32) endfn",
             ),
         ],
     );
@@ -755,7 +755,7 @@ fn a_dependency_inserted_into_an_empty_dict_is_captured() {
             ),
             (
                 "money/src/money/cents.vib",
-                "fn cents returns r: I32 visibility @public do\n  return 100i32\nendfn\n",
+                "fn cents {} r: I32 visibility @public do\n  return 100i32\nendfn\n",
             ),
         ],
     );
@@ -789,7 +789,7 @@ fn a_dependency_inserted_into_an_empty_dict_is_captured() {
 /// held included.
 #[test]
 fn a_new_root_carries_its_module_text() {
-    let main = "proc main returns code: U8 do\n  return 0u8\nendproc\n";
+    let main = "proc main {} code: U8 do\n  return 0u8\nendproc\n";
     let directory = TempDir::project(
         "ops-root",
         PROJECT,
@@ -1222,7 +1222,7 @@ fn fix_edit_replace_of_an_absent_module_is_invalid_input() {
     for operation in [
         replace(
             "@app.newmod",
-            "fn helper returns r: I32 do return 1i32 endfn",
+            "fn helper {} r: I32 do return 1i32 endfn",
         ),
         remove("@app.newmod"),
     ] {
@@ -1244,14 +1244,14 @@ fn fix_edit_a_name_the_layout_rejects_selects_nothing() {
     let directory = tree("fix-edit-rejected-name");
     directory.write(
         "src/app/deep/util.vib",
-        "fn util returns r: I32 do\n  return 1i32\nendfn\n",
+        "fn util {} r: I32 do\n  return 1i32\nendfn\n",
     );
     for subject in ["@app.do", "@app.MATH", "@app.Deep.other", "@app.deep.Util"] {
         let answer = planned(
             &directory,
             &[insert(
                 subject,
-                "fn helper returns r: I32 do return 1i32 endfn",
+                "fn helper {} r: I32 do return 1i32 endfn",
             )],
         );
         assert!(
@@ -1263,7 +1263,7 @@ fn fix_edit_a_name_the_layout_rejects_selects_nothing() {
         &directory,
         &[insert(
             "@app.deep.other",
-            "fn helper returns r: I32 do return 1i32 endfn",
+            "fn helper {} r: I32 do return 1i32 endfn",
         )],
     );
     assert_eq!(created.documents[0].path, "src/app/deep/other.vib");
@@ -1302,7 +1302,7 @@ fn fix_edit_an_empty_dependency_unit_is_a_place() {
         &directory,
         &[insert(
             "@money.cents",
-            "fn cents returns r: I32 do return 100i32 endfn",
+            "fn cents {} r: I32 do return 100i32 endfn",
         )],
     );
     assert_eq!(plan.documents.len(), 1, "{plan:?}");
@@ -1318,7 +1318,7 @@ fn fix_edit_a_unit_of_std_stays_invalid_input() {
     for subject in ["@std.fresh", "@std.assert", "@nope.fresh"] {
         let answer = planned(
             &directory,
-            &[insert(subject, "fn f returns r: I32 do return 1i32 endfn")],
+            &[insert(subject, "fn f {} r: I32 do return 1i32 endfn")],
         );
         assert!(
             matches!(answer, Planned::InvalidInput(_)),

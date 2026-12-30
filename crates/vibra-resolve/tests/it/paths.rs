@@ -16,14 +16,14 @@ fn every_type_position_of_a_declaration_is_resolved() {
         ("type A of (Fn {U8} Nope) endtype\n", "Nope"),
         ("type A of {U8 Nope} endtype\n", "Nope"),
         (
-            "fn f takes {x: Nope} returns r: U8 do return 1u8 endfn\n",
+            "fn f {x: Nope} r: U8 do return 1u8 endfn\n",
             "Nope",
         ),
         (
-            "fn f labelled {x: Nope be 1u8} returns r: U8 do return 1u8 endfn\n",
+            "fn f {x: Nope = 1u8} r: U8 do return 1u8 endfn\n",
             "Nope",
         ),
-        ("fn f returns r: Nope do return 1u8 endfn\n", "Nope"),
+        ("fn f {} r: Nope do return 1u8 endfn\n", "Nope"),
         ("let limit: Nope be 1u8 endlet\n", "Nope"),
         ("type A of (Iter Item = Nope) endtype\n", "Nope"),
     ] {
@@ -44,16 +44,16 @@ fn every_type_position_of_a_declaration_is_resolved() {
 #[test]
 fn resolution_leaves_a_row_entry_that_names_nothing_to_the_checker() {
     for text in [
-        "proc p returns r: U8 performs {Nope} do return 1u8 endproc\n",
-        "proc p returns r: U8 performs {Nope.Deeper} do return 1u8 endproc\n",
+        "proc p {} r: U8 performs {Nope} do return 1u8 endproc\n",
+        "proc p {} r: U8 performs {Nope.Deeper} do return 1u8 endproc\n",
         "use @std.option\n\
-         proc p returns r: U8 performs {option.Nope} do return 1u8 endproc\n",
+         proc p {} r: U8 performs {option.Nope} do return 1u8 endproc\n",
         "test \"t\" performs {Nope} do endtest\n",
     ] {
         assert_clean(&resolve_main(text));
     }
     let text =
-        "proc p takes {x: Nope} returns r: U8 performs {Gone} do return 1u8 endproc\n";
+        "proc p {x: Nope} r: U8 performs {Gone} do return 1u8 endproc\n";
     assert_one(
         &resolve_main(text),
         C::NameUnknownSymbol,
@@ -72,7 +72,7 @@ fn a_bound_that_is_not_an_interface() {
         &[],
     );
     let parameter =
-        "fn f(T U) takes {x: T} returns r: U8 given {T: U} do return 1u8 endfn\n";
+        "fn f(T U) {x: T} r: U8 given {T: U} do return 1u8 endfn\n";
     assert_one(
         &resolve_main(parameter),
         C::NameWrongEntityKind,
@@ -168,7 +168,7 @@ fn a_member_in_a_type_position_is_the_wrong_kind() {
 
 #[test]
 fn an_associated_type_is_named_bare_inside_its_interface_and_impl() {
-    let text = "interface Source\n  type Item endtype\n  fn next takes {s: Self} returns r: Item\n  endfn\nendinterface\ntype Once of U8\n  impl Source\n    type Item of U8 endtype\n    fn next takes {s: Self} returns r: Item do return 1u8 endfn\n  endimpl\nendtype\n";
+    let text = "interface Source\n  type Item endtype\n  fn next {s: Self} r: Item\n  endfn\nendinterface\ntype Once of U8\n  impl Source\n    type Item of U8 endtype\n    fn next {s: Self} r: Item do return 1u8 endfn\n  endimpl\nendtype\n";
     let resolution = resolve_main(text);
     assert_clean(&resolution);
     let named = |in_impl: bool| {
@@ -207,9 +207,9 @@ fn a_choice_does_not_see_its_own_impls_associated_names() {
 #[test]
 fn self_is_visible_only_inside_a_type_an_interface_and_an_impl() {
     assert_clean(&resolve_main(
-        "type U of U8\n  fn f takes {u: Self} returns r: Self do return u endfn\nendtype\n",
+        "type U of U8\n  fn f {u: Self} r: Self do return u endfn\nendtype\n",
     ));
-    let text = "fn f takes {s: Self} returns r: U8 do return 1u8 endfn\n";
+    let text = "fn f {s: Self} r: U8 do return 1u8 endfn\n";
     assert_one(
         &resolve_main(text),
         C::NameUnknownSymbol,

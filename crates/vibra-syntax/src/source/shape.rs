@@ -80,8 +80,6 @@ enum Role {
     Test,
     /// `{…}` after `takes`: the parameter patterns and their types.
     Params,
-    /// `{…}` after `labelled`: the labelled parameters and their defaults.
-    Labelled,
     /// A top-level `let`.
     ModuleLet,
     /// A local `let`.
@@ -1140,7 +1138,6 @@ const fn group_message(role: Role) -> &'static str {
         }
         Role::PatternList => "a list pattern holds patterns only",
         Role::Params => "parameters are `pattern: Type` entries",
-        Role::Labelled => "labelled parameters are `name: Type be default` entries",
         _ => "arguments are expressions, each with an optional `label =`",
     }
 }
@@ -1241,7 +1238,6 @@ fn visit(
         }
         Role::PatternList => level.pattern_entries(&mut slots, false),
         Role::Params => level.param_entries(&mut slots),
-        Role::Labelled => level.labelled_entries(&mut slots),
         _ => level.pattern_entries(&mut slots, true),
     }
     level.trivia(&mut slots);
@@ -1250,7 +1246,6 @@ fn visit(
         slots.extend(closer.map(Slot::Ready));
         let kind = match role {
             Role::Params => SyntaxKind::Params,
-            Role::Labelled => SyntaxKind::Labelled,
             _ => kind,
         };
         return (kind, slots, span.start());

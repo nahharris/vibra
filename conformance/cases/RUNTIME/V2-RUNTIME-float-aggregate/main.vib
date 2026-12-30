@@ -1,5 +1,5 @@
 fn main
-  returns r: (List F32)
+  {} r: (List F32)
   do
     return [
       (F32.neg 0.0f32)

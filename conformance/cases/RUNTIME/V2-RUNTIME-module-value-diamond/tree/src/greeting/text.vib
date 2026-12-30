@@ -3,7 +3,7 @@ use @greeting.left
 use @greeting.right
 
 fn hello
-  returns text: Str
+  {} text: Str
   visibility @public
   do
     let _ be left.message endlet

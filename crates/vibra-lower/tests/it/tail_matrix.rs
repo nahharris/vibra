@@ -82,11 +82,11 @@ fn a_tail_await_replaces_the_activation_whatever_its_callee() {
 /// in tail position and the last activation builds the plan.
 #[test]
 fn a_tail_call_whose_result_is_a_plan_replaces_the_activation() {
-    let source = "proc done takes {acc: I32} returns r: I32 do return acc endproc
+    let source = "proc done {acc: I32} r: I32 do return acc endproc
         fn later takes {n: I32 acc: I32} returns r: (Intent I32) do
           return if (Equatable.equal n 0i32) do (done acc)
             else (later (I32.sub n 1i32) (I32.add acc 1i32)) endif endfn
-        proc sample returns r: I32 do return await (later DEPTH 0i32) endproc";
+        proc sample {} r: I32 do return await (later DEPTH 0i32) endproc";
     assert_eq!(bounded("a plan", source), None);
 }
 
@@ -106,7 +106,7 @@ fn a_tail_await_of_a_held_plan_replaces_the_activation() {
               if (Equatable.equal n 0i32) do return acc endif
               let next be (hop (I32.sub n 1i32) (I32.add acc 1i32)) endlet
               {step} endproc
-            proc sample returns r: I32 do return await (hop DEPTH 0i32) endproc"
+            proc sample {} r: I32 do return await (hop DEPTH 0i32) endproc"
         );
         assert_eq!(bounded(name, &source), None);
     }

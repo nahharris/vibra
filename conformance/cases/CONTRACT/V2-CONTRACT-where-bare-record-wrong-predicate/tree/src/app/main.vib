@@ -1,10 +1,10 @@
 type Range of {low: U8 high: U8} where ordered endtype
 
-fn ordered takes {r: {high: U8 low: U8}} returns ok: Bool do
+fn ordered {r: {high: U8 low: U8}} ok: Bool do
   return (Ordered.lessOrEqual r.low r.high)
 endfn
 
-fn make takes {lo: U8 hi: U8} returns r: Range do
+fn make {lo: U8 hi: U8} r: Range do
   if (other {high = hi low = lo}) do
     return (Range low = lo high = hi)
   else
@@ -12,6 +12,6 @@ fn make takes {lo: U8 hi: U8} returns r: Range do
   endif
 endfn
 
-fn other takes {r: {high: U8 low: U8}} returns ok: Bool do
+fn other {r: {high: U8 low: U8}} ok: Bool do
   return (Ordered.lessOrEqual r.high r.low)
 endfn

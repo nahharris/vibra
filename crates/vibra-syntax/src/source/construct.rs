@@ -249,7 +249,7 @@ impl Matcher<'_> {
         }
         if is_section(word) && in_construct.is_some() {
             self.start_section(token, false);
-            if matches!(word, "as" | "returns")
+            if word == "as"
                 && let Some(frame) = self.stack.last_mut()
             {
                 frame.expect_name = true;

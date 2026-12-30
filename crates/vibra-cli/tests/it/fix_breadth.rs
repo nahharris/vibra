@@ -37,20 +37,20 @@ fn checked(tree: &TempDir) -> (i32, Vec<Value>) {
 
 /// A module whose `other` returns a sound value.
 const SOUND: &str =
-    "fn other\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
+    "fn other\n  {} n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
 
 /// A module whose `other` names a member a builtin type does not have, so
 /// its diagnostic is related to a source of the standard library, and a
 /// sound `two`.
-const MISTAKE: &str = "fn other\n  returns n: I32\n  visibility @public\n  do\n    return (I32.first 5i32)\nendfn\n\nfn two\n  returns n: I32\n  visibility @public\n  do\n    return 2i32\nendfn\n";
+const MISTAKE: &str = "fn other\n  {} n: I32\n  visibility @public\n  do\n    return (I32.first 5i32)\nendfn\n\nfn two\n  {} n: I32\n  visibility @public\n  do\n    return 2i32\nendfn\n";
 
 /// A module whose row names one interface twice: `@effect.duplicateRoot`,
 /// with its safe fix.
-const DUPLICATE: &str = "use @std.fs.DirReadText\n\nuse @std.fs.FsError\n\nuse @std.fs.RelativePath\n\nproc read\n  takes {reader: DirReadText}\n  returns text: (Result Str FsError)\n  performs {DirReadText DirReadText}\n  do\n    let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet\n    return await (DirReadText.read reader at)\nendproc\n";
+const DUPLICATE: &str = "use @std.fs.DirReadText\n\nuse @std.fs.FsError\n\nuse @std.fs.RelativePath\n\nproc read\n  {reader: DirReadText} text: (Result Str FsError)\n  performs {DirReadText DirReadText}\n  do\n    let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet\n    return await (DirReadText.read reader at)\nendproc\n";
 
 /// A module that reads the private representation of a type of `@std.iter`:
 /// `@name.inaccessibleRepresentation`, related to the type's name there.
-const PRIVATE: &str = "use @std.iter.MappedIter\n\nfn f\n  takes {m: (MappedIter I32 I32)}\n  returns r: I32\n  visibility @public\n  do\n    let (MappedIter source = s f = g) be m endlet\n    return 1i32\nendfn\n";
+const PRIVATE: &str = "use @std.iter.MappedIter\n\nfn f\n  {m: (MappedIter I32 I32)} r: I32\n  visibility @public\n  do\n    let (MappedIter source = s f = g) be m endlet\n    return 1i32\nendfn\n";
 
 /// Asserts that `document` answers a plan whose result has `expected`, the
 /// diagnostics `check` renders for that result, and no trap.
@@ -210,11 +210,11 @@ fn v2_tool_fix_rename_guard_shapes() {
             &[
                 (
                     "src/app/box.vib",
-                    "type Thing of I32\n  visibility @public\nendtype\n\nfn keep(T)\n  takes {value: T other: Thing}\n  returns same: T\n  visibility @public\n  do\n    return value\nendfn\n\nfn make\n  returns thing: Thing\n  visibility @public\n  do\n    return (Thing 1i32)\nendfn\n",
+                    "type Thing of I32\n  visibility @public\nendtype\n\nfn keep(T)\n  {value: T other: Thing} same: T\n  visibility @public\n  do\n    return value\nendfn\n\nfn make\n  {} thing: Thing\n  visibility @public\n  do\n    return (Thing 1i32)\nendfn\n",
                 ),
                 (
                     "src/app/other.vib",
-                    "fn broken\n  returns n: I32\n  visibility @public\n  do\n    return (missing 1i32)\nendfn\n",
+                    "fn broken\n  {} n: I32\n  visibility @public\n  do\n    return (missing 1i32)\nendfn\n",
                 ),
             ],
             "@app.box.Thing",
@@ -225,7 +225,7 @@ fn v2_tool_fix_rename_guard_shapes() {
             "local-capture",
             &[(
                 "src/app/m.vib",
-                "fn helper\n  takes {n: I32}\n  returns r: I32\n  visibility @public\n  do\n    return n\nendfn\n\nfn user\n  takes {x: (Fn {I32} I32)}\n  returns r: I32\n  visibility @public\n  do\n    return (helper (x 1i32))\nendfn\n",
+                "fn helper\n  {n: I32} r: I32\n  visibility @public\n  do\n    return n\nendfn\n\nfn user\n  {x: (Fn {I32} I32)} r: I32\n  visibility @public\n  do\n    return (helper (x 1i32))\nendfn\n",
             )],
             "@app.m.helper",
             "x",
@@ -236,11 +236,11 @@ fn v2_tool_fix_rename_guard_shapes() {
             &[
                 (
                     "src/app/m.vib",
-                    "fn one\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n",
+                    "fn one\n  {} n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n",
                 ),
                 (
                     "tests/t.vib",
-                    "use @std.assert\n\nuse @app.m.one\n\nfn two\n  returns n: I32\n  do\n    return 2i32\nendfn\n\ntest \"t\"\n  do\n    assert.equal(I32.add(one() 1i32) two())\nendtest\n",
+                    "use @std.assert\n\nuse @app.m.one\n\nfn two\n  {} n: I32\n  do\n    return 2i32\nendfn\n\ntest \"t\"\n  do\n    assert.equal(I32.add(one() 1i32) two())\nendtest\n",
                 ),
             ],
             "@app.m.one",
@@ -301,19 +301,19 @@ fn v2_tool_fix_rename_aliases() {
     let expected = [
         (
             "V2-TOOL-fix-rename-alias-and-bare",
-            "use @app.model.Person\n\nuse @app.model.Person as U enduse\n\nfn one\n  takes {u: Person}\n  returns v: U\n  visibility @public\n  do\n    return u\nendfn\n",
+            "use @app.model.Person\n\nuse @app.model.Person as U enduse\n\nfn one\n  {u: Person} v: U\n  visibility @public\n  do\n    return u\nendfn\n",
         ),
         (
             "V2-TOOL-fix-rename-alias-alone",
-            "use @app.model.Person as U enduse\n\nfn one\n  takes {u: U}\n  returns v: U\n  visibility @public\n  do\n    return u\nendfn\n",
+            "use @app.model.Person as U enduse\n\nfn one\n  {u: U} v: U\n  visibility @public\n  do\n    return u\nendfn\n",
         ),
         (
             "V2-TOOL-fix-rename-two-aliases",
-            "use @app.model.Person as U enduse\n\nuse @app.model.Person as W enduse\n\nfn one\n  takes {u: U}\n  returns v: W\n  visibility @public\n  do\n    return u\nendfn\n",
+            "use @app.model.Person as U enduse\n\nuse @app.model.Person as W enduse\n\nfn one\n  {u: U} v: W\n  visibility @public\n  do\n    return u\nendfn\n",
         ),
         (
             "V2-TOOL-fix-rename-alias-and-path",
-            "use @app.model\n\nuse @app.model.Person as U enduse\n\nfn one\n  takes {u: U}\n  returns v: model.Person\n  visibility @public\n  do\n    return u\nendfn\n",
+            "use @app.model\n\nuse @app.model.Person as U enduse\n\nfn one\n  {u: U} v: model.Person\n  visibility @public\n  do\n    return u\nendfn\n",
         ),
     ];
     for (case, text) in expected {
@@ -337,7 +337,7 @@ fn v2_tool_fix_rename_aliases() {
 
 /// A module of `@app` whose `one` returns a sound value.
 const ONE: &str =
-    "fn one\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
+    "fn one\n  {} n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
 
 /// The trees beside which a fact of one module is decided: no other module,
 /// and another module with a name error, a type error, or a syntax error.
@@ -346,19 +346,19 @@ const ELSEWHERE: [(&str, Option<&str>); 4] = [
     (
         "name-error",
         Some(
-            "fn bad\n  returns n: I32\n  visibility @public\n  do\n    return (missing)\nendfn\n",
+            "fn bad\n  {} n: I32\n  visibility @public\n  do\n    return (missing)\nendfn\n",
         ),
     ),
     (
         "type-error",
         Some(
-            "fn bad\n  returns n: I32\n  visibility @public\n  do\n    return \"x\"\nendfn\n",
+            "fn bad\n  {} n: I32\n  visibility @public\n  do\n    return \"x\"\nendfn\n",
         ),
     ),
     (
         "syntax-error",
         Some(
-            "fn bad\n  returns n: I32\n  visibility @public\n  do\n    return (1i32\nendfn\n",
+            "fn bad\n  {} n: I32\n  visibility @public\n  do\n    return (1i32\nendfn\n",
         ),
     ),
 ];
@@ -493,7 +493,7 @@ fn v2_tool_fix_imports_beside_errors() {
 /// leaves the tree unchanged.
 #[test]
 fn atk_fix_breadth_missing_import_assert_bound() {
-    let test = "use @app.ok\n\nfn assert\n  returns n: I32\n  do\n    return (ok.one)\nendfn\n\ntest \"t\"\n  do\n    let k be (assert) endlet\nendtest\n";
+    let test = "use @app.ok\n\nfn assert\n  {} n: I32\n  do\n    return (ok.one)\nendfn\n\ntest \"t\"\n  do\n    let k be (assert) endlet\nendtest\n";
     let tree = TempDir::project(
         "rb12-bound",
         LIBRARY,
@@ -529,12 +529,12 @@ const UTIL_PROJECT: &str = "{format = @project.v2 package = {name = \"util\" ver
 
 /// The module `@util.n`, whose `one` the rename renames.
 const UTIL_N: &str =
-    "fn one\n  returns r: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
+    "fn one\n  {} r: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
 
 /// A module that calls `n.one` of `@util`, named `name`.
 fn caller(name: &str) -> String {
     format!(
-        "use @util.n\n\nfn {name}\n  returns r: I32\n  visibility @public\n  do\n    return n.one()\nendfn\n"
+        "use @util.n\n\nfn {name}\n  {{}} r: I32\n  visibility @public\n  do\n    return n.one()\nendfn\n"
     )
 }
 
@@ -624,7 +624,7 @@ fn v2_tool_fix_rename_path_dependency_voids() {
             ("src/app/m.vib", &caller("two")),
             (
                 "src/hello/main.vib",
-                "use @std.process.ExitCode\n\nproc main returns code: ExitCode do return ExitCode(0u8) endproc\n",
+                "use @std.process.ExitCode\n\nproc main {} code: ExitCode do return ExitCode(0u8) endproc\n",
             ),
         ],
     );
@@ -661,7 +661,7 @@ fn canonical_project(entry: &str, effects: &str) -> String {
 const ONE_LINE_PROJECT: &str = "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main effects = [] grants = [=]}] dependencies = [=]}";
 
 /// The review's entry module.
-const ENTRY: &str = "use @std.process.ExitCode\n\nproc main\n  returns code: ExitCode\n  visibility @public\n  do\n    return ExitCode(0u8)\nendproc\n";
+const ENTRY: &str = "use @std.process.ExitCode\n\nproc main\n  {} code: ExitCode\n  visibility @public\n  do\n    return ExitCode(0u8)\nendproc\n";
 
 /// The paths of the documents of the plan of `document`.
 fn planned_paths(document: &Value) -> Vec<String> {
@@ -785,7 +785,7 @@ fn v2_tool_fix_rename_entry_voids() {
 
 /// The entry module of a target whose ceiling names a local operation
 /// interface `Log`.
-const LOGGING: &str = "use @std.process.ExitCode\n\ninterface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\nendinterface\n\ntype Memory of {lines: (List Str)}\n  impl Log\n    proc append takes {log: Self entry: Str} returns done: Void do return void endproc\n  endimpl\nendtype\n\nlet memory: Memory be (Memory lines = []) endlet\nproc main returns code: ExitCode performs {Log} do\n  await (Log.append memory \"start\")\n  return (ExitCode 0u8)\nendproc\n";
+const LOGGING: &str = "use @std.process.ExitCode\n\ninterface Log\n  proc append {log: Self entry: Str} done: Void endproc\nendinterface\n\ntype Memory of {lines: (List Str)}\n  impl Log\n    proc append {log: Self entry: Str} done: Void do return void endproc\n  endimpl\nendtype\n\nlet memory: Memory be (Memory lines = []) endlet\nproc main {} code: ExitCode performs {Log} do\n  await (Log.append memory \"start\")\n  return (ExitCode 0u8)\nendproc\n";
 
 /// `V2-TOOL-fix-rename-effects-entry` (RB-18): an entry of a target's
 /// `effects` list resolves to the operation interface it names, so the
@@ -813,10 +813,10 @@ fn v2_tool_fix_rename_effects_entry() {
 
 /// A module of the review's `edit plan` probe whose imports are out of order
 /// and one unused.
-const UNSORTED: &str = "use @std.fs.DirList\n\nuse @app.ok\n\nfn two\n  returns n: I32\n  visibility @public\n  do\n    return ok.one()\nendfn\n";
+const UNSORTED: &str = "use @std.fs.DirList\n\nuse @app.ok\n\nfn two\n  {} n: I32\n  visibility @public\n  do\n    return ok.one()\nendfn\n";
 
 /// A module of that probe whose imports need no change.
-const SORTED: &str = "use @app.ok\n\nfn two\n  returns n: I32\n  visibility @public\n  do\n    return ok.one()\nendfn\n";
+const SORTED: &str = "use @app.ok\n\nfn two\n  {} n: I32\n  visibility @public\n  do\n    return ok.one()\nendfn\n";
 
 /// The review's three-module tree of the `edit plan` probe.
 fn slots_tree(label: &str) -> TempDir {
@@ -844,13 +844,13 @@ fn pair(first: &str, second: &str) -> String {
 /// `replace` of a body of the same module is valid too.
 #[test]
 fn v2_tool_fix_imports_insert_composed() {
-    let four = "fn four\n  returns n: I32\n  do\n    return 4i32\nendfn\n";
+    let four = "fn four\n  {} n: I32\n  do\n    return 4i32\nendfn\n";
     let organized = format!(
-        "use @app.ok\n\nfn two\n  returns n: I32\n  visibility @public\n  do\n    return ok.one()\nendfn\n\n{four}"
+        "use @app.ok\n\nfn two\n  {{}} n: I32\n  visibility @public\n  do\n    return ok.one()\nendfn\n\n{four}"
     );
     for (module, path) in [("@app.m", "src/app/m.vib"), ("@app.s", "src/app/s.vib")] {
         let insert = format!(
-            "{{kind: @insert subject: {module} text: \"fn four returns n: I32 do return 4i32 endfn\"}}"
+            "{{kind: @insert subject: {module} text: \"fn four {} n: I32 do return 4i32 endfn\"}}"
         );
         let imports = format!("{{kind = @imports path = \"{path}\"}}");
         for (order, plan) in [
@@ -867,7 +867,7 @@ fn v2_tool_fix_imports_insert_composed() {
     }
     let tree = slots_tree("rb20-replace");
     let plan = pair(
-        "{kind: @insert subject: @app.m text: \"fn four returns n: I32 do return 4i32 endfn\"}",
+        "{kind: @insert subject: @app.m text: \"fn four {} n: I32 do return 4i32 endfn\"}",
         "{kind = @replace subject = @app.m.two.do text = \"return 2i32\"}",
     );
     let (code, document) = json_line(&tree, &["edit", "plan", &plan]);

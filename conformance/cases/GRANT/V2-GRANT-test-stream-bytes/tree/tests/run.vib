@@ -7,7 +7,7 @@ use @std.io.StdinBytes
 use @std.io.StderrBytes
 
 test "bytes"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld StdinBytes StderrBytes}
   do
     let {stdinBytes = input stderrBytes = err} be await (TestWorld.streams world stdin = "ab") endlet

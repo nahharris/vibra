@@ -17,8 +17,7 @@ use @app.ticks
 type Job of {step: (Intent U8 {DirReadText DirWriteText})} endtype
 
 fn onward
-  takes {round: ticks.Round remaining: U64}
-  returns text: Str
+  {round: ticks.Round remaining: U64} text: Str
   do
     return (ticks.count round remaining)
 endfn
@@ -26,8 +25,7 @@ endfn
 // Adds `text` to the log with one read and one write. An empty text gives 7
 // and neither.
 proc append
-  takes {reader: DirReadText writer: DirWriteText at: RelativePath text: Str}
-  returns code: U8
+  {reader: DirReadText writer: DirWriteText at: RelativePath text: Str} code: U8
   requires (Bool.not (Equatable.equal text "")) else 7u8
   performs {DirReadText DirWriteText}
   do
@@ -42,12 +40,11 @@ proc append
 endproc
 
 proc main
-  takes {
+  {
     args: EnvReadArgs
     log: {reader: DirReadText writer: DirWriteText}
     mirror: (Option DirWriteText)
-  }
-  returns code: ExitCode
+  } code: ExitCode
   performs {DirReadText DirWriteText}
   do
     let {reader = reader writer = writer} be log endlet

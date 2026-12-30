@@ -3,16 +3,14 @@ use @std.fs.DirWriteText
 use @std.fs.FsError
 
 proc emit
-  takes {line: Str sink: (Proc {Str} (Result Void FsError) {DirWriteText})}
-  returns outcome: (Result Void FsError)
+  {line: Str sink: (Proc {Str} (Result Void FsError) {DirWriteText})} outcome: (Result Void FsError)
   performs {DirWriteText}
   do
     return await (sink line)
 endproc
 
 proc save
-  takes {sink: (Proc {Str} (Result Void FsError) {DirWriteText})}
-  returns outcome: (Result Void FsError)
+  {sink: (Proc {Str} (Result Void FsError) {DirWriteText})} outcome: (Result Void FsError)
   performs {DirWriteText}
   do
     return await (emit "note" sink)

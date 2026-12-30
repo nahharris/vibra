@@ -1,5 +1,5 @@
 fn main
-  returns r: (List U8)
+  {} r: (List U8)
   do
     let (Bytes items) be (Bytes [0u8 128u8 255u8]) endlet
     return items

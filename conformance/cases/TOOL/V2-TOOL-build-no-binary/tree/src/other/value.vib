@@ -1,1 +1,1 @@
-fn value returns n: U8 visibility @public do return 0u8 endfn
+fn value {} n: U8 visibility @public do return 0u8 endfn

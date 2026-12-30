@@ -1,5 +1,5 @@
 fn main
-  returns r: {(List U64) (List U64) (List U64)}
+  {} r: {(List U64) (List U64) (List U64)}
   do
     let xs be [1u64 2u64] endlet
     return {
@@ -10,8 +10,7 @@ fn main
 endfn
 
 fn double
-  takes {n: U64}
-  returns r: U64
+  {n: U64} r: U64
   do
     return (U64.mul n 2u64)
 endfn

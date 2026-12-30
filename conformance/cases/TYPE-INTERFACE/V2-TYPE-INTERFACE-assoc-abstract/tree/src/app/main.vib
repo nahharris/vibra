@@ -1,8 +1,7 @@
-fn main returns r: I32 do return 1i32 endfn
+fn main {} r: I32 do return 1i32 endfn
 
 fn head(I)
-  takes {it: I}
-  returns r: U8
+  {it: I} r: U8
   given {I: Iter}
   do
     match (Iter.next it)

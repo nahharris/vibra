@@ -18,7 +18,7 @@ use vibra_workspace::{Discovery, Expectations, WorkspaceCapture, check_snapshot}
 use crate::support::{LIBRARY, TempDir};
 
 /// The functions of `@app.math`.
-const MATH: &str = "fn double takes {n: I32} returns r: I32 do return (I32.add n n) endfn\n\
+const MATH: &str = "fn double {n: I32} r: I32 do return (I32.add n n) endfn\n\
 fn half takes {n: I32} returns r: I32 requires (Ordered.greater n 0i32) do return n endfn\n\
 fn sum takes {a: I32 b: I32} returns r: I32 do return (I32.add a b) endfn\n\
 fn scaled takes {n: I32} labelled {by: I32 be 3i32} returns r: I32 do return (I32.add n by) endfn\n\
@@ -31,10 +31,10 @@ proc work returns r: I32 do return 1i32 endproc\n\
 fn spin takes {n: I32} returns r: I32 do return (spin n) endfn\n\
 fn grow takes {n: I32} returns r: (List I32) do return (List.append (grow n) n) endfn\n\
 let limit: I32 be 1i32 endlet\n\
-fn current returns r: I32 do return limit endfn\n";
+fn current {} r: I32 do return limit endfn\n";
 
 /// The types and functions of `@app.model`.
-const MODEL: &str = "type Positive of I32 where lambda takes {raw: I32} returns ok: Bool do return (Ordered.greater raw 0i32) endlambda endtype\n\
+const MODEL: &str = "type Positive of I32 where lambda {raw: I32} ok: Bool do return (Ordered.greater raw 0i32) endlambda endtype\n\
 type UserId of U64 endtype\n\
 type User of {name: Str id: UserId}\n  \
 fn nameLength takes {user: Self} returns n: U64 do return (Str.length user.name) endfn\n\
@@ -47,11 +47,11 @@ fn ignore takes {xs: (List Any)} returns r: I32 do return 42i32 endfn\n\
 fn positive takes {p: Positive} returns r: Positive do return p endfn\n\
 fn radius takes {s: Shape} returns r: F64 do match s case (Shape.circle radius = r) return r case (Shape.square side = x) return x endmatch endfn\n\
 fn count takes {xs: (List I32)} returns r: U64 do return (List.length xs) endfn\n\
-fn table takes {d: (Dict Str I32)} returns r: (Dict Str I32) do return d endfn\n";
+fn table {d: (Dict Str I32)} r: (Dict Str I32) do return d endfn\n";
 
 /// A module that imports an operation interface of `@std.io`.
 const IO: &str = "use @std.io.StdoutText\n\
-fn quiet returns r: I32 do return 7i32 endfn\n";
+fn quiet {} r: I32 do return 7i32 endfn\n";
 
 /// The project with `@app.math`, `@app.model`, and `@app.io`.
 fn project(label: &str) -> TempDir {
@@ -411,16 +411,16 @@ fn the_call_boundary_discharges_a_bare_requires() {
 #[test]
 fn a_discharge_stopped_by_a_limit_is_unknown() {
     let mut chain = String::from(
-        "fn f0 takes {x: I32} returns r: Bool do return (Ordered.greater x 0i32) endfn\n",
+        "fn f0 {x: I32} r: Bool do return (Ordered.greater x 0i32) endfn\n",
     );
     for level in 1..=30 {
         let below = level - 1;
         chain.push_str(&format!(
-            "fn f{level} takes {{x: I32}} returns r: Bool do return (Bool.and f({below} x) f({below} x)) endfn\n"
+            "fn f{level} {{x: I32}} r: Bool do return (Bool.and f({below} x) f({below} x)) endfn\n"
         ));
     }
     chain.push_str(
-        "fn heavy takes {n: I32} returns r: I32 requires (f30 n) do return n endfn\n",
+        "fn heavy {n: I32} r: I32 requires (f30 n) do return n endfn\n",
     );
     let tree =
         TempDir::project("eval-heavy", LIBRARY, &[("src/app/heavy.vib", &chain)]);
@@ -460,7 +460,7 @@ fn a_discharge_stopped_by_a_limit_is_unknown() {
 /// call the checker does not read, and nothing is evaluated.
 #[test]
 fn a_requires_outside_the_fragment_does_not_check() {
-    let source = "fn f takes {xs: (List I32)} returns r: I32 requires match (Iter.collect xs) case [] true case _ false endmatch do return 1i32 endfn\n";
+    let source = "fn f {xs: (List I32)} r: I32 requires match (Iter.collect xs) case [] true case _ false endmatch do return 1i32 endfn\n";
     let tree =
         TempDir::project("eval-unsupported", LIBRARY, &[("src/app/main.vib", source)]);
     let capture = captured(&tree);
@@ -518,7 +518,7 @@ fn a_workspace_that_does_not_check_is_not_evaluated() {
             ("src/app/math.vib", MATH),
             (
                 "src/app/broken.vib",
-                "fn bad returns r: I32 do return \"x\" endfn\n",
+                "fn bad {} r: I32 do return \"x\" endfn\n",
             ),
         ],
     );

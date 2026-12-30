@@ -7,8 +7,7 @@ use @greeting.text
 use @punctuation.marks.bang
 
 proc main
-  takes {out: StdoutText}
-  returns code: ExitCode
+  {out: StdoutText} code: ExitCode
   performs {StdoutText}
   do
     let _ be await (StdoutText.write out (text.hello)) endlet

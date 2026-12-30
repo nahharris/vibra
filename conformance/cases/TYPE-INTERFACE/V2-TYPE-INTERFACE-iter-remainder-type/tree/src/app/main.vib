@@ -1,6 +1,5 @@
 fn f
-  takes {once: Once}
-  returns r: (Option {U8 Once})
+  {once: Once} r: (Option {U8 Once})
   do
     let step: (Option {U8 Once}) be (Iter.next once) endlet
     return step
@@ -10,8 +9,7 @@ type Once of (Option U8)
   impl Iter
     type Item of U8 endtype
     fn next
-      takes {value: Self}
-      returns step: (Option {Item Self})
+      {value: Self} step: (Option {Item Self})
       do
         match value
           case (Once (Option.some value = item))

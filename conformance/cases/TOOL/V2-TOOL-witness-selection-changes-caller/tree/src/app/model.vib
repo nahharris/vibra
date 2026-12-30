@@ -4,8 +4,7 @@ type Pair of {left: I32 right: I32}
   visibility @public
   impl Display
     fn render
-      takes {value: Self}
-      returns text: Str
+      {value: Self} text: Str
       do
         return "pair"
     endfn

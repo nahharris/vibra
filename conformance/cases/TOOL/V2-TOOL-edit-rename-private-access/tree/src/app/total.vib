@@ -1,7 +1,7 @@
 use @app.secrets
 
 fn total
-  returns r: I32
+  {} r: I32
   visibility @public
   do
     return (secrets.shown)

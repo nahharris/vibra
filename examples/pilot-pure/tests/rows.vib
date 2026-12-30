@@ -3,7 +3,7 @@ use @std.assert
 use @pilot.rows
 
 test "a later row of a key wins and the entries are in key order"
-  do
+  {} do
     let index be
       (rows.indexRows
         [
@@ -17,7 +17,7 @@ test "a later row of a key wins and the entries are in key order"
 endtest
 
 test "the latest amount of a key"
-  do
+  {} do
     (assert.equal
       (Option.some value = 3i32)
       (rows.latest [(rows.Row key = "b" amount = 1i32) (rows.Row key = "b" amount = 3i32)] "b")
@@ -25,6 +25,6 @@ test "the latest amount of a key"
 endtest
 
 test "a missing key has no amount"
-  do
+  {} do
     (assert.equal (Option.none) (rows.latest [] "a"))
 endtest

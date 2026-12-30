@@ -1,1 +1,1 @@
-fn h returns r: I32 do return 3i32 endfn
+fn h {} r: I32 do return 3i32 endfn

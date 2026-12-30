@@ -10,7 +10,7 @@ use crate::support::{LIBRARY, TempDir, codes, envelope_in};
 
 const DRAFT: &str = "fn draft takes {n: I32} endfn\n";
 
-const BROKEN: &str = "fn f returns r: I32 do\n  return 1i32\n";
+const BROKEN: &str = "fn f {} r: I32 do\n  return 1i32\n";
 
 const ACCENT: &str = "let greeting: Str be \"é\" endlet\n";
 

@@ -1,8 +1,8 @@
 fn f
-  returns r: (Fn {I32} I32)
+  {} r: (Fn {I32} I32)
   do
     let outer be 1i32 endlet
-    return lambda takes {x: I32} returns y: I32 do
+    return lambda {x: I32} y: I32 do
       return (I32.add x outer)
     endlambda
 endfn

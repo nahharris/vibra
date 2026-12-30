@@ -1,6 +1,5 @@
 fn first(T)
-  takes {items: (List T)}
-  returns head: (Option T)
+  {items: (List T)} head: (Option T)
   visibility @public
   do
     return (items 0u64)

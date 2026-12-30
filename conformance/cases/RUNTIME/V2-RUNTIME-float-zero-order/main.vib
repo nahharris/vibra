@@ -1,5 +1,5 @@
 fn main
-  returns r: {Bool Ordering Ordering Ordering}
+  {} r: {Bool Ordering Ordering Ordering}
   do
     return {
       (F64.equal 0.0f64 -0.0f64)

@@ -1,1 +1,1 @@
-proc p returns r: Void do return void endproc
+proc p {} r: Void do return void endproc

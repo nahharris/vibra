@@ -66,7 +66,7 @@ fn the_leaves_are_named_by_the_parameter_and_each_field() -> Result<(), String> 
     let source = format!(
         "{IMPORTS}proc main\n  takes {{args: EnvReadArgs out: Option(StdoutText) \
          logs: {{writer: DirWriteText inner: {{reader: Option(DirReadText)}}}}}}\n  \
-         returns code: ExitCode\n  do\n    return (ExitCode 0u8)\nendproc\n"
+         {{}} code: ExitCode\n  do\n    return (ExitCode 0u8)\nendproc\n"
     );
     let result = check(&source, "@app.main.main", &[])?;
     assert!(!result.has_errors(), "{:?}", result.diagnostics());
@@ -115,7 +115,7 @@ fn the_leaves_are_named_by_the_parameter_and_each_field() -> Result<(), String> 
 #[test]
 fn the_row_keeps_each_performs_entry_and_its_span() -> Result<(), String> {
     let source = format!(
-        "{IMPORTS}proc main takes {{args: EnvReadArgs}} returns code: ExitCode \
+        "{IMPORTS}proc main {{args: EnvReadArgs}} code: ExitCode \
          performs {{StdoutText EnvReadArgs}} do return (ExitCode 0u8) endproc\n"
     );
     let result = check(&source, "@app.main.main", &["@std.io.StdoutText"])?;
@@ -169,7 +169,7 @@ fn a_reference_names_a_declaration_of_the_module_never_an_import() -> Result<(),
     // `ExitCode` is imported into `@app.main`; the reference
     // `@app.main.ExitCode` reaches no declaration of the module.
     let source = "use @std.process.ExitCode\n\n\
-                  proc main returns code: ExitCode do return (ExitCode 0u8) endproc\n";
+                  proc main {} code: ExitCode do return (ExitCode 0u8) endproc\n";
     let result = check(source, "@app.main.ExitCode", &["@app.main.ExitCode"])?;
     assert_eq!(
         codes(&result),
@@ -199,7 +199,7 @@ fn naming_an_entry_changes_nothing_the_check_reports_of_the_source()
 -> Result<(), String> {
     // The entry is private; naming it is no import and no access.
     let source = "use @std.process.ExitCode\n\n\
-                  proc start returns code: ExitCode do return (ExitCode 0u8) endproc\n";
+                  proc start {} code: ExitCode do return (ExitCode 0u8) endproc\n";
     let with_target = check(source, "@app.main.start", &[])?;
     let without = check_workspace(&input(source)?, &["@app".to_owned()]);
     assert_eq!(with_target.diagnostics(), without.diagnostics());
@@ -218,7 +218,7 @@ fn members_cases_and_fields_have_their_own_kind() -> Result<(), String> {
                   interface Shown\n  fn show takes {value: Self} returns text: Str endfn\nendinterface\n\n\
                   type Mode\n  case quiet\n  case loud\nendtype\n\n\
                   type Pair of {left: I32 right: I32} endtype\n\n\
-                  proc main returns code: ExitCode do return (ExitCode 0u8) endproc\n";
+                  proc main {} code: ExitCode do return (ExitCode 0u8) endproc\n";
     let cases = [
         // An interface member is a member, so no module-level `proc`.
         (
@@ -275,7 +275,7 @@ fn members_cases_and_fields_have_their_own_kind() -> Result<(), String> {
 #[test]
 fn a_repeat_is_related_to_the_first_in_the_project_file() -> Result<(), String> {
     let source = "use @std.process.ExitCode\n\n\
-                  proc main returns code: ExitCode do return (ExitCode 0u8) endproc\n";
+                  proc main {} code: ExitCode do return (ExitCode 0u8) endproc\n";
     let result = check(
         source,
         "@app.main.main",
@@ -340,14 +340,14 @@ fn a_header_with_its_own_fault_is_reported_once() -> Result<(), String> {
     // The parameter's type names nothing: resolution reports it, and the
     // entry adds nothing.
     let source = "use @std.process.ExitCode\n\n\
-                  proc main takes {x: Missing} returns code: ExitCode do return (ExitCode 0u8) endproc\n";
+                  proc main {x: Missing} code: ExitCode do return (ExitCode 0u8) endproc\n";
     let result = check(source, "@app.main.main", &[])?;
     assert!(result.has_errors());
     assert!(codes(&result).is_empty());
     // A row that names a type is the row's fault, at the row; the entry
     // adds nothing.
     let source = "use @std.process.ExitCode\n\ntype Plain of U8 endtype\n\n\
-                  proc main returns code: ExitCode performs {Plain} do return (ExitCode 0u8) endproc\n";
+                  proc main {} code: ExitCode performs {Plain} do return (ExitCode 0u8) endproc\n";
     let result = check(source, "@app.main.main", &[])?;
     assert_eq!(
         result
@@ -377,7 +377,7 @@ fn a_record_of_grants_fifty_records_deep_is_a_grant_shape() -> Result<(), String
         ty = format!("{{inner = {ty}}}");
     }
     let source = format!(
-        "{IMPORTS}proc main takes {{deep: {ty}}} returns code: ExitCode do return (ExitCode 0u8) endproc\n"
+        "{IMPORTS}proc main {{deep: {ty}}} code: ExitCode do return (ExitCode 0u8) endproc\n"
     );
     let result = check(&source, "@app.main.main", &[])?;
     assert!(!result.has_errors(), "{:?}", result.diagnostics());

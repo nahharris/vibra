@@ -1,4 +1,4 @@
-fn main returns r: I32 do
+fn main {} r: I32 do
   let m be (Ordered.max (Box 3i32) (Box 5i32)) endlet
   let d: (Dict (Box I32) I32) be [(Box 2i32) = 20i32 (Box 1i32) = 10i32] endlet
   let (Box v) be m endlet
@@ -14,8 +14,7 @@ type Box(T) of T
   given {T: Ordered}
   impl Ordered
     fn compare
-      takes {left: Self right: Self}
-      returns order: Ordering
+      {left: Self right: Self} order: Ordering
       do
         let (Box l) be left endlet
         let (Box r) be right endlet

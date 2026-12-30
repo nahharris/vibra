@@ -26,14 +26,14 @@ fn clamp takes {x: I32} returns r: I32 requires (Ordered.greater x 0i32) do\n   
 return x\n  endfn\n  \
 proc greet takes {user: Self} returns r: (Result I32 Str) do\n    \
 return (Result.ok value = 1i32)\n  endproc\nendtype\n\n\
-fn make returns u: User do\n  return (User name = \"a\")\nendfn\n\n\
-proc plan returns r: (Result I32 Str) do\n  return await (User.greet (make))\nendproc\n";
+fn make {} u: User do\n  return (User name = \"a\")\nendfn\n\n\
+proc plan {} r: (Result I32 Str) do\n  return await (User.greet (make))\nendproc\n";
 
 /// A type with a member that checks on its own and one whose body has a
 /// type error.
 const BOX: &str = "type Box of {n: I32}\n  \
 fn good returns r: I32 do\n    return 1i32\n  endfn\n  \
-fn bad returns r: I32 do\n    return \"x\"\n  endfn\nendtype\n";
+fn bad {} r: I32 do\n    return \"x\"\n  endfn\nendtype\n";
 
 /// The fields of a declaration record, in the chapter's order.
 const DECLARATION: [&str; 9] = [
@@ -183,21 +183,21 @@ fn members_are_the_declaration_records_of_the_members() {
             anchor("@app.model", "User", "@fn", "nameLength"),
             "@fn",
             member_span("fn nameLength", "endfn"),
-            "fn nameLength takes {user: Self} returns n: U64 do \
+            "fn nameLength {user: Self} n: U64 do \
              return (Str.length user.name) endfn",
         ),
         (
             anchor("@app.model", "User", "@fn", "clamp"),
             "@fn",
             member_span("fn clamp", "endfn"),
-            "fn clamp takes {x: I32} returns r: I32 requires (Ordered.greater x 0i32) do \
+            "fn clamp {x: I32} r: I32 requires (Ordered.greater x 0i32) do \
              return x endfn",
         ),
         (
             anchor("@app.model", "User", "@proc", "greet"),
             "@proc",
             member_span("proc greet", "endproc"),
-            "proc greet takes {user: Self} returns r: (Result I32 Str) do \
+            "proc greet {user: Self} r: (Result I32 Str) do \
              return (Result.ok value = 1i32) endproc",
         ),
     ];
@@ -500,7 +500,7 @@ fn an_expansion_without_its_inputs_is_unavailable() {
     }
     let (_broken, unresolved) = captured(
         "expand-unresolved",
-        "fn f returns r: I32 do return (g) endfn\n",
+        "fn f {} r: I32 do return (g) endfn\n",
     );
     for (expand, status) in [
         (Expand::References, MemberStatus::Exact),
@@ -594,11 +594,11 @@ fn declarations_are_the_records_of_the_package() {
 
 /// An interface whose abstract operation writes no `performs` and whose
 /// operation with a body writes `{Clock}`.
-const LOG: &str = "interface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\n  \
+const LOG: &str = "interface Log\n  proc append {log: Self entry: Str} done: Void endproc\n  \
 proc appendTwice takes {log: Self entry: Str} returns done: Void performs {Clock} do\n    \
 let _ be await (Log.append log entry) endlet\n    return await (Log.append log entry)\n  \
 endproc\nendinterface\n\n\
-interface Clock\n  proc now takes {clock: Self} returns at: I64 endproc\nendinterface\n";
+interface Clock\n  proc now {clock: Self} at: I64 endproc\nendinterface\n";
 
 /// The entity reference record of the interface `name` of `@app.model`.
 fn interface_root(name: &str) -> Json {
@@ -680,9 +680,9 @@ fn the_ceiling_is_the_projection_s_and_needs_no_body() {
 
 /// The module of RI-13 (`evidence/fix-identity.md`): a sound function, one
 /// whose body has a type error, and a caller of that one.
-const RI13: &str = "fn ok returns n: I32 visibility @public do return 1i32 endfn\n\n\
-fn broken returns n: I32 visibility @public do return \"x\" endfn\n\n\
-fn caller returns n: I32 visibility @public do return (broken) endfn\n";
+const RI13: &str = "fn ok {} n: I32 visibility @public do return 1i32 endfn\n\n\
+fn broken {} n: I32 visibility @public do return \"x\" endfn\n\n\
+fn caller {} n: I32 visibility @public do return (broken) endfn\n";
 
 /// The tree of [`LIBRARY`] with each of `files` under `src/app`, captured.
 fn captured_modules(
@@ -746,8 +746,8 @@ fn ri13_a_query_states_each_identity_that_exists() {
 /// identity and its record has no `facts`; `ok` beside it states both.
 #[test]
 fn ri13_a_header_error_leaves_no_facts() {
-    let module = "fn ok returns n: I32 do return 1i32 endfn\n\n\
-                  fn wrong labelled {by: I32 be \"x\"} returns n: I32 do return by endfn\n";
+    let module = "fn ok {} n: I32 do return 1i32 endfn\n\n\
+                  fn wrong {by: I32 = \"x\"} n: I32 do return by endfn\n";
     let (_directory, capture) = captured("ri13-header", module);
     let identities = identities_of(&capture);
     let wrong = anchor("@app.model", "", "@fn", "wrong");
@@ -774,7 +774,7 @@ fn ri13_a_header_error_leaves_no_facts() {
 /// error states its claim and a `null` witness.
 #[test]
 fn ri13_a_name_error_elsewhere_leaves_the_records_stated() {
-    let unresolved = "fn lost returns n: I32 do return (missing) endfn\n";
+    let unresolved = "fn lost {} n: I32 do return (missing) endfn\n";
     let (_broken, capture) = captured_modules(
         "ri13-name",
         &[("model.vib", RI13), ("other.vib", unresolved)],
@@ -807,15 +807,15 @@ fn ri13_a_name_error_elsewhere_leaves_the_records_stated() {
 /// body that calls `broken`; and the operation `appendBroken`, which writes
 /// `{Clock}`, awaits `Log.append`, and then returns a value of the wrong
 /// type.
-const BODY_SIDE: &str = "fn one returns n: I32 do return 1i32 endfn\n\n\
-fn twice returns n: I32 do\n  let _ be (one) endlet\n  let _ be (one) endlet\n  return \"x\"\nendfn\n\n\
-fn broken returns n: I32 do return \"x\" endfn\n\n\
+const BODY_SIDE: &str = "fn one {} n: I32 do return 1i32 endfn\n\n\
+fn twice {} n: I32 do\n  let _ be (one) endlet\n  let _ be (one) endlet\n  return \"x\"\nendfn\n\n\
+fn broken {} n: I32 do return \"x\" endfn\n\n\
 fn caller returns n: I32 do return (broken) endfn\n\n\
 interface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\n  \
 proc appendBroken takes {log: Self entry: Str} returns done: Void performs {Clock} do\n    \
 let _ be await (Log.append log entry) endlet\n    return 1i32\n  \
 endproc\nendinterface\n\n\
-interface Clock\n  proc now takes {clock: Self} returns at: I64 endproc\nendinterface\n";
+interface Clock\n  proc now {clock: Self} at: I64 endproc\nendinterface\n";
 
 /// The `facts` of the declaration `name` of `owner` and `kind` in the
 /// `declarations` expansion of [`BODY_SIDE`].
@@ -839,7 +839,7 @@ fn callees(facts: &Json) -> Vec<Json> {
 /// checked to its end; never `[]`.
 #[test]
 fn ri13_a_name_error_leaves_the_body_side_null() {
-    let unresolved = "fn lost returns n: I32 do return (missing) endfn\n";
+    let unresolved = "fn lost {} n: I32 do return (missing) endfn\n";
     let (_broken, capture) = captured_modules(
         "ri13-body-name",
         &[("model.vib", RI13), ("other.vib", unresolved)],
@@ -910,20 +910,20 @@ fn ri13_a_sound_body_that_reaches_no_witness_states_its_applications() {
 /// `Source`, its abstract member `first` and the implementation of it on
 /// `I32`; `helper`, which applies `Source.first` through the contract; and
 /// `caller`, which calls `helper`.
-const RB07: &str = "interface Source\n  visibility @public\n  fn first\n    takes {value: Self}\n    returns item: I32\n  endfn\n  \
+const RB07: &str = "interface Source\n  visibility @public\n  fn first\n    {value: Self} item: I32\n  endfn\n  \
 impl I32\n    fn first\n      takes {value: Self}\n      returns item: I32\n      do\n        return value\n    endfn\n  endimpl\nendinterface\n\n\
 fn helper\n  returns n: I32\n  visibility @public\n  do\n    return (Source.first 7i32)\nendfn\n\n\
-fn caller\n  returns n: I32\n  visibility @public\n  do\n    return (helper)\nendfn\n";
+fn caller\n  {} n: I32\n  visibility @public\n  do\n    return (helper)\nendfn\n";
 
 /// The test module of RB-07: it calls `caller` and holds a name error.
 const RB07_TEST: &str = "use @std.assert\n\nuse @app.m\n\ntest \"t\"\n  do\n    assert.equal(m.caller() missing())\nendtest\n";
 
 /// A module of `@app` whose header holds a name error.
 const HEADER_NAME_ERROR: &str =
-    "fn odd takes {x: Missing} returns n: I32 do return 1i32 endfn\n";
+    "fn odd {x: Missing} n: I32 do return 1i32 endfn\n";
 
 /// A module of `@app` whose body holds a type error.
-const BODY_TYPE_ERROR: &str = "fn bad returns n: I32 do return \"x\" endfn\n";
+const BODY_TYPE_ERROR: &str = "fn bad {} n: I32 do return \"x\" endfn\n";
 
 /// The tree of [`LIBRARY`] with each of `files`, captured.
 fn captured_files(label: &str, files: &[(&str, &str)]) -> (TempDir, WorkspaceCapture) {
@@ -1235,9 +1235,9 @@ fn rb23_members_at_a_module_are_its_top_level_declarations() {
 }
 
 /// An `impl` member whose body calls a top-level function.
-const IMPL_CALLS: &str = "interface Source\n  visibility @public\n  fn first\n    takes {value: Self}\n    returns item: I32\n  endfn\n  \
+const IMPL_CALLS: &str = "interface Source\n  visibility @public\n  fn first\n    {value: Self} item: I32\n  endfn\n  \
 impl I32\n    fn first\n      takes {value: Self}\n      returns item: I32\n      do\n        return (helper)\n    endfn\n  endimpl\nendinterface\n\n\
-fn helper\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
+fn helper\n  {} n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
 
 /// Q34 and Q66, `V2-TOOL-fix-query-calls-from-impl-member`: `calls` and
 /// `applications` hold the applications of every body of the local

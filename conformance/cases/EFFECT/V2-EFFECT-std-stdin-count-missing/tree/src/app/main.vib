@@ -2,4 +2,4 @@ use @std.io.IoError
 
 use @std.io.StdinText
 
-proc r takes {input: StdinText} returns o: (Result Str IoError) performs {StdinText} do return await (StdinText.read input) endproc
+proc r {input: StdinText} o: (Result Str IoError) performs {StdinText} do return await (StdinText.read input) endproc

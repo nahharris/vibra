@@ -1,1 +1,1 @@
-test "x" takes {a: A b: B} do (assert.true true) endtest
+test "x" {a: A b: B} do (assert.true true) endtest

@@ -1,8 +1,7 @@
 use @std.assert
 
 fn check
-  takes {}
-  returns done: Void
+  {} done: Void
   do
     (assert.true true)
     return void

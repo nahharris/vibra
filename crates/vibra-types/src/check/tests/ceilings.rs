@@ -70,8 +70,8 @@ fn public_l() -> String {
             "type Memory of {lines: (List Str)}\n  visibility @public\n",
         )
         .replace(
-            "proc note takes {m: Memory} returns done: Void performs {Log} do",
-            "proc note takes {m: Memory} returns done: Void performs {Log} \
+            "proc note {m: Memory} done: Void performs {Log} do",
+            "proc note {m: Memory} done: Void performs {Log} \
          visibility @public do",
         )
 }
@@ -79,7 +79,7 @@ fn public_l() -> String {
 #[test]
 fn a_stored_plan_contributes_where_it_is_awaited() {
     let source = with_l(
-        "proc bad takes {m: Memory} returns d: Void do \
+        "proc bad {m: Memory} d: Void do \
          let plan be (Log.append m \"x\") endlet return await plan endproc",
     );
     assert_eq!(
@@ -97,7 +97,7 @@ fn a_stored_plan_contributes_where_it_is_awaited() {
 #[test]
 fn an_await_inside_match() {
     let source = with_l(
-        "proc bad takes {m: Memory n: I32} returns d: Void do \
+        "proc bad {m: Memory n: I32} d: Void do \
          let _ be match n case 0i32 await (Log.append m \"x\") case _ void endmatch endlet \
          return void endproc",
     );
@@ -115,7 +115,7 @@ fn an_await_inside_match() {
 
 #[test]
 fn a_default_member_fits_its_complete_row() -> Result<(), String> {
-    let stamp = "  proc stamp takes {log: Self clock: Clock} returns d: Void do \
+    let stamp = "  proc stamp {log: Self clock: Clock} d: Void do \
                  let _ be await (Clock.now clock) endlet return void endproc\n";
     let source = L.replacen(
         "  endproc\nendinterface\n",
@@ -134,9 +134,9 @@ fn a_default_member_fits_its_complete_row() -> Result<(), String> {
     );
     // The owner is in the complete row: awaiting the owner's member fits,
     // and an owner the body does not perform is no warning.
-    let owner = "  proc twice takes {log: Self entry: Str} returns d: Void do \
+    let owner = "  proc twice {log: Self entry: Str} d: Void do \
                  let _ be await (Log.append log entry) endlet return void endproc\n\
-                   proc idle takes {log: Self} returns d: Void do return void endproc\n";
+                   proc idle {log: Self} d: Void do return void endproc\n";
     accepted(&L.replacen(
         "  endproc\nendinterface\n",
         &format!("  endproc\n{owner}endinterface\n"),
@@ -199,14 +199,14 @@ fn a_test_performs_within_its_row() -> Result<(), String> {
 #[test]
 fn an_unused_root_is_a_warning_at_its_entry() -> Result<(), String> {
     let source = with_l(
-        "proc idle takes {m: Memory} returns d: Void performs {Log} do return void endproc",
+        "proc idle {m: Memory} d: Void performs {Log} do return void endproc",
     );
     assert_eq!(
         seen_in(&source),
         [unused(within(&source, "performs {Log} do", "Log"))]
     );
     let source = with_l(
-        "proc half takes {m: Memory} returns d: Void performs {Log Clock} do \
+        "proc half {m: Memory} d: Void performs {Log Clock} do \
          return await (Log.append m \"x\") endproc",
     );
     assert_eq!(
@@ -215,7 +215,7 @@ fn an_unused_root_is_a_warning_at_its_entry() -> Result<(), String> {
     );
     // Building a plan performs nothing.
     let source = with_l(
-        "proc build takes {m: Memory} returns d: Void performs {Log} do \
+        "proc build {m: Memory} d: Void performs {Log} do \
          let _ be (Log.append m \"x\") endlet return void endproc",
     );
     assert_eq!(
@@ -225,7 +225,7 @@ fn an_unused_root_is_a_warning_at_its_entry() -> Result<(), String> {
     // The additive row of a default member.
     let source = L.replacen(
         "  endproc\nendinterface\n",
-        "  endproc\n  proc both takes {log: Self} returns d: Void performs {Clock} do \
+        "  endproc\n  proc both {log: Self} d: Void performs {Clock} do \
          return void endproc\nendinterface\n",
         1,
     );
@@ -237,7 +237,7 @@ fn an_unused_root_is_a_warning_at_its_entry() -> Result<(), String> {
     let result = check_source(
         SOURCE,
         &with_l(
-            "proc idle takes {m: Memory} returns d: Void performs {Log} do \
+            "proc idle {m: Memory} d: Void performs {Log} do \
              return void endproc",
         ),
     );
@@ -263,7 +263,7 @@ fn an_unused_root_of_a_test_leaves_it_runnable() -> Result<(), String> {
 #[test]
 fn a_body_with_an_error_reports_no_unused_root() {
     let source = with_l(
-        "proc idle takes {m: Memory} returns d: Void performs {Log} do \
+        "proc idle {m: Memory} d: Void performs {Log} do \
          let x: I32 be \"a\" endlet return void endproc",
     );
     assert_eq!(
@@ -277,13 +277,13 @@ fn a_body_with_an_error_reports_no_unused_root() {
 
 /// A row prefix: two operation interfaces, a
 /// `proc` that performs `Log`, and one with the empty row.
-const ROW_PREFIX: &str = "interface Log proc emit takes {m: Self} returns d: Void endproc \
+const ROW_PREFIX: &str = "interface Log proc emit {m: Self} d: Void endproc \
                           endinterface\n\
                           interface Tick proc tick takes {m: Self} returns d: Void endproc \
                           endinterface\n\
                           proc loud takes {m: Log} returns d: Void performs {Log} do \
                           return await (Log.emit m) endproc\n\
-                          proc quiet takes {m: Log} returns d: Void do return void endproc\n";
+                          proc quiet {m: Log} d: Void do return void endproc\n";
 
 /// An awaited operand with an error of its own still starts the chain: the
 /// call it runs is not known, so it is one indirect hop and the chain ends
@@ -291,7 +291,7 @@ const ROW_PREFIX: &str = "interface Log proc emit takes {m: Self} returns d: Voi
 #[test]
 fn an_awaited_operand_with_an_error_starts_the_chain() {
     let source = with_l(
-        "proc bad takes {m: Memory} returns d: Void do \
+        "proc bad {m: Memory} d: Void do \
          return await (Log.append m 1i32) endproc",
     );
     assert_eq!(
@@ -319,9 +319,9 @@ fn an_awaited_operand_with_an_error_starts_the_chain() {
 #[test]
 fn a_member_at_a_closed_receiver_is_not_indirect() {
     let source = format!(
-        "{ROW_PREFIX}type Model of I32 impl Log proc emit takes {{m: Self}} returns d: Void \
+        "{ROW_PREFIX}type Model of I32 impl Log proc emit {{m: Self}} d: Void \
          do return void endproc endimpl endtype\n\
-         proc run takes {{m: Model}} returns d: Void do return await (Log.emit m) endproc\n"
+         proc run {{m: Model}} d: Void do return await (Log.emit m) endproc\n"
     );
     assert_eq!(
         seen_in(&source),
@@ -345,12 +345,12 @@ fn an_anonymous_proc_with_an_error_hides_the_unused_roots_of_its_declaration() {
             .collect::<Vec<_>>()
     };
     let source = format!(
-        "{ROW_PREFIX}proc outer returns d: Void performs {{Log}} do let f be proc returns \
+        "{ROW_PREFIX}proc outer {{}} d: Void performs {{Log}} do let f be proc returns \
          d: Void do let x: I32 be \"x\" endlet return void endproc endlet return void endproc\n"
     );
     assert_eq!(codes(&source), [DiagnosticCode::TypeMismatch]);
     let source = format!(
-        "{ROW_PREFIX}proc outer returns d: Void performs {{Log}} do let f be procLambda takes \
+        "{ROW_PREFIX}proc outer {{}} d: Void performs {{Log}} do let f be procLambda takes \
          {{m: Log}} returns d: Void do return await (Log.emit m) endprocLambda endlet return void \
          endproc\n"
     );
@@ -633,12 +633,12 @@ fn long_chain(count: usize) -> String {
             format!("p{}(m)", index + 1)
         };
         source.push_str(&format!(
-            "proc p{index} takes {{m: Memory}} returns d: Void performs {{Log}} do \
+            "proc p{index} {{m: Memory}} d: Void performs {{Log}} do \
              return await {next} endproc\n"
         ));
     }
     source.push_str(
-        "proc bad takes {m: Memory} returns d: Void do return await (p0 m) endproc\n",
+        "proc bad {m: Memory} d: Void do return await (p0 m) endproc\n",
     );
     source
 }
@@ -732,7 +732,7 @@ fn the_checked_ir_rejects_each_negative_case_built_by_hand() -> Result<(), Strin
         (
             "V2-EFFECT-outside-ceiling-direct",
             with_l(&format!(
-                "proc bad takes {{m: Memory}} returns d: Void {trivial}\n\
+                "proc bad {{m: Memory}} d: Void {trivial}\n\
                  proc twin takes {{m: Memory}} returns d: Void performs {{Log}} do \
                  return await Log.append(m \"x\") endproc"
             )),
@@ -741,7 +741,7 @@ fn the_checked_ir_rejects_each_negative_case_built_by_hand() -> Result<(), Strin
         (
             "V2-EFFECT-outside-ceiling-transitive",
             with_l(&format!(
-                "proc bad takes {{m: Memory}} returns d: Void {trivial}\n\
+                "proc bad {{m: Memory}} d: Void {trivial}\n\
                  proc twin takes {{m: Memory}} returns d: Void performs {{Log}} do \
                  return await note(m) endproc"
             )),
@@ -750,7 +750,7 @@ fn the_checked_ir_rejects_each_negative_case_built_by_hand() -> Result<(), Strin
         (
             "V2-EFFECT-outside-ceiling-earliest",
             with_l(&format!(
-                "proc bad takes {{m: Memory}} returns d: Void {trivial}\n\
+                "proc bad {{m: Memory}} d: Void {trivial}\n\
                  proc twin takes {{m: Memory}} returns d: Void performs {{Log}} do \
                  let _ be await Log.append(m \"a\") endlet \
                  return await Log.append(m \"b\") endproc"
@@ -760,7 +760,7 @@ fn the_checked_ir_rejects_each_negative_case_built_by_hand() -> Result<(), Strin
         (
             "V2-EFFECT-outside-ceiling-two-roots",
             with_l(&format!(
-                "proc bad takes {{m: Memory}} returns d: Void {trivial}\n\
+                "proc bad {{m: Memory}} d: Void {trivial}\n\
                  proc twin takes {{m: Memory}} returns d: Void performs {{Log Clock}} do \
                  let _ be await Log.append(m \"a\") endlet \
                  let _ be await Clock.now(m) endlet return void endproc"
@@ -770,7 +770,7 @@ fn the_checked_ir_rejects_each_negative_case_built_by_hand() -> Result<(), Strin
         (
             "V2-EFFECT-outside-ceiling-wrong-root",
             with_l(
-                "proc bad takes {m: Memory} returns d: Void performs {Clock} do \
+                "proc bad {m: Memory} d: Void performs {Clock} do \
                  let _ be await (Clock.now m) endlet return void endproc\n\
                  proc twin takes {m: Memory} returns d: Void performs {Clock Log} do \
                  let _ be await (Clock.now m) endlet return await (Log.append m \"x\") endproc",
@@ -780,7 +780,7 @@ fn the_checked_ir_rejects_each_negative_case_built_by_hand() -> Result<(), Strin
         (
             "V2-EFFECT-outside-ceiling-stored-plan",
             with_l(&format!(
-                "proc bad takes {{m: Memory}} returns d: Void {trivial}\n\
+                "proc bad {{m: Memory}} d: Void {trivial}\n\
                  proc twin takes {{m: Memory}} returns d: Void performs {{Log}} do \
                  let plan be Log.append(m \"x\") endlet return await plan endproc"
             )),
@@ -789,7 +789,7 @@ fn the_checked_ir_rejects_each_negative_case_built_by_hand() -> Result<(), Strin
         (
             "V2-EFFECT-outside-ceiling-interface-value",
             with_l(&format!(
-                "proc bad takes {{l: Log}} returns d: Void {trivial}\n\
+                "proc bad {{l: Log}} d: Void {trivial}\n\
                  proc twin takes {{l: Log}} returns d: Void performs {{Log}} do \
                  return await Log.append(l \"x\") endproc"
             )),
@@ -798,7 +798,7 @@ fn the_checked_ir_rejects_each_negative_case_built_by_hand() -> Result<(), Strin
         (
             "V2-EFFECT-outside-ceiling-in-if",
             with_l(&format!(
-                "proc bad takes {{m: Memory b: Bool}} returns d: Void {trivial}\n\
+                "proc bad {{m: Memory b: Bool}} d: Void {trivial}\n\
                  proc twin takes {{m: Memory b: Bool}} returns d: Void performs {{Log}} do \
                  if b then return await Log.append(m \"x\") endif return void endproc"
             )),
@@ -811,7 +811,7 @@ fn the_checked_ir_rejects_each_negative_case_built_by_hand() -> Result<(), Strin
                 &format!(
                     "type Memory of {{lines: (List Str)}}\n  proc flush takes {{self: Self}} \
                      returns d: Void {trivial}\n  proc twin takes {{self: Self}} \
-                     returns d: Void performs {{Log}} do return await note(self) endproc\n"
+                     {{}} d: Void performs {{Log}} do return await note(self) endproc\n"
                 ),
             ),
             "app.main.Log",
@@ -821,7 +821,7 @@ fn the_checked_ir_rejects_each_negative_case_built_by_hand() -> Result<(), Strin
             L.replacen(
                 "  endproc\nendinterface\n",
                 &format!(
-                    "  endproc\n  proc stamp takes {{log: Self clock: Clock}} returns d: Void \
+                    "  endproc\n  proc stamp {{log: Self clock: Clock}} d: Void \
                      {trivial}\n  proc twin takes {{log: Self clock: Clock}} returns d: Void \
                      performs {{Clock}} do let _ be await Clock.now(clock) endlet \
                      return void endproc\nendinterface\n"
@@ -833,7 +833,7 @@ fn the_checked_ir_rejects_each_negative_case_built_by_hand() -> Result<(), Strin
         (
             "V2-EFFECT-mutual-recursion-outside",
             with_l(&format!(
-                "proc a takes {{m: Memory}} returns d: Void performs {{Log}} do \
+                "proc a {{m: Memory}} d: Void performs {{Log}} do \
                  let _ be await (b m) endlet return await (Log.append m \"x\") endproc\n\
                  proc b takes {{m: Memory}} returns d: Void {trivial}\n\
                  proc twin takes {{m: Memory}} returns d: Void performs {{Log}} do \
@@ -866,7 +866,7 @@ fn the_checked_ir_rejects_an_impl_member_and_a_test_built_by_hand() -> Result<()
     // An `impl Log` member: its twin is a `proc` with the same parameters,
     // `Self` being `Memory`, and the row that holds `Clock`.
     let source = with_l(
-        "proc twin takes {log: Memory entry: Str} returns done: Void performs {Clock} do \
+        "proc twin {log: Memory entry: Str} done: Void performs {Clock} do \
          let _ be await (Clock.now log) endlet return void endproc",
     );
     let set = accepted(&source)?;

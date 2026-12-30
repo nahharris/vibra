@@ -9,7 +9,7 @@ use @std.env.EnvReadVar
 use @std.env.EnvError
 
 test "arguments"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld EnvReadArgs}
   do
     let {arguments = reader} be await (TestWorld.environment world arguments = ["é" "" "é" "終"]) endlet
@@ -17,7 +17,7 @@ test "arguments"
 endtest
 
 test "empty"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld EnvReadVar}
   do
     let {variables = reader} be await (TestWorld.environment world variables = ["HOME" = ""]) endlet
@@ -25,7 +25,7 @@ test "empty"
 endtest
 
 test "fresh"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld EnvReadVar}
   do
     let {variables = reader} be await (TestWorld.environment world) endlet

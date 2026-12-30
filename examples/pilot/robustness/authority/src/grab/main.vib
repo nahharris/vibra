@@ -5,8 +5,7 @@ use @std.fs.RelativePath
 use @std.process.ExitCode
 
 proc main
-  takes {home: DirReadText}
-  returns code: ExitCode
+  {home: DirReadText} code: ExitCode
   performs {DirReadText}
   visibility @public
   do

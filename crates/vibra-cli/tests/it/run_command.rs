@@ -398,7 +398,7 @@ fn unknown_target() {
     let library = TempDir::project("run-library", crate::support::LIBRARY, &[]);
     library.write(
         "src/app/main.vib",
-        "fn f\n  returns r: I32\n  do\n    return 1i32\nendfn\n",
+        "fn f\n  {} r: I32\n  do\n    return 1i32\nendfn\n",
     );
     let (code, document) = run_json(library.path(), &["@app"]);
     assert_invalid_input(code, &document);

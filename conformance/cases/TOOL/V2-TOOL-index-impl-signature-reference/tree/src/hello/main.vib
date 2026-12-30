@@ -1,15 +1,13 @@
 interface Show
   fn render
-    takes {value: Self}
-    returns text: Str
+    {value: Self} text: Str
   endfn
 endinterface
 
 type Name of U8
   impl Show
     fn render
-      takes {value: Self}
-      returns text: Str
+      {value: Self} text: Str
       do
         return "n"
     endfn

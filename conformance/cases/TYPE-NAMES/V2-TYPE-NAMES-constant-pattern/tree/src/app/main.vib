@@ -1,8 +1,7 @@
 let zero: I32 be 0i32 endlet
 
 fn f
-  takes {x: I32}
-  returns r: I32
+  {x: I32} r: I32
   do
     match x
       case zero

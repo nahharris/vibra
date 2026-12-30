@@ -5,8 +5,7 @@ use @std.fs.DirWriteText
 use @std.process.ExitCode
 
 proc main
-  takes {metrics: (Option DirWriteText) vars: EnvReadVar}
-  returns code: ExitCode
+  {metrics: (Option DirWriteText) vars: EnvReadVar} code: ExitCode
   performs {DirWriteText EnvReadVar}
   do
     match metrics

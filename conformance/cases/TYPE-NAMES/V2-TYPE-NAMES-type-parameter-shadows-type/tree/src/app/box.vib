@@ -3,8 +3,7 @@ type T of I32
 endtype
 
 fn keep(T)
-  takes {value: T}
-  returns same: T
+  {value: T} same: T
   visibility @public
   do
     return value

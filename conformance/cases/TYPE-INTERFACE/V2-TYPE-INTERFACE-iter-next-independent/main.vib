@@ -1,6 +1,5 @@
 fn drain(T I)
-  takes {source: I seen: (List T)}
-  returns items: (List T)
+  {source: I seen: (List T)} items: (List T)
   given {I: (Iter Item = T)}
   do
     let (Option.some value = {item rest}) be (Iter.next source) else
@@ -10,7 +9,7 @@ fn drain(T I)
 endfn
 
 fn main
-  returns r: {(List I32) (List I32) (List I32)}
+  {} r: {(List I32) (List I32) (List I32)}
   do
     let xs be [1i32 2i32 3i32] endlet
     let (Option.some value = {_ rest}) be (Iter.next xs) else

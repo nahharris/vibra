@@ -8,11 +8,11 @@ use serde_json::json;
 use crate::support::{LIBRARY, TempDir, codes, envelope_in, run_in};
 
 /// The module `@app.math`.
-const MATH: &str = "fn double takes {n: I32} returns r: I32 do return (I32.add n n) endfn\n\
+const MATH: &str = "fn double {n: I32} r: I32 do return (I32.add n n) endfn\n\
 fn half takes {n: I32} returns r: I32 requires (Ordered.greater n 0i32) do return n endfn\n\
 fn hidden returns r: Any do return double endfn\n\
 fn spin takes {n: I32} returns r: I32 do return (spin n) endfn\n\
-fn grow takes {n: I32} returns r: (List I32) do return (List.append (grow n) n) endfn\n";
+fn grow {n: I32} r: (List I32) do return (List.append (grow n) n) endfn\n";
 
 fn tree(name: &str) -> TempDir {
     TempDir::project(name, LIBRARY, &[("src/app/math.vib", MATH)])
@@ -135,16 +135,16 @@ fn a_reached_reduction_limit_is_unknown() {
 #[test]
 fn a_discharge_stopped_by_its_limit_names_compile_time_reductions() {
     let mut chain = String::from(
-        "fn f0 takes {x: I32} returns r: Bool do return (Ordered.greater x 0i32) endfn\n",
+        "fn f0 {x: I32} r: Bool do return (Ordered.greater x 0i32) endfn\n",
     );
     for level in 1..=30 {
         let below = level - 1;
         chain.push_str(&format!(
-            "fn f{level} takes {{x: I32}} returns r: Bool do return (Bool.and f({below} x) f({below} x)) endfn\n"
+            "fn f{level} {{x: I32}} r: Bool do return (Bool.and f({below} x) f({below} x)) endfn\n"
         ));
     }
     chain.push_str(
-        "fn heavy takes {n: I32} returns r: I32 requires (f30 n) do return n endfn\n",
+        "fn heavy {n: I32} r: I32 requires (f30 n) do return n endfn\n",
     );
     let tree = TempDir::project(
         "eval-cli-discharge",
@@ -195,7 +195,7 @@ fn a_workspace_that_does_not_check_is_diagnostics() {
             ("src/app/math.vib", MATH),
             (
                 "src/app/bad.vib",
-                "fn bad returns r: I32 do return true endfn\n",
+                "fn bad {} r: I32 do return true endfn\n",
             ),
         ],
     );
@@ -231,21 +231,21 @@ fn the_human_report_writes_the_value() {
 /// `three17`, and `four17`, which take one, three, and four of it.
 fn slow_module() -> String {
     let mut text = String::from(
-        "fn g0 takes {n: I32} returns r: Bool do return (Ordered.less 0i32 n) endfn\n",
+        "fn g0 {n: I32} r: Bool do return (Ordered.less 0i32 n) endfn\n",
     );
     for level in 1..20 {
         text.push_str(&format!(
-            "fn g{level} takes {{n: I32}} returns r: Bool do return (Bool.and g({previous} n) g({previous} n)) endfn\n",
+            "fn g{level} {{n: I32}} r: Bool do return (Bool.and g({previous} n) g({previous} n)) endfn\n",
             previous = level - 1
         ));
     }
     text.push_str(
-        "fn once18 takes {n: I32} returns r: Bool do return (g18 n) endfn\n\
+        "fn once18 {n: I32} r: Bool do return (g18 n) endfn\n\
 fn once19 takes {n: I32} returns r: Bool do return (g19 n) endfn\n\
 type Slow17 of I32 where lambda takes {raw: I32} returns ok: Bool do return (g17 raw) endlambda endtype\n\
 fn one17 takes {a: Slow17} returns r: Bool do return true endfn\n\
 fn three17 takes {a: Slow17 b: Slow17 c: Slow17} returns r: Bool do return true endfn\n\
-fn four17 takes {a: Slow17 b: Slow17 c: Slow17 d: Slow17} returns r: Bool do return true endfn\n",
+fn four17 {a: Slow17 b: Slow17 c: Slow17 d: Slow17} r: Bool do return true endfn\n",
     );
     text
 }
@@ -314,7 +314,7 @@ fn every_argument_and_the_call_draw_on_one_budget() {
 /// The module `@app.temp` of Q23's round trip: `Celsius` wraps an `F64`,
 /// and `toF` reads it by its pattern and converts it to Fahrenheit.
 const TEMP: &str = "type Celsius of F64 endtype\n\
-fn toF takes {c: Celsius} returns f: F64 do match c case (Celsius raw) return (F64.add (F64.mul raw 1.8f64) 32.0f64) endmatch endfn\n";
+fn toF {c: Celsius} f: F64 do match c case (Celsius raw) return (F64.add (F64.mul raw 1.8f64) 32.0f64) endmatch endfn\n";
 
 /// The step 38 guide's row "eval and query round trip" (Q23: "the two
 /// commands an agent runs"): `query @app.temp.toF --include signature`

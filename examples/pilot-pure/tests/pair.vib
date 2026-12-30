@@ -3,7 +3,7 @@ use @std.assert
 use @pilot.pair
 
 test "a reversed pair is ordered with its delta"
-  do
+  {} do
     (assert.equal
       {first = 3i32 second = 8i32 delta = (Option.some value = 5i32)}
       (pair.normalizePair {low = 8i32 high = 3i32})
@@ -11,7 +11,7 @@ test "a reversed pair is ordered with its delta"
 endtest
 
 test "the delta can be left out"
-  do
+  {} do
     (assert.equal
       {first = 3i32 second = 8i32 delta = (Option.none)}
       (pair.normalizePair {low = 8i32 high = 3i32} includeDelta = false)
@@ -19,7 +19,7 @@ test "the delta can be left out"
 endtest
 
 test "equal bounds have a delta of zero"
-  do
+  {} do
     (assert.equal
       {first = 4i32 second = 4i32 delta = (Option.some value = 0i32)}
       (pair.normalizePair {low = 4i32 high = 4i32})

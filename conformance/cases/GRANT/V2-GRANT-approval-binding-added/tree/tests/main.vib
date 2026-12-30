@@ -44,13 +44,12 @@ endtype
 // `notes`, its reader passed through `narrow`, and a metric directory when
 // `withMetric` holds.
 proc runIn
-  takes {
+  {
     world: TestWorld
     files: (Dict RelativePath Str)
     narrow: (Fn {DirReadText} DirReadText)
     withMetric: Bool
-  }
-  returns ran: Ran
+  } ran: Ran
   performs {TestWorld EnvReadArgs DirList DirReadText DirWriteText StdoutText}
   do
     let {list = list readText = reader} be await (TestWorld.directory world files = files)
@@ -81,8 +80,7 @@ endproc
 
 // `writer` when `wanted` holds, else no metric directory.
 fn chosen
-  takes {wanted: Bool writer: DirWriteText}
-  returns metrics: (Option DirWriteText)
+  {wanted: Bool writer: DirWriteText} metrics: (Option DirWriteText)
   do
     if wanted do return (Option.some value = writer) endif
     return (Option.none)
@@ -90,7 +88,7 @@ endfn
 
 // The notes `a.txt` with two lines and `b.txt` with three.
 fn twoNotes
-  returns files: (Dict RelativePath Str)
+  {} files: (Dict RelativePath Str)
   do
     let (Result.ok value = a) be (RelativePath ["a.txt"]) endlet
     let (Result.ok value = b) be (RelativePath ["b.txt"]) endlet
@@ -99,14 +97,13 @@ endfn
 
 // The reader as the world issued it.
 fn unchanged
-  takes {reader: DirReadText}
-  returns same: DirReadText
+  {reader: DirReadText} same: DirReadText
   do
     return reader
 endfn
 
 test "the summary counts each note and the total"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld EnvReadArgs DirList DirReadText DirWriteText StdoutText}
   do
     let (Ran code = code shown = shown log = _ metric = _) be
@@ -117,7 +114,7 @@ test "the summary counts each note and the total"
 endtest
 
 test "the log holds each note, the summary, and the metric's line"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld EnvReadArgs DirList DirReadText DirWriteText StdoutText}
   do
     let (Ran code = _ shown = _ log = log metric = _) be
@@ -132,7 +129,7 @@ test "the log holds each note, the summary, and the metric's line"
 endtest
 
 test "a present metric directory receives the mean"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld EnvReadArgs DirList DirReadText DirWriteText StdoutText}
   do
     let (Ran code = code shown = _ log = _ metric = metric) be
@@ -143,7 +140,7 @@ test "a present metric directory receives the mean"
 endtest
 
 test "an absent metric writes nothing and leaves the output as it is"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld EnvReadArgs DirList DirReadText DirWriteText StdoutText}
   do
     let (Ran code = code shown = shown log = log metric = metric) be
@@ -163,8 +160,7 @@ endtest
 // The reader limited to the `.txt` files of its directory, as the target's
 // recipe limits it.
 fn textOnly
-  takes {reader: DirReadText}
-  returns narrowed: DirReadText
+  {reader: DirReadText} narrowed: DirReadText
   do
     let (Result.ok value = here) be (RelativePath []) endlet
     let policy be
@@ -182,7 +178,7 @@ fn textOnly
 endfn
 
 test "a note outside the reader's policy is logged as denied"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld EnvReadArgs DirList DirReadText DirWriteText StdoutText}
   do
     let (Result.ok value = a) be (RelativePath ["a.txt"]) endlet
@@ -202,8 +198,7 @@ endtest
 
 // The reader bounded at two invocations.
 fn twoReads
-  takes {reader: DirReadText}
-  returns narrowed: DirReadText
+  {reader: DirReadText} narrowed: DirReadText
   do
     return (DirReadText.limit
       reader
@@ -216,7 +211,7 @@ fn twoReads
 endfn
 
 test "a read past the reader's limit is logged as exceeded"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld EnvReadArgs DirList DirReadText DirWriteText StdoutText}
   do
     let (Result.ok value = a) be (RelativePath ["a.txt"]) endlet
@@ -236,7 +231,7 @@ test "a read past the reader's limit is logged as exceeded"
 endtest
 
 test "more than one argument is a usage error"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld EnvReadArgs DirList DirReadText DirWriteText StdoutText}
   do
     let {list = list readText = reader writeText = logs} be

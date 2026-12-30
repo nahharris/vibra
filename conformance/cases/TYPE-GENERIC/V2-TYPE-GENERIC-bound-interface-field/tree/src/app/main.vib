@@ -1,8 +1,7 @@
 interface Feed(S)
   given {S: Ordered}
   fn feed
-    takes {x: Self item: S}
-    returns r: U8
+    {x: Self item: S} r: U8
   endfn
 endinterface
 

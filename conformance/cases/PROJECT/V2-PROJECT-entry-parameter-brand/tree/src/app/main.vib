@@ -8,4 +8,4 @@ use @std.process.ExitCode
 
 type LogDir of DirWriteText endtype
 
-proc main takes {logs: LogDir} returns code: ExitCode do return (ExitCode 0u8) endproc
+proc main {logs: LogDir} code: ExitCode do return (ExitCode 0u8) endproc

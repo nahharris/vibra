@@ -13,7 +13,7 @@ use @std.io.StdoutText
 use @draft.math.adjust
 
 fn samples
-  returns pair: {I32 I32}
+  {} pair: {I32 I32}
   do
     let base be (adjust 8i32) endlet
     let high be (adjust 8i32 scale = 5i32) endlet
@@ -21,22 +21,19 @@ fn samples
 endfn
 
 fn transform
-  takes {x: I32 f: (Fn {I32} I32)}
-  returns result: I32
+  {x: I32 f: (Fn {I32} I32)} result: I32
   do
     return (f x)
 endfn
 
 fn firstAdjusted
-  takes {items: (List I32)}
-  returns result: I32
+  {items: (List I32)} result: I32
   do
     let (Option.some value = head) be (items 0u64) else return 0i32 endlet
     return (transform
       head
       lambda
-        takes {u: I32}
-        returns z: I32
+        {u: I32} z: I32
         do
           return (adjust u)
       endlambda
@@ -44,18 +41,17 @@ fn firstAdjusted
 endfn
 
 fn label
-  takes {hot: Bool warm: Bool}
-  returns text: Str
+  {hot: Bool warm: Bool} text: Str
   do
     return if hot do "hot" else if warm do "warm" else "cold" endif endif
 endfn
 
 fn prepare
-  returns plan: (Intent Void {})
+  {} plan: (Intent Void {})
   do
     let idle be
       procLambda
-        returns result: Void
+        {} result: Void
         do
           return void
       endprocLambda
@@ -64,8 +60,7 @@ fn prepare
 endfn
 
 proc readSize
-  takes {source: Reader enabled: Bool}
-  returns outcome: (Result U64 IoError)
+  {source: Reader enabled: Bool} outcome: (Result U64 IoError)
   performs {Reader}
   do
     if enabled do
@@ -76,31 +71,27 @@ proc readSize
 endproc
 
 fn applyNext
-  takes {next: (Fn {} I32) step: (Fn {I32} I32)}
-  returns result: I32
+  {next: (Fn {} I32) step: (Fn {I32} I32)} result: I32
   do
     let f be next endlet
     return (step (f))
 endfn
 
 fn pick
-  takes {up: Bool}
-  returns op: (Fn {I32 I32} I32)
+  {up: Bool} op: (Fn {I32 I32} I32)
   do
     return if up do I32.add else I32.sub endif
 endfn
 
 fn shift
-  takes {up: Bool x: I32}
-  returns result: I32
+  {up: Bool x: I32} result: I32
   do
     return ((pick up) x 2i32)
 endfn
 
 // Today the successful pattern needs an explicit test of the guard.
 fn adjustPositive
-  takes {item: (Option I32)}
-  returns result: I32
+  {item: (Option I32)} result: I32
   do
     match item
       case (Option.some value = n)
@@ -112,30 +103,26 @@ fn adjustPositive
 endfn
 
 fn larger(T)
-  takes {a: T b: T}
-  returns selected: T
+  {a: T b: T} selected: T
   given {T: Ordered}
   do
     return if (Ordered.greater a b) do a else b endif
 endfn
 
 proc visit
-  takes {input: Str write: (Proc {Str} (Result Void IoError) {StdoutText})}
-  returns outcome: (Result Void IoError)
+  {input: Str write: (Proc {Str} (Result Void IoError) {StdoutText})} outcome: (Result Void IoError)
   performs {StdoutText}
   do
     return await (write input)
 endproc
 
 proc run
-  takes {out: StdoutText input: Str}
-  returns outcome: (Result Void IoError)
+  {out: StdoutText input: Str} outcome: (Result Void IoError)
   performs {StdoutText}
   do
     let write be
       procLambda
-        takes {text: Str}
-        returns sent: (Result Void IoError)
+        {text: Str} sent: (Result Void IoError)
         performs {StdoutText}
         do
           return await (StdoutText.write out text)
@@ -147,8 +134,7 @@ endproc
 type Batch(T) of {item: T count: U32}
   given {T: Ordered}
   where lambda
-    takes {raw: {item: T count: U32}}
-    returns ok: Bool
+    {raw: {item: T count: U32}} ok: Bool
     do
       return (Ordered.greater raw.count 0u32)
   endlambda
@@ -162,8 +148,7 @@ type Shape
 endtype
 
 fn measure
-  takes {shape: Shape}
-  returns result: I32
+  {shape: Shape} result: I32
   do
     match shape
       case (Shape.circle radius = r)
@@ -181,8 +166,7 @@ type Response
 endtype
 
 fn readResponse
-  takes {response: Response}
-  returns result: I32
+  {response: Response} result: I32
   do
     match response
       case (Response.hit value = n)
@@ -193,21 +177,19 @@ fn readResponse
 endfn
 
 proc unwrap
-  takes {e: (Intent (Option (Option I32)) {})}
-  returns result: (Option I32)
+  {e: (Intent (Option (Option I32)) {})} result: (Option I32)
   do
     return try await e
 endproc
 
 proc nested
-  takes {value: (Option (Option I32))}
-  returns result: (Option (Option I32))
+  {value: (Option (Option I32))} result: (Option (Option I32))
   do
     return value
 endproc
 
 test "defaults and fallbacks"
-  do
+  {} do
     (assert.equal {18i32 30i32} (samples))
     (assert.equal 0i32 (firstAdjusted []))
     (assert.equal 18i32 (firstAdjusted [8i32]))
@@ -226,8 +208,7 @@ endtest
 interface Packet
   type Item endtype
   fn read
-    takes {packet: Self}
-    returns result: Item
+    {packet: Self} result: Item
   endfn
 endinterface
 
@@ -235,8 +216,7 @@ type Octet of U8
   impl Packet
     type Item of U8 endtype
     fn read
-      takes {packet: Self}
-      returns result: Item
+      {packet: Self} result: Item
       do
         let (Octet value) be packet endlet
         return value
@@ -245,7 +225,7 @@ type Octet of U8
 endtype
 
 test "calls and matches"
-  do
+  {} do
     (assert.equal 7u8 (Packet.read (Octet 7u8)))
     (assert.equal 3i32 (shift false 5i32))
     (assert.equal 7i32 (shift true 5i32))
@@ -254,13 +234,12 @@ test "calls and matches"
       18i32
       (applyNext
         lambda
-          returns r: I32
+          {} r: I32
           do
             return 8i32
         endlambda
         lambda
-          takes {n: I32}
-          returns r: I32
+          {n: I32} r: I32
           do
             return (adjust n)
         endlambda
@@ -276,7 +255,7 @@ test "calls and matches"
 endtest
 
 test "shapes"
-  do
+  {} do
     (assert.equal {4i32 21i32 0i32} (measurements))
     (assert.equal 3i32 (recordTest (Shape.rectangle x = 3i32 y = 7i32)))
     let response: Response be (Response.hit value = 6i32) endlet
@@ -285,7 +264,7 @@ test "shapes"
 endtest
 
 test "streams"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld Reader StdoutText}
   do
     let streams be await (TestWorld.streams world stdin = "éx") endlet
@@ -299,8 +278,7 @@ endtest
 type Celsius of I32 endtype
 
 fn boundary
-  takes {p: Bool v: I32}
-  returns result: Void
+  {p: Bool v: I32} result: Void
   do
     if p do
       let x be v endlet
@@ -311,14 +289,13 @@ fn boundary
 endfn
 
 fn hooksTest
-  takes {hooks: {run: (Fn {I32} I32)}}
-  returns result: I32
+  {hooks: {run: (Fn {I32} I32)}} result: I32
   do
     return (hooks.run 5i32)
 endfn
 
 fn measurements
-  returns values: {I32 I32 I32}
+  {} values: {I32 I32 I32}
   do
     let disk be (Shape.circle radius = 4i32) endlet
     let box be (Shape.rectangle x = 3i32 y = 7i32) endlet
@@ -327,8 +304,7 @@ fn measurements
 endfn
 
 fn recordTest
-  takes {shape: Shape}
-  returns result: I32
+  {shape: Shape} result: I32
   do
     match shape case (Shape.rectangle x = w) return w case _ return 0i32 endmatch
 endfn
@@ -338,15 +314,13 @@ type Score of I32 endtype
 type Pair(T) of {left: T right: T} endtype
 
 fn scores
-  takes {x: I32 y: I32}
-  returns result: (Pair Score)
+  {x: I32 y: I32} result: (Pair Score)
   do
     return (Pair left = (Score x) right = (Score y))
 endfn
 
 fn readFirst(T I)
-  takes {items: I}
-  returns value: (Option T)
+  {items: I} value: (Option T)
   given {I: (Iter Item = T)}
   do
     let (Option.some value = {item _}) be (Iter.next items) else
@@ -358,24 +332,21 @@ endfn
 // Today's grammar selects these keys through a method with a typed operand.
 interface Encoding(Unit)
   fn width
-    takes {wire: Self sample: Unit}
-    returns bits: U64
+    {wire: Self sample: Unit} bits: U64
   endfn
 endinterface
 
 type Wire of U32
   impl (Encoding U8)
     fn width
-      takes {wire: Self sample: U8}
-      returns bits: U64
+      {wire: Self sample: U8} bits: U64
       do
         return 8u64
     endfn
   endimpl
   impl (Encoding U16)
     fn width
-      takes {wire: Self sample: U16}
-      returns bits: U64
+      {wire: Self sample: U16} bits: U64
       do
         return 16u64
     endfn
@@ -383,7 +354,7 @@ type Wire of U32
 endtype
 
 test "type assignments"
-  do
+  {} do
     let wire be (Wire 0u32) endlet
     (assert.equal 8u64 (Encoding.width wire 0u8))
     (assert.equal 16u64 (Encoding.width wire 0u16))
@@ -404,7 +375,7 @@ test "type assignments"
 endtest
 
 test "data and boundaries"
-  do
+  {} do
     let when be 1i32 endlet
     let options: {ids: (List I32) sizes: (Dict Str I32) rest: (Dict Str I32)} be
       {ids = [3i32 8i32] sizes = ["s" = 4i32 "m" = 9i32] rest = [=]}
@@ -420,8 +391,7 @@ test "data and boundaries"
       (hooksTest
         {
           run = lambda
-            takes {i: I32}
-            returns r: I32
+            {i: I32} r: I32
             do
               return i
           endlambda
@@ -432,7 +402,7 @@ test "data and boundaries"
 endtest
 
 test "I/O errors"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld Reader StdoutText}
   do
     let streams be await (TestWorld.streams world stdin = "hello") endlet

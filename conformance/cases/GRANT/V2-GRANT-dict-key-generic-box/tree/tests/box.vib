@@ -9,16 +9,14 @@ use @std.fs.DirReadText
 type Box(T) of T
   impl Equatable
     fn equal
-      takes {left: Self right: Self}
-      returns same: Bool
+      {left: Self right: Self} same: Bool
       do
         return true
     endfn
   endimpl
   impl Ordered
     fn compare
-      takes {left: Self right: Self}
-      returns order: Ordering
+      {left: Self right: Self} order: Ordering
       do
         return (Ordering.equal)
     endfn
@@ -26,7 +24,7 @@ type Box(T) of T
 endtype
 
 test "box"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld}
   do
     let {readText = reader} be await (TestWorld.directory world) endlet

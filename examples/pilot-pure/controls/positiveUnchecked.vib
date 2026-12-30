@@ -3,15 +3,13 @@ type Positive of I32
 endtype
 
 fn isPositive
-  takes {value: I32}
-  returns ok: Bool
+  {value: I32} ok: Bool
   do
     return (Ordered.greater value 0i32)
 endfn
 
 fn unchecked
-  takes {raw: I32}
-  returns made: Positive
+  {raw: I32} made: Positive
   do
     return (Positive raw)
 endfn

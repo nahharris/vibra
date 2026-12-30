@@ -5,8 +5,7 @@ use @std.fs.FsError
 use @std.fs.RelativePath
 
 proc emit
-  takes {enabled: Bool writer: DirWriteText at: RelativePath contents: Str}
-  returns outcome: (Result Void FsError)
+  {enabled: Bool writer: DirWriteText at: RelativePath contents: Str} outcome: (Result Void FsError)
   requires enabled else (Result.ok value = void)
   performs {DirWriteText}
   visibility @public
@@ -15,16 +14,14 @@ proc emit
 endproc
 
 fn prepare
-  takes {enabled: Bool writer: DirWriteText at: RelativePath contents: Str}
-  returns plan: (Intent (Result Void FsError) {DirWriteText})
+  {enabled: Bool writer: DirWriteText at: RelativePath contents: Str} plan: (Intent (Result Void FsError) {DirWriteText})
   visibility @public
   do
     return (emit enabled writer at contents)
 endfn
 
 proc runTwice
-  takes {enabled: Bool writer: DirWriteText at: RelativePath contents: Str}
-  returns count: (Result U32 FsError)
+  {enabled: Bool writer: DirWriteText at: RelativePath contents: Str} count: (Result U32 FsError)
   visibility @public
   do
     let plan be (prepare enabled writer at contents)

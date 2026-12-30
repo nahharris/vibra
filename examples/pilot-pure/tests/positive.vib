@@ -3,12 +3,12 @@ use @std.assert
 use @pilot.positive
 
 test "a positive raw value is made"
-  do
+  {} do
     (assert.equal (Result.ok value = (positive.Positive 3i32)) (positive.makePositive 3i32))
 endtest
 
 test "zero is not positive"
-  do
+  {} do
     (assert.equal
       (Result.err error = (positive.PositiveError.nonPositive))
       (positive.makePositive 0i32)
@@ -16,6 +16,6 @@ test "zero is not positive"
 endtest
 
 test "a positive value reads back"
-  do
+  {} do
     (assert.equal 3i32 (positive.readPositive (positive.Positive 3i32)))
 endtest

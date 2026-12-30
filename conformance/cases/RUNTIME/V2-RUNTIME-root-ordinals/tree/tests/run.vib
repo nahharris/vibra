@@ -9,7 +9,7 @@ use @std.time.WallClock
 use @std.fs.RelativePath
 
 test "roots"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld DirList WallClock}
   do
     let (Result.ok value = root) be (RelativePath []) endlet

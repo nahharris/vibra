@@ -7,15 +7,14 @@ use @std.process.ExitCode
 use @app.shapes.Printable
 
 proc quiet
-  returns r: I32
+  {} r: I32
   performs {StdoutText}
   do
     return 0i32
 endproc
 
 fn byte
-  takes {exit: process.ExitCode}
-  returns raw: U8
+  {exit: process.ExitCode} raw: U8
   do
     let (ExitCode value) be exit endlet
     return value
@@ -24,8 +23,7 @@ endfn
 type User of {name: Str}
   impl Printable
     fn render
-      takes {value: Self}
-      returns text: Str
+      {value: Self} text: Str
       do
         return value.name
     endfn

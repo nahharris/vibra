@@ -624,7 +624,7 @@ fn type_doc_and_where() {
     // The operand of `where` runs to the next section and holds the
     // expression constructs written in it: a predicate expression and an
     // `else` expression, here an anonymous `fn`.
-    let text = "type Percent of U8\n  where lambda takes {value: U8} returns valid: Bool do\n    return (Ordered.lessOrEqual value 100u8)\n  endlambda else zero\n  visibility @public\nendtype";
+    let text = "type Percent of U8\n  where lambda {value: U8} valid: Bool do\n    return (Ordered.lessOrEqual value 100u8)\n  endlambda else zero\n  visibility @public\nendtype";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let view = types(&document)[0];
@@ -655,7 +655,7 @@ fn type_doc_and_where() {
 
 #[test]
 fn interface_basic() {
-    let text = "interface Printable\n  visibility @public\n  fn render\n    takes {value: Self}\n    returns text: Str\n  endfn\nendinterface";
+    let text = "interface Printable\n  visibility @public\n  fn render\n    {value: Self} text: Str\n  endfn\nendinterface";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let view = interfaces(&document)[0];
@@ -748,7 +748,7 @@ fn impl_top_level() {
     );
     // Inside anything but a `type` or an `interface`, too.
     assert_eq!(
-        diagnostics("fn f returns r: I32 impl P endimpl do return 1i32 endfn"),
+        diagnostics("fn f {} r: I32 impl P endimpl do return 1i32 endfn"),
         [(SyntaxInvalidForm, 20, 34)]
     );
     assert_eq!(
@@ -770,11 +770,11 @@ fn nested_constructs_a_type_does_not_admit() {
     // A named member is read in the callable grammar: one without `do` is
     // invalid at its closer.
     assert_eq!(
-        diagnostics("type A of U8 fn f returns r: U8 endfn endtype"),
+        diagnostics("type A of U8 fn f {} r: U8 endfn endtype"),
         [(SyntaxInvalidForm, 32, 37)]
     );
     assert!(
-        diagnostics("type A of U8 fn f returns r: U8 do return 1u8 endfn endtype")
+        diagnostics("type A of U8 fn f {} r: U8 do return 1u8 endfn endtype")
             .is_empty()
     );
 }

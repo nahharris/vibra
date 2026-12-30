@@ -45,7 +45,7 @@ fn at(file: &str, text: &str, needle: &str, nth: usize, delta: usize) -> String 
     format!("src/app/{file}:{offset}")
 }
 
-const LOCALS: &str = "fn main returns r: I32 do\n  let a be 1i32 endlet\n  \
+const LOCALS: &str = "fn main {} r: I32 do\n  let a be 1i32 endlet\n  \
                       let b be (I32.add a 2i32) endlet\n  return (I32.add a b)\nendfn\n";
 
 /// Point 4 of step 12: only `query` pays for the facts. The check behind
@@ -89,7 +89,7 @@ fn in_a_lets_initializer_only_the_earlier_lets_are_visible() {
 /// reference in an import".
 #[test]
 fn an_import_path_is_an_entity_reference_and_an_atom_an_atom_value() {
-    let text = "use @std.io\n\nfn main returns a: Atom do\n  return @std.io\nendfn\n";
+    let text = "use @std.io\n\nfn main {} a: Atom do\n  return @std.io\nendfn\n";
     let (_directory, capture) =
         library("semantic-role-slot", &[("src/app/main.vib", text)]);
     for (nth, role) in [(0, "@entityReference"), (1, "@atomValue")] {
@@ -101,9 +101,9 @@ fn an_import_path_is_an_entity_reference_and_an_atom_an_atom_value() {
     }
 }
 
-const IDLE: &str = "interface Log\n  proc append takes {log: Self} returns done: Void endproc\n\
+const IDLE: &str = "interface Log\n  proc append {log: Self} done: Void endproc\n\
                     endinterface\n\n\
-                    proc idle returns d: Void performs {Log} do\n  return void\nendproc\n";
+                    proc idle {} d: Void performs {Log} do\n  return void\nendproc\n";
 
 /// 05: "diagnostics and fix capability". An entity's `diagnostics` holds
 /// each diagnostic whose primary span lies in its declaration, rendered as
@@ -146,8 +146,8 @@ fn diagnostics_are_those_inside_the_subject() {
 #[test]
 fn trivia_and_recovery_hold_no_semantic_fact() {
     let commented =
-        "fn main returns r: I32 do\n  // the answer\n  return 1i32\nendfn\n";
-    let broken = "fn f returns r: I32 do\n  return 1i32\n";
+        "fn main {} r: I32 do\n  // the answer\n  return 1i32\nendfn\n";
+    let broken = "fn f {} r: I32 do\n  return 1i32\n";
     let (_directory, capture) = library(
         "semantic-trivia",
         &[
@@ -200,7 +200,7 @@ fn trivia_and_recovery_hold_no_semantic_fact() {
 /// the signature record, and the obligations.
 #[test]
 fn a_module_that_fails_to_resolve_leaves_a_sound_one_exact() {
-    let sound = "fn main returns r: I32 do\n  return 1i32\nendfn\n";
+    let sound = "fn main {} r: I32 do\n  return 1i32\nendfn\n";
     let (_directory, capture) = library(
         "semantic-unresolved",
         &[
@@ -236,7 +236,7 @@ fn a_module_that_fails_to_resolve_leaves_a_sound_one_exact() {
 #[test]
 fn a_declaration_that_fails_to_resolve_has_no_fact() {
     let text =
-        "fn bad returns r: I32 do\n  let a be 1i32 endlet\n  return nope\nendfn\n";
+        "fn bad {} r: I32 do\n  let a be 1i32 endlet\n  return nope\nendfn\n";
     let (_directory, capture) =
         library("semantic-unresolved-inside", &[("src/app/main.vib", text)]);
     let payload = rendered(
@@ -286,7 +286,7 @@ fn bound_and_associated_names_have_their_kinds() {
     for (needle, nth, kind) in [
         ("Item endfn", 0, "@associatedType"),
         ("T: Container", 0, "@localBinding"),
-        ("Self} returns item: Item do", 0, "@type"),
+        ("Self} {} item: Item do", 0, "@type"),
     ] {
         let payload = rendered(
             &capture,
@@ -304,8 +304,8 @@ fn bound_and_associated_names_have_their_kinds() {
 /// `fn` a `Fn` type, a `proc` a `Proc` type with its row.
 #[test]
 fn an_entity_has_the_type_of_its_name() {
-    let text = "fn double takes {n: I32} returns r: I32 do return (I32.add n n) endfn\n\
-                proc log takes {n: I32} returns r: I32 do return n endproc\n";
+    let text = "fn double {n: I32} r: I32 do return (I32.add n n) endfn\n\
+                proc log {n: I32} r: I32 do return n endproc\n";
     let (_directory, capture) =
         library("semantic-entity-type", &[("src/app/main.vib", text)]);
     let double = rendered(&capture, "@app.main.double", &[Include::Type]);
@@ -361,7 +361,7 @@ fn each_slot_reads_its_own_source() {
 // Step 28 (RQ-08): a role the grammar or schema slot decides.
 
 /// The model of RQ-08: an interface member and an `impl` member.
-const MODEL: &str = "interface Printable\n  fn render takes {value: Self} returns text: Str endfn\n\
+const MODEL: &str = "interface Printable\n  fn render {value: Self} text: Str endfn\n\
                      endinterface\n\n\
                      type User of {name: Str}\n  visibility @public\n  impl Printable\n    \
                      fn render takes {value: Self} returns text: Str do\n      \
@@ -494,7 +494,7 @@ fn a_project_reference_has_its_typed_slots_role() {
                    effects = [@std.io.StdoutText @app.main.Missing] grants = [@out = {provider = \
                    @host.io.stdout resource = {kind = @processStream} after = []}]}] \
                    dependencies = [=]}";
-    let main = "proc main returns r: Void do\n  return void\nendproc\n";
+    let main = "proc main {} r: Void do\n  return void\nendproc\n";
     let directory = TempDir::project(
         "semantic-project-reference",
         project,
@@ -547,11 +547,11 @@ const KINDS: &str = "interface Sized\n  type Unit endtype\n  \
                      type Box(T) of {item: T} endtype\n\n\
                      interface Named\n  fn label takes {value: Self} returns r: Str endfn\nendinterface\n\n\
                      type Count of {n: I32}\n  impl Named\n    \
-                     fn label takes {value: Self} returns r: Str do return \"c\" endfn\n  \
+                     fn label {value: Self} r: Str do return \"c\" endfn\n  \
                      endimpl\nendtype\n\n\
                      type Shape\n  case dot\n  case box {width: I32}\nendtype\n\n\
                      let limit: I32 be 7i32 endlet\n\n\
-                     fn twice takes {n: I32} returns r: I32 do return (I32.add n n) endfn\n";
+                     fn twice {n: I32} r: I32 do return (I32.add n n) endfn\n";
 
 /// The test beside [`KINDS`].
 const KIND_TEST: &str =
@@ -619,7 +619,7 @@ fn every_kind_keeps_its_signature_record_beside_an_error() {
     for (label, broken) in [
         (
             "type-error",
-            "fn bad returns r: I32 do\n  return \"x\"\nendfn\n",
+            "fn bad {} r: I32 do\n  return \"x\"\nendfn\n",
         ),
         ("unresolved", "use @app.missing.Thing\n"),
     ] {
@@ -646,8 +646,8 @@ fn every_kind_keeps_its_signature_record_beside_an_error() {
 }
 
 /// The tree of the step 27 review's probe RQ-09.
-const APPLIED: &str = "fn double takes {n: I32} returns r: I32 do\n  return (I32.add n n)\nendfn\n\n\
-fn main takes {p: I32} returns r: I32 do\n  let y be (double \"x\") endlet\n  \
+const APPLIED: &str = "fn double {n: I32} r: I32 do\n  return (I32.add n n)\nendfn\n\n\
+fn main {p: I32} r: I32 do\n  let y be (double \"x\") endlet\n  \
 let z be (I32.add y p) endlet\n  let ok be (I32.add p 1i32) endlet\n  \
 let q be (double p p) endlet\n  return (I32.add z ok)\nendfn\n";
 
@@ -740,7 +740,7 @@ fn an_answer_names_the_node_whose_facts_it_holds() {
 #[test]
 fn a_comment_holds_no_semantic_fact() {
     let top =
-        "// the top of the module\nfn first returns r: I32 do return 1i32 endfn\n";
+        "// the top of the module\nfn first {} r: I32 do return 1i32 endfn\n";
     let (_directory, capture) = library(
         "semantic-comment",
         &[
@@ -790,9 +790,9 @@ targets = [{name = @app kind = @lib root = \"src/app\"}] \
 dependencies = [\"money\" = {kind = @path path = \"money\"}]}";
     let money = "{format = @project.v2 package = {name = \"money\" version = \"0.1.0\"} \
 targets = [{name = @money kind = @lib root = \"src/money\"}] dependencies = [=]}";
-    let cents = "fn cents takes {n: I32} returns r: I32\n  visibility @public\n  do\n  \
+    let cents = "fn cents {n: I32} r: I32\n  visibility @public\n  do\n  \
 return (I32.add n 100i32)\nendfn\n";
-    let main = "use @money.cents\n\nfn total returns r: I32 do\n  \
+    let main = "use @money.cents\n\nfn total {} r: I32 do\n  \
 return cents.cents(1i32)\nendfn\n";
     let directory = TempDir::project(
         "semantic-dependency",
@@ -852,9 +852,9 @@ return cents.cents(1i32)\nendfn\n";
 /// token inside a body (a stray `)`), beside a module that checks.
 #[test]
 fn a_position_inside_recovery_holds_no_semantic_fact() {
-    let missing = "fn f returns r: I32 do\n  return 1i32\n";
-    let stray = "fn g returns r: I32 do\n  return ) 1i32\nendfn\n";
-    let sound = "fn h returns r: I32 do\n  return 1i32\nendfn\n";
+    let missing = "fn f {} r: I32 do\n  return 1i32\n";
+    let stray = "fn g {} r: I32 do\n  return ) 1i32\nendfn\n";
+    let sound = "fn h {} r: I32 do\n  return 1i32\nendfn\n";
     let (_directory, capture) = library(
         "semantic-recovery",
         &[
@@ -909,12 +909,12 @@ fn a_position_inside_recovery_holds_no_semantic_fact() {
 // Step 28: the facts beside an error, at one node (RQ-01 with RQ-07, RQ-09).
 
 /// A sound module with a comment in its body.
-const SOUND: &str = "fn main takes {p: I32} returns r: I32 do\n  // a note\n  \
+const SOUND: &str = "fn main {p: I32} r: I32 do\n  // a note\n  \
                      let ok be (I32.add p 1i32) endlet\n  return ok\nendfn\n";
 
 /// A declaration whose body names what does not resolve.
 const UNRESOLVED: &str =
-    "fn bad takes {p: I32} returns r: I32 do\n  return (I32.add p nope)\nendfn\n";
+    "fn bad {p: I32} r: I32 do\n  return (I32.add p nope)\nendfn\n";
 
 /// The value of the first `"<key>":{"nodeId":` in `answer`.
 fn node_after(answer: &str, key: &str) -> String {

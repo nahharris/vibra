@@ -240,7 +240,7 @@ fn all_registered_operations_have_rows() {
 #[test]
 fn a_test_world_member_needs_a_test_root_but_sub_lowers() {
     let test = checked_test_with(
-        "fn unused returns r: Void do return void endfn",
+        "fn unused {} r: Void do return void endfn",
         "use @std.assert
         use @std.test.TestWorld
         test \"sample\" takes {world: TestWorld} performs {TestWorld}

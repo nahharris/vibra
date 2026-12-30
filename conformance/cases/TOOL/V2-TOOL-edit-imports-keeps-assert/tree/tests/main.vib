@@ -3,5 +3,5 @@ use @std.str
 use @std.assert
 
 test "runs"
-  do
+  {} do
 endtest

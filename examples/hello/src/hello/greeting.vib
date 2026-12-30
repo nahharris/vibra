@@ -5,8 +5,7 @@ type Greeting
 endtype
 
 fn message
-  takes {greeting: Greeting}
-  returns text: Str
+  {greeting: Greeting} text: Str
   visibility @public
   do
     return match greeting

@@ -60,32 +60,32 @@ fn a_bounded_declared_type_meets_its_bound_in_every_position() {
     let pair =
         "type Pair(T) of T given {T: Ordered} endtype\ntype Plain of U8 endtype\n";
     for body in [
-        "fn f takes {p: (Pair Plain)} returns r: U8 do return 1u8 endfn\n",
-        "fn f returns r: (Option (Pair Plain)) do return (Option.none) endfn\n",
-        "fn f returns r: U8 do let p: (List (Pair Plain)) be [] endlet return 1u8 endfn\n",
+        "fn f {p: (Pair Plain)} r: U8 do return 1u8 endfn\n",
+        "fn f {} r: (Option (Pair Plain)) do return (Option.none) endfn\n",
+        "fn f {} r: U8 do let p: (List (Pair Plain)) be [] endlet return 1u8 endfn\n",
         "type Holder of {p: (Pair Plain)} endtype\n",
         "type Holder of (Pair Plain) endtype\n",
-        "fn f takes {g: (Fn {(Pair Plain)} U8)} returns r: U8 do return 1u8 endfn\n",
+        "fn f {g: (Fn {(Pair Plain)} U8)} r: U8 do return 1u8 endfn\n",
     ] {
         breach(&format!("{pair}{body}"), "Plain", 1);
     }
     // An inferred application is the fault of the operand that fixes it.
     let source = format!(
-        "{pair}fn f returns r: U8 do let p be (Pair (Plain 1u8)) endlet return 1u8 endfn\n"
+        "{pair}fn f {{}} r: U8 do let p be (Pair (Plain 1u8)) endlet return 1u8 endfn\n"
     );
     breach(&source, "Plain(1u8)", 0);
     // A type parameter meets the bound only through its own bound.
     let source = format!(
-        "{pair}fn f(T) takes {{p: Pair(T)}} returns r: U8 do return 1u8 endfn\n"
+        "{pair}fn f(T) {{p: Pair(T)}} r: U8 do return 1u8 endfn\n"
     );
     breach_at(&source, first(&source, "T)}", 0));
     let source = format!(
-        "{pair}fn f(T) takes {{p: Pair(T)}} returns r: U8 given {{T: Ordered}} \
-         do return 1u8 endfn\nfn g takes {{p: Pair(U8)}} returns r: U8 do return 1u8 endfn\n"
+        "{pair}fn f(T) {{p: Pair(T)}} r: U8 given {{T: Ordered}} \
+         do return 1u8 endfn\nfn g {{p: Pair(U8)}} r: U8 do return 1u8 endfn\n"
     );
     assert_eq!(faults(&source), Vec::new());
     // Inside the type, its parameter has the members of its bound.
-    let source = "fn main returns r: U8 do return (Pair.larger (Pair 3u8) 5u8) endfn\n\
+    let source = "fn main {} r: U8 do return (Pair.larger (Pair 3u8) 5u8) endfn\n\
                   type Pair(T) of T given {T: Ordered} \
                   fn larger takes {p: Self other: T} returns r: T \
                   do let (Pair v) be p endlet return (Ordered.max v other) endfn endtype\n";
@@ -112,14 +112,14 @@ fn a_parameter_only_the_expected_type_fixes_meets_its_bound_once_fixed() {
             FEED_IN_INTERFACE.replace("Option(S)", "Option(Option(S))")
         };
         let source =
-            format!("{make}fn f returns r: U8 do {annotation} return 1u8 endfn\n");
+            format!("{make}fn f {{}} r: U8 do {annotation} return 1u8 endfn\n");
         breach(&source, needle, 0);
     }
     let source = format!(
-        "{FEED_IN_INTERFACE}fn h returns r: (Option Plain) do return (Feed.make 0u8) endfn\n"
+        "{FEED_IN_INTERFACE}fn h {{}} r: (Option Plain) do return (Feed.make 0u8) endfn\n"
     );
     breach(&source, "Option(Plain)", 0);
-    let source = "fn f returns r: U8 do let o: (Option Plain) be (none) endlet return 1u8 endfn\n\
+    let source = "fn f {} r: U8 do let o: (Option Plain) be (none) endlet return 1u8 endfn\n\
                   fn none(T) returns r: (Option T) given {T: Ordered} \
                   do return (Option.none) endfn\n\
                   type Plain of U8 endtype\n";
@@ -137,7 +137,7 @@ fn a_parameter_only_the_expected_type_fixes_meets_its_bound_once_fixed() {
         )]
     );
     let source = format!(
-        "fn main returns r: U8 do let o: (Option U8) be (Feed.make 0u8) endlet return 1u8 endfn\n\
+        "fn main {{}} r: U8 do let o: (Option U8) be (Feed.make 0u8) endlet return 1u8 endfn\n\
          {FEED_IN_INTERFACE}"
     );
     assert_eq!(run(&source).as_deref(), Ok(value("u8", "1u8").as_str()));

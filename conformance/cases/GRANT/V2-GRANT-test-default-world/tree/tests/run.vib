@@ -9,7 +9,7 @@ use @std.random.RandomBytes
 use @std.env.EnvReadArgs
 
 test "default"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld WallClock RandomBytes EnvReadArgs}
   do
     let {wall = wall} be await (TestWorld.clocks world) endlet

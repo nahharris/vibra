@@ -4,4 +4,4 @@ use @std.fs.DirWriteText
 
 use @std.process.ExitCode
 
-proc main takes {logs: {reader: DirReadText writer: DirWriteText}} returns code: ExitCode do return (ExitCode 0u8) endproc
+proc main {logs: {reader: DirReadText writer: DirWriteText}} code: ExitCode do return (ExitCode 0u8) endproc

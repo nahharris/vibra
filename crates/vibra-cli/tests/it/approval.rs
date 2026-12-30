@@ -1261,7 +1261,7 @@ fn capture_faults(label: &str) -> Vec<(&'static str, TempDir)> {
         let tree = tree_a(label);
         tree.write(
             "tests/main/extra.vib",
-            "fn unused returns n: I32 do return 1i32 endfn\n",
+            "fn unused {} n: I32 do return 1i32 endfn\n",
         );
         tree
     };
@@ -1679,7 +1679,7 @@ fn atk_fix_identity_pinned_file_gone() {
     let tree = tree_a("ri03-gone");
     tree.write(
         "tests/helper.vib",
-        "fn unused returns n: I32 do return 1i32 endfn\n",
+        "fn unused {} n: I32 do return 1i32 endfn\n",
     );
     let (code, written) = cli(tree.path(), &["approve", "@gate", "--write"]);
     assert_eq!(code, 0, "{written}");

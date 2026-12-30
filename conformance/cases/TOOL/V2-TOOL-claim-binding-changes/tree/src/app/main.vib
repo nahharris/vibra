@@ -7,11 +7,10 @@ use @std.io.StdoutText
 use @std.process.ExitCode
 
 proc main
-  takes {args: EnvReadArgs notes: DirReadText out: (Option StdoutText)}
-  returns code: ExitCode
+  {args: EnvReadArgs notes: DirReadText out: (Option StdoutText)} code: ExitCode
   performs {EnvReadArgs DirReadText StdoutText}
   do
     return (ExitCode 0u8)
 endproc
 
-fn helper returns r: I32 do return 1i32 endfn
+fn helper {} r: I32 do return 1i32 endfn

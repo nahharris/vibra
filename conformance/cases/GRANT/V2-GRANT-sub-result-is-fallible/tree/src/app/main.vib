@@ -2,4 +2,4 @@ use @std.fs.DirReadText
 
 use @std.fs.RelativePath
 
-fn f takes {d: DirReadText p: RelativePath} returns r: DirReadText do let d2: DirReadText be (DirReadText.sub d p) endlet return d2 endfn
+fn f {d: DirReadText p: RelativePath} r: DirReadText do let d2: DirReadText be (DirReadText.sub d p) endlet return d2 endfn

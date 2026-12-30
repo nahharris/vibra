@@ -693,8 +693,8 @@ mod tests {
     #[test]
     fn sections_are_written_in_the_canonical_order() {
         assert_eq!(
-            layout("fn f returns r: I32 takes {x: I32} do return x endfn"),
-            "fn f\n  takes {x: I32}\n  returns r: I32\n  do\n    return x\nendfn\n"
+            layout("fn f {} r: I32 takes {x: I32} do return x endfn"),
+            "fn f\n  {x: I32} r: I32\n  do\n    return x\nendfn\n"
         );
         assert_eq!(
             layout("type A visibility @public of U8 endtype"),
@@ -707,10 +707,10 @@ mod tests {
         let long = "x".repeat(70);
         assert_eq!(
             layout(&format!(
-                "fn {long} visibility @public returns r: I32 do return 1i32 endfn"
+                "fn {long} visibility @public {{}} r: I32 do return 1i32 endfn"
             )),
             format!(
-                "fn {long}\n  returns r: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n"
+                "fn {long}\n  {{}} r: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n"
             )
         );
     }
@@ -719,9 +719,9 @@ mod tests {
     fn a_comment_breaks_the_declaration_and_moves_with_its_section() {
         assert_eq!(
             layout(
-                "fn f\n  // the result\n  returns r: I32 takes {x: I32} // one\nendfn"
+                "fn f\n  // the result\n  {} r: I32 takes {x: I32} // one\nendfn"
             ),
-            "fn f\n  takes {x: I32} // one\n  // the result\n  returns r: I32\nendfn\n"
+            "fn f\n  takes {x: I32} // one\n  // the result\n  {} r: I32\nendfn\n"
         );
         assert_eq!(
             layout(
@@ -734,8 +734,8 @@ mod tests {
     #[test]
     fn a_nested_let_breaks_the_declaration() {
         assert_eq!(
-            layout("fn f returns r: I32 do let x: I32 be 1i32 endlet return x endfn"),
-            "fn f\n  returns r: I32\n  do\n    let x: I32 be 1i32 endlet\n    return x\nendfn\n"
+            layout("fn f {} r: I32 do let x: I32 be 1i32 endlet return x endfn"),
+            "fn f\n  {} r: I32\n  do\n    let x: I32 be 1i32 endlet\n    return x\nendfn\n"
         );
     }
 
@@ -743,15 +743,15 @@ mod tests {
     fn members_follow_the_sections_and_do_comes_last() {
         assert_eq!(
             layout(
-                "interface A impl B endimpl fn g returns r: I32 endfn visibility @public type C endtype endinterface"
+                "interface A impl B endimpl fn g {} r: I32 endfn visibility @public type C endtype endinterface"
             ),
-            "interface A\n  visibility @public\n  type C endtype\n  fn g\n    returns r: I32\n  endfn\n  impl B endimpl\nendinterface\n"
+            "interface A\n  visibility @public\n  type C endtype\n  fn g\n    {} r: I32\n  endfn\n  impl B endimpl\nendinterface\n"
         );
         assert_eq!(
             layout(
-                "type A of U8 fn g takes {a: Self} returns r: I32 do return 1i32 endfn visibility @public endtype"
+                "type A of U8 fn g {a: Self} r: I32 do return 1i32 endfn visibility @public endtype"
             ),
-            "type A of U8\n  visibility @public\n  fn g\n    takes {a: Self}\n    returns r: I32\n    do\n      return 1i32\n  endfn\nendtype\n"
+            "type A of U8\n  visibility @public\n  fn g\n    {a: Self} r: I32\n    do\n      return 1i32\n  endfn\nendtype\n"
         );
     }
 
@@ -759,9 +759,9 @@ mod tests {
     fn an_operand_keeps_its_token_order_and_its_anonymous_constructs() {
         assert_eq!(
             layout(
-                "let f: (Fn {} I32) visibility @public be lambda returns r: I32 do return 1i32 endlambda endlet"
+                "let f: (Fn {} I32) visibility @public be lambda {} r: I32 do return 1i32 endlambda endlet"
             ),
-            "let f: (Fn {} I32)\n  visibility @public\n  be\n    lambda\n      returns r: I32\n      do\n        return 1i32\n    endlambda\nendlet\n"
+            "let f: (Fn {} I32)\n  visibility @public\n  be\n    lambda\n      {} r: I32\n      do\n        return 1i32\n    endlambda\nendlet\n"
         );
     }
 
@@ -790,9 +790,9 @@ mod tests {
     fn a_callable_body_is_two_steps_in_and_empty_sections_are_removed() {
         assert_eq!(
             layout(
-                "proc p takes {} labelled {} performs {} returns r: Void do let x: I32 be 1i32 endlet return void endproc"
+                "proc p takes {} labelled {} performs {} {} r: Void do let x: I32 be 1i32 endlet return void endproc"
             ),
-            "proc p\n  returns r: Void\n  do\n    let x: I32 be 1i32 endlet\n    return void\nendproc\n"
+            "proc p\n  {} r: Void\n  do\n    let x: I32 be 1i32 endlet\n    return void\nendproc\n"
         );
         assert_eq!(
             layout("test \"t\" takes {w: World} do return void endtest"),
@@ -803,23 +803,23 @@ mod tests {
     #[test]
     fn a_guard_else_breaks_one_step_in_only_when_the_guard_does_not_fit() {
         assert_eq!(
-            layout("fn f returns r: I32 requires ready else 0i32 do return 1i32 endfn"),
-            "fn f\n  returns r: I32\n  requires ready else 0i32\n  do\n    return 1i32\nendfn\n"
+            layout("fn f {} r: I32 requires ready else 0i32 do return 1i32 endfn"),
+            "fn f\n  {} r: I32\n  requires ready else 0i32\n  do\n    return 1i32\nendfn\n"
         );
         let long = "x".repeat(60);
         assert_eq!(
             layout(&format!(
-                "fn f returns r: I32 requires {long} else Result.err(error: E.bad()) do return 1i32 endfn"
+                "fn f {{}} r: I32 requires {long} else Result.err(error: E.bad()) do return 1i32 endfn"
             )),
             format!(
-                "fn f\n  returns r: I32\n  requires {long}\n    else Result.err(error: E.bad())\n  do\n    return 1i32\nendfn\n"
+                "fn f\n  {{}} r: I32\n  requires {long}\n    else Result.err(error: E.bad())\n  do\n    return 1i32\nendfn\n"
             )
         );
         assert_eq!(
             layout(
-                "fn f labelled {up: Bool be false} returns r: I32 do return 1i32 endfn"
+                "fn f {up: Bool = false} r: I32 do return 1i32 endfn"
             ),
-            "fn f\n  labelled {up: Bool be false}\n  returns r: I32\n  do\n    return 1i32\nendfn\n"
+            "fn f\n  {up: Bool = false} r: I32\n  do\n    return 1i32\nendfn\n"
         );
     }
 
@@ -857,9 +857,9 @@ mod tests {
     fn an_interface_member_with_takes_and_returns_breaks() {
         assert_eq!(
             layout(
-                "interface Printable fn render takes {value: Self} returns text: Str endfn endinterface"
+                "interface Printable fn render {value: Self} text: Str endfn endinterface"
             ),
-            "interface Printable\n  fn render\n    takes {value: Self}\n    returns text: Str\n  endfn\nendinterface\n"
+            "interface Printable\n  fn render\n    {value: Self} text: Str\n  endfn\nendinterface\n"
         );
         assert_eq!(
             layout("interface Iter type Item endtype endinterface"),
@@ -871,9 +871,9 @@ mod tests {
     fn an_anonymous_callable_breaks_like_a_declaration() {
         assert_eq!(
             layout(
-                "let f: (Fn {} I32) be lambda returns r: I32 do return 1i32 endlambda endlet"
+                "let f: (Fn {} I32) be lambda {} r: I32 do return 1i32 endlambda endlet"
             ),
-            "let f: (Fn {} I32) be\n  lambda\n    returns r: I32\n    do\n      return 1i32\n  endlambda\nendlet\n"
+            "let f: (Fn {} I32) be\n  lambda\n    {} r: I32\n    do\n      return 1i32\n  endlambda\nendlet\n"
         );
         assert_eq!(
             layout("let f: (Fn {} Void) be lambda endlambda endlet"),
@@ -884,20 +884,20 @@ mod tests {
     #[test]
     fn a_comment_inside_a_section_stays_with_its_token() {
         assert_eq!(
-            layout("fn f returns r: // c\n I32 do return 1i32 endfn"),
-            "fn f\n  returns r: // c\n  I32\n  do\n    return 1i32\nendfn\n"
+            layout("fn f {} r: // c\n I32 do return 1i32 endfn"),
+            "fn f\n  {} r: // c\n  I32\n  do\n    return 1i32\nendfn\n"
         );
         assert_eq!(
             layout(
-                "fn f returns r: I32 requires ready // why\n else 0i32 do return 1i32 endfn"
+                "fn f {} r: I32 requires ready // why\n else 0i32 do return 1i32 endfn"
             ),
-            "fn f\n  returns r: I32\n  requires ready // why\n    else 0i32\n  do\n    return 1i32\nendfn\n"
+            "fn f\n  {} r: I32\n  requires ready // why\n    else 0i32\n  do\n    return 1i32\nendfn\n"
         );
         assert_eq!(
             layout(
-                "fn f labelled {up: // c\n Bool be false} returns r: I32 do return 1i32 endfn"
+                "fn f {up: // c\n Bool = false} r: I32 do return 1i32 endfn"
             ),
-            "fn f\n  labelled {\n    up: // c\n    Bool be false\n  }\n  returns r: I32\n  do\n    return 1i32\nendfn\n"
+            "fn f\n  {\n    up: // c\n    Bool = false\n  } r: I32\n  do\n    return 1i32\nendfn\n"
         );
         assert_eq!(
             layout("use @std.io // io\n as io enduse"),
@@ -909,12 +909,12 @@ mod tests {
     fn the_comments_of_a_removed_empty_section_move_to_what_follows_it() {
         for (text, expected) in [
             (
-                "fn f takes {} // none\n returns r: I32 do return 1i32 endfn",
-                "fn f\n  // none\n  returns r: I32\n  do\n    return 1i32\nendfn\n",
+                "fn f takes {} // none\n {} r: I32 do return 1i32 endfn",
+                "fn f\n  // none\n  {} r: I32\n  do\n    return 1i32\nendfn\n",
             ),
             (
-                "proc p returns r: Void performs {} // none\n do return void endproc",
-                "proc p\n  returns r: Void\n  // none\n  do\n    return void\nendproc\n",
+                "proc p {} r: Void performs {} // none\n do return void endproc",
+                "proc p\n  {} r: Void\n  // none\n  do\n    return void\nendproc\n",
             ),
             (
                 "type A of U8 given {} // none\nendtype",

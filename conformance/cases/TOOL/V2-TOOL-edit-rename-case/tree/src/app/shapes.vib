@@ -5,8 +5,7 @@ type Shape
 endtype
 
 fn size
-  takes {shape: Shape}
-  returns n: I32
+  {shape: Shape} n: I32
   visibility @public
   do
     return match shape
@@ -18,7 +17,7 @@ fn size
 endfn
 
 fn unit
-  returns shape: Shape
+  {} shape: Shape
   visibility @public
   do
     return (Shape.circle radius = 1i32)

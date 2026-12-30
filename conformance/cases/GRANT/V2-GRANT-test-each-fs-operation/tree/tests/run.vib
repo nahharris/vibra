@@ -23,7 +23,7 @@ use @std.fs.FsMetadata
 use @std.fs.RelativePath
 
 test "each"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld DirReadBytes DirReadText DirList DirWriteBytes DirWriteText DirStat}
   do
     let (Result.ok value = note) be (RelativePath ["n.txt"]) endlet

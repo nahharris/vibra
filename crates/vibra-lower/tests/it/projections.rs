@@ -77,8 +77,8 @@ fn a_structural_field_is_the_cell_of_its_canonical_name() {
 fn a_field_is_read_from_a_call_a_binding_and_a_nested_record() {
     let call = "
         type User of {name: Str} endtype
-        fn make returns r: User do return (User name = \"Ada\") endfn
-        fn sample returns r: Str do return (make).name endfn";
+        fn make {} r: User do return (User name = \"Ada\") endfn
+        fn sample {} r: Str do return (make).name endfn";
     reads(call, Value::Str("Ada".to_owned()));
 
     let bound = "
@@ -188,8 +188,8 @@ fn field_reads_are_in_the_slice_and_the_residue_stays_refused() {
 fn the_receiver_of_a_field_read_is_evaluated_once() {
     let source = "
         type User of {name: Str} endtype
-        fn mark returns r: User do return (User name = \"once\") endfn
-        fn sample returns r: Str do return (mark).name endfn";
+        fn mark {} r: User do return (User name = \"once\") endfn
+        fn sample {} r: Str do return (mark).name endfn";
     let program = reads(source, Value::Str("once".to_owned()));
     let calls = program
         .functions

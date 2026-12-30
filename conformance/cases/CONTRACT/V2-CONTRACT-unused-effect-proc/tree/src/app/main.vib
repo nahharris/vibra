@@ -1,30 +1,29 @@
 interface Log
   proc append
-    takes {log: Self entry: Str}
-    returns done: Void
+    {log: Self entry: Str} done: Void
   endproc
 endinterface
 
 interface Clock
-  proc now takes {clock: Self} returns at: I64 endproc
+  proc now {clock: Self} at: I64 endproc
 endinterface
 
 interface Shown
-  fn show takes {value: Self} returns text: Str endfn
+  fn show {value: Self} text: Str endfn
 endinterface
 
 type Memory of {lines: (List Str)}
   impl Log
-    proc append takes {log: Self entry: Str} returns done: Void do
+    proc append {log: Self entry: Str} done: Void do
       return void
     endproc
   endimpl
   impl Clock
-    proc now takes {clock: Self} returns at: I64 do return 0i64 endproc
+    proc now {clock: Self} at: I64 do return 0i64 endproc
   endimpl
 endtype
 
-proc note takes {m: Memory} returns done: Void performs {Log} do
+proc note {m: Memory} done: Void performs {Log} do
   return await (Log.append m "x")
 endproc
-proc idle takes {m: Memory} returns d: Void performs {Log} do return void endproc
+proc idle {m: Memory} d: Void performs {Log} do return void endproc

@@ -1,10 +1,9 @@
 interface Feed(S)
   given {S: Ordered}
   fn feed
-    takes {x: Self item: S}
-    returns r: U8
+    {x: Self item: S} r: U8
   endfn
 endinterface
 
 type Plain of U8 endtype
-fn f(T) takes {x: T} returns r: U8 given {T: (Feed Plain)} do return 1u8 endfn
+fn f(T) {x: T} r: U8 given {T: (Feed Plain)} do return 1u8 endfn

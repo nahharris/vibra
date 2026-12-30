@@ -1,7 +1,7 @@
 use @greeting.text
 
 fn shout
-  returns mark: Str
+  {} mark: Str
   visibility @public
   do
     return "!\n"

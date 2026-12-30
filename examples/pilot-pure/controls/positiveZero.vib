@@ -3,14 +3,13 @@ type Positive of I32
 endtype
 
 fn isPositive
-  takes {value: I32}
-  returns ok: Bool
+  {value: I32} ok: Bool
   do
     return (Ordered.greater value 0i32)
 endfn
 
 fn zero
-  returns made: Positive
+  {} made: Positive
   do
     return (Positive 0i32)
 endfn

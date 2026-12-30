@@ -19,8 +19,8 @@ fn bundled(sources: &[String], awaits: bool) -> (String, Vec<(String, String)>) 
     let mut modules = Vec::new();
     for (at, source) in sources.iter().enumerate() {
         let mut source = source.replace(
-            " sample returns r: I32",
-            &format!(" sample{at} returns r: I32 visibility @public"),
+            " sample {} r: I32",
+            &format!(" sample{at} {{}} r: I32 visibility @public"),
         );
         for interface in ["Spin", "Walk"] {
             let numbered = format!("{interface}{at}");

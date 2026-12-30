@@ -240,7 +240,7 @@ fn an_edit_that_moves_the_end_of_a_body_is_checked_whole() -> Result<(), String>
 fn a_declaration_added_moves_every_index_after_it() -> Result<(), String> {
     // A function before the others moves the program index of each.
     let added = format!(
-        "fn first returns r: I32 do return 7i32 endfn\n\n{}",
+        "fn first {{}} r: I32 do return 7i32 endfn\n\n{}",
         edit(APP, "leaf(limit)", "leaf(first())")?
     );
     let edited = edit(&added, "511i32", "510i32")?;
@@ -335,7 +335,7 @@ fn a_cycle_through_a_body_comes_and_goes_with_the_body() -> Result<(), String> {
     // does not.
     let cyclic = "let seed: I32 be (grow 1i32) endlet\n\n\
         fn grow takes {x: I32} returns r: I32 do return (I32.add x seed) endfn\n\n\
-        fn step takes {x: I32} returns r: I32 do return (grow x) endfn\n";
+        fn step {x: I32} r: I32 do return (grow x) endfn\n";
     let acyclic = edit(cyclic, "I32.add(x seed)", "I32.add(x 4i32)")?;
     let before = check(&alone(cyclic)?);
     let after = check(&alone(&acyclic)?);
@@ -363,7 +363,7 @@ fn what_a_body_hands_the_program_is_handed_again() -> Result<(), String> {
     // Each body writes a row that repeats a root and an application of a
     // bounded interface, which the program keeps once whoever writes it
     // first; the body edited comes before, between, and after the others.
-    let source = "interface Log proc append takes {log: Self entry: Str} returns d: Void \
+    let source = "interface Log proc append {log: Self entry: Str} d: Void \
         endproc endinterface\n\
         type Memory of I32 impl Log proc append takes {log: Self entry: Str} \
         returns d: Void do return void endproc endimpl endtype\n\
@@ -428,7 +428,7 @@ fn a_test_and_the_function_it_calls_are_bodies() -> Result<(), String> {
 #[test]
 fn a_module_beside_the_one_edited_is_not_parsed_or_checked() -> Result<(), String> {
     let user = "use @app.main\n\n\
-        fn more takes {x: I32} returns r: I32 do return (main.leaf (I32.add x 3i32)) endfn\n";
+        fn more {x: I32} r: I32 do return (main.leaf (I32.add x 3i32)) endfn\n";
     let step = |main: &str, user: &str| {
         graph(&[("@app.main", main), ("@app.user", user)], &[])
     };

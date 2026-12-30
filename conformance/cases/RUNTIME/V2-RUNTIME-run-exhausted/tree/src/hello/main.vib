@@ -3,15 +3,13 @@ use @std.io.StdoutText
 use @std.process.ExitCode
 
 fn loop
-  takes {n: I32}
-  returns r: I32
+  {n: I32} r: I32
   do
     return (I32.add 1i32 (loop n))
 endfn
 
 proc main
-  takes {out: StdoutText}
-  returns code: ExitCode
+  {out: StdoutText} code: ExitCode
   performs {StdoutText}
   do
     let _ be await (StdoutText.write out "hello\n") endlet

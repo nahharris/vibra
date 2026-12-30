@@ -1,5 +1,5 @@
 fn main
-  returns r: {Bool Bool Bool Bool Bool Bool}
+  {} r: {Bool Bool Bool Bool Bool Bool}
   do
     return {
       (Char.isAsciiDigit '7')

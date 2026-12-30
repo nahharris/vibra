@@ -48,9 +48,9 @@ fn package(name: &str, libraries: &[&str], dependencies: &str) -> String {
     )
 }
 
-const AMOUNT: &str = "fn cents\n  takes {value: I32}\n  returns result: I32\n  visibility @public\n  do\n    return value\nendfn\n\nfn secret\n  takes {value: I32}\n  returns result: I32\n  do\n    return value\nendfn\n";
+const AMOUNT: &str = "fn cents\n  {value: I32} result: I32\n  visibility @public\n  do\n    return value\nendfn\n\nfn secret\n  {value: I32} result: I32\n  do\n    return value\nendfn\n";
 
-const USES_MONEY: &str = "use @money.amount\n\nfn total\n  takes {value: I32}\n  returns result: I32\n  do\n    return amount.cents(value)\nendfn\n";
+const USES_MONEY: &str = "use @money.amount\n\nfn total\n  {value: I32} result: I32\n  do\n    return amount.cents(value)\nendfn\n";
 
 /// A path dependency `"money"` on `lib/money`, with `main` as the root's
 /// module and `extra` beside them.
@@ -338,7 +338,7 @@ fn the_key_selects_one_of_several_libraries() {
 /// it has in the whole snapshot.
 #[test]
 fn a_dependency_imports_its_own_modules() {
-    let inner = "use @money.amount\n\nfn twice\n  takes {value: I32}\n  returns result: I32\n  visibility @public\n  do\n    return amount.cents(value)\nendfn\n";
+    let inner = "use @money.amount\n\nfn twice\n  {value: I32} result: I32\n  visibility @public\n  do\n    return amount.cents(value)\nendfn\n";
     let tree = money_tree(
         "dep-self-import",
         "use @money.twice\n",
@@ -357,8 +357,8 @@ fn transitive(label: &str, main: &str) -> TempDir {
         "\"units\" = {kind = @path path = \"lib/units\"}",
     );
     let units = package("units", &["units"], "");
-    let amount = "use @units.scale\n\nfn cents\n  takes {value: I32}\n  returns result: I32\n  visibility @public\n  do\n    return scale.one(value)\nendfn\n";
-    let scale = "fn one\n  takes {value: I32}\n  returns result: I32\n  visibility @public\n  do\n    return value\nendfn\n";
+    let amount = "use @units.scale\n\nfn cents\n  {value: I32} result: I32\n  visibility @public\n  do\n    return scale.one(value)\nendfn\n";
+    let scale = "fn one\n  {value: I32} result: I32\n  visibility @public\n  do\n    return value\nendfn\n";
     TempDir::project(
         label,
         &app("\"money\" = {kind = @path path = \"lib/money\"}"),
@@ -704,8 +704,8 @@ fn a_dependency_is_fingerprinted_in_the_snapshot() {
 /// dependency's declaration.
 #[test]
 fn a_root_may_be_a_dependency_s_operation_interface() {
-    let log = "interface Log\n  visibility @public\n  proc append\n    takes {log: Self entry: Str}\n    returns done: Void\n  endproc\nendinterface\n";
-    let main = "use @money.log.Log\n\nproc note(L) takes {sink: L} returns done: Void given {L: Log} performs {Log} do\n  return await Log.append(sink \"x\")\nendproc\n";
+    let log = "interface Log\n  visibility @public\n  proc append\n    {log: Self entry: Str} done: Void\n  endproc\nendinterface\n";
+    let main = "use @money.log.Log\n\nproc note(L) {sink: L} done: Void given {L: Log} performs {Log} do\n  return await Log.append(sink \"x\")\nendproc\n";
     let tree = money_tree(
         "dep-operation",
         main,
@@ -760,8 +760,8 @@ fn a_chain_of_a_thousand_packages_loads_on_a_small_stack() {
 #[test]
 fn checking_a_program_reports_a_fault_of_its_own_library() {
     let document = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @greeting kind = @lib root = \"src/greeting\"} {name = @hello kind = @bin root = \"src/hello\" entry = @hello.main.main effects = [@std.io.StdoutText] grants = [@out = {provider = @host.io.stdout resource = {kind = @processStream} after = []}]}] dependencies = [=]}";
-    let main = "use @std.io.StdoutText\n\nuse @std.process.ExitCode\n\nuse @greeting.text\n\nproc main\n  takes {out: StdoutText}\n  returns code: ExitCode\n  performs {StdoutText}\n  do\n    let _ be await (StdoutText.write out (text.hello)) endlet\n    return (ExitCode 0u8)\nendproc\n";
-    let faulty = "fn hello\n  returns text: Str\n  visibility @public\n  do\n    return 1i32\nendfn\n";
+    let main = "use @std.io.StdoutText\n\nuse @std.process.ExitCode\n\nuse @greeting.text\n\nproc main\n  {out: StdoutText} code: ExitCode\n  performs {StdoutText}\n  do\n    let _ be await (StdoutText.write out (text.hello)) endlet\n    return (ExitCode 0u8)\nendproc\n";
+    let faulty = "fn hello\n  {} text: Str\n  visibility @public\n  do\n    return 1i32\nendfn\n";
     let tree = TempDir::project(
         "own-library-fault",
         document,

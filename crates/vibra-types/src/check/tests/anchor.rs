@@ -18,7 +18,7 @@ use crate::check::check_source;
 use crate::stdlib::{Stdlib, load_stdlib};
 
 /// The interface every fixture implements.
-const FEED: &str = "interface Feed(S)\n  fn feed\n    takes {x: Self item: S}\n    returns r: U8\n  endfn\nendinterface\n\n";
+const FEED: &str = "interface Feed(S)\n  fn feed\n    {x: Self item: S} r: U8\n  endfn\nendinterface\n\n";
 
 /// A module whose type `Box` holds one `impl Feed(…)` per `(target, item)`
 /// of `blocks`, each with the member `feed` taking `item`.
@@ -26,7 +26,7 @@ fn module(blocks: &[(&str, &str)]) -> String {
     let mut text = format!("{FEED}type Box of U8\n");
     for (target, item) in blocks {
         text.push_str(&format!(
-            "  impl {target}\n    fn feed takes {{x: Self item: {item}}} returns r: U8 do return 1u8 endfn\n  endimpl\n"
+            "  impl {target}\n    fn feed {{x: Self item: {item}}} r: U8 do return 1u8 endfn\n  endimpl\n"
         ));
     }
     text.push_str("endtype\n");
@@ -91,7 +91,7 @@ fn checked_identities(source: &str) -> String {
 #[test]
 fn atk_impl_anchor_two_singleton_targets() {
     let source = format!(
-        "{}fn f returns r: U8 do return (Feed.feed (Box 0u8) @\"a b\") endfn\n",
+        "{}fn f {{}} r: U8 do return (Feed.feed (Box 0u8) @\"a b\") endfn\n",
         module(&[
             (r#"Feed(@"a  b")"#, r#"@"a  b""#),
             (r#"Feed(@"a b")"#, r#"@"a b""#)
@@ -120,7 +120,7 @@ fn atk_impl_anchor_comment_same() {
     let member = format!("\"{}.feed\"", block("Feed(U8)"));
     for target in ["Feed(U8)", "Feed(// c\n U8)", "Feed( U8 )"] {
         let source = format!(
-            "{}fn f returns r: U8 do return (Feed.feed (Box 0u8) 1u8) endfn\n",
+            "{}fn f {{}} r: U8 do return (Feed.feed (Box 0u8) 1u8) endfn\n",
             module(&[(target, "U8")])
         );
         assert_eq!(checker_names(&source), ["Feed(U8)"], "{target:?}");
@@ -132,7 +132,7 @@ fn atk_impl_anchor_comment_same() {
 #[test]
 fn atk_impl_anchor_atom_respelled_same() {
     let written = format!(
-        "{}fn f returns r: U8 do return (Feed.feed (Box 0u8) @\"A\") endfn\n",
+        "{}fn f {{}} r: U8 do return (Feed.feed (Box 0u8) @\"A\") endfn\n",
         module(&[(r#"Feed(@"\u{41}")"#, r#"@"\u{41}""#)])
     );
     let written_document = parse_source(None, written.as_bytes());

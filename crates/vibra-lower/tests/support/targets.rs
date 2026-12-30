@@ -131,7 +131,7 @@ pub(super) fn imported_model(extra: &str) -> PreparedTarget {
         use @std.policy.ScopeError
         type Model of U8 {} endtype
         let stored: DirReadText be (Model 1u8) endlet
-        fn sample returns r: DirReadText visibility @public do return stored endfn",
+        fn sample {} r: DirReadText visibility @public do return stored endfn",
         MODEL_IMPL.replace(
             "do return Result.err",
             "do let _ be 1i32 endlet return Result.err"
@@ -216,7 +216,7 @@ pub(super) fn leaves(target: &PreparedTarget) -> Vec<&str> {
 /// A statement whose default is the constant [`refusing`] refuses, in a module
 /// that ends with [`REFUSED_TYPE`].
 pub(super) const REFUSED: &str = "let _ be fn labelled {d: Refused be Refused(1u8 2u8)} \
-     returns r: Refused do return d endfn endlet";
+     {} r: Refused do return d endfn endlet";
 
 /// The declarations [`REFUSED`] names.
 pub(super) const REFUSED_TYPE: &str = "

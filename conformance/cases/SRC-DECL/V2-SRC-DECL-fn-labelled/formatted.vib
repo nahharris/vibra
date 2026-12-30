@@ -1,7 +1,5 @@
 fn splitCents
-  takes {total: Cents parts: I32}
-  labelled {roundUp: Bool be false}
-  returns shares: (Result (List Cents) SplitError)
+  {total: Cents parts: I32 roundUp: Bool = false} shares: (Result (List Cents) SplitError)
   requires (Ordered.greaterOrEqual parts 1i32)
     else (Result.err error = (SplitError.noParts))
   do

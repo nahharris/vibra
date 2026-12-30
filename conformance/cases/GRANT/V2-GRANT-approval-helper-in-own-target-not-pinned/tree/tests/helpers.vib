@@ -3,7 +3,7 @@
 use @gateLib.util
 
 fn label
-  returns text: Str
+  {} text: Str
   visibility @public
   do
     return (util.label)

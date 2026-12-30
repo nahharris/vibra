@@ -1,2 +1,2 @@
 type User of {name: Str id: U64} endtype
-fn main returns r: User do return (User "Ada" 1u64) endfn
+fn main {} r: User do return (User "Ada" 1u64) endfn

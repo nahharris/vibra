@@ -44,7 +44,7 @@ pub(crate) fn module(shape: &str, n: usize) -> (String, i64) {
         // `a0` is 1, each later `a` one more: `f` is `a0 + a(n-1)`.
         "lets" => {
             text.push_str(
-                "fn f returns r: I32 visibility @public do\n  let a0 be 1i32 endlet\n",
+                "fn f {} r: I32 visibility @public do\n  let a0 be 1i32 endlet\n",
             );
             for k in 1..n {
                 let _ = writeln!(text, "  let a{k} be I32.add(a{} 1i32) endlet", k - 1);
@@ -55,7 +55,7 @@ pub(crate) fn module(shape: &str, n: usize) -> (String, i64) {
         // The same, each binding taken out of an `Option`.
         "letElses" => {
             text.push_str(
-                "fn f returns r: I32 visibility @public do\n  let (Option.some value = a0) be (Option.some value = 1i32) else return 0i32 endlet\n",
+                "fn f {} r: I32 visibility @public do\n  let (Option.some value = a0) be (Option.some value = 1i32) else return 0i32 endlet\n",
             );
             for k in 1..n {
                 let _ = writeln!(
@@ -70,7 +70,7 @@ pub(crate) fn module(shape: &str, n: usize) -> (String, i64) {
         // `n` statements that each read the first binding, then the result.
         "statements" => {
             text.push_str(
-                "fn f returns r: I32 visibility @public do\n  let a0 be 2i32 endlet\n",
+                "fn f {} r: I32 visibility @public do\n  let a0 be 2i32 endlet\n",
             );
             for _ in 0..n {
                 text.push_str("  if Equatable.equal(a0 0i32) then return 0i32 endif\n");
@@ -87,21 +87,21 @@ pub(crate) fn module(shape: &str, n: usize) -> (String, i64) {
             text.push_str("] endlet\n");
             let _ = writeln!(
                 text,
-                "fn f returns r: I32 visibility @public do\n  let (Option.some value = first) be (x 0u64) else return 0i32 endlet\n  let (Option.some value = last) be (x {}u64) else return 0i32 endlet\n  return (I32.add first last)\nendfn",
+                "fn f {} r: I32 visibility @public do\n  let (Option.some value = first) be (x 0u64) else return 0i32 endlet\n  let (Option.some value = last) be (x {}u64) else return 0i32 endlet\n  return (I32.add first last)\nendfn",
                 n - 1
             );
             i64::try_from(n - 1).expect("a size")
         }
         // Arm `k` gives `k`: `f` is the first arm's value plus the last's.
         "match" => {
-            text.push_str("fn g takes {v: I32} returns r: I32 do return match v\n");
+            text.push_str("fn g {v: I32} r: I32 do return match v\n");
             for k in 0..n {
                 let _ = writeln!(text, "  case {k}i32 {k}i32");
             }
             text.push_str("  case _ 0i32\nendmatch endfn\n");
             let _ = writeln!(
                 text,
-                "fn f returns r: I32 visibility @public do return (I32.add (g 0i32) (g {}i32)) endfn",
+                "fn f {} r: I32 visibility @public do return (I32.add (g 0i32) (g {}i32)) endfn",
                 n - 1
             );
             i64::try_from(n - 1).expect("a size")
@@ -109,7 +109,7 @@ pub(crate) fn module(shape: &str, n: usize) -> (String, i64) {
         _ => panic!("no shape {shape}"),
     };
     let entry = format!(
-        "use @std.process.ExitCode\n\nproc main returns code: ExitCode do\n  if (Equatable.equal (f) {expected}i32) do return (ExitCode {EXIT}u8) endif\n  return (ExitCode 1u8)\nendproc\n\n"
+        "use @std.process.ExitCode\n\nproc main {{}} code: ExitCode do\n  if (Equatable.equal (f) {expected}i32) do return (ExitCode {EXIT}u8) endif\n  return (ExitCode 1u8)\nendproc\n\n"
     );
     (format!("{entry}{text}"), expected)
 }

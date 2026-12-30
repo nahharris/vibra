@@ -5,8 +5,7 @@ type Word of Str
   impl Source
     type Item of Str endtype
     fn first
-      takes {value: Self}
-      returns item: Item
+      {value: Self} item: Item
       do
         return "w"
     endfn

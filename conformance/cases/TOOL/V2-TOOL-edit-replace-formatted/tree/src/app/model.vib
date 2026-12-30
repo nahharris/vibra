@@ -1,9 +1,9 @@
 interface Printable
-  fn render takes {value: Self} returns text: Str endfn
+  fn render {value: Self} text: Str endfn
 endinterface
 
 interface Labelled
-  fn label takes {value: Self} returns text: Str endfn
+  fn label {value: Self} text: Str endfn
 endinterface
 
 type Shape
@@ -13,11 +13,11 @@ type Shape
 endtype
 
 type User of {name: Str}
-  fn nameLength takes {user: Self} returns n: I32 do
+  fn nameLength {user: Self} n: I32 do
     return 0i32
   endfn
   impl Printable
-    fn render takes {value: Self} returns text: Str do
+    fn render {value: Self} text: Str do
       return value.name
     endfn
   endimpl

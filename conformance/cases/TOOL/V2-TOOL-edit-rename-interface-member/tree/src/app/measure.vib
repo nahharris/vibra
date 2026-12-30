@@ -5,8 +5,7 @@ use @app.shape.Shape
 use @app.square.Square
 
 fn measure(T)
-  takes {shape: T}
-  returns n: I32
+  {shape: T} n: I32
   given {T: Shape}
   visibility @public
   do
@@ -14,14 +13,14 @@ fn measure(T)
 endfn
 
 fn total
-  returns n: I32
+  {} n: I32
   visibility @public
   do
     return (I32.add (measure (Square 1i32)) (Shape.area (Circle 2i32)))
 endfn
 
 fn doubled
-  returns n: I32
+  {} n: I32
   visibility @public
   do
     return (Shape.twice (Square 1i32))

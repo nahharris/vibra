@@ -36,8 +36,7 @@ use @app.logs
 
 // Reads only `.txt` files below `at`: the chapter's `textOnly`.
 fn textOnly
-  takes {at: RelativePath}
-  returns policy: FsPolicy
+  {at: RelativePath} policy: FsPolicy
   do
     return (FsPolicy.files
       prefix = at
@@ -49,8 +48,7 @@ endfn
 
 // Reads every file below `at`.
 fn anyFile
-  takes {at: RelativePath}
-  returns policy: FsPolicy
+  {at: RelativePath} policy: FsPolicy
   do
     return (FsPolicy.files
       prefix = at
@@ -61,8 +59,7 @@ fn anyFile
 endfn
 
 fn callsAtMost
-  takes {count: U64}
-  returns limits: GrantLimits
+  {count: U64} limits: GrantLimits
   do
     return (GrantLimits
       invocations = (Option.some value = count)
@@ -72,8 +69,7 @@ fn callsAtMost
 endfn
 
 fn inputAtMost
-  takes {count: U64}
-  returns limits: GrantLimits
+  {count: U64} limits: GrantLimits
   do
     return (GrantLimits
       invocations = (Option.none)
@@ -83,8 +79,7 @@ fn inputAtMost
 endfn
 
 fn outputAtMost
-  takes {count: U64}
-  returns limits: GrantLimits
+  {count: U64} limits: GrantLimits
   do
     return (GrantLimits
       invocations = (Option.none)
@@ -94,8 +89,7 @@ fn outputAtMost
 endfn
 // `count` copies of the name "a".
 fn names
-  takes {gathered: (List Str) count: U64}
-  returns all: (List Str)
+  {gathered: (List Str) count: U64} all: (List Str)
   do
     if (Equatable.equal count 0u64) do
       return gathered
@@ -106,14 +100,13 @@ endfn
 
 // `grant` restricted to reading every file below a prefix of `count` names.
 fn restrictWide
-  takes {grant: DirReadText count: U64}
-  returns narrowed: (Result DirReadText ScopeError)
+  {grant: DirReadText count: U64} narrowed: (Result DirReadText ScopeError)
   do
     let prefix be try (RelativePath (names [] count)) endlet
     return (DirReadText.restrict grant (anyFile prefix))
 endfn
 test "size"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld}
   do
     let (Result.ok value = here) be (RelativePath []) endlet

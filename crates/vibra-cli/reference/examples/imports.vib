@@ -4,7 +4,7 @@ use @std.policy.ScopeError
 
 // Every name outside the prelude is imported, by its full path.
 fn notes
-  returns path: (Result RelativePath ScopeError)
+  {} path: (Result RelativePath ScopeError)
   do
     return (RelativePath ["notes" "a.txt"])
 endfn

@@ -7,7 +7,7 @@ use @std.fs.RelativePath
 use @pilot.reader
 
 test "no reader gives the fallback"
-  performs {DirReadText}
+  {} performs {DirReadText}
   do
     let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet
     (assert.equal

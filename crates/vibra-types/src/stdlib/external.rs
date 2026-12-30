@@ -898,7 +898,7 @@ mod tests {
         assert_eq!(check("@std.io", &other), vec![owner.clone()]);
         let moved = interface("StdoutText", "write", "io.stdoutText");
         assert_eq!(check("@std.fs", &moved), vec![owner.clone()]);
-        let top = "proc write\n  takes {grant: Bytes}\n  returns done: Void\n  \
+        let top = "proc write\n  {grant: Bytes} done: Void\n  \
                    visibility @public\n  external @host\n  symbol \"io.stdoutText\"\nendproc\n";
         assert_eq!(check("@std.io", top), vec![owner]);
         let world = interface("StdoutText", "directory", "testWorld.directory");

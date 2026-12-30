@@ -1,8 +1,7 @@
-fn main returns r: (Option U8) do return (first (Once (Option.some value = 1u8))) endfn
+fn main {} r: (Option U8) do return (first (Once (Option.some value = 1u8))) endfn
 
 fn first(T I)
-  takes {it: I}
-  returns r: (Option T)
+  {it: I} r: (Option T)
   given {I: (Iter Item = T)}
   do
     match (Iter.next it)
@@ -17,8 +16,7 @@ type Once of (Option U8)
   impl Iter
     type Item of U8 endtype
     fn next
-      takes {value: Self}
-      returns step: (Option {Item Self})
+      {value: Self} step: (Option {Item Self})
       do
         match value
           case (Once (Option.some value = item))

@@ -7,24 +7,21 @@ use @std.fs.RelativePath
 use @std.process.ExitCode
 
 fn isCode
-  takes {code: ExitCode expected: U8}
-  returns same: Bool
+  {code: ExitCode expected: U8} same: Bool
   do
     let (ExitCode value) be code endlet
     return (Equatable.equal value expected)
 endfn
 
 fn passed
-  takes {code: ExitCode}
-  returns outcome: (Option ExitCode)
+  {code: ExitCode} outcome: (Option ExitCode)
   requires (isCode code 0u8) else (Option.none)
   do
     return (Option.some value = code)
 endfn
 
 fn finished
-  takes {value: U8}
-  returns code: ExitCode
+  {value: U8} code: ExitCode
   requires (Equatable.equal value 0u8)
   ensures (isCode code 0u8) else (ExitCode 9u8)
   do
@@ -32,8 +29,7 @@ fn finished
 endfn
 
 proc readOnce
-  takes {notes: DirReadText at: RelativePath wanted: Bool}
-  returns code: ExitCode
+  {notes: DirReadText at: RelativePath wanted: Bool} code: ExitCode
   requires wanted else (ExitCode 7u8)
   performs {DirReadText}
   do
@@ -44,8 +40,7 @@ proc readOnce
 endproc
 
 proc main
-  takes {args: EnvReadArgs notes: DirReadText}
-  returns code: ExitCode
+  {args: EnvReadArgs notes: DirReadText} code: ExitCode
   performs {DirReadText}
   do
     let (Result.ok value = at) be (RelativePath [".."]) else

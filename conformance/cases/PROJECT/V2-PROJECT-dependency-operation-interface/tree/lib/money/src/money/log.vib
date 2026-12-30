@@ -1,7 +1,6 @@
 interface Log
   visibility @public
   proc append
-    takes {log: Self entry: Str}
-    returns done: Void
+    {log: Self entry: Str} done: Void
   endproc
 endinterface

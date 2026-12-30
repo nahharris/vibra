@@ -1,8 +1,7 @@
 use @app.model
 
 fn f
-  takes {u: model.User}
-  returns r: I32
+  {u: model.User} r: I32
   do
     return (model.User.nameLength u).x
 endfn

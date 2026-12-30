@@ -1,12 +1,12 @@
 use @std.assert
 
-fn wrap(T) takes {x: T} returns r: (List T) do return [x] endfn
+fn wrap(T) {x: T} r: (List T) do return [x] endfn
 
-proc build(T) takes {x: T} returns r: (List (List T)) do
+proc build(T) {x: T} r: (List (List T)) do
   return (wrap (wrap x))
 endproc
 
-test "twice" do
+test "twice" {} do
   let plan be (build 7u8) endlet
   let first be await plan endlet
   let second be await plan endlet

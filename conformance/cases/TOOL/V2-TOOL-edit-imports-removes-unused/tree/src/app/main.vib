@@ -4,7 +4,7 @@ use @app.model
 use @std.str
 
 fn origin
-  returns cents: model.Cents
+  {} cents: model.Cents
   do
     return (model.Cents 0i32)
 endfn

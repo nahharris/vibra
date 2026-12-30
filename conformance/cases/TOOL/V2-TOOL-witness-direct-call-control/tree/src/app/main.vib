@@ -1,13 +1,11 @@
 fn render
-  takes {value: I32}
-  returns text: Str
+  {value: I32} text: Str
   do
     return (a value)
 endfn
 
 fn a
-  takes {n: I32}
-  returns text: Str
+  {n: I32} text: Str
   do
     return (render n)
 endfn

@@ -318,7 +318,7 @@ fn dropping_the_final_reader_retains_exactly_the_module_graph() {
 /// that value on the omitted path, and a later direct read reuses it.
 #[test]
 fn a_default_that_names_a_module_value_shares_the_initializer() {
-    let source = "let inc: (Fn {U8} U8) be lambda takes {x: U8} returns r: U8 do
+    let source = "let inc: (Fn {U8} U8) be lambda {x: U8} r: U8 do
           return (U8.add x 1u8)
         endlambda endlet
         fn apply takes {v: U8} labelled {f: (Fn {U8} U8) be inc} returns r: U8 do

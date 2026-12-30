@@ -1,6 +1,5 @@
 fn mapOptional(A B)
-  takes {item: (Option A) f: (Fn {A} B)}
-  returns mapped: (Option B)
+  {item: (Option A) f: (Fn {A} B)} mapped: (Option B)
   visibility @public
   do
     return match item
@@ -12,8 +11,7 @@ fn mapOptional(A B)
 endfn
 
 fn clampPositive
-  takes {value: I32}
-  returns clamped: I32
+  {value: I32} clamped: I32
   requires (Ordered.greater value 0i32)
   visibility @public
   do
@@ -21,15 +19,13 @@ fn clampPositive
 endfn
 
 fn adjust
-  takes {item: (Option I32) offset: I32}
-  returns adjusted: (Option I32)
+  {item: (Option I32) offset: I32} adjusted: (Option I32)
   visibility @public
   do
     return (mapOptional
       item
       lambda
-        takes {value: I32}
-        returns next: I32
+        {value: I32} next: I32
         do
           return (I32.add (clampPositive value) offset)
       endlambda

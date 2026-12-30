@@ -3,15 +3,13 @@ type Pair of {flag: Bool item: I32}
 endtype
 
 fn positive
-  takes {p: {flag: Bool item: I32}}
-  returns ok: Bool
+  {p: {flag: Bool item: I32}} ok: Bool
   do
     return (Ordered.greater p.item 0i32)
 endfn
 
 fn make
-  takes {flag: Bool item: I32}
-  returns made: Pair
+  {flag: Bool item: I32} made: Pair
   do
     return (Pair flag = flag item = item)
 endfn

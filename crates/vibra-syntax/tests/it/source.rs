@@ -172,11 +172,11 @@ fn as_outside_use() {
         [(SyntaxInvalidForm, 25, 27)]
     );
     assert_eq!(
-        diagnostics("fn f returns r: I32 as x do return 1i32 endfn"),
+        diagnostics("fn f {} r: I32 as x do return 1i32 endfn"),
         [(SyntaxInvalidForm, 20, 22)]
     );
     assert_eq!(
-        diagnostics("fn f returns r: {as} do return 1i32 endfn"),
+        diagnostics("fn f {} r: {as} do return 1i32 endfn"),
         [(SyntaxInvalidForm, 17, 19)]
     );
 }
@@ -263,7 +263,7 @@ fn closer_wrong() {
 
 #[test]
 fn closer_by_kind() {
-    let document = source("fn f returns r: I32 do match x endfn");
+    let document = source("fn f {} r: I32 do match x endfn");
     assert_eq!(
         codes(document.diagnostics()),
         [(SyntaxUnmatchedDelimiter, 31, 36)]
@@ -291,29 +291,29 @@ fn closer_eof() {
 fn do_comes_last_and_the_name_comes_first() {
     // Each misplaced section is reported at that section.
     assert_eq!(
-        diagnostics("fn f returns r: I32 do return x visibility @public endfn"),
+        diagnostics("fn f {} r: I32 do return x visibility @public endfn"),
         [(SyntaxInvalidForm, 32, 50)]
     );
     assert_eq!(
-        diagnostics("fn f do return 1i32 takes {x: I32} returns r: I32 endfn"),
+        diagnostics("fn f do return 1i32 {x: I32} r: I32 endfn"),
         [(SyntaxInvalidForm, 20, 34), (SyntaxInvalidForm, 35, 49)]
     );
     assert_eq!(
-        diagnostics("fn returns r: I32 f do return 1i32 endfn"),
+        diagnostics("fn {} r: I32 f do return 1i32 endfn"),
         [(SyntaxInvalidForm, 3, 19)]
     );
     assert_eq!(
-        diagnostics("fn takes {x: I32} returns r: I32 f do return x endfn"),
+        diagnostics("fn {x: I32} r: I32 f do return x endfn"),
         [(SyntaxInvalidForm, 3, 17), (SyntaxInvalidForm, 18, 34)]
     );
     // With no name, the sections before `do` are where the name belongs.
     assert_eq!(
-        diagnostics("fn returns r: I32 do return 1i32 endfn"),
+        diagnostics("fn {} r: I32 do return 1i32 endfn"),
         [(SyntaxInvalidForm, 3, 17)]
     );
     // Inside a body, `do` opens a block closed by `enddo`.
     assert!(
-        diagnostics("fn f returns r: I32 do block return x endblock endfn").is_empty()
+        diagnostics("fn f {} r: I32 do block return x endblock endfn").is_empty()
     );
 }
 
@@ -323,8 +323,8 @@ fn every_form_is_read_in_its_own_grammar() {
         "type A of U8 endtype",
         "interface I endinterface",
         "let x: I32 be 1i32 endlet",
-        "fn f returns r: I32 do return 1i32 endfn",
-        "proc p returns r: Void do return void endproc",
+        "fn f {} r: I32 do return 1i32 endfn",
+        "proc p {} r: Void do return void endproc",
         "test \"t\" do endtest",
     ] {
         assert!(diagnostics(text).is_empty(), "{text}");
@@ -422,7 +422,7 @@ fn random_keyword_sequences_never_panic_and_keep_every_byte_in_one_leaf() {
 fn deep_construct_nesting_is_parsed_checked_and_dropped_without_recursion() {
     const DEPTH: usize = 100_000;
     let text = format!(
-        "fn f returns r: I32 do {}x{} endfn",
+        "fn f {{}} r: I32 do {}x{} endfn",
         "if c then ".repeat(DEPTH),
         " endif".repeat(DEPTH)
     );

@@ -1579,7 +1579,7 @@ fn packed_patterns_atom_and_tuple_keys_and_package_wrappers_lower() {
             &format!(
                 "use @std.process.ExitCode
              type Packet of (List U8) endtype
-             proc main returns code: ExitCode do {body} return (ExitCode 0u8) endproc"
+             proc main {} code: ExitCode do {body} return (ExitCode 0u8) endproc"
             ),
         );
         let mut count = 0;

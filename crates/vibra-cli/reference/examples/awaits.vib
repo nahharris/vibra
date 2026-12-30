@@ -1,15 +1,15 @@
 proc one
-  returns n: I32
+  {} n: I32
   do
     return 1i32
 endproc
 
 proc two
-  returns n: I32
+  {} n: I32
   do
     let again be
       procLambda
-        returns n: I32
+        {} n: I32
         do
           return await (one)
       endprocLambda

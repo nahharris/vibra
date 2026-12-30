@@ -15,10 +15,10 @@ use vibra_workspace::{
 
 use crate::support::{LIBRARY, TempDir, capture};
 
-const MAIN: &str = "fn answer returns r: I32 do return 42i32 endfn\n";
+const MAIN: &str = "fn answer {} r: I32 do return 42i32 endfn\n";
 
 /// A procedure that awaits itself in tail position without end.
-const SPIN: &str = "proc spin takes {n: U64} returns done: Void do\n  \
+const SPIN: &str = "proc spin {n: U64} done: Void do\n  \
                     return await (spin (U64.add n 1u64))\nendproc\n";
 
 const SPINS: &str = "test \"spins\" do\n  await (spin 0u64)\nendtest\n";
@@ -366,7 +366,7 @@ fn the_observation_records_the_exhausted_item() {
 /// `an_exhausted_item_names_its_limit`).
 #[test]
 fn memory_then_work_are_reached_in_the_order_the_items_ran() {
-    let grows = "fn grow\n  takes {items: (List I32)}\n  returns count: U64\n  do\n    \
+    let grows = "fn grow\n  {items: (List I32)} count: U64\n  do\n    \
                  return (grow (List.concat items items))\nendfn\n\n\
                  test \"grows\" do (assert.equal 0u64 (grow [1i32])) endtest\n";
     let run = run(&module(&[grows, SPINS]), 1_000_000);

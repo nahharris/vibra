@@ -7,8 +7,7 @@ endtype
 let stopCode: I32 be 99i32 endlet
 
 fn packetScore
-  takes {packet: Packet}
-  returns score: (Option I32)
+  {packet: Packet} score: (Option I32)
   visibility @public
   do
     return match packet
@@ -22,8 +21,7 @@ fn packetScore
 endfn
 
 fn scoreOf
-  takes {points: (List I32) code: I32}
-  returns score: (Option I32)
+  {points: (List I32) code: I32} score: (Option I32)
   do
     if (Equatable.equal code code) do return (scoreOf points code) endif
     let [first second] be points else return (Option.none) endlet

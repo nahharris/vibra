@@ -37,7 +37,7 @@ fn index() -> Value {
         "declarations": [
             {
                 "id": SEED, "kind": "@module", "module": "@app.main", "owner": null,
-                "access": null, "source": span(0, 90), "text": "fn f returns r: I32 do return 1i32 endfn",
+                "access": null, "source": span(0, 90), "text": "fn f {} r: I32 do return 1i32 endfn",
                 "binding": null, "facts": null
             },
             {

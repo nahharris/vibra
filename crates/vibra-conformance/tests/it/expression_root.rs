@@ -198,22 +198,22 @@ fn a_bool_a_str_and_a_void_root_match_hand_written_documents() {
     for (id, source, document) in [
         (
             "V2-RUNTIME-root-bool-true",
-            "fn main returns r: Bool do return (Bool.true) endfn\n",
+            "fn main {} r: Bool do return (Bool.true) endfn\n",
             bool_document("true"),
         ),
         (
             "V2-RUNTIME-root-bool-false",
-            "fn main returns r: Bool do return (Bool.false) endfn\n",
+            "fn main {} r: Bool do return (Bool.false) endfn\n",
             bool_document("false"),
         ),
         (
             "V2-RUNTIME-root-str",
-            "fn main returns r: Str do return \"warm\" endfn\n",
+            "fn main {} r: Str do return \"warm\" endfn\n",
             STR_WARM.to_owned(),
         ),
         (
             "V2-RUNTIME-root-void",
-            "fn main returns r: Void do return void endfn\n",
+            "fn main {} r: Void do return void endfn\n",
             VOID.to_owned(),
         ),
     ] {
@@ -228,7 +228,7 @@ fn a_bool_a_str_and_a_void_root_match_hand_written_documents() {
 fn a_root_of_another_value_differs_inside_the_document() {
     let corpus = with_result(
         "V2-RUNTIME-root-bool-differs",
-        "fn main returns r: Bool do return (Bool.false) endfn\n",
+        "fn main {} r: Bool do return (Bool.false) endfn\n",
         &bool_document("true"),
     );
     let case = only(&corpus);
@@ -248,7 +248,7 @@ fn a_root_of_another_value_differs_inside_the_document() {
 #[test]
 fn a_refused_form_and_an_unsupported_result_type_are_named() {
     let source =
-        format!("fn main returns r: U8 do {REFUSED} return 7u8 endfn{REFUSED_TYPE}");
+        format!("fn main {{}} r: U8 do {REFUSED} return 7u8 endfn{REFUSED_TYPE}");
     let checked = program(&source);
     lowered_root(&checked).expect("the source is lowered");
     let error = lowered_root(&refusing(&checked)).expect_err("a refused constant");
@@ -271,7 +271,7 @@ fn a_refused_form_and_an_unsupported_result_type_are_named() {
 fn variant_tags_and_fields_follow_the_checked_declaration() {
     let checked = program(
         "type Pair case left {z: U8 a: U8} case right {z: U8 a: U8} endtype
-        fn main returns r: Pair do return (Pair.right a = 1u8 z = 2u8) endfn",
+        fn main {} r: Pair do return (Pair.right a = 1u8 z = 2u8) endfn",
     );
     let rendering = Rendering::of_entry(&checked).expect("renderable");
     let tree = |variant, kind| {
@@ -391,7 +391,7 @@ fn wrappers_require_one_cell_and_the_checked_representation() {
     let good = tree(kind::WRAPPER, 0, &["ok"]);
     for name in ["First", "Second"] {
         let checked = program(&format!(
-            "type {name} of @ok endtype fn main returns r: {name} do return ({name} @ok) endfn"
+            "type {name} of @ok endtype fn main {{}} r: {name} do return ({name} @ok) endfn"
         ));
         let rendering = Rendering::of_entry(&checked).expect("wrapper");
         let document = rendering.document(&good, &[]).expect("encoded");
@@ -417,8 +417,8 @@ fn wrappers_require_one_cell_and_the_checked_representation() {
     // A bare `where` was proved where the value was built, and a `where …
     // else` value exists only where its predicate held: either value is its
     // representation.
-    let bare = program("type Good of U8 where lambda takes {n: U8} returns b: Bool do return (Bool.true) endlambda endtype
-        fn main returns r: Good do return (Good 1u8) endfn");
+    let bare = program("type Good of U8 where lambda {n: U8} b: Bool do return (Bool.true) endlambda endtype
+        fn main {} r: Good do return (Good 1u8) endfn");
     let one = Tree::new(vec![
         Node::Object {
             kind: kind::WRAPPER,
@@ -436,8 +436,8 @@ fn wrappers_require_one_cell_and_the_checked_representation() {
         .document(&one, &[])
         .expect("encoded");
     assert!(document.contains("path = @app.main.Good "), "{document}");
-    let fallible = program("type Good of U8 where lambda takes {n: U8} returns b: Bool do return (Bool.true) endlambda else 0u8 endtype
-        fn main returns r: Good do let (Result.ok value = good) be (Good 1u8) endlet return good endfn");
+    let fallible = program("type Good of U8 where lambda {n: U8} b: Bool do return (Bool.true) endlambda else 0u8 endtype
+        fn main {} r: Good do let (Result.ok value = good) be (Good 1u8) endlet return good endfn");
     let document = Rendering::of_entry(&fallible)
         .expect("a fallible invariant is converted")
         .document(&one, &[])
@@ -614,7 +614,7 @@ fn returning(ty: &str) -> CheckedProgram {
         other => panic!("no value of {other}"),
     };
     program(&format!(
-        "fn main returns r: {ty} do return {value} endfn\n"
+        "fn main {{}} r: {ty} do return {value} endfn\n"
     ))
 }
 
@@ -1007,7 +1007,7 @@ fn a_root_that_exhausts_a_small_limit_is_the_host_event_without_a_document() {
     let expects_result = committed(&corpus, LITERAL_SUFFIX);
     let neither = scratch(
         "V2-RUNTIME-root-neither",
-        "fn main returns r: U8 do return 7u8 endfn\n",
+        "fn main {} r: U8 do return 7u8 endfn\n",
         "verdict = \"accepted\"\n",
         None,
     );
@@ -1292,12 +1292,12 @@ fn the_checker_rejects_what_an_integer_type_has_no_operation_for() {
     for unsigned in ["U8", "U16", "U32", "U64"] {
         let literal = format!("1{}", unsigned.to_lowercase());
         programs.push((
-            format!("use @std.core.ArithmeticError\nfn f returns r: Result({unsigned} ArithmeticError) do return {unsigned}.negChecked({literal}) endfn\n"),
+            format!("use @std.core.ArithmeticError\nfn f {{}} r: Result({unsigned} ArithmeticError) do return {unsigned}.negChecked({literal}) endfn\n"),
             "@name.unknownSymbol",
         ));
         programs.push((
             format!(
-                "fn f returns r: {unsigned} do return ({unsigned}.neg {literal}) endfn\n"
+                "fn f {{}} r: {unsigned} do return ({unsigned}.neg {literal}) endfn\n"
             ),
             "@name.unknownSymbol",
         ));
@@ -1306,13 +1306,13 @@ fn the_checker_rejects_what_an_integer_type_has_no_operation_for() {
         let literal = format!("1{}", receiver.to_lowercase());
         programs.push((
             format!(
-                "fn f returns r: {receiver} do return ({receiver}.add {literal} {operand}) endfn\n"
+                "fn f {{}} r: {receiver} do return ({receiver}.add {literal} {operand}) endfn\n"
             ),
             "@type.argumentMismatch",
         ));
     }
     programs.push((
-        "fn f returns r: U32 do return (U32.shiftLeft 1u32 1u8) endfn\n".to_owned(),
+        "fn f {} r: U32 do return (U32.shiftLeft 1u32 1u8) endfn\n".to_owned(),
         "@type.argumentMismatch",
     ));
     for (source, code) in programs {
@@ -1450,22 +1450,22 @@ fn the_scalar_roots_match_on_native_code_at_both_quotas() {
     let scratch_cases = [
         (
             "V2-RUNTIME-native-root-bool-true",
-            "fn main returns r: Bool do return (Bool.true) endfn\n",
+            "fn main {} r: Bool do return (Bool.true) endfn\n",
             bool_document("true"),
         ),
         (
             "V2-RUNTIME-native-root-bool-false",
-            "fn main returns r: Bool do return (Bool.false) endfn\n",
+            "fn main {} r: Bool do return (Bool.false) endfn\n",
             bool_document("false"),
         ),
         (
             "V2-RUNTIME-native-root-str",
-            "fn main returns r: Str do return \"warm\" endfn\n",
+            "fn main {} r: Str do return \"warm\" endfn\n",
             STR_WARM.to_owned(),
         ),
         (
             "V2-RUNTIME-native-root-void",
-            "fn main returns r: Void do return void endfn\n",
+            "fn main {} r: Void do return void endfn\n",
             VOID.to_owned(),
         ),
     ]
@@ -1891,7 +1891,7 @@ const STR_TYPE: &str = "{kind = @declared path = @std.str.Str seed = \"sha256:29
 /// `fn main` returning `expression` at the type `result`, after
 /// `declarations`.
 fn product_source(declarations: &str, result: &str, expression: &str) -> String {
-    format!("{declarations}fn main returns r: {result} do return {expression} endfn\n")
+    format!("{declarations}fn main {{}} r: {result} do return {expression} endfn\n")
 }
 
 /// The `@value.v2` document of `value`, written by hand, at the checked result
@@ -1988,7 +1988,7 @@ fn product_roots() -> Vec<(&'static str, String, Value)> {
         (
             "V2-RUNTIME-root-proved-wrapper",
             product_source(
-                "type Small of U8 where lambda takes {n: U8} returns ok: Bool do return (Ordered.less n 9u8) endlambda endtype\n",
+                "type Small of U8 where lambda {n: U8} ok: Bool do return (Ordered.less n 9u8) endlambda endtype\n",
                 "Small",
                 "Small(2u8)",
             ),
@@ -1997,7 +1997,7 @@ fn product_roots() -> Vec<(&'static str, String, Value)> {
         (
             "V2-RUNTIME-root-proved-record",
             product_source(
-                "type Range of {high: U8 low: U8} where lambda takes {r: {high: U8 low: U8}} returns ok: Bool do return (Ordered.lessOrEqual r.low r.high) endlambda endtype\n",
+                "type Range of {high: U8 low: U8} where lambda {r: {high: U8 low: U8}} ok: Bool do return (Ordered.lessOrEqual r.low r.high) endlambda endtype\n",
                 "Range",
                 "Range(low: 1u8 high: 2u8)",
             ),
@@ -2006,7 +2006,7 @@ fn product_roots() -> Vec<(&'static str, String, Value)> {
         (
             "V2-RUNTIME-root-proved-tuple",
             product_source(
-                "type Pair of {U8 Str} where lambda takes {p: {U8 Str}} returns ok: Bool do return (Bool.true) endlambda endtype\n",
+                "type Pair of {U8 Str} where lambda {p: {U8 Str}} ok: Bool do return (Bool.true) endlambda endtype\n",
                 "Pair",
                 "Pair(1u8 \"x\")",
             ),
@@ -2044,7 +2044,7 @@ fn field_roots() -> Vec<(&'static str, String, Value)> {
         ),
         (
             "V2-RUNTIME-root-field-temporary",
-            "type User of {name: Str} endtype\nfn take takes {s: Str} returns r: Str do return s endfn\nfn main returns r: Str do return (take (User name = \"held\").name) endfn\n"
+            "type User of {name: Str} endtype\nfn take {s: Str} r: Str do return s endfn\nfn main {} r: Str do return (take (User name = \"held\").name) endfn\n"
                 .to_owned(),
             text("held"),
         ),
@@ -3116,7 +3116,7 @@ fn a_hand_built_root_that_traps_is_unknown_on_the_stepper_and_windows() {
 
     let expects_result = with_result(
         "V2-RUNTIME-root-trap-expects-result",
-        "fn main returns r: U8 do return 7u8 endfn\n",
+        "fn main {} r: U8 do return 7u8 endfn\n",
         U8_SEVEN,
     );
     let expects_result = only(&expects_result);
@@ -3257,7 +3257,7 @@ fn hidden_values_fail_observation_on_both_executors() {
 fn a_dynamic_held_type_requires_the_observation_diagnostic_alone() {
     let corpus = scratch(
         "V2-RUNTIME-interpret-dynamic-sealed",
-        "fn main returns r: Any do return (hide one) endfn\nfn hide(T) takes {x: T} returns r: Any do return [x] endfn\nfn one returns r: I32 do return 1i32 endfn\n",
+        "fn main {} r: Any do return (hide one) endfn\nfn hide(T) {x: T} r: Any do return [x] endfn\nfn one {} r: I32 do return 1i32 endfn\n",
         "verdict = \"accepted\"\n[[expect.diagnostics]]\ncode = \"@tool.unsupportedValue\"\nlevel = \"@error\"\nsource = \"main.vib\"\nspan = { start = 0, end = 48 }\n",
         None,
     );
@@ -3309,7 +3309,7 @@ fn a_visible_callable_refutes_only_the_selected_root_before_execution() {
 #[test]
 fn a_grant_in_a_held_list_is_sealed_and_siblings_are_still_checked() {
     let program = program(
-        "use @std.fs.DirReadText\nfn main returns r: Any do let grants: (List DirReadText) be [] endlet return grants endfn\n",
+        "use @std.fs.DirReadText\nfn main {} r: Any do let grants: (List DirReadText) be [] endlet return grants endfn\n",
     );
     let (lowered, rendering) = lowered_root(&program).unwrap();
     let index = lowered
@@ -3378,7 +3378,7 @@ fn flat(kind: u8, variant: u32, cells: &[Node]) -> Tree {
 /// None of them is an observation.
 #[test]
 fn an_interface_node_is_converted_at_the_type_its_leaf_names() {
-    let program = self::program("fn main returns r: Any do return 200u8 endfn\n");
+    let program = self::program("fn main {} r: Any do return 200u8 endfn\n");
     let (lowered, rendering) = lowered_root(&program).expect("the root lowers");
     // The table holds the held type of the widening and the result type.
     assert_eq!(lowered.types.len(), 2);
@@ -3540,10 +3540,10 @@ fn an_interface_node_is_converted_at_the_type_its_leaf_names() {
 fn a_widening_after_a_call_keeps_the_call_out_of_tail_position() {
     let chain = |result: &str| {
         self::program(&format!(
-            "fn main returns r: {result} do return (first) endfn\n\
+            "fn main {{}} r: {result} do return (first) endfn\n\
              fn first returns r: U8 do return (second) endfn\n\
              fn second returns r: U8 do return (third) endfn\n\
-             fn third returns r: U8 do return 7u8 endfn\n"
+             fn third {} r: U8 do return 7u8 endfn\n"
         ))
     };
     let counted = |program: &CheckedProgram, checkpoints: u64| {
@@ -3570,16 +3570,16 @@ fn a_widening_after_a_call_keeps_the_call_out_of_tail_position() {
     let nested = |links: usize| {
         let mut source = String::from(
             "type Box of Any endtype\n\
-             fn main returns r: Any do return (link0) endfn\n",
+             fn main {} r: Any do return (link0) endfn\n",
         );
         for link in 0..links {
             source.push_str(&format!(
-                "fn link{link} returns r: Box do return (Box link({})) endfn\n",
+                "fn link{link} {{}} r: Box do return (Box link({})) endfn\n",
                 link + 1
             ));
         }
         source.push_str(&format!(
-            "fn link{links} returns r: Box do return (Box 7u8) endfn\n"
+            "fn link{links} {{}} r: Box do return (Box 7u8) endfn\n"
         ));
         self::program(&source)
     };

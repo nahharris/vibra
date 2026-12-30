@@ -8,29 +8,25 @@ type Bool
   role @bool
   visibility @public
   fn not
-    takes {value: Self}
-    returns negated: Self
+    {value: Self} negated: Self
     visibility @public
     do
       match value case (Bool.true) return false case (Bool.false) return true endmatch
   endfn
   fn and
-    takes {left: Self right: Self}
-    returns both: Self
+    {left: Self right: Self} both: Self
     visibility @public
     do
       match left case (Bool.true) return right case (Bool.false) return false endmatch
   endfn
   fn or
-    takes {left: Self right: Self}
-    returns either: Self
+    {left: Self right: Self} either: Self
     visibility @public
     do
       match left case (Bool.true) return true case (Bool.false) return right endmatch
   endfn
   fn xor
-    takes {left: Self right: Self}
-    returns exactlyOne: Self
+    {left: Self right: Self} exactlyOne: Self
     visibility @public
     do
       match left
@@ -42,8 +38,7 @@ type Bool
   endfn
   impl Equatable
     fn equal
-      takes {left: Self right: Self}
-      returns same: Bool
+      {left: Self right: Self} same: Bool
       do
         match left
           case (Bool.true)
@@ -55,8 +50,7 @@ type Bool
   endimpl
   impl Ordered
     fn compare
-      takes {left: Self right: Self}
-      returns order: Ordering
+      {left: Self right: Self} order: Ordering
       do
         match left
           case (Bool.false)

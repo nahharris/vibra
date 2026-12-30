@@ -6,8 +6,7 @@ type GateError
 endtype
 
 fn describe
-  takes {error: GateError}
-  returns text: Str
+  {error: GateError} text: Str
   visibility @public
   do
     return match error

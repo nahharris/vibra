@@ -1,15 +1,13 @@
 interface Feed(T)
   fn feed
-    takes {value: Self item: T}
-    returns text: Str
+    {value: Self item: T} text: Str
   endfn
 endinterface
 
 type Box of {n: I32}
   impl (Feed @"A")
     fn feed
-      takes {value: Self item: @"A"}
-      returns text: Str
+      {value: Self item: @"A"} text: Str
       do
         return "box"
     endfn
@@ -17,8 +15,7 @@ type Box of {n: I32}
 endtype
 
 fn show
-  takes {x: Box}
-  returns text: Str
+  {x: Box} text: Str
   do
     return (Feed.feed x @"A")
 endfn

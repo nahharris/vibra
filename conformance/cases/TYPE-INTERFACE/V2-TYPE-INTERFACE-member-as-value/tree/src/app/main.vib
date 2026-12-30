@@ -1,5 +1,5 @@
 fn main
-  returns r: I32
+  {} r: I32
   do
     let f: (Fn {Celsius} Str) be Printable.render endlet
     return 1i32
@@ -7,15 +7,13 @@ endfn
 
 interface Printable
   fn render
-    takes {value: Self}
-    returns text: Str
+    {value: Self} text: Str
   endfn
 endinterface
 type Celsius of I32
   impl Printable
     fn render
-      takes {value: Self}
-      returns text: Str
+      {value: Self} text: Str
       do
         return "warm"
     endfn

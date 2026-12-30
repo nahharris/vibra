@@ -91,8 +91,8 @@ pub(super) fn interned(program: &Program) -> u64 {
 /// descriptor of the type it is called at and passes it first.
 #[test]
 fn a_generic_identity_takes_the_descriptor_of_its_type_argument_first() {
-    let source = "fn id(T) takes {x: T} returns r: T do return x endfn
-        fn text returns r: Str do return (id \"warm\") endfn
+    let source = "fn id(T) {x: T} r: T do return x endfn
+        fn text {} r: Str do return (id \"warm\") endfn
         fn sample returns r: (List U8) do
           let _ be (text) endlet
           return [(id 7u8)]
@@ -124,8 +124,8 @@ fn str_type(program: &Program) -> Type {
         .unwrap_or_else(|| panic!("no `Str` in\n{program}"))
 }
 
-const NEST: &str = "fn wrap(T) takes {x: T} returns r: (List T) do return [x] endfn
-    fn nest(T) takes {x: T} returns r: (List (List T)) do return (wrap (wrap x)) endfn";
+const NEST: &str = "fn wrap(T) {x: T} r: (List T) do return [x] endfn
+    fn nest(T) {x: T} r: (List (List T)) do return (wrap (wrap x)) endfn";
 
 /// Guide 24, the first and second acceptance lines: a nested generic
 /// container. A type argument that is the caller's own is the descriptor the
@@ -192,8 +192,8 @@ fn a_type_built_around_a_type_argument_is_instantiated_over_the_frame() {
 #[test]
 fn a_tail_loop_that_swaps_its_type_arguments_runs_in_a_constant_frame() {
     let (_, checked) = checked(
-        "fn spin(T U) takes {x: T y: U} returns r: U8 do return (spin y x) endfn
-        fn sample returns r: U8 do return (spin 1u8 \"a\") endfn",
+        "fn spin(T U) {x: T y: U} r: U8 do return (spin y x) endfn
+        fn sample {} r: U8 do return (spin 1u8 \"a\") endfn",
     );
     let program = lower(&checked).unwrap();
     verified(&program).unwrap_or_else(|error| panic!("{error}\n{program}"));
@@ -242,7 +242,7 @@ endinterface
 interface Tagged
   fn tag takes {x: Self} returns r: Str endfn
 endinterface
-fn label(T) takes {x: T} returns r: Str do return \"named\" endfn
+fn label(T) {x: T} r: Str do return \"named\" endfn
 type Box of U8
   impl Named endimpl
 endtype
@@ -439,10 +439,10 @@ fn the_values_of_earlier_steps_pass_through_a_generic_call() {
 #[test]
 fn a_generic_call_with_a_default_passes_the_descriptor_first() {
     let source =
-        "fn pick(T) takes {x: T} labelled {n: U8 be 3u8} returns r: (List T) do
+        "fn pick(T) {x: T n: U8 = 3u8} r: (List T) do
           if (Equatable.equal n 3u8) do return [x] else return [] endif
         endfn
-        fn sample returns r: (List Str) do return (pick \"a\") endfn";
+        fn sample {} r: (List Str) do return (pick \"a\") endfn";
     let program = agrees(source, Value::List(vec![Value::Str("a".into())]));
     assert_eq!(named(&program, "pick").params, 3, "{program}");
     let sample = named(&program, "sample");
@@ -516,7 +516,7 @@ fn a_field_read_of_a_parameter_reads_the_slot_after_the_descriptors() {
         // Only the function the root reaches is lowered.
         let source = format!(
             "{READS}
-            fn sample returns r: {ty} do return {name}{arguments} endfn"
+            fn sample {} r: {ty} do return {name}{arguments} endfn"
         );
         let program = agrees(&source, expected);
         let function = named(&program, name);

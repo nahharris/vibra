@@ -214,19 +214,19 @@ fn every_corpus_input_formats_idempotently_and_keeps_its_tokens() {
 fn a_moved_section_keeps_the_tokens_and_a_lost_token_does_not() {
     let at = Path::new("example.vib");
     assert_same_tokens(
-        "fn f returns r: I32 takes {x: I32} do return x endfn",
-        "fn f\n  takes {x: I32}\n  returns r: I32\n  do\n    return x\nendfn\n",
+        "fn f {} r: I32 takes {x: I32} do return x endfn",
+        "fn f\n  {x: I32} r: I32\n  do\n    return x\nendfn\n",
         at,
     );
     assert_same_tokens(
-        "fn f takes {} returns r: I32 do return 1i32 endfn",
-        "fn f\n  returns r: I32\n  do\n    return 1i32\nendfn\n",
+        "fn f {} r: I32 do return 1i32 endfn",
+        "fn f\n  {} r: I32\n  do\n    return 1i32\nendfn\n",
         at,
     );
     let lost = std::panic::catch_unwind(|| {
         assert_same_tokens(
-            "fn f takes {x: I32} returns r: I32 do return x endfn",
-            "fn f\n  returns r: I32\n  do\n    return x\nendfn\n",
+            "fn f {x: I32} r: I32 do return x endfn",
+            "fn f\n  {} r: I32\n  do\n    return x\nendfn\n",
             at,
         );
     });

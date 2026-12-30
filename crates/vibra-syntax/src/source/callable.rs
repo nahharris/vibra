@@ -13,7 +13,7 @@
 use super::construct::is_trivia;
 use super::declaration::{Ident, name_of};
 use super::expr::{
-    Expr, group_entries, is_mark, is_word, read_expr, read_label, significant,
+    Expr, group_entries, is_mark, is_word, read_expr, significant,
 };
 use super::keyword::is_section;
 use super::pattern::{Pattern, read_pattern};
@@ -246,6 +246,7 @@ pub(crate) fn params_of<'a>(
         let Some(ty) = read_type(&items, &mut at, text) else {
             break;
         };
+        if items.get(at).is_some_and(|n| is_mark(n,text,"=")) { break; }
         entries.push((pattern, ty));
     }
     entries
@@ -284,18 +285,26 @@ impl<'a> Signature<'a> {
     /// The `labelled` parameters, each a name, a type, and a default.
     #[must_use]
     pub fn labelled(&self) -> Vec<(Ident<'a>, TypeExpr<'a>, Expr<'a>)> {
-        let Some(labelled) = self.part(SyntaxKind::Labelled) else {
+        let Some(labelled) = self.part(SyntaxKind::Params) else {
             return Vec::new();
         };
         let text = self.text;
         let items = group_entries(labelled);
         let mut at = 0;
         let mut entries = Vec::new();
-        while let Some(name) = read_label(&items, &mut at, text, ":") {
+        for _ in self.takes() {
+            read_pattern(&items, &mut at, text);
+            at += 1;
+            read_type(&items, &mut at, text);
+        }
+        while let Some(pattern) = read_pattern(&items, &mut at, text) {
+            let Some(name) = pattern.node().children().first().and_then(|node| name_of(node,text)) else { break };
+            if !items.get(at).is_some_and(|n| is_mark(n,text,":")) { break; }
+            at += 1;
             let Some(ty) = read_type(&items, &mut at, text) else {
                 break;
             };
-            if !items.get(at).is_some_and(|be| is_word(be, text, "be")) {
+            if !items.get(at).is_some_and(|be| is_mark(be, text, "=")) {
                 break;
             }
             at += 1;
@@ -314,7 +323,7 @@ impl<'a> Signature<'a> {
         let items = significant(self.node);
         let returns = items
             .iter()
-            .position(|item| is_word(item, text, "returns"))?;
+            .position(|item| item.kind() == SyntaxKind::Params)?;
         let name = name_of(items.get(returns + 1)?, text)?;
         if !items
             .get(returns + 2)

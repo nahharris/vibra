@@ -2,7 +2,7 @@ type Pick
   case pick {value: I32}
   case empty
 endtype
-fn ok takes {x: Pick} returns r: Bool
+fn ok {x: Pick} r: Bool
   requires false else false
   do
     match x
@@ -10,11 +10,11 @@ fn ok takes {x: Pick} returns r: Bool
       case (Pick.empty) return false
     endmatch
 endfn
-fn need takes {x: Pick} returns r: Void
+fn need {x: Pick} r: Void
   requires (ok x)
   do return void
 endfn
-fn run takes {x: Pick} returns r: Void
+fn run {x: Pick} r: Void
   do
     match x
       case (Pick.pick value = _) return (need x)

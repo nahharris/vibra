@@ -11,10 +11,10 @@ use vibra_workspace::{Discovery, FileTree, RealTree, WorkspaceCapture};
 use crate::support::{LIBRARY, TempDir};
 
 const MATH: &str =
-    "fn double takes {n: I32} returns twice: I32 do return (I32.add n n) endfn\n";
-const MAIN: &str = "fn main returns r: I32 do return 1i32 endfn\n";
+    "fn double {n: I32} twice: I32 do return (I32.add n n) endfn\n";
+const MAIN: &str = "fn main {} r: I32 do return 1i32 endfn\n";
 const UTIL: &str =
-    "fn triple takes {n: I32} returns t: I32 do return (I32.mul n 3i32) endfn\n";
+    "fn triple {n: I32} t: I32 do return (I32.mul n 3i32) endfn\n";
 
 /// The module paths, diagnostics, and revision of a capture.
 fn summary(capture: &WorkspaceCapture) -> (Vec<String>, Vec<String>, Option<String>) {

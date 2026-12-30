@@ -3,12 +3,12 @@ use @std.assert
 use @pilot.optional
 
 test "nothing stays nothing"
-  do
+  {} do
     (assert.equal (Option.none) (optional.adjust (Option.none) 2i32))
 endtest
 
 test "a positive value is offset"
-  do
+  {} do
     (assert.equal
       (Option.some value = 5i32)
       (optional.adjust (Option.some value = 3i32) 2i32)
@@ -16,7 +16,7 @@ test "a positive value is offset"
 endtest
 
 test "a value that is not positive is clamped before the offset"
-  do
+  {} do
     (assert.equal
       (Option.some value = 2i32)
       (optional.adjust (Option.some value = -3i32) 2i32)
@@ -24,7 +24,7 @@ test "a value that is not positive is clamped before the offset"
 endtest
 
 test "zero is clamped before the offset"
-  do
+  {} do
     (assert.equal
       (Option.some value = 2i32)
       (optional.adjust (Option.some value = 0i32) 2i32)
@@ -32,7 +32,7 @@ test "zero is clamped before the offset"
 endtest
 
 test "the offset saturates"
-  do
+  {} do
     (assert.equal
       (Option.some value = 2147483647i32)
       (optional.adjust (Option.some value = 2147483647i32) 1i32)
@@ -40,7 +40,7 @@ test "the offset saturates"
 endtest
 
 test "a mapped value"
-  do
+  {} do
     (assert.equal
       (Option.some value = 2u64)
       (optional.mapOptional (Option.some value = "ab") Str.length)
@@ -48,7 +48,7 @@ test "a mapped value"
 endtest
 
 test "nothing maps to nothing"
-  do
+  {} do
     let e: (Option Str) be (Option.none) endlet
     (assert.equal (Option.none) (optional.mapOptional e Str.length))
 endtest

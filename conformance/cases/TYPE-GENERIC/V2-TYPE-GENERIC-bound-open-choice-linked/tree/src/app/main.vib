@@ -1,16 +1,14 @@
-fn main returns r: I32 do return 1i32 endfn
+fn main {} r: I32 do return 1i32 endfn
 
 fn needsItem(T I)
-  takes {x: I}
-  returns r: Void
+  {x: I} r: Void
   given {I: (Iter Item = T)}
   do
     return void
 endfn
 
 fn outer(I)
-  takes {x: I}
-  returns r: Void
+  {x: I} r: Void
   given {I: Iter}
   do
     return (needsItem x)

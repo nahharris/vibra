@@ -18,14 +18,12 @@ endtype
 interface RandomBytes
   visibility @public
   proc generate
-    takes {grant: Self count: U64}
-    returns outcome: (Result Bytes RandomError)
+    {grant: Self count: U64} outcome: (Result Bytes RandomError)
     external @host
     symbol "random.generateBytes"
   endproc
   fn limit
-    takes {grant: Self limits: GrantLimits}
-    returns narrowed: Self
+    {grant: Self limits: GrantLimits} narrowed: Self
     external @compiler
     symbol "grant.limit"
   endfn

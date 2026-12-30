@@ -1,9 +1,8 @@
-fn main returns r: I32 do return 1i32 endfn
+fn main {} r: I32 do return 1i32 endfn
 
 interface Pick
   fn pick(T)
-    takes {x: Self item: T}
-    returns r: T
+    {x: Self item: T} r: T
     given {T: Ordered}
   endfn
 endinterface
@@ -11,8 +10,7 @@ endinterface
 type Box of U8
   impl Pick
     fn pick(T)
-      takes {x: Self item: T}
-      returns r: T
+      {x: Self item: T} r: T
       given {T: Equatable}
       do
         return item

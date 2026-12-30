@@ -207,18 +207,18 @@ fn section_host(construct: &str, keyword: &str) -> Option<Host> {
                 "takes" | "labelled" => host(
                     format!("{construct} slot {keyword} "),
                     pick(
-                        "\nreturns slot: {} do endfn",
-                        "\nreturns slot: {} do endproc",
+                        "\n{} slot: {} do endfn",
+                        "\n{} slot: {} do endproc",
                     ),
                     kind,
                 ),
                 "do" => host(
-                    format!("{construct} slot returns slot: {{}} do "),
+                    format!("{construct} slot {{}} slot: {{}} do "),
                     pick("\nendfn", "\nendproc"),
                     kind,
                 ),
                 _ => host(
-                    format!("{construct} slot returns slot: {{}} {keyword} "),
+                    format!("{construct} slot {{}} slot: {{}} {keyword} "),
                     pick("\ndo endfn", "\ndo endproc"),
                     kind,
                 ),

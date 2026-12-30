@@ -77,12 +77,12 @@ fn brackets_and_colons_follow_the_one_rule() {
 #[test]
 fn a_call_separates_arguments_and_a_projection_touches_its_operand() {
     assert_eq!(
-        whole("fn h returns r: I32 do return (f  (g  x ) y ) endfn"),
-        "fn h returns r: I32 do return (f (g x) y) endfn"
+        whole("fn h {} r: I32 do return (f  (g  x ) y ) endfn"),
+        "fn h {} r: I32 do return (f (g x) y) endfn"
     );
     assert_eq!(
-        whole("fn h returns r: Str do return user . name endfn"),
-        "fn h returns r: Str do return user.name endfn"
+        whole("fn h {} r: Str do return user . name endfn"),
+        "fn h {} r: Str do return user.name endfn"
     );
 }
 
@@ -102,13 +102,13 @@ fn an_atom_is_its_canonical_text_and_counts_as_one_token() {
 fn every_other_token_keeps_its_spelling() {
     assert_eq!(
         whole(
-            r#"fn h returns r: Str do return (f "\u{41}" "A" 'a' 1i32 2.5f64) endfn"#
+            r#"fn h {} r: Str do return (f "\u{41}" "A" 'a' 1i32 2.5f64) endfn"#
         ),
-        r#"fn h returns r: Str do return (f "\u{41}" "A" 'a' 1i32 2.5f64) endfn"#
+        r#"fn h {} r: Str do return (f "\u{41}" "A" 'a' 1i32 2.5f64) endfn"#
     );
     assert_eq!(
-        whole("fn h returns r: Str do return \"a\r\nb\" endfn"),
-        "fn h returns r: Str do return \"a\r\nb\" endfn"
+        whole("fn h {} r: Str do return \"a\r\nb\" endfn"),
+        "fn h {} r: Str do return \"a\r\nb\" endfn"
     );
 }
 

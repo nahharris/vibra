@@ -45,9 +45,6 @@ pub const BODY_CONSTRUCTS: &[&str] = &["fn", "proc", "lambda", "procLambda", "te
 /// last: each is the only reorderable section of its form.
 pub const SECTIONS: &[&str] = &[
     "of",
-    "takes",
-    "labelled",
-    "returns",
     "given",
     "where",
     "requires",
@@ -133,7 +130,7 @@ pub const ADMISSIBLE_SECTIONS: &[(&str, &[&str])] = &[
 
 /// The sections of a callable's signature, admitted by every `fn` and
 /// `proc`, named or anonymous, in the order of the `signature` production.
-pub const SIGNATURE_SECTIONS: &[&str] = &["takes", "labelled", "returns"];
+pub const SIGNATURE_SECTIONS: &[&str] = &[];
 
 /// The sections a member of an `impl` does not declare: the guards, from the
 /// type chapter's "Implementations", because the contract's guards are its

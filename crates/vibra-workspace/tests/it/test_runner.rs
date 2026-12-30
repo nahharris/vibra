@@ -12,7 +12,7 @@ use vibra_workspace::{
 
 use crate::support::{LIBRARY, TempDir, capture};
 
-const MATH: &str = "fn add\n  takes {left: I32 right: I32}\n  returns sum: I32\n  \
+const MATH: &str = "fn add\n  {left: I32 right: I32} sum: I32\n  \
                     visibility @public\n  do\n    return (I32.add left right)\nendfn\n";
 
 /// Runs the tests of a library project holding `src/app/math.vib` and
@@ -206,7 +206,7 @@ fn the_observation_names_each_test_by_its_atom() {
 
 #[test]
 fn a_selector_parses_its_module_and_the_test_modules_it_imports() {
-    let helpers = "fn three\n  returns r: I32\n  visibility @public\n  do\n    return 3i32\nendfn\n";
+    let helpers = "fn three\n  {} r: I32\n  visibility @public\n  do\n    return 3i32\nendfn\n";
     let uses = "use @std.assert\n\nuse @tests.helpers\n\n\
                 test \"uses\" do (assert.equal 3i32 (helpers.three)) endtest\n";
     let broken = "test \"x\" do endfn";
