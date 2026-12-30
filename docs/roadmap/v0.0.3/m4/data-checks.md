@@ -214,6 +214,13 @@ after distinguishing positional enum payloads from labelled and empty
 cases. The checker tests include tuple destructuring, generic substitution,
 invalid arity and positional value encoding.
 
+The resolver integration suite passed all 101 tests. The checker library
+passed 317 of 322 in one run and the remaining five on a focused rerun.
+These runs cover the expression and callee spans of prefix calls, local
+names, ordered arguments, effects, contract proofs and member identity.
+A further focused run passed three checker tests and two IR tests after
+updating the display of applied types.
+
 ## Remaining checks
 
 Revisit fixtures with embedded source, edits, origin maps, approvals and

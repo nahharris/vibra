@@ -69,16 +69,16 @@ fn labelled(requires: &str) -> String {
 
 #[test]
 fn labelled_operands_are_compared_by_label_not_by_written_place() {
-    // `lt(a: x b: y)` is x < y; the obligation is `lt(b: x a: y)`, y < x.
+    // `(lt a = x b = y)` is x < y; the obligation is `(lt b = x a = y)`, y < x.
     let source = format!(
         "{}fn run {{x: I32 y: I32}} r: Void do if (lt a = x b = y) do return (need x y) endif return void endfn\n",
-        labelled("lt(b: x a: y)")
+        labelled("(lt b = x a = y)")
     );
-    decides(&source, &[(UNPROVED, "need(x y)")], &[(REQUIRES, UNKNOWN)]);
+    decides(&source, &[(UNPROVED, "(need x y)")], &[(REQUIRES, UNKNOWN)]);
     // The same relation with the labels written in the other order.
     let source = format!(
         "{}fn run {{x: I32 y: I32}} r: Void do if (lt a = y b = x) do return (need x y) endif return void endfn\n",
-        labelled("lt(b: x a: y)")
+        labelled("(lt b = x a = y)")
     );
     decides(&source, &[], &[(REQUIRES, PASSED)]);
     assert_eq!(rules(&source, REQUIRES), ["GUARD-3"]);
@@ -86,21 +86,21 @@ fn labelled_operands_are_compared_by_label_not_by_written_place() {
 
 #[test]
 fn an_omitted_label_is_its_default_in_its_own_slot() {
-    // The obligation `lt(b: x)` is 0 < x, its `a` the default.
+    // The obligation `(lt b = x)` is 0 < x, its `a` the default.
     let run = |condition: &str| {
         format!(
             "{}fn run {{x: I32 y: I32}} r: Void do if {condition} do return (need x y) endif return void endfn\n",
-            labelled("lt(b: x)")
+            labelled("(lt b = x)")
         )
     };
-    let source = run("lt(b: x a: 0i32)");
+    let source = run("(lt b = x a = 0i32)");
     decides(&source, &[], &[(REQUIRES, PASSED)]);
-    let source = run("lt(b: x a: 1i32)");
-    decides(&source, &[(UNPROVED, "need(x y)")], &[(REQUIRES, UNKNOWN)]);
+    let source = run("(lt b = x a = 1i32)");
+    decides(&source, &[(UNPROVED, "(need x y)")], &[(REQUIRES, UNKNOWN)]);
     // The default on the branch's side, written on the obligation's.
     let source = format!(
         "{}fn run {{x: I32 y: I32}} r: Void do if (lt b = x) do return (need x y) endif return void endfn\n",
-        labelled("lt(a: 0i32 b: x)")
+        labelled("(lt a = 0i32 b = x)")
     );
     decides(&source, &[], &[(REQUIRES, PASSED)]);
 }
@@ -128,7 +128,7 @@ fn a_certified_result_binds_each_label_to_its_own_argument() {
     let source = run("y");
     decides(
         &source,
-        &[(UNPROVED, "above(mk(lo: x hi: y) y)")],
+        &[(UNPROVED, "(above (mk lo = x hi = y) y)")],
         &[(REQUIRES, UNKNOWN), (REQUIRES, PASSED), (ENSURES, PASSED)],
     );
 }
@@ -139,10 +139,7 @@ fn a_certified_result_binds_each_label_to_its_own_argument() {
 /// `ok(x)`, and `run`, which calls `need(x)` in its `pick` arm.
 fn picked(field: &str, arms: &str, guard: &str) -> String {
     format!(
-        "type Pick case pick {{value: {field}}} case empty endtype\n\
-         fn ok takes {{x: Pick}} returns r: Bool {guard}do match x {arms} endmatch endfn\n\
-         fn need takes {{x: Pick}} returns r: Void requires (ok x) do return void endfn\n\
-         fn run {{x: Pick}} r: Void do match x case (Pick.pick value = _) return (need x) case (Pick.empty) return void endmatch endfn\n"
+        "type Pick = enum {{pick: {{value: {field}}} empty: {{}}}}\nfn ok {{x: Pick}} r: Bool {guard}do match x {arms} endmatch endfn\nfn need {{x: Pick}} r: Void requires (ok x) do return void endfn\nfn run {{x: Pick}} r: Void do match x case (Pick.pick value = _) do return (need x) endcase case (Pick.empty) do return void endcase endmatch endfn\n"
     )
 }
 
@@ -150,14 +147,14 @@ fn picked(field: &str, arms: &str, guard: &str) -> String {
 fn a_possibly_matching_earlier_arm_stops_the_reading() {
     let source = picked(
         "I32",
-        "case Pick.pick(value: 0i32) return false case Pick.pick(value: _) return true case Pick.empty() return false",
+        "case (Pick.pick value = 0i32) do return false endcase case (Pick.pick value = _) do return true endcase case (Pick.empty) do return false endcase",
         "",
     );
-    decides(&source, &[(UNPROVED, "need(x)")], &[(REQUIRES, UNKNOWN)]);
+    decides(&source, &[(UNPROVED, "(need x)")], &[(REQUIRES, UNKNOWN)]);
     // Without the literal arm the case fact selects the `true` arm.
     let source = picked(
         "I32",
-        "case Pick.pick(value: _) return true case Pick.empty() return false",
+        "case (Pick.pick value = _) do return true endcase case (Pick.empty) do return false endcase",
         "",
     );
     decides(&source, &[], &[(REQUIRES, PASSED)]);
@@ -165,7 +162,7 @@ fn a_possibly_matching_earlier_arm_stops_the_reading() {
     // An arm of another case is disjoint and is passed over.
     let source = picked(
         "I32",
-        "case Pick.empty() return false case Pick.pick(value: _) return true",
+        "case (Pick.empty) do return false endcase case (Pick.pick value = _) do return true endcase",
         "",
     );
     decides(&source, &[], &[(REQUIRES, PASSED)]);
@@ -175,23 +172,21 @@ fn a_possibly_matching_earlier_arm_stops_the_reading() {
 fn a_nested_literal_makes_an_arm_possibly_matching() {
     let tuple = picked(
         "{I32 I32}",
-        "case Pick.pick(value: {0i32 _}) return false case Pick.pick(value: _) return true case Pick.empty() return false",
+        "case (Pick.pick value = {0i32 _}) do return false endcase case (Pick.pick value = _) do return true endcase case (Pick.empty) do return false endcase",
         "",
     );
-    decides(&tuple, &[(UNPROVED, "need(x)")], &[(REQUIRES, UNKNOWN)]);
+    decides(&tuple, &[(UNPROVED, "(need x)")], &[(REQUIRES, UNKNOWN)]);
     let list = picked(
-        "List(I32)",
-        "case Pick.pick(value: [0i32]) return false case Pick.pick(value: _) return true case Pick.empty() return false",
+        "(List I32)",
+        "case (Pick.pick value = [0i32]) do return false endcase case (Pick.pick value = _) do return true endcase case (Pick.empty) do return false endcase",
         "",
     );
-    decides(&list, &[(UNPROVED, "need(x)")], &[(REQUIRES, UNKNOWN)]);
+    decides(&list, &[(UNPROVED, "(need x)")], &[(REQUIRES, UNKNOWN)]);
 }
 
 #[test]
 fn a_known_field_decides_a_literal_arm() {
-    let ok = "type Pair case pair {value: I32 other: I32} case none endtype\n\
-         fn ok takes {x: Pair} returns r: Bool do match x case (Pair.pair value = 0i32 other = _) return false case (Pair.pair value = _ other = _) return true case (Pair.none) return false endmatch endfn\n\
-         fn need {x: Pair} r: Void requires (ok x) do return void endfn\n";
+    let ok = "type Pair = enum {pair: {value: I32 other: I32} none: {}}\nfn ok {x: Pair} r: Bool do match x case (Pair.pair value = 0i32 other = _) do return false endcase case (Pair.pair value = _ other = _) do return true endcase case (Pair.none) do return false endcase endmatch endfn\nfn need {x: Pair} r: Void requires (ok x) do return void endfn\n";
     // `value` is 1: the literal arm is disjoint.
     let source = format!(
         "{ok}fn run {{y: I32}} r: Void do return (need (Pair.pair value = 1i32 other = y)) endfn\n"
@@ -203,7 +198,7 @@ fn a_known_field_decides_a_literal_arm() {
     );
     decides(
         &source,
-        &[(UNPROVED, "need(Pair.pair(value: y other: 1i32))")],
+        &[(UNPROVED, "(need (Pair.pair value = y other = 1i32))")],
         &[(REQUIRES, UNKNOWN)],
     );
 }
@@ -212,13 +207,13 @@ fn a_known_field_decides_a_literal_arm() {
 
 #[test]
 fn a_guarded_callable_is_not_read_through() {
-    let arms = "case Pick.pick(value: _) return true case Pick.empty() return false";
+    let arms = "case (Pick.pick value = _) do return true endcase case (Pick.empty) do return false endcase";
     // `ok` always returns its entry consequence, `false`.
-    let source = picked("I32", arms, "requires false else false ");
-    decides(&source, &[(UNPROVED, "need(x)")], &[(REQUIRES, UNKNOWN)]);
+    let source = picked("I32", arms, "requires false else false endrequires ");
+    decides(&source, &[(UNPROVED, "(need x)")], &[(REQUIRES, UNKNOWN)]);
     // Its exit consequence replaces every candidate that fails the guard.
-    let source = picked("I32", arms, "ensures Bool.not(r) else false ");
-    decides(&source, &[(UNPROVED, "need(x)")], &[(REQUIRES, UNKNOWN)]);
+    let source = picked("I32", arms, "ensures (Bool.not r) else false endensures ");
+    decides(&source, &[(UNPROVED, "(need x)")], &[(REQUIRES, UNKNOWN)]);
     // The unguarded twin is read through.
     let source = picked("I32", arms, "");
     decides(&source, &[], &[(REQUIRES, PASSED)]);
@@ -228,11 +223,8 @@ fn a_guarded_callable_is_not_read_through() {
 fn a_guarded_named_invariant_is_not_unfolded() {
     // `isPositive(v)` is `true` for every `v` at most 100: its entry
     // consequence. A `Positive` may hold -5, so `pos(raw)` is not known.
-    let source = "type Positive of I32 where isPositive endtype\n\
-         fn isPositive takes {v: I32} returns r: Bool requires (Ordered.greater v 100i32) else true do return (Ordered.greater v 0i32) endfn\n\
-         fn pos takes {x: I32} returns r: I32 requires (Ordered.greater x 0i32) do return x endfn\n\
-         fn f {p: Positive} r: I32 do let (Positive raw) be p endlet return (pos raw) endfn\n";
-    decides(source, &[(UNPROVED, "pos(raw)")], &[(REQUIRES, UNKNOWN)]);
+    let source = "type Positive = I32 invariant isPositive endtype\nfn isPositive {v: I32} r: Bool requires (Ordered.greater v 100i32) else true endrequires do return (Ordered.greater v 0i32) endfn\nfn pos {x: I32} r: I32 requires (Ordered.greater x 0i32) do return x endfn\nfn f {p: Positive} r: I32 do let (Positive raw) = p return (pos raw) endfn\n";
+    decides(source, &[(UNPROVED, "(pos raw)")], &[(REQUIRES, UNKNOWN)]);
 }
 
 // G5: the integer facts are derived under a budget, and running out of it
@@ -245,12 +237,9 @@ fn chain(count: usize) -> String {
         .map(|at| format!("a{at}: I32"))
         .collect::<Vec<_>>()
         .join(" ");
-    let mut body = format!("return leReq(a0 a{})", count - 1);
+    let mut body = format!("return (leReq a0 a{})", count - 1);
     for at in (0..count - 1).rev() {
-        body = format!(
-            "if Ordered.lessOrEqual(a{at} a{}) then {body} endif",
-            at + 1
-        );
+        body = format!("if (Ordered.lessOrEqual a{at} a{}) do {body} endif", at + 1);
     }
     format!(
         "fn leReq {{a: I32 b: I32}} r: I32 requires (Ordered.lessOrEqual a b) do return a endfn\n\
@@ -272,7 +261,7 @@ fn a_closure_over_the_budget_is_a_tool_limit_alone() {
         &source,
         &[(
             DiagnosticCode::ToolLimitExceeded,
-            "Ordered.lessOrEqual(a b)",
+            "(Ordered.lessOrEqual a b)",
         )],
         &[(REQUIRES, UNKNOWN)],
     );
@@ -284,7 +273,8 @@ fn a_closure_over_the_budget_is_a_tool_limit_alone() {
 const REFUTED: ObligationStatus = ObligationStatus::Refuted;
 
 /// `pos`, whose bare `requires` states that its argument is positive.
-const POS: &str = "fn pos {x: I32} r: I32 requires (Ordered.greater x 0i32) do return x endfn\n";
+const POS: &str =
+    "fn pos {x: I32} r: I32 requires (Ordered.greater x 0i32) do return x endfn\n";
 
 #[test]
 fn constants_are_substituted_at_the_slots_their_labels_name() {
@@ -293,7 +283,7 @@ fn constants_are_substituted_at_the_slots_their_labels_name() {
          fn run {} r: I32 do return (need b = 1i32 a = 2i32) endfn\n";
     decides(
         source,
-        &[(DiagnosticCode::ContractRefuted, "Ordered.less(a b)")],
+        &[(DiagnosticCode::ContractRefuted, "(Ordered.less a b)")],
         &[(REQUIRES, REFUTED)],
     );
     let source = "fn need {a: I32 = 0i32 b: I32 = 0i32} r: I32 requires (Ordered.less a b) do return a endfn\n\
@@ -304,15 +294,12 @@ fn constants_are_substituted_at_the_slots_their_labels_name() {
 #[test]
 fn an_earlier_arm_with_a_literal_gives_no_negative_case_fact() {
     // GUARD-3: past `pick(value: 0)`, `x` may still be a `pick`.
-    let source = "type Pick case pick {value: I32} case empty endtype\n\
-         fn isEmpty takes {x: Pick} returns r: Bool do match x case (Pick.empty) return true case (Pick.pick value = _) return false endmatch endfn\n\
-         fn need takes {x: Pick} returns r: I32 requires (isEmpty x) do return 0i32 endfn\n\
-         fn run {x: Pick} r: I32 do match x case (Pick.pick value = 0i32) return 1i32 case _ return (need x) endmatch endfn\n";
-    decides(source, &[(UNPROVED, "need(x)")], &[(REQUIRES, UNKNOWN)]);
+    let source = "type Pick = enum {pick: {value: I32} empty: {}}\nfn isEmpty {x: Pick} r: Bool do match x case (Pick.empty) do return true endcase case (Pick.pick value = _) do return false endcase endmatch endfn\nfn need {x: Pick} r: I32 requires (isEmpty x) do return 0i32 endfn\nfn run {x: Pick} r: I32 do match x case (Pick.pick value = 0i32) do return 1i32 endcase case _ do return (need x) endcase endmatch endfn\n";
+    decides(source, &[(UNPROVED, "(need x)")], &[(REQUIRES, UNKNOWN)]);
     // The arm of the case itself gives it.
     let source = source.replace(
-        "case _ return need(x)",
-        "case Pick.empty() return need(x) case _ return 2i32",
+        "case _ do return (need x) endcase",
+        "case (Pick.empty) do return (need x) endcase case _ do return 2i32 endcase",
     );
     decides(&source, &[], &[(REQUIRES, PASSED)]);
 }
@@ -332,13 +319,13 @@ fn a_fact_is_about_a_binding_not_a_name() {
     );
     assert!(redeclared(&source), "{source}");
     let source = format!(
-        "{POS}fn f {{x: I32 o: Option(I32)}} r: I32 do if (Ordered.greater x 0i32) do match o case (Option.some value = x) return (pos x) case _ return 0i32 endmatch endif return 0i32 endfn\n"
+        "{POS}fn f {{x: I32 o: (Option I32)}} r: I32 do if (Ordered.greater x 0i32) do match o case (Option.some value = x) do return (pos x) endcase case _ do return 0i32 endcase endmatch endif return 0i32 endfn\n"
     );
     assert!(redeclared(&source), "{source}");
     // A binder of another name leaves the fact about `x`.
     // The same name, unshadowed, is the same binding.
     let source = format!(
-        "{POS}fn f {{x: I32 o: Option(I32)}} r: I32 do if (Ordered.greater x 0i32) do match o case (Option.some value = y) return (pos x) case _ return 0i32 endmatch endif return 0i32 endfn\n"
+        "{POS}fn f {{x: I32 o: (Option I32)}} r: I32 do if (Ordered.greater x 0i32) do match o case (Option.some value = y) do return (pos x) endcase case _ do return 0i32 endcase endmatch endif return 0i32 endfn\n"
     );
     decides(&source, &[], &[(REQUIRES, PASSED)]);
 }
@@ -354,19 +341,23 @@ fn only_a_bare_proven_ensures_with_a_discharged_requires_is_a_result_fact() {
     // An `ensures … else` may return its consequence, which is not checked
     // against the predicate.
     let source = format!(
-        "{POS}fn mk {{x: I32}} r: I32 ensures (Ordered.greater r 0i32) else 0i32 do return x endfn\n\
-         fn f {{x: I32}} r: I32 do return (pos (mk x)) endfn\n"
-    );
-    decides(&source, &[(UNPROVED, "pos(mk(x))")], &[(REQUIRES, UNKNOWN)]);
-    // A `requires … else` may return its consequence, skipping the
-    // `ensures`.
-    let source = format!(
-        "{POS}fn mk {{x: I32}} r: I32 requires (Ordered.greater x 0i32) else 0i32 ensures (Ordered.greater r 0i32) do return x endfn\n\
+        "{POS}fn mk {{x: I32}} r: I32 ensures (Ordered.greater r 0i32) else 0i32 endensures do return x endfn\n\
          fn f {{x: I32}} r: I32 do return (pos (mk x)) endfn\n"
     );
     decides(
         &source,
-        &[(UNPROVED, "pos(mk(x))")],
+        &[(UNPROVED, "(pos (mk x))")],
+        &[(REQUIRES, UNKNOWN)],
+    );
+    // A `requires … else` may return its consequence, skipping the
+    // `ensures`.
+    let source = format!(
+        "{POS}fn mk {{x: I32}} r: I32 requires (Ordered.greater x 0i32) else 0i32 endrequires ensures (Ordered.greater r 0i32) do return x endfn\n\
+         fn f {{x: I32}} r: I32 do return (pos (mk x)) endfn\n"
+    );
+    decides(
+        &source,
+        &[(UNPROVED, "(pos (mk x))")],
         &[(REQUIRES, UNKNOWN), (ENSURES, PASSED)],
     );
     // An `ensures` not established at every exit is no fact.
@@ -377,8 +368,8 @@ fn only_a_bare_proven_ensures_with_a_discharged_requires_is_a_result_fact() {
     decides(
         &source,
         &[
-            (UNPROVED, "Ordered.greater(r 0i32)"),
-            (UNPROVED, "pos(mk(x))"),
+            (UNPROVED, "(Ordered.greater r 0i32)"),
+            (UNPROVED, "(pos (mk x))"),
         ],
         &[(REQUIRES, UNKNOWN), (ENSURES, UNKNOWN)],
     );
@@ -397,14 +388,14 @@ fn constants_compare_by_the_value_of_their_own_type() {
     let source = gt("I8", "-100i8", "-50i8");
     decides(
         &source,
-        &[(UNPROVED, "gtReq(x -50i8)")],
+        &[(UNPROVED, "(gtReq x -50i8)")],
         &[(REQUIRES, UNKNOWN)],
     );
     decides(&gt("U8", "200u8", "100u8"), &[], &[(REQUIRES, PASSED)]);
     let source = gt("U8", "100u8", "200u8");
     decides(
         &source,
-        &[(UNPROVED, "gtReq(x 200u8)")],
+        &[(UNPROVED, "(gtReq x 200u8)")],
         &[(REQUIRES, UNKNOWN)],
     );
 }
@@ -421,22 +412,17 @@ fn dependency_counts(source: &str) -> Vec<usize> {
 fn a_module_value_the_discharge_reads_is_a_dependency() {
     let program = |argument: &str, condition: &str| {
         format!(
-            "let limit: I32 be 1i32 endlet\n\
-             fn ok takes {{x: I32}} returns r: Bool do return (Ordered.greater x 0i32) endfn\n\
-             fn need takes {{x: I32}} returns r: Void requires (ok x) do return void endfn\n\
-             fn run {{y: I32}} r: Void do if {condition} do return (need {argument}) endif return void endfn\n"
+            "let limit: I32 = 1i32\nfn ok {{x: I32}} r: Bool do return (Ordered.greater x 0i32) endfn\nfn need {{x: I32}} r: Void requires (ok x) do return void endfn\nfn run {{y: I32}} r: Void do if {condition} do return (need {argument}) endif return void endfn\n"
         )
     };
     // GUARD-1 reads `ok`; the argument `limit` is read for its value.
     assert_eq!(dependency_counts(&program("1i32", "true")), [2]);
     assert_eq!(dependency_counts(&program("limit", "true")), [3]);
     // GUARD-3 reads the condition that names `limit`.
-    let source = program("y", "ok(y)");
+    let source = program("y", "(ok y)");
     assert_eq!(statuses(&source), [(REQUIRES, PASSED)]);
     assert_eq!(dependency_counts(&source), [1]);
-    let source = "let limit: I32 be 0i32 endlet\n\
-         fn need takes {x: I32} returns r: Void requires (Ordered.greater x 0i32) do return void endfn\n\
-         fn run {y: I32} r: Void do if (Ordered.greater y limit) do return (need y) endif return void endfn\n";
+    let source = "let limit: I32 = 0i32\nfn need {x: I32} r: Void requires (Ordered.greater x 0i32) do return void endfn\nfn run {y: I32} r: Void do if (Ordered.greater y limit) do return (need y) endif return void endfn\n";
     assert_eq!(statuses(source), [(REQUIRES, PASSED)]);
     assert_eq!(dependency_counts(source), [2]);
 }
@@ -449,26 +435,23 @@ fn fields_written_out_of_order_are_read_by_name() {
          fn run {} r: I32 do return (need {b = 1i32 a = 2i32}) endfn\n";
     decides(
         record,
-        &[(DiagnosticCode::ContractRefuted, "Ordered.less(p.a p.b)")],
+        &[(DiagnosticCode::ContractRefuted, "(Ordered.less p.a p.b)")],
         &[(REQUIRES, REFUTED)],
     );
-    let case = "type Pair case pair {a: I32 b: I32} case none endtype\n\
-         fn less takes {p: Pair} returns r: Bool do match p case (Pair.pair a = a b = b) return (Ordered.less a b) case (Pair.none) return true endmatch endfn\n\
-         fn need takes {p: Pair} returns r: I32 requires (less p) do return 0i32 endfn\n\
-         fn run {} r: I32 do return (need (Pair.pair b = 1i32 a = 2i32)) endfn\n";
+    let case = "type Pair = enum {pair: {a: I32 b: I32} none: {}}\nfn less {p: Pair} r: Bool do match p case (Pair.pair a = a b = b) do return (Ordered.less a b) endcase case (Pair.none) do return true endcase endmatch endfn\nfn need {p: Pair} r: I32 requires (less p) do return 0i32 endfn\nfn run {} r: I32 do return (need (Pair.pair b = 1i32 a = 2i32)) endfn\n";
     decides(
         case,
-        &[(DiagnosticCode::ContractRefuted, "less(p)")],
+        &[(DiagnosticCode::ContractRefuted, "(less p)")],
         &[(REQUIRES, REFUTED)],
     );
     // A field of a construction is its operand of that name.
     let symbolic = "fn need {p: {a: I32 b: I32}} r: I32 requires (Ordered.less p.a p.b) do return 0i32 endfn\n\
          fn run {x: I32 y: I32} r: I32 do if (Ordered.less y x) do return (need {b = x a = y}) endif return 0i32 endfn\n";
     decides(symbolic, &[], &[(REQUIRES, PASSED)]);
-    let wrong = symbolic.replace("need({b: x a: y})", "need({b: y a: x})");
+    let wrong = symbolic.replace("(need {b = x a = y})", "(need {b = y a = x})");
     decides(
         &wrong,
-        &[(UNPROVED, "need({b: y a: x})")],
+        &[(UNPROVED, "(need {b = y a = x})")],
         &[(REQUIRES, UNKNOWN)],
     );
 }
@@ -476,9 +459,7 @@ fn fields_written_out_of_order_are_read_by_name() {
 fn integer_facts_are_only_of_the_sized_integer_types() {
     // GUARD-6: a type's own `Ordered` need not be an order. This one
     // calls every pair less, so `less(a b)` does not give `greater(b a)`.
-    let source = "type Key of U8 impl Ordered fn compare {left: Self right: Self} order: Ordering do return (Ordering.less) endfn endimpl endtype\n\
-         fn need takes {a: Key b: Key} returns r: I32 requires (Ordered.greater b a) do return 0i32 endfn\n\
-         fn run {a: Key b: Key} r: I32 do if (Ordered.less a b) do return (need a b) endif return 0i32 endfn\n";
+    let source = "type Key = U8 do impl Ordered do fn compare {left: Self right: Self} order: Ordering do return (Ordering.less) endfn endimpl endtype\nfn need {a: Key b: Key} r: I32 requires (Ordered.greater b a) do return 0i32 endfn\nfn run {a: Key b: Key} r: I32 do if (Ordered.less a b) do return (need a b) endif return 0i32 endfn\n";
     // Its predicate is not certified, so no call to `need` is discharged.
     let uncertified = |source: &str| {
         assert!(
@@ -495,8 +476,7 @@ fn integer_facts_are_only_of_the_sized_integer_types() {
     uncertified(source);
     // Nor at an open type.
     uncertified(
-        "fn need(T) {a: T b: T} r: I32 given {T: Ordered} requires (Ordered.greater b a) do return 0i32 endfn\n\
-         fn run(T) {a: T b: T} r: I32 given {T: Ordered} do if (Ordered.less a b) do return (need a b) endif return 0i32 endfn\n",
+        "fn need {a: T b: T} r: I32 generic {T} where T: Ordered requires (Ordered.greater b a) do return 0i32 endfn\nfn run {a: T b: T} r: I32 generic {T} where T: Ordered do if (Ordered.less a b) do return (need a b) endif return 0i32 endfn\n",
     );
     // At a sized integer type it is INT-1.
     let source = "fn need {a: U8 b: U8} r: I32 requires (Ordered.greater b a) do return 0i32 endfn\n\
@@ -513,7 +493,7 @@ fn a_closure_argument_is_its_own_slot_order() {
     );
     decides(
         &source,
-        &[(UNPROVED, "pos(g(0i32 x))")],
+        &[(UNPROVED, "(pos (g 0i32 x))")],
         &[(REQUIRES, UNKNOWN)],
     );
 }
@@ -523,18 +503,18 @@ fn a_branch_fact_ends_with_its_branch() {
     let source = format!(
         "{POS}fn f {{x: I32}} r: I32 do let y = if (Ordered.greater x 0i32) do 1i32 else 2i32 endif return (pos x) endfn\n"
     );
-    decides(&source, &[(UNPROVED, "pos(x)")], &[(REQUIRES, UNKNOWN)]);
+    decides(&source, &[(UNPROVED, "(pos x)")], &[(REQUIRES, UNKNOWN)]);
     // Nor past `endmatch`.
     let source = format!(
-        "{POS}fn f {{x: I32 o: Option(I32)}} r: I32 do let y = match o case (Option.some value = v) if (Ordered.greater x 0i32) do v else 0i32 endif case _ 0i32 endmatch return (pos x) endfn\n"
+        "{POS}fn f {{x: I32 o: (Option I32)}} r: I32 do let y = match o case (Option.some value = v) do if (Ordered.greater x 0i32) do v else 0i32 endif endcase case _ do 0i32 endcase endmatch return (pos x) endfn\n"
     );
-    decides(&source, &[(UNPROVED, "pos(x)")], &[(REQUIRES, UNKNOWN)]);
+    decides(&source, &[(UNPROVED, "(pos x)")], &[(REQUIRES, UNKNOWN)]);
     // An argument evaluated before the branch is not inside it.
     let source = format!(
         "{POS}fn two {{a: I32 b: Bool}} r: I32 do return a endfn\n\
          fn f {{x: I32}} r: I32 do return (two (pos x) (Ordered.greater x 0i32)) endfn\n"
     );
-    decides(&source, &[(UNPROVED, "pos(x)")], &[(REQUIRES, UNKNOWN)]);
+    decides(&source, &[(UNPROVED, "(pos x)")], &[(REQUIRES, UNKNOWN)]);
 }
 
 #[test]
@@ -547,13 +527,13 @@ fn a_result_fact_needs_the_requires_of_that_call_discharged() {
     );
     decides(
         &source,
-        &[(UNPROVED, "pos(mk(x))"), (UNPROVED, "mk(x)")],
+        &[(UNPROVED, "(pos (mk x))"), (UNPROVED, "(mk x)")],
         &[(REQUIRES, UNKNOWN), (REQUIRES, UNKNOWN), (ENSURES, PASSED)],
     );
     // With it discharged, the result fact holds.
     let source = source.replace(
-        "do return pos(mk(x)) endfn",
-        "do if Ordered.greater(x 0i32) then return pos(mk(x)) endif return 0i32 endfn",
+        "do return (pos (mk x)) endfn",
+        "do if (Ordered.greater x 0i32) do return (pos (mk x)) endif return 0i32 endfn",
     );
     decides(
         &source,
@@ -566,25 +546,23 @@ fn a_contract_call_is_compared_in_its_member_slot_order() {
     // GUARD-1 and GUARD-4 at a member with labels written out of order.
     let member = |call: &str, guard: &str| {
         format!(
-            "interface Span fn span {{value: Self a: I32 = 0i32 b: I32 = 0i32}} r: I32 requires (Ordered.less a b) endfn endinterface\n\
-             type A of I32 impl Span fn span {{value: Self a: I32 = 0i32 b: I32 = 0i32}} s: I32 do return a endfn endimpl endtype\n\
-             fn run {{x: I32 y: I32}} r: I32 do if {guard} do return {call} endif return 0i32 endfn\n"
+            "interface Span do fn span {{value: Self a: I32 = 0i32 b: I32 = 0i32}} r: I32 requires (Ordered.less a b) endfn endinterface\ntype A = I32 do impl Span do fn span {{value: Self a: I32 = 0i32 b: I32 = 0i32}} s: I32 do return a endfn endimpl endtype\nfn run {{x: I32 y: I32}} r: I32 do if {guard} do return {call} endif return 0i32 endfn\n"
         )
     };
-    let source = member("Span.span(A(1i32) b: 1i32 a: 2i32)", "true");
+    let source = member("(Span.span (A 1i32) b = 1i32 a = 2i32)", "true");
     decides(
         &source,
-        &[(DiagnosticCode::ContractRefuted, "Ordered.less(a b)")],
+        &[(DiagnosticCode::ContractRefuted, "(Ordered.less a b)")],
         &[(REQUIRES, REFUTED)],
     );
-    let source = member("Span.span(A(1i32) b: 2i32 a: 1i32)", "true");
+    let source = member("(Span.span (A 1i32) b = 2i32 a = 1i32)", "true");
     decides(&source, &[], &[(REQUIRES, PASSED)]);
-    let source = member("Span.span(A(1i32) b: x a: y)", "Ordered.less(y x)");
+    let source = member("(Span.span (A 1i32) a = y b = x)", "(Ordered.less y x)");
     decides(&source, &[], &[(REQUIRES, PASSED)]);
-    let source = member("Span.span(A(1i32) b: y a: x)", "Ordered.less(y x)");
+    let source = member("(Span.span (A 1i32) b = y a = x)", "(Ordered.less y x)");
     decides(
         &source,
-        &[(UNPROVED, "Span.span(A(1i32) b: y a: x)")],
+        &[(UNPROVED, "(Span.span (A 1i32) b = y a = x)")],
         &[(REQUIRES, UNKNOWN)],
     );
 }
@@ -596,13 +574,7 @@ fn a_contract_call_is_compared_in_its_member_slot_order() {
 /// certified neighbour is irrefutable.
 #[test]
 fn an_uncertified_predicate_leaves_an_ok_binding_refutable() {
-    let source = "type E case bad endtype\n\
-         type P of (List I32) where allPositive else (E.bad) endtype\n\
-         fn allPositive takes {xs: (List I32)} returns ok: Bool do \
-         match (Iter.next xs) case (Option.none) return true \
-         case (Option.some value = {x rest}) if (Ordered.greater x 0i32) do return (allPositive rest) \
-         else return false endif endmatch endfn\n\
-         fn run {} r: I32 do let (Result.ok value = p) be (P [1i32]) endlet return 0i32 endfn\n";
+    let source = "type E = enum {bad: {}}\ntype P = (List I32) invariant allPositive else (E.bad) endinvariant endtype\nfn allPositive {xs: (List I32)} ok: Bool do match (Iter.next xs) case (Option.none) do return true endcase case (Option.some value = {x rest}) do if (Ordered.greater x 0i32) do return (allPositive rest) else return false endif endcase endmatch endfn\nfn run {} r: I32 do let (Result.ok value = p) = (P [1i32]) return 0i32 endfn\n";
     assert_eq!(
         faults(source),
         [
@@ -612,14 +584,11 @@ fn an_uncertified_predicate_leaves_an_ok_binding_refutable() {
             ),
             (
                 DiagnosticCode::PatternRefutableBinding,
-                at(source, "Result.ok(value: p)", 0)
+                at(source, "(Result.ok value = p)", 0)
             ),
         ],
         "{source}"
     );
-    let certified = "type E case bad endtype\n\
-         type P of I32 where isPositive else (E.bad) endtype\n\
-         fn isPositive takes {raw: I32} returns ok: Bool do return (Ordered.greater raw 0i32) endfn\n\
-         fn run {} r: I32 do let (Result.ok value = p) be (P 1i32) endlet return 0i32 endfn\n";
+    let certified = "type E = enum {bad: {}}\ntype P = I32 invariant isPositive else (E.bad) endinvariant endtype\nfn isPositive {raw: I32} ok: Bool do return (Ordered.greater raw 0i32) endfn\nfn run {} r: I32 do let (Result.ok value = p) = (P 1i32) return 0i32 endfn\n";
     assert_eq!(faults(certified), Vec::new());
 }

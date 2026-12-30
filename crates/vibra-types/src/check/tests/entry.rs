@@ -64,9 +64,9 @@ fn codes(result: &CheckResult) -> Vec<(DiagnosticCode, ByteSpan)> {
 #[test]
 fn the_leaves_are_named_by_the_parameter_and_each_field() -> Result<(), String> {
     let source = format!(
-        "{IMPORTS}proc main\n  takes {{args: EnvReadArgs out: Option(StdoutText) \
-         logs: {{writer: DirWriteText inner: {{reader: Option(DirReadText)}}}}}}\n  \
-         {{}} code: ExitCode\n  do\n    return (ExitCode 0u8)\nendproc\n"
+        "{IMPORTS}proc main\n  {{args: EnvReadArgs out: (Option StdoutText) \
+         logs: {{writer: DirWriteText inner: {{reader: (Option DirReadText)}}}}}}\n  \
+         code: ExitCode\n  do\n    return (ExitCode 0u8)\nendproc\n"
     );
     let result = check(&source, "@app.main.main", &[])?;
     assert!(!result.has_errors(), "{:?}", result.diagnostics());
@@ -213,12 +213,7 @@ fn naming_an_entry_changes_nothing_the_check_reports_of_the_source()
 
 #[test]
 fn members_cases_and_fields_have_their_own_kind() -> Result<(), String> {
-    let source = "use @std.process.ExitCode\n\n\
-                  interface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\nendinterface\n\n\
-                  interface Shown\n  fn show takes {value: Self} returns text: Str endfn\nendinterface\n\n\
-                  type Mode\n  case quiet\n  case loud\nendtype\n\n\
-                  type Pair of {left: I32 right: I32} endtype\n\n\
-                  proc main {} code: ExitCode do return (ExitCode 0u8) endproc\n";
+    let source = "use @std.process.ExitCode\n\ninterface Log\n  do proc append {log: Self entry: Str} done: Void\nendinterface\n\ninterface Shown\n  do fn show {value: Self} text: Str\nendinterface\n\ntype Mode\n  = enum {quiet: {}\n  loud: {}}\n\ntype Pair = {left: I32 right: I32}\n\nproc main {} code: ExitCode do return (ExitCode 0u8) endproc\n";
     let cases = [
         // An interface member is a member, so no module-level `proc`.
         (
@@ -346,8 +341,7 @@ fn a_header_with_its_own_fault_is_reported_once() -> Result<(), String> {
     assert!(codes(&result).is_empty());
     // A row that names a type is the row's fault, at the row; the entry
     // adds nothing.
-    let source = "use @std.process.ExitCode\n\ntype Plain of U8 endtype\n\n\
-                  proc main {} code: ExitCode performs {Plain} do return (ExitCode 0u8) endproc\n";
+    let source = "use @std.process.ExitCode\n\ntype Plain = U8\n\nproc main {} code: ExitCode performs {Plain} do return (ExitCode 0u8) endproc\n";
     let result = check(source, "@app.main.main", &[])?;
     assert_eq!(
         result
@@ -374,7 +368,7 @@ fn a_record_of_grants_fifty_records_deep_is_a_grant_shape() -> Result<(), String
     let depth = 50;
     let mut ty = "DirReadText".to_owned();
     for _ in 0..depth {
-        ty = format!("{{inner = {ty}}}");
+        ty = format!("{{inner: {ty}}}");
     }
     let source = format!(
         "{IMPORTS}proc main {{deep: {ty}}} code: ExitCode do return (ExitCode 0u8) endproc\n"

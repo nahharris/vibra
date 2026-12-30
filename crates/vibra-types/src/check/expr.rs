@@ -1905,6 +1905,14 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             Primary::Name(name) => {
                 let (head, consumed) =
                     self.name_head(name.text(), name.span(), &state.suffixes);
+                // Prefix calls start before their callee. Index the path by
+                // the enclosing expression and retain the name's own span.
+                let start = postfix.node().span().start();
+                if self.recording && start != name.span().start()
+                    && let Some(path) = self.paths.remove(&name.span().start())
+                {
+                    self.paths.insert(start, path);
+                }
                 if let Some((_, span)) = consumed
                     .checked_sub(1)
                     .and_then(|at| state.suffixes.get(at))
