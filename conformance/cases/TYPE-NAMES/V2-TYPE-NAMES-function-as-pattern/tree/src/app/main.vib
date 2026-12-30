@@ -8,9 +8,9 @@ fn f
   {x: I32} r: I32
   do
     match x
-      case helper
-        return 1i32
-      case _
-        return 0i32
+      case helper do
+        return 1i32 endcase
+      case _ do
+        return 0i32 endcase
     endmatch
 endfn

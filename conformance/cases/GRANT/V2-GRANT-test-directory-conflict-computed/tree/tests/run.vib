@@ -19,11 +19,11 @@ test "computed"
   performs {TestWorld}
   do
     match (nested "a")
-      case (Result.ok value = files)
+      case (Result.ok value = files) do
         let _ = await (TestWorld.directory world files = files)
-        (assert.true true)
-      case (Result.err error = _)
-        (assert.true false)
+        (assert.true true) endcase
+      case (Result.err error = _) do
+        (assert.true false) endcase
     endmatch
 endtest
 

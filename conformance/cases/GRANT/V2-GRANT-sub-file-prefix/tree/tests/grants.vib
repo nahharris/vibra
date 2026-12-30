@@ -100,16 +100,16 @@ test "file"
     let (Result.ok value = x) = (RelativePath ["x"])
     let dir = await (TestWorld.directory world files = [aTxt = "A"])
     match (DirReadText.sub dir.readText aTxt)
-      case (Result.ok value = below)
+      case (Result.ok value = below) do
         (assert.equal (Result.err error = (FsError.notADirectory)) await (DirReadText.read below x))
-        (assert.equal (Result.err error = (FsError.denied)) await (DirReadText.read below here))
-      case (Result.err error = _)
-        (assert.true false)
+        (assert.equal (Result.err error = (FsError.denied)) await (DirReadText.read below here)) endcase
+      case (Result.err error = _) do
+        (assert.true false) endcase
     endmatch
     match (DirList.sub dir.list aTxt)
-      case (Result.ok value = listed)
-        (assert.equal (Result.err error = (FsError.notADirectory)) await (DirList.entries listed here))
-      case (Result.err error = _)
-        (assert.true false)
+      case (Result.ok value = listed) do
+        (assert.equal (Result.err error = (FsError.notADirectory)) await (DirList.entries listed here)) endcase
+      case (Result.err error = _) do
+        (assert.true false) endcase
     endmatch
 endtest

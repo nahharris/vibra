@@ -49,10 +49,10 @@ type RelativePath of (List Str)
       {left: Self right: Self} same: Bool
       do
         match (Ordered.compare left right)
-          case (Ordering.equal)
-            return true
-          case _
-            return false
+          case (Ordering.equal) do
+            return true endcase
+          case _ do
+            return false endcase
         endmatch
     endfn
   endimpl

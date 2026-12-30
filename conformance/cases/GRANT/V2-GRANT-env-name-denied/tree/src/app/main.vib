@@ -9,9 +9,9 @@ proc main
   performs {EnvReadVar}
   do
     match await (EnvReadVar.read vars "PATH")
-      case (Result.err error = (EnvError.denied))
-        return (ExitCode 6u8)
-      case _
-        return (ExitCode 0u8)
+      case (Result.err error = (EnvError.denied)) do
+        return (ExitCode 6u8) endcase
+      case _ do
+        return (ExitCode 0u8) endcase
     endmatch
 endproc

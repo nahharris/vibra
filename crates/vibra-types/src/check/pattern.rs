@@ -309,30 +309,37 @@ impl<'p, 'a> Coverage<'p, 'a> {
     pub(crate) fn match_coverage(
         &mut self,
         arms: &[Rc<Pat>],
+        guarded: &[bool],
         ty: &Type,
     ) -> Result<MatchCoverage, LimitReached> {
         let mut coverage = MatchCoverage::default();
+        let mut rows = Vec::new();
+        let mut indices = Vec::new();
         for (at, arm) in arms.iter().enumerate() {
-            let earlier = arms.get(..at).unwrap_or_default();
+            let earlier = rows.as_slice();
             if self.useful(earlier, ty, arm)? {
+                if guarded.get(at) != Some(&true) {
+                    rows.push(Rc::clone(arm));
+                    indices.push(at);
+                }
                 continue;
             }
             // Usefulness only falls as rows are added, so the shortest
             // prefix that leaves the arm nothing is found by bisection.
-            let (mut low, mut high) = (0, at);
+            let (mut low, mut high) = (0, earlier.len());
             while low < high {
                 let middle = low + (high - low) / 2;
-                let prefix = arms.get(..middle).unwrap_or_default();
+                let prefix = earlier.get(..middle).unwrap_or_default();
                 if self.useful(prefix, ty, arm)? {
                     low = middle + 1;
                 } else {
                     high = middle;
                 }
             }
-            coverage.unreachable.push((at, low.checked_sub(1)));
+            coverage.unreachable.push((at, low.checked_sub(1).and_then(|i| indices.get(i).copied())));
         }
         coverage.uncovered = self
-            .uncovered(arms, ty)?
+            .uncovered(&rows, ty)?
             .map(|witness| spell(self.program, &witness, ty));
         Ok(coverage)
     }

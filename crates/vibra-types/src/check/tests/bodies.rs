@@ -293,3 +293,21 @@ fn deeply_nested_patterns_are_checked_iteratively() {
         [(DiagnosticCode::TypeMismatch, at(&source, &pattern, 0))]
     );
 }
+
+#[test]
+fn guarded_cases_bind_before_testing_and_continue_on_false() {
+    let src = "fn pick {flag: Bool} r: I32 do return match flag
+        case b when b do 7i32 endcase
+        case _ do 3i32 endcase
+        endmatch endfn
+        fn main {} r: I32 do return (I32.add (pick false) (pick true)) endfn\n";
+    assert_eq!(run(src).as_deref(), Ok(value("i32", "10i32").as_str()));
+    let recursive = format!("fn again {{b: Bool}} r: Bool do return (again b) endfn\n{}",src.replace("when b", "when (again b)"));
+    assert!(faults(&recursive).iter().any(|(code,_)| *code==DiagnosticCode::ContractUnsupportedPredicate));
+    let partial = src.replace("case _ do 3i32 endcase", "");
+    assert!(!uncovered(&partial).is_empty());
+    let mismatch = src.replace("when b", "when 1i32");
+    assert!(faults(&mismatch).iter().any(|(code,_)| *code==DiagnosticCode::TypeMismatch));
+    let dead = src.replace("case b", "case _ do 1i32 endcase case b");
+    assert!(faults(&dead).iter().any(|(code,_)| *code==DiagnosticCode::PatternUnreachableArm));
+}

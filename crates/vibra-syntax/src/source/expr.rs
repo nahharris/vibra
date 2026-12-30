@@ -535,7 +535,18 @@ impl<'a> MatchArm<'a> {
         read_pattern(&items, &mut 1, self.text)
     }
 
-    /// The body, which ends at the next `case` or at `endmatch`.
+    /// The optional predicate, in the scope of this pattern.
+    #[must_use]
+    pub fn guard(&self) -> Option<Expr<'a>> {
+        let items = significant(self.node);
+        let mut at = 1;
+        read_pattern(&items, &mut at, self.text)?;
+        if items.get(at)?.text(self.text) != "when" {return None;}
+        at += 1;
+        read_expr(&items, &mut at, self.text)
+    }
+
+    /// The body between `do` and `endcase`.
     #[must_use]
     pub fn body(&self) -> Option<Body<'a>> {
         body_child(self.node, 0, self.text)

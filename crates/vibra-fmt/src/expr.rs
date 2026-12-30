@@ -364,28 +364,24 @@ fn match_form<'a>(
         emit(Item::Indent),
     ]);
     let arms = rest.get(first_arm..)?;
-    for (index, arm) in arms.iter().enumerate() {
-        if arm.kind() != SyntaxKind::Arm {
-            return None;
-        }
+    for arm in arms {
+        if arm.kind() != SyntaxKind::Arm {return None;}
         let parts = significant(arm);
         let (case, rest) = parts.split_first()?;
-        let (body, pattern) = rest.split_last()?;
-        if body.kind() != SyntaxKind::Body {
-            return None;
-        }
+        let (endcase, rest) = rest.split_last()?;
+        let (body, rest) = rest.split_last()?;
+        let (do_word, head) = rest.split_last()?;
+        let guard = head.iter().position(|n| n.kind()==SyntaxKind::Identifier && n.text(text)=="when");
         next.push(emit(Item::Space));
         next.extend(word(case, "case "));
-        next.extend([
-            Work::Pattern(pattern.to_vec()),
-            emit(Item::Indent),
-            Work::Body(body),
-        ]);
-        // A comment before `endmatch` is in the last arm's body.
-        if index + 1 == arms.len() {
-            next.push(Work::Before(closer));
+        next.push(Work::Pattern(head.get(..guard.unwrap_or(head.len()))?.to_vec()));
+        if let Some(at) = guard {
+            next.extend(word(head.get(at)?, " when "));
+            next.push(Work::Expr(head.get(at+1..)?.to_vec()));
         }
-        next.push(emit(Item::Dedent));
+        next.extend(word(do_word," do"));
+        next.extend([emit(Item::Indent),Work::Body(body),Work::Before(endcase),emit(Item::Dedent),emit(Item::Space)]);
+        next.extend(token(endcase,text));
     }
     next.extend(close(closer, text, true, Item::Space));
     Some(())

@@ -1,4 +1,4 @@
-fn main {} r: U8 do let o: (Option U8) = (none) match o case (Option.none) return 1u8 case _ return 0u8 endmatch endfn
+fn main {} r: U8 do let o: (Option U8) = (none) match o case (Option.none) do return 1u8 endcase case _ do return 0u8 endcase endmatch endfn
 
 interface Feed(S)
   given {S: Ordered}

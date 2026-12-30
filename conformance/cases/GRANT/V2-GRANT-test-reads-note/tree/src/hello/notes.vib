@@ -11,10 +11,10 @@ fn newlines
       return 0u64
     endlet
     match first
-      case '\n'
-        return (U64.add 1u64 (newlines rest))
-      case _
-        return (newlines rest)
+      case '\n' do
+        return (U64.add 1u64 (newlines rest)) endcase
+      case _ do
+        return (newlines rest) endcase
     endmatch
 endfn
 

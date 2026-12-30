@@ -29,6 +29,7 @@ pub const RESERVED_WORDS: &[&str] = &[
     "do",
     "doc",
     "else",
+    "endcase",
     "endfn",
     "endblock",
     "endif",

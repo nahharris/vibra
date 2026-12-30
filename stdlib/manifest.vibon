@@ -9,7 +9,7 @@
     }
     {
       path = @std.bool
-      digest = "sha256:90e787c16815592a626b02731a49243c6c3d6d96faae2a40dd7c3d0980c3bc1f"
+      digest = "sha256:ef50a1514ff5ab03fbc9512fd50a2c5c186dfac28204061409ae3bfa3b1cfe5e"
       languageRoles = [@bool]
     }
     {
@@ -24,7 +24,7 @@
     }
     {
       path = @std.core
-      digest = "sha256:55df63555528f620ea7aa9794a60786fe5837862ac4574d318b3aab7b5a3c855"
+      digest = "sha256:7296281ef903af3b7a5ae8626cb4b321a798abecfce081e6ddbbcd4c3795089d"
       languageRoles = [@encodable @equatable @ordered]
     }
     {
@@ -34,22 +34,22 @@
     }
     {
       path = @std.fs
-      digest = "sha256:771c98b09c0c43763b49bc08371e8315f4312907ebeda904c5be290f7574101a"
+      digest = "sha256:480710943a8a91bcc291dcd7d4fd154dc5c5447bf6a90ad7ae35fb4a7136adc8"
       languageRoles = []
     }
     {
       path = @std.io
-      digest = "sha256:641706c4248f35c8cff73ff043e9674d90399d7fa9809b34ef926c1dddb1d0a6"
+      digest = "sha256:ce06f17558c2f22e13740bec62eb586bb2dddd4e8d144a5bf1ff412e5307dbf8"
       languageRoles = []
     }
     {
       path = @std.iter
-      digest = "sha256:2cf56fbc2977f65e3f063f0b09a1d97d4833c38ca21dbaf5084bb3a7ab1dbf34"
+      digest = "sha256:e820290f74018dccc398411f9a9a5a7f0e8ea3e77150af88b9af111de708f79c"
       languageRoles = [@iter]
     }
     {
       path = @std.option
-      digest = "sha256:cb501a91ea7b32e79eb0632046d67e6d3dc1f60961ee442b4d2a3695d2778bbf"
+      digest = "sha256:933122dc37d9f0ba32693f9a5941150d1efb386506fc1a9c0301ed4f7a677ee3"
       languageRoles = [@option]
     }
     {

@@ -99,15 +99,15 @@ test "value"
     let (Result.ok value = sTxt) = (RelativePath ["s.txt"])
     let dir = await (TestWorld.directory world files = [aTxt = "A" bBin = "B" subTxt = "S"])
     match (DirReadText.restrict dir.readText (textOnly here))
-      case (Result.ok value = narrowed)
+      case (Result.ok value = narrowed) do
         match await (DirReadText.read narrowed bBin)
-          case (Result.err error = (FsError.denied))
-            (assert.true true)
-          case _
-            (assert.true false)
+          case (Result.err error = (FsError.denied)) do
+            (assert.true true) endcase
+          case _ do
+            (assert.true false) endcase
         endmatch
-        (assert.equal (Result.ok value = "A") await (DirReadText.read narrowed aTxt))
-      case (Result.err error = _)
-        (assert.true false)
+        (assert.equal (Result.ok value = "A") await (DirReadText.read narrowed aTxt)) endcase
+      case (Result.err error = _) do
+        (assert.true false) endcase
     endmatch
 endtest

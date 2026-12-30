@@ -130,10 +130,10 @@ proc readTextAfter
   do
     let chunk = try await (StdinText.read input 65536u64)
     match chunk
-      case ""
-        return (Result.ok value = read)
-      case _
-        return await (readTextAfter input (Str.concat read chunk))
+      case "" do
+        return (Result.ok value = read) endcase
+      case _ do
+        return await (readTextAfter input (Str.concat read chunk)) endcase
     endmatch
 endproc
 

@@ -124,9 +124,9 @@ test "keeps"
     let (Result.ok value = sTxt) = (RelativePath ["s.txt"])
     let dir = await (TestWorld.directory world files = [aTxt = "A" bBin = "B" subTxt = "S"])
     match (DirReadText.restrict (Holder inner = dir.readText) (textOnly here))
-      case (Result.ok value = narrowed)
-        (assert.equal (Result.ok value = "B") await (DirReadText.read narrowed bBin))
-      case (Result.err error = _)
-        (assert.true false)
+      case (Result.ok value = narrowed) do
+        (assert.equal (Result.ok value = "B") await (DirReadText.read narrowed bBin)) endcase
+      case (Result.err error = _) do
+        (assert.true false) endcase
     endmatch
 endtest

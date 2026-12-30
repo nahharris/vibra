@@ -3,10 +3,10 @@ fn main {} r: I32 do
   let d: (Dict (Box I32) I32) = [(Box 2i32) = 20i32 (Box 1i32) = 10i32]
   let (Box v) = m
   match (d (Box 1i32))
-    case (Option.some value = w)
-      return (I32.add v w)
-    case (Option.none)
-      return 0i32
+    case (Option.some value = w) do
+      return (I32.add v w) endcase
+    case (Option.none) do
+      return 0i32 endcase
   endmatch
 endfn
 

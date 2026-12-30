@@ -1,2 +1,2 @@
-fn g {x: @k."x y"} r: I32 do match x case @k."x y" return 1i32 endmatch endfn
+fn g {x: @k."x y"} r: I32 do match x case @k."x y" do return 1i32 endcase endmatch endfn
 fn main {} r: I32 do let a = @k."x y" return (g a) endfn

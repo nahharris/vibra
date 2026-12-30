@@ -6,10 +6,10 @@ fn rejected
   {names: (List Str)} r: Bool
   do
     match (RelativePath names)
-      case (Result.err error = _)
-        return true
-      case (Result.ok value = _)
-        return false
+      case (Result.err error = _) do
+        return true endcase
+      case (Result.ok value = _) do
+        return false endcase
     endmatch
 endfn
 

@@ -2,7 +2,7 @@ let both: {Bool Bool} = {(Bool.true) (Bool.false)}
 
 fn f {p: {Bool Bool}} r: I32 do
   return match p
-    case both 1i32
-    case {(Bool.true) (Bool.true)} 2i32
+    case both do 1i32 endcase
+    case {(Bool.true) (Bool.true)} do 2i32 endcase
   endmatch
 endfn

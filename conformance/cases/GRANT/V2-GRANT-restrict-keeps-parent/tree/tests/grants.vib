@@ -99,14 +99,14 @@ test "parent"
     let (Result.ok value = sTxt) = (RelativePath ["s.txt"])
     let dir = await (TestWorld.directory world files = [aTxt = "A" bBin = "B" subTxt = "S"])
     match (DirReadText.restrict dir.readText (textOnly here))
-      case (Result.ok value = text)
+      case (Result.ok value = text) do
         match (DirReadText.restrict text (anyFile here))
-          case (Result.ok value = wide)
-            (assert.equal (Result.err error = (FsError.denied)) await (DirReadText.read wide bBin))
-          case (Result.err error = _)
-            (assert.true false)
-        endmatch
-      case (Result.err error = _)
-        (assert.true false)
+          case (Result.ok value = wide) do
+            (assert.equal (Result.err error = (FsError.denied)) await (DirReadText.read wide bBin)) endcase
+          case (Result.err error = _) do
+            (assert.true false) endcase
+        endmatch endcase
+      case (Result.err error = _) do
+        (assert.true false) endcase
     endmatch
 endtest

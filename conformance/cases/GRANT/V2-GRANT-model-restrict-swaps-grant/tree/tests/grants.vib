@@ -125,15 +125,15 @@ test "swaps"
     let (Result.ok value = sTxt) = (RelativePath ["s.txt"])
     let dir = await (TestWorld.directory world files = [aTxt = "A" bBin = "B" subTxt = "S"])
     match (DirReadText.sub dir.readText subDir)
-      case (Result.ok value = below)
+      case (Result.ok value = below) do
         let swap = (Swap inner = below spare = dir.readText)
         (assert.equal (Result.ok value = "S") await (DirReadText.read swap sTxt))    match (DirReadText.restrict swap (textOnly here))
-          case (Result.ok value = narrowed)
-            (assert.equal (Result.ok value = "A") await (DirReadText.read narrowed aTxt))
-          case (Result.err error = _)
-            (assert.true false)
-        endmatch
-      case (Result.err error = _)
-        (assert.true false)
+          case (Result.ok value = narrowed) do
+            (assert.equal (Result.ok value = "A") await (DirReadText.read narrowed aTxt)) endcase
+          case (Result.err error = _) do
+            (assert.true false) endcase
+        endmatch endcase
+      case (Result.err error = _) do
+        (assert.true false) endcase
     endmatch
 endtest

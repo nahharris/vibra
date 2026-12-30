@@ -8,7 +8,7 @@ let three: (Result Pos @negative) = (Pos 3i32)
 
 fn f {x: (Result Pos @negative)} r: I32 do
   return match x
-    case three 1i32
-    case _ 0i32
+    case three do 1i32 endcase
+    case _ do 0i32 endcase
   endmatch
 endfn

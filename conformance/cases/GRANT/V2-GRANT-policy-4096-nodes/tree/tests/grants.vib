@@ -117,15 +117,15 @@ test "size"
     let (Result.ok value = sTxt) = (RelativePath ["s.txt"])
     let dir = await (TestWorld.directory world files = [aTxt = "A" bBin = "B" subTxt = "S"])
     match (restrictWide dir.readText 4089u64)
-      case (Result.ok value = _)
-        (assert.true true)
-      case (Result.err error = _)
-        (assert.true false)
+      case (Result.ok value = _) do
+        (assert.true true) endcase
+      case (Result.err error = _) do
+        (assert.true false) endcase
     endmatch
     match (restrictWide dir.readText 4090u64)
-      case (Result.ok value = _)
-        (assert.true false)
-      case (Result.err error = refusal)
-        (assert.equal (ScopeError.policyTooComplex) refusal)
+      case (Result.ok value = _) do
+        (assert.true false) endcase
+      case (Result.err error = refusal) do
+        (assert.equal (ScopeError.policyTooComplex) refusal) endcase
     endmatch
 endtest

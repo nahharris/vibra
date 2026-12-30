@@ -10,10 +10,10 @@ fn make(T S)
   given {T: (From S)}
   do
     match (Iter.next sources)
-      case (Option.some value = {first _})
-        return (From.convert first)
-      case (Option.none)
-        return (make sources)
+      case (Option.some value = {first _}) do
+        return (From.convert first) endcase
+      case (Option.none) do
+        return (make sources) endcase
     endmatch
 endfn
 

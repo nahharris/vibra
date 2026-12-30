@@ -8,12 +8,12 @@ fn outcome
   {names: (List Str)} found: Str
   do
     match (RelativePath names)
-      case (Result.err error = (ScopeError.invalidPath))
-        return "invalidPath"
-      case (Result.err error = _)
-        return "another error"
-      case (Result.ok value = _)
-        return "ok"
+      case (Result.err error = (ScopeError.invalidPath)) do
+        return "invalidPath" endcase
+      case (Result.err error = _) do
+        return "another error" endcase
+      case (Result.ok value = _) do
+        return "ok" endcase
     endmatch
 endfn
 

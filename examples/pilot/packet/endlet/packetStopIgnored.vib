@@ -11,10 +11,10 @@ fn packetScore
   visibility @public
   do
     return match packet
-      case (Packet.empty)
-        (Option.none)
-      case (Packet.item points = points code = code)
-        (scoreOf points code)
+      case (Packet.empty) do
+        (Option.none) endcase
+      case (Packet.item points = points code = code) do
+        (scoreOf points code) endcase
     endmatch
 endfn
 

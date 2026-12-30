@@ -1,13 +1,13 @@
 let marker: Bytes = (Bytes [0u8 255u8])
 fn main {} r: U8 do
   match {(score (Bytes [0u8 254u8])) (score (Bytes [0u8 255u8]))}
-    case {0u8 1u8} return 1u8
-    case _ return 0u8
+    case {0u8 1u8} do return 1u8 endcase
+    case _ do return 0u8 endcase
   endmatch
 endfn
 fn score {xs: Bytes} r: U8 do
   match xs
-    case marker return 1u8
-    case _ return 0u8
+    case marker do return 1u8 endcase
+    case _ do return 0u8 endcase
   endmatch
 endfn

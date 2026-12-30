@@ -15,10 +15,10 @@ type Sorted(T) of (List T)
     do
       let (Sorted items) = sorted
       match (items 0u64)
-        case (Option.some value = v)
-          return (Ordered.max v fallback)
-        case (Option.none)
-          return fallback
+        case (Option.some value = v) do
+          return (Ordered.max v fallback) endcase
+        case (Option.none) do
+          return fallback endcase
       endmatch
   endfn
 endtype

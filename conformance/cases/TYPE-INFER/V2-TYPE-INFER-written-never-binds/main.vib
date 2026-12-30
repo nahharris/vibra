@@ -1,6 +1,6 @@
 fn main {} r: I32 do
   match (f)
-  case (Result.ok value = _) return 1i32
+  case (Result.ok value = _) do return 1i32 endcase
   endmatch
 endfn
 

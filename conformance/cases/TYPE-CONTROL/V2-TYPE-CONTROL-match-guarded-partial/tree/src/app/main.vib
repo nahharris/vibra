@@ -1,0 +1,1 @@
+fn f {a: Atom} r: I32 do match a case _ when true do return 1i32 endcase endmatch endfn

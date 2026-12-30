@@ -81,10 +81,10 @@ proc report
     let (Result.ok value = at) = (RelativePath ["gate.metric"])
     let outcome = await (DirWriteText.write directory at (meanText summary))
     match outcome
-      case (Result.ok value = _)
-        return "metric: gate.metric\n"
-      case (Result.err error = error)
-        return (tally.line "" "metric" (tally.describe error))
+      case (Result.ok value = _) do
+        return "metric: gate.metric\n" endcase
+      case (Result.err error = error) do
+        return (tally.line "" "metric" (tally.describe error)) endcase
     endmatch
 endproc
 

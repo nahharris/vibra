@@ -5,10 +5,10 @@ fn first(T I)
   given {I: (Iter Item = T)}
   do
     match (Iter.next it)
-      case (Option.some value = {item _})
-        return (Option.some value = item)
-      case (Option.none)
-        return (Option.none)
+      case (Option.some value = {item _}) do
+        return (Option.some value = item) endcase
+      case (Option.none) do
+        return (Option.none) endcase
     endmatch
 endfn
 
@@ -19,10 +19,10 @@ type Once of (Option U8)
       {value: Self} step: (Option {Item Self})
       do
         match value
-          case (Once (Option.some value = item))
-            return (Option.some value = {item (Once (Option.none))})
-          case (Once (Option.none))
-            return (Option.none)
+          case (Once (Option.some value = item)) do
+            return (Option.some value = {item (Once (Option.none))}) endcase
+          case (Once (Option.none)) do
+            return (Option.none) endcase
         endmatch
     endfn
   endimpl

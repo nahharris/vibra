@@ -1,1 +1,1 @@
-fn f {res: (Result I32 Never)} r: I32 do match res case (Result.ok value = v) return v endmatch endfn
+fn f {res: (Result I32 Never)} r: I32 do match res case (Result.ok value = v) do return v endcase endmatch endfn

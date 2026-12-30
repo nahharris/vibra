@@ -19,6 +19,12 @@ ends after the initializer, as in `let x = (pick 1i32)`. A fallback uses
 `otherwise … endlet`. Module values require a type and close with `endlet`
 only when followed by visibility or documentation clauses.
 
+Write `case pattern when predicate do body endcase` inside `match`.
+The optional predicate sees the pattern bindings. A false predicate
+continues to the next arm. Include enough unguarded arms to cover every
+value. See the [running example](../../conformance/cases/TYPE-CONTROL/V2-TYPE-CONTROL-match-guarded/main.vib)
+and [incomplete match](../../conformance/cases/TYPE-CONTROL/V2-TYPE-CONTROL-match-guarded-partial/case.toml).
+
 For a runtime call, put the callee first inside parentheses. Write
 `(I32.add x y)` for addition, `(f)` for a zero-argument call and `f` to
 pass the function itself. In `((pick false) 2i32 n = 8i32)` the inner

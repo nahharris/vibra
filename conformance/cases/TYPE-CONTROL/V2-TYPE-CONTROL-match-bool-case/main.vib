@@ -1,9 +1,9 @@
 fn main {} r: U8 do
   match (flag)
-    case (Bool.true)
-      return (again 1u8)
-    case (Bool.false)
-      return 2u8
+    case (Bool.true) do
+      return (again 1u8) endcase
+    case (Bool.false) do
+      return 2u8 endcase
   endmatch
 endfn
 fn flag {} r: Bool do return (Bool.false) endfn

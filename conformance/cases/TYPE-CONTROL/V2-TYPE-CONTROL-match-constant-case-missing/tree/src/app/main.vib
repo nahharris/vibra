@@ -7,7 +7,7 @@ let unit: Shape = (Shape.circle r = 1i32)
 
 fn f {s: Shape} r: I32 do
   return match s
-    case unit 1i32
-    case (Shape.dot) 0i32
+    case unit do 1i32 endcase
+    case (Shape.dot) do 0i32 endcase
   endmatch
 endfn

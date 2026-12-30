@@ -9,9 +9,9 @@ proc main
   performs {DirWriteText EnvReadVar}
   do
     match metrics
-      case (Option.none)
-        return (ExitCode 0u8)
-      case _
-        return (ExitCode 1u8)
+      case (Option.none) do
+        return (ExitCode 0u8) endcase
+      case _ do
+        return (ExitCode 1u8) endcase
     endmatch
 endproc

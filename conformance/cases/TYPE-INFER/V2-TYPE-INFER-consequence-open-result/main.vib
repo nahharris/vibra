@@ -1,2 +1,2 @@
 fn first(T) {x: T n: I32} r: (Option T) requires (Ordered.greater n 0i32) else (Option.none) do return (Option.some value = x) endfn
-fn main {} r: I32 do match (first 1i32 0i32) case (Option.none) return 7i32 case (Option.some value = v) return v endmatch endfn
+fn main {} r: I32 do match (first 1i32 0i32) case (Option.none) do return 7i32 endcase case (Option.some value = v) do return v endcase endmatch endfn

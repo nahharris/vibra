@@ -44,9 +44,9 @@ fn reversedSpanOr
   visibility @public
   do
     return match reversed
-      case Result.ok(value: range)
-        span(range)
-      case Result.err(error: _)
-        fallback
+      case Result.ok do(value: range)
+        span(range) endcase
+      case Result.err do(error: _)
+        fallback endcase
     endmatch
 endfn

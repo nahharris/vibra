@@ -98,9 +98,9 @@ test "restrict"
     let (Result.ok value = sTxt) = (RelativePath ["s.txt"])
     let memory = (notes.view (notes.Memory text = "M"))
     match (DirReadText.restrict memory (textOnly here))
-      case (Result.ok value = narrowed)
-        (assert.equal (Result.ok value = "M") await (DirReadText.read narrowed bBin))
-      case (Result.err error = _)
-        (assert.true false)
+      case (Result.ok value = narrowed) do
+        (assert.equal (Result.ok value = "M") await (DirReadText.read narrowed bBin)) endcase
+      case (Result.err error = _) do
+        (assert.true false) endcase
     endmatch
 endtest

@@ -61,20 +61,20 @@ proc readNote
     endlet
     let outcome = await (DirReadText.read reader at)
     match outcome
-      case (Result.ok value = text)
+      case (Result.ok value = text) do
         let count = (lines.countLines text)
         let counted = (Str.concat (From.convert count) " lines")
         return (Tally
           counts = (List.append counts count)
           shown = (line shown (title name) counted)
           logged = (line logged name counted)
-        )
-      case (Result.err error = error)
+        ) endcase
+      case (Result.err error = error) do
         return (Tally
           counts = counts
           shown = shown
           logged = (line logged (title name) (describe error))
-        )
+        ) endcase
     endmatch
 endproc
 
@@ -117,27 +117,27 @@ fn describe
   visibility @public
   do
     return match error
-      case (FsError.notFound)
-        "not found"
-      case (FsError.permissionDenied)
-        "permission denied"
-      case (FsError.notAFile)
-        "not a file"
-      case (FsError.notADirectory)
-        "not a directory"
-      case (FsError.invalidPath)
-        "invalid path"
-      case (FsError.invalidText)
-        "not text"
-      case (FsError.other)
-        "failed"
-      case (FsError.denied)
-        "denied"
-      case (FsError.limitExceeded)
-        "limit exceeded"
-      case (FsError.unsupported)
-        "unsupported"
-      case (FsError.outcomeUnknown)
-        "outcome unknown"
+      case (FsError.notFound) do
+        "not found" endcase
+      case (FsError.permissionDenied) do
+        "permission denied" endcase
+      case (FsError.notAFile) do
+        "not a file" endcase
+      case (FsError.notADirectory) do
+        "not a directory" endcase
+      case (FsError.invalidPath) do
+        "invalid path" endcase
+      case (FsError.invalidText) do
+        "not text" endcase
+      case (FsError.other) do
+        "failed" endcase
+      case (FsError.denied) do
+        "denied" endcase
+      case (FsError.limitExceeded) do
+        "limit exceeded" endcase
+      case (FsError.unsupported) do
+        "unsupported" endcase
+      case (FsError.outcomeUnknown) do
+        "outcome unknown" endcase
     endmatch
 endfn

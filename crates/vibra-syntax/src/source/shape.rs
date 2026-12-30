@@ -15,7 +15,7 @@
 //! argument    = expr | identifier, "=", expr ;
 //! if          = "if", expr, "do", body, { "elseif", expr, "do", body }, [ "else", body ], "endif" ;
 //! match       = "match", expr, arm, { arm }, "endmatch" ;
-//! arm         = "case", pattern, body ;
+//! arm         = "case", pattern, [ "when", expr ], "do", body, "endcase" ;
 //! block       = "block", body, "endblock" ;
 //! pattern     = discard | pattern-literal | path | path, "(", … ")"
 //!             | "{", … "}" | "[", { pattern }, "]" ;
@@ -807,7 +807,13 @@ impl<'t> Level<'t> {
                     self.malformed = true;
                 }
             }
-            self.body(&mut arm, &is_case);
+            if self.peek_sig().is_some_and(|item| item.node.kind()==SyntaxKind::Identifier && item.node.text(self.text)=="when") {
+                self.push_next(&mut arm);
+                if !self.expr(&mut arm) { self.malformed=true; }
+            }
+            if self.next_is_word("do") { self.push_next(&mut arm); } else { self.malformed=true; }
+            self.body(&mut arm, &|level,item| is_case(level,item) || level.is_word(item,"endcase"));
+            if self.next_is_word("endcase") { self.push_next(&mut arm); } else { self.malformed=true; }
             out.push(Slot::Wrap(SyntaxKind::Arm, arm, at));
             arms += 1;
         }
@@ -1083,7 +1089,7 @@ const fn construct_role(role: Role) -> Option<(SyntaxKind, &'static str)> {
         ),
         Role::Match => (
             SyntaxKind::Match,
-            "a `match` is `match subject`, one or more `case pattern body` arms, and `endmatch`",
+            "a `match` is `match subject`, one or more `case pattern [when predicate] do body endcase` arms, and `endmatch`",
         ),
         Role::Do => (
             SyntaxKind::DoBlock,

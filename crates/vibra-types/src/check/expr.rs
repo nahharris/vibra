@@ -30,7 +30,7 @@ use vibra_syntax::source::{
     Match, MatchArm as ArmView, Pattern, PatternForm, Postfix, Primary, Statement,
     Suffix, TypeExpr,
 };
-use vibra_syntax::{CstNode, SyntaxKind};
+use vibra_syntax::CstNode;
 
 use super::callables::{NotConstant, callable_form, fold, mark_tail, substitute};
 use super::contract::{CheckedGuard, ClosureContract, Guards, Site, constant_operands};
@@ -328,6 +328,7 @@ pub(crate) struct MatchState<'a> {
     subject_node: Option<Node>,
     stage: u8,
     lowered: Vec<Option<MatchArm>>,
+    conditions: Vec<Option<Node>>,
     pending_pattern: Option<IrPattern>,
     mark: usize,
     /// Each arm's shape for coverage and the span of its pattern.
@@ -687,6 +688,7 @@ pub(crate) struct BodyChecker<'p, 'a> {
     pub(crate) sites: Vec<Site>,
     /// The guards of each anonymous callable checked since the body began.
     closures: Vec<ClosureContract>,
+    arm_guards: Vec<Node>,
     /// Each `await` checked since the body began, at its span, with the
     /// type of the plan it awaits and the call it runs, by the body or the
     /// anonymous `proc` it is in: what [`effects::analysis::check_bodies`]
@@ -726,6 +728,7 @@ pub(crate) struct Checked {
     pub(crate) guards: Guards,
     /// The guards of each anonymous callable in it that has one.
     pub(crate) closures: Vec<ClosureContract>,
+    pub(crate) arm_guards: Vec<Node>,
     /// Each `await` in it, at its span, with the type of the plan it awaits
     /// and the call it runs, by the body or the anonymous `proc` it is in.
     pub(crate) awaits: effects::values::Awaits,
@@ -773,6 +776,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             gaps: Vec::new(),
             sites: Vec::new(),
             closures: Vec::new(),
+            arm_guards: Vec::new(),
             awaits: effects::values::Awaits::default(),
             context: BodyContext::Pure,
             test: false,
@@ -891,6 +895,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             defaults,
             guards,
             closures: std::mem::take(&mut self.closures),
+            arm_guards: std::mem::take(&mut self.arm_guards),
             awaits: std::mem::take(&mut self.awaits),
         }
     }
@@ -1339,6 +1344,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             defaults: Vec::new(),
             guards: Guards::default(),
             closures: std::mem::take(&mut self.closures),
+            arm_guards: std::mem::take(&mut self.arm_guards),
             awaits: std::mem::take(&mut self.awaits),
         }
     }
@@ -1382,6 +1388,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             defaults: Vec::new(),
             guards: Guards::default(),
             closures: std::mem::take(&mut self.closures),
+            arm_guards: std::mem::take(&mut self.arm_guards),
             awaits: std::mem::take(&mut self.awaits),
         }
     }
@@ -1931,6 +1938,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     subject_node: None,
                     stage: 0,
                     lowered: Vec::new(),
+                    conditions: Vec::new(),
                     pending_pattern: None,
                     mark: 0,
                     covers: Vec::new(),
@@ -4627,6 +4635,21 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             if state.subject_node.is_none() {
                 state.failed = true;
             }
+        } else if state.stage == 3 {
+            state.stage = 2;
+            let Some(arm) = state.arms.get(state.next.saturating_sub(1)).cloned() else {return Step::Done(Out::error())};
+            let at = arm.guard().map_or(span, |g| expr_span(&g));
+            let predicate = match (out.ty,self.program.bool_type.clone()) {
+                (Some(Type::Never),_) => {
+                    self.report(DiagnosticCode::TypeUnreachableCode,at,"this arm predicate never completes");
+                    None
+                }
+                (Some(actual),Some(expected))=>self.conform(&expected,&actual,out.node,at,DiagnosticCode::TypeMismatch),
+                _=>None,
+            };
+            if let Some(node) = &predicate {self.arm_guards.push(node.clone());} else {state.failed=true;}
+            state.conditions.push(predicate);
+            return self.match_body(state,arm);
         } else {
             // An arm's body arrived.
             self.locals.truncate(state.mark);
@@ -4672,22 +4695,16 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 state.patterns_failed = true;
             }
             state.pending_pattern = pattern;
-            let Some(body) = arm.body() else {
-                state.failed = true;
-                return self.step_match(state, Some(Out::error()));
-            };
-            let ctx = match &state.ctx {
-                Ctx::Stmt => Ctx::Stmt,
-                Ctx::Value(Some(expected)) => Ctx::Value(Some(expected.clone())),
-                Ctx::Value(None) => Ctx::Value(state.join.clone()),
-            };
-            let child =
-                Task::Body(Box::new(self.body_state(body, BodyMode::Branch(ctx))));
-            return Step::Child(Task::Match(state), child);
+            if let Some(guard) = arm.guard() {
+                state.stage = 3;
+                return Step::Child(Task::Match(state),Task::Expr(guard,Ctx::Value(self.program.bool_type.clone())));
+            }
+            state.conditions.push(None);
+            return self.match_body(state,arm);
         }
         if let Some(subject) = state.subject.clone()
             && !state.patterns_failed
-            && !self.match_coverage(&state.covers, &subject, span)
+            && !self.match_coverage(&state.covers, &state.conditions, &subject, span)
         {
             state.failed = true;
         }
@@ -4697,15 +4714,9 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 let arms = std::mem::take(&mut state.lowered)
                     .into_iter()
                     .collect::<Option<Vec<_>>>();
-                arms.map(|arms| {
-                    self.node(
-                        IrExpr::Match {
-                            subject: Box::new(subject),
-                            arms,
-                            value_type,
-                        },
-                        span,
-                    )
+                arms.and_then(|arms| {
+                    let subject_ty = state.subject.as_ref()?;
+                    self.lower_match(subject,subject_ty,arms,state.conditions,value_type,span)
                 })
             }
             _ => None,
@@ -4717,9 +4728,55 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
     /// have the shapes `covers`, reporting each unreachable arm, the first
     /// uncovered shape, or a question too large to decide. Whether nothing
     /// was reported.
+    fn match_body(&mut self,mut state: Box<MatchState<'a>>,arm: ArmView<'a>) -> Step<'a> {
+            let Some(body) = arm.body() else {
+                state.failed = true;
+                return self.step_match(state, Some(Out::error()));
+            };
+            let ctx = match &state.ctx {
+                Ctx::Stmt => Ctx::Stmt,
+                Ctx::Value(Some(expected)) => Ctx::Value(Some(expected.clone())),
+                Ctx::Value(None) => Ctx::Value(state.join.clone()),
+            };
+            let child =
+                Task::Body(Box::new(self.body_state(body, BodyMode::Branch(ctx))));
+            Step::Child(Task::Match(state), child)
+    }
+
+    // Save the subject once. Each guarded arm probes the pattern before
+    // evaluating the predicate. On success, rebind the same immutable value
+    // for the body. The suffix appears exactly once, even with many guards.
+    fn lower_match(&mut self, subject: Node, subject_ty: &Type, arms: Vec<MatchArm>, conditions: Vec<Option<Node>>, value_type:Type, span:ByteSpan) -> Option<Node> {
+        if conditions.iter().all(Option::is_none) {
+            return Some(self.node(IrExpr::Match {subject:Box::new(subject),arms,value_type},span));
+        }
+        let slot = self.new_slot(Some(subject_ty));
+        let boolean = self.program.bool_type.clone()?;
+        let read = || Box::new(self.node(IrExpr::Variable {slot,value_type:subject_ty.clone()},span));
+        let choose = |arms| self.node(IrExpr::Match {subject:read(),arms,value_type:value_type.clone()},span);
+        let mut tail = Vec::new();
+        for (arm,guard) in arms.into_iter().zip(conditions).rev() {
+            let Some(predicate) = guard else {tail.push(arm);continue;};
+            tail.reverse();
+            let fallback = choose(std::mem::take(&mut tail));
+            let miss = self.node(IrExpr::Construct {value_type:boolean.clone(),construction:Construction::Case {case:"false".into(),fields:Vec::new()}},span);
+            let condition = self.node(IrExpr::Match {
+                subject:read(), value_type:boolean.clone(),
+                arms:vec![MatchArm{pattern:arm.pattern.clone(),body:predicate},MatchArm{pattern:IrPattern::Discard,body:miss}],
+            },span);
+            let branch = self.node(IrExpr::If {
+                condition:Box::new(condition),then_branch:Box::new(choose(vec![arm])),else_branch:Some(Box::new(fallback)),
+            },span);
+            tail.push(MatchArm {pattern:IrPattern::Discard,body:branch});
+        }
+        tail.reverse();
+        Some(self.node(IrExpr::Let {slot:Some(slot),value:Box::new(subject),body:Box::new(choose(tail))},span))
+    }
+
     fn match_coverage(
         &mut self,
         covers: &[(Rc<Pat>, ByteSpan)],
+        conditions: &[Option<Node>],
         subject: &Type,
         span: ByteSpan,
     ) -> bool {
@@ -4727,7 +4784,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             .iter()
             .map(|(cover, _)| Rc::clone(cover))
             .collect::<Vec<_>>();
-        let coverage = match Coverage::new(self.program).match_coverage(&rows, subject)
+        let coverage = match Coverage::new(self.program).match_coverage(&rows, &conditions.iter().map(Option::is_some).collect::<Vec<_>>(), subject)
         {
             Ok(coverage) => coverage,
             Err(LimitReached) => {
@@ -5587,31 +5644,6 @@ fn trim_start(text: &str, span: ByteSpan) -> ByteSpan {
     ByteSpan::new(span.start().saturating_add(skipped), span.end())
 }
 
-fn significant(node: &CstNode) -> Vec<&CstNode> {
-    node.children()
-        .iter()
-        .filter(|child| {
-            !matches!(
-                child.kind(),
-                SyntaxKind::Whitespace
-                    | SyntaxKind::Comment
-                    | SyntaxKind::Error
-                    | SyntaxKind::Missing
-            )
-        })
-        .collect()
-}
-
-/// The span of an arm's pattern: from after `case` to the end of the last
-/// node before the arm's body.
 fn arm_pattern_span(arm: &ArmView<'_>) -> Option<ByteSpan> {
-    let items = significant(arm.node());
-    let pattern = items
-        .iter()
-        .skip(1)
-        .take_while(|item| item.kind() != SyntaxKind::Body)
-        .collect::<Vec<_>>();
-    let first = pattern.first()?;
-    let last = pattern.last()?;
-    Some(ByteSpan::new(first.span().start(), last.span().end()))
+    Some(arm.pattern()?.node().span())
 }

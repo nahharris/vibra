@@ -27,7 +27,7 @@
         name = "f"
       }
       access = @private
-      span = {sourceId = "src/app/main.vib" start = 22u64 end = 149u64}
+      span = {sourceId = "src/app/main.vib" start = 22u64 end = 171u64}
     }
   ]
   imports = []

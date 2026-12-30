@@ -1,0 +1,19 @@
+id = "V2-TYPE-CONTROL-match-guarded-partial"
+rule = "V2-TYPE-CONTROL-match-guarded-partial"
+profile = "staticV2"
+operation = "workspaceCheck"
+description = "02-type-system.md#coverage: A guarded wildcard does not establish exhaustiveness."
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+
+[expect]
+verdict = "refuted"
+
+[[expect.diagnostics]]
+code = "@pattern.nonExhaustive"
+level = "@error"
+source = "src/app/main.vib"
+span = { start = 25, end = 81 }
+notes = ["_"]

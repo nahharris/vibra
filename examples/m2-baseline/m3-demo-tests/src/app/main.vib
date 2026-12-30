@@ -18,10 +18,10 @@ interface Priced
     {value: Self limit: U64} r: Bool
     do
       match (Ordered.compare (Priced.cents value) limit)
-        case (Ordering.greater)
-          return true
-        case _
-          return false
+        case (Ordering.greater) do
+          return true endcase
+        case _ do
+          return false endcase
       endmatch
   endfn
 endinterface

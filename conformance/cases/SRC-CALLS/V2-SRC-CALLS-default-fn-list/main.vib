@@ -1,9 +1,9 @@
 fn main {} r: {I32 I32} do return {(apply 1i32) (apply 1i32 fs = [])} endfn
 fn apply {v: I32 fs: (List (Fn {I32} I32)) = [lambda {x: I32} r: I32 do return (I32.add x 1i32) endlambda lambda {x: I32} r: I32 do return (I32.mul x 2i32) endlambda]} r: I32 do
   match fs
-    case [g h]
-      return (h (g v))
-    case _
-      return v
+    case [g h] do
+      return (h (g v)) endcase
+    case _ do
+      return v endcase
   endmatch
 endfn

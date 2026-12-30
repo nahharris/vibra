@@ -93,11 +93,11 @@ fn adjustPositive
   {item: (Option I32)} result: I32
   do
     match item
-      case (Option.some value = n)
+      case (Option.some value = n) do
         if (Ordered.greater n 0i32) do return (adjust n) endif
-        return 0i32
-      case (Option.none)
-        return 0i32
+        return 0i32 endcase
+      case (Option.none) do
+        return 0i32 endcase
     endmatch
 endfn
 
@@ -149,12 +149,12 @@ fn measure
   {shape: Shape} result: I32
   do
     match shape
-      case (Shape.circle radius = r)
-        return r
-      case (Shape.rectangle x = w y = h)
-        return (I32.mul w h)
-      case (Shape.empty)
-        return 0i32
+      case (Shape.circle radius = r) do
+        return r endcase
+      case (Shape.rectangle x = w y = h) do
+        return (I32.mul w h) endcase
+      case (Shape.empty) do
+        return 0i32 endcase
     endmatch
 endfn
 
@@ -167,10 +167,10 @@ fn readResponse
   {response: Response} result: I32
   do
     match response
-      case (Response.hit value = n)
-        return n
-      case (Response.miss)
-        return 0i32
+      case (Response.hit value = n) do
+        return n endcase
+      case (Response.miss) do
+        return 0i32 endcase
     endmatch
 endfn
 
@@ -304,7 +304,7 @@ endfn
 fn recordTest
   {shape: Shape} result: I32
   do
-    match shape case (Shape.rectangle x = w) return w case _ return 0i32 endmatch
+    match shape case (Shape.rectangle x = w) do return w endcase case _ do return 0i32 endcase endmatch
 endfn
 
 type Score of I32 endtype
@@ -362,10 +362,10 @@ test "type assignments"
     let it: (Iter Item = U8) = [2u8]
     let first =
       match (Iter.next it)
-        case (Option.some value = {value _})
-          value
-        case (Option.none)
-          0u8
+        case (Option.some value = {value _}) do
+          value endcase
+        case (Option.none) do
+          0u8 endcase
       endmatch
     (assert.equal 2u8 first)
     (assert.equal (Option.some value = 2u8) (readFirst [2u8]))

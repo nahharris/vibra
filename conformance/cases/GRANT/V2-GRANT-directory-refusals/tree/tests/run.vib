@@ -23,13 +23,13 @@ test "refusals"
     let (Result.ok value = here) = (RelativePath [])
     let {writeText = writer} = await (TestWorld.directory world)
     match (DirWriteText.restrict writer (FsPolicy.none))
-      case (Result.ok value = denied)
+      case (Result.ok value = denied) do
         (assert.equal
           (Result.err error = (FsError.denied))
           await (DirWriteText.write denied name "x")
-        )
-      case (Result.err error = _)
-        (assert.true false)
+        ) endcase
+      case (Result.err error = _) do
+        (assert.true false) endcase
     endmatch
     let limits =
       (GrantLimits
@@ -39,12 +39,12 @@ test "refusals"
       )
     let parent = (DirWriteText.limit writer limits)
     match (DirWriteText.sub parent here)
-      case (Result.ok value = child)
+      case (Result.ok value = child) do
         (assert.equal
           (Result.err error = (FsError.limitExceeded))
           await (DirWriteText.write child name "x")
-        )
-      case (Result.err error = _)
-        (assert.true false)
+        ) endcase
+      case (Result.err error = _) do
+        (assert.true false) endcase
     endmatch
 endtest

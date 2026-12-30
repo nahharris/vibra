@@ -99,9 +99,9 @@ test "listing"
     let (Result.ok value = sTxt) = (RelativePath ["s.txt"])
     let dir = await (TestWorld.directory world files = [aTxt = "A" bBin = "B" subTxt = "S"])
     match (DirList.restrict dir.list (anyFile here))
-      case (Result.ok value = narrowed)
-        (assert.equal (Result.err error = (FsError.denied)) await (DirList.entries narrowed here))
-      case (Result.err error = _)
-        (assert.true false)
+      case (Result.ok value = narrowed) do
+        (assert.equal (Result.err error = (FsError.denied)) await (DirList.entries narrowed here)) endcase
+      case (Result.err error = _) do
+        (assert.true false) endcase
     endmatch
 endtest

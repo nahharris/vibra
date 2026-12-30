@@ -100,10 +100,10 @@ test "restrict"
     let dir = await (TestWorld.directory world files = [aTxt = "A" bBin = "B" subTxt = "S"])
     let forward = (notes.view (notes.Forward inner = dir.readText))
     match (DirReadText.restrict forward (textOnly here))
-      case (Result.ok value = narrowed)
+      case (Result.ok value = narrowed) do
         (assert.equal (Result.err error = (FsError.denied)) await (DirReadText.read narrowed bBin))
-        (assert.equal (Result.ok value = "A") await (DirReadText.read narrowed aTxt))
-      case (Result.err error = _)
-        (assert.true false)
+        (assert.equal (Result.ok value = "A") await (DirReadText.read narrowed aTxt)) endcase
+      case (Result.err error = _) do
+        (assert.true false) endcase
     endmatch
 endtest

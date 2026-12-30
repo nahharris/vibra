@@ -5,8 +5,8 @@ endfn
 
 proc arm {n: I32 acc: I32} r: I32 visibility @public do
   return match (pred n)
-    case (Option.none) acc
-    case (Option.some value = m) await (arm m (I32.add acc 1i32))
+    case (Option.none) do acc endcase
+    case (Option.some value = m) do await (arm m (I32.add acc 1i32)) endcase
   endmatch
 endproc
 

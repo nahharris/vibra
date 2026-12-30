@@ -9,12 +9,12 @@ fn sign
   {value: I32} name: Str
   do
     return match (Ordered.compare value 0i32)
-      case (Ordering.less)
-        "negative"
-      case (Ordering.equal)
-        "zero"
-      case (Ordering.greater)
-        "positive"
+      case (Ordering.less) do
+        "negative" endcase
+      case (Ordering.equal) do
+        "zero" endcase
+      case (Ordering.greater) do
+        "positive" endcase
     endmatch
 endfn
 

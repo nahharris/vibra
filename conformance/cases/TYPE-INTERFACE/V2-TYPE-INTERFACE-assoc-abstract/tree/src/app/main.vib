@@ -5,9 +5,9 @@ fn head(I)
   given {I: Iter}
   do
     match (Iter.next it)
-      case (Option.some value = {item _})
-        return item
-      case (Option.none)
-        return 0u8
+      case (Option.some value = {item _}) do
+        return item endcase
+      case (Option.none) do
+        return 0u8 endcase
     endmatch
 endfn
