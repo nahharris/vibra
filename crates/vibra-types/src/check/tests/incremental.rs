@@ -533,7 +533,7 @@ fn a_target_is_resolved_against_the_program_of_each_check() -> Result<(), String
             "use @std.process.ExitCode\n\n\
              fn pick takes {{x: U64}} returns r: U64 do return {code} endfn\n\n\
              proc main\n  returns code: ExitCode\n  visibility @public\n  do\n    \
-             if (Equatable.equal (pick 0u64) 7u64) then\n      return (ExitCode 0u8)\n    \
+             if (Equatable.equal (pick 0u64) 7u64) do\n      return (ExitCode 0u8)\n    \
              else\n      return (ExitCode 1u8)\n    endif\nendproc\n"
         )
     };

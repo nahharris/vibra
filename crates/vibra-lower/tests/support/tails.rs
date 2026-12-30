@@ -33,7 +33,7 @@ const SPIN: &str = "interface Spin
 
 const HELPERS: &str = "
 fn pred takes {n: I32} returns r: (Option I32) do
-  if (Equatable.equal n 0i32) then return (Option.none)
+  if (Equatable.equal n 0i32) do return (Option.none)
   else return (Option.some value = (I32.sub n 1i32)) endif endfn
 KIND sample returns r: I32 ROW do return HOP(DEPTH 0i32) endKIND
 ";
@@ -146,7 +146,7 @@ pub(super) const CALLEES: [(&str, &str); 16] = [
            type Item of I32 endtype
            fn next takes {value: Self} returns step: (Option {Item Self}) do
              let (Countdown n) be value endlet
-             return if (Equatable.equal n 0i32) then (Option.none)
+             return if (Equatable.equal n 0i32) do (Option.none)
                else (Option.some value = {n (Countdown (I32.sub n 1i32))}) endif endfn
          endimpl endtype
          KIND walk(T) takes {items: T acc: I32} returns r: I32 given {T: Iter} do

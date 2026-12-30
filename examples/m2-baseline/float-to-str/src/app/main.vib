@@ -20,7 +20,7 @@ fn spin
   takes {n: U64 value: F64 total: U64}
   returns r: U64
   do
-    if (Equatable.equal n 0u64) then return total endif
+    if (Equatable.equal n 0u64) do return total endif
     return (spin
       (lower n)
       (F64.add (F64.mul value 1.0009765625f64) 0.25f64)
@@ -32,7 +32,7 @@ proc main
   returns code: ExitCode
   visibility @public
   do
-    if (Equatable.equal (spin 1000u64 0.1f64 0u64) 17452u64) then
+    if (Equatable.equal (spin 1000u64 0.1f64 0u64) 17452u64) do
       return (ExitCode 0u8)
     else
       return (ExitCode 1u8)

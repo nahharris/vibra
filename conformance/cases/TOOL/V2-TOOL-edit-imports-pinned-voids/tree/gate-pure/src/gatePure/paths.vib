@@ -12,13 +12,13 @@ fn noteName
     let (Option.some value = suffix) be (Str.slice file cut length) else
       return (Result.err error = (GateError.notANote name = file))
     endlet
-    if (Bool.not (Equatable.equal suffix ".txt")) then
+    if (Bool.not (Equatable.equal suffix ".txt")) do
       return (Result.err error = (GateError.notANote name = file))
     endif
     let (Option.some value = stem) be (Str.slice file 0u64 cut) else
       return (Result.err error = (GateError.notANote name = file))
     endlet
-    if (Equatable.equal stem "") then
+    if (Equatable.equal stem "") do
       return (Result.err error = (GateError.emptyName))
     endif
     return (Result.ok value = stem)

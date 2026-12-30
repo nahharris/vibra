@@ -292,8 +292,8 @@ fn the_real_clocks_and_random_keep_their_properties() {
           do
             let (Result.ok value = now) be await (MonotonicClock.read mono)
               else return (ExitCode 2u8) endlet
-            if (before now last) then return (ExitCode 3u8) endif
-            if (Equatable.equal left 0i32) then return (ExitCode 0u8) endif
+            if (before now last) do return (ExitCode 3u8) endif
+            if (Equatable.equal left 0i32) do return (ExitCode 0u8) endif
             return await (ticks mono (I32.sub left 1i32) now)
           endproc
         proc main
@@ -305,16 +305,16 @@ fn the_real_clocks_and_random_keep_their_properties() {
             let (Result.ok value = none) be await (RandomBytes.generate random 0u64)
               else return (ExitCode 5u8) endlet
             if (Bool.not (Equatable.equal (Bytes.length none) 0u64))
-            then return (ExitCode 6u8) endif
+            do return (ExitCode 6u8) endif
             let (Result.ok value = one) be await (RandomBytes.generate random 32u64)
               else return (ExitCode 7u8) endlet
             let (Result.ok value = two) be await (RandomBytes.generate random 32u64)
               else return (ExitCode 8u8) endlet
             if (Bool.not (Equatable.equal (Bytes.length one) 32u64))
-            then return (ExitCode 9u8) endif
+            do return (ExitCode 9u8) endif
             if (Bool.not (Equatable.equal (Bytes.length two) 32u64))
-            then return (ExitCode 10u8) endif
-            if (Equatable.equal one two) then return (ExitCode 11u8) endif
+            do return (ExitCode 10u8) endif
+            if (Equatable.equal one two) do return (ExitCode 11u8) endif
             return await (ticks mono 1000i32 0u64)
           endproc",
     ) else {
@@ -670,7 +670,7 @@ fn a_random_source_never_supplies_a_missing_stream() {
                         let (Result.ok value = bytes) be await (RandomBytes.generate entropy 1u64)
                           else return (ExitCode 7u8) endlet
                         if (Bool.not (Equatable.equal (Bytes.length bytes) 1u64))
-                          then return (ExitCode 8u8) endif
+                          do return (ExitCode 8u8) endif
                         {check}
                         return (ExitCode 0u8)
                     endproc"

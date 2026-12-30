@@ -5,7 +5,7 @@ fn normalizePair
   visibility @public
   do
     let {first second} be (ordered low high) endlet
-    if includeDelta then
+    if includeDelta do
       return {
         first = first
         second = second
@@ -19,6 +19,6 @@ fn ordered
   takes {a: I32 b: I32}
   returns pair: {I32 I32}
   do
-    if (Ordered.greater a b) then return {b a} endif
+    if (Ordered.greater a b) do return {b a} endif
     return {a b}
 endfn

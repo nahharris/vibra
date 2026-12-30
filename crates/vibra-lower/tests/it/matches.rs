@@ -286,7 +286,7 @@ fn integer_and_bool_literals_select_their_arm() {
           endmatch endfn";
     assert_eq!(selects(nested, 1), ["sample", "second"]);
     let cold = "fn sample returns r: U8 do
-          if (Bool.false) then
+          if (Bool.false) do
             return match (first 1u8) case 1u8 (second 1u8) case _ (third 0u8) endmatch
           endif
           return (first 2u8) endfn";

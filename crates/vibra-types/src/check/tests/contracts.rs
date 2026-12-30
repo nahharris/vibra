@@ -8,7 +8,7 @@ use super::{at, faults, interpret_main, run, value};
 
 /// A function that counts down from `n`: its cost shows whether it ran.
 const SPIN: &str = "fn spin takes {n: I32} returns r: I32 do if (Equatable.equal n 0i32) \
-                    then return 0i32 else return (spin (I32.sub n 1i32)) endif endfn\n";
+                    do return 0i32 else return (spin (I32.sub n 1i32)) endif endfn\n";
 
 /// The reductions a run of `source` took.
 fn reductions(source: &str) -> Result<u64, String> {

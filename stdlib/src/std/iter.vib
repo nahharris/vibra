@@ -126,7 +126,7 @@ type FilteredIter(T) of {source: (Iter Item = T) keep: (Fn {T} Bool)}
           return (Option.none)
         endlet
         let remainder be (FilteredIter source = rest keep = keep) endlet
-        if (keep item) then
+        if (keep item) do
           return (Option.some value = {item remainder})
         else
           return (Iter.next remainder)
@@ -148,7 +148,7 @@ type SkippedIter(T) of {source: (Iter Item = T) count: U64}
         let (Option.some value = {item rest}) be (Iter.next inner) else
           return (Option.none)
         endlet
-        if (Equatable.equal count 0u64) then
+        if (Equatable.equal count 0u64) do
           return (Option.some value = {item (SkippedIter source = rest count = 0u64)})
         else
           return (Iter.next (SkippedIter source = rest count = (U64.sub count 1u64)))
@@ -167,7 +167,7 @@ type TakenIter(T) of {source: (Iter Item = T) count: U64}
       returns step: (Option {Item Self})
       do
         let (TakenIter source = inner count = count) be value endlet
-        if (Equatable.equal count 0u64) then
+        if (Equatable.equal count 0u64) do
           return (Option.none)
         else
           let (Option.some value = {item rest}) be (Iter.next inner) else

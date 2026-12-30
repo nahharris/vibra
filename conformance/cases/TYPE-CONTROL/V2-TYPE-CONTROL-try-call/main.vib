@@ -3,7 +3,7 @@ fn main returns r: {(Result U8 U8) (Result U8 U8) (Result U8 U8)} do
 endfn
 
 fn source takes {pass: Bool} returns r: (Result Str U8) do
-  if pass then return (Result.ok value = "yes") else return (Result.err error = 7u8) endif
+  if pass do return (Result.ok value = "yes") else return (Result.err error = 7u8) endif
 endfn
 
 fn convert takes {pass: Bool} returns r: (Result U8 U8) do

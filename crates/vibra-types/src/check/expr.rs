@@ -309,6 +309,8 @@ impl CallState<'_> {
 /// An `if` being checked: its condition, then its branches.
 pub(crate) struct IfState<'a> {
     view: If<'a>,
+    branches: std::vec::IntoIter<(Expr<'a>, Body<'a>)>,
+    fallback: Option<Body<'a>>,
     ctx: Ctx,
     stage: u8,
     condition: Option<Node>,
@@ -1908,6 +1910,8 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             }
             Primary::If(view) => {
                 let child = Task::If(Box::new(IfState {
+                    branches: view.branches().into_iter(),
+                    fallback: view.else_body(),
                     view,
                     ctx: inner_ctx,
                     stage: 0,
@@ -4446,10 +4450,12 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         match state.stage {
             0 => {
                 state.stage = 1;
-                let Some(condition) = state.view.condition() else {
+                let Some((condition, _)) = state.branches.as_slice().first().cloned()
+                else {
                     return Step::Done(Out::error());
                 };
-                if state.view.else_body().is_none()
+                if state.fallback.is_none()
+                    && state.branches.len() == 1
                     && matches!(state.ctx, Ctx::Value(_))
                 {
                     self.report(
@@ -4469,9 +4475,10 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 state.stage = 2;
                 let out = input.unwrap_or_else(Out::error);
                 let condition_span = state
-                    .view
-                    .condition()
-                    .map_or(span, |condition| expr_span(&condition));
+                    .branches
+                    .as_slice()
+                    .first()
+                    .map_or(span, |(condition, _)| expr_span(condition));
                 state.condition = match (out.ty, self.program.bool_type.clone()) {
                     (Some(Type::Never), _) => {
                         self.report(
@@ -4493,7 +4500,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 if state.condition.is_none() {
                     state.failed = true;
                 }
-                let Some(then_body) = state.view.then_body() else {
+                let Some((_, then_body)) = state.branches.next() else {
                     return Step::Done(Out::error());
                 };
                 let mode = BodyMode::Branch(state.ctx.clone());
@@ -4503,7 +4510,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             2 => {
                 state.stage = 3;
                 let then = input.unwrap_or_else(Out::error);
-                let Some(else_body) = state.view.else_body() else {
+                if state.branches.len() == 0 && state.fallback.is_none() {
                     let node = match (state.failed, state.condition.take(), then.node) {
                         (false, Some(condition), Some(then_node)) => Some(self.node(
                             IrExpr::If {
@@ -4529,9 +4536,24 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     }
                 };
                 state.then = Some(then);
-                let child = Task::Body(Box::new(
-                    self.body_state(else_body, BodyMode::Branch(expected)),
-                ));
+                let child = if state.branches.len() > 0 {
+                    Task::If(Box::new(IfState {
+                        view: state.view,
+                        branches: std::mem::take(&mut state.branches),
+                        fallback: state.fallback.take(),
+                        ctx: expected,
+                        stage: 0,
+                        condition: None,
+                        then: None,
+                        failed: false,
+                    }))
+                } else if let Some(body) = state.fallback.take() {
+                    Task::Body(Box::new(
+                        self.body_state(body, BodyMode::Branch(expected)),
+                    ))
+                } else {
+                    return Step::Done(Out::error());
+                };
                 Step::Child(Task::If(state), child)
             }
             _ => {

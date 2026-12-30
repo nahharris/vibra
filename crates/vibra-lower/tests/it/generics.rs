@@ -440,7 +440,7 @@ fn the_values_of_earlier_steps_pass_through_a_generic_call() {
 fn a_generic_call_with_a_default_passes_the_descriptor_first() {
     let source =
         "fn pick(T) takes {x: T} labelled {n: U8 be 3u8} returns r: (List T) do
-          if (Equatable.equal n 3u8) then return [x] else return [] endif
+          if (Equatable.equal n 3u8) do return [x] else return [] endif
         endfn
         fn sample returns r: (List Str) do return (pick \"a\") endfn";
     let program = agrees(source, Value::List(vec![Value::Str("a".into())]));

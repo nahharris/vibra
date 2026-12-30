@@ -14,7 +14,7 @@ type Flag of Bool
   impl Holder
     type Item of Bool endtype
     fn first takes {value: Self} returns r: Bool do let (Flag x) be value endlet return x endfn
-    fn weigh takes {value: Self item: Bool} returns r: I32 do if item then return 10i32 else return 20i32 endif endfn
+    fn weigh takes {value: Self item: Bool} returns r: I32 do if item do return 10i32 else return 20i32 endif endfn
   endimpl
 endtype
 fn main returns r: I32 do

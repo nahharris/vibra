@@ -679,10 +679,10 @@ fn the_last_statement_of_a_let_fallback_is_a_statement() {
 fn the_last_statement_of_a_branch_whose_value_is_used_gives_it() {
     accepted(&format!(
         "{COUNT}fn run takes {{go: Bool}} returns r: I32 do \
-         return if go then (count) else 2i32 endif endfn\n"
+         return if go do (count) else 2i32 endif endfn\n"
     ));
     accepted(&format!(
-        "{COUNT}fn run returns r: I32 do let a be do let b be 1i32 endlet (count) enddo \
+        "{COUNT}fn run returns r: I32 do let a be block let b be 1i32 endlet (count) endblock \
          endlet return a endfn\n"
     ));
 }

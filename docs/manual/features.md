@@ -26,6 +26,12 @@ declarations. The [callable tests](../../crates/vibra-syntax/tests/it/callable.r
 exercise both forms and reject mismatched closers. Declaration headers
 and arm bodies remain in progress.
 
+Use `if condition do … elseif condition do … else … endif`. The first
+true condition selects its body. Only a discarded result can omit `else`.
+For a standalone scope, write `block … endblock`. The
+[branch order case](../../conformance/cases/SRC-EXPR/V2-SRC-EXPR-elseif-order/main.vib)
+exercises overlapping conditions and the final fallback.
+
 Other examples below describe the last integrated CLI. A new spelling is
 supported only once its reader, checker, tools and conformance cases land together.
 

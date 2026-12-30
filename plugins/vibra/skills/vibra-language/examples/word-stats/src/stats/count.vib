@@ -8,15 +8,15 @@ fn step
   returns next: {U64 U64 U64 U64 Bool}
   do
     let {lines words widest width inside} be state endlet
-    if (Equatable.equal scalar '\n') then
+    if (Equatable.equal scalar '\n') do
       return {(U64.add lines 1u64) words widest 0u64 false}
     endif
     let size be (U64.add width 1u64) endlet
     let longest be (larger widest size) endlet
-    if (Char.isAsciiWhitespace scalar) then
+    if (Char.isAsciiWhitespace scalar) do
       return {lines words longest size false}
     endif
-    if inside then return {lines words longest size true} endif
+    if inside do return {lines words longest size true} endif
     return {lines (U64.add words 1u64) longest size true}
 endfn
 
@@ -24,7 +24,7 @@ fn larger
   takes {left: U64 right: U64}
   returns largest: U64
   do
-    if (Ordered.greater left right) then return left endif
+    if (Ordered.greater left right) do return left endif
     return right
 endfn
 
@@ -36,7 +36,7 @@ fn summarize
     let (Str scalars) be source endlet
     let initial be {0u64 0u64 0u64 0u64 false} endlet
     let {lines words widest width _} be (Iter.fold scalars initial step) endlet
-    if (Equatable.equal width 0u64) then
+    if (Equatable.equal width 0u64) do
       return (Summary lines = lines words = words longest = widest)
     endif
     return (Summary lines = (U64.add lines 1u64) words = words longest = widest)

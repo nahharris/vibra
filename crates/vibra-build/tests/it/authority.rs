@@ -283,7 +283,7 @@ fn smoke_host_directory_substitution() {
               else return (ExitCode 2u8) endlet
             let (Result.ok value = signal) be await (StdinText.read input 4u64)
               else return (ExitCode 3u8) endlet
-            if (Bool.not (Equatable.equal signal "next")) then return (ExitCode 4u8) endif
+            if (Bool.not (Equatable.equal signal "next")) do return (ExitCode 4u8) endif
             let (Result.err error = (FsError.denied)) be await (DirReadText.read dir at)
               else return (ExitCode 5u8) endlet
             return (ExitCode 0u8)

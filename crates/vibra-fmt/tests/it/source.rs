@@ -116,21 +116,21 @@ fn a_block_in_a_guard_stays_in_the_guard() {
         format(text)
     };
     assert_eq!(
-        valid("fn f returns r: Void requires do true enddo do return void endfn"),
-        "fn f\n  returns r: Void\n  requires do true enddo\n  do\n    return void\nendfn\n"
+        valid("fn f returns r: Void requires block true endblock do return void endfn"),
+        "fn f\n  returns r: Void\n  requires block true endblock\n  do\n    return void\nendfn\n"
     );
     assert_eq!(
         valid(
-            "fn f returns r: Void ensures ready else do false enddo do return void endfn"
+            "fn f returns r: Void ensures ready else block false endblock do return void endfn"
         ),
-        "fn f\n  returns r: Void\n  ensures ready else do false enddo\n  do\n    return void\nendfn\n"
+        "fn f\n  returns r: Void\n  ensures ready else block false endblock\n  do\n    return void\nendfn\n"
     );
     // A block that holds a `let` is multi-line: its opener line, its body
     // one step in, and `enddo` at the opener line's indentation.
     assert_eq!(
         valid(
-            "fn f returns r: Void requires do let a be (computeTheGuardValue first second third) endlet a enddo do return void endfn"
+            "fn f returns r: Void requires block let a be (computeTheGuardValue first second third) endlet a endblock do return void endfn"
         ),
-        "fn f\n  returns r: Void\n  requires do\n    let a be (computeTheGuardValue first second third) endlet\n    a\n  enddo\n  do\n    return void\nendfn\n"
+        "fn f\n  returns r: Void\n  requires block\n    let a be (computeTheGuardValue first second third) endlet\n    a\n  endblock\n  do\n    return void\nendfn\n"
     );
 }

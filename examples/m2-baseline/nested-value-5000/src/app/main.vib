@@ -30,7 +30,7 @@ fn build
   takes {n: U64 tip: Chain}
   returns r: Chain
   do
-    if (Equatable.equal n 0u64) then return tip endif
+    if (Equatable.equal n 0u64) do return tip endif
     return (build (lower n) (Chain next = [tip]))
 endfn
 
@@ -41,7 +41,7 @@ proc main
     if (Equatable.equal
       (build 5000u64 (Chain next = []))
       (build 5000u64 (Chain next = []))
-    ) then
+    ) do
       return (ExitCode 0u8)
     else
       return (ExitCode 1u8)

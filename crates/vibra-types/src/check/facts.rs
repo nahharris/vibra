@@ -2475,16 +2475,10 @@ fn push_children<'a>(walk: &mut Vec<Slot<'a>>, expr: &Expr<'a>, context: NodeCon
                     .else_body()
                     .map(|body| Slot::Body(body, NodeContext::Branch)),
             );
-            walk.extend(
-                conditional
-                    .then_body()
-                    .map(|body| Slot::Body(body, NodeContext::Branch)),
-            );
-            walk.extend(
-                conditional
-                    .condition()
-                    .map(|condition| Slot::Expr(condition, context)),
-            );
+            for (condition, body) in conditional.branches().into_iter().rev() {
+                walk.push(Slot::Body(body, NodeContext::Branch));
+                walk.push(Slot::Expr(condition, context));
+            }
         }
         Primary::Match(choice) => {
             for arm in choice.arms().into_iter().rev() {

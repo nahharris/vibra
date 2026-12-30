@@ -204,7 +204,7 @@ fn a_closure_reads_its_captures_and_its_parameters_on_each_call() {
         "
 fn choose takes {left: Str right: Str} returns f: (Fn {Bool Str} Str) do
   return lambda takes {first: Bool last: Str} returns r: Str do
-    return (Str.concat if first then left else right endif last)
+    return (Str.concat if first do left else right endif last)
   endlambda
 endfn
 fn sample returns r: Str do

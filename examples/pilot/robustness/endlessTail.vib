@@ -25,7 +25,7 @@ fn scoreOf
   takes {points: (List I32) code: I32}
   returns score: (Option I32)
   do
-    if (Equatable.equal code code) then return (scoreOf points code) endif
+    if (Equatable.equal code code) do return (scoreOf points code) endif
     let [first second] be points else return (Option.none) endlet
     return (Option.some value = (I32.add (I32.add first second) code))
 endfn

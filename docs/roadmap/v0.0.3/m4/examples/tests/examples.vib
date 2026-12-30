@@ -47,7 +47,7 @@ fn label
   takes {hot: Bool warm: Bool}
   returns text: Str
   do
-    return if hot then "hot" else if warm then "warm" else "cold" endif endif
+    return if hot do "hot" else if warm do "warm" else "cold" endif endif
 endfn
 
 fn prepare
@@ -68,7 +68,7 @@ proc readSize
   returns outcome: (Result U64 IoError)
   performs {Reader}
   do
-    if enabled then
+    if enabled do
       let text be try await (Reader.read source 4096u64) endlet
       return (Result.ok value = (Str.length text))
     endif
@@ -87,7 +87,7 @@ fn pick
   takes {up: Bool}
   returns op: (Fn {I32 I32} I32)
   do
-    return if up then I32.add else I32.sub endif
+    return if up do I32.add else I32.sub endif
 endfn
 
 fn shift
@@ -104,7 +104,7 @@ fn adjustPositive
   do
     match item
       case (Option.some value = n)
-        if (Ordered.greater n 0i32) then return (adjust n) endif
+        if (Ordered.greater n 0i32) do return (adjust n) endif
         return 0i32
       case (Option.none)
         return 0i32
@@ -116,7 +116,7 @@ fn larger(T)
   returns selected: T
   given {T: Ordered}
   do
-    return if (Ordered.greater a b) then a else b endif
+    return if (Ordered.greater a b) do a else b endif
 endfn
 
 proc visit
@@ -302,7 +302,7 @@ fn boundary
   takes {p: Bool v: I32}
   returns result: Void
   do
-    if p then
+    if p do
       let x be v endlet
     else
       void

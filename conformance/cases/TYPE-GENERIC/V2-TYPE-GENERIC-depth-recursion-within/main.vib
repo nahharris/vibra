@@ -4,5 +4,5 @@ fn main returns r: I32 do
 endfn
 
 fn count(T) takes {x: T n: I32} returns r: I32 do
-  if (Equatable.equal n 0i32) then return n else return (count x (I32.sub n 1i32)) endif
+  if (Equatable.equal n 0i32) do return n else return (count x (I32.sub n 1i32)) endif
 endfn

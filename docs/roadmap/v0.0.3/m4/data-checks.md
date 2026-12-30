@@ -131,6 +131,22 @@ passed 51 tests. The uncached `PROJECT-`, `TOOL-edit-imports-` and
 After correcting source spans, rerunning the failed IDs as substrings
 selected 24 cases including all 23 failures. All 24 passed.
 
+## Conditional branches
+
+The flat source tree keeps each `elseif` marker. Scope resolution,
+semantic facts and checking traverse every condition and body. The
+checker builds nested conditional operations so evaluation stops at the
+first true condition. Only a discarded conditional can omit `else`.
+An expression block uses `block … endblock`.
+
+The host filters `expr:: callable:: reserved_word` passed 48 syntax and
+14 formatter tests. The four-family selection above plus `TYPE-CONTROL-if`
+passed 222 cases. The new interpreter case selected each of four results
+including the fallback. The negative case rejected a numeric `elseif`
+condition at its own span. The revision scanner passed after updating
+the changed standard library and case inputs. Earlier workspace results
+refer to the preceding integration.
+
 ## Remaining checks
 
 Revisit fixtures with embedded source, edits, origin maps, approvals and

@@ -13,10 +13,10 @@
 //! unary       = "try", unary | "await", unary | postfix ;
 //! postfix     = primary, { "(", { argument }, ")" | ".", identifier } ;
 //! argument    = expr | identifier, "=", expr ;
-//! if          = "if", expr, "then", body, [ "else", body ], "endif" ;
+//! if          = "if", expr, "do", body, { "elseif", expr, "do", body }, [ "else", body ], "endif" ;
 //! match       = "match", expr, arm, { arm }, "endmatch" ;
 //! arm         = "case", pattern, body ;
-//! do-block    = "do", body, "enddo" ;
+//! block       = "block", body, "endblock" ;
 //! pattern     = discard | pattern-literal | path | path, "(", … ")"
 //!             | "{", … "}" | "[", { pattern }, "]" ;
 //! ```
@@ -90,7 +90,7 @@ enum Role {
     If,
     /// `match … endmatch`.
     Match,
-    /// `do … enddo`.
+    /// `do … endblock`.
     Do,
     /// `(…)` after a callee.
     Arguments,
@@ -485,14 +485,14 @@ impl<'t> Level<'t> {
             SyntaxKind::Construct => match construct_keyword(&node, text) {
                 Some("if") => Start::Primary(Slot::Visit(node, Role::If)),
                 Some("match") => Start::Primary(Slot::Visit(node, Role::Match)),
-                Some("do") => Start::Primary(Slot::Visit(node, Role::Do)),
+                Some("block") => Start::Primary(Slot::Visit(node, Role::Do)),
                 Some("let") => {
                     let keyword =
                         node.children().first().map_or(node.span(), CstNode::span);
                     self.push_diagnostic(
                         DiagnosticCode::SyntaxMisplacedBinding,
                         keyword,
-                        "a `let` is a statement; a `do` block holds one where an expression is required",
+                        "a `let` is a statement; a `block` expression holds one where an expression is required",
                     );
                     Start::Alone(Slot::Visit(node, Role::Let))
                 }
@@ -755,18 +755,27 @@ impl<'t> Level<'t> {
     // Constructs.
 
     fn if_parts(&mut self, out: &mut Vec<Slot>) {
-        if !self.expr(out) {
-            self.malformed = true;
-        }
-        self.strays(out, &|level, item| {
-            level.is_word(item, "then") || level.is_word(item, "else")
-        });
-        if self.next_is_word("then") {
+        let boundary = |level: &Self, item: &Item| {
+            level.is_word(item, "else") || level.is_word(item, "elseif")
+        };
+        loop {
+            if !self.expr(out) {
+                self.malformed = true;
+            }
+            self.strays(out, &|level, item| {
+                level.is_word(item, "do") || boundary(level, item)
+            });
+            if self.next_is_word("do") {
+                self.push_next(out);
+            } else {
+                self.malformed = true;
+            }
+            self.body(out, &boundary);
+            if !self.next_is_word("elseif") {
+                break;
+            }
             self.push_next(out);
-        } else {
-            self.malformed = true;
         }
-        self.body(out, &|level, item| level.is_word(item, "else"));
         if self.next_is_word("else") {
             self.push_next(out);
             self.body(out, &|_, _| false);
@@ -1100,13 +1109,16 @@ const fn construct_role(role: Role) -> Option<(SyntaxKind, &'static str)> {
         ),
         Role::If => (
             SyntaxKind::If,
-            "an `if` is `if condition then body [else body] endif`",
+            "an `if` is `if condition do body {elseif condition do body} [else body] endif`",
         ),
         Role::Match => (
             SyntaxKind::Match,
             "a `match` is `match subject`, one or more `case pattern body` arms, and `endmatch`",
         ),
-        Role::Do => (SyntaxKind::DoBlock, "a `do` block holds statements only"),
+        Role::Do => (
+            SyntaxKind::DoBlock,
+            "a `block` expression holds statements only",
+        ),
         _ => return None,
     })
 }

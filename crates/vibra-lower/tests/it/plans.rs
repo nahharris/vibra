@@ -424,7 +424,7 @@ fn propagation_inspects_an_await_before_running_the_next_plan() {
     let code = lower_source(
         "
         proc first takes {pass: Bool} returns r: (Option U8) do
-          if pass then return (Option.some value = 3u8) else return (Option.none) endif
+          if pass do return (Option.some value = 3u8) else return (Option.none) endif
         endproc
         proc later returns r: U8 do return 5u8 endproc
         proc attempt takes {pass: Bool} returns r: (Option (List U8)) do
@@ -456,7 +456,7 @@ fn divergence_selects_only_the_live_procedure() {
          proc spin returns r: Never do return (loopForever) endproc
          proc selected returns r: U8 do return 7u8 endproc
          proc sample returns r: (List U8) do
-           let x be if false then await (spin) else await (selected) endif endlet
+           let x be if false do await (spin) else await (selected) endif endlet
            return [x]
          endproc",
     );
@@ -488,7 +488,7 @@ fn fallback_awaits_one_subject_and_only_the_selected_procedure() {
     {
         let program = lower_source(&format!(
             "proc subject takes {{pass: Bool}} returns r: (Option U8) do
-               if pass then return (Option.some value = 7u8) else return (Option.none) endif
+               if pass do return (Option.some value = 7u8) else return (Option.none) endif
              endproc
              proc success takes {{n: U8}} returns r: U8 do return n endproc
              proc failure returns r: U8 do return 3u8 endproc

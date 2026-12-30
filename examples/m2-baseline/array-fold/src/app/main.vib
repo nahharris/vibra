@@ -1017,7 +1017,7 @@ proc main
         endlambda
       )
       1000i32
-    ) then
+    ) do
       return (ExitCode 0u8)
     else
       return (ExitCode 1u8)

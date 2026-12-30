@@ -377,7 +377,7 @@ fn probe_source(result: &str, body: &str) -> String {
     format!(
         "fn main returns r: {result} do return {body} endfn\n\
          fn spin takes {{n: U64}} returns r: U64 do \
-         if (Equatable.equal n 0u64) then return 0u64 else return (spin (U64.sub n 1u64)) endif endfn\n\
+         if (Equatable.equal n 0u64) do return 0u64 else return (spin (U64.sub n 1u64)) endif endfn\n\
          type Probe of U64\n  impl Ordered\n    fn compare\n      takes {{left: Self right: Self}}\n      \
          returns order: Ordering\n      do\n        let (Probe a) be left endlet\n        \
          let (Probe b) be right endlet\n        \
@@ -447,7 +447,7 @@ fn bool_source(body: &str) -> String {
     format!(
         "fn main returns r: Bool do return {body} endfn\n\
          fn costly takes {{n: U64}} returns r: Bool do \
-         if (Equatable.equal n 0u64) then return true else return (costly (U64.sub n 1u64)) endif endfn\n"
+         if (Equatable.equal n 0u64) do return true else return (costly (U64.sub n 1u64)) endif endfn\n"
     )
 }
 

@@ -39,12 +39,12 @@
     }
     {
       path = @std.io
-      digest = "sha256:95bcadbe75842624bf77bd3518a9a34f93fbaefe560f31641e200ee0feff0baf"
+      digest = "sha256:f8722b85fe9fb14c62d50be98ea0dd3183c5111630e811f0d8e2a71b779ba325"
       languageRoles = []
     }
     {
       path = @std.iter
-      digest = "sha256:5e0ba0a0776bce73b6554d55dc1a195c1334f3206730f6ac11266301f687c0b5"
+      digest = "sha256:f2da8c8c85ddf78808c2d01619b4b18e0a4f45f5f0104788a60cf196f7a1637a"
       languageRoles = [@iter]
     }
     {
@@ -74,7 +74,7 @@
     }
     {
       path = @std.str
-      digest = "sha256:29674a41999e8ffb4ed0beea38afd7063078c105f0d151acd0486b4685b80708"
+      digest = "sha256:9a3079029716001a1435ef242b7b4363a2daecc674707496e56184039291e2fc"
       languageRoles = [@str]
     }
     {

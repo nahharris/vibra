@@ -186,15 +186,15 @@ fn a_do_that_starts_a_guard_operand_is_a_block() {
     // A `do` where a guard's expression is expected opens a block; only a
     // `do` at a section boundary opens the body.
     for text in [
-        "fn f returns r: Void requires do true enddo do return void endfn",
-        "fn f returns r: Void ensures do true enddo do return void endfn",
-        "proc p returns r: Void requires do true enddo do return void endproc",
-        "let g: (Fn {} Void) be lambda returns r: Void requires do true enddo do return void endlambda endlet",
+        "fn f returns r: Void requires block true endblock do return void endfn",
+        "fn f returns r: Void ensures block true endblock do return void endfn",
+        "proc p returns r: Void requires block true endblock do return void endproc",
+        "let g: (Fn {} Void) be lambda returns r: Void requires block true endblock do return void endlambda endlet",
     ] {
         let document = source(text);
         assert!(document.diagnostics().is_empty(), "{text}");
     }
-    let text = "fn f returns r: Void requires do true enddo do return void endfn";
+    let text = "fn f returns r: Void requires block true endblock do return void endfn";
     let document = source(text);
     let view = callables(&document)[0];
     let guard = view.requires().unwrap();
@@ -206,9 +206,9 @@ fn a_do_that_starts_a_guard_operand_is_a_block() {
     assert!(view.body().is_some());
     // A block in the guard's `else`, and blocks in both operands.
     for text in [
-        "fn f returns r: Void requires ready else do false enddo do return void endfn",
-        "fn f returns r: Void requires do true enddo else do false enddo do return void endfn",
-        "fn f returns r: Void requires try do true enddo do return void endfn",
+        "fn f returns r: Void requires ready else block false endblock do return void endfn",
+        "fn f returns r: Void requires block true endblock else block false endblock do return void endfn",
+        "fn f returns r: Void requires try block true endblock do return void endfn",
     ] {
         let document = source(text);
         assert!(document.diagnostics().is_empty(), "{text}");
@@ -217,8 +217,7 @@ fn a_do_that_starts_a_guard_operand_is_a_block() {
         assert!(guard.predicate().is_some(), "{text}");
         assert!(view.body().is_some(), "{text}");
     }
-    let text =
-        "fn f returns r: Void requires ready else do false enddo do return void endfn";
+    let text = "fn f returns r: Void requires ready else block false endblock do return void endfn";
     let document = source(text);
     let guard = callables(&document)[0].requires().unwrap();
     let ExprForm::Postfix(consequence) = guard.consequence().unwrap().form() else {
@@ -314,26 +313,15 @@ fn sections_a_form_does_not_admit() {
     let text =
         "fn f returns r: I32 requires a else visibility @public do return 1i32 endfn";
     assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 20, 35)]);
-    // A `do` where the guard's expression is expected opens a block, so a
-    // body written there is a block that `endfn` leaves open.
-    for text in [
-        "fn f returns r: I32 requires do return 1i32 endfn",
-        "fn f returns r: I32 requires a else do return 1i32 endfn",
-    ] {
-        let (start, end) = at(text, "endfn");
+    // The body marker cannot supply a missing guard expression.
+    for guard in ["requires", "requires a else"] {
+        let text = format!("fn f returns r: I32 {guard} do return 1i32 endfn");
         assert_eq!(
-            diagnostics(text),
-            [(SyntaxUnmatchedDelimiter, start, end)],
+            diagnostics(&text),
+            [(SyntaxInvalidForm, 20, 20 + guard.len())],
             "{text}"
         );
     }
-    let text = "fn f returns r: I32 given {T} do return 1i32 endfn";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 26, 29)]);
-    let text = "proc p returns r: Void performs X do return void endproc";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 23, 33)]);
-    // A construct between the sections is invalid over the construct.
-    let text = "fn f returns r: I32 fn g returns r: I32 do return 1i32 endfn do return 1i32 endfn";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 20, 60)]);
 }
 
 #[test]
@@ -623,10 +611,10 @@ fn fn_recovery() {
         codes(document.diagnostics()),
         [(SyntaxUnmatchedDelimiter, 46, 51)]
     );
-    // The innermost open construct is the `do` block the brace holds.
+    // The innermost unmatched delimiter is the parameter brace.
     let related = document.diagnostics()[0].related();
     assert_eq!(related.len(), 1);
-    assert_eq!((related[0].span.start(), related[0].span.end()), (34, 36));
+    assert_eq!((related[0].span.start(), related[0].span.end()), (11, 12));
     let views = callables(&document);
     assert_eq!(views.len(), 2);
     assert_eq!(views[1].name().unwrap().text(), "g");

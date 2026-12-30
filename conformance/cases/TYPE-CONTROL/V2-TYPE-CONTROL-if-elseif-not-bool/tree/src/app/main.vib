@@ -1,0 +1,1 @@
+fn f returns r: I32 do if false do return 0i32 elseif 1i32 do return 1i32 endif return 2i32 endfn

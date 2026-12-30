@@ -1,6 +1,6 @@
 fn f
   returns r: Void
-  ensures ready else do false enddo
+  ensures ready else block false endblock
   do
     return void
 endfn

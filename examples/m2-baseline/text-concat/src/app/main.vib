@@ -12,7 +12,7 @@ fn grow
   takes {n: U64 acc: Str}
   returns r: Str
   do
-    if (Equatable.equal n 0u64) then return acc endif
+    if (Equatable.equal n 0u64) do return acc endif
     return (grow (lower n) (Str.concat acc "ab"))
 endfn
 
@@ -20,7 +20,7 @@ proc main
   returns code: ExitCode
   visibility @public
   do
-    if (Equatable.equal (Str.length (grow 2000u64 "")) 4000u64) then
+    if (Equatable.equal (Str.length (grow 2000u64 "")) 4000u64) do
       return (ExitCode 0u8)
     else
       return (ExitCode 1u8)

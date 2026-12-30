@@ -284,10 +284,8 @@ impl<'a> Walker<'_, 'a, '_> {
                 }
             }
             Some(Primary::If(view)) => {
-                if let Some(condition) = view.condition() {
+                for (condition, body) in view.branches() {
                     self.expr(scope, condition);
-                }
-                if let Some(body) = view.then_body() {
                     self.scoped(scope, body);
                 }
                 if let Some(body) = view.else_body() {

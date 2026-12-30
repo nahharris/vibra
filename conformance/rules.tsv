@@ -81,6 +81,7 @@ V2-SRC-EXPR-collections	active	01-source-language.md#anonymous-products-and-coll
 V2-SRC-EXPR-do-block	active	01-source-language.md#bodies-and-statements
 V2-SRC-EXPR-field-path	active	01-source-language.md#names-and-paths
 V2-SRC-EXPR-if-expression	active	01-source-language.md#if-match-do
+V2-SRC-EXPR-elseif-order	active	01-source-language.md#if-match-do
 V2-SRC-EXPR-if-multiline	active	01-source-language.md#canonical-format
 V2-SRC-EXPR-labelled-arguments	active	01-source-language.md#application
 V2-SRC-EXPR-let-else	active	01-source-language.md#let
@@ -270,6 +271,7 @@ V2-TYPE-CONTROL-if-value-no-else	active	01-source-language.md#if-match-do
 V2-TYPE-CONTROL-if-branch-types	active	02-type-system.md#joins
 V2-TYPE-CONTROL-if-statement-void	active	01-source-language.md#if-match-do
 V2-TYPE-CONTROL-if-not-bool	active	02-type-system.md#joins
+V2-TYPE-CONTROL-if-elseif-not-bool	active	02-type-system.md#joins
 V2-TYPE-CONTROL-never-branch-skipped	active	02-type-system.md#joins
 V2-TYPE-CONTROL-never-join	active	02-type-system.md#return-and-never
 V2-TYPE-CONTROL-match-bool	active	02-type-system.md#coverage

@@ -14,4 +14,4 @@ verdict = "refuted"
 code = "@syntax.unmatchedDelimiter"
 level = "@error"
 span = { start = 46, end = 51 }
-related = [{ span = { start = 34, end = 36 } }]
+related = [{ span = { start = 11, end = 12 } }]

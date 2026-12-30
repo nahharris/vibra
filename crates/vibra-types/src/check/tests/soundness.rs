@@ -71,13 +71,13 @@ fn labelled(requires: &str) -> String {
 fn labelled_operands_are_compared_by_label_not_by_written_place() {
     // `lt(a: x b: y)` is x < y; the obligation is `lt(b: x a: y)`, y < x.
     let source = format!(
-        "{}fn run takes {{x: I32 y: I32}} returns r: Void do if (lt a = x b = y) then return (need x y) endif return void endfn\n",
+        "{}fn run takes {{x: I32 y: I32}} returns r: Void do if (lt a = x b = y) do return (need x y) endif return void endfn\n",
         labelled("lt(b: x a: y)")
     );
     decides(&source, &[(UNPROVED, "need(x y)")], &[(REQUIRES, UNKNOWN)]);
     // The same relation with the labels written in the other order.
     let source = format!(
-        "{}fn run takes {{x: I32 y: I32}} returns r: Void do if (lt a = y b = x) then return (need x y) endif return void endfn\n",
+        "{}fn run takes {{x: I32 y: I32}} returns r: Void do if (lt a = y b = x) do return (need x y) endif return void endfn\n",
         labelled("lt(b: x a: y)")
     );
     decides(&source, &[], &[(REQUIRES, PASSED)]);
@@ -89,7 +89,7 @@ fn an_omitted_label_is_its_default_in_its_own_slot() {
     // The obligation `lt(b: x)` is 0 < x, its `a` the default.
     let run = |condition: &str| {
         format!(
-            "{}fn run takes {{x: I32 y: I32}} returns r: Void do if {condition} then return (need x y) endif return void endfn\n",
+            "{}fn run takes {{x: I32 y: I32}} returns r: Void do if {condition} do return (need x y) endif return void endfn\n",
             labelled("lt(b: x)")
         )
     };
@@ -99,7 +99,7 @@ fn an_omitted_label_is_its_default_in_its_own_slot() {
     decides(&source, &[(UNPROVED, "need(x y)")], &[(REQUIRES, UNKNOWN)]);
     // The default on the branch's side, written on the obligation's.
     let source = format!(
-        "{}fn run takes {{x: I32 y: I32}} returns r: Void do if (lt b = x) then return (need x y) endif return void endfn\n",
+        "{}fn run takes {{x: I32 y: I32}} returns r: Void do if (lt b = x) do return (need x y) endif return void endfn\n",
         labelled("lt(a: 0i32 b: x)")
     );
     decides(&source, &[], &[(REQUIRES, PASSED)]);
@@ -116,7 +116,7 @@ fn a_certified_result_binds_each_label_to_its_own_argument() {
     // `mk(lo: x hi: y)` is y, greater than x and not greater than y.
     let run = |second: &str| {
         format!(
-            "{MK}fn run takes {{x: I32 y: I32}} returns r: I32 do if (Ordered.less x y) then return (above (mk lo = x hi = y) {second}) endif return 0i32 endfn\n"
+            "{MK}fn run takes {{x: I32 y: I32}} returns r: I32 do if (Ordered.less x y) do return (above (mk lo = x hi = y) {second}) endif return 0i32 endfn\n"
         )
     };
     let source = run("x");
@@ -328,17 +328,17 @@ fn a_fact_is_about_a_binding_not_a_name() {
             .any(|(code, _)| *code == DiagnosticCode::NameRedeclaration)
     };
     let source = format!(
-        "{POS}fn f takes {{x: I32}} returns r: I32 do if (Ordered.greater x 0i32) then let x be (I32.sub x 1i32) endlet return (pos x) endif return 0i32 endfn\n"
+        "{POS}fn f takes {{x: I32}} returns r: I32 do if (Ordered.greater x 0i32) do let x be (I32.sub x 1i32) endlet return (pos x) endif return 0i32 endfn\n"
     );
     assert!(redeclared(&source), "{source}");
     let source = format!(
-        "{POS}fn f takes {{x: I32 o: Option(I32)}} returns r: I32 do if (Ordered.greater x 0i32) then match o case (Option.some value = x) return (pos x) case _ return 0i32 endmatch endif return 0i32 endfn\n"
+        "{POS}fn f takes {{x: I32 o: Option(I32)}} returns r: I32 do if (Ordered.greater x 0i32) do match o case (Option.some value = x) return (pos x) case _ return 0i32 endmatch endif return 0i32 endfn\n"
     );
     assert!(redeclared(&source), "{source}");
     // A binder of another name leaves the fact about `x`.
     // The same name, unshadowed, is the same binding.
     let source = format!(
-        "{POS}fn f takes {{x: I32 o: Option(I32)}} returns r: I32 do if (Ordered.greater x 0i32) then match o case (Option.some value = y) return (pos x) case _ return 0i32 endmatch endif return 0i32 endfn\n"
+        "{POS}fn f takes {{x: I32 o: Option(I32)}} returns r: I32 do if (Ordered.greater x 0i32) do match o case (Option.some value = y) return (pos x) case _ return 0i32 endmatch endif return 0i32 endfn\n"
     );
     decides(&source, &[], &[(REQUIRES, PASSED)]);
 }
@@ -390,7 +390,7 @@ fn constants_compare_by_the_value_of_their_own_type() {
     let gt = |ty: &str, fact: &str, goal: &str| {
         format!(
             "fn gtReq takes {{a: {ty} b: {ty}}} returns r: {ty} requires (Ordered.greater a b) do return a endfn\n\
-             fn f takes {{x: {ty}}} returns r: {ty} do if (Ordered.greater x {fact}) then return (gtReq x {goal}) endif return x endfn\n"
+             fn f takes {{x: {ty}}} returns r: {ty} do if (Ordered.greater x {fact}) do return (gtReq x {goal}) endif return x endfn\n"
         )
     };
     decides(&gt("I8", "-100i8", "-128i8"), &[], &[(REQUIRES, PASSED)]);
@@ -424,7 +424,7 @@ fn a_module_value_the_discharge_reads_is_a_dependency() {
             "let limit: I32 be 1i32 endlet\n\
              fn ok takes {{x: I32}} returns r: Bool do return (Ordered.greater x 0i32) endfn\n\
              fn need takes {{x: I32}} returns r: Void requires (ok x) do return void endfn\n\
-             fn run takes {{y: I32}} returns r: Void do if {condition} then return (need {argument}) endif return void endfn\n"
+             fn run takes {{y: I32}} returns r: Void do if {condition} do return (need {argument}) endif return void endfn\n"
         )
     };
     // GUARD-1 reads `ok`; the argument `limit` is read for its value.
@@ -436,7 +436,7 @@ fn a_module_value_the_discharge_reads_is_a_dependency() {
     assert_eq!(dependency_counts(&source), [1]);
     let source = "let limit: I32 be 0i32 endlet\n\
          fn need takes {x: I32} returns r: Void requires (Ordered.greater x 0i32) do return void endfn\n\
-         fn run takes {y: I32} returns r: Void do if (Ordered.greater y limit) then return (need y) endif return void endfn\n";
+         fn run takes {y: I32} returns r: Void do if (Ordered.greater y limit) do return (need y) endif return void endfn\n";
     assert_eq!(statuses(source), [(REQUIRES, PASSED)]);
     assert_eq!(dependency_counts(source), [2]);
 }
@@ -463,7 +463,7 @@ fn fields_written_out_of_order_are_read_by_name() {
     );
     // A field of a construction is its operand of that name.
     let symbolic = "fn need takes {p: {a: I32 b: I32}} returns r: I32 requires (Ordered.less p.a p.b) do return 0i32 endfn\n\
-         fn run takes {x: I32 y: I32} returns r: I32 do if (Ordered.less y x) then return (need {b = x a = y}) endif return 0i32 endfn\n";
+         fn run takes {x: I32 y: I32} returns r: I32 do if (Ordered.less y x) do return (need {b = x a = y}) endif return 0i32 endfn\n";
     decides(symbolic, &[], &[(REQUIRES, PASSED)]);
     let wrong = symbolic.replace("need({b: x a: y})", "need({b: y a: x})");
     decides(
@@ -478,7 +478,7 @@ fn integer_facts_are_only_of_the_sized_integer_types() {
     // calls every pair less, so `less(a b)` does not give `greater(b a)`.
     let source = "type Key of U8 impl Ordered fn compare takes {left: Self right: Self} returns order: Ordering do return (Ordering.less) endfn endimpl endtype\n\
          fn need takes {a: Key b: Key} returns r: I32 requires (Ordered.greater b a) do return 0i32 endfn\n\
-         fn run takes {a: Key b: Key} returns r: I32 do if (Ordered.less a b) then return (need a b) endif return 0i32 endfn\n";
+         fn run takes {a: Key b: Key} returns r: I32 do if (Ordered.less a b) do return (need a b) endif return 0i32 endfn\n";
     // Its predicate is not certified, so no call to `need` is discharged.
     let uncertified = |source: &str| {
         assert!(
@@ -496,11 +496,11 @@ fn integer_facts_are_only_of_the_sized_integer_types() {
     // Nor at an open type.
     uncertified(
         "fn need(T) takes {a: T b: T} returns r: I32 given {T: Ordered} requires (Ordered.greater b a) do return 0i32 endfn\n\
-         fn run(T) takes {a: T b: T} returns r: I32 given {T: Ordered} do if (Ordered.less a b) then return (need a b) endif return 0i32 endfn\n",
+         fn run(T) takes {a: T b: T} returns r: I32 given {T: Ordered} do if (Ordered.less a b) do return (need a b) endif return 0i32 endfn\n",
     );
     // At a sized integer type it is INT-1.
     let source = "fn need takes {a: U8 b: U8} returns r: I32 requires (Ordered.greater b a) do return 0i32 endfn\n\
-         fn run takes {a: U8 b: U8} returns r: I32 do if (Ordered.less a b) then return (need a b) endif return 0i32 endfn\n";
+         fn run takes {a: U8 b: U8} returns r: I32 do if (Ordered.less a b) do return (need a b) endif return 0i32 endfn\n";
     decides(source, &[], &[(REQUIRES, PASSED)]);
 }
 
@@ -509,7 +509,7 @@ fn a_closure_argument_is_its_own_slot_order() {
     // GUARD-4 through a closure: its parameters are positional, and a
     // proof over the closure's body is not read through.
     let source = format!(
-        "{POS}fn f takes {{x: I32}} returns r: I32 do let g be lambda takes {{a: I32 b: I32}} returns s: I32 do return a endlambda endlet if (Ordered.greater x 0i32) then return (pos (g 0i32 x)) endif return 0i32 endfn\n"
+        "{POS}fn f takes {{x: I32}} returns r: I32 do let g be lambda takes {{a: I32 b: I32}} returns s: I32 do return a endlambda endlet if (Ordered.greater x 0i32) do return (pos (g 0i32 x)) endif return 0i32 endfn\n"
     );
     decides(
         &source,
@@ -521,12 +521,12 @@ fn a_closure_argument_is_its_own_slot_order() {
 fn a_branch_fact_ends_with_its_branch() {
     // GUARD-3: past `endif` the condition is no fact.
     let source = format!(
-        "{POS}fn f takes {{x: I32}} returns r: I32 do let y be if (Ordered.greater x 0i32) then 1i32 else 2i32 endif endlet return (pos x) endfn\n"
+        "{POS}fn f takes {{x: I32}} returns r: I32 do let y be if (Ordered.greater x 0i32) do 1i32 else 2i32 endif endlet return (pos x) endfn\n"
     );
     decides(&source, &[(UNPROVED, "pos(x)")], &[(REQUIRES, UNKNOWN)]);
     // Nor past `endmatch`.
     let source = format!(
-        "{POS}fn f takes {{x: I32 o: Option(I32)}} returns r: I32 do let y be match o case (Option.some value = v) if (Ordered.greater x 0i32) then v else 0i32 endif case _ 0i32 endmatch endlet return (pos x) endfn\n"
+        "{POS}fn f takes {{x: I32 o: Option(I32)}} returns r: I32 do let y be match o case (Option.some value = v) if (Ordered.greater x 0i32) do v else 0i32 endif case _ 0i32 endmatch endlet return (pos x) endfn\n"
     );
     decides(&source, &[(UNPROVED, "pos(x)")], &[(REQUIRES, UNKNOWN)]);
     // An argument evaluated before the branch is not inside it.
@@ -568,7 +568,7 @@ fn a_contract_call_is_compared_in_its_member_slot_order() {
         format!(
             "interface Span fn span takes {{value: Self}} labelled {{a: I32 be 0i32 b: I32 be 0i32}} returns r: I32 requires (Ordered.less a b) endfn endinterface\n\
              type A of I32 impl Span fn span takes {{value: Self}} labelled {{a: I32 be 0i32 b: I32 be 0i32}} returns s: I32 do return a endfn endimpl endtype\n\
-             fn run takes {{x: I32 y: I32}} returns r: I32 do if {guard} then return {call} endif return 0i32 endfn\n"
+             fn run takes {{x: I32 y: I32}} returns r: I32 do if {guard} do return {call} endif return 0i32 endfn\n"
         )
     };
     let source = member("Span.span(A(1i32) b: 1i32 a: 2i32)", "true");
@@ -600,7 +600,7 @@ fn an_uncertified_predicate_leaves_an_ok_binding_refutable() {
          type P of (List I32) where allPositive else (E.bad) endtype\n\
          fn allPositive takes {xs: (List I32)} returns ok: Bool do \
          match (Iter.next xs) case (Option.none) return true \
-         case (Option.some value = {x rest}) if (Ordered.greater x 0i32) then return (allPositive rest) \
+         case (Option.some value = {x rest}) if (Ordered.greater x 0i32) do return (allPositive rest) \
          else return false endif endmatch endfn\n\
          fn run returns r: I32 do let (Result.ok value = p) be (P [1i32]) endlet return 0i32 endfn\n";
     assert_eq!(

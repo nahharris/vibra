@@ -3,7 +3,7 @@ fn f
   returns r: I32
   do
     let a be 1i32 endlet
-    if c then
+    if c do
       let a be 2i32 endlet
       return a
     endif

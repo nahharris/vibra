@@ -1194,7 +1194,7 @@ proc main
     let left be (doubled (doubled (doubled (doubled (doubled seed))))) endlet
     let right be (doubled (doubled (doubled (doubled (doubled seed))))) endlet
     let joined be (List.concat left right) endlet
-    if (Equatable.equal (List.length joined) {length}u64) then
+    if (Equatable.equal (List.length joined) {length}u64) do
       return (ExitCode 0u8)
     else
       return (ExitCode 1u8)
@@ -1329,9 +1329,9 @@ fn verdict
   takes {{first: ExitCode second: ExitCode third: ExitCode want: U8}}
   returns code: ExitCode
   do
-    if (isCode first 7u8) then
-      if (isCode second want) then
-        if (isCode third 9u8) then return (ExitCode 0u8) else return (ExitCode 3u8) endif
+    if (isCode first 7u8) do
+      if (isCode second want) do
+        if (isCode third 9u8) do return (ExitCode 0u8) else return (ExitCode 3u8) endif
       else
         return (ExitCode 2u8)
       endif

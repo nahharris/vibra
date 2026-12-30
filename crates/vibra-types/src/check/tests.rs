@@ -237,7 +237,7 @@ fn ambiguous_literal_has_one_note() {
 #[test]
 fn tail_calls_run_in_constant_depth() {
     let source = "fn count takes {n: I32 acc: I32} returns r: I32 do \
-                  if (Equatable.equal n 0i32) then return acc \
+                  if (Equatable.equal n 0i32) do return acc \
                   else return (count (I32.sub n 1i32) (I32.add acc 1i32)) endif endfn\n\
                   fn main returns r: I32 do return (count 100000i32 0i32) endfn\n";
     let outcome = interpret_main(source);
@@ -483,7 +483,7 @@ fn instantiation_depth_is_bounded() {
 #[test]
 fn recursion_keeps_the_depth_of_its_parameter() {
     let recursion = "fn f(T) takes {x: T n: I32} returns r: I32 do \
-                     if (Equatable.equal n 0i32) then return n \
+                     if (Equatable.equal n 0i32) do return n \
                      else return (f x (I32.sub n 1i32)) endif endfn\n";
     let deep = |levels: usize| {
         format!(

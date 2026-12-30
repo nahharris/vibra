@@ -337,11 +337,11 @@ pub(super) const POSITIONS: [Position; 20] = [
         declarations: "type Box of U8 endtype
             proc outer takes {n: U8} returns r: U8 do
               let _ be (probe) endlet
-              return do
+              return block
                 let (Box m) be (Box n) endlet
                 let plan be (leaf m) endlet
                 await plan
-              enddo
+              endblock
             endproc",
         body: "return [await outer(3u8) await leaf(4u8)]",
         result: &[3, 4],

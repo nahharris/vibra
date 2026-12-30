@@ -1,1 +1,1 @@
-fn main returns r: I32 do let a be do let x be 1i32 endlet (I32.add x x) enddo endlet return a endfn
+fn main returns r: I32 do let a be block let x be 1i32 endlet (I32.add x x) endblock endlet return a endfn
