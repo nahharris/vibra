@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@type.unsatisfiedBound"
 level = "@error"
 source = "tests/math.vib"
-span = { start = 177, end = 185 }
+span = { start = 178, end = 187 }
 related = [{ source = "@std.assert", span = { start = 555, end = 564 } }]

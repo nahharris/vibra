@@ -660,9 +660,9 @@ fn an_insert_of_a_use_or_a_change_of_an_import_overlaps_the_block() {
     };
     let body = Operation::Replace {
         subject: atom("@app.main.origin.do"),
-        text: "return model.Cents(1i32)".to_owned(),
+        text: "return (model.Cents 1i32)".to_owned(),
     };
-    for (other, written) in [(insert, "fn two"), (body, "return model.Cents(1i32)")] {
+    for (other, written) in [(insert, "fn two"), (body, "return (model.Cents 1i32)")] {
         let first = planned_in(&tree, &[imports(MAIN), other.clone()]);
         let second = planned_in(&tree, &[other, imports(MAIN)]);
         let (Planned::Plan(first), Planned::Plan(second)) = (&first, &second) else {

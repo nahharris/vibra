@@ -41,7 +41,7 @@
         name = "render"
       }
       access = @private
-      span = {sourceId = "src/app/main.vib" start = 22u64 end = 131u64}
+      span = {sourceId = "src/app/main.vib" start = 22u64 end = 132u64}
     }
   ]
   imports = [
@@ -62,7 +62,7 @@
       to = "sha256:073d3172c0fd6e8cbad32a3a8475627329a1b69e2771516e1e339782161ecd01"
     }
     {
-      span = {sourceId = "src/app/main.vib" start = 108u64 end = 118u64}
+      span = {sourceId = "src/app/main.vib" start = 109u64 end = 119u64}
       to = "sha256:a243a8455e8800f0a07b64e3c440eb1e2a4db5e8d60f79d3a708a91a4825aeb5"
     }
     {

@@ -42,37 +42,37 @@ pub(crate) const SOURCE: &str = concat!(
     "  takes {code: ExitCode expected: U8}\n",
     "  returns same: Bool\n",
     "  do\n",
-    "    let ExitCode(value) be code endlet\n",
-    "    return Equatable.equal(value expected)\n",
+    "    let (ExitCode value) be code endlet\n",
+    "    return (Equatable.equal value expected)\n",
     "endfn\n",
     "\n",
     "fn passed\n",
     "  takes {code: ExitCode}\n",
-    "  returns outcome: Option(ExitCode)\n",
-    "  requires isCode(code 0u8) else Option.none()\n",
+    "  returns outcome: (Option ExitCode)\n",
+    "  requires (isCode code 0u8) else (Option.none)\n",
     "  do\n",
-    "    return Option.some(value = code)\n",
+    "    return (Option.some value = code)\n",
     "endfn\n",
     "\n",
     "fn finished\n",
     "  takes {value: U8}\n",
     "  returns code: ExitCode\n",
-    "  requires Equatable.equal(value 0u8)\n",
-    "  ensures isCode(code 0u8) else ExitCode(9u8)\n",
+    "  requires (Equatable.equal value 0u8)\n",
+    "  ensures (isCode code 0u8) else (ExitCode 9u8)\n",
     "  do\n",
-    "    return ExitCode(value)\n",
+    "    return (ExitCode value)\n",
     "endfn\n",
     "\n",
     "proc readOnce\n",
     "  takes {notes: DirReadText at: RelativePath wanted: Bool}\n",
     "  returns code: ExitCode\n",
-    "  requires wanted else ExitCode(7u8)\n",
+    "  requires wanted else (ExitCode 7u8)\n",
     "  performs {DirReadText}\n",
     "  do\n",
-    "    let Result.ok(value = _) be await DirReadText.read(notes at) else\n",
-    "      return ExitCode(3u8)\n",
+    "    let (Result.ok value = _) be await (DirReadText.read notes at) else\n",
+    "      return (ExitCode 3u8)\n",
     "    endlet\n",
-    "    return ExitCode(0u8)\n",
+    "    return (ExitCode 0u8)\n",
     "endproc\n",
     "\n",
     "proc main\n",
@@ -80,17 +80,17 @@ pub(crate) const SOURCE: &str = concat!(
     "  returns code: ExitCode\n",
     "  performs {DirReadText}\n",
     "  do\n",
-    "    let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet\n",
-    "    let plan be readOnce(notes at true) endlet\n",
+    "    let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet\n",
+    "    let plan be (readOnce notes at true) endlet\n",
     "    let first be await plan endlet\n",
-    "    let Option.some(value = _) be passed(first) else\n",
+    "    let (Option.some value = _) be (passed first) else\n",
     "      return first\n",
     "    endlet\n",
     "    let second be await plan endlet\n",
-    "    let Option.some(value = _) be passed(second) else\n",
+    "    let (Option.some value = _) be (passed second) else\n",
     "      return second\n",
     "    endlet\n",
-    "    return finished(0u8)\n",
+    "    return (finished 0u8)\n",
     "endproc\n",
 );
 
@@ -141,7 +141,7 @@ pub(crate) fn hash(bytes: &[u8]) -> String {
 // form. The two seeds use chapter 02's declaration framing, independently
 // of the checked entry. The toolchain and revision use chapter 05.
 fn expected(source: &str, project: &str, symbols: &str) -> String {
-    let toolchain = r#"{format = @toolchain.v2 version = "0.0.3" grammar = "sourceV2" checker = "staticV2" stdlib = "sha256:e7b2195fc4d67b1eb59f75bbf1c3fbf6a270b8e7754f90604db398ea857d94e4" drivers = "systemV2" policy = "scopePolicyV1" registry = {major = 2u32 minor = 0u32}}"#;
+    let toolchain = r#"{format = @toolchain.v2 version = "0.0.3" grammar = "sourceV2" checker = "staticV2" stdlib = "sha256:b53c7846cb225646a2f65866ae7c1ec43d9f0c5db9265602e17e31fc67452dea" drivers = "systemV2" policy = "scopePolicyV1" registry = {major = 2u32 minor = 0u32}}"#;
     let revision = framed(
         "vibraWorkspaceRevisionV2",
         Some(3),
@@ -213,13 +213,13 @@ fn atk_build_identity_platform_independent() {
     let built = fixture(PROJECT, SOURCE);
     assert_eq!(
         built.semantic_identity,
-        "sha256:26ea6d8aa0d5854cfc9096bf3efc84dd7141351215533b0fbb071d8f5e46f4f2"
+        "sha256:3d39a43b378e8197b3340e6bf6c7865f37ae6dc8309c43c212d27f3db96e8a45"
     );
 }
 
 #[test]
 fn unchecked_target_returns_the_checks_diagnostics_without_a_record() {
-    let broken = SOURCE.replace("return finished(0u8)", "return missing(0u8)");
+    let broken = SOURCE.replace("return (finished 0u8)", "return (missing 0u8)");
     let tree = TempDir::project("identity-reject", PROJECT, &[(MAIN, &broken)]);
     let snapshot = capture(tree.path()).unwrap();
     let expectations = Expectations::default();
@@ -399,13 +399,13 @@ fn atk_build_identity_moves_with_source() {
     // Widen only the entry row. The admission ceiling already names both
     // operations, and the entry still reaches just the file read.
     let wider = SOURCE.replace(
-        "performs {DirReadText}\n  do\n    let Result.ok(value = at)",
-        "performs {DirReadText EnvReadArgs}\n  do\n    let Result.ok(value = at)",
+        "performs {DirReadText}\n  do\n    let (Result.ok value = at)",
+        "performs {DirReadText EnvReadArgs}\n  do\n    let (Result.ok value = at)",
     );
     let widened = changed(&unread, &fixed, &wider, READS);
     let reachable = wider.replace(
         "let plan be",
-        "let _ be await EnvReadArgs.read(args) endlet\n    let plan be",
+        "let _ be await (EnvReadArgs.read args) endlet\n    let plan be",
     );
     changed(&widened, &fixed, &reachable, BOTH);
 }
@@ -503,7 +503,7 @@ fn q24_each_library_hashes_its_captured_tree_only() {
 #[test]
 fn sources_follow_the_selected_binary_and_its_local_imports_only() {
     let project = PROJECT.replace("] dependencies =", r#" {name = @other kind = @bin root = "src/other" entry = @other.main.main effects = [] grants = [=]} {name = @helper kind = @lib root = "src/helper"}] dependencies ="#);
-    let main = "use @std.process.ExitCode\nuse @helper.result\nproc main takes {} returns code: ExitCode performs {} do return ExitCode(result.value()) endproc\n";
+    let main = "use @std.process.ExitCode\nuse @helper.result\nproc main takes {} returns code: ExitCode performs {} do return (ExitCode (result.value)) endproc\n";
     let library = "fn value returns n: U8 visibility @public do return 0u8 endfn\n";
     let tree = TempDir::project(
         "selected",
@@ -539,7 +539,7 @@ fn a_dependency_contributes_the_modules_an_import_reaches() {
     const LIB: &str = r#"{format = @project.v2 package = {name = "pair" version = "0.1.0"} targets = [{name = @pair kind = @lib root = "src"}] dependencies = [=]}"#;
     const REACHED: &str =
         "fn value returns n: U8 visibility @public do return 0u8 endfn\n";
-    const IMPORTED: &str = "use @pair.reached\nfn value returns n: U8 visibility @public do return reached.value() endfn\n";
+    const IMPORTED: &str = "use @pair.reached\nfn value returns n: U8 visibility @public do return (reached.value) endfn\n";
     // A type error: the check of the program covers no module it does not
     // import.
     const UNIMPORTED: &str =
@@ -549,7 +549,7 @@ fn a_dependency_contributes_the_modules_an_import_reaches() {
         r#"dependencies = ["pair" = {kind = @path path = "deps/pair"}]"#,
     );
     let main = format!(
-        "use @pair.imported\n{SOURCE}\nfn used returns n: U8 do return imported.value() endfn\n"
+        "use @pair.imported\n{SOURCE}\nfn used returns n: U8 do return (imported.value) endfn\n"
     );
     let tree = TempDir::project(
         "dependency-sources",

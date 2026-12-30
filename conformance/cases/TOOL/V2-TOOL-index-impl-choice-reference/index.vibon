@@ -1,6 +1,6 @@
 {
   format = @index.v2
-  revision = "sha256:c477dc5800b8c0374aeb3b3a6f41c1b60792339e7075377c2dee353715553611"
+  revision = "sha256:7f72ca42fd910eb8d54e9e2512e0bd3466d75577e3f705ac7935a3c56ab51607"
   declarations = [
     {
       id = "sha256:41feaa245bda2bfdfb22c9683000aaeb9063b7641f409a8d08713ac38d89adb5"
