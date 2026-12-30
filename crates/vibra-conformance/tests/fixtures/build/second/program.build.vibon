@@ -10,7 +10,7 @@
     policy = "scopePolicyV1"
     registry = {major = 2u32 minor = 0u32}
   }
-  revision = "sha256:b310c69b3d11ec1e73f5eacd3ebd1a3543db05ddd7a0ab504042f40aa19d8a05"
+  revision = "sha256:33dc22396bd8162ebb77410a0b61e3f994984daed9700462d6fc7c4926ade567"
   target = @hello
   triple = "x86_64-pc-windows-msvc"
   sources = [
@@ -133,6 +133,6 @@
       digest = "sha256:8c894994dbdcfdaa1ecb01e12b4306f4ec28f337a8b14ef089ea5cbad99aed51"
     }
   ]
-  semanticIdentity = "sha256:b4c9e40ce506e244819fea94a3014a26beb6678fe1483cdcd7abc32faa82ac72"
+  semanticIdentity = "sha256:7544cf7b5f5af363fd0967b5718b6b6ddea9bccf38d8d9103dcd526d914dad99"
   artifactIdentity = "sha256:8c894994dbdcfdaa1ecb01e12b4306f4ec28f337a8b14ef089ea5cbad99aed51"
 }

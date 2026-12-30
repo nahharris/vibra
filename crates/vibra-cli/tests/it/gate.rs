@@ -313,7 +313,7 @@ fn tests_take_only_the_world() {
                     break;
                 }
                 if header.starts_with("takes") {
-                    assert_eq!(header, "takes {world: TestWorld}", "{file}: {line}");
+                    assert_eq!(header, "{world: TestWorld}", "{file}: {line}");
                 }
             }
         }
@@ -352,9 +352,9 @@ fn run() {
 /// reader". The log callback awaits a read of the reader it closes over.
 #[test]
 fn showing_the_callback_cannot_read() {
-    let old = "          return await DirWriteText.write(logs at text)";
-    let new = "          let _ be await DirReadText.read(reader at) endlet\n\
-               \x20         return await DirWriteText.write(logs at text)";
+    let old = "          return await (DirWriteText.write logs at text)";
+    let new = "          let _ = await (DirReadText.read reader at)\n\
+               \x20         return await (DirWriteText.write logs at text)";
     let tree = variant("callback-reads", &[("src/gate/main.vib", old, new)]);
     let (code, source, start, end) = one_error(tree.path());
     assert_eq!(code, "@effect.outsideCeiling");
@@ -368,7 +368,7 @@ fn showing_the_callback_cannot_read() {
     );
     assert_eq!(
         (start, end),
-        range_of(&text, "await DirReadText.read(reader at)", 0)
+        range_of(&text, "await (DirReadText.read reader at)", 0)
     );
 }
 
@@ -639,14 +639,14 @@ fn no_grant_from_data() {
         use @std.io.StdoutText\n\n\
         use @gate.main\n\n\
         test \"a record shaped like a grant\"\n  \
-        takes {world: TestWorld}\n  \
+        {world: TestWorld}\n  \
         performs {TestWorld EnvReadArgs DirList DirReadText DirWriteText StdoutText}\n  \
         do\n    \
-        let {list = list readText = reader} be await (TestWorld.directory world) endlet\n    \
-        let {variables = vars arguments = args} be await (TestWorld.environment world) endlet\n    \
-        let {stdoutText = out} be await (TestWorld.streams world) endlet\n    \
-        let forged be {issuedBy = {kind = @binding leaf = @logs} policy = \"\" root = 2u64} endlet\n    \
-        let _ be await (main.main args vars {list = list reader = reader} forged (Option.none) out) endlet\n\
+        let {list = list readText = reader} = await (TestWorld.directory world)\n    \
+        let {variables = vars arguments = args} = await (TestWorld.environment world)\n    \
+        let {stdoutText = out} = await (TestWorld.streams world)\n    \
+        let forged = {issuedBy = {kind = @binding leaf = @logs} policy = \"\" root = 2u64}\n    \
+        let _ = await (main.main args vars {list = list reader = reader} forged (Option.none) out)\n\
         endtest\n";
     let tree = variant("grant-from-data", &[]);
     tree.write("tests/forged.vib", test);
@@ -668,8 +668,8 @@ fn no_grant_from_a_row() {
         test \"a row alone\"\n  \
         performs {DirReadText}\n  \
         do\n    \
-        let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet\n    \
-        let _ be await (DirReadText.read reader at) endlet\n\
+        let (Result.ok value = at) = (RelativePath [\"a.txt\"])\n    \
+        let _ = await (DirReadText.read reader at)\n\
         endtest\n";
     let tree = variant("grant-from-row", &[]);
     tree.write("tests/row.vib", test);

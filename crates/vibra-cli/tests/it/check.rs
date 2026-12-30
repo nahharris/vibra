@@ -94,12 +94,12 @@ fn check_diagnostics() {
         json!({"accepted": false, "obligations": []})
     );
     assert_eq!(codes(&document), ["@type.mismatch"]);
-    // `"a"` at bytes 42..45 of the module, all on line 1.
+    // `"a"` at bytes 36..39 of the module, all on line 1.
     assert_eq!(
         document["diagnostics"][0]["primarySpan"],
-        json!({"sourceId": "src/app/main.vib", "start": 42, "end": 45,
-            "startPosition": {"line": 1, "column": 43},
-            "endPosition": {"line": 1, "column": 46}})
+        json!({"sourceId": "src/app/main.vib", "start": 36, "end": 39,
+            "startPosition": {"line": 1, "column": 37},
+            "endPosition": {"line": 1, "column": 40}})
     );
 }
 
@@ -137,9 +137,9 @@ fn check_no_project() {
 #[test]
 fn check_test_takes_another_type() {
     let source = "fn answer {} r: I32 do return 42i32 endfn\n";
-    // A test that takes another type than `TestWorld`: 51 bytes of imports
-    // and a type before it, and `takes {world: World}` 13 bytes into it.
-    let tests = "use @std.assert\n\ntype World of I32 endtype\n\n\
+    // A test that takes another type than `TestWorld`: 35 bytes of imports
+    // and a type before it, and `{world: World}` 13 bytes into it.
+    let tests = "use @std.assert\n\ntype World = I32\n\n\
                  test \"world\" {world: World} do endtest\n";
     let root = TempDir::project(
         "check-world",
@@ -152,8 +152,8 @@ fn check_test_takes_another_type() {
     assert_eq!(codes(&document), ["@syntax.invalidForm"]);
     let span = &document["diagnostics"][0]["primarySpan"];
     assert_eq!(span["sourceId"], "tests/main.vib");
-    assert_eq!(span["start"], 64);
-    assert_eq!(span["end"], 84);
+    assert_eq!(span["start"], 48);
+    assert_eq!(span["end"], 62);
     assert_eq!(document["payload"]["accepted"], false);
 }
 
@@ -191,7 +191,7 @@ fn check_bin_target_missing_recipe() {
     let diagnostic = &document["diagnostics"][0];
     let span = &diagnostic["primarySpan"];
     assert_eq!(span["sourceId"], "project.vibon");
-    let start = BINARY_AND_LIBRARY.find("grants = [=]").expect("the grants") + 8;
+    let start = BINARY_AND_LIBRARY.find("grants = [=]").expect("the grants") + 9;
     assert_eq!(span["start"], start);
     assert_eq!(span["end"], start + "[=]".len());
     let related = &diagnostic["related"][0]["span"];
@@ -203,8 +203,8 @@ fn check_bin_target_missing_recipe() {
 
 #[test]
 fn check_covers_tests() {
-    // The one fault is in the body of a `test`: `"a"` at bytes 50..53, on
-    // line 3 from column 27.
+    // The one fault is in the body of a `test`: `"a"` at bytes 45..48, on
+    // line 3 from column 29.
     let test = "use @std.assert\n\ntest \"a\" {} do let x: I32 = \"a\" endtest";
     let root = TempDir::project(
         "check-tests",
@@ -216,9 +216,9 @@ fn check_covers_tests() {
     assert_eq!(codes(&document), ["@type.mismatch"]);
     assert_eq!(
         document["diagnostics"][0]["primarySpan"],
-        json!({"sourceId": "tests/a.vib", "start": 50, "end": 53,
-            "startPosition": {"line": 3, "column": 27},
-            "endPosition": {"line": 3, "column": 30}})
+        json!({"sourceId": "tests/a.vib", "start": 45, "end": 48,
+            "startPosition": {"line": 3, "column": 29},
+            "endPosition": {"line": 3, "column": 32}})
     );
     let (code, named) = check(&root, &["@app"]);
     assert_eq!(code, 0, "{named}");
@@ -379,17 +379,17 @@ fn check_json_related_span_in_a_library_module() {
         span_of(&diagnostic["primarySpan"]),
         (
             "tests/grants.vib".to_owned(),
-            2352,
-            2364,
-            (106, 39),
-            (106, 51)
+            2132,
+            2144,
+            (101, 39),
+            (101, 51)
         )
     );
     let related = diagnostic["related"].as_array().expect("related spans");
     assert_eq!(related.len(), 1);
     assert_eq!(
         span_of(&related[0]["span"]),
-        ("@std.fs".to_owned(), 5403, 5415, (234, 11), (234, 23))
+        ("@std.fs".to_owned(), 5134, 5146, (216, 11), (216, 23))
     );
 }
 
@@ -419,13 +419,13 @@ fn check_json_related_spans_in_a_project_file_and_a_library_module() {
     assert_eq!(related.len(), 3);
     assert_eq!(
         (related[0].0.as_str(), related[0].1, related[0].2),
-        ("src/app/main.vib", 161, 182)
+        ("src/app/main.vib", 127, 149)
     );
     assert_eq!(
         related[1..],
         [
-            ("@std.io".to_owned(), 2990, 3013, (126, 18), (126, 41)),
-            ("@std.io".to_owned(), 3571, 3601, (146, 28), (146, 58)),
+            ("@std.io".to_owned(), 2778, 2802, (113, 18), (113, 42)),
+            ("@std.io".to_owned(), 3331, 3362, (131, 27), (131, 58)),
         ]
     );
 }

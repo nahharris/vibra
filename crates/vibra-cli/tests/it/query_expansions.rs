@@ -13,9 +13,9 @@ use crate::support::{LIBRARY, TempDir, envelope_in, run_in, single_document};
 const EXPANSIONS: &str = "references,members,calls,applications,declarations";
 
 const MODEL: &str = "type User of {name: Str}\n  \
-fn nameLength takes {user: Self} returns n: U64 do\n    \
+fn nameLength {user: Self} n: U64 do\n    \
 return (Str.length user.name)\n  endfn\n  \
-proc greet takes {user: Self} returns r: (Result I32 Str) do\n    \
+proc greet {user: Self} r: (Result I32 Str) do\n    \
 return (Result.ok value = 1i32)\n  endproc\nendtype\n\n\
 fn make {} u: User do\n  return (User name = \"a\")\nendfn\n\n\
 proc plan {} r: (Result I32 Str) do\n  return await (User.greet (make))\nendproc\n";
@@ -179,7 +179,7 @@ fn an_expansion_past_the_bound_is_the_exhausted_envelope() {
 /// `V2-TYPE-NAMES-parameter-unknown-member`.
 #[test]
 fn a_member_through_its_interface_s_path_is_closed() {
-    let module = "interface Source\n  visibility @public\n  fn first\n    {value: Self} item: I32\n  endfn\nendinterface\n\n\
+    let module = "interface Source\n  visibility @public\n  do\n  fn first\n    {value: Self} item: I32\n  endfn\nendinterface\n\n\
 fn viaParameter(T)\n  {value: T} n: I32\n  given {T: Source}\n  visibility @public\n  do\n    return (Source.first value)\nendfn\n";
     let tree =
         TempDir::project("cli-through-path", LIBRARY, &[("src/app/m.vib", module)]);

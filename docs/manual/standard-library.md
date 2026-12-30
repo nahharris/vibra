@@ -20,7 +20,7 @@ public member's signature. [Generated reference](../reference/README.md),
 Read the types at the point where values enter your code. Use
 `Option` for a lookup that might have no value, and a checked numeric
 operation when saturation would conceal an error. Use
-`Str.concat(prefix suffix)` for two pieces of text, or nest calls to
+`(Str.concat prefix suffix)` for two pieces of text, or nest calls to
 combine more pieces. The gate's pure library shows string rendering,
 aggregation, and conversion without bringing host authority into those
 functions. [Gate pure library](../../examples/gate/gate-pure/src/gatePure)
@@ -30,20 +30,17 @@ The fold below starts with `0u64` and adds each item's count. It returns
 chapter.
 
 ```vibra
-fn total
-  takes {items: List(Item)}
-  returns sum: U64
+fn total {items: (List Item)} sum: U64
   visibility @public
   do
-    return Iter.fold(
+    return (
+      Iter.fold
       items
       0u64
-      fn
-        takes {gathered: U64 item: Item}
-        returns next: U64
+      lambda {gathered: U64 item: Item} next: U64
         do
-          return U64.add(gathered item.count)
-      endfn
+          return (U64.add gathered item.count)
+      endlambda
     )
 endfn
 ```

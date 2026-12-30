@@ -333,7 +333,7 @@ fn every_published_identifier_is_camel_case() {
     let identifiers = std::iter::once(COMMAND_RESULT_SCHEMA)
         .chain(REFERENCED_SCHEMAS.iter().map(|(_, text)| *text))
         .flat_map(|text| {
-            ["\"$id\" = \"", "\"$ref\" = \""]
+            ["\"$id\": \"", "\"$ref\": \""]
                 .into_iter()
                 .flat_map(move |key| {
                     text.match_indices(key).filter_map(move |(start, _)| {
@@ -383,7 +383,7 @@ fn each_payload_and_member_is_its_own_schema() {
         assert!(root["$defs"].get(inline).is_none(), "{inline} moved out");
     }
     for command in ["help", "fmt", "check", "test", "run", "build"] {
-        let reference = format!("\"$ref\" = \"urn:vibra:schema:v2:{command}\"");
+        let reference = format!("\"$ref\": \"urn:vibra:schema:v2:{command}\"");
         assert!(COMMAND_RESULT_SCHEMA.contains(&reference), "{command}");
     }
     assert!(validate_against("urn:vibra:schema:v2:nothing", &json!({})).is_err());

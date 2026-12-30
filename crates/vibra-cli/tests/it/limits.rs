@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use crate::support::{BINARY, ENTRY, LIBRARY, TempDir, codes, envelope_in};
 
 /// A test module that reaches `@app.main`.
-const TESTS: &str = "use @std.assert\n\nuse @app.main\n\ntest \"t\" {} do assert.equal(1i32 1i32) endtest\n";
+const TESTS: &str = "use @std.assert\n\nuse @app.main\n\ntest \"t\" {} do (assert.equal 1i32 1i32) endtest\n";
 
 /// A constant construction of `Big` whose `where` predicate takes 2^30
 /// calls to evaluate: past the reduction limit of one compile-time
@@ -151,13 +151,13 @@ fn test_items(label: &str, body: &str) -> Value {
 /// item reaches its work limit and its envelope passes the output bound.
 const WALL: &str = "use @std.test.TestWorld\n\nuse @std.time.WallClock\n\n\
                     test \"wall\" {world: TestWorld} performs {TestWorld WallClock} do\n  \
-                    let {wall = w} be await (TestWorld.clocks world) endlet\n  \
+                    let {wall = w} = await (TestWorld.clocks world)\n  \
                     await (wallOuter w 450u64)\nendtest\n\n\
-                    proc wallInner takes {g: WallClock k: U64} returns done: Void performs {WallClock} do\n  \
+                    proc wallInner {g: WallClock k: U64} done: Void performs {WallClock} do\n  \
                     if (Equatable.equal k 0u64) do return void endif\n  \
-                    let _ be await (WallClock.read g) endlet\n  \
+                    let _ = await (WallClock.read g)\n  \
                     return await (wallInner g (U64.sub k 1u64))\nendproc\n\n\
-                    proc wallOuter takes {g: WallClock j: U64} returns done: Void performs {WallClock} do\n  \
+                    proc wallOuter {g: WallClock j: U64} done: Void performs {WallClock} do\n  \
                     if (Equatable.equal j 0u64) do return void endif\n  \
                     await (wallInner g 450u64)\n  \
                     return await (wallOuter g (U64.sub j 1u64))\nendproc\n";

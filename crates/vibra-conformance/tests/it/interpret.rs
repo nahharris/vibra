@@ -390,8 +390,8 @@ fn only_case(corpus: &Corpus) -> &Case {
 #[test]
 fn the_loader_holds_the_entry_to_the_source() {
     let source = "fn first {} r: U8 do return 1u8 endfn\n\
-                  fn taking takes {x: U8} returns r: U8 do return x endfn\n\
-                  fn labelling labelled {x: U8 be 1u8} returns r: U8 do return x endfn\n\
+                  fn taking {x: U8} r: U8 do return x endfn\n\
+                  fn labelling {x: U8 = 1u8} r: U8 do return x endfn\n\
                   type Box case box endtype\n\
                   fn main {} r: U8 do return 2u8 endfn\n";
     let expect = "verdict = \"accepted\"\n";

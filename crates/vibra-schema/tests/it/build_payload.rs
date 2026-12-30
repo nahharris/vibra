@@ -532,7 +532,7 @@ fn the_manifest_is_the_compact_text_of_a_build_v3_record() {
         format!("{good}\n"),
         format!("{good}\r\n"),
         format!(" {good}"),
-        good.replace(" target:", "\n  target:"),
+        good.replace(" target =", "\n  target ="),
         "{\n  format = @build.v3\n  target = @hello\n}\n".to_owned(),
         good.replace("{format =", "{ format ="),
         good.replace("{format = @build.v3", "{target = @hello format = @build.v3"),

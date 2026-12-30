@@ -9,9 +9,9 @@ use crate::support::{LIBRARY, TempDir, codes, envelope_in, run_in};
 
 /// The module `@app.math`.
 const MATH: &str = "fn double {n: I32} r: I32 do return (I32.add n n) endfn\n\
-fn half takes {n: I32} returns r: I32 requires (Ordered.greater n 0i32) do return n endfn\n\
-fn hidden returns r: Any do return double endfn\n\
-fn spin takes {n: I32} returns r: I32 do return (spin n) endfn\n\
+fn half {n: I32} r: I32 requires (Ordered.greater n 0i32) do return n endfn\n\
+fn hidden {} r: Any do return double endfn\n\
+fn spin {n: I32} r: I32 do return (spin n) endfn\n\
 fn grow {n: I32} r: (List I32) do return (List.append (grow n) n) endfn\n";
 
 fn tree(name: &str) -> TempDir {
@@ -241,10 +241,10 @@ fn slow_module() -> String {
     }
     text.push_str(
         "fn once18 {n: I32} r: Bool do return (g18 n) endfn\n\
-fn once19 takes {n: I32} returns r: Bool do return (g19 n) endfn\n\
-type Slow17 of I32 where lambda takes {raw: I32} returns ok: Bool do return (g17 raw) endlambda endtype\n\
-fn one17 takes {a: Slow17} returns r: Bool do return true endfn\n\
-fn three17 takes {a: Slow17 b: Slow17 c: Slow17} returns r: Bool do return true endfn\n\
+fn once19 {n: I32} r: Bool do return (g19 n) endfn\n\
+type Slow17 = I32 invariant lambda {raw: I32} ok: Bool do return (g17 raw) endlambda endtype\n\
+fn one17 {a: Slow17} r: Bool do return true endfn\n\
+fn three17 {a: Slow17 b: Slow17 c: Slow17} r: Bool do return true endfn\n\
 fn four17 {a: Slow17 b: Slow17 c: Slow17 d: Slow17} r: Bool do return true endfn\n",
     );
     text

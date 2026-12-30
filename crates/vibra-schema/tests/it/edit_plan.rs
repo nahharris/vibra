@@ -480,10 +480,10 @@ fn every_fixture_plan_validates_alone_and_in_an_envelope() {
     let edit = json_of(&p())["edits"][0].clone();
     assert_eq!(
         edit["syntaxIdentity"]["nodeId"],
-        json!("src/app/math.vib#41-53")
+        json!("src/app/math.vib#27-46")
     );
-    assert_eq!(edit["span"]["start"], json!(41));
-    assert_eq!(edit["span"]["end"], json!(53));
+    assert_eq!(edit["span"]["start"], json!(27));
+    assert_eq!(edit["span"]["end"], json!(46));
     assert_eq!(edit["span"]["sourceId"], json!("src/app/math.vib"));
 }
 

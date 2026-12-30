@@ -1179,21 +1179,19 @@ fn joining(source: &str, seed: &str, length: usize) -> String {
     let start = source.find("proc main").expect("a main");
     format!(
         "{}fn doubled
-  takes {{items: List(U8)}}
-  returns twice: (List U8)
+  {{items: (List U8)}} twice: (List U8)
   do
     return (List.concat items items)
 endfn
 
 proc main
-  takes {{args: EnvReadArgs notes: DirReadText}}
-  returns code: ExitCode
+  {{args: EnvReadArgs notes: DirReadText}} code: ExitCode
   performs {{DirReadText}}
   do
-    let seed: (List U8) be [{seed}] endlet
-    let left be (doubled (doubled (doubled (doubled (doubled seed))))) endlet
-    let right be (doubled (doubled (doubled (doubled (doubled seed))))) endlet
-    let joined be (List.concat left right) endlet
+    let seed: (List U8) = [{seed}]
+    let left = (doubled (doubled (doubled (doubled (doubled seed)))))
+    let right = (doubled (doubled (doubled (doubled (doubled seed)))))
+    let joined = (List.concat left right)
     if (Equatable.equal (List.length joined) {length}u64) do
       return (ExitCode 0u8)
     else
@@ -1326,8 +1324,7 @@ fn guarded_main(source: &str, statements: &str) -> String {
     format!(
         "{}{}
 fn verdict
-  takes {{first: ExitCode second: ExitCode third: ExitCode want: U8}}
-  returns code: ExitCode
+  {{first: ExitCode second: ExitCode third: ExitCode want: U8}} code: ExitCode
   do
     if (isCode first 7u8) do
       if (isCode second want) do
@@ -1375,11 +1372,11 @@ fn each_await_of_a_guarded_plan_answers_its_guards() {
         (
             "refused-twice",
             "    let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
-    let refused be readOnce(notes at false) endlet
-    let copy be refused endlet
-    let first be await refused endlet
-    let second be await copy endlet
-    let third be await readOnce(notes at true) endlet
+    let refused = (readOnce notes at false)
+    let copy = refused
+    let first = await refused
+    let second = await copy
+    let third = await (readOnce notes at true)
     return verdict(first second third 7u8)
 endproc
 ",
@@ -1389,10 +1386,10 @@ endproc
         (
             "passing-twice",
             "    let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
-    let plan be readOnce(notes at true) endlet
-    let first be await readOnce(notes at false) endlet
-    let second be await plan endlet
-    let third be await plan endlet
+    let plan = (readOnce notes at true)
+    let first = await (readOnce notes at false)
+    let second = await plan
+    let third = await plan
     return verdict(first second third 9u8)
 endproc
 ",

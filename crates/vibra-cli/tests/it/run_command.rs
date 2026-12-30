@@ -109,15 +109,15 @@ fn assert_invalid_input(code: i32, document: &Value) {
 /// An entry that writes each of its arguments followed by a line feed.
 const ECHO: &str = "use @std.env.EnvReadArgs\n\nuse @std.io.StdoutText\n\n\
     use @std.process.ExitCode\n\n\
-    fn lines\n  takes {items: (List Str)}\n  returns text: Str\n  do\n    \
+    fn lines\n  {items: (List Str)} text: Str\n  do\n    \
     return (Iter.fold\n      items\n      \"\"\n      lambda\n        \
-    takes {text: Str item: Str}\n        returns joined: Str\n        do\n          \
+    {text: Str item: Str} joined: Str\n        do\n          \
     return (Str.concat (Str.concat text item) \"\\n\")\n      endlambda\n    )\nendfn\n\n\
-    proc main\n  takes {args: EnvReadArgs out: StdoutText}\n  returns code: ExitCode\n  \
+    proc main\n  {args: EnvReadArgs out: StdoutText} code: ExitCode\n  \
     performs {EnvReadArgs StdoutText}\n  do\n    \
     let (Result.ok value = items) be await (EnvReadArgs.read args) else\n      \
     return (ExitCode 1u8)\n    endlet\n    \
-    let _ be await (StdoutText.write out (lines items)) endlet\n    \
+    let _ = await (StdoutText.write out (lines items))\n    \
     return (ExitCode 0u8)\nendproc\n";
 
 /// The binary target `name` rooted at `src/{name}` running [`ECHO`].
@@ -173,7 +173,7 @@ fn hello_json() {
     assert_eq!(payload["applicationCode"], 0);
     assert_eq!(payload["trap"], Value::Null);
     // 06 "Canonical value encoding": the complete observation of the wrapper
-    // `ExitCode(0u8)`. The identity of the declared type is one text, in the
+    // `(ExitCode 0u8)`. The identity of the declared type is one text, in the
     // type and in the value.
     let result = payload["programResult"].as_str().expect("a result");
     let opening = "{format = @value.v2 typeInfo = {kind = @declared path = @std.process.ExitCode seed = \"";
@@ -398,7 +398,7 @@ fn unknown_target() {
     let library = TempDir::project("run-library", crate::support::LIBRARY, &[]);
     library.write(
         "src/app/main.vib",
-        "fn f\n  {} r: I32\n  do\n    return 1i32\nendfn\n",
+        "fn f {} r: I32\n  do\n    return 1i32\nendfn\n",
     );
     let (code, document) = run_json(library.path(), &["@app"]);
     assert_invalid_input(code, &document);
@@ -471,11 +471,11 @@ fn stdin_pipe_slow_producer() {
 /// standard input and writes it.
 const READ_FOUR: &str = "use @std.io.StdinText\n\nuse @std.io.StdoutText\n\n\
     use @std.process.ExitCode\n\n\
-    proc main\n  takes {input: StdinText out: StdoutText}\n  returns code: ExitCode\n  \
+    proc main\n  {input: StdinText out: StdoutText} code: ExitCode\n  \
     performs {StdinText StdoutText}\n  do\n    \
     let (Result.ok value = text) be await (StdinText.read input 4u64) else\n      \
     return (ExitCode 1u8)\n    endlet\n    \
-    let _ be await (StdoutText.write out text) endlet\n    \
+    let _ = await (StdoutText.write out text)\n    \
     return (ExitCode 0u8)\nendproc\n";
 
 /// 06 "Standard input": when the grant is released, a standard input that
@@ -522,9 +522,9 @@ const BYTE_255_PROJECT: &str = "{format = @project.v2 package = {name = \"bytes\
     resource = {kind = @processStream} after = []}]}] dependencies = [=]}";
 
 const BYTE_255: &str = "use @std.io.StdoutBytes\n\nuse @std.process.ExitCode\n\n\
-    proc main\n  takes {out: StdoutBytes}\n  returns code: ExitCode\n  \
+    proc main\n  {out: StdoutBytes} code: ExitCode\n  \
     performs {StdoutBytes}\n  do\n    \
-    let _ be await (StdoutBytes.write out (Bytes [255u8])) endlet\n    \
+    let _ = await (StdoutBytes.write out (Bytes [255u8]))\n    \
     return (ExitCode 0u8)\nendproc\n";
 
 #[test]

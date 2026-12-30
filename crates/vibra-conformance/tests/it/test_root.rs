@@ -66,20 +66,20 @@ use @std.test.TestWorld
 use @std.io.StdoutText
 
 test "writes"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld StdoutText}
   do
-    let {stdoutText = out} be await (TestWorld.streams world stdin = "a") endlet
-    let _ be await (StdoutText.write out "x") endlet
-    let {stdout = bytes} be await (TestWorld.output world) endlet
+    let {stdoutText = out} = await (TestWorld.streams world stdin = "a")
+    let _ = await (StdoutText.write out "x")
+    let {stdout = bytes} = await (TestWorld.output world)
     (assert.equal 1u64 (Bytes.length bytes))
 endtest
 
 test "fresh"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld}
   do
-    let {stdout = bytes} be await (TestWorld.output world) endlet
+    let {stdout = bytes} = await (TestWorld.output world)
     (assert.equal 0u64 (Bytes.length bytes))
 endtest
 "#;
@@ -339,7 +339,7 @@ fn every_assertion_passes_and_fails_as_the_hand_written_run_says() {
             ("true holds", Item::Passed),
             (
                 "true fails",
-                Item::Failed("assert.true", "assert.true(false)"),
+                Item::Failed("assert.true", "(assert.true false)"),
             ),
             ("false holds", Item::Passed),
             (
@@ -385,7 +385,7 @@ fn every_assertion_passes_and_fails_as_the_hand_written_run_says() {
 fn module_values_are_initialized_again_in_each_test() {
     let source = "use @std.assert\n\
                   \n\
-                  let greeting: Str be \"warm\" endlet\n\
+                  let greeting: Str = \"warm\"\n\
                   \n\
                   test \"reads\" {} do (assert.equal \"warm\" greeting) endtest\n\
                   \n\
@@ -430,12 +430,12 @@ fn an_equality_is_refused_for_no_operand_type() {
                   test \"bool\" {} do (assert.true true) endtest\n\
                   \n\
                   test \"option\" do\n  \
-                    let none: (Option U8) be (Option.none) endlet\n  \
+                    let none: (Option U8) = (Option.none)\n  \
                     (assert.equal none none)\n\
                   endtest\n\
                   \n\
                   test \"convert\" do\n  \
-                    let _ be lambda labelled {d: (Dict U8 U8) be [1u8 = 2u8]} returns r: (Dict U8 U8) do return d endlambda endlet\n  \
+                    let _ = lambda {d: (Dict U8 U8) = [1u8 = 2u8]} r: (Dict U8 U8) do return d endlambda\n  \
                     (assert.true true)\n\
                   endtest\n";
     let corpus = scratch(
@@ -468,20 +468,20 @@ fn interface_values_are_equal_by_held_type_and_held_value() {
     let source = "use @std.assert\n\
                   \n\
                   test \"one type\" do\n  \
-                    let a: Any be 7u8 endlet\n  \
-                    let b: Any be 7u8 endlet\n  \
+                    let a: Any = 7u8\n  \
+                    let b: Any = 7u8\n  \
                     (assert.equal a b)\n\
                   endtest\n\
                   \n\
                   test \"one type differs\" do\n  \
-                    let c: Any be 7u8 endlet\n  \
-                    let d: Any be 8u8 endlet\n  \
+                    let c: Any = 7u8\n  \
+                    let d: Any = 8u8\n  \
                     (assert.equal c d)\n\
                   endtest\n\
                   \n\
                   test \"other type\" do\n  \
-                    let e: Any be 0u8 endlet\n  \
-                    let f: Any be void endlet\n  \
+                    let e: Any = 0u8\n  \
+                    let f: Any = void\n  \
                     (assert.equal e f)\n\
                   endtest\n";
     let corpus = scratch(
@@ -492,7 +492,7 @@ fn interface_values_are_equal_by_held_type_and_held_value() {
             (
                 "one type differs",
                 Item::Unequal(
-                    "assert.equal(c d)",
+                    "(assert.equal c d)",
                     held("@u8", "7u8"),
                     held("@u8", "8u8"),
                 ),
@@ -518,12 +518,12 @@ fn interface_values_are_equal_by_held_type_and_held_value() {
 fn a_world_grant_hidden_in_a_collection_has_no_encoding() {
     let source = "use @std.assert\nuse @std.test.TestWorld\n\
         test \"sealed\" {world: TestWorld} do\n\
-          let hidden: Any be [world] endlet\n\
+          let hidden: Any = [world]\n\
           (assert.equal hidden hidden)\nendtest\n";
     let corpus = scratch(
         "V2-PROJECT-test-hidden-grant",
         source,
-        &[("sealed", Item::Unobservable("assert.equal(hidden hidden)"))],
+        &[("sealed", Item::Unobservable("(assert.equal hidden hidden)"))],
         "@command.testFailed",
     );
     let judgment = judge(only(&corpus), Executor::Interpreter, observe);
@@ -952,7 +952,7 @@ const GENERIC: &str = "use @std.assert\n\
                        \n\
                        fn same(T)\n  \
                          takes {expected: T actual: T}\n  \
-                         returns done: Void\n  \
+                         {} done: Void\n  \
                          given {T: Encodable}\n  \
                          do\n    \
                            (assert.equal expected actual)\n    \
@@ -962,7 +962,7 @@ const GENERIC: &str = "use @std.assert\n\
                        test \"points\" {} do (same (Point x = 1i32 y = 2i32) (Point x = 2i32 y = 2i32)) endtest\n\
                        \n\
                        test \"held\" do\n  \
-                         let held: Any be lambda takes {v: I32} returns r: I32 do return v endlambda endlet\n  \
+                         let held: Any = lambda {v: I32} r: I32 do return v endlambda\n  \
                          (same held held)\n\
                        endtest\n\
                        \n\
@@ -995,12 +995,12 @@ fn a_generic_comparison_is_rendered_at_its_type_at_run_time() {
             (
                 "points",
                 Item::Unequal(
-                    "assert.equal(expected actual)",
+                    "(assert.equal expected actual)",
                     point(1, 2),
                     point(2, 2),
                 ),
             ),
-            ("held", Item::Unobservable("assert.equal(expected actual)")),
+            ("held", Item::Unobservable("(assert.equal expected actual)")),
             ("numbers", Item::Passed),
         ],
         "@command.testFailed",
@@ -1176,19 +1176,19 @@ fn rejects_replay(id: &str, label: &str, expected: &[(&str, u64)]) {
 fn assertion_values_report_the_invocation_that_failed() {
     let source = r#"use @std.assert
 
-fn check takes {predicate: (Fn {Bool} Void)} returns done: Void do
+fn check {predicate: (Fn {Bool} Void)} done: Void do
     (predicate false)
     return (predicate true)
 endfn
 
-fn inner takes {flag: Bool} returns done: Void do
+fn inner {flag: Bool} done: Void do
     (assert.true flag)
     return void
 endfn
 
 test "tail" {} do (check assert.false) endtest
 test "direct" {} do
-    let invoke: (Fn {Bool} Void) be inner endlet
+    let invoke: (Fn {Bool} Void) = inner
     (invoke false)
 endtest
 "#;
@@ -1196,7 +1196,7 @@ endtest
         "V2-PROJECT-test-root-assertion-values",
         source,
         &[
-            ("tail", Item::Failed("assert.false", "predicate(true)")),
+            ("tail", Item::Failed("assert.false", "(predicate true)")),
             ("direct", Item::Failed("assert.true", "assert.true(flag)")),
         ],
         "@command.testFailed",

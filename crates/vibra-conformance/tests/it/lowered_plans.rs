@@ -174,9 +174,9 @@ fn the_reference_keeps_the_rounds_of_the_demo_flat() {
         let [few, demo] = [100, 1_000].map(|rounds| {
             let core = format!(
                 "use @app.ticks
-                fn onward takes {{round: ticks.Round remaining: U64}} returns text: Str
+                fn onward {{round: ticks.Round remaining: U64}} text: Str
                   do return (ticks.count round remaining) endfn
-                fn sample returns text: Str
+                fn sample {{}} text: Str
                   do return (ticks.count (ticks.Round run = onward) {rounds}u64) endfn"
             );
             let (_capture, entry) =

@@ -1183,7 +1183,7 @@ relations hold for the executable whose bytes are the ASCII text
 claim, witness, launch record, origin table, object, and archive digests are
 synthetic, its closure and settings are shortened, and its pins are those of
 no release. Its manifest digest is
-`sha256:faf78a52b86056e08b1870f7baa6e6a9680117a2959cb0a01995d3647bc30149`.
+`sha256:e8f760f939655518c0f296d657868adf52489f53af608ce6094c37e36bb818b7`.
 
 ```vibon
 {
@@ -1198,7 +1198,7 @@ no release. Its manifest digest is
     policy = "scopePolicyV1"
     registry = {major = 2u32 minor = 0u32}
   }
-  revision = "sha256:c017fb5445c251e6a68139630a989ef4f8ec0c49551b8690bb57ea613faafaa0"
+  revision = "sha256:c42c9f47eb59553d9022647c4581b7cfc47faaaf10b5a5c9689ff31c2f7bac92"
   target = @hello
   triple = "x86_64-pc-windows-msvc"
   sources = [
@@ -1325,7 +1325,7 @@ no release. Its manifest digest is
       digest = "sha256:c4eb738fc8fbb6120ed9e3e539dde0bfef83ed892ae22c5fad2da161fc050412"
     }
   ]
-  semanticIdentity = "sha256:122878e9e68e6c8d16916c51155843a820efbb2e59991fb23dd3d2810a7ab5b3"
+  semanticIdentity = "sha256:32f17e8333255b92534bc951ef9008a253458dcf39292366463bbd92523d9ddf"
   artifactIdentity = "sha256:c4eb738fc8fbb6120ed9e3e539dde0bfef83ed892ae22c5fad2da161fc050412"
 }
 ```

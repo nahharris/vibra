@@ -180,15 +180,19 @@ use @std.assert
 
 use @hello.greeting
 
-test "greets by name"
+test "greets by name" {}
   do
-    assert.equal("Hello, Ada!" greeting.message(greeting.Greeting.named(name: "Ada")))
+    (
+      assert.equal
+      "Hello, Ada!"
+      (greeting.message (greeting.Greeting.named name = "Ada"))
+    )
 endtest
 ```
 
 You can store an assertion in a local or pass it to a helper. For example,
-after `let check: Fn({Bool} Void) be assert.true endlet`, a failing
-`check(false)` points to that call and names `assert.true`.
+after `let check: (Fn {Bool} Void) = assert.true`, a failing
+`(check false)` points to that call and names `assert.true`.
 
 Tests run on the interpreter. Selected tests are checked before execution
 and each test runs in a fresh fake world. When testing operations, receive

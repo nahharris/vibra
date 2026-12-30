@@ -1,17 +1,16 @@
-type Greeting
-  = enum {world: {}
-  named: {name: Str}}
+type Greeting = enum {world: {} named: {name: Str}}
   visibility @public
 endtype
 
-fn message
-  {greeting: Greeting} text: Str
+fn message {greeting: Greeting} text: Str
   visibility @public
   do
     return match greeting
       case (Greeting.world) do
-        "Hello, world!" endcase
+        "Hello, world!"
+      endcase
       case (Greeting.named name = name) do
-        (Str.concat "Hello, " (Str.concat name "!")) endcase
+        (Str.concat "Hello, " (Str.concat name "!"))
+      endcase
     endmatch
 endfn
