@@ -45,10 +45,7 @@ fn data(text: &str) -> String {
 
 #[test]
 fn layout_inside_a_part_is_removed() {
-    assert_eq!(
-        source("let a: Atom = @a.( 1 )"),
-        "let a: Atom = @a.(1)\n"
-    );
+    assert_eq!(source("let a: Atom = @a.( 1 )"), "let a: Atom = @a.(1)\n");
     assert_eq!(
         source("let a: Atom = @a.({ k = 1 })"),
         "let a: Atom = @a.({k = 1})\n"
@@ -81,7 +78,7 @@ fn an_atom_is_printed_as_its_canonical_text() {
 fn a_comment_inside_a_part_moves_before_the_atom() {
     assert_eq!(
         source("let a: Atom = @a.( // one\n  1 )"),
-        "let a: Atom be\n  // one\n  @a.(1)\nendlet\n"
+        "let a: Atom =\n  // one\n  @a.(1)\n"
     );
     assert_eq!(
         data("[@a.( // one\n 1 ) 2]"),

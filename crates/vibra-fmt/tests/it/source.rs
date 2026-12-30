@@ -62,7 +62,7 @@ fn a_recovered_document_is_returned_byte_for_byte() {
     for input in [
         "use @a\n???\nuse @b",
         "use @std.io endfn",
-        "use  @a  as  where  enduse",
+        "use  @a  as  await  enduse",
         "fn f {} r: I32 do match x endfn",
         "fn f   {} r: I32 endfn",
         "(defn main () void void)",
@@ -86,23 +86,19 @@ fn a_callable_is_laid_out_section_by_section() {
         );
         format(text)
     };
-    let canonical = "fn splitCents\n  {total: Cents parts: I32 roundUp: Bool = false} shares: (Result (List Cents) SplitError)\n  requires (Ordered.greaterOrEqual parts 1i32)\n    else (Result.err error = (SplitError.noParts))\n  do\n    return (Result.ok value = (divide total parts roundUp = roundUp))\nendfn\n";
+    let canonical = "fn splitCents {total: Cents parts: I32 roundUp: Bool = false} shares: (Result (List Cents) SplitError)\n  requires (Ordered.greaterOrEqual parts 1i32)\n    else (Result.err error = (SplitError.noParts))\n  endrequires\n  do\n    return (Result.ok value = (divide total parts roundUp = roundUp))\nendfn\n";
     assert_eq!(valid(canonical), canonical);
     assert_eq!(
-        valid(
-            "fn next {value: I32} r: I32 do return (I32.add value 1i32) endfn"
-        ),
-        "fn next\n  {value: I32} r: I32\n  do\n    return (I32.add value 1i32)\nendfn\n"
+        valid("fn next {value: I32} r: I32 do return (I32.add value 1i32) endfn"),
+        "fn next {value: I32} r: I32\n  do\n    return (I32.add value 1i32)\nendfn\n"
     );
     assert_eq!(
-        valid(
-            "let f: (Fn {I32} I32) = lambda {x: I32} r: I32 do return x endlambda"
-        ),
-        "let f: (Fn {I32} I32) be\n  lambda\n    {x: I32} r: I32\n    do\n      return x\n  endlambda\nendlet\n"
+        valid("let f: (Fn {I32} I32) = lambda {x: I32} r: I32 do return x endlambda"),
+        "let f: (Fn {I32} I32) =\n  lambda {x: I32} r: I32\n    do\n      return x\n  endlambda\n"
     );
     assert_eq!(
         valid("test \"adds\" {world: World} do return void endtest"),
-        "test \"adds\"\n  takes {world: World}\n  do\n    return void\nendtest\n"
+        "test \"adds\" {world: World}\n  do\n    return void\nendtest\n"
     );
 }
 
@@ -117,13 +113,13 @@ fn a_block_in_a_guard_stays_in_the_guard() {
     };
     assert_eq!(
         valid("fn f {} r: Void requires block true endblock do return void endfn"),
-        "fn f\n  {} r: Void\n  requires block true endblock\n  do\n    return void\nendfn\n"
+        "fn f {} r: Void\n  requires block true endblock\n  do\n    return void\nendfn\n"
     );
     assert_eq!(
         valid(
-            "fn f {} r: Void ensures ready else block false endblock do return void endfn"
+            "fn f {} r: Void ensures ready else block false endblock endensures do return void endfn"
         ),
-        "fn f\n  {} r: Void\n  ensures ready else block false endblock\n  do\n    return void\nendfn\n"
+        "fn f {} r: Void\n  ensures ready else block false endblock endensures\n  do\n    return void\nendfn\n"
     );
     // A block that holds a `let` is multi-line: its opener line, its body
     // one step in, and `enddo` at the opener line's indentation.
@@ -131,6 +127,6 @@ fn a_block_in_a_guard_stays_in_the_guard() {
         valid(
             "fn f {} r: Void requires block let a = (computeTheGuardValue first second third) a endblock do return void endfn"
         ),
-        "fn f\n  {} r: Void\n  requires block\n    let a = (computeTheGuardValue first second third)\n    a\n  endblock\n  do\n    return void\nendfn\n"
+        "fn f {} r: Void\n  requires block\n    let a = (computeTheGuardValue first second third)\n    a\n  endblock\n  do\n    return void\nendfn\n"
     );
 }

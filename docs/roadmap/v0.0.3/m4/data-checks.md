@@ -204,7 +204,10 @@ still treated clause words as reserved. Switched three reserved-name
 negatives to `type` and tested reading `visibility` as a binding in a
 function body. After updating token classifications, all 216 source
 cases passed together. The formatter corpus idempotence test passed.
-Dedicated layout tests still require migration.
+After the layout migration, `cargo test --offline -p vibra-fmt` passed
+all 21 unit and 65 integration tests. Refreshed five changed declaration
+layouts, checked a second formatting pass and reran all 77 SRC-DECL
+cases with the rebuilt conformance library. All passed.
 
 ## Remaining checks
 

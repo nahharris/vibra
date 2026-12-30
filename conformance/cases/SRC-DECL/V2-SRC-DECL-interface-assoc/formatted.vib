@@ -1,3 +1,4 @@
-interface Iter do
-  type Item
+interface Iter
+  do
+    type Item
 endinterface

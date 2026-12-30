@@ -16,11 +16,11 @@ use vibra_syntax::{CstNode, Document, SyntaxKind, parse_source};
 
 /// The `@witness.v2` vector's body, as the formatter lays it out.
 const VECTOR: &str =
-    "proc main\n  {} code: ExitCode\n  do\n    return ExitCode(0u8)\nendproc\n";
+    "proc main\n  {} code: ExitCode\n  do\n    return (ExitCode 0u8)\nendproc\n";
 
 /// Its canonical text, as the chapter writes it.
 const VECTOR_TEXT: &str =
-    "proc main {} code: ExitCode do return ExitCode(0u8) endproc";
+    "proc main {} code: ExitCode do return (ExitCode 0u8) endproc";
 
 /// `source` read as a source document, which MUST have no diagnostic.
 fn read(source: &str) -> Document {
@@ -87,16 +87,16 @@ fn the_witness_vectors_body() {
 
 #[test]
 fn a_comment_is_dropped() {
-    let commented = "proc main\n  {} code: ExitCode\n  do // note\n    return ExitCode(0u8)\nendproc\n";
+    let commented = "proc main\n  {} code: ExitCode\n  do // note\n    return (ExitCode 0u8)\nendproc\n";
     assert_eq!(text_of(commented), VECTOR_TEXT);
-    let own_line = "// before\nproc main\n  {} code: ExitCode\n  do\n    // note\n    return ExitCode(0u8)\nendproc // after\n";
+    let own_line = "// before\nproc main\n  {} code: ExitCode\n  do\n    // note\n    return (ExitCode 0u8)\nendproc // after\n";
     assert_eq!(text_of(own_line), VECTOR_TEXT);
 }
 
 #[test]
 fn layout_is_dropped() {
     assert_eq!(text_of(VECTOR_TEXT), VECTOR_TEXT);
-    let spread = "proc main\n\n\n\n  {} code: ExitCode\n\n\n\n  do\n\n\n\n    return ExitCode(0u8)\n\n\n\nendproc";
+    let spread = "proc main\n\n\n\n  {} code: ExitCode\n\n\n\n  do\n\n\n\n    return (ExitCode 0u8)\n\n\n\nendproc";
     assert_eq!(text_of(spread), VECTOR_TEXT);
     let crlf = VECTOR.replace('\n', "\r\n");
     assert_eq!(text_of(&crlf), VECTOR_TEXT);
@@ -107,7 +107,7 @@ fn layout_is_dropped() {
 /// text, which is the formatter's token sequence, does too.
 #[test]
 fn a_doc_string_stays() {
-    let written = r#"fn f doc """d""" {} n: I32 do return 1i32 endfn"#;
+    let written = r#"fn f {} n: I32 doc """d""" do return 1i32 endfn"#;
     let expected = r#"fn f {} n: I32 doc """d""" do return 1i32 endfn"#;
     assert_eq!(text_of(written), expected);
     assert_eq!(text_of(expected), expected);
@@ -139,15 +139,15 @@ fn doc_indentation_differs() {
 
 #[test]
 fn brackets_and_colons() {
-    let document = read("type R of { a : I32 b : Str } endtype");
+    let document = read("type R = { a : I32 b : Str }");
     let record = first_of(document.root().expect("a tree"), SyntaxKind::RecordType);
     assert_eq!(
         canonical_text(&document, record).as_deref(),
         Some("{a: I32 b: Str}")
     );
     assert_eq!(
-        text_of("type R of { a : I32 b : Str } endtype"),
-        "type R of {a: I32 b: Str} endtype"
+        text_of("type R = { a : I32 b : Str }"),
+        "type R = {a: I32 b: Str}"
     );
 }
 
@@ -186,7 +186,7 @@ fn a_line_ending_inside_a_string() {
 
 #[test]
 fn an_expression_node() {
-    let source = "fn f\n  {x: I32} r: I32\n  requires Ordered.greater( x  0i32 ) // positive\n  do\n    return x\nendfn\n";
+    let source = "fn f\n  {x: I32} r: I32\n  requires (Ordered.greater  x  0i32 ) // positive\n  do\n    return x\nendfn\n";
     let document = read(source);
     let requires = first_of(document.root().expect("a tree"), SyntaxKind::Requires);
     let predicate: Vec<&CstNode> = requires
@@ -202,7 +202,7 @@ fn an_expression_node() {
     };
     assert_eq!(
         canonical_text(&document, predicate).as_deref(),
-        Some("Ordered.greater(x 0i32)")
+        Some("(Ordered.greater x 0i32)")
     );
 }
 
@@ -216,12 +216,11 @@ fn an_atom_with_value_parts() {
 
 #[test]
 fn an_atom_with_an_escape() {
-    let escaped =
-        text_of(r#"fn h {} r: Str do return f(@a."\u{41}" "\u{41}") endfn"#);
-    let plain = text_of(r#"fn h {} r: Str do return f(@a."A" "\u{41}") endfn"#);
+    let escaped = text_of(r#"fn h {} r: Str do return (f @a."\u{41}" "\u{41}") endfn"#);
+    let plain = text_of(r#"fn h {} r: Str do return (f @a."A" "\u{41}") endfn"#);
     assert_eq!(
         escaped,
-        r#"fn h {} r: Str do return f(@a."A" "\u{41}") endfn"#
+        r#"fn h {} r: Str do return (f @a."A" "\u{41}") endfn"#
     );
     assert_eq!(escaped, plain);
 }
@@ -249,7 +248,7 @@ fn surviving(
 #[test]
 fn origin_to_ordinal() {
     let written =
-        "proc p performs {} {} r: Atom do return f(@a.\"\\u{41}\" x) endproc";
+        "proc p {} r: Atom performs {} do return (f @a.\"\\u{41}\" x) endproc";
     let document = read(written);
     let node = declaration(&document);
     let ordinals = canonical_ordinals(&document, node).expect("ordinals");
@@ -281,9 +280,9 @@ fn origin_to_ordinal() {
     let canonical = canonical_text(&document, node).expect("a text");
     assert_eq!(
         canonical,
-        "proc p {} r: Atom do return f(@a.\"A\" x) endproc"
+        "proc p {} r: Atom do return (f @a.\"A\" x) endproc"
     );
-    assert_eq!(name.0, 11, "{before:?}");
+    assert_eq!(name.0, 12, "{before:?}");
 }
 
 #[test]
@@ -332,11 +331,11 @@ fn sources_below(directory: &Path, found: &mut Vec<PathBuf>) {
 /// The `impl` targets `fragment` is checked against beside the corpus: a
 /// comment inside a target, odd layout, and an escaped atom part.
 const TARGETS: [&str; 5] = [
-    "type T of U8\n  impl (Feed // c\n U8)\n  endimpl\nendtype\n",
-    "type T of U8\n  impl (Feed U8 )\n  endimpl\nendtype\n",
-    "type T of U8\n  impl (Feed @\"\\u{41}\")\n  endimpl\nendtype\n",
-    "type T of U8\n  impl (Feed @\"a  b\")\n  endimpl\n  impl (Feed @\"a b\")\n  endimpl\nendtype\n",
-    "type T of U8\n  impl (From {a : I32  b : U8} )\n  endimpl\nendtype\n",
+    "type T = U8 do\n  impl (Feed // c\n U8)\nendtype\n",
+    "type T = U8 do\n  impl (Feed U8 )\nendtype\n",
+    "type T = U8 do\n  impl (Feed @\"\\u{41}\")\nendtype\n",
+    "type T = U8 do\n  impl (Feed @\"a  b\")\n  impl (Feed @\"a b\")\nendtype\n",
+    "type T = U8 do\n  impl (From {a : I32  b : U8} )\nendtype\n",
 ];
 
 /// The canonical text of a type-expression node equals the one rule over the
