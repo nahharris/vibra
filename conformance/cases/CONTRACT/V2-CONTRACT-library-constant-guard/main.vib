@@ -1,6 +1,6 @@
-type Positive of I32
+type Positive = I32
   invariant lambda {n: I32} ok: Bool do return (Ordered.greater n 0i32) endlambda
-  else {(Bytes [1u8]) (Str ['é'])}
+  else {(Bytes [1u8]) (Str ['é'])} endinvariant
 endtype
 fn main {} r: U8 do
   match (Positive 0i32)

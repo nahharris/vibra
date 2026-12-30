@@ -20,7 +20,7 @@ use @gatePure.paths
 
 // What reading the notes found: the line count of each note read, in listing
 // order; the lines for standard output; and the lines for the log.
-type Tally of {counts: (List U64) shown: Str logged: Str}
+type Tally = {counts: (List U64) shown: Str logged: Str}
   visibility @public
 endtype
 

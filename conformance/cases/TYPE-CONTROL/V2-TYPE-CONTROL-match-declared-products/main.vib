@@ -11,4 +11,4 @@ fn again {n: U8} r: U8 do
   let x = (again n)
   return x
 endfn
-type Duo of {U8 (Option U8)} endtype
+type Duo = {U8 (Option U8)}

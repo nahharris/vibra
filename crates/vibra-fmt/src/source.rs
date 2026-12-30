@@ -160,10 +160,7 @@ fn typed_rank(node: &CstNode, text: &str) -> Option<(usize, bool)> {
             .map_or("", |keyword| keyword.text(text))
     };
     match node.kind() {
-        SyntaxKind::ReservedWord if node.text(text) == "of" => {
-            Some((section_rank("of")?, true))
-        }
-        SyntaxKind::Case => Some((section_rank("of")?, false)),
+        SyntaxKind::ReservedWord if node.text(text) == "do" => Some((TYPE_MEMBERS,false)),
         SyntaxKind::TypeParams | SyntaxKind::Given
         | SyntaxKind::Where
         | SyntaxKind::Visibility
@@ -245,6 +242,11 @@ pub(crate) fn declaration<'a>(
     comments: &mut Comments,
     next: &mut Vec<Work<'a>>,
 ) -> Option<()> {
+    if matches!(node.kind(),SyntaxKind::TypeDecl|SyntaxKind::InterfaceDecl|SyntaxKind::Impl|SyntaxKind::AssocType|SyntaxKind::AssocChoice|SyntaxKind::FnDecl|SyntaxKind::ProcDecl)
+        && vibra_syntax::source::Construct::new(node,text).is_some_and(|c| c.closer().is_none()) {
+        next.push(Work::Tokens(vec![node]));
+        return Some(());
+    }
     match node.kind() {
         SyntaxKind::TypeDecl
         | SyntaxKind::InterfaceDecl
@@ -579,19 +581,7 @@ fn typed_unit<'a>(unit: &Unit<'a>, text: &str) -> Option<Vec<Work<'a>>> {
     let first = *unit.nodes.first()?;
     let mut steps = Vec::new();
     match first.kind() {
-        SyntaxKind::ReservedWord => {
-            steps.extend(word(first, "of "));
-            steps.push(Work::Type(unit.nodes.get(1..)?.to_vec()));
-        }
-        SyntaxKind::Case => {
-            let (record, name): (Vec<&CstNode>, Vec<&CstNode>) = significant(first)
-                .into_iter()
-                .partition(|child| child.kind() == SyntaxKind::RecordType);
-            steps.push(Work::Tokens(name));
-            if !record.is_empty() {
-                steps.extend([emit(Item::Text(" ".to_owned())), Work::Type(record)]);
-            }
-        }
+        SyntaxKind::ReservedWord => steps.extend(token(first,text)),
         SyntaxKind::Given | SyntaxKind::TypeParams => steps.push(Work::Tokens(vec![first])),
         SyntaxKind::Where => {
             let items = significant(first);
@@ -609,7 +599,9 @@ fn typed_unit<'a>(unit: &Unit<'a>, text: &str) -> Option<Vec<Work<'a>>> {
                 consequence.and_then(<[_]>::split_first)
             {
                 steps.extend(word(else_word, " else "));
-                steps.push(Work::Expr(consequence.to_vec()));
+                let (closer, value) = consequence.split_last()?;
+                steps.push(Work::Expr(value.to_vec()));
+                steps.extend(word(closer, " endinvariant"));
             }
         }
         SyntaxKind::AssocType

@@ -78,10 +78,10 @@ fn view
 endfn
 
 // A memory-only model holding one text, whose narrowing members return it.
-type Memory of {text: Str}
+type Memory = {text: Str}
   visibility @public
-  impl DirReadText
-    proc read
+  do impl DirReadText
+    do proc read
       {grant: Self at: RelativePath} outcome: (Result Str FsError)
       do
         return (Result.ok value = grant.text)
@@ -106,10 +106,10 @@ endtype
 
 // A grant-backed model: it reads through the grant it holds and forwards
 // each narrowing to it.
-type Forward of {inner: DirReadText}
+type Forward = {inner: DirReadText}
   visibility @public
-  impl DirReadText
-    proc read
+  do impl DirReadText
+    do proc read
       {grant: Self at: RelativePath} outcome: (Result Str FsError)
       do
         return await (DirReadText.read grant.inner at)

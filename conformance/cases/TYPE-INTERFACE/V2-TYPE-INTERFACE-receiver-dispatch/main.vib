@@ -1,15 +1,14 @@
 fn main {} r: {Str Str} do return {(Printable.render (User name = "Ada" id = (UserId 1u64))) (Printable.render (Celsius 21i32))} endfn
 
 interface Printable
-  fn render
+  do fn render
     {value: Self} text: Str
-  endfn
 endinterface
-type UserId of U64 endtype
+type UserId = U64
 
-type User of {name: Str id: UserId}
-  impl Printable
-    fn render
+type User = {name: Str id: UserId}
+  do impl Printable
+    do fn render
       {value: Self} text: Str
       do
         let (User name = name id = _) = value
@@ -17,9 +16,9 @@ type User of {name: Str id: UserId}
     endfn
   endimpl
 endtype
-type Celsius of I32
-  impl Printable
-    fn render
+type Celsius = I32
+  do impl Printable
+    do fn render
       {value: Self} text: Str
       do
         return "warm"

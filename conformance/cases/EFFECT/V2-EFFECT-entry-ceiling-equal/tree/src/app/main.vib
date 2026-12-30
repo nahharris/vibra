@@ -1,12 +1,12 @@
 use @std.process.ExitCode
 
 interface Log
-  proc append {log: Self entry: Str} done: Void endproc
+  do proc append {log: Self entry: Str} done: Void
 endinterface
 
-type Memory of {lines: (List Str)}
-  impl Log
-    proc append {log: Self entry: Str} done: Void do return void endproc
+type Memory = {lines: (List Str)}
+  do impl Log
+    do proc append {log: Self entry: Str} done: Void do return void endproc
   endimpl
 endtype
 

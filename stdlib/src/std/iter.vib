@@ -5,10 +5,9 @@
 interface Iter
   role @iter
   visibility @public
-  type Item endtype
+  do type Item
   fn next
     {value: Self} step: (Option {Item Self})
-  endfn
   fn map
     {value: Self f: (Fn {Item} Out)} mapped: (Iter Item = Out) generic {Out}
     do
@@ -85,11 +84,11 @@ fn compareLexicographic
     endmatch
 endfn
 
-type MappedIter generic {In Out} of {source: (Iter Item = In) f: (Fn {In} Out)}
+type MappedIter = {source: (Iter Item = In) f: (Fn {In} Out)} generic {In Out}
   visibility @public
   representation @private
-  impl Iter
-    type Item of Out endtype
+  do impl Iter
+    do type Item = Out
     fn next
       {value: Self} step: (Option {Item Self})
       do
@@ -102,11 +101,11 @@ type MappedIter generic {In Out} of {source: (Iter Item = In) f: (Fn {In} Out)}
   endimpl
 endtype
 
-type FilteredIter generic {T} of {source: (Iter Item = T) keep: (Fn {T} Bool)}
+type FilteredIter = {source: (Iter Item = T) keep: (Fn {T} Bool)} generic {T}
   visibility @public
   representation @private
-  impl Iter
-    type Item of T endtype
+  do impl Iter
+    do type Item = T
     fn next
       {value: Self} step: (Option {Item Self})
       do
@@ -124,11 +123,11 @@ type FilteredIter generic {T} of {source: (Iter Item = T) keep: (Fn {T} Bool)}
   endimpl
 endtype
 
-type SkippedIter generic {T} of {source: (Iter Item = T) count: U64}
+type SkippedIter = {source: (Iter Item = T) count: U64} generic {T}
   visibility @public
   representation @private
-  impl Iter
-    type Item of T endtype
+  do impl Iter
+    do type Item = T
     fn next
       {value: Self} step: (Option {Item Self})
       do
@@ -145,11 +144,11 @@ type SkippedIter generic {T} of {source: (Iter Item = T) count: U64}
   endimpl
 endtype
 
-type TakenIter generic {T} of {source: (Iter Item = T) count: U64}
+type TakenIter = {source: (Iter Item = T) count: U64} generic {T}
   visibility @public
   representation @private
-  impl Iter
-    type Item of T endtype
+  do impl Iter
+    do type Item = T
     fn next
       {value: Self} step: (Option {Item Self})
       do

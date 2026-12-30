@@ -1,6 +1,6 @@
-type Key of U8
-  impl Ordered
-    fn compare
+type Key = U8
+  do impl Ordered
+    do fn compare
       {left: Self right: Self} order: Ordering
       do
         let (Key l) = left

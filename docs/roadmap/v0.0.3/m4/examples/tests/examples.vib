@@ -129,7 +129,7 @@ proc run
     return await (visit input write)
 endproc
 
-type Batch generic {T} of {item: T count: U32}
+type Batch = {item: T count: U32} generic {T}
   where T: Ordered
   invariant lambda
     {raw: {item: T count: U32}} ok: Bool
@@ -140,10 +140,9 @@ endtype
 
 // Current cases use named fields. Response models the proposed anonymous sum.
 type Shape
-  case circle {radius: I32}
-  case rectangle {x: I32 y: I32}
-  case empty
-endtype
+  = enum {circle: {radius: I32}
+  rectangle: {x: I32 y: I32}
+  empty: {}}
 
 fn measure
   {shape: Shape} result: I32
@@ -159,9 +158,8 @@ fn measure
 endfn
 
 type Response
-  case hit {value: I32}
-  case miss
-endtype
+  = enum {hit: {value: I32}
+  miss: {}}
 
 fn readResponse
   {response: Response} result: I32
@@ -204,15 +202,14 @@ endtest
 
 // The proposed associated constant has no counterpart in the current grammar.
 interface Packet
-  type Item endtype
+  do type Item
   fn read
     {packet: Self} result: Item
-  endfn
 endinterface
 
-type Octet of U8
-  impl Packet
-    type Item of U8 endtype
+type Octet = U8
+  do impl Packet
+    do type Item = U8
     fn read
       {packet: Self} result: Item
       do
@@ -273,7 +270,7 @@ test "streams"
     (assert.equal (Str.toUtf8 "hello") output.stdout)
 endtest
 
-type Celsius of I32 endtype
+type Celsius = I32
 
 fn boundary
   {p: Bool v: I32} result: Void
@@ -307,9 +304,9 @@ fn recordTest
     match shape case (Shape.rectangle x = w) do return w endcase case _ do return 0i32 endcase endmatch
 endfn
 
-type Score of I32 endtype
+type Score = I32
 
-type Pair generic {T} of {left: T right: T} endtype
+type Pair = {left: T right: T} generic {T} endtype
 
 fn scores
   {x: I32 y: I32} result: (Pair Score)
@@ -329,21 +326,20 @@ endfn
 
 // Today's grammar selects these keys through a method with a typed operand.
 interface Encoding generic {Unit}
-  fn width
+  do fn width
     {wire: Self sample: Unit} bits: U64
-  endfn
 endinterface
 
-type Wire of U32
-  impl (Encoding U8)
-    fn width
+type Wire = U32
+  do impl (Encoding U8)
+    do fn width
       {wire: Self sample: U8} bits: U64
       do
         return 8u64
     endfn
   endimpl
   impl (Encoding U16)
-    fn width
+    do fn width
       {wire: Self sample: U16} bits: U64
       do
         return 16u64

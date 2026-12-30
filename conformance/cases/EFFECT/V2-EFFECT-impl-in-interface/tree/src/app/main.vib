@@ -1,10 +1,9 @@
 use @app.note.Note
 
 interface Log
-  proc append
+  do proc append
     {log: Self entry: Str} done: Void
-  endproc
   impl Note
-    proc append {log: Self entry: Str} done: Void do return void endproc
+    do proc append {log: Self entry: Str} done: Void do return void endproc
   endimpl
 endinterface

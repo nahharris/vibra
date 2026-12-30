@@ -1,1 +1,1 @@
-interface Source generic {Item} type Item endtype endinterface
+interface Source generic {Item} do type Item endinterface

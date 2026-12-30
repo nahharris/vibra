@@ -1,1 +1,1 @@
-type Box generic {T} of {item: T} where T: Any where T: Ordered endtype
+type Box = {item: T} generic {T} where T: Any where T: Ordered endtype

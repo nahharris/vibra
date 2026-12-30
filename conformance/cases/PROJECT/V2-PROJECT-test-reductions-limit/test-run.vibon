@@ -2,6 +2,6 @@
   format = @testRun.v2
   result = @command.operationalFailure
   tests = [
-    {name = @tests.run."spins" result = @test.exhausted auditTrace = {format = @auditTrace.v2 revision = "sha256:22b8dfdcbc0b02f0b20077d129a01a59ed80e84ce3d068e4f297786970e7a32f" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
+    {name = @tests.run."spins" result = @test.exhausted auditTrace = {format = @auditTrace.v2 revision = "sha256:525970e4fa89eb75a3a87b6f91e21ec11bca4cb3dd88a99be2cc24c92dbc39cf" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
   ]
 }

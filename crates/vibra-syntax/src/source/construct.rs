@@ -66,6 +66,7 @@ struct Frame {
     /// Whether the next token is a name position.
     expect_name: bool,
     initializer: bool,
+    has_tail: bool,
 }
 
 impl Frame {
@@ -180,6 +181,7 @@ impl Matcher<'_> {
             body: false,
             expect_name,
             initializer: false,
+            has_tail: false,
         });
     }
 
@@ -222,6 +224,17 @@ impl Matcher<'_> {
             && colon
             && self.names_before_colon(word)
         {
+            self.leaf(token);
+            return;
+        }
+        if token.kind == TokenKind::Equals && self.stack.last().and_then(Frame::opener_word)==Some("type") {
+            self.start_section(token,false);
+            return;
+        }
+        if word=="do" && let Some(frame)=self.stack.last_mut()
+            && matches!(frame.opener_word(), Some("type" | "interface" | "impl")) {
+            frame.close_section();
+            frame.body=true;
             self.leaf(token);
             return;
         }
@@ -308,6 +321,7 @@ impl Matcher<'_> {
             return;
         };
         frame.close_section();
+        frame.has_tail |= token.kind != TokenKind::Equals;
         frame.section = Some(vec![CstNode::leaf(SyntaxKind::of_token(token.kind), token.span)]);
         frame.body = body;
     }
@@ -348,6 +362,27 @@ impl Matcher<'_> {
             self.close(None);
         }
         self.close(Some(closer));
+    }
+
+    /// Only declarations with a tail own a typed closer. A group or
+    /// nested construct counts once, when it returns to this frame.
+    fn declaration_boundary(&mut self,token:Token,next:&str) {
+        let Some(frame)=self.stack.last() else {return};
+        let Some(opener)=frame.opener_word() else {return};
+        if frame.body || frame.has_tail || next=="." || next=="do" || is_section(next)
+            || matches!(token.kind,TokenKind::Dot|TokenKind::Colon|TokenKind::Equals)
+            || token.span.text(self.text)==Some("enum") {return;}
+        let finished=match opener {
+            "type" if frame.section.is_some()=>frame.section.as_ref().is_some_and(|section|section.first().is_some_and(|n|n.text(self.text)=="=")),
+            "type" | "interface" | "impl"=>frame.section.is_none() && frame.items.len()>1 && next!="=",
+            "fn" | "proc"=>frame.section.is_none() && frame.items.iter().any(|n|n.kind()==SyntaxKind::Punctuation && n.text(self.text)==":"),
+            _=>false,
+        };
+        if !finished {return;}
+        if let Some(mut frame)=self.stack.pop(){
+            frame.close_section();
+            self.target().push(CstNode::interior(construct_kind(opener,frame.top_level),frame.items,frame.opener.start()));
+        }
     }
 
     /// A binding ends with its single initializer. Groups and nested
@@ -475,6 +510,7 @@ pub(crate) fn match_constructs(
                 .iter()
                 .find(|next| !next.kind.is_trivia())
                 .and_then(|next| next.span.text(text)).unwrap_or_default();
+        matcher.declaration_boundary(*token,next);
         matcher.binding_boundary(*token,next);
         if token.kind == TokenKind::Atom && next != "as"
         {

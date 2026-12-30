@@ -1,8 +1,7 @@
 interface Source
   visibility @public
-  fn first
+  do fn first
     {value: Self} item: I32
-  endfn
 endinterface
 
 fn viaParameter

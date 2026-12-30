@@ -1,1 +1,1 @@
-fn f {} r: Void ensures ready else block false endblock do return void endfn
+fn f {} r: Void ensures ready else block false endblock endensures do return void endfn

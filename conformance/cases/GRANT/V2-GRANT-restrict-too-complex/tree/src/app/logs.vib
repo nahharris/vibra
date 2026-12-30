@@ -5,7 +5,7 @@ use @std.fs.FsError
 use @std.fs.RelativePath
 
 // A directory for logs: only this module wraps a grant as one.
-type LogDir of DirWriteText
+type LogDir = DirWriteText
   visibility @public
   representation @private
 endtype

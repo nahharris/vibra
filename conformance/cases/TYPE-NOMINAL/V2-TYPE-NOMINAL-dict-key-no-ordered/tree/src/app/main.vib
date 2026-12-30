@@ -1,3 +1,3 @@
 fn main {} r: I32 do let d = [(Rank 1u8) = 1i32] return 1i32 endfn
 
-type Rank of U8 endtype
+type Rank = U8

@@ -1,4 +1,4 @@
-type Present generic {T} of (Option T)
+type Present = (Option T) generic {T}
   invariant lambda
     {o: (Option T)} ok: Bool
     do
@@ -6,7 +6,7 @@ type Present generic {T} of (Option T)
         case (Option.some value = _) do (Bool.true) endcase
         case (Option.none) do (Bool.false) endcase
       endmatch
-  endlambda else @absent
+  endlambda else @absent endinvariant
 endtype
 
 fn count

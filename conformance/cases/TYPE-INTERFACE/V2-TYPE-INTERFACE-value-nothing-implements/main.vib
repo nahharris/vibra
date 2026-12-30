@@ -1,5 +1,5 @@
 interface Lonely
-  fn weigh {x: Self extra: I32 = 1i32} r: I32 endfn
+  do fn weigh {x: Self extra: I32 = 1i32} r: I32
 endinterface
 fn heaviest {x: (Option Lonely)} r: I32 do
   return match x

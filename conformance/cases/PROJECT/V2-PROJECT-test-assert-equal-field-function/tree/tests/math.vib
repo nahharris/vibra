@@ -3,7 +3,7 @@ use @std.assert
 fn one {} r: I32 do return 1i32 endfn
 
 // A record whose field is a callable.
-type Holder of {run: (Fn {} I32) label: I32} endtype
+type Holder = {run: (Fn {} I32) label: I32}
 
 test "field" {} do
   (assert.equal (Holder run = one label = 1i32) (Holder run = one label = 1i32))

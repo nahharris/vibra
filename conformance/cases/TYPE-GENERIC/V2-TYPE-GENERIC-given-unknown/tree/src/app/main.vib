@@ -1,1 +1,1 @@
-type Box generic {T} of {item: T} where U: Any endtype
+type Box = {item: T} generic {T} where U: Any endtype

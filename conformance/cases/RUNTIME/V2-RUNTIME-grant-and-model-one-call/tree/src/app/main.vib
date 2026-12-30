@@ -14,9 +14,9 @@ use @std.policy.ScopeError
 
 use @std.process.ExitCode
 
-type Model of U8
-  impl DirReadText
-    proc read
+type Model = U8
+  do impl DirReadText
+    do proc read
       {grant: Self at: RelativePath} outcome: (Result Str FsError)
       do
         return (Result.err error = (FsError.notFound))

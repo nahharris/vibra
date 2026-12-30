@@ -1,3 +1,3 @@
-fn f {x: I32} r: I32 requires (even x) else 0i32 do return x endfn
+fn f {x: I32} r: I32 requires (even x) else 0i32 endrequires do return x endfn
 fn even {x: I32} r: Bool do match x case 0i32 do return true endcase case _ do return (odd (I32.sub x 1i32)) endcase endmatch endfn
 fn odd {x: I32} r: Bool do match x case 0i32 do return false endcase case _ do return (even (I32.sub x 1i32)) endcase endmatch endfn

@@ -3,7 +3,7 @@ fn main {} r: U8 do
   return b
 endfn
 
-type Pair of {U8 U8} invariant ordered endtype
+type Pair = {U8 U8} invariant ordered endtype
 
 fn ordered {p: {U8 U8}} ok: Bool do
   let {a b} = p

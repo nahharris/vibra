@@ -10,10 +10,10 @@ fn main {} r: I32 do
   endmatch
 endfn
 
-type Box generic {T} of T
+type Box = T generic {T}
   where T: Ordered
-  impl Ordered
-    fn compare
+  do impl Ordered
+    do fn compare
       {left: Self right: Self} order: Ordering
       do
         let (Box l) = left

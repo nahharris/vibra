@@ -13,4 +13,4 @@ fn again {n: U8} r: U8 do
   let x = (again n)
   return x
 endfn
-type Shape case circle {radius: U8} case pair {inner: (Option U8) other: U8} endtype
+type Shape = enum {circle: {radius: U8} pair: {inner: (Option U8) other: U8}}

@@ -1,4 +1,4 @@
-type Range of {low: U8 high: U8} invariant ordered endtype
+type Range = {low: U8 high: U8} invariant ordered endtype
 
 fn ordered {r: {high: U8 low: U8}} ok: Bool do
   return (Ordered.lessOrEqual r.low r.high)

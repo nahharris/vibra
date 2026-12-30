@@ -3,11 +3,11 @@
 // call; `if` is the short-circuiting form.
 
 type Bool
-  case false
-  case true
+  = enum {false: {}
+  true: {}}
   role @bool
   visibility @public
-  fn not
+  do fn not
     {value: Self} negated: Self
     visibility @public
     do
@@ -37,7 +37,7 @@ type Bool
       endmatch
   endfn
   impl Equatable
-    fn equal
+    do fn equal
       {left: Self right: Self} same: Bool
       do
         match left
@@ -49,7 +49,7 @@ type Bool
     endfn
   endimpl
   impl Ordered
-    fn compare
+    do fn compare
       {left: Self right: Self} order: Ordering
       do
         match left

@@ -8,14 +8,13 @@ fn show
 endfn
 
 interface Printable
-  fn render
+  do fn render
     {value: Self} text: Str
-  endfn
 endinterface
 
-type Box generic {T} of T
-  impl Printable
-    fn render
+type Box = T generic {T}
+  do impl Printable
+    do fn render
       {value: Self} text: Str
       do
         return (show (Box value))

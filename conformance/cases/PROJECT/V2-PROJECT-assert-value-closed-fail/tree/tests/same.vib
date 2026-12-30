@@ -1,6 +1,6 @@
 use @std.assert
 
-type Point of {x: I32 y: I32} endtype
+type Point = {x: I32 y: I32}
 
 fn same {expected: Point actual: Point} done: Void do
     let check: (Fn {Point Point} Void) = assert.equal

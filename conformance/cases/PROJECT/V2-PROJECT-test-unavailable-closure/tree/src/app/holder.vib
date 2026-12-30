@@ -2,7 +2,7 @@
 // this toolchain does not support.
 interface Holder generic {T}
   where T: Iter
-  fn pick
+  do fn pick
     {holder: Self source: T} found: I32
     do
       let _ = (Iter.next source)
@@ -10,10 +10,9 @@ interface Holder generic {T}
   endfn
 endinterface
 
-type Box of I32
+type Box = I32
   visibility @public
-  impl (Holder (List I32))
-  endimpl
+  do impl (Holder (List I32))
 endtype
 
 fn viaHolder

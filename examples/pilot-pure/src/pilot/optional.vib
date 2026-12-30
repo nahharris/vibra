@@ -12,7 +12,7 @@ endfn
 
 fn clampPositive
   {value: I32} clamped: I32
-  requires (Ordered.greater value 0i32) else 0i32
+  requires (Ordered.greater value 0i32) else 0i32 endrequires
   visibility @public
   do
     return value

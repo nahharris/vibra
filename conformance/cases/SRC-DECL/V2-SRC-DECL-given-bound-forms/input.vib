@@ -1,4 +1,4 @@
-type Sorted generic {T I}
-  of {items: I}
+type Sorted
+  = {items: I} generic {T I}
   where T: Ordered where I: (Iter Item = T)
 endtype

@@ -1,9 +1,9 @@
 type PositiveError
-  case nonPositive
+  = enum {nonPositive: {}}
   visibility @public
 endtype
 
-type Positive of I32
+type Positive = I32
   invariant isPositive
   visibility @public
 endtype

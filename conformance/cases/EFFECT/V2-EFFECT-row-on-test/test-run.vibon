@@ -2,6 +2,6 @@
   format = @testRun.v2
   result = @command.ok
   tests = [
-    {name = @tests.run."row" result = @test.passed auditTrace = {format = @auditTrace.v2 revision = "sha256:1923068f0b04a8ad750a6282aea23735598efe649f904949437fefe14c4aea79" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
+    {name = @tests.run."row" result = @test.passed auditTrace = {format = @auditTrace.v2 revision = "sha256:456443fc08f66974c97f0dcb8444bfd84daf95164e6d46114546a67100d9c76c" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
   ]
 }

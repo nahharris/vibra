@@ -3,7 +3,6 @@ fn main {} r: I32 do return 1i32 endfn
 fn two {} r: U8 do return 2u8 endfn
 
 interface Pad
-  fn pad
+  do fn pad
     {value: Self width: U8 = (two)} r: U8
-  endfn
 endinterface

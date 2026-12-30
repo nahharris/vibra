@@ -1,4 +1,4 @@
-type Pair of {U8 U8}
+type Pair = {U8 U8}
   invariant ascending
 endtype
 

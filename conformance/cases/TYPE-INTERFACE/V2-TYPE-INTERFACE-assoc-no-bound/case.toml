@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@name.unknownSymbol"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 75, end = 79 }
+span = { start = 70, end = 74 }

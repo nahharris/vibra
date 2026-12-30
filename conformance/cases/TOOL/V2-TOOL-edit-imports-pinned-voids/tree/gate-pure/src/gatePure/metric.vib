@@ -1,4 +1,4 @@
-type Summary of {notes: U64 lines: U64 longest: U64}
+type Summary = {notes: U64 lines: U64 longest: U64}
   visibility @public
 endtype
 

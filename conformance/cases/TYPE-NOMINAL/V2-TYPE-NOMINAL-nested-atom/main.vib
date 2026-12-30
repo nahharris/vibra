@@ -1,5 +1,5 @@
-type Rank of Atom endtype
-type Box of Rank endtype
+type Rank = Atom
+type Box = Rank
 
 fn main {} r: Box do
   let a = @rank."\u{41}"

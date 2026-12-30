@@ -38,9 +38,9 @@ use @std.fs.DirStat
 
 use @std.fs.RelativePath
 
-type Model of TestWorld
-  impl TestWorld
-    proc directory
+type Model = TestWorld
+  do impl TestWorld
+    do proc directory
       {world: Self files: (Dict RelativePath Str) = [=]} grants: {readBytes: DirReadBytes readText: DirReadText list: DirList writeBytes: DirWriteBytes writeText: DirWriteText stat: DirStat}
       do
         let (Model inner) = world

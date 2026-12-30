@@ -156,7 +156,7 @@ impl<'a> Walker<'_, 'a, '_> {
         for (name, _, _) in view.labelled() {
             self.bind(scope, name, &mut Vec::new());
         }
-        if let Some(guard) = view.requires() {
+        for guard in view.preconditions() {
             self.guard(scope, guard);
         }
         self.frames.push();

@@ -1,4 +1,4 @@
-type User of I32 endtype
+type User = I32
 
 fn make {} u: User do
   let made = (User 3i32)

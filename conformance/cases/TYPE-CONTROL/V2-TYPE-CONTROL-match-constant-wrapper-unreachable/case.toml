@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@pattern.unreachableArm"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 135, end = 145 }
-related = [{ source = "src/app/main.vib", span = { start = 104, end = 109 } }]
+span = { start = 126, end = 136 }
+related = [{ source = "src/app/main.vib", span = { start = 95, end = 100 } }]

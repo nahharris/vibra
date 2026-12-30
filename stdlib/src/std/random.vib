@@ -7,17 +7,17 @@
 use @std.policy.GrantLimits
 
 type RandomError
-  case unavailable
-  case denied
-  case limitExceeded
-  case unsupported
-  case outcomeUnknown
+  = enum {unavailable: {}
+  denied: {}
+  limitExceeded: {}
+  unsupported: {}
+  outcomeUnknown: {}}
   visibility @public
 endtype
 
 interface RandomBytes
   visibility @public
-  proc generate
+  do proc generate
     {grant: Self count: U64} outcome: (Result Bytes RandomError)
     external @host
     symbol "random.generateBytes"

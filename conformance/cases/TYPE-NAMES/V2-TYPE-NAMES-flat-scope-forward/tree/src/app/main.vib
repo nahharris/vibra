@@ -1,2 +1,2 @@
-type A of B endtype
-type B of U8 endtype
+type A = B
+type B = U8

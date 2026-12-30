@@ -1,5 +1,5 @@
 interface Lonely
-  fn weigh {x: Self extra: I32 = 1i32} r: I32 endfn
+  do fn weigh {x: Self extra: I32 = 1i32} r: I32
   fn twice {x: Self} r: I32 do return (I32.add (through x) (Lonely.weigh x)) endfn
 endinterface
 fn through {x: T} r: I32 generic {T} where T: Lonely do return (Lonely.weigh x extra = 2i32) endfn

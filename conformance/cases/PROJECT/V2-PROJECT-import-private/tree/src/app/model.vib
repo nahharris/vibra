@@ -1,1 +1,1 @@
-type Secret of U8 endtype
+type Secret = U8

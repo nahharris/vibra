@@ -1,4 +1,4 @@
-type Box generic {T} of {label: Str item: T} endtype
+type Box = {label: Str item: T} generic {T} endtype
 fn item {box: (Box T)} r: T generic {T} do return box.item endfn
 fn second {first: T pair: {a: U b: T}} r: U generic {T U} do return pair.a endfn
 fn main {} r: {Str U8 U8} do return {(item (Box label = "a" item = "warm")) (item (Box label = "b" item = 7u8)) (second "x" {a = 9u8 b = "y"})} endfn

@@ -1,6 +1,6 @@
-type User of {x: I32}
+type User = {x: I32}
   visibility @public
-  fn nameLength
+  do fn nameLength
     {u: Self} n: User
     visibility @public
     do

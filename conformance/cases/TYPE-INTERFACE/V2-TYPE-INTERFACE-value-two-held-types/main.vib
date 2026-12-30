@@ -1,16 +1,14 @@
 interface Step
-  fn next
+  do fn next
     {value: Self} r: Self
-  endfn
   fn width
     {value: Self} r: U16
-  endfn
   impl U8
-    fn next {value: Self} r: Self do return (U8.add value 1u8) endfn
+    do fn next {value: Self} r: Self do return (U8.add value 1u8) endfn
     fn width {value: Self} r: U16 do return 8u16 endfn
   endimpl
   impl U16
-    fn next {value: Self} r: Self do return (U16.add value 100u16) endfn
+    do fn next {value: Self} r: Self do return (U16.add value 100u16) endfn
     fn width {value: Self} r: U16 do return 16u16 endfn
   endimpl
 endinterface

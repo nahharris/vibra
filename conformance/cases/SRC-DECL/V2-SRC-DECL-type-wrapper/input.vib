@@ -1,1 +1,1 @@
-type Celsius of F64 endtype
+type Celsius = F64

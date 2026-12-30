@@ -1,5 +1,5 @@
 fn f {x: I32} r: I32 requires (Ordered.greater x 0i32) do return x endfn
 fn g {y: I32} r: I32 do return (f y) endfn
-fn h {x: I32} r: I32 ensures (Ordered.greater r 0i32) else 1i32 do return x endfn
-type SmallError case tooLarge endtype
-type Small of I32 invariant lambda {v: I32} ok: Bool do return (Ordered.less v 10i32) endlambda else (SmallError.tooLarge) endtype
+fn h {x: I32} r: I32 ensures (Ordered.greater r 0i32) else 1i32 endensures do return x endfn
+type SmallError = enum {tooLarge: {}}
+type Small = I32 invariant lambda {v: I32} ok: Bool do return (Ordered.less v 10i32) endlambda else (SmallError.tooLarge) endtype

@@ -1,4 +1,4 @@
-type Positive of I32
+type Positive = I32
   invariant isPositive
 endtype
 

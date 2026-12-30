@@ -89,9 +89,9 @@ fn outputAtMost
 endfn
 // A model holding two grants: it reads through `inner`, and its `restrict`
 // returns a model over `spare`, which no narrowing made.
-type Swap of {inner: DirReadText spare: DirReadText}
-  impl DirReadText
-    proc read
+type Swap = {inner: DirReadText spare: DirReadText}
+  do impl DirReadText
+    do proc read
       {grant: Self at: RelativePath} outcome: (Result Str FsError)
       do
         return await (DirReadText.read grant.inner at)

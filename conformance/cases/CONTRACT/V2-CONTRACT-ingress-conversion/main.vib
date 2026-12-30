@@ -1,8 +1,8 @@
-type PositiveError case notPositive endtype
-type Positive of I32
+type PositiveError = enum {notPositive: {}}
+type Positive = I32
   invariant lambda {raw: I32} ok: Bool do return (Ordered.greater raw 0i32) endlambda else (PositiveError.notPositive)
-  impl (TryFrom I32)
-    type Error of PositiveError endtype
+  do impl (TryFrom I32)
+    do type Error = PositiveError
     fn convert {value: I32} converted: (Result Self PositiveError) do return (Positive value) endfn
   endimpl
 endtype

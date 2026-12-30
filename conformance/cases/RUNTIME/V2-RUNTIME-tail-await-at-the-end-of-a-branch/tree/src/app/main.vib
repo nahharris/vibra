@@ -17,14 +17,14 @@ endproc
 
 interface Spin
   visibility @public
-  proc spin {value: Self n: I32 acc: I32} r: I32 endproc
+  do proc spin {value: Self n: I32 acc: I32} r: I32
 endinterface
 
-type Loop of I32
+type Loop = I32
   visibility @public
   representation @public
-  impl Spin
-    proc spin {value: Self n: I32 acc: I32} r: I32 do
+  do impl Spin
+    do proc spin {value: Self n: I32 acc: I32} r: I32 do
       return await (through value n acc)
     endproc
   endimpl

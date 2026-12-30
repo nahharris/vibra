@@ -1,4 +1,4 @@
-type Row of {key: Str amount: I32}
+type Row = {key: Str amount: I32}
   visibility @public
 endtype
 

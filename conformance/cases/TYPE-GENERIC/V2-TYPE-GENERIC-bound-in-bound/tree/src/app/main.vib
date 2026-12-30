@@ -1,9 +1,8 @@
 interface Feed generic {S}
   where S: Ordered
-  fn feed
+  do fn feed
     {x: Self item: S} r: U8
-  endfn
 endinterface
 
-type Plain of U8 endtype
+type Plain = U8
 fn f {x: T} r: U8 generic {T} where T: (Feed Plain) do return 1u8 endfn

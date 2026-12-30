@@ -1,5 +1,5 @@
-type Pair of {left: I32}
-  fn first {pair: Self} r: I32 do
+type Pair = {left: I32}
+  do fn first {pair: Self} r: I32 do
     return (I32.add pair.left 1i32)
   endfn
 endtype

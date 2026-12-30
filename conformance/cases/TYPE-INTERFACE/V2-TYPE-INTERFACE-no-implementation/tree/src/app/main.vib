@@ -1,7 +1,6 @@
 fn main {} r: Str do return (Printable.render 1i32) endfn
 
 interface Printable
-  fn render
+  do fn render
     {value: Self} text: Str
-  endfn
 endinterface

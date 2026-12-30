@@ -1,6 +1,6 @@
-type Offset of I32
-  impl (From I16)
-    fn convert
+type Offset = I32
+  do impl (From I16)
+    do fn convert
       {value: I16} converted: Self
       do
         let n: I32 = (From.convert value)

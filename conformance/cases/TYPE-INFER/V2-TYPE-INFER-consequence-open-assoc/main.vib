@@ -1,8 +1,8 @@
 interface Bag
-  type Item endtype
+  do type Item
   fn items {value: Self n: I32} r: (List Item) requires (Ordered.greater n 0i32) else [] do return [] endfn
 endinterface
-type A of I32
-  impl Bag type Item of U8 endtype endimpl
+type A = I32
+  do impl Bag do type Item = U8 endimpl
 endtype
 fn main {} r: I32 do let l = (Bag.items (A 1i32) 0i32) return 1i32 endfn

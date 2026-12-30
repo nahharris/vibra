@@ -1,4 +1,4 @@
-type Range of {high: U8 low: U8}
+type Range = {high: U8 low: U8}
   invariant ordered
 endtype
 

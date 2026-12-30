@@ -1,6 +1,6 @@
-type User of {name: Str}
+type User = {name: Str}
   visibility @public
-  fn nameLength
+  do fn nameLength
     {user: Self} length: U64
     visibility @public
     do

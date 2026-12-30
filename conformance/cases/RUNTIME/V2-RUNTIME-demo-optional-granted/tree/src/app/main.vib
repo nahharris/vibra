@@ -14,7 +14,7 @@ use @std.process.ExitCode
 
 use @app.ticks
 
-type Job of {step: (Intent U8 {DirReadText DirWriteText})} endtype
+type Job = {step: (Intent U8 {DirReadText DirWriteText})}
 
 fn onward
   {round: ticks.Round remaining: U64} text: Str
@@ -26,7 +26,7 @@ endfn
 // and neither.
 proc append
   {reader: DirReadText writer: DirWriteText at: RelativePath text: Str} code: U8
-  requires (Bool.not (Equatable.equal text "")) else 7u8
+  requires (Bool.not (Equatable.equal text "")) else 7u8 endrequires
   performs {DirReadText DirWriteText}
   do
     let (Result.ok value = before) = await (DirReadText.read reader at) otherwise

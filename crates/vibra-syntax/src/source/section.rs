@@ -92,6 +92,9 @@ impl<'a> Construct<'a> {
     }
 
     fn positional_only(&self) -> bool {
+        if matches!(self.keyword(),"type"|"interface"|"impl"|"fn"|"proc") {
+            return self.node.children().last().is_some_and(|last| last.kind()!=SyntaxKind::Missing && Some(last.text(self.text))!=super::keyword::closer_of(self.keyword()));
+        }
         (self.keyword() == "let" && self.node.children().last().is_some_and(|n| n.kind()!=SyntaxKind::Missing && n.text(self.text)!="endlet"))
             || self.keyword() == "use"
             && self

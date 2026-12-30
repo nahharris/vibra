@@ -3,6 +3,6 @@ use @std.assert
 fn one {} r: I32 do return 1i32 endfn
 
 // A generic wrapper, applied to a callable argument.
-type Box generic {T} of T endtype
+type Box = T generic {T} endtype
 
 test "box" {} do (assert.equal (Box one) (Box one)) endtest

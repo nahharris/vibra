@@ -4,24 +4,24 @@ use @std.fs.FsError
 
 use @std.fs.RelativePath
 
-type Percent of I32
+type Percent = I32
   invariant inBounds
   visibility @public
 endtype
 
-type Item of {name: Str count: U64}
+type Item = {name: Str count: U64}
   visibility @public
 endtype
 
 type Stock
-  case empty
-  case low {remaining: U64}
-  case plenty
+  = enum {empty: {}
+  low: {remaining: U64}
+  plenty: {}}
   visibility @public
 endtype
 
 type StockError
-  case noThreshold
+  = enum {noThreshold: {}}
   visibility @public
 endtype
 
@@ -49,7 +49,7 @@ endfn
 fn level
   {item: Item threshold: U64} stock: (Result Stock StockError)
   requires (Ordered.greater threshold 0u64)
-    else (Result.err error = (StockError.noThreshold))
+    else (Result.err error = (StockError.noThreshold)) endrequires
   visibility @public
   do
     let (Item name = _ count = count) = item

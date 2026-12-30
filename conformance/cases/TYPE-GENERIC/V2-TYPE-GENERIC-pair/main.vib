@@ -1,2 +1,2 @@
-type Box generic {T} of {item: T} endtype
+type Box = {item: T} generic {T} endtype
 fn main {} r: (Box I32) do return (Box item = 1i32) endfn

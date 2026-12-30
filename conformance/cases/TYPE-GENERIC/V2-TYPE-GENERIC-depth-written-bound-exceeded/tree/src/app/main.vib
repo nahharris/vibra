@@ -4,16 +4,16 @@ fn main {} r: U8 do
   return 0u8
 endfn
 interface Grow
-  fn grow {x: Self} r: U8 endfn
+  do fn grow {x: Self} r: U8
 endinterface
 
-type Box generic {E} of {item: E}
-  impl Grow
-    fn grow {x: Self} r: U8 do
+type Box = {item: E} generic {E}
+  do impl Grow
+    do fn grow {x: Self} r: U8 do
       let y = [[[x]]]
       return 0u8
     endfn
   endimpl
 endtype
 
-type Holder generic {T} of {item: T} where T: Grow endtype
+type Holder = {item: T} generic {T} where T: Grow endtype

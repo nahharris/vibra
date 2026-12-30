@@ -1,4 +1,4 @@
-type Flagged generic {T} of {flag: Bool item: T}
+type Flagged = {flag: Bool item: T} generic {T}
   invariant isSet
 endtype
 

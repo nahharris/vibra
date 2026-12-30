@@ -1,1 +1,1 @@
-fn guarded {x: I32} r: I32 requires (Ordered.greater 1i32 0i32) else 0i32 do return x endfn
+fn guarded {x: I32} r: I32 requires (Ordered.greater 1i32 0i32) else 0i32 endrequires do return x endfn

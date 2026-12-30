@@ -1,4 +1,4 @@
-type Big of I32 invariant lambda {raw: I32} ok: Bool do return (f30 raw) endlambda endtype
+type Big = I32 invariant lambda {raw: I32} ok: Bool do return (f30 raw) endlambda endtype
 fn f0 {x: I32} r: Bool do return (Ordered.greater x 0i32) endfn
 fn f1 {x: I32} r: Bool do return (Bool.and (f0 x) (f0 x)) endfn
 fn f2 {x: I32} r: Bool do return (Bool.and (f1 x) (f1 x)) endfn

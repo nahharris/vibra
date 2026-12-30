@@ -189,7 +189,8 @@ pub(super) fn visit_form(
     text: &str,
     sink: &mut Vec<Diagnostic>,
 ) -> (SyntaxKind, Vec<Slot>, usize) {
-    let closer = children.pop();
+    let short = children.last().is_some_and(|n| n.kind()!=SyntaxKind::Missing && !matches!(n.text(text),"endfn"|"endproc"|"endtest"|"endlambda"|"endprocLambda"));
+    let closer = if short { None } else {children.pop()};
     let mut rest = children.into_iter();
     let opener = rest.next();
     let start = opener
@@ -218,7 +219,7 @@ pub(super) fn visit_form(
     if recovered || inner_recovered {
         return (form.node_kind(), slots, span.start());
     }
-    let mut incomplete = level.malformed;
+    let mut incomplete = level.malformed || (short && form.place()!=Place::InterfaceMember);
     match form {
         Form::Callable(_) => {
             incomplete |= !parts.returns;
@@ -378,7 +379,7 @@ impl<'t> Level<'t> {
                 continue;
             }
             let word = item.node.text(self.text);
-            let repeated = word!="where" && parts.seen.contains(&word);
+            let repeated = !matches!(word,"where"|"requires") && parts.seen.contains(&word);
             if !repeated {
                 parts.seen.push(word);
                 if parts.after_do {
@@ -537,6 +538,8 @@ impl<'t> Level<'t> {
             if !self.expr(&mut slots) {
                 self.malformed = true;
             }
+            let closer=if word=="requires" {"endrequires"} else {"endensures"};
+            if self.next_is_word(closer){self.push_next(&mut slots);}else{self.malformed=true;}
         }
         self.strays(&mut slots, &|_, item| item.keyword);
         let invalid = std::mem::replace(&mut self.malformed, outer);

@@ -1,15 +1,15 @@
 fn main {} r: I32 do return 1i32 endfn
 
-type Celsius of I32
-  impl (From I8)
-    fn convert
+type Celsius = I32
+  do impl (From I8)
+    do fn convert
       {value: I8} converted: Self
       do
         return (Celsius (From.convert value))
     endfn
   endimpl
   impl (TryFrom I8)
-    type Error of I32 endtype
+    do type Error = I32
     fn convert
       {value: I8} converted: (Result Self I32)
       do

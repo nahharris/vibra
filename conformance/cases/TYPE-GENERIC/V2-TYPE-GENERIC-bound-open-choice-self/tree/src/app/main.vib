@@ -8,10 +8,9 @@ fn needsU8
 endfn
 
 interface Source
-  type Item endtype
+  do type Item
   fn first
     {value: Self} item: Item
-  endfn
   fn check
     {value: Self} r: Void
     do

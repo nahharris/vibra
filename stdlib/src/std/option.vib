@@ -1,13 +1,13 @@
 // The optional value, which plays the `@option` role: lookups and `try`
 // answer with it.
 
-type Option generic {T}
-  case none
-  case some {value: T}
+type Option
+  = enum {none: {}
+  some: {value: T}} generic {T}
   role @option
   visibility @public
-  impl Iter
-    type Item of T endtype
+  do impl Iter
+    do type Item = T
     fn next
       {value: Self} step: (Option {Item Self})
       do

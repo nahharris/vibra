@@ -1,12 +1,11 @@
 interface Show
-  fn render
+  do fn render
     {value: Self} text: Str
-  endfn
 endinterface
 
-type Name of U8
-  impl Show
-    fn render
+type Name = U8
+  do impl Show
+    do fn render
       {value: Self} text: Str
       do
         return "n"

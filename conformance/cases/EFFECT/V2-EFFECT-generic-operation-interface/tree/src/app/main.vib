@@ -1,15 +1,14 @@
 interface Log
-  proc append
+  do proc append
     {log: Self entry: Str} done: Void
-  endproc
 endinterface
 
 interface Clock
-  proc now {clock: Self} at: I64 endproc
+  do proc now {clock: Self} at: I64
 endinterface
 
 interface Shown
-  fn show {value: Self} text: Str endfn
+  do fn show {value: Self} text: Str
 endinterface
-interface Store generic {T} proc put {s: Self value: T} d: Void endproc endinterface
+interface Store generic {T} do proc put {s: Self value: T} d: Void endinterface
 proc p {a: (Store Str) b: (Store I32)} d: Void performs {Store} do return void endproc

@@ -1,6 +1,6 @@
 fn main {} r: I64 do return (first (splitCents (Cents 10i64) 2i32)) endfn
-type Cents of I64 endtype
-type SplitError case noParts endtype
+type Cents = I64
+type SplitError = enum {noParts: {}}
 fn splitCents {total: Cents parts: I32 roundUp: Bool = false} shares: (Result (List Cents) SplitError) requires (Ordered.greaterOrEqual parts 1i32) else (Result.err error = (SplitError.noParts)) do return (Result.ok value = (divide total parts roundUp = roundUp)) endfn
 fn divide {total: Cents parts: I32 roundUp: Bool = false} shares: (List Cents) do return [total] endfn
 fn first {shares: (Result (List Cents) SplitError)} cents: I64 do match shares case (Result.ok value = [(Cents raw)]) do return raw endcase case (Result.ok value = _) do return -1i64 endcase case (Result.err error = (SplitError.noParts)) do return -2i64 endcase endmatch endfn

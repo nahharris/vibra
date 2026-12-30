@@ -1,28 +1,27 @@
 interface Log
   visibility @public
-  proc append
+  do proc append
     {log: Self entry: Str} done: Void
-  endproc
 endinterface
 
 interface Clock
   visibility @public
-  proc now {clock: Self} at: I64 endproc
+  do proc now {clock: Self} at: I64
 endinterface
 
 interface Shown
-  fn show {value: Self} text: Str endfn
+  do fn show {value: Self} text: Str
 endinterface
 
-type Memory of {lines: (List Str)}
+type Memory = {lines: (List Str)}
   visibility @public
-  impl Log
-    proc append {log: Self entry: Str} done: Void do
+  do impl Log
+    do proc append {log: Self entry: Str} done: Void do
       return void
     endproc
   endimpl
   impl Clock
-    proc now {clock: Self} at: I64 do return 0i64 endproc
+    do proc now {clock: Self} at: I64 do return 0i64 endproc
   endimpl
 endtype
 

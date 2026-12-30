@@ -1,5 +1,5 @@
 interface Log
-  proc emit {m: Self} d: Void endproc
+  do proc emit {m: Self} d: Void
 endinterface
 
 proc loop {} d: Void performs {Log} do

@@ -1,4 +1,4 @@
-type Id of I32
+type Id = I32
   visibility @public
   representation @public
 endtype

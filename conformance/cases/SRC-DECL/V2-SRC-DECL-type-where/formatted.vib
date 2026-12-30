@@ -1,4 +1,4 @@
-type Percent of U8
-  invariant valid else zero
+type Percent = U8
+  invariant valid else zero endinvariant
   visibility @public
 endtype

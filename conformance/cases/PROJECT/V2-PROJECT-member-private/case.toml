@@ -16,4 +16,4 @@ code = "@name.privateAccess"
 level = "@error"
 source = "src/app/main.vib"
 span = { start = 61, end = 67 }
-related = [{ source = "src/app/model.vib", span = { start = 45, end = 51 } }]
+related = [{ source = "src/app/model.vib", span = { start = 47, end = 53 } }]

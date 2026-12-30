@@ -1,6 +1,6 @@
 type GateError
-  case disabled
-  case nonPositive
+  = enum {disabled: {}
+  nonPositive: {}}
   visibility @public
 endtype
 
@@ -18,7 +18,7 @@ endfn
 fn gateAmount
   {enabled: Bool amount: I32} outcome: (Result I32 GateError)
   requires enabled
-  ensures (positiveOk outcome) else (Result.err error = (GateError.nonPositive))
+  ensures (positiveOk outcome) else (Result.err error = (GateError.nonPositive)) endensures
   visibility @public
   do
     return (Result.ok value = amount)

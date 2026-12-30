@@ -1,4 +1,3 @@
-type Box of I32
-  impl Any
-  endimpl
+type Box = I32
+  do impl Any
 endtype

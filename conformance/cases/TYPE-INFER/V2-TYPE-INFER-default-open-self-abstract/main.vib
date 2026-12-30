@@ -1,7 +1,7 @@
 interface Pick
-  fn pick {value: Self other: (Option Self) = (Option.none)} r: I32 endfn
+  do fn pick {value: Self other: (Option Self) = (Option.none)} r: I32
 endinterface
-type A of I32
-  impl Pick fn pick {value: Self other: (Option Self) = (Option.none)} r: I32 do return 5i32 endfn endimpl
+type A = I32
+  do impl Pick do fn pick {value: Self other: (Option Self) = (Option.none)} r: I32 do return 5i32 endfn endimpl
 endtype
 fn main {} r: I32 do return (Pick.pick (A 1i32)) endfn

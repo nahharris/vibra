@@ -1,4 +1,4 @@
-type Range generic {T} of {low: T high: T}
+type Range = {low: T high: T} generic {T}
   where T: Ordered
   invariant ordered
 endtype

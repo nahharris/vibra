@@ -1,6 +1,6 @@
-type Positive of I32 invariant isPositive endtype
+type Positive = I32 invariant isPositive endtype
 fn isPositive {v: I32} r: Bool
-  requires (Ordered.greater v 100i32) else true
+  requires (Ordered.greater v 100i32) else true endrequires
   do return (Ordered.greater v 0i32)
 endfn
 fn pos {x: I32} r: I32

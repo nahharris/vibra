@@ -1,4 +1,4 @@
-type A of {x: T}
+type A = {x: T}
   where T: Any
   visibility @public
 endtype

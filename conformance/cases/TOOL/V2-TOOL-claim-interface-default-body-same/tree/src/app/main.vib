@@ -1,5 +1,5 @@
 interface P
-  fn render {value: Self} t: Str endfn
+  do fn render {value: Self} t: Str
   fn label
     {value: Self} t: Str
     do

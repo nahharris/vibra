@@ -2,11 +2,10 @@ use @app.model.Pair
 
 interface Display
   visibility @public
-  fn render
+  do fn render
     {value: Self} text: Str
-  endfn
   impl Pair
-    fn render
+    do fn render
       {value: Self} text: Str
       do
         return "pair"

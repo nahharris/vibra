@@ -3,11 +3,11 @@ fn main {} r: U8 do
   let w = (Flagged flag = (Bool.true) item = v)
   return 0u8
 endfn
-type Flagged generic {T} of {flag: Bool item: T}
+type Flagged = {flag: Bool item: T} generic {T}
   invariant lambda {f: {flag: Bool item: T}} ok: Bool do return (keep (Wrap inner = f)) endlambda
 endtype
 
-type Wrap generic {U} of {inner: U} endtype
+type Wrap = {inner: U} generic {U} endtype
 
 fn keep {x: K} ok: Bool generic {K} do
   return true

@@ -6,17 +6,17 @@ fn main
 endfn
 
 interface Pick
-  fn pick
+  do fn pick
     {x: Self item: T} r: T generic {T}
     where T: Ordered
   endfn
 endinterface
 
-type Plain of U8 endtype
+type Plain = U8
 
-type Box of U8
-  impl Pick
-    fn pick
+type Box = U8
+  do impl Pick
+    do fn pick
       {x: Self item: T} r: T generic {T}
       where T: Ordered
       do

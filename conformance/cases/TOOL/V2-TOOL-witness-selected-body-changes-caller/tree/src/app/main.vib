@@ -1,9 +1,8 @@
 interface Display
-  fn render
+  do fn render
     {value: Self} text: Str
-  endfn
   impl I32
-    fn render
+    do fn render
       {value: Self} text: Str
       do
         return "i32"

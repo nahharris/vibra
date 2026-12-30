@@ -1,11 +1,10 @@
 interface Feed generic {S}
   where S: Ordered
-  fn feed
+  do fn feed
     {x: Self item: S} r: U8
-  endfn
 endinterface
 
-type Plain of U8 endtype
+type Plain = U8
 fn need {x: T} r: U8 generic {T} where T: Ordered do return 1u8 endfn
 
 fn main {} r: U8 do let g: (Fn {U8} U8) = need return (g 7u8) endfn

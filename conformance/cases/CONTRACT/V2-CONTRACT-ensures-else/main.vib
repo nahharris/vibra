@@ -1,2 +1,2 @@
 fn main {} r: {I32 I32} do return {(clamp 3i32) (clamp 12i32)} endfn
-fn clamp {x: I32} r: I32 ensures (Ordered.lessOrEqual r 10i32) else 10i32 do return x endfn
+fn clamp {x: I32} r: I32 ensures (Ordered.lessOrEqual r 10i32) else 10i32 endensures do return x endfn

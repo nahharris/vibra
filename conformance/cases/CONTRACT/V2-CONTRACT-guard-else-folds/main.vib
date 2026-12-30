@@ -1,4 +1,4 @@
-fn guarded {x: I32} r: I32 requires (f3 1i32) else 0i32 do return x endfn
+fn guarded {x: I32} r: I32 requires (f3 1i32) else 0i32 endrequires do return x endfn
 fn f0 {x: I32} r: Bool do return (Ordered.greater x 0i32) endfn
 fn f1 {x: I32} r: Bool do return (Bool.and (f0 x) (f0 x)) endfn
 fn f2 {x: I32} r: Bool do return (Bool.and (f1 x) (f1 x)) endfn

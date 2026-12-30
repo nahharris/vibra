@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@type.invalidDictKey"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 32, end = 33 }
+span = { start = 19, end = 20 }

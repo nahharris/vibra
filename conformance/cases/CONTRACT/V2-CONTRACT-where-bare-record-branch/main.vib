@@ -3,7 +3,7 @@ fn main {} r: U8 do
   return low
 endfn
 
-type Range of {low: U8 high: U8} invariant ordered endtype
+type Range = {low: U8 high: U8} invariant ordered endtype
 
 fn ordered {r: {high: U8 low: U8}} ok: Bool do
   match (Ordered.compare r.low r.high)

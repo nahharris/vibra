@@ -1,6 +1,6 @@
 {
   format = @index.v2
-  revision = "sha256:2330e9799c921bd946822eadd01062e6963314cc528739e70e7ca089e98d81ac"
+  revision = "sha256:2320f3e73a575b6ad8f60f9b91b7b542ab2a18681c3fb5217cb5e3402b81af0e"
   declarations = [
     {
       id = "sha256:41feaa245bda2bfdfb22c9683000aaeb9063b7641f409a8d08713ac38d89adb5"
@@ -15,7 +15,7 @@
       module = @hello.main
       owner = "sha256:967f512a8a4efdb34cfd1f015a7adfc140d41f2ef1632800bd5fe62c96b08be8"
       access = @private
-      source = {sourceId = "src/hello/main.vib" start = 17u64 end = 62u64}
+      source = {sourceId = "src/hello/main.vib" start = 20u64 end = 58u64}
       text = "fn render takes {value: Self} returns text: Str endfn"
       facts = {
         signature = {
@@ -46,7 +46,7 @@
       kind = @interface
       module = @hello.main
       access = @private
-      source = {sourceId = "src/hello/main.vib" start = 0u64 end = 75u64}
+      source = {sourceId = "src/hello/main.vib" start = 0u64 end = 70u64}
       text = "interface Show fn render takes {value: Self} returns text: Str endfn endinterface"
       facts = {errors = [] contracts = [] claimIdentity = "sha256:dd09189468ad186beaea62688b18d97f75c629ba88ed4da826a83f6d0d98cdaa" witnessIdentity = "sha256:d0f66afcd77dffdb6fb5d89aa083391f4415a7daf432ad39fc2a674cc83ad8c5"}
     }
@@ -55,7 +55,7 @@
       kind = @type
       module = @hello.main
       access = @private
-      source = {sourceId = "src/hello/main.vib" start = 77u64 end = 204u64}
+      source = {sourceId = "src/hello/main.vib" start = 72u64 end = 204u64}
       text = "type Name of U8 impl Show fn render takes {value: Self} returns text: Str do return \"n\" endfn endimpl endtype"
       facts = {
         signature = {binders = [] typeInfo = @u8}
@@ -80,7 +80,7 @@
         }
         choices = [=]
       }
-      source = {sourceId = "src/hello/main.vib" start = 95u64 end = 196u64}
+      source = {sourceId = "src/hello/main.vib" start = 92u64 end = 196u64}
       text = "impl Show fn render takes {value: Self} returns text: Str do return \"n\" endfn endimpl"
       members = [
         {
@@ -118,19 +118,19 @@
     {
       from = "sha256:49df941570395f0baf0a7886aa8ced9753861bb85da69879f1afdb24e7063b6d"
       written = "Str"
-      source = {sourceId = "src/hello/main.vib" start = 51u64 end = 54u64}
+      source = {sourceId = "src/hello/main.vib" start = 54u64 end = 57u64}
       to = "sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a"
     }
     {
       from = "sha256:fbc5d6e64dbb77df1af3bd421d82a50eb7bda1a2503e237343bda6b4063c4a1c"
       written = "U8"
-      source = {sourceId = "src/hello/main.vib" start = 90u64 end = 92u64}
+      source = {sourceId = "src/hello/main.vib" start = 84u64 end = 86u64}
       to = "sha256:597d3621e0ce7e478ae1b684ec088f17daf226c81c82a7bb37ffb24faf90182b"
     }
     {
       from = "sha256:fbc5d6e64dbb77df1af3bd421d82a50eb7bda1a2503e237343bda6b4063c4a1c"
       written = "Show"
-      source = {sourceId = "src/hello/main.vib" start = 100u64 end = 104u64}
+      source = {sourceId = "src/hello/main.vib" start = 97u64 end = 101u64}
       to = "sha256:967f512a8a4efdb34cfd1f015a7adfc140d41f2ef1632800bd5fe62c96b08be8"
     }
     {

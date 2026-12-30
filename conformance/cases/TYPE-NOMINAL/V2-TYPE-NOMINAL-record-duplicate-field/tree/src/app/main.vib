@@ -1,2 +1,2 @@
-type User of {name: Str id: U64} endtype
+type User = {name: Str id: U64}
 fn main {} r: User do return (User name = "Ada" name = "Bob" id = 1u64) endfn

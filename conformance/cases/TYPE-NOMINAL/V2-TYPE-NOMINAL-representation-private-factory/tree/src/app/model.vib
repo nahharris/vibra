@@ -1,4 +1,4 @@
-type Token of U8
+type Token = U8
   visibility @public
   representation @private
 endtype

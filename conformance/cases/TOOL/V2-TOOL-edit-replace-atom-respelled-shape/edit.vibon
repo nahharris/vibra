@@ -2,7 +2,7 @@
   plan = {
     schemaVersion = 2u64
     toolVersion = "0.0.3"
-    workspaceRevision = "sha256:a5c3028fc35132f2fcddc2c383e3c456c8507423310ad3683c53f96a920e9dc6"
+    workspaceRevision = "sha256:c31b85848c5749360b62bd8ba6a7e80192d01e57cd0a91052520808c47b555b8"
     operations = [{kind = "@replace" subject = "@app.config.mode.be" text = "@k.( 1 )"}]
     documents = []
     edits = []
@@ -12,5 +12,5 @@
     complete = true
   }
   applied = true
-  resultingRevision = "sha256:a5c3028fc35132f2fcddc2c383e3c456c8507423310ad3683c53f96a920e9dc6"
+  resultingRevision = "sha256:c31b85848c5749360b62bd8ba6a7e80192d01e57cd0a91052520808c47b555b8"
 }

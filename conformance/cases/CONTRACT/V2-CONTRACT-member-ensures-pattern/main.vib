@@ -1,14 +1,14 @@
-type Positive of I32 invariant isPositive endtype
+type Positive = I32 invariant isPositive endtype
 fn isPositive {v: I32} r: Bool do return (Ordered.greater v 0i32) endfn
 interface Sized
-  fn size
+  do fn size
     {value: Self (Positive raw): Positive} r: I32
-    ensures (Ordered.greater r raw) else 0i32
+    ensures (Ordered.greater r raw) else 0i32 endensures
   endfn
 endinterface
-type A of I32
-  impl Sized
-    fn size {value: Self p: Positive} s: I32 do let (Positive n) = p return n endfn
+type A = I32
+  do impl Sized
+    do fn size {value: Self p: Positive} s: I32 do let (Positive n) = p return n endfn
   endimpl
 endtype
 

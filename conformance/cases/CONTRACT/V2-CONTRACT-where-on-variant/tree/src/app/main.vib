@@ -1,1 +1,1 @@
-type S case a case b invariant lambda {s: S} ok: Bool do return true endlambda endtype
+type S = enum {a: {} b: {}} invariant lambda {s: S} ok: Bool do return true endlambda endtype

@@ -1,2 +1,2 @@
-type Shape case circle {radius: F64} case empty endtype
+type Shape = enum {circle: {radius: F64} empty: {}}
 fn f {o: (Option Shape)} r: I32 do match o case (Option.some value = (Shape.circle radius = rad)) do return 1i32 endcase case (Option.none) do return 0i32 endcase endmatch endfn

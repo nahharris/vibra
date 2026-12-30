@@ -1,2 +1,2 @@
-fn first {x: T n: I32} r: (Option T) generic {T} requires (Ordered.greater n 0i32) else (Option.some value = 1i32) do return (Option.some value = x) endfn
+fn first {x: T n: I32} r: (Option T) generic {T} requires (Ordered.greater n 0i32) else (Option.some value = 1i32) endrequires do return (Option.some value = x) endfn
 fn main {} r: I32 do return 1i32 endfn

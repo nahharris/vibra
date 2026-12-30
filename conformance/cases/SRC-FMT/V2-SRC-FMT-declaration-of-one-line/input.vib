@@ -1,5 +1,4 @@
 type Celsius
-  of F64
-endtype
+  = F64
 
-type Pair of {I32 Str} endtype
+type Pair = {I32 Str}

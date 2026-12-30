@@ -1,15 +1,14 @@
 use @std.assert
 
-type Point of {x: I32 y: I32} endtype
+type Point = {x: I32 y: I32}
 
-type Pair of {I32 Str} endtype
+type Pair = {I32 Str}
 
 type Shape
-  case circle {radius: F64}
-  case empty
-endtype
+  = enum {circle: {radius: F64}
+  empty: {}}
 
-type Celsius of F64 endtype
+type Celsius = F64
 
 fn n {v: I32} r: I32 do return v endfn
 

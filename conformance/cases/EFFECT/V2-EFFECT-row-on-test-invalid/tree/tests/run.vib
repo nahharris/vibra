@@ -1,16 +1,15 @@
 use @std.assert
 
 interface Log
-  proc append
+  do proc append
     {log: Self entry: Str} done: Void
-  endproc
 endinterface
 
 interface Clock
-  proc now {clock: Self} at: I64 endproc
+  do proc now {clock: Self} at: I64
 endinterface
 
 interface Shown
-  fn show {value: Self} text: Str endfn
+  do fn show {value: Self} text: Str
 endinterface
 test "row" {} performs {Shown} do endtest

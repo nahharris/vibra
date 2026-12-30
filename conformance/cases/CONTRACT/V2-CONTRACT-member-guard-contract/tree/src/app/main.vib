@@ -1,13 +1,13 @@
 fn pos {x: I32} r: I32 requires (Ordered.greater x 0i32) do return x endfn
 interface Sized
-  fn size
+  do fn size
     {value: Self n: I32} r: I32
     requires (Ordered.greater n 0i32)
   endfn
 endinterface
-type Box of I32
-  impl Sized
-    fn size
+type Box = I32
+  do impl Sized
+    do fn size
       {value: Self m: I32} s: I32
       do
         return (pos m)

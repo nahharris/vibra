@@ -1,6 +1,6 @@
-type Money of I32
-  impl Equatable
-    fn equal
+type Money = I32
+  do impl Equatable
+    do fn equal
       {left: Self right: Self} same: Bool
       do
         let (Money a) = left
@@ -9,7 +9,7 @@ type Money of I32
     endfn
   endimpl
   impl Ordered
-    fn compare
+    do fn compare
       {left: Self right: Self} order: Ordering
       do
         let (Money a) = left

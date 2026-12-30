@@ -1,6 +1,6 @@
 type Greeting
-  case world
-  case named {name: Str}
+  = enum {world: {}
+  named: {name: Str}}
   visibility @public
 endtype
 

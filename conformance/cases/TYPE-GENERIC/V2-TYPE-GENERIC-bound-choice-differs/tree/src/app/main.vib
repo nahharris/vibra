@@ -7,9 +7,9 @@ fn needsU8
     return void
 endfn
 
-type Wide of U16
-  impl Iter
-    type Item of U16 endtype
+type Wide = U16
+  do impl Iter
+    do type Item = U16
     fn next
       {value: Self} step: (Option {Item Self})
       do

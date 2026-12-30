@@ -1,4 +1,4 @@
-type Index generic {K} of (Dict K I32)
+type Index = (Dict K I32) generic {K}
   where K: Ordered
 endtype
 

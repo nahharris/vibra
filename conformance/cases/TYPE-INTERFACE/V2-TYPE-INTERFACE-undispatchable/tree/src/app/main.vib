@@ -1,7 +1,6 @@
 fn main {} r: I32 do return 1i32 endfn
 
 interface Maker
-  fn make
+  do fn make
     {} r: I32
-  endfn
 endinterface

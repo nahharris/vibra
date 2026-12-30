@@ -1,4 +1,4 @@
 proc double {n: I32} twice: I32 do
   return (I32.add n n)
 endproc
-proc run {n: I32} r: I32 requires (Ordered.greater await (double n) 0i32) else 0i32 do return n endproc
+proc run {n: I32} r: I32 requires (Ordered.greater await (double n) 0i32) else 0i32 endrequires do return n endproc

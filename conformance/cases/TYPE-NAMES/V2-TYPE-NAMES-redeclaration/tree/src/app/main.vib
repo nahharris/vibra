@@ -1,2 +1,2 @@
-type A of U8 endtype
-type A of U16 endtype
+type A = U8
+type A = U16

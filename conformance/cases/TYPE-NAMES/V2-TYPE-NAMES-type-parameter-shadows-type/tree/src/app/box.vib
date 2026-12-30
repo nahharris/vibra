@@ -1,4 +1,4 @@
-type T of I32
+type T = I32
   visibility @public
 endtype
 

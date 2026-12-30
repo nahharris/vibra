@@ -1,5 +1,5 @@
 type OrderError
-  case reversed
+  = enum {reversed: {}}
   visibility @public
 endtype
 

@@ -1,13 +1,12 @@
 fn main {} r: I32 do return 1i32 endfn
 
 interface Printable
-  fn render
+  do fn render
     {value: Self} text: Str
-  endfn
 endinterface
-type User of {name: Str}
-  impl Printable
-    fn render
+type User = {name: Str}
+  do impl Printable
+    do fn render
       {value: Self} text: U64
       do
         return 1u64

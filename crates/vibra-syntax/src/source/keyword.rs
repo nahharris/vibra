@@ -44,7 +44,6 @@ pub const BODY_CONSTRUCTS: &[&str] = &["fn", "proc", "lambda", "procLambda", "te
 /// "Canonical format". `as` and `be`, which that list does not name, come
 /// last: each is the only reorderable section of its form.
 pub const SECTIONS: &[&str] = &[
-    "of",
     "generic",
     "where",
     "invariant",
@@ -62,10 +61,10 @@ pub const SECTIONS: &[&str] = &[
 ];
 
 /// The separators inside their constructs.
-pub const SEPARATORS: &[&str] = &["do", "elseif", "else", "otherwise", "case", "endcase"];
+pub const SEPARATORS: &[&str] = &["do", "elseif", "else", "otherwise", "case", "endcase", "endrequires", "endensures", "endinvariant"];
 
 /// The reserved words that are ordinary tokens of an expression.
-pub const EXPRESSION_WORDS: &[&str] = &["return", "try", "await", "void"];
+pub const EXPRESSION_WORDS: &[&str] = &["return", "try", "await", "void", "enum"];
 
 /// The reserved type heads of "Grammar": a type expression or type body that
 /// begins with one is parsed by that head's own production, never as an

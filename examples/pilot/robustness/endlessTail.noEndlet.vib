@@ -1,6 +1,6 @@
 type Packet
-  case empty
-  case item {points: (List I32) code: I32}
+  = enum {empty: {}
+  item: {points: (List I32) code: I32}}
   visibility @public
 endtype
 

@@ -1,1 +1,1 @@
-type Meters of F64 visibility @public endtype
+type Meters = F64 visibility @public endtype

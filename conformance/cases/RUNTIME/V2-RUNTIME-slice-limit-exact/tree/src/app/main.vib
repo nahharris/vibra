@@ -15,7 +15,7 @@ endfn
 
 fn passed
   {code: ExitCode} outcome: (Option ExitCode)
-  requires (isCode code 0u8) else (Option.none)
+  requires (isCode code 0u8) else (Option.none) endrequires
   do
     return (Option.some value = code)
 endfn
@@ -23,14 +23,14 @@ endfn
 fn finished
   {value: U8} code: ExitCode
   requires (Equatable.equal value 0u8)
-  ensures (isCode code 0u8) else (ExitCode 9u8)
+  ensures (isCode code 0u8) else (ExitCode 9u8) endensures
   do
     return (ExitCode value)
 endfn
 
 proc readOnce
   {notes: DirReadText at: RelativePath wanted: Bool} code: ExitCode
-  requires wanted else (ExitCode 7u8)
+  requires wanted else (ExitCode 7u8) endrequires
   performs {DirReadText}
   do
     let (Result.ok value = _) = await (DirReadText.read notes at) otherwise

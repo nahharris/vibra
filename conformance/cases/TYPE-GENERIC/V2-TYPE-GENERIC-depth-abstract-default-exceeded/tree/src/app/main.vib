@@ -4,7 +4,7 @@ fn main {} r: U8 do
   return (Pick.pick (Box item = 1i32))
 endfn
 interface Pick
-  fn pick {x: Self f: (Fn {Self} U8) = wrap} r: U8 endfn
+  do fn pick {x: Self f: (Fn {Self} U8) = wrap} r: U8
 endinterface
 
 fn wrap {x: T} r: U8 generic {T} do
@@ -12,8 +12,8 @@ fn wrap {x: T} r: U8 generic {T} do
   return 0u8
 endfn
 
-type Box generic {T} of {item: T}
-  impl Pick
-    fn pick {x: Self f: (Fn {Self} U8) = wrap} r: U8 do return 0u8 endfn
+type Box = {item: T} generic {T}
+  do impl Pick
+    do fn pick {x: Self f: (Fn {Self} U8) = wrap} r: U8 do return 0u8 endfn
   endimpl
 endtype

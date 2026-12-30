@@ -1,6 +1,6 @@
-type Rank of U8
-  impl Ordered
-    fn compare
+type Rank = U8
+  do impl Ordered
+    do fn compare
       {left: Self right: Self} order: Ordering
       do
         let (Rank a) = left

@@ -1,4 +1,4 @@
 interface Holder
-  type Item endtype
-  fn size {value: Self} n: I32 endfn
+  do type Item
+  fn size {value: Self} n: I32
 endinterface

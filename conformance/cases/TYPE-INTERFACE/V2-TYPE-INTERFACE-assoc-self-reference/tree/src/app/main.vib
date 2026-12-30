@@ -1,8 +1,8 @@
 fn main {} r: I32 do return 1i32 endfn
 
-type Once of (Option U8)
-  impl Iter
-    type Item of (Option Item) endtype
+type Once = (Option U8)
+  do impl Iter
+    do type Item = (Option Item)
     fn next
       {value: Self} step: (Option {Item Self})
       do

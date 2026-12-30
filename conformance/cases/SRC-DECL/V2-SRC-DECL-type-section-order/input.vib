@@ -1,1 +1,1 @@
-type A where T: Any of {x: T} visibility @public endtype
+type A = {x: T} where T: Any visibility @public endtype

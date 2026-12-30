@@ -8,21 +8,21 @@ use @std.core.ArithmeticError
 
 use @std.core.ConversionError
 
-type Void of (Intrinsic @void)
+type Void = (Intrinsic @void)
   visibility @public
 endtype
 
-type Never of (Intrinsic @never)
+type Never = (Intrinsic @never)
   visibility @public
 endtype
 
-type Atom of (Intrinsic @atom)
+type Atom = (Intrinsic @atom)
   visibility @public
 endtype
 
-type Char of (Intrinsic @char)
+type Char = (Intrinsic @char)
   visibility @public
-  fn toU32
+  do fn toU32
     {value: Self} scalar: U32
     visibility @public
     external @compiler
@@ -56,14 +56,14 @@ type Char of (Intrinsic @char)
       )
   endfn
   impl Equatable
-    fn equal
+    do fn equal
       {left: Self right: Self} same: Bool
       do
         return (Equatable.equal (Char.toU32 left) (Char.toU32 right))
     endfn
   endimpl
   impl Ordered
-    fn compare
+    do fn compare
       {left: Self right: Self} order: Ordering
       do
         return (Ordered.compare (Char.toU32 left) (Char.toU32 right))
@@ -71,9 +71,9 @@ type Char of (Intrinsic @char)
   endimpl
 endtype
 
-type I8 of (Intrinsic @i8)
+type I8 = (Intrinsic @i8)
   visibility @public
-  fn add
+  do fn add
     {left: Self right: Self} sum: Self
     visibility @public
     external @compiler
@@ -158,21 +158,21 @@ type I8 of (Intrinsic @i8)
     symbol "i8.shiftRightChecked"
   endfn
   impl Equatable
-    fn equal
+    do fn equal
       {left: Self right: Self} same: Bool
       external @compiler
       symbol "i8.equal"
     endfn
   endimpl
   impl Ordered
-    fn compare
+    do fn compare
       {left: Self right: Self} order: Ordering
       external @compiler
       symbol "i8.compare"
     endfn
   endimpl
   impl (TryFrom I16)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: I16} converted: (Result Self ConversionError)
       external @compiler
@@ -180,7 +180,7 @@ type I8 of (Intrinsic @i8)
     endfn
   endimpl
   impl (TryFrom I32)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: I32} converted: (Result Self ConversionError)
       external @compiler
@@ -188,7 +188,7 @@ type I8 of (Intrinsic @i8)
     endfn
   endimpl
   impl (TryFrom I64)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: I64} converted: (Result Self ConversionError)
       external @compiler
@@ -196,7 +196,7 @@ type I8 of (Intrinsic @i8)
     endfn
   endimpl
   impl (TryFrom U8)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: U8} converted: (Result Self ConversionError)
       external @compiler
@@ -204,7 +204,7 @@ type I8 of (Intrinsic @i8)
     endfn
   endimpl
   impl (TryFrom U16)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: U16} converted: (Result Self ConversionError)
       external @compiler
@@ -212,7 +212,7 @@ type I8 of (Intrinsic @i8)
     endfn
   endimpl
   impl (TryFrom U32)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: U32} converted: (Result Self ConversionError)
       external @compiler
@@ -220,7 +220,7 @@ type I8 of (Intrinsic @i8)
     endfn
   endimpl
   impl (TryFrom U64)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: U64} converted: (Result Self ConversionError)
       external @compiler
@@ -228,7 +228,7 @@ type I8 of (Intrinsic @i8)
     endfn
   endimpl
   impl (TryFrom Str)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: Str} converted: (Result Self ConversionError)
       external @compiler
@@ -237,9 +237,9 @@ type I8 of (Intrinsic @i8)
   endimpl
 endtype
 
-type I16 of (Intrinsic @i16)
+type I16 = (Intrinsic @i16)
   visibility @public
-  fn add
+  do fn add
     {left: Self right: Self} sum: Self
     visibility @public
     external @compiler
@@ -324,28 +324,28 @@ type I16 of (Intrinsic @i16)
     symbol "i16.shiftRightChecked"
   endfn
   impl Equatable
-    fn equal
+    do fn equal
       {left: Self right: Self} same: Bool
       external @compiler
       symbol "i16.equal"
     endfn
   endimpl
   impl Ordered
-    fn compare
+    do fn compare
       {left: Self right: Self} order: Ordering
       external @compiler
       symbol "i16.compare"
     endfn
   endimpl
   impl (From I8)
-    fn convert
+    do fn convert
       {value: I8} converted: Self
       external @compiler
       symbol "i8.toI16"
     endfn
   endimpl
   impl (TryFrom I32)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: I32} converted: (Result Self ConversionError)
       external @compiler
@@ -353,7 +353,7 @@ type I16 of (Intrinsic @i16)
     endfn
   endimpl
   impl (TryFrom I64)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: I64} converted: (Result Self ConversionError)
       external @compiler
@@ -361,14 +361,14 @@ type I16 of (Intrinsic @i16)
     endfn
   endimpl
   impl (From U8)
-    fn convert
+    do fn convert
       {value: U8} converted: Self
       external @compiler
       symbol "u8.toI16"
     endfn
   endimpl
   impl (TryFrom U16)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: U16} converted: (Result Self ConversionError)
       external @compiler
@@ -376,7 +376,7 @@ type I16 of (Intrinsic @i16)
     endfn
   endimpl
   impl (TryFrom U32)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: U32} converted: (Result Self ConversionError)
       external @compiler
@@ -384,7 +384,7 @@ type I16 of (Intrinsic @i16)
     endfn
   endimpl
   impl (TryFrom U64)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: U64} converted: (Result Self ConversionError)
       external @compiler
@@ -392,7 +392,7 @@ type I16 of (Intrinsic @i16)
     endfn
   endimpl
   impl (TryFrom Str)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: Str} converted: (Result Self ConversionError)
       external @compiler
@@ -401,9 +401,9 @@ type I16 of (Intrinsic @i16)
   endimpl
 endtype
 
-type I32 of (Intrinsic @i32)
+type I32 = (Intrinsic @i32)
   visibility @public
-  fn add
+  do fn add
     {left: Self right: Self} sum: Self
     visibility @public
     external @compiler
@@ -488,35 +488,35 @@ type I32 of (Intrinsic @i32)
     symbol "i32.shiftRightChecked"
   endfn
   impl Equatable
-    fn equal
+    do fn equal
       {left: Self right: Self} same: Bool
       external @compiler
       symbol "i32.equal"
     endfn
   endimpl
   impl Ordered
-    fn compare
+    do fn compare
       {left: Self right: Self} order: Ordering
       external @compiler
       symbol "i32.compare"
     endfn
   endimpl
   impl (From I8)
-    fn convert
+    do fn convert
       {value: I8} converted: Self
       external @compiler
       symbol "i8.toI32"
     endfn
   endimpl
   impl (From I16)
-    fn convert
+    do fn convert
       {value: I16} converted: Self
       external @compiler
       symbol "i16.toI32"
     endfn
   endimpl
   impl (TryFrom I64)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: I64} converted: (Result Self ConversionError)
       external @compiler
@@ -524,21 +524,21 @@ type I32 of (Intrinsic @i32)
     endfn
   endimpl
   impl (From U8)
-    fn convert
+    do fn convert
       {value: U8} converted: Self
       external @compiler
       symbol "u8.toI32"
     endfn
   endimpl
   impl (From U16)
-    fn convert
+    do fn convert
       {value: U16} converted: Self
       external @compiler
       symbol "u16.toI32"
     endfn
   endimpl
   impl (TryFrom U32)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: U32} converted: (Result Self ConversionError)
       external @compiler
@@ -546,7 +546,7 @@ type I32 of (Intrinsic @i32)
     endfn
   endimpl
   impl (TryFrom U64)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: U64} converted: (Result Self ConversionError)
       external @compiler
@@ -554,7 +554,7 @@ type I32 of (Intrinsic @i32)
     endfn
   endimpl
   impl (TryFrom Str)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: Str} converted: (Result Self ConversionError)
       external @compiler
@@ -563,9 +563,9 @@ type I32 of (Intrinsic @i32)
   endimpl
 endtype
 
-type I64 of (Intrinsic @i64)
+type I64 = (Intrinsic @i64)
   visibility @public
-  fn add
+  do fn add
     {left: Self right: Self} sum: Self
     visibility @public
     external @compiler
@@ -650,63 +650,63 @@ type I64 of (Intrinsic @i64)
     symbol "i64.shiftRightChecked"
   endfn
   impl Equatable
-    fn equal
+    do fn equal
       {left: Self right: Self} same: Bool
       external @compiler
       symbol "i64.equal"
     endfn
   endimpl
   impl Ordered
-    fn compare
+    do fn compare
       {left: Self right: Self} order: Ordering
       external @compiler
       symbol "i64.compare"
     endfn
   endimpl
   impl (From I8)
-    fn convert
+    do fn convert
       {value: I8} converted: Self
       external @compiler
       symbol "i8.toI64"
     endfn
   endimpl
   impl (From I16)
-    fn convert
+    do fn convert
       {value: I16} converted: Self
       external @compiler
       symbol "i16.toI64"
     endfn
   endimpl
   impl (From I32)
-    fn convert
+    do fn convert
       {value: I32} converted: Self
       external @compiler
       symbol "i32.toI64"
     endfn
   endimpl
   impl (From U8)
-    fn convert
+    do fn convert
       {value: U8} converted: Self
       external @compiler
       symbol "u8.toI64"
     endfn
   endimpl
   impl (From U16)
-    fn convert
+    do fn convert
       {value: U16} converted: Self
       external @compiler
       symbol "u16.toI64"
     endfn
   endimpl
   impl (From U32)
-    fn convert
+    do fn convert
       {value: U32} converted: Self
       external @compiler
       symbol "u32.toI64"
     endfn
   endimpl
   impl (TryFrom U64)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: U64} converted: (Result Self ConversionError)
       external @compiler
@@ -714,7 +714,7 @@ type I64 of (Intrinsic @i64)
     endfn
   endimpl
   impl (TryFrom Str)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: Str} converted: (Result Self ConversionError)
       external @compiler
@@ -723,9 +723,9 @@ type I64 of (Intrinsic @i64)
   endimpl
 endtype
 
-type U8 of (Intrinsic @u8)
+type U8 = (Intrinsic @u8)
   visibility @public
-  fn add
+  do fn add
     {left: Self right: Self} sum: Self
     visibility @public
     external @compiler
@@ -798,21 +798,21 @@ type U8 of (Intrinsic @u8)
     symbol "u8.shiftRightChecked"
   endfn
   impl Equatable
-    fn equal
+    do fn equal
       {left: Self right: Self} same: Bool
       external @compiler
       symbol "u8.equal"
     endfn
   endimpl
   impl Ordered
-    fn compare
+    do fn compare
       {left: Self right: Self} order: Ordering
       external @compiler
       symbol "u8.compare"
     endfn
   endimpl
   impl (TryFrom I8)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: I8} converted: (Result Self ConversionError)
       external @compiler
@@ -820,7 +820,7 @@ type U8 of (Intrinsic @u8)
     endfn
   endimpl
   impl (TryFrom I16)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: I16} converted: (Result Self ConversionError)
       external @compiler
@@ -828,7 +828,7 @@ type U8 of (Intrinsic @u8)
     endfn
   endimpl
   impl (TryFrom I32)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: I32} converted: (Result Self ConversionError)
       external @compiler
@@ -836,7 +836,7 @@ type U8 of (Intrinsic @u8)
     endfn
   endimpl
   impl (TryFrom I64)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: I64} converted: (Result Self ConversionError)
       external @compiler
@@ -844,7 +844,7 @@ type U8 of (Intrinsic @u8)
     endfn
   endimpl
   impl (TryFrom U16)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: U16} converted: (Result Self ConversionError)
       external @compiler
@@ -852,7 +852,7 @@ type U8 of (Intrinsic @u8)
     endfn
   endimpl
   impl (TryFrom U32)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: U32} converted: (Result Self ConversionError)
       external @compiler
@@ -860,7 +860,7 @@ type U8 of (Intrinsic @u8)
     endfn
   endimpl
   impl (TryFrom U64)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: U64} converted: (Result Self ConversionError)
       external @compiler
@@ -868,7 +868,7 @@ type U8 of (Intrinsic @u8)
     endfn
   endimpl
   impl (TryFrom Str)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: Str} converted: (Result Self ConversionError)
       external @compiler
@@ -877,9 +877,9 @@ type U8 of (Intrinsic @u8)
   endimpl
 endtype
 
-type U16 of (Intrinsic @u16)
+type U16 = (Intrinsic @u16)
   visibility @public
-  fn add
+  do fn add
     {left: Self right: Self} sum: Self
     visibility @public
     external @compiler
@@ -952,21 +952,21 @@ type U16 of (Intrinsic @u16)
     symbol "u16.shiftRightChecked"
   endfn
   impl Equatable
-    fn equal
+    do fn equal
       {left: Self right: Self} same: Bool
       external @compiler
       symbol "u16.equal"
     endfn
   endimpl
   impl Ordered
-    fn compare
+    do fn compare
       {left: Self right: Self} order: Ordering
       external @compiler
       symbol "u16.compare"
     endfn
   endimpl
   impl (TryFrom I8)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: I8} converted: (Result Self ConversionError)
       external @compiler
@@ -974,7 +974,7 @@ type U16 of (Intrinsic @u16)
     endfn
   endimpl
   impl (TryFrom I16)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: I16} converted: (Result Self ConversionError)
       external @compiler
@@ -982,7 +982,7 @@ type U16 of (Intrinsic @u16)
     endfn
   endimpl
   impl (TryFrom I32)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: I32} converted: (Result Self ConversionError)
       external @compiler
@@ -990,7 +990,7 @@ type U16 of (Intrinsic @u16)
     endfn
   endimpl
   impl (TryFrom I64)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: I64} converted: (Result Self ConversionError)
       external @compiler
@@ -998,14 +998,14 @@ type U16 of (Intrinsic @u16)
     endfn
   endimpl
   impl (From U8)
-    fn convert
+    do fn convert
       {value: U8} converted: Self
       external @compiler
       symbol "u8.toU16"
     endfn
   endimpl
   impl (TryFrom U32)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: U32} converted: (Result Self ConversionError)
       external @compiler
@@ -1013,7 +1013,7 @@ type U16 of (Intrinsic @u16)
     endfn
   endimpl
   impl (TryFrom U64)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: U64} converted: (Result Self ConversionError)
       external @compiler
@@ -1021,7 +1021,7 @@ type U16 of (Intrinsic @u16)
     endfn
   endimpl
   impl (TryFrom Str)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: Str} converted: (Result Self ConversionError)
       external @compiler
@@ -1030,9 +1030,9 @@ type U16 of (Intrinsic @u16)
   endimpl
 endtype
 
-type U32 of (Intrinsic @u32)
+type U32 = (Intrinsic @u32)
   visibility @public
-  fn add
+  do fn add
     {left: Self right: Self} sum: Self
     visibility @public
     external @compiler
@@ -1105,21 +1105,21 @@ type U32 of (Intrinsic @u32)
     symbol "u32.shiftRightChecked"
   endfn
   impl Equatable
-    fn equal
+    do fn equal
       {left: Self right: Self} same: Bool
       external @compiler
       symbol "u32.equal"
     endfn
   endimpl
   impl Ordered
-    fn compare
+    do fn compare
       {left: Self right: Self} order: Ordering
       external @compiler
       symbol "u32.compare"
     endfn
   endimpl
   impl (TryFrom I8)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: I8} converted: (Result Self ConversionError)
       external @compiler
@@ -1127,7 +1127,7 @@ type U32 of (Intrinsic @u32)
     endfn
   endimpl
   impl (TryFrom I16)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: I16} converted: (Result Self ConversionError)
       external @compiler
@@ -1135,7 +1135,7 @@ type U32 of (Intrinsic @u32)
     endfn
   endimpl
   impl (TryFrom I32)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: I32} converted: (Result Self ConversionError)
       external @compiler
@@ -1143,7 +1143,7 @@ type U32 of (Intrinsic @u32)
     endfn
   endimpl
   impl (TryFrom I64)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: I64} converted: (Result Self ConversionError)
       external @compiler
@@ -1151,21 +1151,21 @@ type U32 of (Intrinsic @u32)
     endfn
   endimpl
   impl (From U8)
-    fn convert
+    do fn convert
       {value: U8} converted: Self
       external @compiler
       symbol "u8.toU32"
     endfn
   endimpl
   impl (From U16)
-    fn convert
+    do fn convert
       {value: U16} converted: Self
       external @compiler
       symbol "u16.toU32"
     endfn
   endimpl
   impl (TryFrom U64)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: U64} converted: (Result Self ConversionError)
       external @compiler
@@ -1173,7 +1173,7 @@ type U32 of (Intrinsic @u32)
     endfn
   endimpl
   impl (TryFrom Str)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: Str} converted: (Result Self ConversionError)
       external @compiler
@@ -1182,9 +1182,9 @@ type U32 of (Intrinsic @u32)
   endimpl
 endtype
 
-type U64 of (Intrinsic @u64)
+type U64 = (Intrinsic @u64)
   visibility @public
-  fn add
+  do fn add
     {left: Self right: Self} sum: Self
     visibility @public
     external @compiler
@@ -1257,21 +1257,21 @@ type U64 of (Intrinsic @u64)
     symbol "u64.shiftRightChecked"
   endfn
   impl Equatable
-    fn equal
+    do fn equal
       {left: Self right: Self} same: Bool
       external @compiler
       symbol "u64.equal"
     endfn
   endimpl
   impl Ordered
-    fn compare
+    do fn compare
       {left: Self right: Self} order: Ordering
       external @compiler
       symbol "u64.compare"
     endfn
   endimpl
   impl (TryFrom I8)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: I8} converted: (Result Self ConversionError)
       external @compiler
@@ -1279,7 +1279,7 @@ type U64 of (Intrinsic @u64)
     endfn
   endimpl
   impl (TryFrom I16)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: I16} converted: (Result Self ConversionError)
       external @compiler
@@ -1287,7 +1287,7 @@ type U64 of (Intrinsic @u64)
     endfn
   endimpl
   impl (TryFrom I32)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: I32} converted: (Result Self ConversionError)
       external @compiler
@@ -1295,7 +1295,7 @@ type U64 of (Intrinsic @u64)
     endfn
   endimpl
   impl (TryFrom I64)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: I64} converted: (Result Self ConversionError)
       external @compiler
@@ -1303,28 +1303,28 @@ type U64 of (Intrinsic @u64)
     endfn
   endimpl
   impl (From U8)
-    fn convert
+    do fn convert
       {value: U8} converted: Self
       external @compiler
       symbol "u8.toU64"
     endfn
   endimpl
   impl (From U16)
-    fn convert
+    do fn convert
       {value: U16} converted: Self
       external @compiler
       symbol "u16.toU64"
     endfn
   endimpl
   impl (From U32)
-    fn convert
+    do fn convert
       {value: U32} converted: Self
       external @compiler
       symbol "u32.toU64"
     endfn
   endimpl
   impl (TryFrom Str)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: Str} converted: (Result Self ConversionError)
       external @compiler
@@ -1333,9 +1333,9 @@ type U64 of (Intrinsic @u64)
   endimpl
 endtype
 
-type F32 of (Intrinsic @f32)
+type F32 = (Intrinsic @f32)
   visibility @public
-  fn add
+  do fn add
     {left: Self right: Self} sum: Self
     visibility @public
     external @compiler
@@ -1378,7 +1378,7 @@ type F32 of (Intrinsic @f32)
     symbol "f32.compareTotal"
   endfn
   impl (TryFrom Str)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: Str} converted: (Result Self ConversionError)
       external @compiler
@@ -1387,9 +1387,9 @@ type F32 of (Intrinsic @f32)
   endimpl
 endtype
 
-type F64 of (Intrinsic @f64)
+type F64 = (Intrinsic @f64)
   visibility @public
-  fn add
+  do fn add
     {left: Self right: Self} sum: Self
     visibility @public
     external @compiler
@@ -1432,7 +1432,7 @@ type F64 of (Intrinsic @f64)
     symbol "f64.compareTotal"
   endfn
   impl (TryFrom Str)
-    type Error of ConversionError endtype
+    do type Error = ConversionError
     fn convert
       {value: Str} converted: (Result Self ConversionError)
       external @compiler
@@ -1441,9 +1441,9 @@ type F64 of (Intrinsic @f64)
   endimpl
 endtype
 
-type List generic {T} of (Intrinsic @list)
+type List = (Intrinsic @list) generic {T}
   visibility @public
-  fn length
+  do fn length
     {items: Self} count: U64
     visibility @public
     external @compiler
@@ -1468,7 +1468,7 @@ type List generic {T} of (Intrinsic @list)
     symbol "list.slice"
   endfn
   impl Iter
-    type Item of T endtype
+    do type Item = T
     fn next
       {value: Self} step: (Option {T Self})
       external @compiler
@@ -1477,18 +1477,18 @@ type List generic {T} of (Intrinsic @list)
   endimpl
 endtype
 
-type Dict generic {K V} of (List {K V})
+type Dict = (List {K V}) generic {K V}
   role @dict
   visibility @public
   representation @private
-  fn entries
+  do fn entries
     {dict: Self} pairs: (List {K V})
     visibility @public
     external @compiler
     symbol "dict.entries"
   endfn
   impl Iter
-    type Item of {K V} endtype
+    do type Item = {K V}
     fn next
       {value: Self} step: (Option {{K V} Self})
       external @compiler
@@ -1496,7 +1496,7 @@ type Dict generic {K V} of (List {K V})
     endfn
   endimpl
   impl (From (List {K V}))
-    fn convert
+    do fn convert
       {value: (List {K V})} converted: Self
       external @compiler
       symbol "dict.fromList"

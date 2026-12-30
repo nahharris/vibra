@@ -1,5 +1,5 @@
-type Sorted generic {T} of (List T)
+type Sorted = (List T) generic {T}
   where T: Ordered
 endtype
-type Plain of I32 endtype
+type Plain = I32
 fn f {} r: I32 do let s = (Sorted [(Plain 1i32)]) return 0i32 endfn

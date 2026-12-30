@@ -1,7 +1,6 @@
 interface Log
-  proc append
+  do proc append
     {log: Self entry: Str} done: Void
-  endproc
   proc appendTwice
     {log: Self entry: Str} done: Void
     performs {Clock}
@@ -12,5 +11,5 @@ interface Log
 endinterface
 
 interface Clock
-  proc now {clock: Self} at: I64 endproc
+  do proc now {clock: Self} at: I64
 endinterface

@@ -2,10 +2,9 @@ fn main {} r: U8 do let o: (Option U8) = (none) match o case (Option.none) do re
 
 interface Feed generic {S}
   where S: Ordered
-  fn feed
+  do fn feed
     {x: Self item: S} r: U8
-  endfn
 endinterface
 
-type Plain of U8 endtype
+type Plain = U8
 fn none {} r: (Option T) generic {T} where T: Ordered do return (Option.none) endfn

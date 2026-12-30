@@ -1325,6 +1325,7 @@ pub(crate) fn shape_where_operand(
         if !level.expr(&mut slots) {
             level.malformed = true;
         }
+        if level.next_is_word("endinvariant"){level.push_next(&mut slots);}else{level.malformed=true;}
     }
     level.rest(&mut slots);
     sink.append(&mut level.diagnostics);

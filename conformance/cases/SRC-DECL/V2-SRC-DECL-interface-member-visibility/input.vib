@@ -1,5 +1,5 @@
 interface Shown
-  fn show
+  do fn show
     {value: Self} code: U8
     visibility @public
   endfn

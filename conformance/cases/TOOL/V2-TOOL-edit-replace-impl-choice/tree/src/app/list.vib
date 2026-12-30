@@ -1,6 +1,6 @@
-type Octets of {xs: (List U8)}
-  impl Iter
-    type Item of U8 endtype
+type Octets = {xs: (List U8)}
+  do impl Iter
+    do type Item = U8
     fn next
       {value: Self} step: (Option {Item Self})
       do

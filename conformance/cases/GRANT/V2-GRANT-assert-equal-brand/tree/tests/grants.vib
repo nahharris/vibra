@@ -88,16 +88,16 @@ fn outputAtMost
     )
 endfn
 // A brand over a grant that claims an equality and an order of its own.
-type Key of DirReadText
-  impl Equatable
-    fn equal
+type Key = DirReadText
+  do impl Equatable
+    do fn equal
       {left: Self right: Self} same: Bool
       do
         return true
     endfn
   endimpl
   impl Ordered
-    fn compare
+    do fn compare
       {left: Self right: Self} order: Ordering
       do
         return (Ordering.equal)

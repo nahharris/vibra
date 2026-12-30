@@ -1,7 +1,7 @@
 fn main {} r: I32 do return 1i32 endfn
 
 interface I
-  fn f
+  do fn f
     {v: Self} r: Str
     do
   endfn

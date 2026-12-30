@@ -1,4 +1,4 @@
-type Pair of {flag: Bool item: I32}
+type Pair = {flag: Bool item: I32}
   invariant positive
 endtype
 

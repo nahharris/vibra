@@ -1,4 +1,4 @@
-type Box of I32 endtype
+type Box = I32
 fn apply {f: (Fn {Box Box} Box)} r: I32 do let (Box x) = (f (Box 1i32) (Box 2i32)) return x endfn
 fn main {} r: I32 do
   return (apply lambda {a: T b: T} m: T generic {T} where T: Ordered do return a endlambda)
