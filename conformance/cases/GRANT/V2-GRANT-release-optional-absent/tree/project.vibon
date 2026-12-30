@@ -16,7 +16,11 @@
         @std.io.StdoutText
       ]
       grants = [
-        @args = {provider = @host.env.args resource = {kind = @processArguments} after = []}
+        @args = {
+          provider = @host.env.args
+          resource = {kind = @processArguments}
+          after = []
+        }
         @vars = {
           provider = @host.env.vars
           resource = {kind = @variableSet names = ["GATE_METRICS"]}
@@ -89,7 +93,11 @@
           }
           after = [@vars]
         }
-        @out = {provider = @host.io.stdout resource = {kind = @processStream} after = []}
+        @out = {
+          provider = @host.io.stdout
+          resource = {kind = @processStream}
+          after = []
+        }
       ]
     }
   ]

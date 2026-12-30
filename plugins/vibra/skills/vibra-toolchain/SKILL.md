@@ -30,10 +30,10 @@ Use a `project.vibon` file like the one in `examples/hello`.
 
 ```vibon
 {
-  format: @project.v2
-  package: {name: "hello" version: "0.1.0"}
-  targets: [{name: @hello kind: @lib root: "src/hello"}]
-  dependencies: [:]
+  format = @project.v2
+  package = {name = "hello" version = "0.1.0"}
+  targets = [{name = @hello kind = @lib root = "src/hello"}]
+  dependencies = [=]
 }
 ```
 
@@ -45,9 +45,18 @@ use @std.assert
 
 use @hello.greeting
 
-test "greets the world"
+test "greets the world" {}
   do
-    assert.equal("Hello, world!" greeting.message(greeting.Greeting.world()))
+    (assert.equal "Hello, world!" (greeting.message (greeting.Greeting.world)))
+endtest
+
+test "greets by name" {}
+  do
+    (
+      assert.equal
+      "Hello, Ada!"
+      (greeting.message (greeting.Greeting.named name = "Ada"))
+    )
 endtest
 ```
 

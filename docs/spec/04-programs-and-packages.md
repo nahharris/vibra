@@ -220,7 +220,11 @@ A project is rooted by `project.vibon`, one `@project.v2` record:
       entry = @hello.main.main
       effects = [@std.env.EnvReadArgs @std.fs.DirReadText @std.io.StdoutText]
       grants = [
-        @args = {provider = @host.env.args resource = {kind = @processArguments} after = []}
+        @args = {
+          provider = @host.env.args
+          resource = {kind = @processArguments}
+          after = []
+        }
         @notes = {
           provider = @host.fs.directory
           resource = {kind = @argumentPath index = 0u64 source = @args}
@@ -238,7 +242,11 @@ A project is rooted by `project.vibon`, one `@project.v2` record:
           }
           after = [@args]
         }
-        @out = {provider = @host.io.stdout resource = {kind = @processStream} after = []}
+        @out = {
+          provider = @host.io.stdout
+          resource = {kind = @processStream}
+          after = []
+        }
       ]
     }
   ]
@@ -401,12 +409,10 @@ use @std.io.StdoutText
 
 use @std.process.ExitCode
 
-proc main
-  takes {args: EnvReadArgs notes: DirReadText out: Option(StdoutText)}
-  returns code: ExitCode
+proc main {args: EnvReadArgs notes: DirReadText out: (Option StdoutText)} code: ExitCode
   performs {EnvReadArgs DirReadText StdoutText}
   do
-    return ExitCode(0u8)
+    return (ExitCode 0u8)
 endproc
 ```
 
@@ -841,14 +847,12 @@ use @std.fs.RelativePath
 
 use @hello.notes
 
-test "counts the lines of a note"
-  takes {world: TestWorld}
+test "counts the lines of a note" {world: TestWorld}
   performs {TestWorld DirReadText}
   do
-    let Result.ok(value: path) be RelativePath(["a.txt"]) endlet
-    let {readText: reader} be await TestWorld.directory(world files: [path: "x\ny"])
-    endlet
-    assert.equal(Result.ok(value: 2u64) await notes.countLines(reader path))
+    let (Result.ok value = path) = (RelativePath ["a.txt"])
+    let {readText = reader} = await (TestWorld.directory world files = [path = "x\ny"])
+    (assert.equal (Result.ok value = 2u64) await (notes.countLines reader path))
 endtest
 ```
 

@@ -1,17 +1,14 @@
 let shared: U8 = (U8.add 1u8 2u8)
 
-fn direct
-  {} r: U8
+fn direct {} r: U8
   do
     return shared
 endfn
 
-fn main
-  {} r: U8
+fn main {} r: U8
   do
     let reader =
-      lambda
-        {} r: U8
+      lambda {} r: U8
         do
           return shared
       endlambda

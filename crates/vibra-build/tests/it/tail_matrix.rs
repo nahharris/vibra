@@ -38,13 +38,13 @@ fn bundled(sources: &[String], awaits: bool) -> (String, Vec<(String, String)>) 
         }
         uses.push_str(&format!("use @app.m{at}.sample{at}\n"));
         checks.push_str(&format!(
-            "if Bool.not(Equatable.equal({run}sample{at}() DEPTH)) then return ExitCode(1u8) endif\n"
+            "if (Bool.not (Equatable.equal {run}(sample{at}) DEPTH)) do return (ExitCode 1u8) endif\n"
         ));
         modules.push((format!("m{at}"), source));
     }
     let main = format!(
         "{uses}use @std.process.ExitCode
-        proc main returns code: ExitCode performs {{{row}}} do
+        proc main {{}} code: ExitCode performs {{{row}}} do
           {checks} return (ExitCode 0u8) endproc"
     );
     modules.push(("main".to_owned(), main));

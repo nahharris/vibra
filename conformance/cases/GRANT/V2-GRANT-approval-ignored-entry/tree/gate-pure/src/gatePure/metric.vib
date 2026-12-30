@@ -2,43 +2,41 @@ type Summary = {notes: U64 lines: U64 longest: U64}
   visibility @public
 endtype
 
-fn summarize
-  {counts: (List U64)} summary: Summary
+fn summarize {counts: (List U64)} summary: Summary
   visibility @public
   do
     return (Iter.fold counts (Summary notes = 0u64 lines = 0u64 longest = 0u64) add)
 endfn
 
-fn add
-  {summary: Summary count: U64} next: Summary
+fn add {summary: Summary count: U64} next: Summary
   do
     let (Summary notes = notes lines = lines longest = longest) = summary
     let widest = (larger count longest)
-    return (Summary
+    return (
+      Summary
       notes = (U64.add notes 1u64)
       lines = (U64.add lines count)
       longest = widest
     )
 endfn
 
-fn larger
-  {left: U64 right: U64} largest: U64
+fn larger {left: U64 right: U64} largest: U64
   do
     if (Ordered.greater left right) do return left endif
     return right
 endfn
 
-fn perNote
-  {lines: U64 notes: U64} mean: U64
+fn perNote {lines: U64 notes: U64} mean: U64
   requires (Ordered.greater notes 0u64)
   visibility @public
   do
-    let (Result.ok value = mean) = (U64.divChecked lines notes) otherwise return 0u64 endlet
+    let (Result.ok value = mean) = (U64.divChecked lines notes) otherwise
+      return 0u64
+    endlet
     return mean
 endfn
 
-fn meanLines
-  {summary: Summary} mean: (Option U64)
+fn meanLines {summary: Summary} mean: (Option U64)
   visibility @public
   do
     let (Summary notes = notes lines = lines longest = _) = summary
@@ -48,8 +46,7 @@ fn meanLines
     return (Option.none)
 endfn
 
-fn render
-  {summary: Summary} text: Str
+fn render {summary: Summary} text: Str
   visibility @public
   do
     let (Summary notes = notes lines = lines longest = _) = summary

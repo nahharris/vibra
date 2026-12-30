@@ -347,7 +347,7 @@ pub(crate) fn shape_declaration(
             span,
             match kind {
                 DeclKind::Type => {
-                    "a type is `type Name [params]`, then `of` and one type or one or more cases, then its items"
+                    "a type definition starts with `type Name = Type` or `type Name = enum {variant: Payload}`"
                 }
                 DeclKind::Interface => {
                     "an interface is `interface Name [params]` and its items"

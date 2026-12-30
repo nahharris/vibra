@@ -37,13 +37,17 @@ use @gate.main
 
 // what one run of the program left: its exit code, its standard output, the
 // log file, and the metric file.
-type Ran = {code: U8 shown: Bytes log: (Result Str FsError) metric: (Result Str FsError)}
+type Ran = {
+  code: U8
+  shown: Bytes
+  log: (Result Str FsError)
+  metric: (Result Str FsError)
+}
 
 // The program run in `world` on the notes `files` with the one argument
 // `notes`, its reader passed through `narrow`, and a metric directory when
 // `withMetric` holds.
-proc runIn
-  {
+proc runIn {
     world: TestWorld
     files: (Dict RelativePath Str)
     narrow: (Fn {DirReadText} DirReadText)
@@ -51,7 +55,8 @@ proc runIn
   } ran: Ran
   performs {TestWorld EnvReadArgs DirList DirReadText DirWriteText StdoutText}
   do
-    let {list = list readText = reader} = await (TestWorld.directory world files = files)
+    let {list = list readText = reader} =
+      await (TestWorld.directory world files = files)
     let {readText = logReader writeText = logs} = await (TestWorld.directory world)
     let {readText = metricReader writeText = metricWriter} =
       await (TestWorld.directory world)
@@ -60,11 +65,20 @@ proc runIn
     let {stdoutText = out} = await (TestWorld.streams world)
     let metrics = (chosen withMetric metricWriter)
     let (ExitCode code) =
-      await (main.main args vars {list = list reader = (narrow reader)} logs metrics out)
+      await (
+        main.main
+        args
+        vars
+        {list = list reader = (narrow reader)}
+        logs
+        metrics
+        out
+      )
     let {stdout = shown stderr = _} = await (TestWorld.output world)
     let (Result.ok value = logAt) = (RelativePath ["gate.log"])
     let (Result.ok value = metricAt) = (RelativePath ["gate.metric"])
-    return (Ran
+    return (
+      Ran
       code = code
       shown = shown
       log = await (DirReadText.read logReader logAt)
@@ -73,16 +87,14 @@ proc runIn
 endproc
 
 // `writer` when `wanted` holds, else no metric directory.
-fn chosen
-  {wanted: Bool writer: DirWriteText} metrics: (Option DirWriteText)
+fn chosen {wanted: Bool writer: DirWriteText} metrics: (Option DirWriteText)
   do
     if wanted do return (Option.some value = writer) endif
     return (Option.none)
 endfn
 
 // The notes `a.txt` with two lines and `b.txt` with three.
-fn twoNotes
-  {} files: (Dict RelativePath Str)
+fn twoNotes {} files: (Dict RelativePath Str)
   do
     let (Result.ok value = a) = (RelativePath ["a.txt"])
     let (Result.ok value = b) = (RelativePath ["b.txt"])
@@ -90,14 +102,12 @@ fn twoNotes
 endfn
 
 // The reader as the world issued it.
-fn unchanged
-  {reader: DirReadText} same: DirReadText
+fn unchanged {reader: DirReadText} same: DirReadText
   do
     return reader
 endfn
 
-test "the summary counts each note and the total"
-  {world: TestWorld}
+test "the summary counts each note and the total" {world: TestWorld}
   performs {TestWorld EnvReadArgs DirList DirReadText DirWriteText StdoutText}
   do
     let (Ran code = code shown = shown log = _ metric = _) =
@@ -106,22 +116,22 @@ test "the summary counts each note and the total"
     (assert.equal (Str.toUtf8 "a: 2 lines\nb: 3 lines\n2 notes, 5 lines\n") shown)
 endtest
 
-test "the log holds each note, the summary, and the metric's line"
-  {world: TestWorld}
+test "the log holds each note, the summary, and the metric's line" {world: TestWorld}
   performs {TestWorld EnvReadArgs DirList DirReadText DirWriteText StdoutText}
   do
     let (Ran code = _ shown = _ log = log metric = _) =
       await (runIn world (twoNotes) unchanged true)
-    (assert.equal
-      (Result.ok
+    (
+      assert.equal
+      (
+        Result.ok
         value = "a.txt: 2 lines\nb.txt: 3 lines\n2 notes, 5 lines\nmetric: gate.metric\n"
       )
       log
     )
 endtest
 
-test "a present metric directory receives the mean"
-  {world: TestWorld}
+test "a present metric directory receives the mean" {world: TestWorld}
   performs {TestWorld EnvReadArgs DirList DirReadText DirWriteText StdoutText}
   do
     let (Ran code = code shown = _ log = _ metric = metric) =
@@ -130,16 +140,17 @@ test "a present metric directory receives the mean"
     (assert.equal (Result.ok value = "mean lines per note: 2\n") metric)
 endtest
 
-test "an absent metric writes nothing and leaves the output as it is"
-  {world: TestWorld}
+test "an absent metric writes nothing and leaves the output as it is" {world: TestWorld}
   performs {TestWorld EnvReadArgs DirList DirReadText DirWriteText StdoutText}
   do
     let (Ran code = code shown = shown log = log metric = metric) =
       await (runIn world (twoNotes) unchanged false)
     (assert.equal 0u8 code)
     (assert.equal (Str.toUtf8 "a: 2 lines\nb: 3 lines\n2 notes, 5 lines\n") shown)
-    (assert.equal
-      (Result.ok
+    (
+      assert.equal
+      (
+        Result.ok
         value = "a.txt: 2 lines\nb.txt: 3 lines\n2 notes, 5 lines\nmetric: absent\n"
       )
       log
@@ -149,12 +160,12 @@ endtest
 
 // The reader limited to the `.txt` files of its directory, as the target's
 // recipe limits it.
-fn textOnly
-  {reader: DirReadText} narrowed: DirReadText
+fn textOnly {reader: DirReadText} narrowed: DirReadText
   do
     let (Result.ok value = here) = (RelativePath [])
     let policy =
-      (FsPolicy.files
+      (
+        FsPolicy.files
         prefix = here
         depth = (FileDepth.children)
         actions = [(FileAction.read)]
@@ -166,8 +177,7 @@ fn textOnly
     return narrowed
 endfn
 
-test "a note outside the reader's policy is logged as denied"
-  {world: TestWorld}
+test "a note outside the reader's policy is logged as denied" {world: TestWorld}
   performs {TestWorld EnvReadArgs DirList DirReadText DirWriteText StdoutText}
   do
     let (Result.ok value = a) = (RelativePath ["a.txt"])
@@ -176,8 +186,10 @@ test "a note outside the reader's policy is logged as denied"
       await (runIn world [a = "one\ntwo\n" c = "x"] textOnly false)
     (assert.equal 0u8 code)
     (assert.equal (Str.toUtf8 "a: 2 lines\n1 notes, 2 lines\n") shown)
-    (assert.equal
-      (Result.ok
+    (
+      assert.equal
+      (
+        Result.ok
         value = "a.txt: 2 lines\nc.md: denied\n1 notes, 2 lines\nmetric: absent\n"
       )
       log
@@ -185,12 +197,13 @@ test "a note outside the reader's policy is logged as denied"
 endtest
 
 // The reader bounded at two invocations.
-fn twoReads
-  {reader: DirReadText} narrowed: DirReadText
+fn twoReads {reader: DirReadText} narrowed: DirReadText
   do
-    return (DirReadText.limit
+    return (
+      DirReadText.limit
       reader
-      (GrantLimits
+      (
+        GrantLimits
         invocations = (Option.some value = 2u64)
         inputBytes = (Option.none)
         outputBytes = (Option.none)
@@ -198,8 +211,7 @@ fn twoReads
     )
 endfn
 
-test "a read past the reader's limit is logged as exceeded"
-  {world: TestWorld}
+test "a read past the reader's limit is logged as exceeded" {world: TestWorld}
   performs {TestWorld EnvReadArgs DirList DirReadText DirWriteText StdoutText}
   do
     let (Result.ok value = a) = (RelativePath ["a.txt"])
@@ -209,16 +221,17 @@ test "a read past the reader's limit is logged as exceeded"
       await (runIn world [a = "one\ntwo\n" b = "1\n2\n3" c = "x"] twoReads false)
     (assert.equal 0u8 code)
     (assert.equal (Str.toUtf8 "a: 2 lines\nb: 3 lines\n2 notes, 5 lines\n") shown)
-    (assert.equal
-      (Result.ok
+    (
+      assert.equal
+      (
+        Result.ok
         value = "a.txt: 2 lines\nb.txt: 3 lines\nc.txt: limit exceeded\n2 notes, 5 lines\nmetric: absent\n"
       )
       log
     )
 endtest
 
-test "more than one argument is a usage error"
-  {world: TestWorld}
+test "more than one argument is a usage error" {world: TestWorld}
   performs {TestWorld EnvReadArgs DirList DirReadText DirWriteText StdoutText}
   do
     let {list = list readText = reader writeText = logs} =
@@ -229,7 +242,8 @@ test "more than one argument is a usage error"
     let (ExitCode code) =
       await (main.main args vars {list = list reader = reader} logs (Option.none) out)
     (assert.equal 2u8 code)
-    (assert.equal
+    (
+      assert.equal
       {stdout = (Str.toUtf8 "usage: gate <notes directory>\n") stderr = (Bytes [])}
       await (TestWorld.output world)
     )

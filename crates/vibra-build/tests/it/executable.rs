@@ -393,9 +393,9 @@ fn spinning(tree: &Tree, profile: ArchiveProfile, transfers: u32) -> Option<Path
         .map(|hop| {
             let next = (hop + 1) % HOPS;
             format!(
-                "proc hop{hop} takes {{notes: DirReadText at: RelativePath}}
-                  returns code: ExitCode performs {{DirReadText}}
-                  do return await hop({next} notes at) endproc\n"
+                "proc hop{hop} {{notes: DirReadText at: RelativePath}} code: ExitCode performs {{DirReadText}}
+                  do return await (hop{next} notes at) endproc
+"
             )
         })
         .collect();
@@ -413,12 +413,11 @@ fn spinning(tree: &Tree, profile: ArchiveProfile, transfers: u32) -> Option<Path
             use @std.fs.FsError
             use @std.fs.RelativePath
             use @std.process.ExitCode
-            proc hop0 takes {{notes: DirReadText at: RelativePath}}
-              returns code: ExitCode performs {{DirReadText}}
+            proc hop0 {{notes: DirReadText at: RelativePath}} code: ExitCode performs {{DirReadText}}
               do
-                let outcome be await (DirReadText.read notes at) endlet
-                let (Result.ok value = _) be outcome else
-                  let (Result.err error = (FsError.limitExceeded)) be outcome else
+                let outcome = await (DirReadText.read notes at)
+                let (Result.ok value = _) = outcome otherwise
+                  let (Result.err error = (FsError.limitExceeded)) = outcome otherwise
                     return (ExitCode 6u8)
                   endlet
                   return (ExitCode 5u8)
@@ -426,10 +425,9 @@ fn spinning(tree: &Tree, profile: ArchiveProfile, transfers: u32) -> Option<Path
                 return await (hop1 notes at)
               endproc
             {hops}
-            proc main takes {{args: EnvReadArgs notes: DirReadText}}
-              returns code: ExitCode performs {{DirReadText}}
+            proc main {{args: EnvReadArgs notes: DirReadText}} code: ExitCode performs {{DirReadText}}
               do
-                let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet
+                let (Result.ok value = at) = (RelativePath [\"a.txt\"])
                 return await (hop0 notes at)
               endproc"
         ),

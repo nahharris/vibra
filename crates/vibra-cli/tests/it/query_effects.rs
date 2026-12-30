@@ -12,14 +12,11 @@ use serde_json::Value;
 use crate::support::{LIBRARY, TempDir, VIBRA, envelope_in, single_document};
 
 const CHAIN: &str = "use @std.fs.DirWriteText\n\nuse @std.fs.FsError\n\n\
-proc emit\n  takes {line: Str sink: (Proc {Str} (Result Void FsError) {DirWriteText})}\n  \
-{} outcome: (Result Void FsError)\n  performs {DirWriteText}\n  do\n    \
+proc emit\n  {line: Str sink: (Proc {Str} (Result Void FsError) {DirWriteText})} outcome: (Result Void FsError)\n  performs {DirWriteText}\n  do\n    \
 return await (sink line)\nendproc\n\n\
-proc save\n  takes {sink: (Proc {Str} (Result Void FsError) {DirWriteText})}\n  \
-{} outcome: (Result Void FsError)\n  performs {DirWriteText}\n  do\n    \
+proc save\n  {sink: (Proc {Str} (Result Void FsError) {DirWriteText})} outcome: (Result Void FsError)\n  performs {DirWriteText}\n  do\n    \
 return await (emit \"note\" sink)\nendproc\n\n\
-fn prepareWrite\n  takes {writer: DirWriteText at: RelativePath contents: Str}\n  \
-{} plan: (Intent (Result Void FsError) {DirWriteText})\n  do\n    \
+fn prepareWrite\n  {writer: DirWriteText at: RelativePath contents: Str} plan: (Intent (Result Void FsError) {DirWriteText})\n  do\n    \
 return (DirWriteText.write writer at contents)\nendfn\n";
 
 const BROKEN: &str = "proc broken {} r: I32 do\n  return await (log \"x\")\nendproc\n\n\
@@ -28,10 +25,9 @@ proc log {n: I32} r: I32 do return n endproc\n";
 const ENTRY: &str = "use @std.env.EnvReadArgs\n\nuse @std.fs.DirReadText\n\n\
 use @std.fs.RelativePath\n\nuse @std.io.StdoutText\n\n\
 use @std.process.ExitCode\n\n\
-proc main\n  takes {args: EnvReadArgs notes: {reader: DirReadText} out: StdoutText}\n  \
-{} code: ExitCode\n  performs {EnvReadArgs DirReadText StdoutText}\n  do\n    \
+proc main\n  {args: EnvReadArgs notes: {reader: DirReadText} out: StdoutText} code: ExitCode\n  performs {EnvReadArgs DirReadText StdoutText}\n  do\n    \
 let (Result.ok value = path) = (RelativePath [\"a.txt\"])\n    \
-let (Result.ok value = text) be await (DirReadText.read notes.reader path) else\n      \
+let (Result.ok value = text) = await (DirReadText.read notes.reader path) otherwise\n      \
 return (ExitCode 1u8)\n    endlet\n    \
 let _ = await (StdoutText.write out text)\n    return (ExitCode 0u8)\nendproc\n";
 
@@ -91,13 +87,13 @@ fn every_envelope_validates() {
         &[("src/app/chain.vib", CHAIN), ("src/app/broken.vib", BROKEN)],
     );
     for subject in [
-        position("chain.vib", CHAIN, "emit(\"note\"", 4),
-        position("chain.vib", CHAIN, "sink(line)", 4),
-        position("chain.vib", CHAIN, "sink(line)", 0),
-        position("chain.vib", CHAIN, "write(writer", 5),
+        position("chain.vib", CHAIN, "(emit \"note\"", 0),
+        position("chain.vib", CHAIN, "(sink line)", 0),
+        position("chain.vib", CHAIN, "(sink line)", 1),
+        position("chain.vib", CHAIN, "(DirWriteText.write writer", 0),
         position("chain.vib", CHAIN, "writer at contents", 0),
         position("chain.vib", CHAIN, "use @std", 0),
-        position("broken.vib", BROKEN, "log(\"x\")", 3),
+        position("broken.vib", BROKEN, "(log \"x\")", 0),
         "@app.chain.save".to_owned(),
         "@app.chain.prepareWrite".to_owned(),
         "@app.broken.broken".to_owned(),
@@ -109,7 +105,7 @@ fn every_envelope_validates() {
     let entry =
         TempDir::project("cli-effects-entry", BIN, &[("src/app/main.vib", ENTRY)]);
     for subject in [
-        position("main.vib", ENTRY, "DirReadText.read(", 16),
+        position("main.vib", ENTRY, "(DirReadText.read", 0),
         position("main.vib", ENTRY, "out text)", 0),
         "@app.main.main".to_owned(),
     ] {
@@ -132,7 +128,7 @@ fn a_rejected_body_shows_no_rows() {
         LIBRARY,
         &[("src/app/broken.vib", BROKEN)],
     );
-    let document = effects(&library, &position("broken.vib", BROKEN, "log(\"x\")", 3));
+    let document = effects(&library, &position("broken.vib", BROKEN, "(log \"x\")", 0));
     let payload = &document["payload"];
     let enclosing = &payload["metadata"]["effects"]["enclosing"]["value"];
     assert_eq!(enclosing["kind"]["status"], "exact");

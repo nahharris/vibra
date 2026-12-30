@@ -14,14 +14,12 @@ A function names its inputs and result. Its body is pure. This one
 splits the empty case from the nonempty case without indexing.
 
 ```vibra
-fn first
-  takes {values: List(Str)}
-  returns value: Option(Str)
+fn first {values: (List Str)} value: (Option Str)
   do
-    let Option.some(value: {head _}) be Iter.next(values) else
-      return Option.none()
+    let (Option.some value = {head _}) = (Iter.next values) otherwise
+      return (Option.none)
     endlet
-    return Option.some(value: head)
+    return (Option.some value = head)
 endfn
 ```
 

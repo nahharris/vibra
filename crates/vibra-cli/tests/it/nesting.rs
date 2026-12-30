@@ -5,7 +5,7 @@
 //! Each run is a child process, so an overflow ends that child with its
 //! exception code and fails the assertion, not the test process. The
 //! expectations are counted by hand from the definition of a level: a
-//! module value's initializer is nested 0 levels, each `do … enddo` and each
+//! module value's initializer is nested 0 levels, each `block … endblock` and each
 //! bracket form encloses its contents one level more.
 
 use std::path::Path;
@@ -59,8 +59,8 @@ fn json(directory: &Path, arguments: &[&str]) -> (i32, Value) {
 fn blocks(depth: usize) -> String {
     format!(
         "let x: I32 = {}1i32{}\n",
-        "do ".repeat(depth),
-        " enddo".repeat(depth)
+        "block ".repeat(depth),
+        " endblock".repeat(depth)
     )
 }
 
@@ -133,7 +133,10 @@ fn fmt_formats_a_captured_module_far_past_the_limit() {
     let text = value["payload"]["text"]
         .as_str()
         .expect("the formatted text");
-    assert!(text.len() > depth * depth, "the nesting is laid out");
+    assert!(
+        text.matches("endblock").count() == depth && text.lines().count() > depth,
+        "the nesting is laid out"
+    );
 }
 
 #[test]
@@ -172,7 +175,7 @@ fn check_answers_a_million_nested_brackets() {
     let directory = library("nesting-million", &lists(1_000_000));
     let (code, value) = json(directory.path(), &["check"]);
     assert_eq!(code, 1);
-    assert_limit_alone(&value, "src/app/main.vib", 14 + LIMIT + 1);
+    assert_limit_alone(&value, "src/app/main.vib", 13 + LIMIT + 1);
 }
 
 /// `vibra check` answers each recursion probe of `vibra-workspace` with its

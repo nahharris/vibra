@@ -178,13 +178,13 @@ fn the_pilot_shapes_are_negative_examples() {
         (
             "recordAsTuple.vib",
             "@type.mismatch",
-            "{first second} be",
+            "{first second} =",
             "{first second}",
         ),
         (
             "importMissing.vib",
             "@name.unknownSymbol",
-            "RelativePath([])",
+            "RelativePath [])",
             "RelativePath",
         ),
         (
@@ -228,7 +228,7 @@ fn the_pilot_shapes_are_negative_examples() {
         "the declarations section shows the import"
     );
     assert!(
-        section(&card, "### Patterns").contains("{first: f second: s}"),
+        section(&card, "### Patterns").contains("{first = f second = s}"),
         "the patterns section shows the record form"
     );
 }
@@ -551,8 +551,8 @@ fn the_card_follows_the_grammar_data() {
     let grammar = data::grammar().expect("the grammar document");
     let current = Lists::current().expect("the lists");
     let changed = grammar
-        .replacen("reservedWords: [", "reservedWords: [\"zzz\" ", 1)
-        .replacen("closer: \"endlet\"", "closer: \"endbind\"", 1);
+        .replacen("reservedWords = [", "reservedWords = [\"zzz\" ", 1)
+        .replacen("closer = \"endlet\"", "closer = \"endbind\"", 1);
     assert_ne!(changed, grammar);
     let lists = Lists::read(&changed, current.prelude.clone(), current.modules.clone())
         .expect("a grammar document");
@@ -562,7 +562,10 @@ fn the_card_follows_the_grammar_data() {
     );
     let registered = examples::registered().expect("the examples");
     let card = card::render(TEMPLATE, &lists, &registered).expect("it renders");
-    assert!(card.contains("Reserved words: `zzz`, `as`"), "the new word");
+    assert!(
+        card.contains("Reserved words: `zzz`, `await`"),
+        "the new word"
+    );
     assert!(card.contains("`let ... endbind`"), "the changed closer");
     let fault = card_list_faults(&card).expect_err("the card left its tables");
     assert!(fault.contains("`constructs`"), "{fault}");
@@ -612,7 +615,7 @@ fn the_template_spells_no_list() {
         for word in span.split(|character: char| !character.is_ascii_alphanumeric()) {
             if word.starts_with("end") && word.len() > 3 {
                 assert!(
-                    closers.contains(&word),
+                    closers.contains(&word) || keyword::SEPARATORS.contains(&word),
                     "`{word}` is no closer of the reader"
                 );
             }

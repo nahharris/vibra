@@ -12,7 +12,7 @@ use crate::support::{LIBRARY, TempDir, envelope_in, run_in, single_document};
 /// Every expansion of this step, as the option writes them.
 const EXPANSIONS: &str = "references,members,calls,applications,declarations";
 
-const MODEL: &str = "type User of {name: Str}\n  \
+const MODEL: &str = "type User = {name: Str} do\n  \
 fn nameLength {user: Self} n: U64 do\n    \
 return (Str.length user.name)\n  endfn\n  \
 proc greet {user: Self} r: (Result I32 Str) do\n    \
@@ -52,7 +52,7 @@ fn every_envelope_validates() {
         TempDir::project("cli-expansions", LIBRARY, &[("src/app/model.vib", MODEL)]);
     let position = format!(
         "src/app/model.vib:{}",
-        MODEL.find("User(name").expect("the construction")
+        MODEL.find("(User name").expect("the construction")
     );
     for subject in [
         "@app.model.User",
@@ -129,12 +129,11 @@ const BOUND: u64 = 64 * 1024;
 #[test]
 fn an_expansion_past_the_bound_is_the_exhausted_envelope() {
     let name = format!("n{}", "a".repeat(NAME - 1));
-    let calls = vec![format!("{name}(x)"); 100].join(" ");
-    let mut text =
-        format!("fn {name} {{x: I32}} r: I32 do return x endfn\n");
+    let calls = vec![format!("({name} x)"); 100].join(" ");
+    let mut text = format!("fn {name} {{x: I32}} r: I32 do return x endfn\n");
     for index in 0..2 {
         text.push_str(&format!(
-            "\nfn use{index} {{x: I32}} r: List(I32) do return [{calls}] endfn\n"
+            "\nfn use{index} {{x: I32}} r: (List I32) do return [{calls}] endfn\n"
         ));
     }
     let tree = TempDir::project(
@@ -171,7 +170,7 @@ fn an_expansion_past_the_bound_is_the_exhausted_envelope() {
 /// RB-11, `V2-TYPE-NAMES-interface-member-through-path`: the review's
 /// module with the member called through its interface's path,
 /// `Source.first(value)` for a `value` of the type parameter `T` under
-/// `given {T: Source}`, is accepted by `check`, and the application at its
+/// `generic {T} where T: Source`, is accepted by `check`, and the application at its
 /// parenthesis is a contract application whose dispatch is `closed`, the
 /// receiver a type parameter in scope (chapter 05, the dispatch fact). Its
 /// two neighbours, `T.first(value)` and `T.second(value)`, are the cases
@@ -179,14 +178,14 @@ fn an_expansion_past_the_bound_is_the_exhausted_envelope() {
 /// `V2-TYPE-NAMES-parameter-unknown-member`.
 #[test]
 fn a_member_through_its_interface_s_path_is_closed() {
-    let module = "interface Source\n  visibility @public\n  do\n  fn first\n    {value: Self} item: I32\n  endfn\nendinterface\n\n\
-fn viaParameter(T)\n  {value: T} n: I32\n  given {T: Source}\n  visibility @public\n  do\n    return (Source.first value)\nendfn\n";
+    let module = "interface Source\n  visibility @public\n  do\n  fn first\n    {value: Self} item: I32\nendinterface\n\n\
+fn viaParameter\n  {value: T} n: I32\n  generic {T} where T: Source\n  visibility @public\n  do\n    return (Source.first value)\nendfn\n";
     let tree =
         TempDir::project("cli-through-path", LIBRARY, &[("src/app/m.vib", module)]);
     let (code, checked) = envelope_in(tree.path(), &["--format", "json", "check"]);
     assert_eq!(code, 0, "{checked}");
     assert_eq!(checked["diagnostics"], json!([]), "{checked}");
-    let at = module.find("(value)").expect("the call");
+    let at = module.find("(Source.first value)").expect("the call");
     let (code, document) = envelope_in(
         tree.path(),
         &[

@@ -677,14 +677,14 @@ fn atk_approval_matrix() {
     let tree = tree_b("matrix");
     let other = fs::read_to_string(tree.join(OTHER)).expect("the approval");
     let claim = other
-        .split("claim: \"")
+        .split("claim = \"")
         .nth(1)
         .and_then(|rest| rest.split('"').next())
         .expect("a claim")
         .to_owned();
     edit(&tree, OTHER, &claim, &nobody("ab"));
     let other_entry = other
-        .split("entry: \"")
+        .split("entry = \"")
         .nth(1)
         .and_then(|rest| rest.split('"').next())
         .expect("an entry")
@@ -730,7 +730,7 @@ fn atk_approval_matrix() {
     stops_early_stating(
         &unparsed,
         &[&["test"]],
-        &["@syntax.unmatchedDelimiter", "@syntax.unmatchedDelimiter"],
+        &["@syntax.unmatchedDelimiter"],
         &[
             one("@gate", "@stale", &added),
             one("@other", "@stale", &added),
@@ -921,11 +921,11 @@ fn atk_pin_empty_voids_not_admission() {
 /// The `@logs` recipe of the copy whose log is a module of `@tests`: its
 /// file rule names `gate.vib`.
 const LOG_INTO_TESTS_RECIPE: &str =
-    "sha256:dc5f380a111b1bac8f80cf154aff239fe1e57f8d3c4a4cfa521db3a7c396b3b7";
+    "sha256:4d2aa3503a8e5606c976b124961c3ac271fe530a2676499c0a2de3f738d14941";
 
 /// The entry's claim in that copy, which holds the changed policy.
 const LOG_INTO_TESTS_CLAIM: &str =
-    "sha256:ae735e86f84410a12466e0edb98b1db3436f5572992661fe1f634e710960ffbb";
+    "sha256:3f6db1d12f081fe7f7a0c4b5b5dea73fea709324d8c1cca9c52416a2b3af53fe";
 
 /// `ATK-run-pin-admits-snapshot`: the pin admits the snapshot the run starts
 /// from. `run @gate --expect-approval D` proceeds when the program writes
@@ -971,13 +971,13 @@ fn atk_run_pin_admits_snapshot() {
         &copy,
         "project.vibon",
         "names = [\"gate.log\"]",
-        "names: [\"gate.vib\"]",
+        "names = [\"gate.vib\"]",
     );
     edit(
         &copy,
         "src/gate/main.vib",
-        "RelativePath([\"gate.log\"])",
-        "RelativePath([\"gate.vib\"])",
+        "(RelativePath [\"gate.log\"])",
+        "(RelativePath [\"gate.vib\"])",
     );
     let approval = copy.read(APPROVAL);
     let logs_recipe = approval
@@ -987,7 +987,7 @@ fn atk_run_pin_admits_snapshot() {
         .expect("the @logs recipe")
         .to_owned();
     let claim = approval
-        .split("claim: \"")
+        .split("claim = \"")
         .nth(1)
         .and_then(|rest| rest.split('"').next())
         .expect("the claim")
@@ -1094,7 +1094,7 @@ fn atk_approval_decode_fault_position() {
     let (code, document) = cli(tree.path(), &["check"]);
     assert_eq!(code, 1, "{document}");
     let span = only_fault(&document, "@data.invalidShape", APPROVAL);
-    assert_eq!(span["start"], 2122);
+    assert_eq!(span["start"], 2160);
     assert_eq!(span["startPosition"], json!({"line": 27, "column": 3}));
     assert_eq!(document["approvals"], json!([]));
 }
@@ -1126,8 +1126,8 @@ const NESTING_LIMIT: usize = 1_024;
 fn past_the_nesting_limit() -> String {
     format!(
         "let x: I32 = {}1i32{}\n",
-        "do ".repeat(NESTING_LIMIT + 1),
-        " enddo".repeat(NESTING_LIMIT + 1)
+        "block ".repeat(NESTING_LIMIT + 1),
+        " endblock".repeat(NESTING_LIMIT + 1)
     )
 }
 
@@ -1171,7 +1171,7 @@ fn atk_approval_test_parse_error_states() {
     stops_early_stating(
         &tree,
         &[&["test"]],
-        &["@syntax.unmatchedDelimiter", "@syntax.unmatchedDelimiter"],
+        &["@syntax.unmatchedDelimiter"],
         &[one("@gate", "@stale", &[("@file", "tests/broken.vib")])],
     );
 }

@@ -598,7 +598,7 @@ control!(
         let mut recipient = descriptor(&zero.object);
         let donor = MAIN.replace(
             "return ExitCode",
-            "let _ = Equatable.equal(0u8 0u8) return ExitCode",
+            "let _ = (Equatable.equal 0u8 0u8) return ExitCode",
         );
         let other = build(profile, root, "origins", PROJECT, &donor);
         let foreign = descriptor(&other.object);

@@ -74,10 +74,9 @@ fn refused() -> Vec<(PreparedTarget, &'static str)> {
         &project(effects, &grants),
         &format!(
             "{uses}
-            proc main takes {{args: EnvReadArgs notes: DirReadText}}
-              returns code: ExitCode performs {{DirReadText}}
+            proc main {{args: EnvReadArgs notes: DirReadText}} code: ExitCode performs {{DirReadText}}
               do
-                let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet
+                let (Result.ok value = at) = (RelativePath [\"a.txt\"])
                 {REFUSED}
                 return (ExitCode 0u8)
               endproc{REFUSED_TYPE}"
@@ -106,18 +105,17 @@ fn a_refused_form_is_unavailable_and_emits_nothing() {
 #[test]
 fn unavailable_points_to_the_literal_or_call_in_the_source() {
     // The diagnostic points to the default literal inside the closure.
-    let (form, name) = ("Refused(1u8 2u8)", form::OTHER_LITERAL);
-    let grants = directories(&["notes"], "").replace("after: []}", "after = []} @clock = {provider = @host.time.monotonic resource = {kind = @systemClock} after = []}");
+    let (form, name) = ("(Refused 1u8 2u8)", form::OTHER_LITERAL);
+    let grants = directories(&["notes"], "").replace("after = []}", "after = []} @clock = {provider = @host.time.monotonic resource = {kind = @systemClock} after = []}");
     let source = format!(
         r#"use @std.env.EnvReadArgs
         use @std.fs.DirReadText
         use @std.fs.RelativePath
         use @std.process.ExitCode
         use @std.time.MonotonicClock
-        proc main takes {{args: EnvReadArgs notes: DirReadText clock: MonotonicClock}}
-          returns code: ExitCode performs {{DirReadText MonotonicClock}}
+        proc main {{args: EnvReadArgs notes: DirReadText clock: MonotonicClock}} code: ExitCode performs {{DirReadText MonotonicClock}}
           do
-            let (Result.ok value = at) be (RelativePath ["é.txt"]) endlet
+            let (Result.ok value = at) = (RelativePath ["é.txt"])
             {REFUSED}
             return (ExitCode 0u8)
           endproc{REFUSED_TYPE}"#
@@ -171,8 +169,8 @@ fn file_failure_creating_the_work_directory() {
         ),
         r#"use @std.process.ExitCode
            use @std.io.StdoutText
-           proc main takes {out: StdoutText} returns code: ExitCode performs {StdoutText}
-             do let _ be await (StdoutText.write out "é") endlet return (ExitCode 0u8) endproc"#,
+           proc main {out: StdoutText} code: ExitCode performs {StdoutText}
+             do let _ = await (StdoutText.write out "é") return (ExitCode 0u8) endproc"#,
     );
     let error = build_target(&prepared, &options).unwrap_err();
     assert_eq!(entries(&tree), ["work"]);

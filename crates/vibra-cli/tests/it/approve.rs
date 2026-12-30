@@ -314,7 +314,7 @@ fn atk_approve_state_and_identity() {
 fn atk_approve_code_under_repair_shown() {
     let tree = gate_copy("approve-repair");
     let project = tree.read("project.vibon").replacen(
-        "  ]\n  dependencies:",
+        "  ]\n  dependencies =",
         "    {name = @gateLib kind = @lib root = \"src/gateLib\"}\n  ]\n  dependencies =",
         1,
     );

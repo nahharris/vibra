@@ -256,7 +256,7 @@ fn the_linker_is_found_without_path() {
         .env("PATH", "");
     // The variables discovery documents: the system directory, the program-data
     // directory for `vswhere.exe`, and the 32-bit program directory.
-    for name in ["SystemRoot", "ProgramData", "ProgramFiles(x86)"] {
+    for name in ["SystemRoot", "ProgramData", "(ProgramFiles x86)"] {
         if let Some(value) = std::env::var_os(name) {
             command.env(name, value);
         }

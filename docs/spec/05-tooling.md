@@ -1364,10 +1364,9 @@ module, `src/hello/main.vib`, is:
 ```vibra
 use @std.process.ExitCode
 
-proc main
-  returns code: ExitCode
+proc main {} code: ExitCode
   do
-    return ExitCode(0u8)
+    return (ExitCode 0u8)
 endproc
 ```
 

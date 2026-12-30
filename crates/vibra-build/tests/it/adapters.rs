@@ -13,29 +13,29 @@ use crate::tail_values::counters;
 use crate::targets::{project, target_of};
 
 const SOURCE: &str = "use @std.process.ExitCode
-    type Naturals of U64
-      impl Iter
-        type Item of U64 endtype
-        fn next takes {value: Self} returns step: (Option {Item Self}) do
-          let (Naturals n) be value endlet
+    type Naturals = U64
+      do impl Iter
+        do type Item = U64
+        fn next {value: Self} step: (Option {Item Self}) do
+          let (Naturals n) = value
           return (Option.some value = {n (Naturals (U64.add n 1u64))})
         endfn
       endimpl
     endtype
-    fn grow takes {xs: (List U64) n: U64} returns r: (List U64) do
+    fn grow {xs: (List U64) n: U64} r: (List U64) do
       if (Equatable.equal n 0u64) do return xs
       else return (grow (List.concat xs xs) (U64.sub n 1u64)) endif
     endfn
-    fn digest takes {xs: (List U64)} returns r: U64 do
+    fn digest {xs: (List U64)} r: U64 do
       return (Iter.fold
         xs
         0u64
-        lambda takes {seen: U64 n: U64} returns r: U64 do
+        lambda {seen: U64 n: U64} r: U64 do
           return (U64.add (U64.mul seen 100u64) n)
         endlambda
       )
     endfn
-    fn ends takes {ok: Bool} returns code: ExitCode do
+    fn ends {ok: Bool} code: ExitCode do
       if ok do return (ExitCode 0u8) else return (ExitCode 1u8) endif
     endfn";
 
@@ -50,19 +50,19 @@ fn main_of(body: &str) -> String {
 #[test]
 fn native_adapters_over_an_endless_source_ask_only_for_what_is_used() {
     let source = main_of(
-        "let base be [100u64 200u64] endlet
-         let shifted be Iter.map(
-           Naturals(0u64)
-           fn takes {n: U64} returns r: U64 do
-             return U64.add(n List.length(grow(base 3u64)))
-           endfn
-         ) endlet
-         let nothing be Iter.filter(shifted fn takes {n: U64} returns r: Bool do return false endfn) endlet
-         let none be Iter.collect(Iter.take(nothing 0u64)) endlet
-         let head be Iter.collect(Iter.take(shifted 2u64)) endlet
-         let tail be Iter.collect(Iter.take(Iter.skip(shifted 2u64) 2u64)) endlet
-         let got be List.concat(List.concat(none head) tail) endlet
-         return ends(Equatable.equal(digest(got) 16171819u64))",
+        "let base = [100u64 200u64]
+         let shifted = (Iter.map
+           (Naturals 0u64)
+           lambda {n: U64} r: U64 do
+             return (U64.add n (List.length (grow base 3u64)))
+           endlambda
+         )
+         let nothing = (Iter.filter shifted lambda {n: U64} r: Bool do return false endlambda)
+         let none = (Iter.collect (Iter.take nothing 0u64))
+         let head = (Iter.collect (Iter.take shifted 2u64))
+         let tail = (Iter.collect (Iter.take (Iter.skip shifted 2u64) 2u64))
+         let got = (List.concat (List.concat none head) tail)
+         return (ends (Equatable.equal (digest got) 16171819u64))",
     );
     let tree = Tree::new("adapters");
     let Some(counters) = counters(&tree, "", &[("main", source.as_str())], 1) else {
@@ -79,19 +79,19 @@ fn native_adapters_pass_over_items_in_constant_space() {
     let bodies = [
         (
             "filter",
-            "Iter.filter(Naturals(0u64) fn {n: U64} r: Bool do
-               return Equatable.equal(n COUNT) endfn)",
+            "(Iter.filter (Naturals 0u64) lambda {n: U64} r: Bool do
+               return (Equatable.equal n COUNT) endlambda)",
         ),
-        ("skip", "Iter.skip(Naturals(0u64) COUNT)"),
+        ("skip", "(Iter.skip (Naturals 0u64) COUNT)"),
     ];
     for (name, adapter) in bodies {
         let tree = Tree::new(&format!("adapters-{name}"));
         let mut peaks = Vec::new();
         for depth in [1_000, 10_000] {
             let source = main_of(&format!(
-                "let Option.some(value: {{item _}}) be Iter.next({adapter})
-                   else return ExitCode(2u8) endlet
-                 return ends(Equatable.equal(item COUNT))"
+                "let (Option.some value = {{item _}}) = (Iter.next {adapter})
+                   otherwise return (ExitCode 2u8) endlet
+                 return (ends (Equatable.equal item COUNT))"
             ))
             .replace("COUNT", &format!("{depth}u64"));
             let Some(counters) =
@@ -115,11 +115,11 @@ fn native_adapters_pass_over_items_in_constant_space() {
 #[test]
 fn native_exhaustion_inside_a_callback_releases_the_chain() {
     let source = main_of(
-        "let grown be Iter.map(
-           Naturals(0u64)
-           fn takes {n: U64} returns r: U64 do return List.length(grow([n] 20u64)) endfn
-         ) endlet
-         return ends(Equatable.equal(digest(Iter.collect(Iter.take(grown 1u64))) 1048576u64))",
+        "let grown = (Iter.map
+           (Naturals 0u64)
+           lambda {n: U64} r: U64 do return (List.length (grow [n] 20u64)) endlambda
+         )
+         return (ends (Equatable.equal (digest (Iter.collect (Iter.take grown 1u64))) 1048576u64))",
     );
     let tree = Tree::new("adapters-exhausted");
     let prepared = target_of(&project("", "[=]"), &[("main", source.as_str())]);

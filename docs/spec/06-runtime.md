@@ -932,7 +932,11 @@ record. Every other compound value is one of these closed records:
   `where`, before it exposes a typed value.
 
 ```vibon
-{format = @value.v2 typeInfo = @f64 value = {kind = @nonFinite value = @negativeInfinity}}
+{
+  format = @value.v2
+  typeInfo = @f64
+  value = {kind = @nonFinite value = @negativeInfinity}
+}
 ```
 
 ```vibon
@@ -1447,7 +1451,10 @@ field is omitted instead. The members of `clock` are written in the order
   format = @hostWorld.v2
   stdin = "x\ny"
   directories = ["/notes"]
-  files = ["/notes/a.txt" = "hello" "/notes/raw.bin" = {kind = @bytes values = [0u8 255u8]}]
+  files = [
+    "/notes/a.txt" = "hello"
+    "/notes/raw.bin" = {kind = @bytes values = [0u8 255u8]}
+  ]
   env = ["HOME" = "/home/vibra"]
   args = ["/notes"]
   clock = {wall = 1700000000000000000i64 monotonic = 0u64 step = 1000u64}

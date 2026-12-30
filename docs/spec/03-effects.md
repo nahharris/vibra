@@ -67,10 +67,8 @@ application of a generic operation interface is the same root.
 ```vibra
 interface AuditLog
   visibility @public
-  proc append
-    takes {log: Self entry: Str}
-    returns outcome: Result(Void AuditError)
-  endproc
+  do
+    proc append {log: Self entry: Str} outcome: (Result Void AuditError)
 endinterface
 ```
 
@@ -113,13 +111,15 @@ interfaces. A name that resolves to anything else, or to nothing, is
 spelling, is `@effect.duplicateRoot` at the later entry.
 
 ```vibra
-proc copyNote
-  takes {reader: DirReadText writer: DirWriteText path: RelativePath}
-  returns outcome: Result(Void FsError)
+proc copyNote {
+    reader: DirReadText
+    writer: DirWriteText
+    path: RelativePath
+  } outcome: (Result Void FsError)
   performs {DirReadText DirWriteText}
   do
-    let text be try await DirReadText.read(reader path) endlet
-    return await DirWriteText.write(writer path text)
+    let text = try await (DirReadText.read reader path)
+    return await (DirWriteText.write writer path text)
 endproc
 ```
 
@@ -154,12 +154,13 @@ endproc
 A callback's row is therefore visible in the signature that accepts it:
 
 ```vibra
-proc emit
-  takes {line: Str sink: Proc({Str} Result(Void FsError) {DirWriteText})}
-  returns outcome: Result(Void FsError)
+proc emit {
+    line: Str
+    sink: (Proc {Str} (Result Void FsError) {DirWriteText})
+  } outcome: (Result Void FsError)
   performs {DirWriteText}
   do
-    return await sink(line)
+    return await (sink line)
 endproc
 ```
 
@@ -180,20 +181,24 @@ arguments, and returns a **plan**: an immutable value of type
 result.
 
 ```vibra
-fn prepareWrite
-  takes {writer: DirWriteText at: RelativePath contents: Str}
-  returns plan: Intent(Result(Void FsError) {DirWriteText})
+fn prepareWrite {
+    writer: DirWriteText
+    at: RelativePath
+    contents: Str
+  } plan: (Intent (Result Void FsError) {DirWriteText})
   do
-    return DirWriteText.write(writer at contents)
+    return (DirWriteText.write writer at contents)
 endfn
 
-proc writeTwice
-  takes {writer: DirWriteText at: RelativePath contents: Str}
-  returns outcome: Result(Void FsError)
+proc writeTwice {
+    writer: DirWriteText
+    at: RelativePath
+    contents: Str
+  } outcome: (Result Void FsError)
   performs {DirWriteText}
   do
-    let plan be prepareWrite(writer at contents) endlet
-    let _ be try await plan endlet
+    let plan = (prepareWrite writer at contents)
+    let _ = try await plan
     return await plan
 endproc
 ```
@@ -254,22 +259,22 @@ The type of a grant is the operation interface it permits. Authority is
 requested in signatures, in three shapes:
 
 ```vibra
-proc report
-  takes {
+proc report {
     notes: DirReadText                 // required
-    metrics: Option(NetSend)           // optional
+    metrics: (Option NetSend)           // optional
     logs: {reader: DirReadText writer: DirWriteText}   // a bundle
-  }
-  returns outcome: Result(Void ReportError)
+  } outcome: (Result Void ReportError)
   performs {DirReadText DirWriteText NetSend}
   do
     match metrics
-      case Option.some(value: sender)
-        let _ be await NetSend.send(sender summary()) endlet
-      case Option.none()
-        // carry on without metrics
+      case (Option.some value = sender) do
+        let _ = await (NetSend.send sender (summary))
+      endcase
+      case (Option.none) do
+      endcase
+      // carry on without metrics
     endmatch
-    return Result.ok(value: void)
+    return (Result.ok value = void)
 endproc
 ```
 
@@ -280,8 +285,8 @@ endproc
   only that grant:
 
 ```vibra
-let {reader: r} be logs endlet
-let _ be await summarize(r) endlet     // summarize cannot write
+let {reader = r} = logs
+let _ = await (summarize r)     // summarize cannot write
 ```
 
 Viewing a value as an interface never reduces what the value can do. Reduced
@@ -300,8 +305,8 @@ narrower grant of the same type. They perform nothing and open nothing.
 | `limit` | `{grant: Self limits: GrantLimits}` | `Self` | every standard operation interface |
 
 ```vibra
-let onlyReports: DirReadText be try DirReadText.sub(notes try RelativePath(["reports"]))
-endlet
+let onlyReports: DirReadText =
+  try (DirReadText.sub notes try (RelativePath ["reports"]))
 ```
 
 - The result's policy is the parent's policy **and** the new one. Narrowing
@@ -367,7 +372,7 @@ A declared type with a private representation over a grant type certifies
 who issued the grant:
 
 ```vibra
-type LogDir of DirWriteText
+type LogDir = DirWriteText
   visibility @public
   representation @private
 endtype
@@ -421,42 +426,44 @@ which `@std.fs` declares with `FileDepth`, `DirDepth`, `FileAction`, and
 `DirAction`. In a project file it is a `@scopePolicy.v1` document.
 
 ```vibra
-type FsPolicy
-  case none
-  case allOf {items: List(FsPolicy)}
-  case anyOf {items: List(FsPolicy)}
-  case files {
+type FsPolicy = enum {
+  none: {}
+  allOf: {items: (List FsPolicy)}
+  anyOf: {items: (List FsPolicy)}
+  files: {
     prefix: RelativePath
     depth: FileDepth          // children | tree
-    actions: List(FileAction) // read | replace | create | stat
+    actions: (List FileAction) // read | replace | create | stat
     names: NameTest
   }
-  case directories {
+  directories: {
     prefix: RelativePath
     depth: DirDepth           // self | children | tree
-    actions: List(DirAction)  // list | stat
+    actions: (List DirAction)  // list | stat
   }
+}
   visibility @public
 endtype
 
-type NameTest
-  case anyName
-  case exact {names: List(Str)}
-  case suffix {value: Str}
-  case allOf {items: List(NameTest)}
-  case anyOf {items: List(NameTest)}
+type NameTest = enum {
+  anyName: {}
+  exact: {names: (List Str)}
+  suffix: {value: Str}
+  allOf: {items: (List NameTest)}
+  anyOf: {items: (List NameTest)}
+}
   visibility @public
 endtype
 ```
 
 ```vibra
-let textOnly be FsPolicy.files(
-  prefix: try RelativePath([])
-  depth: FileDepth.tree()
-  actions: [FileAction.read()]
-  names: NameTest.suffix(value: ".txt")
-) endlet
-let reader be try DirReadText.restrict(notes textOnly) endlet
+let textOnly = (FsPolicy.files
+  prefix = try (RelativePath [])
+  depth = (FileDepth.tree)
+  actions = [(FileAction.read)]
+  names = (NameTest.suffix value = ".txt")
+)
+let reader = try (DirReadText.restrict notes textOnly)
 ```
 
 ### Meaning

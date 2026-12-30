@@ -226,7 +226,7 @@ const OPEN: &str = "interface Holder generic {T} where T: Iter do\n  fn pick\n  
 /// A test module that needs the import `lint` adds.
 fn needs_import(name: &str) -> String {
     format!(
-        "use @app.math\n\ntest \"{name}\" {{}} do (assert.equal 3i32 math.add(1i32 2i32)) endtest\n"
+        "use @app.math\n\ntest \"{name}\" {{}} do (assert.equal 3i32 (math.add 1i32 2i32)) endtest\n"
     )
 }
 
@@ -348,7 +348,7 @@ impl Tree {
                 BINARY,
                 &[(
                     "src/app/main.vib",
-                    &ENTRY.replace("(ExitCode 0u8)", "ExitCode(1u8)"),
+                    &ENTRY.replace("(ExitCode 0u8)", "(ExitCode 1u8)"),
                 )],
             ),
             Self::BinBroken => TempDir::project(

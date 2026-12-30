@@ -105,12 +105,12 @@ endtest
             let document = result.document.unwrap();
             assert_eq!(document.matches("@test.passed").count(), 2, "{document}");
             assert_eq!(
-                document.matches("op: \"io.stdoutText\"").count(),
+                document.matches("op = \"io.stdoutText\"").count(),
                 1,
                 "{document}"
             );
             assert!(
-                document.contains("invocation: 3u64 parent: 1u64"),
+                document.contains("invocation = 3u64 parent = 1u64"),
                 "{document}"
             );
             assert!(
@@ -344,13 +344,13 @@ fn every_assertion_passes_and_fails_as_the_hand_written_run_says() {
             ("false holds", Item::Passed),
             (
                 "false fails",
-                Item::Failed("assert.false", "assert.false(true)"),
+                Item::Failed("assert.false", "(assert.false true)"),
             ),
             ("bool equal", Item::Passed),
             (
                 "bool differs",
                 Item::Unequal(
-                    "assert.equal(true false)",
+                    "(assert.equal true false)",
                     bool_text("true"),
                     bool_text("false"),
                 ),
@@ -358,13 +358,13 @@ fn every_assertion_passes_and_fails_as_the_hand_written_run_says() {
             ("u8 equal", Item::Passed),
             (
                 "u8 differs",
-                Item::Unequal("assert.equal(7u8 8u8)", "7u8".into(), "8u8".into()),
+                Item::Unequal("(assert.equal 7u8 8u8)", "7u8".into(), "8u8".into()),
             ),
             ("str equal", Item::Passed),
             (
                 "str differs",
                 Item::Unequal(
-                    "assert.equal(\"warm\" \"cold\")",
+                    "(assert.equal \"warm\" \"cold\")",
                     quoted("warm"),
                     quoted("cold"),
                 ),
@@ -429,12 +429,12 @@ fn an_equality_is_refused_for_no_operand_type() {
                   \n\
                   test \"bool\" {} do (assert.true true) endtest\n\
                   \n\
-                  test \"option\" do\n  \
+                  test \"option\" {} do\n  \
                     let none: (Option U8) = (Option.none)\n  \
                     (assert.equal none none)\n\
                   endtest\n\
                   \n\
-                  test \"convert\" do\n  \
+                  test \"convert\" {} do\n  \
                     let _ = lambda {d: (Dict U8 U8) = [1u8 = 2u8]} r: (Dict U8 U8) do return d endlambda\n  \
                     (assert.true true)\n\
                   endtest\n";
@@ -467,19 +467,19 @@ fn held(ty: &str, value: &str) -> String {
 fn interface_values_are_equal_by_held_type_and_held_value() {
     let source = "use @std.assert\n\
                   \n\
-                  test \"one type\" do\n  \
+                  test \"one type\" {} do\n  \
                     let a: Any = 7u8\n  \
                     let b: Any = 7u8\n  \
                     (assert.equal a b)\n\
                   endtest\n\
                   \n\
-                  test \"one type differs\" do\n  \
+                  test \"one type differs\" {} do\n  \
                     let c: Any = 7u8\n  \
                     let d: Any = 8u8\n  \
                     (assert.equal c d)\n\
                   endtest\n\
                   \n\
-                  test \"other type\" do\n  \
+                  test \"other type\" {} do\n  \
                     let e: Any = 0u8\n  \
                     let f: Any = void\n  \
                     (assert.equal e f)\n\
@@ -500,7 +500,7 @@ fn interface_values_are_equal_by_held_type_and_held_value() {
             (
                 "other type",
                 Item::Unequal(
-                    "assert.equal(e f)",
+                    "(assert.equal e f)",
                     held("@u8", "0u8"),
                     held("@void", "void"),
                 ),
@@ -559,7 +559,7 @@ fn a_world_is_available_but_a_refused_form_still_refuses_the_case() {
          \n\
          test \"plain\" {{}} do (assert.true true) endtest\n\
          \n\
-         test \"convert\" do\n  \
+         test \"convert\" {{}} do\n  \
            {REFUSED}\n  \
            (assert.true true)\n\
          endtest\n{REFUSED_TYPE}"
@@ -849,13 +849,13 @@ fn a_frame_that_is_not_the_tables_fails_the_harness() {
 fn every_type_the_process_compares_is_one_it_renders() {
     let source = "use @std.assert\n\
                   \n\
-                  type Point of {x: I32 y: I32} endtype\n\
+                  type Point = {x: I32 y: I32}\n\
                   \n\
-                  type Shape case circle {radius: F64} case empty endtype\n\
+                  type Shape = enum {circle: {radius: F64} empty: {}}\n\
                   \n\
-                  type Celsius of F64 endtype\n\
+                  type Celsius = F64\n\
                   \n\
-                  test \"types\" do\n  \
+                  test \"types\" {} do\n  \
                     (assert.equal 7u8 7u8)\n  \
                     (assert.equal void void)\n  \
                     (assert.equal true true)\n  \
@@ -948,12 +948,12 @@ fn every_value_kind_compares_and_renders_on_every_executor() {
 /// The source of a generic comparison: `same` compares at its own parameter.
 const GENERIC: &str = "use @std.assert\n\
                        \n\
-                       type Point of {x: I32 y: I32} endtype\n\
+                       type Point = {x: I32 y: I32}\n\
                        \n\
-                       fn same(T)\n  \
-                         takes {expected: T actual: T}\n  \
-                         {} done: Void\n  \
-                         given {T: Encodable}\n  \
+                       fn same\n  \
+                         {expected: T actual: T}\n  \
+                         done: Void\n  \
+                         generic {T} where T: Encodable\n  \
                          do\n    \
                            (assert.equal expected actual)\n    \
                            return void\n\
@@ -961,7 +961,7 @@ const GENERIC: &str = "use @std.assert\n\
                        \n\
                        test \"points\" {} do (same (Point x = 1i32 y = 2i32) (Point x = 2i32 y = 2i32)) endtest\n\
                        \n\
-                       test \"held\" do\n  \
+                       test \"held\" {} do\n  \
                          let held: Any = lambda {v: I32} r: I32 do return v endlambda\n  \
                          (same held held)\n\
                        endtest\n\
@@ -1197,7 +1197,7 @@ endtest
         source,
         &[
             ("tail", Item::Failed("assert.false", "(predicate true)")),
-            ("direct", Item::Failed("assert.true", "assert.true(flag)")),
+            ("direct", Item::Failed("assert.true", "(assert.true flag)")),
         ],
         "@command.testFailed",
     );

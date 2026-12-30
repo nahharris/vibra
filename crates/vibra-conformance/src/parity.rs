@@ -51,9 +51,16 @@ pub const NATIVE_POSIX_OWNER: &str = "v0.0.3-m2";
 /// The milestone that owns `vibra build`.
 pub const NATIVE_BUILD_OWNER: &str = "v0.0.3-m3";
 
+/// The milestone responsible for the syntax migration.
+pub const SYNTAX_OWNER: &str = "v0.0.3-m4";
+
 /// The milestones that may own a gap.
-pub const GAP_OWNERS: &[&str] =
-    &[NATIVE_WINDOWS_OWNER, NATIVE_POSIX_OWNER, NATIVE_BUILD_OWNER];
+pub const GAP_OWNERS: &[&str] = &[
+    NATIVE_WINDOWS_OWNER,
+    NATIVE_POSIX_OWNER,
+    NATIVE_BUILD_OWNER,
+    SYNTAX_OWNER,
+];
 
 /// The file name of the gap inventory in the conformance root.
 pub const GAPS_FILE_NAME: &str = "native-gaps.tsv";

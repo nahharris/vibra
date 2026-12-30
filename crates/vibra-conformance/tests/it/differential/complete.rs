@@ -468,10 +468,10 @@ fn a_wrong_native_origin_fails_the_target_at_either_quota() {
             "sourceId = \"src/app/wrong.vib\"",
             "origin.sourceId",
         ),
-        ("start: 837u64", "start: 838u64", "origin.start"),
-        ("end: 869u64", "end: 868u64", "origin.end"),
+        ("start = 784u64", "start = 785u64", "origin.start"),
+        ("end = 817u64", "end = 816u64", "origin.end"),
         (
-            "origin = {sourceId = \"src/app/main.vib\" start = 837u64 end = 869u64}",
+            "origin = {sourceId = \"src/app/main.vib\" start = 784u64 end = 817u64}",
             "",
             "origin",
         ),

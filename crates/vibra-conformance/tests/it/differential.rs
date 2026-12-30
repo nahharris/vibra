@@ -549,7 +549,7 @@ fn atk_differential_first_difference() {
     );
 
     // 2. One optional field removed.
-    let field_removed = SAMPLE_TARGET_RUN.replacen("  applicationCode: 0u8\n", "", 1);
+    let field_removed = SAMPLE_TARGET_RUN.replacen("  applicationCode = 0u8\n", "", 1);
     let mismatch = compare_for(
         Executor::Native,
         Quota::Unbounded,
@@ -673,40 +673,41 @@ fn observation_comparison_decodes_under_target_run_schema() {
 
     // Unsuffixed integers of the schema width decode to the same value.
     let unsuffixed_invocation =
-        reads_twice.replacen("invocation: 1u64", "invocation: 1", 1);
+        reads_twice.replacen("invocation = 1u64", "invocation = 1", 1);
     assert_ne!(unsuffixed_invocation, reads_twice);
     assert_eq!(
         same_observation(None, reads_twice.as_bytes(), &unsuffixed_invocation),
         Ok(true),
-        "invocation: 1 and invocation: 1u64 are the same decoded U64"
+        "invocation = 1 and invocation = 1u64 are the same decoded U64"
     );
     assert_eq!(
         compare(&reads_twice, &unsuffixed_invocation),
         Ok(None),
-        "compare must agree that invocation: 1 equals invocation: 1u64"
+        "compare must agree that invocation = 1 equals invocation = 1u64"
     );
 
-    let unsuffixed_root = reads_twice.replacen("root: 1u64", "root: 1", 1);
+    let unsuffixed_root = reads_twice.replacen("root = 1u64", "root = 1", 1);
     assert_ne!(unsuffixed_root, reads_twice);
     assert_eq!(
         same_observation(None, reads_twice.as_bytes(), &unsuffixed_root),
         Ok(true),
-        "root: 1 and root: 1u64 are the same decoded U64"
+        "root = 1 and root = 1u64 are the same decoded U64"
     );
     assert_eq!(compare(&reads_twice, &unsuffixed_root), Ok(None));
 
     let unsuffixed_code =
-        reads_twice.replacen("applicationCode: 0u8", "applicationCode: 0", 1);
+        reads_twice.replacen("applicationCode = 0u8", "applicationCode = 0", 1);
     assert_ne!(unsuffixed_code, reads_twice);
     assert_eq!(
         same_observation(None, reads_twice.as_bytes(), &unsuffixed_code),
         Ok(true),
-        "applicationCode: 0 and applicationCode: 0u8 are the same decoded U8"
+        "applicationCode = 0 and applicationCode = 0u8 are the same decoded U8"
     );
     assert_eq!(compare(&reads_twice, &unsuffixed_code), Ok(None));
 
     // Wrong integer suffix is rejected under the schema.
-    let wrong_suffix = reads_twice.replacen("invocation: 1u64", "invocation: 1i64", 1);
+    let wrong_suffix =
+        reads_twice.replacen("invocation = 1u64", "invocation = 1i64", 1);
     assert!(
         same_observation(None, reads_twice.as_bytes(), &wrong_suffix).is_err(),
         "wrong integer suffix 1i64 must be rejected"
@@ -721,8 +722,8 @@ fn observation_comparison_decodes_under_target_run_schema() {
     )
     .expect("required-refused expectation reads");
     let other_message = required_refused.replacen(
-        "message: \"the world holds no directory /missing\"",
-        "message: \"another human text\"",
+        "message = \"the world holds no directory /missing\"",
+        "message = \"another human text\"",
         1,
     );
     assert_ne!(other_message, required_refused);
@@ -733,8 +734,8 @@ fn observation_comparison_decodes_under_target_run_schema() {
     assert_eq!(compare(&required_refused, &other_message), Ok(None));
 
     let non_string_message = required_refused.replacen(
-        "message: \"the world holds no directory /missing\"",
-        "message: 7u8",
+        "message = \"the world holds no directory /missing\"",
+        "message = 7u8",
         1,
     );
     assert_ne!(non_string_message, required_refused);
@@ -900,13 +901,13 @@ const NO_REGENERATION_CASES: [(&str, ConformanceOperation, &str, [&str; 2]); 3] 
         "V2-RUNTIME-slice-reads-twice",
         ConformanceOperation::WorkspaceRun,
         "target-run.vibon",
-        ["applicationCode: 0u8", "applicationCode: 9u8"],
+        ["applicationCode = 0u8", "applicationCode = 9u8"],
     ),
     (
         "V2-TYPE-INFER-literal-suffix",
         ConformanceOperation::Interpret,
         "result.vibon",
-        ["value: 7u8", "value: 8u8"],
+        ["value = 7u8", "value = 8u8"],
     ),
     (
         "V2-PROJECT-test-order",
@@ -1283,15 +1284,15 @@ fn one_comparison_agrees_between_runner_and_differential_compare() {
 "
     );
     let different_failure_message = SAMPLE_TARGET_RUN.replacen(
-        "message: \"expected text\"",
-        "message: \"a completely different human message\"",
+        "message = \"expected text\"",
+        "message = \"a completely different human message\"",
         1,
     );
     let differing_scalar =
-        SAMPLE_TARGET_RUN.replacen("applicationCode: 0u8", "applicationCode: 7u8", 1);
-    let missing_field = SAMPLE_TARGET_RUN.replacen("  applicationCode: 0u8\n", "", 1);
+        SAMPLE_TARGET_RUN.replacen("applicationCode = 0u8", "applicationCode = 7u8", 1);
+    let missing_field = SAMPLE_TARGET_RUN.replacen("  applicationCode = 0u8\n", "", 1);
     let extra_optional_field = SAMPLE_TARGET_RUN.replacen(
-        "  applicationCode: 0u8\n",
+        "  applicationCode = 0u8\n",
         "  applicationCode = 0u8\n  trap = {trapCode = @runtime.invalidHostValue}\n",
         1,
     );
@@ -1343,12 +1344,12 @@ fn one_comparison_agrees_between_runner_and_differential_compare() {
 
     // Schema-invalid documents must be rejected by all three paths.
     let unknown_field = SAMPLE_TARGET_RUN.replacen(
-        "  applicationCode: 0u8\n",
-        "  applicationCode: 0u8\n  extraField: true\n",
+        "  applicationCode = 0u8\n",
+        "  applicationCode = 0u8\n  extraField = true\n",
         1,
     );
     let non_string_failure_message =
-        SAMPLE_TARGET_RUN.replacen("message: \"expected text\"", "message: 7u8", 1);
+        SAMPLE_TARGET_RUN.replacen("message = \"expected text\"", "message = 7u8", 1);
     let invalid_pairs: &[(&str, &str)] = &[
         ("unknown closed-record field", &unknown_field),
         (
@@ -1823,7 +1824,8 @@ fn runner_command_reports_mismatch_path_and_observation_error() {
         |executor| (executor == Executor::Native).then_some("not available");
 
     // 3a. Stepper matches at Unbounded but disagrees at Quota::One.
-    let bad_doc = original.replacen("applicationCode: 0u8", "applicationCode: 9u8", 1);
+    let bad_doc =
+        original.replacen("applicationCode = 0u8", "applicationCode = 9u8", 1);
     let summaries = executor_reports_with(
         &corpus,
         &run_report,
@@ -2076,7 +2078,7 @@ impl Driver for Mistyped {
 #[test]
 fn atk_native_trap_origin() {
     const SOURCE: &str = "src/app/main.vib";
-    const AWAIT: &str = "await DirReadText.read(notes at)";
+    const AWAIT: &str = "await (DirReadText.read notes at)";
     let corpus = committed_corpus();
     let case = corpus_case(&corpus, "V2-RUNTIME-slice-reads-twice");
     let tree = case.tree_directory().expect("a tree").expect("a tree");
@@ -2406,7 +2408,7 @@ fn a_cell_is_held_to_what_the_stepper_did() {
             let path = cases.join("RUNTIME").join(id).join("target-run.vibon");
             let text = std::fs::read_to_string(&path).expect("the expectation reads");
             let altered =
-                text.replacen("applicationCode: 0u8", "applicationCode: 9u8", 1);
+                text.replacen("applicationCode = 0u8", "applicationCode = 9u8", 1);
             assert_ne!(altered, text);
             std::fs::write(&path, altered).expect("the copy is written");
         }

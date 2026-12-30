@@ -39,10 +39,9 @@ fn reading(read: &str) -> PreparedTarget {
         &project(EFFECTS, &directories(&["notes"], "")),
         &format!(
             "{USES}
-            proc main takes {{args: EnvReadArgs notes: DirReadText}}
-              returns code: ExitCode performs {{DirReadText}}
+            proc main {{args: EnvReadArgs notes: DirReadText}} code: ExitCode performs {{DirReadText}}
               do
-                let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet
+                let (Result.ok value = at) = (RelativePath [\"a.txt\"])
                 {read}
                 return (ExitCode 0u8)
               endproc"
@@ -133,10 +132,10 @@ fn the_symbols_are_the_reachable_operations() {
 #[test]
 fn a_host_member_is_one_transfer_on_its_receiver() {
     for read in [
-        "let _ = await DirReadText.read(notes at)",
-        "let plan be DirReadText.read(notes at) endlet
-         let _ be await plan endlet
-         let _ be await plan endlet",
+        "let _ = await (DirReadText.read notes at)",
+        "let plan = (DirReadText.read notes at)
+         let _ = await plan
+         let _ = await plan",
     ] {
         let program = lowered(&reading(read));
         let members = program
@@ -183,7 +182,7 @@ fn a_host_member_is_one_transfer_on_its_receiver() {
 /// cases stand in the reverse order.
 #[test]
 fn the_shape_follows_the_checked_type() {
-    let target = reading("let _ = await DirReadText.read(notes at)");
+    let target = reading("let _ = await (DirReadText.read notes at)");
     let reversed = with_cases(&target.program, "std.fs.FsError", |cases| {
         cases.reverse();
     })
@@ -213,7 +212,7 @@ fn the_shape_follows_the_checked_type() {
 /// one more is declared, or one carries a field.
 #[test]
 fn an_error_type_without_the_registered_cases_is_refused() {
-    let target = reading("let _ = await DirReadText.read(notes at)");
+    let target = reading("let _ = await (DirReadText.read notes at)");
     let refused = Refusal::UnsupportedHost(HostBinding::Operation(HostOp::FsReadText));
     let edits: [fn(&mut Vec<Case>); 3] = [
         |cases| cases.retain(|case| case.name != "denied"),
@@ -244,7 +243,7 @@ fn a_test_world_member_needs_a_test_root_but_sub_lowers() {
         "use @std.assert
         use @std.test.TestWorld
         test \"sample\" {world: TestWorld} performs {TestWorld}
-          do let _ be await (TestWorld.clocks world) endlet endtest",
+          do let _ = await (TestWorld.clocks world) endtest",
     );
     assert_eq!(
         lower_with_leaves(&test, &["@world"]).map_err(crate::reason),
@@ -252,7 +251,7 @@ fn a_test_world_member_needs_a_test_root_but_sub_lowers() {
             TestWorldOp::Clocks
         )))
     );
-    let narrowed = reading("let _ = DirReadText.sub(notes at)");
+    let narrowed = reading("let _ = (DirReadText.sub notes at)");
     assert!(lower_with_leaves(&narrowed.program, &leaves(&narrowed)).is_ok());
 }
 
@@ -270,14 +269,14 @@ fn constants_cannot_smuggle_a_model_through_a_wrapper() {
             use @std.fs.FsPolicy
             use @std.policy.GrantLimits
             use @std.policy.ScopeError
-            type Model of U8 {} endtype
-            type Envelope of DirReadText endtype
-            fn fetch takes {{v: DirReadText}} returns r: Envelope do return (Envelope v) endfn
-            proc main takes {{args: EnvReadArgs notes: DirReadText}} returns code: ExitCode performs {{DirReadText}}
+            type Model = U8 do {} endtype
+            type Envelope = DirReadText
+            fn fetch {{v: DirReadText}} r: Envelope do return (Envelope v) endfn
+            proc main {{args: EnvReadArgs notes: DirReadText}} code: ExitCode performs {{DirReadText}}
               do
-                let (Envelope held) be (fetch notes) endlet
-                let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet
-                let (Result.ok value = _) be await (DirReadText.read held at) else return (ExitCode 7u8) endlet
+                let (Envelope held) = (fetch notes)
+                let (Result.ok value = at) = (RelativePath ["a.txt"])
+                let (Result.ok value = _) = await (DirReadText.read held at) otherwise return (ExitCode 7u8) endlet
                 return (ExitCode 0u8)
               endproc"#,
             crate::targets::MODEL_IMPL
@@ -351,12 +350,11 @@ fn a_call_a_model_could_receive_tests_its_receiver() {
     let source = |model: &str| {
         format!(
             "{USES}
-            type Model of U8 {model} endtype
-            proc main takes {{args: EnvReadArgs notes: DirReadText}}
-              returns code: ExitCode performs {{DirReadText}}
+            type Model = U8 do {model} endtype
+            proc main {{args: EnvReadArgs notes: DirReadText}} code: ExitCode performs {{DirReadText}}
               do
-                let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet
-                let _ be await (DirReadText.read notes at) endlet
+                let (Result.ok value = at) = (RelativePath [\"a.txt\"])
+                let _ = await (DirReadText.read notes at)
                 return (ExitCode 0u8)
               endproc"
         )
@@ -378,8 +376,8 @@ fn a_call_a_model_could_receive_tests_its_receiver() {
         &project,
         &source(crate::targets::MODEL_IMPL)
             .replace(
-                "return ExitCode(0u8)",
-                "let held: DirReadText = (Model 1u8) return ExitCode(0u8)",
+                "return (ExitCode 0u8)",
+                "let held: DirReadText = (Model 1u8) return (ExitCode 0u8)",
             )
             .replacen(
                 USES,
@@ -411,16 +409,15 @@ fn a_held_plan_keeps_a_grant_on_the_sealed_edge_only() {
         use @std.fs.FsPolicy
         use @std.policy.GrantLimits
         use @std.policy.ScopeError
-        type Model of U8 {} endtype
-        proc main takes {{args: EnvReadArgs notes: DirReadText}}
-          returns code: ExitCode performs {{DirReadText}}
+        type Model = U8 do {} endtype
+        proc main {{args: EnvReadArgs notes: DirReadText}} code: ExitCode performs {{DirReadText}}
           do
-            let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet
-            let plan be (DirReadText.read notes at) endlet
-            let _ be await plan endlet
-            let _ be await plan endlet
+            let (Result.ok value = at) = (RelativePath [\"a.txt\"])
+            let plan = (DirReadText.read notes at)
+            let _ = await plan
+            let _ = await plan
             // A model is widened, so the call could receive one.
-            let held: DirReadText be (Model 1u8) endlet
+            let held: DirReadText = (Model 1u8)
             return (ExitCode 0u8)
           endproc",
         crate::targets::MODEL_IMPL
@@ -481,16 +478,11 @@ fn a_held_plan_keeps_a_grant_on_the_sealed_edge_only() {
 
 /// A target whose entry takes `parameters` and returns at once.
 fn entry(parameters: &str, effects: &str, grants: &str) -> PreparedTarget {
-    let takes = if parameters.is_empty() {
-        String::new()
-    } else {
-        format!("takes {{{parameters}}}")
-    };
     target(
         &project(effects, grants),
         &format!(
             "{USES}
-            proc main {takes} returns code: ExitCode
+            proc main {{{parameters}}} code: ExitCode
               do return (ExitCode 0u8) endproc"
         ),
     )
@@ -523,20 +515,20 @@ fn the_entry_parameters_equal_the_shape() {
             vec![("@args", false)],
         ),
         (
-            "args: Option(EnvReadArgs)",
+            "args: (Option EnvReadArgs)",
             args,
             directories(&[], ""),
             vec![("@args", true)],
         ),
         (
-            "args: EnvReadArgs notes: Option(DirReadText)",
+            "args: EnvReadArgs notes: (Option DirReadText)",
             args,
             directories(&["notes"], ""),
             vec![("@args", false), ("@notes", true)],
         ),
         // The order is the entry's, not that of the names.
         (
-            "notes: Option(DirReadText) args: EnvReadArgs",
+            "notes: (Option DirReadText) args: EnvReadArgs",
             args,
             directories(&["notes"], ""),
             vec![("@notes", true), ("@args", false)],
@@ -563,7 +555,7 @@ fn the_entry_parameters_equal_the_shape() {
 #[test]
 fn another_number_of_leaves_is_an_error() {
     let target = entry(
-        "args: EnvReadArgs notes: Option(DirReadText)",
+        "args: EnvReadArgs notes: (Option DirReadText)",
         "@std.env.EnvReadArgs",
         &directories(&["notes"], ""),
     );
@@ -590,7 +582,7 @@ fn an_entry_parameter_that_is_no_grant_shape_has_no_program() {
         &project("", "[=]"),
         &format!(
             "{USES}
-            proc main takes {{n: U8}} returns code: ExitCode
+            proc main {{n: U8}} code: ExitCode
               do return (ExitCode 0u8) endproc"
         ),
     )
@@ -609,8 +601,8 @@ fn an_entry_parameter_that_is_no_grant_shape_has_no_program() {
 fn nested() -> PreparedTarget {
     entry(
         "args: EnvReadArgs
-         logs: {reader: DirReadText deep: {write: DirReadText list: Option(DirReadText)}}
-         out: Option(DirReadText)",
+         logs: {reader: DirReadText deep: {write: DirReadText list: (Option DirReadText)}}
+         out: (Option DirReadText)",
         "@std.env.EnvReadArgs",
         &directories(&["logs.deep.list", "logs.deep.write", "logs.reader", "out"], ""),
     )
@@ -687,7 +679,7 @@ fn a_record_parameter_is_built_from_its_leaves() {
 #[test]
 fn an_entry_of_leaves_adds_no_function() {
     let target = entry(
-        "args: EnvReadArgs notes: Option(DirReadText)",
+        "args: EnvReadArgs notes: (Option DirReadText)",
         "@std.env.EnvReadArgs",
         &directories(&["notes"], ""),
     );

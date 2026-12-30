@@ -296,10 +296,7 @@ fn atk_edit_apply_directory_flush_failed() {
     );
 
     let tree = case_tree(P);
-    tree.write(
-        "src/app/math.vib",
-        "fn  one {} r:I32 do return 1i32 endfn",
-    );
+    tree.write("src/app/math.vib", "fn  one {} r:I32 do return 1i32 endfn");
     let _hook = hook::install(tree.path(), |point| match point {
         Point::Flush(_) => Err(failure()),
         _ => Ok(()),
@@ -554,10 +551,7 @@ const BUSY_FORMS: &[Forms] = &[
             "@gate.main",
             "\"fn extra {} r: I32 do return 1i32 endfn\""
         ),
-        spelled: &[&[
-            "no subject",
-            "\"fn extra {} r: I32 do return 1i32 endfn\"",
-        ]],
+        spelled: &[&["no subject", "\"fn extra {} r: I32 do return 1i32 endfn\""]],
         free: &[],
     },
     Forms {
@@ -1228,7 +1222,7 @@ fn fmt_syntax_only_holds(coordinated: bool) {
                 "edit",
                 "replace",
                 "@gatePure.paths.logName.do",
-                "\"return Str.concat(name \\\".text\\\")\"",
+                "\"return (Str.concat name \\\".text\\\")\"",
                 "--write",
             ],
         ),
@@ -1281,7 +1275,7 @@ fn fmt_syntax_only_holds(coordinated: bool) {
         assert_eq!(previewed.code, 0, "{path}: {}", previewed.document);
         let after = tree.read(path);
         let round = after
-            .strip_prefix("{b:   ")
+            .strip_prefix("{b =   ")
             .and_then(|rest| rest.strip_suffix("}\n"))
             .unwrap_or_else(|| panic!("{path}: released after the read: {after}"));
         assert_eq!(
@@ -1545,7 +1539,7 @@ fn atk_fix_edit_preview_creates_nothing() {
 #[test]
 fn atk_fix_edit_pin_before_the_plan() {
     let (tree, pin) = stale_gate();
-    let nested = "[{kind = @replace subject = @tests.helpers.label text = \"fn label {} text: Str do return \\\"a\\\" endfn\"} {kind = @replace subject = @tests.helpers.label.do text = \"return \\\"b\\\"\"}]";
+    let nested = "[{kind = @replace subject = @tests.helpers.label text = \"fn label {} text = Str do return \\\"a\\\" endfn\"} {kind = @replace subject = @tests.helpers.label.do text = \"return \\\"b\\\"\"}]";
     for arguments in [
         vec![
             "edit",
@@ -2057,7 +2051,7 @@ fn atk_fix_edit_section_text_carries_no_member() {
 /// The review's plan of RE-08: two absent sections of `half`.
 const TWO_SECTIONS: [&str; 2] = [
     "{kind = @replace subject = @app.math.half.visibility text = \"@public\"}",
-    "{kind = @replace subject = @app.math.half.ensures text = \"Ordered.greater(h 0i32)\"}",
+    "{kind = @replace subject = @app.math.half.ensures text = \"(Ordered.greater h 0i32)\"}",
 ];
 
 /// `ATK-fix-edit-two-absent-sections` (RE-08): the review's plan is written
@@ -2392,13 +2386,8 @@ fn atk_edit_apply_path_dependency_under_dep() {
 fn atk_fmt_write_path_dependency_under_dep() {
     let tree = case_tree(UNDER_DEP);
     let canonical = tree.read(DEP_MODULE);
-    let loosen = |text: &str| {
-        text.replacen(
-            "fn cents {} r: I32\n",
-            "fn cents {} r: I32\n",
-            1,
-        )
-    };
+    let loosen =
+        |text: &str| text.replacen("fn cents {} r: I32\n", "fn  cents {} r: I32\n", 1);
     let loose = loosen(&canonical);
     assert_ne!(loose, canonical);
     tree.write(DEP_MODULE, &loose);

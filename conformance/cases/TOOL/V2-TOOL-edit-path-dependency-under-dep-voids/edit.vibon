@@ -48,11 +48,11 @@
     voids = [
       {
         causes = [{kind = "@file" subject = "dep/money/src/money/cents.vib"}]
-        identity = "sha256:a85684ac4c47ece6d85f1c055ff4683fb2c97709d2e05d2259e4d3f53f79bbb1"
+        identity = "sha256:d0bc9732c09edf08a0a23b15da6567013646caea2b585e7178148c2eeba0523d"
         target = "@app"
       }
     ]
-    workspaceRevision = "sha256:46418adb6d11da61543a1cc1a73a0941a12e953c1a4bc4b93941501e99d411cc"
+    workspaceRevision = "sha256:092a5f187e4447f636cdbea8385a70b81d174f8308fbf228b28dbbb5c06ed863"
   }
   resultingRevision = @null
 }

@@ -1,17 +1,14 @@
-type OrderError
-  = enum {reversed: {}}
+type OrderError = enum {reversed: {}}
   visibility @public
 endtype
 
-fn inOrder
-  {low: I32 high: I32} ok: Bool
+fn inOrder {low: I32 high: I32} ok: Bool
   visibility @public
   do
     return (Ordered.lessOrEqual low high)
 endfn
 
-fn chooseUpper
-  {low: I32 high: I32} upper: I32
+fn chooseUpper {low: I32 high: I32} upper: I32
   requires (inOrder low high)
   ensures (inOrder low upper)
   visibility @public
@@ -19,8 +16,7 @@ fn chooseUpper
     return high
 endfn
 
-fn orderedChoice
-  {low: I32 high: I32} choice: (Result I32 OrderError)
+fn orderedChoice {low: I32 high: I32} choice: (Result I32 OrderError)
   visibility @public
   do
     if (inOrder low high) do return (Result.ok value = (chooseUpper low high)) endif

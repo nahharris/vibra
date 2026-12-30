@@ -1050,12 +1050,12 @@ mod tests {
         format!(
             "use @std.io.StderrText\n\nuse @std.io.StdoutText\n\n\
              use @std.process.ExitCode\n\n\
-             fn loop\n  takes {{n: I32}}\n  returns r: I32\n  do\n    \
+             fn loop\n  {{n: I32}}\n  r: I32\n  do\n    \
              return (I32.add 1i32 (loop n))\nendfn\n\n\
-             proc main\n  takes {{err: StderrText out: StdoutText}}\n  \
-             returns code: ExitCode\n  performs {{StderrText StdoutText}}\n  do\n    \
-             let _ be await (StdoutText.write out \"hello\\n\") endlet\n    \
-             let _ be await (StderrText.write err \"x\") endlet\n{tail}    \
+             proc main\n  {{err: StderrText out: StdoutText}}\n  \
+             code: ExitCode\n  performs {{StderrText StdoutText}}\n  do\n    \
+             let _ = await (StdoutText.write out \"hello\\n\")\n    \
+             let _ = await (StderrText.write err \"x\")\n{tail}    \
              return (ExitCode 0u8)\nendproc\n"
         )
     }
@@ -1223,7 +1223,7 @@ mod tests {
         assert_eq!(trap.trap.code(), DiagnosticCode::RuntimeInvalidHostValue);
         // The span record of the trapping `await`, by hand from the source.
         let text = source("");
-        let needle = "await StderrText.write(err \"x\")";
+        let needle = "await (StderrText.write err \"x\")";
         let start = text.find(needle).expect("the await");
         let origin = trap.origin.as_ref().expect("a source origin");
         assert_eq!(origin.source_id(), MAIN);
@@ -1250,7 +1250,7 @@ mod tests {
     #[test]
     fn atk_release_on_exhaustion() {
         let (outcome, driver) = run(
-            "    let _ = loop(0i32)\n",
+            "    let _ = (loop 0i32)\n",
             None,
             MemoryBudget::new(1 << 20),
         );

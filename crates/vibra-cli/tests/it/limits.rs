@@ -20,19 +20,17 @@ const TESTS: &str = "use @std.assert\n\nuse @app.main\n\ntest \"t\" {} do (asser
 /// evaluation.
 fn reductions() -> String {
     let mut source = String::from(
-        "type Big of I32 where lambda {raw: I32} ok: Bool do return (f30 raw) endlambda endtype\n\
+        "type Big = I32 invariant lambda {raw: I32} ok: Bool do return (f30 raw) endlambda endtype\n\
          fn f0 {x: I32} r: Bool do return (Ordered.greater x 0i32) endfn\n",
     );
     for level in 1..=30 {
         let below = level - 1;
         let _ = writeln!(
             source,
-            "fn f{level} {{x: I32}} r: Bool do return (Bool.and f({below} x) f({below} x)) endfn"
+            "fn f{level} {{x: I32}} r: Bool do return (Bool.and (f{below} x) (f{below} x)) endfn"
         );
     }
-    source.push_str(
-        "fn big {} r: I32 do let b = (Big 1i32) return 0i32 endfn\n",
-    );
+    source.push_str("fn big {} r: I32 do let b = (Big 1i32) return 0i32 endfn\n");
     source
 }
 
@@ -45,9 +43,9 @@ fn derivations() -> String {
         .join(" ");
     let mut body = String::new();
     for k in 0..79 {
-        let _ = write!(body, "if Ordered.lessOrEqual(a{k} a{}) then ", k + 1);
+        let _ = write!(body, "if (Ordered.lessOrEqual a{k} a{}) do ", k + 1);
     }
-    body.push_str("return leReq(a0 a79)");
+    body.push_str("return (leReq a0 a79)");
     body.push_str(&" endif".repeat(79));
     format!(
         "fn leReq {{a: I32 b: I32}} r: I32\n  requires (Ordered.lessOrEqual a b)\n  do return a\nendfn\n\
@@ -126,7 +124,7 @@ fn run_names_the_compile_time_reduction_limit() {
 /// that awaits it: past the 100,000,000 reductions of one test item.
 const SPINS: &str = "proc spin {n: U64} done: Void do\n  \
                      return await (spin (U64.add n 1u64))\nendproc\n\n\
-                     test \"spins\" do\n  await (spin 0u64)\nendtest\n";
+                     test \"spins\" {} do\n  await (spin 0u64)\nendtest\n";
 
 /// The envelope of `vibra --format json test` over the test module
 /// `tests/run.vib` holding the assert import and `body`.

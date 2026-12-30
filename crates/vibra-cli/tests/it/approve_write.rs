@@ -118,7 +118,8 @@ fn identity(tree: &TempDir, path: &str) -> String {
 /// Changes the policy of the binding `@logs`: its recipe changes.
 fn change_policy(tree: &TempDir) {
     let project = tree.read("project.vibon");
-    let changed = project.replacen("names = [\"gate.log\"]", "names: [\"gate.txt\"]", 1);
+    let changed =
+        project.replacen("names = [\"gate.log\"]", "names = [\"gate.txt\"]", 1);
     assert_ne!(project, changed);
     tree.write("project.vibon", &changed);
 }
@@ -367,7 +368,7 @@ fn change_policy_back(tree: &TempDir) {
     let project = tree.read("project.vibon");
     tree.write(
         "project.vibon",
-        &project.replacen("names: [\"gate.txt\"]", "names = [\"gate.log\"]", 1),
+        &project.replacen("names = [\"gate.txt\"]", "names = [\"gate.log\"]", 1),
     );
 }
 
@@ -511,7 +512,7 @@ fn padded(label: &str, length: usize) -> TempDir {
     let tree = gate_copy(label);
     let project = tree.read("project.vibon");
     let padded = project.replacen(
-        "names: [\"GATE_METRICS\"]",
+        "names = [\"GATE_METRICS\"]",
         &format!("names = [\"GATE_METRICS\" \"y{}\"]", "x".repeat(length)),
         1,
     );
@@ -742,7 +743,7 @@ fn atk_approve_write_not_by_plan() {
             "edit",
             "replace",
             "@gatePure.paths.logName.do",
-            "\"return Str.concat(name \\\".text\\\")\"",
+            "\"return (Str.concat name \\\".text\\\")\"",
             "--write",
         ],
     );

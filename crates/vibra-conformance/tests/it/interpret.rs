@@ -143,7 +143,7 @@ fn a_value_through_an_interface_value_is_not_checked_again() {
         .find(|case| case.manifest().id == id)
         .expect("the corpus has the case");
     let source = case.read_file("main.vib").expect("the source reads");
-    let section = "where isPositive ";
+    let section = "invariant isPositive endtype";
     let plain = source.replacen(section, &" ".repeat(section.len()), 1);
     assert_ne!(source, plain);
     let entry = case_entry(case).expect("the case names its entry");
@@ -278,7 +278,8 @@ fn the_root_is_the_function_the_entry_names() {
     };
     let shown =
         |value: &str| format!("{{format = @value.v2 typeInfo = @u8 value = {value}}}");
-    let main = "fn main {} r: U8 do\n  let {_ b} = {(first) (second)}\n  return b\nendfn\n";
+    let main =
+        "fn main {} r: U8 do\n  let {_ b} = {(first) (second)}\n  return b\nendfn\n";
     let first = "fn first {} r: U8 do return 1u8 endfn\n";
     let second = "fn second {} r: U8 do return 2u8 endfn\n";
     for order in [

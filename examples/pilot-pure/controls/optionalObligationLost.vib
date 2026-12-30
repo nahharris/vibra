@@ -1,23 +1,23 @@
-fn mapOptional
-  {item: (Option A) f: (Fn {A} B)} mapped: (Option B) generic {A B}
+fn mapOptional {item: (Option A) f: (Fn {A} B)} mapped: (Option B)
+  generic {A B}
   do
     return match item
       case (Option.some value = value) do
-        (Option.some value = (f value)) endcase
+        (Option.some value = (f value))
+      endcase
       case (Option.none) do
-        (Option.none) endcase
+        (Option.none)
+      endcase
     endmatch
 endfn
 
-fn strictPositive
-  {value: I32} same: I32
+fn strictPositive {value: I32} same: I32
   requires (Ordered.greater value 0i32)
   do
     return value
 endfn
 
-fn lost
-  {item: (Option I32)} mapped: (Option I32)
+fn lost {item: (Option I32)} mapped: (Option I32)
   do
     return (mapOptional item strictPositive)
 endfn

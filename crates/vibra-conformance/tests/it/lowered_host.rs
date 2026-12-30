@@ -33,10 +33,10 @@ proc main
   do
     let (Result.ok value = at) = (RelativePath [\"a.txt\"])
     let plan = (DirReadText.read notes at)
-    let (Result.ok value = _) = await plan else return (ExitCode 1u8)
-    let (Result.ok value = _) = await plan else return (ExitCode 2u8)
-    let (Option.some value = held) = extra else return (ExitCode 3u8)
-    let (Result.err error = (FsError.notFound)) be await (DirReadText.read held at) else
+    let (Result.ok value = _) = await plan otherwise return (ExitCode 1u8) endlet
+    let (Result.ok value = _) = await plan otherwise return (ExitCode 2u8) endlet
+    let (Option.some value = held) = extra otherwise return (ExitCode 3u8) endlet
+    let (Result.err error = (FsError.notFound)) = await (DirReadText.read held at) otherwise
       return (ExitCode 0u8)
     endlet
     return (ExitCode 4u8)
@@ -52,7 +52,7 @@ fn world(directories: &[&str], files: &[&str]) -> HostWorld {
         .join(" ");
     let files = files
         .iter()
-        .map(|path| format!("{path:?}: \"text of {path}\""))
+        .map(|path| format!("{path:?} = \"text of {path}\""))
         .collect::<Vec<_>>()
         .join(" ");
     let files = if files.is_empty() {
@@ -101,7 +101,7 @@ fn lowered(target: &PreparedTarget) -> Program {
 
 /// How many completed reads of a file the document of `outcome` holds.
 fn reads(outcome: &RunOutcome) -> usize {
-    outcome.document().matches("op: \"fs.readText\"").count()
+    outcome.document().matches("op = \"fs.readText\"").count()
 }
 
 #[test]
@@ -164,8 +164,8 @@ fn a_reply_matches_the_patterns_of_the_checked_error_type() {
                   do
                     let (Result.ok value = at) = (RelativePath [\"{name}\"])
                     let got = await (DirReadText.read notes at)
-                    let (Result.err error = (FsError.denied)) be got else
-                      let (Result.err error = (FsError.notFound)) be got else
+                    let (Result.err error = (FsError.denied)) = got otherwise
+                      let (Result.err error = (FsError.notFound)) = got otherwise
                         return (ExitCode 0u8)
                       endlet
                       return (ExitCode 1u8)

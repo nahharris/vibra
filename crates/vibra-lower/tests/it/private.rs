@@ -29,33 +29,33 @@ const PROJECT: &str = r#"{format = @project.v2 package = {name = "core" version 
 targets = [{name = @app kind = @lib root = "src/app"}] dependencies = [=]}"#;
 
 const MODEL: &str = "\
-type Token of U8
+type Token = U8
   visibility @public
   representation @private
 endtype
 
 fn make
-  takes {raw: U8}
-  returns token: Token
+  {raw: U8}
+  token: Token
   visibility @public
   do
     return (Token raw)
 endfn
 
 fn echo
-  takes {token: Token}
-  returns same: Token
+  {token: Token}
+  same: Token
   visibility @public
   do
     return token
 endfn
 
 fn read
-  takes {token: Token}
-  returns raw: U8
+  {token: Token}
+  raw: U8
   visibility @public
   do
-    let (Token raw) be token endlet
+    let (Token raw) = token
     return raw
 endfn
 ";
@@ -171,34 +171,34 @@ fn agrees_pair(model: &str, main: &str, expected: Value) -> Program {
 #[test]
 fn the_owner_builds_unwraps_and_matches_a_private_wrapper() {
     let built = "
-        type Token of U8
+        type Token = U8
           visibility @public
           representation @private
         endtype
-        fn sample returns r: Token do
+        fn sample {} r: Token do
           return (Token 7u8)
         endfn";
     holds(built, Value::Wrapper(Box::new(Value::U8(7))));
 
     let unwrapped = "
-        type Token of U8
+        type Token = U8
           visibility @public
           representation @private
         endtype
-        fn sample returns r: U8 do
-          let (Token raw) be (Token 7u8) endlet
+        fn sample {} r: U8 do
+          let (Token raw) = (Token 7u8)
           return raw
         endfn";
     holds(unwrapped, Value::U8(7));
 
     let matched = "
-        type Token of U8
+        type Token = U8
           visibility @public
           representation @private
         endtype
-        fn sample returns r: U8 do
+        fn sample {} r: U8 do
           return match (Token 7u8)
-            case (Token raw) raw
+            case (Token raw) do raw endcase
           endmatch
         endfn";
     holds(matched, Value::U8(7));
@@ -210,30 +210,30 @@ fn the_owner_builds_unwraps_and_matches_a_private_wrapper() {
 #[test]
 fn a_private_field_is_read_in_the_owner_and_public_or_omitted_stays_open() {
     let field = "
-        type Point of {x: U8 y: U8}
+        type Point = {x: U8 y: U8}
           visibility @public
           representation @private
         endtype
-        fn sample returns r: U8 do
+        fn sample {} r: U8 do
           return (Point x = 3u8 y = 9u8).x
         endfn";
     holds(field, Value::U8(3));
 
     let public = "
-        type Token of U8
+        type Token = U8
           visibility @public
           representation @public
         endtype
-        fn sample returns r: U8 do
-          let (Token raw) be (Token 4u8) endlet
+        fn sample {} r: U8 do
+          let (Token raw) = (Token 4u8)
           return raw
         endfn";
     holds(public, Value::U8(4));
 
     let omitted = "
-        type Token of U8 visibility @public endtype
-        fn sample returns r: U8 do
-          let (Token raw) be (Token 5u8) endlet
+        type Token = U8 visibility @public endtype
+        fn sample {} r: U8 do
+          let (Token raw) = (Token 5u8)
           return raw
         endfn";
     holds(omitted, Value::U8(5));
@@ -244,15 +244,13 @@ fn a_private_field_is_read_in_the_owner_and_public_or_omitted_stays_open() {
 fn the_owner_builds_and_matches_a_private_variant() {
     let source = "
         type Flag
-          visibility @public
-          representation @private
-          case on
-          case off
+          = enum {on: {}
+          off: {}} visibility @public representation @private
         endtype
-        fn sample returns r: U8 do
+        fn sample {} r: U8 do
           return match (Flag.on)
-            case (Flag.on) 1u8
-            case (Flag.off) 0u8
+            case (Flag.on) do 1u8 endcase
+            case (Flag.off) do 0u8 endcase
           endmatch
         endfn";
     holds(source, Value::U8(1));
@@ -263,13 +261,7 @@ fn the_owner_builds_and_matches_a_private_variant() {
 /// field access stay in the owner.
 #[test]
 fn a_factory_value_crosses_the_import_and_returns_unchanged() {
-    let main = "\
-use @app.model
-
-fn sample returns r: U8 do
-  return (model.read (model.echo (model.make 7u8)))
-endfn
-";
+    let main = "use @app.model\n\nfn sample {} r: U8 do\n  return (model.read (model.echo (model.make 7u8)))\nendfn\n";
     let program = agrees_pair(MODEL, main, Value::U8(7));
     let builds = program
         .functions
@@ -293,15 +285,7 @@ endfn
 fn imported_private_uses_are_refused_before_lowering() {
     let constructed = refused_pair(
         MODEL,
-        "\
-use @app.model
-
-fn sample returns r: U8 do
-  return (model.read (model.Token 7u8))
-endfn
-
-fn later returns r: U8 do return 1u8 endfn
-",
+        "use @app.model\n\nfn sample {} r: U8 do\n  return (model.read (model.Token 7u8))\nendfn\n\nfn later {} r: U8 do return 1u8 endfn\n",
     );
     assert!(
         constructed.contains("NameInaccessibleRepresentation")
@@ -311,14 +295,7 @@ fn later returns r: U8 do return 1u8 endfn
 
     let unwrapped = refused_pair(
         MODEL,
-        "\
-use @app.model
-
-fn sample returns r: U8 do
-  let (model.Token raw) be (model.make 7u8) endlet
-  return raw
-endfn
-",
+        "use @app.model\n\nfn sample {} r: U8 do\n  let (model.Token raw) = (model.make 7u8)\n  return raw\nendfn\n",
     );
     assert!(
         unwrapped.contains("NameInaccessibleRepresentation")
@@ -328,15 +305,7 @@ endfn
 
     let matched = refused_pair(
         MODEL,
-        "\
-use @app.model
-
-fn sample returns r: U8 do
-  return match (model.make 7u8)
-    case (model.Token raw) raw
-  endmatch
-endfn
-",
+        "use @app.model\n\nfn sample {} r: U8 do\n  return match (model.make 7u8)\n    case (model.Token raw) do raw endcase\n  endmatch\nendfn\n",
     );
     assert!(
         matched.contains("NameInaccessibleRepresentation")
@@ -345,26 +314,8 @@ endfn
     );
 
     let field = refused_pair(
-        "\
-type Point of {x: U8 y: U8}
-  visibility @public
-  representation @private
-endtype
-
-fn origin
-  returns point: Point
-  visibility @public
-  do
-    return (Point x = 0u8 y = 0u8)
-endfn
-",
-        "\
-use @app.model
-
-fn sample returns r: U8 do
-  return (model.origin).x
-endfn
-",
+        "type Point = {x: U8 y: U8}\n  visibility @public\n  representation @private\nendtype\n\nfn origin\n  {} point: Point\n  visibility @public\n  do\n    return (Point x = 0u8 y = 0u8)\nendfn\n",
+        "use @app.model\n\nfn sample {} r: U8 do\n  return (model.origin).x\nendfn\n",
     );
     assert!(
         field.contains("NameInaccessibleRepresentation")
@@ -373,28 +324,8 @@ endfn
     );
 
     let variant = refused_pair(
-        "\
-type Flag
-  visibility @public
-  representation @private
-  case on
-  case off
-endtype
-
-fn yes
-  returns flag: Flag
-  visibility @public
-  do
-    return (Flag.on)
-endfn
-",
-        "\
-use @app.model
-
-fn sample returns r: model.Flag do
-  return (model.Flag.on)
-endfn
-",
+        "type Flag\n  = enum {on: {}\n  off: {}} visibility @public representation @private\nendtype\n\nfn yes\n  {} flag: Flag\n  visibility @public\n  do\n    return (Flag.on)\nendfn\n",
+        "use @app.model\n\nfn sample {} r: model.Flag do\n  return (model.Flag.on)\nendfn\n",
     );
     assert!(
         variant.contains("NameInaccessibleRepresentation")
@@ -407,49 +338,12 @@ endfn
 /// omitted section follows the declaration's visibility.
 #[test]
 fn a_public_or_omitted_representation_is_constructed_across_modules() {
-    let public_model = "\
-type Token of U8
-  visibility @public
-  representation @public
-endtype
-
-fn read
-  takes {token: Token}
-  returns raw: U8
-  visibility @public
-  do
-    let (Token raw) be token endlet
-    return raw
-endfn
-";
-    let public_main = "\
-use @app.model
-
-fn sample returns r: U8 do
-  return (model.read (model.Token 4u8))
-endfn
-";
+    let public_model = "type Token = U8\n  visibility @public\n  representation @public\nendtype\n\nfn read\n  {token: Token} raw: U8\n  visibility @public\n  do\n    let (Token raw) = token\n    return raw\nendfn\n";
+    let public_main = "use @app.model\n\nfn sample {} r: U8 do\n  return (model.read (model.Token 4u8))\nendfn\n";
     agrees_pair(public_model, public_main, Value::U8(4));
 
-    let omitted_model = "\
-type Token of U8 visibility @public endtype
-
-fn read
-  takes {token: Token}
-  returns raw: U8
-  visibility @public
-  do
-    let (Token raw) be token endlet
-    return raw
-endfn
-";
-    let omitted_main = "\
-use @app.model
-
-fn sample returns r: U8 do
-  return (model.read (model.Token 5u8))
-endfn
-";
+    let omitted_model = "type Token = U8 visibility @public endtype\n\nfn read\n  {token: Token} raw: U8\n  visibility @public\n  do\n    let (Token raw) = token\n    return raw\nendfn\n";
+    let omitted_main = "use @app.model\n\nfn sample {} r: U8 do\n  return (model.read (model.Token 5u8))\nendfn\n";
     agrees_pair(omitted_model, omitted_main, Value::U8(5));
 }
 
@@ -459,18 +353,7 @@ endfn
 fn a_same_shaped_type_from_another_module_is_not_the_imported_type() {
     let diagnostics = refused_pair(
         MODEL,
-        "\
-use @app.model
-
-type Other of U8
-  visibility @public
-  representation @private
-endtype
-
-fn sample returns r: U8 do
-  return (model.read (Other 7u8))
-endfn
-",
+        "use @app.model\n\ntype Other = U8\n  visibility @public\n  representation @private\nendtype\n\nfn sample {} r: U8 do\n  return (model.read (Other 7u8))\nendfn\n",
     );
     assert!(
         diagnostics.contains("Token") && diagnostics.contains("Other"),
@@ -484,40 +367,18 @@ endfn
 fn a_forged_brand_is_refused_and_never_lowered() {
     let owner = "
         use @std.fs.DirWriteText
-        type LogDir of DirWriteText
+        type LogDir = DirWriteText
           visibility @public
           representation @private
         endtype
-        fn sample returns r: U8 do
+        fn sample {} r: U8 do
           return 1u8
         endfn";
     let _ = checked(owner);
 
     let forged = refused_pair(
-        "\
-use @std.fs.DirWriteText
-
-type LogDir of DirWriteText
-  visibility @public
-  representation @private
-endtype
-
-fn wrap
-  takes {writer: DirWriteText}
-  returns dir: LogDir
-  visibility @public
-  do
-    return (LogDir writer)
-endfn
-",
-        "\
-use @app.model
-use @std.fs.DirWriteText
-
-fn sample takes {writer: DirWriteText} returns r: model.LogDir do
-  return (model.LogDir writer)
-endfn
-",
+        "use @std.fs.DirWriteText\n\ntype LogDir = DirWriteText\n  visibility @public\n  representation @private\nendtype\n\nfn wrap\n  {writer: DirWriteText} dir: LogDir\n  visibility @public\n  do\n    return (LogDir writer)\nendfn\n",
+        "use @app.model\nuse @std.fs.DirWriteText\n\nfn sample {writer: DirWriteText} r: model.LogDir do\n  return (model.LogDir writer)\nendfn\n",
     );
     assert!(
         forged.contains("NameInaccessibleRepresentation")
@@ -531,11 +392,11 @@ endfn
 #[test]
 fn lowering_emits_no_visibility_instruction() {
     let source = "
-        type Token of U8
+        type Token = U8
           visibility @public
           representation @private
         endtype
-        fn sample returns r: Token do
+        fn sample {} r: Token do
           return (Token 7u8)
         endfn";
     let program = holds(source, Value::Wrapper(Box::new(Value::U8(7))));
@@ -547,26 +408,26 @@ fn lowering_emits_no_visibility_instruction() {
 #[test]
 fn ingress_private_factory_checks_the_instantiated_representation() {
     let model = "
-        type Token(T) of {T Bool}
+        type Token = {T Bool} generic {T}
           visibility @public
           representation @private
-          where lambda takes {raw: {T Bool}} returns ok: Bool do
-            let {_ flag} be raw endlet return flag
-          endlambda else 9u8
+          invariant lambda {raw: {T Bool}} ok: Bool do
+            let {_ flag} = raw return flag
+          endlambda else 9u8 endinvariant
         endtype
-        fn make takes {flag: Bool} returns r: (Result (Token U8) U8)
+        fn make {flag: Bool} r: (Result (Token U8) U8)
           visibility @public
           do return (Token 4u8 flag) endfn
-        fn read takes {token: (Token U8)} returns r: U8
+        fn read {token: (Token U8)} r: U8
           visibility @public
-          do let (Token n _) be token endlet return n endfn";
+          do let (Token n _) = token return n endfn";
     for (flag, expected) in [("true", 4), ("false", 9)] {
         let main = format!(
             "use @app.model
-             fn sample returns r: U8 do
-               match model.make(Bool.{flag}())
-                 case (Result.ok value = t) return (model.read t)
-                 case (Result.err error = e) return e
+             fn sample {{}} r: U8 do
+               match (model.make (Bool.{flag}))
+                 case (Result.ok value = t) do return (model.read t) endcase
+                 case (Result.err error = e) do return e endcase
                endmatch
              endfn"
         );

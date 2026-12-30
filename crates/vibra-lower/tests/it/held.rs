@@ -12,19 +12,19 @@ use crate::source::agrees;
 /// gives the held value where it is a `U16` and `8` where it is a `U8`.
 const STEP: &str = "
 interface Step
-  fn next takes {value: Self} returns r: Self endfn
-  fn size takes {value: Self} returns r: U16 endfn
+  do fn next {value: Self} r: Self
+  fn size {value: Self} r: U16
   impl U8
-    fn next takes {value: Self} returns r: Self do return (U8.add value 1u8) endfn
-    fn size takes {value: Self} returns r: U16 do return 8u16 endfn
+    do fn next {value: Self} r: Self do return (U8.add value 1u8) endfn
+    fn size {value: Self} r: U16 do return 8u16 endfn
   endimpl
   impl U16
-    fn next takes {value: Self} returns r: Self do return (U16.add value 100u16) endfn
-    fn size takes {value: Self} returns r: U16 do return value endfn
+    do fn next {value: Self} r: Self do return (U16.add value 100u16) endfn
+    fn size {value: Self} r: U16 do return value endfn
   endimpl
 endinterface
-fn twice takes {value: Step} returns r: Step do return (Step.next (Step.next value)) endfn
-fn measure takes {value: Step} returns r: U16 do return (Step.size value) endfn
+fn twice {value: Step} r: Step do return (Step.next (Step.next value)) endfn
+fn measure {value: Step} r: U16 do return (Step.size value) endfn
 ";
 
 fn named<'a>(program: &'a Program, name: &str) -> &'a Function {
@@ -60,9 +60,9 @@ fn boxes(function: &Function) -> usize {
 fn each_held_type_runs_its_own_member_and_a_reboxed_result_keeps_it() {
     let source = format!(
         "{STEP}
-fn sample returns r: U16 do
-  let a: Step be 1u8 endlet
-  let b: Step be 1u16 endlet
+fn sample {{}} r: U16 do
+  let a: Step = 1u8
+  let b: Step = 1u16
   return (U16.add (measure (twice a)) (measure (twice b)))
 endfn"
     );
@@ -84,7 +84,7 @@ endfn"
 fn a_result_without_self_stays_a_tail_transfer() {
     let source = format!(
         "{STEP}
-fn sample {{}} r: U16 do let a: Step be 1u8 endlet return (measure a) endfn"
+fn sample {{}} r: U16 do let a: Step = 1u8 return (measure a) endfn"
     );
     let program = agrees(&source, Value::U16(8));
     let measure = named(&program, "measure");
@@ -115,7 +115,7 @@ fn sample {{}} r: U16 do let a: Step be 1u8 endlet return (measure a) endfn"
 fn a_reboxed_call_in_tail_position_is_no_tail_call() {
     let source = format!(
         "{STEP}
-fn sample {{}} r: U16 do let a: Step be 1u16 endlet return (measure (twice a)) endfn"
+fn sample {{}} r: U16 do let a: Step = 1u16 return (measure (twice a)) endfn"
     );
     let program = agrees(&source, Value::U16(201));
     let twice = named(&program, "twice");
@@ -150,29 +150,26 @@ fn sample {{}} r: U16 do let a: Step be 1u16 endlet return (measure (twice a)) e
 fn every_self_position_of_the_result_is_reboxed() {
     let source = "
 interface Split
-  fn size takes {value: Self} returns r: U16 endfn
+  do fn size {value: Self} r: U16
   fn parts
-    takes {value: Self}
-    returns r: {Self (Option Self) (Result U16 Self) (List Self) {left: Self right: U16}}
-  endfn
+    {value: Self} r: {Self (Option Self) (Result U16 Self) (List Self) {left: Self right: U16}}
   impl U16
-    fn size takes {value: Self} returns r: U16 do return value endfn
+    do fn size {value: Self} r: U16 do return value endfn
     fn parts
-      takes {value: Self}
-      returns r: {Self (Option Self) (Result U16 Self) (List Self) {left: Self right: U16}}
+      {value: Self} r: {Self (Option Self) (Result U16 Self) (List Self) {left: Self right: U16}}
       do
         return {value (Option.some value = 10u16) (Result.err error = 200u16) [3000u16 4000u16] {left = 50000u16 right = 6u16}}
     endfn
   endimpl
 endinterface
-fn sample returns r: U16 do
-  let s: Split be 1u16 endlet
-  let {a b c d e} be (Split.parts s) endlet
-  let (Option.some value = bb) be b else return 0u16 endlet
-  let (Result.err error = cc) be c else return 0u16 endlet
-  let [d1 d2] be d else return 0u16 endlet
-  let {left = l right = r} be e endlet
-  let sum be (U16.add (Split.size a) (U16.add (Split.size bb) (U16.add (Split.size cc) (Split.size d1)))) endlet
+fn sample {} r: U16 do
+  let s: Split = 1u16
+  let {a b c d e} = (Split.parts s)
+  let (Option.some value = bb) = b otherwise return 0u16 endlet
+  let (Result.err error = cc) = c otherwise return 0u16 endlet
+  let [d1 d2] = d otherwise return 0u16 endlet
+  let {left = l right = r} = e
+  let sum = (U16.add (Split.size a) (U16.add (Split.size bb) (U16.add (Split.size cc) (Split.size d1))))
   return (U16.add sum (U16.add (Split.size d2) (U16.add (Split.size l) r)))
 endfn";
     // 1 + 10 + 200 + 3000 + 4000 + 50000 + 6.
@@ -186,23 +183,23 @@ endfn";
 fn a_default_member_runs_under_the_held_row() {
     let source = "
 interface Step
-  fn next takes {value: Self} returns r: Self endfn
-  fn size takes {value: Self} returns r: U16 endfn
-  fn doubled takes {value: Self} returns r: U16 do return (U16.add (Step.size value) (Step.size value)) endfn
-  fn twice takes {value: Self} returns r: Self do return (Step.next (Step.next value)) endfn
+  do fn next {value: Self} r: Self
+  fn size {value: Self} r: U16
+  fn doubled {value: Self} r: U16 do return (U16.add (Step.size value) (Step.size value)) endfn
+  fn twice {value: Self} r: Self do return (Step.next (Step.next value)) endfn
   impl U8
-    fn next takes {value: Self} returns r: Self do return (U8.add value 1u8) endfn
-    fn size takes {value: Self} returns r: U16 do return 8u16 endfn
+    do fn next {value: Self} r: Self do return (U8.add value 1u8) endfn
+    fn size {value: Self} r: U16 do return 8u16 endfn
   endimpl
   impl U16
-    fn next takes {value: Self} returns r: Self do return (U16.add value 100u16) endfn
-    fn size takes {value: Self} returns r: U16 do return value endfn
+    do fn next {value: Self} r: Self do return (U16.add value 100u16) endfn
+    fn size {value: Self} r: U16 do return value endfn
   endimpl
 endinterface
-fn both takes {value: Step} returns r: U16 do return (Step.doubled (Step.twice value)) endfn
-fn sample returns r: U16 do
-  let a: Step be 1u8 endlet
-  let b: Step be 5u16 endlet
+fn both {value: Step} r: U16 do return (Step.doubled (Step.twice value)) endfn
+fn sample {} r: U16 do
+  let a: Step = 1u8
+  let b: Step = 5u16
   return (U16.add (both a) (both b))
 endfn";
     // `8 + 8` for the `U8`, and twice `5 + 100 + 100` for the `U16`.
@@ -216,16 +213,16 @@ endfn";
 fn an_omitted_label_takes_the_default_of_the_held_row() {
     let source = "
 interface Weigh
-  type Unit endtype
-  fn weigh takes {value: Self} labelled {extra: (List Unit) be []} returns r: U64 endfn
+  do type Unit
+  fn weigh {value: Self extra: (List Unit) = []} r: U64
   impl U8
-    type Unit of U8 endtype
-    fn weigh takes {value: Self} labelled {extra: (List U8) be []} returns r: U64 do return (U64.add (List.length extra) 10u64) endfn
+    do type Unit = U8
+    fn weigh {value: Self extra: (List U8) = []} r: U64 do return (U64.add (List.length extra) 10u64) endfn
   endimpl
 endinterface
-fn measure takes {value: (Weigh Unit = U8)} returns r: U64 do return (U64.add (Weigh.weigh value) (Weigh.weigh value extra = [1u8 2u8])) endfn
-fn sample returns r: U64 do
-  let a: (Weigh Unit = U8) be 5u8 endlet
+fn measure {value: (Weigh Unit = U8)} r: U64 do return (U64.add (Weigh.weigh value) (Weigh.weigh value extra = [1u8 2u8])) endfn
+fn sample {} r: U64 do
+  let a: (Weigh Unit = U8) = 5u8
   return (measure a)
 endfn";
     // `10 + 0` with the default, and `10 + 2` with the written list.

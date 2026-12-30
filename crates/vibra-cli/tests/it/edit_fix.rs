@@ -234,7 +234,7 @@ fn atk_edit_fix_pinned_denied() {
 /// same documents, edits, postconditions, and resulting diagnostics.
 #[test]
 fn a_plan_with_a_fix_is_the_same_in_either_order() {
-    let replace = r#"{kind = @replace subject: @app.main.read.do text: "let Result.ok(value: at) = RelativePath([\"b.txt\"])\nreturn await DirReadText.read(reader at)"}"#;
+    let replace = r#"{kind = @replace subject = @app.main.read.do text = "let (Result.ok value = at) = (RelativePath [\"b.txt\"])\nreturn await (DirReadText.read reader at)"}"#;
     let fix = "{kind = @fix subject = @app.main.read}";
     let mut plans = Vec::new();
     for list in [format!("[{replace} {fix}]"), format!("[{fix} {replace}]")] {

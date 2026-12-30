@@ -338,7 +338,7 @@ fn slice_irrefutable_let_is_a_one_arm_match_distinguished_from_multi_arm_match()
     assert_eq!(
         arms.len(),
         1,
-        "let ExitCode(value) be code lowers to 1-arm Match"
+        "let (ExitCode value) = code lowers to 1-arm Match"
     );
     assert!(
         matches!(arms[0].pattern, Pattern::Wrapper(_)),
