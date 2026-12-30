@@ -1,4 +1,4 @@
-type Celsius of I32
+type Celsius = I32
   visibility @public
   representation @private
 endtype

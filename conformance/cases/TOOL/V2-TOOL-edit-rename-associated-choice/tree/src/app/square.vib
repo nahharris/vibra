@@ -1,9 +1,9 @@
 use @app.source.Source
 
-type Square of I32
+type Square = I32
   visibility @public
-  impl Source
-    type Item of I32 endtype
+  do impl Source
+    do type Item = I32
     fn first
       {value: Self} item: Item
       do

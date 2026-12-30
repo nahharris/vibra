@@ -1,4 +1,4 @@
-type User of {name: Str}
+type User = {name: Str}
   visibility @public
-  fn nameLength {self: Self} length: U64 do return 0u64 endfn
+  do fn nameLength {self: Self} length: U64 do return 0u64 endfn
 endtype

@@ -1,1 +1,1 @@
-fn g {} r: I32 do let _ = lambda(T) {x: T} r: T do return x endlambda return 1i32 endfn
+fn g {} r: I32 do let _ = lambda {x: T} r: T generic {T} do return x endlambda return 1i32 endfn

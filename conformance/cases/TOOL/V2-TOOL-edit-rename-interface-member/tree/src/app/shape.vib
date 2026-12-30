@@ -1,8 +1,7 @@
 interface Shape
   visibility @public
-  fn area
+  do fn area
     {value: Self} n: I32
-  endfn
   fn twice
     {value: Self} n: I32
     do

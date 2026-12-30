@@ -1,2 +1,2 @@
-fn pick(T) {a: T b: T} r: T do return a endfn
+fn pick {a: T b: T} r: T generic {T} do return a endfn
 fn f {} r: I32 do return (pick 1i32 "x") endfn

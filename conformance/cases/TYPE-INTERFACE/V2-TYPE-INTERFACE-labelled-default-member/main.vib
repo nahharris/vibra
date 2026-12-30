@@ -1,9 +1,8 @@
 fn main {} r: {U8 U8} do return {(Pad.wide (Cell 1u8)) (Pad.wide (Cell 1u8) extra = 7u8)} endfn
 
 interface Pad
-  fn pad
+  do fn pad
     {value: Self} r: U8
-  endfn
   fn wide
     {value: Self extra: U8 = 1u8} r: U8
     do
@@ -11,9 +10,9 @@ interface Pad
   endfn
 endinterface
 
-type Cell of U8
-  impl Pad
-    fn pad
+type Cell = U8
+  do impl Pad
+    do fn pad
       {value: Self} r: U8
       do
         let (Cell n) = value

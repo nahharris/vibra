@@ -1,2 +1,2 @@
-type Shape case empty case dot {x: I32} endtype
+type Shape = enum {empty: {} dot: {x: I32}}
 fn size {mode: Shape = (Shape.empty)} r: I32 do return 0i32 endfn

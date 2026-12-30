@@ -1,4 +1,4 @@
 interface Pick
-  fn pick {value: Self other: (Option Self) = (Option.some value = 1i32)} r: I32 do return 1i32 endfn
+  do fn pick {value: Self other: (Option Self) = (Option.some value = 1i32)} r: I32 do return 1i32 endfn
 endinterface
 fn main {} r: I32 do return 1i32 endfn

@@ -1,28 +1,28 @@
 interface Holder
-  type Item endtype
-  fn first {value: Self} r: Item endfn
-  fn weigh {value: Self item: Item} r: I32 endfn
-  fn score(T)
-    {value: Self other: T bonus: I32 = 2i32} r: I32
-    given {T: Holder}
+  do type Item
+  fn first {value: Self} r: Item
+  fn weigh {value: Self item: Item} r: I32
+  fn score
+    {value: Self other: T bonus: I32 = 2i32} r: I32 generic {T}
+    where T: Holder
     do
       let item: Item = (Holder.first value)
       return (I32.add (Holder.weigh value item) (I32.add (Holder.weigh other (Holder.first other)) bonus))
   endfn
 endinterface
-type Box of I32
-  impl Holder
-    type Item of I32 endtype
+type Box = I32
+  do impl Holder
+    do type Item = I32
     fn first {value: Self} r: I32 do let (Box x) = value return x endfn
     fn weigh {value: Self item: I32} r: I32 do return (I32.add item 1i32) endfn
   endimpl
 endtype
-type Flag of Bool
-  impl Holder
-    type Item of Bool endtype
+type Flag = Bool
+  do impl Holder
+    do type Item = Bool
     fn first {value: Self} r: Bool do let (Flag x) = value return x endfn
     fn weigh {value: Self item: Bool} r: I32 do if item do return 10i32 else return 20i32 endif endfn
   endimpl
 endtype
-fn measure(S T) {s: S t: T} r: I32 given {S: Holder T: Holder} do return (Holder.score s t) endfn
+fn measure {s: S t: T} r: I32 generic {S T} where S: Holder where T: Holder do return (Holder.score s t) endfn
 fn main {} r: I32 do return (I32.add (measure (Box 4i32) (Flag (Bool.true))) (measure (Flag (Bool.false)) (Box 6i32))) endfn

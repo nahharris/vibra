@@ -5,22 +5,21 @@ fn main
     return 1i32
 endfn
 
-interface Read(T)
-  fn read
+interface Read generic {T}
+  do fn read
     {x: Self} r: T
-  endfn
 endinterface
 
-type Box of U8
-  impl (Read U8)
-    fn read
+type Box = U8
+  do impl (Read U8)
+    do fn read
       {x: Self} r: U8
       do
         return 8u8
     endfn
   endimpl
   impl (Read U16)
-    fn read
+    do fn read
       {x: Self} r: U16
       do
         return 16u16

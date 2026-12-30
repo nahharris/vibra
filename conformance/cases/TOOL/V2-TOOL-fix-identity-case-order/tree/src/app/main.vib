@@ -1,4 +1,3 @@
 type Shape
-  case circle {radius: F64}
-  case square {side: F64 tag: I32}
-endtype
+  = enum {circle: {radius: F64}
+  square: {side: F64 tag: I32}}

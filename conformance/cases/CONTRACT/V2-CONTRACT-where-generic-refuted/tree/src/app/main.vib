@@ -1,9 +1,9 @@
-type Flagged(T) of {flag: Bool item: T}
-  where isSet
+type Flagged = {flag: Bool item: T} generic {T}
+  invariant isSet
 endtype
 
-fn isSet(T)
-  {f: {flag: Bool item: T}} ok: Bool
+fn isSet
+  {f: {flag: Bool item: T}} ok: Bool generic {T}
   do
     return f.flag
 endfn

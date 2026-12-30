@@ -6,16 +6,16 @@ use @std.fs.DirReadText
 
 // A generic box ordered for every argument: its own implementations decide,
 // whatever the argument holds.
-type Box(T) of T
-  impl Equatable
-    fn equal
+type Box = T generic {T}
+  do impl Equatable
+    do fn equal
       {left: Self right: Self} same: Bool
       do
         return true
     endfn
   endimpl
   impl Ordered
-    fn compare
+    do fn compare
       {left: Self right: Self} order: Ordering
       do
         return (Ordering.equal)

@@ -6,13 +6,12 @@ fn main
 endfn
 
 interface Pad
-  fn pad
+  do fn pad
     {value: Self width: U8 = 2u8} r: U8
-  endfn
 endinterface
-type Cell of U8
-  impl Pad
-    fn pad
+type Cell = U8
+  do impl Pad
+    do fn pad
       {value: Self width: U8 = 2u8} r: U8
       do
         return width

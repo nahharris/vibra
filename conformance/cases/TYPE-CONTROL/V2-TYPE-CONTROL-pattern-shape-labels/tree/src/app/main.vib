@@ -1,2 +1,2 @@
-type Celsius of F64 endtype
+type Celsius = F64
 fn f {c: Celsius} r: F64 do match c case (Celsius value = v) do return v endcase endmatch endfn

@@ -1,3 +1,3 @@
-type Positive of I32 where isPositive endtype
+type Positive = I32 invariant isPositive endtype
 fn isPositive {v: I32} r: Bool do return (Ordered.greater v 0i32) endfn
 fn shrink {p: Positive} r: Positive do let (Positive raw) = p return (Positive (I32.sub raw 1i32)) endfn

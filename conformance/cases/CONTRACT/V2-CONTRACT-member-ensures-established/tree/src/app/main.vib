@@ -1,21 +1,21 @@
 interface Sized
-  fn size
+  do fn size
     {value: Self n: I32} r: I32
     ensures (Ordered.greater r 0i32)
   endfn
 endinterface
-type Good of I32
-  impl Sized
-    fn size
+type Good = I32
+  do impl Sized
+    do fn size
       {value: Self m: I32} s: I32
       do
         return 1i32
     endfn
   endimpl
 endtype
-type Bad of I32
-  impl Sized
-    fn size
+type Bad = I32
+  do impl Sized
+    do fn size
       {value: Self m: I32} s: I32
       do
         return m

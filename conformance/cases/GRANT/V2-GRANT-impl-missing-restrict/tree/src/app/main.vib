@@ -10,9 +10,9 @@ use @std.policy.GrantLimits
 
 use @std.policy.ScopeError
 
-type Memory of {files: (List Str)}
-  impl DirReadText
-    proc read
+type Memory = {files: (List Str)}
+  do impl DirReadText
+    do proc read
       {grant: Self at: RelativePath} outcome: (Result Str FsError)
       do
         return (Result.err error = (FsError.notFound))

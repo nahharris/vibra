@@ -1,10 +1,10 @@
-type T of I32
+type T = I32
   visibility @public
 endtype
 
 fn f
   {} r: I32
   do
-    let id = lambda(T) {x: T} s: T do return x endlambda
+    let id = lambda {x: T} s: T generic {T} do return x endlambda
     return 1i32
 endfn

@@ -1,7 +1,6 @@
 type Shape
-  case circle {r: I32}
-  case dot
-endtype
+  = enum {circle: {r: I32}
+  dot: {}}
 
 let unit: Shape = (Shape.circle r = 1i32)
 

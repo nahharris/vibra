@@ -805,14 +805,11 @@ fn section_alternatives(grammar: &str, production: &str) -> Vec<String> {
     let rest = &grammar[start..];
     let end = rest.find(" ;").unwrap();
     let body = &rest[..end];
-    let alternatives = match body.rfind('{') {
-        Some(open) if production != "type-item" => &body[open + 1..],
-        _ => body.split_once('=').unwrap().1,
-    };
-    alternatives
-        .split(['|', '}', '{', ',', '[', ']'])
+    let mut seen = Vec::new();
+    body.split_once('=').unwrap().1
+        .split(|c:char| !c.is_ascii_alphanumeric() && c!='-')
         .map(str::trim)
-        .filter(|word| SECTIONS.contains(word))
+        .filter(|word| SECTIONS.contains(word) && !seen.contains(word) && {seen.push(*word);true})
         .map(str::to_owned)
         .collect()
 }
@@ -841,11 +838,11 @@ fn the_admissibility_table_is_the_chapters_grammar() {
         );
     }
     let expected = [
-        ("type", section_alternatives(grammar, "type-item")),
+        ("type", section_alternatives(grammar, "type-clause")),
         ("interface", section_alternatives(grammar, "interface-decl")),
         ("impl", section_alternatives(grammar, "impl")),
-        ("fn", section_alternatives(grammar, "fn-decl")),
-        ("proc", section_alternatives(grammar, "proc-decl")),
+        ("fn", section_alternatives(grammar, "fn-clause")),
+        ("proc", section_alternatives(grammar, "proc-clause")),
         ("anonFn", section_alternatives(grammar, "anon-fn")),
         ("anonProc", section_alternatives(grammar, "anon-proc")),
         ("test", section_alternatives(grammar, "test")),
@@ -1047,4 +1044,14 @@ fn random_type_declarations_never_panic_and_keep_every_byte_in_one_leaf() {
         check_invariants(&text);
         check_invariants(&format!("type A of {text} endtype"));
     }
+}
+
+#[test]
+fn generic_bound_clauses_are_ordered_and_contextual() {
+    let text = "fn generic {where: T invariant: I} result: T generic {T I} where T: Ordered where I: (Iter Item = T) do return where endfn";
+    let document = source(text);
+    assert!(document.diagnostics().is_empty(), "{:?}",document.diagnostics());
+    let Declaration::Fn(view) = module(&document).unwrap().declarations()[0] else {panic!("expected fn")};
+    assert_eq!(view.params().len(),2);
+    assert_eq!(view.given().unwrap().entries().len(),2);
 }

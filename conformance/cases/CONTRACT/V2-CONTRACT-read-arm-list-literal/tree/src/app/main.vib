@@ -1,7 +1,6 @@
 type Pick
-  case pick {value: (List I32)}
-  case empty
-endtype
+  = enum {pick: {value: (List I32)}
+  empty: {}}
 fn ok {x: Pick} r: Bool
   do
     match x

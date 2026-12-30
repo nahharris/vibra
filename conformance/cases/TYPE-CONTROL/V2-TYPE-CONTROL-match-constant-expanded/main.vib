@@ -1,7 +1,6 @@
 type Shape
-  case circle {r: I32}
-  case dot
-endtype
+  = enum {circle: {r: I32}
+  dot: {}}
 
 let origin: {I32 I32} = {0i32 0i32}
 let corner: {x: I32 y: Bool} = {x = 1i32 y = (Bool.true)}

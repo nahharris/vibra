@@ -1,16 +1,16 @@
 fn main {} r: I32 do return 1i32 endfn
 
 interface Pick
-  fn pick(T)
-    {x: Self item: T} r: T
-    given {T: Ordered}
+  do fn pick
+    {x: Self item: T} r: T generic {T}
+    where T: Ordered
   endfn
 endinterface
 
-type Box of U8
-  impl Pick
-    fn pick(T)
-      {x: Self item: T} r: T
+type Box = U8
+  do impl Pick
+    do fn pick
+      {x: Self item: T} r: T generic {T}
       do
         return item
     endfn

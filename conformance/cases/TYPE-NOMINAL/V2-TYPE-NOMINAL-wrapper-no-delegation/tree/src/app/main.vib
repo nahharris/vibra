@@ -1,2 +1,2 @@
-type Celsius of F64 endtype
+type Celsius = F64
 fn main {} r: F64 do return (F64.add (Celsius 1.0f64) 2.0f64) endfn

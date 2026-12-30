@@ -1,4 +1,4 @@
-type Positive of I32 where isPositive endtype
+type Positive = I32 invariant isPositive endtype
 fn isPositive {v: I32} r: Bool do return (Ordered.greater v 0i32) endfn
 fn posP {(Positive raw): Positive} r: I32 requires (isPositive raw) do return raw endfn
 fn main {} r: I32 do let f: (Fn {Positive} I32) = posP return (f (Positive 1i32)) endfn

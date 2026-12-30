@@ -1,4 +1,4 @@
-interface Q(T)
-  given {T: Ordered}
-  fn same {value: Self other: T} r: Bool endfn
+interface Q generic {T}
+  where T: Ordered
+  do fn same {value: Self other: T} r: Bool
 endinterface

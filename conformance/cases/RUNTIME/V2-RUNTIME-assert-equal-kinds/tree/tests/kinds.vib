@@ -1,23 +1,22 @@
 use @std.assert
 
-type Point of {x: I32 y: I32} endtype
+type Point = {x: I32 y: I32}
 
-type Pair of {I32 Str} endtype
+type Pair = {I32 Str}
 
 type Shape
-  case circle {radius: F64}
-  case empty
-endtype
+  = enum {circle: {radius: F64}
+  empty: {}}
 
-type Celsius of F64 endtype
+type Celsius = F64
 
 fn n {v: I32} r: I32 do return v endfn
 
 fn b {v: U8} r: U8 do return v endfn
 
-fn same(T)
-  {expected: T actual: T} done: Void
-  given {T: Encodable}
+fn same
+  {expected: T actual: T} done: Void generic {T}
+  where T: Encodable
   do
     (assert.equal expected actual)
     return void
@@ -103,8 +102,8 @@ test "every kind" {} do
   (same {(n 1i32) (Shape.empty)} {1i32 (Shape.empty)})
 endtest
 
-fn boxed(T)
-  {item: T} held: Any
+fn boxed
+  {item: T} held: Any generic {T}
   do
     let held: Any = [item]
     return held

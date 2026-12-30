@@ -7,9 +7,9 @@ fn lower
     return v
 endfn
 
-type Chain of {next: (List Chain)}
-  impl Equatable
-    fn equal
+type Chain = {next: (List Chain)}
+  do impl Equatable
+    do fn equal
       {left: Self right: Self} r: Bool
       do
         match {left.next right.next}

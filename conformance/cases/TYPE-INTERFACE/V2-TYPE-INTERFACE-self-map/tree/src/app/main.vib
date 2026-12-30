@@ -1,7 +1,6 @@
 fn main {} r: I32 do return 1i32 endfn
 
 interface Split
-  fn split
+  do fn split
     {v: Self} r: (Option {Self (List Self)})
-  endfn
 endinterface

@@ -1,3 +1,4 @@
-type Box (T) of {item: T}
-  given {T: Printable}
+type Box = {item: T}
+  generic {T}
+  where T: Printable
 endtype

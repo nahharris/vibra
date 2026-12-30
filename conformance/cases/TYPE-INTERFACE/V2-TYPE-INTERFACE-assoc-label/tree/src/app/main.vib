@@ -1,8 +1,8 @@
 fn main {} r: Bool do return (isOne (Once (Option.some value = 1u8))) endfn
 
-fn isOne(I)
-  {it: I} r: Bool
-  given {I: (Iter Item = U8)}
+fn isOne
+  {it: I} r: Bool generic {I}
+  where I: (Iter Item = U8)
   do
     match (Iter.next it)
       case (Option.some value = {n _}) do
@@ -12,9 +12,9 @@ fn isOne(I)
     endmatch
 endfn
 
-type Once of (Option U8)
-  impl Iter
-    type Item of U8 endtype
+type Once = (Option U8)
+  do impl Iter
+    do type Item = U8
     fn next
       {value: Self} step: (Option {Item Self})
       do

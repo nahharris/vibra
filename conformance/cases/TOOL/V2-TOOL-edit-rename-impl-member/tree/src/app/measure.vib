@@ -4,9 +4,9 @@ use @app.shape.Shape
 
 use @app.square.Square
 
-fn measure(T)
-  {shape: T} n: I32
-  given {T: Shape}
+fn measure
+  {shape: T} n: I32 generic {T}
+  where T: Shape
   visibility @public
   do
     return (Shape.area shape)

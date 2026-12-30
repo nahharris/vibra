@@ -1,1 +1,1 @@
-interface I fn f {v: Self} r: Str do endfn endinterface
+interface I do fn f {v: Self} r: Str do endfn endinterface

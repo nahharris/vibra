@@ -1,10 +1,10 @@
 interface Printable
-  fn render {value: Self} text: Str endfn
+  do fn render {value: Self} text: Str
 endinterface
 
-type User of {name: Str}
-  impl Printable
-    fn render {value: Self} text: Str do
+type User = {name: Str}
+  do impl Printable
+    do fn render {value: Self} text: Str do
       return value.name
     endfn
   endimpl

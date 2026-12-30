@@ -1,9 +1,9 @@
-type T of I32
+type T = I32
   visibility @public
 endtype
 
-fn keep(T)
-  {value: T} same: T
+fn keep
+  {value: T} same: T generic {T}
   visibility @public
   do
     return value

@@ -1,7 +1,7 @@
 type GateError
-  case noNotes
-  case notANote {name: Str}
-  case emptyName
+  = enum {noNotes: {}
+  notANote: {name: Str}
+  emptyName: {}}
   visibility @public
 endtype
 

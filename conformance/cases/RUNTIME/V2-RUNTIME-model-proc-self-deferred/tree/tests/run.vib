@@ -1,12 +1,12 @@
 use @std.assert
 
 interface Source
-  proc take {source: Self} r: {U8 Self} endproc
+  do proc take {source: Self} r: {U8 Self}
 endinterface
 
-type Count of U8
-  impl Source
-    proc take
+type Count = U8
+  do impl Source
+    do proc take
       {source: Self} r: {U8 Self}
       do
         let (Count n) = source
@@ -15,7 +15,7 @@ type Count of U8
   endimpl
 endtype
 
-type Stored of {plan: (Intent {U8 Source} {Source})} endtype
+type Stored = {plan: (Intent {U8 Source} {Source})}
 
 // Builds the plan and stores it: the reboxing waits for each await.
 fn prepare

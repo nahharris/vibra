@@ -1,15 +1,14 @@
 interface Log
-  proc append
+  do proc append
     {log: Self entry: Str} done: Void
-  endproc
 endinterface
 
 interface Clock
-  proc now {clock: Self} at: I64 endproc
+  do proc now {clock: Self} at: I64
 endinterface
 
 interface Shown
-  fn show {value: Self} text: Str endfn
+  do fn show {value: Self} text: Str
 endinterface
-interface Both proc go {b: Self} d: Void endproc fn name {b: Self} n: Str endfn endinterface
-fn label(T) {b: T} n: Str given {T: Both} do return (Both.name b) endfn
+interface Both do proc go {b: Self} d: Void fn name {b: Self} n: Str endinterface
+fn label {b: T} n: Str generic {T} where T: Both do return (Both.name b) endfn

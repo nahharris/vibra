@@ -42,6 +42,7 @@ pub struct Callable<'a> {
 /// The children of a node between its opener and its closer.
 fn contents(node: &CstNode) -> &[CstNode] {
     let children = node.children();
+    if children.last().is_some_and(|n|n.kind()==SyntaxKind::Signature) {return children.get(1..).unwrap_or_default();}
     children
         .get(1..children.len().saturating_sub(1))
         .unwrap_or_default()
@@ -158,7 +159,7 @@ impl<'a> Callable<'a> {
     /// The `given` section.
     #[must_use]
     pub fn given(&self) -> Option<Given<'a>> {
-        child(self.node, SyntaxKind::Given).and_then(|node| Given::new(node, self.text))
+        Given::new(self.node, self.text)
     }
 
     /// The `requires` guard.
@@ -166,6 +167,12 @@ impl<'a> Callable<'a> {
     pub fn requires(&self) -> Option<Guard<'a>> {
         child(self.node, SyntaxKind::Requires)
             .and_then(|node| Guard::new(node, self.text))
+    }
+
+    /// Preconditions in source order.
+    #[must_use]
+    pub fn preconditions(&self) -> Vec<Guard<'a>> {
+        contents(self.node).iter().filter(|n|n.kind()==SyntaxKind::Requires).filter_map(|n|Guard::new(n,self.text)).collect()
     }
 
     /// The `ensures` guard.

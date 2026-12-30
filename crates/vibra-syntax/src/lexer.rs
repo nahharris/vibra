@@ -30,6 +30,9 @@ pub const RESERVED_WORDS: &[&str] = &[
     "doc",
     "else",
     "endcase",
+    "endrequires",
+    "endensures",
+    "endinvariant",
     "endfn",
     "endblock",
     "endif",
@@ -46,7 +49,6 @@ pub const RESERVED_WORDS: &[&str] = &[
     "ensures",
     "external",
     "fn",
-    "given",
     "if",
     "impl",
     "interface",
@@ -54,7 +56,7 @@ pub const RESERVED_WORDS: &[&str] = &[
     "let",
     "match",
     "native",
-    "of",
+    "enum",
     "otherwise",
     "performs",
     "proc",
@@ -72,7 +74,6 @@ pub const RESERVED_WORDS: &[&str] = &[
     "use",
     "visibility",
     "void",
-    "where",
 ];
 
 /// Whether `text` is one of the [`RESERVED_WORDS`].

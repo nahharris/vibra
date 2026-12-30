@@ -1,4 +1,4 @@
-interface Q(T)
-  given {T: Equatable}
-  fn same {value: Self other: T} r: Bool endfn
+interface Q generic {T}
+  where T: Equatable
+  do fn same {value: Self other: T} r: Bool
 endinterface

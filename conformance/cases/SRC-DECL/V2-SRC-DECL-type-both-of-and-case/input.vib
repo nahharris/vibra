@@ -1,1 +1,1 @@
-type A of U8 case x endtype
+type A = U8 = enum {x: {}}

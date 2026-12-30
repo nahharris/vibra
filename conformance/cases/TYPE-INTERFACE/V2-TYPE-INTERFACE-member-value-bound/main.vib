@@ -5,17 +5,16 @@ fn main
 endfn
 
 interface Printable
-  fn render
+  do fn render
     {value: Self} text: Str
-  endfn
 endinterface
-type Celsius of I32
-  impl Printable
-    fn render
+type Celsius = I32
+  do impl Printable
+    do fn render
       {value: Self} text: Str
       do
         return "warm"
     endfn
   endimpl
 endtype
-fn show(T) {x: T} s: Str given {T: Printable} do let f: (Fn {T} Str) = Printable.render return (f x) endfn
+fn show {x: T} s: Str generic {T} where T: Printable do let f: (Fn {T} Str) = Printable.render return (f x) endfn

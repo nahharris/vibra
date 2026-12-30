@@ -2,7 +2,7 @@ fn double {n: I32} r: I32 do return (I32.add n n) endfn
 fn half {n: I32} r: I32 requires (Ordered.greater n 0i32) do return n endfn
 fn sum {a: I32 b: I32} r: I32 do return (I32.add a b) endfn
 fn scaled {n: I32 by: I32 = 3i32} r: I32 do return (I32.add n by) endfn
-fn first(T) {x: T} r: T do return x endfn
+fn first {x: T} r: T generic {T} do return x endfn
 fn adder {} r: (Fn {I32} I32) do return double endfn
 fn hidden {} r: Any do return double endfn
 fn planned {} r: Any do return (work) endfn

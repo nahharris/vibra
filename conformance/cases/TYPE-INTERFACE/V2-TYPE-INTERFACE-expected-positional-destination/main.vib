@@ -1,19 +1,18 @@
-interface Make(T)
-  fn make
+interface Make generic {T}
+  do fn make
     {} r: {Self T}
-  endfn
 endinterface
 
-type Box of U8
-  impl (Make U8)
-    fn make
+type Box = U8
+  do impl (Make U8)
+    do fn make
       {} r: {Self U8}
       do
         return {(Box 1u8) 8u8}
     endfn
   endimpl
   impl (Make U16)
-    fn make
+    do fn make
       {} r: {Self U16}
       do
         return {(Box 2u8) 16u16}

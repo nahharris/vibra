@@ -1,2 +1,2 @@
-type User of {name: Str} endtype
+type User = {name: Str}
 fn f {u: User} r: Str do let g: (Fn {User} Str) = u.name return u.name endfn

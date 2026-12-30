@@ -1,2 +1,2 @@
-type Shape case empty case dot {x: I32} endtype
+type Shape = enum {empty: {} dot: {x: I32}}
 fn main {} r: I32 do let s = (Shape.dot x = 2i32) return match s case (Shape.dot x = x) do x endcase case (Shape.empty) do 0i32 endcase endmatch endfn

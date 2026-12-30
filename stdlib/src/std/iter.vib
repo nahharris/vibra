@@ -5,12 +5,11 @@
 interface Iter
   role @iter
   visibility @public
-  type Item endtype
+  do type Item
   fn next
     {value: Self} step: (Option {Item Self})
-  endfn
-  fn map(Out)
-    {value: Self f: (Fn {Item} Out)} mapped: (Iter Item = Out)
+  fn map
+    {value: Self f: (Fn {Item} Out)} mapped: (Iter Item = Out) generic {Out}
     do
       return (MappedIter source = value f = f)
   endfn
@@ -42,8 +41,8 @@ interface Iter
         endlambda
       )
   endfn
-  fn fold(Acc)
-    {value: Self initial: Acc step: (Fn {Acc Item} Acc)} folded: Acc
+  fn fold
+    {value: Self initial: Acc step: (Fn {Acc Item} Acc)} folded: Acc generic {Acc}
     do
       match (Iter.next value)
         case (Option.some value = {item rest}) do
@@ -57,9 +56,9 @@ endinterface
 // The lexicographic order of two iterators: the first pair of items that
 // differ decides, by `Ordered.compare`, and an iterator that ends first is
 // less. `Str` and `Bytes` order themselves with it.
-fn compareLexicographic(T I)
-  {left: I right: I} order: Ordering
-  given {T: Ordered I: (Iter Item = T)}
+fn compareLexicographic
+  {left: I right: I} order: Ordering generic {T I}
+  where T: Ordered where I: (Iter Item = T)
   visibility @public
   do
     match (Iter.next left)
@@ -85,11 +84,11 @@ fn compareLexicographic(T I)
     endmatch
 endfn
 
-type MappedIter(In Out) of {source: (Iter Item = In) f: (Fn {In} Out)}
+type MappedIter = {source: (Iter Item = In) f: (Fn {In} Out)} generic {In Out}
   visibility @public
   representation @private
-  impl Iter
-    type Item of Out endtype
+  do impl Iter
+    do type Item = Out
     fn next
       {value: Self} step: (Option {Item Self})
       do
@@ -102,11 +101,11 @@ type MappedIter(In Out) of {source: (Iter Item = In) f: (Fn {In} Out)}
   endimpl
 endtype
 
-type FilteredIter(T) of {source: (Iter Item = T) keep: (Fn {T} Bool)}
+type FilteredIter = {source: (Iter Item = T) keep: (Fn {T} Bool)} generic {T}
   visibility @public
   representation @private
-  impl Iter
-    type Item of T endtype
+  do impl Iter
+    do type Item = T
     fn next
       {value: Self} step: (Option {Item Self})
       do
@@ -124,11 +123,11 @@ type FilteredIter(T) of {source: (Iter Item = T) keep: (Fn {T} Bool)}
   endimpl
 endtype
 
-type SkippedIter(T) of {source: (Iter Item = T) count: U64}
+type SkippedIter = {source: (Iter Item = T) count: U64} generic {T}
   visibility @public
   representation @private
-  impl Iter
-    type Item of T endtype
+  do impl Iter
+    do type Item = T
     fn next
       {value: Self} step: (Option {Item Self})
       do
@@ -145,11 +144,11 @@ type SkippedIter(T) of {source: (Iter Item = T) count: U64}
   endimpl
 endtype
 
-type TakenIter(T) of {source: (Iter Item = T) count: U64}
+type TakenIter = {source: (Iter Item = T) count: U64} generic {T}
   visibility @public
   representation @private
-  impl Iter
-    type Item of T endtype
+  do impl Iter
+    do type Item = T
     fn next
       {value: Self} step: (Option {Item Self})
       do

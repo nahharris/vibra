@@ -1,2 +1,2 @@
-type User of {name: Str city: Str} endtype
+type User = {name: Str city: Str}
 fn main {} r: Str do let user = (User name = "Ada" city = "York") return user.name endfn

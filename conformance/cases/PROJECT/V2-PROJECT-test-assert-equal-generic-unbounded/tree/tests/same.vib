@@ -1,8 +1,8 @@
 use @std.assert
 
 // Asserts through `assert.equal`, generic over any type.
-fn same(T)
-  {expected: T actual: T} done: Void
+fn same
+  {expected: T actual: T} done: Void generic {T}
   do
     (assert.equal expected actual)
     return void

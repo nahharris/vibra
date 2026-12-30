@@ -1,8 +1,8 @@
 use @std.core.ConversionError
 
-fn narrow(T)
-  {n: I32} r: (Result T ConversionError)
-  given {T: (TryFrom I32 Error = ConversionError)}
+fn narrow
+  {n: I32} r: (Result T ConversionError) generic {T}
+  where T: (TryFrom I32 Error = ConversionError)
   do
     return (TryFrom.convert n)
 endfn

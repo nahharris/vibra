@@ -1,8 +1,8 @@
 fn main {} r: I32 do return 1i32 endfn
 
-fn apply(T)
-  {v: T} r: I32
-  given {T: (Fn {I32} I32)}
+fn apply
+  {v: T} r: I32 generic {T}
+  where T: (Fn {I32} I32)
   do
     return 1i32
 endfn

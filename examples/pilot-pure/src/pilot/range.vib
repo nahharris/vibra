@@ -1,10 +1,10 @@
 type RangeError
-  case invalid
+  = enum {invalid: {}}
   visibility @public
 endtype
 
-type Range of {low: I32 high: I32}
-  where orderedRange else (RangeError.invalid)
+type Range = {low: I32 high: I32}
+  invariant orderedRange else (RangeError.invalid) endinvariant
   visibility @public
 endtype
 

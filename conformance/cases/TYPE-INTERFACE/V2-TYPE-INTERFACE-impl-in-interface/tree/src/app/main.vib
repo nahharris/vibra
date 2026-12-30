@@ -7,11 +7,10 @@ fn show
 endfn
 
 interface Printable
-  fn render
+  do fn render
     {value: Self} text: Str
-  endfn
   impl Celsius
-    fn render
+    do fn render
       {value: Self} text: Str
       do
         return "warm"

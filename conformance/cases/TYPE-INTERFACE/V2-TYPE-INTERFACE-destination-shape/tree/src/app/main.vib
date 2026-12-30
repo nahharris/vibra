@@ -6,7 +6,6 @@ fn main
 endfn
 
 interface Twin
-  fn twin
+  do fn twin
     {n: U8} r: {Self Self}
-  endfn
 endinterface

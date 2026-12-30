@@ -1,5 +1,4 @@
-type User of {name: Str age: I32}
-endtype
+type User = {name: Str age: I32}
 
 fn f
   {u: User} n: I32

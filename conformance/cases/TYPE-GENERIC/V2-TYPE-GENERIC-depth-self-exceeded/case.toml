@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@type.depthExceeded"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 429, end = 442 }
+span = { start = 481, end = 495 }

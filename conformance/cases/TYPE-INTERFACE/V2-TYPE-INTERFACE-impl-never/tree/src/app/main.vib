@@ -1,11 +1,10 @@
 fn main {} r: I32 do return 1i32 endfn
 
 interface Sized
-  fn size
+  do fn size
     {value: Self} n: I32
-  endfn
   impl Never
-    fn size
+    do fn size
       {value: Self} n: I32
       do
         return 2i32

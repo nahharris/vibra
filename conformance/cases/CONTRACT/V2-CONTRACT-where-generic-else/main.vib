@@ -1,16 +1,16 @@
-type Present(T) of (Option T)
-  where lambda
+type Present = (Option T) generic {T}
+  invariant lambda
     {o: (Option T)} ok: Bool
     do
       return match o
         case (Option.some value = _) do (Bool.true) endcase
         case (Option.none) do (Bool.false) endcase
       endmatch
-  endlambda else @absent
+  endlambda else @absent endinvariant
 endtype
 
-fn count(T)
-  {o: (Option T)} n: I32
+fn count
+  {o: (Option T)} n: I32 generic {T}
   do
     match (Present o)
       case (Result.ok value = _) do

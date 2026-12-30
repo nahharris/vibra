@@ -1,2 +1,2 @@
-type Pair of {I32 Str} endtype
+type Pair = {I32 Str}
 fn main {} r: Pair do return (Pair 1i32 "x") endfn

@@ -4,25 +4,25 @@ fn main {} r: I32 do
   return (I32.add (I32.add (lookup d 1i32 0i32) (total d)) (lookup e 3i32 0i32))
 endfn
 
-fn one(K V)
-  {key: K value: V} single: (Dict K V)
-  given {K: Ordered}
+fn one
+  {key: K value: V} single: (Dict K V) generic {K V}
+  where K: Ordered
   do
     let single = [key = value]
     return single
 endfn
 
-fn build(K V)
-  {pairs: (List {K V})} built: (Dict K V)
-  given {K: Ordered}
+fn build
+  {pairs: (List {K V})} built: (Dict K V) generic {K V}
+  where K: Ordered
   do
     let converted: (Dict K V) = (From.convert pairs)
     return converted
 endfn
 
-fn lookup(K V)
-  {dict: (Dict K V) key: K fallback: V} found: V
-  given {K: Ordered}
+fn lookup
+  {dict: (Dict K V) key: K fallback: V} found: V generic {K V}
+  where K: Ordered
   do
     match (dict key)
       case (Option.some value = v) do
@@ -32,9 +32,9 @@ fn lookup(K V)
     endmatch
 endfn
 
-fn total(K)
-  {dict: (Dict K I32)} sum: I32
-  given {K: Ordered}
+fn total
+  {dict: (Dict K I32)} sum: I32 generic {K}
+  where K: Ordered
   do
     return (Iter.fold
       dict

@@ -1,7 +1,6 @@
 interface Show
-  fn render
+  do fn render
     {value: Self} text: U8
-  endfn
 endinterface
 
 fn seven
@@ -10,9 +9,9 @@ fn seven
     return 7u8
 endfn
 
-type Name of U8
-  impl Show
-    fn render
+type Name = U8
+  do impl Show
+    do fn render
       {value: Self} text: U8
       do
         return (seven)

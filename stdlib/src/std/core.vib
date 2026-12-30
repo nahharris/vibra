@@ -4,40 +4,38 @@
 // interfaces.
 
 type Ordering
-  case less
-  case equal
-  case greater
+  = enum {less: {}
+  equal: {}
+  greater: {}}
   visibility @public
 endtype
 
 type ArithmeticError
-  case overflow
-  case divisionByZero
-  case invalidShift
+  = enum {overflow: {}
+  divisionByZero: {}
+  invalidShift: {}}
   visibility @public
 endtype
 
 type ConversionError
-  case outOfRange
-  case invalidFormat
-  case unrepresentable
+  = enum {outOfRange: {}
+  invalidFormat: {}
+  unrepresentable: {}}
   visibility @public
 endtype
 
 interface Equatable
   role @equatable
   visibility @public
-  fn equal
+  do fn equal
     {left: Self right: Self} same: Bool
-  endfn
 endinterface
 
 interface Ordered
   role @ordered
   visibility @public
-  fn compare
+  do fn compare
     {left: Self right: Self} order: Ordering
-  endfn
   fn less
     {left: Self right: Self} holds: Bool
     do
@@ -123,17 +121,15 @@ interface Encodable
   visibility @public
 endinterface
 
-interface From(Source)
+interface From generic {Source}
   visibility @public
-  fn convert
+  do fn convert
     {value: Source} converted: Self
-  endfn
 endinterface
 
-interface TryFrom(Source)
+interface TryFrom generic {Source}
   visibility @public
-  type Error endtype
+  do type Error
   fn convert
     {value: Source} converted: (Result Self Error)
-  endfn
 endinterface

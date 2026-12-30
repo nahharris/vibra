@@ -87,8 +87,8 @@ fn outputAtMost
       outputBytes = (Option.some value = count)
     )
 endfn
-fn same(T)
-  {value: T} moved: T
+fn same
+  {value: T} moved: T generic {T}
   do
     return value
 endfn

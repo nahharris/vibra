@@ -5,9 +5,9 @@ fn main
     return 1i32
 endfn
 
-type Celsius of I32
-  impl (From I32)
-    fn convert
+type Celsius = I32
+  do impl (From I32)
+    do fn convert
       {value: I32} converted: Self
       do
         return (Celsius value)

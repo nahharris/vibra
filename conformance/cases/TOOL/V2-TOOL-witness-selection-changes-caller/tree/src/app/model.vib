@@ -1,9 +1,9 @@
 use @app.display.Display
 
-type Pair of {left: I32 right: I32}
+type Pair = {left: I32 right: I32}
   visibility @public
-  impl Display
-    fn render
+  do impl Display
+    do fn render
       {value: Self} text: Str
       do
         return "pair"

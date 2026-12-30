@@ -1,12 +1,12 @@
-type Pair of {a: Void b: Void}
+type Pair = {a: Void b: Void}
   visibility @public
 endtype
 
-type Duo of {Void Void}
+type Duo = {Void Void}
   visibility @public
 endtype
 
 type Choice
-  case both {a: Void b: Void}
+  = enum {both: {a: Void b: Void}}
   visibility @public
 endtype

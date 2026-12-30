@@ -1,14 +1,13 @@
 interface Ranked
-  fn rank
+  do fn rank
     {value: Self} r: I32
-  endfn
   fn twice
     {value: Self} r: I32
     do
       return (I32.add (Ranked.rank value) (Ranked.rank value))
   endfn
   impl I32
-    fn rank
+    do fn rank
       {value: Self} r: I32
       do
         return value

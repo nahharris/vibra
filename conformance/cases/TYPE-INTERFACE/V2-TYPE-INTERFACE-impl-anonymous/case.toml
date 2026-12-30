@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@name.wrongEntityKind"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 101, end = 203 }
+span = { start = 96, end = 201 }

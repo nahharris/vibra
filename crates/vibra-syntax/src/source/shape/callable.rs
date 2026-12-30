@@ -13,7 +13,7 @@ use crate::source::keyword::{
     IMPLEMENTATION_MEMBER_EXCLUDED, INTERFACE_MEMBER_EXCLUDED,
     STANDARD_LIBRARY_SECTIONS, admissible_sections,
 };
-use crate::source::type_decl::{report_declared_name, shape_type_params};
+use crate::source::type_decl::{report_declared_name, parameter_clause};
 use crate::source::types::{Role as TypeRole, shape_group};
 
 /// Where a `fn` or `proc` is written.
@@ -189,7 +189,8 @@ pub(super) fn visit_form(
     text: &str,
     sink: &mut Vec<Diagnostic>,
 ) -> (SyntaxKind, Vec<Slot>, usize) {
-    let closer = children.pop();
+    let short = children.last().is_some_and(|n| n.kind()!=SyntaxKind::Missing && !matches!(n.text(text),"endfn"|"endproc"|"endtest"|"endlambda"|"endprocLambda"));
+    let closer = if short { None } else {children.pop()};
     let mut rest = children.into_iter();
     let opener = rest.next();
     let start = opener
@@ -218,7 +219,7 @@ pub(super) fn visit_form(
     if recovered || inner_recovered {
         return (form.node_kind(), slots, span.start());
     }
-    let mut incomplete = level.malformed;
+    let mut incomplete = level.malformed || (short && form.place()!=Place::InterfaceMember);
     match form {
         Form::Callable(_) => {
             incomplete |= !parts.returns;
@@ -304,17 +305,6 @@ impl<'t> Level<'t> {
                 self.malformed = true;
             }
         }
-        if matches!(form, Form::Callable(_))
-            && self
-                .peek_in(None)
-                .is_some_and(|item| item.node.kind() == SyntaxKind::Paren)
-        {
-            self.trivia(out);
-            if let Some(paren) = self.bump() {
-                let params = shape_type_params(paren, self.text, &mut self.diagnostics);
-                out.push(Slot::Ready(params));
-            }
-        }
         self.trivia(out);
         let Some(brace) = self.peek_in(None).filter(|i| i.node.kind() == SyntaxKind::Brace) else {
             self.malformed = true;
@@ -389,7 +379,7 @@ impl<'t> Level<'t> {
                 continue;
             }
             let word = item.node.text(self.text);
-            let repeated = parts.seen.contains(&word);
+            let repeated = !matches!(word,"where"|"requires") && parts.seen.contains(&word);
             if !repeated {
                 parts.seen.push(word);
                 if parts.after_do {
@@ -475,7 +465,11 @@ impl<'t> Level<'t> {
         }
         match word {
             "requires" | "ensures" => self.guard(out, word),
-            "given" | "performs" => {
+            "generic" | "where" => {
+                let region = self.region();
+                out.push(Slot::Ready(parameter_clause(region,self.text,&mut self.diagnostics)));
+            }
+            "performs" => {
                 let region = self.region();
                 let node = self.group_section(word, region);
                 out.push(Slot::Ready(node));
@@ -544,6 +538,8 @@ impl<'t> Level<'t> {
             if !self.expr(&mut slots) {
                 self.malformed = true;
             }
+            let closer=if word=="requires" {"endrequires"} else {"endensures"};
+            if self.next_is_word(closer){self.push_next(&mut slots);}else{self.malformed=true;}
         }
         self.strays(&mut slots, &|_, item| item.keyword);
         let invalid = std::mem::replace(&mut self.malformed, outer);

@@ -1,25 +1,24 @@
 interface Log
-  proc append
+  do proc append
     {log: Self entry: Str} done: Void
-  endproc
 endinterface
 
 interface Clock
-  proc now {clock: Self} at: I64 endproc
+  do proc now {clock: Self} at: I64
 endinterface
 
 interface Shown
-  fn show {value: Self} text: Str endfn
+  do fn show {value: Self} text: Str
 endinterface
 
-type Memory of {lines: (List Str)}
-  impl Log
-    proc append {log: Self entry: Str} done: Void do
+type Memory = {lines: (List Str)}
+  do impl Log
+    do proc append {log: Self entry: Str} done: Void do
       return void
     endproc
   endimpl
   impl Clock
-    proc now {clock: Self} at: I64 do return 0i64 endproc
+    do proc now {clock: Self} at: I64 do return 0i64 endproc
   endimpl
 endtype
 
@@ -28,5 +27,5 @@ proc note {m: Memory} done: Void performs {Log} do
 endproc
 proc emit {line: Str sink: (Proc {Str} Void {Log})} d: Void performs {Log} do return await (sink line) endproc
 proc quiet {line: Str} d: Void do return void endproc
-type Hooks of {onLine: (Proc {Str} Void {Log})} endtype
+type Hooks = {onLine: (Proc {Str} Void {Log})}
 fn make {} h: Hooks do return (Hooks onLine = quiet) endfn

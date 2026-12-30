@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@type.overlappingImplementation"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 184, end = 197 }
-related = [{ source = "src/app/main.vib", span = { start = 66, end = 78 } }]
+span = { start = 207, end = 220 }
+related = [{ source = "src/app/main.vib", span = { start = 86, end = 98 } }]

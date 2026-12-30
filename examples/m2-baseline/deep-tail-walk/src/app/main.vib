@@ -1,8 +1,8 @@
 use @std.process.ExitCode
 
-type Part of {name: Str unitCents: U64 count: U64}
-  impl Priced
-    fn cents
+type Part = {name: Str unitCents: U64 count: U64}
+  do impl Priced
+    do fn cents
       {value: Self} r: U64
       do
         return (U64.mul value.unitCents value.count)
@@ -11,9 +11,8 @@ type Part of {name: Str unitCents: U64 count: U64}
 endtype
 
 interface Priced
-  fn cents
+  do fn cents
     {value: Self} r: U64
-  endfn
   fn above
     {value: Self limit: U64} r: Bool
     do

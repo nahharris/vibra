@@ -1,2 +1,2 @@
-fn f(T) {items: (List T)} r: U64 do return (g [items]) endfn
-fn g(U) {items: (List U)} r: U64 do return (f items) endfn
+fn f {items: (List T)} r: U64 generic {T} do return (g [items]) endfn
+fn g {items: (List U)} r: U64 generic {U} do return (f items) endfn

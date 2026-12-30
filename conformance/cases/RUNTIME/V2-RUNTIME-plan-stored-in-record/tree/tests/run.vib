@@ -1,6 +1,6 @@
 use @std.assert
 
-proc wrap(T) {x: T} r: (List T) do
+proc wrap {x: T} r: (List T) generic {T} do
   return [x]
 endproc
 

@@ -1,8 +1,8 @@
 fn main {} r: (Option U8) do return (first (Once (Option.some value = 1u8))) endfn
 
-fn first(T I)
-  {it: I} r: (Option T)
-  given {I: (Iter Item = T)}
+fn first
+  {it: I} r: (Option T) generic {T I}
+  where I: (Iter Item = T)
   do
     match (Iter.next it)
       case (Option.some value = {item _}) do
@@ -12,9 +12,9 @@ fn first(T I)
     endmatch
 endfn
 
-type Once of (Option U8)
-  impl Iter
-    type Item of U8 endtype
+type Once = (Option U8)
+  do impl Iter
+    do type Item = U8
     fn next
       {value: Self} step: (Option {Item Self})
       do

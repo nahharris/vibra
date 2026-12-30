@@ -1,4 +1,4 @@
-type Box of I32 endtype
+type Box = I32
 
 let small: Box = (Box 3i32)
 

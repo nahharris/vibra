@@ -1,11 +1,11 @@
-type User of {name: Str id: UserId}
-  fn nameLength
+type User = {name: Str id: UserId}
+  do fn nameLength
     {user: Self} length: U64
     do
       return (Str.length user.name)
   endfn
   impl Printable
-    fn render
+    do fn render
       {value: Self} text: Str
       do
         return value.name

@@ -1,5 +1,5 @@
-fn mapOptional(A B)
-  {item: (Option A) f: (Fn {A} B)} mapped: (Option B)
+fn mapOptional
+  {item: (Option A) f: (Fn {A} B)} mapped: (Option B) generic {A B}
   do
     return match item
       case (Option.some value = value) do

@@ -1,15 +1,14 @@
 interface Has
-  type Item endtype
+  do type Item
   fn get
     {x: Self} r: Item
-  endfn
 endinterface
 
-type Plain of U8 endtype
+type Plain = U8
 
-type Box of U8
-  impl Has
-    type Item of Plain endtype
+type Box = U8
+  do impl Has
+    do type Item = Plain
     fn get {x: Self} r: Plain do return (Plain 1u8) endfn
   endimpl
 endtype

@@ -1,8 +1,8 @@
 fn main {} r: I32 do let held: Spin = (Loop 1i32) return (Spin.spin held 10000i32 0i32) endfn
-interface Spin fn spin {value: Self n: I32 acc: I32} r: I32 endfn endinterface
-type Loop of I32
-  impl Spin
-    fn spin {value: Self n: I32 acc: I32} r: I32 do
+interface Spin do fn spin {value: Self n: I32 acc: I32} r: I32 endinterface
+type Loop = I32
+  do impl Spin
+    do fn spin {value: Self n: I32 acc: I32} r: I32 do
       let held: Spin = value
       return if (Equatable.equal n 0i32) do acc else (Spin.spin held (I32.sub n 1i32) (I32.add acc 1i32)) endif
     endfn

@@ -1,13 +1,12 @@
-interface Feed(S)
-  given {S: Ordered}
-  fn feed
+interface Feed generic {S}
+  where S: Ordered
+  do fn feed
     {x: Self item: S} r: U8
-  endfn
 endinterface
 
-type Plain of U8 endtype
-type Box of U8
-  impl (Feed (List Plain))
-    fn feed {x: Self item: (List Plain)} r: U8 do return 1u8 endfn
+type Plain = U8
+type Box = U8
+  do impl (Feed (List Plain))
+    do fn feed {x: Self item: (List Plain)} r: U8 do return 1u8 endfn
   endimpl
 endtype

@@ -1,4 +1,4 @@
-type Summary of {lines: U64 words: U64 longest: U64}
+type Summary = {lines: U64 words: U64 longest: U64}
   visibility @public
 endtype
 

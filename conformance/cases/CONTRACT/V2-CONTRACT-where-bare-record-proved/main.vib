@@ -1,5 +1,5 @@
-type Range of {high: U8 low: U8}
-  where ordered
+type Range = {high: U8 low: U8}
+  invariant ordered
 endtype
 
 fn ordered

@@ -13,13 +13,13 @@
         name = "A"
       }
       access = @private
-      span = {sourceId = "src/app/main.vib" start = 0u64 end = 21u64}
+      span = {sourceId = "src/app/main.vib" start = 0u64 end = 12u64}
     }
   ]
   imports = []
   references = [
     {
-      span = {sourceId = "src/app/main.vib" start = 10u64 end = 13u64}
+      span = {sourceId = "src/app/main.vib" start = 9u64 end = 12u64}
       to = "sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a"
     }
   ]

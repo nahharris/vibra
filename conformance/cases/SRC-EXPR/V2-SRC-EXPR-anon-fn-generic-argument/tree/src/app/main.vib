@@ -1,2 +1,2 @@
 fn apply {f: (Fn {I32} I32) v: I32} r: I32 do return (f v) endfn
-fn g {} r: I32 do return (apply lambda(T) {x: T} r: T do return x endlambda 1i32) endfn
+fn g {} r: I32 do return (apply lambda {x: T} r: T generic {T} do return x endlambda 1i32) endfn

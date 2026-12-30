@@ -1,7 +1,6 @@
 type Shape
-  case circle {radius: F64}
-  case empty
-endtype
+  = enum {circle: {radius: F64}
+  empty: {}}
 
 fn area {s: Shape} out: F64 do
   return match s

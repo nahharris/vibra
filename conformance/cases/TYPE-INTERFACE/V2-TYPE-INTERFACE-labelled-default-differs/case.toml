@@ -16,4 +16,4 @@ code = "@type.mismatch"
 level = "@error"
 source = "src/app/main.vib"
 span = { start = 193, end = 196 }
-related = [{ source = "src/app/main.vib", span = { start = 92, end = 95 } }]
+related = [{ source = "src/app/main.vib", span = { start = 95, end = 98 } }]

@@ -1,5 +1,5 @@
-type Pair of {flag: Bool item: I32}
-  where positive
+type Pair = {flag: Bool item: I32}
+  invariant positive
 endtype
 
 fn positive

@@ -1,6 +1,6 @@
-type Counter of U8
+type Counter = U8
   visibility @public
-  fn hidden
+  do fn hidden
     {} r: U8
     do
       return 1u8

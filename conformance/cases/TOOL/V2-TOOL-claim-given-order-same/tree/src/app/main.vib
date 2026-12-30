@@ -1,1 +1,1 @@
-fn f(T U) {t: T u: U} r: I32 given {T: Equatable U: Ordered} do return 1i32 endfn
+fn f {t: T u: U} r: I32 generic {T U} where T: Equatable where U: Ordered do return 1i32 endfn

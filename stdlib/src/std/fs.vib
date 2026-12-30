@@ -13,39 +13,39 @@ use @std.policy.ScopeError
 use @std.iter.compareLexicographic
 
 type FsError
-  case notFound
-  case permissionDenied
-  case notAFile
-  case notADirectory
-  case invalidPath
-  case invalidText
-  case other
-  case denied
-  case limitExceeded
-  case unsupported
-  case outcomeUnknown
+  = enum {notFound: {}
+  permissionDenied: {}
+  notAFile: {}
+  notADirectory: {}
+  invalidPath: {}
+  invalidText: {}
+  other: {}
+  denied: {}
+  limitExceeded: {}
+  unsupported: {}
+  outcomeUnknown: {}}
   visibility @public
 endtype
 
 type FsKind
-  case file
-  case directory
-  case other
+  = enum {file: {}
+  directory: {}
+  other: {}}
   visibility @public
 endtype
 
-type FsMetadata of {kind: FsKind size: U64}
+type FsMetadata = {kind: FsKind size: U64}
   visibility @public
 endtype
 
 // A path below the directory a grant holds: a list of names, each under the
 // name profile of the scope policies. The empty path names that directory.
 // Two paths compare their names in order, each name as a `Str`.
-type RelativePath of (List Str)
-  where validNames else (ScopeError.invalidPath)
+type RelativePath = (List Str)
+  invariant validNames else (ScopeError.invalidPath) endinvariant
   visibility @public
-  impl Equatable
-    fn equal
+  do impl Equatable
+    do fn equal
       {left: Self right: Self} same: Bool
       do
         match (Ordered.compare left right)
@@ -57,7 +57,7 @@ type RelativePath of (List Str)
     endfn
   endimpl
   impl Ordered
-    fn compare
+    do fn compare
       {left: Self right: Self} order: Ordering
       do
         let (RelativePath leftNames) = left
@@ -68,58 +68,58 @@ type RelativePath of (List Str)
 endtype
 
 type FileDepth
-  case children
-  case tree
+  = enum {children: {}
+  tree: {}}
   visibility @public
 endtype
 
 type DirDepth
-  case self
-  case children
-  case tree
+  = enum {self: {}
+  children: {}
+  tree: {}}
   visibility @public
 endtype
 
 type FileAction
-  case read
-  case replace
-  case create
-  case stat
+  = enum {read: {}
+  replace: {}
+  create: {}
+  stat: {}}
   visibility @public
 endtype
 
 type DirAction
-  case list
-  case stat
+  = enum {list: {}
+  stat: {}}
   visibility @public
 endtype
 
 type FsPolicy
-  case none
-  case allOf {items: (List FsPolicy)}
-  case anyOf {items: (List FsPolicy)}
-  case files {
+  = enum {none: {}
+  allOf: {items: (List FsPolicy)}
+  anyOf: {items: (List FsPolicy)}
+  files: {
     prefix: RelativePath
     depth: FileDepth
     actions: (List FileAction)
     names: NameTest
   }
-  case directories {prefix: RelativePath depth: DirDepth actions: (List DirAction)}
+  directories: {prefix: RelativePath depth: DirDepth actions: (List DirAction)}}
   visibility @public
 endtype
 
 type NameTest
-  case anyName
-  case exact {names: (List Str)}
-  case suffix {value: Str}
-  case allOf {items: (List NameTest)}
-  case anyOf {items: (List NameTest)}
+  = enum {anyName: {}
+  exact: {names: (List Str)}
+  suffix: {value: Str}
+  allOf: {items: (List NameTest)}
+  anyOf: {items: (List NameTest)}}
   visibility @public
 endtype
 
 interface DirReadBytes
   visibility @public
-  proc read
+  do proc read
     {grant: Self at: RelativePath} outcome: (Result Bytes FsError)
     external @host
     symbol "fs.readFile"
@@ -143,7 +143,7 @@ endinterface
 
 interface DirReadText
   visibility @public
-  proc read
+  do proc read
     {grant: Self at: RelativePath} outcome: (Result Str FsError)
     external @host
     symbol "fs.readText"
@@ -167,7 +167,7 @@ endinterface
 
 interface DirList
   visibility @public
-  proc entries
+  do proc entries
     {grant: Self at: RelativePath} outcome: (Result (List Str) FsError)
     external @host
     symbol "fs.readEntries"
@@ -191,7 +191,7 @@ endinterface
 
 interface DirWriteBytes
   visibility @public
-  proc write
+  do proc write
     {grant: Self at: RelativePath contents: Bytes} outcome: (Result Void FsError)
     external @host
     symbol "fs.writeFile"
@@ -215,7 +215,7 @@ endinterface
 
 interface DirWriteText
   visibility @public
-  proc write
+  do proc write
     {grant: Self at: RelativePath contents: Str} outcome: (Result Void FsError)
     external @host
     symbol "fs.writeText"
@@ -239,7 +239,7 @@ endinterface
 
 interface DirStat
   visibility @public
-  proc stat
+  do proc stat
     {grant: Self at: RelativePath} outcome: (Result FsMetadata FsError)
     external @host
     symbol "fs.metadataStat"

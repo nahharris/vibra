@@ -10,9 +10,9 @@ use @std.policy.GrantLimits
 
 use @std.policy.ScopeError
 
-type Memory of {files: (List Str)}
-  impl DirReadText
-    fn restrict
+type Memory = {files: (List Str)}
+  do impl DirReadText
+    do fn restrict
       {grant: Self policy: FsPolicy} narrowed: (Result Self ScopeError)
       do
         return (Result.ok value = grant)

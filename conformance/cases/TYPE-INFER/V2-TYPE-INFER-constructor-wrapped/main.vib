@@ -1,2 +1,2 @@
-type Celsius of F64 endtype
+type Celsius = F64
 fn main {} r: Celsius do let f: (Fn {F64} Celsius) = lambda {v: F64} c: Celsius do return (Celsius v) endlambda return (f 1.0f64) endfn

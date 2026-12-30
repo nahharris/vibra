@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@type.invalidInvariant"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 21, end = 66 }
+span = { start = 28, end = 77 }

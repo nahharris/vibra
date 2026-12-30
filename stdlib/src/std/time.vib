@@ -7,17 +7,17 @@
 use @std.policy.GrantLimits
 
 type TimeError
-  case unavailable
-  case denied
-  case limitExceeded
-  case unsupported
-  case outcomeUnknown
+  = enum {unavailable: {}
+  denied: {}
+  limitExceeded: {}
+  unsupported: {}
+  outcomeUnknown: {}}
   visibility @public
 endtype
 
 interface WallClock
   visibility @public
-  proc read
+  do proc read
     {grant: Self} outcome: (Result I64 TimeError)
     external @host
     symbol "time.nowWall"
@@ -31,7 +31,7 @@ endinterface
 
 interface MonotonicClock
   visibility @public
-  proc read
+  do proc read
     {grant: Self} outcome: (Result U64 TimeError)
     external @host
     symbol "time.nowMonotonic"

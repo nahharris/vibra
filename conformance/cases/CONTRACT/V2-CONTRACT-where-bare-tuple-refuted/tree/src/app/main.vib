@@ -1,5 +1,5 @@
-type Pair of {U8 U8}
-  where ascending
+type Pair = {U8 U8}
+  invariant ascending
 endtype
 
 fn ascending

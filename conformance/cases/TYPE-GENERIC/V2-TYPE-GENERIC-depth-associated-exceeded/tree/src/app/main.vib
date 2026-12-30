@@ -3,15 +3,15 @@ fn main {} r: U8 do
   return 0u8
 endfn
 interface Hold
-  type Item endtype
+  do type Item
   fn hold {x: Self} r: U8 do
     let y: (List (List Item)) = []
     return 0u8
   endfn
 endinterface
 
-type Box of U8
-  impl Hold
-    type Item of (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List I32)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) endtype
+type Box = U8
+  do impl Hold
+    do type Item = (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List I32))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
   endimpl
 endtype

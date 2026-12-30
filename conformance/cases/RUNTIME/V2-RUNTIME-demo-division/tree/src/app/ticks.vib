@@ -4,7 +4,7 @@
 
 use @std.core.ArithmeticError
 
-type Round of {run: (Fn {Round U64} Str)}
+type Round = {run: (Fn {Round U64} Str)}
   visibility @public
 endtype
 

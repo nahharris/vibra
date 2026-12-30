@@ -14,9 +14,9 @@ use @std.policy.ScopeError
 
 use @std.process.ExitCode
 
-type Model of U8
-  impl DirReadText
-    proc read
+type Model = U8
+  do impl DirReadText
+    do proc read
       {grant: Self at: RelativePath} outcome: (Result Str FsError)
       do
         return (Result.err error = (FsError.notFound))
@@ -39,11 +39,10 @@ type Model of U8
   endimpl
 endtype
 
-type Plans of {
+type Plans = {
   grant: (Intent (Result Str FsError) {DirReadText})
   model: (Intent (Result Str FsError) {DirReadText})
 }
-endtype
 
 // Builds one plan through each receiver and stores both: nothing is read.
 fn prepare

@@ -29,7 +29,7 @@
         name = "nameLength"
       }
       access = @public
-      span = {sourceId = "src/app/model.vib" start = 45u64 end = 133u64}
+      span = {sourceId = "src/app/model.vib" start = 47u64 end = 135u64}
     }
     {
       identity = "sha256:ab9ab700ecafc45005e26482ae70ef043dcc6afeb827589f4f9c7d38950d21de"
@@ -41,7 +41,7 @@
         name = "User"
       }
       access = @public
-      span = {sourceId = "src/app/model.vib" start = 0u64 end = 141u64}
+      span = {sourceId = "src/app/model.vib" start = 0u64 end = 143u64}
     }
   ]
   imports = [
@@ -66,11 +66,11 @@
       to = "sha256:a473f30154d06d5383462f117869d3177263b5a7a1a1b2b3c32a0ede40bda148"
     }
     {
-      span = {sourceId = "src/app/model.vib" start = 17u64 end = 20u64}
+      span = {sourceId = "src/app/model.vib" start = 16u64 end = 19u64}
       to = "sha256:110d50474103a13a18e57a56f18b42426610f870ab1e06315dd932c30492dcc2"
     }
     {
-      span = {sourceId = "src/app/model.vib" start = 76u64 end = 80u64}
+      span = {sourceId = "src/app/model.vib" start = 78u64 end = 82u64}
       to = "sha256:ab9ab700ecafc45005e26482ae70ef043dcc6afeb827589f4f9c7d38950d21de"
     }
   ]

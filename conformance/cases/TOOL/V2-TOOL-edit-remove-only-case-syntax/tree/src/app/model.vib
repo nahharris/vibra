@@ -1,3 +1,2 @@
 type Single
-  case only
-endtype
+  = enum {only: {}}

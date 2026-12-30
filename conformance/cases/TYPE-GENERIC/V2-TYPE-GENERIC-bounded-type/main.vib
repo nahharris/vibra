@@ -3,9 +3,9 @@ fn main {} r: I32 do
   return (Sorted.first s 0i32)
 endfn
 
-type Sorted(T) of (List T)
-  given {T: Ordered}
-  fn single
+type Sorted = (List T) generic {T}
+  where T: Ordered
+  do fn single
     {item: T} sorted: (Sorted T)
     do
       return (Sorted [item])

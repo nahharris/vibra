@@ -6,6 +6,6 @@ use @std.fs.DirList
 
 use @std.process.ExitCode
 
-type LogDir of DirWriteText endtype
+type LogDir = DirWriteText
 
 proc main {logs: LogDir} code: ExitCode do return (ExitCode 0u8) endproc

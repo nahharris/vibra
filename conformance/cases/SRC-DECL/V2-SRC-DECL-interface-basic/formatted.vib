@@ -1,4 +1,5 @@
 interface Printable
   visibility @public
-  fn render {value: Self} text: Str endfn
+  do
+  fn render {value: Self} text: Str
 endinterface

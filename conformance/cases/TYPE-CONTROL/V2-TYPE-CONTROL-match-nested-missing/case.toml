@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@pattern.nonExhaustive"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 91, end = 227 }
+span = { start = 87, end = 223 }
 notes = ["Option.some(value: Shape.empty())"]

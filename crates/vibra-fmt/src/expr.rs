@@ -591,7 +591,9 @@ fn guard<'a>(node: &'a CstNode, text: &str, next: &mut Vec<Work<'a>>) -> Option<
     if let Some((else_word, consequence)) = consequence.and_then(<[_]>::split_first) {
         next.extend([emit(Item::Indent), emit(Item::Space)]);
         next.extend(word(else_word, "else "));
-        next.extend([Work::Expr(consequence.to_vec()), emit(Item::Dedent)]);
+        let (closer, value) = consequence.split_last()?;
+        next.extend([Work::Expr(value.to_vec()), emit(Item::Dedent),emit(Item::Space)]);
+        next.extend(token(closer,text));
     }
     next.push(emit(Item::End));
     Some(())

@@ -1,6 +1,5 @@
 interface Display
   visibility @public
-  fn render
+  do fn render
     {value: Self} text: Str
-  endfn
 endinterface

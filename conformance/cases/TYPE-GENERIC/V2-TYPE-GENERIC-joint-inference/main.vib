@@ -1,2 +1,2 @@
 fn main {} r: I64 do let n: I64 = (pick 1 2i64) return n endfn
-fn pick(T) {a: T b: T} r: T do return a endfn
+fn pick {a: T b: T} r: T generic {T} do return a endfn

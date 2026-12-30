@@ -16,9 +16,9 @@ fn multipleOfFour
         return false endcase
     endmatch
 endfn
-type Naturals of U64
-  impl Iter
-    type Item of U64 endtype
+type Naturals = U64
+  do impl Iter
+    do type Item = U64
     fn next
       {value: Self} step: (Option {Item Self})
       do

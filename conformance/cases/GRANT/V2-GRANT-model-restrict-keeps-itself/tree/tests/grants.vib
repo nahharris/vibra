@@ -88,9 +88,9 @@ fn outputAtMost
     )
 endfn
 // A model whose narrowing members return it, unchanged.
-type Holder of {inner: DirReadText}
-  impl DirReadText
-    proc read
+type Holder = {inner: DirReadText}
+  do impl DirReadText
+    do proc read
       {grant: Self at: RelativePath} outcome: (Result Str FsError)
       do
         return await (DirReadText.read grant.inner at)

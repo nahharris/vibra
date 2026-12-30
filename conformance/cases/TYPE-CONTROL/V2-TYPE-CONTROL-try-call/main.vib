@@ -11,7 +11,7 @@ fn convert {pass: Bool} r: (Result U8 U8) do
   return (Result.ok value = 3u8)
 endfn
 
-fn guarded {} r: (Result U8 U8) ensures false else (Result.err error = 9u8) do
+fn guarded {} r: (Result U8 U8) ensures false else (Result.err error = 9u8) endensures do
   let _ = try (source false)
   return (Result.ok value = 1u8)
 endfn

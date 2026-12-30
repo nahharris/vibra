@@ -44,7 +44,7 @@ use @std.random.RandomBytes
 
 interface TestWorld
   visibility @public
-  proc directory
+  do proc directory
     {world: Self files: (Dict RelativePath Str) = [=]} grants: {
       readBytes: DirReadBytes
       readText: DirReadText

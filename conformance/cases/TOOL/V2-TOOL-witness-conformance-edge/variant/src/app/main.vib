@@ -1,9 +1,8 @@
 interface Display
-  fn render
+  do fn render
     {value: Self} text: Str
-  endfn
   impl I32
-    fn render
+    do fn render
       {value: Self} text: Str
       do
         return "int"
@@ -11,9 +10,9 @@ interface Display
   endimpl
 endinterface
 
-fn show(T)
-  {x: T} text: Str
-  given {T: Display}
+fn show
+  {x: T} text: Str generic {T}
+  where T: Display
   do
     return (Display.render x)
 endfn

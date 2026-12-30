@@ -8,10 +8,10 @@ use @std.core.ConversionError
 
 use @std.iter.compareLexicographic
 
-type Str of (List Char)
+type Str = (List Char)
   role @str
   visibility @public
-  fn length
+  do fn length
     {value: Self} count: U64
     visibility @public
     external @compiler
@@ -54,21 +54,21 @@ type Str of (List Char)
       return (Str kept)
   endfn
   impl Equatable
-    fn equal
+    do fn equal
       {left: Self right: Self} same: Bool
       external @compiler
       symbol "str.equal"
     endfn
   endimpl
   impl Ordered
-    fn compare
+    do fn compare
       {left: Self right: Self} order: Ordering
       do
         return (compareLexicographic left right)
     endfn
   endimpl
   impl Iter
-    type Item of Char endtype
+    do type Item = Char
     fn next
       {value: Self} step: (Option {Item Self})
       do
@@ -80,70 +80,70 @@ type Str of (List Char)
     endfn
   endimpl
   impl (From I8)
-    fn convert
+    do fn convert
       {value: I8} converted: Self
       external @compiler
       symbol "i8.toStr"
     endfn
   endimpl
   impl (From I16)
-    fn convert
+    do fn convert
       {value: I16} converted: Self
       external @compiler
       symbol "i16.toStr"
     endfn
   endimpl
   impl (From I32)
-    fn convert
+    do fn convert
       {value: I32} converted: Self
       external @compiler
       symbol "i32.toStr"
     endfn
   endimpl
   impl (From I64)
-    fn convert
+    do fn convert
       {value: I64} converted: Self
       external @compiler
       symbol "i64.toStr"
     endfn
   endimpl
   impl (From U8)
-    fn convert
+    do fn convert
       {value: U8} converted: Self
       external @compiler
       symbol "u8.toStr"
     endfn
   endimpl
   impl (From U16)
-    fn convert
+    do fn convert
       {value: U16} converted: Self
       external @compiler
       symbol "u16.toStr"
     endfn
   endimpl
   impl (From U32)
-    fn convert
+    do fn convert
       {value: U32} converted: Self
       external @compiler
       symbol "u32.toStr"
     endfn
   endimpl
   impl (From U64)
-    fn convert
+    do fn convert
       {value: U64} converted: Self
       external @compiler
       symbol "u64.toStr"
     endfn
   endimpl
   impl (From F32)
-    fn convert
+    do fn convert
       {value: F32} converted: Self
       external @compiler
       symbol "f32.toStr"
     endfn
   endimpl
   impl (From F64)
-    fn convert
+    do fn convert
       {value: F64} converted: Self
       external @compiler
       symbol "f64.toStr"

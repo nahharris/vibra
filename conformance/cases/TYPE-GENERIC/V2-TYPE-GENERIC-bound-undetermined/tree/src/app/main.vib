@@ -5,9 +5,9 @@ fn main
     return 1i32
 endfn
 
-fn make(T S)
-  {sources: (List S)} r: T
-  given {T: (From S)}
+fn make
+  {sources: (List S)} r: T generic {T S}
+  where T: (From S)
   do
     match (Iter.next sources)
       case (Option.some value = {first _}) do
@@ -17,9 +17,9 @@ fn make(T S)
     endmatch
 endfn
 
-type Celsius of I32
-  impl (From I32)
-    fn convert
+type Celsius = I32
+  do impl (From I32)
+    do fn convert
       {value: I32} converted: Self
       do
         return (Celsius value)

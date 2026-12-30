@@ -37,8 +37,7 @@ use @gate.main
 
 // What one run of the program left: its exit code, its standard output, the
 // log file, and the metric file.
-type Ran of {code: U8 shown: Bytes log: (Result Str FsError) metric: (Result Str FsError)}
-endtype
+type Ran = {code: U8 shown: Bytes log: (Result Str FsError) metric: (Result Str FsError)}
 
 // The program run in `world` on the notes `files` with the one argument
 // `notes`, its reader passed through `narrow`, and a metric directory when

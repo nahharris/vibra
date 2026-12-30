@@ -7,7 +7,7 @@
   startup = [{binding = @args status = @released} {binding = @log.reader status = @released} {binding = @log.writer status = @released} {binding = @mirror status = @released}]
   auditTrace = {
     format = @auditTrace.v2
-    revision = "sha256:825cc2cfa061ebfb34240bde1e6e2ba2c0c190348627b4efac42f303b8e3d761"
+    revision = "sha256:1f80d2687f3fef3f4373c8eb650c89e740100982c6bf1341be4bf89e82d06a0b"
     target = @app
     drivers = [{provider = @hostWorld.v2 version = "0.0.2"}]
     policies = [
@@ -82,7 +82,7 @@
         phase = @entry
         op = "fs.readText"
         driver = {provider = @hostWorld.v2 version = "0.0.2"}
-        origin = {sourceId = "src/app/main.vib" start = 841u64 end = 873u64}
+        origin = {sourceId = "src/app/main.vib" start = 844u64 end = 876u64}
         grant = {issuedBy = {kind = @binding leaf = @log.reader} policy = "sha256:c7f64f9f96aacf917604738019a89afda288b863bf0ad64d6cd0d0796ba20ce3" rights = [{path = @std.fs.DirReadText seed = "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"}] root = 2u64}
         args = [{kind = @wrapper typeInfo = {kind = @declared path = @std.fs.RelativePath seed = "sha256:bbbe2bb2ef56a95ab0c02d2ae05ee06e2d32c6aed9156b63cfc8eca39071b734" arguments = []} value = {kind = @list values = ["log.txt"]}}]
         result = {kind = @enum typeInfo = {kind = @declared path = @std.result.Result seed = "sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761" arguments = [{kind = @declared path = @std.str.Str seed = "sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a" arguments = []} {kind = @declared path = @std.fs.FsError seed = "sha256:3e8b6b5b4fbe27aed319b3a7f6a80a87a36fc79b644bc3c2f737c21e5f5bda41" arguments = []}]} variant = @ok payload = {value = "start\n"}}
@@ -94,7 +94,7 @@
         phase = @entry
         op = "fs.writeText"
         driver = {provider = @hostWorld.v2 version = "0.0.2"}
-        origin = {sourceId = "src/app/main.vib" start = 988u64 end = 1022u64}
+        origin = {sourceId = "src/app/main.vib" start = 991u64 end = 1025u64}
         grant = {issuedBy = {kind = @binding leaf = @log.writer} policy = "sha256:473e0ee124f926fddcdf59b4a7f67cc672990f00c139a5521d3cf53f246bb43b" rights = [{path = @std.fs.DirWriteText seed = "sha256:e03b6a65648810ba974443409f4c9a5fe4a4632d61d16a26117675686d74a15d"}] root = 3u64}
         args = [{kind = @wrapper typeInfo = {kind = @declared path = @std.fs.RelativePath seed = "sha256:bbbe2bb2ef56a95ab0c02d2ae05ee06e2d32c6aed9156b63cfc8eca39071b734" arguments = []} value = {kind = @list values = ["log.txt"]}} "start\ndone\n"]
         result = {kind = @enum typeInfo = {kind = @declared path = @std.result.Result seed = "sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761" arguments = [@void {kind = @declared path = @std.fs.FsError seed = "sha256:3e8b6b5b4fbe27aed319b3a7f6a80a87a36fc79b644bc3c2f737c21e5f5bda41" arguments = []}]} variant = @ok payload = {value = void}}
@@ -106,7 +106,7 @@
         phase = @entry
         op = "fs.readText"
         driver = {provider = @hostWorld.v2 version = "0.0.2"}
-        origin = {sourceId = "src/app/main.vib" start = 841u64 end = 873u64}
+        origin = {sourceId = "src/app/main.vib" start = 844u64 end = 876u64}
         grant = {issuedBy = {kind = @binding leaf = @log.reader} policy = "sha256:c7f64f9f96aacf917604738019a89afda288b863bf0ad64d6cd0d0796ba20ce3" rights = [{path = @std.fs.DirReadText seed = "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"}] root = 2u64}
         args = [{kind = @wrapper typeInfo = {kind = @declared path = @std.fs.RelativePath seed = "sha256:bbbe2bb2ef56a95ab0c02d2ae05ee06e2d32c6aed9156b63cfc8eca39071b734" arguments = []} value = {kind = @list values = ["log.txt"]}}]
         result = {kind = @enum typeInfo = {kind = @declared path = @std.result.Result seed = "sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761" arguments = [{kind = @declared path = @std.str.Str seed = "sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a" arguments = []} {kind = @declared path = @std.fs.FsError seed = "sha256:3e8b6b5b4fbe27aed319b3a7f6a80a87a36fc79b644bc3c2f737c21e5f5bda41" arguments = []}]} variant = @ok payload = {value = "start\ndone\n"}}
@@ -118,7 +118,7 @@
         phase = @entry
         op = "fs.writeText"
         driver = {provider = @hostWorld.v2 version = "0.0.2"}
-        origin = {sourceId = "src/app/main.vib" start = 988u64 end = 1022u64}
+        origin = {sourceId = "src/app/main.vib" start = 991u64 end = 1025u64}
         grant = {issuedBy = {kind = @binding leaf = @log.writer} policy = "sha256:473e0ee124f926fddcdf59b4a7f67cc672990f00c139a5521d3cf53f246bb43b" rights = [{path = @std.fs.DirWriteText seed = "sha256:e03b6a65648810ba974443409f4c9a5fe4a4632d61d16a26117675686d74a15d"}] root = 3u64}
         args = [{kind = @wrapper typeInfo = {kind = @declared path = @std.fs.RelativePath seed = "sha256:bbbe2bb2ef56a95ab0c02d2ae05ee06e2d32c6aed9156b63cfc8eca39071b734" arguments = []} value = {kind = @list values = ["log.txt"]}} "start\ndone\ndone\n"]
         result = {kind = @enum typeInfo = {kind = @declared path = @std.result.Result seed = "sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761" arguments = [@void {kind = @declared path = @std.fs.FsError seed = "sha256:3e8b6b5b4fbe27aed319b3a7f6a80a87a36fc79b644bc3c2f737c21e5f5bda41" arguments = []}]} variant = @ok payload = {value = void}}
@@ -130,7 +130,7 @@
         phase = @entry
         op = "fs.readText"
         driver = {provider = @hostWorld.v2 version = "0.0.2"}
-        origin = {sourceId = "src/app/main.vib" start = 1660u64 end = 1691u64}
+        origin = {sourceId = "src/app/main.vib" start = 1663u64 end = 1694u64}
         grant = {issuedBy = {kind = @binding leaf = @log.reader} policy = "sha256:c7f64f9f96aacf917604738019a89afda288b863bf0ad64d6cd0d0796ba20ce3" rights = [{path = @std.fs.DirReadText seed = "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"}] root = 2u64}
         args = [{kind = @wrapper typeInfo = {kind = @declared path = @std.fs.RelativePath seed = "sha256:bbbe2bb2ef56a95ab0c02d2ae05ee06e2d32c6aed9156b63cfc8eca39071b734" arguments = []} value = {kind = @list values = ["log.txt"]}}]
         result = {kind = @enum typeInfo = {kind = @declared path = @std.result.Result seed = "sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761" arguments = [{kind = @declared path = @std.str.Str seed = "sha256:29dc059689d38a6e1e8b843c7c518b7bfe2d16d9f596ef242d758b9b970b1d8a" arguments = []} {kind = @declared path = @std.fs.FsError seed = "sha256:3e8b6b5b4fbe27aed319b3a7f6a80a87a36fc79b644bc3c2f737c21e5f5bda41" arguments = []}]} variant = @ok payload = {value = "start\ndone\ndone\n"}}
@@ -142,7 +142,7 @@
         phase = @entry
         op = "fs.writeText"
         driver = {provider = @hostWorld.v2 version = "0.0.2"}
-        origin = {sourceId = "src/app/main.vib" start = 1932u64 end = 1977u64}
+        origin = {sourceId = "src/app/main.vib" start = 1935u64 end = 1980u64}
         grant = {issuedBy = {kind = @binding leaf = @mirror} policy = "sha256:43d42e0bfde4878fa63e7a54e9939f24674c9129c2d94c062ff949aba7265d5d" rights = [{path = @std.fs.DirWriteText seed = "sha256:e03b6a65648810ba974443409f4c9a5fe4a4632d61d16a26117675686d74a15d"}] root = 4u64}
         args = [{kind = @wrapper typeInfo = {kind = @declared path = @std.fs.RelativePath seed = "sha256:bbbe2bb2ef56a95ab0c02d2ae05ee06e2d32c6aed9156b63cfc8eca39071b734" arguments = []} value = {kind = @list values = ["copy.txt"]}} "start\ndone\ndone\n"]
         result = {kind = @enum typeInfo = {kind = @declared path = @std.result.Result seed = "sha256:b138394632da413ed9cb78cdc2c9b874f324077f447ccd5f5c9e455a066af761" arguments = [@void {kind = @declared path = @std.fs.FsError seed = "sha256:3e8b6b5b4fbe27aed319b3a7f6a80a87a36fc79b644bc3c2f737c21e5f5bda41" arguments = []}]} variant = @ok payload = {value = void}}

@@ -4,4 +4,4 @@ fn answer
     return 42i32
 endfn
 
-type Celsius of F64 endtype
+type Celsius = F64

@@ -1,10 +1,10 @@
-type ByteValue of U8
-  where lambda {raw: U8} ok: Bool do return (Bool.true) endlambda
-  impl (From U8)
-    fn convert {value: U8} converted: Self do return (ByteValue value) endfn
+type ByteValue = U8
+  invariant lambda {raw: U8} ok: Bool do return (Bool.true) endlambda
+  do impl (From U8)
+    do fn convert {value: U8} converted: Self do return (ByteValue value) endfn
   endimpl
 endtype
-type Item of {data: ByteValue active: Bool} where valid else 9u8 endtype
+type Item = {data: ByteValue active: Bool} invariant valid else 9u8 endinvariant endtype
 fn valid {raw: {active: Bool data: ByteValue}} ok: Bool do
   return raw.active
 endfn

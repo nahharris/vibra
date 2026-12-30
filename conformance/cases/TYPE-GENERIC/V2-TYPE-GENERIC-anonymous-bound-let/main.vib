@@ -1,4 +1,4 @@
 fn main {} r: I32 do
-  let larger = lambda(T) {a: T b: T} m: T given {T: Ordered} do if (Ordered.greater a b) do return a else return b endif endlambda
+  let larger = lambda {a: T b: T} m: T generic {T} where T: Ordered do if (Ordered.greater a b) do return a else return b endif endlambda
   if (larger (Bool.false) (Bool.true)) do return (larger 3i32 7i32) else return 0i32 endif
 endfn

@@ -1,8 +1,8 @@
 // `T`'s bound leaves `Item` open: `pick`'s contract call on `T` is a form
 // this toolchain does not support.
-interface Holder(T)
-  given {T: Iter}
-  fn pick
+interface Holder generic {T}
+  where T: Iter
+  do fn pick
     {holder: Self source: T} found: I32
     do
       let _ = (Iter.next source)
@@ -10,10 +10,9 @@ interface Holder(T)
   endfn
 endinterface
 
-type Box of I32
+type Box = I32
   visibility @public
-  impl (Holder (List I32))
-  endimpl
+  do impl (Holder (List I32))
 endtype
 
 fn viaHolder

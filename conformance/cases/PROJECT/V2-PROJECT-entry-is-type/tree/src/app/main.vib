@@ -2,4 +2,4 @@ use @std.process.ExitCode
 
 proc main {} code: ExitCode do return (ExitCode 0u8) endproc
 
-type Main of U8 endtype
+type Main = U8

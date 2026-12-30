@@ -1,6 +1,6 @@
 use @std.fs.DirReadText
 
 // A brand over a grant with no order of its own.
-type Key of DirReadText endtype
+type Key = DirReadText
 
 fn size {entries: (Dict Key Str)} n: U64 do return 0u64 endfn

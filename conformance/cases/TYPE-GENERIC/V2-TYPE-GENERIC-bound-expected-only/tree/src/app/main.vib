@@ -1,11 +1,10 @@
-interface Feed(S)
-  given {S: Ordered}
-  fn feed
+interface Feed generic {S}
+  where S: Ordered
+  do fn feed
     {x: Self item: S} r: U8
-  endfn
 endinterface
 
-type Plain of U8 endtype
-fn none(T) {} r: (Option T) given {T: Ordered} do return (Option.none) endfn
+type Plain = U8
+fn none {} r: (Option T) generic {T} where T: Ordered do return (Option.none) endfn
 
 fn f {} r: U8 do let o: (Option Plain) = (none) return 1u8 endfn

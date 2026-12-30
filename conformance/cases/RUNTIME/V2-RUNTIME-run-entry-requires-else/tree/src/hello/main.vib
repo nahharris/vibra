@@ -5,7 +5,7 @@ use @std.process.ExitCode
 proc main
   {out: StdoutText} code: ExitCode
   performs {StdoutText}
-  requires false else (ExitCode 9u8)
+  requires false else (ExitCode 9u8) endrequires
   do
     let _ = await (StdoutText.write out "hello\n")
     return (ExitCode 0u8)

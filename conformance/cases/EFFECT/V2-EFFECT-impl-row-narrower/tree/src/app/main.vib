@@ -1,15 +1,14 @@
 interface Log
-  proc append
+  do proc append
     {log: Self entry: Str} done: Void
-  endproc
 endinterface
 
 interface Clock
-  proc now {clock: Self} at: I64 endproc
+  do proc now {clock: Self} at: I64
 endinterface
 
 interface Shown
-  fn show {value: Self} text: Str endfn
+  do fn show {value: Self} text: Str
 endinterface
-interface Audit proc record {a: Self entry: Str} done: Void performs {Log} endproc endinterface
-type Entry of I32 impl Audit proc record {a: Self entry: Str} done: Void do return void endproc endimpl endtype
+interface Audit do proc record {a: Self entry: Str} done: Void performs {Log} endproc endinterface
+type Entry = I32 do impl Audit do proc record {a: Self entry: Str} done: Void do return void endproc endimpl endtype

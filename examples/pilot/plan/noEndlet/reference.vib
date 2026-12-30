@@ -6,7 +6,7 @@ use @std.fs.RelativePath
 
 proc emit
   {enabled: Bool writer: DirWriteText at: RelativePath contents: Str} outcome: (Result Void FsError)
-  requires enabled else (Result.ok value = void)
+  requires enabled else (Result.ok value = void) endrequires
   performs {DirWriteText}
   visibility @public
   do

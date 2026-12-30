@@ -16,9 +16,9 @@ fn false
   symbol "assert.false"
 endfn
 
-fn equal(T)
-  {expected: T actual: T} done: Void
-  given {T: Encodable}
+fn equal
+  {expected: T actual: T} done: Void generic {T}
+  where T: Encodable
   visibility @public
   external @compiler
   symbol "assert.equal"

@@ -1,4 +1,4 @@
 interface P
-  fn render {value: Self} t: Str endfn
-  fn name {value: Self} t: Str endfn
+  do fn render {value: Self} t: Str
+  fn name {value: Self} t: Str
 endinterface

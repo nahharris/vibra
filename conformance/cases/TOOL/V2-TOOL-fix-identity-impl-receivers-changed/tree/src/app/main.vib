@@ -1,8 +1,8 @@
 interface Source
-  type Item endtype
-  fn size {value: Self} n: I32 endfn
+  do type Item
+  fn size {value: Self} n: I32
   impl I32
-    type Item of U16 endtype
+    do type Item = U16
     fn size {value: Self} n: I32 do return 1i32 endfn
   endimpl
 endinterface

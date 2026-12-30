@@ -1,12 +1,12 @@
 use @std.assert
 
 interface Clock
-  proc now {clock: Self} at: I64 endproc
+  do proc now {clock: Self} at: I64
 endinterface
 
-type Counter of {ticks: I64}
-  impl Clock
-    proc now {clock: Self} at: I64 do return 7i64 endproc
+type Counter = {ticks: I64}
+  do impl Clock
+    do proc now {clock: Self} at: I64 do return 7i64 endproc
   endimpl
 endtype
 

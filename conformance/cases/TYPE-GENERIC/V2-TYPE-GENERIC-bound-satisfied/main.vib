@@ -1,21 +1,20 @@
 fn main {} r: Str do return (show (User name = "Ada" id = (UserId 1u64))) endfn
 
-fn show(T)
-  {v: T} r: Str
-  given {T: Printable}
+fn show
+  {v: T} r: Str generic {T}
+  where T: Printable
   do
     return (Printable.render v)
 endfn
 interface Printable
-  fn render
+  do fn render
     {value: Self} text: Str
-  endfn
 endinterface
-type UserId of U64 endtype
+type UserId = U64
 
-type User of {name: Str id: UserId}
-  impl Printable
-    fn render
+type User = {name: Str id: UserId}
+  do impl Printable
+    do fn render
       {value: Self} text: Str
       do
         let (User name = name id = _) = value

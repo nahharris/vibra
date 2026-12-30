@@ -3,21 +3,21 @@ fn main {} r: U8 do
   return (Check.check (Box item = v))
 endfn
 interface Check
-  fn check {x: Self} r: U8 requires (deep x) endfn
+  do fn check {x: Self} r: U8 requires (deep x) endfn
 endinterface
 
-fn deep(T) {x: T} ok: Bool do
+fn deep {x: T} ok: Bool generic {T} do
   return (keep (Wrap inner = (Wrap inner = x)))
 endfn
 
-type Wrap(U) of {inner: U} endtype
+type Wrap = {inner: U} generic {U} endtype
 
-fn keep(K) {x: K} ok: Bool do
+fn keep {x: K} ok: Bool generic {K} do
   return true
 endfn
 
-type Box(T) of {item: T}
-  impl Check
-    fn check {x: Self} r: U8 do return 0u8 endfn
+type Box = {item: T} generic {T}
+  do impl Check
+    do fn check {x: Self} r: U8 do return 0u8 endfn
   endimpl
 endtype

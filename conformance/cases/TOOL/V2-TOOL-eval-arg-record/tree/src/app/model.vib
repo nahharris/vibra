@@ -1,12 +1,11 @@
-type Positive of I32 where lambda {raw: I32} ok: Bool do return (Ordered.greater raw 0i32) endlambda endtype
-type UserId of U64 endtype
-type User of {name: Str id: UserId}
-  fn nameLength {user: Self} n: U64 do return (Str.length user.name) endfn
+type Positive = I32 invariant lambda {raw: I32} ok: Bool do return (Ordered.greater raw 0i32) endlambda endtype
+type UserId = U64
+type User = {name: Str id: UserId}
+  do fn nameLength {user: Self} n: U64 do return (Str.length user.name) endfn
 endtype
 type Shape
-  case circle {radius: F64}
-  case square {side: F64}
-endtype
+  = enum {circle: {radius: F64}
+  square: {side: F64}}
 fn idOf {user: User} r: U64 do let (UserId raw) = user.id return raw endfn
 fn rawId {id: UserId} r: U64 do let (UserId raw) = id return raw endfn
 fn echo {text: Str} r: Str do return text endfn

@@ -2,7 +2,7 @@
   plan = {
     schemaVersion = 2u64
     toolVersion = "0.0.3"
-    workspaceRevision = "sha256:110bf390a803915f8e6d514aea13b89461293fe6adac1e612793d4fef0672cd4"
+    workspaceRevision = "sha256:4f2d73c33a6307d26492bf05686c384f63a3cb986f143a570f594c53a981c33e"
     operations = [{kind = "@replace" subject = "@app.math.double.do" text = "return I32.add(n n)"}]
     documents = []
     edits = []
@@ -12,5 +12,5 @@
     complete = true
   }
   applied = true
-  resultingRevision = "sha256:110bf390a803915f8e6d514aea13b89461293fe6adac1e612793d4fef0672cd4"
+  resultingRevision = "sha256:4f2d73c33a6307d26492bf05686c384f63a3cb986f143a570f594c53a981c33e"
 }

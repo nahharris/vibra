@@ -1,5 +1,5 @@
-type Anchored of {right: U8 left: U8}
-  where leftIsOne else @moved
+type Anchored = {right: U8 left: U8}
+  invariant leftIsOne else @moved endinvariant
 endtype
 
 fn leftIsOne

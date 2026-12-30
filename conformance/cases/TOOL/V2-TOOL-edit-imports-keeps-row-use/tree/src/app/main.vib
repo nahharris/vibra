@@ -20,9 +20,9 @@ fn byte
     return value
 endfn
 
-type User of {name: Str}
-  impl Printable
-    fn render
+type User = {name: Str}
+  do impl Printable
+    do fn render
       {value: Self} text: Str
       do
         return value.name

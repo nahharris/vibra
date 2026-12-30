@@ -1,2 +1,2 @@
-fn make(T) {} r: (Option T) do return (Option.none) endfn
+fn make {} r: (Option T) generic {T} do return (Option.none) endfn
 fn main {} r: I32 do (make) return 1i32 endfn

@@ -5,10 +5,10 @@
 
 use @std.iter.compareLexicographic
 
-type Bytes of (List U8)
+type Bytes = (List U8)
   role @bytes
   visibility @public
-  fn length
+  do fn length
     {value: Self} count: U64
     visibility @public
     external @compiler
@@ -27,21 +27,21 @@ type Bytes of (List U8)
     symbol "bytes.slice"
   endfn
   impl Equatable
-    fn equal
+    do fn equal
       {left: Self right: Self} same: Bool
       external @compiler
       symbol "bytes.equal"
     endfn
   endimpl
   impl Ordered
-    fn compare
+    do fn compare
       {left: Self right: Self} order: Ordering
       do
         return (compareLexicographic left right)
     endfn
   endimpl
   impl Iter
-    type Item of U8 endtype
+    do type Item = U8
     fn next
       {value: Self} step: (Option {Item Self})
       do

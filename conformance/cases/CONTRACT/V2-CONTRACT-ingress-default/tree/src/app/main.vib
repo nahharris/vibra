@@ -1,4 +1,4 @@
-type Enabled of Bool where enabled else 9u8 endtype
+type Enabled = Bool invariant enabled else 9u8 endinvariant endtype
 fn enabled {flag: Bool} ok: Bool do return flag endfn
 fn choose {item: (Result Enabled U8) = (Enabled (Bool.true))} r: (Result Enabled U8) do return item endfn
 fn following {} r: (Result Enabled U8) do return (Enabled (Bool.true)) endfn

@@ -1,12 +1,12 @@
-type Box of I32
+type Box = I32
   visibility @public
-  impl Source
-    type Item of U8 endtype
+  do impl Source
+    do type Item = U8
     fn size {value: Self} n: I32 do return 1i32 endfn
   endimpl
 endtype
 
 interface Source
-  type Item endtype
-  fn size {value: Self} n: I32 endfn
+  do type Item
+  fn size {value: Self} n: I32
 endinterface

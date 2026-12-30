@@ -6,16 +6,16 @@ fn main
     return {a b}
 endfn
 
-type Celsius of I32
-  impl (From I16)
-    fn convert
+type Celsius = I32
+  do impl (From I16)
+    do fn convert
       {value: I16} converted: Self
       do
         return (Celsius (From.convert value))
     endfn
   endimpl
   impl (From I8)
-    fn convert
+    do fn convert
       {value: I8} converted: Self
       do
         return (Celsius (From.convert value))

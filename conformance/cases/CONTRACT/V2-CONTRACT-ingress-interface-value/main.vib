@@ -1,6 +1,6 @@
-type Positive of I32 where isPositive endtype
+type Positive = I32 invariant isPositive endtype
 fn isPositive {v: I32} r: Bool do return (Ordered.greater v 0i32) endfn
-interface Holder fn held {value: Self} r: Positive endfn endinterface
-type Box of Positive impl Holder fn held {value: Self} r: Positive do let (Box p) = value return p endfn endimpl endtype
+interface Holder do fn held {value: Self} r: Positive endinterface
+type Box = Positive do impl Holder do fn held {value: Self} r: Positive do let (Box p) = value return p endfn endimpl endtype
 fn pass {h: Holder} r: Holder do return h endfn
 fn main {} r: Positive do return (Holder.held (pass (Box (Positive 5i32)))) endfn

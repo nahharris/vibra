@@ -1,6 +1,6 @@
 type Shape
-  case circle {radius: I32}
-  case square {side: I32}
+  = enum {circle: {radius: I32}
+  square: {side: I32}}
   visibility @public
 endtype
 

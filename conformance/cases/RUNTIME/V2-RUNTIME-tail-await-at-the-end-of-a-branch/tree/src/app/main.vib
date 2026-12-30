@@ -17,21 +17,21 @@ endproc
 
 interface Spin
   visibility @public
-  proc spin {value: Self n: I32 acc: I32} r: I32 endproc
+  do proc spin {value: Self n: I32 acc: I32} r: I32
 endinterface
 
-type Loop of I32
+type Loop = I32
   visibility @public
   representation @public
-  impl Spin
-    proc spin {value: Self n: I32 acc: I32} r: I32 do
+  do impl Spin
+    do proc spin {value: Self n: I32 acc: I32} r: I32 do
       return await (through value n acc)
     endproc
   endimpl
 endtype
 
-proc through(T) {value: T n: I32 acc: I32} r: I32
-  given {T: Spin} performs {Spin} visibility @public do
+proc through {value: T n: I32 acc: I32} r: I32 generic {T}
+  where T: Spin performs {Spin} visibility @public do
   let next: (Proc {T I32 I32} I32 {Spin}) = Spin.spin
   if (Equatable.equal n 0i32) do return acc endif
   return await (next value (I32.sub n 1i32) (I32.add acc 1i32))

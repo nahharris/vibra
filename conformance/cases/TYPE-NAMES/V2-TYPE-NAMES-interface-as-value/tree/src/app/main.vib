@@ -1,4 +1,4 @@
-interface Shown endinterface
+interface Shown
 
 fn f
   {} r: I32

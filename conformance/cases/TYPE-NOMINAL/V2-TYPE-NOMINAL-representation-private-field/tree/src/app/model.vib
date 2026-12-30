@@ -1,1 +1,1 @@
-type Point of {x: I32 y: I32} visibility @public representation @private endtype
+type Point = {x: I32 y: I32} visibility @public representation @private endtype

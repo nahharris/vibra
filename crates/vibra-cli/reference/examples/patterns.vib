@@ -1,9 +1,8 @@
-type Celsius of I32 endtype
+type Celsius = I32
 
 type Shape
-  case dot
-  case box {width: I32 height: I32}
-endtype
+  = enum {dot: {}
+  box: {width: I32 height: I32}}
 
 // A record pattern names its fields; a tuple pattern lists its components.
 fn sum

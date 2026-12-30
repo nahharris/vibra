@@ -1,4 +1,4 @@
-type User of {names: (List Str)} endtype
+type User = {names: (List Str)}
 
 fn f
   {user: User} r: U64

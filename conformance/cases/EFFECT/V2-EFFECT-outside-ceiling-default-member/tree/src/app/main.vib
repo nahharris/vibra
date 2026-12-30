@@ -1,26 +1,25 @@
 interface Log
-  proc append
+  do proc append
     {log: Self entry: Str} done: Void
-  endproc
   proc stamp {log: Self clock: Clock} d: Void do let _ = await (Clock.now clock) return void endproc
 endinterface
 
 interface Clock
-  proc now {clock: Self} at: I64 endproc
+  do proc now {clock: Self} at: I64
 endinterface
 
 interface Shown
-  fn show {value: Self} text: Str endfn
+  do fn show {value: Self} text: Str
 endinterface
 
-type Memory of {lines: (List Str)}
-  impl Log
-    proc append {log: Self entry: Str} done: Void do
+type Memory = {lines: (List Str)}
+  do impl Log
+    do proc append {log: Self entry: Str} done: Void do
       return void
     endproc
   endimpl
   impl Clock
-    proc now {clock: Self} at: I64 do return 0i64 endproc
+    do proc now {clock: Self} at: I64 do return 0i64 endproc
   endimpl
 endtype
 

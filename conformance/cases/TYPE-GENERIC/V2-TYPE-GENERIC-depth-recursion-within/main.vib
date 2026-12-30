@@ -3,6 +3,6 @@ fn main {} r: I32 do
   return (count v 3i32)
 endfn
 
-fn count(T) {x: T n: I32} r: I32 do
+fn count {x: T n: I32} r: I32 generic {T} do
   if (Equatable.equal n 0i32) do return n else return (count x (I32.sub n 1i32)) endif
 endfn

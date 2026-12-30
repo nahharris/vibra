@@ -1,9 +1,8 @@
 type Pick
-  case pick {value: I32}
-  case empty
-endtype
+  = enum {pick: {value: I32}
+  empty: {}}
 fn ok {x: Pick} r: Bool
-  requires false else false
+  requires false else false endrequires
   do
     match x
       case (Pick.pick value = _) do return true endcase
