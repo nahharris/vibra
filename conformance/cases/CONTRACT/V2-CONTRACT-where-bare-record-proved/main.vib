@@ -10,6 +10,6 @@ fn ordered
 endfn
 
 fn main returns r: U8 do
-  let Range(high: _ low: low) be Range(low: 1u8 high: 2u8) endlet
+  let Range(high = _ low = low) be Range(low = 1u8 high = 2u8) endlet
   return low
 endfn

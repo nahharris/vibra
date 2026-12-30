@@ -12,7 +12,7 @@ use crate::support::{LIBRARY, TempDir, codes, envelope_in, run_in, single_docume
 
 const MODEL: &str = "interface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\nendinterface\n\n\
 type Memory of {lines: List(Str)}\n  impl Log\n    proc append takes {log: Self entry: Str} returns done: Void do\n      return void\n    endproc\n  endimpl\nendtype\n\n\
-fn safe\n  takes {x: I32}\n  returns r: Result(I32 Str)\n  requires Ordered.greater(x 0i32)\n  do\n    return Result.ok(value: I32.add(x 1i32))\nendfn\n\n\
+fn safe\n  takes {x: I32}\n  returns r: Result(I32 Str)\n  requires Ordered.greater(x 0i32)\n  do\n    return Result.ok(value = I32.add(x 1i32))\nendfn\n\n\
 proc note takes {m: Memory} returns done: Void performs {Log} do\n  return await Log.append(m \"x\")\nendproc\n";
 
 const BROKEN: &str = "fn bad returns r: I32 do\n  return I32.add(\"x\" 1i32)\nendfn\n";
@@ -237,7 +237,7 @@ fn beside_a_module_that_does_not_parse_no_list_is_stated() {
 
 /// A binary project, `@app.main.main` its entry, `one` a function of the
 /// code under repair.
-const PINNED: &str = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: [{name: @app kind: @bin root: \"src/app\" entry: @app.main.main effects: [] grants: [:]}] dependencies: [:]}";
+const PINNED: &str = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main effects = [] grants = [=]}] dependencies = [=]}";
 
 /// The entry module of [`PINNED`].
 const PINNED_MAIN: &str = "use @std.process.ExitCode enduse\n\nfn one returns n: I32 do return 1i32 endfn\n\nproc main returns code: ExitCode do return ExitCode(0u8) endproc\n";
@@ -476,7 +476,7 @@ fn an_entry_whose_effects_do_not_parse_has_no_claim() {
     };
     let effects = TempDir::project(
         "cli-claim-effects",
-        "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: [{name: @app kind: @bin root: \"src/app\" entry: @app.main.main effects: [@app.ops.Log] grants: [:]}] dependencies: [:]}",
+        "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main effects = [@app.ops.Log] grants = [=]}] dependencies = [=]}",
         &[("src/app/main.vib", main), ("src/app/ops.vib", ops)],
     );
     let (code, written) = json(&effects, &["approve", "@app", "--write"]);
@@ -497,7 +497,7 @@ fn an_entry_whose_effects_do_not_parse_has_no_claim() {
     }
     let library = TempDir::project(
         "cli-claim-library",
-        "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: [{name: @app kind: @bin root: \"src/app\" entry: @app.main.main effects: [] grants: [:]} {name: @lib kind: @lib root: \"src/lib\"}] dependencies: [:]}",
+        "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main effects = [] grants = [=]} {name = @lib kind = @lib root = \"src/lib\"}] dependencies = [=]}",
         &[("src/app/main.vib", main), ("src/lib/x.vib", LEAF)],
     );
     let (code, written) = json(&library, &["approve", "@app", "--write"]);

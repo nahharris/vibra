@@ -1,1 +1,1 @@
-[{kind: @replace subject: @app.util text: ""}]
+[{kind = @replace subject = @app.util text = ""}]

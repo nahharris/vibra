@@ -18,6 +18,6 @@ fn main
   returns r: {List(U64) List(U64)}
   do
     let held be shifted([10u64 20u64]) endlet
-    let Option.some(value: {_ rest}) be Iter.next(held) else return {[] []} endlet
+    let Option.some(value = {_ rest}) be Iter.next(held) else return {[] []} endlet
     return {Iter.collect(rest) Iter.collect(held)}
 endfn

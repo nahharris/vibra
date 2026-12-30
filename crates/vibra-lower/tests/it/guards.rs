@@ -85,11 +85,11 @@ fn propagation_checks_the_failure_candidate_once_before_replacing_it() {
           return false
         endfn
         fn replace returns r: Option(List(U8)) do
-          return Option.some(value: [9u8])
+          return Option.some(value = [9u8])
         endfn
         fn sample returns r: Option(List(U8))
           ensures accept(r) else replace()
-          do return Option.some(value: [3u8 try absent() later()]) endfn";
+          do return Option.some(value = [3u8 try absent() later()]) endfn";
     let program = agrees(
         source,
         Value::Variant {
@@ -309,7 +309,7 @@ fn both_body_returns_use_one_exit() {
             fn guarded takes {{x: Option(U8)}} returns r: U8
               ensures accepted(r) else replace(r)
               do
-                let Option.some(value: n) be x else return 2u8 endlet
+                let Option.some(value = n) be x else return 2u8 endlet
                 return body(n)
             endfn
             fn sample returns r: U8 do return guarded({arg}) endfn"
@@ -450,7 +450,7 @@ fn invariant_checks_the_raw_path() {
         &format!(
             r#"{imports}
         fn sample returns r: U8 do
-          let Result.ok(value: _) be RelativePath(["a.txt"]) endlet
+          let Result.ok(value = _) be RelativePath(["a.txt"]) endlet
           return 1u8
         endfn"#
         ),
@@ -502,7 +502,7 @@ fn fallible_record_exposes_only_the_declared_error() {
         "type Entry of {z: Str a: U8} where allowed else [4u8 3u8] endtype
         fn allowed takes {raw: {a: U8 z: Str}} returns b: Bool do return Bool.false() endfn
         fn sample returns r: Result(Entry List(U8)) do
-          return Entry(a: 1u8 z: \"private\") endfn",
+          return Entry(a = 1u8 z = \"private\") endfn",
         Value::Variant {
             case: "err".into(),
             fields: vec![(

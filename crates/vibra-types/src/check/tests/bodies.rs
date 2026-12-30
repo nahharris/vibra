@@ -64,8 +64,8 @@ fn first_uncovered_shape_in_declaration_order() {
 fn nested_and_product_shapes_are_spelled() {
     let source = format!(
         "{SHAPE}fn f takes {{o: Option(Shape)}} returns r: I32 do return match o \
-         case Option.some(value: Shape.circle(radius: r)) r \
-         case Option.some(value: Shape.square(side: s)) s \
+         case Option.some(value = Shape.circle(radius = r)) r \
+         case Option.some(value = Shape.square(side = s)) s \
          case Option.none() 0i32 endmatch endfn\n"
     );
     assert_eq!(uncovered(&source), ["Option.some(value: Shape.empty())"]);
@@ -73,7 +73,7 @@ fn nested_and_product_shapes_are_spelled() {
                   case {true _} 1i32 case {false true} 2i32 endmatch endfn\n";
     assert_eq!(uncovered(source), ["{Bool.false() Bool.false()}"]);
     let source = "fn f takes {t: {a: I32 b: Bool}} returns r: I32 do return match t \
-                  case {b: true} 1i32 endmatch endfn\n";
+                  case {b = true} 1i32 endmatch endfn\n";
     assert_eq!(uncovered(source), ["{a: _ b: Bool.false()}"]);
     let source = "fn f takes {l: List(I32)} returns r: I32 do return match l \
                   case [] 0i32 case [a] a endmatch endfn\n";
@@ -134,7 +134,7 @@ fn unreachable_arms_relate_the_earliest_covering_arm() {
         )]
     );
     let source = "fn f takes {x: Result(I32 Never)} returns r: I32 do return match x \
-                  case Result.ok(value: v) v case Result.err(error: _) 0i32 endmatch endfn\n";
+                  case Result.ok(value = v) v case Result.err(error = _) 0i32 endmatch endfn\n";
     let result = check_source(SOURCE, source);
     let found = result
         .diagnostics()
@@ -225,8 +225,8 @@ fn patterns_bind_at_run_time() {
     let source = "type Celsius of F64 endtype\n\
                   type User of {name: Str id: I32} endtype\n\
                   fn main returns r: I32 do let Celsius(c) be Celsius(1.5f64) endlet \
-                  let {x: x} be {x: 2i32 y: 3i32} endlet \
-                  return match User(name: \"Ada\" id: 4i32) case User(id: i) I32.add(i x) endmatch endfn\n";
+                  let {x = x} be {x = 2i32 y = 3i32} endlet \
+                  return match User(name = \"Ada\" id = 4i32) case User(id = i) I32.add(i x) endmatch endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "6i32").as_str()));
 }
 
@@ -234,12 +234,12 @@ fn patterns_bind_at_run_time() {
 /// payload.
 #[test]
 fn try_propagates() {
-    let source = "fn main returns r: I32 do return I32.add(g(Option.some(value: 1i32)) \
+    let source = "fn main returns r: I32 do return I32.add(g(Option.some(value = 1i32)) \
                   g(Option.none())) endfn\n\
                   fn g takes {o: Option(I32)} returns r: I32 do \
-                  return match f(o) case Option.some(value: v) v case Option.none() 10i32 endmatch endfn\n\
+                  return match f(o) case Option.some(value = v) v case Option.none() 10i32 endmatch endfn\n\
                   fn f takes {o: Option(I32)} returns r: Option(I32) do \
-                  let v be try o endlet return Option.some(value: I32.add(v 1i32)) endfn\n";
+                  let v be try o endlet return Option.some(value = I32.add(v 1i32)) endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "12i32").as_str()));
 }
 

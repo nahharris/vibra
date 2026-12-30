@@ -9,6 +9,17 @@ Windows (a local NTFS volume, as its
 on Linux, and on macOS; the differences between the three, the by-name window
 of `renameat` and `unlinkat` included, are recorded in the M3 architecture.
 
+## M4 procedure forms
+
+A procedure declaration and a `procLambda` MUST each carry at most one
+`performs` row. Omission means the empty ceiling. A `(Proc inputs result row)`
+value requires a matching row. Application evaluates the callee and its
+arguments in source order and builds a plan. Bare requirements apply at
+construction. Each await repeats ordered entry checks before the body.
+A failed check returns the declared consequence without performing the
+body or evaluating the postcondition. Capturing a grant never creates
+authority. A callback MUST resolve to an explicit parameter or binding.
+
 ## Two mechanisms
 
 Vibra controls what a program does to the world with two mechanisms, and
@@ -502,7 +513,7 @@ a grant's [effective policy](#narrowing). A node is one expression record or
 one name-test record; an entry is one element of a `prefix`, `actions`, or
 `names` list. The depth is the nesting of expression and name-test records,
 a lone record counting one, so a file rule whose `names` is
-`{kind: @anyName}` has depth 2; to it is added one for each `restrict` and
+`{kind = @anyName}` has depth 2; to it is added one for each `restrict` and
 each `sub` in the grant's ancestry, and a `limit` adds nothing. These
 numbers are an engineering default of the first tool profile, not a
 measured capacity.

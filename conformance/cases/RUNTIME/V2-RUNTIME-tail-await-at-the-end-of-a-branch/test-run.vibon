@@ -1,10 +1,10 @@
 {
-  format: @testRun.v2
-  result: @command.ok
-  tests: [
-    {name: @tests.run."arm" result: @test.passed auditTrace: {format: @auditTrace.v2 revision: "sha256:5471381d494e0b9484ac3fecbaa8cfdb7ab087a45056f45a2951689a7698be2f" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
-    {name: @tests.run."branch" result: @test.passed auditTrace: {format: @auditTrace.v2 revision: "sha256:5471381d494e0b9484ac3fecbaa8cfdb7ab087a45056f45a2951689a7698be2f" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
-    {name: @tests.run."memberValue" result: @test.passed auditTrace: {format: @auditTrace.v2 revision: "sha256:5471381d494e0b9484ac3fecbaa8cfdb7ab087a45056f45a2951689a7698be2f" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
-    {name: @tests.run."plan" result: @test.passed auditTrace: {format: @auditTrace.v2 revision: "sha256:5471381d494e0b9484ac3fecbaa8cfdb7ab087a45056f45a2951689a7698be2f" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
+  format = @testRun.v2
+  result = @command.ok
+  tests = [
+    {name = @tests.run."arm" result = @test.passed auditTrace = {format = @auditTrace.v2 revision = "sha256:68fb5a5e7bee4c94f63b320105e618e7644ef18e28aca5d4032a690eee456c65" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
+    {name = @tests.run."branch" result = @test.passed auditTrace = {format = @auditTrace.v2 revision = "sha256:68fb5a5e7bee4c94f63b320105e618e7644ef18e28aca5d4032a690eee456c65" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
+    {name = @tests.run."memberValue" result = @test.passed auditTrace = {format = @auditTrace.v2 revision = "sha256:68fb5a5e7bee4c94f63b320105e618e7644ef18e28aca5d4032a690eee456c65" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
+    {name = @tests.run."plan" result = @test.passed auditTrace = {format = @auditTrace.v2 revision = "sha256:68fb5a5e7bee4c94f63b320105e618e7644ef18e28aca5d4032a690eee456c65" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
   ]
 }

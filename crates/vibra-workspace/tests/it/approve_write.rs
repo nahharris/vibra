@@ -50,17 +50,17 @@ fn gate(label: &str) -> TempDir {
 
 /// The second binary target `@other` the two-target rows add.
 const OTHER_TARGET: &str = "    {
-      name: @other
-      kind: @bin
-      root: \"src/other\"
-      entry: @other.main.main
-      effects: [@std.io.StdoutText]
-      grants: [
-        @out: {provider: @host.io.stdout resource: {kind: @processStream} after: []}
+      name = @other
+      kind = @bin
+      root = \"src/other\"
+      entry = @other.main.main
+      effects = [@std.io.StdoutText]
+      grants = [
+        @out = {provider = @host.io.stdout resource = {kind = @processStream} after = []}
       ]
     }
   ]
-  dependencies:";
+  dependencies =";
 
 /// The program of `@other`.
 const OTHER_MAIN: &str = "use @std.io.StdoutText enduse
@@ -621,7 +621,7 @@ fn atk_approve_write_expect_revision() {
     let tree = gate("expect-revision");
     let planned = revision_now(tree.path());
     let operations = decode_operations_operand(
-        "[{kind: @replace subject: @gate.tally.title.do text: \"return name\"}]",
+        "[{kind = @replace subject = @gate.tally.title.do text = \"return name\"}]",
     )
     .expect("operations");
     let edited = crate::edit_apply::write(tree.path(), &operations);
@@ -1062,7 +1062,7 @@ fn atk_approve_write_not_by_plan() {
     one_byte(&tree, "tests/main.vib");
     assert_eq!(state_of(tree.path(), "@gate").state, ApprovalStatus::Stale);
     let operations = decode_operations_operand(
-        "[{kind: @replace subject: @gate.tally.title.do text: \"return name\"}]",
+        "[{kind = @replace subject = @gate.tally.title.do text = \"return name\"}]",
     )
     .expect("operations");
     let edited = crate::edit_apply::write(tree.path(), &operations);

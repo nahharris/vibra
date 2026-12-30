@@ -11,7 +11,7 @@ fn make(T S)
   given {T: From(S)}
   do
     match Iter.next(sources)
-      case Option.some(value: {first _})
+      case Option.some(value = {first _})
         return From.convert(first)
       case Option.none()
         return make(sources)

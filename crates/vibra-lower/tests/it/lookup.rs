@@ -80,11 +80,11 @@ fn an_index_is_a_position_below_the_length_or_absent() {
 #[test]
 fn a_present_none_is_not_an_absence() {
     let ty = "Option(Option(U8))";
-    let list = "fn held returns r: List(Option(U8)) do return [Option.none() Option.some(value: 1u8)] endfn";
+    let list = "fn held returns r: List(Option(U8)) do return [Option.none() Option.some(value = 1u8)] endfn";
     gives(list, ty, "held()(0u64)", some(none()));
     gives(list, ty, "held()(1u64)", some(some(Value::U8(1))));
     gives(list, ty, "held()(2u64)", none());
-    let dict = "fn held returns r: Dict(U8 Option(U8)) do return [1u8: Option.none() 2u8: Option.some(value: 3u8)] endfn";
+    let dict = "fn held returns r: Dict(U8 Option(U8)) do return [1u8 = Option.none() 2u8 = Option.some(value = 3u8)] endfn";
     gives(dict, ty, "held()(1u8)", some(none()));
     gives(dict, ty, "held()(2u8)", some(some(Value::U8(3))));
     gives(dict, ty, "held()(3u8)", none());
@@ -136,8 +136,8 @@ fn a_dict_is_searched_by_the_comparison_of_its_key() {
         endimpl
       endtype
       fn held returns r: Dict(Bucket Str) do
-        return [Bucket(rank: 1u8 tag: \"a\"): \"one\" Bucket(rank: 3u8 tag: \"b\"): \"three\"
-                Bucket(rank: 2u8 tag: \"c\"): \"two\"]
+        return [Bucket(rank = 1u8 tag = \"a\") = \"one\" Bucket(rank = 3u8 tag = \"b\") = \"three\"
+                Bucket(rank = 2u8 tag = \"c\") = \"two\"]
       endfn";
     for (rank, expected) in [
         (0, none()),
@@ -156,10 +156,10 @@ fn a_dict_is_searched_by_the_comparison_of_its_key() {
 #[test]
 fn a_dict_of_structural_and_open_keys_is_searched() {
     let atoms =
-        "fn held returns r: Dict(Atom U8) do return [@c: 3u8 @a: 1u8 @b: 2u8] endfn";
+        "fn held returns r: Dict(Atom U8) do return [@c = 3u8 @a = 1u8 @b = 2u8] endfn";
     gives(atoms, "Option(U8)", "held()(@b)", some(Value::U8(2)));
     gives(atoms, "Option(U8)", "held()(@d)", none());
-    let tuples = "fn held returns r: Dict({U8 I16} U8) do return [{2u8 1i16}: 3u8 {1u8 9i16}: 1u8 {2u8 -1i16}: 2u8] endfn";
+    let tuples = "fn held returns r: Dict({U8 I16} U8) do return [{2u8 1i16} = 3u8 {1u8 9i16} = 1u8 {2u8 -1i16} = 2u8] endfn";
     gives(
         tuples,
         "Option(U8)",
@@ -175,7 +175,7 @@ fn a_dict_of_structural_and_open_keys_is_searched() {
           return each(x y z)
         endfn
         fn each(K) takes {a: K b: K c: K} returns r: List(Option(U8)) given {K: Ordered} do
-          let d: Dict(K U8) be [b: 2u8 a: 1u8] endlet
+          let d: Dict(K U8) be [b = 2u8 a = 1u8] endlet
           return [find(d a) find(d b) find(d c)]
         endfn";
     let expected = || Value::List(vec![some(Value::U8(1)), some(Value::U8(2)), none()]);
@@ -212,7 +212,7 @@ fn the_collection_then_the_key_are_evaluated_once() {
         "{calls:?}"
     );
 
-    let dict = "fn items returns r: Dict(U8 U8) do return [1u8: 4u8 2u8: 5u8] endfn
+    let dict = "fn items returns r: Dict(U8 U8) do return [1u8 = 4u8 2u8 = 5u8] endfn
         fn at returns r: U8 do return 2u8 endfn";
     let program = gives(dict, "Option(U8)", "items()(at())", some(Value::U8(5)));
     let calls = trace(&program);
@@ -228,8 +228,8 @@ fn the_collection_then_the_key_are_evaluated_once() {
 /// missing index reads nothing: its edge has neither a slice nor a cell read.
 #[test]
 fn one_search_serves_the_program_and_a_miss_reads_nothing() {
-    let dicts = "fn held returns r: Dict(U8 U8) do return [1u8: 4u8 2u8: 5u8] endfn
-        fn other returns r: Dict(I64 Option(U8)) do return [1i64: held()(1u8)] endfn";
+    let dicts = "fn held returns r: Dict(U8 U8) do return [1u8 = 4u8 2u8 = 5u8] endfn
+        fn other returns r: Dict(I64 Option(U8)) do return [1i64 = held()(1u8)] endfn";
     let program = gives(
         dicts,
         "List(Option(U8))",
@@ -289,13 +289,13 @@ fn one_search_serves_the_program_and_a_miss_reads_nothing() {
 fn a_found_item_outlives_its_collection() {
     let source = "fn found returns r: Str do
           match [\"a\" Str.concat(\"b\" \"c\")](1u64)
-            case Option.some(value: text) return text
+            case Option.some(value = text) return text
             case Option.none() return \"absent\"
           endmatch
         endfn
         fn keyed returns r: Str do
-          match [1u8: \"a\" 2u8: Str.concat(\"d\" \"e\")](2u8)
-            case Option.some(value: text) return text
+          match [1u8 = \"a\" 2u8 = Str.concat(\"d\" \"e\")](2u8)
+            case Option.some(value = text) return text
             case Option.none() return \"absent\"
           endmatch
         endfn";

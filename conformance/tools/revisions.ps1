@@ -10,7 +10,7 @@ case's input bytes and the toolchain record, with no code of the engine:
 
 - the `project` record is `project.vibon` at the root of the case's tree;
 - a `source` record is each file with the exact extension `.vib` below a
-  target root the project names (`root: "..."`) or below `tests/`, its
+  target root the project names (`root = "..."`) or below `tests/`, its
   identifier the path from the tree's root with `/` between names;
 - each `@path` dependency, followed breadth-first from the root project
   through every project file reached, its `path` relative to the directory
@@ -36,8 +36,8 @@ written in schema order with no defaulted field and no comment, so
 canonicalizing it is collapsing its layout. The script refuses a manifest
 that has a comment.
 
-Every expected observation of a case that holds `revision: "sha256:..."`,
-`workspaceRevision: "sha256:..."`, or `resultingRevision: "sha256:..."` is
+Every expected observation of a case that holds `revision = "sha256:..."`,
+`workspaceRevision = "sha256:..."`, or `resultingRevision = "sha256:..."` is
 an observation of the case's tree. The observations are the files beside
 `case.toml` and the VIBON files its `[expect]` table names under `query`
 and `edit`, wherever they lie in the case. Which revision a field holds
@@ -140,16 +140,16 @@ function Get-ToolchainRecord {
     $manifest = [System.IO.File]::ReadAllText($manifestPath, $utf8)
     $canonical = ConvertTo-CanonicalLayout $manifest
     $stdlib = Get-Sha256Hex $utf8.GetBytes($canonical)
-    '{format: @toolchain.v2 version: "0.0.3" grammar: "sourceV2" checker: ' +
-    '"staticV2" stdlib: "' + $stdlib + '" drivers: "systemV2" policy: ' +
-    '"scopePolicyV1" registry: {major: 2u32 minor: 0u32}}'
+    '{format = @toolchain.v2 version = "0.0.3" grammar = "sourceV2" checker = ' +
+    '"staticV2" stdlib = "' + $stdlib + '" drivers = "systemV2" policy = ' +
+    '"scopePolicyV1" registry = {major = 2u32 minor = 0u32}}'
 }
 
 function Get-TreeRevision([string] $TreePath, [string] $Toolchain) {
     $treeRoot = (Resolve-Path -LiteralPath $TreePath).Path
     $projectBytes = [System.IO.File]::ReadAllBytes((Join-Path $treeRoot 'project.vibon'))
     $projectText = $utf8.GetString($projectBytes)
-    $roots = @([regex]::Matches($projectText, 'root:\s*"([^"]*)"') |
+    $roots = @([regex]::Matches($projectText, 'root\s*=\s*"([^"]*)"') |
         ForEach-Object { $_.Groups[1].Value }) + @('tests')
     $records = [System.Collections.Generic.List[object]]::new()
     $records.Add([pscustomobject] @{ Kind = 'project'; Id = 'project.vibon'; Bytes = $projectBytes })
@@ -165,7 +165,7 @@ function Get-TreeRevision([string] $TreePath, [string] $Toolchain) {
     while ($pending.Count -gt 0) {
         $package = $pending.Dequeue()
         $entries = [regex]::Matches(
-            $package.Text, '"([^"]*)"\s*:\s*\{\s*kind:\s*@path\s+path:\s*"([^"]*)"')
+            $package.Text, '"([^"]*)"\s*=\s*\{\s*kind\s*=\s*@path\s+path\s*=\s*"([^"]*)"')
         foreach ($entry in $entries) {
             $key = $entry.Groups[1].Value
             $directory = [System.IO.Path]::GetFullPath(
@@ -175,7 +175,7 @@ function Get-TreeRevision([string] $TreePath, [string] $Toolchain) {
             $bytes = [System.IO.File]::ReadAllBytes($file)
             $text = $utf8.GetString($bytes)
             $target = [regex]::Match(
-                $text, "name:\s*@$([regex]::Escape($key))\s+kind:\s*@lib\s+root:\s*`"([^`"]*)`"")
+                $text, "name\s*=\s*@$([regex]::Escape($key))\s+kind\s*=\s*@lib\s+root\s*=\s*`"([^`"]*)`"")
             if ($target.Success) {
                 $sourceRoots.Add((Join-Path $directory $target.Groups[1].Value))
             }
@@ -245,7 +245,7 @@ if ($Write -eq $Check) {
 }
 
 # A revision field, not the tail of a longer name.
-$pattern = '(?<![A-Za-z0-9])(revision|workspaceRevision|resultingRevision): "sha256:[0-9a-f]{64}"'
+$pattern = '(?<![A-Za-z0-9])(revision|workspaceRevision|resultingRevision) = "sha256:[0-9a-f]{64}"'
 
 # The files the `[expect]` table of a manifest names under `query` and
 # `edit`, relative to the case directory, each with the key that names it.
@@ -267,15 +267,15 @@ function Get-ExpectedPayloadFiles([string] $CaseText, [string] $CaseDirectory) {
 # the bytes of the file its `path` names. An entry is a record with no
 # nested record; a `revision` outside one that names a `path` is refused.
 function Update-EditRevisions([string] $Text, [string] $Value, [string] $TreeRoot) {
-    $workspaceFields = '(?<![A-Za-z0-9])(workspaceRevision|resultingRevision): "sha256:[0-9a-f]{64}"'
-    $result = [regex]::Replace($Text, $workspaceFields, "`$1: $Value")
-    $documentField = '(?<![A-Za-z0-9])revision: "sha256:[0-9a-f]{64}"'
+    $workspaceFields = '(?<![A-Za-z0-9])(workspaceRevision|resultingRevision) = "sha256:[0-9a-f]{64}"'
+    $result = [regex]::Replace($Text, $workspaceFields, "`$1 = $Value")
+    $documentField = '(?<![A-Za-z0-9])revision = "sha256:[0-9a-f]{64}"'
     $entry = [regex]::new('\{[^{}]*\}')
     $script:placed = 0
     $result = $entry.Replace($result, [System.Text.RegularExpressions.MatchEvaluator] {
         param($record)
         if (-not [regex]::IsMatch($record.Value, $documentField)) { return $record.Value }
-        $path = [regex]::Match($record.Value, '(?<![A-Za-z0-9])path: "([^"]*)"')
+        $path = [regex]::Match($record.Value, '(?<![A-Za-z0-9])path = "([^"]*)"')
         if (-not $path.Success) { return $record.Value }
         $file = Join-Path $TreeRoot $path.Groups[1].Value
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
@@ -283,7 +283,7 @@ function Update-EditRevisions([string] $Text, [string] $Value, [string] $TreeRoo
         }
         $digest = Get-Sha256Hex ([System.IO.File]::ReadAllBytes($file))
         $script:placed++
-        [regex]::Replace($record.Value, $documentField, "revision: `"$digest`"")
+        [regex]::Replace($record.Value, $documentField, "revision = `"$digest`"")
     })
     if ([regex]::Matches($Text, $documentField).Count -ne $script:placed) {
         throw 'an edit observation holds a revision that is no field of a document entry'
@@ -318,8 +318,8 @@ foreach ($manifest in Get-ChildItem -LiteralPath $Root -Recurse -File -Filter 'c
             $expected = Update-EditRevisions $text $value $treeRoot
         } else {
             $expected = [regex]::Replace(
-                $text, '(?<![A-Za-z0-9])(revision|workspaceRevision): "sha256:[0-9a-f]{64}"',
-                "`$1: $value")
+                $text, '(?<![A-Za-z0-9])(revision|workspaceRevision) = "sha256:[0-9a-f]{64}"',
+                "`$1 = $value")
         }
         if ($expected -ceq $text) { continue }
         $relative = $observation.FullName.Substring($caseDirectory.Length).TrimStart('\', '/')

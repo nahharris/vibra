@@ -31,22 +31,22 @@ use @std.fs.RelativePath enduse\n\nuse @std.io.StdoutText enduse\n\n\
 use @std.process.ExitCode enduse\n\n\
 proc main\n  takes {args: EnvReadArgs notes: {reader: DirReadText} out: StdoutText}\n  \
 returns code: ExitCode\n  performs {EnvReadArgs DirReadText StdoutText}\n  do\n    \
-let Result.ok(value: path) be RelativePath([\"a.txt\"]) endlet\n    \
-let Result.ok(value: text) be await DirReadText.read(notes.reader path) else\n      \
+let Result.ok(value = path) be RelativePath([\"a.txt\"]) endlet\n    \
+let Result.ok(value = text) be await DirReadText.read(notes.reader path) else\n      \
 return ExitCode(1u8)\n    endlet\n    \
 let _ be await StdoutText.write(out text) endlet\n    return ExitCode(0u8)\nendproc\n";
 
 /// The project of [`ENTRY`].
-const BIN: &str = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} \
-targets: [{name: @app kind: @bin root: \"src/app\" entry: @app.main.main \
-effects: [@std.env.EnvReadArgs @std.fs.DirReadText @std.io.StdoutText] \
-grants: [@args: {provider: @host.env.args resource: {kind: @processArguments} after: []} \
-@notes.reader: {provider: @host.fs.directory resource: {kind: @argumentPath index: 0u64 \
-source: @args} policy: {format: @scopePolicy.v1 family: @filesystem expression: \
-{kind: @fileRule root: @notes.reader prefix: [] depth: @tree actions: [@read] \
-names: {kind: @suffix value: \".txt\"}}} after: [@args]} \
-@out: {provider: @host.io.stdout resource: {kind: @processStream} after: []}]}] \
-dependencies: [:]}";
+const BIN: &str = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} \
+targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main \
+effects = [@std.env.EnvReadArgs @std.fs.DirReadText @std.io.StdoutText] \
+grants = [@args = {provider = @host.env.args resource = {kind = @processArguments} after = []} \
+@notes.reader: {provider = @host.fs.directory resource = {kind = @argumentPath index = 0u64 \
+source = @args} policy = {format = @scopePolicy.v1 family = @filesystem expression = \
+{kind = @fileRule root = @notes.reader prefix = [] depth = @tree actions = [@read] \
+names = {kind = @suffix value = \".txt\"}}} after = [@args]} \
+@out = {provider = @host.io.stdout resource = {kind = @processStream} after = []}]}] \
+dependencies = [=]}";
 
 /// A tree of `project` and the module `main.vib` of text `text`, captured.
 fn captured(label: &str, project: &str, text: &str) -> (TempDir, WorkspaceCapture) {
@@ -277,7 +277,7 @@ fn every_binding_policy_is_under_policies() {
             panic!("not a document: {document:?}");
         };
         assert!(
-            document.starts_with("{format: @scopePolicy.v1 "),
+            document.starts_with("{format = @scopePolicy.v1 "),
             "{document}"
         );
         assert_eq!(&sha256(document.as_bytes()), hash);

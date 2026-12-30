@@ -7,7 +7,7 @@ type Naturals of U64
       returns step: Option({Item Self})
       do
         let Naturals(n) be value endlet
-        return Option.some(value: {n Naturals(U64.add(n 1u64))})
+        return Option.some(value = {n Naturals(U64.add(n 1u64))})
     endfn
   endimpl
 endtype

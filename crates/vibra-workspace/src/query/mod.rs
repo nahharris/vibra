@@ -485,7 +485,7 @@ mod tests {
         let tree = Tree::new(&[
             (
                 "project.vibon",
-                "{format: @project.v2 package: {name: \"a\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}",
+                "{format = @project.v2 package = {name = \"a\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}",
             ),
             (
                 "src/app/main.vib",

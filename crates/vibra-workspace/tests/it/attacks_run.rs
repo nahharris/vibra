@@ -287,8 +287,8 @@ mod on_disk {
     /// The world of the copy rows: `/in` and `/out`, and `extra` files.
     fn copy_world(files: &str, args: &str) -> String {
         format!(
-            "{{format: @hostWorld.v2 directories: [\"/in\" \"/out\"] files: [{files}] \
-             args: [{args}]}}"
+            "{{format = @hostWorld.v2 directories = [\"/in\" \"/out\"] files = [{files}] \
+             args = [{args}]}}"
         )
     }
 
@@ -360,7 +360,7 @@ mod on_disk {
             return;
         }
         let mut attack = Attack::new(&copy_world(
-            &format!("\"/in/longsecretname.dat\": \"{SECRET}\""),
+            &format!("\"/in/longsecretname.dat\" = \"{SECRET}\""),
             "\"/in\"",
         ));
         let short = match short_name(&attack.root.join("in").join("longsecretname.dat"))
@@ -374,7 +374,7 @@ mod on_disk {
         attack.materialized.arguments.push(short.clone().into());
         let document = copy_project(
             "",
-            &format!("{{kind: @exact names: [\"{short}\"]}}"),
+            &format!("{{kind = @exact names = [\"{short}\"]}}"),
             "",
             "out",
             "@create @replace",
@@ -421,7 +421,7 @@ mod on_disk {
             return;
         }
         let attack = Attack::new(&copy_world(
-            "\"/in/a.txt\": \"new text\"",
+            "\"/in/a.txt\" = \"new text\"",
             "\"/in\" \"a.txt\"",
         ));
         let target = attack.outside.join("target.txt");
@@ -450,7 +450,7 @@ mod on_disk {
             return;
         }
         let attack = Attack::new(&copy_world(
-            "\"/in/a.txt\": \"new text\" \"/out/a.txt\": \"old text\"",
+            "\"/in/a.txt\" = \"new text\" \"/out/a.txt\" = \"old text\"",
             "\"/in\" \"a.txt\"",
         ));
         let document = copy_project("", TXT, "", "out", "@create");
@@ -471,7 +471,7 @@ mod on_disk {
             return;
         }
         let attack =
-            Attack::new("{format: @hostWorld.v2 directories: [\"/dest/out\"]}");
+            Attack::new("{format = @hostWorld.v2 directories = [\"/dest/out\"]}");
         if let Err(reason) = case_insensitive(&attack.root.join("dest")) {
             say!("NOT RUN {row}: {reason}");
             return;
@@ -480,7 +480,7 @@ mod on_disk {
             "@std.fs.DirWriteText",
             &file_rule(
                 "@dest",
-                "{kind: @fixedPath path: \"dest\"}",
+                "{kind = @fixedPath path = \"dest\"}",
                 "\"OUT\"",
                 "@create",
                 ANY_NAME,
@@ -494,9 +494,9 @@ proc main
   returns code: ExitCode
   performs {{DirWriteText}}
   do
-    let Result.ok(value: path) be RelativePath([\"OUT\" \"n.txt\"]) endlet
+    let Result.ok(value = path) be RelativePath([\"OUT\" \"n.txt\"]) endlet
     match await DirWriteText.write(dest path \"x\")
-      case Result.err(error: error)
+      case Result.err(error = error)
         return ExitCode(U8.add(10u8 readCode(error)))
       case _
         return ExitCode(0u8)
@@ -530,7 +530,7 @@ endproc
     /// it. Codes: 0 read; 3 no `go`; 4 `ready` not written; a read error its
     /// `readCode`.
     fn read_after_handshake() -> (String, String) {
-        let ctl = "{kind: @fixedPath path: \"ctl\"}";
+        let ctl = "{kind = @fixedPath path = \"ctl\"}";
         let document = project(
             "@std.fs.DirReadText @std.fs.DirWriteText @std.io.StdoutText",
             &format!(
@@ -539,7 +539,7 @@ endproc
                 file_rule("@ctlWrite", ctl, "", "@create", ANY_NAME, "after: []"),
                 file_rule(
                     "@source",
-                    "{kind: @fixedPath path: \"in\"}",
+                    "{kind = @fixedPath path = \"in\"}",
                     "",
                     "@read",
                     ANY_NAME,
@@ -555,7 +555,7 @@ proc wait
   performs {{DirReadText}}
   do
     match await DirReadText.read(ctlRead go)
-      case Result.ok(value: _)
+      case Result.ok(value = _)
         return true
       case _
         match left
@@ -572,10 +572,10 @@ proc main
   returns code: ExitCode
   performs {{DirReadText DirWriteText StdoutText}}
   do
-    let Result.ok(value: ready) be RelativePath([\"ready\"]) endlet
-    let Result.ok(value: go) be RelativePath([\"go\"]) endlet
-    let Result.ok(value: path) be RelativePath([\"a.txt\"]) endlet
-    let Result.ok(value: _) be await DirWriteText.write(ctlWrite ready \"1\") else
+    let Result.ok(value = ready) be RelativePath([\"ready\"]) endlet
+    let Result.ok(value = go) be RelativePath([\"go\"]) endlet
+    let Result.ok(value = path) be RelativePath([\"a.txt\"]) endlet
+    let Result.ok(value = _) be await DirWriteText.write(ctlWrite ready \"1\") else
       return ExitCode(4u8)
     endlet
     match await wait(ctlRead go 20000u32)
@@ -583,10 +583,10 @@ proc main
         return ExitCode(3u8)
       case _
         match await DirReadText.read(source path)
-          case Result.ok(value: text)
+          case Result.ok(value = text)
             let _ be await StdoutText.write(out text) endlet
             return ExitCode(0u8)
-          case Result.err(error: error)
+          case Result.err(error = error)
             return ExitCode(readCode(error))
         endmatch
     endmatch
@@ -611,7 +611,7 @@ endproc
             return;
         }
         let attack = Attack::new(
-            "{format: @hostWorld.v2 directories: [\"/ctl\"] files: [\"/in/a.txt\": \"original\"]}",
+            "{format = @hostWorld.v2 directories = [\"/ctl\"] files = [\"/in/a.txt\" = \"original\"]}",
         );
         let root = attack.root.clone();
         let replaced = std::sync::Mutex::new(None);
@@ -654,7 +654,7 @@ endproc
         }
         let attack = Attack::new(&copy_world(
             &format!(
-                "\"/in/reports/a.txt\": \"report\" \"/in/reportsOld/a.txt\": \"{SECRET}\""
+                "\"/in/reports/a.txt\" = \"report\" \"/in/reportsOld/a.txt\" = \"{SECRET}\""
             ),
             "\"/in\" \"reportsOld\" \"a.txt\"",
         ));
@@ -681,7 +681,7 @@ endproc
                 "@out: {STDOUT} {}",
                 file_rule(
                     "@source",
-                    "{kind: @fixedPath path: \"in\"}",
+                    "{kind = @fixedPath path = \"in\"}",
                     "",
                     "@read",
                     ANY_NAME,
@@ -700,17 +700,17 @@ endproc
         return seen
       case _
         let mark be match await DirReadText.read(source path)
-          case Result.ok(value: \"inside\")
+          case Result.ok(value = \"inside\")
             \"i\"
-          case Result.ok(value: _)
+          case Result.ok(value = _)
             \"x\"
-          case Result.err(error: FsError.denied())
+          case Result.err(error = FsError.denied())
             \"d\"
-          case Result.err(error: FsError.notFound())
+          case Result.err(error = FsError.notFound())
             \"n\"
-          case Result.err(error: FsError.notADirectory())
+          case Result.err(error = FsError.notADirectory())
             \"t\"
-          case Result.err(error: FsError.invalidPath())
+          case Result.err(error = FsError.invalidPath())
             \"p\"
           case _
             \"e\"
@@ -724,7 +724,7 @@ proc main
   returns code: ExitCode
   performs {{DirReadText StdoutText}}
   do
-    let Result.ok(value: path) be RelativePath([\"sub\" \"a.txt\"]) endlet
+    let Result.ok(value = path) be RelativePath([\"sub\" \"a.txt\"]) endlet
     let marks be await reads(source path 1000u32 \"\") endlet
     let _ be await StdoutText.write(out marks) endlet
     return ExitCode(0u8)
@@ -759,7 +759,7 @@ endproc
             return;
         }
         let attack = Attack::new(
-            "{format: @hostWorld.v2 files: [\"/in/sub/a.txt\": \"inside\"]}",
+            "{format = @hostWorld.v2 files = [\"/in/sub/a.txt\" = \"inside\"]}",
         );
         let target = attack.outside.join("sub");
         fs::create_dir(&target).expect("the outside directory");
@@ -818,7 +818,7 @@ endproc
         }
         for names in ["\"..\" \"x\"", "\"C:\\\\x\"", "\"\\\\\\\\?\\\\C:\\\\x\""] {
             let attack = Attack::new(&copy_world(
-                &format!("\"/in/x\": \"{SECRET}\""),
+                &format!("\"/in/x\" = \"{SECRET}\""),
                 &format!("\"/in\" {names}"),
             ));
             let ran = attack.run(&copy_default(), &copy_program());

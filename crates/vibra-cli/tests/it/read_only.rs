@@ -34,7 +34,7 @@ const LINES: &[&[&str]] = &[
     &[
         "edit",
         "plan",
-        "[{kind: @replace subject: @gate.tally.title.do text: \"return name\"}]",
+        "[{kind = @replace subject = @gate.tally.title.do text = \"return name\"}]",
     ],
     &["edit", "rename", "@gate.tally.title", "heading"],
     &["edit", "imports", "src/gate/tally.vib"],

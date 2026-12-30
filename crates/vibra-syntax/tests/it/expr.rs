@@ -202,7 +202,7 @@ fn nullary_and_value() {
 #[test]
 fn labelled_arguments_keep_their_order() {
     let document =
-        accepted("let u: User be User(id: UserId(1u64) name: \"Ada\") endlet");
+        accepted("let u: User be User(id = UserId(1u64) name = \"Ada\") endlet");
     let value = values(&document)[0].value().unwrap();
     let [Suffix::Call(arguments)] =
         <[Suffix<'_>; 1]>::try_from(postfix(&value).suffixes()).unwrap()
@@ -236,7 +236,7 @@ fn field_path() {
 #[test]
 fn products() {
     let document = accepted(
-        "let t: {Str U64} be {\"Ada\" 42u64} endlet\nlet r: {name: Str id: U64} be {name: \"Ada\" id: 42u64} endlet",
+        "let t: {Str U64} be {\"Ada\" 42u64} endlet\nlet r: {name: Str id: U64} be {name = \"Ada\" id = 42u64} endlet",
     );
     let lets = values(&document);
     let tuple = lets[0].value().unwrap();
@@ -254,7 +254,7 @@ fn products() {
 #[test]
 fn collections() {
     let document = accepted(
-        "let l: List(I32) be [1i32 2i32] endlet\nlet d: Dict(Str Str) be [\"name\": \"Ada\" \"role\": \"dev\"] endlet\nlet e: Dict(Str Str) be [:] endlet\nlet z: List(I32) be [] endlet",
+        "let l: List(I32) be [1i32 2i32] endlet\nlet d: Dict(Str Str) be [\"name\" = \"Ada\" \"role\" = \"dev\"] endlet\nlet e: Dict(Str Str) be [=] endlet\nlet z: List(I32) be [] endlet",
     );
     let primaries: Vec<Primary<'_>> = values(&document)
         .iter()
@@ -269,19 +269,19 @@ fn collections() {
 #[test]
 fn a_mixed_brace_or_bracket_form_is_invalid_over_the_form() {
     assert_eq!(
-        diagnostics("let r: {name: Str} be {name: \"Ada\" 1u8} endlet"),
-        [(SyntaxInvalidForm, 22, 39)]
+        diagnostics("let r: {name: Str} be {name = \"Ada\" 1u8} endlet"),
+        [(SyntaxInvalidForm, 22, 40)]
     );
     assert_eq!(
-        diagnostics("let r: {Str} be {\"Ada\" name: 1u8} endlet"),
-        [(SyntaxInvalidForm, 16, 33)]
+        diagnostics("let r: {Str} be {\"Ada\" name = 1u8} endlet"),
+        [(SyntaxInvalidForm, 16, 34)]
     );
     assert_eq!(
-        diagnostics("let d: Dict(Str Str) be [\"a\": \"b\" \"c\"] endlet"),
-        [(SyntaxInvalidForm, 24, 38)]
+        diagnostics("let d: Dict(Str Str) be [\"a\" = \"b\" \"c\"] endlet"),
+        [(SyntaxInvalidForm, 24, 39)]
     );
     assert_eq!(
-        diagnostics("let d: Dict(Str Str) be [: \"c\"] endlet"),
+        diagnostics("let d: Dict(Str Str) be [= \"c\"] endlet"),
         [(SyntaxInvalidForm, 24, 31)]
     );
 }
@@ -315,7 +315,7 @@ fn if_expression() {
 #[test]
 fn match_arms_end_at_the_next_case() {
     let document = accepted(
-        "let n: U64 be match value\n  case Option.some(value: text)\n    Str.length(text)\n  case Option.none()\n    0u64\nendmatch endlet",
+        "let n: U64 be match value\n  case Option.some(value = text)\n    Str.length(text)\n  case Option.none()\n    0u64\nendmatch endlet",
     );
     let value = values(&document)[0].value().unwrap();
     let Some(Primary::Match(view)) = postfix(&value).primary() else {
@@ -384,7 +384,7 @@ fn do_block() {
 #[test]
 fn let_else() {
     let document = accepted(
-        "let n: I32 be do\n  let Option.some(value: head) be items(0u64) else\n    return 0i32\n  endlet\n  head\nenddo endlet",
+        "let n: I32 be do\n  let Option.some(value = head) be items(0u64) else\n    return 0i32\n  endlet\n  head\nenddo endlet",
     );
     let value = values(&document)[0].value().unwrap();
     let Some(Primary::Do(view)) = postfix(&value).primary() else {
@@ -533,7 +533,7 @@ fn a_paren_where_an_expression_is_expected_is_invalid_once() {
 
 #[test]
 fn a_reserved_label_is_recovered() {
-    let document = source("let u: User be User(role: 1u8) endlet");
+    let document = source("let u: User be User(role = 1u8) endlet");
     assert_eq!(codes(document.diagnostics()), [(NameReservedLabel, 20, 24)]);
     let value = values(&document)[0].value().unwrap();
     let [Suffix::Call(arguments)] =
@@ -545,7 +545,7 @@ fn a_reserved_label_is_recovered() {
     assert_eq!(label.text(), "role");
     assert!(label.is_reserved());
     assert_eq!(
-        diagnostics("let r: R be {doc: 1u8} endlet"),
+        diagnostics("let r: R be {doc = 1u8} endlet"),
         [(NameReservedLabel, 13, 16)]
     );
 }
@@ -574,9 +574,12 @@ fn a_reserved_opener_or_closer_as_a_label_is_one_reserved_label() {
         "be",
     ] {
         for (template, prefix) in [
-            ("let x: U8 be f(W: 0u8) endlet", "let x: U8 be f("),
-            ("let x: R be {W: 0u8} endlet", "let x: R be {"),
-            ("let x: R be {a: 1u8 W: 0u8} endlet", "let x: R be {a: 1u8 "),
+            ("let x: U8 be f(W = 0u8) endlet", "let x: U8 be f("),
+            ("let x: R be {W = 0u8} endlet", "let x: R be {"),
+            (
+                "let x: R be {a = 1u8 W = 0u8} endlet",
+                "let x: R be {a = 1u8 ",
+            ),
             ("type A of {W: U8} endtype", "type A of {"),
             ("type A of Iter(W: U8) endtype", "type A of Iter("),
             (
@@ -584,11 +587,11 @@ fn a_reserved_opener_or_closer_as_a_label_is_one_reserved_label() {
                 "fn f labelled {",
             ),
             (
-                "let x: U8 be match v case P(W: q) 0u8 endmatch endlet",
+                "let x: U8 be match v case P(W = q) 0u8 endmatch endlet",
                 "let x: U8 be match v case P(",
             ),
             (
-                "let x: U8 be match v case {W: q} 0u8 endmatch endlet",
+                "let x: U8 be match v case {W = q} 0u8 endmatch endlet",
                 "let x: U8 be match v case {",
             ),
         ] {
@@ -602,7 +605,7 @@ fn a_reserved_opener_or_closer_as_a_label_is_one_reserved_label() {
             );
         }
     }
-    let document = source("let x: U8 be f(if: 0u8) endlet");
+    let document = source("let x: U8 be f(if = 0u8) endlet");
     let value = values(&document)[0].value().unwrap();
     let [Suffix::Call(arguments)] =
         <[Suffix<'_>; 1]>::try_from(postfix(&value).suffixes()).unwrap()
@@ -626,7 +629,7 @@ fn a_reserved_opener_or_closer_as_a_label_is_one_reserved_label() {
     assert_eq!(diagnostics(text), [(NameReservedDeclaration, 13, 18)]);
     // A closer before `:` still closes its construct: a dict key may be an
     // `if`.
-    accepted("let d: Dict(U8 U8) be [if c then 1u8 else 2u8 endif: 0u8] endlet");
+    accepted("let d: Dict(U8 U8) be [if c then 1u8 else 2u8 endif = 0u8] endlet");
 }
 
 /// A module value whose value is a `match` over `v` with one arm per
@@ -647,12 +650,12 @@ fn patterns() {
         "\"a\"",
         "'x'",
         "@ok",
-        "Lookup.found(value: v)",
-        "User(name: n)",
+        "Lookup.found(value = v)",
+        "User(name = n)",
         "Celsius(c)",
         "Pair(a b)",
         "{p q}",
-        "{name: p}",
+        "{name = p}",
         "[p q]",
     ]);
     let document = accepted(&text);
@@ -722,20 +725,20 @@ fn patterns() {
 
 #[test]
 fn a_mixed_constructor_pattern_is_invalid_over_its_form() {
-    let text = match_text(&["User(n id: i)"]);
+    let text = match_text(&["User(n id = i)"]);
     let start = text.find("(n id").unwrap();
-    assert_eq!(diagnostics(&text), [(SyntaxInvalidForm, start, start + 9)]);
-    let text = match_text(&["{n id: i}"]);
+    assert_eq!(diagnostics(&text), [(SyntaxInvalidForm, start, start + 10)]);
+    let text = match_text(&["{n id = i}"]);
     let start = text.find("{n id").unwrap();
-    assert_eq!(diagnostics(&text), [(SyntaxInvalidForm, start, start + 9)]);
-    let text = match_text(&["[id: i]"]);
+    assert_eq!(diagnostics(&text), [(SyntaxInvalidForm, start, start + 10)]);
+    let text = match_text(&["[id = i]"]);
     let start = text.find("[id").unwrap();
-    assert_eq!(diagnostics(&text), [(SyntaxInvalidForm, start, start + 7)]);
+    assert_eq!(diagnostics(&text), [(SyntaxInvalidForm, start, start + 8)]);
 }
 
 #[test]
 fn a_reserved_binder_is_recovered() {
-    let text = match_text(&["Lookup.found(value: where)"]);
+    let text = match_text(&["Lookup.found(value = where)"]);
     let document = source(&text);
     let at = text.find("where").unwrap();
     assert_eq!(
@@ -754,7 +757,7 @@ fn a_reserved_binder_is_recovered() {
         panic!("a binder");
     };
     assert!(binder.segments()[0].is_reserved());
-    let text = match_text(&["{then: p}"]);
+    let text = match_text(&["{then = p}"]);
     let at = text.find("then").unwrap();
     assert_eq!(diagnostics(&text), [(NameReservedLabel, at, at + 4)]);
     let text = "let n: U8 be do let enddo be 1u8 endlet 0u8 enddo endlet";

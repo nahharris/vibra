@@ -199,7 +199,7 @@ fn a_takes_brace_holds_patterns_before_each_colon_and_types_after() {
 
 #[test]
 fn a_body_holds_expressions_and_its_let_and_case_patterns() {
-    let text = "fn f takes {x: Option(I32)} returns r: I32 do\n  let Some(v): I32 be g(k: x) else return 0i32 endlet\n  match x case Some(y) return y endmatch\nendfn\n";
+    let text = "fn f takes {x: Option(I32)} returns r: I32 do\n  let Some(v): I32 be g(k = x) else return 0i32 endlet\n  match x case Some(y) return y endmatch\nendfn\n";
     let document = source(text);
     let category = |needle: &str, nth: usize| {
         record(&document, offset_of(text, needle, nth, 0)).category()
@@ -209,7 +209,7 @@ fn a_body_holds_expressions_and_its_let_and_case_patterns() {
     assert_eq!(category("v)", 0), Category::Pattern);
     assert_eq!(category("I32 be", 0), Category::Type);
     assert_eq!(category("g(", 0), Category::Expression);
-    assert_eq!(category("k:", 0), Category::Expression);
+    assert_eq!(category("k =", 0), Category::Expression);
     assert_eq!(category("0i32", 0), Category::Expression);
     assert_eq!(category("match", 0), Category::Expression);
     assert_eq!(category("Some(y)", 0), Category::Pattern);
@@ -368,7 +368,7 @@ fn a_tag_section_admits_its_tag_set() {
 
 #[test]
 fn a_data_document_is_data_fields() {
-    let text = "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"}}\n";
+    let text = "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"}}\n";
     let document = parse_data(Some("project.vibon"), text.as_bytes());
     let name = offset_of(text, "name", 0, 1);
     let structural = record(&document, name);

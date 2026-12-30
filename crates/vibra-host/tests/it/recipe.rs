@@ -19,9 +19,9 @@ use crate::support::name;
 /// A `.txt` read policy rooted at `root`, as the chapter's example writes it.
 fn text_policy(root: &str) -> Policy {
     let text = format!(
-        "{{format: @scopePolicy.v1 family: @filesystem expression: {{kind: @fileRule \
-         root: {root} prefix: [] depth: @tree actions: [@read] names: {{kind: @suffix \
-         value: \".txt\"}}}}}}"
+        "{{format = @scopePolicy.v1 family = @filesystem expression = {{kind = @fileRule \
+         root = {root} prefix = [] depth = @tree actions = [@read] names = {{kind = @suffix \
+         value = \".txt\"}}}}}}"
     );
     decode(text.as_bytes()).expect("the policy decodes")
 }
@@ -519,15 +519,14 @@ fn the_order_recomputes_readiness_after_each_leaf() {
 fn a_recipe_with_reordered_policy_items_has_one_identity() {
     let policy = |items: &str| {
         let text = format!(
-            "{{format: @scopePolicy.v1 family: @filesystem expression: {{kind: @anyOf \
-             items: [{items}]}}}}"
+            "{{format = @scopePolicy.v1 family = @filesystem expression = {{kind = @anyOf \
+             items = [{items}]}}}}"
         );
         decode(text.as_bytes()).expect("the policy decodes")
     };
-    let read = "{kind: @fileRule root: @notes prefix: [] depth: @tree actions: [@read] \
-                names: {kind: @anyName}}";
-    let list =
-        "{kind: @directoryRule root: @notes prefix: [] depth: @tree actions: [@list]}";
+    let read = "{kind = @fileRule root = @notes prefix = [] depth = @tree actions = [@read] \
+                names = {kind = @anyName}}";
+    let list = "{kind = @directoryRule root = @notes prefix = [] depth = @tree actions = [@list]}";
     let first = policy(&format!("{read} {list}"));
     let second = policy(&format!("{list} {read}"));
     let resource = Resource::FixedPath {
@@ -569,10 +568,10 @@ fn the_chapters_example_recipes_have_these_bytes_and_identities() {
             &limits,
             &after
         ),
-        "{provider: @host.fs.directory resource: {kind: @argumentPath index: 0u64 source: \
-         @args} policy: {format: @scopePolicy.v1 family: @filesystem expression: {kind: \
-         @fileRule root: @notes prefix: [] depth: @tree actions: [@read] names: {kind: \
-         @suffix value: \".txt\"}}} after: [@args]}"
+        "{provider = @host.fs.directory resource = {kind = @argumentPath index = 0u64 source = \
+         @args} policy = {format = @scopePolicy.v1 family = @filesystem expression = {kind = \
+         @fileRule root = @notes prefix = [] depth = @tree actions = [@read] names = {kind = \
+         @suffix value = \".txt\"}}} after = [@args]}"
     );
     // Computed outside the crate: the SHA-256 of `vibraRecipeIdentityV2`, a
     // zero byte, and the bytes above.
@@ -584,7 +583,7 @@ fn the_chapters_example_recipes_have_these_bytes_and_identities() {
             &limits,
             &after
         ),
-        "sha256:6b727fa409b44c5e10beac220765d1eb5dd3ca200bfbe4ec3bfb6d9ee4e6ce87"
+        "sha256:5bca518b479510a4b35d6013234bb87fe657954c92175fdd87b127c7311f19df"
     );
     assert_eq!(
         recipe_identity(
@@ -594,7 +593,7 @@ fn the_chapters_example_recipes_have_these_bytes_and_identities() {
             &limits,
             &[]
         ),
-        "sha256:1da163cfe646db833307d96150a8d84b55afedc0fc64b1d877032060500275ff"
+        "sha256:6c9b772f5c276cbdcd2b000183d2e2c1253005bbad2a46a0dd7c2912e1d951cd"
     );
     assert_eq!(
         recipe_identity(
@@ -604,7 +603,7 @@ fn the_chapters_example_recipes_have_these_bytes_and_identities() {
             &limits,
             &[]
         ),
-        "sha256:c04d73b45a27fb886443acf450affe9dabbb976b10970e5fbcb0728e6d591fcb"
+        "sha256:bc9cfe0bf5e2ac24425de837e768594f0b6e88f4fb2964e74466e3c151e6e0a2"
     );
 }
 
@@ -625,8 +624,8 @@ fn the_identity_covers_the_limits_and_after() {
             &bounded,
             &[]
         ),
-        "{provider: @host.io.stdout resource: {kind: @processStream} limits: \
-         {invocations: 5u64 outputBytes: 10u64} after: []}"
+        "{provider = @host.io.stdout resource = {kind = @processStream} limits = \
+         {invocations = 5u64 outputBytes = 10u64} after = []}"
     );
     let base = recipe_identity(
         Provider::FsDirectory,
@@ -664,23 +663,23 @@ fn the_resource_records_write_kind_first() {
             Resource::FixedPath {
                 path: "C:\\data".to_owned(),
             },
-            "{kind: @fixedPath path: \"C:\\\\data\"}",
+            "{kind = @fixedPath path = \"C:\\\\data\"}",
         ),
         (
             Resource::VariablePath {
                 name: "HOME".to_owned(),
                 source: name("@vars"),
             },
-            "{kind: @variablePath name: \"HOME\" source: @vars}",
+            "{kind = @variablePath name = \"HOME\" source = @vars}",
         ),
         (
             Resource::VariableSet {
                 names: vec!["TMP".to_owned(), "HOME".to_owned()],
             },
-            "{kind: @variableSet names: [\"TMP\" \"HOME\"]}",
+            "{kind = @variableSet names = [\"TMP\" \"HOME\"]}",
         ),
-        (Resource::SystemClock, "{kind: @systemClock}"),
-        (Resource::SystemRandom, "{kind: @systemRandom}"),
+        (Resource::SystemClock, "{kind = @systemClock}"),
+        (Resource::SystemRandom, "{kind = @systemRandom}"),
     ];
     for (resource, bytes) in cases {
         assert_eq!(resource.canonical_bytes(), bytes);

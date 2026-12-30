@@ -75,8 +75,8 @@ pub(crate) const P: &str = "V2-TOOL-edit-replace-body";
 /// `cents`, in `money/src/money/` and `src/app/`.
 fn two_directories() -> Vec<Operation> {
     decode_operations_operand(
-        "[{kind: @replace subject: @app.math.double.do text: \"return I32.mul(n 2i32)\"} \
-         {kind: @replace subject: @money.cents.cents.do text: \"return 200i32\"}]",
+        "[{kind = @replace subject = @app.math.double.do text = \"return I32.mul(n 2i32)\"} \
+         {kind = @replace subject = @money.cents.cents.do text = \"return 200i32\"}]",
     )
     .expect("operations")
 }
@@ -84,8 +84,8 @@ fn two_directories() -> Vec<Operation> {
 /// The one-directory plan: two documents of `src/app/`.
 fn one_directory() -> Vec<Operation> {
     decode_operations_operand(
-        "[{kind: @replace subject: @app.math.double.do text: \"return I32.mul(n 2i32)\"} \
-         {kind: @replace subject: @app.io.copy.do text: \"return 1i32\"}]",
+        "[{kind = @replace subject = @app.math.double.do text = \"return I32.mul(n 2i32)\"} \
+         {kind = @replace subject = @app.io.copy.do text = \"return 1i32\"}]",
     )
     .expect("operations")
 }
@@ -507,9 +507,9 @@ fn atk_edit_apply_directory_flush_failed() {
 /// moved first, and a pinned test helper of the root.
 fn between_moves() -> Vec<Operation> {
     decode_operations_operand(
-        "[{kind: @replace subject: @gatePure.paths.logName.do \
-         text: \"return Str.concat(name \\\".text\\\")\"} \
-         {kind: @replace subject: @tests.helpers.label.do text: \"return \\\"labels\\\"\"}]",
+        "[{kind = @replace subject = @gatePure.paths.logName.do \
+         text = \"return Str.concat(name \\\".text\\\")\"} \
+         {kind = @replace subject = @tests.helpers.label.do text = \"return \\\"labels\\\"\"}]",
     )
     .expect("operations")
 }
@@ -517,8 +517,8 @@ fn between_moves() -> Vec<Operation> {
 /// The first document of [`between_moves`] alone.
 fn first_move_only() -> Vec<Operation> {
     decode_operations_operand(
-        "[{kind: @replace subject: @gatePure.paths.logName.do \
-         text: \"return Str.concat(name \\\".text\\\")\"}]",
+        "[{kind = @replace subject = @gatePure.paths.logName.do \
+         text = \"return Str.concat(name \\\".text\\\")\"}]",
     )
     .expect("operations")
 }
@@ -1036,8 +1036,8 @@ fn atk_edit_apply_observations_replayed() {
 fn dependency_undeclared() -> (TempDir, Vec<Operation>) {
     let tree = case_tree(P);
     let project = tree.read("project.vibon").replace(
-        "dependencies: [\"money\": {kind: @path path: \"money\"}]",
-        "dependencies: [:]",
+        "dependencies = [\"money\" = {kind = @path path = \"money\"}]",
+        "dependencies = [=]",
     );
     tree.write("project.vibon", &project);
     tree.write(
@@ -1045,7 +1045,7 @@ fn dependency_undeclared() -> (TempDir, Vec<Operation>) {
         "fn one returns r: I32 do return 1i32 endfn\n",
     );
     let operations = decode_operations_operand(
-        "[{kind: @insert subject: @\"project.vibon\".dependencies text: \"\\\"money\\\": {kind: @path path: \\\"money\\\"}\"}]",
+        "[{kind = @insert subject = @\"project.vibon\".dependencies text = \"\\\"money\\\" = {kind = @path path = \\\"money\\\"}\"}]",
     )
     .expect("operations");
     (tree, operations)
@@ -1882,7 +1882,7 @@ fn atk_edit_apply_incomplete_capture() {
     let original = tree.read("project.vibon");
     let identity = approval_identity(tree.path());
     let broken = decode_operations_operand(
-        "[{kind: @replace subject: @\"project.vibon\".package.name text: \"1u8\"}]",
+        "[{kind = @replace subject = @\"project.vibon\".package.name text = \"1u8\"}]",
     )
     .expect("operations");
     let outcome = write_with(tree.path(), &broken, &pinned(&identity));
@@ -1912,7 +1912,7 @@ fn atk_edit_apply_incomplete_capture() {
     assert!(!capture.diagnostics().is_empty());
 
     let restore = decode_operations_operand(&format!(
-        "[{{kind: @replace subject: @\"project.vibon\" text: {}}}]",
+        "[{{kind = @replace subject = @\"project.vibon\" text = {}}}]",
         vibon_string(&original)
     ))
     .expect("operations");

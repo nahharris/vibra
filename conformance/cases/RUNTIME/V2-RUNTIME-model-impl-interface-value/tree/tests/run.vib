@@ -12,4 +12,4 @@ endtype
 
 fn widen takes {clock: Clock} returns same: Clock do return clock endfn
 
-test "value" performs {Clock} do assert.equal(7i64 await Clock.now(widen(Counter(ticks: 0i64)))) endtest
+test "value" performs {Clock} do assert.equal(7i64 await Clock.now(widen(Counter(ticks = 0i64)))) endtest

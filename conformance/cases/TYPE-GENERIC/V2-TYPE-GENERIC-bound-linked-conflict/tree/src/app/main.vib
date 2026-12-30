@@ -11,8 +11,8 @@ fn largest(T I)
   given {T: Ordered I: Iter(Item: T)}
   do
     match Iter.next(items)
-      case Option.some(value: {first rest})
-        return Option.some(value: largestFrom(first rest))
+      case Option.some(value = {first rest})
+        return Option.some(value = largestFrom(first rest))
       case Option.none()
         return Option.none()
     endmatch
@@ -24,7 +24,7 @@ fn largestFrom(T I)
   given {T: Ordered I: Iter(Item: T)}
   do
     match Iter.next(items)
-      case Option.some(value: {item rest})
+      case Option.some(value = {item rest})
         return largestFrom(Ordered.max(best item) rest)
       case Option.none()
         return best

@@ -25,7 +25,7 @@ fn subject() -> Value {
 fn shown() -> Value {
     json!({
         "subject": subject(),
-        "value": "{format: @value.v2 typeInfo: @i32 value: 42i32}",
+        "value": "{format = @value.v2 typeInfo = @i32 value = 42i32}",
         "observationError": null
     })
 }
@@ -165,7 +165,7 @@ fn a_limited_envelope_carries_the_empty_or_the_exhausted_payload() {
             kind: "@fn".to_owned(),
             canonical: CANONICAL.to_owned(),
         }),
-        value: Some("{format: @value.v2 typeInfo: @i32 value: 42i32}".to_owned()),
+        value: Some("{format = @value.v2 typeInfo = @i32 value = 42i32}".to_owned()),
         observation_error: None,
     }));
     validate_command_result(&serde_json::to_value(&answered).expect("encodes"))

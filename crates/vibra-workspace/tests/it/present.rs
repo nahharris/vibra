@@ -103,11 +103,11 @@ fn atk_approve_presents_every_rule() {
     assert_eq!(reader.provider, "@host.fs.directory");
     assert_eq!(
         reader.resource,
-        "{kind: @argumentPath index: 0u64 source: @args}"
+        "{kind = @argumentPath index = 0u64 source = @args}"
     );
-    let document = "{format: @scopePolicy.v1 family: @filesystem expression: \
-                    {kind: @fileRule root: @notes.reader prefix: [] depth: @children \
-                    actions: [@read] names: {kind: @suffix value: \".txt\"}}}";
+    let document = "{format = @scopePolicy.v1 family = @filesystem expression = \
+                    {kind = @fileRule root = @notes.reader prefix = [] depth = @children \
+                    actions = [@read] names = {kind = @suffix value = \".txt\"}}}";
     assert_eq!(reader.terms.as_deref(), Some(document));
     assert_eq!(reader.policy, sha(document.as_bytes()));
     assert_eq!(reader.rules.len(), 1, "one rule: {:?}", reader.rules);
@@ -118,7 +118,7 @@ fn atk_approve_presents_every_rule() {
         assert!(binding.limits.is_unbounded(), "{}", binding.leaf);
     }
     let logs = &presentation.bindings[1];
-    assert_eq!(logs.resource, "{kind: @fixedPath path: \"logs\"}");
+    assert_eq!(logs.resource, "{kind = @fixedPath path = \"logs\"}");
     assert_eq!(logs.source, None);
     assert!(logs.after.is_empty());
     let out = &presentation.bindings[4];
@@ -308,7 +308,7 @@ fn atk_approve_candidate_identity() {
     let candidate = approval_document(&presentation, &snapshot).expect("a candidate");
     let bytes = candidate.canonical_bytes();
     assert!(!bytes.contains('\n'), "one line: {bytes}");
-    assert!(bytes.starts_with("{format: @approval.v2 target: @gate entry: "));
+    assert!(bytes.starts_with("{format = @approval.v2 target = @gate entry = "));
     assert_eq!(candidate.identity(), sha(bytes.as_bytes()));
     assert_eq!(candidate.source_id(), "approvals/gate.vibon");
     assert_eq!(candidate.entry(), presentation.entry.canonical);
@@ -382,7 +382,7 @@ fn atk_approve_code_under_repair_shown() {
     let tree = gate_copy("present-repair");
     let project = tree.read("project.vibon").replacen(
         "  ]\n  dependencies:",
-        "    {name: @gateLib kind: @lib root: \"src/gateLib\"}\n  ]\n  dependencies:",
+        "    {name = @gateLib kind = @lib root = \"src/gateLib\"}\n  ]\n  dependencies =",
         1,
     );
     tree.write("project.vibon", &project);

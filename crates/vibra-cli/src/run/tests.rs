@@ -16,10 +16,10 @@ use vibra_workspace::{Discovery, HostWorld, Trap, WorkspaceCapture};
 use super::*;
 use crate::render::emit;
 
-const PROJECT: &str = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} \
-    targets: [{name: @hello kind: @bin root: \"src/hello\" entry: @hello.main.main \
-    effects: [@std.io.StdoutText] grants: [@out: {provider: @host.io.stdout \
-    resource: {kind: @processStream} after: []}]}] dependencies: [:]}";
+const PROJECT: &str = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} \
+    targets = [{name = @hello kind = @bin root = \"src/hello\" entry = @hello.main.main \
+    effects = [@std.io.StdoutText] grants = [@out = {provider = @host.io.stdout \
+    resource = {kind = @processStream} after = []}]}] dependencies = [=]}";
 
 const MAIN: &str = "use @std.io.StdoutText enduse\n\nuse @std.process.ExitCode enduse\n\n\
     proc main\n  takes {out: StdoutText}\n  returns code: ExitCode\n  \

@@ -15,7 +15,7 @@ verdict = "refuted"
 code = "@grant.invalidBinding"
 level = "@error"
 source = "project.vibon"
-span = { start = 383, end = 387 }
+span = { start = 405, end = 409 }
 
 [[expect.diagnostics]]
 code = "@contract.unusedEffect"

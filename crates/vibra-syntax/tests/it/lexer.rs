@@ -49,7 +49,7 @@ fn the_47_reserved_words_are_recognized_before_the_identifier() {
 
 #[test]
 fn every_token_class_is_produced() {
-    let text = "x fn @a.b _ 1u8 2.5 \"s\" \"\"\"d\"\"\" 'c' ( ) { } [ ] : . // c\n#";
+    let text = "x fn @a.b _ 1u8 2.5 \"s\" \"\"\"d\"\"\" 'c' ( ) { } [ ] : = . // c\n#";
     let found = kinds(text)
         .into_iter()
         .filter(|(kind, _)| *kind != TokenKind::Whitespace)
@@ -73,6 +73,7 @@ fn every_token_class_is_produced() {
             (TokenKind::OpenBracket, "["),
             (TokenKind::CloseBracket, "]"),
             (TokenKind::Colon, ":"),
+            (TokenKind::Equals, "="),
             (TokenKind::Dot, "."),
             (TokenKind::Comment, "// c"),
             (TokenKind::Stray, "#"),

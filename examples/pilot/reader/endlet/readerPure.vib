@@ -9,8 +9,8 @@ fn readOptional
   returns text: Result(Str FsError)
   visibility @public
   do
-    let Option.some(value: grant) be reader else
-      return Result.ok(value: fallback)
+    let Option.some(value = grant) be reader else
+      return Result.ok(value = fallback)
     endlet
     return await DirReadText.read(grant at)
 endfn

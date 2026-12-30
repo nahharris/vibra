@@ -47,16 +47,16 @@ fn recipe_decoder_requires_the_exact_canonical_bytes() {
         bytes.replace("1u64", "1u8"),
         bytes.replace("1u64", "18446744073709551616u64"),
         bytes.replace("α", "\\u{3B1}"),
-        bytes.replace("names:", "extra: true names:"),
-        bytes.replace("names:", "names: [] names:"),
-        bytes.replace("names:", "other:"),
+        bytes.replace("names =", "extra = true names ="),
+        bytes.replace("names =", "names = [] names ="),
+        bytes.replace("names =", "other ="),
         bytes.replace("@host.env.vars", "@host.unknown"),
         bytes.replace("@variableSet", "@unknown"),
         bytes.replace("@x.y", "true"),
-        bytes.replace("after:", " after:"),
-        bytes.replace("provider:", "other:"),
-        bytes.replace("limits:", "unknown:"),
-        bytes.replace("after: [@x.y]", "after: [] extra: true"),
+        bytes.replace("after =", " after ="),
+        bytes.replace("provider =", "other ="),
+        bytes.replace("limits =", "unknown ="),
+        bytes.replace("after = [@x.y]", "after = [] extra = true"),
     ] {
         assert!(recipe::decode(bad.as_bytes()).is_err(), "{bad}");
     }
@@ -66,7 +66,7 @@ const PROJECT: &str = include_str!(
     "../../../../conformance/cases/RUNTIME/V2-RUNTIME-slice-reads-twice/tree/project.vibon"
 );
 const REVISION: &str =
-    "sha256:fd8f6cf7c5cf5492ecdeb1b42338926ff4926fd0520ce3ba9eb034fad19b9a43";
+    "sha256:7a3f07ae1c69da30845f743ca8c13c014681ef26e8bc6726eee9c86add736f0e";
 
 fn origin() -> SourceOrigin {
     let start = PROJECT.find("@app").unwrap();
@@ -134,7 +134,7 @@ fn fixture() -> BindingPlan {
             source: name("@args"),
         },
         Some(policy(
-            r#"{kind: @fileRule root: @notes prefix: [] depth: @tree actions: [@read] names: {kind: @suffix value: ".txt"}}"#,
+            r#"{kind = @fileRule root = @notes prefix = [] depth = @tree actions = [@read] names = {kind = @suffix value = ".txt"}}"#,
         )),
         Limits::default(),
     );
@@ -192,22 +192,22 @@ fn canonical_record_preserves_the_project_recipes_and_startup_order() {
     assert_eq!(saved.leaves[0].name, name("@args"));
     assert_eq!(saved.leaves[1].name, name("@notes"));
     for leaf in &saved.leaves {
-        assert!(PROJECT.contains(&format!("{}: {}", leaf.name, leaf.recipe)));
+        assert!(PROJECT.contains(&format!("{} = {}", leaf.name, leaf.recipe)));
     }
     let expected = include_str!(
         "../../../../conformance/cases/RUNTIME/V2-RUNTIME-slice-reads-twice/target-run.vibon"
     );
-    assert!(expected.contains(&format!("revision: \"{}\"", saved.revision)));
+    assert!(expected.contains(&format!("revision = \"{}\"", saved.revision)));
     for root in saved.ceiling.roots() {
         assert!(expected.contains(&format!(
-            "{{path: @{} seed: \"{}\"}}",
+            "{{path = @{} seed = \"{}\"}}",
             root.path(),
             root.seed()
         )));
     }
     let bytes = encode(&saved);
     assert!(bytes.contains(&format!(
-        "targetOrigin: {}",
+        "targetOrigin = {}",
         vibra_syntax::span_record("project.vibon", origin().span())
     )));
     assert!(bytes.ends_with("]}"));
@@ -295,7 +295,7 @@ fn resources(kind: ResourceKind) -> (Vec<Leaf>, Resource) {
 // includes nested records and values that remain valid in their own right.
 fn corrupt_fields(record: &LaunchRecord) {
     for (index, leaf) in record.leaves.iter().enumerate() {
-        for (offset, _) in leaf.recipe.match_indices(": ") {
+        for (offset, _) in leaf.recipe.match_indices("= ") {
             let start = offset + 2;
             let mut changed = record.clone();
             changed.leaves[index]
@@ -316,7 +316,12 @@ fn atk_native_recipe_roundtrip() {
     corrupt_fields(&assert_roundtrip(&plan, &entry, &ceiling));
     let zero = roundtrip(vec![]);
     assert!(
-        decode(encode(&zero).replace("leaves: []", "leaves: {}").as_bytes()).is_err()
+        decode(
+            encode(&zero)
+                .replace("leaves = []", "leaves = {}")
+                .as_bytes()
+        )
+        .is_err()
     );
     let mut checked = 0;
     for row in PROVIDERS {
@@ -324,7 +329,7 @@ fn atk_native_recipe_roundtrip() {
             for &kind in row.resource_kinds {
                 let (mut leaves, resource) = resources(kind);
                 let scope = (row.provider == Provider::FsDirectory).then(||
-                    policy(r#"{kind: @fileRule root: @notes prefix: [] depth: @tree actions: [@read] names: {kind: @suffix value: ".txt"}}"#));
+                    policy(r#"{kind = @fileRule root = @notes prefix = [] depth = @tree actions = [@read] names = {kind = @suffix value = ".txt"}}"#));
                 let mut last = leaf(
                     "@notes",
                     interface,
@@ -404,32 +409,32 @@ fn directory(scope: Policy) -> Leaf {
 fn policy_shapes_and_normal_form_boundaries() {
     let dir = |depth: &str| {
         format!(
-            r#"{{kind: @directoryRule root: @notes prefix: ["b" "a"] depth: {depth} actions: [@stat @list]}}"#
+            r#"{{kind = @directoryRule root = @notes prefix = ["b" "a"] depth = {depth} actions = [@stat @list]}}"#
         )
     };
     let file = |depth: &str, names: &str| {
         format!(
-            "{{kind: @fileRule root: @notes prefix: [] depth: {depth} actions: [@read @replace @stat @create] names: {names}}}"
+            "{{kind = @fileRule root = @notes prefix = [] depth = {depth} actions = [@read @replace @stat @create] names = {names}}}"
         )
     };
     for expression in [
-        "{kind: @none}".into(),
-        "{kind: @anyOf items: []}".into(),
-        "{kind: @allOf items: []}".into(),
+        "{kind = @none}".into(),
+        "{kind = @anyOf items = []}".into(),
+        "{kind = @allOf items = []}".into(),
         dir("@self"),
         dir("@tree"),
         dir("@children"),
-        file("@children", "{kind: @anyName}"),
-        file("@tree", r#"{kind: @exact names: ["b" "a" "b"]}"#),
+        file("@children", "{kind = @anyName}"),
+        file("@tree", r#"{kind = @exact names = ["b" "a" "b"]}"#),
         file(
             "@tree",
-            r#"{kind: @allOf items: [{kind: @suffix value: ".txt"} {kind: @anyOf items: [{kind: @suffix value: ".md"} {kind: @exact names: ["a.txt"]}]}]}"#,
+            r#"{kind = @allOf items = [{kind = @suffix value = ".txt"} {kind = @anyOf items = [{kind = @suffix value = ".md"} {kind = @exact names = ["a.txt"]}]}]}"#,
         ),
         format!(
-            "{{kind: @anyOf items: [{} {{kind: @allOf items: [{} {}]}}]}}",
+            "{{kind = @anyOf items = [{} {{kind = @allOf items = [{} {}]}}]}}",
             dir("@self"),
             dir("@tree"),
-            file("@tree", "{kind: @anyName}")
+            file("@tree", "{kind = @anyName}")
         ),
     ] {
         corrupt_fields(&roundtrip(vec![directory(policy(&expression))]));
@@ -440,20 +445,20 @@ fn policy_shapes_and_normal_form_boundaries() {
         .join(" ");
     let wide = policy(&file(
         "@tree",
-        &format!("{{kind: @exact names: [{names}]}}"),
+        &format!("{{kind = @exact names = [{names}]}}"),
     ));
     assert_eq!(wide.size().total, 4096);
     roundtrip(vec![directory(wide)]);
     let mut deep = dir("@self");
     for level in 1..64 {
         let op = if level % 2 == 0 { "@allOf" } else { "@anyOf" };
-        deep = format!("{{kind: {op} items: [{} {deep}]}}", dir("@tree"));
+        deep = format!("{{kind = {op} items = [{} {deep}]}}", dir("@tree"));
     }
-    let over = format!("{{kind: @anyOf items: [{} {deep}]}}", dir("@tree"));
+    let over = format!("{{kind = @anyOf items = [{} {deep}]}}", dir("@tree"));
     let mut invalid = saved_slice();
     let notes = &mut invalid.leaves[1];
     notes.recipe = format!(
-        "{{provider: @host.fs.directory resource: {{kind: @fixedPath path: \"notes\"}} policy: {{format: @scopePolicy.v1 family: @filesystem expression: {over}}} after: []}}"
+        "{{provider = @host.fs.directory resource = {{kind = @fixedPath path = \"notes\"}} policy = {{format = @scopePolicy.v1 family = @filesystem expression = {over}}} after = []}}"
     );
     notes.recipe_identity = recipe::identity_of_bytes(notes.recipe.as_bytes());
     assert_eq!(
@@ -475,7 +480,7 @@ fn saved_slice() -> LaunchRecord {
 fn atk_native_launch_record_tampered() {
     let saved = saved_slice();
     let bytes = encode(&saved);
-    let changed = bytes.replace("index: 0", "index: 1");
+    let changed = bytes.replace("index = 0", "index = 1");
     assert_eq!(
         decode(changed.as_bytes()).unwrap_err(),
         RecordError::Leaf(name("@notes"), "recipeIdentity")
@@ -499,8 +504,8 @@ fn atk_native_launch_record_tampered() {
         decode(
             bytes
                 .replace(
-                    "operationInterface: @std.fs.DirReadText",
-                    "operationInterface: @std.fs.DirReadTest"
+                    "operationInterface = @std.fs.DirReadText",
+                    "operationInterface = @std.fs.DirReadTest"
                 )
                 .as_bytes()
         )
@@ -510,20 +515,20 @@ fn atk_native_launch_record_tampered() {
     for bad in [
         bytes[..bytes.len() - 1].to_owned(),
         format!("{bytes}x"),
-        bytes.replacen("format: ", "format:  ", 1),
+        bytes.replacen("format = ", "format =  ", 1),
         bytes.replace("@launchRecord.v1", "@launchRecord.v2"),
-        bytes.replace("target: @app ", ""),
-        bytes.replace("target: @app", "target: @app extra: true"),
-        bytes.replace("target: @app", "target: @app target: @app"),
-        bytes.replace("optional: false ", ""),
-        bytes.replace("recipe:", "extra: 1u64 recipe:"),
-        bytes.replace("start: 80u64", "start: 80"),
-        bytes.replace("start: 80u64", "start: 90u64"),
+        bytes.replace("target = @app ", ""),
+        bytes.replace("target = @app", "target = @app extra = true"),
+        bytes.replace("target = @app", "target = @app target = @app"),
+        bytes.replace("optional = false ", ""),
+        bytes.replace("recipe =", "extra = 1u64 recipe ="),
+        bytes.replace("start = 86u64", "start = 86"),
+        bytes.replace("start = 86u64", "start = 91u64"),
         bytes.replace(
-            "std.fs.DirReadText seed:",
-            "std.fs.DirReadText extra: true seed:",
+            "std.fs.DirReadText seed =",
+            "std.fs.DirReadText extra = true seed =",
         ),
-        bytes.replace("version: \"0.0.2\"", "version: \"0.0.3\""),
+        bytes.replace("version = \"0.0.2\"", "version = \"0.0.3\""),
     ] {
         assert_ne!(bad, bytes);
         assert!(
@@ -532,7 +537,7 @@ fn atk_native_launch_record_tampered() {
         );
     }
     // A one-byte change in the name of any envelope or leaf field.
-    for (offset, _) in bytes.match_indices(": ") {
+    for (offset, _) in bytes.match_indices("= ") {
         let mut bad = bytes.clone();
         bad.replace_range(offset - 1..offset, "X");
         assert!(decode(bad.as_bytes()).is_err(), "{bad}");
@@ -566,7 +571,7 @@ fn envelope_before_any_recipe() {
 fn a_whole_rewrite_decodes_the_new_recipe() {
     let mut saved = saved_slice();
     let notes = &mut saved.leaves[1];
-    notes.recipe = notes.recipe.replace("index: 0", "index: 1");
+    notes.recipe = notes.recipe.replace("index = 0", "index = 1");
     notes.recipe_identity = recipe::identity_of_bytes(notes.recipe.as_bytes());
     let recipe = notes.recipe.clone();
     let (_, plan, _) = decode(encode(&saved).as_bytes()).unwrap();
@@ -667,7 +672,7 @@ fn parameter_order_survives_while_startup_orders_independent_leaves_by_name() {
     assert_eq!(saved.leaves[0].name, name("@z"));
     assert_eq!(saved.leaves[1].name, name("@a"));
     let bytes = encode(&saved);
-    assert!(bytes.find("name: @z").unwrap() < bytes.find("name: @a").unwrap());
+    assert!(bytes.find("name = @z").unwrap() < bytes.find("name = @a").unwrap());
     let (read, plan, decoded) = decode(bytes.as_bytes()).unwrap();
     assert_eq!(read, saved);
     assert_eq!(decoded, entry);
@@ -726,7 +731,7 @@ fn missing_or_cyclic_dependencies_reach_startup_admission_with_every_leaf() {
         let args = &mut saved.leaves[0];
         args.recipe = args
             .recipe
-            .replace("after: []", &format!("after: [{dependency}]"));
+            .replace("after = []", &format!("after = [{dependency}]"));
         args.recipe_identity = recipe::identity_of_bytes(args.recipe.as_bytes());
         let (read, plan, shape) = decode(encode(&saved).as_bytes()).unwrap();
         assert_eq!(read, saved, "{dependency}");
@@ -735,7 +740,7 @@ fn missing_or_cyclic_dependencies_reach_startup_admission_with_every_leaf() {
         assert_eq!(plan.leaves[0].after, [name(dependency)]);
 
         let driver =
-            WorldDriver::new(&decode_world(None, b"{format: @hostWorld.v2}").unwrap());
+            WorldDriver::new(&decode_world(None, b"{format = @hostWorld.v2}").unwrap());
         let refusal = startup::admit(&plan, &shape, &read.ceiling, &driver)
             .expect_err("a plan with no order");
         assert!(
@@ -778,7 +783,7 @@ fn bounds_before_allocation() {
     let text = encode(&saved);
     assert!(
         decode(
-            text.replace("leaves: []", "leaves: 4294967296u64")
+            text.replace("leaves = []", "leaves = 4294967296u64")
                 .as_bytes()
         )
         .is_err()
@@ -814,7 +819,7 @@ fn bounds_before_allocation() {
     );
     let valid = encode(&saved_slice());
     decode(valid.as_bytes()).unwrap();
-    let deeper = valid.replace("optional: false", "optional: [false]");
+    let deeper = valid.replace("optional = false", "optional = [false]");
     assert_eq!(
         decode(deeper.as_bytes()).unwrap_err(),
         RecordError::Field("nesting")
@@ -843,15 +848,18 @@ fn an_origin_table_round_trips_in_the_order_of_its_rows() {
     }
     assert_ne!(encode_origins(&many), encode_origins(&reversed));
     // The row is the span record `targetOrigin` holds.
-    assert_eq!(encode_origins(&[]), "{format: @originTable.v1 origins: []}");
+    assert_eq!(
+        encode_origins(&[]),
+        "{format = @originTable.v1 origins = []}"
+    );
     assert_eq!(
         encode_origins(&one),
-        "{format: @originTable.v1 origins: [{sourceId: \"src/app/main.vib\" start: 3u64 end: 9u64}]}"
+        "{format = @originTable.v1 origins = [{sourceId = \"src/app/main.vib\" start = 3u64 end = 9u64}]}"
     );
     let saved = encode(&saved_slice());
     let table = encode_origins(&[origin()]);
     let span = &table[table.find('[').unwrap() + 1..table.find(']').unwrap()];
-    assert!(saved.contains(&format!("targetOrigin: {span} ")), "{span}");
+    assert!(saved.contains(&format!("targetOrigin = {span} ")), "{span}");
 }
 
 #[test]
@@ -866,18 +874,18 @@ fn origin_bytes_that_are_not_the_canonical_table_are_refused() {
     for bad in [
         format!("{bytes} "),
         format!("{bytes}{bytes}"),
-        bytes.replacen("format: ", "format:  ", 1),
+        bytes.replacen("format = ", "format =  ", 1),
         bytes.replace("@originTable.v1", "@originTable.v2"),
         bytes.replace("@originTable.v1", "@launchRecord.v1"),
-        bytes.replace("origins:", "rows:"),
-        bytes.replace("origins:", "extra: true origins:"),
+        bytes.replace("origins =", "rows ="),
+        bytes.replace("origins =", "extra = true origins ="),
         bytes.replace("3u64", "3"),
         bytes.replace("3u64", "03u64"),
         bytes.replace("3u64", "10u64"),
         bytes.replace("3u64", "18446744073709551616u64"),
-        bytes.replace("start: 3u64 end: 9u64", "end: 9u64 start: 3u64"),
-        bytes.replace("start: 3u64 ", ""),
-        bytes.replace("start: 3u64", "start: 3u64 start: 3u64"),
+        bytes.replace("start = 3u64 end = 9u64", "end = 9u64 start = 3u64"),
+        bytes.replace("start = 3u64 ", ""),
+        bytes.replace("start = 3u64", "start = 3u64 start = 3u64"),
         bytes.replace("\"a.vib\"", "\"\""),
         bytes.replace("\"a.vib\"", "\"\\u{61}.vib\""),
         bytes.replace("\"a.vib\"", "@a.vib"),

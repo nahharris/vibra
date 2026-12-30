@@ -6,6 +6,18 @@ implemented runtime behavior and drivers. The
 [conformance gate](07-diagnostics-and-conformance.md#full-conformance-gate)
 defines the evidence for a release claim.
 
+## M4 evaluation order
+
+A call evaluates its head exactly once before its written operands.
+Defaults fill missing labelled slots without reordering caller work.
+Static constants are selected by complete implementation key. A failed
+entry predicate evaluates only its own consequence and returns immediately.
+A guarded match MUST retain the original subject until an arm is selected.
+Discard failed bindings and continue at the next arm on false. Anonymous
+enum tags are indexed from zero in UTF-8 name order. Named tags retain
+declaration order. Preserve each case slot kind independently of its
+substituted type. No executor may evaluate VIBON as source.
+
 ## Semantic reference
 
 The meaning of a program does not depend on what executes it.
@@ -494,7 +506,7 @@ Negative zero is normalized only where an operation says so.
 | `List.append` | `Fn({List(T) T} List(T))` | a new list with one more element at the end |
 | `List.concat` | `Fn({List(T) List(T)} List(T))` | the first list's elements, then the second's |
 | `List.slice` | `Fn({List(T) U64 U64} Option(List(T)))` | a half-open range of elements, with the same bounds rule |
-| dict literal | pairs to `Dict(K V)` | every pair evaluated; key order; a later duplicate wins; the empty literal is `[:]` |
+| dict literal | pairs to `Dict(K V)` | every pair evaluated; key order; a later duplicate wins; the empty literal is `[=]` |
 | `From(List({K V}))` on `Dict(K V)` | `Fn({List({K V})} Dict(K V))` | the same ordering and duplicate rule; its body is the registry row `dict.fromList` |
 | `Dict.entries` | `Fn({Dict(K V)} List({K V}))` | the entries in key order |
 | `dict.next` | `Fn({Dict(K V)} Option({{K V} Dict(K V)}))` | the first entry in key order and the remainder; the pure primitive behind `Dict`'s nested `Iter` implementation |
@@ -670,14 +682,14 @@ source and is never evaluated as source. Its field names, like every
 schema's, are identifiers and never reserved words.
 
 - A complete observation is a closed record with the fields
-  `format: @value.v2`, `typeInfo: T`, and `value: v`, in that order.
-- A type description alone is a closed record with `format: @type.v2` and
+  `format = @value.v2`, `typeInfo: T`, and `value: v`, in that order.
+- A type description alone is a closed record with `format = @type.v2` and
   `typeInfo: T`.
 - The format version is part of every stored observation. An incompatible
   shape MUST NOT reuse a version.
 
 ```vibon
-{format: @value.v2 typeInfo: @u8 value: 200u8}
+{format = @value.v2 typeInfo = @u8 value = 200u8}
 ```
 
 ### Types
@@ -695,10 +707,10 @@ its identity is a placeholder:
 
 ```vibon
 {
-  kind: @declared
-  path: @example.count.Positive
-  seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-  arguments: []
+  kind = @declared
+  path = @example.count.Positive
+  seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+  arguments = []
 }
 ```
 
@@ -713,15 +725,15 @@ and `R` a row.
 
 | Type | Fields |
 | --- | --- |
-| declared type | `kind: @declared`; `path: P`; `seed: S`; `arguments`: list of `T` in parameter order, written even when empty |
-| `List` | `kind: @list`; `arguments`: list holding the element `T` |
-| structural tuple | `kind: @tuple`; `arguments`: list of component `T` |
-| structural record | `kind: @record`; `fields`: record of `name: T` in canonical name order |
-| atom singleton | `kind: @atomSingleton`; `atom`: the atom |
-| interface value | `kind: @interface`; `path: P`; `seed: S`; `arguments`: list of positional `T`, written even when empty; `choices`: dict from `Str` associated type name to `T`, one entry per associated type, written even when empty |
-| `Fn` | `kind: @fn`; `parameters`: list of positional `T`; `labels`: dict from `Str` label to `T`; `result: T` |
-| `Proc` | `kind: @proc`; `parameters`; `labels`; `result: T`; `effects: R` |
-| `Intent` | `kind: @intent`; `result: T`; `effects: R` |
+| declared type | `kind = @declared`; `path: P`; `seed: S`; `arguments`: list of `T` in parameter order, written even when empty |
+| `List` | `kind = @list`; `arguments`: list holding the element `T` |
+| structural tuple | `kind = @tuple`; `arguments`: list of component `T` |
+| structural record | `kind = @record`; `fields`: record of `name: T` in canonical name order |
+| atom singleton | `kind = @atomSingleton`; `atom`: the atom |
+| interface value | `kind = @interface`; `path: P`; `seed: S`; `arguments`: list of positional `T`, written even when empty; `choices`: dict from `Str` associated type name to `T`, one entry per associated type, written even when empty |
+| `Fn` | `kind = @fn`; `parameters`: list of positional `T`; `labels`: dict from `Str` label to `T`; `result: T` |
+| `Proc` | `kind = @proc`; `parameters`; `labels`; `result: T`; `effects: R` |
+| `Intent` | `kind = @intent`; `result: T`; `effects: R` |
 
 - `List` has the wire tag `@list`. `Bool`, `Str`, `Bytes`, `Dict`,
   `Option`, and `Result` are ordinary declared library types and are encoded
@@ -746,20 +758,20 @@ The example is shape only; its identity is a placeholder:
 
 ```vibon
 {
-  format: @type.v2
-  typeInfo: {
-    kind: @fn
-    parameters: [
+  format = @type.v2
+  typeInfo = {
+    kind = @fn
+    parameters = [
       {
-        kind: @interface
-        path: @std.iter.Iter
-        seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-        arguments: []
-        choices: ["Item": @u8]
+        kind = @interface
+        path = @std.iter.Iter
+        seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+        arguments = []
+        choices = ["Item" = @u8]
       }
     ]
-    labels: [:]
-    result: {kind: @list arguments: [@u8]}
+    labels = [=]
+    result = {kind = @list arguments = [@u8]}
   }
 }
 ```
@@ -799,9 +811,9 @@ are `@data.invalidShape`:
 
 | Reference | Fields | Valid in |
 | --- | --- | --- |
-| binder reference | `kind: @binder`; `index: U64`, the zero-based position in `binders` | any open type encoding |
-| receiver slot | `kind: @self` | a member of an interface |
-| association slot | `kind: @associated`; `name: Str` | a member of the interface that declares that associated type |
+| binder reference | `kind = @binder`; `index: U64`, the zero-based position in `binders` | any open type encoding |
+| receiver slot | `kind = @self` | a member of an interface |
+| association slot | `kind = @associated`; `name: Str` | a member of the interface that declares that associated type |
 
 - A binder is referred to by position, never by name or by a path.
 - Inside a `type`, `Self` is the enclosing type applied to its own
@@ -827,25 +839,25 @@ identity:
 
 ```vibon
 {
-  binders: [{name: "T"}]
-  typeInfo: {
-    kind: @fn
-    parameters: [{kind: @list arguments: [{kind: @binder index: 0u64}]}]
-    labels: [:]
-    result: {
-      kind: @declared
-      path: @std.option.Option
-      seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-      arguments: [{kind: @binder index: 0u64}]
+  binders = [{name = "T"}]
+  typeInfo = {
+    kind = @fn
+    parameters = [{kind = @list arguments = [{kind = @binder index = 0u64}]}]
+    labels = [=]
+    result = {
+      kind = @declared
+      path = @std.option.Option
+      seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      arguments = [{kind = @binder index = 0u64}]
     }
   }
 }
 ```
 
 The signature record of `Iter.next`, whose written type is
-`Fn({Self} Option({Item Self}))`, has `binders: []`, `receiver: 0u64`, a
-parameter `{kind: @self}`, and a result whose argument is
-`{kind: @tuple arguments: [{kind: @associated name: "Item"} {kind: @self}]}`.
+`Fn({Self} Option({Item Self}))`, has `binders = []`, `receiver: 0u64`, a
+parameter `{kind = @self}`, and a result whose argument is
+`{kind = @tuple arguments = [{kind = @associated name = "Item"} {kind = @self}]}`.
 
 ### Values
 
@@ -857,15 +869,15 @@ record. Every other compound value is one of these closed records:
 
 | Value | Fields |
 | --- | --- |
-| non-finite float | `kind: @nonFinite`; `value`: `@nan`, `@positiveInfinity`, or `@negativeInfinity` |
-| bytes | `kind: @bytes`; `values`: list of `U8` literals |
-| tuple | `kind: @tuple`; `typeInfo: T`, present only for a declared tuple; `values`: list of encoded components |
-| list | `kind: @list`; `values`: list of encoded elements in order |
-| dict | `kind: @dict`; `entries`: list of entries in `Ordered` key order, each the encoding of the anonymous tuple of its key and value, `{kind: @tuple values: [k v]}` |
-| record | `kind: @record`; `typeInfo: T`, present only for a declared record; `fields`: record of encoded fields |
-| variant | `kind: @enum`; `typeInfo: T`; `variant`: the case name as an atom; `payload`: a record of the case's encoded fields in declaration order, only for a case that has fields |
-| wrapper | `kind: @wrapper`; `typeInfo: T`; `value`: the encoded representation |
-| interface value | `kind: @interface`; `held`: the held value's complete observation, the record `{format: @value.v2 typeInfo: T value: v}` of its concrete type |
+| non-finite float | `kind = @nonFinite`; `value`: `@nan`, `@positiveInfinity`, or `@negativeInfinity` |
+| bytes | `kind = @bytes`; `values`: list of `U8` literals |
+| tuple | `kind = @tuple`; `typeInfo: T`, present only for a declared tuple; `values`: list of encoded components |
+| list | `kind = @list`; `values`: list of encoded elements in order |
+| dict | `kind = @dict`; `entries`: list of entries in `Ordered` key order, each the encoding of the anonymous tuple of its key and value, `{kind = @tuple values = [k v]}` |
+| record | `kind = @record`; `typeInfo: T`, present only for a declared record; `fields`: record of encoded fields |
+| variant | `kind = @enum`; `typeInfo: T`; `variant`: the case name as an atom; `payload`: a record of the case's encoded fields in declaration order, only for a case that has fields |
+| wrapper | `kind = @wrapper`; `typeInfo: T`; `value`: the encoded representation |
+| interface value | `kind = @interface`; `held`: the held value's complete observation, the record `{format = @value.v2 typeInfo = T value = v}` of its concrete type |
 
 - A `@nonFinite` record is valid only where the enclosing type is `@f32` or
   `@f64`. There is one canonical NaN, written `@nan`, whatever the sign or
@@ -879,8 +891,8 @@ record. Every other compound value is one of these closed records:
   `typeInfo` of its own: `payload: {radius: 1.5f64}`.
 - A case name is the resolved source name.
 - `Bool` has no form of its own. A `Bool` value is the variant record of
-  its declaration, `{kind: @enum typeInfo: T variant: @true}` or
-  `variant: @false`; the `true` and `false` literals of the data grammar
+  its declaration, `{kind = @enum typeInfo = T variant = @true}` or
+  `variant = @false`; the `true` and `false` literals of the data grammar
   never encode one.
 - An interface value is encoded as the complete observation of the value it
   holds, format included, because an observation is for tools, which may
@@ -894,14 +906,14 @@ record. Every other compound value is one of these closed records:
   `where`, before it exposes a typed value.
 
 ```vibon
-{format: @value.v2 typeInfo: @f64 value: {kind: @nonFinite value: @negativeInfinity}}
+{format = @value.v2 typeInfo = @f64 value = {kind = @nonFinite value = @negativeInfinity}}
 ```
 
 ```vibon
 {
-  format: @value.v2
-  typeInfo: {kind: @record fields: {ratio: @f32 scale: @f64}}
-  value: {kind: @record fields: {ratio: -0.0f32 scale: 1e20f64}}
+  format = @value.v2
+  typeInfo = {kind = @record fields = {ratio = @f32 scale = @f64}}
+  value = {kind = @record fields = {ratio = -0.0f32 scale = 1e20f64}}
 }
 ```
 
@@ -909,7 +921,7 @@ A value of the interface value type `Any` that holds the `U8` 200 has this
 value encoding:
 
 ```vibon
-{kind: @interface held: {format: @value.v2 typeInfo: @u8 value: 200u8}}
+{kind = @interface held = {format = @value.v2 typeInfo = @u8 value = 200u8}}
 ```
 
 ### What has no encoding
@@ -1406,14 +1418,14 @@ field is omitted instead. The members of `clock` are written in the order
 
 ```vibon
 {
-  format: @hostWorld.v2
-  stdin: "x\ny"
-  directories: ["/notes"]
-  files: ["/notes/a.txt": "hello" "/notes/raw.bin": {kind: @bytes values: [0u8 255u8]}]
-  env: ["HOME": "/home/vibra"]
-  args: ["/notes"]
-  clock: {wall: 1700000000000000000i64 monotonic: 0u64 step: 1000u64}
-  random: {seed: 42u64}
+  format = @hostWorld.v2
+  stdin = "x\ny"
+  directories = ["/notes"]
+  files = ["/notes/a.txt" = "hello" "/notes/raw.bin" = {kind = @bytes values = [0u8 255u8]}]
+  env = ["HOME" = "/home/vibra"]
+  args = ["/notes"]
+  clock = {wall = 1700000000000000000i64 monotonic = 0u64 step = 1000u64}
+  random = {seed = 42u64}
 }
 ```
 
@@ -1584,8 +1596,8 @@ has no ordinal, since no event projects it.
 
 The **origin record** says where the grant's authority began, and has
 exactly two forms. A grant that descends from a startup leaf has
-`{kind: @binding leaf: L}`, where `L` is the leaf's atom. A grant that
-descends from a `TestWorld` has `{kind: @testWorld}`: a test has no startup
+`{kind = @binding leaf = L}`, where `L` is the leaf's atom. A grant that
+descends from a `TestWorld` has `{kind = @testWorld}`: a test has no startup
 leaf, and no leaf name can be mistaken for this form. Narrowing keeps the
 origin record of the grant it narrows.
 
@@ -1594,68 +1606,68 @@ placeholders:
 
 ```vibon
 {
-  format: @auditTrace.v2
-  revision: "sha256:5fdc01744c45544c5765d4ec386b7a45bb990bc4b4c0ca415493546c7f36c8ec"
-  target: @hello
-  drivers: [{provider: @host.io.stdout version: "0.0.2"}]
-  policies: [:]
-  redaction: @none
-  events: [
+  format = @auditTrace.v2
+  revision = "sha256:5fdc01744c45544c5765d4ec386b7a45bb990bc4b4c0ca415493546c7f36c8ec"
+  target = @hello
+  drivers = [{provider = @host.io.stdout version = "0.0.2"}]
+  policies = [=]
+  redaction = @none
+  events = [
     {
-      kind: @startup
-      binding: @out
-      provider: @host.io.stdout
-      status: @acquired
-      grant: {
-        issuedBy: {kind: @binding leaf: @out}
-        policy: ""
-        rights: [
+      kind = @startup
+      binding = @out
+      provider = @host.io.stdout
+      status = @acquired
+      grant = {
+        issuedBy = {kind = @binding leaf = @out}
+        policy = ""
+        rights = [
           {
-            path: @std.io.StdoutText
-            seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+            path = @std.io.StdoutText
+            seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
           }
         ]
-        root: 1u64
+        root = 1u64
       }
     }
     {
-      kind: @host
-      invocation: 2u64
-      parent: 1u64
-      phase: @entry
-      op: "io.stdoutText"
-      driver: {provider: @host.io.stdout version: "0.0.2"}
-      origin: {sourceId: "src/hello/main.vib" start: 42u64 end: 68u64}
-      grant: {
-        issuedBy: {kind: @binding leaf: @out}
-        policy: ""
-        rights: [
+      kind = @host
+      invocation = 2u64
+      parent = 1u64
+      phase = @entry
+      op = "io.stdoutText"
+      driver = {provider = @host.io.stdout version = "0.0.2"}
+      origin = {sourceId = "src/hello/main.vib" start = 42u64 end = 68u64}
+      grant = {
+        issuedBy = {kind = @binding leaf = @out}
+        policy = ""
+        rights = [
           {
-            path: @std.io.StdoutText
-            seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+            path = @std.io.StdoutText
+            seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
           }
         ]
-        root: 1u64
+        root = 1u64
       }
-      args: ["hello\n"]
-      result: {
-        kind: @enum
-        typeInfo: {
-          kind: @declared
-          path: @std.result.Result
-          seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-          arguments: [
+      args = ["hello\n"]
+      result = {
+        kind = @enum
+        typeInfo = {
+          kind = @declared
+          path = @std.result.Result
+          seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+          arguments = [
             @void
             {
-              kind: @declared
-              path: @std.io.IoError
-              seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-              arguments: []
+              kind = @declared
+              path = @std.io.IoError
+              seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+              arguments = []
             }
           ]
         }
-        variant: @ok
-        payload: {value: void}
+        variant = @ok
+        payload = {value = void}
       }
     }
   ]

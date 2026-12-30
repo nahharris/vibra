@@ -25,14 +25,14 @@ endtest
 test "a reversed construction is the error"
   do
     assert.equal(
-      Result.err(error: range.RangeError.invalid())
+      Result.err(error = range.RangeError.invalid())
       range.makeRange(5i32 2i32)
     )
 endtest
 
 test "an ordered construction is the range"
   do
-    assert.equal(range.Range(low: 2i32 high: 5i32) range.makeRange(2i32 5i32))
+    assert.equal(range.Range(low = 2i32 high = 5i32) range.makeRange(2i32 5i32))
 endtest
 
 test "the span saturates"

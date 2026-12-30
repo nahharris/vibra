@@ -327,24 +327,24 @@ impl Resource {
     #[must_use]
     pub fn canonical_bytes(&self) -> String {
         let mut out = String::new();
-        out.push_str("{kind: ");
+        out.push_str("{kind = ");
         out.push_str(self.kind().atom());
         match self {
             Self::FixedPath { path } => {
-                out.push_str(" path: ");
+                out.push_str(" path = ");
                 out.push_str(&canonical_string(path));
             }
             Self::ArgumentPath { index, source } => {
-                let _ = write!(out, " index: {index}u64 source: {source}");
+                let _ = write!(out, " index = {index}u64 source = {source}");
             }
             Self::VariablePath { name, source } => {
-                out.push_str(" name: ");
+                out.push_str(" name = ");
                 out.push_str(&canonical_string(name));
-                out.push_str(" source: ");
+                out.push_str(" source = ");
                 out.push_str(source.as_str());
             }
             Self::VariableSet { names } => {
-                out.push_str(" names: [");
+                out.push_str(" names = [");
                 for (index, name) in names.iter().enumerate() {
                     if index > 0 {
                         out.push(' ');
@@ -399,7 +399,7 @@ impl Limits {
                 if out.len() > 1 {
                     out.push(' ');
                 }
-                let _ = write!(out, "{name}: {bound}u64");
+                let _ = write!(out, "{name} = {bound}u64");
             }
         }
         out.push('}');
@@ -711,19 +711,19 @@ pub fn recipe_bytes(
     after: &[LeafName],
 ) -> String {
     let mut out = String::new();
-    out.push_str("{provider: ");
+    out.push_str("{provider = ");
     out.push_str(provider.atom());
-    out.push_str(" resource: ");
+    out.push_str(" resource = ");
     out.push_str(&resource.canonical_bytes());
     if let Some(policy) = policy {
-        out.push_str(" policy: ");
+        out.push_str(" policy = ");
         out.push_str(&policy.canonical_bytes());
     }
     if !limits.is_unbounded() {
-        out.push_str(" limits: ");
+        out.push_str(" limits = ");
         out.push_str(&limits.canonical_bytes());
     }
-    out.push_str(" after: [");
+    out.push_str(" after = [");
     for (index, before) in after.iter().enumerate() {
         if index > 0 {
             out.push(' ');

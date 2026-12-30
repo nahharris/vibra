@@ -10,7 +10,7 @@ proc main
   performs {DirReadText}
   visibility @public
   do
-    let Result.ok(value: at) be RelativePath(["secret.txt"]) endlet
+    let Result.ok(value = at) be RelativePath(["secret.txt"]) endlet
     let _ be await DirReadText.read(home at) endlet
     return ExitCode(0u8)
 endproc

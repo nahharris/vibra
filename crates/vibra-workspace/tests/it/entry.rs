@@ -15,14 +15,14 @@ const EXIT: &str = "use @std.process.ExitCode enduse\n\n";
 /// second binary target `@tool` when `tool` is set, and an empty `grants`.
 fn project(entry: &str, effects: &str, tool: bool) -> String {
     let second = if tool {
-        " {name: @tool kind: @bin root: \"src/tool\" entry: @tool.main.main effects: [] grants: [:]}"
+        " {name = @tool kind = @bin root = \"src/tool\" entry = @tool.main.main effects = [] grants = [=]}"
     } else {
         ""
     };
     format!(
-        "{{format: @project.v2 package: {{name: \"hello\" version: \"0.1.0\"}} targets: \
-         [{{name: @app kind: @bin root: \"src/app\" entry: {entry} effects: {effects} grants: [:]}}{second}] \
-         dependencies: [:]}}"
+        "{{format = @project.v2 package = {{name = \"hello\" version = \"0.1.0\"}} targets = \
+         [{{name = @app kind = @bin root = \"src/app\" entry = {entry} effects = {effects} grants = [=]}}{second}] \
+         dependencies = [=]}}"
     )
 }
 
@@ -164,8 +164,8 @@ fn each_interface_outside_the_ceiling_is_reported_once() {
     let document = project("@app.main.main", "[]", false);
     let result = check(&document, &[("src/app/main.vib", &source)], None);
     let effects = ByteSpan::new(
-        at(&document, "effects: []").start() + 9,
-        at(&document, "effects: []").end(),
+        at(&document, "effects = []").start() + 9,
+        at(&document, "effects = []").end(),
     );
     let related = result
         .diagnostics()
@@ -202,15 +202,15 @@ fn a_recipe_for_a_leafless_entry_is_an_extra_key() {
     // The entry takes no grant, so `@out` is an extra key; a recipe is no
     // startup step unless it reads the process, so `StdoutText` in the list
     // is performed by nothing.
-    let document = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: \
-                    [{name: @app kind: @bin root: \"src/app\" entry: @app.main.main \
-                    effects: [@std.io.StdoutText] \
-                    grants: [@out: {provider: @host.io.stdout resource: {kind: @processStream} after: []}]}] \
-                    dependencies: [:]}";
+    let document = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = \
+                    [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main \
+                    effects = [@std.io.StdoutText] \
+                    grants = [@out = {provider = @host.io.stdout resource = {kind = @processStream} after = []}]}] \
+                    dependencies = [=]}";
     let result = check(document, &[("src/app/main.vib", &main_proc())], None);
     let grants = at(
         document,
-        "[@out: {provider: @host.io.stdout resource: {kind: @processStream} after: []}]",
+        "[@out = {provider = @host.io.stdout resource = {kind = @processStream} after = []}]",
     );
     let project_file = Some("project.vibon".to_owned());
     assert_eq!(

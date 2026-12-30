@@ -37,7 +37,7 @@ fn recipe(
     resource: Resource,
 ) -> Leaf {
     let policy = resource.source().map(|_| policy::decode(
-        br#"{format: @scopePolicy.v1 family: @filesystem expression: {kind: @fileRule root: @notes prefix: [] depth: @tree actions: [@read] names: {kind: @suffix value: ".txt"}}}"#
+        br#"{format = @scopePolicy.v1 family = @filesystem expression = {kind = @fileRule root = @notes prefix = [] depth = @tree actions = [@read] names = {kind = @suffix value = ".txt"}}}"#
     ).unwrap());
     let after = resource.source().cloned().into_iter().collect::<Vec<_>>();
     let limits = Limits::default();
@@ -209,7 +209,7 @@ impl Scenario {
         execute: impl FnMut(GrantToken, u64, &mut dyn HostContext) -> Entered,
     ) -> Observed {
         let world = format!(
-            r#"{{format: @hostWorld.v2 directories: ["/notes"] files: ["/notes/a.txt": "{}"] args: ["/notes"]}}"#,
+            r#"{{format = @hostWorld.v2 directories = ["/notes"] files = ["/notes/a.txt" = "{}"] args = ["/notes"]}}"#,
             self.contents
         );
         let mut driver = World {

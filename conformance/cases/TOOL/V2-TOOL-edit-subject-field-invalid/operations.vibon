@@ -1,1 +1,1 @@
-[{kind: @replace subject: @app.model.User.name text: "name: Str"}]
+[{kind = @replace subject = @app.model.User.name text = "name: Str"}]

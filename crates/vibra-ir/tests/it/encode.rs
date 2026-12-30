@@ -51,7 +51,7 @@ fn every_scalar_is_its_bare_wire_atom() {
 fn a_list_is_the_list_record_with_its_element() {
     assert_eq!(
         encode_type(&Type::list(Type::I32)).unwrap(),
-        "{kind: @list arguments: [@i32]}"
+        "{kind = @list arguments = [@i32]}"
     );
 }
 
@@ -59,11 +59,11 @@ fn a_list_is_the_list_record_with_its_element() {
 fn a_structural_tuple_lists_its_components() {
     assert_eq!(
         encode_type(&Type::Tuple(vec![Type::I32, str_type()])).unwrap(),
-        format!("{{kind: @tuple arguments: [@i32 {}]}}", str_encoding())
+        format!("{{kind = @tuple arguments = [@i32 {}]}}", str_encoding())
     );
     assert_eq!(
         encode_type(&Type::Tuple(Vec::new())).unwrap(),
-        "{kind: @tuple arguments: []}"
+        "{kind = @tuple arguments = []}"
     );
 }
 
@@ -75,7 +75,7 @@ fn a_structural_record_has_its_fields_in_canonical_name_order() {
     assert_eq!(
         encode_type(&record).unwrap(),
         format!(
-            "{{kind: @record fields: {{a: @i32 b: {}}}}}",
+            "{{kind = @record fields = {{a = @i32 b = {}}}}}",
             str_encoding()
         )
     );
@@ -85,7 +85,7 @@ fn a_structural_record_has_its_fields_in_canonical_name_order() {
 fn an_atom_singleton_names_its_atom() {
     assert_eq!(
         encode_type(&Type::AtomSingleton("ready".to_owned())).unwrap(),
-        "{kind: @atomSingleton atom: @ready}"
+        "{kind = @atomSingleton atom = @ready}"
     );
 }
 
@@ -100,13 +100,13 @@ fn a_fn_has_its_labels_as_a_dict() {
     assert_eq!(
         encode_type(&ty).unwrap(),
         format!(
-            "{{kind: @fn parameters: [@i32] labels: [\"verbose\": {bool_encoding}] \
-             result: {bool_encoding}}}"
+            "{{kind = @fn parameters = [@i32] labels = [\"verbose\" = {bool_encoding}] \
+             result = {bool_encoding}}}"
         )
     );
     assert_eq!(
         encode_type(&Type::function(FnType::new(Vec::new(), Type::Void))).unwrap(),
-        "{kind: @fn parameters: [] labels: [:] result: @void}"
+        "{kind = @fn parameters = [] labels = [=] result = @void}"
     );
 }
 
@@ -120,7 +120,7 @@ fn a_proc_and_an_intent_write_their_row_even_when_empty() {
     }));
     assert_eq!(
         encode_type(&proc_type).unwrap(),
-        "{kind: @proc parameters: [@i32] labels: [:] result: @void effects: {roots: []}}"
+        "{kind = @proc parameters = [@i32] labels = [=] result = @void effects = {roots = []}}"
     );
     let intent = Type::Intent(Box::new(IntentType {
         result: Type::Void,
@@ -128,7 +128,7 @@ fn a_proc_and_an_intent_write_their_row_even_when_empty() {
     }));
     assert_eq!(
         encode_type(&intent).unwrap(),
-        "{kind: @intent result: @void effects: {roots: []}}"
+        "{kind = @intent result = @void effects = {roots = []}}"
     );
 }
 
@@ -142,9 +142,9 @@ fn a_row_sorts_its_roots_by_path() {
     assert_eq!(
         encode_type(&intent).unwrap(),
         format!(
-            "{{kind: @intent result: @void effects: {{roots: [\
-             {{path: @std.fs.Files seed: \"{SEED}\"}} \
-             {{path: @std.time.Clock seed: \"{SEED}\"}}]}}}}"
+            "{{kind = @intent result = @void effects = {{roots = [\
+             {{path = @std.fs.Files seed = \"{SEED}\"}} \
+             {{path = @std.time.Clock seed = \"{SEED}\"}}]}}}}"
         )
     );
 }
@@ -167,8 +167,8 @@ fn an_interface_value_type_fixes_every_choice() {
     assert_eq!(
         encode_type(&iter).unwrap(),
         format!(
-            "{{kind: @interface path: @std.iter.Iter seed: \"{SEED}\" arguments: [] \
-             choices: [\"Item\": @u8]}}"
+            "{{kind = @interface path = @std.iter.Iter seed = \"{SEED}\" arguments = [] \
+             choices = [\"Item\" = @u8]}}"
         )
     );
 }
@@ -177,10 +177,10 @@ fn an_interface_value_type_fixes_every_choice() {
 fn the_chapter_declared_example_is_byte_equal() {
     let chapter = r#"
 {
-  kind: @declared
-  path: @example.count.Positive
-  seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-  arguments: []
+  kind = @declared
+  path = @example.count.Positive
+  seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+  arguments = []
 }
 "#;
     let ty = Type::Declared(id("example.count.Positive"), Vec::new());
@@ -191,20 +191,20 @@ fn the_chapter_declared_example_is_byte_equal() {
 fn the_chapter_type_document_example_is_byte_equal() {
     let chapter = r#"
 {
-  format: @type.v2
-  typeInfo: {
-    kind: @fn
-    parameters: [
+  format = @type.v2
+  typeInfo = {
+    kind = @fn
+    parameters = [
       {
-        kind: @interface
-        path: @std.iter.Iter
-        seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-        arguments: []
-        choices: ["Item": @u8]
+        kind = @interface
+        path = @std.iter.Iter
+        seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+        arguments = []
+        choices = ["Item" = @u8]
       }
     ]
-    labels: [:]
-    result: {kind: @list arguments: [@u8]}
+    labels = [=]
+    result = {kind = @list arguments = [@u8]}
   }
 }
 "#;
@@ -240,16 +240,16 @@ fn an_open_form_in_a_type_document_is_rejected() {
 fn the_chapter_signature_record_of_first_is_byte_equal() {
     let chapter = r#"
 {
-  binders: [{name: "T"}]
-  typeInfo: {
-    kind: @fn
-    parameters: [{kind: @list arguments: [{kind: @binder index: 0u64}]}]
-    labels: [:]
-    result: {
-      kind: @declared
-      path: @std.option.Option
-      seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-      arguments: [{kind: @binder index: 0u64}]
+  binders = [{name = "T"}]
+  typeInfo = {
+    kind = @fn
+    parameters = [{kind = @list arguments = [{kind = @binder index = 0u64}]}]
+    labels = [=]
+    result = {
+      kind = @declared
+      path = @std.option.Option
+      seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      arguments = [{kind = @binder index = 0u64}]
     }
   }
 }
@@ -269,13 +269,12 @@ fn the_chapter_signature_record_of_first_is_byte_equal() {
 fn the_signature_record_of_iter_next_has_its_receiver_self_and_item() {
     let interface = iter_interface();
     let next = &interface.member("next").unwrap().signature;
-    let self_item =
-        "{kind: @tuple arguments: [{kind: @associated name: \"Item\"} {kind: @self}]}";
+    let self_item = "{kind = @tuple arguments = [{kind = @associated name = \"Item\"} {kind = @self}]}";
     assert_eq!(
         next.encode().unwrap(),
         format!(
-            "{{binders: [] receiver: 0u64 typeInfo: {{kind: @fn parameters: [{{kind: @self}}] \
-             labels: [:] result: {}}}}}",
+            "{{binders = [] receiver = 0u64 typeInfo = {{kind = @fn parameters = [{{kind = @self}}] \
+             labels = [=] result = {}}}}}",
             declared(Library::Option, self_item)
         )
     );
@@ -301,9 +300,9 @@ fn a_bound_writes_its_interface_key_and_choices() {
     assert_eq!(
         record.encode().unwrap(),
         format!(
-            "{{binders: [{{name: \"T\" bound: {{contract: {{path: @std.ordered.Ordered seed: \
-             \"{SEED}\" arguments: []}} choices: [:]}}}}] typeInfo: {{kind: @fn parameters: \
-             [{{kind: @binder index: 0u64}}] labels: [:] result: {{kind: @binder index: 0u64}}}}}}"
+            "{{binders = [{{name = \"T\" bound = {{contract = {{path = @std.ordered.Ordered seed = \
+             \"{SEED}\" arguments = []}} choices = [=]}}}}] typeInfo = {{kind = @fn parameters = \
+             [{{kind = @binder index = 0u64}}] labels = [=] result = {{kind = @binder index = 0u64}}}}}}"
         )
     );
 }
@@ -320,9 +319,9 @@ fn an_implementation_record_has_binders_contract_receiver_and_choices() {
     assert_eq!(
         record.encode().unwrap(),
         format!(
-            "{{binders: [{{name: \"T\"}}] contract: {{path: @std.iter.Iter seed: \"{SEED}\" \
-             arguments: []}} receiver: {{kind: @list arguments: [{{kind: @binder index: 0u64}}]}} \
-             choices: [\"Item\": {{kind: @binder index: 0u64}}]}}"
+            "{{binders = [{{name = \"T\"}}] contract = {{path = @std.iter.Iter seed = \"{SEED}\" \
+             arguments = []}} receiver = {{kind = @list arguments = [{{kind = @binder index = 0u64}}]}} \
+             choices = [\"Item\" = {{kind = @binder index = 0u64}}]}}"
         )
     );
 }
@@ -369,7 +368,7 @@ fn a_bytes_value_is_the_bytes_record() {
             &Value::Bytes(vec![1, 2, 255]),
             &library_type(Library::Bytes, Vec::new())
         ),
-        "{kind: @bytes values: [1u8 2u8 255u8]}"
+        "{kind = @bytes values = [1u8 2u8 255u8]}"
     );
 }
 
@@ -378,7 +377,7 @@ fn a_tuple_has_a_type_only_when_declared() {
     let value = Value::Tuple(vec![Value::I32(1), Value::I32(-2)]);
     assert_eq!(
         encode(&value, &Type::Tuple(vec![Type::I32, Type::I32])),
-        "{kind: @tuple values: [1i32 -2i32]}"
+        "{kind = @tuple values = [1i32 -2i32]}"
     );
     assert_eq!(
         encode(
@@ -386,7 +385,7 @@ fn a_tuple_has_a_type_only_when_declared() {
             &Type::Declared(id("example.geometry.Pair"), Vec::new())
         ),
         format!(
-            "{{kind: @tuple typeInfo: {} values: [1i32 -2i32]}}",
+            "{{kind = @tuple typeInfo = {} values = [1i32 -2i32]}}",
             example("example.geometry.Pair")
         )
     );
@@ -399,7 +398,7 @@ fn a_list_keeps_its_order() {
             &Value::List(vec![Value::U8(3), Value::U8(1)]),
             &Type::list(Type::U8)
         ),
-        "{kind: @list values: [3u8 1u8]}"
+        "{kind = @list values = [3u8 1u8]}"
     );
 }
 
@@ -412,8 +411,8 @@ fn a_dict_lists_its_entries_in_key_order_as_tuples() {
     ]);
     assert_eq!(
         encode(&value, &dict),
-        "{kind: @dict entries: [{kind: @tuple values: [\"a\" 1i32]} \
-         {kind: @tuple values: [\"b\" 2i32]}]}"
+        "{kind = @dict entries = [{kind = @tuple values = [\"a\" 1i32]} \
+         {kind = @tuple values = [\"b\" 2i32]}]}"
     );
 }
 
@@ -429,7 +428,7 @@ fn a_record_has_declaration_order_when_declared_and_name_order_otherwise() {
             &Type::Declared(id("example.geometry.Point"), Vec::new())
         ),
         format!(
-            "{{kind: @record typeInfo: {} fields: {{y: 2i32 x: 1i32}}}}",
+            "{{kind = @record typeInfo = {} fields = {{y = 2i32 x = 1i32}}}}",
             example("example.geometry.Point")
         )
     );
@@ -438,7 +437,7 @@ fn a_record_has_declaration_order_when_declared_and_name_order_otherwise() {
             .unwrap();
     assert_eq!(
         encode(&value, &anonymous),
-        "{kind: @record fields: {x: 1i32 y: 2i32}}"
+        "{kind = @record fields = {x = 1i32 y = 2i32}}"
     );
 }
 
@@ -453,7 +452,7 @@ fn a_variant_has_a_payload_only_for_a_case_with_fields() {
     assert_eq!(
         encode(&some, &ty),
         format!(
-            "{{kind: @enum typeInfo: {type_info} variant: @some payload: {{value: 5i32}}}}"
+            "{{kind = @enum typeInfo = {type_info} variant = @some payload = {{value = 5i32}}}}"
         )
     );
     let none = Value::Variant {
@@ -462,7 +461,7 @@ fn a_variant_has_a_payload_only_for_a_case_with_fields() {
     };
     assert_eq!(
         encode(&none, &ty),
-        format!("{{kind: @enum typeInfo: {type_info} variant: @none}}")
+        format!("{{kind = @enum typeInfo = {type_info} variant = @none}}")
     );
 }
 
@@ -471,7 +470,7 @@ fn a_bool_is_a_variant_of_the_type_playing_bool() {
     assert_eq!(
         encode(&Value::bool(true), &bool_type()),
         format!(
-            "{{kind: @enum typeInfo: {} variant: @true}}",
+            "{{kind = @enum typeInfo = {} variant = @true}}",
             bool_encoding()
         )
     );
@@ -485,7 +484,7 @@ fn a_wrapper_holds_its_representation() {
             &Type::Declared(id("example.units.Meters"), Vec::new())
         ),
         format!(
-            "{{kind: @wrapper typeInfo: {} value: 1.5f64}}",
+            "{{kind = @wrapper typeInfo = {} value = 1.5f64}}",
             example("example.units.Meters")
         )
     );
@@ -531,17 +530,17 @@ fn the_chapter_value_examples_are_byte_equal() {
     let types = table(Vec::new());
     assert_eq!(
         value_document(&Value::U8(200), &Type::U8, &types).unwrap(),
-        "{format: @value.v2 typeInfo: @u8 value: 200u8}"
+        "{format = @value.v2 typeInfo = @u8 value = 200u8}"
     );
     assert_eq!(
         value_document(&Value::f64(f64::NEG_INFINITY), &Type::F64, &types).unwrap(),
-        "{format: @value.v2 typeInfo: @f64 value: {kind: @nonFinite value: @negativeInfinity}}"
+        "{format = @value.v2 typeInfo = @f64 value = {kind = @nonFinite value = @negativeInfinity}}"
     );
     let chapter = r"
 {
-  format: @value.v2
-  typeInfo: {kind: @record fields: {ratio: @f32 scale: @f64}}
-  value: {kind: @record fields: {ratio: -0.0f32 scale: 1e20f64}}
+  format = @value.v2
+  typeInfo = {kind = @record fields = {ratio = @f32 scale = @f64}}
+  value = {kind = @record fields = {ratio = -0.0f32 scale = 1e20f64}}
 }
 ";
     let record = Type::record([
@@ -563,7 +562,7 @@ fn the_chapter_value_examples_are_byte_equal() {
     };
     assert_eq!(
         encode_value(&held, &Type::Any, &types).unwrap(),
-        "{kind: @interface held: {format: @value.v2 typeInfo: @u8 value: 200u8}}"
+        "{kind = @interface held = {format = @value.v2 typeInfo = @u8 value = 200u8}}"
     );
 }
 
@@ -573,18 +572,18 @@ fn every_nan_is_the_one_canonical_nan() {
     for bits in [0xFFC0_1234_u32, 0x7F80_0001, 0x7FC0_0000] {
         assert_eq!(
             encode_value(&Value::F32(bits), &Type::F32, &types).unwrap(),
-            "{kind: @nonFinite value: @nan}"
+            "{kind = @nonFinite value = @nan}"
         );
     }
     for bits in [0xFFF4_0000_DEAD_BEEF_u64, 0x7FF0_0000_0000_0001] {
         assert_eq!(
             encode_value(&Value::F64(bits), &Type::F64, &types).unwrap(),
-            "{kind: @nonFinite value: @nan}"
+            "{kind = @nonFinite value = @nan}"
         );
     }
     assert_eq!(
         encode_value(&Value::f32(f32::INFINITY), &Type::F32, &types).unwrap(),
-        "{kind: @nonFinite value: @positiveInfinity}"
+        "{kind = @nonFinite value = @positiveInfinity}"
     );
 }
 

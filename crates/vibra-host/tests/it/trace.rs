@@ -35,68 +35,68 @@ use crate::support::{err, granted, names, variant};
 
 /// The chapter's example, copied as written.
 const EXAMPLE: &str = r#"{
-  format: @auditTrace.v2
-  revision: "sha256:5fdc01744c45544c5765d4ec386b7a45bb990bc4b4c0ca415493546c7f36c8ec"
-  target: @hello
-  drivers: [{provider: @host.io.stdout version: "0.0.2"}]
-  policies: [:]
-  redaction: @none
-  events: [
+  format = @auditTrace.v2
+  revision = "sha256:5fdc01744c45544c5765d4ec386b7a45bb990bc4b4c0ca415493546c7f36c8ec"
+  target = @hello
+  drivers = [{provider = @host.io.stdout version = "0.0.2"}]
+  policies = [=]
+  redaction = @none
+  events = [
     {
-      kind: @startup
-      binding: @out
-      provider: @host.io.stdout
-      status: @acquired
-      grant: {
-        issuedBy: {kind: @binding leaf: @out}
-        policy: ""
-        rights: [
+      kind = @startup
+      binding = @out
+      provider = @host.io.stdout
+      status = @acquired
+      grant = {
+        issuedBy = {kind = @binding leaf = @out}
+        policy = ""
+        rights = [
           {
-            path: @std.io.StdoutText
-            seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+            path = @std.io.StdoutText
+            seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
           }
         ]
-        root: 1u64
+        root = 1u64
       }
     }
     {
-      kind: @host
-      invocation: 2u64
-      parent: 1u64
-      phase: @entry
-      op: "io.stdoutText"
-      driver: {provider: @host.io.stdout version: "0.0.2"}
-      origin: {sourceId: "src/hello/main.vib" start: 42u64 end: 68u64}
-      grant: {
-        issuedBy: {kind: @binding leaf: @out}
-        policy: ""
-        rights: [
+      kind = @host
+      invocation = 2u64
+      parent = 1u64
+      phase = @entry
+      op = "io.stdoutText"
+      driver = {provider = @host.io.stdout version = "0.0.2"}
+      origin = {sourceId = "src/hello/main.vib" start = 42u64 end = 68u64}
+      grant = {
+        issuedBy = {kind = @binding leaf = @out}
+        policy = ""
+        rights = [
           {
-            path: @std.io.StdoutText
-            seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+            path = @std.io.StdoutText
+            seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
           }
         ]
-        root: 1u64
+        root = 1u64
       }
-      args: ["hello\n"]
-      result: {
-        kind: @enum
-        typeInfo: {
-          kind: @declared
-          path: @std.result.Result
-          seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-          arguments: [
+      args = ["hello\n"]
+      result = {
+        kind = @enum
+        typeInfo = {
+          kind = @declared
+          path = @std.result.Result
+          seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+          arguments = [
             @void
             {
-              kind: @declared
-              path: @std.io.IoError
-              seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-              arguments: []
+              kind = @declared
+              path = @std.io.IoError
+              seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+              arguments = []
             }
           ]
         }
-        variant: @ok
-        payload: {value: void}
+        variant = @ok
+        payload = {value = void}
       }
     }
   ]
@@ -151,10 +151,10 @@ fn with_seeds(text: &str) -> String {
     let mut out = Vec::new();
     for line in text.lines() {
         let trimmed = line.trim_start();
-        if let Some(rest) = trimmed.strip_prefix("path: ") {
+        if let Some(rest) = trimmed.strip_prefix("path = ") {
             path = rest.trim().to_owned();
         }
-        if trimmed.starts_with("seed: ") && line.contains(PLACEHOLDER) {
+        if trimmed.starts_with("seed = ") && line.contains(PLACEHOLDER) {
             out.push(line.replace(PLACEHOLDER, &seed(&path, kind_of(&path))));
         } else {
             out.push(line.to_owned());
@@ -258,7 +258,7 @@ impl Driver for Versioned {
 fn decoded_policy(expression: &str) -> Policy {
     policy::decode(
         format!(
-            "{{format: @scopePolicy.v1 family: @filesystem expression: {expression}}}"
+            "{{format = @scopePolicy.v1 family = @filesystem expression = {expression}}}"
         )
         .as_bytes(),
     )
@@ -267,8 +267,8 @@ fn decoded_policy(expression: &str) -> Policy {
 
 fn rule(root: &str, prefix: &str, actions: &str) -> String {
     format!(
-        "{{kind: @fileRule root: {root} prefix: [{prefix}] depth: @tree actions: [{actions}] \
-         names: {{kind: @anyName}}}}"
+        "{{kind = @fileRule root = {root} prefix = [{prefix}] depth = @tree actions = [{actions}] \
+         names = {{kind = @anyName}}}}"
     )
 }
 
@@ -371,7 +371,7 @@ fn only_event(trace: &AuditTrace) -> &HostEvent {
 
 fn declared(path: &str, arguments: &str) -> String {
     format!(
-        "{{kind: @declared path: {path} seed: \"{}\" arguments: [{arguments}]}}",
+        "{{kind = @declared path = {path} seed = \"{}\" arguments = [{arguments}]}}",
         seed(path, "@type")
     )
 }
@@ -536,8 +536,8 @@ fn a_startup_read_has_no_parent() {
     let event = only_event(cx.trace());
     assert_eq!((event.parent, event.phase), (None, Phase::Startup));
     let bytes = event.canonical_bytes();
-    assert!(!bytes.contains(" parent: "), "{bytes}");
-    assert!(bytes.contains(" phase: @startup "), "{bytes}");
+    assert!(!bytes.contains(" parent = "), "{bytes}");
+    assert!(bytes.contains(" phase = @startup "), "{bytes}");
 }
 
 #[test]
@@ -548,7 +548,7 @@ fn an_unknown_source_origin_is_absent() {
     write(&mut cx, out, "x", 2);
     let event = only_event(cx.trace());
     assert_eq!(event.origin, None);
-    assert!(!event.canonical_bytes().contains(" origin: "));
+    assert!(!event.canonical_bytes().contains(" origin = "));
 }
 
 #[test]
@@ -638,8 +638,8 @@ fn a_completed_denial_is_one_event() {
             1,
             binding("@notes"),
             Some(decoded_policy(
-                "{kind: @fileRule root: @notes prefix: [] depth: @tree actions: [@read] \
-                 names: {kind: @exact names: [\"b.txt\"]}}",
+                "{kind = @fileRule root = @notes prefix = [] depth = @tree actions = [@read] \
+                 names = {kind = @exact names = [\"b.txt\"]}}",
             )),
             Limits::default(),
         ))
@@ -653,8 +653,8 @@ fn a_completed_denial_is_one_event() {
     assert!(completion.receipt.is_some());
     let fs_error = declared("@std.fs.FsError", "");
     let expected = format!(
-        "{{kind: @enum typeInfo: {} variant: @err payload: {{error: {{kind: @enum \
-         typeInfo: {fs_error} variant: @denied}}}}}}",
+        "{{kind = @enum typeInfo = {} variant = @err payload = {{error = {{kind = @enum \
+         typeInfo = {fs_error} variant = @denied}}}}}}",
         declared(
             "@std.result.Result",
             &format!("{} {fs_error}", declared("@std.str.Str", ""))
@@ -682,8 +682,8 @@ fn an_unknown_outcome_is_one_event() {
     write(&mut cx, out, "x", 2);
     let io_error = declared("@std.io.IoError", "");
     let expected = format!(
-        "{{kind: @enum typeInfo: {} variant: @err payload: {{error: {{kind: @enum \
-         typeInfo: {io_error} variant: @outcomeUnknown}}}}}}",
+        "{{kind = @enum typeInfo = {} variant = @err payload = {{error = {{kind = @enum \
+         typeInfo = {io_error} variant = @outcomeUnknown}}}}}}",
         declared("@std.result.Result", &format!("@void {io_error}"))
     );
     assert_eq!(only_event(cx.trace()).result, expected);
@@ -733,7 +733,7 @@ fn a_stream_grant_projects_no_policy_and_no_limits() {
     let grant = &only_event(cx.trace()).grant;
     assert_eq!((grant.policy.as_str(), grant.limits), ("", None));
     let bytes = grant.canonical_bytes();
-    assert!(bytes.contains("policy: \"\""), "{bytes}");
+    assert!(bytes.contains("policy = \"\""), "{bytes}");
     assert!(!bytes.contains("limits"), "{bytes}");
     assert!(cx.trace().policies.is_empty());
 }
@@ -746,7 +746,7 @@ fn a_directory_grant_projects_the_hash_of_its_normal_form() {
     let mut cx = Context::new(&mut driver, header());
     // Written out of normal form: the actions unsorted, the rule repeated.
     let written = format!(
-        "{{kind: @anyOf items: [{} {}]}}",
+        "{{kind = @anyOf items = [{} {}]}}",
         rule("@notes", "", "@stat @read"),
         rule("@notes", "", "@stat @read")
     );
@@ -790,7 +790,7 @@ fn a_restricted_grant_projects_its_effective_policy() {
     // Q7: the conjunction of the root's policy and the restriction, whose
     // rule names the root's leaf.
     let effective = decoded_policy(&format!(
-        "{{kind: @allOf items: [{p} {}]}}",
+        "{{kind = @allOf items = [{p} {}]}}",
         rule("@notes", "", "@read")
     ));
     let events = host_events(cx.trace());
@@ -883,7 +883,7 @@ fn a_limited_grant_projects_the_bound_it_sets() {
     assert!(
         grant
             .canonical_bytes()
-            .contains(" limits: {invocations: 5u64} root: 1u64}")
+            .contains(" limits = {invocations = 5u64} root = 1u64}")
     );
 }
 
@@ -914,7 +914,7 @@ fn narrowing_keeps_the_origin_and_the_root() {
         events[1]
             .grant
             .canonical_bytes()
-            .starts_with("{issuedBy: {kind: @testWorld} ")
+            .starts_with("{issuedBy = {kind = @testWorld} ")
     );
 }
 
@@ -930,8 +930,8 @@ fn two_roots_have_two_ordinals() {
         .iter()
         .map(|event| event.grant.canonical_bytes())
         .collect::<Vec<_>>();
-    assert!(roots[0].ends_with(" root: 1u64}"), "{roots:?}");
-    assert!(roots[1].ends_with(" root: 2u64}"), "{roots:?}");
+    assert!(roots[0].ends_with(" root = 1u64}"), "{roots:?}");
+    assert!(roots[1].ends_with(" root = 2u64}"), "{roots:?}");
 }
 
 #[test]
@@ -1047,7 +1047,7 @@ fn a_refused_optional_leaf_has_no_grant_and_no_failure() {
     .expect("the startup event");
     assert_eq!(
         cx.trace().events[0].canonical_bytes(),
-        "{kind: @startup binding: @notes provider: @host.fs.directory status: @refused}"
+        "{kind = @startup binding = @notes provider = @host.fs.directory status = @refused}"
     );
 }
 
@@ -1068,8 +1068,8 @@ fn a_failed_leaf_records_its_failure() {
     .expect("the startup event");
     assert_eq!(
         cx.trace().events[0].canonical_bytes(),
-        "{kind: @startup binding: @notes provider: @host.fs.directory status: @failed \
-         failure: {code: @grant.acquisitionFailed message: \"the directory cannot be opened\"}}"
+        "{kind = @startup binding = @notes provider = @host.fs.directory status = @failed \
+         failure = {code = @grant.acquisitionFailed message = \"the directory cannot be opened\"}}"
     );
     // A failed leaf without its failure, or an acquired one without a grant,
     // is not a startup event.
@@ -1177,8 +1177,8 @@ fn a_trace_round_trips() {
 #[test]
 fn an_unknown_field_of_a_host_event_is_rejected() {
     let document = with_seeds(EXAMPLE).replace(
-        "      kind: @host\n",
-        "      kind: @host\n      extra: 1u64\n",
+        "      kind = @host\n",
+        "      kind = @host\n      extra = 1u64\n",
     );
     let faults = decode(None, document.as_bytes()).expect_err("rejected");
     assert_eq!(faults.len(), 1);
@@ -1189,8 +1189,8 @@ fn an_unknown_field_of_a_host_event_is_rejected() {
 #[test]
 fn an_unknown_kind_is_kept_as_opaque_data() {
     let document = with_seeds(EXAMPLE).replace(
-        "  events: [\n",
-        "  events: [\n    {kind: @attempt zeta: 1 alpha: \"x\" nested: [\"b\": 2u8 \"a\": 1u8]}\n",
+        "  events = [\n",
+        "  events = [\n    {kind = @attempt zeta = 1 alpha = \"x\" nested = [\"b\" = 2u8 \"a\" = 1u8]}\n",
     );
     let trace = decode(None, document.as_bytes()).expect("a trace");
     let Event::Opaque(event) = &trace.events[0] else {
@@ -1198,10 +1198,10 @@ fn an_unknown_kind_is_kept_as_opaque_data() {
     };
     assert_eq!(event.kind(), "@attempt");
     let canonical =
-        "{alpha: \"x\" kind: @attempt nested: [\"a\": 1u8 \"b\": 2u8] zeta: 1}";
+        "{alpha = \"x\" kind = @attempt nested = [\"a\" = 1u8 \"b\" = 2u8] zeta = 1}";
     assert_eq!(event.canonical_bytes(), canonical);
     assert!(
-        encode(&trace).contains(&format!("events: [{canonical} {{kind: @startup "))
+        encode(&trace).contains(&format!("events = [{canonical} {{kind = @startup "))
     );
     assert_eq!(decode(None, encode(&trace).as_bytes()), Ok(trace));
 }
@@ -1301,7 +1301,7 @@ fn the_json_projection_gives_each_field_its_own_member() {
     let projected = event.json(&span).expect("a JSON projection");
     let stdout = seed("@std.io.StdoutText", "@interface");
     let result = one_line(&example_event(1));
-    let result = &result[result.find("result: ").expect("a result") + "result: ".len()
+    let result = &result[result.find("result = ").expect("a result") + "result = ".len()
         ..result.len() - 1];
     assert_eq!(
         projected,

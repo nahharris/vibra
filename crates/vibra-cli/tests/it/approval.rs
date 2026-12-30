@@ -450,7 +450,7 @@ fn atk_approval_state_stated() {
     let tree = case_tree("V2-GRANT-approval-stale-toolchain");
     let text = fs::read_to_string(tree.join(APPROVAL)).expect("the approval");
     let approved = text
-        .split("toolchain: \"")
+        .split("toolchain = \"")
         .nth(1)
         .and_then(|rest| rest.split('"').next())
         .expect("a toolchain digest");
@@ -495,8 +495,8 @@ fn atk_approval_state_stated() {
     edit(
         &tree,
         "project.vibon",
-        "@args: {provider: @host.env.args resource: {kind: @processArguments} after: []}",
-        "@args: {provider: @host.env.args resource: {kind: @processArguments} limits: {invocations: 4u64} after: []}",
+        "@args = {provider = @host.env.args resource = {kind = @processArguments} after = []}",
+        "@args = {provider = @host.env.args resource = {kind = @processArguments} limits = {invocations = 4u64} after = []}",
     );
     let (code, document) = cli(tree.path(), &["check"]);
     assert_eq!(code, 0, "{document}");
@@ -689,7 +689,7 @@ fn atk_approval_matrix() {
         .and_then(|rest| rest.split('"').next())
         .expect("an entry")
         .to_owned();
-    tree.write("notes.vibon", "{a: 1i32}\n");
+    tree.write("notes.vibon", "{a = 1i32}\n");
     let claimed = one("@other", "@stale", &[("@claim", &other_entry)]);
 
     let (code, document) = cli(tree.path(), &["check"]);
@@ -750,7 +750,7 @@ fn atk_approval_matrix() {
 
     let fault = TempDir::project(
         "approval-matrix-fault",
-        "{format: @project.v2 package: {name: \"t\"}}",
+        "{format = @project.v2 package = {name = \"t\"}}",
         &[],
     );
     let none: [(&Path, &[&str]); 4] = [
@@ -785,7 +785,7 @@ fn atk_approval_matrix() {
 #[test]
 fn atk_approval_byte_cause_decides_unchecked() {
     let tree = tree_b("byte-cause");
-    tree.write("notes.vibon", "{a: 1i32}\n");
+    tree.write("notes.vibon", "{a = 1i32}\n");
     edit(
         &tree,
         "tests/main.vib",
@@ -826,7 +826,7 @@ fn atk_approval_byte_cause_decides_unchecked() {
 #[test]
 fn atk_approval_fmt_syntax_only_states() {
     let tree = tree_a("fmt-states");
-    tree.write("notes.vibon", "{a: 1i32}\n");
+    tree.write("notes.vibon", "{a = 1i32}\n");
     let fmt = |tree: &TempDir| {
         let (code, document) = cli(tree.path(), &["fmt", "notes.vibon"]);
         assert_eq!(code, 0, "{document}");
@@ -981,7 +981,7 @@ fn atk_run_pin_admits_snapshot() {
     );
     let approval = copy.read(APPROVAL);
     let logs_recipe = approval
-        .split("{leaf: @logs recipe: \"")
+        .split("{leaf = @logs recipe = \"")
         .nth(1)
         .and_then(|rest| rest.split('"').next())
         .expect("the @logs recipe")
@@ -1109,8 +1109,8 @@ fn atk_approval_dependency_fault_position() {
     edit(
         &tree,
         "gate-pure/project.vibon",
-        "  dependencies: [:]\n",
-        "  dependencies: [:]\n  extra: 1u8\n",
+        "  dependencies = [=]\n",
+        "  dependencies = [=]\n  extra = 1u8\n",
     );
     let (code, document) = cli(tree.path(), &["check"]);
     assert_eq!(code, 1, "{document}");
@@ -1145,8 +1145,8 @@ fn stops_early_stating(
     expected: &[Stated],
 ) {
     let (exit, checked) = cli(tree.path(), &["check"]);
-    assert_eq!(exit, 1, "check: {checked}");
-    assert_eq!(stated(&checked), expected, "check: {checked}");
+    assert_eq!(exit, 1, "check = {checked}");
+    assert_eq!(stated(&checked), expected, "check = {checked}");
     for command in runs {
         let (exit, run) = cli(tree.path(), command);
         assert_eq!(exit, 1, "{command:?}: {run}");

@@ -1,1 +1,1 @@
-[{kind: @remove subject: @app.util}]
+[{kind = @remove subject = @app.util}]

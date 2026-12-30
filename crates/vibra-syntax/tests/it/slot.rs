@@ -231,12 +231,12 @@ fn atk_edit_slot_parse_consumes_all() {
             },
             "use @std.str enduse",
         ),
-        (SlotKind::DataValue, "{kind: @path path: \"money\"}"),
+        (SlotKind::DataValue, "{kind = @path path = \"money\"}"),
         (
             SlotKind::DataItems { record: false },
             "@std.fs.DirWriteText",
         ),
-        (SlotKind::DataItems { record: true }, "name: \"a\""),
+        (SlotKind::DataItems { record: true }, "name = \"a\""),
     ];
     for (kind, text) in valid {
         assert!(

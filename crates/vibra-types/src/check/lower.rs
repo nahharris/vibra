@@ -2280,7 +2280,7 @@ pub(super) fn signature_records(program: &Program<'_>) -> BTreeMap<String, Strin
     let binders_only = |binders: &[Binder]| {
         encode_binders(binders)
             .ok()
-            .map(|binders| format!("{{binders: {binders}}}"))
+            .map(|binders| format!("{{binders = {binders}}}"))
     };
     let mut records = BTreeMap::new();
     for (index, data) in program.functions.iter().enumerate() {
@@ -2301,7 +2301,7 @@ pub(super) fn signature_records(program: &Program<'_>) -> BTreeMap<String, Strin
         if let Some(Ok(info)) = data.ty.as_ref().map(encode_type) {
             records.insert(
                 data.identity.clone(),
-                format!("{{binders: [] typeInfo: {info}}}"),
+                format!("{{binders = [] typeInfo = {info}}}"),
             );
         }
     }
@@ -2572,7 +2572,7 @@ impl TypesEntries {
                 .join(" ")
         };
         format!(
-            "{{format: @types.v2 moduleValues: [{}] callables: [{}] implementations: [{}] obligations: [{}]}}\n",
+            "{{format = @types.v2 moduleValues = [{}] callables = [{}] implementations = [{}] obligations = [{}]}}\n",
             join(&self.values),
             join(&self.callables),
             join(&self.implementations),
@@ -2612,7 +2612,7 @@ fn types_entries(program: &Program<'_>) -> Option<TypesEntries> {
             source_id,
             span,
             text: format!(
-                "{{declaration: \"{}\" typeInfo: {}}}",
+                "{{declaration = \"{}\" typeInfo = {}}}",
                 data.identity,
                 encode_type(ty).ok()?
             ),
@@ -2631,7 +2631,7 @@ fn types_entries(program: &Program<'_>) -> Option<TypesEntries> {
             source_id,
             span,
             text: format!(
-                "{{declaration: \"{}\" signature: {}}}",
+                "{{declaration = \"{}\" signature = {}}}",
                 data.identity,
                 record.encode().ok()?
             ),
@@ -2674,7 +2674,7 @@ fn types_entries(program: &Program<'_>) -> Option<TypesEntries> {
             let (source_id, span) = at(data.module, member.span)?;
             callables.push(TypesEntry {
                 text: format!(
-                    "{{declaration: \"{identity}\" signature: {}}}",
+                    "{{declaration = \"{identity}\" signature = {}}}",
                     record.encode().ok()?
                 ),
                 key: identity,

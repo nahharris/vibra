@@ -15,7 +15,7 @@ verdict = "refuted"
 code = "@grant.policyTooComplex"
 level = "@error"
 source = "project.vibon"
-span = { start = 398, end = 8417 }
+span = { start = 421, end = 9017 }
 
 [[expect.diagnostics]]
 code = "@contract.unusedEffect"

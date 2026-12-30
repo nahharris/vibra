@@ -391,14 +391,14 @@ fn edge_kind(atom: &str) -> Option<EdgeKind> {
 
 /// The VIBON text of a record, which [`witness_schema`] reads back.
 fn record_text(members: &[Member], dependencies: &[Dependency]) -> String {
-    let mut out = format!("{{format: {WITNESS_FORMAT} members: [");
+    let mut out = format!("{{format = {WITNESS_FORMAT} members = [");
     for (index, member) in members.iter().enumerate() {
         if index > 0 {
             out.push(' ');
         }
         let _ = write!(
             out,
-            "{{path: {} declaration: {} body: {} uses: [",
+            "{{path = {} declaration = {} body = {} uses = [",
             member.path,
             canonical_string(&member.declaration),
             canonical_string(&member.body)
@@ -409,19 +409,19 @@ fn record_text(members: &[Member], dependencies: &[Dependency]) -> String {
             }
             let _ = write!(
                 out,
-                "{{token: {}u64 declaration: {}}}",
+                "{{token = {}u64 declaration = {}}}",
                 used.token,
                 canonical_string(&used.declaration)
             );
         }
-        out.push_str("] choices: [");
+        out.push_str("] choices = [");
         for (index, choice) in member.choices.iter().enumerate() {
             if index > 0 {
                 out.push(' ');
             }
             let _ = write!(
                 out,
-                "{{site: {}u64 kind: {} declaration: {} instantiation: {}}}",
+                "{{site = {}u64 kind = {} declaration = {} instantiation = {}}}",
                 choice.site,
                 choice.kind.as_atom(),
                 canonical_string(&choice.declaration),
@@ -430,14 +430,14 @@ fn record_text(members: &[Member], dependencies: &[Dependency]) -> String {
         }
         out.push_str("]}");
     }
-    out.push_str("] dependencies: [");
+    out.push_str("] dependencies = [");
     for (index, dependency) in dependencies.iter().enumerate() {
         if index > 0 {
             out.push(' ');
         }
         let _ = write!(
             out,
-            "{{declaration: {} witness: {}}}",
+            "{{declaration = {} witness = {}}}",
             canonical_string(&dependency.declaration),
             canonical_string(&dependency.witness)
         );

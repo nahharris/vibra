@@ -63,7 +63,7 @@ fn standalone_interpreter_commands_need_no_installed_toolchain() {
     assert_eq!(test["payload"]["tests"][0]["result"], "@test.passed");
     assert_eq!(
         eval["payload"]["value"],
-        "{format: @value.v2 typeInfo: @i32 value: 42i32}"
+        "{format = @value.v2 typeInfo = @i32 value = 42i32}"
     );
     assert_eq!(fs::read_dir(bin.path()).unwrap().count(), 1);
 }

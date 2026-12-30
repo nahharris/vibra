@@ -103,7 +103,7 @@ fn host_identities(root: &Path) -> Identities {
 
 const FACTS: &str = "interface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\nendinterface\n\n\
 type Memory of {lines: List(Str)}\n  impl Log\n    proc append takes {log: Self entry: Str} returns done: Void do\n      return void\n    endproc\n  endimpl\nendtype\n\n\
-fn safe\n  takes {x: I32}\n  returns r: Result(I32 Str)\n  requires Ordered.greater(x 0i32)\n  do\n    return Result.ok(value: I32.add(x 1i32))\nendfn\n\n\
+fn safe\n  takes {x: I32}\n  returns r: Result(I32 Str)\n  requires Ordered.greater(x 0i32)\n  do\n    return Result.ok(value = I32.add(x 1i32))\nendfn\n\n\
 proc note takes {m: Memory} returns done: Void performs {Log} do\n  return await Log.append(m \"x\")\nendproc\n";
 
 const BROKEN: &str = "interface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\nendinterface\n\n\
@@ -303,14 +303,14 @@ fn a_reference_beside_an_error_keeps_its_target() {
 /// library have no declaration record; references name their identities.
 #[test]
 fn the_index_covers_the_local_package() {
-    let project = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [\"money\": {kind: @path path: \"money\"}]}";
+    let project = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [\"money\" = {kind = @path path = \"money\"}]}";
     let tree = TempDir::project(
         "index-local",
         project,
         &[
             (
                 "money/project.vibon",
-                "{format: @project.v2 package: {name: \"money\" version: \"0.1.0\"} targets: [{name: @money kind: @lib root: \"src/money\"}] dependencies: [:]}",
+                "{format = @project.v2 package = {name = \"money\" version = \"0.1.0\"} targets = [{name = @money kind = @lib root = \"src/money\"}] dependencies = [=]}",
             ),
             (
                 "money/src/money/cents.vib",

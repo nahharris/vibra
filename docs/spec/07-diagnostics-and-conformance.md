@@ -5,6 +5,20 @@ Implementation status: this chapter defines the diagnostics and the evidence
 a release needs. See the [v0.0.3 milestones](../roadmap/v0.0.3/README.md)
 for the measured scope of each suite.
 
+## M4 grammar observations
+
+A prefix application covers its parentheses, with a distinct head before
+its positional and labelled operands. A typed closer belongs to its opener.
+A missing separator has a zero-width span at the second token. Report
+the later occurrence of a duplicate clause or argument. Preserve the
+innermost opener as the related location of a mismatched closer. An
+anonymous constructor without context is `@type.ambiguousInference`.
+For coverage, a guarded arm alone MUST NOT discharge a missing case.
+Data comparisons MUST check exact canonical bytes separately from
+decoded equality. Re-author affected expectations from the target
+grammar. A successful parse of an obsolete spelling as a different tree
+MUST NOT count as the intended observation.
+
 ## Diagnostics are a language surface
 
 Every rejected construct has a structured diagnostic. A diagnostic code is a
@@ -744,16 +758,16 @@ a child of the list node:
 
 ```vibon
 {
-  format: @tree.v2
-  root: {
-    kind: @data
-    children: [
+  format = @tree.v2
+  root = {
+    kind = @data
+    children = [
       {
-        kind: @list
-        children: [
-          {kind: @punctuation text: "["}
-          {kind: @integer text: "1u8"}
-          {kind: @punctuation text: "]"}
+        kind = @list
+        children = [
+          {kind = @punctuation text = "["}
+          {kind = @integer text = "1u8"}
+          {kind = @punctuation text = "]"}
         ]
       }
     ]
@@ -768,17 +782,17 @@ ends without its closer, which a `@missing` leaf marks. Both faults are
 
 ```vibon
 {
-  format: @tree.v2
-  root: {
-    kind: @data
-    children: [
+  format = @tree.v2
+  root = {
+    kind = @data
+    children = [
       {
-        kind: @list
-        children: [
-          {kind: @punctuation text: "["}
-          {kind: @integer text: "1u8"}
-          {kind: @error children: [{kind: @punctuation text: "}"}]}
-          {kind: @missing text: ""}
+        kind = @list
+        children = [
+          {kind = @punctuation text = "["}
+          {kind = @integer text = "1u8"}
+          {kind = @error children = [{kind = @punctuation text = "}"}]}
+          {kind = @missing text = ""}
         ]
       }
     ]
@@ -806,16 +820,16 @@ span record of its project entry).
 
 ```vibon
 {
-  format: @sourceGraph.v1
-  units: [
+  format = @sourceGraph.v1
+  units = [
     {
-      name: @hello
-      kind: @bin
-      modules: [{path: @hello.main sourceId: "src/hello/main.vib" bytesHex: "70726f63"}]
+      name = @hello
+      kind = @bin
+      modules = [{path = @hello.main sourceId = "src/hello/main.vib" bytesHex = "70726f63"}]
     }
-    {name: @tests kind: @tests modules: []}
+    {name = @tests kind = @tests modules = []}
   ]
-  dependencies: []
+  dependencies = []
 }
 ```
 
@@ -852,25 +866,25 @@ of its path.
 
 ```vibon
 {
-  format: @resolved.v2
-  package: {name: "hello" version: "0.1.0"}
-  modules: [{path: @hello.main unit: @hello sourceId: "src/hello/main.vib"}]
-  declarations: [
+  format = @resolved.v2
+  package = {name = "hello" version = "0.1.0"}
+  modules = [{path = @hello.main unit = @hello sourceId = "src/hello/main.vib"}]
+  declarations = [
     {
-      identity: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-      anchor: {
-        package: "hello"
-        version: "0.1.0"
-        module: @hello.main
-        kind: @proc
-        name: "main"
+      identity = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      anchor = {
+        package = "hello"
+        version = "0.1.0"
+        module = @hello.main
+        kind = @proc
+        name = "main"
       }
-      access: @private
-      span: {sourceId: "src/hello/main.vib" start: 0u64 end: 68u64}
+      access = @private
+      span = {sourceId = "src/hello/main.vib" start = 0u64 end = 68u64}
     }
   ]
-  imports: []
-  references: []
+  imports = []
+  references = []
 }
 ```
 
@@ -909,7 +923,7 @@ as JSON, field for field, under the JSON name.
 A refuted obligation is refuted by evaluation, so its `rules` are `["GUARD-1"]`.
 Its counterexample is the [value encoding](06-runtime.md#values) of a record
 keyed by the names the predicate reads, the guarded declaration's parameters or,
-for an `ensures`, its result name, such as `{kind: @record fields: {x: 0i32}}`;
+for an `ensures`, its result name, such as `{kind = @record fields = {x = 0i32}}`;
 an anonymous `where` predicate gives the refuting value itself. For the
 `ensures` of a contract member, `declaration` is the implementation member and
 `span` is the contract's predicate, in the interface's module; its
@@ -929,30 +943,30 @@ The example is shape only; the identity of `ExitCode` is a placeholder:
 
 ```vibon
 {
-  format: @types.v2
-  moduleValues: []
-  callables: [
+  format = @types.v2
+  moduleValues = []
+  callables = [
     {
-      declaration: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-      signature: {
-        binders: []
-        typeInfo: {
-          kind: @proc
-          parameters: []
-          labels: [:]
-          result: {
-            kind: @declared
-            path: @std.process.ExitCode
-            seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-            arguments: []
+      declaration = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+      signature = {
+        binders = []
+        typeInfo = {
+          kind = @proc
+          parameters = []
+          labels = [=]
+          result = {
+            kind = @declared
+            path = @std.process.ExitCode
+            seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+            arguments = []
           }
-          effects: {roots: []}
+          effects = {roots = []}
         }
       }
     }
   ]
-  implementations: []
-  obligations: []
+  implementations = []
+  obligations = []
 }
 ```
 
@@ -965,7 +979,7 @@ The example is shape only; the identity of `ExitCode` is a placeholder:
 | `tests` | list of test records in discovery order | every selected test |
 
 A test record has `name` (`Atom`, the selector); `result` (a `@test.*` atom);
-`failure` (optional record `kind: @assertion` or `@observation`,
+`failure` (optional record `kind = @assertion` or `@observation`,
 `assertion: Str`, `expected: Str` optional, `actual: Str` optional,
 `primarySpan`: span record, `observationError` optional record
 `code: Atom`, the observation error `@tool.unsupportedValue`, and
@@ -977,19 +991,19 @@ document).
 
 ```vibon
 {
-  format: @testRun.v2
-  result: @command.ok
-  tests: [
+  format = @testRun.v2
+  result = @command.ok
+  tests = [
     {
-      name: @tests.notes."counts the lines of a note"
-      result: @test.passed
-      auditTrace: {
-        format: @auditTrace.v2
-        revision: "sha256:5fdc01744c45544c5765d4ec386b7a45bb990bc4b4c0ca415493546c7f36c8ec"
-        drivers: [{provider: @hostWorld.v2 version: "0.0.2"}]
-        policies: [:]
-        redaction: @none
-        events: []
+      name = @tests.notes."counts the lines of a note"
+      result = @test.passed
+      auditTrace = {
+        format = @auditTrace.v2
+        revision = "sha256:5fdc01744c45544c5765d4ec386b7a45bb990bc4b4c0ca415493546c7f36c8ec"
+        drivers = [{provider = @hostWorld.v2 version = "0.0.2"}]
+        policies = [=]
+        redaction = @none
+        events = []
       }
     }
   ]
@@ -1035,20 +1049,20 @@ events of its trace are left out.
 
 ```vibon
 {
-  format: @targetRun.v2
-  result: @command.ok
-  applicationCode: 0u8
-  stdout: {kind: @bytes values: [104u8 101u8 108u8 108u8 111u8 10u8]}
-  stderr: {kind: @bytes values: []}
-  startup: [{binding: @out status: @released}]
-  auditTrace: {
-    format: @auditTrace.v2
-    revision: "sha256:5fdc01744c45544c5765d4ec386b7a45bb990bc4b4c0ca415493546c7f36c8ec"
-    target: @hello
-    drivers: [{provider: @hostWorld.v2 version: "0.0.2"}]
-    policies: [:]
-    redaction: @none
-    events: []
+  format = @targetRun.v2
+  result = @command.ok
+  applicationCode = 0u8
+  stdout = {kind = @bytes values = [104u8 101u8 108u8 108u8 111u8 10u8]}
+  stderr = {kind = @bytes values = []}
+  startup = [{binding = @out status = @released}]
+  auditTrace = {
+    format = @auditTrace.v2
+    revision = "sha256:5fdc01744c45544c5765d4ec386b7a45bb990bc4b4c0ca415493546c7f36c8ec"
+    target = @hello
+    drivers = [{provider = @hostWorld.v2 version = "0.0.2"}]
+    policies = [=]
+    redaction = @none
+    events = []
   }
 }
 ```

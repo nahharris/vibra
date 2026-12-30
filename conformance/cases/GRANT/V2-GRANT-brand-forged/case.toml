@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@name.inaccessibleRepresentation"
 level = "@error"
 source = "tests/grants.vib"
-span = { start = 2416, end = 2427 }
+span = { start = 2448, end = 2459 }
 related = [{ source = "src/app/logs.vib", span = { start = 163, end = 169 } }]

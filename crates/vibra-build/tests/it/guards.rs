@@ -20,11 +20,11 @@ use crate::targets::{project, target_of};
 const GUARDS: &str = "use @std.process.ExitCode enduse
     type Out of {v: I32 pad: List(U8)} endtype
     fn allowed takes {n: U8} returns b: Bool do return Equatable.equal(n 1u8) endfn
-    fn denied returns r: Out do return Out(v: 7i32 pad: [7u8]) endfn
+    fn denied returns r: Out do return Out(v = 7i32 pad = [7u8]) endfn
     fn never takes {r: Out} returns b: Bool do return Bool.false() endfn
-    fn replace returns r: Out do return Out(v: 9i32 pad: [9u8]) endfn
-    fn body takes {n: U8} returns r: Out do return Out(v: 2i32 pad: [n]) endfn
-    fn other takes {n: U8} returns r: Out do return Out(v: 3i32 pad: [n]) endfn
+    fn replace returns r: Out do return Out(v = 9i32 pad = [9u8]) endfn
+    fn body takes {n: U8} returns r: Out do return Out(v = 2i32 pad = [n]) endfn
+    fn other takes {n: U8} returns r: Out do return Out(v = 3i32 pad = [n]) endfn
     fn apply takes {f: Fn({U8} Out) n: U8} returns r: Out do return f(n) endfn
     interface Sized
       fn size
@@ -72,7 +72,7 @@ const GUARDS: &str = "use @std.process.ExitCode enduse
 #[test]
 fn native_guards_return_each_declared_consequence() {
     let tree = Tree::new("guards");
-    let prepared = target_of(&project("", "[:]"), &[("main", GUARDS)]);
+    let prepared = target_of(&project("", "[=]"), &[("main", GUARDS)]);
     let Some((_, options)) = native(&tree.path("root"), ArchiveProfile::Harness) else {
         return;
     };
@@ -104,10 +104,10 @@ fn native_guards_return_each_declared_consequence() {
 const CONVERTED: &str = "use @std.process.ExitCode enduse
     type Out of {v: I32 pad: List(U8)} endtype
     fn allowed takes {n: U8} returns b: Bool do return Equatable.equal(n 1u8) endfn
-    fn denied returns r: Out do return Out(v: 7i32 pad: [7u8]) endfn
+    fn denied returns r: Out do return Out(v = 7i32 pad = [7u8]) endfn
     fn never takes {r: Out} returns b: Bool do return Bool.false() endfn
-    fn replace returns r: Out do return Out(v: 9i32 pad: [9u8]) endfn
-    fn body takes {n: U8} returns r: Out do return Out(v: 2i32 pad: [n]) endfn
+    fn replace returns r: Out do return Out(v = 9i32 pad = [9u8]) endfn
+    fn body takes {n: U8} returns r: Out do return Out(v = 2i32 pad = [n]) endfn
     fn guarded takes {n: U8} returns r: Out
       requires allowed(n) else denied()
       ensures never(r) else replace()
@@ -135,7 +135,7 @@ const CONVERTED: &str = "use @std.process.ExitCode enduse
 #[test]
 fn native_converted_callables_keep_their_checks() {
     let tree = Tree::new("converted");
-    let prepared = target_of(&project("", "[:]"), &[("main", CONVERTED)]);
+    let prepared = target_of(&project("", "[=]"), &[("main", CONVERTED)]);
     let Some((_, options)) = native(&tree.path("root"), ArchiveProfile::Harness) else {
         return;
     };

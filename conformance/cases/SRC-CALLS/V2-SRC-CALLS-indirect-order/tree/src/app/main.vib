@@ -20,6 +20,6 @@ fn chosen takes {f: Fn({U8 a: U8 b: U8 z: U8} U8)} returns r: Fn({U8 a: U8 b: U8
 endfn
 
 proc main takes {out: StdoutText} returns code: ExitCode performs {StdoutText} do
-  let result be chosen(await pick(out))(z: await mark(out "Z" 8u8) await mark(out "P" 6u8) a: await mark(out "A" 3u8)) endlet
+  let result be chosen(await pick(out))(z = await mark(out "Z" 8u8) await mark(out "P" 6u8) a = await mark(out "A" 3u8)) endlet
   return ExitCode(result)
 endproc

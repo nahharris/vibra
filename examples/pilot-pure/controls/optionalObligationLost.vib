@@ -3,8 +3,8 @@ fn mapOptional(A B)
   returns mapped: Option(B)
   do
     return match item
-      case Option.some(value: value)
-        Option.some(value: f(value))
+      case Option.some(value = value)
+        Option.some(value = f(value))
       case Option.none()
         Option.none()
     endmatch

@@ -99,7 +99,7 @@ def build(checkout, install, triple, fixed):
             and reply["workspaceRevision"] == REVISION, reply)
     payload = reply["payload"]
     require(reply["toolVersion"] == "0.0.3"
-            and 'toolchain: {format: @toolchain.v2 version: "0.0.3" ' in payload["manifest"],
+            and 'toolchain = {format = @toolchain.v2 version = "0.0.3" ' in payload["manifest"],
             "package and manifest must identify the same release")
     require(payload["target"] == "@other" and payload["triple"] == triple
             and payload["semanticIdentity"] == SEMANTIC, payload)
@@ -118,9 +118,9 @@ def build(checkout, install, triple, fixed):
     # The selected name varies per publication. Check it against the exact
     # pair in this checkout before comparing products across checkouts.
     selection = (
-        "{\n  format: @buildSelection.v1\n  target: @other\n"
-        f'  triple: "{triple}"\n  generation: "{executable.parent.name}"\n'
-        f'  executableDigest: "{digest(exe)}"\n  manifestDigest: "{digest(record)}"\n'
+        "{\n  format = @buildSelection.v1\n  target = @other\n"
+        f'  triple = "{triple}"\n  generation = "{executable.parent.name}"\n'
+        f'  executableDigest = "{digest(exe)}"\n  manifestDigest = "{digest(record)}"\n'
         "}\n"
     ).encode()
     current = output / slot / "current.vibon"

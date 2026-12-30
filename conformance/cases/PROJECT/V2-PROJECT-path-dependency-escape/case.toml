@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@module.pathEscape"
 level = "@error"
 source = "project.vibon"
-span = { start = 155, end = 165 }
+span = { start = 167, end = 177 }

@@ -115,7 +115,7 @@ const ECHO: &str = "use @std.env.EnvReadArgs enduse\n\nuse @std.io.StdoutText en
     return Str.concat(Str.concat(text item) \"\\n\")\n      endfn\n    )\nendfn\n\n\
     proc main\n  takes {args: EnvReadArgs out: StdoutText}\n  returns code: ExitCode\n  \
     performs {EnvReadArgs StdoutText}\n  do\n    \
-    let Result.ok(value: items) be await EnvReadArgs.read(args) else\n      \
+    let Result.ok(value = items) be await EnvReadArgs.read(args) else\n      \
     return ExitCode(1u8)\n    endlet\n    \
     let _ be await StdoutText.write(out lines(items)) endlet\n    \
     return ExitCode(0u8)\nendproc\n";
@@ -123,10 +123,10 @@ const ECHO: &str = "use @std.env.EnvReadArgs enduse\n\nuse @std.io.StdoutText en
 /// The binary target `name` rooted at `src/{name}` running [`ECHO`].
 fn echo_target(name: &str) -> String {
     format!(
-        "{{name: @{name} kind: @bin root: \"src/{name}\" entry: @{name}.main.main \
-         effects: [@std.env.EnvReadArgs @std.io.StdoutText] grants: [\
-         @args: {{provider: @host.env.args resource: {{kind: @processArguments}} after: []}} \
-         @out: {{provider: @host.io.stdout resource: {{kind: @processStream}} after: []}}]}}"
+        "{{name = @{name} kind = @bin root = \"src/{name}\" entry = @{name}.main.main \
+         effects = [@std.env.EnvReadArgs @std.io.StdoutText] grants = [\
+         @args = {{provider = @host.env.args resource = {{kind = @processArguments}} after = []}} \
+         @out = {{provider = @host.io.stdout resource = {{kind = @processStream}} after = []}}]}}"
     )
 }
 
@@ -137,8 +137,8 @@ fn echo_project(targets: &[&str]) -> TempDir {
         .collect::<Vec<_>>()
         .join(" ");
     let document = format!(
-        "{{format: @project.v2 package: {{name: \"echo\" version: \"0.1.0\"}} \
-         targets: [{records}] dependencies: [:]}}"
+        "{{format = @project.v2 package = {{name = \"echo\" version = \"0.1.0\"}} \
+         targets = [{records}] dependencies = [=]}}"
     );
     let directory = TempDir::project("run-echo", &document, &[]);
     for name in targets {
@@ -176,7 +176,7 @@ fn hello_json() {
     // `ExitCode(0u8)`. The identity of the declared type is one text, in the
     // type and in the value.
     let result = payload["programResult"].as_str().expect("a result");
-    let opening = "{format: @value.v2 typeInfo: {kind: @declared path: @std.process.ExitCode seed: \"";
+    let opening = "{format = @value.v2 typeInfo = {kind = @declared path = @std.process.ExitCode seed = \"";
     let seed = result
         .strip_prefix(opening)
         .and_then(|rest| rest.get(.."sha256:".len() + 64))
@@ -188,13 +188,13 @@ fn hello_json() {
         "{seed}"
     );
     let exit_type = format!(
-        "{{kind: @declared path: @std.process.ExitCode seed: \"{seed}\" arguments: []}}"
+        "{{kind = @declared path = @std.process.ExitCode seed = \"{seed}\" arguments = []}}"
     );
     assert_eq!(
         result,
         format!(
-            "{{format: @value.v2 typeInfo: {exit_type} value: {{kind: @wrapper \
-             typeInfo: {exit_type} value: 0u8}}}}"
+            "{{format = @value.v2 typeInfo = {exit_type} value = {{kind = @wrapper \
+             typeInfo = {exit_type} value = 0u8}}}}"
         )
     );
     let events = payload["auditTrace"].as_array().expect("events");
@@ -358,7 +358,7 @@ fn separator_with_nothing_after_it() {
         read["result"]
             .as_str()
             .expect("the result's text")
-            .contains("payload: {value: {kind: @list values: []}}"),
+            .contains("payload = {value = {kind = @list values = []}}"),
         "{read}"
     );
 }
@@ -473,7 +473,7 @@ const READ_FOUR: &str = "use @std.io.StdinText enduse\n\nuse @std.io.StdoutText 
     use @std.process.ExitCode enduse\n\n\
     proc main\n  takes {input: StdinText out: StdoutText}\n  returns code: ExitCode\n  \
     performs {StdinText StdoutText}\n  do\n    \
-    let Result.ok(value: text) be await StdinText.read(input 4u64) else\n      \
+    let Result.ok(value = text) be await StdinText.read(input 4u64) else\n      \
     return ExitCode(1u8)\n    endlet\n    \
     let _ be await StdoutText.write(out text) endlet\n    \
     return ExitCode(0u8)\nendproc\n";
@@ -516,10 +516,10 @@ fn stdin_file_is_positioned_after_the_bytes_delivered() {
     );
 }
 
-const BYTE_255_PROJECT: &str = "{format: @project.v2 package: {name: \"bytes\" version: \"0.1.0\"} \
-    targets: [{name: @app kind: @bin root: \"src/app\" entry: @app.main.main \
-    effects: [@std.io.StdoutBytes] grants: [@out: {provider: @host.io.stdout \
-    resource: {kind: @processStream} after: []}]}] dependencies: [:]}";
+const BYTE_255_PROJECT: &str = "{format = @project.v2 package = {name = \"bytes\" version = \"0.1.0\"} \
+    targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main \
+    effects = [@std.io.StdoutBytes] grants = [@out = {provider = @host.io.stdout \
+    resource = {kind = @processStream} after = []}]}] dependencies = [=]}";
 
 const BYTE_255: &str = "use @std.io.StdoutBytes enduse\n\nuse @std.process.ExitCode enduse\n\n\
     proc main\n  takes {out: StdoutBytes}\n  returns code: ExitCode\n  \
@@ -539,7 +539,7 @@ fn invalid_utf8_output_json() {
     assert_eq!(document["payload"]["stdout"], "\u{fffd}");
     let write = &document["payload"]["auditTrace"][0];
     assert_eq!(write["op"], "io.stdoutBytes");
-    assert_eq!(write["args"], json!(["{kind: @bytes values: [255u8]}"]));
+    assert_eq!(write["args"], json!(["{kind = @bytes values = [255u8]}"]));
     // In human format the byte itself goes through.
     let human = vibra(tree.path(), &["run"], b"");
     assert_eq!(human.code, 0);
@@ -610,7 +610,7 @@ fn no_permission_flag() {
 #[test]
 fn no_world_switch() {
     let tree = echo_project(&["app"]);
-    tree.write("w.vibon", "{format: @hostWorld.v2}");
+    tree.write("w.vibon", "{format = @hostWorld.v2}");
     let (code, document) = run_json(tree.path(), &["--world", "w.vibon"]);
     assert_invalid_input(code, &document);
     let (code, document) = run_json(tree.path(), &["@app", "--world", "w.vibon"]);

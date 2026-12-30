@@ -6,14 +6,14 @@ to local dependency records. Start from [hello's manifest](../../examples/hello/
 for a library or [gate's manifest](../../examples/gate/project.vibon) for a program.
 
 This is a complete library manifest. The target root contains the library
-modules, and `[:]` is the empty dependency dictionary.
+modules, and `[=]` is the empty dependency dictionary.
 
 ```vibon
 {
-  format: @project.v2
-  package: {name: "hello" version: "0.1.0"}
-  targets: [{name: @hello kind: @lib root: "src/hello"}]
-  dependencies: [:]
+  format = @project.v2
+  package = {name = "hello" version = "0.1.0"}
+  targets = [{name = @hello kind = @lib root = "src/hello"}]
+  dependencies = [=]
 }
 ```
 

@@ -10,7 +10,7 @@ use vibra_workspace::{Discovery, WorkspaceCapture};
 
 use crate::support::TempDir;
 
-const PROJECT: &str = "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}";
+const PROJECT: &str = "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}";
 
 const MATH: &str = "fn double takes {n: I32} returns twice: I32 do\n  return I32.add(n n)\nendfn\n\nfn quad takes {n: I32} returns q: I32 do\n  return double(double(n))\nendfn\n";
 
@@ -553,7 +553,7 @@ fn swapped_imports_change_the_uses() {
 fn the_route_back_replaces_the_project_file() {
     let directory = TempDir::project(
         "ops-route-back",
-        "{format: @project.v2",
+        "{format = @project.v2",
         &[("src/app/math.vib", MATH)],
     );
     let capture = WorkspaceCapture::capture(directory.path(), Discovery::Exact);
@@ -751,7 +751,7 @@ fn a_dependency_inserted_into_an_empty_dict_is_captured() {
             ("src/app/math.vib", &canonical(MATH)),
             (
                 "money/project.vibon",
-                "{format: @project.v2 package: {name: \"money\" version: \"0.1.0\"} targets: [{name: @money kind: @lib root: \"src/money\"}] dependencies: [:]}",
+                "{format = @project.v2 package = {name = \"money\" version = \"0.1.0\"} targets = [{name = @money kind = @lib root = \"src/money\"}] dependencies = [=]}",
             ),
             (
                 "money/src/money/cents.vib",
@@ -764,7 +764,7 @@ fn a_dependency_inserted_into_an_empty_dict_is_captured() {
         &[
             insert(
                 "@\"project.vibon\".dependencies",
-                "\"money\": {kind: @path path: \"money\"}",
+                "\"money\" = {kind = @path path = \"money\"}",
             ),
             insert("@app.math", "use @money.cents enduse"),
             replace("@app.math.quad.do", "return cents.cents()"),
@@ -777,7 +777,8 @@ fn a_dependency_inserted_into_an_empty_dict_is_captured() {
     );
     let project = after(&directory, &plan, "project.vibon");
     assert!(
-        project.contains("dependencies: [\"money\": {kind: @path path: \"money\"}]"),
+        project
+            .contains("dependencies = [\"money\" = {kind = @path path = \"money\"}]"),
         "{project}"
     );
 }
@@ -801,7 +802,7 @@ fn a_new_root_carries_its_module_text() {
         &directory,
         &[insert(
             "@\"project.vibon\".targets",
-            "{name: @tool kind: @bin root: \"src/tool\" entry: @tool.main.main effects: [] grants: [:]}",
+            "{name = @tool kind = @bin root = \"src/tool\" entry = @tool.main.main effects = [] grants = [=]}",
         )],
     );
     let Planned::Plan(proposal) = answer else {
@@ -1270,10 +1271,10 @@ fn fix_edit_a_name_the_layout_rejects_selects_nothing() {
 
 /// The root project of [`dependency_tree`]: `@app` with the `@path`
 /// dependency `money` at `lib/money`.
-const WITH_MONEY: &str = "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [\"money\": {kind: @path path: \"lib/money\"}]}";
+const WITH_MONEY: &str = "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [\"money\" = {kind = @path path = \"lib/money\"}]}";
 
 /// The dependency's project: its library `@money` at `src/money`.
-const MONEY: &str = "{format: @project.v2 package: {name: \"money\" version: \"0.1.0\"} targets: [{name: @money kind: @lib root: \"src/money\"}] dependencies: [:]}";
+const MONEY: &str = "{format = @project.v2 package = {name = \"money\" version = \"0.1.0\"} targets = [{name = @money kind = @lib root = \"src/money\"}] dependencies = [=]}";
 
 /// A root with a `@path` dependency whose unit's root exists and holds no
 /// module.

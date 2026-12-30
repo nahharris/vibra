@@ -1,7 +1,7 @@
 fn main
   returns r: U8
   do
-    return pad(width: 2u8 1u8)
+    return pad(width = 2u8 1u8)
 endfn
 
 fn pad

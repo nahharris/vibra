@@ -23,7 +23,7 @@ fn prepare
   takes {source: Source}
   returns stored: Stored
   do
-    return Stored(plan: Source.take(source))
+    return Stored(plan = Source.take(source))
 endfn
 
 test "deferred"

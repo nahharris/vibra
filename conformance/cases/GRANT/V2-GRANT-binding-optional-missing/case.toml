@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@grant.invalidBinding"
 level = "@error"
 source = "project.vibon"
-span = { start = 154, end = 157 }
+span = { start = 165, end = 168 }
 related = [{ source = "src/app/main.vib", span = { start = 82, end = 85 } }]

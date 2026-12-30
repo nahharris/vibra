@@ -7,9 +7,9 @@ test "a later row of a key wins and the entries are in key order"
     let index be
       rows.indexRows(
         [
-          rows.Row(key: "b" amount: 1i32)
-          rows.Row(key: "a" amount: 2i32)
-          rows.Row(key: "b" amount: 3i32)
+          rows.Row(key = "b" amount = 1i32)
+          rows.Row(key = "a" amount = 2i32)
+          rows.Row(key = "b" amount = 3i32)
         ]
       )
     endlet
@@ -19,8 +19,8 @@ endtest
 test "the latest amount of a key"
   do
     assert.equal(
-      Option.some(value: 3i32)
-      rows.latest([rows.Row(key: "b" amount: 1i32) rows.Row(key: "b" amount: 3i32)] "b")
+      Option.some(value = 3i32)
+      rows.latest([rows.Row(key = "b" amount = 1i32) rows.Row(key = "b" amount = 3i32)] "b")
     )
 endtest
 
@@ -37,5 +37,5 @@ endtest
 
 test "an unknown key has no amount"
   do
-    assert.equal(Option.none() rows.latest([rows.Row(key: "b" amount: 1i32)] "a"))
+    assert.equal(Option.none() rows.latest([rows.Row(key = "b" amount = 1i32)] "a"))
 endtest

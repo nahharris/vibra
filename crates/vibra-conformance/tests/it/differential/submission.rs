@@ -792,7 +792,10 @@ fn atk_native_submit_once_quota_one() {
         let expected = expected_target_run(case);
         let events = submitted_in(&expected);
         for ran in &runs {
-            uncaptured(&format!("submissions: {}: {:?}", ran.name, ran.dispatches));
+            uncaptured(&format!(
+                "submissions = {} = {:?}",
+                ran.name, ran.dispatches
+            ));
             // The broker refuses no dispatch of these cases.
             assert_eq!(submitted_once(ran, &[]), Ok(()));
             assert_eq!(same_submissions(&runs[0], ran), Ok(()));
@@ -931,7 +934,7 @@ fn atk_native_yield_every_checkpoint() {
         );
         let after: Vec<Transfer> =
             whole.yields.iter().map(|reached| reached.after).collect();
-        uncaptured(&format!("yields: {id}: {} {after:?}", after.len()));
+        uncaptured(&format!("yields = {id} = {} {after:?}", after.len()));
         if id == READS_TWICE {
             let hosts = after.iter().filter(|after| **after == Transfer::Host);
             assert_eq!(hosts.count(), BOTH_READS.len(), "{id}: {after:?}");
@@ -984,7 +987,7 @@ fn the_exact_limit_on_the_executable() {
     let corpus = committed_corpus();
     let case = corpus_case(&corpus, LIMIT_EXACT);
     let expected = expected_target_run(case);
-    assert!(expected.contains("limits: {invocations: 2u64}"));
+    assert!(expected.contains("limits = {invocations = 2u64}"));
     let native = Native::new("exact-limit");
     let executable = executable(&native, case);
     let world = case.directory().join("world.vibon");
@@ -1067,7 +1070,7 @@ fn atk_native_exhaustion_kind() {
         }
         for (ran, status) in &runs {
             uncaptured(&format!(
-                "exhaustion: {}: status {status:?}, {:?}",
+                "exhaustion = {} = status {status:?}, {:?}",
                 ran.name, ran.dispatches
             ));
         }
@@ -1443,7 +1446,7 @@ endproc
         assert_eq!(reference.submissions(), submissions);
         assert_eq!(submitted_once(&reference, &[]), Ok(()));
         for ran in &runs {
-            uncaptured(&format!("guards: {}: {:?}", ran.name, ran.dispatches));
+            uncaptured(&format!("guards = {} = {:?}", ran.name, ran.dispatches));
             let difference = compare(&reference.document, &ran.document);
             assert_eq!(difference, Ok(None), "{}", ran.name);
             assert_eq!(submitted_once(ran, &[]), Ok(()));

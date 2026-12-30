@@ -17,6 +17,6 @@ test "parent"
   takes {world: TestWorld}
   performs {TestWorld WallClock}
   do
-    let {wall: wall} be await TestWorld.clocks(world) endlet
-    assert.equal(Result.ok(value: 0i64) await readWall(wall))
+    let {wall = wall} be await TestWorld.clocks(world) endlet
+    assert.equal(Result.ok(value = 0i64) await readWall(wall))
 endtest

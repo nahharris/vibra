@@ -150,7 +150,7 @@ fn section_order_and_one_line() {
 
 #[test]
 fn labelled_and_guards() {
-    let text = "fn splitCents\n  takes {total: Cents parts: I32}\n  labelled {roundUp: Bool be false}\n  returns shares: Result(List(Cents) SplitError)\n  requires Ordered.greaterOrEqual(parts 1i32)\n    else Result.err(error: SplitError.noParts())\n  do\n    return Result.ok(value: divide(total parts roundUp: roundUp))\nendfn\n";
+    let text = "fn splitCents\n  takes {total: Cents parts: I32}\n  labelled {roundUp: Bool be false}\n  returns shares: Result(List(Cents) SplitError)\n  requires Ordered.greaterOrEqual(parts 1i32)\n    else Result.err(error = SplitError.noParts())\n  do\n    return Result.ok(value = divide(total parts roundUp = roundUp))\nendfn\n";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let view = callables(&document)[0];

@@ -28,7 +28,7 @@ use vibra_workspace::{
 use crate::support::TempDir;
 
 /// The project of every shape: one binary target over `src/app`.
-pub(crate) const PROJECT: &str = "{format: @project.v2 package: {name: \"probe\" version: \"0.1.0\"} targets: [{name: @app kind: @bin root: \"src/app\" entry: @app.main.main effects: [] grants: [:]}] dependencies: [:]}";
+pub(crate) const PROJECT: &str = "{format = @project.v2 package = {name = \"probe\" version = \"0.1.0\"} targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main effects = [] grants = [=]}] dependencies = [=]}";
 
 /// The test that reads the value.
 const TEST: &str =
@@ -272,7 +272,7 @@ fn stack_per_level() {
         }
     }
     println!(
-        "deepest: {} {} at {limit} levels needs {} KiB; COMMAND_STACK is {} KiB",
+        "deepest = {} {} at {limit} levels needs {} KiB; COMMAND_STACK is {} KiB",
         deepest.1,
         deepest.2,
         deepest.0 / 1024,

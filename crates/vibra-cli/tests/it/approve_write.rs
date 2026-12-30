@@ -23,17 +23,17 @@ const OTHER: &str = "approvals/other.vibon";
 
 /// The second binary target `@other` the two-target rows add.
 const OTHER_TARGET: &str = "    {
-      name: @other
-      kind: @bin
-      root: \"src/other\"
-      entry: @other.main.main
-      effects: [@std.io.StdoutText]
-      grants: [
-        @out: {provider: @host.io.stdout resource: {kind: @processStream} after: []}
+      name = @other
+      kind = @bin
+      root = \"src/other\"
+      entry = @other.main.main
+      effects = [@std.io.StdoutText]
+      grants = [
+        @out = {provider = @host.io.stdout resource = {kind = @processStream} after = []}
       ]
     }
   ]
-  dependencies:";
+  dependencies =";
 
 /// The program of `@other`.
 const OTHER_MAIN: &str = "use @std.io.StdoutText enduse
@@ -513,7 +513,7 @@ fn padded(label: &str, length: usize) -> TempDir {
     let project = tree.read("project.vibon");
     let padded = project.replacen(
         "names: [\"GATE_METRICS\"]",
-        &format!("names: [\"GATE_METRICS\" \"y{}\"]", "x".repeat(length)),
+        &format!("names = [\"GATE_METRICS\" \"y{}\"]", "x".repeat(length)),
         1,
     );
     assert_ne!(project, padded);

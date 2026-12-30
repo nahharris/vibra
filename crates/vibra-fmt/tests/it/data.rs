@@ -32,19 +32,19 @@ fn format_checked(text: &str) -> String {
 
 #[test]
 fn a_form_that_fits_is_one_line_and_keeps_its_spellings() {
-    let input = "{text: \"a\\n\" ch: 'x' n: -7i64 u: 1u8 f: 2.5f64 e: 1e3 b: true a: @std.io v: void}";
+    let input = "{text = \"a\\n\" ch = 'x' n = -7i64 u = 1u8 f = 2.5f64 e = 1e3 b = true v = void}";
     assert_eq!(format_checked(input), format!("{input}\n"));
 }
 
 #[test]
 fn whitespace_between_tokens_is_one_space_and_none_inside_brackets() {
     assert_eq!(
-        format_checked("[{1i32 \"a\"}  {} [] [:] [\"k\": {x: 1u8}]]"),
-        "[{1i32 \"a\"} {} [] [:] [\"k\": {x: 1u8}]]\n"
+        format_checked("[{1i32 \"a\"}  {} [] [=] [\"k\" = {x = 1u8}]]"),
+        "[{1i32 \"a\"} {} [] [=] [\"k\" = {x = 1u8}]]\n"
     );
     assert_eq!(
-        format_checked("[ \"k\"  :{ x :1u8 } ]\r\n\r\n"),
-        "[\"k\": {x: 1u8}]\n"
+        format_checked("[ \"k\"  ={ x =1u8 } ]\r\n\r\n"),
+        "[\"k\" = {x = 1u8}]\n"
     );
     assert_eq!(format_checked("{{1u8}{2u8}}"), "{{1u8} {2u8}}\n");
 }
@@ -52,8 +52,8 @@ fn whitespace_between_tokens_is_one_space_and_none_inside_brackets() {
 #[test]
 fn comments_stay_where_they_were_written() {
     assert_eq!(
-        format_checked("// top\n{a: 1u8 // one\nb: 2u8}"),
-        "// top\n{\n  a: 1u8 // one\n  b: 2u8\n}\n"
+        format_checked("// top\n{a = 1u8 // one\nb = 2u8}"),
+        "// top\n{\n  a = 1u8 // one\n  b = 2u8\n}\n"
     );
     assert_eq!(
         format_checked(
@@ -66,15 +66,15 @@ fn comments_stay_where_they_were_written() {
 
 #[test]
 fn a_form_that_does_not_fit_is_one_entry_per_line() {
-    let input = "{alpha: \"aaaaaaaaaaaaaaaa\" beta: \"bbbbbbbbbbbbbbbb\" gamma: \"cccccccccccccccc\" delta: \"ddddddd\"}";
-    assert_eq!(input.chars().count(), 95);
+    let input = "{alpha = \"aaaaaaaaaaaaaaaa\" beta = \"bbbbbbbbbbbbbbbb\" gamma = \"cccccccccccccccc\" delta = \"ddddddd\"}";
+    assert_eq!(input.chars().count(), 99);
     assert_eq!(
         format_checked(input),
-        "{\n  alpha: \"aaaaaaaaaaaaaaaa\"\n  beta: \"bbbbbbbbbbbbbbbb\"\n  \
-         gamma: \"cccccccccccccccc\"\n  delta: \"ddddddd\"\n}\n"
+        "{\n  alpha = \"aaaaaaaaaaaaaaaa\"\n  beta = \"bbbbbbbbbbbbbbbb\"\n  \
+         gamma = \"cccccccccccccccc\"\n  delta = \"ddddddd\"\n}\n"
     );
     // A nested form that fits stays on one line inside a broken one.
-    let wide = format!("[\"x\"{} {{x: 1u8}}]", " \"x\"".repeat(30));
+    let wide = format!("[\"x\"{} {{x = 1u8}}]", " \"x\"".repeat(30));
     let output = format_checked(&wide);
     assert!(
         output
@@ -82,21 +82,21 @@ fn a_form_that_does_not_fit_is_one_entry_per_line() {
             .all(|line| line.chars().count() <= COLUMN_LIMIT),
         "{output}"
     );
-    assert!(output.contains("\n  {x: 1u8}\n"), "{output}");
+    assert!(output.contains("\n  {x = 1u8}\n"), "{output}");
 }
 
 #[test]
 fn nothing_is_reordered_respelled_or_suffixed() {
     assert_eq!(
-        format_checked("[\"b\": 1 \"\\u{61}\": 2.0]"),
-        "[\"b\": 1 \"\\u{61}\": 2.0]\n"
+        format_checked("[\"b\" = 1 \"\\u{61}\" = 2.0]"),
+        "[\"b\" = 1 \"\\u{61}\" = 2.0]\n"
     );
-    assert_eq!(format_checked("{z: 007 a: 1E3}"), "{z: 007 a: 1E3}\n");
+    assert_eq!(format_checked("{z = 007 a = 1E3}"), "{z = 007 a = 1E3}\n");
 }
 
 #[test]
 fn a_recovered_document_is_returned_byte_for_byte() {
-    for input in ["[1u8}", "\"open", "{a: [1u8 2u8}", "{a:   foo}", "{} {}"] {
+    for input in ["[1u8}", "\"open", "{a = [1u8 2u8}", "{a =   foo}", "{} {}"] {
         assert_eq!(format(input), input);
     }
     // A `fn` without `returns` is recovered.

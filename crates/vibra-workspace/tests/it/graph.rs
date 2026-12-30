@@ -18,7 +18,7 @@ fn the_graph_holds_exact_bytes_and_an_empty_tests_unit() {
     let graph = SourceGraph::build(&snapshot, &[]).expect("built");
     assert_eq!(
         graph.canonical_text(),
-        "{format: @sourceGraph.v1 units: [{name: @app kind: @lib modules: [{path: @app.a sourceId: \"src/app/a.vib\" bytesHex: \"70726f63\"} {path: @app.b sourceId: \"src/app/b.vib\" bytesHex: \"62\"}]} {name: @tests kind: @tests modules: []}] dependencies: []}"
+        "{format = @sourceGraph.v1 units = [{name = @app kind = @lib modules = [{path = @app.a sourceId = \"src/app/a.vib\" bytesHex = \"70726f63\"} {path = @app.b sourceId = \"src/app/b.vib\" bytesHex = \"62\"}]} {name = @tests kind = @tests modules = []}] dependencies = []}"
     );
 }
 
@@ -30,7 +30,7 @@ fn a_binary_target_is_recorded_with_its_kind() {
     let graph = SourceGraph::build(&snapshot, &[]).expect("built");
     assert_eq!(
         graph.canonical_text(),
-        "{format: @sourceGraph.v1 units: [{name: @hello kind: @bin modules: [{path: @hello.main sourceId: \"src/hello/main.vib\" bytesHex: \"70726f63\"}]} {name: @tests kind: @tests modules: []}] dependencies: []}"
+        "{format = @sourceGraph.v1 units = [{name = @hello kind = @bin modules = [{path = @hello.main sourceId = \"src/hello/main.vib\" bytesHex = \"70726f63\"}]} {name = @tests kind = @tests modules = []}] dependencies = []}"
     );
 }
 
@@ -38,9 +38,9 @@ fn a_binary_target_is_recorded_with_its_kind() {
 fn a_git_dependency_is_unavailable_with_the_span_of_its_entry() {
     let rev = "0123456789abcdef0123456789abcdef01234567";
     let document = LIBRARY.replace(
-        "dependencies: [:]",
+        "dependencies = [=]",
         &format!(
-            "dependencies: [\"money\": {{kind: @git git: \"https://example.com/money.git\" rev: \"{rev}\"}}]"
+            "dependencies = [\"money\" = {{kind = @git git = \"https://example.com/money.git\" rev = \"{rev}\"}}]"
         ),
     );
     let project = TempDir::project("graph-dep", &document, &[("src/app/", "")]);
@@ -53,7 +53,7 @@ fn a_git_dependency_is_unavailable_with_the_span_of_its_entry() {
     };
     assert_eq!(dependency.span(), ByteSpan::new(start, end));
     assert!(graph.canonical_text().ends_with(&format!(
-        "dependencies: [{{name: \"money\" kind: @git source: \"https://example.com/money.git\" status: @unavailable span: {{sourceId: \"project.vibon\" start: {start}u64 end: {end}u64}}}}]}}"
+        "dependencies = [{{name = \"money\" kind = @git source = \"https://example.com/money.git\" status = @unavailable span = {{sourceId = \"project.vibon\" start = {start}u64 end = {end}u64}}}}]}}"
     )));
 }
 
@@ -62,8 +62,8 @@ fn a_git_dependency_is_unavailable_with_the_span_of_its_entry() {
 #[test]
 fn a_path_dependency_is_captured_as_a_dependency_unit() {
     let document = LIBRARY.replace(
-        "dependencies: [:]",
-        "dependencies: [\"money\": {kind: @path path: \"lib/money\"}]",
+        "dependencies = [=]",
+        "dependencies = [\"money\" = {kind = @path path = \"lib/money\"}]",
     );
     let project = TempDir::project(
         "graph-path-dep",
@@ -72,7 +72,7 @@ fn a_path_dependency_is_captured_as_a_dependency_unit() {
             ("src/app/", ""),
             (
                 "lib/money/project.vibon",
-                "{format: @project.v2 package: {name: \"money\" version: \"1.0.0\"} targets: [{name: @money kind: @lib root: \"src/money\"}] dependencies: [:]}",
+                "{format = @project.v2 package = {name = \"money\" version = \"1.0.0\"} targets = [{name = @money kind = @lib root = \"src/money\"}] dependencies = [=]}",
             ),
             ("lib/money/src/money/amount.vib", "b"),
         ],
@@ -81,12 +81,12 @@ fn a_path_dependency_is_captured_as_a_dependency_unit() {
     let graph = SourceGraph::build(&snapshot, &[]).expect("built");
     let text = graph.canonical_text();
     assert!(
-        text.contains("{name: @money kind: @dependency modules: [{path: @money.amount sourceId: \"lib/money/src/money/amount.vib\" bytesHex: \"62\"}]}"),
+        text.contains("{name = @money kind = @dependency modules = [{path = @money.amount sourceId = \"lib/money/src/money/amount.vib\" bytesHex = \"62\"}]}"),
         "{text}"
     );
     assert!(
         text.contains(
-            "{name: \"money\" kind: @path source: \"lib/money\" status: @captured"
+            "{name = \"money\" kind = @path source = \"lib/money\" status = @captured"
         ),
         "{text}"
     );
@@ -133,7 +133,7 @@ fn a_project_module_never_shares_an_embedded_source_identity() {
     assert!(
         graph
             .canonical_text()
-            .contains("{path: @app.io sourceId: \"src/app/io.vib\""),
+            .contains("{path = @app.io sourceId = \"src/app/io.vib\""),
         "{}",
         graph.canonical_text()
     );

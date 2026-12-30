@@ -45,7 +45,7 @@ fn rawId takes {id: UserId} returns r: U64 do let UserId(raw) be id endlet retur
 fn echo takes {text: Str} returns r: Str do return text endfn\n\
 fn ignore takes {xs: List(Any)} returns r: I32 do return 42i32 endfn\n\
 fn positive takes {p: Positive} returns r: Positive do return p endfn\n\
-fn radius takes {s: Shape} returns r: F64 do match s case Shape.circle(radius: r) return r case Shape.square(side: x) return x endmatch endfn\n\
+fn radius takes {s: Shape} returns r: F64 do match s case Shape.circle(radius = r) return r case Shape.square(side = x) return x endmatch endfn\n\
 fn count takes {xs: List(I32)} returns r: U64 do return List.length(xs) endfn\n\
 fn table takes {d: Dict(Str I32)} returns r: Dict(Str I32) do return d endfn\n";
 
@@ -95,7 +95,7 @@ fn run(
 
 /// The `@value.v2` document of `value` at the type `info`.
 fn document(info: &str, value: &str) -> String {
-    format!("{{format: @value.v2 typeInfo: {info} value: {value}}}")
+    format!("{{format = @value.v2 typeInfo = {info} value = {value}}}")
 }
 
 /// The type of the parameter `position` of the function `qualified`, and
@@ -156,7 +156,7 @@ fn a_scalar_argument_is_called_and_its_result_shown() {
     let EvalOutcome::Value { subject, value } = &result.outcome else {
         panic!("{result:?}");
     };
-    assert_eq!(value, "{format: @value.v2 typeInfo: @i32 value: 42i32}");
+    assert_eq!(value, "{format = @value.v2 typeInfo = @i32 value = 42i32}");
     assert_eq!(subject.kind, "@fn");
     assert!(subject.canonical.starts_with("sha256:"), "{subject:?}");
     assert_eq!(result.revision.as_deref(), capture.revision());
@@ -181,7 +181,7 @@ fn each_kind_of_argument_decodes_against_its_parameter() {
     let (_, user) = parameter(&capture, "app.model.idOf", 0);
     let (_, id) = parameter(&capture, "app.model.rawId", 0);
     let record = format!(
-        "{{kind: @record typeInfo: {user} fields: {{name: \"a\" id: {{kind: @wrapper typeInfo: {id} value: 1u64}}}}}}"
+        "{{kind = @record typeInfo = {user} fields = {{name = \"a\" id = {{kind = @wrapper typeInfo = {id} value = 1u64}}}}}}"
     );
     let result = run(
         &capture,
@@ -192,7 +192,7 @@ fn each_kind_of_argument_decodes_against_its_parameter() {
     assert_eq!(value(&result), document("@u64", "1u64"));
 
     let (_, positive) = parameter(&capture, "app.model.positive", 0);
-    let wrapped = format!("{{kind: @wrapper typeInfo: {positive} value: 5i32}}");
+    let wrapped = format!("{{kind = @wrapper typeInfo = {positive} value = 5i32}}");
     let result = run(
         &capture,
         "@app.model.positive",
@@ -203,7 +203,7 @@ fn each_kind_of_argument_decodes_against_its_parameter() {
 
     let (_, shape) = parameter(&capture, "app.model.radius", 0);
     let circle = format!(
-        "{{kind: @enum typeInfo: {shape} variant: @circle payload: {{radius: 1.5f64}}}}"
+        "{{kind = @enum typeInfo = {shape} variant = @circle payload = {{radius = 1.5f64}}}}"
     );
     let result = run(
         &capture,
@@ -213,8 +213,8 @@ fn each_kind_of_argument_decodes_against_its_parameter() {
     );
     assert_eq!(value(&result), document("@f64", "1.5f64"));
 
-    let list = "{kind: @list values: [1i32 2i32 3i32]}";
-    let info = "{kind: @list arguments: [@i32]}";
+    let list = "{kind = @list values = [1i32 2i32 3i32]}";
+    let info = "{kind = @list arguments = [@i32]}";
     let result = run(
         &capture,
         "@app.model.count",
@@ -224,7 +224,7 @@ fn each_kind_of_argument_decodes_against_its_parameter() {
     assert_eq!(value(&result), document("@u64", "3u64"));
 
     let (_, dict) = parameter(&capture, "app.model.table", 0);
-    let entries = "{kind: @dict entries: [{kind: @tuple values: [\"a\" 1i32]} {kind: @tuple values: [\"b\" 2i32]}]}";
+    let entries = "{kind = @dict entries = [{kind = @tuple values = [\"a\" 1i32]} {kind = @tuple values = [\"b\" 2i32]}]}";
     let result = run(
         &capture,
         "@app.model.table",
@@ -256,7 +256,7 @@ fn an_argument_that_does_not_decode_is_invalid_input() {
     refused("@app.math.double", &["21i32"]);
     refused(
         "@app.math.double",
-        &["{format: @type.v2 typeInfo: @i32 value: 21i32}"],
+        &["{format = @type.v2 typeInfo = @i32 value = 21i32}"],
     );
     // A missing argument, and one too many.
     refused("@app.math.sum", &[&document("@i32", "1i32")]);
@@ -266,28 +266,28 @@ fn an_argument_that_does_not_decode_is_invalid_input() {
     );
     // A refuted `where`.
     let (_, positive) = parameter(&capture, "app.model.positive", 0);
-    let zero = format!("{{kind: @wrapper typeInfo: {positive} value: 0i32}}");
+    let zero = format!("{{kind = @wrapper typeInfo = {positive} value = 0i32}}");
     refused("@app.model.positive", &[&document(&positive, &zero)]);
     // A wrong variant, and a payload with a wrong field.
     let (_, shape) = parameter(&capture, "app.model.radius", 0);
     let triangle = format!(
-        "{{kind: @enum typeInfo: {shape} variant: @triangle payload: {{radius: 1.5f64}}}}"
+        "{{kind = @enum typeInfo = {shape} variant = @triangle payload = {{radius = 1.5f64}}}}"
     );
     refused("@app.model.radius", &[&document(&shape, &triangle)]);
     let wrong = format!(
-        "{{kind: @enum typeInfo: {shape} variant: @circle payload: {{side: 1.5f64}}}}"
+        "{{kind = @enum typeInfo = {shape} variant = @circle payload = {{side = 1.5f64}}}}"
     );
     refused("@app.model.radius", &[&document(&shape, &wrong)]);
     // A record with a wrong field.
     let (_, user) = parameter(&capture, "app.model.idOf", 0);
     let (_, id) = parameter(&capture, "app.model.rawId", 0);
     let record = format!(
-        "{{kind: @record typeInfo: {user} fields: {{nom: \"a\" id: {{kind: @wrapper typeInfo: {id} value: 1u64}}}}}}"
+        "{{kind = @record typeInfo = {user} fields = {{nom = \"a\" id = {{kind = @wrapper typeInfo = {id} value = 1u64}}}}}}"
     );
     refused("@app.model.idOf", &[&document(&user, &record)]);
     // A dict whose keys are not in order.
     let (_, dict) = parameter(&capture, "app.model.table", 0);
-    let entries = "{kind: @dict entries: [{kind: @tuple values: [\"b\" 2i32]} {kind: @tuple values: [\"a\" 1i32]}]}";
+    let entries = "{kind = @dict entries = [{kind = @tuple values = [\"b\" 2i32]} {kind = @tuple values = [\"a\" 1i32]}]}";
     refused("@app.model.table", &[&document(&dict, entries)]);
 }
 
@@ -315,7 +315,7 @@ fn the_decoder_checks_the_type_then_the_value_then_the_invariant() {
     let (positive, text) = parameter(&capture, "app.model.positive", 0);
     let zero = document(
         &text,
-        &format!("{{kind: @wrapper typeInfo: {text} value: 0i32}}"),
+        &format!("{{kind = @wrapper typeInfo = {text} value = 0i32}}"),
     );
     assert!(matches!(
         decode_argument(set, &zero, &positive, EVAL_LIMITS),
@@ -468,8 +468,8 @@ fn a_requires_outside_the_fragment_does_not_check() {
         &capture,
         "@app.main.f",
         &[&document(
-            "{kind: @list arguments: [@i32]}",
-            "{kind: @list values: [1i32]}",
+            "{kind = @list arguments = [@i32]}",
+            "{kind = @list values = [1i32]}",
         )],
         EVAL_LIMITS,
     );
@@ -835,16 +835,21 @@ fn ingress_checks_each_interface_payload_before_calling_the_body() {
     let (list, info) = parameter(&capture, "app.model.ignore", 0);
     let (_, positive) = parameter(&capture, "app.model.positive", 0);
     let held = |raw: &str| {
-        let wrapper = format!("{{kind: @wrapper typeInfo: {positive} value: {raw}}}");
+        let wrapper =
+            format!("{{kind = @wrapper typeInfo = {positive} value = {raw}}}");
         format!(
-            "{{kind: @interface held: {}}}",
+            "{{kind = @interface held = {}}}",
             document(&positive, &wrapper)
         )
     };
     let input = |last: &str| {
         document(
             &info,
-            &format!("{{kind: @list values: [{} {}]}}", held("1i32"), held(last)),
+            &format!(
+                "{{kind = @list values = [{} {}]}}",
+                held("1i32"),
+                held(last)
+            ),
         )
     };
     let check =

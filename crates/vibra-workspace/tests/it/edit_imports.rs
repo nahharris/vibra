@@ -391,7 +391,7 @@ fn the_required_import_of_a_test_module_is_kept() {
     for (path, text) in [
         (
             "project.vibon",
-            "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}\n",
+            "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}\n",
         ),
         (
             MAIN,
@@ -430,7 +430,7 @@ fn an_import_used_only_as_a_constant_pattern_is_kept() {
     for (path, text) in [
         (
             "project.vibon",
-            "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}\n",
+            "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}\n",
         ),
         (
             "src/app/limits.vib",
@@ -467,7 +467,7 @@ fn a_binder_spelled_as_an_import_is_no_use_of_it() {
     for (path, text) in [
         (
             "project.vibon",
-            "{format: @project.v2 package: {name: \"t\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:]}\n",
+            "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}\n",
         ),
         (
             MAIN,

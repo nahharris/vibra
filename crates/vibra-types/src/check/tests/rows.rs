@@ -628,13 +628,13 @@ fn a_model_of_an_operation_interface_supplies_its_bound_members() -> Result<(), 
                   type Memory of {files: List(Str)}\n  impl DirReadText\n    \
                   proc read takes {grant: Self at: RelativePath} \
                   returns outcome: Result(Str FsError) do \
-                  return Result.err(error: FsError.notFound()) endproc\n    \
+                  return Result.err(error = FsError.notFound()) endproc\n    \
                   fn restrict takes {grant: Self policy: FsPolicy} \
                   returns narrowed: Result(Self ScopeError) do \
-                  return Result.ok(value: grant) endfn\n    \
+                  return Result.ok(value = grant) endfn\n    \
                   fn sub takes {grant: Self prefix: RelativePath} \
                   returns narrowed: Result(Self ScopeError) do \
-                  return Result.ok(value: grant) endfn\n    \
+                  return Result.ok(value = grant) endfn\n    \
                   fn limit takes {grant: Self limits: GrantLimits} returns narrowed: Self \
                   do return grant endfn\n  endimpl\nendtype\n";
     let result = modules(&[("@app.main", source)])?;

@@ -299,7 +299,7 @@ fn the_scanner_tracks_tilde_fences_and_matching_delimiters() {
     assert_eq!(found.len(), 2);
     assert_eq!(found[0].info, "vibon");
     assert_eq!(found[0].line, 2);
-    assert_eq!(found[0].text, "{text: \"value\"}\n```\n");
+    assert_eq!(found[0].text, "{text = \"value\"}\n```\n");
     assert_eq!(found[1].info, "vibra");
     assert_eq!(found[1].line, 7);
     assert_eq!(found[1].text, "use @a enduse\n");

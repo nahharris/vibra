@@ -29,5 +29,5 @@ proc note takes {m: Memory} returns done: Void performs {Log} do
 endproc
 proc emit takes {line: Str sink: Proc({Str} Void {Log})} returns d: Void performs {Log} do return await sink(line) endproc
 proc quiet takes {line: Str} returns d: Void do return void endproc
-proc appendTo takes {line: Str} returns d: Void performs {Log} do return await Log.append(Memory(lines: []) line) endproc
+proc appendTo takes {line: Str} returns d: Void performs {Log} do return await Log.append(Memory(lines = []) line) endproc
 proc run returns d: Void performs {Log} do return await emit("x" appendTo) endproc

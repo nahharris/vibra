@@ -130,7 +130,7 @@
         "terms": {
           "oneOf": [
             { "type": "null" },
-            { "type": "string", "pattern": "^\\{format: @scopePolicy\\.v1 " }
+            { "type": "string", "pattern": "^\\{format = @scopePolicy\\.v1 " }
           ]
         },
         "limits": {

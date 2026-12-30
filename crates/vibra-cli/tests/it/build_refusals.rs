@@ -8,9 +8,9 @@ use crate::support::{BINARY, LIBRARY, TempDir, codes, envelope_in, run_in};
 const MAIN: &str = "src/app/main.vib";
 const ENTRY: &str = "use @std.process.ExitCode enduse\n\n\
     proc main returns code: ExitCode performs {} do return ExitCode(0u8) endproc\n";
-const OTHER: &str = "{name: @other kind: @bin root: \"src/other\" \
-    entry: @other.main.main effects: [] grants: [:]}";
-const LIB: &str = "{name: @other kind: @lib root: \"src/other\"}";
+const OTHER: &str = "{name = @other kind = @bin root = \"src/other\" \
+    entry = @other.main.main effects = [] grants = [=]}";
+const LIB: &str = "{name = @other kind = @lib root = \"src/other\"}";
 const FUNCTION: &str =
     "fn value returns n: U8 visibility @public do return 0u8 endfn\n";
 const UNSUPPORTED: &str = "unlisted-vibra-platform";

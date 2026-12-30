@@ -4,6 +4,6 @@ fn named
   takes {names: List(Str)}
   returns found: RelativePath
   do
-    let Result.ok(value: path) be RelativePath(names) endlet
+    let Result.ok(value = path) be RelativePath(names) endlet
     return path
 endfn

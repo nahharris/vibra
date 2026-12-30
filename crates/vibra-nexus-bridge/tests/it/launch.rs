@@ -118,7 +118,7 @@ pub struct Recorded {
 
 /// The world of every launch here: one argument, which names a directory with
 /// one file.
-const WORLD: &str = r#"{format: @hostWorld.v2 args: ["/notes"] directories: ["/notes"] files: ["/notes/a.txt": "hello"]}"#;
+const WORLD: &str = r#"{format = @hostWorld.v2 args = ["/notes"] directories = ["/notes"] files = ["/notes/a.txt" = "hello"]}"#;
 
 impl Recorded {
     fn new(script: Script, log: &Rc<RefCell<Log>>) -> Self {
@@ -907,7 +907,7 @@ fn numbers_an_origin(text: &str) -> bool {
 /// them." Nothing the process writes numbers an origin.
 #[test]
 fn atk_native_origin_record() {
-    assert!(numbers_an_origin("{origin: 1 live: 2}"));
+    assert!(numbers_an_origin("{origin = 1 live = 2}"));
     assert!(numbers_an_origin("@code stopped 1"));
     assert!(numbers_an_origin("@code stopped at 2 again"));
     assert!(!numbers_an_origin("@code stopped app/main.vib:3..9"));
@@ -976,7 +976,7 @@ mod harness {
     /// The one document of a standard output.
     pub(super) fn decoded(stdout: &str) -> DecodedTargetRun {
         assert_eq!(stdout.lines().count(), 1, "{stdout}");
-        assert!(stdout.starts_with("{format: @targetRun.v2 "), "{stdout}");
+        assert!(stdout.starts_with("{format = @targetRun.v2 "), "{stdout}");
         decode_target_run(None, stdout.trim_end().as_bytes()).unwrap()
     }
 
@@ -1122,7 +1122,7 @@ mod harness {
         let world = WORLD.as_bytes();
         for (arguments, input, reason) in [
             (&["one"][..], &b""[..], "no host world"),
-            (&["one"], b"{format: @hostWorld.v1}", "no host world"),
+            (&["one"], b"{format = @hostWorld.v1}", "no host world"),
             (&["one"], b"\xff\xfe", "no host world"),
             (&["one"], &long, "more than"),
             (&[], world, "expected a quota"),
@@ -1371,7 +1371,7 @@ mod harness {
     /// names, which startup reads through `@args`.
     fn two_requests() -> Fixture {
         let policy = policy::decode(
-            b"{format: @scopePolicy.v1 family: @filesystem expression: {kind: @fileRule root: @notes prefix: [] depth: @tree actions: [@read] names: {kind: @suffix value: \".txt\"}}}",
+            b"{format = @scopePolicy.v1 family = @filesystem expression = {kind = @fileRule root = @notes prefix = [] depth = @tree actions = [@read] names = {kind = @suffix value = \".txt\"}}}",
         )
         .unwrap();
         let source = LeafName::new("@args");

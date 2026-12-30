@@ -261,7 +261,7 @@ pub fn examples_schema() -> Schema {
 pub fn examples() -> Result<String, Defect> {
     let entries = data::list(registered()?.iter().map(|example| {
         format!(
-            "{{path: {} verdict: {} codes: {} source: {}}}",
+            "{{path = {} verdict = {} codes = {} source = {}}}",
             canonical_string(example.path),
             example.verdict.as_atom(),
             data::list(example.codes.iter().map(|code| (*code).to_owned())),
@@ -270,7 +270,7 @@ pub fn examples() -> Result<String, Defect> {
     }));
     data::written(
         &examples_schema(),
-        &format!("{{format: {EXAMPLES_FORMAT} examples: {entries}}}"),
+        &format!("{{format = {EXAMPLES_FORMAT} examples = {entries}}}"),
     )
 }
 

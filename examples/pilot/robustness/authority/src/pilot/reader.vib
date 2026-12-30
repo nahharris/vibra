@@ -10,10 +10,10 @@ proc readOptional
   performs {DirReadText}
   visibility @public
   do
-    let Option.some(value: grant) be reader else
-      return Result.ok(value: fallback)
+    let Option.some(value = grant) be reader else
+      return Result.ok(value = fallback)
     endlet
     let outcome be await DirReadText.read(grant at) endlet
-    let Result.ok(value: text) be outcome else return Result.ok(value: fallback) endlet
-    return Result.ok(value: text)
+    let Result.ok(value = text) be outcome else return Result.ok(value = fallback) endlet
+    return Result.ok(value = text)
 endproc

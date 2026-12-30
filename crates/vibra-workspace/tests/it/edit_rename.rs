@@ -717,7 +717,7 @@ fn atk_edit_rename_binding_guard() {
 #[test]
 fn a_rename_record_is_an_operation() {
     let operations = decode_operations_operand(
-        "[{kind: @rename name: \"twice\" subject: @app.math.double}]",
+        "[{kind = @rename name = \"twice\" subject = @app.math.double}]",
     )
     .expect("operations");
     assert!(
@@ -1030,8 +1030,10 @@ const GUARD_OTHERS: [Option<&str>; 4] = [
 
 /// The rename of the guard's trees.
 fn guard_rename() -> Vec<Operation> {
-    decode_operations_operand("[{kind: @rename name: \"T\" subject: @app.box.Thing}]")
-        .expect("operations")
+    decode_operations_operand(
+        "[{kind = @rename name = \"T\" subject = @app.box.Thing}]",
+    )
+    .expect("operations")
 }
 
 /// `V2-TOOL-fix-rename-guard-beside-errors` (RB-02): the rename's answer

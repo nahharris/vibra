@@ -1,1 +1,1 @@
-{format: @hostWorld.v2 random: {seed: 42u64}}
+{format = @hostWorld.v2 random = {seed = 42u64}}

@@ -7,7 +7,7 @@ use @std.fs.RelativePath enduse
 proc emit
   takes {enabled: Bool writer: DirWriteText at: RelativePath contents: Str}
   returns outcome: Result(Void FsError)
-  requires enabled else Result.ok(value: void)
+  requires enabled else Result.ok(value = void)
   performs {DirWriteText}
   visibility @public
   do
@@ -30,5 +30,5 @@ proc runTwice
   do
     let plan be prepare(enabled writer at contents) endlet
     try await plan
-    return Result.ok(value: 2u32)
+    return Result.ok(value = 2u32)
 endproc

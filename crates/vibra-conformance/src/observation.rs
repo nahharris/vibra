@@ -100,10 +100,10 @@ fn format_startup_entry(entry: &DecodedStartupEntry) -> String {
     let failure = entry
         .failure
         .as_deref()
-        .map(|code| format!(" failure: {code}"))
+        .map(|code| format!(" failure = {code}"))
         .unwrap_or_default();
     format!(
-        "{{binding: {} status: {}{failure}}}",
+        "{{binding = {} status = {}{failure}}}",
         entry.binding, entry.status
     )
 }
@@ -155,7 +155,7 @@ fn diff_startup(
 
 fn format_origin(origin: &DecodedOrigin) -> String {
     format!(
-        "{{sourceId: {} start: {}u64 end: {}u64}}",
+        "{{sourceId = {} start = {}u64 end = {}u64}}",
         canonical_string(&origin.source_id),
         origin.start,
         origin.end
@@ -166,9 +166,9 @@ fn format_trap(trap: &DecodedTrap) -> String {
     let origin = trap
         .origin
         .as_ref()
-        .map(|origin| format!(" origin: {}", format_origin(origin)))
+        .map(|origin| format!(" origin = {}", format_origin(origin)))
         .unwrap_or_default();
-    format!("{{trapCode: {}{origin}}}", trap.trap_code)
+    format!("{{trapCode = {}{origin}}}", trap.trap_code)
 }
 
 fn diff_trap(

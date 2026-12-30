@@ -8,7 +8,7 @@ const VALID: &str = "fn answer returns r: I32 do return 42i32 endfn";
 const MISMATCH: &str =
     "fn answer returns r: I32 do let x: I32 be \"a\" endlet return 42i32 endfn";
 
-const BINARY_AND_LIBRARY: &str = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"} {name: @hello kind: @bin root: \"src/hello\" entry: @hello.main.main effects: [] grants: [:]}] dependencies: [:]}";
+const BINARY_AND_LIBRARY: &str = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"} {name = @hello kind = @bin root = \"src/hello\" entry = @hello.main.main effects = [] grants = [=]}] dependencies = [=]}";
 
 fn check(root: &TempDir, arguments: &[&str]) -> (i32, Value) {
     let mut line = vec!["--format", "json", "check"];
@@ -191,9 +191,9 @@ fn check_bin_target_missing_recipe() {
     let diagnostic = &document["diagnostics"][0];
     let span = &diagnostic["primarySpan"];
     assert_eq!(span["sourceId"], "project.vibon");
-    let start = BINARY_AND_LIBRARY.find("grants: [:]").expect("the grants") + 8;
+    let start = BINARY_AND_LIBRARY.find("grants = [=]").expect("the grants") + 8;
     assert_eq!(span["start"], start);
-    assert_eq!(span["end"], start + "[:]".len());
+    assert_eq!(span["end"], start + "[=]".len());
     let related = &diagnostic["related"][0]["span"];
     assert_eq!(related["sourceId"], "src/hello/main.vib");
     let parameter = entry.find("out: StdoutText").expect("the parameter");

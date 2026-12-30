@@ -3,5 +3,5 @@ fn count
   returns r: Result(U64 Str)
   visibility @public
   do
-    return Result.ok(value: 2u64)
+    return Result.ok(value = 2u64)
 endfn

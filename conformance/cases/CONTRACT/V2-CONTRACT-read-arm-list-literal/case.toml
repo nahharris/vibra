@@ -14,5 +14,5 @@ verdict = "unknown"
 code = "@contract.unproved"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 439, end = 446 }
-related = [{ source = "src/app/main.vib", span = { start = 268, end = 272 } }]
+span = { start = 442, end = 449 }
+related = [{ source = "src/app/main.vib", span = { start = 270, end = 274 } }]

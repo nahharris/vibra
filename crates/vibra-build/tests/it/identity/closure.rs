@@ -47,7 +47,7 @@ pub(super) fn inputs(tree: &Path, record: &manifest::Manifest) {
         append(kind, path, &bytes);
         if kind == "source" && path != "deps/pair/src/unimported.vib" {
             let digest = super::digest(&bytes);
-            sources.push(format!(r#"{{sourceId: "{path}" digest: "{digest}"}}"#));
+            sources.push(format!(r#"{{sourceId = "{path}" digest = "{digest}"}}"#));
         }
     }
     append(
@@ -142,7 +142,7 @@ fn declarations(sample: &Sample) -> Vec<Row> {
         "@audit.v1",
         vec![FieldSchema::required("rows", Slot::list(row))],
     );
-    let text = format!("{{format: @audit.v1 rows: {list}}}");
+    let text = format!("{{format = @audit.v1 rows = {list}}}");
     let (read, faults) = decode(&schema, None, text.as_bytes()).into_parts();
     let read = read.unwrap_or_else(|| panic!("{faults:?}"));
     read.root()
@@ -297,18 +297,18 @@ fn dependency_row(path: &Path) -> String {
         }
     }
     format!(
-        r#"[{{name: "pair" contentHash: "{}"}}]"#,
+        r#"[{{name = "pair" contentHash = "{}"}}]"#,
         super::digest(&data)
     )
 }
 
 pub(super) fn dependency(profile: &Profile, root: &Path) {
-    const LIB: &str = r#"{format: @project.v2 package: {name: "pair" version: "0.1.0"} targets: [{name: @pair kind: @lib root: "src"}] dependencies: [:]}"#;
+    const LIB: &str = r#"{format = @project.v2 package = {name = "pair" version = "0.1.0"} targets = [{name = @pair kind = @lib root = "src"}] dependencies = [=]}"#;
     const VALUE: &str =
         "fn value returns n: U8 visibility @public do return 0u8 endfn\n";
     let project = PROJECT.replace(
-        "dependencies: [:]",
-        r#"dependencies: ["pair": {kind: @path path: "deps/pair"}]"#,
+        "dependencies = [=]",
+        r#"dependencies = ["pair" = {kind = @path path = "deps/pair"}]"#,
     );
     let source = format!(
         "use @pair.imported enduse\n{}",

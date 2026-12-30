@@ -14,25 +14,25 @@ interface Iter
     takes {value: Self f: Fn({Item} Out)}
     returns mapped: Iter(Item: Out)
     do
-      return MappedIter(source: value f: f)
+      return MappedIter(source = value f = f)
   endfn
   fn filter
     takes {value: Self keep: Fn({Item} Bool)}
     returns filtered: Iter(Item: Item)
     do
-      return FilteredIter(source: value keep: keep)
+      return FilteredIter(source = value keep = keep)
   endfn
   fn skip
     takes {value: Self count: U64}
     returns skipped: Iter(Item: Item)
     do
-      return SkippedIter(source: value count: count)
+      return SkippedIter(source = value count = count)
   endfn
   fn take
     takes {value: Self count: U64}
     returns taken: Iter(Item: Item)
     do
-      return TakenIter(source: value count: count)
+      return TakenIter(source = value count = count)
   endfn
   fn collect
     takes {value: Self}
@@ -54,7 +54,7 @@ interface Iter
     returns folded: Acc
     do
       match Iter.next(value)
-        case Option.some(value: {item rest})
+        case Option.some(value = {item rest})
           return Iter.fold(rest step(initial item) step)
         case Option.none()
           return initial
@@ -76,14 +76,14 @@ fn compareLexicographic(T I)
         match Iter.next(right)
           case Option.none()
             return Ordering.equal()
-          case Option.some(value: _)
+          case Option.some(value = _)
             return Ordering.less()
         endmatch
-      case Option.some(value: {leftItem leftRest})
+      case Option.some(value = {leftItem leftRest})
         match Iter.next(right)
           case Option.none()
             return Ordering.greater()
-          case Option.some(value: {rightItem rightRest})
+          case Option.some(value = {rightItem rightRest})
             match Ordered.compare(leftItem rightItem)
               case Ordering.equal()
                 return compareLexicographic(leftRest rightRest)
@@ -103,11 +103,11 @@ type MappedIter(In Out) of {source: Iter(Item: In) f: Fn({In} Out)}
       takes {value: Self}
       returns step: Option({Item Self})
       do
-        let MappedIter(source: inner f: f) be value endlet
-        let Option.some(value: {item rest}) be Iter.next(inner) else
+        let MappedIter(source = inner f = f) be value endlet
+        let Option.some(value = {item rest}) be Iter.next(inner) else
           return Option.none()
         endlet
-        return Option.some(value: {f(item) MappedIter(source: rest f: f)})
+        return Option.some(value = {f(item) MappedIter(source = rest f = f)})
     endfn
   endimpl
 endtype
@@ -121,13 +121,13 @@ type FilteredIter(T) of {source: Iter(Item: T) keep: Fn({T} Bool)}
       takes {value: Self}
       returns step: Option({Item Self})
       do
-        let FilteredIter(source: inner keep: keep) be value endlet
-        let Option.some(value: {item rest}) be Iter.next(inner) else
+        let FilteredIter(source = inner keep = keep) be value endlet
+        let Option.some(value = {item rest}) be Iter.next(inner) else
           return Option.none()
         endlet
-        let remainder be FilteredIter(source: rest keep: keep) endlet
+        let remainder be FilteredIter(source = rest keep = keep) endlet
         if keep(item) then
-          return Option.some(value: {item remainder})
+          return Option.some(value = {item remainder})
         else
           return Iter.next(remainder)
         endif
@@ -144,14 +144,14 @@ type SkippedIter(T) of {source: Iter(Item: T) count: U64}
       takes {value: Self}
       returns step: Option({Item Self})
       do
-        let SkippedIter(source: inner count: count) be value endlet
-        let Option.some(value: {item rest}) be Iter.next(inner) else
+        let SkippedIter(source = inner count = count) be value endlet
+        let Option.some(value = {item rest}) be Iter.next(inner) else
           return Option.none()
         endlet
         if Equatable.equal(count 0u64) then
-          return Option.some(value: {item SkippedIter(source: rest count: 0u64)})
+          return Option.some(value = {item SkippedIter(source = rest count = 0u64)})
         else
-          return Iter.next(SkippedIter(source: rest count: U64.sub(count 1u64)))
+          return Iter.next(SkippedIter(source = rest count = U64.sub(count 1u64)))
         endif
     endfn
   endimpl
@@ -166,15 +166,15 @@ type TakenIter(T) of {source: Iter(Item: T) count: U64}
       takes {value: Self}
       returns step: Option({Item Self})
       do
-        let TakenIter(source: inner count: count) be value endlet
+        let TakenIter(source = inner count = count) be value endlet
         if Equatable.equal(count 0u64) then
           return Option.none()
         else
-          let Option.some(value: {item rest}) be Iter.next(inner) else
+          let Option.some(value = {item rest}) be Iter.next(inner) else
             return Option.none()
           endlet
-          let remainder be TakenIter(source: rest count: U64.sub(count 1u64)) endlet
-          return Option.some(value: {item remainder})
+          let remainder be TakenIter(source = rest count = U64.sub(count 1u64)) endlet
+          return Option.some(value = {item remainder})
         endif
     endfn
   endimpl

@@ -313,7 +313,7 @@ fn write_vibon(slot: Slot, value: &Json) -> Option<String> {
             }
             Write::Name(name) => {
                 out.push_str(&name);
-                out.push_str(": ");
+                out.push_str(" = ");
                 continue;
             }
             Write::Value(slot, value) => (slot, value),
@@ -354,7 +354,7 @@ fn write_vibon(slot: Slot, value: &Json) -> Option<String> {
                     return None;
                 }
                 if entries.is_empty() {
-                    out.push_str("[:]");
+                    out.push_str("[=]");
                     continue;
                 }
                 let entry = Rc::new((**entry).clone());

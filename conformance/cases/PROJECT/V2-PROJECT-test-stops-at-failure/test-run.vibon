@@ -1,7 +1,7 @@
 {
-  format: @testRun.v2
-  result: @command.testFailed
-  tests: [
-    {name: @tests.math."stops" result: @test.assertionFailed failure: {kind: @assertion assertion: "assert.equal" expected: "4i32" actual: "3i32" primarySpan: {sourceId: "tests/math.vib" start: 64u64 end: 102u64}} auditTrace: {format: @auditTrace.v2 revision: "sha256:35a2c16eb9d7b8c5bf5ac42dff872a47706ff05925bb7778eeec3847b37db442" drivers: [{provider: @hostWorld.v2 version: "0.0.2"}] policies: [:] redaction: @none events: []}}
+  format = @testRun.v2
+  result = @command.testFailed
+  tests = [
+    {name = @tests.math."stops" result = @test.assertionFailed failure = {kind = @assertion assertion = "assert.equal" expected = "4i32" actual = "3i32" primarySpan = {sourceId = "tests/math.vib" start = 64u64 end = 102u64}} auditTrace = {format = @auditTrace.v2 revision = "sha256:236b0a67095eed08c980e1db6588226e59233520a0739172bec87f5fef6713f4" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
   ]
 }

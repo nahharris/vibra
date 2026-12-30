@@ -31,7 +31,7 @@ fn a_malformed_nearest_marker_stops_the_search() {
     let project = TempDir::project(
         "malformed",
         LIBRARY,
-        &[("inner/project.vibon", "{format: @project.v1}")],
+        &[("inner/project.vibon", "{format = @project.v1}")],
     );
     let diagnostics = failure(discover_project(project.join("inner")));
     assert_eq!(

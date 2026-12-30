@@ -333,7 +333,7 @@ fn list_slice() {
 #[test]
 fn dict_literal() {
     let source = "fn main returns r: Dict(Str I32) do \
-                  return [\"b\": 1i32 \"a\": 2i32 \"b\": 3i32] endfn\n";
+                  return [\"b\" = 1i32 \"a\" = 2i32 \"b\" = 3i32] endfn\n";
     assert_eq!(
         value(source),
         Value::Dict(vec![(text("a"), Value::I32(2)), (text("b"), Value::I32(3))])
@@ -343,7 +343,7 @@ fn dict_literal() {
 #[test]
 fn dict_entries() {
     let source = "fn main returns r: List({Str I32}) do \
-                  return Dict.entries([\"b\": 1i32 \"a\": 2i32]) endfn\n";
+                  return Dict.entries([\"b\" = 1i32 \"a\" = 2i32]) endfn\n";
     assert_eq!(
         value(source),
         Value::List(vec![
@@ -356,8 +356,8 @@ fn dict_entries() {
 #[test]
 fn dict_next() {
     let source = "fn main returns r: {Option({{Str I32} Dict(Str I32)}) Option({{Str I32} Dict(Str I32)})} do \
-                  let empty: Dict(Str I32) be [:] endlet \
-                  return {Iter.next([\"b\": 1i32 \"a\": 2i32]) Iter.next(empty)} endfn\n";
+                  let empty: Dict(Str I32) be [=] endlet \
+                  return {Iter.next([\"b\" = 1i32 \"a\" = 2i32]) Iter.next(empty)} endfn\n";
     assert_eq!(
         value(source),
         tuple(vec![
@@ -430,10 +430,10 @@ fn ordered_default_members_call_compare_once_per_pair() {
 #[test]
 fn ordered_min_and_max_return_the_left_operand_on_a_tie() {
     let source = "fn main returns r: {Str Str} do \
-                  let left be Keyed(key: 1u8 tag: \"left\") endlet \
-                  let right be Keyed(key: 1u8 tag: \"right\") endlet \
-                  let Keyed(key: _ tag: least) be Ordered.min(left right) endlet \
-                  let Keyed(key: _ tag: greatest) be Ordered.max(left right) endlet \
+                  let left be Keyed(key = 1u8 tag = \"left\") endlet \
+                  let right be Keyed(key = 1u8 tag = \"right\") endlet \
+                  let Keyed(key = _ tag = least) be Ordered.min(left right) endlet \
+                  let Keyed(key = _ tag = greatest) be Ordered.max(left right) endlet \
                   return {least greatest} endfn\n\
                   type Keyed of {key: U8 tag: Str}\n  impl Ordered\n    fn compare\n      \
                   takes {left: Self right: Self}\n      returns order: Ordering\n      do\n        \

@@ -183,17 +183,17 @@ Write-Bytes (Join-Path $root 'evidence/program.build.vibon') $manifestBytes
 $generation = Split-Path -Leaf (Split-Path -Parent $file)
 $selection = @(
     '{'
-    '  format: @buildSelection.v1'
-    '  target: @gate'
-    "  triple: `"$triple`""
-    "  generation: `"$generation`""
-    "  executableDigest: `"$identity`""
-    "  manifestDigest: `"$manifestHash`""
+    '  format = @buildSelection.v1'
+    '  target = @gate'
+    "  triple = `"$triple`""
+    "  generation = `"$generation`""
+    "  executableDigest = `"$identity`""
+    "  manifestDigest = `"$manifestHash`""
     '}'
     ''
 ) -join "`n"
-if ($identity -cne $pair.artifactIdentity -or !$pair.manifest.Contains("artifactIdentity: `"$identity`"") -or
-    !$pair.manifest.Contains("semanticIdentity: `"$($pair.semanticIdentity)`"") -or
+if ($identity -cne $pair.artifactIdentity -or !$pair.manifest.Contains("artifactIdentity = `"$identity`"") -or
+    !$pair.manifest.Contains("semanticIdentity = `"$($pair.semanticIdentity)`"") -or
     !$record.Equals($selection, [StringComparison]::Ordinal) -or
     (Test-Path -LiteralPath (Join-Path $directory 'previous.vibon'))) {
     throw 'Expected a single fresh generation naming both raw file digests.'

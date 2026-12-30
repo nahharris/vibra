@@ -1196,7 +1196,7 @@ fn write_value(value: &TypedValue, out: &mut String) {
             }
             out.push(']');
         }
-        TypedValue::Dict(entries) if entries.is_empty() => out.push_str("[:]"),
+        TypedValue::Dict(entries) if entries.is_empty() => out.push_str("[=]"),
         TypedValue::Dict(entries) => {
             out.push('[');
             for (index, entry) in entries.iter().enumerate() {
@@ -1204,7 +1204,7 @@ fn write_value(value: &TypedValue, out: &mut String) {
                     out.push(' ');
                 }
                 write_typed(&entry.key, out);
-                out.push_str(": ");
+                out.push_str(" = ");
                 write_typed(&entry.value, out);
             }
             out.push(']');
@@ -1218,7 +1218,7 @@ fn write_value(value: &TypedValue, out: &mut String) {
                 }
                 first = false;
                 out.push_str(field.name);
-                out.push_str(": ");
+                out.push_str(" = ");
                 write_typed(&field.value, out);
             }
             out.push('}');
@@ -1230,7 +1230,7 @@ fn write_value(value: &TypedValue, out: &mut String) {
                     out.push(' ');
                 }
                 out.push_str(name);
-                out.push_str(": ");
+                out.push_str(" = ");
                 write_typed(value, out);
             }
             out.push('}');
@@ -1413,7 +1413,7 @@ pub(crate) fn write_opaque(
                 parts.push(Work::Text("[".to_owned()));
                 for (index, (key, value)) in keyed.into_iter().enumerate() {
                     let separator = if index > 0 { " " } else { "" };
-                    parts.push(Work::Text(format!("{separator}{key}: ")));
+                    parts.push(Work::Text(format!("{separator}{key} = ")));
                     parts.push(Work::Node(value));
                 }
                 parts.push(Work::Text("]".to_owned()));
@@ -1461,14 +1461,16 @@ pub(crate) fn write_opaque(
                     parts.push(Work::Text("{".to_owned()));
                     for (index, field) in sorted.into_iter().enumerate() {
                         let separator = if index > 0 { " " } else { "" };
-                        parts
-                            .push(Work::Text(format!("{separator}{}: ", field.name())));
+                        parts.push(Work::Text(format!(
+                            "{separator}{} = ",
+                            field.name()
+                        )));
                         parts.push(Work::Node(field.value()));
                     }
                     parts.push(Work::Text("}".to_owned()));
                 }
                 DataValue::Dict(entries) if entries.is_empty() => {
-                    text = "[:]".to_owned()
+                    text = "[=]".to_owned()
                 }
                 DataValue::Dict(entries) => {
                     pending.push(Pending {

@@ -374,7 +374,7 @@ fn a_record_of_grants_fifty_records_deep_is_a_grant_shape() -> Result<(), String
     let depth = 50;
     let mut ty = "DirReadText".to_owned();
     for _ in 0..depth {
-        ty = format!("{{inner: {ty}}}");
+        ty = format!("{{inner = {ty}}}");
     }
     let source = format!(
         "{IMPORTS}proc main takes {{deep: {ty}}} returns code: ExitCode do return ExitCode(0u8) endproc\n"

@@ -91,7 +91,7 @@ fn a_callable_is_laid_out_section_by_section() {
         );
         format(text)
     };
-    let canonical = "fn splitCents\n  takes {total: Cents parts: I32}\n  labelled {roundUp: Bool be false}\n  returns shares: Result(List(Cents) SplitError)\n  requires Ordered.greaterOrEqual(parts 1i32)\n    else Result.err(error: SplitError.noParts())\n  do\n    return Result.ok(value: divide(total parts roundUp: roundUp))\nendfn\n";
+    let canonical = "fn splitCents\n  takes {total: Cents parts: I32}\n  labelled {roundUp: Bool be false}\n  returns shares: Result(List(Cents) SplitError)\n  requires Ordered.greaterOrEqual(parts 1i32)\n    else Result.err(error = SplitError.noParts())\n  do\n    return Result.ok(value = divide(total parts roundUp = roundUp))\nendfn\n";
     assert_eq!(valid(canonical), canonical);
     assert_eq!(
         valid(

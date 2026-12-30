@@ -33,8 +33,8 @@ const OTHER: ResourceId = ResourceId(2);
 
 fn file_rule(prefix: &str, actions: &str, test: &str) -> Policy {
     policy(&format!(
-        "{{kind: @fileRule root: @notes prefix: [{prefix}] depth: @tree actions: [{actions}] \
-         names: {test}}}"
+        "{{kind = @fileRule root = @notes prefix = [{prefix}] depth = @tree actions = [{actions}] \
+         names = {test}}}"
     ))
 }
 
@@ -426,7 +426,7 @@ fn atk_policy_ancestor_dropped() {
     let text_only = with_policy(
         &mut cx,
         HostInterface::DirReadText,
-        file_rule("", "@read", "{kind: @suffix value: \".txt\"}"),
+        file_rule("", "@read", "{kind = @suffix value = \".txt\"}"),
     );
     let child = granted(restrict(
         &mut cx,
@@ -1261,7 +1261,7 @@ fn text_only(cx: &mut Context<'_>) -> GrantToken {
     with_policy(
         cx,
         HostInterface::DirReadText,
-        file_rule("", "@read", "{kind: @suffix value: \".txt\"}"),
+        file_rule("", "@read", "{kind = @suffix value = \".txt\"}"),
     )
 }
 

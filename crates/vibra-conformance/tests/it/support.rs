@@ -214,7 +214,7 @@ pub(crate) fn unavailable_root(base: &Path) -> PathBuf {
     write(
         base,
         &format!("{directory}/result.vibon"),
-        "{format: @value.v2 typeInfo: {kind: @list arguments: [@never]} value: {kind: @list values: []}}\n",
+        "{format = @value.v2 typeInfo = {kind = @list arguments = [@never]} value = {kind = @list values = []}}\n",
     );
     base.join("cases")
 }

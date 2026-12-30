@@ -36,12 +36,12 @@ fn a_value_that_fits_is_one_line() {
     for text in [
         "let defaultRetries: U8 be 3u8 endlet",
         "let a: I32 be choose(c)(x) endlet",
-        "let u: User be User(id: UserId(1u64) name: \"Ada\") endlet",
+        "let u: User be User(id = UserId(1u64) name = \"Ada\") endlet",
         "let n: U64 be Str.length(user.name) endlet",
         "let t: {Str U64} be {\"Ada\" 42u64} endlet",
-        "let r: {name: Str id: U64} be {name: \"Ada\" id: 42u64} endlet",
-        "let d: Dict(Str Str) be [\"name\": \"Ada\" \"role\": \"dev\"] endlet",
-        "let e: Dict(Str Str) be [:] endlet",
+        "let r: {name: Str id: U64} be {name = \"Ada\" id = 42u64} endlet",
+        "let d: Dict(Str Str) be [\"name\" = \"Ada\" \"role\" = \"dev\"] endlet",
+        "let e: Dict(Str Str) be [=] endlet",
         "let z: List(I32) be [] endlet",
         "let label: Str be if ready then \"go\" else \"wait\" endif endlet",
         "let n: I32 be do return try await f() enddo endlet",
@@ -84,9 +84,9 @@ fn a_multiline_if_keeps_then_on_the_condition_line_and_else_alone() {
 fn a_multiline_match_has_each_case_one_step_in() {
     assert_eq!(
         format(
-            "let n: U64 be match value\n  case Option.some(value: text)\n    Str.length(text)\n  case Option.none()\n    0u64\nendmatch endlet"
+            "let n: U64 be match value\n  case Option.some(value = text)\n    Str.length(text)\n  case Option.none()\n    0u64\nendmatch endlet"
         ),
-        "let n: U64 be\n  match value\n    case Option.some(value: text)\n      Str.length(text)\n    case Option.none()\n      0u64\n  endmatch\nendlet\n"
+        "let n: U64 be\n  match value\n    case Option.some(value = text)\n      Str.length(text)\n    case Option.none()\n      0u64\n  endmatch\nendlet\n"
     );
 }
 
@@ -102,25 +102,25 @@ fn a_nested_let_breaks_every_construct_around_it() {
 fn a_let_keeps_else_at_the_end_of_the_initializer_line() {
     assert_eq!(
         format(
-            "let n: I32 be do\n  let Option.some(value: head) be items(0u64) else\n    return 0i32\n  endlet\n  head\nenddo endlet"
+            "let n: I32 be do\n  let Option.some(value = head) be items(0u64) else\n    return 0i32\n  endlet\n  head\nenddo endlet"
         ),
-        "let n: I32 be\n  do\n    let Option.some(value: head) be items(0u64) else return 0i32 endlet\n    head\n  enddo\nendlet\n"
+        "let n: I32 be\n  do\n    let Option.some(value = head) be items(0u64) else return 0i32 endlet\n    head\n  enddo\nendlet\n"
     );
     assert_eq!(
         format(
-            "let n: I32 be do let Option.some(value: head) be lookupTheValueWithAVeryLongName(items 0u64 otherArgument) else return 0i32 endlet head enddo endlet"
+            "let n: I32 be do let Option.some(value = head) be lookupTheValueWithAVeryLongName(items 0u64 otherArgument) else return 0i32 endlet head enddo endlet"
         ),
-        "let n: I32 be\n  do\n    let Option.some(value: head) be\n      lookupTheValueWithAVeryLongName(items 0u64 otherArgument) else\n      return 0i32\n    endlet\n    head\n  enddo\nendlet\n"
+        "let n: I32 be\n  do\n    let Option.some(value = head) be\n      lookupTheValueWithAVeryLongName(items 0u64 otherArgument) else\n      return 0i32\n    endlet\n    head\n  enddo\nendlet\n"
     );
 }
 
 #[test]
 fn overflowing_arguments_are_one_per_line() {
-    let call = "Report.build(customerName: \"Ada Lovelace\" accountNumber: 12345678u64 region: \"emea\" active: enabled)";
-    assert_eq!(call.len(), 100);
+    let call = "Report.build(customerName = \"Ada Lovelace\" accountNumber = 12345678u64 region = \"emea\" active = enabled)";
+    assert_eq!(call.len(), 104);
     assert_eq!(
         format(&format!("let r: Report be {call} endlet")),
-        "let r: Report be\n  Report.build(\n    customerName: \"Ada Lovelace\"\n    accountNumber: 12345678u64\n    region: \"emea\"\n    active: enabled\n  )\nendlet\n"
+        "let r: Report be\n  Report.build(\n    customerName = \"Ada Lovelace\"\n    accountNumber = 12345678u64\n    region = \"emea\"\n    active = enabled\n  )\nendlet\n"
     );
     let entries = (0..12)
         .map(|index| format!("\"entry{index}\""))
@@ -174,8 +174,8 @@ fn a_comment_inside_any_group_is_laid_out() {
         // The spaces written before a comment at the end of a line are kept,
         // and a comment written against its token gets one.
         (
-            "let r: R be {a: 1u8     // one\n b: 2u8} endlet",
-            "let r: R be\n  {\n    a: 1u8     // one\n    b: 2u8\n  }\nendlet\n",
+            "let r: R be {a = 1u8     // one\n b = 2u8} endlet",
+            "let r: R be\n  {\n    a = 1u8     // one\n    b = 2u8\n  }\nendlet\n",
         ),
         (
             "let a: I32 be f(x// c\n y) endlet",
@@ -187,20 +187,20 @@ fn a_comment_inside_any_group_is_laid_out() {
             "let n: U8 be\n  match v\n    case _\n      a\n      // nothing more\n  endmatch\nendlet\n",
         ),
         (
-            "let a: I32 be f(x: // c\n y) endlet",
-            "let a: I32 be\n  f(\n    x: // c\n    y\n  )\nendlet\n",
+            "let a: I32 be f(x = // c\n y) endlet",
+            "let a: I32 be\n  f(\n    x = // c\n    y\n  )\nendlet\n",
         ),
         (
-            "let r: R be {a: 1u8 // one\n b: 2u8} endlet",
-            "let r: R be\n  {\n    a: 1u8 // one\n    b: 2u8\n  }\nendlet\n",
+            "let r: R be {a = 1u8 // one\n b = 2u8} endlet",
+            "let r: R be\n  {\n    a = 1u8 // one\n    b = 2u8\n  }\nendlet\n",
         ),
         (
             "let l: List(U8) be [1u8\n // two\n 2u8] endlet",
             "let l: List(U8) be\n  [\n    1u8\n    // two\n    2u8\n  ]\nendlet\n",
         ),
         (
-            "let d: Dict(Str U8) be [\"a\": // v\n 1u8] endlet",
-            "let d: Dict(Str U8) be\n  [\n    \"a\": // v\n    1u8\n  ]\nendlet\n",
+            "let d: Dict(Str U8) be [\"a\" = // v\n 1u8] endlet",
+            "let d: Dict(Str U8) be\n  [\n    \"a\" = // v\n    1u8\n  ]\nendlet\n",
         ),
         (
             "let n: I32 be do return // why\n x enddo endlet",
@@ -265,15 +265,15 @@ fn only_a_document_with_a_diagnostic_is_returned_unchanged() {
 #[test]
 fn the_formatter_never_reorders_arguments_fields_entries_or_statements() {
     for text in [
-        "let u: User be User(id: UserId(1u64) name: \"Ada\" role2: x) endlet",
-        "let r: R be {zeta: 1u8 alpha: 2u8 mid: {b a}} endlet",
-        "let d: Dict(Str Str) be [\"z\": \"1\" \"a\": \"2\"] endlet",
+        "let u: User be User(id = UserId(1u64) name = \"Ada\" role2 = x) endlet",
+        "let r: R be {zeta = 1u8 alpha = 2u8 mid = {b a}} endlet",
+        "let d: Dict(Str Str) be [\"z\" = \"1\" \"a\" = \"2\"] endlet",
         "let n: I32 be do\n  let b be second() endlet\n  let a be first() endlet\n  f(b a)\nenddo endlet",
         "let n: U8 be match v case Pair(b a) a case {y x} x case [q p] p endmatch endlet",
         &format!(
             "let r: Report be Report.build({}) endlet",
             (0..30)
-                .map(|index| format!("a{index}: v{index}"))
+                .map(|index| format!("a{index} = v{index}"))
                 .collect::<Vec<_>>()
                 .join(" ")
         ),

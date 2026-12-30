@@ -24,7 +24,7 @@ fn module_fault(
 
 fn two_targets(first: &str, second: &str) -> String {
     format!(
-        "{{format: @project.v2 package: {{name: \"hello\" version: \"0.1.0\"}} targets: [{{name: @app kind: @lib root: \"{first}\"}} {{name: @inner kind: @lib root: \"{second}\"}}] dependencies: [:]}}"
+        "{{format = @project.v2 package = {{name = \"hello\" version = \"0.1.0\"}} targets = [{{name = @app kind = @lib root = \"{first}\"}} {{name = @inner kind = @lib root = \"{second}\"}}] dependencies = [=]}}"
     )
 }
 
@@ -184,33 +184,33 @@ fn paths_that_differ_only_by_case_collide_on_a_case_sensitive_host() {
 fn target_roots_are_checked_and_reserved_unit_names_refused() {
     let cases: [(&str, &str, DiagnosticCode); 6] = [
         (
-            "root: \"src/app\"",
-            "root: \"src/nothere\"",
+            "root = \"src/app\"",
+            "root = \"src/nothere\"",
             DiagnosticCode::ProjectInvalidTargetRoot,
         ),
         (
-            "root: \"src/app\"",
-            "root: \"./src\"",
+            "root = \"src/app\"",
+            "root = \"./src\"",
             DiagnosticCode::ProjectInvalidTargetRoot,
         ),
         (
-            "root: \"src/app\"",
-            "root: \"src/../src/app\"",
+            "root = \"src/app\"",
+            "root = \"src/../src/app\"",
             DiagnosticCode::ProjectInvalidTargetRoot,
         ),
         (
-            "root: \"src/app\"",
-            "root: \"\"",
+            "root = \"src/app\"",
+            "root = \"\"",
             DiagnosticCode::ProjectInvalidTargetRoot,
         ),
         (
-            "name: @app",
-            "name: @tests",
+            "name = @app",
+            "name = @tests",
             DiagnosticCode::ProjectReservedUnitName,
         ),
         (
-            "name: @app",
-            "name: @std",
+            "name = @app",
+            "name = @std",
             DiagnosticCode::ProjectReservedUnitName,
         ),
     ];
@@ -219,7 +219,7 @@ fn target_roots_are_checked_and_reserved_unit_names_refused() {
         let project = TempDir::project("roots", &document, &[("src/app/a.vib", "")]);
         let diagnostics = failure(capture(project.path()));
         assert_eq!(faults(&diagnostics), [project_fault(code)], "{to}");
-        let value = to.split_once(": ").expect("a field").1;
+        let value = to.split_once(" = ").expect("a field").1;
         let start = document.find(value).expect("written");
         assert_eq!(
             diagnostics[0].primary_span(),
@@ -248,8 +248,8 @@ fn a_root_that_is_a_file_or_a_link_or_outside_is_invalid() {
 #[test]
 fn a_reserved_dependency_name_is_refused_at_its_key() {
     let document = LIBRARY.replace(
-        "dependencies: [:]",
-        "dependencies: [\"std\": {kind: @path path: \"../std\"}]",
+        "dependencies = [=]",
+        "dependencies = [\"std\" = {kind = @path path = \"../std\"}]",
     );
     let project = TempDir::project("dep-std", &document, &[("src/app/a.vib", "")]);
     let diagnostics = failure(capture(project.path()));

@@ -14,4 +14,4 @@ verdict = "refuted"
 code = "@data.duplicateField"
 level = "@error"
 source = "project.vibon"
-span = { start = 114, end = 121 }
+span = { start = 122, end = 129 }

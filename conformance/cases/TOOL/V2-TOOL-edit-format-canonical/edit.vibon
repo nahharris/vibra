@@ -1,16 +1,16 @@
 {
-  plan: {
-    schemaVersion: 2u64
-    toolVersion: "0.0.3"
-    workspaceRevision: "sha256:52342a4b6969371aa690f95b429f9d74a90b2dcdc8aec0954ffa2d9598dd1bf2"
-    operations: [{kind: "@format" path: "src/app/main.vib"}]
-    documents: []
-    edits: []
-    resultingDiagnostics: []
-    postconditions: []
-    voids: []
-    complete: true
+  plan = {
+    schemaVersion = 2u64
+    toolVersion = "0.0.3"
+    workspaceRevision = "sha256:b214ec3927d39e0d2be67c9575c414b049c322a0420df852edd649626e0224bf"
+    operations = [{kind = "@format" path = "src/app/main.vib"}]
+    documents = []
+    edits = []
+    resultingDiagnostics = []
+    postconditions = []
+    voids = []
+    complete = true
   }
-  applied: true
-  resultingRevision: "sha256:52342a4b6969371aa690f95b429f9d74a90b2dcdc8aec0954ffa2d9598dd1bf2"
+  applied = true
+  resultingRevision = "sha256:b214ec3927d39e0d2be67c9575c414b049c322a0420df852edd649626e0224bf"
 }

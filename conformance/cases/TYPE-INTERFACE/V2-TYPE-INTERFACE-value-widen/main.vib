@@ -1,7 +1,7 @@
 fn main
   returns r: Str
   do
-    let p: Printable be User(name: "Ada" id: UserId(1u64)) endlet
+    let p: Printable be User(name = "Ada" id = UserId(1u64)) endlet
     return Printable.render(p)
 endfn
 
@@ -19,7 +19,7 @@ type User of {name: Str id: UserId}
       takes {value: Self}
       returns text: Str
       do
-        let User(name: name id: _) be value endlet
+        let User(name = name id = _) be value endlet
         return name
     endfn
   endimpl

@@ -13,8 +13,8 @@ type Option(T)
       returns step: Option({Item Self})
       do
         match value
-          case Option.some(value: item)
-            return Option.some(value: {item Option.none()})
+          case Option.some(value = item)
+            return Option.some(value = {item Option.none()})
           case Option.none()
             return Option.none()
         endmatch

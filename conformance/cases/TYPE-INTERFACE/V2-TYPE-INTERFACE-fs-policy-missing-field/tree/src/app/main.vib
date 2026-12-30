@@ -10,5 +10,5 @@ fn rule
   takes {p: RelativePath}
   returns policy: FsPolicy
   do
-    return FsPolicy.files(prefix: p depth: FileDepth.tree() actions: [FileAction.read()])
+    return FsPolicy.files(prefix = p depth = FileDepth.tree() actions = [FileAction.read()])
 endfn

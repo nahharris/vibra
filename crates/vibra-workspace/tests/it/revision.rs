@@ -104,9 +104,9 @@ fn every_snapshot_has_the_one_toolchain_record_of_the_chapter() {
         .expect("the manifest decodes")
         .canonical_bytes();
     let expected = format!(
-        "{{format: @toolchain.v2 version: \"0.0.3\" grammar: \"sourceV2\" checker: \
-         \"staticV2\" stdlib: \"{}\" drivers: \"systemV2\" policy: \"scopePolicyV1\" \
-         registry: {{major: 2u32 minor: 0u32}}}}",
+        "{{format = @toolchain.v2 version = \"0.0.3\" grammar = \"sourceV2\" checker = \
+         \"staticV2\" stdlib = \"{}\" drivers = \"systemV2\" policy = \"scopePolicyV1\" \
+         registry = {{major = 2u32 minor = 0u32}}}}",
         hex(canonical.as_bytes())
     );
     assert_eq!(String::from_utf8_lossy(toolchain.bytes()), expected);
@@ -118,7 +118,7 @@ fn the_revision_follows_the_library() {
     let manifest = StdlibInputs::embedded().manifest.to_vec();
     let text = String::from_utf8(manifest.clone()).expect("UTF-8");
     let at =
-        text.find("digest: \"sha256:").expect("a digest") + "digest: \"sha256:".len();
+        text.find("digest = \"sha256:").expect("a digest") + "digest = \"sha256:".len();
     let mut edited = manifest.clone();
     edited[at] = if edited[at] == b'0' { b'1' } else { b'0' };
     assert_eq!(edited.len(), manifest.len());
@@ -157,7 +157,7 @@ fn a_revision_needs_exactly_one_toolchain_record() {
 /// computes from the bytes alone. The example files, library manifest
 /// and release field of the toolchain record are all inputs.
 const SCRIPT_REVISION_OF_HELLO: &str =
-    "sha256:a92917632d54bde8ddcff872c35f38eabdc3d2aa252ea9bfde140abff0da40ae";
+    "sha256:b988a9c64b3343b2fd33607d0527bfe7a0febf7eacf430104136e1adf0639f2b";
 
 #[test]
 fn the_script_agrees_with_the_engine() {

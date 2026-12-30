@@ -232,7 +232,7 @@ mod tests {
     fn every_kind_is_planned_through_the_table() -> Result<(), String> {
         let tree = Tree::new(&[(
             "project.vibon",
-            "{format: @project.v2 package: {name: \"a\" version: \"0.1.0\"} targets: [] dependencies: [:]}",
+            "{format = @project.v2 package = {name = \"a\" version = \"0.1.0\"} targets = [] dependencies = [=]}",
         )])?;
         let capture = WorkspaceCapture::capture(tree.path(), Discovery::Exact);
         for kind in OperationKind::ALL {

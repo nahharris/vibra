@@ -91,7 +91,7 @@ fn entries<'a>(group: &'a CstNode, text: &'a str) -> Entries<'a> {
     let mut labelled = Vec::new();
     let mut at = 0;
     while at < items.len() {
-        let label = read_label(&items, &mut at, text);
+        let label = read_label(&items, &mut at, text, "=");
         let Some(pattern) = read_pattern(&items, &mut at, text) else {
             break;
         };

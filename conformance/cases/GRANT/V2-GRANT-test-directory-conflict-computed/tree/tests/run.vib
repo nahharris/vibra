@@ -12,7 +12,7 @@ fn nested
   do
     let parent be try RelativePath([name]) endlet
     let child be try RelativePath([name "b"]) endlet
-    return Result.ok(value: [child: "2" parent: "1"])
+    return Result.ok(value = [child = "2" parent = "1"])
 endfn
 
 test "computed"
@@ -20,10 +20,10 @@ test "computed"
   performs {TestWorld}
   do
     match nested("a")
-      case Result.ok(value: files)
-        let _ be await TestWorld.directory(world files: files) endlet
+      case Result.ok(value = files)
+        let _ be await TestWorld.directory(world files = files) endlet
         assert.true(true)
-      case Result.err(error: _)
+      case Result.err(error = _)
         assert.true(false)
     endmatch
 endtest
@@ -32,7 +32,7 @@ test "empty path"
   takes {world: TestWorld}
   performs {TestWorld}
   do
-    let Result.ok(value: root) be RelativePath([]) endlet
-    let _ be await TestWorld.directory(world files: [root: "1"]) endlet
+    let Result.ok(value = root) be RelativePath([]) endlet
+    let _ be await TestWorld.directory(world files = [root = "1"]) endlet
     assert.true(true)
 endtest

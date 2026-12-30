@@ -126,7 +126,7 @@ fn the_written_order_of_grants_plays_no_part() {
 #[test]
 fn a_target_with_a_faulty_recipe_has_no_plan() {
     let document =
-        BINARY.replace("provider: @host.io.stdout", "provider: @host.io.stderr");
+        BINARY.replace("provider = @host.io.stdout", "provider = @host.io.stderr");
     let result = check(&document, MAIN);
     assert_eq!(
         project_faults(&result),
@@ -146,16 +146,16 @@ fn a_cycle_of_three_is_reported_once_related_along_it() {
     // entry @c and @c's entry @b.
     let directory = |leaf: &str, after: &str| {
         format!(
-            "{leaf}: {{provider: @host.fs.directory resource: {{kind: @fixedPath path: \"d\"}} \
-             policy: {{format: @scopePolicy.v1 family: @filesystem expression: {{kind: @fileRule \
-             root: {leaf} prefix: [] depth: @tree actions: [@read] names: {{kind: @anyName}}}}}} \
-             after: [{after}]}}"
+            "{leaf} = {{provider = @host.fs.directory resource = {{kind = @fixedPath path = \"d\"}} \
+             policy = {{format = @scopePolicy.v1 family = @filesystem expression = {{kind = @fileRule \
+             root = {leaf} prefix = [] depth = @tree actions = [@read] names = {{kind = @anyName}}}}}} \
+             after = [{after}]}}"
         )
     };
     let document = format!(
-        "{{format: @project.v2 package: {{name: \"hello\" version: \"0.1.0\"}} targets: \
-         [{{name: @hello kind: @bin root: \"src/hello\" entry: @hello.main.main effects: [] \
-         grants: [{} {} {}]}}] dependencies: [:]}}",
+        "{{format = @project.v2 package = {{name = \"hello\" version = \"0.1.0\"}} targets = \
+         [{{name = @hello kind = @bin root = \"src/hello\" entry = @hello.main.main effects = [] \
+         grants = [{} {} {}]}}] dependencies = [=]}}",
         directory("@a", "@c"),
         directory("@b", "@a"),
         directory("@c", "@b")
@@ -188,15 +188,15 @@ fn a_malformed_policy_on_a_stream_is_an_invalid_policy_only() {
     // The policy is decoded first: a document that is no policy is
     // reported as one, and not again as a policy the issuer does not take.
     let document = BINARY.replace(
-        "          resource: {kind: @processStream}\n",
-        "          resource: {kind: @processStream}\n          policy: {format: @scopePolicy.v9}\n",
+        "          resource = {kind = @processStream}\n",
+        "          resource = {kind = @processStream}\n          policy = {format = @scopePolicy.v9}\n",
     );
     let result = check(&document, MAIN);
     assert_eq!(
         project_faults(&result),
         [(
             DiagnosticCode::GrantInvalidPolicy,
-            at(&document, "{format: @scopePolicy.v9}")
+            at(&document, "{format = @scopePolicy.v9}")
         )]
     );
 }
@@ -205,7 +205,7 @@ fn a_malformed_policy_on_a_stream_is_an_invalid_policy_only() {
 fn an_extra_key_is_related_to_the_parameter_it_names() {
     // `@notes.inner` is no leaf: `notes` is a plain parameter. The key names
     // the parameter, so the fault relates to it.
-    let document = BINARY.replace("        @out: {", "        @notes.inner: {\n          provider: @host.io.stdout\n          resource: {kind: @processStream}\n          after: []\n        }\n        @out: {");
+    let document = BINARY.replace("        @out: {", "        @notes.inner: {\n          provider = @host.io.stdout\n          resource = {kind = @processStream}\n          after = []\n        }\n        @out = {");
     let result = check(&document, MAIN);
     let faults = result
         .diagnostics()

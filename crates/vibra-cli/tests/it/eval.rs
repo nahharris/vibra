@@ -20,7 +20,7 @@ fn tree(name: &str) -> TempDir {
 
 /// `D(@i32, n)`.
 fn int(n: i32) -> String {
-    format!("{{format: @value.v2 typeInfo: @i32 value: {n}i32}}")
+    format!("{{format = @value.v2 typeInfo = @i32 value = {n}i32}}")
 }
 
 fn eval(tree: &TempDir, subject: &str, arguments: &[&str]) -> (i32, serde_json::Value) {
@@ -45,7 +45,7 @@ fn a_shown_result_is_ok() {
     assert_eq!(document["payload"]["subject"]["kind"], "@fn");
     assert_eq!(
         document["payload"]["value"],
-        "{format: @value.v2 typeInfo: @i32 value: 42i32}"
+        "{format = @value.v2 typeInfo = @i32 value = 42i32}"
     );
     assert_eq!(document["payload"]["observationError"], json!(null));
     assert_eq!(document["limits"]["complete"], true);
@@ -76,7 +76,7 @@ fn a_bad_subject_or_argument_is_invalid_input() {
         ("@app.math.double", vec!["21i32".to_owned()]),
         (
             "@app.math.double",
-            vec!["{format: @value.v2 typeInfo: @i64 value: 21i64}".to_owned()],
+            vec!["{format = @value.v2 typeInfo = @i64 value = 21i64}".to_owned()],
         ),
         ("@app.math.double", Vec::new()),
         ("@app.math.missing", Vec::new()),
@@ -219,7 +219,7 @@ fn the_human_report_writes_the_value() {
     assert!(
         outcome
             .stdout
-            .contains("{format: @value.v2 typeInfo: @i32 value: 42i32}"),
+            .contains("{format = @value.v2 typeInfo = @i32 value = 42i32}"),
         "{}",
         outcome.stdout
     );
@@ -280,10 +280,10 @@ fn every_argument_and_the_call_draw_on_one_budget() {
         ["typeInfo"]["parameters"][0];
     let seed = parameter["seed"].as_str().expect("the type's seed");
     let slow = format!(
-        "{{kind: @declared path: @app.m.Slow17 seed: \"{seed}\" arguments: []}}"
+        "{{kind = @declared path = @app.m.Slow17 seed = \"{seed}\" arguments = []}}"
     );
     let value = format!(
-        "{{format: @value.v2 typeInfo: {slow} value: {{kind: @wrapper typeInfo: {slow} value: 1i32}}}}"
+        "{{format = @value.v2 typeInfo = {slow} value = {{kind = @wrapper typeInfo = {slow} value = 1i32}}}}"
     );
     let one = int(1);
     let limited = |subject: &str, arguments: &[&str]| {
@@ -344,16 +344,16 @@ fn the_signature_query_gives_the_argument_of_eval() {
         .as_str()
         .expect("the parameter type's seed");
     let celsius = format!(
-        "{{kind: @declared path: @app.temp.Celsius seed: \"{seed}\" arguments: []}}"
+        "{{kind = @declared path = @app.temp.Celsius seed = \"{seed}\" arguments = []}}"
     );
     let argument = format!(
-        "{{format: @value.v2 typeInfo: {celsius} value: {{kind: @wrapper typeInfo: {celsius} value: 21.5f64}}}}"
+        "{{format = @value.v2 typeInfo = {celsius} value = {{kind = @wrapper typeInfo = {celsius} value = 21.5f64}}}}"
     );
     let (code, document) = eval(&tree, "@app.temp.toF", &[&argument]);
     assert_eq!(code, 0, "{document}");
     assert_eq!(document["result"], "@command.ok");
     assert_eq!(
         document["payload"]["value"],
-        "{format: @value.v2 typeInfo: @f64 value: 70.7f64}"
+        "{format = @value.v2 typeInfo = @f64 value = 70.7f64}"
     );
 }

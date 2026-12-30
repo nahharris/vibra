@@ -105,7 +105,7 @@ const FIELDS: &[(&str, &str)] = &[(
     fn odd takes {t: Table n: I32 acc: I32} returns r: I32 do
       if Equatable.equal(n 0i32) then return acc
       else return t.even(t I32.sub(n 1i32) I32.add(acc 1i32)) endif endfn
-    fn sample returns r: I32 do return even(Table(even: even odd: odd) DEPTH 0i32) endfn",
+    fn sample returns r: I32 do return even(Table(even = even odd = odd) DEPTH 0i32) endfn",
 )];
 
 /// The same recursion across two modules: `even` and the entry in `app.core`,
@@ -127,7 +127,7 @@ const ACROSS: &[(&str, &str)] = &[
     fn even takes {t: Table n: I32 acc: I32} returns r: I32 do
       if Equatable.equal(n 0i32) then return acc
       else return t.odd(t I32.sub(n 1i32) I32.add(acc 1i32)) endif endfn
-    fn sample returns r: I32 do return even(Table(even: even odd: odd) DEPTH 0i32) endfn",
+    fn sample returns r: I32 do return even(Table(even = even odd = odd) DEPTH 0i32) endfn",
     ),
 ];
 
@@ -140,7 +140,7 @@ const CLOSURE: &[(&str, &str)] = &[(
         if Equatable.equal(n 0i32) then return acc
         else return l.run(l I32.sub(n 1i32) I32.add(acc 1i32)) endif
       endfn endlet
-      return step(Loop(run: step) DEPTH 0i32)
+      return step(Loop(run = step) DEPTH 0i32)
     endfn",
 )];
 
@@ -177,7 +177,7 @@ const GENERIC: &[(&str, &str)] = &[
         "use @app.relay.Spin enduse
     use @app.relay.spin enduse
     fn sample returns r: I32 do
-      let s: Spin(Str) be Spin(run: spin) endlet
+      let s: Spin(Str) be Spin(run = spin) endlet
       return spin(s DEPTH 0i32 \"a\")
     endfn",
     ),
@@ -194,7 +194,7 @@ const PENDING: &[(&str, &str)] = &[(
     fn odd takes {t: Table n: I32 acc: I32} returns r: I32 do
       if Equatable.equal(n 0i32) then return acc
       else return I32.add(t.even(t I32.sub(n 1i32) acc) 1i32) endif endfn
-    fn sample returns r: I32 do return even(Table(even: even odd: odd) DEPTH 0i32) endfn",
+    fn sample returns r: I32 do return even(Table(even = even odd = odd) DEPTH 0i32) endfn",
 )];
 
 /// Each tail-recursive program, by name, with the result it computes from its

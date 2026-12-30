@@ -13,5 +13,5 @@ fn make
   takes {flag: Bool item: I32}
   returns made: Pair
   do
-    return Pair(flag: flag item: item)
+    return Pair(flag = flag item = item)
 endfn

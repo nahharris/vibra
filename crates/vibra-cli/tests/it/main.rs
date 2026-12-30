@@ -76,8 +76,8 @@ mod coordination {
             .replace("@app", "@money")
             .replace("src/app", "src/money");
         let root = LIBRARY.replace(
-            "dependencies: [:]",
-            "dependencies: [\"money\": {kind: @path path: \"lib/money\"}]",
+            "dependencies = [=]",
+            "dependencies = [\"money\" = {kind = @path path = \"lib/money\"}]",
         );
         let tree = TempDir::project(
             "held-check",

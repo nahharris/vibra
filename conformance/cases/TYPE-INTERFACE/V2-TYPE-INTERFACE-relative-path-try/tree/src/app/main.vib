@@ -7,5 +7,5 @@ fn named
   returns found: Result(RelativePath ScopeError)
   do
     let path be try RelativePath(names) endlet
-    return Result.ok(value: path)
+    return Result.ok(value = path)
 endfn

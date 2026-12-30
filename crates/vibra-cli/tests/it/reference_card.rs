@@ -333,7 +333,7 @@ fn the_examples_are_answered() {
     assert!(
         document
             .canonical_bytes()
-            .starts_with("{format: @referenceExamples.v2 examples: [{path: "),
+            .starts_with("{format = @referenceExamples.v2 examples = [{path = "),
         "{text}"
     );
     assert!(text.ends_with("}\n"), "one final LF");
@@ -365,8 +365,8 @@ fn the_examples_are_answered() {
     }
     let canonical = document.canonical_bytes();
     let extra = canonical.replacen(
-        "{format: @referenceExamples.v2",
-        "{format: @referenceExamples.v2 extra: 1i32",
+        "{format = @referenceExamples.v2",
+        "{format = @referenceExamples.v2 extra = 1i32",
         1,
     );
     assert_ne!(extra, canonical);
@@ -567,7 +567,7 @@ fn the_card_follows_the_grammar_data() {
     let fault = card_list_faults(&card).expect_err("the card left its tables");
     assert!(fault.contains("`constructs`"), "{fault}");
     assert!(
-        Lists::read("{format: @referenceGrammar.v2}", Vec::new(), Vec::new()).is_err()
+        Lists::read("{format = @referenceGrammar.v2}", Vec::new(), Vec::new()).is_err()
     );
 }
 

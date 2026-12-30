@@ -18,7 +18,7 @@ const SOURCE: &str = "use @std.process.ExitCode enduse
         type Item of U64 endtype
         fn next takes {value: Self} returns step: Option({Item Self}) do
           let Naturals(n) be value endlet
-          return Option.some(value: {n Naturals(U64.add(n 1u64))})
+          return Option.some(value = {n Naturals(U64.add(n 1u64))})
         endfn
       endimpl
     endtype
@@ -122,7 +122,7 @@ fn native_exhaustion_inside_a_callback_releases_the_chain() {
          return ends(Equatable.equal(digest(Iter.collect(Iter.take(grown 1u64))) 1048576u64))",
     );
     let tree = Tree::new("adapters-exhausted");
-    let prepared = target_of(&project("", "[:]"), &[("main", source.as_str())]);
+    let prepared = target_of(&project("", "[=]"), &[("main", source.as_str())]);
     let Some((_, options)) = native(&tree.path("root"), ArchiveProfile::Harness) else {
         return;
     };

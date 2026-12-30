@@ -207,7 +207,7 @@ fn a_tuple_is_stored_by_index() {
 #[test]
 fn a_record_is_stored_by_its_type_and_not_as_written() {
     let canonical = record(vec![Scalar(1), Text("x")]);
-    for written in ["{a: 1u8 b: \"x\"}", "{b: \"x\" a: 1u8}"] {
+    for written in ["{a = 1u8 b = \"x\"}", "{b = \"x\" a = 1u8}"] {
         for result in ["{a: U8 b: Str}", "{b: Str a: U8}"] {
             holds("", result, written, &canonical);
         }
@@ -283,7 +283,7 @@ fn products_nest() {
 #[test]
 fn a_binding_read_twice_fills_two_cells() {
     holds(
-        "fn twice takes {x: Str} returns r: {a: Str b: {Str Str}} do return {b: {x x} a: x} endfn",
+        "fn twice takes {x: Str} returns r: {a: Str b: {Str Str}} do return {b = {x x} a = x} endfn",
         "{a: Str b: {Str Str}}",
         "twice(\"s\")",
         &record(vec![Text("s"), tuple(vec![Text("s"), Text("s")])]),
@@ -328,7 +328,7 @@ fn a_dict_runs_its_pairs_in_written_order_and_keeps_the_later_value() {
             tuple(vec![Scalar(2), list(vec![Scalar(3), Scalar(3)])]),
         ]),
     );
-    holds("", "Dict(U8 U8)", "[:]", &list(Vec::new()));
+    holds("", "Dict(U8 U8)", "[=]", &list(Vec::new()));
 }
 
 /// The operands of a product are evaluated once each, in written order, and
@@ -385,7 +385,7 @@ fn operands_run_in_written_order_and_land_in_their_cells() {
         order(
             "",
             "{a: U8 b: {U8 U8}}",
-            "{b: {three() two()} a: one()}",
+            "{b = {three() two()} a = one()}",
             &record(vec![Scalar(1), tuple(vec![Scalar(3), Scalar(2)])])
         ),
         "three two one"
@@ -404,11 +404,11 @@ fn an_operand_that_returns_ends_the_product_early() {
             fn text returns r: Str do return \"held\" endfn
             fn absent returns r: Option(U8) do return {absent} endfn
             fn sample returns r: {{a: Str b: U8 c: U8 d: U8}} do
-              return {{a: text() c: three()
-                b: do let Option.some(value: found) be absent() else
-                     return {{a: \"left\" b: 9u8 c: 9u8 d: 9u8}}
+              return {{a = text() c = three()
+                b = do let Option.some(value = found) be absent() else
+                     return {{a = \"left\" b = 9u8 c = 9u8 d = 9u8}}
                    endlet found enddo
-                d: two()}}
+                d = two()}}
             endfn"
         )
     };
@@ -431,13 +431,13 @@ fn an_operand_that_returns_ends_the_product_early() {
 fn fallible_invariants_run_once_in_written_order() {
     let source = "type Range of {z: Str a: Bool} where valid else 7u8 endtype
         fn valid takes {r: {a: Bool z: Str}} returns b: Bool do
-          let {a: flag} be r endlet return flag endfn
+          let {a = flag} be r endlet return flag endfn
         fn yes returns b: Bool do return Bool.true() endfn
         fn no returns b: Bool do return Bool.false() endfn
         fn text returns s: Str do return \"held\" endfn
         fn sample returns r: U8 do
-          let _ be Range(a: yes() z: text()) endlet
-          let _ be Range(z: text() a: no()) endlet
+          let _ be Range(a = yes() z = text()) endlet
+          let _ be Range(z = text() a = no()) endlet
           return 1u8 endfn";
     let program = lower(&checked(source).1).unwrap();
     let (result, calls) = stepped(&program);
@@ -654,19 +654,19 @@ fn an_unproved_or_refuted_invariant_is_no_program_to_lower() {
     let unproved = format!(
         "{declarations}
         fn make takes {{low: U8 high: U8}} returns r: Range do
-          return Range(low: low high: high)
+          return Range(low = low high = high)
         endfn
         fn sample returns r: Range do return make(1u8 2u8) endfn"
     );
     assert!(refused_by_checker(&unproved).contains("ContractUnproved"));
     let refuted = format!(
         "{declarations}
-        fn sample returns r: Range do return Range(low: 2u8 high: 1u8) endfn"
+        fn sample returns r: Range do return Range(low = 2u8 high = 1u8) endfn"
     );
     assert!(refused_by_checker(&refuted).contains("ContractRefuted"));
     let proved = format!(
         "{declarations}
-        fn sample returns r: Range do return Range(low: 1u8 high: 2u8) endfn"
+        fn sample returns r: Range do return Range(low = 1u8 high = 2u8) endfn"
     );
     let (program, held, _) = entered(&proved);
     assert_eq!(held, record(vec![Scalar(2), Scalar(1)]));
@@ -679,14 +679,14 @@ fn an_unproved_or_refuted_invariant_is_no_program_to_lower() {
 #[test]
 fn a_constant_of_a_product_with_a_bare_invariant_is_built() {
     let declarations = "type Problem of {code: U8 at: U8} where fn takes {p: {at: U8 code: U8}} returns ok: Bool do return Bool.true() endfn endtype
-        type Good of U8 where accepted else Problem(at: 3u8 code: 7u8) endtype
+        type Good of U8 where accepted else Problem(at = 3u8 code = 7u8) endtype
         fn accepted takes {n: U8} returns ok: Bool do return Equatable.equal(n 1u8) endfn";
     let source = format!(
         "{declarations}
         fn sample returns r: Problem do
           match Good(2u8)
-            case Result.ok(value: _) return Problem(at: 0u8 code: 0u8)
-            case Result.err(error: e) return e
+            case Result.ok(value = _) return Problem(at = 0u8 code = 0u8)
+            case Result.err(error = e) return e
           endmatch
         endfn"
     );
@@ -701,10 +701,10 @@ fn product_branch_proofs_leave_only_the_written_test() {
           return Ordered.lessOrEqual(r.low r.high)
         endfn
         fn make takes {lo: U8 hi: U8} returns r: Range do
-          if ordered({high: hi low: lo}) then
-            return Range(low: lo high: hi)
+          if ordered({high = hi low = lo}) then
+            return Range(low = lo high = hi)
           else
-            return Range(low: 0u8 high: 0u8)
+            return Range(low = 0u8 high = 0u8)
           endif
         endfn
         fn sample returns r: Range do return make(1u8 2u8) endfn";
@@ -746,13 +746,13 @@ fn ingress_rechecks_only_fresh_candidates() {
           return raw.active endfn
         fn copy takes {item: Item} returns r: Item do return item endfn
         fn sample returns r: U8 do
-          match Item(data: 4u8 active: Bool.true())
-            case Result.ok(value: original)
-              let Item(data: part active: flag) be copy(original) endlet
-              let _ be Item(data: part active: flag) endlet
-              let _ be Item(data: part active: Bool.false()) endlet
+          match Item(data = 4u8 active = Bool.true())
+            case Result.ok(value = original)
+              let Item(data = part active = flag) be copy(original) endlet
+              let _ be Item(data = part active = flag) endlet
+              let _ be Item(data = part active = Bool.false()) endlet
               return part
-            case Result.err(error: e) return e
+            case Result.err(error = e) return e
           endmatch endfn";
     let program = lower(&checked(source).1).unwrap();
     let (result, calls) = stepped(&program);

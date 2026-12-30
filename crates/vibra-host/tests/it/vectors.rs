@@ -237,11 +237,11 @@ fn driver_vectors() {
         let label =
             format!("row {index} {:?} {:?} {:?}", row.op, row.fixture, row.args);
         let world = match row.fixture {
-            Fixture::BadInput => {
-                decoded("{format: @hostWorld.v2 stdin: {kind: @bytes values: [255u8]}}")
-            }
+            Fixture::BadInput => decoded(
+                "{format = @hostWorld.v2 stdin = {kind = @bytes values = [255u8]}}",
+            ),
             Fixture::LastTick => decoded(
-                "{format: @hostWorld.v2 clock: {monotonic: 18446744073709551615u64 step: 1u64}}",
+                "{format = @hostWorld.v2 clock = {monotonic = 18446744073709551615u64 step = 1u64}}",
             ),
             _ => w(),
         };

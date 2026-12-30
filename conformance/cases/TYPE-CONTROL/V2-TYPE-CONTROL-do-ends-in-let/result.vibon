@@ -1,1 +1,1 @@
-{format: @value.v2 typeInfo: @void value: void}
+{format = @value.v2 typeInfo = @void value = void}

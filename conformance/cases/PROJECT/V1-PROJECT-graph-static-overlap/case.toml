@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@project.overlappingTargetRoots"
 level = "@error"
 source = "project.vibon"
-span = { start = 144, end = 159 }
+span = { start = 155, end = 170 }

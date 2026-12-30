@@ -37,7 +37,7 @@ const ACROSS: &[(&str, &str)] = &[
       if Equatable.equal(n 0i32) then return acc
       else return t.odd(t I32.sub(n 1i32) I32.add(acc 1i32)) endif endfn
     proc main returns code: ExitCode do
-      if Equatable.equal(even(Table(even: even odd: odd) DEPTH 0i32) DEPTH)
+      if Equatable.equal(even(Table(even = even odd = odd) DEPTH 0i32) DEPTH)
       then return ExitCode(0u8) else return ExitCode(1u8) endif
     endproc",
     ),
@@ -53,7 +53,7 @@ const CLOSURE: &[(&str, &str)] = &[(
         if Equatable.equal(n 0i32) then return acc
         else return l.run(l I32.sub(n 1i32) I32.add(acc 1i32)) endif
       endfn endlet
-      if Equatable.equal(step(Loop(run: step) DEPTH 0i32) DEPTH)
+      if Equatable.equal(step(Loop(run = step) DEPTH 0i32) DEPTH)
       then return ExitCode(0u8) else return ExitCode(1u8) endif
     endproc",
 )];
@@ -95,7 +95,7 @@ const GENERIC: &[(&str, &str)] = &[
     use @app.relay.spin enduse
     use @std.process.ExitCode enduse
     proc main returns code: ExitCode do
-      let s: Spin(Str) be Spin(run: spin) endlet
+      let s: Spin(Str) be Spin(run = spin) endlet
       if Equatable.equal(spin(s DEPTH 0i32 \"a\") DEPTH)
       then return ExitCode(0u8) else return ExitCode(1u8) endif
     endproc",
@@ -121,7 +121,7 @@ const PENDING: &[(&str, &str)] = &[
       if Equatable.equal(n 0i32) then return acc
       else return I32.add(t.odd(t I32.sub(n 1i32) acc) 1i32) endif endfn
     proc main returns code: ExitCode do
-      if Equatable.equal(even(Table(even: even odd: odd) DEPTH 0i32) DEPTH)
+      if Equatable.equal(even(Table(even = even odd = odd) DEPTH 0i32) DEPTH)
       then return ExitCode(0u8) else return ExitCode(1u8) endif
     endproc",
     ),
@@ -156,7 +156,7 @@ pub(crate) fn counters_under(
         .iter()
         .map(|(name, source)| (*name, source.as_str()))
         .collect();
-    let prepared = target_of(&project(effects, "[:]"), &sources);
+    let prepared = target_of(&project(effects, "[=]"), &sources);
     let directory = tree.path(&format!("{depth}"));
     let (_, options) = native(&directory, ArchiveProfile::Harness)?;
     let built = build_root(&prepared.program, RootKind::Expression, "root", &options)

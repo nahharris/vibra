@@ -102,7 +102,7 @@ const P_LINE: [&str; 5] = [
 ];
 
 /// The `edit plan` line of two documents in two directories.
-const TWO: &str = "[{kind: @replace subject: @app.math.double.do text: \"return I32.mul(n 2i32)\"} {kind: @replace subject: @money.cents.cents.do text: \"return 200i32\"}]";
+const TWO: &str = "[{kind = @replace subject = @app.math.double.do text = \"return I32.mul(n 2i32)\"} {kind = @replace subject = @money.cents.cents.do text = \"return 200i32\"}]";
 
 /// The revision a following `check` names.
 fn checked_revision(directory: &Path) -> Value {
@@ -568,8 +568,8 @@ const BUSY_FORMS: &[Forms] = &[
     },
     Forms {
         command: "edit plan",
-        captured: edit_forms!("[{kind: @remove subject: @gate.main.meanText}]"),
-        spelled: &[&["[{kind: @remove"]],
+        captured: edit_forms!("[{kind = @remove subject = @gate.main.meanText}]"),
+        spelled: &[&["[{kind = @remove"]],
         free: &[],
     },
     Forms {
@@ -1026,8 +1026,8 @@ fn atk_fmt_write_project_file_voids() {
     let identity = unformat(
         &tree,
         "project.vibon",
-        "  format: @project.v2",
-        "  format:    @project.v2",
+        "  format = @project.v2",
+        "  format =    @project.v2",
     );
     let unformatted = tree.read("project.vibon");
     let preview = json(tree.path(), &["fmt", "project.vibon"]);
@@ -1117,7 +1117,7 @@ fn atk_coordination_fmt_syntax_only_holds_unheld_invalid() {
     ] {
         tree.write(path, "{a:   1}\n");
     }
-    tree.write("nested/project.vibon", "{format:   @project.v2}\n");
+    tree.write("nested/project.vibon", "{format =   @project.v2}\n");
     for path in [
         "dep/x/notes.vibon",
         "approvals/app.vibon",
@@ -1286,7 +1286,7 @@ fn fmt_syntax_only_holds(coordinated: bool) {
             .unwrap_or_else(|| panic!("{path}: released after the read: {after}"));
         assert_eq!(
             previewed.document["payload"]["text"],
-            format!("{{a: {round}}}\n"),
+            format!("{{a = {round}}}\n"),
             "{path}: read under the last hold of its own package"
         );
         if coordinated {
@@ -1752,7 +1752,7 @@ fn atk_fix_edit_fmt_preview_stale_pin() {
 fn atk_fix_edit_stale_pin_renders_everywhere() {
     let (tree, pin) = stale_gate();
     tree.write("loose.vibon", "{a:   1}\n");
-    let plan = "[{kind: @replace subject: @gate.main.meanText.do text: \"return \\\"none\\n\\\"\"}]";
+    let plan = "[{kind = @replace subject = @gate.main.meanText.do text = \"return \\\"none\\n\\\"\"}]";
     let lines: [(&[&str], bool); 11] = [
         (&["check"], false),
         (&["test"], false),
@@ -1833,7 +1833,7 @@ fn atk_fix_edit_written_without_snapshot() {
             "edit",
             "replace",
             "@\"project.vibon\"",
-            "\"{format: @project.v2}\"",
+            "\"{format = @project.v2}\"",
         ],
     ];
     for line in lines {
@@ -1932,7 +1932,7 @@ fn refused_both_ways(
 #[test]
 fn atk_fix_edit_fmt_follows_no_link() {
     let tree = case_tree(P);
-    tree.write("notes/target.vibon", "{a:   1  b: [1   2]}\n");
+    tree.write("notes/target.vibon", "{a =   1  b = [1   2]}\n");
     tree.write("notes/other.vibon", "{a:   1}\n");
     tree.write("real/j.vibon", "{a:   1}\n");
     let math = tree.read("src/app/math.vib");
@@ -2056,8 +2056,8 @@ fn atk_fix_edit_section_text_carries_no_member() {
 
 /// The review's plan of RE-08: two absent sections of `half`.
 const TWO_SECTIONS: [&str; 2] = [
-    "{kind: @replace subject: @app.math.half.visibility text: \"@public\"}",
-    "{kind: @replace subject: @app.math.half.ensures text: \"Ordered.greater(h 0i32)\"}",
+    "{kind = @replace subject = @app.math.half.visibility text = \"@public\"}",
+    "{kind = @replace subject = @app.math.half.ensures text = \"Ordered.greater(h 0i32)\"}",
 ];
 
 /// `ATK-fix-edit-two-absent-sections` (RE-08): the review's plan is written
@@ -2462,7 +2462,7 @@ fn atk_fmt_write_under_dep_closed() {
     let tree = case_tree(UNDER_DEP);
     tree.write(
         "dep/loose/project.vibon",
-        "{format: @project.v2 package: {name: \"loose\" version: \"0.1.0\"} targets: [{name: @loose kind: @lib root: \"src/loose\"}] dependencies: [:]}\n",
+        "{format = @project.v2 package = {name = \"loose\" version = \"0.1.0\"} targets = [{name = @loose kind = @lib root = \"src/loose\"}] dependencies = [=]}\n",
     );
     let closed = [
         "dep/notes.vibon",
@@ -2484,7 +2484,7 @@ fn atk_fmt_write_under_dep_closed() {
             "edit",
             "replace",
             "@\"dep/loose/project.vibon\".package",
-            "{name: \"x\" version: \"0.1.0\"}",
+            "{name = \"x\" version = \"0.1.0\"}",
         ],
         2,
         "@command.invalidInput",

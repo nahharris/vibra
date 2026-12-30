@@ -553,7 +553,7 @@ fn divergence_skips_the_never_arm_when_projecting_a_pattern() {
     agrees(
         "fn spin returns r: Never do return spin() endfn
          fn sample returns r: U8 do
-           let Option.some(value: x) be if false then spin() else Option.some(value: 8u8) endif
+           let Option.some(value = x) be if false then spin() else Option.some(value = 8u8) endif
            else return 0u8 endlet
            return x
          endfn",
@@ -644,10 +644,10 @@ fn propagation_rejects_unknown_tags_and_missing_payloads() {
 fn propagation_inspects_a_final_call_and_unwraps_pattern_subjects() {
     let source = "
         fn nested returns r: Option(Option(U8)) do
-          return Option.some(value: Option.some(value: 8u8))
+          return Option.some(value = Option.some(value = 8u8))
         endfn
         fn sample returns r: Option(U8) do
-          let Option.some(value: _) be try nested() else return Option.none() endlet
+          let Option.some(value = _) be try nested() else return Option.none() endlet
           return try nested()
         endfn";
     agrees(
@@ -805,7 +805,7 @@ type Box of U8
 endtype
 type Tag case one {item: U8} endtype
 fn id takes {n: U8} returns r: U8 do return n endfn
-fn maybe takes {n: U8} returns r: Option(U8) do return Option.some(value: n) endfn
+fn maybe takes {n: U8} returns r: Option(U8) do return Option.some(value = n) endfn
 fn absent returns r: Option(U8) do return Option.none() endfn
 fn leaf returns r: U8 do return 19u8 endfn";
 
@@ -1026,8 +1026,8 @@ fn case_and_label_order_and_checked_origins() {
 type Choice case zero case pair {z: U8 a: U8} endtype
 fn pick labelled {z: U8 be 0u8 a: U8 be 0u8} returns r: U8 do return z endfn
 fn sample returns r: U8 do
-    let Choice.pair(a: first z: last) be Choice.pair(a: 7u8 z: leaf()) else return 0u8 endlet
-    return pick(z: last a: first)
+    let Choice.pair(a = first z = last) be Choice.pair(a = 7u8 z = leaf()) else return 0u8 endlet
+    return pick(z = last a = first)
 endfn";
     let program = both(source, Value::U8(19));
     let entry = &program.functions[0];
@@ -1086,7 +1086,7 @@ fn nested_case_tests_share_a_fallback() {
     ] {
         agrees(&format!("fn get returns r: Option(Option(U8)) do return {expr} endfn
             fn sample returns r: U8 do
-                let Option.some(value: Option.some(value: n)) be get() else return 3u8 endlet
+                let Option.some(value = Option.some(value = n)) be get() else return 3u8 endlet
                 return n endfn"), Value::U8(expected));
     }
 }
@@ -1210,7 +1210,7 @@ fn reductions_follow_only_the_selected_checked_nodes() {
         // The explicit operand costs one more.
         (
             "fn pick labelled {n: U8 be 7u8} returns r: U8 do return n endfn
-          fn sample returns r: U8 do return pick(n: 3u8) endfn",
+          fn sample returns r: U8 do return pick(n = 3u8) endfn",
             5,
         ),
         // Let, literal, Return, WidenAtom and the variable it widens.
@@ -1248,12 +1248,12 @@ fn omitted_and_supplied_labelled_defaults() {
     );
     agrees(
         "fn pick labelled {n: U8 be 7u8} returns r: U8 do return n endfn
-         fn sample returns r: U8 do return pick(n: 3u8) endfn",
+         fn sample returns r: U8 do return pick(n = 3u8) endfn",
         Value::U8(3),
     );
     agrees(
         "fn pad takes {s: U8} labelled {width: U8 be 4u8} returns r: U8 do return width endfn
-         fn sample returns r: U8 do return pad(width: 2u8 1u8) endfn",
+         fn sample returns r: U8 do return pad(width = 2u8 1u8) endfn",
         Value::U8(2),
     );
 }
@@ -1282,7 +1282,7 @@ fn a_supplied_label_does_not_emit_its_default() {
     use vibra_exec::Inst;
     let source = "
 fn pick labelled {n: U8 be 7u8} returns r: U8 do return n endfn
-fn sample returns r: U8 do return pick(n: 3u8) endfn";
+fn sample returns r: U8 do return pick(n = 3u8) endfn";
     let program = agrees(source, Value::U8(3));
     let scalars: Vec<u64> = program.functions[0]
         .blocks
@@ -1301,7 +1301,7 @@ fn a_supplied_label_skips_a_default_that_reads_a_module_value() {
     agrees(
         "let held: U8 be 9u8 endlet
          fn pick labelled {n: U8 be held} returns r: U8 do return n endfn
-         fn sample returns r: U8 do return pick(n: 3u8) endfn",
+         fn sample returns r: U8 do return pick(n = 3u8) endfn",
         Value::U8(3),
     );
     agrees(
@@ -1354,7 +1354,7 @@ fn an_omitted_list_default_is_the_checked_constant() {
 #[test]
 fn empty_dictionary_default_is_an_empty_collection() {
     agrees(
-        "fn pick labelled {xs: Dict(U8 U8) be [:]} returns r: U8 do return 1u8 endfn
+        "fn pick labelled {xs: Dict(U8 U8) be [=]} returns r: U8 do return 1u8 endfn
          fn sample returns r: U8 do return pick() endfn",
         Value::U8(1),
     );

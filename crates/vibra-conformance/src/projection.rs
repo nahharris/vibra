@@ -435,7 +435,7 @@ pub fn to_vibon(json: &str) -> Result<String, ProjectionError> {
                         .iter()
                         .all(|(key, _)| is_identifier(key) && !is_reserved_word(key));
                 if sorted.is_empty() {
-                    written.push_str("[:]");
+                    written.push_str("[=]");
                     continue;
                 }
                 let (open, close) = if record { ("{", "}") } else { ("[", "]") };
@@ -447,7 +447,7 @@ pub fn to_vibon(json: &str) -> Result<String, ProjectionError> {
                     } else {
                         canonical_string(key)
                     };
-                    pending.push(Task::Text(format!("{spelled}: ")));
+                    pending.push(Task::Text(format!("{spelled} = ")));
                     if position > 0 {
                         pending.push(Task::Text(" ".to_owned()));
                     }

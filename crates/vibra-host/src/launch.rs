@@ -339,14 +339,14 @@ pub struct Observation<'a> {
 #[must_use]
 pub fn document(observation: &Observation<'_>) -> String {
     let mut fields = vec![
-        format!("format: {TARGET_RUN_FORMAT}"),
-        format!("result: {}", observation.result.as_atom()),
+        format!("format = {TARGET_RUN_FORMAT}"),
+        format!("result = {}", observation.result.as_atom()),
     ];
     if let Some(code) = observation.application_code {
-        fields.push(format!("applicationCode: {code}u8"));
+        fields.push(format!("applicationCode = {code}u8"));
     }
-    fields.push(format!("stdout: {}", bytes_record(observation.stdout)));
-    fields.push(format!("stderr: {}", bytes_record(observation.stderr)));
+    fields.push(format!("stdout = {}", bytes_record(observation.stdout)));
+    fields.push(format!("stderr = {}", bytes_record(observation.stderr)));
     let failed = observation
         .startup
         .failure
@@ -359,33 +359,33 @@ pub fn document(observation: &Observation<'_>) -> String {
         .map(|binding| {
             let failure = failed
                 .filter(|(leaf, _)| **leaf == binding.name)
-                .map(|(_, code)| format!(" failure: {}", code.atom()))
+                .map(|(_, code)| format!(" failure = {}", code.atom()))
                 .unwrap_or_default();
             format!(
-                "{{binding: {} status: @{}{failure}}}",
+                "{{binding = {} status = @{}{failure}}}",
                 binding.name,
                 binding.status.spelling()
             )
         })
         .collect::<Vec<_>>();
-    fields.push(format!("startup: [{}]", startup.join(" ")));
+    fields.push(format!("startup = [{}]", startup.join(" ")));
     if let Some(trap) = observation.trap {
         let origin = trap
             .origin
             .as_ref()
             .map(|origin| {
                 format!(
-                    " origin: {}",
+                    " origin = {}",
                     span_record(origin.source_id(), origin.span())
                 )
             })
             .unwrap_or_default();
         fields.push(format!(
-            "trap: {{trapCode: {}{origin}}}",
+            "trap = {{trapCode = {}{origin}}}",
             trap.trap.code().as_atom()
         ));
     }
-    fields.push(format!("auditTrace: {}", trace::encode(observation.trace)));
+    fields.push(format!("auditTrace = {}", trace::encode(observation.trace)));
     format!("{{{}}}", fields.join(" "))
 }
 
@@ -395,7 +395,7 @@ fn bytes_record(bytes: &[u8]) -> String {
         .iter()
         .map(|byte| format!("{byte}u8"))
         .collect::<Vec<_>>();
-    format!("{{kind: @bytes values: [{}]}}", values.join(" "))
+    format!("{{kind = @bytes values = [{}]}}", values.join(" "))
 }
 
 /// One entry of the `startup` list of a decoded observation.

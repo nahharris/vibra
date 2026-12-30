@@ -92,7 +92,7 @@ def exercise(root):
     tests = observe("test")["payload"]
     require(tests["selected"] == tests["passed"] == 1 and tests["failed"] == 0, tests)
     value = observe("eval", "@app.math.answer")["payload"]["value"]
-    require(value == "{format: @value.v2 typeInfo: @i32 value: 42i32}", value)
+    require(value == "{format = @value.v2 typeInfo = @i32 value = 42i32}", value)
     require(len(revisions) == 1 and None not in revisions, revisions)
     print("No linker: @tool.missingLinkTool, run exit 0, one test passed, eval 42i32",
           revisions.pop())

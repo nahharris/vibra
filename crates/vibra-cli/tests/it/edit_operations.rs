@@ -273,7 +273,7 @@ fn a_plan_of_two_inserts_is_one_preview() {
 fn ill_formed_operands_are_invalid_input() {
     let directory = tree("edit-cli-invalid");
     for line in [
-        &["replace", "@app.math.double.do", "{body: \"x\"}"][..],
+        &["replace", "@app.math.double.do", "{body = \"x\"}"][..],
         &["replace", "@app.math.double.do", "\"return n\" "],
         &["replace", "@app.math.double.do", "\"\\u{72}eturn n\""],
         &["replace", "src/app/math.vib:2", "\"return n\""],
@@ -283,9 +283,12 @@ fn ill_formed_operands_are_invalid_input() {
             "@nope.util",
             "\"fn f returns r: I32 do return 1i32 endfn\"",
         ],
-        &["plan", "[ {kind: @remove subject: @app.math.quad}]"],
-        &["plan", "{kind: @remove subject: @app.math.quad}"],
-        &["plan", "[{kind: @remove subject: @app.math.quad extra: 1}]"],
+        &["plan", "[ {kind = @remove subject = @app.math.quad}]"],
+        &["plan", "{kind = @remove subject = @app.math.quad}"],
+        &[
+            "plan",
+            "[{kind = @remove subject = @app.math.quad extra = 1}]",
+        ],
         &["plan", "[]"],
     ] {
         let (code, document) = edit(&directory, line);
@@ -339,7 +342,7 @@ fn a_plan_with_a_rename_is_planned() {
         &directory,
         &[
             "plan",
-            "[{kind: @rename subject: @app.math.quad name: \"four\"}]",
+            "[{kind = @rename subject = @app.math.quad name = \"four\"}]",
         ],
     );
     assert_ne!(code, 4, "{document}");

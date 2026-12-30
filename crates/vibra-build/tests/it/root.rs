@@ -36,7 +36,7 @@ const EXPRESSION: RootKind = RootKind::Expression;
 /// ends as `body` does.
 fn rooted(body: &str) -> PreparedTarget {
     target(
-        &project("", "[:]"),
+        &project("", "[=]"),
         &format!(
             "use @std.process.ExitCode enduse
             proc main returns code: ExitCode do {body} endproc"
@@ -179,7 +179,7 @@ fn a_linked_root_is_refused_by_the_system_archive_and_run_by_the_harness() {
     };
     let built = build_root(&returns.program, EXPRESSION, "root", &options).unwrap();
     for (arguments, input) in
-        [(&[][..], &b""[..]), (&["one"], b"{format: @hostWorld.v2}")]
+        [(&[][..], &b""[..]), (&["one"], b"{format = @hostWorld.v2}")]
     {
         let ran = run(&built.executable, arguments, input);
         assert_eq!(
@@ -223,8 +223,8 @@ fn a_linked_root_is_refused_by_the_system_archive_and_run_by_the_harness() {
     for (arguments, input) in [
         (&["one", "65536", "expression"][..], &b""[..]),
         (&["expression"], b""),
-        (&["one"], b"{format: @rootRecord.v1 root: @expression}"),
-        (&["one"], b"{format: @hostWorld.v2}"),
+        (&["one"], b"{format = @rootRecord.v1 root = @expression}"),
+        (&["one"], b"{format = @hostWorld.v2}"),
     ] {
         let ran = run(&built.executable, arguments, input);
         assert_eq!(
@@ -340,7 +340,7 @@ fn a_test_table_is_refused_by_the_system_archive_and_run_by_the_harness() {
         (&["0"], b""),
         (
             &["one"],
-            b"{format: @rootRecord.v1 root: @test tests: [0u32]}",
+            b"{format = @rootRecord.v1 root = @test tests = [0u32]}",
         ),
     ] {
         let ran = run(&built.executable, arguments, input);

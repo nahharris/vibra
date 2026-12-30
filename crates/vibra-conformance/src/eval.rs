@@ -36,10 +36,10 @@ use crate::profile::{
 /// encoding.
 fn observation_error(value_type: Option<String>) -> String {
     let type_info = value_type
-        .map(|encoded| format!(" typeInfo: {encoded}"))
+        .map(|encoded| format!(" typeInfo = {encoded}"))
         .unwrap_or_default();
     format!(
-        "{{code: {}{type_info}}}",
+        "{{code = {}{type_info}}}",
         DiagnosticCode::ToolUnsupportedValue.as_atom()
     )
 }

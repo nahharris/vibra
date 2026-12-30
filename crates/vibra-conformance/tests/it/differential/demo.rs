@@ -523,7 +523,7 @@ fn driven_process(
     let mut lines = stderr.lines();
     let log = lines
         .next_back()
-        .and_then(|line| line.strip_prefix("driver: [")?.strip_suffix(']'))
+        .and_then(|line| line.strip_prefix("driver = [")?.strip_suffix(']'))
         .unwrap_or_else(|| panic!("{name}: no line of the driver\n{stderr}"));
     // The diagnostic of an ending that is no return, before the two lines of
     // the harness.

@@ -1402,7 +1402,7 @@ mod tests {
         }
     }
 
-    const MONEY: &str = "{format: @project.v2 package: {name: \"money\" version: \"1.0.0\"} targets: [{name: @money kind: @lib root: \"src/money\"}] dependencies: [:]}";
+    const MONEY: &str = "{format = @project.v2 package = {name = \"money\" version = \"1.0.0\"} targets = [{name = @money kind = @lib root = \"src/money\"}] dependencies = [=]}";
 
     const AMOUNT: &str = "fn cents\n  takes {value: I32}\n  returns result: I32\n  visibility @public\n  do\n    return value\nendfn\n";
 
@@ -1410,7 +1410,7 @@ mod tests {
     /// `dependencies`.
     fn app(root: &str, dependencies: &str) -> String {
         format!(
-            "{{format: @project.v2 package: {{name: \"app\" version: \"0.1.0\"}} targets: [{{name: @app kind: @lib root: \"{root}\"}}] dependencies: {dependencies}}}"
+            "{{format = @project.v2 package = {{name = \"app\" version = \"0.1.0\"}} targets = [{{name = @app kind = @lib root = \"{root}\"}}] dependencies = {dependencies}}}"
         )
     }
 
@@ -1445,8 +1445,10 @@ mod tests {
     /// its hold, and only the command releases it.
     #[test]
     fn the_capture_holds_the_root_then_the_set_it_discovers() -> Result<(), String> {
-        let root_text =
-            app("src/app", "[\"money\": {kind: @path path: \"lib/money\"}]");
+        let root_text = app(
+            "src/app",
+            "[\"money\" = {kind = @path path = \"lib/money\"}]",
+        );
         let tree = Tree::new(&[
             ("project.vibon", root_text.as_str()),
             ("src/app/main.vib", AMOUNT),
@@ -1497,7 +1499,7 @@ mod tests {
     /// absent `approvals/` directory included.
     #[test]
     fn a_capture_records_every_observation_of_its_tree() -> Result<(), String> {
-        let root_text = app("src/app", "[:]");
+        let root_text = app("src/app", "[=]");
         let tree = Tree::new(&[
             ("project.vibon", root_text.as_str()),
             ("src/app/main.vib", AMOUNT),
@@ -1559,7 +1561,7 @@ mod tests {
     /// dependency, with the root's target elsewhere, is accepted.
     #[test]
     fn a_target_root_under_a_nested_project_is_refused() -> Result<(), String> {
-        let root_text = app("nested/src/lib", "[:]");
+        let root_text = app("nested/src/lib", "[=]");
         let tree = Tree::new(&[
             ("project.vibon", root_text.as_str()),
             ("nested/project.vibon", MONEY),
@@ -1588,7 +1590,7 @@ mod tests {
                 .any(|observation| matches!(observation, Observation::Listing { .. })),
             "no directory is listed"
         );
-        let accepted = app("src/app", "[\"money\": {kind: @path path: \"nested\"}]");
+        let accepted = app("src/app", "[\"money\" = {kind = @path path = \"nested\"}]");
         let tree = Tree::new(&[
             ("project.vibon", accepted.as_str()),
             ("src/app/main.vib", AMOUNT),
@@ -1603,7 +1605,7 @@ mod tests {
     /// directory is listed; no source byte beneath it is read.
     #[test]
     fn a_marker_beneath_a_target_root_is_refused() -> Result<(), String> {
-        let root_text = app("src/app", "[:]");
+        let root_text = app("src/app", "[=]");
         let tree = Tree::new(&[
             ("project.vibon", root_text.as_str()),
             ("src/app/main.vib", AMOUNT),

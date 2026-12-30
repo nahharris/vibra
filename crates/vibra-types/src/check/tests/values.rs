@@ -58,7 +58,7 @@ fn a_proc_type_is_written_at_every_position() {
     )));
     accepted(&with_l(&format!(
         "proc appendTo takes {{line: Str}} returns d: Void performs {{Log}} do \
-         return await Log.append(Memory(lines: []) line) endproc\n\
+         return await Log.append(Memory(lines = []) line) endproc\n\
          fn keep returns r: I32 do let s: {sink} be appendTo endlet return 1i32 endfn"
     )));
     accepted(&with_l(&format!(
@@ -202,7 +202,7 @@ fn a_row_that_is_written_or_a_result_that_is_no_row_is_not_suspicious() {
 fn sink_closure(row: &str) -> String {
     format!(
         "proc takes {{line: Str}} returns d: Void {row} do \
-         return await Log.append(Memory(lines: []) line) endproc"
+         return await Log.append(Memory(lines = []) line) endproc"
     )
 }
 
@@ -213,7 +213,7 @@ fn an_argument_row_compares_exactly() {
         "proc run returns d: Void performs {{Log}} do return await emit(\"x\" {exact}) endproc"
     )));
     let wider = "proc takes {line: Str} returns d: Void performs {Log Clock} do \
-                 return await Log.append(Memory(lines: []) line) endproc";
+                 return await Log.append(Memory(lines = []) line) endproc";
     let source = with_emit(&format!(
         "proc run returns d: Void performs {{Log}} do return await emit(\"x\" {wider}) endproc"
     ));
@@ -260,12 +260,12 @@ fn an_argument_row_compares_exactly() {
 fn a_field_row_compares_exactly() {
     let hooks = "type Hooks of {onLine: Proc({Str} Void {Log})} endtype\n\
                  proc appendTo takes {line: Str} returns d: Void performs {Log} do \
-                 return await Log.append(Memory(lines: []) line) endproc\n";
+                 return await Log.append(Memory(lines = []) line) endproc\n";
     accepted(&with_emit(&format!(
-        "{hooks}fn make returns h: Hooks do return Hooks(onLine: appendTo) endfn"
+        "{hooks}fn make returns h: Hooks do return Hooks(onLine = appendTo) endfn"
     )));
     let source = with_emit(&format!(
-        "{hooks}fn make returns h: Hooks do return Hooks(onLine: quiet) endfn"
+        "{hooks}fn make returns h: Hooks do return Hooks(onLine = quiet) endfn"
     ));
     assert_eq!(
         seen_in(&source),
@@ -301,7 +301,7 @@ fn a_row_compares_exactly_where_a_type_parameter_is_inferred() {
                 performs {Log} do return await f(x) endproc\n";
     accepted(&with_emit(&format!(
         "{call}proc appendTo takes {{line: Str}} returns d: Void performs {{Log}} do \
-         return await Log.append(Memory(lines: []) line) endproc\n\
+         return await Log.append(Memory(lines = []) line) endproc\n\
          proc run returns d: Void performs {{Log}} do return await call(appendTo \"x\") \
          endproc"
     )));
@@ -325,12 +325,12 @@ fn a_row_compares_exactly_where_a_type_parameter_is_inferred() {
 fn a_named_proc_is_a_value_of_its_proc_type() {
     accepted(&with_emit(
         "proc appendTo takes {line: Str} returns d: Void performs {Log} do \
-         return await Log.append(Memory(lines: []) line) endproc\n\
+         return await Log.append(Memory(lines = []) line) endproc\n\
          proc run returns d: Void performs {Log} do return await emit(\"x\" appendTo) endproc",
     ));
     accepted(&with_emit(
         "type Out of {n: I32} proc write takes {line: Str} returns d: Void performs {Log} do \
-         return await Log.append(Memory(lines: []) line) endproc endtype\n\
+         return await Log.append(Memory(lines = []) line) endproc endtype\n\
          proc run returns d: Void performs {Log} do return await emit(\"x\" Out.write) \
          endproc",
     ));
@@ -348,7 +348,7 @@ fn a_named_proc_is_a_value_of_its_proc_type() {
          return await s(line) endproc endlet \
          return await emit(\"x\" g) endproc\n\
          proc note2 takes {line: Str} returns d: Void performs {Log} do \
-         return await Log.append(Memory(lines: []) line) endproc",
+         return await Log.append(Memory(lines = []) line) endproc",
     ));
 }
 
@@ -389,7 +389,7 @@ fn a_proc_value_of_another_row_is_refused_at_every_value_position() {
          let g be proc takes {line: Str} returns d: Void do \
          return await s(line) endproc endlet return void endproc\n\
          proc note2 takes {line: Str} returns d: Void performs {Log} do \
-         return await Log.append(Memory(lines: []) line) endproc",
+         return await Log.append(Memory(lines = []) line) endproc",
     );
     assert_eq!(
         seen_in(&source),
@@ -645,7 +645,7 @@ fn the_last_statement_of_a_test_body_is_a_statement() -> Result<(), String> {
 fn the_last_statement_of_a_let_fallback_is_a_statement() {
     let source = format!(
         "{COUNT}fn run takes {{o: Option(I32)}} returns r: I32 do \
-         let Option.some(value: v) be o else count() endlet return v endfn\n"
+         let Option.some(value = v) be o else count() endlet return v endfn\n"
     );
     // One fault at the statement, which is the whole fallback: the fallback
     // that runs off its end is not reported again at the same span.
@@ -660,7 +660,7 @@ fn the_last_statement_of_a_let_fallback_is_a_statement() {
     // reported.
     let source = format!(
         "{COUNT}fn run takes {{o: Option(I32)}} returns r: I32 do \
-         let Option.some(value: v) be o else let _ be 0i32 endlet count() endlet \
+         let Option.some(value = v) be o else let _ be 0i32 endlet count() endlet \
          return v endfn\n"
     );
     assert_eq!(

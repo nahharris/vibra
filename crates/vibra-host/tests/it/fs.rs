@@ -442,7 +442,7 @@ pub(super) mod on_disk {
 
     // --- Policies ----------------------------------------------------------
 
-    const ANY: &str = "{kind: @anyName}";
+    const ANY: &str = "{kind = @anyName}";
 
     fn quoted(names: &[&str]) -> String {
         names
@@ -455,8 +455,8 @@ pub(super) mod on_disk {
     /// A file rule of depth `@tree` below `prefix`.
     fn files(prefix: &[&str], actions: &str, names: &str) -> String {
         format!(
-            "{{kind: @fileRule root: @notes prefix: [{}] depth: @tree actions: \
-             [{actions}] names: {names}}}",
+            "{{kind = @fileRule root = @notes prefix = [{}] depth = @tree actions = \
+             [{actions}] names = {names}}}",
             quoted(prefix)
         )
     }
@@ -464,20 +464,20 @@ pub(super) mod on_disk {
     /// A directory rule of depth `@tree` below `prefix`.
     fn directories(prefix: &[&str], actions: &str) -> String {
         format!(
-            "{{kind: @directoryRule root: @notes prefix: [{}] depth: @tree actions: \
+            "{{kind = @directoryRule root = @notes prefix = [{}] depth = @tree actions = \
              [{actions}]}}",
             quoted(prefix)
         )
     }
 
     fn any_of(items: &[String]) -> String {
-        format!("{{kind: @anyOf items: [{}]}}", items.join(" "))
+        format!("{{kind = @anyOf items = [{}]}}", items.join(" "))
     }
 
     fn policy(expression: &str) -> Policy {
         policy::decode(
             format!(
-                "{{format: @scopePolicy.v1 family: @filesystem expression: \
+                "{{format = @scopePolicy.v1 family = @filesystem expression = \
                  {expression}}}"
             )
             .as_bytes(),

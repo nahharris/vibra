@@ -720,7 +720,7 @@ fn build_commands() -> BTreeMap<String, bool> {
         .split("\n    Line {\n")
         .skip(1)
         .filter_map(|line| line.split_once("\n    },").map(|(line, _)| line))
-        .filter(|line| line.contains("name: \"--target\""))
+        .filter(|line| line.contains("name = \"--target\""))
         .map(|line| {
             let words = line
                 .split_once("words: &[")
@@ -957,7 +957,7 @@ fn is_written(ty: HostType) -> bool {
         ),
     };
     let target = target(
-        &project("", "[:]"),
+        &project("", "[=]"),
         &format!(
             "use @std.fs.RelativePath enduse
             use @std.process.ExitCode enduse
@@ -1578,7 +1578,7 @@ fn the_text_rows_are_supported() {
 fn products_with_invariants_and_stored_plans_are_supported() {
     let lowered = |declarations: &str, body: &str| {
         let target = target(
-            &project("", "[:]"),
+            &project("", "[=]"),
             &format!(
                 "use @std.process.ExitCode enduse
                 fn holds takes {{raw: {{low: U8 high: U8}}}} returns ok: Bool
@@ -1737,17 +1737,17 @@ fn the_cells_are_true_where_the_stepper_is_asked() {
 fn a_host_operation_is_supported_exactly_when_a_program_can_perform_it() {
     let truth = Truth::asking(Executor::Stepper, Column::Windows);
     let lowered = |effects: &str, stream: &str, body: &str| {
-        let directory = "@notes: {provider: @host.fs.directory
-            resource: {kind: @fixedPath path: \"data\"}
-            policy: {format: @scopePolicy.v1 family: @filesystem expression:
-              {kind: @fileRule root: @notes prefix: [] depth: @tree
-               actions: [@read] names: {kind: @anyName}}} after: []}";
+        let directory = "@notes = {provider = @host.fs.directory
+            resource = {kind = @fixedPath path = \"data\"}
+            policy = {format = @scopePolicy.v1 family = @filesystem expression =
+              {kind = @fileRule root = @notes prefix = [] depth = @tree
+               actions = [@read] names = {kind = @anyName}}} after = []}";
         let target = target(
             &project(
                 &format!("@std.fs.DirReadBytes @std.io.{effects}"),
                 &format!(
-                    "[{directory} @stream: {{provider: {stream}
-                      resource: {{kind: @processStream}} after: []}}]"
+                    "[{directory} @stream = {{provider = {stream}
+                      resource = {{kind = @processStream}} after = []}}]"
                 ),
             ),
             &format!(
@@ -1758,7 +1758,7 @@ fn a_host_operation_is_supported_exactly_when_a_program_can_perform_it() {
                 proc main takes {{notes: DirReadBytes stream: {effects}}}
                   returns code: ExitCode performs {{DirReadBytes {effects}}}
                   do
-                    let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
+                    let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet
                     {body}
                     return ExitCode(0u8)
                   endproc"

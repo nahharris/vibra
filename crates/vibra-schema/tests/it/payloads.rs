@@ -227,7 +227,7 @@ fn host_event(phase: &str, parent: Value, policy: &str) -> AuditEvent {
         "op": "io.stdoutText",
         "driver": {"provider": "@host.io.stdout", "version": "0.0.2"},
         "origin": null, "grant": projection(policy),
-        "args": ["\"hello\\n\""], "result": "{kind: @enum}"
+        "args": ["\"hello\\n\""], "result": "{kind = @enum}"
     }))
 }
 
@@ -250,7 +250,7 @@ fn run_payload() -> RunPayload {
         drivers: vec![driver()],
         policies: BTreeMap::from([(
             POLICY.to_owned(),
-            "{format: @scopePolicy.v1}".to_owned(),
+            "{format = @scopePolicy.v1}".to_owned(),
         )]),
         startup: StartupRecordDocument {
             status: StartupStatus::Acquired,

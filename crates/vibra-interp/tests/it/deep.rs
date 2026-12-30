@@ -109,16 +109,17 @@ fn expected_value(depth: u64) -> Value {
 /// The `@value.v2` document of the `Chain` of `depth` links, written by
 /// hand from the chapter's encoding of a variant.
 fn expected_document(depth: u64) -> String {
-    let ty =
-        format!("{{kind: @declared path: @{CHAIN} seed: \"{SEED}\" arguments: []}}");
-    let link = format!(
-        "{{kind: @enum typeInfo: {ty} variant: @link payload: {{next: {{kind: @list values: ["
+    let ty = format!(
+        "{{kind = @declared path = @{CHAIN} seed = \"{SEED}\" arguments = []}}"
     );
-    let mut text = format!("{{format: @value.v2 typeInfo: {ty} value: ");
+    let link = format!(
+        "{{kind = @enum typeInfo = {ty} variant = @link payload = {{next = {{kind = @list values = ["
+    );
+    let mut text = format!("{{format = @value.v2 typeInfo = {ty} value = ");
     for _ in 0..depth {
         text.push_str(&link);
     }
-    text.push_str(&format!("{{kind: @enum typeInfo: {ty} variant: @end}}"));
+    text.push_str(&format!("{{kind = @enum typeInfo = {ty} variant = @end}}"));
     for _ in 0..depth {
         text.push_str("]}}}");
     }

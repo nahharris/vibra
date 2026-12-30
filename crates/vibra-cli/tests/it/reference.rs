@@ -140,7 +140,7 @@ fn the_grammar_is_the_tables_of_the_reader() {
     let canonical = canonical(&text);
     for (opener, closer) in keyword::CONSTRUCTS {
         let record = format!(
-            "{{opener: {} closer: {}}}",
+            "{{opener = {} closer = {}}}",
             canonical_string(opener),
             canonical_string(closer)
         );
@@ -176,7 +176,7 @@ fn the_grammar_is_the_tables_of_the_reader() {
             .collect::<Vec<_>>();
         assert!(ranks.is_sorted(), "{kind}: canonical order");
         let record = format!(
-            "{{kind: {} sections: {}}}",
+            "{{kind = {} sections = {}}}",
             canonical_string(kind),
             strings(sections)
         );
@@ -185,14 +185,14 @@ fn the_grammar_is_the_tables_of_the_reader() {
     let tag_sets = field_list(&canonical, "tagSets");
     for (section, tags) in keyword::TAG_SETS {
         let record = format!(
-            "{{section: {} tags: [{}]}}",
+            "{{section = {} tags = [{}]}}",
             canonical_string(section),
             tags.join(" ")
         );
         assert_eq!(tag_sets.matches(&record).count(), 1, "{section}");
     }
     assert!(!text.contains('-'), "no kebab-case name enters the grammar");
-    assert!(canonical.starts_with("{format: @referenceGrammar.v2 reservedWords: ["));
+    assert!(canonical.starts_with("{format = @referenceGrammar.v2 reservedWords = ["));
 }
 
 /// The field names of the record a list `slot` holds, in order, or `None`
@@ -289,8 +289,8 @@ fn each_vibon_document_decodes_under_its_schema() {
         assert_eq!(document.format(), format);
         assert_eq!(document.canonical_bytes(), canonical, "{kind}");
         let extra = canonical.replacen(
-            &format!("{{format: {format} "),
-            &format!("{{format: {format} extra: 1i32 "),
+            &format!("{{format = {format} "),
+            &format!("{{format = {format} extra = 1i32 "),
             1,
         );
         assert_ne!(extra, canonical);
@@ -298,7 +298,7 @@ fn each_vibon_document_decodes_under_its_schema() {
             decode(&schema, None, extra.as_bytes()).document().is_none(),
             "{kind}: an extra field"
         );
-        let unformatted = canonical.replacen(&format!("format: {format} "), "", 1);
+        let unformatted = canonical.replacen(&format!("format = {format} "), "", 1);
         assert_ne!(unformatted, canonical);
         assert!(
             decode(&schema, None, unformatted.as_bytes())
@@ -319,7 +319,7 @@ fn the_diagnostics_are_the_registry_in_order() {
         .iter()
         .map(|code| {
             format!(
-                "{{code: {} level: {} domain: {} summary: {} fixCapability: {}}}",
+                "{{code = {} level = {} domain = {} summary = {} fixCapability = {}}}",
                 code.as_atom(),
                 code.level().as_atom(),
                 canonical_string(code.domain().as_str()),
@@ -336,7 +336,7 @@ fn the_diagnostics_are_the_registry_in_order() {
     assert_eq!(
         canonical,
         format!(
-            "{{format: @referenceDiagnostics.v2 diagnostics: [{}]}}",
+            "{{format = @referenceDiagnostics.v2 diagnostics = [{}]}}",
             records.join(" ")
         )
     );
@@ -359,7 +359,7 @@ fn the_commands_are_the_capabilities_of_help() {
         .iter()
         .map(|capability| {
             format!(
-                "{{command: {} operations: {} profiles: {} supported: {} schemaIds: {}}}",
+                "{{command = {} operations = {} profiles = {} supported = {} schemaIds = {}}}",
                 canonical_string(capability["command"].as_str().expect("a name")),
                 strings(&names(&capability["operations"])),
                 strings(&names(&capability["profiles"])),
@@ -372,7 +372,7 @@ fn the_commands_are_the_capabilities_of_help() {
     assert_eq!(
         canonical,
         format!(
-            "{{format: @referenceCommands.v2 commands: [{}]}}",
+            "{{format = @referenceCommands.v2 commands = [{}]}}",
             records.join(" ")
         )
     );
@@ -418,7 +418,7 @@ fn the_reference_reads_no_workspace() {
     let here = vibon("grammar");
     let empty = TempDir::new("reference-no-project");
     let malformed =
-        TempDir::project("reference-malformed", "{format: @project.v2", &[]);
+        TempDir::project("reference-malformed", "{format = @project.v2", &[]);
     for directory in [empty.path(), malformed.path()] {
         let (code, document) =
             envelope_in(directory, &["--format", "json", "reference", "grammar"]);
@@ -613,17 +613,20 @@ fn the_safe_capabilities_and_edit_fix_are_the_registry_s() {
             .split("{code: ")
             .find(|record| record.starts_with(&format!("{code} ")))
             .unwrap_or_else(|| panic!("{code} has its record"));
-        assert!(record.contains("fixCapability: @safe}"), "{code}: {record}");
+        assert!(
+            record.contains("fixCapability = @safe}"),
+            "{code}: {record}"
+        );
     }
     assert_eq!(
-        canonical.matches("fixCapability: @safe}").count(),
+        canonical.matches("fixCapability = @safe}").count(),
         safe.len()
     );
     let commands = canonical_of_commands();
     assert!(
-        commands.contains("{command: \"edit fix\" ") && {
+        commands.contains("{command = \"edit fix\" ") && {
             let record = commands
-                .split("{command: ")
+                .split("{command = ")
                 .find(|record| record.starts_with("\"edit fix\" "))
                 .expect("the record of `edit fix`");
             record.contains("supported: true")

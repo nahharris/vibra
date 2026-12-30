@@ -225,8 +225,8 @@ fn a_tuple_and_a_record_compare_by_their_components_rows() {
         fn isEqual takes {o: Ordering} returns r: Bool do match o case Ordering.equal() return true case _ return false endmatch endfn
         fn sample returns r: Bool do
           return Bool.and(
-            Bool.and(isLess(order({1u8 9u16} {1u8 10u16})) isGreater(order({x: 2u8 y: 1u16} {x: 1u8 y: 5u16})))
-            Bool.and(isEqual(Ordered.compare({4u8 5u8} {4u8 5u8})) Bool.not(same({x: 3u8 y: 4u16} {x: 3u8 y: 5u16})))
+            Bool.and(isLess(order({1u8 9u16} {1u8 10u16})) isGreater(order({x = 2u8 y = 1u16} {x = 1u8 y = 5u16})))
+            Bool.and(isEqual(Ordered.compare({4u8 5u8} {4u8 5u8})) Bool.not(same({x = 3u8 y = 4u16} {x = 3u8 y = 5u16})))
           )
         endfn";
     let program = agrees(
@@ -516,11 +516,11 @@ fn sample returns r: I32 do return I32.add(check(Box(1u8) 2u8 Bool.false()) chec
 fn a_dict_key_with_no_static_comparison_is_compared_by_its_selected_row() {
     let source = "
 fn count(K) takes {a: K b: K} returns n: U64 given {K: Ordered} do
-  let d: Dict(K U8) be [a: 1u8 b: 2u8] endlet
+  let d: Dict(K U8) be [a = 1u8 b = 2u8] endlet
   return List.length(Dict.entries(d))
 endfn
 fn sample returns n: U64 do
-  let d: Dict({I32 I32} U8) be [{2i32 1i32}: 1u8 {1i32 5i32}: 2u8 {1i32 3i32}: 3u8] endlet
+  let d: Dict({I32 I32} U8) be [{2i32 1i32} = 1u8 {1i32 5i32} = 2u8 {1i32 3i32} = 3u8] endlet
   return U64.add(List.length(Dict.entries(d)) count(1u8 2u8))
 endfn";
     let program = agrees(source, Value::U64(5));

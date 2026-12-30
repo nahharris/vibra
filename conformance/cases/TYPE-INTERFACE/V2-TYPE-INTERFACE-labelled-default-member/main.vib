@@ -1,4 +1,4 @@
-fn main returns r: {U8 U8} do return {Pad.wide(Cell(1u8)) Pad.wide(Cell(1u8) extra: 7u8)} endfn
+fn main returns r: {U8 U8} do return {Pad.wide(Cell(1u8)) Pad.wide(Cell(1u8) extra = 7u8)} endfn
 
 interface Pad
   fn pad

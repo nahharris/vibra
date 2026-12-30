@@ -15,12 +15,12 @@ verdict = "refuted"
 code = "@name.redeclaration"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 52, end = 53 }
+span = { start = 54, end = 55 }
 related = [{ source = "src/app/main.vib", span = { start = 36, end = 37 } }]
 
 [[expect.diagnostics]]
 code = "@name.redeclaration"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 60, end = 61 }
-related = [{ source = "src/app/main.vib", span = { start = 44, end = 45 } }]
+span = { start = 63, end = 64 }
+related = [{ source = "src/app/main.vib", span = { start = 45, end = 46 } }]

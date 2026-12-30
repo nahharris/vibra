@@ -1,0 +1,55 @@
+# Value syntax local checks
+
+On 2026-12-29, 9b29e57af recorded the target grammar, b04a04edf changed
+the shared syntax and formatter, and 297689ca9 migrated consumers and
+fixtures. These are intermediate commits on the local integration path.
+Steps 01 and 02 remain open. The branch still has the previous declaration
+and call grammar while the value delimiters change.
+
+## Independent comparisons on Windows
+
+- The former parser marked call labels, pattern fields, record fields and
+  dictionary separators for a one-time migration. It was built outside
+  the product from 9b29e57af. Comparing the diagnostic count per file on
+  3,415 tracked source inputs outside the library and historical releases
+  found two regressions, both in the same nested atom example. After
+  converting its payload the counts agreed for every input. This comparison
+  does not check diagnostic identity, spans or execution.
+- The library manifest uses SHA-256 of each module's exact bytes.
+  `conformance/tools/revisions.ps1 -Write` recomputed affected expectations.
+  `conformance/tools/revisions.ps1 -Check` found every revision current.
+  The toolchain vector uses `-Tree examples/hello`. Retain the fixture's own
+  toolchain version in each fixed build pair.
+- For scope policies and recipes, independently compact the fixed input
+  fields in schema order, preserving quoted contents. Hash a policy as
+  UTF-8. For a recipe prepend `vibraRecipeIdentityV2` and one zero byte.
+  The host tests compare these fixed vectors with the production writers.
+
+## Focused tests
+
+Run `cargo test --locked --offline` with the package and filter below.
+Only the named modules were selected. Runs were split as consumers changed.
+
+| Package | Filter |
+| --- | --- |
+| vibra-syntax and vibra-fmt | `data:: schema:: lexer:: atom:: slot:: expr:: callable:: position:: nesting:: source:: tree::` |
+| vibra-host | `launch_data:: root_data:: trace:: policy:: recipe::` |
+| vibra-ir | `encode::` |
+| vibra-resolve | `snapshot::` |
+| vibra-workspace | `--test it -- snapshot:: revision:: project::` |
+| vibra-build | `--lib -- manifest::` (16 passing) |
+| vibra-workspace | `--test it -- build_identity:: claim:: witness::atk_witness_vector_framing` (63 passing) |
+| vibra-conformance | `--test it -- projection::` |
+
+A local selector called `ConformanceRunner::run_case` without the cache
+on case IDs containing `PROJECT-` (138 passing) and on `SRC-READER-data-`,
+`SRC-READER-vibon-`, `TOOL-atom-data-document`, `TOOL-format-vibon` or
+`TOOL-eval-arg-dict` (16 passing). This exercised the standard dispatcher.
+No native differential or hosted qualification is claimed.
+
+## Remaining checks
+
+Revisit fixtures with embedded source, edits, origin maps, approvals and
+build identities after the source cutover. The grammar table and source
+chapter examples still require the new source reader. Re-run the focused
+checks on the combined revision before accepting either step.

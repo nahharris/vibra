@@ -230,17 +230,17 @@ fn needs_import(name: &str) -> String {
 }
 
 /// A binary target with a Git dependency.
-const GIT_BINARY: &str = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} \
-                          targets: [{name: @app kind: @bin root: \"src/app\" entry: @app.main.main \
-                          effects: [] grants: [:]}] dependencies: [\"money\": {kind: @git git: \
-                          \"https://example.com/money.git\" rev: \
+const GIT_BINARY: &str = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} \
+                          targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main \
+                          effects = [] grants = [=]}] dependencies = [\"money\" = {kind = @git git = \
+                          \"https://example.com/money.git\" rev = \
                           \"0123456789abcdef0123456789abcdef01234567\"}]}";
 
 /// A library target with a Git dependency.
-const GIT_LIBRARY: &str = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} \
-                           targets: [{name: @app kind: @lib root: \"src/app\"}] \
-                           dependencies: [\"money\": {kind: @git git: \
-                           \"https://example.com/money.git\" rev: \
+const GIT_LIBRARY: &str = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} \
+                           targets = [{name = @app kind = @lib root = \"src/app\"}] \
+                           dependencies = [\"money\" = {kind = @git git = \
+                           \"https://example.com/money.git\" rev = \
                            \"0123456789abcdef0123456789abcdef01234567\"}]}";
 
 /// The case trees of the edit commands.
@@ -375,7 +375,7 @@ impl Tree {
             }
             Self::BadProject => TempDir::project(
                 &label,
-                "{format: @project.v2 package: 1u8}",
+                "{format = @project.v2 package = 1u8}",
                 &[("src/app/math.vib", MATH)],
             ),
             Self::Gate => case(GATE),
@@ -467,7 +467,7 @@ fn zero() -> String {
 
 /// `D(@i32, n)`.
 fn int(n: i32) -> String {
-    format!("{{format: @value.v2 typeInfo: @i32 value: {n}i32}}")
+    format!("{{format = @value.v2 typeInfo = @i32 value = {n}i32}}")
 }
 
 // --- Every command to every result -------------------------------------
@@ -550,7 +550,7 @@ fn ok_lines() -> Vec<(&'static str, Tree, Vec<String>)> {
             vec![
                 "edit",
                 "plan",
-                "[{kind: @replace subject: @app.math.add.do text: \"return I32.add(right left)\"}]",
+                "[{kind = @replace subject = @app.math.add.do text = \"return I32.add(right left)\"}]",
             ],
         ),
         (
@@ -1257,8 +1257,8 @@ fn write_line(writer: Writer) -> (Tree, Vec<&'static str>) {
             vec![
                 "edit",
                 "plan",
-                "[{kind: @replace subject: @app.math.add.do text: \"return I32.add(right left)\"} \
-                 {kind: @replace subject: @app.deep.double.do text: \"return I32.mul(n 2i32)\"}]",
+                "[{kind = @replace subject = @app.math.add.do text = \"return I32.add(right left)\"} \
+                 {kind = @replace subject = @app.deep.double.do text = \"return I32.mul(n 2i32)\"}]",
                 "--write",
             ],
         ),
@@ -1405,8 +1405,8 @@ fn q50(writer: Writer, outcome: Outcome) {
                 ),
             ];
             if writer == Writer::Edit {
-                let twice = "[{kind: @replace subject: @app.math.add.do text: \"return left\"} \
-                             {kind: @replace subject: @app.math.add.do text: \"return right\"}]";
+                let twice = "[{kind = @replace subject = @app.math.add.do text = \"return left\"} \
+                             {kind = @replace subject = @app.math.add.do text = \"return right\"}]";
                 refusals.push((
                     Tree::Lib,
                     ["edit", "plan", twice, "--write"]
@@ -1709,7 +1709,7 @@ const PREVIEWS: &[&[&str]] = &[
     &[
         "edit",
         "plan",
-        "[{kind: @replace subject: @gate.tally.title.do text: \"return name\"}]",
+        "[{kind = @replace subject = @gate.tally.title.do text = \"return name\"}]",
     ],
     &["edit", "rename", "@gate.tally.title", "heading"],
     &["edit", "imports", "src/gate/tally.vib"],

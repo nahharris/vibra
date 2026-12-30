@@ -9,11 +9,11 @@ use vibra_lower::form;
 
 const SOURCE: &str = r#"
     fn subject returns r: Option({Str Option(U8)}) do
-      return Option.some(value: {"child" Option.none()})
+      return Option.some(value = {"child" Option.none()})
     endfn
     fn sample returns r: Str do
       let outer be "outer" endlet
-      let Option.some(value: {child Option.some(value: _)}) be subject() else
+      let Option.some(value = {child Option.some(value = _)}) be subject() else
         return outer
       endlet
       return child

@@ -15,7 +15,7 @@ verdict = "refuted"
 code = "@grant.invalidBinding"
 level = "@error"
 source = "project.vibon"
-span = { start = 213, end = 371 }
+span = { start = 224, end = 392 }
 related = [{ source = "src/app/main.vib", span = { start = 167, end = 172 } }]
 
 [[expect.diagnostics]]

@@ -751,7 +751,7 @@ impl<'t> Level<'t> {
     /// `name: Type be default` entries.
     pub(super) fn labelled_entries(&mut self, out: &mut Vec<Slot>) {
         while self.next_sig().is_some() {
-            if !self.next_is_label() {
+            if !self.next_is_label(":") {
                 self.malformed = true;
                 return;
             }

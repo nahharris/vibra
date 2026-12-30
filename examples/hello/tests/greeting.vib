@@ -9,5 +9,5 @@ endtest
 
 test "greets by name"
   do
-    assert.equal("Hello, Ada!" greeting.message(greeting.Greeting.named(name: "Ada")))
+    assert.equal("Hello, Ada!" greeting.message(greeting.Greeting.named(name = "Ada")))
 endtest

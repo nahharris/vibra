@@ -8,7 +8,8 @@ and the [keyword decisions](../contracts.md#keyword-decisions). See the
 [44-session composition study](composition/README.md)
 and [final decisions](../contracts.md#final-syntax-decisions).
 No new syntax is active.
-M3 qualification is still required. Only design and experiments overlap it.
+The owner directed local implementation to proceed during M3 qualification.
+Keep the M3 audit and final M4 qualification as release gates.
 
 ## Baseline
 
@@ -77,8 +78,8 @@ No implementation starts before the specification and M3 prerequisites.
 
 | Step | Package | Guide | Blocked by | Status | PR and merge |
 | --- | --- | --- | --- | --- | --- |
-| 01 | Syntax | [Freeze the grammar and independent examples](steps/01.md) | — | not started | — |
-| 02 | Data | [Round-trip source data and VIBON](steps/02.md) | 01 | not started | — |
+| 01 | Syntax | [Freeze the grammar and independent examples](steps/01.md) | — | in progress | — |
+| 02 | Data | [Round-trip source data and VIBON](steps/02.md) | 01 | in progress | [Local checks](data-checks.md) |
 | 03 | Calls | [Apply values and types in one direction](steps/03.md) | 02 | not started | — |
 | 04 | Forms | [Bind and branch with typed closers](steps/04.md) | 03 | not started | — |
 | 05 | Agents | [Teach and repair unseen programs](steps/05.md) | 04 | not started | — |

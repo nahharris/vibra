@@ -17,7 +17,7 @@ const PAD: &str = "fn pad takes {s: Str} labelled {width: U64 be 4u64} returns r
 fn a_labelled_argument_written_first_keeps_its_parameter() {
     // The arguments are bound in written order before the call, and each
     // still reaches its own parameter.
-    let source = "fn main returns r: I32 do return f(n: 5i32 2i32) endfn\n\
+    let source = "fn main returns r: I32 do return f(n = 5i32 2i32) endfn\n\
                   fn f takes {m: I32} labelled {n: I32 be 0i32} returns r: I32 \
                   do return I32.sub(m n) endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "-3i32").as_str()));
@@ -65,7 +65,7 @@ fn calls_in_order(body: &Expr, names: &[String], order: &mut Vec<String>) {
 /// reaches its own parameter.
 #[test]
 fn a_computed_callee_runs_before_reordered_operands() {
-    let source = "fn main returns r: U8 do return make()(b: arg() pos()) endfn\n\
+    let source = "fn main returns r: U8 do return make()(b = arg() pos()) endfn\n\
                   fn make returns f: Fn({U8 b: U8} U8) do \
                   return fn takes {a: U8} labelled {b: U8 be 0u8} returns r: U8 \
                   do return U8.sub(a b) endfn endfn\n\
@@ -109,9 +109,9 @@ fn a_default_is_a_constant_expression() {
     assert_eq!(run(source).as_deref(), Ok(value("u64", "4u64").as_str()));
     let source = "fn main returns r: I32 do return size() endfn\n\
                   type Shape case empty case dot {x: I32} endtype\n\
-                  fn size labelled {mode: Shape be Shape.dot(x: 3i32)} returns r: I32 do \
+                  fn size labelled {mode: Shape be Shape.dot(x = 3i32)} returns r: I32 do \
                   return match mode case Shape.empty() 0i32 \
-                  case Shape.dot(x: x) x endmatch endfn\n";
+                  case Shape.dot(x = x) x endmatch endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "3i32").as_str()));
 }
 
@@ -123,45 +123,46 @@ fn a_default_is_a_constant_expression() {
 fn a_dict_is_a_labelled_default() {
     let entries = |keys: &str, pairs: &str| {
         format!(
-            "{{format: @value.v2 typeInfo: {{kind: @list arguments: [{{kind: @tuple \
-             arguments: [{keys} @i32]}}]}} value: {{kind: @list values: [{pairs}]}}}}"
+            "{{format = @value.v2 typeInfo = {{kind = @list arguments = [{{kind = @tuple \
+             arguments = [{keys} @i32]}}]}} value = {{kind = @list values = [{pairs}]}}}}"
         )
     };
     let source = "fn main returns r: List({{I32 Atom} I32}) do return Iter.collect(t()) endfn\n\
                   fn t labelled {d: Dict({I32 Atom} I32) be \
-                  [{2i32 @b}: 1i32 {1i32 @z}: 2i32 {2i32 @a}: 3i32 {2i32 @b}: 4i32]} \
+                  [{2i32 @b} = 1i32 {1i32 @z} = 2i32 {2i32 @a} = 3i32 {2i32 @b} = 4i32]} \
                   returns r: Dict({I32 Atom} I32) do return d endfn\n";
-    let key = "{kind: @tuple values: [";
+    let key = "{kind = @tuple values = [";
     let expected = entries(
-        "{kind: @tuple arguments: [@i32 @atom]}",
+        "{kind = @tuple arguments = [@i32 @atom]}",
         &format!(
-            "{{kind: @tuple values: [{key}1i32 @z]}} 2i32]}} \
-             {{kind: @tuple values: [{key}2i32 @a]}} 3i32]}} \
-             {{kind: @tuple values: [{key}2i32 @b]}} 4i32]}}"
+            "{{kind = @tuple values = [{key}1i32 @z]}} 2i32]}} \
+             {{kind = @tuple values = [{key}2i32 @a]}} 3i32]}} \
+             {{kind = @tuple values = [{key}2i32 @b]}} 4i32]}}"
         ),
     );
     assert_eq!(run(source).as_deref(), Ok(expected.as_str()));
     let source = "fn main returns r: List({Bool I32}) do return Iter.collect(t()) endfn\n\
-                  fn t labelled {d: Dict(Bool I32) be [true: 1i32 false: 2i32]} \
+                  fn t labelled {d: Dict(Bool I32) be [true = 1i32 false = 2i32]} \
                   returns r: Dict(Bool I32) do return d endfn\n";
-    let bool_type = "{kind: @declared path: @std.bool.Bool seed: \
+    let bool_type = "{kind = @declared path = @std.bool.Bool seed = \
                      \"sha256:4268661a9b49c6b0bb8e217b87210f192a927e613ae076c3286270365f3334c7\" \
-                     arguments: []}";
-    let case =
-        |name: &str| format!("{{kind: @enum typeInfo: {bool_type} variant: @{name}}}");
+                     arguments = []}";
+    let case = |name: &str| {
+        format!("{{kind = @enum typeInfo = {bool_type} variant = @{name}}}")
+    };
     let expected = entries(
         bool_type,
         &format!(
-            "{{kind: @tuple values: [{} 2i32]}} {{kind: @tuple values: [{} 1i32]}}",
+            "{{kind = @tuple values = [{} 2i32]}} {{kind = @tuple values = [{} 1i32]}}",
             case("false"),
             case("true")
         ),
     );
     assert_eq!(run(source).as_deref(), Ok(expected.as_str()));
     // A written argument replaces the default, and a lookup finds by key.
-    let source = "fn main returns r: I32 do return I32.add(get() get(d: [@x: 9i32])) endfn\n\
-                  fn get labelled {d: Dict(Atom I32) be [@y: 1i32 @x: 2i32 @y: 3i32]} \
-                  returns r: I32 do return match d(@x) case Option.some(value: v) v \
+    let source = "fn main returns r: I32 do return I32.add(get() get(d = [@x = 9i32])) endfn\n\
+                  fn get labelled {d: Dict(Atom I32) be [@y = 1i32 @x = 2i32 @y = 3i32]} \
+                  returns r: I32 do return match d(@x) case Option.some(value = v) v \
                   case Option.none() 0i32 endmatch endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "11i32").as_str()));
 }
@@ -170,7 +171,7 @@ fn a_dict_is_a_labelled_default() {
 fn a_dict_default_holds_only_constants() {
     let source = "fn main returns r: U64 do return List.length(Dict.entries(t())) endfn\n\
                   fn k returns r: U8 do return 1u8 endfn\n\
-                  fn t labelled {d: Dict(U8 U8) be [k(): 1u8]} \
+                  fn t labelled {d: Dict(U8 U8) be [k() = 1u8]} \
                   returns r: Dict(U8 U8) do return d endfn\n";
     assert_eq!(
         faults(source),
@@ -209,7 +210,7 @@ fn a_dict_keyed_by_its_own_order_is_no_constant() {
         );
     }
     let source = "fn main returns r: U64 do return List.length(Dict.entries(t())) endfn\n\
-                  fn t labelled {d: Dict({Str Atom} U8) be [{\"b\" @a}: 1u8 {\"a\" @b}: 2u8]} \
+                  fn t labelled {d: Dict({Str Atom} U8) be [{\"b\" @a} = 1u8 {\"a\" @b} = 2u8]} \
                   returns r: Dict({Str Atom} U8) do return d endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("u64", "2u64").as_str()));
 }
@@ -220,12 +221,12 @@ fn a_dict_keyed_by_its_own_order_is_no_constant() {
 fn a_default_may_mention_a_type_parameter() {
     let pad = "fn pad(T) takes {xs: List(T)} labelled {tail: List(T) be [] \
                spare: Option(T) be Option.none()} returns r: U64 do \
-               let n be match spare case Option.some(value: _) 1u64 case Option.none() 0u64 \
+               let n be match spare case Option.some(value = _) 1u64 case Option.none() 0u64 \
                endmatch endlet \
                return U64.add(n List.length(List.concat(xs tail))) endfn\n";
     let source = format!(
         "fn main returns r: U64 do return U64.add(pad([1i32 2i32]) \
-         pad([\"a\"] tail: [\"b\" \"c\"] spare: Option.some(value: \"d\"))) endfn\n{pad}"
+         pad([\"a\"] tail = [\"b\" \"c\"] spare = Option.some(value = \"d\"))) endfn\n{pad}"
     );
     assert_eq!(run(&source).as_deref(), Ok(value("u64", "6u64").as_str()));
     // Through a generic caller, whose own parameter fixes the callee's.
@@ -246,7 +247,7 @@ fn a_default_may_mention_a_type_parameter() {
                   fn wrap(T) takes {v: T} returns r: U64 do \
                   let g be fn takes {x: T} labelled {xs: List(T) be []} returns r: U64 do \
                   return List.length(List.append(xs x)) endfn endlet \
-                  return U64.add(g(v) g(v xs: [v v])) endfn\n";
+                  return U64.add(g(v) g(v xs = [v v])) endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("u64", "4u64").as_str()));
 }
 
@@ -383,8 +384,8 @@ fn a_constructor_with_nothing_expected_is_not_a_value() {
     );
     // Applied, the same names are constructions.
     let source = "type Shape case empty case dot {x: I32} endtype\n\
-                  fn main returns r: I32 do let s be Shape.dot(x: 2i32) endlet \
-                  return match s case Shape.dot(x: x) x case Shape.empty() 0i32 endmatch \
+                  fn main returns r: I32 do let s be Shape.dot(x = 2i32) endlet \
+                  return match s case Shape.dot(x = x) x case Shape.empty() 0i32 endmatch \
                   endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "2i32").as_str()));
 }
@@ -425,7 +426,7 @@ fn an_anonymous_fn_has_labelled_defaults() {
     let source = "fn main returns r: I32 do \
                   let f be fn takes {x: I32} labelled {d: I32 be 1i32} returns r: I32 do \
                   return I32.add(x d) endfn endlet \
-                  return I32.add(f(1i32) f(1i32 d: 5i32)) endfn\n";
+                  return I32.add(f(1i32) f(1i32 d = 5i32)) endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "8i32").as_str()));
 }
 
@@ -445,7 +446,7 @@ fn a_generic_anonymous_fn_captures_and_nests() {
 #[test]
 fn a_result_type_argument_comes_from_the_expected_type() {
     let source = "fn main returns r: I32 do let o: Option(I32) be none() endlet \
-                  return match o case Option.some(value: v) v case Option.none() 7i32 endmatch \
+                  return match o case Option.some(value = v) v case Option.none() 7i32 endmatch \
                   endfn\n\
                   fn none(T) returns r: Option(T) do return Option.none() endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "7i32").as_str()));

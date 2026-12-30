@@ -80,14 +80,14 @@ def check_inventory(rows, usage, reference):
         return "[" + " ".join(map(json.dumps, values)) + "]"
 
     entries = [
-        "{command: " + json.dumps(row["command"]) +
-        " operations: " + strings(row["operations"]) +
-        " profiles: " + strings(row["profiles"]) +
-        " supported: " + json.dumps(row["supported"]) +
-        " schemaIds: " + strings(row["schemaIds"]) + "}"
+        "{command = " + json.dumps(row["command"]) +
+        " operations = " + strings(row["operations"]) +
+        " profiles = " + strings(row["profiles"]) +
+        " supported = " + json.dumps(row["supported"]) +
+        " schemaIds = " + strings(row["schemaIds"]) + "}"
         for row in rows
     ]
-    document = "{format: @referenceCommands.v2 commands: [" + " ".join(entries) + "]}"
+    document = "{format = @referenceCommands.v2 commands = [" + " ".join(entries) + "]}"
     tokens = r'"[^"]*"|[{}\[\]:]|[^\s"{}\[\]:]+'
     require(re.findall(tokens, document) == re.findall(tokens, reference), reference)
     print("installed help, reference and command surface agree on 24 commands")

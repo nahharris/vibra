@@ -19,7 +19,7 @@ interface Lonely
   proc later takes {x: Self} returns r: U8 endproc
   fn twice takes {x: Self} returns r: U8 do return U8.add(Lonely.get(x) through(x)) endfn
 endinterface
-fn through(T) takes {x: T} returns r: U8 given {T: Lonely} do return Lonely.get(x n: 2u8) endfn
+fn through(T) takes {x: T} returns r: U8 given {T: Lonely} do return Lonely.get(x n = 2u8) endfn
 ";
 
 /// `program` runs to `7` and selects nothing: an interface nothing implements
@@ -51,7 +51,7 @@ fn a_call_of_an_interface_nothing_implements_lowers_and_never_runs() {
         let program = seven(&format!(
             "fn sample returns r: U8 do
   let x: Option(Lonely) be Option.none() endlet
-  return match x case Option.some(value: v) {call} case Option.none() 7u8 endmatch
+  return match x case Option.some(value = v) {call} case Option.none() 7u8 endmatch
 endfn"
         ));
         let traps = program
@@ -68,7 +68,7 @@ endfn"
         "fn sample returns r: U8 do
   let x: List(Lonely) be [] endlet
   let f be fn takes {v: Lonely} returns r: U8 do return Lonely.get(v) endfn endlet
-  let Option.some(value: v) be x(0u64) else return 7u8 endlet
+  let Option.some(value = v) be x(0u64) else return 7u8 endlet
   let _ be Lonely.later(v) endlet
   return f(v)
 endfn",
@@ -80,11 +80,11 @@ endfn",
 fn a_dict_constant_is_the_list_of_its_pairs_in_key_order() {
     let program = agrees(
         "
-fn pick labelled {xs: Dict(U8 Str) be [2u8: \"b\" 1u8: \"a\" 2u8: \"c\"]} returns r: Dict(U8 Str) do return xs endfn
+fn pick labelled {xs: Dict(U8 Str) be [2u8 = \"b\" 1u8 = \"a\" 2u8 = \"c\"]} returns r: Dict(U8 Str) do return xs endfn
 fn sample returns r: Str do
   let xs be pick() endlet
-  let Option.some(value: a) be xs(1u8) else return \"\" endlet
-  let Option.some(value: c) be xs(2u8) else return \"\" endlet
+  let Option.some(value = a) be xs(1u8) else return \"\" endlet
+  let Option.some(value = c) be xs(2u8) else return \"\" endlet
   return Str.concat(a c)
 endfn",
         Value::Str("ac".into()),
@@ -126,7 +126,7 @@ endtype
 fn bounded(T) takes {x: T} returns r: T given {T: Iter(Item: List(U8))} do return x endfn
 fn sample returns r: U8 do
   let x: Option(Shown) be Option.none() endlet
-  return match x case Option.some(value: v) Shown.show(v) case Option.none() 7u8 endmatch
+  return match x case Option.some(value = v) Shown.show(v) case Option.none() 7u8 endmatch
 endfn";
 
 /// `program`, of [`SHOWN`], whose implementation has a second binder `U` that

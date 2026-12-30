@@ -24,10 +24,10 @@ data   = string | character | boolean | integer | float | void | atom
        | tuple | record | list | dict ;
 tuple  = "{", { data }, "}" ;
 record = "{", field, { field }, "}" ;
-field  = identifier, ":", data ;
+field  = identifier, "=", data ;
 list   = "[", { data }, "]" ;
-dict   = "[", entry, { entry }, "]" | "[", ":", "]" ;
-entry  = data, ":", data ;
+dict   = "[", entry, { entry }, "]" | "[", "=", "]" ;
+entry  = data, "=", data ;
 ```
 
 Every terminal is spelled as in the
@@ -39,16 +39,16 @@ and `//` starts a comment. `true` and `false` are the `boolean` production,
 and outside a
 field name they are the only identifiers the data grammar admits: any other
 identifier, a doc string, and an application such as
-`Option.some(value: 1i32)` are `@syntax.invalidForm` at the token. An
+`(Option.some value = 1i32)` are `@syntax.invalidForm` at the token. An
 application is reported once, at its first token: no grammar fault inside
 its parentheses is reported, and a lexical fault there still is. A malformed
 identifier is `@syntax.invalidName` only. A typed decoder rejects a wrong
 shape afterwards, with `@data.invalidShape`. There are no commas. `{}` is
-the empty tuple, `[]` the empty list, and `[:]` the empty dict. A field
+the empty tuple, `[]` the empty list, and `[=]` the empty dict. A field
 name is an identifier, so no field of any schema is a reserved word or
 contains a hyphen; a reserved word written as a field name is
 `@syntax.invalidForm` at the word. A field or an entry with no value after
-its `:` is `@syntax.invalidForm` over the name or key and the `:`. A
+its `=` is `@syntax.invalidForm` over the name or key and the `=`. A
 character that starts no token is `@syntax.invalidForm` at that character.
 A document that holds no value, only whitespace and comments or nothing, is
 `@syntax.invalidForm` over the whole document. A record's fields are
@@ -156,8 +156,7 @@ by the decoded value and the schema, has no comment, and has no layout:
 - UTF-8, on one line: the bytes contain no LF and no CR, and end with the
   document's closing token, with no trailing newline;
 - exactly one space between two adjacent elements of a compound, and one
-  after each `:`; no other whitespace, so none inside brackets or before
-  `:`;
+  on each side of `=` except in `[=]`. No space inside delimiters;
 - a string as the shortest literal: `\"`, `\\`, `\n`, `\r`, and `\t` for
   those scalars, `\u{H}` with the fewest upper-case hexadecimal digits for
   any other scalar below U+0020 and for U+007F, and every other scalar
@@ -174,7 +173,7 @@ by the decoded value and the schema, has no comment, and has no layout:
   minimal digits and the suffix it was written with, or none;
 - a dict's entries in dict order, or in the byte order of opaque data where
   no schema types the key; a list's elements in their order;
-- an empty compound as `{}`, `[]`, or `[:]`.
+- an empty compound as `{}`, `[]`, or `[=]`.
 
 Every identity hash defined over a record covers its canonical bytes. The
 hashes of exact input bytes are deliberate exceptions: the
@@ -211,39 +210,39 @@ A project is rooted by `project.vibon`, one `@project.v2` record:
 
 ```vibon
 {
-  format: @project.v2
-  package: {name: "hello" version: "0.1.0"}
-  targets: [
+  format = @project.v2
+  package = {name = "hello" version = "0.1.0"}
+  targets = [
     {
-      name: @hello
-      kind: @bin
-      root: "src/hello"
-      entry: @hello.main.main
-      effects: [@std.env.EnvReadArgs @std.fs.DirReadText @std.io.StdoutText]
-      grants: [
-        @args: {provider: @host.env.args resource: {kind: @processArguments} after: []}
-        @notes: {
-          provider: @host.fs.directory
-          resource: {kind: @argumentPath index: 0u64 source: @args}
-          policy: {
-            format: @scopePolicy.v1
-            family: @filesystem
-            expression: {
-              kind: @fileRule
-              root: @notes
-              prefix: []
-              depth: @tree
-              actions: [@read]
-              names: {kind: @suffix value: ".txt"}
+      name = @hello
+      kind = @bin
+      root = "src/hello"
+      entry = @hello.main.main
+      effects = [@std.env.EnvReadArgs @std.fs.DirReadText @std.io.StdoutText]
+      grants = [
+        @args = {provider = @host.env.args resource = {kind = @processArguments} after = []}
+        @notes = {
+          provider = @host.fs.directory
+          resource = {kind = @argumentPath index = 0u64 source = @args}
+          policy = {
+            format = @scopePolicy.v1
+            family = @filesystem
+            expression = {
+              kind = @fileRule
+              root = @notes
+              prefix = []
+              depth = @tree
+              actions = [@read]
+              names = {kind = @suffix value = ".txt"}
             }
           }
-          after: [@args]
+          after = [@args]
         }
-        @out: {provider: @host.io.stdout resource: {kind: @processStream} after: []}
+        @out = {provider = @host.io.stdout resource = {kind = @processStream} after = []}
       ]
     }
   ]
-  dependencies: [:]
+  dependencies = [=]
 }
 ```
 
@@ -642,8 +641,8 @@ as for any other missing module.
 
 ## Dependencies and lock
 
-A dependency is local (`kind: @path`) or an exact Git revision
-(`kind: @git`). A dependency's key is the name of the library target it
+A dependency is local (`kind = @path`) or an exact Git revision
+(`kind = @git`). A dependency's key is the name of the library target it
 binds in the dependency's package; there is no renaming. A key that names no
 target of the package is `@name.unknownSymbol` at the key, and a key that
 names a binary target is `@name.wrongEntityKind` at the key: a dependency
@@ -692,16 +691,16 @@ vector of [Content hash](#content-hash).
 
 ```vibon
 {
-  format: @projectLock.v2
-  project: "sha256:244210e48437b6556980a70249a99369934a352429034cef9d7bd253b3bf2c01"
-  dependencies: [
-    "money": {
-      kind: @git
-      git: "https://example.com/money.git"
-      rev: "0123456789abcdef0123456789abcdef01234567"
-      vendorPath: "dep/money"
-      contentHash: "sha256:8ea702dc6eeac8cc73563dad98200ef105fcb23af61a46a23afce628c2ad5068"
-      dependencies: []
+  format = @projectLock.v2
+  project = "sha256:244210e48437b6556980a70249a99369934a352429034cef9d7bd253b3bf2c01"
+  dependencies = [
+    "money" = {
+      kind = @git
+      git = "https://example.com/money.git"
+      rev = "0123456789abcdef0123456789abcdef01234567"
+      vendorPath = "dep/money"
+      contentHash = "sha256:8ea702dc6eeac8cc73563dad98200ef105fcb23af61a46a23afce628c2ad5068"
+      dependencies = []
     }
   ]
 }
@@ -767,24 +766,24 @@ atoms, possibly empty).
 
 ```vibon
 {
-  format: @stdlibManifest.v2
-  package: {name: "std" version: "0.0.2"}
-  modules: [
+  format = @stdlibManifest.v2
+  package = {name = "std" version = "0.0.2"}
+  modules = [
     {
-      path: @std.bool
-      digest: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
-      languageRoles: [@bool]
+      path = @std.bool
+      digest = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+      languageRoles = [@bool]
     }
     {
-      path: @std.builtin
-      digest: "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
-      languageRoles: []
+      path = @std.builtin
+      digest = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"
+      languageRoles = []
     }
   ]
-  symbols: {
-    compiler: ["i32.addChecked" "list.length" "list.next"]
-    host: ["io.stdoutText"]
-    nativeSymbol: []
+  symbols = {
+    compiler = ["i32.addChecked" "list.length" "list.next"]
+    host = ["io.stdoutText"]
+    nativeSymbol = []
   }
 }
 ```
@@ -892,9 +891,9 @@ cannot fail for a well-formed fixture.
 
 | Member | Labelled parameters | Returns |
 | --- | --- | --- |
-| `directory` | `files: Dict(RelativePath Str) be [:]` | a record of grants over one new fake directory holding those UTF-8 files: `{readBytes: DirReadBytes readText: DirReadText list: DirList writeBytes: DirWriteBytes writeText: DirWriteText stat: DirStat}` |
+| `directory` | `files: Dict(RelativePath Str) be [=]` | a record of grants over one new fake directory holding those UTF-8 files: `{readBytes: DirReadBytes readText: DirReadText list: DirList writeBytes: DirWriteBytes writeText: DirWriteText stat: DirStat}` |
 | `streams` | `stdin: Str be ""` | `{stdinText: StdinText stdinBytes: StdinBytes stdoutText: StdoutText stdoutBytes: StdoutBytes stderrText: StderrText stderrBytes: StderrBytes}` |
-| `environment` | `variables: Dict(Str Str) be [:]`, `arguments: List(Str) be []` | `{variables: EnvReadVar arguments: EnvReadArgs}` |
+| `environment` | `variables: Dict(Str Str) be [=]`, `arguments: List(Str) be []` | `{variables: EnvReadVar arguments: EnvReadArgs}` |
 | `clocks` | none | `{wall: WallClock monotonic: MonotonicClock}` |
 | `random` | none | `RandomBytes` |
 | `output` | none | `{stdout: Bytes stderr: Bytes}`: what the test has written so far |
@@ -908,15 +907,15 @@ test's world are unusable in another. The members behave as follows:
   `external @host` in `@std.test`. A call reaches no external resource and
   appends no `@host` event to the test's trace; the operations a test then
   performs with the derived grants do. In those events a grant derived from
-  a `TestWorld` projects its origin as `{kind: @testWorld}`, never as a
+  a `TestWorld` projects its origin as `{kind = @testWorld}`, never as a
   startup leaf, as the [audit trace](06-runtime.md#audit-trace) defines.
 - Each grant `directory` returns permits its own action everywhere in the
-  new directory, with no limits: a `files` rule with `prefix: []`,
+  new directory, with no limits: a `files` rule with `prefix = []`,
   `depth: @tree`, and `anyName` for the read and write grants, a
   `directories` rule of `depth: @tree` for `list`, and for `stat`, whose
   request on a directory the directory rules decide and on any other entry
   the file rules decide, the `anyOf` of a `directories` rule and a `files`
-  rule with `@stat`, both with `prefix: []` and `depth: @tree`, the file
+  rule with `@stat`, both with `prefix = []` and `depth: @tree`, the file
   rule with `anyName`. A test narrows them with `restrict`, `sub`, and `limit`. A multi-name path in
   `files` implies its parent directories.
 - A `files` argument that holds the empty path, or in which one key is a
@@ -1056,7 +1055,7 @@ major.
 
 The semantic identity has its own preimage schema, so that the bytes it
 hashes validate against a schema of their own. A `@buildIdentity.v2` record
-has `format: @buildIdentity.v2` and then exactly the fields `toolchain`,
+has `format = @buildIdentity.v2` and then exactly the fields `toolchain`,
 `revision`, `target`, `sources`, `dependencies`, `effects`, `grants`, and
 `registry`, each with the type, order, and sorting it has in `@build.v3`.
 It has no `evidence`, no `platform`, no `outputs`, and no identity field. It
@@ -1184,150 +1183,150 @@ relations hold for the executable whose bytes are the ASCII text
 claim, witness, launch record, origin table, object, and archive digests are
 synthetic, its closure and settings are shortened, and its pins are those of
 no release. Its manifest digest is
-`sha256:831cf15a3d8ddda1675b9b1b38411bb4e700636ef20b3291f9197f2454be7af7`.
+`sha256:faf78a52b86056e08b1870f7baa6e6a9680117a2959cb0a01995d3647bc30149`.
 
 ```vibon
 {
-  format: @build.v3
-  toolchain: {
-    format: @toolchain.v2
-    version: "0.0.2"
-    grammar: "sourceV2"
-    checker: "staticV2"
-    stdlib: "sha256:7ce9b965dd2a2ba41bd518dcd13fb6b057cc97fecfd40aa691c49c3ff3ccf453"
-    drivers: "systemV2"
-    policy: "scopePolicyV1"
-    registry: {major: 2u32 minor: 0u32}
+  format = @build.v3
+  toolchain = {
+    format = @toolchain.v2
+    version = "0.0.2"
+    grammar = "sourceV2"
+    checker = "staticV2"
+    stdlib = "sha256:7ce9b965dd2a2ba41bd518dcd13fb6b057cc97fecfd40aa691c49c3ff3ccf453"
+    drivers = "systemV2"
+    policy = "scopePolicyV1"
+    registry = {major = 2u32 minor = 0u32}
   }
-  revision: "sha256:c017fb5445c251e6a68139630a989ef4f8ec0c49551b8690bb57ea613faafaa0"
-  target: @hello
-  triple: "x86_64-pc-windows-msvc"
-  sources: [
+  revision = "sha256:c017fb5445c251e6a68139630a989ef4f8ec0c49551b8690bb57ea613faafaa0"
+  target = @hello
+  triple = "x86_64-pc-windows-msvc"
+  sources = [
     {
-      sourceId: "src/hello/main.vib"
-      digest: "sha256:eefce06ed62f5cd32de3240a7c5f252fef9f9eb65caf1c93efd0fa2e232d0d84"
+      sourceId = "src/hello/main.vib"
+      digest = "sha256:eefce06ed62f5cd32de3240a7c5f252fef9f9eb65caf1c93efd0fa2e232d0d84"
     }
   ]
-  dependencies: []
-  effects: [
+  dependencies = []
+  effects = [
     {
-      path: @std.fs.DirReadText
-      seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"
+      path = @std.fs.DirReadText
+      seed = "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"
     }
     {
-      path: @std.io.StdoutText
-      seed: "sha256:fe4d0fcafb6fef90ff00bf30700b9d76346269c0f4a5d1c919bda5399decda11"
+      path = @std.io.StdoutText
+      seed = "sha256:fe4d0fcafb6fef90ff00bf30700b9d76346269c0f4a5d1c919bda5399decda11"
     }
   ]
-  grants: [
-    @notes: {
-      provider: @host.fs.directory
-      resource: {kind: @fixedPath path: "notes"}
-      policy: {
-        format: @scopePolicy.v1
-        family: @filesystem
-        expression: {
-          kind: @fileRule
-          root: @notes
-          prefix: []
-          depth: @tree
-          actions: [@read]
-          names: {kind: @suffix value: ".txt"}
+  grants = [
+    @notes = {
+      provider = @host.fs.directory
+      resource = {kind = @fixedPath path = "notes"}
+      policy = {
+        format = @scopePolicy.v1
+        family = @filesystem
+        expression = {
+          kind = @fileRule
+          root = @notes
+          prefix = []
+          depth = @tree
+          actions = [@read]
+          names = {kind = @suffix value = ".txt"}
         }
       }
-      after: []
+      after = []
     }
-    @out: {provider: @host.io.stdout resource: {kind: @processStream} after: []}
+    @out = {provider = @host.io.stdout resource = {kind = @processStream} after = []}
   ]
-  registry: {major: 2u32 minor: 0u32 symbols: ["fs.readText" "io.stdoutText"]}
-  evidence: {
-    entry: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-    declarations: [
+  registry = {major = 2u32 minor = 0u32 symbols = ["fs.readText" "io.stdoutText"]}
+  evidence = {
+    entry = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+    declarations = [
       {
-        path: @hello.main.Note.impl."Equatable"
-        seed: "sha256:fdad42b2ac200b8a3e71629ee08f88b7a2671c1e857af793c5469a259c4698cb"
-        witness: "sha256:38d00c12c990a85a927c9e07364dd65e4f8668b93c80e948ba2571f6c1bd88a0"
+        path = @hello.main.Note.impl."Equatable"
+        seed = "sha256:fdad42b2ac200b8a3e71629ee08f88b7a2671c1e857af793c5469a259c4698cb"
+        witness = "sha256:38d00c12c990a85a927c9e07364dd65e4f8668b93c80e948ba2571f6c1bd88a0"
       }
       {
-        path: @hello.main.main
-        seed: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-        claim: "sha256:d09c7cab65d00ecec3402464992a7e76834a31dea32395c5b21699cb7cbecebb"
-        witness: "sha256:6093e26299057731696668db54029912590f8392ad4c04e2afa8a9adfade8b5c"
+        path = @hello.main.main
+        seed = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
+        claim = "sha256:d09c7cab65d00ecec3402464992a7e76834a31dea32395c5b21699cb7cbecebb"
+        witness = "sha256:6093e26299057731696668db54029912590f8392ad4c04e2afa8a9adfade8b5c"
       }
       {
-        path: @std.fs.DirReadText
-        seed: "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"
-        claim: "sha256:2b8860b7ed264fd82863b08c5de8208d7a97ae8651efdc8370d5207773c90ef7"
-        witness: "sha256:59df1beb8dea9d49a616eb922cf04c8e33125534c3bde659776292c41e27132e"
+        path = @std.fs.DirReadText
+        seed = "sha256:8897f166e8e6cae760591755300dac9bfe1b910c81790ec00a4041396593e0e1"
+        claim = "sha256:2b8860b7ed264fd82863b08c5de8208d7a97ae8651efdc8370d5207773c90ef7"
+        witness = "sha256:59df1beb8dea9d49a616eb922cf04c8e33125534c3bde659776292c41e27132e"
       }
       {
-        path: @std.io.StdoutText
-        seed: "sha256:fe4d0fcafb6fef90ff00bf30700b9d76346269c0f4a5d1c919bda5399decda11"
-        claim: "sha256:6ff200b05a0df5897928d37bfc360033eed9bb424f1e7debf26f94d5889696f9"
-        witness: "sha256:40e1c0e82b616019479086925d4c9e7181c396cb017d5592772b729e35daa87c"
+        path = @std.io.StdoutText
+        seed = "sha256:fe4d0fcafb6fef90ff00bf30700b9d76346269c0f4a5d1c919bda5399decda11"
+        claim = "sha256:6ff200b05a0df5897928d37bfc360033eed9bb424f1e7debf26f94d5889696f9"
+        witness = "sha256:40e1c0e82b616019479086925d4c9e7181c396cb017d5592772b729e35daa87c"
       }
       {
-        path: @std.process.ExitCode
-        seed: "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
-        claim: "sha256:5b6752c0cbc5961f9eb93b69916cff5abe283687b5151d18db4544f212eb3a16"
-        witness: "sha256:dd8dfc99736bb9fcb37ae93226b7c1e4c62c1f68d6106b6de2511c8680576546"
-      }
-    ]
-    bindings: [
-      {
-        leaf: @notes
-        recipe: "sha256:cc04a4289e461c462862713fedef7c25c80f99cd9501967f4b7ab1427a5ab047"
-        policy: "sha256:7c5a3b882cc9519c712c1bc358509980e5278c00c8e146869f454cbaf61d2b2f"
-      }
-      {
-        leaf: @out
-        recipe: "sha256:c04d73b45a27fb886443acf450affe9dabbb976b10970e5fbcb0728e6d591fcb"
+        path = @std.process.ExitCode
+        seed = "sha256:27e99aadd58a7dfae88858b2e02dbb34673efdf1c07011de61ac7b253e3c2934"
+        claim = "sha256:5b6752c0cbc5961f9eb93b69916cff5abe283687b5151d18db4544f212eb3a16"
+        witness = "sha256:dd8dfc99736bb9fcb37ae93226b7c1e4c62c1f68d6106b6de2511c8680576546"
       }
     ]
-    approval: {
-      identity: "sha256:5a20c2aed655e3ec17ec444592fd385c5a7135abdb2ee2f1b52ba5655f2327d0"
-      state: @current
+    bindings = [
+      {
+        leaf = @notes
+        recipe = "sha256:f84f87e26cf9b2da59c836e2d657f11d34a9aa4f0eaa38738edcb0c057c43cc3"
+        policy = "sha256:58c114444e78302a9bd01ba2d7b6fcca3f796881a634d2694999fba729093797"
+      }
+      {
+        leaf = @out
+        recipe = "sha256:bc9cfe0bf5e2ac24425de837e768594f0b6e88f4fb2964e74466e3c151e6e0a2"
+      }
+    ]
+    approval = {
+      identity = "sha256:5a20c2aed655e3ec17ec444592fd385c5a7135abdb2ee2f1b52ba5655f2327d0"
+      state = @current
     }
   }
-  platform: {
-    cpu: "x86-64"
-    callingConvention: "windows_fastcall"
-    generator: {
-      name: "cranelift"
-      version: "0.136.2"
-      settings: ["enable_verifier": "true" "is_pic": "true" "opt_level": "none"]
+  platform = {
+    cpu = "x86-64"
+    callingConvention = "windows_fastcall"
+    generator = {
+      name = "cranelift"
+      version = "0.136.2"
+      settings = ["enable_verifier" = "true" "is_pic" = "true" "opt_level" = "none"]
     }
-    descriptor: {
-      runtimeAbi: 28u32
-      launchRecord: "sha256:c7b5282e37cbf7560eae42c25048abe629e1c3a8581400b85a4753214ab375c6"
-      origins: "sha256:5deb9601fbc4f7fa9b3fb50594e85d34b6c5368add93bd1155d342b9934388c2"
+    descriptor = {
+      runtimeAbi = 28u32
+      launchRecord = "sha256:c7b5282e37cbf7560eae42c25048abe629e1c3a8581400b85a4753214ab375c6"
+      origins = "sha256:5deb9601fbc4f7fa9b3fb50594e85d34b6c5368add93bd1155d342b9934388c2"
     }
-    sdk: "10.0.22621.0"
-    compiler: "14.43.34808"
-    linker: "14.43.34808"
-    options: ["/NOLOGO" "/MACHINE:X64" "/SUBSYSTEM:CONSOLE"]
-    inputs: [
+    sdk = "10.0.22621.0"
+    compiler = "14.43.34808"
+    linker = "14.43.34808"
+    options = ["/NOLOGO" "/MACHINE:X64" "/SUBSYSTEM:CONSOLE"]
+    inputs = [
       {
-        kind: @object
-        digest: "sha256:c5e8063e3356285929e99da68f009d29267a6da2de1c2cc6551e25d6a860c65e"
+        kind = @object
+        digest = "sha256:c5e8063e3356285929e99da68f009d29267a6da2de1c2cc6551e25d6a860c65e"
       }
       {
-        kind: @archive
-        profile: @system
-        digest: "sha256:58a2b94946578e74c783026a5ca8813d57be893e3ce5d48977ce7945147846de"
+        kind = @archive
+        profile = @system
+        digest = "sha256:58a2b94946578e74c783026a5ca8813d57be893e3ce5d48977ce7945147846de"
       }
-      {kind: @library argument: "kernel32.lib"}
-      {kind: @library argument: "/defaultlib:msvcrt"}
+      {kind = @library argument = "kernel32.lib"}
+      {kind = @library argument = "/defaultlib:msvcrt"}
     ]
   }
-  outputs: [
+  outputs = [
     {
-      path: "program.exe"
-      digest: "sha256:c4eb738fc8fbb6120ed9e3e539dde0bfef83ed892ae22c5fad2da161fc050412"
+      path = "program.exe"
+      digest = "sha256:c4eb738fc8fbb6120ed9e3e539dde0bfef83ed892ae22c5fad2da161fc050412"
     }
   ]
-  semanticIdentity: "sha256:4368c09a5404d3854f60291b424417ad5e35b404cefe49dd1565c8ede67ccecc"
-  artifactIdentity: "sha256:c4eb738fc8fbb6120ed9e3e539dde0bfef83ed892ae22c5fad2da161fc050412"
+  semanticIdentity = "sha256:122878e9e68e6c8d16916c51155843a820efbb2e59991fb23dd3d2810a7ab5b3"
+  artifactIdentity = "sha256:c4eb738fc8fbb6120ed9e3e539dde0bfef83ed892ae22c5fad2da161fc050412"
 }
 ```
 

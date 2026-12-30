@@ -71,7 +71,7 @@ fn a_changed_module_byte_is_a_digest_fault() {
 #[test]
 fn modules_out_of_order_are_a_fault() {
     let manifest = embedded_manifest();
-    let moved = replace_once(&manifest, "path: @std.bool\n", "path: @std.zzz\n");
+    let moved = replace_once(&manifest, "path = @std.bool\n", "path = @std.zzz\n");
     let notes = notes(load_with_manifest(&moved).as_ref());
     assert!(
         notes.contains(
@@ -154,7 +154,7 @@ fn a_manifest_field_outside_the_schema_is_a_fault() {
 fn language_roles_that_differ_from_the_claims_are_a_fault() {
     let manifest = embedded_manifest();
     let changed =
-        replace_once(&manifest, "languageRoles: [@option]", "languageRoles: []");
+        replace_once(&manifest, "languageRoles = [@option]", "languageRoles: []");
     let notes = notes(load_with_manifest(&changed).as_ref());
     assert!(
         notes

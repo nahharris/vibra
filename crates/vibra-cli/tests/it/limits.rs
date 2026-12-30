@@ -151,7 +151,7 @@ fn test_items(label: &str, body: &str) -> Value {
 /// item reaches its work limit and its envelope passes the output bound.
 const WALL: &str = "use @std.test.TestWorld enduse\n\nuse @std.time.WallClock enduse\n\n\
                     test \"wall\" takes {world: TestWorld} performs {TestWorld WallClock} do\n  \
-                    let {wall: w} be await TestWorld.clocks(world) endlet\n  \
+                    let {wall = w} be await TestWorld.clocks(world) endlet\n  \
                     await wallOuter(w 450u64)\nendtest\n\n\
                     proc wallInner takes {g: WallClock k: U64} returns done: Void performs {WallClock} do\n  \
                     if Equatable.equal(k 0u64) then return void endif\n  \

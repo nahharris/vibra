@@ -416,13 +416,13 @@ pub(crate) fn match_constructs(
         stack: Vec::new(),
         diagnostics,
     };
-    // Whether each token is followed, after trivia, by a `:`.
+    // Whether each token is followed, after trivia, by a `:` or `=`.
     let mut colon_after = vec![false; tokens.len()];
     let mut next_is_colon = false;
     for (slot, token) in colon_after.iter_mut().zip(tokens).rev() {
         *slot = next_is_colon;
         if !token.kind.is_trivia() {
-            next_is_colon = token.kind == TokenKind::Colon;
+            next_is_colon = matches!(token.kind, TokenKind::Colon | TokenKind::Equals);
         }
     }
     for (token, colon) in tokens.iter().zip(colon_after) {

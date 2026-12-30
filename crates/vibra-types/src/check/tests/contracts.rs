@@ -22,10 +22,10 @@ fn reductions(source: &str) -> Result<u64, String> {
 
 const SPLIT: &str = "type SplitError case noParts endtype\n\
     fn split takes {total: I32 parts: I32} returns shares: Result(I32 SplitError) \
-    requires Ordered.greaterOrEqual(parts 1i32) else Result.err(error: SplitError.noParts()) \
-    do return Result.ok(value: total) endfn\n\
+    requires Ordered.greaterOrEqual(parts 1i32) else Result.err(error = SplitError.noParts()) \
+    do return Result.ok(value = total) endfn\n\
     fn code takes {x: Result(I32 SplitError)} returns r: I32 do match x \
-    case Result.ok(value: v) return v case Result.err(error: SplitError.noParts()) return -1i32 \
+    case Result.ok(value = v) return v case Result.err(error = SplitError.noParts()) return -1i32 \
     endmatch endfn\n";
 
 #[test]
@@ -37,8 +37,8 @@ fn requires_else_returns_the_consequence_when_false() {
     assert_eq!(
         run(&source),
         Ok(
-            "{format: @value.v2 typeInfo: {kind: @tuple arguments: [@i32 @i32]} \
-            value: {kind: @tuple values: [10i32 -1i32]}}"
+            "{format = @value.v2 typeInfo = {kind = @tuple arguments = [@i32 @i32]} \
+            value = {kind = @tuple values = [10i32 -1i32]}}"
                 .to_owned()
         )
     );
@@ -95,7 +95,7 @@ fn guard_faults_are_reported_at_their_operand() {
     let lookup = "fn f takes {x: List(I32)} returns r: I32 requires check(x) else 0i32 \
         do return 1i32 endfn\n\
         fn check takes {x: List(I32)} returns b: Bool do match x(0u64) \
-        case Option.some(value: _) return true case Option.none() return false endmatch endfn\n";
+        case Option.some(value = _) return true case Option.none() return false endmatch endfn\n";
     assert_eq!(
         faults(lookup),
         vec![(
@@ -129,14 +129,14 @@ fn where_else_constructs_a_result() {
     let source = format!(
         "fn main returns r: {{I32 I32}} do return {{code(Positive(1i32)) code(Positive(0i32))}} endfn\n\
          fn code takes {{p: Result(Positive PositiveError)}} returns r: I32 do match p \
-         case Result.ok(value: Positive(raw)) return raw \
-         case Result.err(error: PositiveError.notPositive()) return -1i32 endmatch endfn\n{POSITIVE}"
+         case Result.ok(value = Positive(raw)) return raw \
+         case Result.err(error = PositiveError.notPositive()) return -1i32 endmatch endfn\n{POSITIVE}"
     );
     assert_eq!(
         run(&source),
         Ok(
-            "{format: @value.v2 typeInfo: {kind: @tuple arguments: [@i32 @i32]} \
-            value: {kind: @tuple values: [1i32 -1i32]}}"
+            "{format = @value.v2 typeInfo = {kind = @tuple arguments = [@i32 @i32]} \
+            value = {kind = @tuple values = [1i32 -1i32]}}"
                 .to_owned()
         )
     );
@@ -159,10 +159,10 @@ fn where_else_types_and_constants() {
     );
     let nonconstant = "type E case bad {raw: I32} endtype\n\
         type P of I32 where fn takes {raw: I32} returns ok: Bool do return true endfn \
-        else E.bad(raw: 0i32) endtype\n\
+        else E.bad(raw = 0i32) endtype\n\
         type Q of I32 where fn takes {raw: I32} returns ok: Bool do return true endfn \
         else makeError(0i32) endtype\n\
-        fn makeError takes {raw: I32} returns e: E do return E.bad(raw: raw) endfn\n";
+        fn makeError takes {raw: I32} returns e: E do return E.bad(raw = raw) endfn\n";
     assert_eq!(
         faults(nonconstant),
         vec![(
@@ -196,12 +196,12 @@ fn where_else_types_and_constants() {
 #[test]
 fn constant_constructions_are_evaluated() {
     let ok = format!(
-        "fn main returns r: I32 do let Result.ok(value: Positive(raw)) be Positive(5i32) endlet \
+        "fn main returns r: I32 do let Result.ok(value = Positive(raw)) be Positive(5i32) endlet \
          return raw endfn\n{POSITIVE}"
     );
     assert_eq!(run(&ok), Ok(value("i32", "5i32")));
     let err = format!(
-        "fn main returns r: I32 do let Result.ok(value: Positive(raw)) be Positive(0i32) endlet \
+        "fn main returns r: I32 do let Result.ok(value = Positive(raw)) be Positive(0i32) endlet \
          return raw endfn\n{POSITIVE}"
     );
     assert_eq!(
@@ -212,12 +212,12 @@ fn constant_constructions_are_evaluated() {
         )]
     );
     let matched = format!(
-        "fn main returns r: I32 do match Positive(0i32) case Result.ok(value: Positive(raw)) \
-         return raw case Result.err(error: PositiveError.notPositive()) return -1i32 endmatch endfn\n{POSITIVE}"
+        "fn main returns r: I32 do match Positive(0i32) case Result.ok(value = Positive(raw)) \
+         return raw case Result.err(error = PositiveError.notPositive()) return -1i32 endmatch endfn\n{POSITIVE}"
     );
     assert_eq!(run(&matched), Ok(value("i32", "-1i32")));
     let parameter = format!(
-        "fn f takes {{x: I32}} returns r: I32 do let Result.ok(value: Positive(raw)) be Positive(x) \
+        "fn f takes {{x: I32}} returns r: I32 do let Result.ok(value = Positive(raw)) be Positive(x) \
          endlet return raw endfn\n{POSITIVE}"
     );
     assert_eq!(
@@ -333,8 +333,8 @@ fn a_pattern_on_an_invariant_type_runs_no_predicate() -> Result<(), String> {
             format!("I32.add(unwrap(p) {sum})")
         });
         format!(
-            "fn main returns r: I32 do match Heavy(7i32) case Result.ok(value: p) return {sum} \
-             case Result.err(error: _) return 0i32 endmatch endfn\n\
+            "fn main returns r: I32 do match Heavy(7i32) case Result.ok(value = p) return {sum} \
+             case Result.err(error = _) return 0i32 endmatch endfn\n\
              fn unwrap takes {{p: Heavy}} returns raw: I32 do let Heavy(raw) be p endlet return raw endfn\n\
              type HeavyError case no endtype\n\
              type Heavy of I32 where c6 else HeavyError.no() endtype\n{}",

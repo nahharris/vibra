@@ -13,7 +13,7 @@ fn describe
     return match error
       case GateError.noNotes()
         "no notes"
-      case GateError.notANote(name: name)
+      case GateError.notANote(name = name)
         Str.concat("not a note: " name)
       case GateError.emptyName()
         "a note has an empty name"

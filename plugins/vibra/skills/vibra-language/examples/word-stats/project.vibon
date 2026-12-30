@@ -1,36 +1,36 @@
 {
-  format: @project.v2
-  package: {name: "wordStats" version: "0.1.0"}
-  targets: [
+  format = @project.v2
+  package = {name = "wordStats" version = "0.1.0"}
+  targets = [
     {
-      name: @app
-      kind: @bin
-      root: "src/app"
-      entry: @app.main.main
-      effects: [@std.env.EnvReadArgs @std.fs.DirReadText @std.io.StdoutText]
-      grants: [
-        @args: {provider: @host.env.args resource: {kind: @processArguments} after: []}
-        @notes: {
-          provider: @host.fs.directory
-          resource: {kind: @argumentPath index: 0u64 source: @args}
-          policy: {
-            format: @scopePolicy.v1
-            family: @filesystem
-            expression: {
-              kind: @fileRule
-              root: @notes
-              prefix: []
-              depth: @children
-              actions: [@read]
-              names: {kind: @suffix value: ".txt"}
+      name = @app
+      kind = @bin
+      root = "src/app"
+      entry = @app.main.main
+      effects = [@std.env.EnvReadArgs @std.fs.DirReadText @std.io.StdoutText]
+      grants = [
+        @args = {provider = @host.env.args resource = {kind = @processArguments} after = []}
+        @notes = {
+          provider = @host.fs.directory
+          resource = {kind = @argumentPath index = 0u64 source = @args}
+          policy = {
+            format = @scopePolicy.v1
+            family = @filesystem
+            expression = {
+              kind = @fileRule
+              root = @notes
+              prefix = []
+              depth = @children
+              actions = [@read]
+              names = {kind = @suffix value = ".txt"}
             }
           }
-          after: [@args]
+          after = [@args]
         }
-        @out: {provider: @host.io.stdout resource: {kind: @processStream} after: []}
+        @out = {provider = @host.io.stdout resource = {kind = @processStream} after = []}
       ]
     }
-    {name: @stats kind: @lib root: "src/stats"}
+    {name = @stats kind = @lib root = "src/stats"}
   ]
-  dependencies: [:]
+  dependencies = [=]
 }

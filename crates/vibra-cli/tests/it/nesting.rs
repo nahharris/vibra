@@ -107,7 +107,7 @@ fn check_passes_at_exactly_the_limit_of_do_blocks() {
 fn a_project_file_past_the_limit_is_the_limit_alone() {
     // A field the closed record does not name: the limit decides before
     // the schema would.
-    let prefix = "{format: @project.v2 package: {name: \"hello\" version: \"0.1.0\"} targets: [{name: @app kind: @lib root: \"src/app\"}] dependencies: [:] extra: ";
+    let prefix = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=] extra = ";
     let document = format!("{prefix}{}1u8{}}}", "[".repeat(LIMIT), "]".repeat(LIMIT));
     let directory =
         TempDir::project("nesting-project", &document, &[("src/app/main.vib", "")]);

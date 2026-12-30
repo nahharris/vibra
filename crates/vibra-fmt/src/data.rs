@@ -11,7 +11,7 @@
 //!
 //! The layout rules are those of `docs/spec/01-source-language.md`,
 //! "Canonical format": one space between tokens, none inside brackets or
-//! before `:`, one after `:`; a brace or bracket form on one line when it fits
+//! one on each side of `=` except in `[=]`; a brace or bracket form on one line when it fits
 //! and holds no comment, otherwise one entry per line, one step in, with the
 //! closer on its own line; a comment on a construct's line stays at the end
 //! of that line, and any other comment stays on its own line before the form
@@ -157,14 +157,14 @@ fn push_line<'a>(
     }
 }
 
-/// The layout items of a field or an entry: key, `:`, one space, value. A
+/// The layout items of a field or an entry: key, space, `=`, space, value. A
 /// comment inside one breaks the line after it, and the rest continues one
 /// step in.
 fn pair<'a>(node: &'a CstNode, text: &str, out: &mut Vec<Work<'a>>) {
     let mut broke = false;
     let mut after_break = false;
     let mut indented = false;
-    let mut seen_colon = false;
+    let mut seen_equals = false;
     for child in node.children() {
         match child.kind() {
             SyntaxKind::Whitespace => broke |= child.text(text).contains(['\n', '\r']),
@@ -185,16 +185,19 @@ fn pair<'a>(node: &'a CstNode, text: &str, out: &mut Vec<Work<'a>>) {
                 after_break = true;
                 broke = false;
             }
-            SyntaxKind::Punctuation if !seen_colon && child.text(text) == ":" => {
-                seen_colon = true;
-                out.push(Work::Emit(Item::Text(":".to_owned())));
+            SyntaxKind::Punctuation if !seen_equals && child.text(text) == "=" => {
+                seen_equals = true;
+                if !after_break {
+                    out.push(Work::Emit(Item::Text(" ".to_owned())));
+                }
+                out.push(Work::Emit(Item::Text("=".to_owned())));
                 after_break = false;
                 broke = false;
             }
             _ => {
                 // A comment inside the value's atom is a comment on its own
                 // line before the value.
-                let moved = if seen_colon {
+                let moved = if seen_equals {
                     inner_comments(child, text)
                 } else {
                     Vec::new()
@@ -211,7 +214,7 @@ fn pair<'a>(node: &'a CstNode, text: &str, out: &mut Vec<Work<'a>>) {
                     out.push(Work::Emit(Item::Hard));
                     after_break = true;
                 }
-                if seen_colon && !after_break {
+                if seen_equals && !after_break {
                     out.push(Work::Emit(Item::Text(" ".to_owned())));
                 }
                 out.push(Work::Node(child));

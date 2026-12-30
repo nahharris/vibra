@@ -42,7 +42,7 @@ fn reading(read: &str) -> PreparedTarget {
             proc main takes {{args: EnvReadArgs notes: DirReadText}}
               returns code: ExitCode performs {{DirReadText}}
               do
-                let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
+                let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet
                 {read}
                 return ExitCode(0u8)
               endproc"
@@ -276,8 +276,8 @@ fn constants_cannot_smuggle_a_model_through_a_wrapper() {
             proc main takes {{args: EnvReadArgs notes: DirReadText}} returns code: ExitCode performs {{DirReadText}}
               do
                 let Envelope(held) be fetch(notes) endlet
-                let Result.ok(value: at) be RelativePath(["a.txt"]) endlet
-                let Result.ok(value: _) be await DirReadText.read(held at) else return ExitCode(7u8) endlet
+                let Result.ok(value = at) be RelativePath(["a.txt"]) endlet
+                let Result.ok(value = _) be await DirReadText.read(held at) else return ExitCode(7u8) endlet
                 return ExitCode(0u8)
               endproc"#,
             crate::targets::MODEL_IMPL
@@ -355,7 +355,7 @@ fn a_call_a_model_could_receive_tests_its_receiver() {
             proc main takes {{args: EnvReadArgs notes: DirReadText}}
               returns code: ExitCode performs {{DirReadText}}
               do
-                let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
+                let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet
                 let _ be await DirReadText.read(notes at) endlet
                 return ExitCode(0u8)
               endproc"
@@ -415,7 +415,7 @@ fn a_held_plan_keeps_a_grant_on_the_sealed_edge_only() {
         proc main takes {{args: EnvReadArgs notes: DirReadText}}
           returns code: ExitCode performs {{DirReadText}}
           do
-            let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
+            let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet
             let plan be DirReadText.read(notes at) endlet
             let _ be await plan endlet
             let _ be await plan endlet
@@ -515,7 +515,7 @@ fn assert_shape(program: &CheckedProgram, params: &[EntryParam], shape: &EntrySh
 fn the_entry_parameters_equal_the_shape() {
     let args = "@std.env.EnvReadArgs";
     for (parameters, effects, grants, expected) in [
-        ("", "", "[:]".to_owned(), vec![]),
+        ("", "", "[=]".to_owned(), vec![]),
         (
             "args: EnvReadArgs",
             args,
@@ -587,7 +587,7 @@ fn another_number_of_leaves_is_an_error() {
 #[test]
 fn an_entry_parameter_that_is_no_grant_shape_has_no_program() {
     let ended = prepared(
-        &project("", "[:]"),
+        &project("", "[=]"),
         &format!(
             "{USES}
             proc main takes {{n: U8}} returns code: ExitCode

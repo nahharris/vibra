@@ -166,7 +166,7 @@ pub fn commands_schema() -> Schema {
 pub fn grammar() -> Result<String, Defect> {
     let constructs = list(keyword::CONSTRUCTS.iter().map(|(opener, closer)| {
         format!(
-            "{{opener: {} closer: {}}}",
+            "{{opener = {} closer = {}}}",
             canonical_string(opener),
             canonical_string(closer)
         )
@@ -174,14 +174,14 @@ pub fn grammar() -> Result<String, Defect> {
     let admissible =
         list(keyword::ADMISSIBLE_SECTIONS.iter().map(|(kind, sections)| {
             format!(
-                "{{kind: {} sections: {}}}",
+                "{{kind = {} sections = {}}}",
                 canonical_string(kind),
                 strings(sections)
             )
         }));
     let tag_sets = list(keyword::TAG_SETS.iter().map(|(section, tags)| {
         format!(
-            "{{section: {} tags: {}}}",
+            "{{section = {} tags = {}}}",
             canonical_string(section),
             list(tags.iter().map(|tag| (*tag).to_owned()))
         )
@@ -189,9 +189,9 @@ pub fn grammar() -> Result<String, Defect> {
     written(
         &grammar_schema(),
         &format!(
-            "{{format: {GRAMMAR_FORMAT} reservedWords: {} constructs: {constructs} \
-             sections: {} admissibleSections: {admissible} tagSets: {tag_sets} \
-             typeHeads: {} expressionWords: {}}}",
+            "{{format = {GRAMMAR_FORMAT} reservedWords = {} constructs = {constructs} \
+             sections = {} admissibleSections = {admissible} tagSets = {tag_sets} \
+             typeHeads = {} expressionWords = {}}}",
             strings(RESERVED_WORDS),
             strings(keyword::SECTIONS),
             strings(keyword::TYPE_HEADS),
@@ -210,7 +210,7 @@ pub fn diagnostics() -> Result<String, Defect> {
     let entries = list(DiagnosticCode::ALL.iter().map(|code| {
         let entry = RegistryEntry::of(*code);
         format!(
-            "{{code: {} level: {} domain: {} summary: {} fixCapability: {}}}",
+            "{{code = {} level = {} domain = {} summary = {} fixCapability = {}}}",
             entry.code,
             entry.level,
             canonical_string(entry.domain),
@@ -220,7 +220,7 @@ pub fn diagnostics() -> Result<String, Defect> {
     }));
     written(
         &diagnostics_schema(),
-        &format!("{{format: {DIAGNOSTICS_FORMAT} diagnostics: {entries}}}"),
+        &format!("{{format = {DIAGNOSTICS_FORMAT} diagnostics = {entries}}}"),
     )
 }
 
@@ -234,7 +234,7 @@ pub fn commands() -> Result<String, Defect> {
     let entries = list(capabilities().iter().map(capability));
     written(
         &commands_schema(),
-        &format!("{{format: {COMMANDS_FORMAT} commands: {entries}}}"),
+        &format!("{{format = {COMMANDS_FORMAT} commands = {entries}}}"),
     )
 }
 
@@ -263,7 +263,7 @@ pub fn schemas() -> Result<String, Defect> {
 /// One `CommandCapability` as a VIBON record.
 fn capability(capability: &CommandCapability) -> String {
     format!(
-        "{{command: {} operations: {} profiles: {} supported: {} schemaIds: {}}}",
+        "{{command = {} operations = {} profiles = {} supported = {} schemaIds = {}}}",
         canonical_string(&capability.command),
         strings(&capability.operations),
         strings(&capability.profiles),

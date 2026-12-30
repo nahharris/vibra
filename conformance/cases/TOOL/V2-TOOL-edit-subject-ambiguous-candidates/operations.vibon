@@ -1,1 +1,1 @@
-[{kind: @remove subject: @app.math.str}]
+[{kind = @remove subject = @app.math.str}]

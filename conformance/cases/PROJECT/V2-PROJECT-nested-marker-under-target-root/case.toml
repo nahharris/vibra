@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@project.invalidTargetRoot"
 level = "@error"
 source = "project.vibon"
-span = { start = 104, end = 113 }
+span = { start = 112, end = 121 }
 related = [{ source = "src/app/sub/project.vibon", span = { start = 0, end = 0 } }]

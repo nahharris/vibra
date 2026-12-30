@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@project.entryOutsideTarget"
 level = "@error"
 source = "project.vibon"
-span = { start = 119, end = 135 }
+span = { start = 128, end = 144 }

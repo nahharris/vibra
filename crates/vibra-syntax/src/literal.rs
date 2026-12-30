@@ -390,11 +390,11 @@ pub fn canonical_string(value: &str) -> String {
 }
 
 /// The span record of `span` in the document `source_id`:
-/// `{sourceId: "…" start: …u64 end: …u64}`.
+/// `{sourceId = "…" start = …u64 end = …u64}`.
 #[must_use]
 pub fn span_record(source_id: &str, span: ByteSpan) -> String {
     format!(
-        "{{sourceId: {} start: {}u64 end: {}u64}}",
+        "{{sourceId = {} start = {}u64 end = {}u64}}",
         canonical_string(source_id),
         span.start(),
         span.end()

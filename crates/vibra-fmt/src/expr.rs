@@ -509,8 +509,11 @@ fn group<'a>(
     let items = significant(node);
     let (open, rest) = items.split_first()?;
     let (closer, inner) = rest.split_last()?;
+    let is_equals = |node: &CstNode| {
+        node.kind() == SyntaxKind::Punctuation && node.text(text) == "="
+    };
     let empty_dict = entries == Entries::Expressions
-        && matches!(inner, [colon] if is_colon(colon, text));
+        && matches!(inner, [equals] if is_equals(equals));
     if inner.is_empty() || empty_dict {
         for item in &items {
             next.extend(token(item, text));
@@ -531,18 +534,18 @@ fn group<'a>(
                 SyntaxKind::Identifier | SyntaxKind::ReservedWord
             )
         });
-        let colon = inner.get(at + 1).filter(|colon| is_colon(colon, text));
-        if let (Some(label), Some(colon)) = (label, colon) {
+        let equals = inner.get(at + 1).filter(|equals| is_equals(equals));
+        if let (Some(label), Some(equals)) = (label, equals) {
             next.extend(token(label, text));
-            next.extend(word(colon, ": "));
+            next.extend(word(equals, " = "));
             at += 2;
         }
         next.push(entry_value(inner, &mut at, entries, text)?);
         if entries == Entries::Expressions
-            && let Some(colon) = inner.get(at).filter(|colon| is_colon(colon, text))
+            && let Some(equals) = inner.get(at).filter(|equals| is_equals(equals))
         {
             at += 1;
-            next.extend(word(colon, ": "));
+            next.extend(word(equals, " = "));
             next.push(entry_value(inner, &mut at, entries, text)?);
         }
     }

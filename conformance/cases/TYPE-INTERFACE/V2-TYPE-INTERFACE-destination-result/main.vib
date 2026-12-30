@@ -13,11 +13,11 @@ fn small
   returns r: I8
   do
     match n
-      case Result.ok(value: v)
+      case Result.ok(value = v)
         return v
-      case Result.err(error: ConversionError.outOfRange())
+      case Result.err(error = ConversionError.outOfRange())
         return -1i8
-      case Result.err(error: _)
+      case Result.err(error = _)
         return -2i8
     endmatch
 endfn
@@ -29,9 +29,9 @@ fn main
     let b: Result(I16 ConversionError) be narrow(300i32) endlet
     let c: Result(I8 ConversionError) be narrow(7i32) endlet
     match b
-      case Result.ok(value: v)
+      case Result.ok(value = v)
         return {small(a) v small(c)}
-      case Result.err(error: _)
+      case Result.err(error = _)
         return {0i8 0i16 0i8}
     endmatch
 endfn

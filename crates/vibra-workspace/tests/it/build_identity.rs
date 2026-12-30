@@ -16,15 +16,15 @@ pub(crate) const MAIN: &str = "src/app/main.vib";
 /// The project file of the fixed tree, byte for byte: one binary target whose
 /// arguments leaf is read at startup for the path of its directory leaf.
 pub(crate) const PROJECT: &str = concat!(
-    "{format: @project.v2 package: {name: \"slice\" version: \"0.1.0\"} ",
-    "targets: [{name: @app kind: @bin root: \"src/app\" entry: @app.main.main ",
-    "effects: [@std.env.EnvReadArgs @std.fs.DirReadText] ",
-    "grants: [@args: {provider: @host.env.args resource: {kind: @processArguments} ",
-    "after: []} @notes: {provider: @host.fs.directory resource: {kind: @argumentPath ",
-    "index: 0u64 source: @args} policy: {format: @scopePolicy.v1 family: @filesystem ",
-    "expression: {kind: @fileRule root: @notes prefix: [] depth: @tree ",
-    "actions: [@read] names: {kind: @suffix value: \".txt\"}}} after: [@args]}]}] ",
-    "dependencies: [:]}\n",
+    "{format = @project.v2 package = {name = \"slice\" version = \"0.1.0\"} ",
+    "targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main ",
+    "effects = [@std.env.EnvReadArgs @std.fs.DirReadText] ",
+    "grants = [@args = {provider = @host.env.args resource = {kind = @processArguments} ",
+    "after = []} @notes = {provider = @host.fs.directory resource = {kind = @argumentPath ",
+    "index = 0u64 source = @args} policy = {format = @scopePolicy.v1 family = @filesystem ",
+    "expression = {kind = @fileRule root = @notes prefix = [] depth = @tree ",
+    "actions = [@read] names = {kind = @suffix value = \".txt\"}}} after = [@args]}]}] ",
+    "dependencies = [=]}\n",
 );
 
 /// The one module of the fixed tree, byte for byte, a line to a literal: its
@@ -51,7 +51,7 @@ pub(crate) const SOURCE: &str = concat!(
     "  returns outcome: Option(ExitCode)\n",
     "  requires isCode(code 0u8) else Option.none()\n",
     "  do\n",
-    "    return Option.some(value: code)\n",
+    "    return Option.some(value = code)\n",
     "endfn\n",
     "\n",
     "fn finished\n",
@@ -69,7 +69,7 @@ pub(crate) const SOURCE: &str = concat!(
     "  requires wanted else ExitCode(7u8)\n",
     "  performs {DirReadText}\n",
     "  do\n",
-    "    let Result.ok(value: _) be await DirReadText.read(notes at) else\n",
+    "    let Result.ok(value = _) be await DirReadText.read(notes at) else\n",
     "      return ExitCode(3u8)\n",
     "    endlet\n",
     "    return ExitCode(0u8)\n",
@@ -80,14 +80,14 @@ pub(crate) const SOURCE: &str = concat!(
     "  returns code: ExitCode\n",
     "  performs {DirReadText}\n",
     "  do\n",
-    "    let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet\n",
+    "    let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet\n",
     "    let plan be readOnce(notes at true) endlet\n",
     "    let first be await plan endlet\n",
-    "    let Option.some(value: _) be passed(first) else\n",
+    "    let Option.some(value = _) be passed(first) else\n",
     "      return first\n",
     "    endlet\n",
     "    let second be await plan endlet\n",
-    "    let Option.some(value: _) be passed(second) else\n",
+    "    let Option.some(value = _) be passed(second) else\n",
     "      return second\n",
     "    endlet\n",
     "    return finished(0u8)\n",
@@ -100,8 +100,8 @@ const READS: &str = "\"fs.readText\"";
 const BOTH: &str = "\"env.readArgs\" \"fs.readText\"";
 /// The resource of `@notes` in the fixed tree, read from the process, and one
 /// that startup reads nothing for.
-pub(crate) const ARGUMENT: &str = "{kind: @argumentPath index: 0u64 source: @args}";
-pub(crate) const FIXED: &str = "{kind: @fixedPath path: \"notes\"}";
+pub(crate) const ARGUMENT: &str = "{kind = @argumentPath index = 0u64 source = @args}";
+pub(crate) const FIXED: &str = "{kind = @fixedPath path = \"notes\"}";
 
 pub(crate) fn inputs<'a>(
     snapshot: &'a SourceSnapshot,
@@ -141,7 +141,7 @@ pub(crate) fn hash(bytes: &[u8]) -> String {
 // form. The two seeds use chapter 02's declaration framing, independently
 // of the checked entry. The toolchain and revision use chapter 05.
 fn expected(source: &str, project: &str, symbols: &str) -> String {
-    let toolchain = r#"{format: @toolchain.v2 version: "0.0.3" grammar: "sourceV2" checker: "staticV2" stdlib: "sha256:b0a01b9ed7965e19c20623df7700a40bbbfc397bcd89afbb80d432f9e27df3f7" drivers: "systemV2" policy: "scopePolicyV1" registry: {major: 2u32 minor: 0u32}}"#;
+    let toolchain = r#"{format = @toolchain.v2 version = "0.0.3" grammar = "sourceV2" checker = "staticV2" stdlib = "sha256:2d889f161507c96df825a62b37385cb1e4791aa628778a77454880941a8588aa" drivers = "systemV2" policy = "scopePolicyV1" registry = {major = 2u32 minor = 0u32}}"#;
     let revision = framed(
         "vibraWorkspaceRevisionV2",
         Some(3),
@@ -168,17 +168,17 @@ fn expected(source: &str, project: &str, symbols: &str) -> String {
     let fs = seed("@std.fs", "DirReadText");
     let digest = hash(source.as_bytes());
     let grants = project
-        .split_once(" grants: ")
+        .split_once(" grants = ")
         .unwrap()
         .1
-        .split_once("}] dependencies:")
+        .split_once("}] dependencies =")
         .unwrap()
         .0;
     format!(
-        "{{format: @buildIdentity.v2 toolchain: {toolchain} revision: \"{revision}\" target: @app \
-         sources: [{{sourceId: \"src/app/main.vib\" digest: \"{digest}\"}}] dependencies: [] \
-         effects: [{{path: @std.env.EnvReadArgs seed: \"{env}\"}} {{path: @std.fs.DirReadText seed: \"{fs}\"}}] \
-         grants: {grants} registry: {{major: 2u32 minor: 0u32 symbols: [{symbols}]}}}}"
+        "{{format = @buildIdentity.v2 toolchain = {toolchain} revision = \"{revision}\" target = @app \
+         sources = [{{sourceId = \"src/app/main.vib\" digest = \"{digest}\"}}] dependencies = [] \
+         effects = [{{path = @std.env.EnvReadArgs seed = \"{env}\"}} {{path = @std.fs.DirReadText seed = \"{fs}\"}}] \
+         grants = {grants} registry = {{major = 2u32 minor = 0u32 symbols = [{symbols}]}}}}"
     )
 }
 
@@ -213,7 +213,7 @@ fn atk_build_identity_platform_independent() {
     let built = fixture(PROJECT, SOURCE);
     assert_eq!(
         built.semantic_identity,
-        "sha256:6c8f77c58dd7dd453f6c2af470dd9f639c1abdeb58f994e7a96028220ce063f0"
+        "sha256:ad045dd3b2b6198b1957c752603ecc471ba6f44dc9982daad91e5eed46798d27"
     );
 }
 
@@ -252,17 +252,17 @@ fn symbols_include_the_operations_startup_performs() {
     let project = PROJECT
         .replace("@std.env.EnvReadArgs", "@std.env.EnvReadVar")
         .replace(
-            "@args: {provider: @host.env.args resource: {kind: @processArguments} after: []} ",
+            "@args = {provider = @host.env.args resource = {kind = @processArguments} after = []} ",
             "",
         )
         .replace(
-            "{kind: @argumentPath index: 0u64 source: @args}",
-            "{kind: @variablePath name: \"NOTES\" source: @vars}",
+            "{kind = @argumentPath index = 0u64 source = @args}",
+            "{kind = @variablePath name = \"NOTES\" source = @vars}",
         )
         .replace(
-            "after: [@args]}]",
-            "after: [@vars]} @vars: {provider: @host.env.vars \
-             resource: {kind: @variableSet names: [\"NOTES\"]} after: []}]",
+            "after = [@args]}]",
+            "after = [@vars]} @vars = {provider = @host.env.vars \
+             resource = {kind = @variableSet names = [\"NOTES\"]} after = []}]",
         );
     let source = SOURCE
         .replace("EnvReadArgs", "EnvReadVar")
@@ -270,7 +270,7 @@ fn symbols_include_the_operations_startup_performs() {
     let variable = fixture(&project, &source);
     assert!(
         variable.record.ends_with(
-            " registry: {major: 2u32 minor: 0u32 symbols: [\"env.readVar\" \"fs.readText\"]}}"
+            " registry = {major = 2u32 minor = 0u32 symbols = [\"env.readVar\" \"fs.readText\"]}}"
         ),
         "{}",
         variable.record
@@ -355,7 +355,7 @@ fn build_directories_outputs_and_triples_are_outside_the_preimage() {
         tree.write(&format!("{directory}/{triple}/{file}"), triple);
         tree.write(
             &format!("{directory}/app.build.vibon"),
-            &format!("{{triple: \"{triple}\"}}"),
+            &format!("{{triple = \"{triple}\"}}"),
         );
         let with_output = identity(tree.path());
         assert_eq!(with_output, clean);
@@ -387,7 +387,7 @@ fn changed(
 fn atk_build_identity_moves_with_source() {
     let base = fixture(PROJECT, SOURCE);
     let source = SOURCE.replace("a.txt", "b.txt");
-    let recipe = PROJECT.replace("index: 0u64", "index: 1u64");
+    let recipe = PROJECT.replace("index = 0u64", "index = 1u64");
     changed(&base, PROJECT, &source, BOTH);
     changed(&base, &recipe, SOURCE, BOTH);
 
@@ -399,8 +399,8 @@ fn atk_build_identity_moves_with_source() {
     // Widen only the entry row. The admission ceiling already names both
     // operations, and the entry still reaches just the file read.
     let wider = SOURCE.replace(
-        "performs {DirReadText}\n  do\n    let Result.ok(value: at)",
-        "performs {DirReadText EnvReadArgs}\n  do\n    let Result.ok(value: at)",
+        "performs {DirReadText}\n  do\n    let Result.ok(value = at)",
+        "performs {DirReadText EnvReadArgs}\n  do\n    let Result.ok(value = at)",
     );
     let widened = changed(&unread, &fixed, &wider, READS);
     let reachable = wider.replace(
@@ -427,8 +427,8 @@ fn ceiling_and_grants_use_schema_order_and_unused_operations_have_no_symbol() {
             "@std.io.StdoutText @std.fs.DirReadText @std.env.EnvReadArgs",
         )
         .replace(
-            "provider: @host.env.args resource: {kind: @processArguments} after: []",
-            "after: [] resource: {kind: @processArguments} provider: @host.env.args",
+            "provider = @host.env.args resource = {kind = @processArguments} after = []",
+            "after = [] resource = {kind = @processArguments} provider = @host.env.args",
         );
     let built = fixture(&project, SOURCE);
     let original = fixture(PROJECT, SOURCE);
@@ -439,11 +439,11 @@ fn ceiling_and_grants_use_schema_order_and_unused_operations_have_no_symbol() {
         &["std", "0.0.2", "@std.io", "", "@interface", "StdoutText"],
     );
     let original_fields = expected(SOURCE, PROJECT, BOTH);
-    let fields = original_fields.split_once(" target: ").unwrap().1.replace(
-        "] grants: ",
-        &format!(" {{path: @std.io.StdoutText seed: \"{seed}\"}}] grants: "),
+    let fields = original_fields.split_once(" target = ").unwrap().1.replace(
+        "] grants = ",
+        &format!(" {{path = @std.io.StdoutText seed = \"{seed}\"}}] grants = "),
     );
-    assert_eq!(built.record.split_once(" target: ").unwrap().1, fields);
+    assert_eq!(built.record.split_once(" target = ").unwrap().1, fields);
     assert!(!built.record.contains("io.stdoutText"));
 }
 
@@ -451,10 +451,10 @@ fn ceiling_and_grants_use_schema_order_and_unused_operations_have_no_symbol() {
 // The file order and the package-relative paths below are written explicitly.
 #[test]
 fn q24_each_library_hashes_its_captured_tree_only() {
-    const LIB: &str = r#"{format: @project.v2 package: {name: "pair" version: "0.1.0"} targets: [{name: @zed kind: @lib root: "first"} {name: @alpha kind: @lib root: "second"}] dependencies: [:]}"#;
+    const LIB: &str = r#"{format = @project.v2 package = {name = "pair" version = "0.1.0"} targets = [{name = @zed kind = @lib root = "first"} {name = @alpha kind = @lib root = "second"}] dependencies = [=]}"#;
     const ONE: &str = "fn number returns n: U8 do return 1u8 endfn\n";
     const TWO: &str = "fn number returns n: U8 do return 2u8 endfn\n";
-    let project = PROJECT.replace("dependencies: [:]", r#"dependencies: ["zed": {kind: @path path: "deps/pair"} "alpha": {kind: @path path: "deps/pair"}]"#);
+    let project = PROJECT.replace("dependencies = [=]", r#"dependencies = ["zed" = {kind = @path path = "deps/pair"} "alpha" = {kind = @path path = "deps/pair"}]"#);
     let tree = TempDir::project(
         "pair",
         &project,
@@ -495,14 +495,14 @@ fn q24_each_library_hashes_its_captured_tree_only() {
         // contributes, while each content hash covers the whole library.
         let source = hash(SOURCE.as_bytes());
         assert!(built.record.contains(&format!(
-            "sources: [{{sourceId: \"{MAIN}\" digest: \"{source}\"}}] dependencies: [{{name: \"alpha\" contentHash: \"{alpha}\"}} {{name: \"zed\" contentHash: \"{zed}\"}}]"
+            "sources = [{{sourceId = \"{MAIN}\" digest = \"{source}\"}}] dependencies = [{{name = \"alpha\" contentHash = \"{alpha}\"}} {{name = \"zed\" contentHash = \"{zed}\"}}]"
         )), "{}", built.record);
     }
 }
 
 #[test]
 fn sources_follow_the_selected_binary_and_its_local_imports_only() {
-    let project = PROJECT.replace("] dependencies:", r#" {name: @other kind: @bin root: "src/other" entry: @other.main.main effects: [] grants: [:]} {name: @helper kind: @lib root: "src/helper"}] dependencies:"#);
+    let project = PROJECT.replace("] dependencies =", r#" {name = @other kind = @bin root = "src/other" entry = @other.main.main effects = [] grants = [=]} {name = @helper kind = @lib root = "src/helper"}] dependencies ="#);
     let main = "use @std.process.ExitCode enduse\nuse @helper.result enduse\nproc main takes {} returns code: ExitCode performs {} do return ExitCode(result.value()) endproc\n";
     let library = "fn value returns n: U8 visibility @public do return 0u8 endfn\n";
     let tree = TempDir::project(
@@ -525,9 +525,9 @@ fn sources_follow_the_selected_binary_and_its_local_imports_only() {
     let helper = hash(library.as_bytes());
     let other = hash(main.as_bytes());
     assert!(first.record.contains(&format!(
-        "target: @app sources: [{{sourceId: \"{MAIN}\" digest: \"{app}\"}}]"
+        "target = @app sources = [{{sourceId = \"{MAIN}\" digest = \"{app}\"}}]"
     )));
-    assert!(second.record.ends_with(&format!("target: @other sources: [{{sourceId: \"src/helper/result.vib\" digest: \"{helper}\"}} {{sourceId: \"src/other/main.vib\" digest: \"{other}\"}}] dependencies: [] effects: [] grants: [:] registry: {{major: 2u32 minor: 0u32 symbols: []}}}}")));
+    assert!(second.record.ends_with(&format!("target = @other sources = [{{sourceId = \"src/helper/result.vib\" digest = \"{helper}\"}} {{sourceId = \"src/other/main.vib\" digest = \"{other}\"}}] dependencies = [] effects = [] grants = [=] registry = {{major = 2u32 minor = 0u32 symbols = []}}}}")));
     assert_ne!(first.semantic_identity, second.semantic_identity);
 }
 
@@ -536,7 +536,7 @@ fn sources_follow_the_selected_binary_and_its_local_imports_only() {
 /// library of the package and for a dependency.
 #[test]
 fn a_dependency_contributes_the_modules_an_import_reaches() {
-    const LIB: &str = r#"{format: @project.v2 package: {name: "pair" version: "0.1.0"} targets: [{name: @pair kind: @lib root: "src"}] dependencies: [:]}"#;
+    const LIB: &str = r#"{format = @project.v2 package = {name = "pair" version = "0.1.0"} targets = [{name = @pair kind = @lib root = "src"}] dependencies = [=]}"#;
     const REACHED: &str =
         "fn value returns n: U8 visibility @public do return 0u8 endfn\n";
     const IMPORTED: &str = "use @pair.reached enduse\nfn value returns n: U8 visibility @public do return reached.value() endfn\n";
@@ -545,8 +545,8 @@ fn a_dependency_contributes_the_modules_an_import_reaches() {
     const UNIMPORTED: &str =
         "fn value returns n: U8 visibility @public do return \"text\" endfn\n";
     let project = PROJECT.replace(
-        "dependencies: [:]",
-        r#"dependencies: ["pair": {kind: @path path: "deps/pair"}]"#,
+        "dependencies = [=]",
+        r#"dependencies = ["pair" = {kind = @path path = "deps/pair"}]"#,
     );
     let main = format!(
         "use @pair.imported enduse\n{SOURCE}\nfn used returns n: U8 do return imported.value() endfn\n"
@@ -569,7 +569,7 @@ fn a_dependency_contributes_the_modules_an_import_reaches() {
     ]
     .map(|(path, text)| {
         format!(
-            "{{sourceId: \"{path}\" digest: \"{}\"}}",
+            "{{sourceId = \"{path}\" digest = \"{}\"}}",
             hash(text.as_bytes())
         )
     })
@@ -578,7 +578,7 @@ fn a_dependency_contributes_the_modules_an_import_reaches() {
     assert!(
         before
             .record
-            .contains(&format!("sources: [{files}] dependencies:")),
+            .contains(&format!("sources = [{files}] dependencies =")),
         "{}",
         before.record
     );
@@ -589,7 +589,7 @@ fn a_dependency_contributes_the_modules_an_import_reaches() {
     assert!(
         after
             .record
-            .contains(&format!("sources: [{files}] dependencies:"))
+            .contains(&format!("sources = [{files}] dependencies ="))
     );
     assert_ne!(before.semantic_identity, after.semantic_identity);
 }

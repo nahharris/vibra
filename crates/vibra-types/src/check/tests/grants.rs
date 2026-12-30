@@ -35,7 +35,7 @@ fn with_grants(declarations: &str, body: &str) -> String {
     format!(
         "{IMPORTS}{declarations}test \"grants\"\n  takes {{world: TestWorld}}\n  \
          performs {{TestWorld}}\n  do\n    \
-         let {{readText: reader list: lister}} be await TestWorld.directory(world) \
+         let {{readText = reader list = lister}} be await TestWorld.directory(world) \
          endlet\n    {body}\nendtest\n"
     )
 }
@@ -93,8 +93,8 @@ fn a_record_and_a_list_that_hold_a_grant_are_not_encodable() -> Result<(), Strin
         both(
             &source,
             call,
-            "{held: reader n: 1i32}",
-            "{held: reader n: 1i32}"
+            "{held = reader n = 1i32}",
+            "{held = reader n = 1i32}"
         )
     );
     let call = "assert.equal([lister] [lister lister])";
@@ -154,9 +154,9 @@ fn a_result_of_a_grant_read_is_encodable() -> Result<(), String> {
     let source = format!(
         "{IMPORTS}use @std.fs.RelativePath enduse\n\n\
          test \"read\"\n  takes {{world: TestWorld}}\n  performs {{TestWorld DirReadText}}\n  \
-         do\n    let Result.ok(value: path) be RelativePath([\"a.txt\"]) endlet\n    \
-         let {{readText: reader}} be await TestWorld.directory(world files: [path: \"A\"]) \
-         endlet\n    assert.equal(Result.ok(value: \"A\") await DirReadText.read(reader path))\n\
+         do\n    let Result.ok(value = path) be RelativePath([\"a.txt\"]) endlet\n    \
+         let {{readText = reader}} be await TestWorld.directory(world files = [path = \"A\"]) \
+         endlet\n    assert.equal(Result.ok(value = \"A\") await DirReadText.read(reader path))\n\
          endtest\n"
     );
     assert_eq!(test_faults(&source)?, []);
@@ -254,7 +254,7 @@ fn a_default_whose_type_holds_a_grant_is_not_constant() {
         ("Option(DirReadText)", "Option.none()"),
         ("List(DirReadText)", "[]"),
         ("{r: Option(DirReadText)}", "{r: Option.none()}"),
-        ("Dict(Str DirReadText)", "[:]"),
+        ("Dict(Str DirReadText)", "[=]"),
         ("Option(LogDir)", "Option.none()"),
         (
             "Option(Option(DirWriteText))",

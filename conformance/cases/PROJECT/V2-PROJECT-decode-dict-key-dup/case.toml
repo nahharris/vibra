@@ -14,4 +14,4 @@ verdict = "refuted"
 code = "@data.duplicateKey"
 level = "@error"
 source = "project.vibon"
-span = { start = 897, end = 902 }
+span = { start = 932, end = 937 }

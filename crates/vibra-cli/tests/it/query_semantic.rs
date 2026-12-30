@@ -16,7 +16,7 @@ const BROKEN: &str = "fn bad returns r: I32 do\n  return double(\"x\")\nendfn\n\
 
 const SHAPES: &str = "type Shape\n  case circle {radius: F64}\n  case empty\nendtype\n\n\
                       fn area takes {s: Shape} returns out: F64 do\n  return match s\n    \
-                      case Shape.circle(radius: r) r\n    case Shape.empty() 0.0f64\n  \
+                      case Shape.circle(radius = r) r\n    case Shape.empty() 0.0f64\n  \
                       endmatch\nendfn\n";
 
 const PLANS: &str = "proc log takes {n: I32} returns r: I32 do\n  return n\nendproc\n\n\

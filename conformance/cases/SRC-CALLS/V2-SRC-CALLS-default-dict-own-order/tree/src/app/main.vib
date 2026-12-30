@@ -12,7 +12,7 @@ type Key of U8
 endtype
 
 fn table
-  labelled {d: Dict(Key U8) be [Key(1u8): 1u8 Key(2u8): 2u8]}
+  labelled {d: Dict(Key U8) be [Key(1u8) = 1u8 Key(2u8) = 2u8]}
   returns r: Dict(Key U8)
   do
     return d

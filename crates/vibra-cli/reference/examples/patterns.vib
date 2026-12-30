@@ -10,7 +10,7 @@ fn sum
   takes {pair: {first: I32 second: I32}}
   returns total: I32
   do
-    let {first: f second: s} be pair endlet
+    let {first = f second = s} be pair endlet
     return I32.add(f s)
 endfn
 
@@ -21,7 +21,7 @@ fn area
     return match shape
       case Shape.dot()
         0i32
-      case Shape.box(width: w height: h)
+      case Shape.box(width = w height = h)
         I32.mul(w h)
     endmatch
 endfn

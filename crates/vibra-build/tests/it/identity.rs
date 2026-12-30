@@ -130,7 +130,7 @@ fn observe(
     let record = manifest::read(file).unwrap();
     let verified = manifest::verify(file, exe, "@app", triple).unwrap();
     assert_eq!(record.canonical(), verified);
-    let mut input = String::from("{format: @buildIdentity.v2");
+    let mut input = String::from("{format = @buildIdentity.v2");
     for field in [
         "toolchain",
         "revision",
@@ -155,7 +155,7 @@ fn observe(
     } else {
         "program"
     };
-    let outputs = format!(r#"[{{path: "{name}" digest: "{artifact}"}}]"#);
+    let outputs = format!(r#"[{{path = "{name}" digest = "{artifact}"}}]"#);
     assert_eq!(record.slice("outputs"), Some(outputs.as_str()));
     println!(
         "semantic {semantic} artifact {artifact} manifest {}",
@@ -197,7 +197,7 @@ fn build(
     let system = fs::read(archive(ArchiveProfile::System).unwrap()).unwrap();
     assert_eq!(record.archive_digest(), Some(digest(&system).as_str()));
     assert!(platform.contains(&format!(
-        r#"{{kind: @object digest: "{}"}}"#,
+        r#"{{kind = @object digest = "{}"}}"#,
         digest(&object)
     )));
     let descriptor = descriptor(&object);
@@ -253,7 +253,7 @@ fn build(
         .collect::<Vec<_>>()
         .join(" ");
     let registry = format!(
-        "{{major: {}u32 minor: {}u32 symbols: [{symbols}]}}",
+        "{{major = {}u32 minor = {}u32 symbols = [{symbols}]}}",
         descriptor.head.registry_major, descriptor.head.registry_minor,
     );
     assert_eq!(record.slice("registry"), Some(registry.as_str()));
@@ -342,18 +342,18 @@ fn link_fields(
     assert_eq!(record.slice("platform.options"), Some(options.as_str()));
     let mut inputs = vec![
         format!(
-            r#"{{kind: @object digest: "{}"}}"#,
+            r#"{{kind = @object digest = "{}"}}"#,
             digest(&fs::read(object).unwrap())
         ),
         format!(
-            r#"{{kind: @archive profile: @system digest: "{}"}}"#,
+            r#"{{kind = @archive profile = @system digest = "{}"}}"#,
             digest(&fs::read(archive).unwrap())
         ),
     ];
     assert!(!libraries.is_empty());
     for library in libraries {
         let arg = canonical_string(library.to_str().unwrap());
-        inputs.push(format!("{{kind: @library argument: {arg}}}"));
+        inputs.push(format!("{{kind = @library argument = {arg}}}"));
     }
     let expected = format!("[{}]", inputs.join(" "));
     assert_eq!(record.slice("platform.inputs"), Some(expected.as_str()));
@@ -394,11 +394,11 @@ impl Sample {
             platform = platform
                 .replace(&digest(&self.object), &digest(object))
                 .replace(
-                    &format!("runtimeAbi: {abi}u32"),
-                    &format!("runtimeAbi: {next}u32"),
+                    &format!("runtimeAbi = {abi}u32"),
+                    &format!("runtimeAbi = {next}u32"),
                 );
             assert!(platform.contains(&digest(object)));
-            assert!(platform.contains(&format!("runtimeAbi: {next}u32")));
+            assert!(platform.contains(&format!("runtimeAbi = {next}u32")));
         }
         if let Some(option) = extra {
             let Driver::Cc(settings) = profile.driver else {
@@ -409,9 +409,9 @@ impl Sample {
                 assert_eq!(actual, std::ffi::OsStr::new(named));
             }
             command.args.insert(at, option.into());
-            let options = format!("options: [\"{}\"]", settings.options.join("\" \""));
+            let options = format!("options = [\"{}\"]", settings.options.join("\" \""));
             let updated = format!(
-                "options: [\"{}\" \"{option}\"]",
+                "options = [\"{}\" \"{option}\"]",
                 settings.options.join("\" \"")
             );
             assert_eq!(platform.matches(&options).count(), 1);
@@ -644,9 +644,9 @@ fn bindings(project: &str) -> String {
     };
     let args = recipe("@args: ", " @notes: ");
     let notes = recipe("@notes: ", "]}] dependencies:");
-    let policy = digest(after("policy: ", " after:").as_bytes());
+    let policy = digest(after("policy = ", " after:").as_bytes());
     format!(
-        r#"[{{leaf: @args recipe: "{args}"}} {{leaf: @notes recipe: "{notes}" policy: "{policy}"}}]"#
+        r#"[{{leaf = @args recipe = "{args}"}} {{leaf = @notes recipe = "{notes}" policy = "{policy}"}}]"#
     )
 }
 

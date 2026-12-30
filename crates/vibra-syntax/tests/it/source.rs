@@ -97,10 +97,10 @@ fn use_plain() {
     assert_eq!(uses[0].name(), Some("io"));
     assert_eq!(
         tree_document(&document).unwrap(),
-        "{format: @tree.v2 root: {kind: @source children: [{kind: @use children: [\
-         {kind: @reservedWord text: \"use\"} {kind: @whitespace text: \" \"} \
-         {kind: @atom text: \"@std.io\"} {kind: @whitespace text: \" \"} \
-         {kind: @reservedWord text: \"enduse\"}]}]}}"
+        "{format = @tree.v2 root = {kind = @source children = [{kind = @use children = [\
+         {kind = @reservedWord text = \"use\"} {kind = @whitespace text = \" \"} \
+         {kind = @atom text = \"@std.io\"} {kind = @whitespace text = \" \"} \
+         {kind = @reservedWord text = \"enduse\"}]}]}}"
     );
 }
 

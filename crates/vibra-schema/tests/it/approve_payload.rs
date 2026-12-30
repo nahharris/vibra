@@ -30,7 +30,7 @@ fn bindings() -> Vec<PresentedBindingDocument> {
                 seed: digest('1'),
             },
             provider: "@host.env.args".to_owned(),
-            resource: "{kind: @processArguments}".to_owned(),
+            resource: "{kind = @processArguments}".to_owned(),
             source: None,
             policy: String::new(),
             terms: None,
@@ -44,11 +44,11 @@ fn bindings() -> Vec<PresentedBindingDocument> {
                 seed: digest('2'),
             },
             provider: "@host.fs.directory".to_owned(),
-            resource: "{kind: @argumentPath index: 0u64 source: @args}".to_owned(),
+            resource: "{kind = @argumentPath index = 0u64 source = @args}".to_owned(),
             source: Some("@args".to_owned()),
             policy: digest('3'),
             terms: Some(
-                "{format: @scopePolicy.v1 family: @filesystem expression: {kind: @none}}"
+                "{format = @scopePolicy.v1 family = @filesystem expression = {kind = @none}}"
                     .to_owned(),
             ),
             limits: Some(RecipeLimits {

@@ -1,4 +1,4 @@
-fn main returns r: {U8 U8} do let f: Fn({Cell extra: U8} U8) be Pad.wide endlet return {f(Cell(1u8)) f(Cell(1u8) extra: 7u8)} endfn
+fn main returns r: {U8 U8} do let f: Fn({Cell extra: U8} U8) be Pad.wide endlet return {f(Cell(1u8)) f(Cell(1u8) extra = 7u8)} endfn
 
 interface Pad
   fn pad
