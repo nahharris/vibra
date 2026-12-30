@@ -29,14 +29,14 @@ fn vector_parts() -> ClaimParts {
     }
 }
 
-/// `V2-TOOL-claim-vector`: 436 canonical bytes, their first and last bytes,
+/// `V2-TOOL-claim-vector`: 457 canonical bytes, their first and last bytes,
 /// and the identity of the chapter. The vector is a `proc` and holds no
 /// `representationAccess`, so renaming that field changed neither.
 #[test]
 fn the_claim_vector() {
     let record = ClaimRecord::new(&vector_parts()).expect("the vector is a claim");
     let bytes = record.canonical_bytes();
-    assert_eq!(bytes.len(), 436, "{bytes}");
+    assert_eq!(bytes.len(), 457, "{bytes}");
     assert!(
         bytes.starts_with("{format = @claim.v2 declaration = \"sha256:213e"),
         "{bytes}"
@@ -47,7 +47,7 @@ fn the_claim_vector() {
     );
     assert_eq!(
         record.identity(),
-        "sha256:ee7305039b18bffa7745b5a96ed3790419bb8d26782a75558a3c5a354004302a"
+        "sha256:cb751abac030a18afb8628a850b862ce120c4b3b75ff79fa05334a9e5430505d"
     );
 }
 
@@ -71,9 +71,9 @@ fn atk_claim_record_is_schema_typed() {
     );
     assert_eq!(
         record.identity(),
-        "sha256:ee7305039b18bffa7745b5a96ed3790419bb8d26782a75558a3c5a354004302a"
+        "sha256:cb751abac030a18afb8628a850b862ce120c4b3b75ff79fa05334a9e5430505d"
     );
-    let unknown = reversed.replace("guards: []", "guards: [] doc: \"d\"");
+    let unknown = reversed.replace("guards = []", "guards = [] doc = \"d\"");
     assert!(ClaimRecord::decode(unknown.as_bytes()).is_err());
     let mistyped = reversed.replace("kind = @proc", "kind = \"proc\"");
     assert!(ClaimRecord::decode(mistyped.as_bytes()).is_err());
@@ -1036,9 +1036,9 @@ mod fix_identity {
         let (_b, second) = tree("ri10-fields-b", &user("{id: I32 name: Str}"));
         assert_ne!(first.claim("", "User"), second.claim("", "User"));
         let bytes = first.record("@app.main", "", "User").canonical_bytes();
-        assert!(bytes.contains("order: [\"name\" \"id\"]"), "{bytes}");
+        assert!(bytes.contains("order = [\"name\" \"id\"]"), "{bytes}");
         let bytes = second.record("@app.main", "", "User").canonical_bytes();
-        assert!(bytes.contains("order: [\"id\" \"name\"]"), "{bytes}");
+        assert!(bytes.contains("order = [\"id\" \"name\"]"), "{bytes}");
     }
 
     /// RI-10, `V2-TOOL-fix-identity-case-order`: the order of the cases
@@ -1070,11 +1070,11 @@ mod fix_identity {
         );
         assert_ne!(first.claim("", "Shape"), third.claim("", "Shape"));
         let bytes = first.record("@app.main", "", "Shape").canonical_bytes();
-        assert!(bytes.contains("order: [\"circle\" \"square\"]"), "{bytes}");
+        assert!(bytes.contains("order = [\"circle\" \"square\"]"), "{bytes}");
         let bytes = first
             .record("@app.main", "Shape", "square")
             .canonical_bytes();
-        assert!(bytes.contains("order: [\"side\" \"tag\"]"), "{bytes}");
+        assert!(bytes.contains("order = [\"side\" \"tag\"]"), "{bytes}");
     }
 
     /// The type of RI-11 with the member `scale` written with `default`,

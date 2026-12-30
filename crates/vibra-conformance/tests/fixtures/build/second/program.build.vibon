@@ -87,12 +87,12 @@
     bindings = [
       {
         leaf = @notes
-        recipe = "sha256:cc04a4289e461c462862713fedef7c25c80f99cd9501967f4b7ab1427a5ab047"
-        policy = "sha256:7c5a3b882cc9519c712c1bc358509980e5278c00c8e146869f454cbaf61d2b2f"
+        recipe = "sha256:f84f87e26cf9b2da59c836e2d657f11d34a9aa4f0eaa38738edcb0c057c43cc3"
+        policy = "sha256:58c114444e78302a9bd01ba2d7b6fcca3f796881a634d2694999fba729093797"
       }
       {
         leaf = @out
-        recipe = "sha256:c04d73b45a27fb886443acf450affe9dabbb976b10970e5fbcb0728e6d591fcb"
+        recipe = "sha256:bc9cfe0bf5e2ac24425de837e768594f0b6e88f4fb2964e74466e3c151e6e0a2"
       }
     ]
   }
@@ -133,6 +133,6 @@
       digest = "sha256:8c894994dbdcfdaa1ecb01e12b4306f4ec28f337a8b14ef089ea5cbad99aed51"
     }
   ]
-  semanticIdentity = "sha256:50184e20a55a0db0f05ee494cdf8a0f1229a2df00c794573eacb19a915956190"
+  semanticIdentity = "sha256:b4c9e40ce506e244819fea94a3014a26beb6678fe1483cdcd7abc32faa82ac72"
   artifactIdentity = "sha256:8c894994dbdcfdaa1ecb01e12b4306f4ec28f337a8b14ef089ea5cbad99aed51"
 }

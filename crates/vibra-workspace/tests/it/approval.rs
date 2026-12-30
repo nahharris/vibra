@@ -136,7 +136,7 @@ const EXAMPLE: &str = r#"{
   format = @approval.v2
   target = @hello
   entry = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-  claim = "sha256:ee7305039b18bffa7745b5a96ed3790419bb8d26782a75558a3c5a354004302a"
+  claim = "sha256:cb751abac030a18afb8628a850b862ce120c4b3b75ff79fa05334a9e5430505d"
   bindings = [
     {
       leaf = @out
@@ -163,7 +163,7 @@ const EXAMPLE: &str = r#"{
 const EXAMPLE_CANONICAL: &str = concat!(
     r#"{format = @approval.v2 target = @hello "#,
     r#"entry: "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad" "#,
-    r#"claim: "sha256:ee7305039b18bffa7745b5a96ed3790419bb8d26782a75558a3c5a354004302a" "#,
+    r#"claim: "sha256:cb751abac030a18afb8628a850b862ce120c4b3b75ff79fa05334a9e5430505d" "#,
     r#"bindings = [{leaf = @out recipe = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"}] "#,
     r#"files = [{sourceId = "project.vibon" digest = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"} "#,
     r#"{sourceId = "tests/main.vib" digest = "sha256:65c20520d3bde9ee2d53288d20df389fec9bce119c15722e95628d3005cf220f"}] "#,

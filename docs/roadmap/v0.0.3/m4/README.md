@@ -79,7 +79,7 @@ No implementation starts before the specification and M3 prerequisites.
 | Step | Package | Guide | Blocked by | Status | PR and merge |
 | --- | --- | --- | --- | --- | --- |
 | 01 | Syntax | [Freeze the grammar and independent examples](steps/01.md) | — | in progress | — |
-| 02 | Data | [Round-trip source data and VIBON](steps/02.md) | 01 | not started | — |
+| 02 | Data | [Round-trip source data and VIBON](steps/02.md) | 01 | in progress | [Local checks](data-checks.md) |
 | 03 | Calls | [Apply values and types in one direction](steps/03.md) | 02 | not started | — |
 | 04 | Forms | [Bind and branch with typed closers](steps/04.md) | 03 | not started | — |
 | 05 | Agents | [Teach and repair unseen programs](steps/05.md) | 04 | not started | — |

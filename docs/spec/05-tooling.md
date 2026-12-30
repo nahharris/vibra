@@ -752,7 +752,7 @@ The `toolchain` record is a `@toolchain.v2` document:
   version = "0.0.3"
   grammar = "sourceV2"
   checker = "staticV2"
-  stdlib = "sha256:b0a01b9ed7965e19c20623df7700a40bbbfc397bcd89afbb80d432f9e27df3f7"
+  stdlib = "sha256:2d889f161507c96df825a62b37385cb1e4791aa628778a77454880941a8588aa"
   drivers = "systemV2"
   policy = "scopePolicyV1"
   registry = {major = 2u32 minor = 0u32}
@@ -870,8 +870,8 @@ Test vectors. Both hash the record's canonical bytes: one line, with no
 trailing newline. The records are shown laid out for reading. The vectors
 test the framing and the serialization only; their identities are
 placeholders and their lists are not those of a real program. The claim
-record below has 436 canonical bytes and hashes to
-`sha256:ee7305039b18bffa7745b5a96ed3790419bb8d26782a75558a3c5a354004302a`:
+record below has 457 canonical bytes and hashes to
+`sha256:cb751abac030a18afb8628a850b862ce120c4b3b75ff79fa05334a9e5430505d`:
 
 ```vibon
 {
@@ -902,9 +902,9 @@ record below has 436 canonical bytes and hashes to
 ```
 
 Its canonical bytes begin `{format = @claim.v2 declaration = "sha256:213e`
-and end `implementations: [] targets: []}`. The witness record below has
-255 canonical bytes and hashes to
-`sha256:9076ce3d767feabf024770671dd09ada2af942a348e3deea2e860f9e4728e326`:
+and end `implementations = [] targets = []}`. The witness record below has
+263 canonical bytes and hashes to
+`sha256:f9f075baf6ef2b83d2264aec3b41617b3baea8bd58c1c5b8bdc26adbbd3a200e`:
 
 ```vibon
 {
@@ -970,7 +970,7 @@ digests are placeholders:
   format = @approval.v2
   target = @hello
   entry = "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
-  claim = "sha256:ee7305039b18bffa7745b5a96ed3790419bb8d26782a75558a3c5a354004302a"
+  claim = "sha256:cb751abac030a18afb8628a850b862ce120c4b3b75ff79fa05334a9e5430505d"
   bindings = [
     {
       leaf = @out

@@ -56,10 +56,10 @@ pub(crate) const FIRST: Vector = Vector {
     executable: include_bytes!("../fixtures/build/first/program.exe"),
     manifest: include_bytes!("../fixtures/build/first/program.build.vibon"),
     executable_digest: "sha256:c4eb738fc8fbb6120ed9e3e539dde0bfef83ed892ae22c5fad2da161fc050412",
-    manifest_digest: "sha256:831cf15a3d8ddda1675b9b1b38411bb4e700636ef20b3291f9197f2454be7af7",
-    canonical_digest: "sha256:1de77dc32989d36942a0b3f829dd80596ed4435edf6764a1da7b39251933147a",
+    manifest_digest: "sha256:faf78a52b86056e08b1870f7baa6e6a9680117a2959cb0a01995d3647bc30149",
+    canonical_digest: "sha256:4d3aa360e3900946e12e8b310f9807799179e6881fdcb9b5cbfd039786932bfc",
     revision: "sha256:c017fb5445c251e6a68139630a989ef4f8ec0c49551b8690bb57ea613faafaa0",
-    semantic_identity: "sha256:4368c09a5404d3854f60291b424417ad5e35b404cefe49dd1565c8ede67ccecc",
+    semantic_identity: "sha256:122878e9e68e6c8d16916c51155843a820efbb2e59991fb23dd3d2810a7ab5b3",
     approved: true,
 };
 
@@ -70,10 +70,10 @@ pub(crate) const SECOND: Vector = Vector {
     executable: include_bytes!("../fixtures/build/second/program.exe"),
     manifest: include_bytes!("../fixtures/build/second/program.build.vibon"),
     executable_digest: "sha256:8c894994dbdcfdaa1ecb01e12b4306f4ec28f337a8b14ef089ea5cbad99aed51",
-    manifest_digest: "sha256:a6b5e3afa689fb503c8b59ae29e37a56daa4deeb75c365b608ac54dd29916881",
-    canonical_digest: "sha256:2802779ee70e89ad0dbf0bbcc91a898e7f4b7b1ad8f62e1e1bc767fa3febbce1",
+    manifest_digest: "sha256:eb57edf8205b0d73d67d7eb66e5ac1ebcbe566cabbde9c1c125dc8b6e762c689",
+    canonical_digest: "sha256:943c5e86cbf689a96c4ed4a8fc4ce08ce59fcb08c41dd21e25ea01c7678b629d",
     revision: "sha256:b310c69b3d11ec1e73f5eacd3ebd1a3543db05ddd7a0ab504042f40aa19d8a05",
-    semantic_identity: "sha256:50184e20a55a0db0f05ee494cdf8a0f1229a2df00c794573eacb19a915956190",
+    semantic_identity: "sha256:b4c9e40ce506e244819fea94a3014a26beb6678fe1483cdcd7abc32faa82ac72",
     approved: false,
 };
 

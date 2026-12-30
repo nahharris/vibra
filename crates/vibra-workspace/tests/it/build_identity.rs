@@ -51,7 +51,7 @@ pub(crate) const SOURCE: &str = concat!(
     "  returns outcome: Option(ExitCode)\n",
     "  requires isCode(code 0u8) else Option.none()\n",
     "  do\n",
-    "    return Option.some(value: code)\n",
+    "    return Option.some(value = code)\n",
     "endfn\n",
     "\n",
     "fn finished\n",
@@ -69,7 +69,7 @@ pub(crate) const SOURCE: &str = concat!(
     "  requires wanted else ExitCode(7u8)\n",
     "  performs {DirReadText}\n",
     "  do\n",
-    "    let Result.ok(value: _) be await DirReadText.read(notes at) else\n",
+    "    let Result.ok(value = _) be await DirReadText.read(notes at) else\n",
     "      return ExitCode(3u8)\n",
     "    endlet\n",
     "    return ExitCode(0u8)\n",
@@ -80,14 +80,14 @@ pub(crate) const SOURCE: &str = concat!(
     "  returns code: ExitCode\n",
     "  performs {DirReadText}\n",
     "  do\n",
-    "    let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet\n",
+    "    let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet\n",
     "    let plan be readOnce(notes at true) endlet\n",
     "    let first be await plan endlet\n",
-    "    let Option.some(value: _) be passed(first) else\n",
+    "    let Option.some(value = _) be passed(first) else\n",
     "      return first\n",
     "    endlet\n",
     "    let second be await plan endlet\n",
-    "    let Option.some(value: _) be passed(second) else\n",
+    "    let Option.some(value = _) be passed(second) else\n",
     "      return second\n",
     "    endlet\n",
     "    return finished(0u8)\n",
@@ -141,7 +141,7 @@ pub(crate) fn hash(bytes: &[u8]) -> String {
 // form. The two seeds use chapter 02's declaration framing, independently
 // of the checked entry. The toolchain and revision use chapter 05.
 fn expected(source: &str, project: &str, symbols: &str) -> String {
-    let toolchain = r#"{format = @toolchain.v2 version = "0.0.3" grammar = "sourceV2" checker = "staticV2" stdlib = "sha256:b0a01b9ed7965e19c20623df7700a40bbbfc397bcd89afbb80d432f9e27df3f7" drivers = "systemV2" policy = "scopePolicyV1" registry = {major = 2u32 minor = 0u32}}"#;
+    let toolchain = r#"{format = @toolchain.v2 version = "0.0.3" grammar = "sourceV2" checker = "staticV2" stdlib = "sha256:2d889f161507c96df825a62b37385cb1e4791aa628778a77454880941a8588aa" drivers = "systemV2" policy = "scopePolicyV1" registry = {major = 2u32 minor = 0u32}}"#;
     let revision = framed(
         "vibraWorkspaceRevisionV2",
         Some(3),
@@ -168,10 +168,10 @@ fn expected(source: &str, project: &str, symbols: &str) -> String {
     let fs = seed("@std.fs", "DirReadText");
     let digest = hash(source.as_bytes());
     let grants = project
-        .split_once(" grants: ")
+        .split_once(" grants = ")
         .unwrap()
         .1
-        .split_once("}] dependencies:")
+        .split_once("}] dependencies =")
         .unwrap()
         .0;
     format!(
@@ -213,7 +213,7 @@ fn atk_build_identity_platform_independent() {
     let built = fixture(PROJECT, SOURCE);
     assert_eq!(
         built.semantic_identity,
-        "sha256:6c8f77c58dd7dd453f6c2af470dd9f639c1abdeb58f994e7a96028220ce063f0"
+        "sha256:ad045dd3b2b6198b1957c752603ecc471ba6f44dc9982daad91e5eed46798d27"
     );
 }
 
@@ -387,7 +387,7 @@ fn changed(
 fn atk_build_identity_moves_with_source() {
     let base = fixture(PROJECT, SOURCE);
     let source = SOURCE.replace("a.txt", "b.txt");
-    let recipe = PROJECT.replace("index: 0u64", "index: 1u64");
+    let recipe = PROJECT.replace("index = 0u64", "index = 1u64");
     changed(&base, PROJECT, &source, BOTH);
     changed(&base, &recipe, SOURCE, BOTH);
 
@@ -399,8 +399,8 @@ fn atk_build_identity_moves_with_source() {
     // Widen only the entry row. The admission ceiling already names both
     // operations, and the entry still reaches just the file read.
     let wider = SOURCE.replace(
-        "performs {DirReadText}\n  do\n    let Result.ok(value: at)",
-        "performs {DirReadText EnvReadArgs}\n  do\n    let Result.ok(value: at)",
+        "performs {DirReadText}\n  do\n    let Result.ok(value = at)",
+        "performs {DirReadText EnvReadArgs}\n  do\n    let Result.ok(value = at)",
     );
     let widened = changed(&unread, &fixed, &wider, READS);
     let reachable = wider.replace(
@@ -440,7 +440,7 @@ fn ceiling_and_grants_use_schema_order_and_unused_operations_have_no_symbol() {
     );
     let original_fields = expected(SOURCE, PROJECT, BOTH);
     let fields = original_fields.split_once(" target = ").unwrap().1.replace(
-        "] grants: ",
+        "] grants = ",
         &format!(" {{path = @std.io.StdoutText seed = \"{seed}\"}}] grants = "),
     );
     assert_eq!(built.record.split_once(" target = ").unwrap().1, fields);
@@ -502,7 +502,7 @@ fn q24_each_library_hashes_its_captured_tree_only() {
 
 #[test]
 fn sources_follow_the_selected_binary_and_its_local_imports_only() {
-    let project = PROJECT.replace("] dependencies:", r#" {name = @other kind = @bin root = "src/other" entry = @other.main.main effects = [] grants = [=]} {name = @helper kind = @lib root = "src/helper"}] dependencies ="#);
+    let project = PROJECT.replace("] dependencies =", r#" {name = @other kind = @bin root = "src/other" entry = @other.main.main effects = [] grants = [=]} {name = @helper kind = @lib root = "src/helper"}] dependencies ="#);
     let main = "use @std.process.ExitCode enduse\nuse @helper.result enduse\nproc main takes {} returns code: ExitCode performs {} do return ExitCode(result.value()) endproc\n";
     let library = "fn value returns n: U8 visibility @public do return 0u8 endfn\n";
     let tree = TempDir::project(

@@ -1183,7 +1183,7 @@ relations hold for the executable whose bytes are the ASCII text
 claim, witness, launch record, origin table, object, and archive digests are
 synthetic, its closure and settings are shortened, and its pins are those of
 no release. Its manifest digest is
-`sha256:831cf15a3d8ddda1675b9b1b38411bb4e700636ef20b3291f9197f2454be7af7`.
+`sha256:faf78a52b86056e08b1870f7baa6e6a9680117a2959cb0a01995d3647bc30149`.
 
 ```vibon
 {
@@ -1275,7 +1275,7 @@ no release. Its manifest digest is
     bindings = [
       {
         leaf = @notes
-        recipe = "sha256:cc04a4289e461c462862713fedef7c25c80f99cd9501967f4b7ab1427a5ab047"
+        recipe = "sha256:f84f87e26cf9b2da59c836e2d657f11d34a9aa4f0eaa38738edcb0c057c43cc3"
         policy = "sha256:58c114444e78302a9bd01ba2d7b6fcca3f796881a634d2694999fba729093797"
       }
       {
@@ -1325,7 +1325,7 @@ no release. Its manifest digest is
       digest = "sha256:c4eb738fc8fbb6120ed9e3e539dde0bfef83ed892ae22c5fad2da161fc050412"
     }
   ]
-  semanticIdentity = "sha256:4368c09a5404d3854f60291b424417ad5e35b404cefe49dd1565c8ede67ccecc"
+  semanticIdentity = "sha256:122878e9e68e6c8d16916c51155843a820efbb2e59991fb23dd3d2810a7ab5b3"
   artifactIdentity = "sha256:c4eb738fc8fbb6120ed9e3e539dde0bfef83ed892ae22c5fad2da161fc050412"
 }
 ```

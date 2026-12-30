@@ -678,14 +678,14 @@ fn vector_record() -> WitnessRecord {
 fn atk_witness_vector_framing() {
     let vector = vector_record();
     let bytes = vector.canonical_bytes();
-    assert_eq!(bytes.len(), 255);
+    assert_eq!(bytes.len(), 263);
     assert!(
         bytes.starts_with("{format = @witness.v2 members = [{path = @hello.main.main")
     );
     assert!(bytes.ends_with("uses = [] choices = []}] dependencies = []}"));
     assert_eq!(
         vector.identity(),
-        "sha256:9076ce3d767feabf024770671dd09ada2af942a348e3deea2e860f9e4728e326"
+        "sha256:f9f075baf6ef2b83d2264aec3b41617b3baea8bd58c1c5b8bdc26adbbd3a200e"
     );
     let read =
         WitnessRecord::decode(None, bytes.as_bytes()).expect("the vector decodes");
