@@ -102,12 +102,12 @@ fn host_identities(root: &Path) -> Identities {
 }
 
 const FACTS: &str = "interface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\nendinterface\n\n\
-type Memory of {lines: List(Str)}\n  impl Log\n    proc append takes {log: Self entry: Str} returns done: Void do\n      return void\n    endproc\n  endimpl\nendtype\n\n\
-fn safe\n  takes {x: I32}\n  returns r: Result(I32 Str)\n  requires Ordered.greater(x 0i32)\n  do\n    return Result.ok(value = I32.add(x 1i32))\nendfn\n\n\
-proc note takes {m: Memory} returns done: Void performs {Log} do\n  return await Log.append(m \"x\")\nendproc\n";
+type Memory of {lines: (List Str)}\n  impl Log\n    proc append takes {log: Self entry: Str} returns done: Void do\n      return void\n    endproc\n  endimpl\nendtype\n\n\
+fn safe\n  takes {x: I32}\n  returns r: (Result I32 Str)\n  requires (Ordered.greater x 0i32)\n  do\n    return (Result.ok value = (I32.add x 1i32))\nendfn\n\n\
+proc note takes {m: Memory} returns done: Void performs {Log} do\n  return await (Log.append m \"x\")\nendproc\n";
 
 const BROKEN: &str = "interface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\nendinterface\n\n\
-fn bad returns r: I32 do\n  return I32.add(\"x\" 1i32)\nendfn\n\n\
+fn bad returns r: I32 do\n  return (I32.add \"x\" 1i32)\nendfn\n\n\
 proc rejected takes {log: Log} returns done: Void performs {Log} do\n  return 1i32\nendproc\n";
 
 /// `V2-TOOL-index-round-trip`: the JSON form of the example's index,
@@ -272,7 +272,7 @@ fn a_reference_beside_an_error_keeps_its_target() {
     assert!(matches!(get(add, "to"), Json::String(_)), "{add}");
 
     let unresolved =
-        "fn lost returns r: I32 do\n  return I32.add(missing() 1i32)\nendfn\n";
+        "fn lost returns r: I32 do\n  return (I32.add (missing) 1i32)\nendfn\n";
     let tree = TempDir::project(
         "index-beside-name",
         LIBRARY,
@@ -360,9 +360,9 @@ interface Source\n  type Item endtype\n  fn first takes {value: Self} returns it
 /// chooses `choice` as the `Item` of `Source`.
 fn feed(label: &str, choice: &str) -> TempDir {
     let text = format!(
-        "{FEED}type Box of I32\n  impl Feed(U8)\n    fn take takes {{value: Self item: U8}} returns r: I32 do return 1i32 endfn\n  endimpl\n  \
-impl Feed(Str)\n    fn take takes {{value: Self item: Str}} returns r: I32 do return 2i32 endfn\n  endimpl\n  \
-impl Source\n    type Item of {choice} endtype\n    fn first takes {{value: Self}} returns item: Item do return Box.first(value) endfn\n  endimpl\nendtype\n"
+        "{FEED}type Box of I32\n  impl (Feed U8)\n    fn take takes {{value: Self item: U8}} returns r: I32 do return 1i32 endfn\n  endimpl\n  \
+impl (Feed Str)\n    fn take takes {{value: Self item: Str}} returns r: I32 do return 2i32 endfn\n  endimpl\n  \
+impl Source\n    type Item of {choice} endtype\n    fn first takes {{value: Self}} returns item: Item do return (Box.first value) endfn\n  endimpl\nendtype\n"
     );
     TempDir::project(label, LIBRARY, &[("src/app/main.vib", &text)])
 }
@@ -529,7 +529,7 @@ fn a_module_has_no_access_and_no_facts() {
     assert_eq!(
         get(module, "text"),
         &Json::string(
-            "use @std.process.ExitCode proc main returns code: ExitCode do return ExitCode(0u8) endproc"
+            "use @std.process.ExitCode proc main returns code: ExitCode do return (ExitCode 0u8) endproc"
         )
     );
 }
@@ -589,7 +589,7 @@ const NO_BODY: &str = "interface Source\n  type Item endtype\n  fn first takes {
 proc emit takes {value: Self} returns done: Void endproc\nendinterface\n\n\
 type Shape\n  case circle {r: I32}\n  case dot\nendtype\n\n\
 fn seven returns n: I32 do return 7i32 endfn\n\n\
-let answer: I32 be seven() endlet\n";
+let answer: I32 be (seven) endlet\n";
 
 /// RB-10, `V2-TOOL-fix-index-no-body`: a declaration with no body has no
 /// body side. The interface, its associated type, its abstract `fn` and

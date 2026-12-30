@@ -38,8 +38,7 @@ fn summary(
     )
 }
 
-const DOUBLE: &str =
-    "fn twice takes {n: I32} returns r: I32 do\n  // note\n  return double(n)\nendfn\n";
+const DOUBLE: &str = "fn twice takes {n: I32} returns r: I32 do\n  // note\n  return (double n)\nendfn\n";
 
 #[test]
 fn inside_a_token_the_leaf_is_selected() {
@@ -174,7 +173,7 @@ fn an_offset_past_the_end_or_inside_a_character_is_refused() {
 
 #[test]
 fn a_takes_brace_holds_patterns_before_each_colon_and_types_after() {
-    let text = "fn pick takes {Pair(a b): Pair(I32 I32) c: {I32 Str}} labelled {k: Fn({I32} Bool) be f} returns r: Proc({Str} Void {DirWrite}) do return r endfn\n";
+    let text = "fn pick takes {(Pair a b): (Pair I32 I32) c: {I32 Str}} labelled {k: (Fn {I32} Bool) be f} returns r: (Proc {Str} Void {DirWrite}) do return r endfn\n";
     let document = source(text);
     let category = |needle: &str, nth: usize| {
         record(&document, offset_of(text, needle, nth, 0)).category()
@@ -199,7 +198,7 @@ fn a_takes_brace_holds_patterns_before_each_colon_and_types_after() {
 
 #[test]
 fn a_body_holds_expressions_and_its_let_and_case_patterns() {
-    let text = "fn f takes {x: Option(I32)} returns r: I32 do\n  let Some(v): I32 be g(k = x) else return 0i32 endlet\n  match x case Some(y) return y endmatch\nendfn\n";
+    let text = "fn f takes {x: (Option I32)} returns r: I32 do\n  let (Some v): I32 be (g k = x) else return 0i32 endlet\n  match x case (Some y) return y endmatch\nendfn\n";
     let document = source(text);
     let category = |needle: &str, nth: usize| {
         record(&document, offset_of(text, needle, nth, 0)).category()
@@ -219,7 +218,7 @@ fn a_body_holds_expressions_and_its_let_and_case_patterns() {
 
 #[test]
 fn declarations_attributes_guards_and_rows() {
-    let text = "let limit: Option(I32) visibility @public be Some(3i32) endlet\n\ntype Box of {n: I32}\n  doc \"A box.\"\n  impl Show\n    fn show takes {b: Self} returns t: Str do return \"\" endfn\n  endimpl\nendtype\n\nproc p(T) takes {line: Str} returns r: Void given {T: Show} requires ok(line) performs {DirReadText} do return void endproc\n";
+    let text = "let limit: (Option I32) visibility @public be (Some 3i32) endlet\n\ntype Box of {n: I32}\n  doc \"A box.\"\n  impl Show\n    fn show takes {b: Self} returns t: Str do return \"\" endfn\n  endimpl\nendtype\n\nproc p(T) takes {line: Str} returns r: Void given {T: Show} requires (ok line) performs {DirReadText} do return void endproc\n";
     let document = source(text);
     let category = |needle: &str, nth: usize| {
         record(&document, offset_of(text, needle, nth, 0)).category()

@@ -3,7 +3,7 @@ fn main returns r: I32 do return 1i32 endfn
 fn needsU8(I)
   takes {x: I}
   returns r: Void
-  given {I: Iter(Item: U8)}
+  given {I: (Iter Item = U8)}
   do
     return void
 endfn
@@ -11,7 +11,7 @@ endfn
 fn outer(I)
   takes {x: I}
   returns r: Void
-  given {I: Iter(Item: U8)}
+  given {I: (Iter Item = U8)}
   do
-    return needsU8(x)
+    return (needsU8 x)
 endfn

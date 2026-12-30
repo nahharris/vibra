@@ -39,7 +39,7 @@ fn make
   returns token: Token
   visibility @public
   do
-    return Token(raw)
+    return (Token raw)
 endfn
 
 fn echo
@@ -55,7 +55,7 @@ fn read
   returns raw: U8
   visibility @public
   do
-    let Token(raw) be token endlet
+    let (Token raw) be token endlet
     return raw
 endfn
 ";
@@ -176,7 +176,7 @@ fn the_owner_builds_unwraps_and_matches_a_private_wrapper() {
           representation @private
         endtype
         fn sample returns r: Token do
-          return Token(7u8)
+          return (Token 7u8)
         endfn";
     holds(built, Value::Wrapper(Box::new(Value::U8(7))));
 
@@ -186,7 +186,7 @@ fn the_owner_builds_unwraps_and_matches_a_private_wrapper() {
           representation @private
         endtype
         fn sample returns r: U8 do
-          let Token(raw) be Token(7u8) endlet
+          let (Token raw) be (Token 7u8) endlet
           return raw
         endfn";
     holds(unwrapped, Value::U8(7));
@@ -197,8 +197,8 @@ fn the_owner_builds_unwraps_and_matches_a_private_wrapper() {
           representation @private
         endtype
         fn sample returns r: U8 do
-          return match Token(7u8)
-            case Token(raw) raw
+          return match (Token 7u8)
+            case (Token raw) raw
           endmatch
         endfn";
     holds(matched, Value::U8(7));
@@ -215,7 +215,7 @@ fn a_private_field_is_read_in_the_owner_and_public_or_omitted_stays_open() {
           representation @private
         endtype
         fn sample returns r: U8 do
-          return Point(x = 3u8 y = 9u8).x
+          return (Point x = 3u8 y = 9u8).x
         endfn";
     holds(field, Value::U8(3));
 
@@ -225,7 +225,7 @@ fn a_private_field_is_read_in_the_owner_and_public_or_omitted_stays_open() {
           representation @public
         endtype
         fn sample returns r: U8 do
-          let Token(raw) be Token(4u8) endlet
+          let (Token raw) be (Token 4u8) endlet
           return raw
         endfn";
     holds(public, Value::U8(4));
@@ -233,7 +233,7 @@ fn a_private_field_is_read_in_the_owner_and_public_or_omitted_stays_open() {
     let omitted = "
         type Token of U8 visibility @public endtype
         fn sample returns r: U8 do
-          let Token(raw) be Token(5u8) endlet
+          let (Token raw) be (Token 5u8) endlet
           return raw
         endfn";
     holds(omitted, Value::U8(5));
@@ -250,9 +250,9 @@ fn the_owner_builds_and_matches_a_private_variant() {
           case off
         endtype
         fn sample returns r: U8 do
-          return match Flag.on()
-            case Flag.on() 1u8
-            case Flag.off() 0u8
+          return match (Flag.on)
+            case (Flag.on) 1u8
+            case (Flag.off) 0u8
           endmatch
         endfn";
     holds(source, Value::U8(1));
@@ -267,7 +267,7 @@ fn a_factory_value_crosses_the_import_and_returns_unchanged() {
 use @app.model
 
 fn sample returns r: U8 do
-  return model.read(model.echo(model.make(7u8)))
+  return (model.read (model.echo (model.make 7u8)))
 endfn
 ";
     let program = agrees_pair(MODEL, main, Value::U8(7));
@@ -297,7 +297,7 @@ fn imported_private_uses_are_refused_before_lowering() {
 use @app.model
 
 fn sample returns r: U8 do
-  return model.read(model.Token(7u8))
+  return (model.read (model.Token 7u8))
 endfn
 
 fn later returns r: U8 do return 1u8 endfn
@@ -315,7 +315,7 @@ fn later returns r: U8 do return 1u8 endfn
 use @app.model
 
 fn sample returns r: U8 do
-  let model.Token(raw) be model.make(7u8) endlet
+  let (model.Token raw) be (model.make 7u8) endlet
   return raw
 endfn
 ",
@@ -332,8 +332,8 @@ endfn
 use @app.model
 
 fn sample returns r: U8 do
-  return match model.make(7u8)
-    case model.Token(raw) raw
+  return match (model.make 7u8)
+    case (model.Token raw) raw
   endmatch
 endfn
 ",
@@ -355,14 +355,14 @@ fn origin
   returns point: Point
   visibility @public
   do
-    return Point(x = 0u8 y = 0u8)
+    return (Point x = 0u8 y = 0u8)
 endfn
 ",
         "\
 use @app.model
 
 fn sample returns r: U8 do
-  return model.origin().x
+  return (model.origin).x
 endfn
 ",
     );
@@ -385,14 +385,14 @@ fn yes
   returns flag: Flag
   visibility @public
   do
-    return Flag.on()
+    return (Flag.on)
 endfn
 ",
         "\
 use @app.model
 
 fn sample returns r: model.Flag do
-  return model.Flag.on()
+  return (model.Flag.on)
 endfn
 ",
     );
@@ -418,7 +418,7 @@ fn read
   returns raw: U8
   visibility @public
   do
-    let Token(raw) be token endlet
+    let (Token raw) be token endlet
     return raw
 endfn
 ";
@@ -426,7 +426,7 @@ endfn
 use @app.model
 
 fn sample returns r: U8 do
-  return model.read(model.Token(4u8))
+  return (model.read (model.Token 4u8))
 endfn
 ";
     agrees_pair(public_model, public_main, Value::U8(4));
@@ -439,7 +439,7 @@ fn read
   returns raw: U8
   visibility @public
   do
-    let Token(raw) be token endlet
+    let (Token raw) be token endlet
     return raw
 endfn
 ";
@@ -447,7 +447,7 @@ endfn
 use @app.model
 
 fn sample returns r: U8 do
-  return model.read(model.Token(5u8))
+  return (model.read (model.Token 5u8))
 endfn
 ";
     agrees_pair(omitted_model, omitted_main, Value::U8(5));
@@ -468,7 +468,7 @@ type Other of U8
 endtype
 
 fn sample returns r: U8 do
-  return model.read(Other(7u8))
+  return (model.read (Other 7u8))
 endfn
 ",
     );
@@ -507,7 +507,7 @@ fn wrap
   returns dir: LogDir
   visibility @public
   do
-    return LogDir(writer)
+    return (LogDir writer)
 endfn
 ",
         "\
@@ -515,7 +515,7 @@ use @app.model
 use @std.fs.DirWriteText
 
 fn sample takes {writer: DirWriteText} returns r: model.LogDir do
-  return model.LogDir(writer)
+  return (model.LogDir writer)
 endfn
 ",
     );
@@ -536,7 +536,7 @@ fn lowering_emits_no_visibility_instruction() {
           representation @private
         endtype
         fn sample returns r: Token do
-          return Token(7u8)
+          return (Token 7u8)
         endfn";
     let program = holds(source, Value::Wrapper(Box::new(Value::U8(7))));
     let text = format!("{program}");
@@ -554,19 +554,19 @@ fn ingress_private_factory_checks_the_instantiated_representation() {
             let {_ flag} be raw endlet return flag
           endfn else 9u8
         endtype
-        fn make takes {flag: Bool} returns r: Result(Token(U8) U8)
+        fn make takes {flag: Bool} returns r: (Result (Token U8) U8)
           visibility @public
-          do return Token(4u8 flag) endfn
-        fn read takes {token: Token(U8)} returns r: U8
+          do return (Token 4u8 flag) endfn
+        fn read takes {token: (Token U8)} returns r: U8
           visibility @public
-          do let Token(n _) be token endlet return n endfn";
+          do let (Token n _) be token endlet return n endfn";
     for (flag, expected) in [("true", 4), ("false", 9)] {
         let main = format!(
             "use @app.model
              fn sample returns r: U8 do
                match model.make(Bool.{flag}())
-                 case Result.ok(value = t) return model.read(t)
-                 case Result.err(error = e) return e
+                 case (Result.ok value = t) return (model.read t)
+                 case (Result.err error = e) return e
                endmatch
              endfn"
         );

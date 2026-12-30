@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::support::{LIBRARY, TempDir, codes, envelope, envelope_in, run_in};
 
 const MATH: &str = "use @std.text as str enduse\n\n\
-fn double takes {x: I32} returns r: I32 do\n  return I32.add(x x)\nendfn\n";
+fn double takes {x: I32} returns r: I32 do\n  return (I32.add x x)\nendfn\n";
 
 const TWO: &str =
     "use @std.text as str enduse\n\nfn str returns r: I32 do\n  return 1i32\nendfn\n";
@@ -168,7 +168,7 @@ fn an_answer_validates_and_names_its_revision() {
 #[test]
 fn the_options_come_from_the_closed_table() {
     let module =
-        "fn double takes {x: I32} returns r: I32 do\n  return I32.add(x x)\nendfn\n";
+        "fn double takes {x: I32} returns r: I32 do\n  return (I32.add x x)\nendfn\n";
     let directory = TempDir::project(
         "cli-query-options",
         LIBRARY,

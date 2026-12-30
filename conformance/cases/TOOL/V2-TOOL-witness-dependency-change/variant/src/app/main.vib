@@ -1,7 +1,7 @@
 fn f
   returns n: I32
   do
-    return g()
+    return (g)
 endfn
 
 fn g

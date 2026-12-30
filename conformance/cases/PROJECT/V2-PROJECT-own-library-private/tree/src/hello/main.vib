@@ -9,6 +9,6 @@ proc main
   returns code: ExitCode
   performs {StdoutText}
   do
-    let _ be await StdoutText.write(out secret()) endlet
-    return ExitCode(0u8)
+    let _ be await (StdoutText.write out (secret)) endlet
+    return (ExitCode 0u8)
 endproc

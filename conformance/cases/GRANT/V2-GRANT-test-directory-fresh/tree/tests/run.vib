@@ -14,9 +14,9 @@ test "fresh"
   takes {world: TestWorld}
   performs {TestWorld DirReadText DirWriteText}
   do
-    let Result.ok(value = note) be RelativePath(["n.txt"]) endlet
-    let {writeText = writer} be await TestWorld.directory(world) endlet
-    let {readText = reader} be await TestWorld.directory(world) endlet
-    assert.equal(Result.ok(value = void) await DirWriteText.write(writer note "x"))
-    assert.equal(Result.err(error = FsError.notFound()) await DirReadText.read(reader note))
+    let (Result.ok value = note) be (RelativePath ["n.txt"]) endlet
+    let {writeText = writer} be await (TestWorld.directory world) endlet
+    let {readText = reader} be await (TestWorld.directory world) endlet
+    (assert.equal (Result.ok value = void) await (DirWriteText.write writer note "x"))
+    (assert.equal (Result.err error = (FsError.notFound)) await (DirReadText.read reader note))
 endtest

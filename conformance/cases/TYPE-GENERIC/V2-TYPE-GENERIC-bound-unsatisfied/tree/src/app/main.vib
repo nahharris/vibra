@@ -1,11 +1,11 @@
-fn main returns r: Str do return show(1i32) endfn
+fn main returns r: Str do return (show 1i32) endfn
 
 fn show(T)
   takes {v: T}
   returns r: Str
   given {T: Printable}
   do
-    return Printable.render(v)
+    return (Printable.render v)
 endfn
 interface Printable
   fn render

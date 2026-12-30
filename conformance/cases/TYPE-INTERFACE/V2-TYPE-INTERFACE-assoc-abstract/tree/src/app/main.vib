@@ -5,10 +5,10 @@ fn head(I)
   returns r: U8
   given {I: Iter}
   do
-    match Iter.next(it)
-      case Option.some(value = {item _})
+    match (Iter.next it)
+      case (Option.some value = {item _})
         return item
-      case Option.none()
+      case (Option.none)
         return 0u8
     endmatch
 endfn

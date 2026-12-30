@@ -6,4 +6,4 @@ use @std.io.StdinText
 
 use @std.io.StdoutText
 
-proc slurp takes {output: StdoutText} returns r: Result(Str IoError) performs {StdinText} do return await io.readAllText(output) endproc
+proc slurp takes {output: StdoutText} returns r: (Result Str IoError) performs {StdinText} do return await (io.readAllText output) endproc

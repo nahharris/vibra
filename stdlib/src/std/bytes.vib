@@ -5,7 +5,7 @@
 
 use @std.iter.compareLexicographic
 
-type Bytes of List(U8)
+type Bytes of (List U8)
   role @bytes
   visibility @public
   fn length
@@ -24,7 +24,7 @@ type Bytes of List(U8)
   endfn
   fn slice
     takes {value: Self start: U64 end: U64}
-    returns part: Option(Self)
+    returns part: (Option Self)
     visibility @public
     external @compiler
     symbol "bytes.slice"
@@ -42,20 +42,20 @@ type Bytes of List(U8)
       takes {left: Self right: Self}
       returns order: Ordering
       do
-        return compareLexicographic(left right)
+        return (compareLexicographic left right)
     endfn
   endimpl
   impl Iter
     type Item of U8 endtype
     fn next
       takes {value: Self}
-      returns step: Option({Item Self})
+      returns step: (Option {Item Self})
       do
-        let Bytes(items) be value endlet
-        let Option.some(value = {first rest}) be Iter.next(items) else
-          return Option.none()
+        let (Bytes items) be value endlet
+        let (Option.some value = {first rest}) be (Iter.next items) else
+          return (Option.none)
         endlet
-        return Option.some(value = {first Bytes(rest)})
+        return (Option.some value = {first (Bytes rest)})
     endfn
   endimpl
 endtype

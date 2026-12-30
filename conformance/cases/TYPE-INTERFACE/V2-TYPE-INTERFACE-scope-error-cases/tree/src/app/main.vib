@@ -5,15 +5,15 @@ fn name
   returns text: Str
   do
     match error
-      case policy.ScopeError.invalidPolicy()
+      case (policy.ScopeError.invalidPolicy)
         return "invalidPolicy"
-      case policy.ScopeError.unsupportedVersion()
+      case (policy.ScopeError.unsupportedVersion)
         return "unsupportedVersion"
-      case policy.ScopeError.policyTooComplex()
+      case (policy.ScopeError.policyTooComplex)
         return "policyTooComplex"
-      case policy.ScopeError.foreignRoot()
+      case (policy.ScopeError.foreignRoot)
         return "foreignRoot"
-      case policy.ScopeError.invalidPath()
+      case (policy.ScopeError.invalidPath)
         return "invalidPath"
     endmatch
 endfn

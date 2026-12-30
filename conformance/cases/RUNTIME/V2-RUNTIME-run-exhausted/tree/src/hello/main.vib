@@ -6,7 +6,7 @@ fn loop
   takes {n: I32}
   returns r: I32
   do
-    return I32.add(1i32 loop(n))
+    return (I32.add 1i32 (loop n))
 endfn
 
 proc main
@@ -14,7 +14,7 @@ proc main
   returns code: ExitCode
   performs {StdoutText}
   do
-    let _ be await StdoutText.write(out "hello\n") endlet
-    let _ be loop(0i32) endlet
-    return ExitCode(0u8)
+    let _ be await (StdoutText.write out "hello\n") endlet
+    let _ be (loop 0i32) endlet
+    return (ExitCode 0u8)
 endproc

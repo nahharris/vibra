@@ -3,7 +3,7 @@ interface Log
     takes {log: Self entry: Str}
     returns done: Void
   endproc
-  proc appendTwice takes {log: Self entry: Str} returns done: Void do let _ be Log.append(log entry) endlet return void endproc
+  proc appendTwice takes {log: Self entry: Str} returns done: Void do let _ be (Log.append log entry) endlet return void endproc
 endinterface
 
 interface Clock

@@ -9,6 +9,6 @@ type Counter of U8
     returns r: U8
     visibility @public
     do
-      return Counter.hidden()
+      return (Counter.hidden)
   endfn
 endtype

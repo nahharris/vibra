@@ -3,18 +3,18 @@ use @std.process.ExitCode
 use @std.io.StdoutText
 
 proc writeAll
-  takes {items: Iter(Item: Str) out: StdoutText}
+  takes {items: (Iter Item = Str) out: StdoutText}
   returns code: ExitCode
   performs {StdoutText}
   do
-    match Iter.next(items)
-      case Option.some(value = {first rest})
-        let Result.ok() be await StdoutText.write(out first) else
-          return ExitCode(1u8)
+    match (Iter.next items)
+      case (Option.some value = {first rest})
+        let (Result.ok) be await (StdoutText.write out first) else
+          return (ExitCode 1u8)
         endlet
-        return await writeAll(rest out)
-      case Option.none()
-        return ExitCode(0u8)
+        return await (writeAll rest out)
+      case (Option.none)
+        return (ExitCode 0u8)
     endmatch
 endproc
 
@@ -24,5 +24,5 @@ proc main
   performs {StdoutText}
   visibility @public
   do
-    return await writeAll(["alpha\n" "beta\n" "gamma\n"] out)
+    return await (writeAll ["alpha\n" "beta\n" "gamma\n"] out)
 endproc

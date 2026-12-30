@@ -11,7 +11,7 @@ type Key of {reader: DirReadText rank: I32}
       takes {left: Self right: Self}
       returns same: Bool
       do
-        return Equatable.equal(left.rank right.rank)
+        return (Equatable.equal left.rank right.rank)
     endfn
   endimpl
   impl Ordered
@@ -19,7 +19,7 @@ type Key of {reader: DirReadText rank: I32}
       takes {left: Self right: Self}
       returns order: Ordering
       do
-        return Ordered.compare(left.rank right.rank)
+        return (Ordered.compare left.rank right.rank)
     endfn
   endimpl
 endtype
@@ -27,10 +27,10 @@ test "equal"
   takes {world: TestWorld}
   performs {TestWorld}
   do
-    let {readText = reader} be await TestWorld.directory(world) endlet
-    let one be Key(reader = reader rank = 1i32) endlet
-    let same be Key(reader = reader rank = 1i32) endlet
-    let two be Key(reader = reader rank = 2i32) endlet
-    assert.true(Equatable.equal(one same))
-    assert.false(Equatable.equal(one two))
+    let {readText = reader} be await (TestWorld.directory world) endlet
+    let one be (Key reader = reader rank = 1i32) endlet
+    let same be (Key reader = reader rank = 1i32) endlet
+    let two be (Key reader = reader rank = 2i32) endlet
+    (assert.true (Equatable.equal one same))
+    (assert.false (Equatable.equal one two))
 endtest

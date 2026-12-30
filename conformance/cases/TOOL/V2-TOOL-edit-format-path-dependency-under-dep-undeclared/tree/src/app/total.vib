@@ -4,5 +4,5 @@ fn total
   returns r: I32
   visibility @public
   do
-    return cents.cents()
+    return (cents.cents)
 endfn

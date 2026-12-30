@@ -10,8 +10,8 @@ test "reads"
   takes {world: TestWorld}
   performs {TestWorld DirReadText}
   do
-    let Result.ok(value = note) be RelativePath(["n.txt"]) endlet
-    let {readText = reader} be await TestWorld.directory(world) endlet
-    let _ be await DirReadText.read(reader note) endlet
-    assert.true(true)
+    let (Result.ok value = note) be (RelativePath ["n.txt"]) endlet
+    let {readText = reader} be await (TestWorld.directory world) endlet
+    let _ be await (DirReadText.read reader note) endlet
+    (assert.true true)
 endtest

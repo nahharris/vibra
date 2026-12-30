@@ -1,3 +1,3 @@
 use @std.process.ExitCode
 
-proc main returns code: ExitCode performs {} do return ExitCode(0u8) endproc
+proc main returns code: ExitCode performs {} do return (ExitCode 0u8) endproc

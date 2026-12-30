@@ -4,4 +4,4 @@ use @std.io.IoError
 
 use @std.io.StdinText
 
-proc slurp takes {input: StdinText} returns r: Result(Str IoError) performs {StdinText} do return await io.readAllText(input) endproc
+proc slurp takes {input: StdinText} returns r: (Result Str IoError) performs {StdinText} do return await (io.readAllText input) endproc

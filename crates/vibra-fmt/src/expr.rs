@@ -442,7 +442,7 @@ fn pattern<'a>(
     let (first, rest) = nodes.split_first()?;
     match first.kind() {
         SyntaxKind::Path => next.push(Work::Tokens(vec![first])),
-        SyntaxKind::Brace | SyntaxKind::Bracket => {
+        SyntaxKind::Brace | SyntaxKind::Bracket | SyntaxKind::Paren => {
             group(first, Entries::Patterns, text, next)?;
         }
         kind if kind.is_leaf() && kind != SyntaxKind::Comment => {
@@ -450,12 +450,8 @@ fn pattern<'a>(
         }
         _ => return None,
     }
-    match rest {
-        [] => {}
-        [paren] if paren.kind() == SyntaxKind::Paren => {
-            group(paren, Entries::Patterns, text, next)?;
-        }
-        _ => return None,
+    if !rest.is_empty() {
+        return None;
     }
     Some(())
 }
@@ -484,14 +480,6 @@ fn entry_value<'a>(
             let first = *items.get(*at)?;
             nodes.push(first);
             *at += 1;
-            if first.kind() == SyntaxKind::Path
-                && let Some(&paren) = items
-                    .get(*at)
-                    .filter(|item| item.kind() == SyntaxKind::Paren)
-            {
-                nodes.push(paren);
-                *at += 1;
-            }
             Some(Work::Pattern(nodes))
         }
     }
@@ -651,9 +639,8 @@ fn entries<'a>(nodes: &[&'a CstNode], text: &str) -> Vec<Vec<&'a CstNode>> {
     let mut entries: Vec<Vec<&'a CstNode>> = Vec::new();
     let mut previous: Option<&CstNode> = None;
     for node in nodes {
-        let joins = previous.is_some_and(|previous| is_colon(previous, text))
-            || is_colon(node, text)
-            || node.kind() == SyntaxKind::Paren;
+        let delimiter = |n: &CstNode| is_colon(n, text) || n.text(text) == "=";
+        let joins = previous.is_some_and(delimiter) || delimiter(node);
         match entries.last_mut() {
             Some(entry) if joins => entry.push(node),
             _ => entries.push(vec![node]),
@@ -670,7 +657,7 @@ fn type_entry<'a>(nodes: &[&'a CstNode], text: &str, next: &mut Vec<Work<'a>>) {
         !matches!(node.kind(), SyntaxKind::Whitespace | SyntaxKind::Comment)
     });
     for (index, node) in nodes.enumerate() {
-        if index > 0 && !is_colon(node, text) && node.kind() != SyntaxKind::Paren {
+        if index > 0 && !is_colon(node, text) {
             next.push(emit(Item::Text(" ".to_owned())));
         }
         next.push(Work::TypeNode(node));

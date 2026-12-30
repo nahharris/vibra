@@ -12,21 +12,21 @@ type Bool
     returns negated: Self
     visibility @public
     do
-      match value case Bool.true() return false case Bool.false() return true endmatch
+      match value case (Bool.true) return false case (Bool.false) return true endmatch
   endfn
   fn and
     takes {left: Self right: Self}
     returns both: Self
     visibility @public
     do
-      match left case Bool.true() return right case Bool.false() return false endmatch
+      match left case (Bool.true) return right case (Bool.false) return false endmatch
   endfn
   fn or
     takes {left: Self right: Self}
     returns either: Self
     visibility @public
     do
-      match left case Bool.true() return true case Bool.false() return right endmatch
+      match left case (Bool.true) return true case (Bool.false) return right endmatch
   endfn
   fn xor
     takes {left: Self right: Self}
@@ -34,9 +34,9 @@ type Bool
     visibility @public
     do
       match left
-        case Bool.true()
-          return Bool.not(right)
-        case Bool.false()
+        case (Bool.true)
+          return (Bool.not right)
+        case (Bool.false)
           return right
       endmatch
   endfn
@@ -46,10 +46,10 @@ type Bool
       returns same: Bool
       do
         match left
-          case Bool.true()
+          case (Bool.true)
             return right
-          case Bool.false()
-            return Bool.not(right)
+          case (Bool.false)
+            return (Bool.not right)
         endmatch
     endfn
   endimpl
@@ -59,25 +59,25 @@ type Bool
       returns order: Ordering
       do
         match left
-          case Bool.false()
+          case (Bool.false)
             match right
-              case Bool.false()
-                return Ordering.equal()
-              case Bool.true()
-                return Ordering.less()
+              case (Bool.false)
+                return (Ordering.equal)
+              case (Bool.true)
+                return (Ordering.less)
             endmatch
-          case Bool.true()
+          case (Bool.true)
             match right
-              case Bool.false()
-                return Ordering.greater()
-              case Bool.true()
-                return Ordering.equal()
+              case (Bool.false)
+                return (Ordering.greater)
+              case (Bool.true)
+                return (Ordering.equal)
             endmatch
         endmatch
     endfn
   endimpl
 endtype
 
-let true: Bool visibility @public be Bool.true() endlet
+let true: Bool visibility @public be (Bool.true) endlet
 
-let false: Bool visibility @public be Bool.false() endlet
+let false: Bool visibility @public be (Bool.false) endlet

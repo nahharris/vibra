@@ -8,5 +8,5 @@ fn ordered(T)
   returns ok: Bool
   given {T: Ordered}
   do
-    return Ordered.lessOrEqual(r.low r.high)
+    return (Ordered.lessOrEqual r.low r.high)
 endfn

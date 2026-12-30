@@ -153,11 +153,11 @@ fn brackets_and_colons() {
 
 #[test]
 fn application_and_projection() {
-    let document = read("fn h returns r: I32 do return f ( g ( x ) y ) endfn");
+    let document = read("fn h returns r: I32 do return ( f ( g x ) y ) endfn");
     let postfix = first_of(document.root().expect("a tree"), SyntaxKind::Postfix);
     assert_eq!(
         canonical_text(&document, postfix).as_deref(),
-        Some("f(g(x) y)")
+        Some("(f (g x) y)")
     );
     let document = read("fn h returns r: Str do return user . name endfn");
     let postfix = first_of(document.root().expect("a tree"), SyntaxKind::Postfix);
@@ -332,11 +332,11 @@ fn sources_below(directory: &Path, found: &mut Vec<PathBuf>) {
 /// The `impl` targets `fragment` is checked against beside the corpus: a
 /// comment inside a target, odd layout, and an escaped atom part.
 const TARGETS: [&str; 5] = [
-    "type T of U8\n  impl Feed(// c\n U8)\n  endimpl\nendtype\n",
-    "type T of U8\n  impl Feed( U8 )\n  endimpl\nendtype\n",
-    "type T of U8\n  impl Feed(@\"\\u{41}\")\n  endimpl\nendtype\n",
-    "type T of U8\n  impl Feed(@\"a  b\")\n  endimpl\n  impl Feed(@\"a b\")\n  endimpl\nendtype\n",
-    "type T of U8\n  impl From( {a : I32  b : U8} )\n  endimpl\nendtype\n",
+    "type T of U8\n  impl (Feed // c\n U8)\n  endimpl\nendtype\n",
+    "type T of U8\n  impl (Feed U8 )\n  endimpl\nendtype\n",
+    "type T of U8\n  impl (Feed @\"\\u{41}\")\n  endimpl\nendtype\n",
+    "type T of U8\n  impl (Feed @\"a  b\")\n  endimpl\n  impl (Feed @\"a b\")\n  endimpl\nendtype\n",
+    "type T of U8\n  impl (From {a : I32  b : U8} )\n  endimpl\nendtype\n",
 ];
 
 /// The canonical text of a type-expression node equals the one rule over the

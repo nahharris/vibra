@@ -6,5 +6,5 @@ fn show
   takes {x: Pair}
   returns text: Str
   do
-    return Display.render(x)
+    return (Display.render x)
 endfn

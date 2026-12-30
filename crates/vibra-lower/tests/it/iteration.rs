@@ -53,7 +53,7 @@ fn a_list_steps_to_its_first_element_and_the_rest() {
         step(Value::U8(1), bytes(&[2, 3])),
     );
     gives("", ty, "Iter.next([1u8])", step(Value::U8(1), bytes(&[])));
-    let empty = "fn empty returns r: List(U8) do return [] endfn";
+    let empty = "fn empty returns r: (List U8) do return [] endfn";
     gives(empty, ty, "Iter.next(empty())", none());
 }
 
@@ -83,7 +83,7 @@ fn a_dict_steps_through_its_entries_in_key_order() {
         "Iter.next([1i32: \"a\"])",
         step(entry(1, "a"), Value::Dict(Vec::new())),
     );
-    let empty = "fn empty returns r: Dict(I32 Str) do return [=] endfn";
+    let empty = "fn empty returns r: (Dict I32 Str) do return [=] endfn";
     gives(empty, ty, "Iter.next(empty())", none());
 }
 
@@ -106,9 +106,9 @@ fn the_library_iterators_step_to_a_remainder_of_their_own_type() {
     );
     gives("", text, "Iter.next(\"\")", none());
 
-    let held = "fn opened takes {b: Bytes} returns r: {U8 List(U8)} do
-        let Option.some(value = {first rest}) be Iter.next(b) else return {0u8 []} endlet
-        let Bytes(items) be rest endlet
+    let held = "fn opened takes {b: Bytes} returns r: {U8 (List U8)} do
+        let (Option.some value = {first rest}) be (Iter.next b) else return {0u8 []} endlet
+        let (Bytes items) be rest endlet
         return {first items}
       endfn";
     let pair = |first, rest: &[u8]| Value::Tuple(vec![Value::U8(first), bytes(rest)]);
@@ -127,7 +127,7 @@ fn the_library_iterators_step_to_a_remainder_of_their_own_type() {
         "Iter.next(Option.some(value: 7u8))",
         step(Value::U8(7), none()),
     );
-    let absent = "fn absent returns r: Option(U8) do return Option.none() endfn";
+    let absent = "fn absent returns r: (Option U8) do return (Option.none) endfn";
     gives(absent, option, "Iter.next(absent())", none());
 }
 
@@ -135,13 +135,13 @@ fn the_library_iterators_step_to_a_remainder_of_their_own_type() {
 /// the end; the exhausted remainder stays exhausted.
 #[test]
 fn a_recursive_walk_drains_its_input_in_order() {
-    let walk = "fn walk(T I) takes {source: I seen: List(T)} returns r: List(T)
-        given {I: Iter(Item: T)} do
-        let Option.some(value = {item rest}) be Iter.next(source) else return seen endlet
-        return walk(rest List.append(seen item))
+    let walk = "fn walk(T I) takes {source: I seen: (List T)} returns r: (List T)
+        given {I: (Iter Item = T)} do
+        let (Option.some value = {item rest}) be (Iter.next source) else return seen endlet
+        return (walk rest (List.append seen item))
       endfn
-      fn begin takes {xs: List(U8)} returns r: List(U8) do return walk(xs []) endfn
-      fn scalars takes {s: Str} returns r: List(Char) do return walk(s []) endfn";
+      fn begin takes {xs: (List U8)} returns r: (List U8) do return (walk xs []) endfn
+      fn scalars takes {s: Str} returns r: (List Char) do return (walk s []) endfn";
     gives(walk, "List(U8)", "begin([3u8 1u8 2u8])", bytes(&[3, 1, 2]));
     gives(walk, "List(U8)", "begin([])", bytes(&[]));
     gives(
@@ -157,14 +157,14 @@ fn a_recursive_walk_drains_its_input_in_order() {
 #[test]
 fn consumers_of_one_input_are_independent() {
     agrees(
-        "fn last takes {xs: List(U8) seen: U8} returns r: U8 do
-           let Option.some(value = {item rest}) be Iter.next(xs) else return seen endlet
-           return last(rest item)
+        "fn last takes {xs: (List U8) seen: U8} returns r: U8 do
+           let (Option.some value = {item rest}) be (Iter.next xs) else return seen endlet
+           return (last rest item)
          endfn
-         fn sample returns r: {U8 Option({U8 List(U8)}) Option({U8 List(U8)}) List(U8)} do
+         fn sample returns r: {U8 (Option {U8 (List U8)}) (Option {U8 (List U8)}) (List U8)} do
            let xs be [4u8 5u8 6u8] endlet
-           let one be Iter.next(xs) endlet
-           return {last(xs 0u8) one Iter.next(xs) xs}
+           let one be (Iter.next xs) endlet
+           return {(last xs 0u8) one (Iter.next xs) xs}
          endfn",
         Value::Tuple(vec![
             Value::U8(6),

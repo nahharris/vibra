@@ -60,6 +60,51 @@ workspace (66). The uncached selector above also included `SRC-DECL-use-`,
 import edit still pinned the previous source bytes. After recalculating
 their document hashes and full-file span, both passed on rerun.
 
+## Runtime applications
+
+The prefix application reader, resolver, type checker and formatter share
+the source order of nested call groups. The checker measures a callee
+separately from its enclosing application. A prefixed head retains its
+`try`, `await` or `return` operand. The build-time standard library review
+passed after updating the module bytes and digests.
+
+The uncached `SRC-CALLS-` selection passed the initial 49 cases, including the
+new positional-after-label rejection. The indirect order trace now writes
+`C P Z A` in that order. The callee writes C before the positional operand
+writes P. The two named operands write Z and A in source order.
+A second case saves the selected function and the value of `z` in
+temporaries, preserving the previous `C Z P A` trace. Both order cases
+passed together. The host
+expression tests include 100,000 nested applications. Full fixture
+migration, native comparisons and the other application forms remain open.
+
+The combined uncached selection of `SRC-EXPR-`, `SRC-DECL-`,
+`SRC-READER-` and `SRC-CALLS-` passed 215 cases, including both traces.
+For the separate source migration, compare the previous and new reader
+diagnostic counts on 3,365 non-NUL inputs outside the call family,
+standard library and historical witness. Of these, 2,062 changed. No
+accepted input became rejected. Four previously rejected inputs changed
+diagnostic counts, including two copies of a recovery example. This
+comparison cannot establish equivalent semantics or identical spans.
+
+## Applied types and constructor patterns
+
+The reader now treats `(List U8)` and `(Option.some value = x)` as
+groups with a head. The associated choice in `(Iter Item = (List U8))`
+has its own span including both parentheses. A type without operands
+has no parentheses. The formatter separates nested applications.
+
+The source conversion changed 1,287 of 3,416 non-NUL source inputs
+outside the standard library and the historical witness. The before and
+after diagnostic counts agreed for every input. The standard library
+passed its build-time review. After refreshing type spans the combined
+215-case selection above passed again. The host integration filters
+`canonical:: expr:: types:: fragment::application` passed 67 syntax and
+27 formatting tests, excluding the known failure
+`the_admissibility_table_is_the_chapters_grammar`. That test expects
+the old macro sections including `given`. Reconcile the implementation,
+grammar and table during the declaration cutover. Keep the test active.
+
 ## Remaining checks
 
 Revisit fixtures with embedded source, edits, origin maps, approvals and

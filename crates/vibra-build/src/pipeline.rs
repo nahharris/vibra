@@ -494,7 +494,7 @@ mod tests {
             use @std.fs.DirReadText
             use @std.process.ExitCode
             proc main takes {args: EnvReadArgs notes: DirReadText}
-              returns code: ExitCode do return ExitCode(0u8) endproc",
+              returns code: ExitCode do return (ExitCode 0u8) endproc",
         );
         let ceiling = ceiling_symbols(&unread);
         assert_eq!(ceiling, ["env.readArgs", "fs.readText"]);

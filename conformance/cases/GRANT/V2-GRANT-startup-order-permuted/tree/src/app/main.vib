@@ -6,5 +6,5 @@ proc main
   takes {a: StdoutText b: StdoutText z: StdoutText}
   returns code: ExitCode
   do
-    return ExitCode(0u8)
+    return (ExitCode 0u8)
 endproc

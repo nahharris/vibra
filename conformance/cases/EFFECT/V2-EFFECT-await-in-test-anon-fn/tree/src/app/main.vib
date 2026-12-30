@@ -3,5 +3,5 @@ proc double
   returns twice: I32
   visibility @public
   do
-    return I32.add(n n)
+    return (I32.add n n)
 endproc

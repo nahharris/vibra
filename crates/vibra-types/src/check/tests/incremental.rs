@@ -23,24 +23,24 @@ use crate::check::{
 const APP: &str = "let limit: I32 be 10i32 endlet\n\n\
     interface Sized\n  fn size takes {value: Self} returns r: I32 endfn\n  \
     fn more takes {value: Self} returns r: I32 do\n    \
-    return I32.add(Sized.size(value) 100i32)\n  endfn\nendinterface\n\n\
+    return (I32.add (Sized.size value) 100i32)\n  endfn\nendinterface\n\n\
     type Small of I32\n  impl Sized\n    fn size takes {value: Self} returns r: I32 \
     do return 1i32 endfn\n  endimpl\nendtype\n\n\
     type Large of I32\n  impl Sized\n    fn size takes {value: Self} returns r: I32 \
     do return 9i32 endfn\n  endimpl\nendtype\n\n\
     fn show(T) takes {x: T} returns r: I32 given {T: Sized} do\n  \
-    return Sized.more(x)\nendfn\n\n\
+    return (Sized.more x)\nendfn\n\n\
     fn leaf\n  takes {x: I32}\n  returns r: I32\n  visibility @public\n  do\n    \
-    return I32.add(x 511i32)\nendfn\n\n\
+    return (I32.add x 511i32)\nendfn\n\n\
     fn twig\n  takes {x: I32}\n  returns r: I32\n  visibility @public\n  do\n    \
-    return I32.add(x 222i32)\nendfn\n\n\
+    return (I32.add x 222i32)\nendfn\n\n\
     fn main\n  returns r: I32\n  visibility @public\n  do\n    \
-    return I32.add(leaf(limit) I32.add(show(Small(1i32)) show(Large(2i32))))\nendfn\n";
+    return (I32.add (leaf limit) (I32.add (show (Small 1i32)) (show (Large 2i32))))\nendfn\n";
 
 /// A test module over [`APP`].
 const TESTS: &str = "use @std.assert\n\nuse @app.main\n\n\
-    test \"leaf\" do assert.equal(512i32 main.leaf(1i32)) endtest\n\n\
-    test \"twig\" do assert.equal(223i32 main.twig(1i32)) endtest\n";
+    test \"leaf\" do (assert.equal 512i32 (main.leaf 1i32)) endtest\n\n\
+    test \"twig\" do (assert.equal 223i32 (main.twig 1i32)) endtest\n";
 
 /// The units every step covers.
 const UNITS: [&str; 2] = ["@app", "@tests"];
@@ -333,9 +333,9 @@ fn the_members_of_an_interface_and_its_implementations_are_bodies() -> Result<()
 fn a_cycle_through_a_body_comes_and_goes_with_the_body() -> Result<(), String> {
     // The initializer of `seed` calls `grow`, whose body names `seed` or
     // does not.
-    let cyclic = "let seed: I32 be grow(1i32) endlet\n\n\
-        fn grow takes {x: I32} returns r: I32 do return I32.add(x seed) endfn\n\n\
-        fn step takes {x: I32} returns r: I32 do return grow(x) endfn\n";
+    let cyclic = "let seed: I32 be (grow 1i32) endlet\n\n\
+        fn grow takes {x: I32} returns r: I32 do return (I32.add x seed) endfn\n\n\
+        fn step takes {x: I32} returns r: I32 do return (grow x) endfn\n";
     let acyclic = edit(cyclic, "I32.add(x seed)", "I32.add(x 4i32)")?;
     let before = check(&alone(cyclic)?);
     let after = check(&alone(&acyclic)?);
@@ -370,14 +370,14 @@ fn what_a_body_hands_the_program_is_handed_again() -> Result<(), String> {
         interface Feed(S) given {S: Ordered} \
         fn feed takes {x: Self item: S} returns r: U8 endfn endinterface\n\
         type Plain of U8 endtype\n\
-        fn one returns r: I32 do let _: Proc({Memory Str} Void {Log Log}) be \
+        fn one returns r: I32 do let _: (Proc {Memory Str} Void {Log Log}) be \
         Log.append endlet return 1i32 endfn\n\
-        fn two takes {f: Option(I32)} returns r: I32 do \
-        let g: Option(Feed(Plain)) be Option.none() endlet return 2i32 endfn\n\
-        fn three returns r: I32 do let _: Proc({Memory Str} Void {Log Log}) be \
+        fn two takes {f: (Option I32)} returns r: I32 do \
+        let g: (Option (Feed Plain)) be (Option.none) endlet return 2i32 endfn\n\
+        fn three returns r: I32 do let _: (Proc {Memory Str} Void {Log Log}) be \
         Log.append endlet return 3i32 endfn\n\
         fn four returns r: I32 do \
-        let g: Option(Feed(Plain)) be Option.none() endlet return 4i32 endfn\n";
+        let g: (Option (Feed Plain)) be (Option.none) endlet return 4i32 endfn\n";
     let mut steps = vec![alone(source)?];
     for (from, to) in [
         ("return 1i32", "return 5i32"),
@@ -428,7 +428,7 @@ fn a_test_and_the_function_it_calls_are_bodies() -> Result<(), String> {
 #[test]
 fn a_module_beside_the_one_edited_is_not_parsed_or_checked() -> Result<(), String> {
     let user = "use @app.main\n\n\
-        fn more takes {x: I32} returns r: I32 do return main.leaf(I32.add(x 3i32)) endfn\n";
+        fn more takes {x: I32} returns r: I32 do return (main.leaf (I32.add x 3i32)) endfn\n";
     let step = |main: &str, user: &str| {
         graph(&[("@app.main", main), ("@app.user", user)], &[])
     };
@@ -533,8 +533,8 @@ fn a_target_is_resolved_against_the_program_of_each_check() -> Result<(), String
             "use @std.process.ExitCode\n\n\
              fn pick takes {{x: U64}} returns r: U64 do return {code} endfn\n\n\
              proc main\n  returns code: ExitCode\n  visibility @public\n  do\n    \
-             if Equatable.equal(pick(0u64) 7u64) then\n      return ExitCode(0u8)\n    \
-             else\n      return ExitCode(1u8)\n    endif\nendproc\n"
+             if (Equatable.equal (pick 0u64) 7u64) then\n      return (ExitCode 0u8)\n    \
+             else\n      return (ExitCode 1u8)\n    endif\nendproc\n"
         )
     };
     let entry = "@app.main.main";

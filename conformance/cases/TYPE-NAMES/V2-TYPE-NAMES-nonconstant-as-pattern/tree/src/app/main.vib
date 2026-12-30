@@ -4,7 +4,7 @@ fn seed
     return 1i32
 endfn
 
-let limit: I32 be seed() endlet
+let limit: I32 be (seed) endlet
 
 fn f
   takes {x: I32}

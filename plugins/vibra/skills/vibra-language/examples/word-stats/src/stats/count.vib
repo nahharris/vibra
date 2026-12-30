@@ -8,23 +8,23 @@ fn step
   returns next: {U64 U64 U64 U64 Bool}
   do
     let {lines words widest width inside} be state endlet
-    if Equatable.equal(scalar '\n') then
-      return {U64.add(lines 1u64) words widest 0u64 false}
+    if (Equatable.equal scalar '\n') then
+      return {(U64.add lines 1u64) words widest 0u64 false}
     endif
-    let size be U64.add(width 1u64) endlet
-    let longest be larger(widest size) endlet
-    if Char.isAsciiWhitespace(scalar) then
+    let size be (U64.add width 1u64) endlet
+    let longest be (larger widest size) endlet
+    if (Char.isAsciiWhitespace scalar) then
       return {lines words longest size false}
     endif
     if inside then return {lines words longest size true} endif
-    return {lines U64.add(words 1u64) longest size true}
+    return {lines (U64.add words 1u64) longest size true}
 endfn
 
 fn larger
   takes {left: U64 right: U64}
   returns largest: U64
   do
-    if Ordered.greater(left right) then return left endif
+    if (Ordered.greater left right) then return left endif
     return right
 endfn
 
@@ -33,13 +33,13 @@ fn summarize
   returns summary: Summary
   visibility @public
   do
-    let Str(scalars) be source endlet
+    let (Str scalars) be source endlet
     let initial be {0u64 0u64 0u64 0u64 false} endlet
-    let {lines words widest width _} be Iter.fold(scalars initial step) endlet
-    if Equatable.equal(width 0u64) then
-      return Summary(lines = lines words = words longest = widest)
+    let {lines words widest width _} be (Iter.fold scalars initial step) endlet
+    if (Equatable.equal width 0u64) then
+      return (Summary lines = lines words = words longest = widest)
     endif
-    return Summary(lines = U64.add(lines 1u64) words = words longest = widest)
+    return (Summary lines = (U64.add lines 1u64) words = words longest = widest)
 endfn
 
 fn countWords
@@ -47,7 +47,7 @@ fn countWords
   returns total: U64
   visibility @public
   do
-    let Summary(lines = _ words = words longest = _) be summarize(line) endlet
+    let (Summary lines = _ words = words longest = _) be (summarize line) endlet
     return words
 endfn
 
@@ -55,7 +55,7 @@ fn field
   takes {label: Str value: U64}
   returns text: Str
   do
-    return Str.concat(label Str.concat(From.convert(value) "\n"))
+    return (Str.concat label (Str.concat (From.convert value) "\n"))
 endfn
 
 fn render
@@ -63,7 +63,7 @@ fn render
   returns text: Str
   visibility @public
   do
-    let Summary(lines = lines words = words longest = longest) be summary endlet
-    let head be Str.concat(field("lines: " lines) field("words: " words)) endlet
-    return Str.concat(head field("longest: " longest))
+    let (Summary lines = lines words = words longest = longest) be summary endlet
+    let head be (Str.concat (field "lines: " lines) (field "words: " words)) endlet
+    return (Str.concat head (field "longest: " longest))
 endfn

@@ -45,7 +45,7 @@ fn bundled(sources: &[String], awaits: bool) -> (String, Vec<(String, String)>) 
     let main = format!(
         "{uses}use @std.process.ExitCode
         proc main returns code: ExitCode performs {{{row}}} do
-          {checks} return ExitCode(0u8) endproc"
+          {checks} return (ExitCode 0u8) endproc"
     );
     modules.push(("main".to_owned(), main));
     (effects, modules)

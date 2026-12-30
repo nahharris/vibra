@@ -2,4 +2,4 @@ use @std.assert
 
 use @money.amount
 
-test "keeps cents" do assert.equal(5i32 amount.cents(5i32)) endtest
+test "keeps cents" do (assert.equal 5i32 (amount.cents 5i32)) endtest

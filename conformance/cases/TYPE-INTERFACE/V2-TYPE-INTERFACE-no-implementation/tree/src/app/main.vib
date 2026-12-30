@@ -1,4 +1,4 @@
-fn main returns r: Str do return Printable.render(1i32) endfn
+fn main returns r: Str do return (Printable.render 1i32) endfn
 
 interface Printable
   fn render

@@ -540,7 +540,7 @@ fn prepared_target_names_the_project_span_and_runs_the_same_entry() {
     .replace(
         "proc main",
         "fn loop\n  takes {n: I32}\n  returns r: I32\n  do\n    \
-         return I32.add(1i32 loop(n))\nendfn\n\nproc main",
+         return (I32.add 1i32 (loop n))\nendfn\n\nproc main",
     );
     let tree = TempDir::project("run", &document, &[("src/app/main.vib", &recursive)]);
     let snapshot = capture(tree.path()).expect("snapshot");

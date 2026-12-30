@@ -12,5 +12,5 @@ endinterface
 interface Shown
   fn show takes {value: Self} returns text: Str endfn
 endinterface
-type Memory of {lines: List(Str)} impl Log proc append takes {log: Self entry: Str} returns done: Void do return void endproc endimpl endtype
+type Memory of {lines: (List Str)} impl Log proc append takes {log: Self entry: Str} returns done: Void do return void endproc endimpl endtype
 proc p returns d: Void performs {Shown} do return void endproc

@@ -4,5 +4,5 @@ fn adjust
   returns r: I32
   visibility @public
   do
-    return I32.mul(I32.sub(n 2i32) scale)
+    return (I32.mul (I32.sub n 2i32) scale)
 endfn

@@ -39,11 +39,11 @@ fn textOnly
   takes {at: RelativePath}
   returns policy: FsPolicy
   do
-    return FsPolicy.files(
+    return (FsPolicy.files
       prefix = at
-      depth = FileDepth.tree()
-      actions = [FileAction.read()]
-      names = NameTest.suffix(value = ".txt")
+      depth = (FileDepth.tree)
+      actions = [(FileAction.read)]
+      names = (NameTest.suffix value = ".txt")
     )
 endfn
 
@@ -52,11 +52,11 @@ fn anyFile
   takes {at: RelativePath}
   returns policy: FsPolicy
   do
-    return FsPolicy.files(
+    return (FsPolicy.files
       prefix = at
-      depth = FileDepth.tree()
-      actions = [FileAction.read()]
-      names = NameTest.anyName()
+      depth = (FileDepth.tree)
+      actions = [(FileAction.read)]
+      names = (NameTest.anyName)
     )
 endfn
 
@@ -64,10 +64,10 @@ fn callsAtMost
   takes {count: U64}
   returns limits: GrantLimits
   do
-    return GrantLimits(
-      invocations = Option.some(value = count)
-      inputBytes = Option.none()
-      outputBytes = Option.none()
+    return (GrantLimits
+      invocations = (Option.some value = count)
+      inputBytes = (Option.none)
+      outputBytes = (Option.none)
     )
 endfn
 
@@ -75,10 +75,10 @@ fn inputAtMost
   takes {count: U64}
   returns limits: GrantLimits
   do
-    return GrantLimits(
-      invocations = Option.none()
-      inputBytes = Option.some(value = count)
-      outputBytes = Option.none()
+    return (GrantLimits
+      invocations = (Option.none)
+      inputBytes = (Option.some value = count)
+      outputBytes = (Option.none)
     )
 endfn
 
@@ -86,29 +86,29 @@ fn outputAtMost
   takes {count: U64}
   returns limits: GrantLimits
   do
-    return GrantLimits(
-      invocations = Option.none()
-      inputBytes = Option.none()
-      outputBytes = Option.some(value = count)
+    return (GrantLimits
+      invocations = (Option.none)
+      inputBytes = (Option.none)
+      outputBytes = (Option.some value = count)
     )
 endfn
 test "names"
   takes {world: TestWorld}
   performs {TestWorld DirReadText}
   do
-    let Result.ok(value = here) be RelativePath([]) endlet
-    let Result.ok(value = aTxt) be RelativePath(["a.txt"]) endlet
-    let Result.ok(value = bBin) be RelativePath(["b.bin"]) endlet
-    let Result.ok(value = subTxt) be RelativePath(["sub" "s.txt"]) endlet
-    let Result.ok(value = subDir) be RelativePath(["sub"]) endlet
-    let Result.ok(value = sTxt) be RelativePath(["s.txt"]) endlet
-    let Result.ok(value = oldTxt) be RelativePath(["subOld" "s.txt"]) endlet
-    let dir be await TestWorld.directory(world files = [aTxt = "A" subTxt = "S" oldTxt = "O"]) endlet
-    match DirReadText.restrict(dir.readText anyFile(subDir))
-      case Result.ok(value = narrowed)
-        assert.equal(Result.err(error = FsError.denied()) await DirReadText.read(narrowed oldTxt))
-        assert.equal(Result.ok(value = "S") await DirReadText.read(narrowed subTxt))
-      case Result.err(error = _)
-        assert.true(false)
+    let (Result.ok value = here) be (RelativePath []) endlet
+    let (Result.ok value = aTxt) be (RelativePath ["a.txt"]) endlet
+    let (Result.ok value = bBin) be (RelativePath ["b.bin"]) endlet
+    let (Result.ok value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
+    let (Result.ok value = subDir) be (RelativePath ["sub"]) endlet
+    let (Result.ok value = sTxt) be (RelativePath ["s.txt"]) endlet
+    let (Result.ok value = oldTxt) be (RelativePath ["subOld" "s.txt"]) endlet
+    let dir be await (TestWorld.directory world files = [aTxt = "A" subTxt = "S" oldTxt = "O"]) endlet
+    match (DirReadText.restrict dir.readText (anyFile subDir))
+      case (Result.ok value = narrowed)
+        (assert.equal (Result.err error = (FsError.denied)) await (DirReadText.read narrowed oldTxt))
+        (assert.equal (Result.ok value = "S") await (DirReadText.read narrowed subTxt))
+      case (Result.err error = _)
+        (assert.true false)
     endmatch
 endtest

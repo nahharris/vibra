@@ -86,19 +86,19 @@ fn a_callable_is_laid_out_section_by_section() {
         );
         format(text)
     };
-    let canonical = "fn splitCents\n  takes {total: Cents parts: I32}\n  labelled {roundUp: Bool be false}\n  returns shares: Result(List(Cents) SplitError)\n  requires Ordered.greaterOrEqual(parts 1i32)\n    else Result.err(error = SplitError.noParts())\n  do\n    return Result.ok(value = divide(total parts roundUp = roundUp))\nendfn\n";
+    let canonical = "fn splitCents\n  takes {total: Cents parts: I32}\n  labelled {roundUp: Bool be false}\n  returns shares: (Result (List Cents) SplitError)\n  requires (Ordered.greaterOrEqual parts 1i32)\n    else (Result.err error = (SplitError.noParts))\n  do\n    return (Result.ok value = (divide total parts roundUp = roundUp))\nendfn\n";
     assert_eq!(valid(canonical), canonical);
     assert_eq!(
         valid(
-            "fn next takes {value: I32} returns r: I32 do return I32.add(value 1i32) endfn"
+            "fn next takes {value: I32} returns r: I32 do return (I32.add value 1i32) endfn"
         ),
-        "fn next\n  takes {value: I32}\n  returns r: I32\n  do\n    return I32.add(value 1i32)\nendfn\n"
+        "fn next\n  takes {value: I32}\n  returns r: I32\n  do\n    return (I32.add value 1i32)\nendfn\n"
     );
     assert_eq!(
         valid(
-            "let f: Fn({I32} I32) be fn takes {x: I32} returns r: I32 do return x endfn endlet"
+            "let f: (Fn {I32} I32) be fn takes {x: I32} returns r: I32 do return x endfn endlet"
         ),
-        "let f: Fn({I32} I32) be\n  fn\n    takes {x: I32}\n    returns r: I32\n    do\n      return x\n  endfn\nendlet\n"
+        "let f: (Fn {I32} I32) be\n  fn\n    takes {x: I32}\n    returns r: I32\n    do\n      return x\n  endfn\nendlet\n"
     );
     assert_eq!(
         valid("test \"adds\" takes {world: World} do return void endtest"),
@@ -129,8 +129,8 @@ fn a_block_in_a_guard_stays_in_the_guard() {
     // one step in, and `enddo` at the opener line's indentation.
     assert_eq!(
         valid(
-            "fn f returns r: Void requires do let a be computeTheGuardValue(first second third) endlet a enddo do return void endfn"
+            "fn f returns r: Void requires do let a be (computeTheGuardValue first second third) endlet a enddo do return void endfn"
         ),
-        "fn f\n  returns r: Void\n  requires do\n    let a be computeTheGuardValue(first second third) endlet\n    a\n  enddo\n  do\n    return void\nendfn\n"
+        "fn f\n  returns r: Void\n  requires do\n    let a be (computeTheGuardValue first second third) endlet\n    a\n  enddo\n  do\n    return void\nendfn\n"
     );
 }

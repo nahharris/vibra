@@ -46,7 +46,7 @@ fn at(file: &str, text: &str, needle: &str, nth: usize, delta: usize) -> String 
 }
 
 const LOCALS: &str = "fn main returns r: I32 do\n  let a be 1i32 endlet\n  \
-                      let b be I32.add(a 2i32) endlet\n  return I32.add(a b)\nendfn\n";
+                      let b be (I32.add a 2i32) endlet\n  return (I32.add a b)\nendfn\n";
 
 /// Point 4 of step 12: only `query` pays for the facts. The check behind
 /// `vibra check` (and `test`, `run`, `fmt`) records no fact; the one behind
@@ -304,7 +304,7 @@ fn bound_and_associated_names_have_their_kinds() {
 /// `fn` a `Fn` type, a `proc` a `Proc` type with its row.
 #[test]
 fn an_entity_has_the_type_of_its_name() {
-    let text = "fn double takes {n: I32} returns r: I32 do return I32.add(n n) endfn\n\
+    let text = "fn double takes {n: I32} returns r: I32 do return (I32.add n n) endfn\n\
                 proc log takes {n: I32} returns r: I32 do return n endproc\n";
     let (_directory, capture) =
         library("semantic-entity-type", &[("src/app/main.vib", text)]);
@@ -374,9 +374,9 @@ const SHAPES: &str = "type User of {name: Str age: I32} endtype\n\n\
                       fn pick takes {u: User s: Shape n: I32} returns r: I32 do\n  \
                       let who be u.name endlet\n  \
                       let k be match n\n    case 0i32 limit\n    case limit 1i32\n    \
-                      case _ I32.add(u.age n)\n  endmatch endlet\n  \
-                      return match s\n    case Shape.dot() k\n    \
-                      case Shape.box(width = w height = _) I32.mul(w k)\n  endmatch\nendfn\n";
+                      case _ (I32.add u.age n)\n  endmatch endlet\n  \
+                      return match s\n    case (Shape.dot) k\n    \
+                      case (Shape.box width = w height = _) (I32.mul w k)\n  endmatch\nendfn\n";
 
 /// The identity of the declaration of `hello` 0.1.0 by the formula of
 /// chapter 02, "Declared types".
@@ -551,7 +551,7 @@ const KINDS: &str = "interface Sized\n  type Unit endtype\n  \
                      endimpl\nendtype\n\n\
                      type Shape\n  case dot\n  case box {width: I32}\nendtype\n\n\
                      let limit: I32 be 7i32 endlet\n\n\
-                     fn twice takes {n: I32} returns r: I32 do return I32.add(n n) endfn\n";
+                     fn twice takes {n: I32} returns r: I32 do return (I32.add n n) endfn\n";
 
 /// The test beside [`KINDS`].
 const KIND_TEST: &str =
@@ -646,15 +646,15 @@ fn every_kind_keeps_its_signature_record_beside_an_error() {
 }
 
 /// The tree of the step 27 review's probe RQ-09.
-const APPLIED: &str = "fn double takes {n: I32} returns r: I32 do\n  return I32.add(n n)\nendfn\n\n\
-fn main takes {p: I32} returns r: I32 do\n  let y be double(\"x\") endlet\n  \
-let z be I32.add(y p) endlet\n  let ok be I32.add(p 1i32) endlet\n  \
-let q be double(p p) endlet\n  return I32.add(z ok)\nendfn\n";
+const APPLIED: &str = "fn double takes {n: I32} returns r: I32 do\n  return (I32.add n n)\nendfn\n\n\
+fn main takes {p: I32} returns r: I32 do\n  let y be (double \"x\") endlet\n  \
+let z be (I32.add y p) endlet\n  let ok be (I32.add p 1i32) endlet\n  \
+let q be (double p p) endlet\n  return (I32.add z ok)\nendfn\n";
 
 /// A `match` whose `case` words are parts of it.
 const MATCHED: &str = "type Pick\n  case pick {value: I32}\n  case empty\nendtype\n\
 fn run takes {x: Pick} returns r: I32\n  do\n    match x\n      \
-case Pick.pick(value = v) return v\n      case Pick.empty() return 0i32\n    \
+case (Pick.pick value = v) return v\n      case (Pick.empty) return 0i32\n    \
 endmatch\nendfn\n";
 
 /// The span `<sourceId>#<start>-<end>` of `needle`'s `nth` occurrence in
@@ -791,7 +791,7 @@ dependencies = [\"money\" = {kind = @path path = \"money\"}]}";
     let money = "{format = @project.v2 package = {name = \"money\" version = \"0.1.0\"} \
 targets = [{name = @money kind = @lib root = \"src/money\"}] dependencies = [=]}";
     let cents = "fn cents takes {n: I32} returns r: I32\n  visibility @public\n  do\n  \
-return I32.add(n 100i32)\nendfn\n";
+return (I32.add n 100i32)\nendfn\n";
     let main = "use @money.cents\n\nfn total returns r: I32 do\n  \
 return cents.cents(1i32)\nendfn\n";
     let directory = TempDir::project(
@@ -910,11 +910,11 @@ fn a_position_inside_recovery_holds_no_semantic_fact() {
 
 /// A sound module with a comment in its body.
 const SOUND: &str = "fn main takes {p: I32} returns r: I32 do\n  // a note\n  \
-                     let ok be I32.add(p 1i32) endlet\n  return ok\nendfn\n";
+                     let ok be (I32.add p 1i32) endlet\n  return ok\nendfn\n";
 
 /// A declaration whose body names what does not resolve.
 const UNRESOLVED: &str =
-    "fn bad takes {p: I32} returns r: I32 do\n  return I32.add(p nope)\nendfn\n";
+    "fn bad takes {p: I32} returns r: I32 do\n  return (I32.add p nope)\nendfn\n";
 
 /// The value of the first `"<key>":{"nodeId":` in `answer`.
 fn node_after(answer: &str, key: &str) -> String {

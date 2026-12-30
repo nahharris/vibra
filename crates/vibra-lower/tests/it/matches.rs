@@ -44,12 +44,12 @@ fn selects(source: &str, expected: u8) -> Vec<String> {
 }
 
 const SHAPE: &str = "
-type Shape case circle {radius: U8} case pair {inner: Option(U8) other: U8} endtype
+type Shape case circle {radius: U8} case pair {inner: (Option U8) other: U8} endtype
 fn pick takes {s: Shape} returns r: U8 do
   return match s
-    case Shape.pair(inner = Option.some(value = v)) first(v)
-    case Shape.pair(other = o) second(o)
-    case Shape.circle(radius = d) third(d)
+    case (Shape.pair inner = (Option.some value = v)) (first v)
+    case (Shape.pair other = o) (second o)
+    case (Shape.circle radius = d) (third d)
   endmatch
 endfn";
 
@@ -89,12 +89,12 @@ fn a_failed_arm_releases_what_it_read() {
             "type Entry case item {{name: Str tag: Option(U8)}} case blank endtype
             fn label takes {{e: Entry}} returns r: Str do
               return match e
-                case Entry.item(name = n tag = Option.some(value = _)) n
-                case Entry.item(tag = Option.none()) \"untagged\"
+                case (Entry.item name = n tag = (Option.some value = _)) n
+                case (Entry.item tag = (Option.none)) \"untagged\"
                 case _ \"blank\"
               endmatch
             endfn
-            fn sample returns r: Str do return label({entry}) endfn"
+            fn sample returns r: Str do return (label {entry}) endfn"
         )
     };
     agrees(
@@ -112,11 +112,11 @@ fn a_failed_arm_releases_what_it_read() {
 #[test]
 fn the_subject_is_evaluated_once() {
     let source = "
-        fn make returns r: Option(U8) do return Option.some(value = 5u8) endfn
+        fn make returns r: (Option U8) do return (Option.some value = 5u8) endfn
         fn sample returns r: U8 do
-          return match make()
-            case Option.none() first(0u8)
-            case Option.some(value = v) second(v)
+          return match (make)
+            case (Option.none) (first 0u8)
+            case (Option.some value = v) (second v)
           endmatch
         endfn";
     assert_eq!(selects(source, 5), ["sample", "make", "second"]);
@@ -128,30 +128,30 @@ fn the_subject_is_evaluated_once() {
 #[test]
 fn products_and_bool_cases_are_tested() {
     let tuple = "fn sample returns r: U8 do
-        return match {1u8 Option.some(value = 2u8)}
-          case {a Option.none()} first(a)
-          case {_ Option.some(value = b)} second(b)
+        return match {1u8 (Option.some value = 2u8)}
+          case {a (Option.none)} (first a)
+          case {_ (Option.some value = b)} (second b)
         endmatch endfn";
     assert_eq!(selects(tuple, 2), ["sample", "second"]);
-    let record = "fn absent returns r: Option(U8) do return Option.none() endfn
+    let record = "fn absent returns r: (Option U8) do return (Option.none) endfn
         fn sample returns r: U8 do
-        return match {x = 1u8 y = absent()}
-          case {y = Option.some(value = b)} first(b)
-          case {x = a} second(a)
+        return match {x = 1u8 y = (absent)}
+          case {y = (Option.some value = b)} (first b)
+          case {x = a} (second a)
         endmatch endfn";
     assert_eq!(selects(record, 1), ["sample", "absent", "second"]);
     let declared = "type Range of {low: U8 high: U8} endtype
-        type Duo of {U8 Option(U8)} endtype
+        type Duo of {U8 (Option U8)} endtype
         fn sample returns r: U8 do
-          let high be match Range(low = 1u8 high = 9u8) case Range(high = h) h endmatch endlet
-          return match Duo(high Option.none())
-            case Duo(_ Option.some(value = b)) first(b)
-            case Duo(a _) second(a)
+          let high be match (Range low = 1u8 high = 9u8) case (Range high = h) h endmatch endlet
+          return match (Duo high (Option.none))
+            case (Duo _ (Option.some value = b)) (first b)
+            case (Duo a _) (second a)
           endmatch endfn";
     assert_eq!(selects(declared, 9), ["sample", "second"]);
-    let flag = "fn flag returns r: Bool do return Bool.false() endfn
+    let flag = "fn flag returns r: Bool do return (Bool.false) endfn
         fn sample returns r: U8 do
-          return match flag() case Bool.true() first(1u8) case Bool.false() second(2u8) endmatch
+          return match (flag) case (Bool.true) (first 1u8) case (Bool.false) (second 2u8) endmatch
         endfn";
     assert_eq!(selects(flag, 2), ["sample", "flag", "second"]);
 }
@@ -160,29 +160,29 @@ fn products_and_bool_cases_are_tested() {
 /// of whose bodies leave has none, and a `match` in a body keeps its own join.
 #[test]
 fn bodies_join_where_they_complete() {
-    let all_leave = "fn pick takes {o: Option(U8)} returns r: U8 do
-          match o case Option.none() return first(0u8) case Option.some(value = v) return second(v) endmatch
+    let all_leave = "fn pick takes {o: (Option U8)} returns r: U8 do
+          match o case (Option.none) return (first 0u8) case (Option.some value = v) return (second v) endmatch
         endfn
-        fn sample returns r: U8 do return pick(Option.some(value = 3u8)) endfn";
+        fn sample returns r: U8 do return (pick (Option.some value = 3u8)) endfn";
     assert_eq!(selects(all_leave, 3), ["sample", "pick", "second"]);
-    let some_leave = "fn pick takes {o: Option(U8)} returns r: U8 do
-          let x be match o case Option.none() return first(0u8) case Option.some(value = v) v endmatch endlet
-          return second(x)
+    let some_leave = "fn pick takes {o: (Option U8)} returns r: U8 do
+          let x be match o case (Option.none) return (first 0u8) case (Option.some value = v) v endmatch endlet
+          return (second x)
         endfn
-        fn sample returns r: U8 do return pick(Option.some(value = 6u8)) endfn";
+        fn sample returns r: U8 do return (pick (Option.some value = 6u8)) endfn";
     assert_eq!(selects(some_leave, 6), ["sample", "pick", "second"]);
-    let nested = "fn pick takes {a: Option(U8) b: Option(U8)} returns r: U8 do
+    let nested = "fn pick takes {a: (Option U8) b: (Option U8)} returns r: U8 do
           return match a
-            case Option.some(value = v)
-              match b case Option.some(value = w) first(w) case Option.none() second(v) endmatch
-            case Option.none() third(0u8)
+            case (Option.some value = v)
+              match b case (Option.some value = w) (first w) case (Option.none) (second v) endmatch
+            case (Option.none) (third 0u8)
           endmatch
         endfn
-        fn sample returns r: U8 do return pick(Option.some(value = 8u8) Option.none()) endfn";
+        fn sample returns r: U8 do return (pick (Option.some value = 8u8) (Option.none)) endfn";
     assert_eq!(selects(nested, 8), ["sample", "pick", "second"]);
     let statement = "fn sample returns r: U8 do
-          match Option.some(value = 1u8) case Option.some(value = _) void case Option.none() void endmatch
-          return first(3u8)
+          match (Option.some value = 1u8) case (Option.some value = _) void case (Option.none) void endmatch
+          return (first 3u8)
         endfn";
     assert_eq!(selects(statement, 3), ["sample", "first"]);
 }
@@ -219,7 +219,7 @@ fn an_exhausted_subject_is_a_defect_never_a_value() {
 
     let last_cannot_fail = format!(
         "{MARKS}\nfn sample returns r: U8 do
-          return match Option.some(value = 2u8) case Option.none() first(0u8) case _ second(2u8) endmatch
+          return match (Option.some value = 2u8) case (Option.none) (first 0u8) case _ (second 2u8) endmatch
         endfn"
     );
     assert_eq!(traps(&lower(&checked(&last_cannot_fail).1).unwrap()), []);
@@ -231,7 +231,7 @@ fn an_exhausted_subject_is_a_defect_never_a_value() {
 fn a_non_exhaustive_match_is_refused_by_the_checker() {
     let diagnostics = refused_by_checker(
         "fn sample returns r: U8 do
-          return match Option.some(value = 1u8) case Option.some(value = v) v endmatch
+          return match (Option.some value = 1u8) case (Option.some value = v) v endmatch
         endfn",
     );
     assert!(
@@ -248,9 +248,9 @@ fn integer_and_bool_literals_select_their_arm() {
     let pick = |subject: &str| {
         format!(
             "fn pick takes {{n: U8}} returns r: U8 do
-              return match n case 1u8 first(1u8) case 200u8 second(200u8) case v third(v) endmatch
+              return match n case 1u8 (first 1u8) case 200u8 (second 200u8) case (v third v) endmatch
             endfn
-            fn sample returns r: U8 do return pick({subject}) endfn"
+            fn sample returns r: U8 do return (pick {subject}) endfn"
         )
     };
     assert_eq!(selects(&pick("1u8"), 1), ["sample", "pick", "first"]);
@@ -260,9 +260,9 @@ fn integer_and_bool_literals_select_their_arm() {
     let wide = |subject: &str| {
         format!(
             "fn pick takes {{n: I64}} returns r: U8 do
-              return match n case -9223372036854775808i64 first(1u8) case 9223372036854775807i64 second(2u8) case _ third(3u8) endmatch
+              return match n case -9223372036854775808i64 (first 1u8) case 9223372036854775807i64 (second 2u8) case _ (third 3u8) endmatch
             endfn
-            fn sample returns r: U8 do return pick({subject}) endfn"
+            fn sample returns r: U8 do return (pick {subject}) endfn"
         )
     };
     assert_eq!(
@@ -274,22 +274,22 @@ fn integer_and_bool_literals_select_their_arm() {
         ["sample", "pick", "second"]
     );
     assert_eq!(selects(&wide("0i64"), 3), ["sample", "pick", "third"]);
-    let flag = "fn flag returns r: Bool do return Bool.false() endfn
+    let flag = "fn flag returns r: Bool do return (Bool.false) endfn
         fn sample returns r: U8 do
-          return match flag() case true first(1u8) case false second(2u8) endmatch endfn";
+          return match (flag) case (true first 1u8) case (false second 2u8) endmatch endfn";
     assert_eq!(selects(flag, 2), ["sample", "flag", "second"]);
     let nested = "fn sample returns r: U8 do
-          return match Option.some(value = 1u8)
-            case Option.none() first(0u8)
-            case Option.some(value = 1u8) second(1u8)
-            case Option.some(value = v) third(v)
+          return match (Option.some value = 1u8)
+            case (Option.none) (first 0u8)
+            case (Option.some value = 1u8) (second 1u8)
+            case (Option.some value = v) (third v)
           endmatch endfn";
     assert_eq!(selects(nested, 1), ["sample", "second"]);
     let cold = "fn sample returns r: U8 do
-          if Bool.false() then
-            return match first(1u8) case 1u8 second(1u8) case _ third(0u8) endmatch
+          if (Bool.false) then
+            return match (first 1u8) case 1u8 (second 1u8) case _ (third 0u8) endmatch
           endif
-          return first(2u8) endfn";
+          return (first 2u8) endfn";
     assert_eq!(selects(cold, 2), ["sample", "first"]);
 }
 
@@ -300,9 +300,9 @@ fn str_and_atom_literals_compare_their_text() {
     let text = |subject: &str| {
         format!(
             "fn pick takes {{s: Str}} returns r: U8 do
-              return match s case \"a\" first(1u8) case \"ab\" second(2u8) case _ third(3u8) endmatch
+              return match s case \"a\" (first 1u8) case \"ab\" (second 2u8) case _ (third 3u8) endmatch
             endfn
-            fn sample returns r: U8 do return pick({subject}) endfn"
+            fn sample returns r: U8 do return (pick {subject}) endfn"
         )
     };
     assert_eq!(selects(&text("\"a\""), 1), ["sample", "pick", "first"]);
@@ -312,9 +312,9 @@ fn str_and_atom_literals_compare_their_text() {
     let atom = |subject: &str| {
         format!(
             "fn pick takes {{x: Atom}} returns r: U8 do
-              return match x case @k.(1) first(1u8) case @k.\"A\" second(2u8) case _ third(3u8) endmatch
+              return match x case @k.(1) (first 1u8) case @k.\"A\" (second 2u8) case _ (third 3u8) endmatch
             endfn
-            fn sample returns r: U8 do return pick({subject}) endfn"
+            fn sample returns r: U8 do return (pick {subject}) endfn"
         )
     };
     assert_eq!(selects(&atom("@k.(1)"), 1), ["sample", "pick", "first"]);
@@ -326,8 +326,8 @@ fn str_and_atom_literals_compare_their_text() {
     assert_eq!(selects(&atom("@k"), 3), ["sample", "pick", "third"]);
     // The one atom of a singleton type is tested, and covers it.
     let singleton = "fn pick takes {x: @ok} returns r: U8 do
-          return match x case @ok first(4u8) endmatch endfn
-        fn sample returns r: U8 do return pick(@ok) endfn";
+          return match x case @ok (first 4u8) endmatch endfn
+        fn sample returns r: U8 do return (pick @ok) endfn";
     assert_eq!(selects(singleton, 4), ["sample", "pick", "first"]);
 }
 
@@ -335,10 +335,10 @@ const CONSTANTS: &str = "
 type Shape case circle {r: U8} case dot endtype
 let zero: U8 be 0u8 endlet
 let origin: {U8 U8} be {0u8 0u8} endlet
-let corner: {x: U8 y: Bool} be {x = 1u8 y = Bool.true()} endlet
-let unit: Shape be Shape.circle(r = 1u8) endlet
-let pair: List(U8) be [1u8 2u8] endlet
-fn empty returns r: List(U8) do return [] endfn";
+let corner: {x: U8 y: Bool} be {x = 1u8 y = (Bool.true)} endlet
+let unit: Shape be (Shape.circle r = 1u8) endlet
+let pair: (List U8) be [1u8 2u8] endlet
+fn empty returns r: (List U8) do return [] endfn";
 
 /// A constant pattern is the pattern of its value: its leaves compare, its
 /// cases are tested, its products and lists are read after their tests. It
@@ -410,13 +410,13 @@ fn a_list_pattern_matches_exactly_its_length() {
         format!(
             "fn pick takes {{items: List(U8)}} returns r: U8 do
               return match items
-                case [a 9u8] first(a)
-                case [a b] second(b)
-                case [] third(0u8)
-                case _ third(1u8)
+                case [a 9u8] (first a)
+                case [a b] (second b)
+                case [] (third 0u8)
+                case _ (third 1u8)
               endmatch
             endfn
-            fn sample returns r: U8 do return pick({subject}) endfn"
+            fn sample returns r: U8 do return (pick {subject}) endfn"
         )
     };
     assert_eq!(selects(&pick("[4u8 9u8]"), 4), ["sample", "pick", "first"]);
@@ -437,7 +437,7 @@ fn a_list_pattern_matches_exactly_its_length() {
                 case _ \"none\"
               endmatch
             endfn
-            fn sample returns r: Str do return pick({subject}) endfn"
+            fn sample returns r: Str do return (pick {subject}) endfn"
         )
     };
     agrees(&nested("[[\"a\" \"x\"] []]"), Value::Str("a".into()));
@@ -455,9 +455,9 @@ fn a_list_pattern_matches_exactly_its_length() {
 fn no_element_is_read_before_the_length() {
     let source = format!(
         "{MARKS}\nfn pick takes {{items: List(U8)}} returns r: U8 do
-          return match items case [a b c] first(c) case _ second(0u8) endmatch
+          return match items case [a b c] (first c) case _ (second 0u8) endmatch
         endfn
-        fn sample returns r: U8 do return pick([1u8 2u8]) endfn"
+        fn sample returns r: U8 do return (pick [1u8 2u8]) endfn"
     );
     let program = lower(&checked(&source).1).unwrap();
     let pick = program
@@ -488,19 +488,19 @@ fn a_char_literal_pattern_compares_its_scalar() {
     for (source, expected, path) in [
         (
             "fn sample returns r: U8 do
-          return match 'a' case 'a' first(1u8) case _ third(0u8) endmatch endfn",
+          return match 'a' case 'a' (first 1u8) case _ (third 0u8) endmatch endfn",
             1,
             "first",
         ),
         (
             "fn sample returns r: U8 do
-          return match 'b' case 'a' first(1u8) case _ third(0u8) endmatch endfn",
+          return match 'b' case 'a' (first 1u8) case _ (third 0u8) endmatch endfn",
             0,
             "third",
         ),
         (
             "fn sample returns r: U8 do
-          return match {'b' 1u8} case {_ 2u8} first(1u8) case {'b' _} second(2u8) case _ third(0u8) endmatch endfn",
+          return match {'b' 1u8} case {_ 2u8} (first 1u8) case {'b' _} (second 2u8) case _ (third 0u8) endmatch endfn",
             2,
             "second",
         ),
@@ -508,7 +508,7 @@ fn a_char_literal_pattern_compares_its_scalar() {
         // each against its literal.
         (
             "fn sample returns r: U8 do
-          return match \"\u{e9}b\" case Str(['\u{e9}' 'a']) first(1u8) case Str([_ 'b']) second(2u8) case _ third(0u8) endmatch endfn",
+          return match \"\u{e9}b\" case (Str ['\u{e9}' 'a']) (first 1u8) case (Str [_ 'b']) (second 2u8) case _ (third 0u8) endmatch endfn",
             2,
             "second",
         ),

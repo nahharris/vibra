@@ -9,26 +9,27 @@ use crate::support::{LIBRARY, TempDir, codes, envelope_in, run_in};
 
 /// `src/app/math.vib`: the library function the tests call.
 const MATH: &str = "fn add\n  takes {left: I32 right: I32}\n  returns sum: I32\n  \
-                    visibility @public\n  do\n    return I32.add(left right)\nendfn\n";
+                    visibility @public\n  do\n    return (I32.add left right)\nendfn\n";
 
 /// The imports of every test module that calls `math.add`: 46 bytes, so its
 /// first test starts at byte 46, on line 5.
 const PREAMBLE: &str = "use @std.assert\n\nuse @app.math\n\n";
 
-const ADDS: &str = "test \"adds\" do assert.equal(3i32 math.add(1i32 2i32)) endtest\n";
+const ADDS: &str =
+    "test \"adds\" do (assert.equal 3i32 (math.add 1i32 2i32)) endtest\n";
 
 const ADDS_WRONG: &str =
-    "test \"adds\" do assert.equal(4i32 math.add(1i32 2i32)) endtest\n";
+    "test \"adds\" do (assert.equal 4i32 (math.add 1i32 2i32)) endtest\n";
 
 /// A test whose declaration closure reaches a form this checker does not
 /// support: `pick`'s contract call on `T`, whose bound leaves `Item` open.
 /// The call `Iter.next(source)` is 128 bytes into the text.
 const UNAVAILABLE: &str = "interface Holder(T)\n  given {T: Iter}\n  fn pick\n    \
                            takes {holder: Self source: T}\n    returns found: I32\n    \
-                           do\n      let _ be Iter.next(source) endlet\n      \
+                           do\n      let _ be (Iter.next source) endlet\n      \
                            return 1i32\n  endfn\nendinterface\n\n\
-                           type Box of I32\n  impl Holder(List(I32))\n  endimpl\nendtype\n\n\
-                           test \"open\" do assert.equal(1i32 Holder.pick(Box(1i32) [1i32])) \
+                           type Box of I32\n  impl (Holder (List I32))\n  endimpl\nendtype\n\n\
+                           test \"open\" do (assert.equal 1i32 (Holder.pick (Box 1i32) [1i32])) \
                            endtest\n";
 
 /// A test that names the module `math` as a value: `math` is 26 bytes into
@@ -150,7 +151,7 @@ const OBSERVE: &str = "use @std.assert\n\n\
                        test \"closures\" do \
                        let a: Any be fn takes {n: I32} returns m: I32 do return n endfn endlet \
                        let b: Any be fn takes {n: I32} returns m: I32 do return n endfn endlet \
-                       assert.equal(a b) endtest\n";
+                       (assert.equal a b) endtest\n";
 
 #[test]
 fn test_observation_error() {
@@ -195,7 +196,7 @@ fn test_observation_error() {
 
 #[test]
 fn test_selector() {
-    let other = "test \"other\" do assert.true(false) endtest\n";
+    let other = "test \"other\" do (assert.true false) endtest\n";
     let root = project(
         "test-selector",
         &[("tests/math.vib", &math_tests(&[ADDS, other]))],
@@ -211,7 +212,7 @@ fn test_selector() {
 
 #[test]
 fn test_selector_escaped_name() {
-    let escaped = "test \"a \\\"b\\\"\" do assert.true(true) endtest\n";
+    let escaped = "test \"a \\\"b\\\"\" do (assert.true true) endtest\n";
     let root = project(
         "test-escaped",
         &[("tests/math.vib", &math_tests(&[ADDS, escaped]))],
@@ -256,8 +257,8 @@ fn test_selector_malformed() {
 
 /// `tests/main.vib` of the selector rows: two tests, `counts` first.
 const MAIN_TESTS: &str = "use @std.assert\n\n\
-                          test \"counts\" do assert.true(true) endtest\n\n\
-                          test \"other\" do assert.true(false) endtest\n";
+                          test \"counts\" do (assert.true true) endtest\n\n\
+                          test \"other\" do (assert.true false) endtest\n";
 
 /// `V2-TOOL-selector-atom-accepted`, through the command line: 05 "Tests
 /// and selection", "A test selector is one atom". The operand
@@ -312,9 +313,9 @@ const ATOM_PARTS: &str = "use @std.assert\n\n\
                           case @key.\"a b\" return 1i32 case @key.(2) return 2i32 \
                           case _ return 0i32 endmatch endfn\n\n\
                           test \"parts\" do \
-                          assert.equal(3i32 I32.add(pick(@key.\"a b\") pick(@key.(2)))) \
+                          (assert.equal 3i32 (I32.add (pick @key.\"a b\") (pick @key.(2)))) \
                           endtest\n\n\
-                          test \"other\" do assert.equal(0i32 pick(@key.\"a\".(2))) endtest\n";
+                          test \"other\" do (assert.equal 0i32 pick(@key.\"a\".(2))) endtest\n";
 
 /// 01 "Atoms" through the JSON output: `check`, and `test` with a selector,
 /// over a tree whose source writes atoms with a string part and a value
@@ -420,7 +421,7 @@ fn test_selector_parses_one_module() {
 fn test_invalid_selection() {
     let tests = "use @std.assert\n\n\
                  test \"bad\" do let x: I32 be \"a\" endlet endtest\n\n\
-                 test \"good\" do assert.true(true) endtest\n";
+                 test \"good\" do (assert.true true) endtest\n";
     let root = project("test-invalid", &[("tests/math.vib", tests)]);
     let (code, document) = test(&root, &[]);
     assert_eq!(code, 1, "{document}");
@@ -509,10 +510,10 @@ fn test_precedence_unavailable_over_failed() {
 fn test_memory_exhausted() {
     // `grow` doubles its list until the published budget is exhausted.
     let tests = "use @std.assert\n\n\
-                 fn grow\n  takes {items: List(I32)}\n  returns count: U64\n  do\n    \
-                 return grow(List.concat(items items))\nendfn\n\n\
-                 test \"a exhausts\" do assert.equal(0u64 grow([1i32])) endtest\n\n\
-                 test \"b passes\" do assert.true(true) endtest\n";
+                 fn grow\n  takes {items: (List I32)}\n  returns count: U64\n  do\n    \
+                 return (grow (List.concat items items))\nendfn\n\n\
+                 test \"a exhausts\" do (assert.equal 0u64 (grow [1i32])) endtest\n\n\
+                 test \"b passes\" do (assert.true true) endtest\n";
     let root = project("test-memory", &[("tests/memory.vib", tests)]);
     let (code, document) = test(&root, &[]);
     assert_eq!(code, 3, "{document}");
@@ -552,10 +553,10 @@ fn test_empty_suite() {
 
 #[test]
 fn test_order() {
-    let b = "use @std.assert\n\ntest \"second\" do assert.true(true) endtest\n\n\
-             test \"first\" do assert.true(true) endtest\n";
-    let a = "use @std.assert\n\ntest \"z\" do assert.true(true) endtest\n\n\
-             test \"y\" do assert.true(true) endtest\n";
+    let b = "use @std.assert\n\ntest \"second\" do (assert.true true) endtest\n\n\
+             test \"first\" do (assert.true true) endtest\n";
+    let a = "use @std.assert\n\ntest \"z\" do (assert.true true) endtest\n\n\
+             test \"y\" do (assert.true true) endtest\n";
     let root = project("test-order", &[("tests/b.vib", b), ("tests/a.vib", a)]);
     let (code, document) = test(&root, &[]);
     assert_eq!(code, 0, "{document}");
@@ -621,9 +622,9 @@ fn test_without_a_project_is_not_found() {
 const CONFLICTING: &str = "use @std.assert\n\nuse @std.test.TestWorld\n\n\
     use @std.fs.RelativePath\n\n\
     test \"conflict\"\n  takes {world: TestWorld}\n  performs {TestWorld}\n  do\n    \
-    let Result.ok(value = a) be RelativePath([\"a\"]) endlet\n    \
-    let Result.ok(value = b) be RelativePath([\"a\" \"b\"]) endlet\n    \
-    let _ be await TestWorld.directory(world files = [a = \"1\" b = \"2\"]) endlet\nendtest\n";
+    let (Result.ok value = a) be (RelativePath [\"a\"]) endlet\n    \
+    let (Result.ok value = b) be (RelativePath [\"a\" \"b\"]) endlet\n    \
+    let _ be await (TestWorld.directory world files = [a = \"1\" b = \"2\"]) endlet\nendtest\n";
 
 /// 04 "Test worlds and grants" and 05 "Tests and selection": a conflicting
 /// fixture ends its test `@test.invalid` with `@test.conflictingFixture` at
@@ -667,8 +668,8 @@ const READ_ALL: &str = "use @std.assert\n\nuse @std.test.TestWorld\n\n\
                         use @std.io\n\nuse @std.io.StdinText\n\n\
                         test \"reads all\"\n  takes {world: TestWorld}\n  \
                         performs {TestWorld StdinText}\n  do\n    \
-                        let {stdinText = input} be await TestWorld.streams(world stdin = \"hi\") endlet\n    \
-                        assert.equal(Result.ok(value = \"hi\") await io.readAllText(input))\nendtest\n";
+                        let {stdinText = input} be await (TestWorld.streams world stdin = \"hi\") endlet\n    \
+                        (assert.equal (Result.ok value = \"hi\") await (io.readAllText input))\nendtest\n";
 
 /// 06 "Audit trace": an event's origin is the `await` that ran the host
 /// call, here `await StdinText.read(input 65536u64)` at bytes 3565 to 3601
@@ -807,11 +808,11 @@ fn test_gate_selector_runs_one_item() {
 const TWO_WRITES: &str = "use @std.assert\n\nuse @std.test.TestWorld\n\n\
     use @std.fs.DirWriteText\n\nuse @std.fs.RelativePath\n\n\
     test \"writes two\"\n  takes {world: TestWorld}\n  performs {TestWorld DirWriteText}\n  do\n    \
-    let Result.ok(value = a) be RelativePath([\"a.txt\"]) endlet\n    \
-    let Result.ok(value = b) be RelativePath([\"b.txt\"]) endlet\n    \
-    let {writeText = writer} be await TestWorld.directory(world) endlet\n    \
-    assert.equal(Result.ok(value = void) await DirWriteText.write(writer a \"one\"))\n    \
-    assert.equal(Result.ok(value = void) await DirWriteText.write(writer b \"two\"))\nendtest\n";
+    let (Result.ok value = a) be (RelativePath [\"a.txt\"]) endlet\n    \
+    let (Result.ok value = b) be (RelativePath [\"b.txt\"]) endlet\n    \
+    let {writeText = writer} be await (TestWorld.directory world) endlet\n    \
+    (assert.equal (Result.ok value = void) await (DirWriteText.write writer a \"one\"))\n    \
+    (assert.equal (Result.ok value = void) await (DirWriteText.write writer b \"two\"))\nendtest\n";
 
 /// Row "trace per item" (05 `TestItem`, "the test's events in completion
 /// order"): a test with two host calls has two `@host` events of phase

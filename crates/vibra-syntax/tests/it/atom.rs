@@ -219,7 +219,7 @@ fn a_paren_after_a_word_ends_the_atom() {
             (TokenKind::Identifier, "foo"),
         ]
     );
-    let source = "let x: Atom be @thing(0).foo endlet";
+    let source = "let x: Atom be (@thing 0).foo endlet";
     let document = parse_source(None, source.as_bytes());
     assert!(
         document.diagnostics().is_empty(),

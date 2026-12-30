@@ -24,8 +24,8 @@ const PROJECT: &str = r#"{format = @project.v2 package = {name = "hello" version
 
 const MAIN: &str = "use @std.process.ExitCode\n\n\
     proc main returns code: ExitCode performs {} do\n    \
-    let _ be Equatable.equal(7u8 7u8) endlet\n    \
-    return ExitCode(7u8)\nendproc\n";
+    let _ be (Equatable.equal 7u8 7u8) endlet\n    \
+    return (ExitCode 7u8)\nendproc\n";
 
 fn digest(bytes: &[u8]) -> String {
     format!("sha256:{:x}", Sha256::digest(bytes))

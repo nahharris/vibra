@@ -21,10 +21,10 @@ use @pilot.reader
 test "no reader gives the fallback"
   performs {DirReadText}
   do
-    let Result.ok(value = at) be RelativePath(["a.txt"]) endlet
-    assert.equal(
-      Result.ok(value = "fallback")
-      await reader.readOptional(Option.none() at "fallback")
+    let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet
+    (assert.equal
+      (Result.ok value = "fallback")
+      await (reader.readOptional (Option.none) at "fallback")
     )
 endtest
 
@@ -32,12 +32,12 @@ test "a reader reads the file"
   takes {world: TestWorld}
   performs {TestWorld DirReadText}
   do
-    let Result.ok(value = at) be RelativePath(["a.txt"]) endlet
-    let {readText = grant} be await TestWorld.directory(world files = [at = "hello"])
+    let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet
+    let {readText = grant} be await (TestWorld.directory world files = [at = "hello"])
     endlet
-    assert.equal(
-      Result.ok(value = "hello")
-      await reader.readOptional(Option.some(value = grant) at "fallback")
+    (assert.equal
+      (Result.ok value = "hello")
+      await (reader.readOptional (Option.some value = grant) at "fallback")
     )
 endtest
 
@@ -45,11 +45,11 @@ test "a missing file is the error, not the fallback"
   takes {world: TestWorld}
   performs {TestWorld DirReadText}
   do
-    let Result.ok(value = at) be RelativePath(["a.txt"]) endlet
-    let {readText = grant} be await TestWorld.directory(world) endlet
-    assert.equal(
-      Result.err(error = FsError.notFound())
-      await reader.readOptional(Option.some(value = grant) at "fallback")
+    let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet
+    let {readText = grant} be await (TestWorld.directory world) endlet
+    (assert.equal
+      (Result.err error = (FsError.notFound))
+      await (reader.readOptional (Option.some value = grant) at "fallback")
     )
 endtest
 
@@ -57,12 +57,12 @@ test "a path outside the reader's policy is denied"
   takes {world: TestWorld}
   performs {TestWorld DirReadText}
   do
-    let Result.ok(value = at) be RelativePath(["a.txt"]) endlet
-    let {readText = grant} be await TestWorld.directory(world files = [at = "hello"])
+    let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet
+    let {readText = grant} be await (TestWorld.directory world files = [at = "hello"])
     endlet
-    assert.equal(
-      Result.err(error = FsError.denied())
-      await reader.readOptional(Option.some(value = onlyB(grant)) at "fallback")
+    (assert.equal
+      (Result.err error = (FsError.denied))
+      await (reader.readOptional (Option.some value = (onlyB grant)) at "fallback")
     )
 endtest
 
@@ -72,16 +72,16 @@ fn onlyB
   takes {grant: DirReadText}
   returns narrowed: DirReadText
   do
-    let Result.ok(value = here) be RelativePath([]) endlet
+    let (Result.ok value = here) be (RelativePath []) endlet
     let policy be
-      FsPolicy.files(
+      (FsPolicy.files
         prefix = here
-        depth = FileDepth.children()
-        actions = [FileAction.read()]
-        names = NameTest.exact(names = ["b.txt"])
+        depth = (FileDepth.children)
+        actions = [(FileAction.read)]
+        names = (NameTest.exact names = ["b.txt"])
       )
     endlet
-    let Result.ok(value = narrowed) be DirReadText.restrict(grant policy) else
+    let (Result.ok value = narrowed) be (DirReadText.restrict grant policy) else
       return grant
     endlet
     return narrowed
@@ -91,10 +91,10 @@ test "an empty file reads as empty text"
   takes {world: TestWorld}
   performs {TestWorld DirReadText}
   do
-    let Result.ok(value = at) be RelativePath(["a.txt"]) endlet
-    let {readText = grant} be await TestWorld.directory(world files = [at = ""]) endlet
-    assert.equal(
-      Result.ok(value = "")
-      await reader.readOptional(Option.some(value = grant) at "fallback")
+    let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet
+    let {readText = grant} be await (TestWorld.directory world files = [at = ""]) endlet
+    (assert.equal
+      (Result.ok value = "")
+      await (reader.readOptional (Option.some value = grant) at "fallback")
     )
 endtest

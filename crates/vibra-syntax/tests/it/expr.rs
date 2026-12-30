@@ -153,6 +153,7 @@ pub(crate) fn walk(expr: Option<Expr<'_>>) {
                                 }
                             }
                         }
+                        Some(Primary::Operand(expr)) => work.push(Work::Expr(expr)),
                         Some(Primary::Do(view)) => {
                             if let Some(body) = view.body() {
                                 work.push(Work::Statements(body.statements()));
@@ -168,7 +169,7 @@ pub(crate) fn walk(expr: Option<Expr<'_>>) {
 
 #[test]
 fn application() {
-    let document = accepted("let a: I32 be choose(c)(x) endlet");
+    let document = accepted("let a: I32 be ((choose c) x) endlet");
     let value = values(&document)[0].value().unwrap();
     let form = postfix(&value);
     assert_eq!(name(form.primary()), "choose");
@@ -181,14 +182,14 @@ fn application() {
         assert_eq!(arguments.len(), 1);
         assert_eq!(name(postfix(&arguments[0].value).primary()), argument);
     }
-    // One `@postfix` holds the callee and both argument lists.
+    // Each call, the head and the two arguments have a form.
     let tree = tree_document(&document).unwrap();
-    assert_eq!(tree.matches("@postfix").count(), 3);
+    assert_eq!(tree.matches("@postfix").count(), 5);
 }
 
 #[test]
 fn nullary_and_value() {
-    let document = accepted("let a: I32 be f() endlet\nlet g: Fn({} I32) be f endlet");
+    let document = accepted("let a: I32 be (f) endlet\nlet g: (Fn {} I32) be f endlet");
     let lets = values(&document);
     let call = lets[0].value().unwrap();
     assert!(
@@ -202,7 +203,7 @@ fn nullary_and_value() {
 #[test]
 fn labelled_arguments_keep_their_order() {
     let document =
-        accepted("let u: User be User(id = UserId(1u64) name = \"Ada\") endlet");
+        accepted("let u: User be (User id = (UserId 1u64) name = \"Ada\") endlet");
     let value = values(&document)[0].value().unwrap();
     let [Suffix::Call(arguments)] =
         <[Suffix<'_>; 1]>::try_from(postfix(&value).suffixes()).unwrap()
@@ -218,7 +219,7 @@ fn labelled_arguments_keep_their_order() {
 
 #[test]
 fn field_path() {
-    let document = accepted("let n: U64 be Str.length(user.name) endlet");
+    let document = accepted("let n: U64 be (Str.length user.name) endlet");
     let value = values(&document)[0].value().unwrap();
     let form = postfix(&value);
     assert_eq!(name(form.primary()), "Str");
@@ -254,7 +255,7 @@ fn products() {
 #[test]
 fn collections() {
     let document = accepted(
-        "let l: List(I32) be [1i32 2i32] endlet\nlet d: Dict(Str Str) be [\"name\" = \"Ada\" \"role\" = \"dev\"] endlet\nlet e: Dict(Str Str) be [=] endlet\nlet z: List(I32) be [] endlet",
+        "let l: (List I32) be [1i32 2i32] endlet\nlet d: (Dict Str Str) be [\"name\" = \"Ada\" \"role\" = \"dev\"] endlet\nlet e: (Dict Str Str) be [=] endlet\nlet z: (List I32) be [] endlet",
     );
     let primaries: Vec<Primary<'_>> = values(&document)
         .iter()
@@ -277,12 +278,12 @@ fn a_mixed_brace_or_bracket_form_is_invalid_over_the_form() {
         [(SyntaxInvalidForm, 16, 34)]
     );
     assert_eq!(
-        diagnostics("let d: Dict(Str Str) be [\"a\" = \"b\" \"c\"] endlet"),
-        [(SyntaxInvalidForm, 24, 39)]
+        diagnostics("let d: (Dict Str Str) be [\"a\" = \"b\" \"c\"] endlet"),
+        [(SyntaxInvalidForm, 25, 40)]
     );
     assert_eq!(
-        diagnostics("let d: Dict(Str Str) be [= \"c\"] endlet"),
-        [(SyntaxInvalidForm, 24, 31)]
+        diagnostics("let d: (Dict Str Str) be [= \"c\"] endlet"),
+        [(SyntaxInvalidForm, 25, 32)]
     );
 }
 
@@ -315,7 +316,7 @@ fn if_expression() {
 #[test]
 fn match_arms_end_at_the_next_case() {
     let document = accepted(
-        "let n: U64 be match value\n  case Option.some(value = text)\n    Str.length(text)\n  case Option.none()\n    0u64\nendmatch endlet",
+        "let n: U64 be match value\n  case (Option.some value = text)\n    (Str.length text)\n  case (Option.none)\n    0u64\nendmatch endlet",
     );
     let value = values(&document)[0].value().unwrap();
     let Some(Primary::Match(view)) = postfix(&value).primary() else {
@@ -363,7 +364,7 @@ fn a_match_with_no_arm_is_invalid() {
 #[test]
 fn do_block() {
     let document = accepted(
-        "let n: I32 be do\n  let a be 1i32 endlet\n  I32.add(a a)\nenddo endlet",
+        "let n: I32 be do\n  let a be 1i32 endlet\n  (I32.add a a)\nenddo endlet",
     );
     let value = values(&document)[0].value().unwrap();
     let Some(Primary::Do(view)) = postfix(&value).primary() else {
@@ -384,7 +385,7 @@ fn do_block() {
 #[test]
 fn let_else() {
     let document = accepted(
-        "let n: I32 be do\n  let Option.some(value = head) be items(0u64) else\n    return 0i32\n  endlet\n  head\nenddo endlet",
+        "let n: I32 be do\n  let (Option.some value = head) be (items 0u64) else\n    return 0i32\n  endlet\n  head\nenddo endlet",
     );
     let value = values(&document)[0].value().unwrap();
     let Some(Primary::Do(view)) = postfix(&value).primary() else {
@@ -420,11 +421,11 @@ fn let_else() {
 
 #[test]
 fn a_let_in_an_operand_position_is_misplaced() {
-    let text = "let n: I32 be f(let a be 1i32 endlet) endlet";
+    let text = "let n: I32 be (f let a be 1i32 endlet) endlet";
     let document = source(text);
     assert_eq!(
         codes(document.diagnostics()),
-        [(SyntaxMisplacedBinding, 16, 19)]
+        [(SyntaxMisplacedBinding, 17, 20)]
     );
     let value = values(&document)[0].value().unwrap();
     let [Suffix::Call(arguments)] =
@@ -469,7 +470,7 @@ fn a_let_without_be_is_invalid_over_the_let() {
 
 #[test]
 fn return_try_await_nest_as_prefixes() {
-    let document = accepted("let n: I32 be do return try await f() enddo endlet");
+    let document = accepted("let n: I32 be do return try await (f) enddo endlet");
     let value = values(&document)[0].value().unwrap();
     let Some(Primary::Do(view)) = postfix(&value).primary() else {
         panic!("a `do` block");
@@ -502,39 +503,46 @@ fn return_is_not_the_operand_of_try_or_await() {
     let text = "fn f returns r: Void do try return void endfn";
     assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 0, text.len())]);
     assert_eq!(
-        diagnostics("let n: I32 be do await return f() enddo endlet"),
+        diagnostics("let n: I32 be do await return (f) enddo endlet"),
         [(SyntaxInvalidForm, 14, 39)]
     );
     assert_eq!(
-        diagnostics("let n: I32 be do try await return f() enddo endlet"),
+        diagnostics("let n: I32 be do try await return (f) enddo endlet"),
         [(SyntaxInvalidForm, 14, 43)]
     );
     assert_eq!(
-        diagnostics("let n: I32 be g(try return x) endlet"),
-        [(SyntaxInvalidForm, 15, 29)]
+        diagnostics("let n: I32 be (g try return x) endlet"),
+        [(SyntaxInvalidForm, 14, 30)]
     );
     // `return` before them, and `return` after `return`, stay valid.
-    accepted("let n: I32 be do return try await f() enddo endlet");
-    accepted("let n: I32 be do return return f() enddo endlet");
+    accepted("let n: I32 be do return try await (f) enddo endlet");
+    accepted("let n: I32 be do return return (f) enddo endlet");
     accepted("fn f returns r: Void do return try void endfn");
 }
 
 #[test]
-fn a_paren_where_an_expression_is_expected_is_invalid_once() {
-    assert_eq!(
-        diagnostics("let n: I32 be (a) endlet"),
-        [(SyntaxInvalidForm, 14, 17)]
-    );
-    assert_eq!(
-        diagnostics("let n: I32 be do (a) b enddo endlet"),
-        [(SyntaxInvalidForm, 17, 20)]
-    );
+fn applications_require_a_head_and_ordered_arguments() {
+    for invalid in ["()", "(x = y)", "(f x = y z)", "f(x)", "f()", "(f)(x)"] {
+        let text = format!("let n: I32 be {invalid} endlet");
+        assert!(
+            diagnostics(&text).iter().any(|d| d.0 == SyntaxInvalidForm),
+            "{text}"
+        );
+    }
+    accepted("let n: I32 be do (a) (b) enddo endlet");
+    accepted("let n: I32 be (f (a) b = (c)) endlet");
+    let document = accepted("let n: I32 be (try factory x) endlet");
+    let expression = values(&document)[0].value().unwrap();
+    let Some(Primary::Operand(head)) = postfix(&expression).primary() else {
+        panic!("the callee must retain its prefix");
+    };
+    assert!(matches!(head.form(), ExprForm::Try(_)));
 }
 
 #[test]
 fn a_reserved_label_is_recovered() {
-    let document = source("let u: User be User(role = 1u8) endlet");
-    assert_eq!(codes(document.diagnostics()), [(NameReservedLabel, 20, 24)]);
+    let document = source("let u: User be (User role = 1u8) endlet");
+    assert_eq!(codes(document.diagnostics()), [(NameReservedLabel, 21, 25)]);
     let value = values(&document)[0].value().unwrap();
     let [Suffix::Call(arguments)] =
         <[Suffix<'_>; 1]>::try_from(postfix(&value).suffixes()).unwrap()
@@ -552,7 +560,7 @@ fn a_reserved_label_is_recovered() {
 
 #[test]
 fn a_reserved_opener_or_closer_as_a_label_is_one_reserved_label() {
-    // Any reserved word followed by `:` at a label position is the label,
+    // Any reserved word followed by `=` at a label position is the label,
     // reported once, an opener or a closer included.
     for word in [
         "if",
@@ -574,21 +582,21 @@ fn a_reserved_opener_or_closer_as_a_label_is_one_reserved_label() {
         "be",
     ] {
         for (template, prefix) in [
-            ("let x: U8 be f(W = 0u8) endlet", "let x: U8 be f("),
+            ("let x: U8 be (f W = 0u8) endlet", "let x: U8 be (f "),
             ("let x: R be {W = 0u8} endlet", "let x: R be {"),
             (
                 "let x: R be {a = 1u8 W = 0u8} endlet",
                 "let x: R be {a = 1u8 ",
             ),
             ("type A of {W: U8} endtype", "type A of {"),
-            ("type A of Iter(W: U8) endtype", "type A of Iter("),
+            ("type A of (Iter W = U8) endtype", "type A of (Iter "),
             (
                 "fn f labelled {W: Bool be false} returns r: Void do return void endfn",
                 "fn f labelled {",
             ),
             (
-                "let x: U8 be match v case P(W = q) 0u8 endmatch endlet",
-                "let x: U8 be match v case P(",
+                "let x: U8 be match v case (P W = q) 0u8 endmatch endlet",
+                "let x: U8 be match v case (P ",
             ),
             (
                 "let x: U8 be match v case {W = q} 0u8 endmatch endlet",
@@ -605,7 +613,7 @@ fn a_reserved_opener_or_closer_as_a_label_is_one_reserved_label() {
             );
         }
     }
-    let document = source("let x: U8 be f(if = 0u8) endlet");
+    let document = source("let x: U8 be (f if = 0u8) endlet");
     let value = values(&document)[0].value().unwrap();
     let [Suffix::Call(arguments)] =
         <[Suffix<'_>; 1]>::try_from(postfix(&value).suffixes()).unwrap()
@@ -629,7 +637,7 @@ fn a_reserved_opener_or_closer_as_a_label_is_one_reserved_label() {
     assert_eq!(diagnostics(text), [(NameReservedDeclaration, 13, 18)]);
     // A closer before `:` still closes its construct: a dict key may be an
     // `if`.
-    accepted("let d: Dict(U8 U8) be [if c then 1u8 else 2u8 endif = 0u8] endlet");
+    accepted("let d: (Dict U8 U8) be [if c then 1u8 else 2u8 endif = 0u8] endlet");
 }
 
 /// A module value whose value is a `match` over `v` with one arm per
@@ -650,10 +658,10 @@ fn patterns() {
         "\"a\"",
         "'x'",
         "@ok",
-        "Lookup.found(value = v)",
-        "User(name = n)",
-        "Celsius(c)",
-        "Pair(a b)",
+        "(Lookup.found value = v)",
+        "(User name = n)",
+        "(Celsius c)",
+        "(Pair a b)",
         "{p q}",
         "{name = p}",
         "[p q]",
@@ -725,9 +733,9 @@ fn patterns() {
 
 #[test]
 fn a_mixed_constructor_pattern_is_invalid_over_its_form() {
-    let text = match_text(&["User(n id = i)"]);
-    let start = text.find("(n id").unwrap();
-    assert_eq!(diagnostics(&text), [(SyntaxInvalidForm, start, start + 10)]);
+    let text = match_text(&["(User n id = i)"]);
+    let start = text.find("(User n id").unwrap();
+    assert_eq!(diagnostics(&text), [(SyntaxInvalidForm, start, start + 15)]);
     let text = match_text(&["{n id = i}"]);
     let start = text.find("{n id").unwrap();
     assert_eq!(diagnostics(&text), [(SyntaxInvalidForm, start, start + 10)]);
@@ -738,7 +746,7 @@ fn a_mixed_constructor_pattern_is_invalid_over_its_form() {
 
 #[test]
 fn a_reserved_binder_is_recovered() {
-    let text = match_text(&["Lookup.found(value = where)"]);
+    let text = match_text(&["(Lookup.found value = where)"]);
     let document = source(&text);
     let at = text.find("where").unwrap();
     assert_eq!(
@@ -849,11 +857,11 @@ fn a_module_value_is_a_name_a_type_and_no_fallback() {
 
 #[test]
 fn an_anonymous_callable_is_read_in_the_callable_grammar() {
-    let text = "let f: Fn({} I32) be fn returns r: I32 do return 1i32 endfn endlet";
+    let text = "let f: (Fn {} I32) be fn returns r: I32 do return 1i32 endfn endlet";
     assert!(diagnostics(text).is_empty());
     // Without `do`, it is invalid at its closer.
-    let text = "let f: Fn({} Void) be fn returns r: Void endfn endlet";
-    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 41, 46)]);
+    let text = "let f: (Fn {} Void) be fn returns r: Void endfn endlet";
+    assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 42, 47)]);
     // A named declaration is no expression.
     let text = "let f: U8 be type A of U8 endtype endlet";
     assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 13, 33)]);
@@ -861,7 +869,7 @@ fn an_anonymous_callable_is_read_in_the_callable_grammar() {
 
 #[test]
 fn recovery_keeps_the_next_value_exact() {
-    let text = "let a: I32 be f( endlet\nlet b: I32 be 1i32 endlet";
+    let text = "let a: I32 be (f endlet\nlet b: I32 be 1i32 endlet";
     let document = source(text);
     let diagnostics = document.diagnostics();
     assert_eq!(codes(diagnostics), [(SyntaxUnmatchedDelimiter, 17, 23)]);
@@ -870,7 +878,7 @@ fn recovery_keeps_the_next_value_exact() {
         .iter()
         .map(|related| (related.span.start(), related.span.end()))
         .collect();
-    assert_eq!(related, [(15, 16)]);
+    assert_eq!(related, [(14, 15)]);
     let lets = values(&document);
     assert_eq!(lets.len(), 2);
     assert_eq!(lets[1].name().unwrap().text(), "b");
@@ -884,7 +892,7 @@ fn deep_expression_nesting_is_shaped_without_recursion() {
     for (open, close) in [
         ("if c then ", " endif"),
         ("do ", " enddo"),
-        ("f(", ")"),
+        ("(f ", ")"),
         ("{", "}"),
         ("[", "]"),
         ("match v case _ ", " endmatch"),

@@ -7,13 +7,13 @@ use @std.str
 fn origin
   returns cents: model.Cents
   do
-    return model.Cents(0i32)
+    return (model.Cents 0i32)
 endfn
 
 fn success
   returns code: ExitCode
   do
-    return ExitCode(0u8)
+    return (ExitCode 0u8)
 endfn
 
 fn same

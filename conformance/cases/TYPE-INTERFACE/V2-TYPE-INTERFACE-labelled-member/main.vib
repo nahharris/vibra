@@ -1,8 +1,8 @@
 fn main
   returns r: {U8 U8 U8}
   do
-    let p: Pad be Cell(1u8) endlet
-    return {Pad.pad(Cell(1u8)) Pad.pad(Cell(1u8) width = 5u8) Pad.pad(p)}
+    let p: Pad be (Cell 1u8) endlet
+    return {(Pad.pad (Cell 1u8)) (Pad.pad (Cell 1u8) width = 5u8) (Pad.pad p)}
 endfn
 
 interface Pad

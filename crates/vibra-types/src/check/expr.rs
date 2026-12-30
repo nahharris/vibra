@@ -1867,13 +1867,13 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
     }
 
     fn start_postfix(&mut self, postfix: Postfix<'a>, ctx: Ctx) -> Step<'a> {
-        let suffixes = suffix_spans(postfix, self.text);
-        let start = postfix.node().span().start();
+        let suffixes = postfix.spanned_suffixes();
         let Some(primary) = postfix.primary() else {
             return Step::Done(Out::error());
         };
-        let primary_span =
-            primary_node(postfix).map_or(postfix.node().span(), CstNode::span);
+        let primary_span = postfix
+            .primary_span()
+            .unwrap_or_else(|| postfix.node().span());
         let inner_ctx = if suffixes.is_empty() {
             ctx.clone()
         } else {
@@ -1884,7 +1884,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             suffixes,
             next: 0,
             head: Head::Pending,
-            start,
+            start: primary_span.start(),
             end: primary_span.end(),
         });
         match primary {
@@ -1936,6 +1936,9 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     failed: false,
                 }));
                 Step::Child(Task::Postfix(state), child)
+            }
+            Primary::Operand(expr) => {
+                Step::Child(Task::Postfix(state), Task::Expr(expr, inner_ctx))
             }
             Primary::Do(block) => {
                 let Some(body) = block.body() else {
@@ -2183,6 +2186,9 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             state.next += 1;
             let last = state.next == state.suffixes.len();
             let callee_span = ByteSpan::new(state.start, state.end);
+            if matches!(suffix, Suffix::Call(_)) {
+                state.start = suffix_span.start();
+            }
             let whole = ByteSpan::new(state.start, suffix_span.end());
             state.end = suffix_span.end();
             let head = std::mem::replace(&mut state.head, Head::Error);
@@ -4936,7 +4942,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         let ExprForm::Postfix(postfix) = value.form() else {
             return None;
         };
-        if !binds || !suffix_spans(postfix, self.text).is_empty() {
+        if !binds || !postfix.spanned_suffixes().is_empty() {
             return None;
         }
         let Primary::Callable(callable) = postfix.primary()? else {
@@ -4945,7 +4951,9 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         if callable.params().is_empty() {
             return None;
         }
-        let span = primary_node(postfix).map_or(postfix.node().span(), CstNode::span);
+        let span = postfix
+            .primary_span()
+            .unwrap_or_else(|| postfix.node().span());
         Some((name.text().to_owned(), name.span(), callable, span))
     }
 
@@ -5570,35 +5578,6 @@ fn significant(node: &CstNode) -> Vec<&CstNode> {
             )
         })
         .collect()
-}
-
-fn primary_node<'a>(postfix: Postfix<'a>) -> Option<&'a CstNode> {
-    significant(postfix.node()).first().copied()
-}
-
-/// The suffixes of a postfix form, each with its span: the parentheses of a
-/// call, or the `.` and name of a field read.
-fn suffix_spans<'a>(
-    postfix: Postfix<'a>,
-    text: &'a str,
-) -> Vec<(Suffix<'a>, ByteSpan)> {
-    let suffixes = postfix.suffixes();
-    let items = significant(postfix.node());
-    let mut spans = Vec::new();
-    let mut at = 1;
-    while let Some(item) = items.get(at) {
-        if item.kind() == SyntaxKind::Paren {
-            spans.push(item.span());
-            at += 1;
-        } else if let Some(name) = items.get(at + 1) {
-            spans.push(ByteSpan::new(item.span().start(), name.span().end()));
-            at += 2;
-        } else {
-            break;
-        }
-    }
-    let _ = text;
-    suffixes.into_iter().zip(spans).collect()
 }
 
 /// The span of an arm's pattern: from after `case` to the end of the last

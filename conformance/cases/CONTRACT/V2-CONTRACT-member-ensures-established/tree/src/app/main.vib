@@ -2,7 +2,7 @@ interface Sized
   fn size
     takes {value: Self n: I32}
     returns r: I32
-    ensures Ordered.greater(r 0i32)
+    ensures (Ordered.greater r 0i32)
   endfn
 endinterface
 type Good of I32

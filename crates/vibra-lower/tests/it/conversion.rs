@@ -19,12 +19,12 @@ use crate::support::{checked, refused_by_checker};
 /// A named callable with both guards, a plain one of the same callable type,
 /// and a function that returns the guarded one as a value.
 const CONVERTED: &str = "
-    fn guarded takes {n: U8} returns r: List(U8)
-      requires allowed(n) else denied()
-      ensures never(r) else replace()
-      do return body(n) endfn
-    fn plain takes {n: U8} returns r: List(U8) do return other(n) endfn
-    fn pick returns f: Fn({U8} List(U8)) do return guarded endfn";
+    fn guarded takes {n: U8} returns r: (List U8)
+      requires (allowed n) else (denied)
+      ensures (never r) else (replace)
+      do return (body n) endfn
+    fn plain takes {n: U8} returns r: (List U8) do return (other n) endfn
+    fn pick returns f: (Fn {U8} (List U8)) do return guarded endfn";
 
 /// Every function of `program` named `app.core.<name>`.
 fn named<'a>(program: &'a Program, name: &str) -> &'a vibra_exec::Function {
@@ -48,7 +48,7 @@ fn a_converted_callable_keeps_its_checks() {
         ("parameter", "return apply(guarded ARG)"),
         (
             "binding",
-            "let f: Fn({U8} List(U8)) be guarded endlet return f(ARG)",
+            "let f: (Fn {U8} (List U8)) be guarded endlet return f(ARG)",
         ),
         ("returned", "let f be pick() endlet return f(ARG)"),
     ] {
@@ -58,7 +58,7 @@ fn a_converted_callable_keeps_its_checks() {
         ] {
             let source = format!(
                 "{CALLABLE}\n{CONVERTED}
-                fn sample returns r: List(U8) do {} endfn",
+                fn sample returns r: (List U8) do {} endfn",
                 body.replace("ARG", &format!("{arg}u8"))
             );
             let program = agrees(&source, list(&result));
@@ -82,11 +82,11 @@ fn a_converted_callable_keeps_its_checks() {
 fn a_guard_with_else_leaves_the_callable_type_unchanged() {
     let source = format!(
         "{CALLABLE}\n{CONVERTED}
-        fn sample returns r: List(U8) do
-          let f: Fn({{U8}} List(U8)) be plain endlet
-          let g: Fn({{U8}} List(U8)) be guarded endlet
-          let _ be apply(g 1u8) endlet
-          return apply(f 1u8)
+        fn sample returns r: (List U8) do
+          let f: (Fn {{U8}} (List U8)) be plain endlet
+          let g: (Fn {{U8}} (List U8)) be guarded endlet
+          let _ be (apply g 1u8) endlet
+          return (apply f 1u8)
         endfn"
     );
     let (_, program) = checked(&source);
@@ -112,7 +112,7 @@ fn a_guard_with_else_leaves_the_callable_type_unchanged() {
 fn an_indirect_call_of_a_converted_callable_still_replaces_the_caller() {
     let source = format!(
         "{CALLABLE}\n{CONVERTED}
-        fn sample returns r: List(U8) do return apply(guarded 1u8) endfn"
+        fn sample returns r: (List U8) do return (apply guarded 1u8) endfn"
     );
     let program = lower(&checked(&source).1).unwrap();
     let apply = named(&program, "apply");
@@ -165,8 +165,8 @@ fn agrees_any(source: &str) -> Program {
 
 /// Operands with work of their own: `double` is entered once per call.
 const OPERANDS: &str = "
-    fn allowed takes {n: U8} returns b: Bool do return Equatable.equal(n 1u8) endfn
-    fn double takes {x: U8} returns r: U8 do return U8.add(x x) endfn
+    fn allowed takes {n: U8} returns b: Bool do return (Equatable.equal n 1u8) endfn
+    fn double takes {x: U8} returns r: U8 do return (U8.add x x) endfn
     fn body takes {n: U8} returns r: U8 do return n endfn";
 
 /// Guide 53 item 2: a guard with `else` whose predicate the checker proves
@@ -184,8 +184,8 @@ fn a_proved_guard_leaves_no_predicate_and_evaluates_operands_once() {
     ] {
         let source = format!(
             "{OPERANDS}
-            fn guarded takes {{n: U8}} returns r: U8 {clause} do return body(n) endfn
-            fn sample returns r: U8 do return guarded(double(3u8)) endfn"
+            fn guarded takes {{n: U8}} returns r: U8 {clause} do return (body n) endfn
+            fn sample returns r: U8 do return (guarded (double 3u8)) endfn"
         );
         let plain = source.replace(clause, "");
         assert_eq!(stripped(&source), stripped(&plain), "{clause}");
@@ -221,8 +221,8 @@ fn a_proved_guard_leaves_no_predicate_and_evaluates_operands_once() {
 fn a_guard_proved_false_selects_its_consequence() {
     let source = format!(
         "{OPERANDS}
-        fn guarded takes {{n: U8}} returns r: U8 requires allowed(0u8) else 7u8 do return body(n) endfn
-        fn sample returns r: U8 do return guarded(double(3u8)) endfn"
+        fn guarded takes {{n: U8}} returns r: U8 requires (allowed 0u8) else 7u8 do return (body n) endfn
+        fn sample returns r: U8 do return (guarded (double 3u8)) endfn"
     );
     let program = agrees(&source, Value::U8(7));
     watched(&program, &["allowed", "double", "body"], &["double"]);
@@ -242,8 +242,8 @@ fn only_a_remaining_exit_check_keeps_a_return_call_from_replacing() {
     ] {
         let source = format!(
             "{OPERANDS}
-            fn guarded takes {{n: U8}} returns r: U8 {clause} do return body(n) endfn
-            fn sample returns r: U8 do return guarded(1u8) endfn"
+            fn guarded takes {{n: U8}} returns r: U8 {clause} do return (body n) endfn
+            fn sample returns r: U8 do return (guarded 1u8) endfn"
         );
         let program = agrees_any(&source);
         let tail = guarded(&program).blocks.iter().any(|b| {
@@ -265,22 +265,22 @@ fn only_a_remaining_exit_check_keeps_a_return_call_from_replacing() {
 /// to a callable type, of a named or an anonymous callable.
 #[test]
 fn an_unproved_bare_guard_is_a_checker_error() {
-    let pos = "fn allowed takes {n: U8} returns b: Bool do return Equatable.equal(n 1u8) endfn
-        fn apply takes {f: Fn({U8} U8) n: U8} returns r: U8 do return f(n) endfn
-        fn pos takes {n: U8} returns r: U8 requires allowed(n) do return n endfn";
+    let pos = "fn allowed takes {n: U8} returns b: Bool do return (Equatable.equal n 1u8) endfn
+        fn apply takes {f: (Fn {U8} U8) n: U8} returns r: U8 do return (f n) endfn
+        fn pos takes {n: U8} returns r: U8 requires (allowed n) do return n endfn";
     for (body, code) in [
         (
-            "fn sample takes {k: U8} returns r: U8 do return pos(k) endfn",
+            "fn sample takes {k: U8} returns r: U8 do return (pos k) endfn",
             "code: ContractUnproved,",
         ),
         (
-            "fn sample returns r: U8 do return apply(pos 1u8) endfn",
+            "fn sample returns r: U8 do return (apply pos 1u8) endfn",
             "code: ContractObligationLost,",
         ),
         (
             "fn sample returns r: U8 do
-               let c be fn takes {x: U8} returns s: U8 requires allowed(x) do return x endfn endlet
-               return apply(c 1u8)
+               let c be fn takes {x: U8} returns s: U8 requires (allowed x) do return x endfn endlet
+               return (apply c 1u8)
              endfn",
             "code: ContractObligationLost,",
         ),

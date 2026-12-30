@@ -66,7 +66,7 @@ fn only_build_requests_the_native_service() {
     tree.write(
         "tests/math.vib",
         "use @std.assert\n\nuse @app.math\n\n\
-         test \"answer\" do assert.equal(42i32 math.answer()) endtest\n",
+         test \"answer\" do (assert.equal 42i32 (math.answer)) endtest\n",
     );
     std::thread::scope(|scope| {
         std::thread::Builder::new()

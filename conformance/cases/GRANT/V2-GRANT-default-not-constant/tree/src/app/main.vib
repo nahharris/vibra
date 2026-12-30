@@ -1,13 +1,13 @@
 use @std.fs.DirReadText
 
 fn first
-  labelled {reader: Option(DirReadText) be Option.none()}
+  labelled {reader: (Option DirReadText) be (Option.none)}
   returns found: Bool
   do
     match reader
-      case Option.some(value = _)
+      case (Option.some value = _)
         return true
-      case Option.none()
+      case (Option.none)
         return false
     endmatch
 endfn

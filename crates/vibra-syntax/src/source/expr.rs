@@ -4,8 +4,9 @@
 //! products and collections", and "Bodies and statements". An expression is
 //! no node of its own: it is the `return`, `try`, and `await` tokens written
 //! before one `@postfix` node, in the node that holds it. A `@postfix` holds
-//! its primary, then each `(…)` application and `.name` field read in written
-//! order. The views read what shaping built; a part that shaping kept in an
+//! a primary and its field reads. An application primary contains the
+//! callee followed by its arguments. The views flatten nested heads into
+//! evaluation order. A part that shaping kept in an
 //! `@error` node is absent from them.
 
 use super::callable::Callable;
@@ -14,6 +15,7 @@ use super::declaration::{Ident, name_of};
 use super::pattern::{Pattern, read_pattern};
 use super::statement::{Body, Let};
 use crate::cst::{CstNode, SyntaxKind};
+use vibra_diagnostics::ByteSpan;
 
 /// The significant children of `node`: no trivia, no `@error` node, and no
 /// `@missing` leaf.
@@ -166,7 +168,7 @@ impl<'a> Expr<'a> {
     }
 }
 
-/// `primary { "(" { argument } ")" | "." identifier }`.
+/// `primary { "." identifier }`.
 #[derive(Clone, Copy, Debug)]
 pub struct Postfix<'a> {
     node: &'a CstNode,
@@ -189,31 +191,74 @@ impl<'a> Postfix<'a> {
         self.node
     }
 
-    /// The primary the suffixes apply to.
-    #[must_use]
-    pub fn primary(&self) -> Option<Primary<'a>> {
-        significant(self.node)
-            .first()
-            .and_then(|node| Primary::of(node, self.text))
+    /// Walk the callee spine without recursing on chains of indirect calls.
+    fn spine(&self) -> impl Iterator<Item = &'a CstNode> {
+        std::iter::successors(Some(self.node), |node| {
+            let head = *significant(node).first()?;
+            if head.kind() != SyntaxKind::Paren {
+                return None;
+            }
+            group_entries(head)
+                .into_iter()
+                .next()
+                .filter(|n| n.kind() == SyntaxKind::Postfix)
+        })
     }
 
-    /// The applications and field reads, in written order.
+    /// The initial operand, before applying any calls or field reads.
+    #[must_use]
+    pub fn primary(&self) -> Option<Primary<'a>> {
+        let head = *significant(self.spine().last()?).first()?;
+        if head.kind() == SyntaxKind::Paren {
+            return read_expr(&group_entries(head), &mut 0, self.text)
+                .map(Primary::Operand);
+        }
+        Primary::of(head, self.text)
+    }
+
+    /// Span of the initial operand without the surrounding applications.
+    #[must_use]
+    pub fn primary_span(&self) -> Option<ByteSpan> {
+        let head = *significant(self.spine().last()?).first()?;
+        if head.kind() == SyntaxKind::Paren {
+            let items = group_entries(head);
+            let operand = read_expr(&items, &mut 0, self.text)?;
+            return Some(ByteSpan::new(
+                items.first()?.span().start(),
+                operand.node().span().end(),
+            ));
+        }
+        Some(head.span())
+    }
+
+    /// The applications and field reads in evaluation order.
     #[must_use]
     pub fn suffixes(&self) -> Vec<Suffix<'a>> {
-        let items = significant(self.node);
+        self.spanned_suffixes()
+            .into_iter()
+            .map(|(item, _)| item)
+            .collect()
+    }
+
+    /// Each operation paired with its original call group or field selection.
+    #[must_use]
+    pub fn spanned_suffixes(&self) -> Vec<(Suffix<'a>, ByteSpan)> {
         let mut suffixes = Vec::new();
-        let mut at = 1;
-        while let Some(&item) = items.get(at) {
-            if item.kind() == SyntaxKind::Paren {
-                suffixes.push(Suffix::Call(arguments(item, self.text)));
-                at += 1;
-            } else if let Some(name) =
-                items.get(at + 1).and_then(|name| name_of(name, self.text))
-            {
-                suffixes.push(Suffix::Field(name));
-                at += 2;
-            } else {
-                break;
+        for node in self.spine().collect::<Vec<_>>().into_iter().rev() {
+            let items = significant(node);
+            let Some((head, rest)) = items.split_first() else {
+                continue;
+            };
+            if head.kind() == SyntaxKind::Paren {
+                suffixes.push((Suffix::Call(arguments(head, self.text)), head.span()));
+            }
+            for pair in rest.chunks_exact(2) {
+                if let Some(name) = name_of(pair[1], self.text) {
+                    suffixes.push((
+                        Suffix::Field(name),
+                        ByteSpan::new(pair[0].span().start(), pair[1].span().end()),
+                    ));
+                }
             }
         }
         suffixes
@@ -238,7 +283,7 @@ impl<'a> Postfix<'a> {
     }
 }
 
-/// `expr` or `label: expr`.
+/// `expr` or `label = expr`.
 #[derive(Clone, Debug)]
 pub struct Argument<'a> {
     /// The label, when one is written.
@@ -252,6 +297,9 @@ fn arguments<'a>(paren: &'a CstNode, text: &'a str) -> Vec<Argument<'a>> {
     let items = group_entries(paren);
     let mut out = Vec::new();
     let mut at = 0;
+    if read_expr(&items, &mut at, text).is_none() {
+        return out;
+    }
     while at < items.len() {
         let label = read_label(&items, &mut at, text, "=");
         let Some(value) = read_expr(&items, &mut at, text) else {
@@ -265,6 +313,8 @@ fn arguments<'a>(paren: &'a CstNode, text: &'a str) -> Vec<Argument<'a>> {
 /// The form a postfix form starts with.
 #[derive(Clone, Debug)]
 pub enum Primary<'a> {
+    /// A callee with its own prefix, as in `(try factory x)`.
+    Operand(Expr<'a>),
     /// A name.
     Name(Ident<'a>),
     /// A string, character, integer, float, or atom literal, or `void`.

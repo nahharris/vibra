@@ -62,13 +62,13 @@ endtype
 type Late of U8
   impl Clock
     proc now takes {clock: Self} returns at: U8 do
-      let Late(n) be clock endlet
-      return U8.add(n 100u8)
+      let (Late n) be clock endlet
+      return (U8.add n 100u8)
     endproc
   endimpl
 endtype
-type Stored of {plan: Intent(U8 {Clock})} endtype
-fn prepare takes {clock: Clock} returns r: Stored do return Stored(plan = Clock.now(clock)) endfn
+type Stored of {plan: (Intent U8 {Clock})} endtype
+fn prepare takes {clock: Clock} returns r: Stored do return (Stored plan = (Clock.now clock)) endfn
 ";
 
 /// Two plans are built through interface values by a function and stored in
@@ -79,9 +79,9 @@ fn prepare takes {clock: Clock} returns r: Stored do return Stored(plan = Clock.
 fn repeated_awaits_retain_the_held_receiver() {
     let program = lower_source(&format!(
         "{CLOCK}
-        proc sample returns r: List(U8) performs {{Clock}} do
-          let pa be prepare(Counter(ticks = 3u8)).plan endlet
-          let pb be prepare(Late(4u8)).plan endlet
+        proc sample returns r: (List U8) performs {{Clock}} do
+          let pa be (prepare (Counter ticks = 3u8)).plan endlet
+          let pb be (prepare (Late 4u8)).plan endlet
           let x be await pa endlet
           let y be await pb endlet
           let z be await pa endlet
@@ -153,24 +153,24 @@ fn a_deferred_rebox_keeps_its_continuation_live() {
         type Count of U8
           impl Source
             proc take takes {source: Self} returns r: {U8 Self} do
-              let Count(n) be source endlet
-              return {n Count(U8.add(n 1u8))}
+              let (Count n) be source endlet
+              return {n (Count (U8.add n 1u8))}
             endproc
           endimpl
         endtype
-        type Stored of {plan: Intent({U8 Source} {Source})} endtype
+        type Stored of {plan: (Intent {U8 Source} {Source})} endtype
         fn prepare takes {source: Source} returns r: Stored do
-          return Stored(plan = Source.take(source))
+          return (Stored plan = (Source.take source))
         endfn
         proc again takes {source: Source} returns r: {U8 Source} performs {Source} do
-          return await Source.take(source)
+          return await (Source.take source)
         endproc
-        proc sample returns r: List(U8) performs {Source} do
-          let plan be prepare(Count(1u8)).plan endlet
+        proc sample returns r: (List U8) performs {Source} do
+          let plan be (prepare (Count 1u8)).plan endlet
           let {a second} be await plan endlet
-          let {b third} be await again(second) endlet
+          let {b third} be await (again second) endlet
           let {c _} be await plan endlet
-          let {d _} be await prepare(third).plan endlet
+          let {d _} be await (prepare third).plan endlet
           return [a b c d]
         endproc",
     );
@@ -245,19 +245,19 @@ fn an_eligible_tail_await_is_not_reboxed() {
             type Loop of U8
               impl Spin
                 proc spin takes {{value: Self count: U8}} returns r: U8 do
-                  if Equatable.equal(count 0u8) then
-                    let Loop(n) be value endlet
+                  if (Equatable.equal count 0u8) then
+                    let (Loop n) be value endlet
                     return n
                   else
                     let held: Spin be value endlet
-                    return await Spin.spin(held U8.sub(count 1u8))
+                    return await (Spin.spin held (U8.sub count 1u8))
                   endif
                 endproc
               endimpl
             endtype
             proc sample returns r: U8 performs {{Spin}} do
-              let held: Spin be Loop(5u8) endlet
-              return await Spin.spin(held {count}u8)
+              let held: Spin be (Loop 5u8) endlet
+              return await (Spin.spin held {count}u8)
             endproc"
         )
     };

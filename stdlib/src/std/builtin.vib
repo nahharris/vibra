@@ -8,19 +8,19 @@ use @std.core.ArithmeticError
 
 use @std.core.ConversionError
 
-type Void of Intrinsic(@void)
+type Void of (Intrinsic @void)
   visibility @public
 endtype
 
-type Never of Intrinsic(@never)
+type Never of (Intrinsic @never)
   visibility @public
 endtype
 
-type Atom of Intrinsic(@atom)
+type Atom of (Intrinsic @atom)
   visibility @public
 endtype
 
-type Char of Intrinsic(@char)
+type Char of (Intrinsic @char)
   visibility @public
   fn toU32
     takes {value: Self}
@@ -31,7 +31,7 @@ type Char of Intrinsic(@char)
   endfn
   fn fromU32
     takes {scalar: U32}
-    returns value: Option(Self)
+    returns value: (Option Self)
     visibility @public
     external @compiler
     symbol "char.fromU32"
@@ -41,23 +41,23 @@ type Char of Intrinsic(@char)
     returns holds: Bool
     visibility @public
     do
-      return Ordered.inRange(value '0' '9')
+      return (Ordered.inRange value '0' '9')
   endfn
   fn isAsciiAlphabetic
     takes {value: Self}
     returns holds: Bool
     visibility @public
     do
-      return Bool.or(Ordered.inRange(value 'A' 'Z') Ordered.inRange(value 'a' 'z'))
+      return (Bool.or (Ordered.inRange value 'A' 'Z') (Ordered.inRange value 'a' 'z'))
   endfn
   fn isAsciiWhitespace
     takes {value: Self}
     returns holds: Bool
     visibility @public
     do
-      return Bool.or(
-        Bool.or(Equatable.equal(value ' ') Equatable.equal(value '\t'))
-        Bool.or(Equatable.equal(value '\n') Equatable.equal(value '\r'))
+      return (Bool.or
+        (Bool.or (Equatable.equal value ' ') (Equatable.equal value '\t'))
+        (Bool.or (Equatable.equal value '\n') (Equatable.equal value '\r'))
       )
   endfn
   impl Equatable
@@ -65,7 +65,7 @@ type Char of Intrinsic(@char)
       takes {left: Self right: Self}
       returns same: Bool
       do
-        return Equatable.equal(Char.toU32(left) Char.toU32(right))
+        return (Equatable.equal (Char.toU32 left) (Char.toU32 right))
     endfn
   endimpl
   impl Ordered
@@ -73,12 +73,12 @@ type Char of Intrinsic(@char)
       takes {left: Self right: Self}
       returns order: Ordering
       do
-        return Ordered.compare(Char.toU32(left) Char.toU32(right))
+        return (Ordered.compare (Char.toU32 left) (Char.toU32 right))
     endfn
   endimpl
 endtype
 
-type I8 of Intrinsic(@i8)
+type I8 of (Intrinsic @i8)
   visibility @public
   fn add
     takes {left: Self right: Self}
@@ -124,56 +124,56 @@ type I8 of Intrinsic(@i8)
   endfn
   fn addChecked
     takes {left: Self right: Self}
-    returns sum: Result(Self ArithmeticError)
+    returns sum: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i8.addChecked"
   endfn
   fn subChecked
     takes {left: Self right: Self}
-    returns difference: Result(Self ArithmeticError)
+    returns difference: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i8.subChecked"
   endfn
   fn mulChecked
     takes {left: Self right: Self}
-    returns product: Result(Self ArithmeticError)
+    returns product: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i8.mulChecked"
   endfn
   fn divChecked
     takes {left: Self right: Self}
-    returns quotient: Result(Self ArithmeticError)
+    returns quotient: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i8.divChecked"
   endfn
   fn remChecked
     takes {left: Self right: Self}
-    returns remainder: Result(Self ArithmeticError)
+    returns remainder: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i8.remChecked"
   endfn
   fn negChecked
     takes {value: Self}
-    returns negated: Result(Self ArithmeticError)
+    returns negated: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i8.negChecked"
   endfn
   fn shiftLeftChecked
     takes {value: Self amount: U32}
-    returns shifted: Result(Self ArithmeticError)
+    returns shifted: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i8.shiftLeftChecked"
   endfn
   fn shiftRightChecked
     takes {value: Self amount: U32}
-    returns shifted: Result(Self ArithmeticError)
+    returns shifted: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i8.shiftRightChecked"
@@ -194,81 +194,81 @@ type I8 of Intrinsic(@i8)
       symbol "i8.compare"
     endfn
   endimpl
-  impl TryFrom(I16)
+  impl (TryFrom I16)
     type Error of ConversionError endtype
     fn convert
       takes {value: I16}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i16.toI8"
     endfn
   endimpl
-  impl TryFrom(I32)
+  impl (TryFrom I32)
     type Error of ConversionError endtype
     fn convert
       takes {value: I32}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i32.toI8"
     endfn
   endimpl
-  impl TryFrom(I64)
+  impl (TryFrom I64)
     type Error of ConversionError endtype
     fn convert
       takes {value: I64}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i64.toI8"
     endfn
   endimpl
-  impl TryFrom(U8)
+  impl (TryFrom U8)
     type Error of ConversionError endtype
     fn convert
       takes {value: U8}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "u8.toI8"
     endfn
   endimpl
-  impl TryFrom(U16)
+  impl (TryFrom U16)
     type Error of ConversionError endtype
     fn convert
       takes {value: U16}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "u16.toI8"
     endfn
   endimpl
-  impl TryFrom(U32)
+  impl (TryFrom U32)
     type Error of ConversionError endtype
     fn convert
       takes {value: U32}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "u32.toI8"
     endfn
   endimpl
-  impl TryFrom(U64)
+  impl (TryFrom U64)
     type Error of ConversionError endtype
     fn convert
       takes {value: U64}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "u64.toI8"
     endfn
   endimpl
-  impl TryFrom(Str)
+  impl (TryFrom Str)
     type Error of ConversionError endtype
     fn convert
       takes {value: Str}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i8.parse"
     endfn
   endimpl
 endtype
 
-type I16 of Intrinsic(@i16)
+type I16 of (Intrinsic @i16)
   visibility @public
   fn add
     takes {left: Self right: Self}
@@ -314,56 +314,56 @@ type I16 of Intrinsic(@i16)
   endfn
   fn addChecked
     takes {left: Self right: Self}
-    returns sum: Result(Self ArithmeticError)
+    returns sum: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i16.addChecked"
   endfn
   fn subChecked
     takes {left: Self right: Self}
-    returns difference: Result(Self ArithmeticError)
+    returns difference: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i16.subChecked"
   endfn
   fn mulChecked
     takes {left: Self right: Self}
-    returns product: Result(Self ArithmeticError)
+    returns product: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i16.mulChecked"
   endfn
   fn divChecked
     takes {left: Self right: Self}
-    returns quotient: Result(Self ArithmeticError)
+    returns quotient: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i16.divChecked"
   endfn
   fn remChecked
     takes {left: Self right: Self}
-    returns remainder: Result(Self ArithmeticError)
+    returns remainder: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i16.remChecked"
   endfn
   fn negChecked
     takes {value: Self}
-    returns negated: Result(Self ArithmeticError)
+    returns negated: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i16.negChecked"
   endfn
   fn shiftLeftChecked
     takes {value: Self amount: U32}
-    returns shifted: Result(Self ArithmeticError)
+    returns shifted: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i16.shiftLeftChecked"
   endfn
   fn shiftRightChecked
     takes {value: Self amount: U32}
-    returns shifted: Result(Self ArithmeticError)
+    returns shifted: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i16.shiftRightChecked"
@@ -384,7 +384,7 @@ type I16 of Intrinsic(@i16)
       symbol "i16.compare"
     endfn
   endimpl
-  impl From(I8)
+  impl (From I8)
     fn convert
       takes {value: I8}
       returns converted: Self
@@ -392,25 +392,25 @@ type I16 of Intrinsic(@i16)
       symbol "i8.toI16"
     endfn
   endimpl
-  impl TryFrom(I32)
+  impl (TryFrom I32)
     type Error of ConversionError endtype
     fn convert
       takes {value: I32}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i32.toI16"
     endfn
   endimpl
-  impl TryFrom(I64)
+  impl (TryFrom I64)
     type Error of ConversionError endtype
     fn convert
       takes {value: I64}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i64.toI16"
     endfn
   endimpl
-  impl From(U8)
+  impl (From U8)
     fn convert
       takes {value: U8}
       returns converted: Self
@@ -418,45 +418,45 @@ type I16 of Intrinsic(@i16)
       symbol "u8.toI16"
     endfn
   endimpl
-  impl TryFrom(U16)
+  impl (TryFrom U16)
     type Error of ConversionError endtype
     fn convert
       takes {value: U16}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "u16.toI16"
     endfn
   endimpl
-  impl TryFrom(U32)
+  impl (TryFrom U32)
     type Error of ConversionError endtype
     fn convert
       takes {value: U32}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "u32.toI16"
     endfn
   endimpl
-  impl TryFrom(U64)
+  impl (TryFrom U64)
     type Error of ConversionError endtype
     fn convert
       takes {value: U64}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "u64.toI16"
     endfn
   endimpl
-  impl TryFrom(Str)
+  impl (TryFrom Str)
     type Error of ConversionError endtype
     fn convert
       takes {value: Str}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i16.parse"
     endfn
   endimpl
 endtype
 
-type I32 of Intrinsic(@i32)
+type I32 of (Intrinsic @i32)
   visibility @public
   fn add
     takes {left: Self right: Self}
@@ -502,56 +502,56 @@ type I32 of Intrinsic(@i32)
   endfn
   fn addChecked
     takes {left: Self right: Self}
-    returns sum: Result(Self ArithmeticError)
+    returns sum: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i32.addChecked"
   endfn
   fn subChecked
     takes {left: Self right: Self}
-    returns difference: Result(Self ArithmeticError)
+    returns difference: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i32.subChecked"
   endfn
   fn mulChecked
     takes {left: Self right: Self}
-    returns product: Result(Self ArithmeticError)
+    returns product: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i32.mulChecked"
   endfn
   fn divChecked
     takes {left: Self right: Self}
-    returns quotient: Result(Self ArithmeticError)
+    returns quotient: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i32.divChecked"
   endfn
   fn remChecked
     takes {left: Self right: Self}
-    returns remainder: Result(Self ArithmeticError)
+    returns remainder: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i32.remChecked"
   endfn
   fn negChecked
     takes {value: Self}
-    returns negated: Result(Self ArithmeticError)
+    returns negated: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i32.negChecked"
   endfn
   fn shiftLeftChecked
     takes {value: Self amount: U32}
-    returns shifted: Result(Self ArithmeticError)
+    returns shifted: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i32.shiftLeftChecked"
   endfn
   fn shiftRightChecked
     takes {value: Self amount: U32}
-    returns shifted: Result(Self ArithmeticError)
+    returns shifted: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i32.shiftRightChecked"
@@ -572,7 +572,7 @@ type I32 of Intrinsic(@i32)
       symbol "i32.compare"
     endfn
   endimpl
-  impl From(I8)
+  impl (From I8)
     fn convert
       takes {value: I8}
       returns converted: Self
@@ -580,7 +580,7 @@ type I32 of Intrinsic(@i32)
       symbol "i8.toI32"
     endfn
   endimpl
-  impl From(I16)
+  impl (From I16)
     fn convert
       takes {value: I16}
       returns converted: Self
@@ -588,16 +588,16 @@ type I32 of Intrinsic(@i32)
       symbol "i16.toI32"
     endfn
   endimpl
-  impl TryFrom(I64)
+  impl (TryFrom I64)
     type Error of ConversionError endtype
     fn convert
       takes {value: I64}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i64.toI32"
     endfn
   endimpl
-  impl From(U8)
+  impl (From U8)
     fn convert
       takes {value: U8}
       returns converted: Self
@@ -605,7 +605,7 @@ type I32 of Intrinsic(@i32)
       symbol "u8.toI32"
     endfn
   endimpl
-  impl From(U16)
+  impl (From U16)
     fn convert
       takes {value: U16}
       returns converted: Self
@@ -613,36 +613,36 @@ type I32 of Intrinsic(@i32)
       symbol "u16.toI32"
     endfn
   endimpl
-  impl TryFrom(U32)
+  impl (TryFrom U32)
     type Error of ConversionError endtype
     fn convert
       takes {value: U32}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "u32.toI32"
     endfn
   endimpl
-  impl TryFrom(U64)
+  impl (TryFrom U64)
     type Error of ConversionError endtype
     fn convert
       takes {value: U64}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "u64.toI32"
     endfn
   endimpl
-  impl TryFrom(Str)
+  impl (TryFrom Str)
     type Error of ConversionError endtype
     fn convert
       takes {value: Str}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i32.parse"
     endfn
   endimpl
 endtype
 
-type I64 of Intrinsic(@i64)
+type I64 of (Intrinsic @i64)
   visibility @public
   fn add
     takes {left: Self right: Self}
@@ -688,56 +688,56 @@ type I64 of Intrinsic(@i64)
   endfn
   fn addChecked
     takes {left: Self right: Self}
-    returns sum: Result(Self ArithmeticError)
+    returns sum: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i64.addChecked"
   endfn
   fn subChecked
     takes {left: Self right: Self}
-    returns difference: Result(Self ArithmeticError)
+    returns difference: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i64.subChecked"
   endfn
   fn mulChecked
     takes {left: Self right: Self}
-    returns product: Result(Self ArithmeticError)
+    returns product: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i64.mulChecked"
   endfn
   fn divChecked
     takes {left: Self right: Self}
-    returns quotient: Result(Self ArithmeticError)
+    returns quotient: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i64.divChecked"
   endfn
   fn remChecked
     takes {left: Self right: Self}
-    returns remainder: Result(Self ArithmeticError)
+    returns remainder: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i64.remChecked"
   endfn
   fn negChecked
     takes {value: Self}
-    returns negated: Result(Self ArithmeticError)
+    returns negated: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i64.negChecked"
   endfn
   fn shiftLeftChecked
     takes {value: Self amount: U32}
-    returns shifted: Result(Self ArithmeticError)
+    returns shifted: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i64.shiftLeftChecked"
   endfn
   fn shiftRightChecked
     takes {value: Self amount: U32}
-    returns shifted: Result(Self ArithmeticError)
+    returns shifted: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i64.shiftRightChecked"
@@ -758,7 +758,7 @@ type I64 of Intrinsic(@i64)
       symbol "i64.compare"
     endfn
   endimpl
-  impl From(I8)
+  impl (From I8)
     fn convert
       takes {value: I8}
       returns converted: Self
@@ -766,7 +766,7 @@ type I64 of Intrinsic(@i64)
       symbol "i8.toI64"
     endfn
   endimpl
-  impl From(I16)
+  impl (From I16)
     fn convert
       takes {value: I16}
       returns converted: Self
@@ -774,7 +774,7 @@ type I64 of Intrinsic(@i64)
       symbol "i16.toI64"
     endfn
   endimpl
-  impl From(I32)
+  impl (From I32)
     fn convert
       takes {value: I32}
       returns converted: Self
@@ -782,7 +782,7 @@ type I64 of Intrinsic(@i64)
       symbol "i32.toI64"
     endfn
   endimpl
-  impl From(U8)
+  impl (From U8)
     fn convert
       takes {value: U8}
       returns converted: Self
@@ -790,7 +790,7 @@ type I64 of Intrinsic(@i64)
       symbol "u8.toI64"
     endfn
   endimpl
-  impl From(U16)
+  impl (From U16)
     fn convert
       takes {value: U16}
       returns converted: Self
@@ -798,7 +798,7 @@ type I64 of Intrinsic(@i64)
       symbol "u16.toI64"
     endfn
   endimpl
-  impl From(U32)
+  impl (From U32)
     fn convert
       takes {value: U32}
       returns converted: Self
@@ -806,27 +806,27 @@ type I64 of Intrinsic(@i64)
       symbol "u32.toI64"
     endfn
   endimpl
-  impl TryFrom(U64)
+  impl (TryFrom U64)
     type Error of ConversionError endtype
     fn convert
       takes {value: U64}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "u64.toI64"
     endfn
   endimpl
-  impl TryFrom(Str)
+  impl (TryFrom Str)
     type Error of ConversionError endtype
     fn convert
       takes {value: Str}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i64.parse"
     endfn
   endimpl
 endtype
 
-type U8 of Intrinsic(@u8)
+type U8 of (Intrinsic @u8)
   visibility @public
   fn add
     takes {left: Self right: Self}
@@ -865,49 +865,49 @@ type U8 of Intrinsic(@u8)
   endfn
   fn addChecked
     takes {left: Self right: Self}
-    returns sum: Result(Self ArithmeticError)
+    returns sum: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u8.addChecked"
   endfn
   fn subChecked
     takes {left: Self right: Self}
-    returns difference: Result(Self ArithmeticError)
+    returns difference: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u8.subChecked"
   endfn
   fn mulChecked
     takes {left: Self right: Self}
-    returns product: Result(Self ArithmeticError)
+    returns product: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u8.mulChecked"
   endfn
   fn divChecked
     takes {left: Self right: Self}
-    returns quotient: Result(Self ArithmeticError)
+    returns quotient: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u8.divChecked"
   endfn
   fn remChecked
     takes {left: Self right: Self}
-    returns remainder: Result(Self ArithmeticError)
+    returns remainder: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u8.remChecked"
   endfn
   fn shiftLeftChecked
     takes {value: Self amount: U32}
-    returns shifted: Result(Self ArithmeticError)
+    returns shifted: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u8.shiftLeftChecked"
   endfn
   fn shiftRightChecked
     takes {value: Self amount: U32}
-    returns shifted: Result(Self ArithmeticError)
+    returns shifted: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u8.shiftRightChecked"
@@ -928,81 +928,81 @@ type U8 of Intrinsic(@u8)
       symbol "u8.compare"
     endfn
   endimpl
-  impl TryFrom(I8)
+  impl (TryFrom I8)
     type Error of ConversionError endtype
     fn convert
       takes {value: I8}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i8.toU8"
     endfn
   endimpl
-  impl TryFrom(I16)
+  impl (TryFrom I16)
     type Error of ConversionError endtype
     fn convert
       takes {value: I16}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i16.toU8"
     endfn
   endimpl
-  impl TryFrom(I32)
+  impl (TryFrom I32)
     type Error of ConversionError endtype
     fn convert
       takes {value: I32}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i32.toU8"
     endfn
   endimpl
-  impl TryFrom(I64)
+  impl (TryFrom I64)
     type Error of ConversionError endtype
     fn convert
       takes {value: I64}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i64.toU8"
     endfn
   endimpl
-  impl TryFrom(U16)
+  impl (TryFrom U16)
     type Error of ConversionError endtype
     fn convert
       takes {value: U16}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "u16.toU8"
     endfn
   endimpl
-  impl TryFrom(U32)
+  impl (TryFrom U32)
     type Error of ConversionError endtype
     fn convert
       takes {value: U32}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "u32.toU8"
     endfn
   endimpl
-  impl TryFrom(U64)
+  impl (TryFrom U64)
     type Error of ConversionError endtype
     fn convert
       takes {value: U64}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "u64.toU8"
     endfn
   endimpl
-  impl TryFrom(Str)
+  impl (TryFrom Str)
     type Error of ConversionError endtype
     fn convert
       takes {value: Str}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "u8.parse"
     endfn
   endimpl
 endtype
 
-type U16 of Intrinsic(@u16)
+type U16 of (Intrinsic @u16)
   visibility @public
   fn add
     takes {left: Self right: Self}
@@ -1041,49 +1041,49 @@ type U16 of Intrinsic(@u16)
   endfn
   fn addChecked
     takes {left: Self right: Self}
-    returns sum: Result(Self ArithmeticError)
+    returns sum: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u16.addChecked"
   endfn
   fn subChecked
     takes {left: Self right: Self}
-    returns difference: Result(Self ArithmeticError)
+    returns difference: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u16.subChecked"
   endfn
   fn mulChecked
     takes {left: Self right: Self}
-    returns product: Result(Self ArithmeticError)
+    returns product: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u16.mulChecked"
   endfn
   fn divChecked
     takes {left: Self right: Self}
-    returns quotient: Result(Self ArithmeticError)
+    returns quotient: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u16.divChecked"
   endfn
   fn remChecked
     takes {left: Self right: Self}
-    returns remainder: Result(Self ArithmeticError)
+    returns remainder: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u16.remChecked"
   endfn
   fn shiftLeftChecked
     takes {value: Self amount: U32}
-    returns shifted: Result(Self ArithmeticError)
+    returns shifted: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u16.shiftLeftChecked"
   endfn
   fn shiftRightChecked
     takes {value: Self amount: U32}
-    returns shifted: Result(Self ArithmeticError)
+    returns shifted: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u16.shiftRightChecked"
@@ -1104,43 +1104,43 @@ type U16 of Intrinsic(@u16)
       symbol "u16.compare"
     endfn
   endimpl
-  impl TryFrom(I8)
+  impl (TryFrom I8)
     type Error of ConversionError endtype
     fn convert
       takes {value: I8}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i8.toU16"
     endfn
   endimpl
-  impl TryFrom(I16)
+  impl (TryFrom I16)
     type Error of ConversionError endtype
     fn convert
       takes {value: I16}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i16.toU16"
     endfn
   endimpl
-  impl TryFrom(I32)
+  impl (TryFrom I32)
     type Error of ConversionError endtype
     fn convert
       takes {value: I32}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i32.toU16"
     endfn
   endimpl
-  impl TryFrom(I64)
+  impl (TryFrom I64)
     type Error of ConversionError endtype
     fn convert
       takes {value: I64}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i64.toU16"
     endfn
   endimpl
-  impl From(U8)
+  impl (From U8)
     fn convert
       takes {value: U8}
       returns converted: Self
@@ -1148,36 +1148,36 @@ type U16 of Intrinsic(@u16)
       symbol "u8.toU16"
     endfn
   endimpl
-  impl TryFrom(U32)
+  impl (TryFrom U32)
     type Error of ConversionError endtype
     fn convert
       takes {value: U32}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "u32.toU16"
     endfn
   endimpl
-  impl TryFrom(U64)
+  impl (TryFrom U64)
     type Error of ConversionError endtype
     fn convert
       takes {value: U64}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "u64.toU16"
     endfn
   endimpl
-  impl TryFrom(Str)
+  impl (TryFrom Str)
     type Error of ConversionError endtype
     fn convert
       takes {value: Str}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "u16.parse"
     endfn
   endimpl
 endtype
 
-type U32 of Intrinsic(@u32)
+type U32 of (Intrinsic @u32)
   visibility @public
   fn add
     takes {left: Self right: Self}
@@ -1216,49 +1216,49 @@ type U32 of Intrinsic(@u32)
   endfn
   fn addChecked
     takes {left: Self right: Self}
-    returns sum: Result(Self ArithmeticError)
+    returns sum: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u32.addChecked"
   endfn
   fn subChecked
     takes {left: Self right: Self}
-    returns difference: Result(Self ArithmeticError)
+    returns difference: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u32.subChecked"
   endfn
   fn mulChecked
     takes {left: Self right: Self}
-    returns product: Result(Self ArithmeticError)
+    returns product: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u32.mulChecked"
   endfn
   fn divChecked
     takes {left: Self right: Self}
-    returns quotient: Result(Self ArithmeticError)
+    returns quotient: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u32.divChecked"
   endfn
   fn remChecked
     takes {left: Self right: Self}
-    returns remainder: Result(Self ArithmeticError)
+    returns remainder: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u32.remChecked"
   endfn
   fn shiftLeftChecked
     takes {value: Self amount: U32}
-    returns shifted: Result(Self ArithmeticError)
+    returns shifted: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u32.shiftLeftChecked"
   endfn
   fn shiftRightChecked
     takes {value: Self amount: U32}
-    returns shifted: Result(Self ArithmeticError)
+    returns shifted: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u32.shiftRightChecked"
@@ -1279,43 +1279,43 @@ type U32 of Intrinsic(@u32)
       symbol "u32.compare"
     endfn
   endimpl
-  impl TryFrom(I8)
+  impl (TryFrom I8)
     type Error of ConversionError endtype
     fn convert
       takes {value: I8}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i8.toU32"
     endfn
   endimpl
-  impl TryFrom(I16)
+  impl (TryFrom I16)
     type Error of ConversionError endtype
     fn convert
       takes {value: I16}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i16.toU32"
     endfn
   endimpl
-  impl TryFrom(I32)
+  impl (TryFrom I32)
     type Error of ConversionError endtype
     fn convert
       takes {value: I32}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i32.toU32"
     endfn
   endimpl
-  impl TryFrom(I64)
+  impl (TryFrom I64)
     type Error of ConversionError endtype
     fn convert
       takes {value: I64}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i64.toU32"
     endfn
   endimpl
-  impl From(U8)
+  impl (From U8)
     fn convert
       takes {value: U8}
       returns converted: Self
@@ -1323,7 +1323,7 @@ type U32 of Intrinsic(@u32)
       symbol "u8.toU32"
     endfn
   endimpl
-  impl From(U16)
+  impl (From U16)
     fn convert
       takes {value: U16}
       returns converted: Self
@@ -1331,27 +1331,27 @@ type U32 of Intrinsic(@u32)
       symbol "u16.toU32"
     endfn
   endimpl
-  impl TryFrom(U64)
+  impl (TryFrom U64)
     type Error of ConversionError endtype
     fn convert
       takes {value: U64}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "u64.toU32"
     endfn
   endimpl
-  impl TryFrom(Str)
+  impl (TryFrom Str)
     type Error of ConversionError endtype
     fn convert
       takes {value: Str}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "u32.parse"
     endfn
   endimpl
 endtype
 
-type U64 of Intrinsic(@u64)
+type U64 of (Intrinsic @u64)
   visibility @public
   fn add
     takes {left: Self right: Self}
@@ -1390,49 +1390,49 @@ type U64 of Intrinsic(@u64)
   endfn
   fn addChecked
     takes {left: Self right: Self}
-    returns sum: Result(Self ArithmeticError)
+    returns sum: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u64.addChecked"
   endfn
   fn subChecked
     takes {left: Self right: Self}
-    returns difference: Result(Self ArithmeticError)
+    returns difference: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u64.subChecked"
   endfn
   fn mulChecked
     takes {left: Self right: Self}
-    returns product: Result(Self ArithmeticError)
+    returns product: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u64.mulChecked"
   endfn
   fn divChecked
     takes {left: Self right: Self}
-    returns quotient: Result(Self ArithmeticError)
+    returns quotient: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u64.divChecked"
   endfn
   fn remChecked
     takes {left: Self right: Self}
-    returns remainder: Result(Self ArithmeticError)
+    returns remainder: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u64.remChecked"
   endfn
   fn shiftLeftChecked
     takes {value: Self amount: U32}
-    returns shifted: Result(Self ArithmeticError)
+    returns shifted: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u64.shiftLeftChecked"
   endfn
   fn shiftRightChecked
     takes {value: Self amount: U32}
-    returns shifted: Result(Self ArithmeticError)
+    returns shifted: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "u64.shiftRightChecked"
@@ -1453,43 +1453,43 @@ type U64 of Intrinsic(@u64)
       symbol "u64.compare"
     endfn
   endimpl
-  impl TryFrom(I8)
+  impl (TryFrom I8)
     type Error of ConversionError endtype
     fn convert
       takes {value: I8}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i8.toU64"
     endfn
   endimpl
-  impl TryFrom(I16)
+  impl (TryFrom I16)
     type Error of ConversionError endtype
     fn convert
       takes {value: I16}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i16.toU64"
     endfn
   endimpl
-  impl TryFrom(I32)
+  impl (TryFrom I32)
     type Error of ConversionError endtype
     fn convert
       takes {value: I32}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i32.toU64"
     endfn
   endimpl
-  impl TryFrom(I64)
+  impl (TryFrom I64)
     type Error of ConversionError endtype
     fn convert
       takes {value: I64}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "i64.toU64"
     endfn
   endimpl
-  impl From(U8)
+  impl (From U8)
     fn convert
       takes {value: U8}
       returns converted: Self
@@ -1497,7 +1497,7 @@ type U64 of Intrinsic(@u64)
       symbol "u8.toU64"
     endfn
   endimpl
-  impl From(U16)
+  impl (From U16)
     fn convert
       takes {value: U16}
       returns converted: Self
@@ -1505,7 +1505,7 @@ type U64 of Intrinsic(@u64)
       symbol "u16.toU64"
     endfn
   endimpl
-  impl From(U32)
+  impl (From U32)
     fn convert
       takes {value: U32}
       returns converted: Self
@@ -1513,18 +1513,18 @@ type U64 of Intrinsic(@u64)
       symbol "u32.toU64"
     endfn
   endimpl
-  impl TryFrom(Str)
+  impl (TryFrom Str)
     type Error of ConversionError endtype
     fn convert
       takes {value: Str}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "u64.parse"
     endfn
   endimpl
 endtype
 
-type F32 of Intrinsic(@f32)
+type F32 of (Intrinsic @f32)
   visibility @public
   fn add
     takes {left: Self right: Self}
@@ -1575,18 +1575,18 @@ type F32 of Intrinsic(@f32)
     external @compiler
     symbol "f32.compareTotal"
   endfn
-  impl TryFrom(Str)
+  impl (TryFrom Str)
     type Error of ConversionError endtype
     fn convert
       takes {value: Str}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "f32.parse"
     endfn
   endimpl
 endtype
 
-type F64 of Intrinsic(@f64)
+type F64 of (Intrinsic @f64)
   visibility @public
   fn add
     takes {left: Self right: Self}
@@ -1637,18 +1637,18 @@ type F64 of Intrinsic(@f64)
     external @compiler
     symbol "f64.compareTotal"
   endfn
-  impl TryFrom(Str)
+  impl (TryFrom Str)
     type Error of ConversionError endtype
     fn convert
       takes {value: Str}
-      returns converted: Result(Self ConversionError)
+      returns converted: (Result Self ConversionError)
       external @compiler
       symbol "f64.parse"
     endfn
   endimpl
 endtype
 
-type List(T) of Intrinsic(@list)
+type List(T) of (Intrinsic @list)
   visibility @public
   fn length
     takes {items: Self}
@@ -1673,7 +1673,7 @@ type List(T) of Intrinsic(@list)
   endfn
   fn slice
     takes {items: Self start: U64 end: U64}
-    returns part: Option(Self)
+    returns part: (Option Self)
     visibility @public
     external @compiler
     symbol "list.slice"
@@ -1682,20 +1682,20 @@ type List(T) of Intrinsic(@list)
     type Item of T endtype
     fn next
       takes {value: Self}
-      returns step: Option({T Self})
+      returns step: (Option {T Self})
       external @compiler
       symbol "list.next"
     endfn
   endimpl
 endtype
 
-type Dict(K V) of List({K V})
+type Dict(K V) of (List {K V})
   role @dict
   visibility @public
   representation @private
   fn entries
     takes {dict: Self}
-    returns pairs: List({K V})
+    returns pairs: (List {K V})
     visibility @public
     external @compiler
     symbol "dict.entries"
@@ -1704,14 +1704,14 @@ type Dict(K V) of List({K V})
     type Item of {K V} endtype
     fn next
       takes {value: Self}
-      returns step: Option({{K V} Self})
+      returns step: (Option {{K V} Self})
       external @compiler
       symbol "dict.next"
     endfn
   endimpl
-  impl From(List({K V}))
+  impl (From (List {K V}))
     fn convert
-      takes {value: List({K V})}
+      takes {value: (List {K V})}
       returns converted: Self
       external @compiler
       symbol "dict.fromList"

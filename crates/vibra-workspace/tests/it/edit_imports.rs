@@ -39,13 +39,13 @@ const MAIN: &str = "src/app/main.vib";
 const BODIES: &str = "fn origin
   returns cents: model.Cents
   do
-    return model.Cents(0i32)
+    return (model.Cents 0i32)
 endfn
 
 fn success
   returns code: ExitCode
   do
-    return ExitCode(0u8)
+    return (ExitCode 0u8)
 endfn
 
 fn same
@@ -177,7 +177,7 @@ use @std.str
 fn origin
   returns cents: money.Cents
   do
-    return money.Cents(0i32)
+    return (money.Cents 0i32)
 endfn
 
 fn same
@@ -205,7 +205,7 @@ use @std.str
 fn origin
   returns cents: model.Cents
   do
-    return model.Cents(0i32)
+    return (model.Cents 0i32)
 endfn
 
 fn same
@@ -277,7 +277,7 @@ fn an_unused_import_is_removed_with_its_comment() {
 fn origin
   returns cents: model.Cents
   do
-    return model.Cents(0i32)
+    return (model.Cents 0i32)
 endfn
 "
     );

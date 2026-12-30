@@ -17,5 +17,5 @@ fn show
   takes {x: I32}
   returns text: Str
   do
-    return Display.render(x)
+    return (Display.render x)
 endfn

@@ -130,7 +130,7 @@ pub(super) fn imported_model(extra: &str) -> PreparedTarget {
         use @std.policy.GrantLimits
         use @std.policy.ScopeError
         type Model of U8 {} endtype
-        let stored: DirReadText be Model(1u8) endlet
+        let stored: DirReadText be (Model 1u8) endlet
         fn sample returns r: DirReadText visibility @public do return stored endfn",
         MODEL_IMPL.replace(
             "do return Result.err",
@@ -146,10 +146,10 @@ pub(super) fn imported_model(extra: &str) -> PreparedTarget {
         proc main takes {{args: EnvReadArgs notes: DirReadText}}
           returns code: ExitCode performs {{DirReadText}}
           do
-            let Result.ok(value = at) be RelativePath(["a.txt"]) endlet
-            let Result.ok(value = _) be await DirReadText.read(notes at) else return ExitCode(7u8) endlet
+            let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet
+            let (Result.ok value = _) be await (DirReadText.read notes at) else return (ExitCode 7u8) endlet
             {extra}
-            return ExitCode(0u8)
+            return (ExitCode 0u8)
         endproc"#
     );
     prepared_with_model(
@@ -221,7 +221,7 @@ pub(super) const REFUSED: &str = "let _ be fn labelled {d: Refused be Refused(1u
 /// The declarations [`REFUSED`] names.
 pub(super) const REFUSED_TYPE: &str = "
 type Refused of {U8 U8} endtype
-fn refuses takes {parts: {U8 U8}} returns kept: Bool do return Bool.true() endfn
+fn refuses takes {parts: {U8 U8}} returns kept: Bool do return (Bool.true) endfn
 ";
 
 /// `program`, checked from a source with [`REFUSED`] and [`REFUSED_TYPE`], as

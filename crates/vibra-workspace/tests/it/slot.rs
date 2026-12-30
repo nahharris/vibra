@@ -24,7 +24,7 @@ dependencies = [\"money\" = {kind = @path path = \"money\"}]}";
 pub(crate) const MAIN: &str = "fn main returns r: I32 do\n  return 0i32\nendfn\n";
 
 pub(crate) const MATH: &str = "use @money.cents as str enduse\n\n\
-fn double takes {x: I32} returns r: I32 do\n  return I32.add(x x)\nendfn\n";
+fn double takes {x: I32} returns r: I32 do\n  return (I32.add x x)\nendfn\n";
 
 pub(crate) const MODEL: &str = "interface Printable\n  fn render takes {value: Self} returns text: Str endfn\n\
 endinterface\n\ntype User of {name: Str}\n  impl Printable\n    \
@@ -538,12 +538,12 @@ fn a_reserved_word_is_a_section_and_a_recovered_name() {
 }
 
 /// A block whose target holds a line comment, with a choice.
-const LIST: &str = "type Once of Option(U8)\n  impl Iter( // c\n U8 )\n    \
+const LIST: &str = "type Once of (Option U8)\n  impl (Iter // c\n U8 )\n    \
 type Item of U8 endtype\n  endimpl\nendtype\n";
 
 /// A block whose target holds an atom written with an escape.
 const FEED: &str =
-    "type Feed of {x: I32}\n  impl Feed(@\"\\u{41}\")\n  endimpl\nendtype\n";
+    "type Feed of {x: I32}\n  impl (Feed @\"\\u{41}\")\n  endimpl\nendtype\n";
 
 /// Q46: a block is selected by the canonical text of its target, comments
 /// and spacing dropped and atoms canonicalized; any other spelling selects

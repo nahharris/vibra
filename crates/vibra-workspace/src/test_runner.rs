@@ -1056,23 +1056,23 @@ mod isolation {
     const MAIN: &str = "use @std.io.StdoutText\n\n\
                         use @std.io.IoError\n\n\
                         proc emit\n  takes {grant: StdoutText}\n  \
-                        returns outcome: Result(Void IoError)\n  \
+                        returns outcome: (Result Void IoError)\n  \
                         performs {StdoutText}\n  visibility @public\n  do\n    \
-                        return await StdoutText.write(grant \"x\")\nendproc\n";
+                        return await (StdoutText.write grant \"x\")\nendproc\n";
 
     const TESTS: &str = "use @std.assert\n\n\
                          use @std.test.TestWorld\n\n\
                          use @std.io.StdoutText\n\n\
                          test \"traps\"\n  takes {world: TestWorld}\n  \
                          performs {TestWorld StdoutText}\n  do\n    \
-                         let {stdoutText = out} be await TestWorld.streams(world) endlet\n    \
-                         let _ be await StdoutText.write(out \"a\") endlet\n    \
-                         let _ be await StdoutText.write(out \"b\") endlet\n\
+                         let {stdoutText = out} be await (TestWorld.streams world) endlet\n    \
+                         let _ be await (StdoutText.write out \"a\") endlet\n    \
+                         let _ be await (StdoutText.write out \"b\") endlet\n\
                          endtest\n\n\
                          test \"writes\"\n  takes {world: TestWorld}\n  \
                          performs {TestWorld StdoutText}\n  do\n    \
-                         let {stdoutText = out} be await TestWorld.streams(world) endlet\n    \
-                         let _ be await StdoutText.write(out \"c\") endlet\n\
+                         let {stdoutText = out} be await (TestWorld.streams world) endlet\n    \
+                         let _ be await (StdoutText.write out \"c\") endlet\n\
                          endtest\n";
 
     /// The tests of the entry tree: one test reaches `emit`, so that it is
@@ -1083,8 +1083,8 @@ mod isolation {
                                use @app.main\n\n\
                                test \"emits\"\n  takes {world: TestWorld}\n  \
                                performs {TestWorld StdoutText}\n  do\n    \
-                               let {stdoutText = out} be await TestWorld.streams(world) endlet\n    \
-                               let _ be await main.emit(out) endlet\n\
+                               let {stdoutText = out} be await (TestWorld.streams world) endlet\n    \
+                               let _ be await (main.emit out) endlet\n\
                                endtest\n";
 
     /// The project of `PROJECT` and `MAIN` with the tests `tests`.

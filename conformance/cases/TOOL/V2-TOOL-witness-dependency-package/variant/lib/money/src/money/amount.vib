@@ -3,5 +3,5 @@ fn cents
   returns result: I32
   visibility @public
   do
-    return I32.add(value 0i32)
+    return (I32.add value 0i32)
 endfn

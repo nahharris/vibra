@@ -4,6 +4,6 @@ fn check
   takes {}
   returns done: Void
   do
-    let f: Fn({Bool} Void) be assert.true endlet
+    let f: (Fn {Bool} Void) be assert.true endlet
     return void
 endfn

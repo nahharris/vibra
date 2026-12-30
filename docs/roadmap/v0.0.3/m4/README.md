@@ -7,7 +7,7 @@ and the [keyword decisions](../contracts.md#keyword-decisions). See the
 [type assignment study](type-slots/README.md), [enum proposal](enums.md),
 [44-session composition study](composition/README.md)
 and [final decisions](../contracts.md#final-syntax-decisions).
-No new syntax is active.
+Local implementation is underway. See the [focused checks](data-checks.md).
 The owner directed local implementation to proceed during M3 qualification.
 Keep the M3 audit and final M4 qualification as release gates.
 
@@ -74,13 +74,13 @@ Check those directly in steps 01–05.
 The owner approved all six steps and their test boundaries on 2026-12-29.
 Use one standing draft PR from `v0.0.3/m4` into `main`. Integrate steps
 locally and batch pushes. The [handoff](../handoff.md#resume-design) gives checks and base.
-No implementation starts before the specification and M3 prerequisites.
+M3 qualification remains a release prerequisite.
 
 | Step | Package | Guide | Blocked by | Status | PR and merge |
 | --- | --- | --- | --- | --- | --- |
 | 01 | Syntax | [Freeze the grammar and independent examples](steps/01.md) | — | in progress | — |
 | 02 | Data | [Round-trip source data and VIBON](steps/02.md) | 01 | in progress | [Local checks](data-checks.md) |
-| 03 | Calls | [Apply values and types in one direction](steps/03.md) | 02 | not started | — |
+| 03 | Calls | [Apply values and types in one direction](steps/03.md) | 02 | in progress | [Local checks](data-checks.md) |
 | 04 | Forms | [Bind and branch with typed closers](steps/04.md) | 03 | not started | — |
 | 05 | Agents | [Teach and repair unseen programs](steps/05.md) | 04 | not started | — |
 | 06 | Release | [Qualify the final syntax on three hosts](steps/06.md) | 05 | not started | — |

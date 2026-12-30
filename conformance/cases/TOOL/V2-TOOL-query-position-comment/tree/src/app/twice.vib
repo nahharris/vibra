@@ -4,5 +4,5 @@ endfn
 
 fn twice takes {n: I32} returns r: I32 do
   // note
-  return double(n)
+  return (double n)
 endfn

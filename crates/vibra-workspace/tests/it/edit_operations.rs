@@ -12,7 +12,7 @@ use crate::support::TempDir;
 
 const PROJECT: &str = "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}";
 
-const MATH: &str = "fn double takes {n: I32} returns twice: I32 do\n  return I32.add(n n)\nendfn\n\nfn quad takes {n: I32} returns q: I32 do\n  return double(double(n))\nendfn\n";
+const MATH: &str = "fn double takes {n: I32} returns twice: I32 do\n  return (I32.add n n)\nendfn\n\nfn quad takes {n: I32} returns q: I32 do\n  return (double (double n))\nendfn\n";
 
 const MODEL: &str = "type Shape\n  case circle {radius: I32}\n  case square {side: I32}\nendtype\n\ntype Single\n  case only {value: I32}\nendtype\n\ntype User of {name: Str}\n  fn nameLength takes {user: Self} returns n: I32 do\n    return 0i32\n  endfn\nendtype\n";
 
@@ -233,7 +233,7 @@ fn inserted_items_go_to_their_place() {
         &directory,
         &[insert(
             "@app.math",
-            "fn triple takes {n: I32} returns t: I32 do return I32.mul(n 3i32) endfn",
+            "fn triple takes {n: I32} returns t: I32 do return (I32.mul n 3i32) endfn",
         )],
     );
     let text = after(&directory, &plan, "src/app/math.vib");
@@ -524,7 +524,7 @@ fn swapped_imports_change_the_uses() {
             (
                 "src/app/user.vib",
                 "use @app.one.first as a enduse\n\nuse @app.two.second as b enduse\n\n\
-                 fn sum returns r: I32 do\n  return I32.sub(a() b())\nendfn\n",
+                 fn sum returns r: I32 do\n  return (I32.sub (a) (b))\nendfn\n",
             ),
         ],
     );
@@ -621,7 +621,7 @@ fn atk_edit_report_recomputed() {
             replace("@app.math.double.do", "return I32.mul(n 2i32)"),
             insert(
                 "@app.math",
-                "fn triple takes {n: I32} returns t: I32 do return I32.mul(n 3i32) endfn",
+                "fn triple takes {n: I32} returns t: I32 do return (I32.mul n 3i32) endfn",
             ),
         ],
     );

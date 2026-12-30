@@ -625,15 +625,15 @@ const READ_CODE: &str = "fn readCode
   returns code: U8
   do
     match error
-      case FsError.notFound()
+      case (FsError.notFound)
         return 31u8
-      case FsError.denied()
+      case (FsError.denied)
         return 32u8
-      case FsError.limitExceeded()
+      case (FsError.limitExceeded)
         return 33u8
-      case FsError.invalidText()
+      case (FsError.invalidText)
         return 34u8
-      case FsError.invalidPath()
+      case (FsError.invalidPath)
         return 35u8
       case _
         return 39u8
@@ -669,12 +669,12 @@ proc deliver
   returns code: ExitCode
   performs {{DirWriteText StdoutText}}
   do
-    match await DirWriteText.write(dest path text)
-      case Result.err(error = error)
-        return ExitCode(U8.add(10u8 readCode(error)))
+    match await (DirWriteText.write dest path text)
+      case (Result.err error = error)
+        return (ExitCode (U8.add 10u8 (readCode error)))
       case _
-        let _ be await StdoutText.write(out text) endlet
-        return ExitCode(0u8)
+        let _ be await (StdoutText.write out text) endlet
+        return (ExitCode 0u8)
     endmatch
 endproc
 
@@ -683,14 +683,14 @@ proc copy
   returns code: ExitCode
   performs {{DirReadText DirWriteText StdoutText}}
   do
-    let Result.ok(value = path) be RelativePath(names) else
-      return ExitCode(21u8)
+    let (Result.ok value = path) be (RelativePath names) else
+      return (ExitCode 21u8)
     endlet
-    match await DirReadText.read(source path)
-      case Result.err(error = error)
-        return ExitCode(readCode(error))
-      case Result.ok(value = text)
-        return await deliver(dest out path text)
+    match await (DirReadText.read source path)
+      case (Result.err error = error)
+        return (ExitCode (readCode error))
+      case (Result.ok value = text)
+        return await (deliver dest out path text)
     endmatch
 endproc
 
@@ -699,16 +699,16 @@ proc main
   returns code: ExitCode
   performs {{EnvReadArgs DirReadText DirWriteText StdoutText}}
   do
-    let Result.ok(value = arguments) be await EnvReadArgs.read(args) else
-      return ExitCode(22u8)
+    let (Result.ok value = arguments) be await (EnvReadArgs.read args) else
+      return (ExitCode 22u8)
     endlet
     match arguments
       case [_ first]
-        return await copy(source dest out [first])
+        return await (copy source dest out [first])
       case [_ first second]
-        return await copy(source dest out [first second])
+        return await (copy source dest out [first second])
       case _
-        return ExitCode(20u8)
+        return (ExitCode 20u8)
     endmatch
 endproc
 "
@@ -829,16 +829,16 @@ fn dual_listing() {
   returns code: ExitCode
   performs {{DirList}}
   do
-    let Result.ok(value = path) be RelativePath([\"d\"]) endlet
-    match await DirList.entries(list path)
-      case Result.ok(value = [\"A\" \"a\" \"b\"])
-        return ExitCode(0u8)
-      case Result.ok(value = _)
-        return ExitCode(1u8)
-      case Result.err(error = FsError.denied())
-        return ExitCode(32u8)
+    let (Result.ok value = path) be (RelativePath [\"d\"]) endlet
+    match await (DirList.entries list path)
+      case (Result.ok value = [\"A\" \"a\" \"b\"])
+        return (ExitCode 0u8)
+      case (Result.ok value = _)
+        return (ExitCode 1u8)
+      case (Result.err error = (FsError.denied))
+        return (ExitCode 32u8)
       case _
-        return ExitCode(39u8)
+        return (ExitCode 39u8)
     endmatch
 endproc
 ",
@@ -894,18 +894,18 @@ fn dual_replace_then_read() {
   returns code: ExitCode
   performs {{DirReadText DirWriteText StdoutText}}
   do
-    let Result.ok(value = path) be RelativePath([\"n.txt\"]) endlet
-    let Result.ok(value = _) be await DirWriteText.write(writer path \"one\") else
-      return ExitCode(41u8)
+    let (Result.ok value = path) be (RelativePath [\"n.txt\"]) endlet
+    let (Result.ok value = _) be await (DirWriteText.write writer path \"one\") else
+      return (ExitCode 41u8)
     endlet
-    let Result.ok(value = _) be await DirWriteText.write(writer path \"two\") else
-      return ExitCode(42u8)
+    let (Result.ok value = _) be await (DirWriteText.write writer path \"two\") else
+      return (ExitCode 42u8)
     endlet
-    let Result.ok(value = text) be await DirReadText.read(reader path) else
-      return ExitCode(43u8)
+    let (Result.ok value = text) be await (DirReadText.read reader path) else
+      return (ExitCode 43u8)
     endlet
-    let _ be await StdoutText.write(out text) endlet
-    return ExitCode(0u8)
+    let _ be await (StdoutText.write out text) endlet
+    return (ExitCode 0u8)
 endproc
 ",
         uses(&[

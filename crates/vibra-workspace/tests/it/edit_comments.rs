@@ -87,7 +87,7 @@ use @app.model
 fn origin
   returns cents: model.Cents
   do
-    return model.Cents(0i32)
+    return (model.Cents 0i32)
 endfn
 
 fn same
@@ -118,7 +118,7 @@ use @std.str
 fn origin
   returns cents: model.Cents
   do
-    return model.Cents(0i32)
+    return (model.Cents 0i32)
 endfn
 
 fn same
@@ -143,7 +143,7 @@ use @app.model
 fn origin
   returns cents: model.Cents
   do
-    return model.Cents(0i32)
+    return (model.Cents 0i32)
 endfn
 
 fn same

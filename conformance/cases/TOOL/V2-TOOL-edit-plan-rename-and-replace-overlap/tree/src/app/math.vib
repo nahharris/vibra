@@ -3,7 +3,7 @@ fn double
   returns r: I32
   visibility @public
   do
-    return I32.add(n n)
+    return (I32.add n n)
 endfn
 
 fn quad
@@ -11,5 +11,5 @@ fn quad
   returns r: I32
   visibility @public
   do
-    return double(double(n))
+    return (double (double n))
 endfn

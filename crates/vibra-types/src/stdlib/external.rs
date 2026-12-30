@@ -773,7 +773,7 @@ mod tests {
     fn performs_on_a_host_bound_member_is_a_signature_mismatch() {
         let source = "interface StdoutText\n  visibility @public\n  proc write\n    \
                       takes {grant: Self value: Str}\n    \
-                      returns outcome: Result(Void IoError)\n    \
+                      returns outcome: (Result Void IoError)\n    \
                       performs {StdoutText}\n    external @host\n    \
                       symbol \"io.stdoutText\"\n  endproc\nendinterface\n";
         assert_eq!(

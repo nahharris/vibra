@@ -2,7 +2,7 @@
 // callback, which another module defines and which ends in a tail call of
 // `count`.
 
-type Round of {run: Fn({Round U64} Str)}
+type Round of {run: (Fn {Round U64} Str)}
   visibility @public
 endtype
 
@@ -11,9 +11,9 @@ fn count
   returns text: Str
   visibility @public
   do
-    if Equatable.equal(remaining 0u64) then
+    if (Equatable.equal remaining 0u64) then
       return "done\n"
     else
-      return round.run(round U64.sub(remaining 1u64))
+      return (round.run round (U64.sub remaining 1u64))
     endif
 endfn

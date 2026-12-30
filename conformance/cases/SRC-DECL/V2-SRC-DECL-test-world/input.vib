@@ -1,1 +1,1 @@
-test "reads" takes {world: TestWorld} performs {TestWorld} do assert.true(true) endtest
+test "reads" takes {world: TestWorld} performs {TestWorld} do (assert.true true) endtest

@@ -13,4 +13,4 @@ verdict = "refuted"
 [[expect.diagnostics]]
 code = "@syntax.misplacedBinding"
 level = "@error"
-span = { start = 16, end = 19 }
+span = { start = 17, end = 20 }

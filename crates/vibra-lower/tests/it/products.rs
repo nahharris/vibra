@@ -402,13 +402,13 @@ fn an_operand_that_returns_ends_the_product_early() {
         format!(
             "{TRACED}
             fn text returns r: Str do return \"held\" endfn
-            fn absent returns r: Option(U8) do return {absent} endfn
+            fn absent returns r: (Option U8) do return {absent} endfn
             fn sample returns r: {{a: Str b: U8 c: U8 d: U8}} do
-              return {{a = text() c = three()
-                b = do let Option.some(value = found) be absent() else
+              return {{a = (text) c = (three)
+                b = do let (Option.some value = found) be (absent) else
                      return {{a = \"left\" b = 9u8 c = 9u8 d = 9u8}}
                    endlet found enddo
-                d = two()}}
+                d = (two)}}
             endfn"
         )
     };
@@ -432,12 +432,12 @@ fn fallible_invariants_run_once_in_written_order() {
     let source = "type Range of {z: Str a: Bool} where valid else 7u8 endtype
         fn valid takes {r: {a: Bool z: Str}} returns b: Bool do
           let {a = flag} be r endlet return flag endfn
-        fn yes returns b: Bool do return Bool.true() endfn
-        fn no returns b: Bool do return Bool.false() endfn
+        fn yes returns b: Bool do return (Bool.true) endfn
+        fn no returns b: Bool do return (Bool.false) endfn
         fn text returns s: Str do return \"held\" endfn
         fn sample returns r: U8 do
-          let _ be Range(a = yes() z = text()) endlet
-          let _ be Range(z = text() a = no()) endlet
+          let _ be (Range a = (yes) z = (text)) endlet
+          let _ be (Range z = (text) a = (no)) endlet
           return 1u8 endfn";
     let program = lower(&checked(source).1).unwrap();
     let (result, calls) = stepped(&program);
@@ -453,8 +453,8 @@ fn fallible_invariants_run_once_in_written_order() {
 /// The same type without the invariant lowers to the same result.
 #[test]
 fn a_product_with_a_fallible_invariant_lowers() {
-    let predicates = "fn small takes {raw: {low: U8 high: U8}} returns ok: Bool do return Bool.true() endfn
-        fn both takes {raw: {U8 U8}} returns ok: Bool do return Bool.true() endfn";
+    let predicates = "fn small takes {raw: {low: U8 high: U8}} returns ok: Bool do return (Bool.true) endfn
+        fn both takes {raw: {U8 U8}} returns ok: Bool do return (Bool.true) endfn";
     for (declaration, construction) in [
         (
             "type Range of {low: U8 high: U8} where small else 7u8 endtype",
@@ -573,12 +573,12 @@ fn a_proved_invariant_leaves_no_predicate_and_one_evaluation_of_each_operand() {
     let calls = "fn one returns r: U8 do return 1u8 endfn
         fn two returns r: U8 do return 2u8 endfn";
     let named = "fn ordered takes {r: {high: U8 low: U8}} returns ok: Bool do
-          return Ordered.lessOrEqual(r.low r.high)
+          return (Ordered.lessOrEqual r.low r.high)
         endfn
-        fn small takes {n: U8} returns ok: Bool do return Ordered.less(n 9u8) endfn";
+        fn small takes {n: U8} returns ok: Bool do return (Ordered.less n 9u8) endfn";
     let always =
-        "where fn takes {p: {U8 U8}} returns ok: Bool do return Bool.true() endfn";
-    let anywhere = "where fn takes {r: {high: U8 low: U8}} returns ok: Bool do return Bool.true() endfn";
+        "where fn takes {p: {U8 U8}} returns ok: Bool do return (Bool.true) endfn";
+    let anywhere = "where fn takes {r: {high: U8 low: U8}} returns ok: Bool do return (Bool.true) endfn";
     let pair = tuple(vec![Scalar(2), Scalar(1)]);
     // Declared against the canonical order of its names.
     let range = record(vec![Scalar(2), Scalar(1)]);
@@ -649,24 +649,24 @@ fn an_unproved_or_refuted_invariant_is_no_program_to_lower() {
 
     let declarations = "type Range of {high: U8 low: U8} where ordered endtype
         fn ordered takes {r: {high: U8 low: U8}} returns ok: Bool do
-          return Ordered.lessOrEqual(r.low r.high)
+          return (Ordered.lessOrEqual r.low r.high)
         endfn";
     let unproved = format!(
         "{declarations}
         fn make takes {{low: U8 high: U8}} returns r: Range do
-          return Range(low = low high = high)
+          return (Range low = low high = high)
         endfn
-        fn sample returns r: Range do return make(1u8 2u8) endfn"
+        fn sample returns r: Range do return (make 1u8 2u8) endfn"
     );
     assert!(refused_by_checker(&unproved).contains("ContractUnproved"));
     let refuted = format!(
         "{declarations}
-        fn sample returns r: Range do return Range(low = 2u8 high = 1u8) endfn"
+        fn sample returns r: Range do return (Range low = 2u8 high = 1u8) endfn"
     );
     assert!(refused_by_checker(&refuted).contains("ContractRefuted"));
     let proved = format!(
         "{declarations}
-        fn sample returns r: Range do return Range(low = 1u8 high = 2u8) endfn"
+        fn sample returns r: Range do return (Range low = 1u8 high = 2u8) endfn"
     );
     let (program, held, _) = entered(&proved);
     assert_eq!(held, record(vec![Scalar(2), Scalar(1)]));
@@ -678,15 +678,15 @@ fn an_unproved_or_refuted_invariant_is_no_program_to_lower() {
 /// the order of its declaration where the predicate fails.
 #[test]
 fn a_constant_of_a_product_with_a_bare_invariant_is_built() {
-    let declarations = "type Problem of {code: U8 at: U8} where fn takes {p: {at: U8 code: U8}} returns ok: Bool do return Bool.true() endfn endtype
-        type Good of U8 where accepted else Problem(at = 3u8 code = 7u8) endtype
-        fn accepted takes {n: U8} returns ok: Bool do return Equatable.equal(n 1u8) endfn";
+    let declarations = "type Problem of {code: U8 at: U8} where fn takes {p: {at: U8 code: U8}} returns ok: Bool do return (Bool.true) endfn endtype
+        type Good of U8 where accepted else (Problem at = 3u8 code = 7u8) endtype
+        fn accepted takes {n: U8} returns ok: Bool do return (Equatable.equal n 1u8) endfn";
     let source = format!(
         "{declarations}
         fn sample returns r: Problem do
-          match Good(2u8)
-            case Result.ok(value = _) return Problem(at = 0u8 code = 0u8)
-            case Result.err(error = e) return e
+          match (Good 2u8)
+            case (Result.ok value = _) return (Problem at = 0u8 code = 0u8)
+            case (Result.err error = e) return e
           endmatch
         endfn"
     );
@@ -698,16 +698,16 @@ fn a_constant_of_a_product_with_a_bare_invariant_is_built() {
 fn product_branch_proofs_leave_only_the_written_test() {
     let source = "type Range of {low: U8 high: U8} where ordered endtype
         fn ordered takes {r: {high: U8 low: U8}} returns ok: Bool do
-          return Ordered.lessOrEqual(r.low r.high)
+          return (Ordered.lessOrEqual r.low r.high)
         endfn
         fn make takes {lo: U8 hi: U8} returns r: Range do
-          if ordered({high = hi low = lo}) then
-            return Range(low = lo high = hi)
+          if (ordered {high = hi low = lo}) then
+            return (Range low = lo high = hi)
           else
-            return Range(low = 0u8 high = 0u8)
+            return (Range low = 0u8 high = 0u8)
           endif
         endfn
-        fn sample returns r: Range do return make(1u8 2u8) endfn";
+        fn sample returns r: Range do return (make 1u8 2u8) endfn";
     for condition in [
         "ordered({high: hi low: lo})",
         "ordered({low: lo high: hi})",
@@ -746,13 +746,13 @@ fn ingress_rechecks_only_fresh_candidates() {
           return raw.active endfn
         fn copy takes {item: Item} returns r: Item do return item endfn
         fn sample returns r: U8 do
-          match Item(data = 4u8 active = Bool.true())
-            case Result.ok(value = original)
-              let Item(data = part active = flag) be copy(original) endlet
-              let _ be Item(data = part active = flag) endlet
-              let _ be Item(data = part active = Bool.false()) endlet
+          match (Item data = 4u8 active = (Bool.true))
+            case (Result.ok value = original)
+              let (Item data = part active = flag) be (copy original) endlet
+              let _ be (Item data = part active = flag) endlet
+              let _ be (Item data = part active = (Bool.false)) endlet
               return part
-            case Result.err(error = e) return e
+            case (Result.err error = e) return e
           endmatch endfn";
     let program = lower(&checked(source).1).unwrap();
     let (result, calls) = stepped(&program);

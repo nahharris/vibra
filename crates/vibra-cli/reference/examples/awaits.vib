@@ -11,10 +11,10 @@ proc two
       proc
         returns n: I32
         do
-          return await one()
+          return await (one)
       endproc
     endlet
-    let first be await one() endlet
-    let second be await again() endlet
-    return I32.add(first second)
+    let first be await (one) endlet
+    let second be await (again) endlet
+    return (I32.add first second)
 endproc

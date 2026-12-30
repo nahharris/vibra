@@ -4,9 +4,9 @@ proc main
   returns code: ExitCode
   visibility @public
   do
-    if Equatable.equal(
-      List.length(
-        Dict.entries(
+    if (Equatable.equal
+      (List.length
+        (Dict.entries
           [
             37u32 = 1u64
             74u32 = 2u64
@@ -213,8 +213,8 @@ proc main
       )
       200u64
     ) then
-      return ExitCode(0u8)
+      return (ExitCode 0u8)
     else
-      return ExitCode(1u8)
+      return (ExitCode 1u8)
     endif
 endproc

@@ -4,5 +4,5 @@ fn sum
   returns total: I32
   do
     let {first second} be pair endlet
-    return I32.add(first second)
+    return (I32.add first second)
 endfn

@@ -154,7 +154,7 @@ fn a_private_declaration_through_a_module_import_is_reported_at_the_path() {
 
 /// A public type with a private and a public static member, and a public
 /// interface whose members write no `visibility`.
-const MEMBERS: &str = "type Counter of U8\n  visibility @public\n  fn hidden\n    returns r: U8\n    do\n      return 1u8\n  endfn\n  fn shown\n    returns r: U8\n    visibility @public\n    do\n      return Counter.hidden()\n  endfn\nendtype\n\ninterface Shown\n  visibility @public\n  fn show\n    takes {value: Self}\n    returns r: U8\n  endfn\n  fn twice\n    takes {value: Self}\n    returns r: U8\n    do\n      return Shown.show(value)\n  endfn\nendinterface\n";
+const MEMBERS: &str = "type Counter of U8\n  visibility @public\n  fn hidden\n    returns r: U8\n    do\n      return 1u8\n  endfn\n  fn shown\n    returns r: U8\n    visibility @public\n    do\n      return (Counter.hidden)\n  endfn\nendtype\n\ninterface Shown\n  visibility @public\n  fn show\n    takes {value: Self}\n    returns r: U8\n  endfn\n  fn twice\n    takes {value: Self}\n    returns r: U8\n    do\n      return (Shown.show value)\n  endfn\nendinterface\n";
 
 #[test]
 fn a_private_static_member_from_another_module_is_reported_at_its_name() {

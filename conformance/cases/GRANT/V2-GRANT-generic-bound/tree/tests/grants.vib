@@ -39,11 +39,11 @@ fn textOnly
   takes {at: RelativePath}
   returns policy: FsPolicy
   do
-    return FsPolicy.files(
+    return (FsPolicy.files
       prefix = at
-      depth = FileDepth.tree()
-      actions = [FileAction.read()]
-      names = NameTest.suffix(value = ".txt")
+      depth = (FileDepth.tree)
+      actions = [(FileAction.read)]
+      names = (NameTest.suffix value = ".txt")
     )
 endfn
 
@@ -52,11 +52,11 @@ fn anyFile
   takes {at: RelativePath}
   returns policy: FsPolicy
   do
-    return FsPolicy.files(
+    return (FsPolicy.files
       prefix = at
-      depth = FileDepth.tree()
-      actions = [FileAction.read()]
-      names = NameTest.anyName()
+      depth = (FileDepth.tree)
+      actions = [(FileAction.read)]
+      names = (NameTest.anyName)
     )
 endfn
 
@@ -64,10 +64,10 @@ fn callsAtMost
   takes {count: U64}
   returns limits: GrantLimits
   do
-    return GrantLimits(
-      invocations = Option.some(value = count)
-      inputBytes = Option.none()
-      outputBytes = Option.none()
+    return (GrantLimits
+      invocations = (Option.some value = count)
+      inputBytes = (Option.none)
+      outputBytes = (Option.none)
     )
 endfn
 
@@ -75,10 +75,10 @@ fn inputAtMost
   takes {count: U64}
   returns limits: GrantLimits
   do
-    return GrantLimits(
-      invocations = Option.none()
-      inputBytes = Option.some(value = count)
-      outputBytes = Option.none()
+    return (GrantLimits
+      invocations = (Option.none)
+      inputBytes = (Option.some value = count)
+      outputBytes = (Option.none)
     )
 endfn
 
@@ -86,10 +86,10 @@ fn outputAtMost
   takes {count: U64}
   returns limits: GrantLimits
   do
-    return GrantLimits(
-      invocations = Option.none()
-      inputBytes = Option.none()
-      outputBytes = Option.some(value = count)
+    return (GrantLimits
+      invocations = (Option.none)
+      inputBytes = (Option.none)
+      outputBytes = (Option.some value = count)
     )
 endfn
 fn equalTo(T)
@@ -97,7 +97,7 @@ fn equalTo(T)
   returns same: Bool
   given {T: Equatable}
   do
-    return Equatable.equal(left right)
+    return (Equatable.equal left right)
 endfn
 
 fn largest(T)
@@ -105,7 +105,7 @@ fn largest(T)
   returns most: T
   given {T: Ordered}
   do
-    if Ordered.greater(left right) then
+    if (Ordered.greater left right) then
       return left
     else
       return right
@@ -115,13 +115,13 @@ test "bounded"
   takes {world: TestWorld}
   performs {TestWorld}
   do
-    let Result.ok(value = here) be RelativePath([]) endlet
-    let Result.ok(value = aTxt) be RelativePath(["a.txt"]) endlet
-    let Result.ok(value = bBin) be RelativePath(["b.bin"]) endlet
-    let Result.ok(value = subTxt) be RelativePath(["sub" "s.txt"]) endlet
-    let Result.ok(value = subDir) be RelativePath(["sub"]) endlet
-    let Result.ok(value = sTxt) be RelativePath(["s.txt"]) endlet
-    let dir be await TestWorld.directory(world files = [aTxt = "A" bBin = "B" subTxt = "S"]) endlet
-    let _ be equalTo(dir.readText dir.readText) endlet
-    let _ be largest(dir.readText dir.readText) endlet
+    let (Result.ok value = here) be (RelativePath []) endlet
+    let (Result.ok value = aTxt) be (RelativePath ["a.txt"]) endlet
+    let (Result.ok value = bBin) be (RelativePath ["b.bin"]) endlet
+    let (Result.ok value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
+    let (Result.ok value = subDir) be (RelativePath ["sub"]) endlet
+    let (Result.ok value = sTxt) be (RelativePath ["s.txt"]) endlet
+    let dir be await (TestWorld.directory world files = [aTxt = "A" bBin = "B" subTxt = "S"]) endlet
+    let _ be (equalTo dir.readText dir.readText) endlet
+    let _ be (largest dir.readText dir.readText) endlet
 endtest

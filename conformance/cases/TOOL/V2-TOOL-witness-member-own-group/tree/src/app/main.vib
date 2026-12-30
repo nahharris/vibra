@@ -3,6 +3,6 @@ type Box of {n: I32}
     takes {self: Self}
     returns r: I32
     do
-      return I32.add(self.n self.n)
+      return (I32.add self.n self.n)
   endfn
 endtype

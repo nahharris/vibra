@@ -6,30 +6,30 @@ use @std.fs.RelativePath
 
 proc emit
   takes {enabled: Bool writer: DirWriteText at: RelativePath contents: Str}
-  returns outcome: Result(Void FsError)
-  requires enabled else Result.ok(value = void)
+  returns outcome: (Result Void FsError)
+  requires enabled else (Result.ok value = void)
   performs {DirWriteText}
   visibility @public
   do
-    return await DirWriteText.write(writer at contents)
+    return await (DirWriteText.write writer at contents)
 endproc
 
 fn prepare
   takes {enabled: Bool writer: DirWriteText at: RelativePath contents: Str}
-  returns plan: Intent(Result(Void FsError) {DirWriteText})
+  returns plan: (Intent (Result Void FsError) {DirWriteText})
   visibility @public
   do
-    return emit(enabled writer at contents)
+    return (emit enabled writer at contents)
 endfn
 
 proc runTwice
   takes {enabled: Bool writer: DirWriteText at: RelativePath contents: Str}
-  returns count: Result(U32 FsError)
+  returns count: (Result U32 FsError)
   performs {DirWriteText}
   visibility @public
   do
-    let plan be prepare(enabled writer at contents) endlet
+    let plan be (prepare enabled writer at contents) endlet
     try await plan
     try await plan
-    return Result.ok(value = 2u32)
+    return (Result.ok value = 2u32)
 endproc

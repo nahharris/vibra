@@ -17,7 +17,7 @@ use crate::support::{
 
 const MAIN: &str = "src/app/main.vib";
 const ENTRY: &str = "use @std.process.ExitCode\n\n\
-    proc main returns code: ExitCode performs {} do return ExitCode(0u8) endproc\n";
+    proc main returns code: ExitCode performs {} do return (ExitCode 0u8) endproc\n";
 
 fn install(tree: &TempDir, profile: &Profile) -> PathBuf {
     let bin = tree.join("tools");

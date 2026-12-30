@@ -11,10 +11,10 @@ proc main
   returns code: ExitCode
   performs {MonotonicClock RandomBytes WallClock}
   do
-    let _ be await MonotonicClock.read(mono) endlet
-    let _ be await WallClock.read(wall) endlet
-    let _ be await RandomBytes.generate(random 0u64) endlet
-    let _ be await MonotonicClock.read(mono) endlet
-    let _ be await RandomBytes.generate(random 3u64) endlet
-    return ExitCode(0u8)
+    let _ be await (MonotonicClock.read mono) endlet
+    let _ be await (WallClock.read wall) endlet
+    let _ be await (RandomBytes.generate random 0u64) endlet
+    let _ be await (MonotonicClock.read mono) endlet
+    let _ be await (RandomBytes.generate random 3u64) endlet
+    return (ExitCode 0u8)
 endproc

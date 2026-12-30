@@ -1051,12 +1051,12 @@ mod tests {
             "use @std.io.StderrText\n\nuse @std.io.StdoutText\n\n\
              use @std.process.ExitCode\n\n\
              fn loop\n  takes {{n: I32}}\n  returns r: I32\n  do\n    \
-             return I32.add(1i32 loop(n))\nendfn\n\n\
+             return (I32.add 1i32 (loop n))\nendfn\n\n\
              proc main\n  takes {{err: StderrText out: StdoutText}}\n  \
              returns code: ExitCode\n  performs {{StderrText StdoutText}}\n  do\n    \
-             let _ be await StdoutText.write(out \"hello\\n\") endlet\n    \
-             let _ be await StderrText.write(err \"x\") endlet\n{tail}    \
-             return ExitCode(0u8)\nendproc\n"
+             let _ be await (StdoutText.write out \"hello\\n\") endlet\n    \
+             let _ be await (StderrText.write err \"x\") endlet\n{tail}    \
+             return (ExitCode 0u8)\nendproc\n"
         )
     }
 

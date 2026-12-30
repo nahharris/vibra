@@ -10,4 +10,4 @@ type Counter of {ticks: I64}
   endimpl
 endtype
 
-test "model" performs {Clock} do assert.equal(7i64 await Clock.now(Counter(ticks = 0i64))) endtest
+test "model" performs {Clock} do (assert.equal 7i64 await (Clock.now (Counter ticks = 0i64))) endtest

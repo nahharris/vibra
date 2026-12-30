@@ -113,7 +113,7 @@ fn a_role_on_the_wrong_kind_of_declaration_is_a_fault() {
     let option = embedded_source("@std.option");
     let changed = format!(
         "{option}\ninterface Walk\n  role @iter\n  visibility @public\n  type Item endtype\n  \
-         fn next\n    takes {{value: Self}}\n    returns step: Option({{Item Self}})\n  endfn\n\
+         fn next\n    takes {{value: Self}}\n    returns step: (Option {{Item Self}})\n  endfn\n\
          endinterface\n"
     );
     let notes = notes(load_with_module("@std.option", &changed).as_ref());

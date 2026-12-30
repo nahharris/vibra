@@ -12,17 +12,17 @@ use serde_json::Value;
 use crate::support::{LIBRARY, TempDir, VIBRA, envelope_in, single_document};
 
 const CHAIN: &str = "use @std.fs.DirWriteText\n\nuse @std.fs.FsError\n\n\
-proc emit\n  takes {line: Str sink: Proc({Str} Result(Void FsError) {DirWriteText})}\n  \
-returns outcome: Result(Void FsError)\n  performs {DirWriteText}\n  do\n    \
-return await sink(line)\nendproc\n\n\
-proc save\n  takes {sink: Proc({Str} Result(Void FsError) {DirWriteText})}\n  \
-returns outcome: Result(Void FsError)\n  performs {DirWriteText}\n  do\n    \
-return await emit(\"note\" sink)\nendproc\n\n\
+proc emit\n  takes {line: Str sink: (Proc {Str} (Result Void FsError) {DirWriteText})}\n  \
+returns outcome: (Result Void FsError)\n  performs {DirWriteText}\n  do\n    \
+return await (sink line)\nendproc\n\n\
+proc save\n  takes {sink: (Proc {Str} (Result Void FsError) {DirWriteText})}\n  \
+returns outcome: (Result Void FsError)\n  performs {DirWriteText}\n  do\n    \
+return await (emit \"note\" sink)\nendproc\n\n\
 fn prepareWrite\n  takes {writer: DirWriteText at: RelativePath contents: Str}\n  \
-returns plan: Intent(Result(Void FsError) {DirWriteText})\n  do\n    \
-return DirWriteText.write(writer at contents)\nendfn\n";
+returns plan: (Intent (Result Void FsError) {DirWriteText})\n  do\n    \
+return (DirWriteText.write writer at contents)\nendfn\n";
 
-const BROKEN: &str = "proc broken returns r: I32 do\n  return await log(\"x\")\nendproc\n\n\
+const BROKEN: &str = "proc broken returns r: I32 do\n  return await (log \"x\")\nendproc\n\n\
 proc log takes {n: I32} returns r: I32 do return n endproc\n";
 
 const ENTRY: &str = "use @std.env.EnvReadArgs\n\nuse @std.fs.DirReadText\n\n\
@@ -30,10 +30,10 @@ use @std.fs.RelativePath\n\nuse @std.io.StdoutText\n\n\
 use @std.process.ExitCode\n\n\
 proc main\n  takes {args: EnvReadArgs notes: {reader: DirReadText} out: StdoutText}\n  \
 returns code: ExitCode\n  performs {EnvReadArgs DirReadText StdoutText}\n  do\n    \
-let Result.ok(value = path) be RelativePath([\"a.txt\"]) endlet\n    \
-let Result.ok(value = text) be await DirReadText.read(notes.reader path) else\n      \
-return ExitCode(1u8)\n    endlet\n    \
-let _ be await StdoutText.write(out text) endlet\n    return ExitCode(0u8)\nendproc\n";
+let (Result.ok value = path) be (RelativePath [\"a.txt\"]) endlet\n    \
+let (Result.ok value = text) be await (DirReadText.read notes.reader path) else\n      \
+return (ExitCode 1u8)\n    endlet\n    \
+let _ be await (StdoutText.write out text) endlet\n    return (ExitCode 0u8)\nendproc\n";
 
 const BIN: &str = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} \
 targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main \

@@ -13,13 +13,13 @@ proc main
   returns code: ExitCode
   performs {DirReadText DirWriteText}
   do
-    let Result.ok(value = path) be RelativePath(["f.txt"]) endlet
-    let before be await DirReadText.read(reader path) endlet
-    let _ be await DirWriteText.write(writer path "x") endlet
+    let (Result.ok value = path) be (RelativePath ["f.txt"]) endlet
+    let before be await (DirReadText.read reader path) endlet
+    let _ be await (DirWriteText.write writer path "x") endlet
     match before
-      case Result.err(error = FsError.notFound())
-        return ExitCode(0u8)
+      case (Result.err error = (FsError.notFound))
+        return (ExitCode 0u8)
       case _
-        return ExitCode(1u8)
+        return (ExitCode 1u8)
     endmatch
 endproc

@@ -10,25 +10,25 @@ use @std.policy.GrantLimits
 
 use @std.policy.ScopeError
 
-type Memory of {files: List(Str)}
+type Memory of {files: (List Str)}
   impl DirReadText
     proc read
       takes {grant: Self at: RelativePath}
-      returns outcome: Result(Str FsError)
+      returns outcome: (Result Str FsError)
       do
-        return Result.err(error = FsError.notFound())
+        return (Result.err error = (FsError.notFound))
     endproc
     fn restrict
       takes {grant: Self policy: FsPolicy}
-      returns narrowed: Result(Self ScopeError)
+      returns narrowed: (Result Self ScopeError)
       do
-        return Result.ok(value = grant)
+        return (Result.ok value = grant)
     endfn
     fn sub
       takes {grant: Self prefix: RelativePath}
-      returns narrowed: Result(Self ScopeError)
+      returns narrowed: (Result Self ScopeError)
       do
-        return Result.ok(value = grant)
+        return (Result.ok value = grant)
     endfn
   endimpl
 endtype

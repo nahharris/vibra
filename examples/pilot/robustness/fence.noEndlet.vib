@@ -3,7 +3,7 @@ Here is the module:
 ```vibra
 type Packet
   case empty
-  case item {points: List(I32) code: I32}
+  case item {points: (List I32) code: I32}
   visibility @public
 endtype
 

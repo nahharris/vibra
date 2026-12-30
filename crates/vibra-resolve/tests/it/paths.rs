@@ -11,9 +11,9 @@ fn every_type_position_of_a_declaration_is_resolved() {
     for (text, name) in [
         ("type A of {x: Nope} endtype\n", "Nope"),
         ("type A\n  case one {x: Nope}\nendtype\n", "Nope"),
-        ("type A of List(Nope) endtype\n", "Nope"),
-        ("type A of Fn({Nope} U8) endtype\n", "Nope"),
-        ("type A of Fn({U8} Nope) endtype\n", "Nope"),
+        ("type A of (List Nope) endtype\n", "Nope"),
+        ("type A of (Fn {Nope} U8) endtype\n", "Nope"),
+        ("type A of (Fn {U8} Nope) endtype\n", "Nope"),
         ("type A of {U8 Nope} endtype\n", "Nope"),
         (
             "fn f takes {x: Nope} returns r: U8 do return 1u8 endfn\n",
@@ -25,7 +25,7 @@ fn every_type_position_of_a_declaration_is_resolved() {
         ),
         ("fn f returns r: Nope do return 1u8 endfn\n", "Nope"),
         ("let limit: Nope be 1u8 endlet\n", "Nope"),
-        ("type A of Iter(Item: Nope) endtype\n", "Nope"),
+        ("type A of (Iter Item = Nope) endtype\n", "Nope"),
     ] {
         assert_one(
             &resolve_main(text),
@@ -195,7 +195,7 @@ fn an_associated_type_is_named_bare_inside_its_interface_and_impl() {
 
 #[test]
 fn a_choice_does_not_see_its_own_impls_associated_names() {
-    let text = "interface Source\n  type Item endtype\nendinterface\ntype Once of U8\n  impl Source\n    type Item of Option(Item) endtype\n  endimpl\nendtype\n";
+    let text = "interface Source\n  type Item endtype\nendinterface\ntype Once of U8\n  impl Source\n    type Item of (Option Item) endtype\n  endimpl\nendtype\n";
     assert_one(
         &resolve_main(text),
         C::NameUnknownSymbol,

@@ -127,11 +127,11 @@ fn retained_of(source: &str, expected: &Value) -> u64 {
 #[test]
 fn reachable_follows_a_wrapper_and_a_closure_and_keeps_capture_apart_from_a_body_read()
 {
-    let deferred = "let shared: List(U8) be [1u8] endlet
-        fn readShared returns r: List(U8) do return shared endfn
+    let deferred = "let shared: (List U8) be [1u8] endlet
+        fn readShared returns r: (List U8) do return shared endfn
         fn sample returns r: U8 do
           let viaValue be readShared endlet
-          let viaClosure be fn returns r: List(U8) do return shared endfn endlet
+          let viaClosure be fn returns r: (List U8) do return shared endfn endlet
           return 1u8
         endfn";
     let (_, program) = checked(deferred);
@@ -170,10 +170,10 @@ fn reachable_follows_a_wrapper_and_a_closure_and_keeps_capture_apart_from_a_body
         .unwrap();
     assert_eq!(reads_of(&program, Body::Closure(closure)), vec![0]);
 
-    let captured = "let shared: List(U8) be [1u8] endlet
+    let captured = "let shared: (List U8) be [1u8] endlet
         fn sample returns r: U8 do
           let held be shared endlet
-          let viaClosure be fn returns r: List(U8) do return held endfn endlet
+          let viaClosure be fn returns r: (List U8) do return held endfn endlet
           return 1u8
         endfn";
     let (_, program) = checked(captured);
@@ -196,14 +196,14 @@ fn reachable_follows_a_wrapper_and_a_closure_and_keeps_capture_apart_from_a_body
 /// one initializer ID. Two reads initialize once.
 #[test]
 fn a_direct_reader_a_wrapper_and_a_closure_share_one_initializer() {
-    let source = "let shared: List(U8) be [7u8] endlet
-        fn readShared returns r: List(U8) do return shared endfn
-        fn sample returns r: List(U8) do
+    let source = "let shared: (List U8) be [7u8] endlet
+        fn readShared returns r: (List U8) do return shared endfn
+        fn sample returns r: (List U8) do
           let first be shared endlet
           let viaValue be readShared endlet
-          let viaClosure be fn returns r: List(U8) do return shared endfn endlet
-          let second be viaValue() endlet
-          let third be viaClosure() endlet
+          let viaClosure be fn returns r: (List U8) do return shared endfn endlet
+          let second be (viaValue) endlet
+          let third be (viaClosure) endlet
           let _ be first endlet
           let _ be second endlet
           return third
@@ -234,10 +234,10 @@ fn a_direct_reader_a_wrapper_and_a_closure_share_one_initializer() {
 /// leaves it unread until that body runs.
 #[test]
 fn capturing_a_module_value_reads_it_before_the_closure_runs() {
-    let deferred = "let shared: List(U8) be [1u8 2u8] endlet
-        fn readShared returns r: List(U8) do return shared endfn
+    let deferred = "let shared: (List U8) be [1u8 2u8] endlet
+        fn readShared returns r: (List U8) do return shared endfn
         fn sample returns r: U8 do
-          let viaClosure be fn returns r: List(U8) do return shared endfn endlet
+          let viaClosure be fn returns r: (List U8) do return shared endfn endlet
           let viaValue be readShared endlet
           let _ be viaClosure endlet
           let _ be viaValue endlet
@@ -249,10 +249,10 @@ fn capturing_a_module_value_reads_it_before_the_closure_runs() {
         "a deferred read stays unread"
     );
 
-    let captured = "let shared: List(U8) be [1u8 2u8] endlet
+    let captured = "let shared: (List U8) be [1u8 2u8] endlet
         fn sample returns r: U8 do
           let held be shared endlet
-          let viaClosure be fn returns r: List(U8) do return held endfn endlet
+          let viaClosure be fn returns r: (List U8) do return held endfn endlet
           let _ be viaClosure endlet
           return 1u8
         endfn";
@@ -267,11 +267,11 @@ fn capturing_a_module_value_reads_it_before_the_closure_runs() {
 /// context starts empty.
 #[test]
 fn dropping_the_final_reader_retains_exactly_the_module_graph() {
-    let source = "let shared: List(U8) be [1u8 2u8 3u8] endlet
-        fn sample returns r: List(U8) do
-          let viaClosure be fn returns r: List(U8) do return shared endfn endlet
+    let source = "let shared: (List U8) be [1u8 2u8 3u8] endlet
+        fn sample returns r: (List U8) do
+          let viaClosure be fn returns r: (List U8) do return shared endfn endlet
           let first be shared endlet
-          let second be viaClosure() endlet
+          let second be (viaClosure) endlet
           let _ be first endlet
           return second
         endfn";
@@ -318,15 +318,15 @@ fn dropping_the_final_reader_retains_exactly_the_module_graph() {
 /// that value on the omitted path, and a later direct read reuses it.
 #[test]
 fn a_default_that_names_a_module_value_shares_the_initializer() {
-    let source = "let inc: Fn({U8} U8) be fn takes {x: U8} returns r: U8 do
-          return U8.add(x 1u8)
+    let source = "let inc: (Fn {U8} U8) be fn takes {x: U8} returns r: U8 do
+          return (U8.add x 1u8)
         endfn endlet
-        fn apply takes {v: U8} labelled {f: Fn({U8} U8) be inc} returns r: U8 do
-          return f(v)
+        fn apply takes {v: U8} labelled {f: (Fn {U8} U8) be inc} returns r: U8 do
+          return (f v)
         endfn
         fn sample returns r: U8 do
-          let first be apply(1u8) endlet
-          return inc(first)
+          let first be (apply 1u8) endlet
+          return (inc first)
         endfn";
     let program = observe(source, &Value::U8(3));
     assert_eq!(program.globals.len(), 1, "{program}");

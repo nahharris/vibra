@@ -46,8 +46,8 @@ proc main
   performs {StdoutText}
   visibility @public
   do
-    let _ be await StdoutText.write(out \"other\\n\") endlet
-    return ExitCode(0u8)
+    let _ be await (StdoutText.write out \"other\\n\") endlet
+    return (ExitCode 0u8)
 endproc
 ";
 

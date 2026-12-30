@@ -6,9 +6,9 @@ use @std.io.StdoutText
 
 proc say
   takes {out: StdoutText}
-  returns outcome: Result(Void IoError)
+  returns outcome: (Result Void IoError)
   performs {StdoutText}
   do
-    await StdoutText.write(out "x")
-    return Result.ok(value = void)
+    await (StdoutText.write out "x")
+    return (Result.ok value = void)
 endproc

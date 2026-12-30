@@ -5,27 +5,27 @@ fn describe
   returns n: I32
   do
     match e
-    case FsError.notFound()
+    case (FsError.notFound)
       return 0i32
-    case FsError.permissionDenied()
+    case (FsError.permissionDenied)
       return 1i32
-    case FsError.notAFile()
+    case (FsError.notAFile)
       return 2i32
-    case FsError.notADirectory()
+    case (FsError.notADirectory)
       return 3i32
-    case FsError.invalidPath()
+    case (FsError.invalidPath)
       return 4i32
-    case FsError.invalidText()
+    case (FsError.invalidText)
       return 5i32
-    case FsError.other()
+    case (FsError.other)
       return 6i32
-    case FsError.denied()
+    case (FsError.denied)
       return 7i32
-    case FsError.limitExceeded()
+    case (FsError.limitExceeded)
       return 8i32
-    case FsError.unsupported()
+    case (FsError.unsupported)
       return 9i32
-    case FsError.outcomeUnknown()
+    case (FsError.outcomeUnknown)
       return 10i32
     endmatch
 endfn

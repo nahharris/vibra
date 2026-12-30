@@ -838,15 +838,15 @@ fn a_link_out_of_the_granted_directory_is_denied() {
         proc main takes {args: EnvReadArgs notes: DirReadText}
           returns code: ExitCode performs {DirReadText}
           do
-            let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet
-            let outcome be await DirReadText.read(notes at) endlet
-            let Result.ok(value = _) be outcome else
-              let Result.err(error = FsError.denied()) be outcome else
-                return ExitCode(4u8)
+            let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet
+            let outcome be await (DirReadText.read notes at) endlet
+            let (Result.ok value = _) be outcome else
+              let (Result.err error = (FsError.denied)) be outcome else
+                return (ExitCode 4u8)
               endlet
-              return ExitCode(3u8)
+              return (ExitCode 3u8)
             endlet
-            return ExitCode(0u8)
+            return (ExitCode 0u8)
           endproc",
     );
     let built = build_target(&program, &options).unwrap();

@@ -10,7 +10,7 @@ fn isSet(T)
 endfn
 fn make(T)
   takes {flag: Bool item: T}
-  returns made: Flagged(T)
+  returns made: (Flagged T)
   do
-    return Flagged(flag = flag item = item)
+    return (Flagged flag = flag item = item)
 endfn

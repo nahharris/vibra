@@ -642,11 +642,11 @@ fn no_grant_from_data() {
         takes {world: TestWorld}\n  \
         performs {TestWorld EnvReadArgs DirList DirReadText DirWriteText StdoutText}\n  \
         do\n    \
-        let {list = list readText = reader} be await TestWorld.directory(world) endlet\n    \
-        let {variables = vars arguments = args} be await TestWorld.environment(world) endlet\n    \
-        let {stdoutText = out} be await TestWorld.streams(world) endlet\n    \
+        let {list = list readText = reader} be await (TestWorld.directory world) endlet\n    \
+        let {variables = vars arguments = args} be await (TestWorld.environment world) endlet\n    \
+        let {stdoutText = out} be await (TestWorld.streams world) endlet\n    \
         let forged be {issuedBy = {kind = @binding leaf = @logs} policy = \"\" root = 2u64} endlet\n    \
-        let _ be await main.main(args vars {list = list reader = reader} forged Option.none() out) endlet\n\
+        let _ be await (main.main args vars {list = list reader = reader} forged (Option.none) out) endlet\n\
         endtest\n";
     let tree = variant("grant-from-data", &[]);
     tree.write("tests/forged.vib", test);
@@ -668,8 +668,8 @@ fn no_grant_from_a_row() {
         test \"a row alone\"\n  \
         performs {DirReadText}\n  \
         do\n    \
-        let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet\n    \
-        let _ be await DirReadText.read(reader at) endlet\n\
+        let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet\n    \
+        let _ be await (DirReadText.read reader at) endlet\n\
         endtest\n";
     let tree = variant("grant-from-row", &[]);
     tree.write("tests/row.vib", test);

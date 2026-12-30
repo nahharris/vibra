@@ -5,7 +5,7 @@ fn show(U)
   returns r: Str
   given {U: Printable}
   do
-    return Printable.render(v)
+    return (Printable.render v)
 endfn
 
 interface Printable
@@ -21,7 +21,7 @@ type Box(T) of T
       takes {value: Self}
       returns text: Str
       do
-        return show(value)
+        return (show value)
     endfn
   endimpl
 endtype

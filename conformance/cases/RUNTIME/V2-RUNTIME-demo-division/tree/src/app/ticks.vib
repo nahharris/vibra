@@ -4,7 +4,7 @@
 
 use @std.core.ArithmeticError
 
-type Round of {run: Fn({Round U64} Str)}
+type Round of {run: (Fn {Round U64} Str)}
   visibility @public
 endtype
 
@@ -13,10 +13,10 @@ fn count
   returns text: Str
   visibility @public
   do
-    match U64.remChecked(1000000u64 remaining)
-      case Result.err(error = ArithmeticError.divisionByZero())
+    match (U64.remChecked 1000000u64 remaining)
+      case (Result.err error = (ArithmeticError.divisionByZero))
         return "done\n"
       case _
-        return round.run(round U64.sub(remaining 1u64))
+        return (round.run round (U64.sub remaining 1u64))
     endmatch
 endfn

@@ -66,8 +66,8 @@ fn public_l() -> String {
             "interface Clock\n  visibility @public\n",
         )
         .replace(
-            "type Memory of {lines: List(Str)}\n",
-            "type Memory of {lines: List(Str)}\n  visibility @public\n",
+            "type Memory of {lines: (List Str)}\n",
+            "type Memory of {lines: (List Str)}\n  visibility @public\n",
         )
         .replace(
             "proc note takes {m: Memory} returns done: Void performs {Log} do",
@@ -80,7 +80,7 @@ fn public_l() -> String {
 fn a_stored_plan_contributes_where_it_is_awaited() {
     let source = with_l(
         "proc bad takes {m: Memory} returns d: Void do \
-         let plan be Log.append(m \"x\") endlet return await plan endproc",
+         let plan be (Log.append m \"x\") endlet return await plan endproc",
     );
     assert_eq!(
         seen_in(&source),
@@ -98,7 +98,7 @@ fn a_stored_plan_contributes_where_it_is_awaited() {
 fn an_await_inside_match() {
     let source = with_l(
         "proc bad takes {m: Memory n: I32} returns d: Void do \
-         let _ be match n case 0i32 await Log.append(m \"x\") case _ void endmatch endlet \
+         let _ be match n case 0i32 await (Log.append m \"x\") case _ void endmatch endlet \
          return void endproc",
     );
     assert_eq!(
@@ -116,7 +116,7 @@ fn an_await_inside_match() {
 #[test]
 fn a_default_member_fits_its_complete_row() -> Result<(), String> {
     let stamp = "  proc stamp takes {log: Self clock: Clock} returns d: Void do \
-                 let _ be await Clock.now(clock) endlet return void endproc\n";
+                 let _ be await (Clock.now clock) endlet return void endproc\n";
     let source = L.replacen(
         "  endproc\nendinterface\n",
         &format!("  endproc\n{stamp}endinterface\n"),
@@ -135,7 +135,7 @@ fn a_default_member_fits_its_complete_row() -> Result<(), String> {
     // The owner is in the complete row: awaiting the owner's member fits,
     // and an owner the body does not perform is no warning.
     let owner = "  proc twice takes {log: Self entry: Str} returns d: Void do \
-                 let _ be await Log.append(log entry) endlet return void endproc\n\
+                 let _ be await (Log.append log entry) endlet return void endproc\n\
                    proc idle takes {log: Self} returns d: Void do return void endproc\n";
     accepted(&L.replacen(
         "  endproc\nendinterface\n",
@@ -149,7 +149,7 @@ fn a_default_member_fits_its_complete_row() -> Result<(), String> {
 fn a_test_performs_within_its_row() -> Result<(), String> {
     let app = public_l();
     let test = "use @std.assert\nuse @app.main\n\
-                test \"t\" do let _ be await main.note(main.Memory(lines = [])) endlet endtest\n";
+                test \"t\" do let _ be await (main.note (main.Memory lines = [])) endlet endtest\n";
     let result = in_tests(&app, test)?;
     let await_span = at(test, "await main.note(main.Memory(lines: []))", 0);
     assert_eq!(
@@ -190,7 +190,7 @@ fn a_test_performs_within_its_row() -> Result<(), String> {
     );
     let fits = "use @std.assert\nuse @app.main\n\
                 test \"t\" performs {main.Log} do \
-                let _ be await main.note(main.Memory(lines = [])) endlet endtest\n";
+                let _ be await (main.note (main.Memory lines = [])) endlet endtest\n";
     let result = in_tests(&app, fits)?;
     assert_eq!(seen(result.diagnostics()), []);
     Ok(())
@@ -207,7 +207,7 @@ fn an_unused_root_is_a_warning_at_its_entry() -> Result<(), String> {
     );
     let source = with_l(
         "proc half takes {m: Memory} returns d: Void performs {Log Clock} do \
-         return await Log.append(m \"x\") endproc",
+         return await (Log.append m \"x\") endproc",
     );
     assert_eq!(
         seen_in(&source),
@@ -216,7 +216,7 @@ fn an_unused_root_is_a_warning_at_its_entry() -> Result<(), String> {
     // Building a plan performs nothing.
     let source = with_l(
         "proc build takes {m: Memory} returns d: Void performs {Log} do \
-         let _ be Log.append(m \"x\") endlet return void endproc",
+         let _ be (Log.append m \"x\") endlet return void endproc",
     );
     assert_eq!(
         seen_in(&source),
@@ -250,7 +250,7 @@ fn an_unused_root_is_a_warning_at_its_entry() -> Result<(), String> {
 fn an_unused_root_of_a_test_leaves_it_runnable() -> Result<(), String> {
     let app = public_l();
     let test = "use @std.assert\nuse @app.main\n\
-                test \"t\" performs {main.Log} do assert.true(true) endtest\n";
+                test \"t\" performs {main.Log} do (assert.true true) endtest\n";
     let result = in_tests(&app, test)?;
     assert_eq!(
         seen(result.diagnostics()),
@@ -282,7 +282,7 @@ const ROW_PREFIX: &str = "interface Log proc emit takes {m: Self} returns d: Voi
                           interface Tick proc tick takes {m: Self} returns d: Void endproc \
                           endinterface\n\
                           proc loud takes {m: Log} returns d: Void performs {Log} do \
-                          return await Log.emit(m) endproc\n\
+                          return await (Log.emit m) endproc\n\
                           proc quiet takes {m: Log} returns d: Void do return void endproc\n";
 
 /// An awaited operand with an error of its own still starts the chain: the
@@ -292,7 +292,7 @@ const ROW_PREFIX: &str = "interface Log proc emit takes {m: Self} returns d: Voi
 fn an_awaited_operand_with_an_error_starts_the_chain() {
     let source = with_l(
         "proc bad takes {m: Memory} returns d: Void do \
-         return await Log.append(m 1i32) endproc",
+         return await (Log.append m 1i32) endproc",
     );
     assert_eq!(
         seen_in(&source),
@@ -321,7 +321,7 @@ fn a_member_at_a_closed_receiver_is_not_indirect() {
     let source = format!(
         "{ROW_PREFIX}type Model of I32 impl Log proc emit takes {{m: Self}} returns d: Void \
          do return void endproc endimpl endtype\n\
-         proc run takes {{m: Model}} returns d: Void do return await Log.emit(m) endproc\n"
+         proc run takes {{m: Model}} returns d: Void do return await (Log.emit m) endproc\n"
     );
     assert_eq!(
         seen_in(&source),
@@ -351,7 +351,7 @@ fn an_anonymous_proc_with_an_error_hides_the_unused_roots_of_its_declaration() {
     assert_eq!(codes(&source), [DiagnosticCode::TypeMismatch]);
     let source = format!(
         "{ROW_PREFIX}proc outer returns d: Void performs {{Log}} do let f be proc takes \
-         {{m: Log}} returns d: Void do return await Log.emit(m) endproc endlet return void \
+         {{m: Log}} returns d: Void do return await (Log.emit m) endproc endlet return void \
          endproc\n"
     );
     assert_eq!(codes(&source), [DiagnosticCode::EffectOutsideCeiling]);
@@ -638,7 +638,7 @@ fn long_chain(count: usize) -> String {
         ));
     }
     source.push_str(
-        "proc bad takes {m: Memory} returns d: Void do return await p0(m) endproc\n",
+        "proc bad takes {m: Memory} returns d: Void do return await (p0 m) endproc\n",
     );
     source
 }
@@ -771,9 +771,9 @@ fn the_checked_ir_rejects_each_negative_case_built_by_hand() -> Result<(), Strin
             "V2-EFFECT-outside-ceiling-wrong-root",
             with_l(
                 "proc bad takes {m: Memory} returns d: Void performs {Clock} do \
-                 let _ be await Clock.now(m) endlet return void endproc\n\
+                 let _ be await (Clock.now m) endlet return void endproc\n\
                  proc twin takes {m: Memory} returns d: Void performs {Clock Log} do \
-                 let _ be await Clock.now(m) endlet return await Log.append(m \"x\") endproc",
+                 let _ be await (Clock.now m) endlet return await (Log.append m \"x\") endproc",
             ),
             "app.main.Log",
         ),
@@ -807,9 +807,9 @@ fn the_checked_ir_rejects_each_negative_case_built_by_hand() -> Result<(), Strin
         (
             "V2-EFFECT-outside-ceiling-type-member",
             L.replace(
-                "type Memory of {lines: List(Str)}\n",
+                "type Memory of {lines: (List Str)}\n",
                 &format!(
-                    "type Memory of {{lines: List(Str)}}\n  proc flush takes {{self: Self}} \
+                    "type Memory of {{lines: (List Str)}}\n  proc flush takes {{self: Self}} \
                      returns d: Void {trivial}\n  proc twin takes {{self: Self}} \
                      returns d: Void performs {{Log}} do return await note(self) endproc\n"
                 ),
@@ -834,7 +834,7 @@ fn the_checked_ir_rejects_each_negative_case_built_by_hand() -> Result<(), Strin
             "V2-EFFECT-mutual-recursion-outside",
             with_l(&format!(
                 "proc a takes {{m: Memory}} returns d: Void performs {{Log}} do \
-                 let _ be await b(m) endlet return await Log.append(m \"x\") endproc\n\
+                 let _ be await (b m) endlet return await (Log.append m \"x\") endproc\n\
                  proc b takes {{m: Memory}} returns d: Void {trivial}\n\
                  proc twin takes {{m: Memory}} returns d: Void performs {{Log}} do \
                  return await a(m) endproc"
@@ -867,7 +867,7 @@ fn the_checked_ir_rejects_an_impl_member_and_a_test_built_by_hand() -> Result<()
     // `Self` being `Memory`, and the row that holds `Clock`.
     let source = with_l(
         "proc twin takes {log: Memory entry: Str} returns done: Void performs {Clock} do \
-         let _ be await Clock.now(log) endlet return void endproc",
+         let _ be await (Clock.now log) endlet return void endproc",
     );
     let set = accepted(&source)?;
     let impl_member = set
@@ -887,7 +887,7 @@ fn the_checked_ir_rejects_an_impl_member_and_a_test_built_by_hand() -> Result<()
     let test = "use @std.assert\nuse @app.main\n\
                 test \"t\" do let _ be 0i32 endlet endtest\n\
                 test \"twin\" performs {main.Log} do \
-                let _ be await main.note(main.Memory(lines = [])) endlet endtest\n";
+                let _ be await (main.note (main.Memory lines = [])) endlet endtest\n";
     let result = in_tests(&app, test)?;
     assert_eq!(seen(result.diagnostics()), []);
     let set = result.test_set().ok_or("no test set")?;

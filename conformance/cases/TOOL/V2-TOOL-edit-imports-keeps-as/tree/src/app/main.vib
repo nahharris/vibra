@@ -5,7 +5,7 @@ use @app.model as money enduse
 fn origin
   returns cents: money.Cents
   do
-    return money.Cents(0i32)
+    return (money.Cents 0i32)
 endfn
 
 fn same

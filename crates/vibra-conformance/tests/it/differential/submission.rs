@@ -1180,9 +1180,9 @@ fn joining(source: &str, seed: &str, length: usize) -> String {
     format!(
         "{}fn doubled
   takes {{items: List(U8)}}
-  returns twice: List(U8)
+  returns twice: (List U8)
   do
-    return List.concat(items items)
+    return (List.concat items items)
 endfn
 
 proc main
@@ -1190,14 +1190,14 @@ proc main
   returns code: ExitCode
   performs {{DirReadText}}
   do
-    let seed: List(U8) be [{seed}] endlet
-    let left be doubled(doubled(doubled(doubled(doubled(seed))))) endlet
-    let right be doubled(doubled(doubled(doubled(doubled(seed))))) endlet
-    let joined be List.concat(left right) endlet
-    if Equatable.equal(List.length(joined) {length}u64) then
-      return ExitCode(0u8)
+    let seed: (List U8) be [{seed}] endlet
+    let left be (doubled (doubled (doubled (doubled (doubled seed))))) endlet
+    let right be (doubled (doubled (doubled (doubled (doubled seed))))) endlet
+    let joined be (List.concat left right) endlet
+    if (Equatable.equal (List.length joined) {length}u64) then
+      return (ExitCode 0u8)
     else
-      return ExitCode(1u8)
+      return (ExitCode 1u8)
     endif
 endproc
 ",
@@ -1329,14 +1329,14 @@ fn verdict
   takes {{first: ExitCode second: ExitCode third: ExitCode want: U8}}
   returns code: ExitCode
   do
-    if isCode(first 7u8) then
-      if isCode(second want) then
-        if isCode(third 9u8) then return ExitCode(0u8) else return ExitCode(3u8) endif
+    if (isCode first 7u8) then
+      if (isCode second want) then
+        if (isCode third 9u8) then return (ExitCode 0u8) else return (ExitCode 3u8) endif
       else
-        return ExitCode(2u8)
+        return (ExitCode 2u8)
       endif
     else
-      return ExitCode(1u8)
+      return (ExitCode 1u8)
     endif
 endfn
 ",

@@ -6,7 +6,7 @@ interface Feed(T)
 endinterface
 
 type Box of {n: I32}
-  impl Feed(U8)
+  impl (Feed U8)
     fn feed
       takes {value: Self item: U8}
       returns text: Str
@@ -20,5 +20,5 @@ fn show
   takes {x: Box}
   returns text: Str
   do
-    return Feed.feed(x 1u8)
+    return (Feed.feed x 1u8)
 endfn

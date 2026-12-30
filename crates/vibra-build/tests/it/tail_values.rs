@@ -22,11 +22,11 @@ use crate::targets::{project, target_of};
 const ACROSS: &[(&str, &str)] = &[
     (
         "relay",
-        "type Table of {even: Fn({Table I32 I32} I32) odd: Fn({Table I32 I32} I32)}
+        "type Table of {even: (Fn {Table I32 I32} I32) odd: (Fn {Table I32 I32} I32)}
        visibility @public endtype
     fn odd takes {t: Table n: I32 acc: I32} returns r: I32 visibility @public do
-      if Equatable.equal(n 0i32) then return acc
-      else return t.even(t I32.sub(n 1i32) I32.add(acc 1i32)) endif endfn",
+      if (Equatable.equal n 0i32) then return acc
+      else return (t.even t (I32.sub n 1i32) (I32.add acc 1i32)) endif endfn",
     ),
     (
         "main",
@@ -34,11 +34,11 @@ const ACROSS: &[(&str, &str)] = &[
     use @app.relay.odd
     use @std.process.ExitCode
     fn even takes {t: Table n: I32 acc: I32} returns r: I32 do
-      if Equatable.equal(n 0i32) then return acc
-      else return t.odd(t I32.sub(n 1i32) I32.add(acc 1i32)) endif endfn
+      if (Equatable.equal n 0i32) then return acc
+      else return (t.odd t (I32.sub n 1i32) (I32.add acc 1i32)) endif endfn
     proc main returns code: ExitCode do
-      if Equatable.equal(even(Table(even = even odd = odd) DEPTH 0i32) DEPTH)
-      then return ExitCode(0u8) else return ExitCode(1u8) endif
+      if (Equatable.equal (even (Table even = even odd = odd) DEPTH 0i32) DEPTH)
+      then return (ExitCode 0u8) else return (ExitCode 1u8) endif
     endproc",
     ),
 ];
@@ -47,14 +47,14 @@ const ACROSS: &[(&str, &str)] = &[
 const CLOSURE: &[(&str, &str)] = &[(
     "main",
     "use @std.process.ExitCode
-    type Loop of {run: Fn({Loop I32 I32} I32)} endtype
+    type Loop of {run: (Fn {Loop I32 I32} I32)} endtype
     proc main returns code: ExitCode do
       let step be fn takes {l: Loop n: I32 acc: I32} returns r: I32 do
-        if Equatable.equal(n 0i32) then return acc
-        else return l.run(l I32.sub(n 1i32) I32.add(acc 1i32)) endif
+        if (Equatable.equal n 0i32) then return acc
+        else return (l.run l (I32.sub n 1i32) (I32.add acc 1i32)) endif
       endfn endlet
-      if Equatable.equal(step(Loop(run = step) DEPTH 0i32) DEPTH)
-      then return ExitCode(0u8) else return ExitCode(1u8) endif
+      if (Equatable.equal (step (Loop run = step) DEPTH 0i32) DEPTH)
+      then return (ExitCode 0u8) else return (ExitCode 1u8) endif
     endproc",
 )];
 
@@ -64,16 +64,16 @@ const OWNED: &[(&str, &str)] = &[(
     "main",
     "use @std.process.ExitCode
     fn hop takes {n: I32 acc: I32 k: I32} returns r: I32 do
-      if Equatable.equal(n 0i32) then return acc
+      if (Equatable.equal n 0i32) then return acc
       else
         let f be fn takes {m: I32 a: I32} returns r: I32 do
-          return hop(m I32.add(a k) k)
+          return (hop m (I32.add a k) k)
         endfn endlet
-        return f(I32.sub(n 1i32) acc)
+        return (f (I32.sub n 1i32) acc)
       endif endfn
     proc main returns code: ExitCode do
-      if Equatable.equal(hop(DEPTH 0i32 1i32) DEPTH)
-      then return ExitCode(0u8) else return ExitCode(1u8) endif
+      if (Equatable.equal (hop DEPTH 0i32 1i32) DEPTH)
+      then return (ExitCode 0u8) else return (ExitCode 1u8) endif
     endproc",
 )];
 
@@ -82,12 +82,12 @@ const OWNED: &[(&str, &str)] = &[(
 const GENERIC: &[(&str, &str)] = &[
     (
         "relay",
-        "type Spin(T) of {run: Fn({Spin(T) I32 I32 T} I32)} visibility @public endtype
-    fn spin(T) takes {s: Spin(T) n: I32 acc: I32 x: T} returns r: I32
+        "type Spin(T) of {run: (Fn {(Spin T) I32 I32 T} I32)} visibility @public endtype
+    fn spin(T) takes {s: (Spin T) n: I32 acc: I32 x: T} returns r: I32
       visibility @public do
       let _ be [x x] endlet
-      if Equatable.equal(n 0i32) then return acc
-      else return s.run(s I32.sub(n 1i32) I32.add(acc 1i32) x) endif endfn",
+      if (Equatable.equal n 0i32) then return acc
+      else return (s.run s (I32.sub n 1i32) (I32.add acc 1i32) x) endif endfn",
     ),
     (
         "main",
@@ -95,9 +95,9 @@ const GENERIC: &[(&str, &str)] = &[
     use @app.relay.spin
     use @std.process.ExitCode
     proc main returns code: ExitCode do
-      let s: Spin(Str) be Spin(run = spin) endlet
-      if Equatable.equal(spin(s DEPTH 0i32 \"a\") DEPTH)
-      then return ExitCode(0u8) else return ExitCode(1u8) endif
+      let s: (Spin Str) be (Spin run = spin) endlet
+      if (Equatable.equal (spin s DEPTH 0i32 \"a\") DEPTH)
+      then return (ExitCode 0u8) else return (ExitCode 1u8) endif
     endproc",
     ),
 ];
@@ -106,11 +106,11 @@ const GENERIC: &[(&str, &str)] = &[
 const PENDING: &[(&str, &str)] = &[
     (
         "relay",
-        "type Table of {even: Fn({Table I32 I32} I32) odd: Fn({Table I32 I32} I32)}
+        "type Table of {even: (Fn {Table I32 I32} I32) odd: (Fn {Table I32 I32} I32)}
        visibility @public endtype
     fn odd takes {t: Table n: I32 acc: I32} returns r: I32 visibility @public do
-      if Equatable.equal(n 0i32) then return acc
-      else return I32.add(t.even(t I32.sub(n 1i32) acc) 1i32) endif endfn",
+      if (Equatable.equal n 0i32) then return acc
+      else return (I32.add (t.even t (I32.sub n 1i32) acc) 1i32) endif endfn",
     ),
     (
         "main",
@@ -118,11 +118,11 @@ const PENDING: &[(&str, &str)] = &[
     use @app.relay.odd
     use @std.process.ExitCode
     fn even takes {t: Table n: I32 acc: I32} returns r: I32 do
-      if Equatable.equal(n 0i32) then return acc
-      else return I32.add(t.odd(t I32.sub(n 1i32) acc) 1i32) endif endfn
+      if (Equatable.equal n 0i32) then return acc
+      else return (I32.add (t.odd t (I32.sub n 1i32) acc) 1i32) endif endfn
     proc main returns code: ExitCode do
-      if Equatable.equal(even(Table(even = even odd = odd) DEPTH 0i32) DEPTH)
-      then return ExitCode(0u8) else return ExitCode(1u8) endif
+      if (Equatable.equal (even (Table even = even odd = odd) DEPTH 0i32) DEPTH)
+      then return (ExitCode 0u8) else return (ExitCode 1u8) endif
     endproc",
     ),
 ];

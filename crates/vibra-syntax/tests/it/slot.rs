@@ -558,7 +558,7 @@ type Reading of I32\n  visibility @public\nendtype\n\n\
 type User of {name: Str}\n  fn nameLength takes {user: Self} returns n: I32 do\n    return 0i32\n  endfn\n  \
 impl Printable\n    type Item of U16 endtype\n    fn render takes {value: Self} returns text: Str do\n      return value.name\n    endfn\n  endimpl\nendtype\n\n\
 interface Printable\n  type Item endtype\n  fn render takes {value: Self} returns text: Str endfn\nendinterface\n\n\
-fn half\n  takes {n: I32}\n  returns h: I32\n  requires Ordered.greater(n 0i32)\n  do\n    return n\nendfn\n\n\
+fn half\n  takes {n: I32}\n  returns h: I32\n  requires (Ordered.greater n 0i32)\n  do\n    return n\nendfn\n\n\
 proc copy returns r: I32 performs {DirReadText} do\n  return 0i32\nendproc\n\n\
 let limit: I32 be 10i32 endlet\n\n\
 test \"counts\" do endtest\n";

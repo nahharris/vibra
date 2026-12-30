@@ -28,19 +28,19 @@ use @std.process.ExitCode
 /// through the optional leaf.
 const READS: &str = "
 proc main
-  takes {args: EnvReadArgs notes: DirReadText extra: Option(DirReadText)}
+  takes {args: EnvReadArgs notes: DirReadText extra: (Option DirReadText)}
   returns code: ExitCode
   performs {DirReadText}
   do
-    let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet
-    let plan be DirReadText.read(notes at) endlet
-    let Result.ok(value = _) be await plan else return ExitCode(1u8) endlet
-    let Result.ok(value = _) be await plan else return ExitCode(2u8) endlet
-    let Option.some(value = held) be extra else return ExitCode(3u8) endlet
-    let Result.err(error = FsError.notFound()) be await DirReadText.read(held at) else
-      return ExitCode(0u8)
+    let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet
+    let plan be (DirReadText.read notes at) endlet
+    let (Result.ok value = _) be await plan else return (ExitCode 1u8) endlet
+    let (Result.ok value = _) be await plan else return (ExitCode 2u8) endlet
+    let (Option.some value = held) be extra else return (ExitCode 3u8) endlet
+    let (Result.err error = (FsError.notFound)) be await (DirReadText.read held at) else
+      return (ExitCode 0u8)
     endlet
-    return ExitCode(4u8)
+    return (ExitCode 4u8)
 endproc";
 
 /// A world with the directories and the files given, whose program arguments
@@ -164,15 +164,15 @@ fn a_reply_matches_the_patterns_of_the_checked_error_type() {
                 proc main takes {{args: EnvReadArgs notes: DirReadText}}
                   returns code: ExitCode performs {{DirReadText}}
                   do
-                    let Result.ok(value = at) be RelativePath([\"{name}\"]) endlet
-                    let got be await DirReadText.read(notes at) endlet
-                    let Result.err(error = FsError.denied()) be got else
-                      let Result.err(error = FsError.notFound()) be got else
-                        return ExitCode(0u8)
+                    let (Result.ok value = at) be (RelativePath [\"{name}\"]) endlet
+                    let got be await (DirReadText.read notes at) endlet
+                    let (Result.err error = (FsError.denied)) be got else
+                      let (Result.err error = (FsError.notFound)) be got else
+                        return (ExitCode 0u8)
                       endlet
-                      return ExitCode(1u8)
+                      return (ExitCode 1u8)
                     endlet
-                    return ExitCode(2u8)
+                    return (ExitCode 2u8)
                   endproc"
             ),
         );

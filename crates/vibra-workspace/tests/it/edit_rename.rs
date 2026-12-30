@@ -1001,7 +1001,7 @@ fn a_choice_renamed_alone_no_longer_conforms() {
 /// The module of the review's rename that rebinds a name (RB-02): renaming
 /// `Thing` to `T` makes the second parameter of `keep` name its type
 /// parameter.
-const GUARD_BOX: &str = "type Thing of I32\n  visibility @public\nendtype\n\nfn keep(T)\n  takes {value: T other: Thing}\n  returns same: T\n  visibility @public\n  do\n    return value\nendfn\n\nfn make\n  returns thing: Thing\n  visibility @public\n  do\n    return Thing(1i32)\nendfn\n";
+const GUARD_BOX: &str = "type Thing of I32\n  visibility @public\nendtype\n\nfn keep(T)\n  takes {value: T other: Thing}\n  returns same: T\n  visibility @public\n  do\n    return value\nendfn\n\nfn make\n  returns thing: Thing\n  visibility @public\n  do\n    return (Thing 1i32)\nendfn\n";
 
 /// The other module of the guard's trees, with a body that holds nothing,
 /// a name error, a syntax error, or a type error.

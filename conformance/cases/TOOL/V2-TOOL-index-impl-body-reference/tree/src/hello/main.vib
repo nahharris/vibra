@@ -17,7 +17,7 @@ type Name of U8
       takes {value: Self}
       returns text: U8
       do
-        return seven()
+        return (seven)
     endfn
   endimpl
 endtype

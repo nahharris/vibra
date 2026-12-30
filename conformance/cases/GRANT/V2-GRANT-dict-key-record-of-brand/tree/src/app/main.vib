@@ -7,7 +7,7 @@ type Key of {reader: DirReadText rank: I32}
       takes {left: Self right: Self}
       returns same: Bool
       do
-        return Equatable.equal(left.rank right.rank)
+        return (Equatable.equal left.rank right.rank)
     endfn
   endimpl
   impl Ordered
@@ -15,9 +15,9 @@ type Key of {reader: DirReadText rank: I32}
       takes {left: Self right: Self}
       returns order: Ordering
       do
-        return Ordered.compare(left.rank right.rank)
+        return (Ordered.compare left.rank right.rank)
     endfn
   endimpl
 endtype
 // An anonymous record of an ordered brand and a `Str` is ordered structurally.
-fn size takes {entries: Dict({key: Key name: Str} Str)} returns n: U64 do return 0u64 endfn
+fn size takes {entries: (Dict {key: Key name: Str} Str)} returns n: U64 do return 0u64 endfn

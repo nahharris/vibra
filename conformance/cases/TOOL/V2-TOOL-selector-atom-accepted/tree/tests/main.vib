@@ -1,3 +1,3 @@
 use @std.assert
 
-test "counts" do assert.true(true) endtest
+test "counts" do (assert.true true) endtest

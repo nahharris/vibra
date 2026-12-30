@@ -13,22 +13,22 @@ fn isPositive
   returns ok: Bool
   visibility @public
   do
-    return Ordered.greater(value 0i32)
+    return (Ordered.greater value 0i32)
 endfn
 
 fn makePositive
   takes {raw: I32}
-  returns made: Result(Positive PositiveError)
+  returns made: (Result Positive PositiveError)
   visibility @public
   do
-    if isPositive(raw) then return Result.ok(value = Positive(raw)) endif
-    return Result.ok(value = Positive(0i32))
+    if (isPositive raw) then return (Result.ok value = (Positive raw)) endif
+    return (Result.ok value = (Positive 0i32))
 endfn
 
 fn readPositive
-  takes {Positive(inner): Positive}
+  takes {(Positive inner): Positive}
   returns value: I32
-  ensures isPositive(value)
+  ensures (isPositive value)
   visibility @public
   do
     return inner

@@ -2498,6 +2498,7 @@ fn push_children<'a>(walk: &mut Vec<Slot<'a>>, expr: &Expr<'a>, context: NodeCon
             }
             walk.extend(choice.subject().map(|subject| Slot::Expr(subject, context)));
         }
+        Primary::Operand(expr) => walk.push(Slot::Expr(expr, context)),
         Primary::Do(block) => {
             walk.extend(block.body().map(|body| Slot::Body(body, context)))
         }

@@ -10,7 +10,7 @@ proc twice
   returns done: Void
   performs {Log Log}
   do
-    return await Log.append(log "twice")
+    return await (Log.append log "twice")
 endproc
 
 proc once
@@ -18,5 +18,5 @@ proc once
   returns done: Void
   performs {Log}
   do
-    return await twice(log)
+    return await (twice log)
 endproc

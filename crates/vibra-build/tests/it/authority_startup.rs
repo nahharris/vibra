@@ -125,10 +125,10 @@ fn of_provider(tree: &Tree, row: &ProviderRow, optional: bool) -> Option<PathBuf
               returns code: ExitCode performs {{StdoutText}}
               do
                 {check}
-                let Option.some(value = stream) be out else return ExitCode(6u8) endlet
-                let Result.ok(value = _) be await StdoutText.write(stream \"entered\")
-                  else return ExitCode(7u8) endlet
-                return ExitCode(0u8)
+                let (Option.some value = stream) be out else return (ExitCode 6u8) endlet
+                let (Result.ok value = _) be await (StdoutText.write stream \"entered\")
+                  else return (ExitCode 7u8) endlet
+                return (ExitCode 0u8)
               endproc"
         ),
     )
@@ -284,38 +284,38 @@ fn the_real_clocks_and_random_keep_their_properties() {
         use @std.time.MonotonicClock
         use @std.time.WallClock
         fn before takes {left: U64 right: U64} returns less: Bool do
-          return match Ordered.compare(left right)
-            case Ordering.less() Bool.true()
-            case _ Bool.false() endmatch endfn
+          return match (Ordered.compare left right)
+            case (Ordering.less) (Bool.true)
+            case _ (Bool.false) endmatch endfn
         proc ticks takes {mono: MonotonicClock left: I32 last: U64}
           returns code: ExitCode performs {MonotonicClock}
           do
-            let Result.ok(value = now) be await MonotonicClock.read(mono)
-              else return ExitCode(2u8) endlet
-            if before(now last) then return ExitCode(3u8) endif
-            if Equatable.equal(left 0i32) then return ExitCode(0u8) endif
-            return await ticks(mono I32.sub(left 1i32) now)
+            let (Result.ok value = now) be await (MonotonicClock.read mono)
+              else return (ExitCode 2u8) endlet
+            if (before now last) then return (ExitCode 3u8) endif
+            if (Equatable.equal left 0i32) then return (ExitCode 0u8) endif
+            return await (ticks mono (I32.sub left 1i32) now)
           endproc
         proc main
           takes {mono: MonotonicClock random: RandomBytes wall: WallClock}
           returns code: ExitCode performs {MonotonicClock RandomBytes WallClock}
           do
-            let Result.ok(value = _) be await WallClock.read(wall)
-              else return ExitCode(4u8) endlet
-            let Result.ok(value = none) be await RandomBytes.generate(random 0u64)
-              else return ExitCode(5u8) endlet
-            if Bool.not(Equatable.equal(Bytes.length(none) 0u64))
-            then return ExitCode(6u8) endif
-            let Result.ok(value = one) be await RandomBytes.generate(random 32u64)
-              else return ExitCode(7u8) endlet
-            let Result.ok(value = two) be await RandomBytes.generate(random 32u64)
-              else return ExitCode(8u8) endlet
-            if Bool.not(Equatable.equal(Bytes.length(one) 32u64))
-            then return ExitCode(9u8) endif
-            if Bool.not(Equatable.equal(Bytes.length(two) 32u64))
-            then return ExitCode(10u8) endif
-            if Equatable.equal(one two) then return ExitCode(11u8) endif
-            return await ticks(mono 1000i32 0u64)
+            let (Result.ok value = _) be await (WallClock.read wall)
+              else return (ExitCode 4u8) endlet
+            let (Result.ok value = none) be await (RandomBytes.generate random 0u64)
+              else return (ExitCode 5u8) endlet
+            if (Bool.not (Equatable.equal (Bytes.length none) 0u64))
+            then return (ExitCode 6u8) endif
+            let (Result.ok value = one) be await (RandomBytes.generate random 32u64)
+              else return (ExitCode 7u8) endlet
+            let (Result.ok value = two) be await (RandomBytes.generate random 32u64)
+              else return (ExitCode 8u8) endlet
+            if (Bool.not (Equatable.equal (Bytes.length one) 32u64))
+            then return (ExitCode 9u8) endif
+            if (Bool.not (Equatable.equal (Bytes.length two) 32u64))
+            then return (ExitCode 10u8) endif
+            if (Equatable.equal one two) then return (ExitCode 11u8) endif
+            return await (ticks mono 1000i32 0u64)
           endproc",
     ) else {
         return;
@@ -399,18 +399,18 @@ use @std.io.StdoutText
 use @std.process.ExitCode
 proc main takes {out: StdoutText} returns code: ExitCode performs {StdoutText}
   do
-    let Result.ok(value = _) be await StdoutText.write(out \"first\")
-      else return ExitCode(2u8) endlet
-    let outcome be await StdoutText.write(out \"second\") endlet
-    let Result.ok(value = _) be outcome else
-      let Result.err(error = IoError.outcomeUnknown()) be outcome else
-        return ExitCode(3u8)
+    let (Result.ok value = _) be await (StdoutText.write out \"first\")
+      else return (ExitCode 2u8) endlet
+    let outcome be await (StdoutText.write out \"second\") endlet
+    let (Result.ok value = _) be outcome else
+      let (Result.err error = (IoError.outcomeUnknown)) be outcome else
+        return (ExitCode 3u8)
       endlet
-      return ExitCode(5u8)
+      return (ExitCode 5u8)
     endlet
-    let Result.ok(value = _) be await StdoutText.write(out \"third\")
-      else return ExitCode(4u8) endlet
-    return ExitCode(0u8)
+    let (Result.ok value = _) be await (StdoutText.write out \"third\")
+      else return (ExitCode 4u8) endlet
+    return (ExitCode 0u8)
   endproc";
 
 const EMPTY_WORLD: &str = "{format = @hostWorld.v2}";
@@ -519,9 +519,9 @@ fn reads_paths(
               takes {{args: EnvReadArgs first: DirReadText io: StdoutText last: {last}}}
               returns code: ExitCode performs {{StdoutText}}
               do
-                let Result.ok(value = _) be await StdoutText.write(io \"entered\")
-                  else return ExitCode(7u8) endlet
-                return ExitCode(0u8)
+                let (Result.ok value = _) be await (StdoutText.write io \"entered\")
+                  else return (ExitCode 7u8) endlet
+                return (ExitCode 0u8)
               endproc"
         ),
     )
@@ -667,12 +667,12 @@ fn a_random_source_never_supplies_a_missing_stream() {
                     proc main takes {{entropy: RandomBytes first: {first}}}
                       returns code: ExitCode performs {{RandomBytes}}
                       do
-                        let Result.ok(value = bytes) be await RandomBytes.generate(entropy 1u64)
-                          else return ExitCode(7u8) endlet
-                        if Bool.not(Equatable.equal(Bytes.length(bytes) 1u64))
-                          then return ExitCode(8u8) endif
+                        let (Result.ok value = bytes) be await (RandomBytes.generate entropy 1u64)
+                          else return (ExitCode 7u8) endlet
+                        if (Bool.not (Equatable.equal (Bytes.length bytes) 1u64))
+                          then return (ExitCode 8u8) endif
                         {check}
-                        return ExitCode(0u8)
+                        return (ExitCode 0u8)
                     endproc"
                 );
             let program = target(

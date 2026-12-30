@@ -77,9 +77,9 @@ fn refused() -> Vec<(PreparedTarget, &'static str)> {
             proc main takes {{args: EnvReadArgs notes: DirReadText}}
               returns code: ExitCode performs {{DirReadText}}
               do
-                let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet
+                let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet
                 {REFUSED}
-                return ExitCode(0u8)
+                return (ExitCode 0u8)
               endproc{REFUSED_TYPE}"
         ),
     );
@@ -117,9 +117,9 @@ fn unavailable_points_to_the_literal_or_call_in_the_source() {
         proc main takes {{args: EnvReadArgs notes: DirReadText clock: MonotonicClock}}
           returns code: ExitCode performs {{DirReadText MonotonicClock}}
           do
-            let Result.ok(value = at) be RelativePath(["é.txt"]) endlet
+            let (Result.ok value = at) be (RelativePath ["é.txt"]) endlet
             {REFUSED}
-            return ExitCode(0u8)
+            return (ExitCode 0u8)
           endproc{REFUSED_TYPE}"#
     );
     let mut prepared = target(
@@ -172,7 +172,7 @@ fn file_failure_creating_the_work_directory() {
         r#"use @std.process.ExitCode
            use @std.io.StdoutText
            proc main takes {out: StdoutText} returns code: ExitCode performs {StdoutText}
-             do let _ be await StdoutText.write(out "é") endlet return ExitCode(0u8) endproc"#,
+             do let _ be await (StdoutText.write out "é") endlet return (ExitCode 0u8) endproc"#,
     );
     let error = build_target(&prepared, &options).unwrap_err();
     assert_eq!(entries(&tree), ["work"]);

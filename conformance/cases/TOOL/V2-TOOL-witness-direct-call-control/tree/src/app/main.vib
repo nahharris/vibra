@@ -2,12 +2,12 @@ fn render
   takes {value: I32}
   returns text: Str
   do
-    return a(value)
+    return (a value)
 endfn
 
 fn a
   takes {n: I32}
   returns text: Str
   do
-    return render(n)
+    return (render n)
 endfn

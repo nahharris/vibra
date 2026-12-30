@@ -42,15 +42,15 @@ const SOUND: &str =
 /// A module whose `other` names a member a builtin type does not have, so
 /// its diagnostic is related to a source of the standard library, and a
 /// sound `two`.
-const MISTAKE: &str = "fn other\n  returns n: I32\n  visibility @public\n  do\n    return I32.first(5i32)\nendfn\n\nfn two\n  returns n: I32\n  visibility @public\n  do\n    return 2i32\nendfn\n";
+const MISTAKE: &str = "fn other\n  returns n: I32\n  visibility @public\n  do\n    return (I32.first 5i32)\nendfn\n\nfn two\n  returns n: I32\n  visibility @public\n  do\n    return 2i32\nendfn\n";
 
 /// A module whose row names one interface twice: `@effect.duplicateRoot`,
 /// with its safe fix.
-const DUPLICATE: &str = "use @std.fs.DirReadText\n\nuse @std.fs.FsError\n\nuse @std.fs.RelativePath\n\nproc read\n  takes {reader: DirReadText}\n  returns text: Result(Str FsError)\n  performs {DirReadText DirReadText}\n  do\n    let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet\n    return await DirReadText.read(reader at)\nendproc\n";
+const DUPLICATE: &str = "use @std.fs.DirReadText\n\nuse @std.fs.FsError\n\nuse @std.fs.RelativePath\n\nproc read\n  takes {reader: DirReadText}\n  returns text: (Result Str FsError)\n  performs {DirReadText DirReadText}\n  do\n    let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet\n    return await (DirReadText.read reader at)\nendproc\n";
 
 /// A module that reads the private representation of a type of `@std.iter`:
 /// `@name.inaccessibleRepresentation`, related to the type's name there.
-const PRIVATE: &str = "use @std.iter.MappedIter\n\nfn f\n  takes {m: MappedIter(I32 I32)}\n  returns r: I32\n  visibility @public\n  do\n    let MappedIter(source = s f = g) be m endlet\n    return 1i32\nendfn\n";
+const PRIVATE: &str = "use @std.iter.MappedIter\n\nfn f\n  takes {m: (MappedIter I32 I32)}\n  returns r: I32\n  visibility @public\n  do\n    let (MappedIter source = s f = g) be m endlet\n    return 1i32\nendfn\n";
 
 /// Asserts that `document` answers a plan whose result has `expected`, the
 /// diagnostics `check` renders for that result, and no trap.
@@ -210,11 +210,11 @@ fn v2_tool_fix_rename_guard_shapes() {
             &[
                 (
                     "src/app/box.vib",
-                    "type Thing of I32\n  visibility @public\nendtype\n\nfn keep(T)\n  takes {value: T other: Thing}\n  returns same: T\n  visibility @public\n  do\n    return value\nendfn\n\nfn make\n  returns thing: Thing\n  visibility @public\n  do\n    return Thing(1i32)\nendfn\n",
+                    "type Thing of I32\n  visibility @public\nendtype\n\nfn keep(T)\n  takes {value: T other: Thing}\n  returns same: T\n  visibility @public\n  do\n    return value\nendfn\n\nfn make\n  returns thing: Thing\n  visibility @public\n  do\n    return (Thing 1i32)\nendfn\n",
                 ),
                 (
                     "src/app/other.vib",
-                    "fn broken\n  returns n: I32\n  visibility @public\n  do\n    return missing(1i32)\nendfn\n",
+                    "fn broken\n  returns n: I32\n  visibility @public\n  do\n    return (missing 1i32)\nendfn\n",
                 ),
             ],
             "@app.box.Thing",
@@ -225,7 +225,7 @@ fn v2_tool_fix_rename_guard_shapes() {
             "local-capture",
             &[(
                 "src/app/m.vib",
-                "fn helper\n  takes {n: I32}\n  returns r: I32\n  visibility @public\n  do\n    return n\nendfn\n\nfn user\n  takes {x: Fn({I32} I32)}\n  returns r: I32\n  visibility @public\n  do\n    return helper(x(1i32))\nendfn\n",
+                "fn helper\n  takes {n: I32}\n  returns r: I32\n  visibility @public\n  do\n    return n\nendfn\n\nfn user\n  takes {x: (Fn {I32} I32)}\n  returns r: I32\n  visibility @public\n  do\n    return (helper (x 1i32))\nendfn\n",
             )],
             "@app.m.helper",
             "x",
@@ -346,7 +346,7 @@ const ELSEWHERE: [(&str, Option<&str>); 4] = [
     (
         "name-error",
         Some(
-            "fn bad\n  returns n: I32\n  visibility @public\n  do\n    return missing()\nendfn\n",
+            "fn bad\n  returns n: I32\n  visibility @public\n  do\n    return (missing)\nendfn\n",
         ),
     ),
     (
@@ -451,7 +451,7 @@ fn atk_fix_breadth_missing_import_lint() {
 }
 
 /// The test module of the review's `edit imports` probe.
-const IMPORTS_TEST: &str = "use @std.assert\n\nuse @app.ok\n\ntest \"only here\"\n  do\n    let k be ok.one() endlet\nendtest\n";
+const IMPORTS_TEST: &str = "use @std.assert\n\nuse @app.ok\n\ntest \"only here\"\n  do\n    let k be (ok.one) endlet\nendtest\n";
 
 /// `V2-TOOL-fix-imports-beside-errors` (RB-04): the plan of `edit imports
 /// tests/t.vib` is the same in a clean tree and beside a name error, a type
@@ -460,7 +460,7 @@ const IMPORTS_TEST: &str = "use @std.assert\n\nuse @app.ok\n\ntest \"only here\"
 /// write leaves that block.
 #[test]
 fn v2_tool_fix_imports_beside_errors() {
-    let sorted = "use @app.ok\n\nuse @std.assert\n\ntest \"only here\"\n  do\n    let k be ok.one() endlet\nendtest\n";
+    let sorted = "use @app.ok\n\nuse @std.assert\n\ntest \"only here\"\n  do\n    let k be (ok.one) endlet\nendtest\n";
     let mut plans = Vec::new();
     for (label, other) in ELSEWHERE {
         let tree = beside(
@@ -493,7 +493,7 @@ fn v2_tool_fix_imports_beside_errors() {
 /// leaves the tree unchanged.
 #[test]
 fn atk_fix_breadth_missing_import_assert_bound() {
-    let test = "use @app.ok\n\nfn assert\n  returns n: I32\n  do\n    return ok.one()\nendfn\n\ntest \"t\"\n  do\n    let k be assert() endlet\nendtest\n";
+    let test = "use @app.ok\n\nfn assert\n  returns n: I32\n  do\n    return (ok.one)\nendfn\n\ntest \"t\"\n  do\n    let k be (assert) endlet\nendtest\n";
     let tree = TempDir::project(
         "rb12-bound",
         LIBRARY,
@@ -785,7 +785,7 @@ fn v2_tool_fix_rename_entry_voids() {
 
 /// The entry module of a target whose ceiling names a local operation
 /// interface `Log`.
-const LOGGING: &str = "use @std.process.ExitCode\n\ninterface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\nendinterface\n\ntype Memory of {lines: List(Str)}\n  impl Log\n    proc append takes {log: Self entry: Str} returns done: Void do return void endproc\n  endimpl\nendtype\n\nlet memory: Memory be Memory(lines = []) endlet\nproc main returns code: ExitCode performs {Log} do\n  await Log.append(memory \"start\")\n  return ExitCode(0u8)\nendproc\n";
+const LOGGING: &str = "use @std.process.ExitCode\n\ninterface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\nendinterface\n\ntype Memory of {lines: (List Str)}\n  impl Log\n    proc append takes {log: Self entry: Str} returns done: Void do return void endproc\n  endimpl\nendtype\n\nlet memory: Memory be (Memory lines = []) endlet\nproc main returns code: ExitCode performs {Log} do\n  await (Log.append memory \"start\")\n  return (ExitCode 0u8)\nendproc\n";
 
 /// `V2-TOOL-fix-rename-effects-entry` (RB-18): an entry of a target's
 /// `effects` list resolves to the operation interface it names, so the

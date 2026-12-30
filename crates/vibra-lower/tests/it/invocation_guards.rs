@@ -18,22 +18,22 @@ use crate::support::{Visit, checked, lowered, stepped};
 /// replaced candidate are storage the run must release.
 const GUARDED: &str = "
     fn probe returns r: Void do return void endfn
-    fn allowed takes {n: U8} returns b: Bool do return Equatable.equal(n 1u8) endfn
-    fn denied returns r: List(U8) do return [7u8] endfn
-    fn never takes {r: List(U8)} returns b: Bool do return Bool.false() endfn
-    fn replace returns r: List(U8) do return [9u8] endfn
-    fn body takes {n: U8} returns r: List(U8) do return [n 2u8] endfn
-    fn head takes {xs: List(U8)} returns r: U8 do
+    fn allowed takes {n: U8} returns b: Bool do return (Equatable.equal n 1u8) endfn
+    fn denied returns r: (List U8) do return [7u8] endfn
+    fn never takes {r: (List U8)} returns b: Bool do return (Bool.false) endfn
+    fn replace returns r: (List U8) do return [9u8] endfn
+    fn body takes {n: U8} returns r: (List U8) do return [n 2u8] endfn
+    fn head takes {xs: (List U8)} returns r: U8 do
       return match xs case [x] x case [x _] x case _ 0u8 endmatch
     endfn
     proc step takes {n: U8} returns r: U8 do return n endproc
-    proc guarded takes {n: U8} returns r: List(U8)
-      requires allowed(n) else denied()
-      ensures never(r) else replace()
+    proc guarded takes {n: U8} returns r: (List U8)
+      requires (allowed n) else (denied)
+      ensures (never r) else (replace)
       do
-        let _ be probe() endlet
-        let got be await step(n) endlet
-        return body(got)
+        let _ be (probe) endlet
+        let got be await (step n) endlet
+        return (body got)
     endproc";
 
 /// The functions of `app.core` entered, in order, each with its invocation.
@@ -50,7 +50,7 @@ fn visits(run: &[Visit]) -> String {
 fn source(statements: &str) -> String {
     format!(
         "{GUARDED}
-        proc sample returns r: List(U8) do
+        proc sample returns r: (List U8) do
           {statements}
         endproc"
     )
@@ -137,7 +137,7 @@ fn a_saved_plan_that_passes_twice_runs_its_body_and_exit_guard_once_each() {
 /// awaits only the last gives it ordinal 2.
 #[test]
 fn building_and_copying_a_guarded_plan_runs_no_precondition() {
-    let held = "type Held of {plan: Intent(List(U8))} endtype";
+    let held = "type Held of {plan: (Intent (List U8))} endtype";
     for (statements, result, expected) in [
         (
             "let refused be guarded(0u8) endlet

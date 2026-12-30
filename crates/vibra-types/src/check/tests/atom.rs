@@ -24,7 +24,7 @@ fn a_word_and_a_string_part_are_two_constant_patterns() {
         [("@a.b", "1i32"), ("@a.\"b\"", "2i32"), ("@a.c", "3i32")]
     {
         let source =
-            format!("{f}fn main returns r: I32 do return f({argument}) endfn\n");
+            format!("{f}fn main returns r: I32 do return (f {argument}) endfn\n");
         assert_eq!(run(&source), Ok(value("i32", expected)), "{argument}");
     }
 }
@@ -56,7 +56,7 @@ fn a_value_part_matches_by_its_canonical_value() {
         ("@k.\"1\"", "2i32"),
     ] {
         let source =
-            format!("{f}fn main returns r: I32 do return f({argument}) endfn\n");
+            format!("{f}fn main returns r: I32 do return (f {argument}) endfn\n");
         assert_eq!(run(&source), Ok(value("i32", expected)), "{argument}");
     }
 }
@@ -79,7 +79,7 @@ fn a_written_singleton_reads_the_canonical_value() {
     );
     let g = "fn g takes {x: @a.\"\\u{41}\"} returns r: I32 do match x case @a.\"A\" \
              return 1i32 endmatch endfn\n";
-    let source = format!("{g}fn main returns r: I32 do return g(@a.\"A\") endfn\n");
+    let source = format!("{g}fn main returns r: I32 do return (g @a.\"A\") endfn\n");
     assert_eq!(run(&source), Ok(value("i32", "1i32")));
 }
 
@@ -87,10 +87,10 @@ fn a_written_singleton_reads_the_canonical_value() {
 fn an_inferred_singleton_is_the_canonical_text() {
     let source = "fn g takes {x: @k.\"x y\"} returns r: I32 do match x case @k.\"x y\" \
                   return 1i32 endmatch endfn\n\
-                  fn main returns r: I32 do let a be @k.\"x y\" endlet return g(a) endfn\n";
+                  fn main returns r: I32 do let a be @k.\"x y\" endlet return (g a) endfn\n";
     assert_eq!(run(source), Ok(value("i32", "1i32")));
     let source = "fn g takes {x: @k.(1)} returns r: I32 do return 1i32 endfn\n\
-                  fn main returns r: I32 do let a be @k.( 01 ) endlet return g(a) endfn\n";
+                  fn main returns r: I32 do let a be @k.( 01 ) endlet return (g a) endfn\n";
     assert_eq!(run(source), Ok(value("i32", "1i32")));
 }
 
@@ -107,7 +107,7 @@ fn an_atom_is_encoded_as_its_canonical_text() {
 
 #[test]
 fn a_paren_after_a_word_is_an_application_of_the_atom() {
-    let source = "let x: Atom be @thing(0).foo endlet\n";
+    let source = "let x: Atom be (@thing 0).foo endlet\n";
     let found = faults(source);
     assert!(
         found

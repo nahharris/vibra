@@ -8,8 +8,8 @@ use @std.fs.RelativePath
 
 proc copyNote
   takes {reader: DirReadText writer: DirWriteText path: RelativePath}
-  returns outcome: Result(Void FsError)
+  returns outcome: (Result Void FsError)
   performs {DirReadText DirWriteText}
   do
-    return await DirWriteText.write(writer path try await DirReadText.read(reader path))
+    return await (DirWriteText.write writer path try await (DirReadText.read reader path))
 endproc

@@ -1,5 +1,5 @@
 use @app.math
 
 fn twice takes {x: I32} returns r: I32 do
-  return math.double(x)
+  return (math.double x)
 endfn

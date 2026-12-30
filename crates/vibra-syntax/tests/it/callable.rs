@@ -98,7 +98,7 @@ fn tree(text: &str) -> String {
 
 #[test]
 fn greet() {
-    let text = "fn greet\n  takes {name: Str}\n  returns greeting: Str\n  visibility @public\n  do\n    return Str.concat(\"hello, \" name)\nendfn\n";
+    let text = "fn greet\n  takes {name: Str}\n  returns greeting: Str\n  visibility @public\n  do\n    return (Str.concat \"hello, \" name)\nendfn\n";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     assert_eq!(
@@ -124,7 +124,7 @@ fn greet() {
 #[test]
 fn section_order_and_one_line() {
     for text in [
-        "fn next takes {value: I32} returns r: I32 do return I32.add(value 1i32) endfn",
+        "fn next takes {value: I32} returns r: I32 do return (I32.add value 1i32) endfn",
         "fn f returns r: I32 takes {x: I32} do return x endfn",
         "fn f takes {} returns r: I32 do return 1i32 endfn",
         "fn f labelled {} returns r: I32 do return 1i32 endfn",
@@ -150,7 +150,7 @@ fn section_order_and_one_line() {
 
 #[test]
 fn labelled_and_guards() {
-    let text = "fn splitCents\n  takes {total: Cents parts: I32}\n  labelled {roundUp: Bool be false}\n  returns shares: Result(List(Cents) SplitError)\n  requires Ordered.greaterOrEqual(parts 1i32)\n    else Result.err(error = SplitError.noParts())\n  do\n    return Result.ok(value = divide(total parts roundUp = roundUp))\nendfn\n";
+    let text = "fn splitCents\n  takes {total: Cents parts: I32}\n  labelled {roundUp: Bool be false}\n  returns shares: (Result (List Cents) SplitError)\n  requires (Ordered.greaterOrEqual parts 1i32)\n    else (Result.err error = (SplitError.noParts))\n  do\n    return (Result.ok value = (divide total parts roundUp = roundUp))\nendfn\n";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let view = callables(&document)[0];
@@ -189,7 +189,7 @@ fn a_do_that_starts_a_guard_operand_is_a_block() {
         "fn f returns r: Void requires do true enddo do return void endfn",
         "fn f returns r: Void ensures do true enddo do return void endfn",
         "proc p returns r: Void requires do true enddo do return void endproc",
-        "let g: Fn({} Void) be fn returns r: Void requires do true enddo do return void endfn endlet",
+        "let g: (Fn {} Void) be fn returns r: Void requires do true enddo do return void endfn endlet",
     ] {
         let document = source(text);
         assert!(document.diagnostics().is_empty(), "{text}");
@@ -264,7 +264,7 @@ fn the_signature_is_required_and_the_names_are_kept() {
 
 #[test]
 fn generic_and_pattern_parameters() {
-    let text = "fn first(T) takes {items: List(T)} returns head: Option(T) visibility @public do return items(0u64) endfn";
+    let text = "fn first(T) takes {items: (List T)} returns head: (Option T) visibility @public do return (items 0u64) endfn";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let view = callables(&document)[0];
@@ -338,7 +338,7 @@ fn sections_a_form_does_not_admit() {
 
 #[test]
 fn external_definitions() {
-    let text = "fn addChecked takes {left: I32 right: I32} returns sum: Result(I32 ArithmeticError) external @compiler symbol \"i32.addChecked\" endfn";
+    let text = "fn addChecked takes {left: I32 right: I32} returns sum: (Result I32 ArithmeticError) external @compiler symbol \"i32.addChecked\" endfn";
     let document = library(text);
     assert!(document.diagnostics().is_empty());
     let view = callables(&document)[0];
@@ -411,7 +411,7 @@ fn a_body_is_required_unless_abstract_or_external() {
 
 #[test]
 fn members_and_implementation_members() {
-    let text = "type User of {name: Str id: UserId}\n  fn nameLength\n    takes {user: Self}\n    returns length: U64\n    do\n      return Str.length(user.name)\n  endfn\n  impl Printable\n    fn render\n      takes {value: Self}\n      returns text: Str\n      do\n        return value.name\n    endfn\n  endimpl\nendtype\n";
+    let text = "type User of {name: Str id: UserId}\n  fn nameLength\n    takes {user: Self}\n    returns length: U64\n    do\n      return (Str.length user.name)\n  endfn\n  impl Printable\n    fn render\n      takes {value: Self}\n      returns text: Str\n      do\n        return value.name\n    endfn\n  endimpl\nendtype\n";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let declaration = module(&document).unwrap().declarations()[0];
@@ -503,7 +503,7 @@ fn only_a_type_member_among_members_declares_visibility() {
 
 #[test]
 fn anonymous_callables() {
-    let text = "let inc: Fn({I32} I32) be fn takes {value: I32} returns next: I32 do return I32.add(value 1i32) endfn endlet";
+    let text = "let inc: (Fn {I32} I32) be fn takes {value: I32} returns next: I32 do return (I32.add value 1i32) endfn endlet";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let Declaration::Let(value) = module(&document).unwrap().declarations()[0] else {
@@ -519,12 +519,12 @@ fn anonymous_callables() {
     assert!(callable.name().is_none());
     assert_eq!(callable.node().kind(), SyntaxKind::AnonFn);
     assert_eq!(callable.result().unwrap().0.text(), "next");
-    let text = "let p: Proc({Str} Void {Out}) be proc takes {s: Str} returns r: Void performs {Out} do return void endproc endlet";
+    let text = "let p: (Proc {Str} Void {Out}) be proc takes {s: Str} returns r: Void performs {Out} do return void endproc endlet";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     assert!(tree(text).contains("(anonProc proc _ (signature takes _ (params {"));
     // A name after the keyword makes it a declaration, no expression.
-    let text = "let g: Fn({} I32) be fn h returns r: I32 do return 1i32 endfn endlet";
+    let text = "let g: (Fn {} I32) be fn h returns r: I32 do return 1i32 endfn endlet";
     assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 21, 61)]);
     // An anonymous callable has no name, visibility, doc, or provider; a
     // `fn` has no `performs`.
@@ -535,7 +535,7 @@ fn anonymous_callables() {
         "external @compiler",
     ] {
         let text = format!(
-            "let f: Fn({{}} I32) be fn returns r: I32 {section} do return 1i32 endfn endlet"
+            "let f: (Fn {{}} I32) be fn returns r: I32 {section} do return 1i32 endfn endlet"
         );
         assert_eq!(
             diagnostics(&text),
@@ -545,17 +545,17 @@ fn anonymous_callables() {
     }
     // Type parameters, `given`, and guards are admitted, and `do` is required.
     assert!(
-        diagnostics("let f: Fn({} I32) be fn(T) returns r: I32 given {T: Any} requires a else b ensures c do return 1i32 endfn endlet")
+        diagnostics("let f: (Fn {} I32) be fn(T) returns r: I32 given {T: Any} requires a else b ensures c do return 1i32 endfn endlet")
             .is_empty()
     );
-    let text = "let f: Fn({} I32) be fn returns r: I32 endfn endlet";
+    let text = "let f: (Fn {} I32) be fn returns r: I32 endfn endlet";
     assert_eq!(diagnostics(text), [(SyntaxInvalidForm, 39, 44)]);
 }
 
 #[test]
 fn test_declarations() {
     let text =
-        "test \"adds one\"\n  do\n    assert.equal(2u64 add(1u64 1u64))\nendtest";
+        "test \"adds one\"\n  do\n    (assert.equal 2u64 (add 1u64 1u64))\nendtest";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let view = tests(&document)[0];
@@ -564,7 +564,7 @@ fn test_declarations() {
     assert!(view.takes().is_none());
     let statements = view.body().unwrap().statements();
     assert!(matches!(statements.as_slice(), [Statement::Expr(_)]));
-    let text = "test \"reads\" takes {world: TestWorld} performs {TestWorld} do assert.true(true) endtest";
+    let text = "test \"reads\" takes {world: TestWorld} performs {TestWorld} do (assert.true true) endtest";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     assert_eq!(
@@ -577,7 +577,7 @@ fn test_declarations() {
     // `takes` admits exactly one bare-name parameter; anything else is
     // `@syntax.invalidForm` at the section, from `takes` to its brace's end.
     for params in ["{a: A b: B}", "{}", "{{a b}: A}"] {
-        let text = format!("test \"x\" takes {params} do assert.true(true) endtest");
+        let text = format!("test \"x\" takes {params} do (assert.true true) endtest");
         assert_eq!(
             diagnostics(&text),
             [(SyntaxInvalidForm, 9, 15 + params.len())],
@@ -585,11 +585,11 @@ fn test_declarations() {
         );
     }
     // The name is free.
-    let text = "test \"x\" takes {sandbox: TestWorld} do assert.true(true) endtest";
+    let text = "test \"x\" takes {sandbox: TestWorld} do (assert.true true) endtest";
     assert!(diagnostics(text).is_empty());
     // A test admits no `labelled` section.
     let text =
-        "test \"x\" labelled {world: TestWorld be w} do assert.true(true) endtest";
+        "test \"x\" labelled {world: TestWorld be w} do (assert.true true) endtest";
     assert_eq!(diagnostics(text), [(SyntaxInvalidSection, 9, 41)]);
     // A test has a name and a body, and no signature but `takes`.
     let text = "test do endtest";

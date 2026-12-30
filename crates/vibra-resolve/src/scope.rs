@@ -309,6 +309,7 @@ impl<'a> Walker<'_, 'a, '_> {
                     self.frames.pop();
                 }
             }
+            Some(Primary::Operand(expr)) => self.expr(scope, expr),
             Some(Primary::Do(view)) => {
                 if let Some(body) = view.body() {
                     self.scoped(scope, body);

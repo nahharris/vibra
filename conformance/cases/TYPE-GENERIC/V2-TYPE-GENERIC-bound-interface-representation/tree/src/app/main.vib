@@ -7,4 +7,4 @@ interface Feed(S)
 endinterface
 
 type Plain of U8 endtype
-type Holder of List(Feed(Plain)) endtype
+type Holder of (List (Feed Plain)) endtype

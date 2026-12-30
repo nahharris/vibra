@@ -1,7 +1,7 @@
 fn f
   takes {x: I32}
   returns r: I32
-  requires Ordered.greater(x
+  requires (Ordered.greater x
     0i32)
   do
     return x

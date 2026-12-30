@@ -8,5 +8,5 @@ endfn
 fn twice
   returns r: I32
   do
-    return I32.add(cents() cents())
+    return (I32.add (cents) (cents))
 endfn

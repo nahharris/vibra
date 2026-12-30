@@ -1,4 +1,4 @@
-let p: Proc({Str} Void {Out}) be
+let p: (Proc {Str} Void {Out}) be
   proc
     takes {s: Str}
     returns r: Void

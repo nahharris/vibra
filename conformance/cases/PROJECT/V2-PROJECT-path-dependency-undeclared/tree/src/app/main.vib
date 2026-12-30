@@ -5,5 +5,5 @@ fn total
   returns result: I32
   visibility @public
   do
-    return amount.cents(value)
+    return (amount.cents value)
 endfn

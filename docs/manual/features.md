@@ -9,6 +9,19 @@ dictionary. See [data decoding](../../crates/vibra-syntax/tests/it/data.rs),
 Plain imports end at the atom. Only an alias needs `enduse`, as in
 `use @std.io as io enduse`. The [import tests](../../crates/vibra-syntax/tests/it/source.rs)
 cover adjacent declarations and delimiter errors.
+
+For a runtime call, put the callee first inside parentheses. Write
+`(I32.add x y)` for addition, `(f)` for a zero-argument call and `f` to
+pass the function itself. In `((pick false) 2i32 n = 8i32)` the inner
+call chooses a function. The outer call passes one positional argument
+and overrides the default for `n`. See the [indirect call case](../../conformance/cases/SRC-CALLS/V2-SRC-CALLS-indirect-default/main.vib)
+and the [expression tests](../../crates/vibra-syntax/tests/it/expr.rs).
+Apply types and match constructors in the same direction. For example,
+`(List (Option U8))` is a list of optional bytes, and `(Option.some value = x)`
+matches a present value. Associated type choices use `=` in `(Iter Item = U8)`.
+The [type tests](../../crates/vibra-syntax/tests/it/types.rs) cover type
+operands and ordering. Declaration headers and arm bodies remain in progress.
+
 Other examples below describe the last integrated CLI. A new spelling is
 supported only once its reader, checker, tools and conformance cases land together.
 

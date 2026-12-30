@@ -8,7 +8,7 @@ fn make
   returns token: Token
   visibility @public
   do
-    return Token(raw)
+    return (Token raw)
 endfn
 
 fn echo
@@ -24,6 +24,6 @@ fn read
   returns raw: U8
   visibility @public
   do
-    let Token(raw) be token endlet
+    let (Token raw) be token endlet
     return raw
 endfn

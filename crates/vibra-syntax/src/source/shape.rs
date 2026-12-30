@@ -497,14 +497,7 @@ impl<'t> Level<'t> {
         Some(match node.kind() {
             SyntaxKind::Brace => Start::Primary(Slot::Visit(node, Role::Product)),
             SyntaxKind::Bracket => Start::Primary(Slot::Visit(node, Role::Collection)),
-            SyntaxKind::Paren => {
-                self.push_diagnostic(
-                    DiagnosticCode::SyntaxInvalidForm,
-                    node.span(),
-                    "`(` never starts an expression: there are no grouping parentheses",
-                );
-                Start::Alone(Slot::Ready(as_error(node)))
-            }
+            SyntaxKind::Paren => Start::Primary(Slot::Visit(node, Role::Arguments)),
             SyntaxKind::Construct => match construct_keyword(&node, text) {
                 Some("if") => Start::Primary(Slot::Visit(node, Role::If)),
                 Some("match") => Start::Primary(Slot::Visit(node, Role::Match)),
@@ -544,7 +537,7 @@ impl<'t> Level<'t> {
         })
     }
 
-    /// Reads the applications and field reads after a primary into `chain`.
+    /// Reads the field selections after a primary into `chain`.
     fn suffixes(&mut self, chain: &mut Vec<Slot>) {
         while let Some(at) = self.next_sig() {
             let Some(item) = self.item(at) else {
@@ -553,10 +546,16 @@ impl<'t> Level<'t> {
             if item.keyword {
                 break;
             }
-            if item.node.kind() == SyntaxKind::Paren {
-                self.trivia(chain);
-                if let Some(paren) = self.bump() {
-                    chain.push(Slot::Visit(paren, Role::Arguments));
+            if item.node.kind() == SyntaxKind::Paren
+                && item.node.span().start() == self.last_end
+            {
+                self.push_diagnostic(
+                    DiagnosticCode::SyntaxInvalidForm,
+                    item.node.span(),
+                    "write a prefix call or separate the next expression with whitespace",
+                );
+                if let Some(invalid) = self.bump() {
+                    chain.push(Slot::Ready(as_error(invalid)));
                 }
                 continue;
             }
@@ -666,6 +665,13 @@ impl<'t> Level<'t> {
                 }
                 return true;
             }
+            SyntaxKind::Paren => {
+                self.trivia(out);
+                if let Some(group) = self.bump() {
+                    out.push(Slot::Visit(group, Role::PatternArguments));
+                }
+                return true;
+            }
             SyntaxKind::Brace | SyntaxKind::Bracket => {
                 self.trivia(out);
                 if let Some(group) = self.bump() {
@@ -709,15 +715,6 @@ impl<'t> Level<'t> {
             self.push_next(&mut parts);
         }
         out.push(Slot::Wrap(SyntaxKind::Path, parts, at));
-        let applied = self
-            .peek_sig()
-            .is_some_and(|item| !item.keyword && item.node.kind() == SyntaxKind::Paren);
-        if applied {
-            self.trivia(out);
-            if let Some(paren) = self.bump() {
-                out.push(Slot::Visit(paren, Role::PatternArguments));
-            }
-        }
     }
 
     /// The end of the type expression at the next significant item: a
@@ -729,7 +726,7 @@ impl<'t> Level<'t> {
             return None;
         }
         match item.node.kind() {
-            SyntaxKind::Atom | SyntaxKind::Brace => Some(first + 1),
+            SyntaxKind::Atom | SyntaxKind::Brace | SyntaxKind::Paren => Some(first + 1),
             SyntaxKind::Identifier => {
                 let mut last = first;
                 while let Some(dot) = self.sig_from(last + 1) {
@@ -746,13 +743,6 @@ impl<'t> Level<'t> {
                         break;
                     }
                     last = name;
-                }
-                if let Some(paren) = self.sig_from(last + 1)
-                    && self.item(paren).is_some_and(|item| {
-                        !item.keyword && item.node.kind() == SyntaxKind::Paren
-                    })
-                {
-                    last = paren;
                 }
                 Some(last + 1)
             }
@@ -1018,9 +1008,18 @@ impl<'t> Level<'t> {
     // Groups.
 
     fn argument_entries(&mut self, out: &mut Vec<Slot>) {
+        if self.next_is_label("=") || !self.expr(out) {
+            self.malformed = true;
+            return;
+        }
+        let mut labelled = false;
         while self.next_sig().is_some() {
             if self.next_is_label("=") {
+                labelled = true;
                 self.label(out);
+            } else if labelled {
+                self.malformed = true;
+                return;
             }
             if !self.expr(out) {
                 self.malformed = true;
@@ -1233,6 +1232,17 @@ fn visit(
         Role::Arguments => level.argument_entries(&mut slots),
         Role::Product => level.product_entries(&mut slots),
         Role::Collection => level.collection_entries(&mut slots),
+        Role::PatternArguments => {
+            if level
+                .peek_sig()
+                .is_some_and(|item| item.node.kind() == SyntaxKind::Identifier)
+            {
+                level.path(&mut slots);
+                level.pattern_entries(&mut slots, true);
+            } else {
+                level.malformed = true;
+            }
+        }
         Role::PatternList => level.pattern_entries(&mut slots, false),
         Role::Params => level.param_entries(&mut slots),
         Role::Labelled => level.labelled_entries(&mut slots),

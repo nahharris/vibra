@@ -251,7 +251,7 @@ fn type_generic_given() {
 #[test]
 fn given_bound_forms() {
     let document = source(
-        "type Sorted(T I)\n  of {items: I}\n  given {T: Ordered I: Iter(Item: T)}\nendtype",
+        "type Sorted(T I)\n  of {items: I}\n  given {T: Ordered I: (Iter Item = T)}\nendtype",
     );
     assert!(document.diagnostics().is_empty());
     let view = types(&document)[0];
@@ -327,14 +327,14 @@ fn type_reserved_field() {
         [(NameReservedLabel, 15, 19)]
     );
     assert_eq!(
-        diagnostics("type A of Iter(then: U8) endtype"),
-        [(NameReservedLabel, 15, 19)]
+        diagnostics("type A of (Iter then = U8) endtype"),
+        [(NameReservedLabel, 16, 20)]
     );
 }
 
 #[test]
 fn type_head_application() {
-    let document = source("type H of Fn({I32} Bool) endtype");
+    let document = source("type H of (Fn {I32} Bool) endtype");
     assert!(document.diagnostics().is_empty());
     let Some(TypeBody::Of(expr)) = types(&document)[0].body() else {
         panic!("a type body");
@@ -361,9 +361,9 @@ fn type_section_order() {
 
 #[test]
 fn type_callable_types() {
-    let text = "type Handler of Fn({I32 verbose: Bool} Bool) endtype\n\n\
-                type Job of Proc({Str} Void {DirWrite}) endtype\n\n\
-                type Plan of Intent(Void {DirWrite}) endtype";
+    let text = "type Handler of (Fn {I32 verbose: Bool} Bool) endtype\n\n\
+                type Job of (Proc {Str} Void {DirWrite}) endtype\n\n\
+                type Plan of (Intent Void {DirWrite}) endtype";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let shown: Vec<String> = types(&document).into_iter().map(body).collect();
@@ -377,10 +377,10 @@ fn type_callable_types() {
     );
     // The row is the last operand: without it, `{DirWrite}` is the result.
     assert_eq!(
-        accepted("type P of Proc({Str} {DirWrite}) endtype"),
+        accepted("type P of (Proc {Str} {DirWrite}) endtype"),
         "Proc({Str} {DirWrite})"
     );
-    let document = source("type P of Proc({Str} {DirWrite}) endtype");
+    let document = source("type P of (Proc {Str} {DirWrite}) endtype");
     let Some(TypeBody::Of(expr)) = types(&document)[0].body() else {
         panic!("a type body");
     };
@@ -389,23 +389,23 @@ fn type_callable_types() {
     };
     assert!(row.is_none());
     assert!(matches!(result.form(), Some(TypeForm::Tuple(_))));
-    assert_eq!(accepted("type P of Intent(Void) endtype"), "Intent(Void)");
+    assert_eq!(accepted("type P of (Intent Void) endtype"), "Intent(Void)");
 }
 
 #[test]
 fn type_assoc_label() {
     assert_eq!(
-        accepted("type Items of Iter(Item: U8) endtype"),
+        accepted("type Items of (Iter Item = U8) endtype"),
         "Iter(Item: U8)"
     );
     assert_eq!(
-        accepted("type T of TryFrom(Str Error: ParseError) endtype"),
+        accepted("type T of (TryFrom Str Error = ParseError) endtype"),
         "TryFrom(Str Error: ParseError)"
     );
     assert_eq!(accepted("type A of io.Stdout endtype"), "io.Stdout");
     assert_eq!(accepted("type A of @red endtype"), "@red");
     assert_eq!(
-        accepted("type A of List(Option({K V})) endtype"),
+        accepted("type A of (List (Option {K V})) endtype"),
         "List(Option({K V}))"
     );
 }
@@ -447,19 +447,51 @@ fn type_paren_type() {
     );
     let document = source("type A of (U8) endtype");
     let tree = tree_document(&document).unwrap();
-    assert!(tree.contains("{kind: @error children: [{kind: @punctuation text: \"(\"}"));
+    assert!(
+        tree.contains("{kind = @error children = [{kind = @punctuation text = \"(\"}")
+    );
+}
+
+#[test]
+fn applied_types_require_a_head_and_use_equals_for_choices() {
+    for written in [
+        "List(U8)",
+        "(List)",
+        "(Iter Item: U8)",
+        "(Iter Item = U8 Str)",
+        "()",
+    ] {
+        let text = format!("type A of {written} endtype");
+        assert!(
+            diagnostics(&text).iter().any(|d| d.0 == SyntaxInvalidForm),
+            "{written}"
+        );
+    }
+    let document = source("type A of (Iter Item = (List U8)) endtype");
+    assert!(document.diagnostics().is_empty());
+    let Some(TypeBody::Of(expr)) = types(&document)[0].body() else {
+        panic!("type body")
+    };
+    let Some(TypeForm::Path { labelled, .. }) = expr.form() else {
+        panic!("applied path")
+    };
+    assert_eq!(labelled[0].0.text(), "Item");
+    assert_eq!(
+        labelled[0].1.span(),
+        vibra_diagnostics::ByteSpan::new(23, 32)
+    );
 }
 
 #[test]
 fn positional_and_labelled_order() {
     // A labelled type argument or input comes after the positional ones.
     assert_eq!(
-        diagnostics("type A of Iter(Item: U8 T) endtype"),
-        [(SyntaxInvalidForm, 14, 26)]
+        diagnostics("type A of (Iter Item = U8 T) endtype"),
+        [(SyntaxInvalidForm, 10, 28)]
     );
     assert_eq!(
-        diagnostics("type A of Fn({v: Bool I32} Bool) endtype"),
-        [(SyntaxInvalidForm, 13, 26)]
+        diagnostics("type A of (Fn {v: Bool I32} Bool) endtype"),
+        [(SyntaxInvalidForm, 14, 27)]
     );
     // A case's fields are a record type.
     assert_eq!(
@@ -478,13 +510,13 @@ fn malformed_type_expressions() {
     for (text, start, end) in [
         // A reserved type head is applied to its own operands.
         ("type A of Fn endtype", 10, 12),
-        ("type A of Fn({I32}) endtype", 12, 19),
-        ("type A of Proc(I32 Bool) endtype", 14, 24),
-        ("type A of Intent({} Void {X}) endtype", 16, 29),
+        ("type A of (Fn {I32}) endtype", 10, 20),
+        ("type A of (Proc I32 Bool) endtype", 10, 25),
+        ("type A of (Intent {} Void {X}) endtype", 10, 30),
         // `Intrinsic` is a type body only.
-        ("type A of List(Intrinsic(@x)) endtype", 15, 28),
+        ("type A of (List (Intrinsic @x)) endtype", 16, 30),
         // A row is a brace of paths.
-        ("type A of Proc({} Void {Io(X)}) endtype", 23, 30),
+        ("type A of (Proc {} Void {(Io X)}) endtype", 24, 32),
         // Not types.
         ("type A of [U8] endtype", 10, 14),
         ("type A of 1u8 endtype", 10, 13),
@@ -544,15 +576,15 @@ fn type_role_outside_stdlib() {
 #[test]
 fn type_intrinsic_outside_stdlib() {
     assert_eq!(
-        diagnostics("type A of Intrinsic(@i32) endtype"),
-        [(SyntaxInvalidSection, 10, 25)]
+        diagnostics("type A of (Intrinsic @i32) endtype"),
+        [(SyntaxInvalidSection, 10, 26)]
     );
-    let document = library("type I32 of Intrinsic(@i32) visibility @public endtype");
+    let document = library("type I32 of (Intrinsic @i32) visibility @public endtype");
     assert!(document.diagnostics().is_empty());
     assert_eq!(body(types(&document)[0]), "Intrinsic(@i32)");
     assert_eq!(
-        codes(library("type A of Intrinsic(I32) endtype").diagnostics()),
-        [(SyntaxInvalidForm, 19, 24)]
+        codes(library("type A of (Intrinsic I32) endtype").diagnostics()),
+        [(SyntaxInvalidForm, 10, 25)]
     );
 }
 
@@ -592,7 +624,7 @@ fn type_doc_and_where() {
     // The operand of `where` runs to the next section and holds the
     // expression constructs written in it: a predicate expression and an
     // `else` expression, here an anonymous `fn`.
-    let text = "type Percent of U8\n  where fn takes {value: U8} returns valid: Bool do\n    return Ordered.lessOrEqual(value 100u8)\n  endfn else zero\n  visibility @public\nendtype";
+    let text = "type Percent of U8\n  where fn takes {value: U8} returns valid: Bool do\n    return (Ordered.lessOrEqual value 100u8)\n  endfn else zero\n  visibility @public\nendtype";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let view = types(&document)[0];
@@ -680,7 +712,7 @@ fn interface_assoc_with_body() {
 
 #[test]
 fn impl_in_type() {
-    let text = "type Once of Option(U8)\n  impl Iter\n    type Item of U8 endtype\n  endimpl\nendtype";
+    let text = "type Once of (Option U8)\n  impl Iter\n    type Item of U8 endtype\n  endimpl\nendtype";
     let document = source(text);
     assert!(document.diagnostics().is_empty());
     let view = types(&document)[0];
@@ -693,7 +725,7 @@ fn impl_in_type() {
     assert_eq!(show(choices[0].chosen().unwrap()), "U8");
     // An interface's `impl` names the type; a choice names one type.
     let document = source(
-        "interface Show impl List(T) type Item of {T U8} endtype endimpl endinterface",
+        "interface Show impl (List T) type Item of {T U8} endtype endimpl endinterface",
     );
     assert!(document.diagnostics().is_empty());
     let view = interfaces(&document)[0];
@@ -909,7 +941,7 @@ fn deep_type_nesting_is_shaped_and_dropped_without_recursion() {
     const DEPTH: usize = 100_000;
     let text = format!(
         "type A of {}U8{} endtype",
-        "List(".repeat(DEPTH),
+        "(List ".repeat(DEPTH),
         ")".repeat(DEPTH)
     );
     let document = source(&text);

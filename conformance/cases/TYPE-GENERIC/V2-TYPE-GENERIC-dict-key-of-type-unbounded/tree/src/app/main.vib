@@ -1,1 +1,1 @@
-type Index(K) of Dict(K I32) endtype
+type Index(K) of (Dict K I32) endtype

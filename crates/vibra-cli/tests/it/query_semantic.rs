@@ -7,26 +7,26 @@ use serde_json::{Value, json};
 
 use crate::support::{LIBRARY, TempDir, envelope_in};
 
-const MAIN: &str = "fn double takes {n: I32} returns r: I32 do\n  return I32.add(n n)\nendfn\n\n\
+const MAIN: &str = "fn double takes {n: I32} returns r: I32 do\n  return (I32.add n n)\nendfn\n\n\
                     fn main returns r: I32 do\n  let a be 1i32 endlet\n  // the answer\n  \
-                    return double(21i32)\nendfn\n";
+                    return (double 21i32)\nendfn\n";
 
-const BROKEN: &str = "fn bad returns r: I32 do\n  return double(\"x\")\nendfn\n\n\
+const BROKEN: &str = "fn bad returns r: I32 do\n  return (double \"x\")\nendfn\n\n\
                       fn double takes {n: I32} returns r: I32 do return n endfn\n";
 
 const SHAPES: &str = "type Shape\n  case circle {radius: F64}\n  case empty\nendtype\n\n\
                       fn area takes {s: Shape} returns out: F64 do\n  return match s\n    \
-                      case Shape.circle(radius = r) r\n    case Shape.empty() 0.0f64\n  \
+                      case (Shape.circle radius = r) r\n    case (Shape.empty) 0.0f64\n  \
                       endmatch\nendfn\n";
 
 const PLANS: &str = "proc log takes {n: I32} returns r: I32 do\n  return n\nendproc\n\n\
-                     proc run returns r: I32 do\n  return await log(2i32)\nendproc\n";
+                     proc run returns r: I32 do\n  return await (log 2i32)\nendproc\n";
 
-const GUARDS: &str = "fn f takes {x: I32} returns r: I32 requires Ordered.greater(x 0i32) do \
-                      return x endfn\nfn g takes {y: I32} returns r: I32 do return f(y) endfn\n";
+const GUARDS: &str = "fn f takes {x: I32} returns r: I32 requires (Ordered.greater x 0i32) do \
+                      return x endfn\nfn g takes {y: I32} returns r: I32 do return (f y) endfn\n";
 
 const MODEL: &str = "type Celsius of I32\n  visibility @public\n  representation @private\nendtype\n\n\
-                     fn first(T) takes {xs: List(T)} returns n: U64 do\n  return List.length(xs)\nendfn\n";
+                     fn first(T) takes {xs: (List T)} returns n: U64 do\n  return (List.length xs)\nendfn\n";
 
 const ALL: &str = "context,source,signature,type,visibility,diagnostics";
 

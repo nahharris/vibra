@@ -3,9 +3,9 @@ use @std.fs.RelativePath
 use @std.policy.ScopeError
 
 fn named
-  takes {names: List(Str)}
-  returns found: Result(RelativePath ScopeError)
+  takes {names: (List Str)}
+  returns found: (Result RelativePath ScopeError)
   do
-    let path be try RelativePath(names) endlet
-    return Result.ok(value = path)
+    let path be try (RelativePath names) endlet
+    return (Result.ok value = path)
 endfn

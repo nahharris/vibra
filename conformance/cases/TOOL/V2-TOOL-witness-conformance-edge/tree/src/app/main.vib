@@ -18,11 +18,11 @@ fn show(T)
   given {T: Display}
   returns text: Str
   do
-    return Display.render(x)
+    return (Display.render x)
 endfn
 
 fn caller
   returns text: Str
   do
-    return show(1i32)
+    return (show 1i32)
 endfn

@@ -91,7 +91,7 @@ fn checked_identities(source: &str) -> String {
 #[test]
 fn atk_impl_anchor_two_singleton_targets() {
     let source = format!(
-        "{}fn f returns r: U8 do return Feed.feed(Box(0u8) @\"a b\") endfn\n",
+        "{}fn f returns r: U8 do return (Feed.feed (Box 0u8) @\"a b\") endfn\n",
         module(&[
             (r#"Feed(@"a  b")"#, r#"@"a  b""#),
             (r#"Feed(@"a b")"#, r#"@"a b""#)
@@ -120,7 +120,7 @@ fn atk_impl_anchor_comment_same() {
     let member = format!("\"{}.feed\"", block("Feed(U8)"));
     for target in ["Feed(U8)", "Feed(// c\n U8)", "Feed( U8 )"] {
         let source = format!(
-            "{}fn f returns r: U8 do return Feed.feed(Box(0u8) 1u8) endfn\n",
+            "{}fn f returns r: U8 do return (Feed.feed (Box 0u8) 1u8) endfn\n",
             module(&[(target, "U8")])
         );
         assert_eq!(checker_names(&source), ["Feed(U8)"], "{target:?}");
@@ -132,7 +132,7 @@ fn atk_impl_anchor_comment_same() {
 #[test]
 fn atk_impl_anchor_atom_respelled_same() {
     let written = format!(
-        "{}fn f returns r: U8 do return Feed.feed(Box(0u8) @\"A\") endfn\n",
+        "{}fn f returns r: U8 do return (Feed.feed (Box 0u8) @\"A\") endfn\n",
         module(&[(r#"Feed(@"\u{41}")"#, r#"@"\u{41}""#)])
     );
     let written_document = parse_source(None, written.as_bytes());

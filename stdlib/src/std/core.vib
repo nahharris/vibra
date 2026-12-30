@@ -44,8 +44,8 @@ interface Ordered
     takes {left: Self right: Self}
     returns holds: Bool
     do
-      match Ordered.compare(left right)
-        case Ordering.less()
+      match (Ordered.compare left right)
+        case (Ordering.less)
           return true
         case _
           return false
@@ -55,8 +55,8 @@ interface Ordered
     takes {left: Self right: Self}
     returns holds: Bool
     do
-      match Ordered.compare(left right)
-        case Ordering.greater()
+      match (Ordered.compare left right)
+        case (Ordering.greater)
           return false
         case _
           return true
@@ -66,8 +66,8 @@ interface Ordered
     takes {left: Self right: Self}
     returns holds: Bool
     do
-      match Ordered.compare(left right)
-        case Ordering.greater()
+      match (Ordered.compare left right)
+        case (Ordering.greater)
           return true
         case _
           return false
@@ -77,8 +77,8 @@ interface Ordered
     takes {left: Self right: Self}
     returns holds: Bool
     do
-      match Ordered.compare(left right)
-        case Ordering.less()
+      match (Ordered.compare left right)
+        case (Ordering.less)
           return false
         case _
           return true
@@ -88,8 +88,8 @@ interface Ordered
     takes {left: Self right: Self}
     returns least: Self
     do
-      match Ordered.compare(left right)
-        case Ordering.greater()
+      match (Ordered.compare left right)
+        case (Ordering.greater)
           return right
         case _
           return left
@@ -99,8 +99,8 @@ interface Ordered
     takes {left: Self right: Self}
     returns greatest: Self
     do
-      match Ordered.compare(left right)
-        case Ordering.less()
+      match (Ordered.compare left right)
+        case (Ordering.less)
           return right
         case _
           return left
@@ -110,12 +110,12 @@ interface Ordered
     takes {value: Self low: Self high: Self}
     returns holds: Bool
     do
-      match Ordered.compare(value low)
-        case Ordering.less()
+      match (Ordered.compare value low)
+        case (Ordering.less)
           return false
         case _
-          match Ordered.compare(value high)
-            case Ordering.greater()
+          match (Ordered.compare value high)
+            case (Ordering.greater)
               return false
             case _
               return true
@@ -145,6 +145,6 @@ interface TryFrom(Source)
   type Error endtype
   fn convert
     takes {value: Source}
-    returns converted: Result(Self Error)
+    returns converted: (Result Self Error)
   endfn
 endinterface

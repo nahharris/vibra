@@ -1,5 +1,5 @@
 use @app.util
 
 fn call returns r: I32 do
-  return util.helper()
+  return (util.helper)
 endfn
