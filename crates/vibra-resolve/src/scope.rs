@@ -266,6 +266,10 @@ impl<'a> Walker<'_, 'a, '_> {
                 self.value_path(scope, &parts);
                 applied = fields;
             }
+            Some(Primary::Constant(receiver, interface, _)) => {
+                self.type_expr(scope, receiver, Position::Type);
+                self.type_expr(scope, interface, Position::Interface);
+            }
             Some(Primary::Anonymous(_) | Primary::Literal(_)) | None => {}
             Some(Primary::Tuple(items) | Primary::List(items)) => {
                 for item in items {

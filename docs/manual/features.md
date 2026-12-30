@@ -1,5 +1,11 @@
 # Feature map
 
+[Associated constants](../../conformance/cases/TYPE-INTERFACE/V2-TYPE-INTERFACE-constant-key)
+are declared as `let width: U64` on an interface and supplied as
+`let width: U64 = 8u64` in an implementation. Read `Octet.Packet.width`
+for a plain interface or `Wire.(Encoding U8).width` for an applied one.
+Always write the complete interface key, even for a single implementation.
+
 [Anonymous enums](../../conformance/cases/TYPE-CONTROL/V2-TYPE-CONTROL-match-anonymous)
 use the expected type. Write `let reply: enum {hit: I32 miss: {}} = (.hit 6i32)`
 and match `(.hit n)` or `(.miss)`. Reordering anonymous cases and named fields

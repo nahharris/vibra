@@ -256,7 +256,7 @@ fn form<'a>(node: &'a CstNode, text: &str, next: &mut Vec<Work<'a>>) -> Option<(
             next.push(Work::Form(primary));
             for suffix in suffixes {
                 if suffix.kind() == SyntaxKind::Paren {
-                    group(suffix, Entries::Expressions, text, next)?;
+                    next.push(Work::Type(vec![suffix]));
                 } else {
                     next.push(Work::Tokens(vec![suffix]));
                 }

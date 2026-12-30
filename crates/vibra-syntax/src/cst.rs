@@ -65,6 +65,8 @@ pub enum SyntaxKind {
     Impl,
     /// The `assoc-choice` production: the choice of an associated type.
     AssocChoice,
+    /// A required or supplied associated constant.
+    AssocConst,
     /// The `type-params` production.
     TypeParams,
     /// The `given` production.
@@ -193,6 +195,7 @@ impl SyntaxKind {
             Self::AssocType => "@assocType",
             Self::Impl => "@impl",
             Self::AssocChoice => "@assocChoice",
+            Self::AssocConst => "@assocConst",
             Self::TypeParams => "@typeParams",
             Self::Given => "@given",
             Self::Where => "@where",

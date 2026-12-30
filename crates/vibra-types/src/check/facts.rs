@@ -2450,7 +2450,10 @@ fn push_children<'a>(walk: &mut Vec<Slot<'a>>, expr: &Expr<'a>, context: NodeCon
         return;
     };
     match primary {
-        Primary::Anonymous(_) | Primary::Name(_) | Primary::Literal(_) => {}
+        Primary::Constant(..)
+        | Primary::Anonymous(_)
+        | Primary::Name(_)
+        | Primary::Literal(_) => {}
         Primary::Tuple(items) | Primary::List(items) => {
             walk.extend(
                 items

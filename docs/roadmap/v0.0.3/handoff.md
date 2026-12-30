@@ -26,8 +26,8 @@ The [local checks](m4/data-checks.md) cover the value delimiters, plain
 imports, runtime calls, type applications, constructor patterns, anonymous
 callable openers, conditionals, ordered signatures, short bindings, guarded case arms,
 declaration tails and ordered preconditions. Steps 01 through 04 remain open.
-Finish selectors and anonymous enum constructors before treating the call
-cutover as complete. Recompute affected tool and native observations from
+The checker and interpreter now handle structural enums and associated
+constant selectors. Verify tooling and compiled behavior against both. Recompute affected tool and native observations from
 the final syntax, including dependencies, spans and revision pins.
 
 Run `python -B docs/roadmap/check_design.py`,

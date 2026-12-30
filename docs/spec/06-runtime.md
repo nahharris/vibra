@@ -794,6 +794,14 @@ The example is shape only; its identity is a placeholder:
 
 ### Open signatures
 
+A required or supplied associated constant MUST use a zero-parameter pure
+member signature with the declared result type, no defaults and no receiver
+slot. Its initializer MUST pass the constant-expression check before
+lowering. The selector supplies the receiver type and all positional type
+arguments to dispatch. No receiver value is passed. The implementation
+member returns the checked initializer. The source remains an `@assocConst`
+and does not support call syntax.
+
 The checker accepts a generic declaration and an interface member before any
 activation exists. Such a declaration is described by a **signature
 record**, which the `@types.v2` observation, the claim, and the index use.

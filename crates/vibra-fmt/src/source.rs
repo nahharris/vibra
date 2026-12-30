@@ -166,7 +166,9 @@ fn typed_rank(node: &CstNode, text: &str) -> Option<(usize, bool)> {
         | SyntaxKind::Representation
         | SyntaxKind::Role
         | SyntaxKind::Doc => Some((section_rank(keyword())?, false)),
-        SyntaxKind::AssocType | SyntaxKind::AssocChoice => Some((TYPE_MEMBERS, false)),
+        SyntaxKind::AssocType | SyntaxKind::AssocChoice | SyntaxKind::AssocConst => {
+            Some((TYPE_MEMBERS, false))
+        }
         SyntaxKind::FnDecl | SyntaxKind::ProcDecl => Some((TYPE_MEMBERS, false)),
         SyntaxKind::Impl => Some((TYPE_MEMBERS, false)),
         _ => None,
@@ -275,6 +277,22 @@ pub(crate) fn declaration<'a>(
         | SyntaxKind::Impl
         | SyntaxKind::AssocType
         | SyntaxKind::AssocChoice => typed(node, text, comments, next),
+        SyntaxKind::AssocConst => {
+            let items = significant(node);
+            let (head, rest) = items.split_at_checked(3)?;
+            next.push(Work::Tokens(head.to_vec()));
+            next.push(emit(Item::Text(" ".to_owned())));
+            if let Some(eq) = rest.iter().position(|n| n.text(text) == "=") {
+                next.push(Work::Type(rest[..eq].to_vec()));
+                next.push(emit(Item::Text(" ".to_owned())));
+                next.extend(token(rest[eq], text));
+                next.push(emit(Item::Text(" ".to_owned())));
+                next.push(Work::Expr(significant(rest.get(eq + 1)?)));
+            } else {
+                next.push(Work::Type(rest.to_vec()));
+            }
+            Some(())
+        }
         SyntaxKind::ModuleLet => module_let(node, text, next),
         SyntaxKind::FnDecl
         | SyntaxKind::ProcDecl
@@ -669,6 +687,7 @@ fn typed_unit<'a>(unit: &Unit<'a>, text: &str) -> Option<Vec<Work<'a>>> {
         }
         SyntaxKind::AssocType
         | SyntaxKind::AssocChoice
+        | SyntaxKind::AssocConst
         | SyntaxKind::Impl
         | SyntaxKind::FnDecl
         | SyntaxKind::ProcDecl => steps.push(Work::Declaration(first)),
@@ -803,6 +822,15 @@ mod tests {
         let printed = layout(source);
         assert!(printed.contains("enum {hit: I32 miss: {}}"), "{printed}");
         assert!(printed.contains("(.hit 1i32)"), "{printed}");
+        assert_eq!(layout(&printed), printed);
+    }
+
+    #[test]
+    fn constants_keep_the_interface_key() {
+        let source = "interface Encoding generic {T} do let width: U64 endinterface\ntype Wire = U8 do impl (Encoding U8) do let width: U64 = 8u64 endimpl endtype\nfn main {} n: U64 do return Wire.(Encoding U8).width endfn";
+        let printed = layout(source);
+        assert!(printed.contains("let width: U64 = 8u64"), "{printed}");
+        assert!(printed.contains("Wire.(Encoding U8).width"), "{printed}");
         assert_eq!(layout(&printed), printed);
     }
 

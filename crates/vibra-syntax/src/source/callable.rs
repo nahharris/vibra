@@ -12,9 +12,7 @@
 
 use super::construct::is_trivia;
 use super::declaration::{Ident, name_of};
-use super::expr::{
-    Expr, group_entries, is_mark, is_word, read_expr, significant,
-};
+use super::expr::{Expr, group_entries, is_mark, is_word, read_expr, significant};
 use super::keyword::is_section;
 use super::pattern::{Pattern, read_pattern};
 use super::section::{Construct, Doc, Given, StringSection, TagSection};
@@ -42,7 +40,13 @@ pub struct Callable<'a> {
 /// The children of a node between its opener and its closer.
 fn contents(node: &CstNode) -> &[CstNode] {
     let children = node.children();
-    if children.last().is_some_and(|n|n.kind()==SyntaxKind::Signature) {return children.get(1..).unwrap_or_default();}
+    if node.kind() == SyntaxKind::AssocConst
+        || children
+            .last()
+            .is_some_and(|n| n.kind() == SyntaxKind::Signature)
+    {
+        return children.get(1..).unwrap_or_default();
+    }
     children
         .get(1..children.len().saturating_sub(1))
         .unwrap_or_default()
@@ -61,6 +65,7 @@ impl<'a> Callable<'a> {
         matches!(
             node.kind(),
             SyntaxKind::FnDecl
+                | SyntaxKind::AssocConst
                 | SyntaxKind::ProcDecl
                 | SyntaxKind::AnonFn
                 | SyntaxKind::AnonProc
@@ -153,7 +158,17 @@ impl<'a> Callable<'a> {
     /// The result name and type of `returns`.
     #[must_use]
     pub fn result(&self) -> Option<(Ident<'a>, TypeExpr<'a>)> {
+        if self.is_constant() {
+            let items = significant(self.node);
+            return Some((self.name()?, read_type(&items, &mut 3, self.text)?));
+        }
         self.signatures().iter().find_map(Signature::result)
+    }
+
+    /// Whether this member is read by a qualified constant selector.
+    #[must_use]
+    pub fn is_constant(&self) -> bool {
+        self.node.kind() == SyntaxKind::AssocConst
     }
 
     /// The `given` section.
@@ -172,7 +187,11 @@ impl<'a> Callable<'a> {
     /// Preconditions in source order.
     #[must_use]
     pub fn preconditions(&self) -> Vec<Guard<'a>> {
-        contents(self.node).iter().filter(|n|n.kind()==SyntaxKind::Requires).filter_map(|n|Guard::new(n,self.text)).collect()
+        contents(self.node)
+            .iter()
+            .filter(|n| n.kind() == SyntaxKind::Requires)
+            .filter_map(|n| Guard::new(n, self.text))
+            .collect()
     }
 
     /// The `ensures` guard.
@@ -253,7 +272,9 @@ pub(crate) fn params_of<'a>(
         let Some(ty) = read_type(&items, &mut at, text) else {
             break;
         };
-        if items.get(at).is_some_and(|n| is_mark(n,text,"=")) { break; }
+        if items.get(at).is_some_and(|n| is_mark(n, text, "=")) {
+            break;
+        }
         entries.push((pattern, ty));
     }
     entries
@@ -305,8 +326,17 @@ impl<'a> Signature<'a> {
             read_type(&items, &mut at, text);
         }
         while let Some(pattern) = read_pattern(&items, &mut at, text) {
-            let Some(name) = pattern.node().children().first().and_then(|node| name_of(node,text)) else { break };
-            if !items.get(at).is_some_and(|n| is_mark(n,text,":")) { break; }
+            let Some(name) = pattern
+                .node()
+                .children()
+                .first()
+                .and_then(|node| name_of(node, text))
+            else {
+                break;
+            };
+            if !items.get(at).is_some_and(|n| is_mark(n, text, ":")) {
+                break;
+            }
             at += 1;
             let Some(ty) = read_type(&items, &mut at, text) else {
                 break;

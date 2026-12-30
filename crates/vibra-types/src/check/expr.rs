@@ -1355,6 +1355,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         ty: &Type,
         value: Expr<'a>,
         written: Option<ByteSpan>,
+        constant_scope: Option<CallableScope>,
     ) -> Checked {
         self.locals.clear();
         self.slots.clear();
@@ -1363,24 +1364,40 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         self.self_type = None;
         self.reset_scope();
         self.result = None;
+        let constant = constant_scope.is_some();
+        if let Some(scope) = constant_scope {
+            self.binders = scope.binders;
+            self.self_type = scope.self_type;
+            self.bounds = scope.bounds;
+            self.associated = scope.associated;
+            self.self_interface = scope.self_interface;
+        }
         let span = expr_span(&value);
         if let Some(written) = written {
             self.destinations.insert(span, written);
         }
         let out = self.run(Task::Expr(value, Ctx::Value(Some(ty.clone()))));
-        let node = match out.ty {
-            Some(Type::Never) => {
-                self.report(
-                    DiagnosticCode::TypeUnreachableCode,
+        let node = if constant {
+            self.default_value(out, ty, span)
+        } else {
+            match out.ty {
+                Some(Type::Never) => {
+                    self.report(
+                        DiagnosticCode::TypeUnreachableCode,
+                        span,
+                        "this initializer never completes, so it has no value",
+                    );
+                    None
+                }
+                Some(actual) => self.widen(
+                    ty,
+                    &actual,
+                    out.node,
                     span,
-                    "this initializer never completes, so it has no value",
-                );
-                None
+                    DiagnosticCode::TypeMismatch,
+                ),
+                None => None,
             }
-            Some(actual) => {
-                self.widen(ty, &actual, out.node, span, DiagnosticCode::TypeMismatch)
-            }
-            None => None,
         };
         Checked {
             node,
@@ -1902,6 +1919,72 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     Head::Value(Box::new(self.literal(node, inner_ctx.expected())));
                 self.step_postfix(state, None)
             }
+            Primary::Constant(receiver, interface, member) => {
+                let Some(vibra_syntax::source::TypeForm::Path {
+                    path,
+                    positional,
+                    labelled,
+                }) = interface.form()
+                else {
+                    return Step::Done(Out::error());
+                };
+                let parts = path.segments();
+                let names = parts.iter().map(|n| n.text()).collect::<Vec<_>>();
+                let Some(Entity::Interface(index)) = self.static_path(&names) else {
+                    self.report(
+                        DiagnosticCode::TypeMismatch,
+                        interface.span(),
+                        "a constant selector names an interface",
+                    );
+                    return Step::Done(Out::error());
+                };
+                let Some(data) = self.program.interfaces.get(index) else {
+                    return Step::Done(Out::error());
+                };
+                if !data.member(member.text()).is_some_and(|m| m.constant) {
+                    self.report(
+                        DiagnosticCode::TypeMismatch,
+                        member.span(),
+                        "the interface does not declare this constant",
+                    );
+                    return Step::Done(Out::error());
+                }
+                if !labelled.is_empty() || positional.len() != data.params.len() {
+                    self.report(
+                        DiagnosticCode::TypeTypeArgumentMismatch,
+                        interface.span(),
+                        "supply exactly the interface's positional type arguments",
+                    );
+                    return Step::Done(Out::error());
+                }
+                let Some(ty) = self.written(receiver) else {
+                    return Step::Done(Out::error());
+                };
+                let Some(args) = positional
+                    .iter()
+                    .map(|arg| self.written(*arg))
+                    .collect::<Option<Vec<_>>>()
+                else {
+                    return Step::Done(Out::error());
+                };
+                self.note_path(
+                    receiver.span(),
+                    member.span().end(),
+                    facts::Bound::Member(index, member.text().to_owned()),
+                );
+                let mut call = self.call_state(
+                    Callee::Contract(index, member.text().to_owned()),
+                    Vec::new(),
+                    primary_span,
+                    primary_span,
+                    None,
+                );
+                for (slot, arg) in call.assignment.iter_mut().zip(args) {
+                    *slot = Some(arg);
+                }
+                self.receiver_arrived(&mut call, &ty, receiver.span());
+                Step::Child(Task::Postfix(state), Task::Call(call))
+            }
             Primary::Anonymous(name) => {
                 let Some(index) =
                     self.anonymous_case(state.ctx.expected(), name.text())
@@ -2115,6 +2198,19 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     return (Head::Error, consumed + 1);
                 }
                 Entity::Interface(index) => {
+                    if program
+                        .interfaces
+                        .get(index)
+                        .and_then(|i| i.member(field.text()))
+                        .is_some_and(|m| m.constant)
+                    {
+                        self.report(
+                            DiagnosticCode::TypeMismatch,
+                            *suffix_span,
+                            "qualify this constant with the implementing type",
+                        );
+                        return (Head::Error, consumed + 1);
+                    }
                     let member = program
                         .interfaces
                         .get(index)
