@@ -1,5 +1,9 @@
 # Feature map
 
+The [M4 target grammar](../spec/01-source-language.md#grammar) is under implementation.
+The examples below describe the last integrated CLI. A new spelling is
+supported only once its reader, checker, tools and conformance cases land together.
+
 This is a topic-level map of the active repository. A milestone exit is
 evidence for its scoped cases, not a claim that every rule in a linked
 specification chapter is implemented. For the capabilities of a particular

@@ -17,11 +17,10 @@ Keep the [keyword choices](contracts.md#keyword-decisions) and
 [44-session study](m4/composition/README.md) separately from step 05.
 
 Verify the [M3 macOS replay](m3/README.md#macos-follow-up) before claiming
-its gate. The next M4 work is [01](m4/steps/01.md), including the charter
+its gate. The owner authorized local work without waiting for CI. M4 starts with [01](m4/steps/01.md), including the charter
 change for anonymous enums, coordinated grammar and machine schemas,
-diagnostics and independent positive and negative vectors. The current
-specification still governs until that change lands. No M4 implementation
-or release qualification is claimed.
+diagnostics and independent positive and negative vectors. Use the target grammar on the local integration branch. Keep the cutover
+local until its consumers agree. No release qualification is claimed.
 
 Run `python -B docs/roadmap/check_design.py`,
 the offline [study checks](m4/study/README.md#reproduction-and-limits),

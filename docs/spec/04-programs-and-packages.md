@@ -24,10 +24,10 @@ data   = string | character | boolean | integer | float | void | atom
        | tuple | record | list | dict ;
 tuple  = "{", { data }, "}" ;
 record = "{", field, { field }, "}" ;
-field  = identifier, ":", data ;
+field  = identifier, "=", data ;
 list   = "[", { data }, "]" ;
-dict   = "[", entry, { entry }, "]" | "[", ":", "]" ;
-entry  = data, ":", data ;
+dict   = "[", entry, { entry }, "]" | "[", "=", "]" ;
+entry  = data, "=", data ;
 ```
 
 Every terminal is spelled as in the
@@ -44,11 +44,11 @@ application is reported once, at its first token: no grammar fault inside
 its parentheses is reported, and a lexical fault there still is. A malformed
 identifier is `@syntax.invalidName` only. A typed decoder rejects a wrong
 shape afterwards, with `@data.invalidShape`. There are no commas. `{}` is
-the empty tuple, `[]` the empty list, and `[:]` the empty dict. A field
+the empty tuple, `[]` the empty list, and `[=]` the empty dict. A field
 name is an identifier, so no field of any schema is a reserved word or
 contains a hyphen; a reserved word written as a field name is
 `@syntax.invalidForm` at the word. A field or an entry with no value after
-its `:` is `@syntax.invalidForm` over the name or key and the `:`. A
+its `=` is `@syntax.invalidForm` over the name or key and the `=`. A
 character that starts no token is `@syntax.invalidForm` at that character.
 A document that holds no value, only whitespace and comments or nothing, is
 `@syntax.invalidForm` over the whole document. A record's fields are
@@ -156,8 +156,7 @@ by the decoded value and the schema, has no comment, and has no layout:
 - UTF-8, on one line: the bytes contain no LF and no CR, and end with the
   document's closing token, with no trailing newline;
 - exactly one space between two adjacent elements of a compound, and one
-  after each `:`; no other whitespace, so none inside brackets or before
-  `:`;
+  on each side of `=` except in `[=]`. No space inside delimiters;
 - a string as the shortest literal: `\"`, `\\`, `\n`, `\r`, and `\t` for
   those scalars, `\u{H}` with the fewest upper-case hexadecimal digits for
   any other scalar below U+0020 and for U+007F, and every other scalar
@@ -174,7 +173,7 @@ by the decoded value and the schema, has no comment, and has no layout:
   minimal digits and the suffix it was written with, or none;
 - a dict's entries in dict order, or in the byte order of opaque data where
   no schema types the key; a list's elements in their order;
-- an empty compound as `{}`, `[]`, or `[:]`.
+- an empty compound as `{}`, `[]`, or `[=]`.
 
 Every identity hash defined over a record covers its canonical bytes. The
 hashes of exact input bytes are deliberate exceptions: the
@@ -243,7 +242,7 @@ A project is rooted by `project.vibon`, one `@project.v2` record:
       ]
     }
   ]
-  dependencies: [:]
+  dependencies: [=]
 }
 ```
 
@@ -892,9 +891,9 @@ cannot fail for a well-formed fixture.
 
 | Member | Labelled parameters | Returns |
 | --- | --- | --- |
-| `directory` | `files: Dict(RelativePath Str) be [:]` | a record of grants over one new fake directory holding those UTF-8 files: `{readBytes: DirReadBytes readText: DirReadText list: DirList writeBytes: DirWriteBytes writeText: DirWriteText stat: DirStat}` |
+| `directory` | `files: Dict(RelativePath Str) be [=]` | a record of grants over one new fake directory holding those UTF-8 files: `{readBytes: DirReadBytes readText: DirReadText list: DirList writeBytes: DirWriteBytes writeText: DirWriteText stat: DirStat}` |
 | `streams` | `stdin: Str be ""` | `{stdinText: StdinText stdinBytes: StdinBytes stdoutText: StdoutText stdoutBytes: StdoutBytes stderrText: StderrText stderrBytes: StderrBytes}` |
-| `environment` | `variables: Dict(Str Str) be [:]`, `arguments: List(Str) be []` | `{variables: EnvReadVar arguments: EnvReadArgs}` |
+| `environment` | `variables: Dict(Str Str) be [=]`, `arguments: List(Str) be []` | `{variables: EnvReadVar arguments: EnvReadArgs}` |
 | `clocks` | none | `{wall: WallClock monotonic: MonotonicClock}` |
 | `random` | none | `RandomBytes` |
 | `output` | none | `{stdout: Bytes stderr: Bytes}`: what the test has written so far |

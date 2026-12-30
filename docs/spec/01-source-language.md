@@ -9,21 +9,28 @@ model-writing pilot; nothing here is claimed to be measured beyond that.
 
 ## Design of the surface
 
-Every construct opens with a keyword and, when it contains other constructs,
-ends with a closer named after its opener: `fn … endfn`, `if … endif`. Inside
-a declaration, a **section** is a keyword followed by its operand: `takes`,
-`returns`, `do`. Four bracket pairs have one job each:
+The M4 grammar below defines the single target spelling for every chapter.
+The [feature map](../manual/features.md) tracks the cutover. Earlier surface
+examples in semantic descriptions are explanatory only and MUST NOT be
+accepted as aliases.
 
-| Token | Only use |
+A built-in form consumes fixed operands, then its own clauses and body.
+A declaration with only fixed operands ends immediately. With a clause or
+body it MUST end with `end` followed by its exact opener, as one word.
+A default inside a parameter vector belongs to that operand. A body
+introduced by `do` ends at the owning closer or branch boundary.
+
+| Token | Meaning |
 | --- | --- |
-| `( )` | Application: `f(a b)`, `Cents(5i64)`, `List(T)` |
-| `{ }` | Product shapes: tuples, records, parameter vectors, effect rows |
-| `[ ]` | Collections: lists and dicts |
-| `:` | Joins the two halves of one pair: `name: Type`, `name: value` |
+| `( )` | Prefix application of a callee, constructor, pattern or type |
+| `{ }` | Products, input vectors, enum alternatives and effect rows |
+| `[ ]` | Lists and dictionaries |
+| `:` | A type on a value or a bound on a type |
+| `=` | Supplies a value, subpattern or type in its enclosing form |
 
-There are no commas, no semicolons, no infix or prefix operators, no `=`, and
-no parentheses used for grouping. Whitespace separates tokens and is otherwise
-insignificant: line breaks and indentation never change meaning.
+No assignment expression, mutation, commas, semicolons, infix operators
+or grouping parentheses exist. Arithmetic uses ordinary named calls.
+Line breaks and indentation never decide ownership.
 
 ## Lexical structure
 
@@ -93,12 +100,19 @@ The following words are reserved. None can be declared or bound, and each is
 recognized before the identifier production.
 
 ```text
-as await be case do doc else endfn enddo endif endimpl endinterface endlet
-endmatch endproc endtest endtype enduse ensures external fn given if impl
-interface labelled let match native of performs proc representation
-requires return returns role symbol takes test then try type use visibility
-void where
+await block case do else elseif endblock endcase endensures endfn endif
+endimpl endinterface endinvariant endlambda endlet endmatch endproc
+endprocLambda endrequires endtest endtype enduse enum fn if impl interface
+lambda let match otherwise proc procLambda return test try type use void
 ```
+
+Clause words such as `when`, `where`, `as`, `generic`, `invariant` and
+`performs` are identifiers. Recognize one as a marker only at its
+production boundary after completing the preceding operand. In
+`case when when (Ordered.greater when 0i32) do return when endcase`
+the first occurrence binds, the second introduces a guard and the last
+two read the binding. `otherwise` is reserved because it can follow an
+otherwise complete binding in statement position.
 
 A reserved word where the grammar requires an identifier is recovered: the
 parser takes the word as the identifier and reports it. In a declaration or
@@ -139,7 +153,7 @@ kind: a string is written as a string literal and never in parentheses, so
 the parentheses is layout the formatter removes; a part's value counts toward
 the source nesting limit, one level for the part. A `(` opens a part only
 directly after `@` or after `.`: `@thing(0)` is the atom `@thing` followed by
-a postfix application, as the grammar reads it. Atoms are written in
+a missing separator at `(`. Atoms are written in
 camelCase like every other value name, the registered tags of the toolchain
 included: `@runtime.invalidHostValue`, `@auditTrace.v1`. An `@` directly
 followed by a letter, a digit, `_`, `"`, or `(` starts an atom; one that fails
@@ -210,52 +224,34 @@ standard `Bool` type's module declares, and they belong to the prelude.
 ## Grammar
 
 ```ebnf
-module      = { top }, EOF ;
-top         = use | type-decl | interface-decl | fn-decl | proc-decl
-            | module-let | test ;
-
-use         = "use", atom, [ "as", identifier ], "enduse" ;
-
-type-decl   = "type", identifier, [ type-params ],
-              ( "of", type-body | case, { case } ),
-              { type-item }, "endtype" ;
-type-body   = "Intrinsic", "(", atom, ")" | type-expr ;
-case        = "case", identifier, [ record-type ] ;
-type-item   = given | where | role | visibility | representation | doc
-            | fn-decl | proc-decl | impl ;
-
-interface-decl = "interface", identifier, [ type-params ],
-                 { given | role | visibility | doc | assoc-type | fn-decl
-                 | proc-decl | impl },
-                 "endinterface" ;
-assoc-type  = "type", identifier, "endtype" ;
-impl        = "impl", type-expr, { assoc-choice | fn-decl | proc-decl },
-              "endimpl" ;
-assoc-choice = "type", identifier, "of", type-expr, "endtype" ;
-
-fn-decl     = "fn", identifier, [ type-params ], signature,
-              { given | requires | ensures | visibility | external
-              | symbol | native | doc },
-              [ "do", body ], "endfn" ;
-proc-decl   = "proc", identifier, [ type-params ], signature,
-              { given | requires | ensures | performs | visibility
-              | external | symbol | doc },
-              [ "do", body ], "endproc" ;
-signature   = [ "takes", params ], [ "labelled", labelled ],
-              "returns", identifier, ":", type-expr ;
-params      = "{", { pattern, ":", type-expr }, "}" ;
-labelled    = "{", { identifier, ":", type-expr, "be", expr }, "}" ;
-type-params = "(", identifier, { identifier }, ")" ;
-
-module-let  = "let", identifier, ":", type-expr, { visibility | doc },
-              "be", expr, "endlet" ;
-test        = "test", string, [ "takes", params ], [ performs ],
-              "do", body, "endtest" ;
-
-given       = "given", "{", { identifier, ":", type-expr }, "}" ;
-requires    = "requires", expr, [ "else", expr ] ;
-ensures     = "ensures", expr, [ "else", expr ] ;
-where       = "where", expr, [ "else", expr ] ;
+module      = { use }, { top }, EOF ;
+top         = type-decl | interface-decl | fn-decl | proc-decl | module-let | test ;
+use         = "use", atom, [ "as", identifier, "enduse" ] ;
+type-decl   = "type", identifier, "=", type-body, type-tail ;
+type-body   = "(", "Intrinsic", atom, ")" | type-expr ;
+type-tail   = [ { type-clause }, [ "do", { member | impl } ], "endtype" ] ;
+type-clause = generic | where | invariant | role | visibility | representation | doc ;
+member      = fn-decl | proc-decl ;
+interface-decl = "interface", identifier,
+                 [ { generic | where | role | visibility | doc },
+                   [ "do", { member | impl | assoc-type | required } ], "endinterface" ] ;
+assoc-type  = "type", identifier ;
+required    = "let", identifier, ":", type-expr ;
+impl        = "impl", type-expr, [ "do", { member | assoc-choice | constant }, "endimpl" ] ;
+assoc-choice = "type", identifier, "=", type-expr ;
+constant    = required, "=", expr ;
+fn-decl     = "fn", identifier, signature, [ tail, "endfn" ] ;
+proc-decl   = "proc", identifier, signature, [ tail, "endproc" ] ;
+tail        = { clause }, [ "do", body ] ;
+clause      = generic | where | requires | ensures | performs | visibility
+            | external | symbol | native | doc ;
+signature   = params, identifier, ":", type-expr ;
+params      = "{", { pattern, ":", type-expr }, { identifier, ":", type-expr, "=", expr }, "}" ;
+generic     = "generic", "{", identifier, { identifier }, "}" ;
+where       = "where", identifier, ":", type-expr ;
+requires    = "requires", expr, [ "else", expr, "endrequires" ] ;
+ensures     = "ensures", expr, [ "else", expr, "endensures" ] ;
+invariant   = "invariant", expr, [ "else", expr, "endinvariant" ] ;
 performs    = "performs", row ;
 row         = "{", { path }, "}" ;
 visibility  = "visibility", atom ;
@@ -265,124 +261,70 @@ external    = "external", atom ;
 symbol      = "symbol", string ;
 native      = "native", string ;
 doc         = "doc", doc-string ;
-
-body        = { statement } ;
-statement   = let | expr ;
-let         = "let", pattern, [ ":", type-expr ], "be", expr,
-              [ "else", body ], "endlet" ;
-
+module-let  = constant, [ ( visibility | doc ), { visibility | doc }, "endlet" ] ;
+test        = "test", string, params, [ performs ], "do", body, "endtest" ;
+body        = { let | expr } ;
+let         = "let", pattern, [ ":", type-expr ], "=", expr, [ "otherwise", body, "endlet" ] ;
 expr        = "return", expr | unary ;
-unary       = "try", unary | "await", unary | postfix ;
-postfix     = primary, { "(", { argument }, ")" | ".", identifier } ;
-argument    = expr | identifier, ":", expr ;
-primary     = literal | identifier | atom
-            | "{", { expr }, "}"
-            | "{", identifier, ":", expr, { identifier, ":", expr }, "}"
-            | "[", { expr }, "]"
-            | "[", expr, ":", expr, { expr, ":", expr }, "]"
-            | "[", ":", "]"
-            | if | match | do-block | anon-fn | anon-proc ;
+unary       = "try", unary | "await", unary | primary, { ".", identifier } ;
+primary     = literal | identifier | atom | application | constant-ref
+            | "{", { expr }, "}" | "{", field, { field }, "}"
+            | "[", { expr }, "]" | "[", entry, { entry }, "]" | "[", "=", "]"
+            | if | match | "block", body, "endblock" | anon-fn | anon-proc ;
+application = "(", ( expr | ".", identifier ), { expr }, { field }, ")" ;
+constant-ref = identifier, ".", "(", identifier, type-expr, { type-expr }, ")", ".", identifier ;
+field       = identifier, "=", expr ;
+entry       = expr, "=", expr ;
 literal     = string | character | integer | float | void ;
-if          = "if", expr, "then", body, [ "else", body ], "endif" ;
+if          = "if", expr, "do", body, { "elseif", expr, "do", body }, [ "else", body ], "endif" ;
 match       = "match", expr, arm, { arm }, "endmatch" ;
-arm         = "case", pattern, body ;
-do-block    = "do", body, "enddo" ;
-anon-fn     = "fn", [ type-params ], signature,
-              { given | requires | ensures }, "do", body, "endfn" ;
-anon-proc   = "proc", [ type-params ], signature,
-              { given | requires | ensures | performs },
-              "do", body, "endproc" ;
-
-pattern     = discard | pattern-literal | path
-            | path, "(", { pattern }, ")"
-            | path, "(", identifier, ":", pattern,
-                        { identifier, ":", pattern }, ")"
-            | "{", { pattern }, "}"
-            | "{", identifier, ":", pattern,
-                   { identifier, ":", pattern }, "}"
-            | "[", { pattern }, "]" ;
-pattern-literal = string | character | integer | atom ;
-
-type-expr   = path, [ "(", { type-expr }, { identifier, ":", type-expr }, ")" ]
-            | atom
-            | "{", { type-expr }, "}"
-            | record-type
-            | "Fn", "(", inputs, type-expr, ")"
-            | "Proc", "(", inputs, type-expr, [ row ], ")"
-            | "Intent", "(", type-expr, [ row ], ")" ;
-record-type = "{", identifier, ":", type-expr,
-                   { identifier, ":", type-expr }, "}" ;
+arm         = "case", pattern, [ "when", expr ], "do", body, "endcase" ;
+anon-fn     = "lambda", signature, { generic | where | requires | ensures }, "do", body, "endlambda" ;
+anon-proc   = "procLambda", signature, { generic | where | requires | ensures | performs }, "do", body, "endprocLambda" ;
+pattern     = discard | string | character | integer | atom | path
+            | "(", ( path | ".", identifier ), ( { pattern } | named-patterns ), ")"
+            | "{", ( { pattern } | named-patterns ), "}" | "[", { pattern }, "]" ;
+named-patterns = identifier, "=", pattern, { identifier, "=", pattern } ;
+type-expr   = path | atom | "{", { type-expr }, "}" | record-type
+            | "enum", record-type
+            | "(", path, ( type-expr, { type-expr }, { choice } | choice, { choice } ), ")"
+            | "(", "Fn", inputs, type-expr, ")"
+            | "(", "Proc", inputs, type-expr, [ row ], ")"
+            | "(", "Intent", type-expr, [ row ], ")" ;
+choice      = identifier, "=", type-expr ;
+record-type = "{", identifier, ":", type-expr, { identifier, ":", type-expr }, "}" ;
 inputs      = "{", { type-expr }, { identifier, ":", type-expr }, "}" ;
 path        = identifier, { ".", identifier } ;
 ```
 
-Notes on the grammar:
+An optional tail MUST contain at least one clause or a `do` body before
+its closer. A bare closer is `@syntax.invalidForm`. A required closer
+missing or mismatched is `@syntax.unmatchedDelimiter` at the innermost
+owner. A missing operand is `@syntax.invalidForm` on the smallest enclosing
+form. A duplicate singleton is `@syntax.duplicateSection` on the later
+marker. An inapplicable clause is `@syntax.invalidSection` there. Only
+`requires` and `where` repeat in callable headers. Require distinct
+parameters for bounds. Only `proc`, `procLambda` and `test` admit `performs`.
+`native` is limited to named functions. A bodyless signature is legal only
+as an interface requirement or an authorized external definition.
 
-- `(` never starts an expression, a pattern, or a type. It always applies
-  the form before it, with or without whitespace between them. Any
-  expression may be a callee: `choose(c)(x)` calls the result of
-  `choose(c)`. `f()` is a nullary call; `f` is the function value.
-- `Fn`, `Proc`, `Intent`, and `Intrinsic` are **reserved type heads**. A
-  `type-expr` or `type-body` that begins with one is parsed by that head's
-  own production and never as an applied path, so `Fn({I32} Bool)` is a
-  callable type even though its operands would also parse as type
-  arguments. The heads name no declaration; declaring one is
-  `@name.reservedDeclaration`.
-- A constructor pattern is positional or labelled, never both. A pattern
-  whose shape does not fit the constructor it names (labels for a wrapper or
-  declared tuple, positional components for a declared record or a case with
-  fields, a wrong arity, or an unknown or repeated field) is
-  `@type.argumentMismatch` at the pattern.
-- A statement never needs a terminator, because no statement can begin with
-  `(`, `.`, or `:` and no expression can end with an open form.
-- The `do` that follows a signature opens the declaration's body and is
-  closed by the declaration's own closer. A `do` in expression position
-  opens a block closed by `enddo`.
-- In `Proc({Str} Void {DirWrite})` the row is the last operand and is
-  optional. `Proc({Str} {DirWrite})` therefore declares a `proc` that
-  returns the one-component tuple type `{DirWrite}` with an empty row; the
-  checker reports `@type.suspiciousRow` when the result operand of a
-  written `Proc` or `Intent` type whose row is omitted is a tuple of at
-  least one component, every one of which resolves to an operation
-  interface. A `returns` type is never reported: there a tuple of grants is
-  an ordinary value.
-- The grammar admits an empty brace or bracket form wherever a repetition
-  can be empty: `{}` is the empty tuple (type, value, and pattern) and `[]`
-  the empty list. An empty `takes {}`, `labelled {}`, `given {}`, or
-  `performs {}` means the same as omitting the section; the formatter
-  removes it.
-- A form the grammar does not admit is `@syntax.invalidForm` over the
-  smallest enclosing construct. An opener without its closer, or a closer
-  that does not match the innermost open construct, is
-  `@syntax.unmatchedDelimiter`.
+The head of an application MUST be present. `(f)` calls a nullary
+callee. `f` alone supplies the value. `((choose c) x)` calls a returned
+callee. A word or closing delimiter immediately followed by `(` requires
+a separator at the opening parenthesis (`@syntax.missingSeparator`).
+Atom parts are lexed within their atom. A path followed by `.(` in
+a constant reference consumes a type application, never a runtime call.
+`Fn`, `Proc`, `Intent` and `Intrinsic` retain their reserved type roles.
 
-The productions above write the sections of a declaration in their canonical
-order, to be readable. The parser accepts them in any order, under four
-constraints: the keyword, the name, and the type parameters come first; `do`
-and its body come last; the `case` alternatives of a variant type keep
-their written order among themselves, which is the order of the variants;
-and, in a file, every `use` precedes every other top-level form. So
-`fn f returns r: I32 takes {x: I32} do return x endfn` is accepted, and
-the formatter moves `takes` before `returns`. `takes`, `labelled`, and
-`returns` need not be adjacent: each run of them written next to each other
-is one `@signature` node, so another section between them gives two. Nested
-members and `impl` blocks may be written between sections. A section
-written before the name, or after `do`, is `@syntax.invalidForm` at that
-section. A declaration with no name is one `@syntax.invalidForm` over the
-construct; when sections stand where the name belongs, a name written after
-them would be read into their operand, so those before `do` are reported as
-sections before the name. A `use` written after another top-level form is
-`@syntax.invalidForm` at the `use`; the formatter moves no top-level form,
-so it does not repair one.
-
-Every section occurs at most once, `requires` and `ensures` included; a
-repeat is `@syntax.duplicateSection` at the keyword of the later section,
-with no related span. A required section that is missing, such as
-`returns`, is `@syntax.invalidForm`. Several conditions are joined with
-`Bool.and`. A section a declaration kind does not admit, such as
-`performs` on a `fn`, is `@syntax.invalidSection`. The formatter writes
-sections in the canonical order given under
-[Canonical format](#canonical-format).
+Use the next significant token after a name to recognize an assignment.
+The first complete collection item determines the shape. Mixed shapes
+are `@syntax.invalidForm`. Constructor patterns use either all labelled
+or all positional slots. Required parameters precede constant defaults.
+A defaulted parameter MUST have a simple name. A call supplies overrides
+by name after the required inputs. Evaluate the head and supplied operands
+once in written order. Preserve the order of runtime checks and match arms.
+Every `use` precedes other declarations. Clause order never changes the
+scope of an explicit generic parameter.
 
 ## Declarations
 
@@ -403,29 +345,26 @@ access from the interface. The
 where access is applied.
 
 ```vibra
-use @std.io enduse
+use @std.io
 
-type UserId of U64
+type UserId = U64
   visibility @public
 endtype
 
-let defaultRetries: U8 be 3u8 endlet
+let defaultRetries: U8 = 3u8
 
-fn greet
-  takes {name: Str}
-  returns greeting: Str
+fn greet {name: Str} greeting: Str
   visibility @public
   do
-    return Str.concat("hello, " name)
+    return (Str.concat "hello, " name)
 endfn
 ```
 
 ### `use`
 
-`use @path enduse` imports one module or one public declaration of a module
+`use @path` imports one module or one public declaration of a module
 under a local name. The name is the path's last part, or the identifier
-after `as`: `use @billing.cents as money enduse`. The closer is always
-written, as for every other declaration. The
+after `as`: `use @billing.cents as money enduse`. Only an alias requires `enduse`. The
 [programs chapter](04-programs-and-packages.md#modules-and-imports) defines
 resolution; because no module path part and no declaration name is a
 reserved word, the default name is always a valid identifier, and `as` only
@@ -436,45 +375,28 @@ formatter and the import organizer keep a written `as`.
 
 ### `type`
 
-`type Name of TypeExpr … endtype` declares a nominal type over one
-representation: a wrapper over any other type, a declared tuple over a tuple
-type, or a declared record over a record type. `type Name case … endtype`
-declares a variant type; each `case` names one alternative and optionally
-gives it named fields.
+`type Name = TypeExpr` creates a nominal type with that representation.
+A written tuple or record gives a declared tuple or record. A written
+`enum` gives a nominal choice. Other representations create wrappers.
+A `generic` clause declares parameters throughout the header and body.
+A parameter without a `where` bound has bound `Any`. A type can have one
+`invariant`. `representation` controls construction and decomposition.
+The `do` member list accepts static callables and implementations.
+Members default to private. Cases and fields have the type's access.
+`(Intrinsic @name)` and `role` are restricted to the embedded library.
 
 ```vibra
-type Celsius of F64 endtype
-
-type User of {name: Str id: UserId}
-  visibility @public
-endtype
-
-type Lookup(T)
-  case found {value: T}
-  case missing
-  visibility @public
-endtype
+type Celsius = F64
+type User = {name: Str id: UserId} visibility @public endtype
+type Lookup = enum {found: {value: T} missing: {}} generic {T} endtype
 ```
-
-Type parameters are declared in the header. `given` gives a parameter its
-bound, an interface written as in any type position; a parameter without an
-entry has the bound `Any`. `where` states a type invariant and
-`representation` controls who may construct and take apart the type; the
-[type chapter](02-type-system.md#declared-types) defines all three. A `type`
-may nest `fn` and `proc` declarations, which are its static members, and
-`impl` blocks. A static member is private to the module that declares the
-type unless it has `visibility @public`. A `case` and a record field have the
-type's access; `representation` governs constructing and taking apart.
-
-`of Intrinsic(@name)` and the `role` section are admissible only in the
-embedded standard library.
 
 ### `interface`
 
 An interface declares member signatures. A member without `do` is abstract; a
 member with `do` is a default, and its body is checked like any other
 callable body, so an empty one is `@type.missingReturn`. A nested
-`type Name endtype`, with no body, declares an associated type, which each
+`type Name`, with no body, declares an associated type, which each
 implementation chooses; it is a member of the interface, and the
 [type chapter](02-type-system.md#associated-types) defines it. A member is
 part of the interface and has its access; a `visibility` section on a member
@@ -488,10 +410,8 @@ written result type of each member may place `Self` only where the
 ```vibra
 interface Printable
   visibility @public
-  fn render
-    takes {value: Self}
-    returns text: Str
-  endfn
+  do
+    fn render {value: Self} text: Str
 endinterface
 ```
 
@@ -503,17 +423,13 @@ interface, where its operand names the type. The parent supplies the other
 half of the pair.
 
 ```vibra
-type User of {name: Str id: UserId}
-  fn nameLength
-    takes {user: Self}
-    returns length: U64
+type User = {name: Str id: UserId} do
+  fn nameLength {user: Self} length: U64
     do
-      return Str.length(user.name)
+      return (Str.length user.name)
   endfn
-  impl Printable
-    fn render
-      takes {value: Self}
-      returns text: Str
+  impl Printable do
+    fn render {value: Self} text: Str
       do
         return value.name
     endfn
@@ -526,9 +442,9 @@ a `visibility` section on one is `@syntax.invalidSection`. A callable member
 of an `impl` MUST have a body, or be an external declaration, and MUST match
 its contract under the
 [substitution](02-type-system.md#substitution) the type chapter defines. A
-`type Name of T endtype` inside an `impl` chooses the associated type `Name`
+`type Name = T` inside an `impl` chooses the associated type `Name`
 and has no body. The operand of `impl` is positional: a label in it, as in
-`impl Iter(Item: U8)`, is `@type.typeArgumentMismatch` at the label. The
+`impl (Iter Item = U8)`, is `@type.typeArgumentMismatch` at the label. The
 type chapter defines completeness, overlap, and ownership.
 
 ### `fn` and `proc`
@@ -540,50 +456,46 @@ effects chapter defines rows, plans, and `await`.
 
 A `fn` or `proc` has a body unless it is an abstract member of an
 `interface` or an [external definition](#external-definitions). Any other
-`fn` or `proc` written without `do` is `@syntax.invalidForm` at its closer.
+`fn` or `proc` written without `do` is `@syntax.invalidForm` at its signature.
 
-`takes` lists the required positional parameters as `Pattern: Type` entries;
+The input vector begins with the required positional parameters as `Pattern: Type` entries;
 a bare name is the simplest pattern. Every parameter pattern MUST be
 irrefutable for its written type. The entries are positional: the names a
 pattern binds are local to the callable and are not argument labels.
 
-`labelled` lists optional parameters as `name: Type be default`. Each has a
+Optional parameters follow as `name: Type = default`. Each has a
 real local name, which is part of the call contract, and a default that MUST
 be a constant expression; a default that is not is `@type.notConstant`. The
 type chapter defines constant expressions. A default sees no parameter: a
 parameter's name in it is `@name.unknownSymbol`.
 
-`returns name: Type` declares the result type and a result name. The result
+`name: Type` following the vector declares the result type and a result name. The result
 name is visible only in the `ensures` section of the same declaration, in both
 the predicate and its `else` consequence. It is not visible in `requires` or
 in the body. It is a binder whether or not `ensures` is written, in a scope
-of its own that sees the parameters, so `takes {r: I32} returns r: I32` is
+of its own that sees the parameters, so `{r: I32} r: I32` is
 `@name.redeclaration`.
 
-`requires`, `ensures`, and `where` are **guards**. The
+`requires`, `ensures`, and `invariant` are **guards**. The
 [type chapter](02-type-system.md#guards) defines them: a guard without `else`
 is an obligation the checker MUST discharge statically, and a guard with
 `else` states the value produced when the guard is false. No guard traps.
 
 ```vibra
-fn splitCents
-  takes {total: Cents parts: I32}
-  labelled {roundUp: Bool be false}
-  returns shares: Result(List(Cents) SplitError)
-  requires Ordered.greaterOrEqual(parts 1i32)
-    else Result.err(error: SplitError.noParts())
-  do
-    return Result.ok(value: divide(total parts roundUp: roundUp))
+fn validate {known: Bool enabled: Bool = true} status: Str
+  requires known else "unknown" endrequires
+  requires enabled else "disabled" endrequires
+  do return "ok"
 endfn
 ```
 
-An anonymous `fn` or `proc` is an expression with the same signature and
-guard sections and no name, visibility, or doc. It cannot refer to itself.
+An anonymous `lambda` or `procLambda` has no name, visibility or doc.
+It cannot refer to itself. Its signature begins with the parameter vector.
 
 ```vibra
-fn takes {value: I32} returns next: I32 do
-  return I32.add(value 1i32)
-endfn
+let increment = lambda {value: I32} next: I32 do
+  return (I32.add value 1i32)
+endlambda
 ```
 
 There are no variadic parameters. A collection literal or a collection
@@ -591,26 +503,21 @@ parameter takes their place.
 
 ### Module values
 
-A top-level `let name: Type be expr endlet` declares an immutable module
+A top-level `let name: Type = expr` declares an immutable module
 value. Its name is one identifier, not a pattern; its type is mandatory; it
-admits no `else`. Its initializer is pure. A module value is held in memory
+admits no `otherwise`. Its initializer is pure. A module value is held in memory
 and needs no encoding, so its type may be one that has none: an `Intent`
 type is accepted, since building a plan is pure, and an operation
 interface type is accepted, since a pure initializer can only produce a
-model, never a grant. `visibility` and `doc` sit between the type and
-`be`. The [runtime chapter](06-runtime.md) defines when the initializer
+model, never a grant. `visibility` and `doc` follow the initializer and require `endlet`. The [runtime chapter](06-runtime.md) defines when the initializer
 runs. There is no separate constant form.
 
 ### `test`
 
-`test "name" takes {world: TestWorld} performs {…} do … endtest` declares a
-test. `takes` is optional and admits exactly one parameter, of the standard
-type `TestWorld`; any other parameter list is `@syntax.invalidForm` at the
-`takes` section. The reader reports it for anything but one bare-name
-parameter, and the checker reports the same code at the same span when
-that one type does not resolve to `@std.test.TestWorld`. The parameter's
-name is free. Its
-body has type `Void`, MUST NOT contain a `return` or `try` outside an
+`test "name" {} do … endtest` takes no inputs. The only other vector
+permitted is one name typed `TestWorld`. Any other vector is
+`@syntax.invalidForm` at the vector. The checker verifies the type
+resolves to `@std.test.TestWorld`. The body has type `Void`, MUST NOT contain a `return` or `try` outside an
 anonymous callable, and may `await`. The
 [programs chapter](04-programs-and-packages.md#tests) defines discovery and
 the test world.
@@ -625,11 +532,10 @@ embedded `@std.builtin` module, whose
 the symbol, the owner, and the signature:
 
 ```vibra
-type I32 of Intrinsic(@i32)
+type I32 = (Intrinsic @i32)
   visibility @public
-  fn addChecked
-    takes {left: Self right: Self}
-    returns sum: Result(Self ArithmeticError)
+  do
+  fn addChecked {left: Self right: Self} sum: (Result Self ArithmeticError)
     visibility @public
     external @compiler
     symbol "i32.addChecked"
@@ -687,21 +593,21 @@ to it; inside a `type`, `Self` is that type and reaches its members.
 
 A module-level `fn` name or a nested member path in expression position
 denotes a function value. Constructors, field reads, and lookups are not
-function values; an anonymous `fn` wraps one where a function value is
+function values; a `lambda` wraps one where a function value is
 needed.
 
 ## Application
 
-`callee(arguments)` applies a callee to its arguments. The checker classifies
+`(callee arguments)` applies a callee to its arguments. The checker classifies
 the application from the statically resolved callee, and the
 [type chapter](02-type-system.md#application) defines the closed set of
 applicable kinds: a function or procedure, a constructor, and a collection
 lookup. There is no user-defined call operator.
 
 Positional arguments bind to required parameters in order. A labelled argument
-`name: expr` binds to the labelled parameter, record field, or case field of
+`name = expr` binds to the labelled parameter, record field, or case field of
 that name. A missing, duplicate, or unknown binding is an error. Labelled
-arguments may be written in any position among the positional ones.
+arguments MUST follow all positional ones.
 
 The callee is evaluated once, first. Then every written argument is evaluated
 in written order, labelled arguments included. Binding an argument to its slot
@@ -710,40 +616,40 @@ never changes that order, and the formatter never reorders arguments.
 Construction uses labels exactly when the shape has field names:
 
 ```vibra
-User(name: "Ada" id: UserId(1u64))   // declared record: labels
-Option.some(value: "x")              // case with fields: labels
-Option.none()                        // case without fields
-Celsius(21.5f64)                     // wrapper: positional
-Pair(1i32 "x")                       // declared tuple: positional
+(User name = "Ada" id = (UserId 1u64))   // declared record: labels
+(Option.some value = "x")              // case with fields: labels
+(Option.none)                        // case without fields
+(Celsius 21.5f64)                     // wrapper: positional
+(Pair 1i32 "x")                       // declared tuple: positional
 ```
 
 Lookup is application of a collection to a key and returns an `Option`:
-`items(0u64)`, `table(key)`, `text(0u64)`.
+`(items 0u64)`, `(table key)`, `(text 0u64)`.
 
 ## Anonymous products and collections
 
 ```vibra
 {"Ada" 42u64}                 // tuple value
-{name: "Ada" id: 42u64}       // record value
+{name = "Ada" id = 42u64}       // record value
 [1i32 2i32 3i32]              // list
-["name": "Ada" "role": "dev"] // dict
-[:]                           // empty dict
+["name" = "Ada" "role" = "dev"] // dict
+[=]                           // empty dict
 ```
 
 Tuple and record values may hold values of different types. Every element of
 a list has one exact type; the keys of a dict share one exact type and so do
-its values. `[]` and `[:]` need an expected type. Entries are evaluated in
+its values. `[]` and `[=]` need an expected type. Entries are evaluated in
 written order, and a later duplicate dict key replaces the earlier value.
 There is no tuple index operation; a tuple is taken apart by a pattern.
 
 ## Bodies and statements
 
 A **body** is a sequence of statements: the body of a `fn`, `proc`, or
-`test`, each branch of an `if`, each arm of a `match`, the `else` of a `let`,
-and the inside of a `do` block. Statements are evaluated in order. A statement
+`test`, each branch of an `if`, each arm of a `match`, the `otherwise` of a `let`,
+and the inside of a `block` expression. Statements are evaluated in order. A statement
 is a `let` or an expression.
 
-Each of an `if` branch, a `match` arm, a `do` block, and a `let` fallback is
+Each of an `if` branch, a `match` arm, a `block` expression, and a `let` fallback is
 its own scope: a binding made in it ends with it. A callable body is one
 scope together with its parameters.
 
@@ -756,22 +662,22 @@ unused. One
 whose value is fallible, as the type chapter defines (a `Result` that can
 hold an error), is `@type.unhandledFallible`. Any other value is
 `@type.mismatch` at the statement, such as a plan whose `await` was
-forgotten: applying a `proc` only builds the plan. `let _ be risky() endlet`
+forgotten: applying a `proc` only builds the plan. `let _ = (risky)`
 discards a value explicitly.
 
 ### `let`
 
 ```vibra
-let total be I32.add(a b) endlet
-let count: U64 be 0u64 endlet
-let {name: n id: i} be user endlet
-let Option.some(value: head) be items(0u64) else
+let total = (I32.add a b)
+let count: U64 = 0u64
+let {name = n id = i} = user
+let (Option.some value = head) = (items 0u64) otherwise
   return 0i32
 endlet
 ```
 
-`let pattern be expr endlet` evaluates `expr` once and binds the pattern's
-names. The names become visible after `endlet` and stay visible to the end of
+`let pattern = expr` evaluates `expr` once and binds the pattern's
+names. The names become visible after the binding and stay visible to the end of
 the directly enclosing body. They are not visible in `expr` or in the
 fallback. `endlet` ends the declaration statement; it is not a scope around
 the uses of the names.
@@ -780,13 +686,13 @@ A written `: Type` is the expected type of the initializer: it fixes
 inference and is one of the places where a widening may occur. Without it, the
 type is inferred from the initializer alone, never from later uses.
 
-One `let` holds one pattern. Without `else` the pattern MUST be irrefutable.
-With `else` the pattern MUST be refutable, and an irrefutable pattern with
-`else` is `@pattern.irrefutableLetElse`. When the value does not match, the
+One `let` holds one pattern. Without `otherwise` the pattern MUST be irrefutable.
+With `otherwise` the pattern MUST be refutable, and an irrefutable pattern with
+`otherwise` is `@pattern.irrefutableLetElse`. When the value does not match, the
 fallback body runs; every path through it MUST leave, so it has type `Never`.
 
 A `let` is a statement and has no value. It cannot appear where an expression
-is required; `do … enddo` supplies a place for one.
+is required; `block … endblock` supplies a place for one.
 
 ### `return`, `try`, `await`
 
@@ -812,27 +718,26 @@ effects chapter defines it.
 ### `if`, `match`, `do`
 
 ```vibra
-if Ordered.less(a b) then
+if (Ordered.less a b) do
   return a
 else
   return b
 endif
 
-let label be if ready then "go" else "wait" endif endlet
+let label = if ready do "go" else "wait" endif
 
 match value
-  case Option.some(value: text)
-    return Str.length(text)
-  case Option.none()
-    return 0u64
+  case (Option.some value = text) do return (Str.length text) endcase
+  case (Option.none) do return 0u64 endcase
 endmatch
 ```
 
-`if condition then body else body endif` evaluates the `Bool` condition and
-one branch. `match subject case pattern body … endmatch` evaluates the
-subject once and runs the first arm whose pattern matches; arms are checked
-for reachability and exhaustiveness. `do body enddo` runs its statements in a
-scope of its own.
+An `if` tests Bool conditions in source order through each `elseif`.
+Only the first true branch runs. Otherwise the `else` branch runs if present.
+A `match` evaluates its subject once. Test patterns in order and evaluate
+a certified Bool `when` predicate only after its pattern succeeds, with
+its bindings visible. False continues to the next arm. Only unguarded
+arms count toward coverage. `block body endblock` introduces a scope.
 
 Each of the three is an expression. Its value is the value of the final
 expression statement of the body that ran. A body that is empty or ends in a
@@ -843,7 +748,7 @@ compared. No common supertype, numeric promotion, or union is computed. When
 the value is not used, the form is a statement, an `if` may omit `else`, and
 each branch MUST have type `Void` or `Never`.
 
-The final expression of a `do`, `if`, or `match` is the value of that form,
+The final expression of a `block`, `if`, or `match` is the value of that form,
 never the result of the enclosing callable.
 
 Vibra has no loop, jump, or assignment form. Repetition is recursion or the
@@ -852,7 +757,7 @@ standard `Iter` interface. An effectful walk is a recursive `proc` over
 
 ## Patterns
 
-Patterns appear in `let`, in `takes`, and in `match` arms, with one grammar
+Patterns appear in `let`, in parameter vectors, and in `match` arms, with one grammar
 and one set of rules.
 
 | Pattern | Matches |
@@ -860,10 +765,10 @@ and one set of rules.
 | `_` | Anything; binds nothing |
 | `name` | See below |
 | literal, atom | That value. Float, `void`, and `Never` literals are not patterns |
-| `Owner.case(field: p)`, `User(name: p)` | A case or declared record, by field name; omitted fields are ignored |
-| `Celsius(p)`, `Pair(p q)` | A wrapper or declared tuple, positionally, with exact arity |
+| `(Owner.tag field = p)`, `(User name = p)` | A case or declared record, by field name; omitted fields are ignored |
+| `(Celsius p)`, `(Pair p q)` | A wrapper or declared tuple, positionally, with exact arity |
 | `{p q}` | A tuple, with exact arity |
-| `{name: p}` | A record, by field name; omitted fields are ignored |
+| `{name = p}` | A record, by field name; omitted fields are ignored |
 | `[p q]` | A list of exactly that length |
 
 A bare name that resolves to a visible module value whose initializer is a
@@ -889,37 +794,22 @@ spaces and tabs before a comment that ends a line:
 - one blank line between top-level forms, which keep their written order;
   the imports are already first, as the [grammar](#grammar) requires;
 - one space between tokens on a line; none inside `(`, `)`, `{`, `}`, `[`,
-  `]`, before `(`, before `:`, or around `.`; one after `:`; an atom is
+  `]`, before `:`, or around `.`; one after `:` and on each side of `=` except in `[=]`; an atom is
   printed as its one canonical text, so no layout and no comment stands
   inside a parenthesised part;
 - numeric suffixes, string contents, and name spellings exactly as written;
 - a construct on one line when it holds no comment, no nested `let`, and
   fits within the limit; otherwise its opener line, its contents indented one
   step, and its closer on its own line at the opener's indentation;
-- a `type`, `interface`, `impl`, `fn`, `proc`, or `test` construct
-  always on several lines when it has a member, a `case`, or any section
-  other than `of`, whatever its length: `type Celsius of F64 endtype` is one
-  line, and a type with a `visibility` section or a `case` list is not;
-- in a multi-line declaration, `of` on the opener's line when that line
-  fits, and each other section on its own line, one step in; the sections
-  are in this order: `of` or the `case` list, `takes`, `labelled`, `returns`,
-  `given`, `where`, `requires`, `ensures`, `performs`, `role`,
-  `visibility`, `representation`, `external`, `symbol`, `native`, `doc`,
-  `as`, `be`, then the associated type declarations of an interface or the
-  choices of an `impl`, then nested `fn` and `proc` members, then `impl`
-  blocks, then `do`; within each of these three groups the written order is
-  kept;
-- the statements of a callable body two steps in from the declaration, one
-  step in from `do`; a guard's `else` on the next line one step in from its
-  guard when both do not fit on one line;
-- in a multi-line `if`, `then` on the condition's line and `else` alone on
-  its line at the `if`'s indentation; in a multi-line `match`, each `case`
-  one step in and its body one further step in;
-- a multi-line `let` with `be` on the pattern's line, the initializer on that
-  line when it fits and otherwise on the next line one step in, `else` at
-  the end of the initializer's last line, the fallback one step in, and
-  `endlet` on its own line at the `let`'s indentation; a single-line `let`
-  ends with `endlet` on the same line;
+- preserve member, condition, parameter and argument order. Keep a fixed
+  header together where possible. Indent each clause by one step and
+  statements another step below `do`. A multiline application keeps
+  its head after `(` and puts each argument on a continued line;
+- align `elseif` and `else` with `if`. Indent `case` one step below
+  `match` and its body another step. Align typed closers with their owners;
+- a multiline `let` keeps `=` after its pattern or type. Its fallback
+  begins with `otherwise`. Never synthesize a closer on a short form;
+
 - a brace or bracket form on one line when it fits, otherwise one entry per
   line, one step in, with the closing token on its own line;
 - arguments in written order, always;
@@ -943,13 +833,13 @@ The following are not part of the source language. Each is a deliberate
 exclusion; the reason and the condition for revisiting it are recorded in the
 roadmap.
 
-- commas, semicolons, infix and prefix operators, `=`, grouping parentheses;
+- commas, semicolons, infix and prefix operators, grouping parentheses;
 - loops, jumps other than `return`, and assignment;
 - variadic parameters and variadic calls;
 - call-site type arguments: a call whose type arguments its context cannot
   determine is rejected;
 - an `as` ascription expression and an `as` narrowing pattern;
-- untagged union types and anonymous variant types;
+- untagged union types;
 - tuple index projection;
 - selective, relative, string, and wildcard imports, and re-exports;
 - local named declarations and method-call sugar;

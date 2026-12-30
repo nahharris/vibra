@@ -8,6 +8,19 @@ supports, as
 [Conformance profiles](07-diagnostics-and-conformance.md#conformance-profiles)
 requires.
 
+## M4 source and data identities
+
+Canonical token text MUST preserve a space before a new application after
+a word or closed form. Keep dots tight in applied interface selectors.
+Print one space on either side of `=` except in `[=]`. Preserve a colon
+on the preceding name followed by one space in a type or bound. For
+revision-bound edits use the span of the actual operand, including the
+callee as slot zero. Inserting the first dictionary entry replaces the
+empty marker. Reject stale revisions before mutation. Recompute hashes
+from the new canonical bytes, including nested atom parts. Never reuse
+approvals, traces or cached results for a changed identity. JSON field
+names and registered protocol tags retain their spelling.
+
 ## One workspace engine
 
 The CLI, the MCP server, editor integrations, and the compiler MUST use one

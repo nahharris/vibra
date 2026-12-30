@@ -683,6 +683,27 @@ generic `fn` does; a breach is `@type.unsatisfiedBound`.
 
 Specialization strategy is not observable.
 
+## Structural and declared enums
+
+`type Shape = enum {circle: I32 empty: {}}` gives Shape nominal identity.
+A bare `enum` type is structural and has no members. Require at least one
+case and unique case names. A written `{}` gives zero slots, a written
+record gives named slots, and every other payload gives one positional
+slot. Fix slot kinds before substitution, including for a type parameter
+later instantiated with a record. Named cases retain declaration order.
+For anonymous identity compare case names, slot kinds, field names and
+exact types after sorting cases and named fields by UTF-8 name bytes.
+Never widen or implicitly convert between nominal and structural sums.
+
+A leading-dot constructor requires its expected anonymous type at a binding,
+parameter, field or result. Missing context is `@type.ambiguousInference`.
+Patterns obtain the type from the subject. Named sums require qualified
+heads. Reject wrong slots with `@type.argumentMismatch`. Only unguarded
+patterns contribute coverage of inhabited cases. A `when` predicate MUST
+be a certified Bool in the successful pattern scope. The subject is
+evaluated once. A false predicate continues at the next case. Whole-enum
+construction invariants are excluded.
+
 ## Interfaces
 
 An `interface` declares a nominal set of member signatures over `Self`.
@@ -834,6 +855,21 @@ of implementation members, for instantiating default members, for
 as the run-time evidence the
 [runtime chapter](06-runtime.md#generic-instantiation) carries in
 activations, closures, and plans.
+
+### Associated constants
+
+A required `let width: U64` shares the interface member namespace.
+Each implementation MUST supply exactly one `let width: U64 = 8u64`
+with the declared type after substitution and a constant initializer.
+Apply ordinary constant purity, cycle and duplicate-name checks. Missing
+members follow the implementation completeness rule. The reference
+`Wire.(Encoding U8).width` selects the exact positional implementation key.
+For a parameterless interface write `Octet.Packet.width`. Even a unique
+implementation requires all arguments. Reject missing or labelled arguments
+with `@type.typeArgumentMismatch` and unavailable keys with
+`@type.unsatisfiedBound`. A bounded parameter can only select its declared
+bound. A hidden interface receiver cannot select a constant. No receiver
+value is evaluated.
 
 ### Associated types
 
@@ -1434,10 +1470,15 @@ construction yields `Result.err(error: E)`; otherwise `Result.ok(value: …)`.
 An error that depends on the input is produced by an ordinary function that
 returns a `Result`.
 
-A declaration has at most one `requires` and one `ensures`. Several
-conditions are one predicate joined with `Bool.and`; a callable that needs
-different consequences for different failed conditions tests them in its body
-and returns the values there.
+All bare `requires` MUST precede runtime preconditions. Check them all
+independently at the call or plan construction, even if a later runtime
+guard would return early. A callable conversion MUST establish each bare
+predicate from its parameter types alone. Evaluate runtime checks in
+written order on entry, on every await for procedures. The first false
+predicate returns its consequence once, skipping later checks, the body
+and the sole optional `ensures`. GUARD-7 may use a body postcondition only
+when all entry predicates are established. A type MAY have one `invariant`.
+A bare check following a runtime one is `@syntax.invalidSection`.
 
 When the checker can prove a guard that has an `else`, it removes the check
 and the consequence. No type changes: a `where … else` constructor returns a
@@ -1563,7 +1604,7 @@ effects chapter defines them.
 
 ## Exclusions
 
-- untagged unions, anonymous variant types, and any computed common
+- untagged unions and any computed common
   supertype;
 - an ascription expression and a narrowing pattern;
 - call-site type arguments, partial type application, multiple bounds;

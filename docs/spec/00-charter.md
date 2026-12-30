@@ -78,14 +78,14 @@ do not establish [full conformance](07-diagnostics-and-conformance.md#full-confo
   are first-class values, and there is no assignment, loop, or user-visible
   mutation. Repetition is recursion or the standard `Iter` interface.
 - **One surface.** Source files use `.vib`: keyword-led constructs with typed
-  closers, no commas, no infix operators, parentheses only for application,
+  closers on extended forms, no commas, no infix operators, parentheses only for application,
   braces for product shapes, brackets for collections. Compiler-owned
   persistent data uses `.vibon`, the data subset of the same syntax, which
   is never executed. Neither is inferred from contents.
 - **Names.** Types are PascalCase and values camelCase, by convention that
   `check` reports and no rule depends on. Imports produce explicit names.
 - **Nominal declarations.** Declared types, interfaces, and their explicit
-  implementations are nominal. Anonymous tuples and records are structural
+  implementations are nominal. Anonymous tuples, records and enums are structural
   and carry no members.
 - **Complete public boundaries.** Public declarations carry complete types,
   effect ceilings, and contracts.
@@ -137,8 +137,8 @@ The active specification excludes:
 - macros, reader extensions, compiler plugins, and runtime plugins;
 - algebraic effect handlers, effect polymorphism, row variables, effect
   subtyping, permission prompts, and user-defined host providers;
-- assignment and loop forms;
-- untagged unions, anonymous variant types, ascription, variadic parameters,
+- mutation by assignment and loop forms;
+- untagged unions, ascription, variadic parameters,
   call-site type arguments, and tuple index projection, each recorded with
   the condition that reopens it;
 - narrowing an interface value, run-time type tests,

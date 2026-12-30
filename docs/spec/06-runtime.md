@@ -6,6 +6,18 @@ implemented runtime behavior and drivers. The
 [conformance gate](07-diagnostics-and-conformance.md#full-conformance-gate)
 defines the evidence for a release claim.
 
+## M4 evaluation order
+
+A call evaluates its head exactly once before its written operands.
+Defaults fill missing labelled slots without reordering caller work.
+Static constants are selected by complete implementation key. A failed
+entry predicate evaluates only its own consequence and returns immediately.
+A guarded match MUST retain the original subject until an arm is selected.
+Discard failed bindings and continue at the next arm on false. Anonymous
+enum tags are indexed from zero in UTF-8 name order. Named tags retain
+declaration order. Preserve each case slot kind independently of its
+substituted type. No executor may evaluate VIBON as source.
+
 ## Semantic reference
 
 The meaning of a program does not depend on what executes it.

@@ -9,6 +9,17 @@ Windows (a local NTFS volume, as its
 on Linux, and on macOS; the differences between the three, the by-name window
 of `renameat` and `unlinkat` included, are recorded in the M3 architecture.
 
+## M4 procedure forms
+
+A procedure declaration and a `procLambda` MUST each carry at most one
+`performs` row. Omission means the empty ceiling. A `(Proc inputs result row)`
+value requires a matching row. Application evaluates the callee and its
+arguments in source order and builds a plan. Bare requirements apply at
+construction. Each await repeats ordered entry checks before the body.
+A failed check returns the declared consequence without performing the
+body or evaluating the postcondition. Capturing a grant never creates
+authority. A callback MUST resolve to an explicit parameter or binding.
+
 ## Two mechanisms
 
 Vibra controls what a program does to the world with two mechanisms, and

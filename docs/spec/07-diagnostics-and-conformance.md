@@ -5,6 +5,20 @@ Implementation status: this chapter defines the diagnostics and the evidence
 a release needs. See the [v0.0.3 milestones](../roadmap/v0.0.3/README.md)
 for the measured scope of each suite.
 
+## M4 grammar observations
+
+A prefix application covers its parentheses, with a distinct head before
+its positional and labelled operands. A typed closer belongs to its opener.
+A missing separator has a zero-width span at the second token. Report
+the later occurrence of a duplicate clause or argument. Preserve the
+innermost opener as the related location of a mismatched closer. An
+anonymous constructor without context is `@type.ambiguousInference`.
+For coverage, a guarded arm alone MUST NOT discharge a missing case.
+Data comparisons MUST check exact canonical bytes separately from
+decoded equality. Re-author affected expectations from the target
+grammar. A successful parse of an obsolete spelling as a different tree
+MUST NOT count as the intended observation.
+
 ## Diagnostics are a language surface
 
 Every rejected construct has a structured diagnostic. A diagnostic code is a
