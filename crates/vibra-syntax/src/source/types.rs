@@ -111,6 +111,8 @@ enum Form {
     },
     /// A reserved type head and the `(…)` written after it.
     Head { head: usize, kind: Head },
+    /// The enum marker followed by its nonempty case record.
+    Enum { marker: usize, cases: usize },
     /// Any other single item.
     Single(usize),
 }
@@ -187,6 +189,17 @@ fn split_entries(items: &[CstNode], text: &str, delimiter: &str) -> Vec<Entry> {
             continue;
         };
         let form = match node.kind() {
+            SyntaxKind::ReservedWord
+                if node.text(text) == "enum"
+                    && at(k + 1)
+                        .is_some_and(|(_, n)| n.kind() == SyntaxKind::Brace) =>
+            {
+                k += 2;
+                Form::Enum {
+                    marker: index,
+                    cases: positions[k - 1],
+                }
+            }
             SyntaxKind::Identifier => {
                 if let Some(head) = Head::of(node.text(text)) {
                     k += 1;
@@ -401,6 +414,10 @@ fn build(
         }
         match entry.form {
             Form::Missing => {}
+            Form::Enum { marker, cases } => {
+                builder.ready(marker);
+                builder.visit(cases, Role::Record);
+            }
             Form::Path {
                 first,
                 last,
@@ -765,6 +782,7 @@ fn operands(group: &CstNode) -> &[CstNode] {
 /// A type expression: a view over its head node and the `(…)` applied to it.
 #[derive(Clone, Copy, Debug)]
 pub struct TypeExpr<'a> {
+    marker: Option<&'a CstNode>,
     head: &'a CstNode,
     applied: Option<&'a CstNode>,
     text: &'a str,
@@ -773,6 +791,8 @@ pub struct TypeExpr<'a> {
 /// One level of a type expression, as [`TypeExpr::form`] reads it.
 #[derive(Clone, Debug)]
 pub enum TypeForm<'a> {
+    /// A structural sum in written order, with the original payload types.
+    Enum(Vec<(Ident<'a>, TypeExpr<'a>)>),
     /// `path` or `path(positional… label: T…)`.
     Path {
         /// The dotted name.
@@ -814,6 +834,30 @@ pub enum TypeForm<'a> {
 }
 
 impl<'a> TypeExpr<'a> {
+    /// The anonymous enum types directly contained in this shaped list.
+    #[must_use]
+    pub fn enums_in(node: &'a CstNode, text: &'a str) -> Vec<Self> {
+        let items: Vec<_> = node
+            .children()
+            .iter()
+            .filter(|n| is_entry_item(n))
+            .collect();
+        items
+            .windows(2)
+            .filter(|pair| {
+                pair[0].kind() == SyntaxKind::ReservedWord
+                    && pair[0].text(text) == "enum"
+                    && pair[1].kind() == SyntaxKind::RecordType
+            })
+            .map(|pair| Self {
+                marker: Some(pair[0]),
+                head: pair[1],
+                applied: None,
+                text,
+            })
+            .collect()
+    }
+
     /// The head node: a `@path`, an atom, a brace form, or a reserved type
     /// head.
     #[must_use]
@@ -830,7 +874,9 @@ impl<'a> TypeExpr<'a> {
     /// The bytes of the type expression.
     #[must_use]
     pub fn span(&self) -> ByteSpan {
-        self.applied.unwrap_or(self.head).span()
+        let span = self.applied.unwrap_or(self.head).span();
+        self.marker
+            .map_or(span, |m| ByteSpan::new(m.span().start(), span.end()))
     }
 
     /// The type expression's form, one level deep; `None` when it was not
@@ -860,6 +906,12 @@ impl<'a> TypeExpr<'a> {
                 type_entries(inner(self.head), text)
                     .into_iter()
                     .map(|(_, entry)| entry)
+                    .collect(),
+            )),
+            SyntaxKind::RecordType if self.marker.is_some() => Some(TypeForm::Enum(
+                type_entries(inner(self.head), text)
+                    .into_iter()
+                    .filter_map(|(name, ty)| Some((name?, ty)))
                     .collect(),
             )),
             SyntaxKind::RecordType => Some(TypeForm::Record(
@@ -961,7 +1013,17 @@ pub(crate) fn read_type<'a>(
     at: &mut usize,
     text: &'a str,
 ) -> Option<TypeExpr<'a>> {
+    let marker = items
+        .get(*at)
+        .copied()
+        .filter(|n| n.kind() == SyntaxKind::ReservedWord && n.text(text) == "enum");
+    if marker.is_some() {
+        *at += 1;
+    }
     let node = *items.get(*at)?;
+    if marker.is_some() && node.kind() != SyntaxKind::RecordType {
+        return None;
+    }
     let applied = (node.kind() == SyntaxKind::Paren).then_some(node);
     let head = if applied.is_some() {
         inner(node).iter().find(|n| is_entry_item(n))?
@@ -983,6 +1045,7 @@ pub(crate) fn read_type<'a>(
     }
     *at += 1;
     Some(TypeExpr {
+        marker,
         head,
         applied,
         text,
@@ -1016,6 +1079,15 @@ impl<'a> Path<'a> {
             .iter()
             .filter_map(|child| name_of(child, self.text))
             .collect()
+    }
+
+    /// A leading dot selects a case of the scrutinee's structural enum.
+    #[must_use]
+    pub fn anonymous(&self) -> bool {
+        self.node
+            .children()
+            .first()
+            .is_some_and(|n| is_punctuation(n, self.text, "."))
     }
 
     /// The dotted name without trivia: `io.Stdout`.

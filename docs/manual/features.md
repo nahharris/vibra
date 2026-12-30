@@ -1,5 +1,10 @@
 # Feature map
 
+[Anonymous enums](../../conformance/cases/TYPE-CONTROL/V2-TYPE-CONTROL-match-anonymous)
+use the expected type. Write `let reply: enum {hit: I32 miss: {}} = (.hit 6i32)`
+and match `(.hit n)` or `(.miss)`. Reordering anonymous cases and named fields
+preserves the type. A leading dot alone cannot supply the missing alternatives.
+
 [Enum cases](../../crates/vibra-types/src/check/tests/bodies.rs) follow their
 written payload. For `type Shape = enum {circle: I32 dot: {}}`, construct a
 circle with `(Shape.circle 2i32)` and match it with `(Shape.circle radius)`.

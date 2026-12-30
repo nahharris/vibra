@@ -1425,10 +1425,12 @@ fn tables(program: &Program<'_>) -> Tables {
         }
     }
     for data in &program.types {
-        if let Some(source_id) = source(data.module) {
+        if data.view.is_some()
+            && let Some(source_id) = source(data.module)
+        {
             bodies.push(Body {
                 source_id,
-                span: data.view.node().span(),
+                span: data.origin,
                 identity: Arc::from(data.identity.as_str()),
             });
         }
@@ -1512,8 +1514,8 @@ fn implementation_identity(
     let hosts = program
         .types
         .iter()
-        .filter(|data| data.module == module && within(data.view.node().span()))
-        .map(|data| (data.name.clone(), data.view.impls()))
+        .filter(|data| data.module == module && within(data.origin))
+        .filter_map(|data| Some((data.name.clone(), data.view?.impls())))
         .chain(
             program
                 .interfaces
@@ -1736,7 +1738,7 @@ impl Recorder {
         let mut named = Vec::new();
         for data in &program.types {
             if let (Some(source_id), Some(name)) =
-                (local(data.module), data.view.name())
+                (local(data.module), data.view.and_then(|v| v.name()))
             {
                 named.push((source_id, name.span(), data.identity.clone(), None));
             }
@@ -2321,7 +2323,7 @@ fn written_type<'a>(
         }
         TypeForm::Atom(_) => {}
         TypeForm::Tuple(items) => walk.extend(nested(items)),
-        TypeForm::Record(fields) => {
+        TypeForm::Record(fields) | TypeForm::Enum(fields) => {
             walk.extend(nested(fields.into_iter().map(|(_, ty)| ty).collect()));
         }
         TypeForm::Fn { inputs, result } => {
@@ -2448,7 +2450,7 @@ fn push_children<'a>(walk: &mut Vec<Slot<'a>>, expr: &Expr<'a>, context: NodeCon
         return;
     };
     match primary {
-        Primary::Name(_) | Primary::Literal(_) => {}
+        Primary::Anonymous(_) | Primary::Name(_) | Primary::Literal(_) => {}
         Primary::Tuple(items) | Primary::List(items) => {
             walk.extend(
                 items

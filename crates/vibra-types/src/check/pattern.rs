@@ -729,7 +729,11 @@ impl Layout {
                             return plain("_", "", Vec::new());
                         };
                         named(
-                            format!("{name}.{}", case.name),
+                            format!(
+                                "{}.{}",
+                                if data.view.is_none() { "" } else { name },
+                                case.name
+                            ),
                             case.fields.as_deref().unwrap_or_default(),
                         )
                     }

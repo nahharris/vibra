@@ -266,7 +266,7 @@ impl<'a> Walker<'_, 'a, '_> {
                 self.value_path(scope, &parts);
                 applied = fields;
             }
-            Some(Primary::Literal(_)) | None => {}
+            Some(Primary::Anonymous(_) | Primary::Literal(_)) | None => {}
             Some(Primary::Tuple(items) | Primary::List(items)) => {
                 for item in items {
                     self.expr(scope, item);
@@ -481,7 +481,9 @@ impl<'a> Walker<'_, 'a, '_> {
                     positional,
                     labelled,
                 } => {
-                    self.value_path(scope, &path.segments());
+                    if !path.anonymous() {
+                        self.value_path(scope, &path.segments());
+                    }
                     stack
                         .extend(labelled.into_iter().rev().map(|(_, pattern)| pattern));
                     stack.extend(positional.into_iter().rev());

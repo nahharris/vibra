@@ -532,7 +532,7 @@ impl<'a> Walker<'_, 'a, '_> {
                     );
                     None
                 }
-                Some(TypeForm::Record(fields)) => {
+                Some(TypeForm::Record(fields) | TypeForm::Enum(fields)) => {
                     stack.extend(
                         fields.into_iter().rev().map(|(_, ty)| (ty, Position::Type)),
                     );

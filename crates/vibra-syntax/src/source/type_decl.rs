@@ -669,7 +669,14 @@ impl Shaper<'_, '_> {
                     case.push(n);
                 }
                 if let Some(payload) = entries.next() {
+                    let sum = payload.text(self.text) == "enum";
                     let mut nodes = vec![payload];
+                    if sum {
+                        while let Some(n) = entries.next_if(is_trivia) {
+                            nodes.push(n);
+                        }
+                        nodes.extend(entries.next());
+                    }
                     while entries.peek().is_some_and(|n| n.text(self.text) == ".") {
                         nodes.extend(entries.next());
                         nodes.extend(entries.next());

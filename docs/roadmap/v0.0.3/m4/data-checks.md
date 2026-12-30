@@ -232,6 +232,15 @@ including bounded indentation with 1,000 levels. The unbounded version
 exceeded 17 GB on nested calls. The four-test rerun stayed below the
 1 GB process cutoff.
 
+## Structural enum checks
+
+All 327 `vibra-types` library tests and all 43 `TYPE-CONTROL-match-`
+conformance cases passed. These include anonymous constructor context,
+canonical case and field order, matching, rejection without an expected
+type and the first missing case. The focused formatter test preserves a
+leading dot through two passes. Native descriptors, tool queries and
+programmer examples still require integrated checks.
+
 ## Remaining checks
 
 Revisit fixtures with embedded source, edits, origin maps, approvals and

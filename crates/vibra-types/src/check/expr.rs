@@ -1902,13 +1902,29 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     Head::Value(Box::new(self.literal(node, inner_ctx.expected())));
                 self.step_postfix(state, None)
             }
+            Primary::Anonymous(name) => {
+                let Some(index) =
+                    self.anonymous_case(state.ctx.expected(), name.text())
+                else {
+                    let code = if state.ctx.expected().is_none() {
+                        DiagnosticCode::TypeAmbiguousInference
+                    } else {
+                        DiagnosticCode::TypeMismatch
+                    };
+                    self.report(code, primary_span, "a leading dot needs an expected anonymous enum containing this case");
+                    return Step::Done(Out::error());
+                };
+                state.head = Head::Case(index, name.text().to_owned());
+                self.step_postfix(state, None)
+            }
             Primary::Name(name) => {
                 let (head, consumed) =
                     self.name_head(name.text(), name.span(), &state.suffixes);
                 // Prefix calls start before their callee. Index the path by
                 // the enclosing expression and retain the name's own span.
                 let start = postfix.node().span().start();
-                if self.recording && start != name.span().start()
+                if self.recording
+                    && start != name.span().start()
                     && let Some(path) = self.paths.remove(&name.span().start())
                 {
                     self.paths.insert(start, path);
@@ -2983,8 +2999,8 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         if let Some(module) = program.modules.get(data.module) {
             let declared = data
                 .view
-                .name()
-                .map_or(data.view.construct().span(), |name| name.span());
+                .and_then(|v| v.name())
+                .map_or(data.origin, |name| name.span());
             diagnostic = diagnostic.with_related_source(
                 module.source_id.as_ref(),
                 declared,
@@ -4982,6 +4998,15 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
     }
 
     /// The type and case a dotted constructor path names.
+    fn anonymous_case(&self, ty: Option<&Type>, name: &str) -> Option<usize> {
+        let Type::Declared(id, _) = ty? else {
+            return None;
+        };
+        let index = self.program.type_index_of(id)?;
+        let data = self.program.types.get(index)?;
+        (data.view.is_none() && data.case(name).is_some()).then_some(index)
+    }
+
     fn case_of(&self, names: &[&str]) -> Option<(usize, String)> {
         let (case, owner) = names.split_last()?;
         let entity = self.static_path(owner)?;
