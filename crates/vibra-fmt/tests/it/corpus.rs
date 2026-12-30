@@ -17,7 +17,7 @@ use vibra_syntax::source::keyword::is_section;
 use vibra_syntax::{DocumentMode, SyntaxKind, TokenKind, lex, parse, parse_data};
 
 /// The sections the formatter removes when their brace is empty.
-const REMOVABLE_WHEN_EMPTY: [&str; 4] = ["takes", "labelled", "given", "performs"];
+const REMOVABLE_WHEN_EMPTY: [&str; 1] = ["performs"];
 
 /// The quoted strings of a manifest value: `"a"` or `["a", "b"]`.
 fn quoted(value: &str) -> Vec<String> {
@@ -214,8 +214,8 @@ fn every_corpus_input_formats_idempotently_and_keeps_its_tokens() {
 fn a_moved_section_keeps_the_tokens_and_a_lost_token_does_not() {
     let at = Path::new("example.vib");
     assert_same_tokens(
-        "fn f {} r: I32 takes {x: I32} do return x endfn",
-        "fn f\n  {x: I32} r: I32\n  do\n    return x\nendfn\n",
+        "fn f {x: I32} r: I32 visibility @public requires true do return x endfn",
+        "fn f {x: I32} r: I32\n  requires true\n  visibility @public\n  do\n    return x\nendfn\n",
         at,
     );
     assert_same_tokens(

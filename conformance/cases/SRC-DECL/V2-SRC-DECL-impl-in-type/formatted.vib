@@ -1,5 +1,7 @@
-type Once = (Option U8) do
-  impl Iter do
-    type Item = U8
-  endimpl
+type Once = (Option U8)
+  do
+    impl Iter
+      do
+        type Item = U8
+    endimpl
 endtype

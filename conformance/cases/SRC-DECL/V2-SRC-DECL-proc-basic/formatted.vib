@@ -1,4 +1,8 @@
-proc copyNote {reader: DirReadText writer: DirWriteText path: RelativePath} outcome: (Result Void FsError)
+proc copyNote {
+    reader: DirReadText
+    writer: DirWriteText
+    path: RelativePath
+  } outcome: (Result Void FsError)
   performs {DirReadText DirWriteText}
   do
     let text = try await (DirReadText.read reader path)

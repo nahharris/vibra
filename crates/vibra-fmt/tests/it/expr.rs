@@ -53,13 +53,13 @@ fn a_value_that_fits_is_one_line() {
         "let z: (List I32) = []",
         "let label: Str = if ready do \"go\" else \"wait\" endif",
         "let n: I32 = block return try await (f) endblock",
-        "let n: U8 = match v case _ 0u8 endmatch",
+        "let n: U8 = match v case _ do 0u8 endcase endmatch",
     ] {
         assert_eq!(format(text), format!("{text}\n"));
     }
     // Spacing is canonical whatever was written.
     assert_eq!(
-        format("let  a:I32  be\n  (f  x\n y )  endlet"),
+        format("let  a:I32  =\n  (f  x\n y )"),
         "let a: I32 = (f x y)\n"
     );
 }
@@ -67,12 +67,12 @@ fn a_value_that_fits_is_one_line() {
 #[test]
 fn a_module_value_with_sections_is_one_line_when_it_fits() {
     assert_eq!(
-        format("let limit: U8\n  visibility @public\n  = 3u8\nendlet"),
-        "let limit: U8 visibility @public = 3u8 endlet\n"
+        format("let limit: U8 = 3u8\n  visibility @public\nendlet"),
+        "let limit: U8 = 3u8 visibility @public endlet\n"
     );
     // A section after the initializer is rejected, so the document is
     // returned byte for byte.
-    let late = "let limit: U8 = 3u8 visibility @public endlet";
+    let late = "let limit: U8 visibility @public = 3u8 endlet";
     let document = parse_source(None, late.as_bytes());
     assert!(!document.diagnostics().is_empty());
     assert_eq!(format_document(&document).as_deref(), Some(late));
@@ -84,7 +84,7 @@ fn a_multiline_if_keeps_then_on_the_condition_line_and_else_alone() {
         format(
             "let label: Str = if ready do (log \"starting the request now\") \"go\" else (log \"waiting for the request now\") \"wait\" endif"
         ),
-        "let label: Str be\n  if ready do\n    (log \"starting the request now\")\n    \"go\"\n  else\n    (log \"waiting for the request now\")\n    \"wait\"\n  endif\nendlet\n"
+        "let label: Str =\n  if ready do\n    (log \"starting the request now\")\n    \"go\"\n  else\n    (log \"waiting for the request now\")\n    \"wait\"\n  endif\n"
     );
 }
 
@@ -92,19 +92,17 @@ fn a_multiline_if_keeps_then_on_the_condition_line_and_else_alone() {
 fn a_multiline_match_has_each_case_one_step_in() {
     assert_eq!(
         format(
-            "let n: U64 = match value\n  case (Option.some value = text)\n    (Str.length text)\n  case (Option.none)\n    0u64\nendmatch"
+            "let n: U64 = match value\n  case (Option.some value = text) do\n    (Str.length text) endcase\n  case (Option.none) do\n    0u64 endcase\nendmatch"
         ),
-        "let n: U64 be\n  match value\n    case (Option.some value = text)\n      (Str.length text)\n    case (Option.none)\n      0u64\n  endmatch\nendlet\n"
+        "let n: U64 =\n  match value\n    case (Option.some value = text) do\n      (Str.length text)\n    endcase\n    case (Option.none) do\n      0u64\n    endcase\n  endmatch\n"
     );
 }
 
 #[test]
 fn a_nested_let_breaks_every_construct_around_it() {
     assert_eq!(
-        format(
-            "let n: I32 = block let a = 1i32 (I32.add a a) endblock"
-        ),
-        "let n: I32 =\n  block\n    let a = 1i32\n    (I32.add a a)\n  endblock\nendlet\n"
+        format("let n: I32 = block let a = 1i32 (I32.add a a) endblock"),
+        "let n: I32 =\n  block\n    let a = 1i32\n    (I32.add a a)\n  endblock\n"
     );
 }
 
@@ -114,13 +112,13 @@ fn a_let_keeps_else_at_the_end_of_the_initializer_line() {
         format(
             "let n: I32 = block\n  let (Option.some value = head) = (items 0u64) otherwise\n    return 0i32\n  endlet\n  head\nendblock"
         ),
-        "let n: I32 =\n  block\n    let (Option.some value = head) = (items 0u64) otherwise return 0i32 endlet\n    head\n  endblock\nendlet\n"
+        "let n: I32 =\n  block\n    let (Option.some value = head) = (items 0u64) otherwise return 0i32 endlet\n    head\n  endblock\n"
     );
     assert_eq!(
         format(
             "let n: I32 = block let (Option.some value = head) = (lookupTheValueWithAVeryLongName items 0u64 otherArgument) otherwise return 0i32 endlet head endblock"
         ),
-        "let n: I32 be\n  block\n    let (Option.some value = head) be\n      (lookupTheValueWithAVeryLongName items 0u64 otherArgument) else\n      return 0i32\n    endlet\n    head\n  endblock\nendlet\n"
+        "let n: I32 =\n  block\n    let (Option.some value = head) =\n      (lookupTheValueWithAVeryLongName items 0u64 otherArgument) otherwise\n      return 0i32\n    endlet\n    head\n  endblock\n"
     );
 }
 
@@ -130,7 +128,7 @@ fn overflowing_arguments_are_one_per_line() {
     assert_eq!(call.len(), 105);
     assert_eq!(
         format(&format!("let r: Report = {call}")),
-        "let r: Report be\n  (\n    Report.build\n    customerName = \"Ada Lovelace\"\n    accountNumber = 12345678u64\n    region = \"emea\"\n    active = enabled\n  )\nendlet\n"
+        "let r: Report =\n  (\n    Report.build\n    customerName = \"Ada Lovelace\"\n    accountNumber = 12345678u64\n    region = \"emea\"\n    active = enabled\n  )\n"
     );
     let entries = (0..12)
         .map(|index| format!("\"entry{index}\""))
@@ -141,7 +139,7 @@ fn overflowing_arguments_are_one_per_line() {
         .collect::<String>();
     assert_eq!(
         format(&format!("let l: (List Str) = [{entries}]")),
-        format!("let l: (List Str) be\n  [\n{expected}  ]\nendlet\n")
+        format!("let l: (List Str) =\n  [\n{expected}  ]\n")
     );
 }
 
@@ -149,15 +147,15 @@ fn overflowing_arguments_are_one_per_line() {
 fn comments_between_statements_are_kept() {
     assert_eq!(
         format(
-            "let n: I32 = if c do // why\n  a\n  // between\n  b // end\nelse\n  // only\n  d\nendif endlet"
+            "let n: I32 = if c do // why\n  a\n  // between\n  b // end\nelse\n  // only\n  d\nendif"
         ),
-        "let n: I32 be\n  if c do // why\n    a\n    // between\n    b // end\n  else\n    // only\n    d\n  endif\nendlet\n"
+        "let n: I32 =\n  if c do // why\n    a\n    // between\n    b // end\n  else\n    // only\n    d\n  endif\n"
     );
     assert_eq!(
         format(
-            "let n: I32 = match v\n  // first arm\n  case _ // any\n    a\n  // tail\nendmatch"
+            "let n: I32 = match v\n  // first arm\n  case _ do // any\n    a\n  // tail\nendcase endmatch"
         ),
-        "let n: I32 be\n  match v\n    // first arm\n    case _ // any\n      a\n      // tail\n  endmatch\nendlet\n"
+        "let n: I32 =\n  match v\n    // first arm\n    case _ do // any\n      a\n      // tail\n    endcase\n  endmatch\n"
     );
 }
 
@@ -171,78 +169,75 @@ fn a_comment_inside_any_group_is_laid_out() {
     for (text, expected) in [
         (
             "let a: I32 = (f x // c\n y)",
-            "let a: I32 be\n  (\n    f\n    x // c\n    y\n  )\nendlet\n",
+            "let a: I32 =\n  (\n    f\n    x // c\n    y\n  )\n",
         ),
         (
             "let a: I32 = (f\n  // first\n  x\n  y\n  // last\n)",
-            "let a: I32 be\n  (\n    f\n    // first\n    x\n    y\n    // last\n  )\nendlet\n",
+            "let a: I32 =\n  (\n    f\n    // first\n    x\n    y\n    // last\n  )\n",
         ),
         (
             "let a: I32 = (f // args\n x)",
-            "let a: I32 be\n  (\n    f // args\n    x\n  )\nendlet\n",
+            "let a: I32 =\n  (\n    f // args\n    x\n  )\n",
         ),
         // The spaces written before a comment at the end of a line are kept,
         // and a comment written against its token gets one.
         (
             "let r: R = {a = 1u8     // one\n b = 2u8}",
-            "let r: R be\n  {\n    a = 1u8     // one\n    b = 2u8\n  }\nendlet\n",
+            "let r: R =\n  {\n    a = 1u8     // one\n    b = 2u8\n  }\n",
         ),
         (
             "let a: I32 = (f x// c\n y)",
-            "let a: I32 be\n  (\n    f\n    x // c\n    y\n  )\nendlet\n",
+            "let a: I32 =\n  (\n    f\n    x // c\n    y\n  )\n",
         ),
         // A comment before `endmatch` is in the last arm's body.
         (
-            "let n: U8 = match v case _ a\n// nothing more\nendmatch",
-            "let n: U8 be\n  match v\n    case _\n      a\n      // nothing more\n  endmatch\nendlet\n",
+            "let n: U8 = match v case _ do a\n// nothing more\nendcase endmatch",
+            "let n: U8 =\n  match v\n    case _ do\n      a\n      // nothing more\n    endcase\n  endmatch\n",
         ),
         (
             "let a: I32 = (f x = // c\n y)",
-            "let a: I32 be\n  (\n    f\n    x = // c\n    y\n  )\nendlet\n",
+            "let a: I32 =\n  (\n    f\n    x = // c\n    y\n  )\n",
         ),
         (
             "let r: R = {a = 1u8 // one\n b = 2u8}",
-            "let r: R be\n  {\n    a = 1u8 // one\n    b = 2u8\n  }\nendlet\n",
+            "let r: R =\n  {\n    a = 1u8 // one\n    b = 2u8\n  }\n",
         ),
         (
             "let l: (List U8) = [1u8\n // two\n 2u8]",
-            "let l: (List U8) be\n  [\n    1u8\n    // two\n    2u8\n  ]\nendlet\n",
+            "let l: (List U8) =\n  [\n    1u8\n    // two\n    2u8\n  ]\n",
         ),
         (
             "let d: (Dict Str U8) = [\"a\" = // v\n 1u8]",
-            "let d: (Dict Str U8) be\n  [\n    \"a\" = // v\n    1u8\n  ]\nendlet\n",
+            "let d: (Dict Str U8) =\n  [\n    \"a\" = // v\n    1u8\n  ]\n",
         ),
         (
             "let n: I32 = block return // why\n x endblock",
-            "let n: I32 be\n  block\n    return // why\n    x\n  endblock\nendlet\n",
+            "let n: I32 =\n  block\n    return // why\n    x\n  endblock\n",
         ),
         (
             "let n: I32 = if // test\n c do a else b endif",
-            "let n: I32 be\n  if // test\n  c do\n    a\n  else\n    b\n  endif\nendlet\n",
+            "let n: I32 =\n  if // test\n  c do\n    a\n  else\n    b\n  endif\n",
         ),
         (
             "let n: U8 = user // c\n .name",
-            "let n: U8 be\n  user // c\n  .name\nendlet\n",
+            "let n: U8 =\n  user // c\n  .name\n",
         ),
         (
-            "let n: U8 = match v case (Pair a // first\n b) a endmatch",
-            "let n: U8 be\n  match v\n    case (\n      Pair\n      a // first\n      b\n    )\n      a\n  endmatch\nendlet\n",
+            "let n: U8 = match v case (Pair a // first\n b) do a endcase endmatch",
+            "let n: U8 =\n  match v\n    case (\n      Pair\n      a // first\n      b\n    ) do\n      a\n    endcase\n  endmatch\n",
         ),
         (
             "let f: F = lambda // anon\n {} r: I32 do return x endlambda",
-            "let f: F be\n  lambda // anon\n    {} r: I32\n    do\n      return x\n  endlambda\nendlet\n",
+            "let f: F =\n  lambda // anon\n    {} r: I32\n    do\n      return x\n  endlambda\n",
+        ),
+        ("let n: I32 = 1i32 // one", "let n: I32 = 1i32 // one\n"),
+        (
+            "let a: I32 = (f x) // after",
+            "let a: I32 = (f x) // after\n",
         ),
         (
-            "let n: I32 = 1i32 // one\nendlet",
-            "let n: I32 = 1i32 // one\nendlet\n",
-        ),
-        (
-            "let a: I32 = (f x) // after\nendlet",
-            "let a: I32 = (f x) // after\nendlet\n",
-        ),
-        (
-            "let limit: U8 // the limit\n  visibility @public // public\n  = 3u8 // three\nendlet",
-            "let limit: U8 // the limit\n  visibility @public // public\n  = 3u8 // three\nendlet\n",
+            "let limit: U8 = 3u8 // three\n  visibility @public // public\nendlet",
+            "let limit: U8 = 3u8 // three\n  visibility @public // public\nendlet\n",
         ),
     ] {
         assert_eq!(format(text), expected, "{text:?}");
@@ -257,7 +252,7 @@ fn only_a_document_with_a_diagnostic_is_returned_unchanged() {
     for text in [
         "let a: I32 = (f x // c\n y)",
         "let a: I32 = (f x // c\n  y\n)\n",
-        "type A of {x: U8 // c\n  y: U8} endtype",
+        "type A = {x: U8 // c\n  y: U8}",
         "fn f\n  {} r: // c\n  I32\n  do\n    return 1i32\nendfn",
     ] {
         let output = format(text);
@@ -266,7 +261,7 @@ fn only_a_document_with_a_diagnostic_is_returned_unchanged() {
         // because it went through the layout.
         assert_eq!(format(&output), output);
     }
-    let late = "let a: I32 = 1i32 visibility @public // c\nendlet";
+    let late = "let a: I32 visibility @public = 1i32 // c\nendlet";
     let document = parse_source(None, late.as_bytes());
     assert!(!document.diagnostics().is_empty());
     assert_eq!(format_document(&document).as_deref(), Some(late));
@@ -279,7 +274,7 @@ fn the_formatter_never_reorders_arguments_fields_entries_or_statements() {
         "let r: R = {zeta = 1u8 alpha = 2u8 mid = {b a}}",
         "let d: (Dict Str Str) = [\"z\" = \"1\" \"a\" = \"2\"]",
         "let n: I32 = block\n  let b = (second)\n  let a = (first)\n  (f b a)\nendblock",
-        "let n: U8 = match v case (Pair b a) a case {y x} x case [q p] p endmatch",
+        "let n: U8 = match v case (Pair b a) do a endcase case {y x} do x endcase case [q p] do p endcase endmatch",
         &format!(
             "let r: Report = (Report.build {})",
             (0..30)
@@ -335,7 +330,7 @@ fn deep_nesting_is_formatted_without_recursion() {
         ("[", "]"),
         ("block ", " endblock"),
         ("if c do ", " endif"),
-        ("match v case _ ", " endmatch"),
+        ("match v case _ do ", " endcase endmatch"),
     ] {
         let text = format!(
             "let a: I32 = {}x{}",

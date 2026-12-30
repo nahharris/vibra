@@ -1,12 +1,14 @@
-type User = {name: Str id: UserId} do
-  fn nameLength {user: Self} length: U64
-    do
-      return (Str.length user.name)
-  endfn
-  impl Printable do
-    fn render {value: Self} text: Str
+type User = {name: Str id: UserId}
+  do
+    fn nameLength {user: Self} length: U64
       do
-        return value.name
+        return (Str.length user.name)
     endfn
-  endimpl
+    impl Printable
+      do
+        fn render {value: Self} text: Str
+          do
+            return value.name
+        endfn
+    endimpl
 endtype

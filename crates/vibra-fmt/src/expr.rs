@@ -75,8 +75,6 @@ pub(crate) enum Work<'a> {
     TypeNode(&'a CstNode),
     /// A `requires` or `ensures` guard.
     Guard(&'a CstNode),
-    /// The entries of a `labelled` section.
-    Labelled(&'a CstNode),
     /// A declaration, a named member, or an anonymous callable.
     Declaration(&'a CstNode),
 }
@@ -211,7 +209,6 @@ pub(crate) fn run<'a>(
             Work::Type(nodes) => type_entry(&nodes, text, &mut next),
             Work::TypeNode(node) => type_node(node, text, &mut next)?,
             Work::Guard(node) => guard(node, text, &mut next)?,
-            Work::Labelled(node) => labelled(node, text, &mut next)?,
             Work::Declaration(node) => declaration(node, text, comments, &mut next)?,
         }
         work.extend(next.into_iter().rev());
@@ -365,23 +362,35 @@ fn match_form<'a>(
     ]);
     let arms = rest.get(first_arm..)?;
     for arm in arms {
-        if arm.kind() != SyntaxKind::Arm {return None;}
+        if arm.kind() != SyntaxKind::Arm {
+            return None;
+        }
         let parts = significant(arm);
         let (case, rest) = parts.split_first()?;
         let (endcase, rest) = rest.split_last()?;
         let (body, rest) = rest.split_last()?;
         let (do_word, head) = rest.split_last()?;
-        let guard = head.iter().position(|n| n.kind()==SyntaxKind::Identifier && n.text(text)=="when");
+        let guard = head
+            .iter()
+            .position(|n| n.kind() == SyntaxKind::Identifier && n.text(text) == "when");
         next.push(emit(Item::Space));
         next.extend(word(case, "case "));
-        next.push(Work::Pattern(head.get(..guard.unwrap_or(head.len()))?.to_vec()));
+        next.push(Work::Pattern(
+            head.get(..guard.unwrap_or(head.len()))?.to_vec(),
+        ));
         if let Some(at) = guard {
             next.extend(word(head.get(at)?, " when "));
-            next.push(Work::Expr(head.get(at+1..)?.to_vec()));
+            next.push(Work::Expr(head.get(at + 1..)?.to_vec()));
         }
-        next.extend(word(do_word," do"));
-        next.extend([emit(Item::Indent),Work::Body(body),Work::Before(endcase),emit(Item::Dedent),emit(Item::Space)]);
-        next.extend(token(endcase,text));
+        next.extend(word(do_word, " do"));
+        next.extend([
+            emit(Item::Indent),
+            Work::Body(body),
+            Work::Before(endcase),
+            emit(Item::Dedent),
+            emit(Item::Space),
+        ]);
+        next.extend(token(endcase, text));
     }
     next.extend(close(closer, text, true, Item::Space));
     Some(())
@@ -592,48 +601,14 @@ fn guard<'a>(node: &'a CstNode, text: &str, next: &mut Vec<Work<'a>>) -> Option<
         next.extend([emit(Item::Indent), emit(Item::Space)]);
         next.extend(word(else_word, "else "));
         let (closer, value) = consequence.split_last()?;
-        next.extend([Work::Expr(value.to_vec()), emit(Item::Dedent),emit(Item::Space)]);
-        next.extend(token(closer,text));
+        next.extend([
+            Work::Expr(value.to_vec()),
+            emit(Item::Dedent),
+            emit(Item::Space),
+        ]);
+        next.extend(token(closer, text));
     }
     next.push(emit(Item::End));
-    Some(())
-}
-
-/// `{name: Type be default …}`: on one line when it fits, otherwise one
-/// entry per line, one step in, with the closing brace on its own line.
-fn labelled<'a>(node: &'a CstNode, text: &str, next: &mut Vec<Work<'a>>) -> Option<()> {
-    let items = significant(node);
-    let (open, rest) = items.split_first()?;
-    let (closer, inner) = rest.split_last()?;
-    if inner.is_empty() {
-        next.extend(token(open, text));
-        next.extend(token(closer, text));
-        return Some(());
-    }
-    next.push(emit(Item::Begin));
-    next.extend(token(open, text));
-    next.extend([emit(Item::Indent), emit(Item::Soft)]);
-    let mut at = 0;
-    while at < inner.len() {
-        if at > 0 {
-            next.push(emit(Item::Space));
-        }
-        let label = *inner.get(at)?;
-        let colon = inner.get(at + 1).filter(|colon| is_colon(colon, text))?;
-        next.push(Work::Tokens(vec![label]));
-        next.extend(word(colon, ": "));
-        at += 2;
-        let be = at
-            + inner
-                .get(at..)?
-                .iter()
-                .position(|item| is_word(item, text, "be"))?;
-        next.push(Work::Type(inner.get(at..be)?.to_vec()));
-        next.extend(word(inner.get(be)?, " be "));
-        at = be + 1;
-        next.push(entry_value(inner, &mut at, Entries::Expressions, text)?);
-    }
-    next.extend(close(closer, text, true, Item::Soft));
     Some(())
 }
 
