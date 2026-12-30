@@ -794,7 +794,20 @@ fn write_declared<'v>(
             let declared = definition.case(case).ok_or_else(|| mismatch(ty, value))?;
             let _ = write!(out, "{{kind = @enum typeInfo = {type_info} variant = ");
             write_atom(out, case);
-            if declared.fields.is_empty() {
+            if let Some(argument) = declared.positional() {
+                let [(slot, inner)] = fields.as_slice() else {
+                    return Err(mismatch(ty, value));
+                };
+                if slot != crate::Case::POSITIONAL {
+                    return Err(mismatch(ty, value));
+                }
+                out.push_str(" argument = ");
+                pending.push(Piece::Text("}"));
+                pending.push(Piece::Value(
+                    inner,
+                    Rc::new(argument.instantiate(arguments)),
+                ));
+            } else if declared.fields.is_empty() {
                 if !fields.is_empty() {
                     return Err(mismatch(ty, value));
                 }

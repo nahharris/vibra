@@ -3258,6 +3258,9 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                         bounds.clone_from(&data.bounds);
                         bound_module = data.module;
                         let params = match &case.fields {
+                            Some(fields) if matches!(fields.as_slice(),[(key,_)] if key==vibra_ir::Case::POSITIONAL) => {
+                                fields.iter().map(|(_, ty)| ty.clone()).collect()
+                            }
                             Some(fields) => {
                                 labels = Some(
                                     fields
@@ -3986,7 +3989,16 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     value_type,
                     construction: Construction::Case {
                         case,
-                        fields: named(written),
+                        fields: if labels.is_none() {
+                            written
+                                .into_iter()
+                                .map(|node| {
+                                    (vibra_ir::Case::POSITIONAL.to_owned(), node)
+                                })
+                                .collect()
+                        } else {
+                            named(written)
+                        },
                     },
                 })
             }

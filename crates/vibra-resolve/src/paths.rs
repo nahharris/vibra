@@ -304,6 +304,9 @@ impl<'a> Walker<'_, 'a, '_> {
                     }
                     Some(TypeBody::Cases(cases)) => {
                         for case in cases {
+                            if let Some(ty) = case.positional() {
+                                self.type_expr(&scope, ty, Position::Type);
+                            }
                             for (_, field) in case.fields().unwrap_or_default() {
                                 self.type_expr(&scope, field, Position::Type);
                             }

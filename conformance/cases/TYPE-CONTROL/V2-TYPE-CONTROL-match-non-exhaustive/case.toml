@@ -16,4 +16,4 @@ code = "@pattern.nonExhaustive"
 level = "@error"
 source = "src/app/main.vib"
 span = { start = 36, end = 127 }
-notes = ["Ordering.greater()"]
+notes = ["(Ordering.greater)"]

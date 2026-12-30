@@ -16,4 +16,4 @@ code = "@pattern.nonExhaustive"
 level = "@error"
 source = "src/app/main.vib"
 span = { start = 128, end = 213 }
-notes = ["Shape.circle(r: _)"]
+notes = ["(Shape.circle r = _)"]

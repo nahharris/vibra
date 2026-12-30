@@ -32,6 +32,19 @@ pub struct Case {
 }
 
 impl Case {
+    /// Internal key of the single positional slot. It cannot be a source
+    /// identifier. This key never appears in a serialized value.
+    pub const POSITIONAL: &'static str = "$0";
+
+    /// The positional payload type, if this case takes a single argument.
+    #[must_use]
+    pub fn positional(&self) -> Option<&Type> {
+        match self.fields.as_slice() {
+            [(slot, ty)] if slot == Self::POSITIONAL => Some(ty),
+            _ => None,
+        }
+    }
+
     /// The case `name` with `fields`.
     #[must_use]
     pub fn new(name: impl Into<String>, fields: Vec<(String, Type)>) -> Self {
@@ -159,10 +172,12 @@ impl TypeDefinition {
                 }
                 check_distinct("case", cases.iter().map(|case| case.name.as_str()))?;
                 for case in cases {
-                    check_distinct(
-                        "field",
-                        case.fields.iter().map(|(name, _)| name.as_str()),
-                    )?;
+                    if case.positional().is_none() {
+                        check_distinct(
+                            "field",
+                            case.fields.iter().map(|(name, _)| name.as_str()),
+                        )?;
+                    }
                     case.fields
                         .iter()
                         .try_for_each(|(_, value)| value.validate(scope))?;

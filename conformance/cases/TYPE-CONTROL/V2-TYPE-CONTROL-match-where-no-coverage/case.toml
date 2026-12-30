@@ -16,4 +16,4 @@ code = "@pattern.nonExhaustive"
 level = "@error"
 source = "src/app/main.vib"
 span = { start = 224, end = 318 }
-notes = ["Bit(_)"]
+notes = ["(Bit _)"]

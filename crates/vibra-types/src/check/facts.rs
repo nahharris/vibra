@@ -2035,6 +2035,7 @@ impl Recorder {
                                 if let Some(name) = case.name() {
                                     self.declared_name(source_id, &name);
                                 }
+                                written.extend(case.positional());
                                 written.extend(
                                     case.fields()
                                         .unwrap_or_default()

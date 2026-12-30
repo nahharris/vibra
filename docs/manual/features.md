@@ -1,5 +1,11 @@
 # Feature map
 
+[Enum cases](../../crates/vibra-types/src/check/tests/bodies.rs) follow their
+written payload. For `type Shape = enum {circle: I32 dot: {}}`, construct a
+circle with `(Shape.circle 2i32)` and match it with `(Shape.circle radius)`.
+Use `(Shape.dot)` in both places. A record supplies labelled slots, while
+a tuple or type variable supplies a single positional slot.
+
 The [M4 target grammar](../spec/01-source-language.md#grammar) is under implementation.
 On the local implementation branch, record fields, dictionary entries,
 pattern fields and call labels use `=` for values. Write `[=]` for an empty

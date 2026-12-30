@@ -2336,7 +2336,11 @@ pub(super) fn signature_records(program: &Program<'_>) -> BTreeMap<String, Strin
         if let TypeKind::Variant(cases) = &data.kind {
             for case in cases {
                 let fields = case.fields.clone().unwrap_or_default();
-                let info = if fields.is_empty() {
+                let info = if let [(key, ty)] = fields.as_slice()
+                    && key == Case::POSITIONAL
+                {
+                    Ok(Type::Tuple(vec![ty.clone()]))
+                } else if fields.is_empty() {
                     Ok(Type::Tuple(Vec::new()))
                 } else {
                     NamedTypes::new(fields)

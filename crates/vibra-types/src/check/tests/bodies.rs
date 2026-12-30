@@ -8,7 +8,7 @@ use crate::check::check_source;
 use crate::check::pattern::COVERAGE_LIMIT;
 
 const SHAPE: &str =
-    "type Shape case circle {radius: I32} case square {side: I32} case empty endtype\n";
+    "type Shape = enum {circle: {radius: I32} square: {side: I32} empty: {}}\n";
 
 /// The notes of every `@pattern.nonExhaustive` of `source`.
 fn uncovered(source: &str) -> Vec<String> {
@@ -34,27 +34,27 @@ fn shape_match(arms: &str) -> String {
 #[test]
 fn first_uncovered_shape_in_declaration_order() {
     assert_eq!(
-        uncovered(&shape_match("case Shape.square(side: _) 1i32")),
-        ["Shape.circle(radius: _)"]
+        uncovered(&shape_match("case (Shape.square side = _) do 1i32 endcase")),
+        ["(Shape.circle radius = _)"]
     );
     assert_eq!(
         uncovered(&shape_match(
-            "case Shape.circle(radius: r) r case Shape.empty() 0i32"
+            "case (Shape.circle radius = r) do r endcase case (Shape.empty) do 0i32 endcase"
         )),
-        ["Shape.square(side: _)"]
+        ["(Shape.square side = _)"]
     );
     assert_eq!(
         uncovered(&shape_match(
-            "case Shape.circle(radius: r) r case Shape.square(side: x) x"
+            "case (Shape.circle radius = r) do r endcase case (Shape.square side = x) do x endcase"
         )),
-        ["Shape.empty()"]
+        ["(Shape.empty)"]
     );
     assert_eq!(
         uncovered(&shape_match(
-            "case Shape.circle(radius: 0i32) 0i32 case Shape.square(side: x) x \
-             case Shape.empty() 0i32"
+            "case (Shape.circle radius = 0i32) do 0i32 endcase case (Shape.square side = x) do x endcase \
+             case (Shape.empty) do 0i32 endcase"
         )),
-        ["Shape.circle(radius: _)"]
+        ["(Shape.circle radius = _)"]
     );
 }
 
@@ -63,20 +63,20 @@ fn first_uncovered_shape_in_declaration_order() {
 #[test]
 fn nested_and_product_shapes_are_spelled() {
     let source = format!(
-        "{SHAPE}fn f {{o: Option(Shape)}} r: I32 do return match o \
-         case (Option.some value = (Shape.circle radius = r)) r \
-         case (Option.some value = (Shape.square side = s)) s \
-         case (Option.none) 0i32 endmatch endfn\n"
+        "{SHAPE}fn f {{o: (Option Shape)}} r: I32 do return match o \
+         case (Option.some value = (Shape.circle radius = r)) do r endcase \
+         case (Option.some value = (Shape.square side = s)) do s endcase \
+         case (Option.none) do 0i32 endcase endmatch endfn\n"
     );
-    assert_eq!(uncovered(&source), ["Option.some(value: Shape.empty())"]);
+    assert_eq!(uncovered(&source), ["(Option.some value = (Shape.empty))"]);
     let source = "fn f {t: {Bool Bool}} r: I32 do return match t \
-                  case {true _} 1i32 case {false true} 2i32 endmatch endfn\n";
-    assert_eq!(uncovered(source), ["{Bool.false() Bool.false()}"]);
+                  case {true _} do 1i32 endcase case {false true} do 2i32 endcase endmatch endfn\n";
+    assert_eq!(uncovered(source), ["{(Bool.false) (Bool.false)}"]);
     let source = "fn f {t: {a: I32 b: Bool}} r: I32 do return match t \
-                  case {b = true} 1i32 endmatch endfn\n";
-    assert_eq!(uncovered(source), ["{a: _ b: Bool.false()}"]);
+                  case {b = true} do 1i32 endcase endmatch endfn\n";
+    assert_eq!(uncovered(source), ["{a = _ b = (Bool.false)}"]);
     let source = "fn f {l: (List I32)} r: I32 do return match l \
-                  case [] 0i32 case [a] a endmatch endfn\n";
+                  case [] do 0i32 endcase case [a] do a endcase endmatch endfn\n";
     assert_eq!(uncovered(source), ["[_ _]"]);
 }
 
@@ -369,5 +369,66 @@ fn main {} r: Bool do return (pick true false) endfn\n";
         faults(&src.replace("requires a", "requires a else false endrequires"))
             .iter()
             .any(|(code, _)| *code == DiagnosticCode::SyntaxInvalidForm)
+    );
+}
+
+#[test]
+fn positional_enum_payloads_keep_their_shape() {
+    let encoded=run("type Mark = enum {point: I32}\nfn main {} r: Mark do return (Mark.point 3i32) endfn\n").unwrap();
+    assert!(
+        encoded.ends_with("variant = @point argument = 3i32}}"),
+        "{encoded}"
+    );
+    let tuple = "type Mark = enum {point: {I32 I32} done: Void}
+fn main {} r: I32 do
+  match (Mark.point {8i32 1i32})
+    case (Mark.point {a b}) do return a endcase
+    case (Mark.done _) do return 0i32 endcase
+  endmatch
+endfn\n";
+    assert_eq!(
+        run(tuple).as_deref(),
+        Ok(value("i32", "8i32").as_str()),
+        "{:?}",
+        faults(tuple)
+    );
+
+    let src = "type Shape = enum {circle: I32 rectangle: {w: I32} empty: {}}
+fn main {} r: I32 do
+  match (Shape.circle 4i32)
+    case (Shape.circle r) do return r endcase
+    case (Shape.rectangle w = w) do return w endcase
+    case (Shape.empty) do return 0i32 endcase
+  endmatch
+endfn\n";
+    assert_eq!(
+        run(src).as_deref(),
+        Ok(value("i32", "4i32").as_str()),
+        "{:?}",
+        faults(src)
+    );
+    for bad in [
+        src.replace("circle 4i32", "circle"),
+        src.replace("circle 4i32", "circle value = 4i32"),
+        src.replace("circle r", "circle value = r"),
+    ] {
+        assert!(
+            faults(&bad)
+                .iter()
+                .any(|(code, _)| *code == DiagnosticCode::TypeArgumentMismatch),
+            "{bad} {:?}",
+            faults(&bad)
+        );
+    }
+    let generic = "type Box = enum {some: T} generic {T} endtype
+fn main {} r: I32 do
+  let b: (Box {x: I32}) = (Box.some {x = 5i32})
+  match b case (Box.some value) do return value.x endcase endmatch
+endfn\n";
+    assert_eq!(
+        run(generic).as_deref(),
+        Ok(value("i32", "5i32").as_str()),
+        "{:?}",
+        faults(generic)
     );
 }

@@ -336,7 +336,9 @@ impl<'p, 'a> Coverage<'p, 'a> {
                     high = middle;
                 }
             }
-            coverage.unreachable.push((at, low.checked_sub(1).and_then(|i| indices.get(i).copied())));
+            coverage
+                .unreachable
+                .push((at, low.checked_sub(1).and_then(|i| indices.get(i).copied())));
         }
         coverage.uncovered = self
             .uncovered(&rows, ty)?
@@ -646,7 +648,7 @@ pub(crate) fn spell(program: &Program<'_>, pattern: &Rc<Pat>, ty: &Type) -> Stri
                 pieces.push(Spelling::Text(" ".to_owned()));
             }
             if let Some(Some(label)) = layout.labels.get(at) {
-                pieces.push(Spelling::Text(format!("{label}: ")));
+                pieces.push(Spelling::Text(format!("{label} = ")));
             }
             let child_type = layout.types.get(at).cloned().unwrap_or(Type::Void);
             pieces.push(Spelling::Pattern(Rc::clone(child), child_type));
@@ -704,9 +706,18 @@ impl Layout {
                 };
                 let name = &data.name;
                 let named = |prefix: String, fields: &[(String, Type)]| Self {
-                    open: format!("{prefix}("),
+                    open: if fields.is_empty() {
+                        format!("({prefix}")
+                    } else {
+                        format!("({prefix} ")
+                    },
                     close: ")".to_owned(),
-                    labels: fields.iter().map(|(name, _)| Some(name.clone())).collect(),
+                    labels: fields
+                        .iter()
+                        .map(|(name, _)| {
+                            (name != vibra_ir::Case::POSITIONAL).then(|| name.clone())
+                        })
+                        .collect(),
                     types: fields
                         .iter()
                         .map(|(_, field)| field.instantiate(arguments))
@@ -724,7 +735,7 @@ impl Layout {
                     }
                     (TypeKind::Record(fields), _) => named(name.clone(), fields),
                     (TypeKind::Tuple(components), _) => plain(
-                        &format!("{name}("),
+                        &format!("({name} "),
                         ")",
                         components
                             .iter()
@@ -732,7 +743,7 @@ impl Layout {
                             .collect(),
                     ),
                     (TypeKind::Wrapper(representation), _) => plain(
-                        &format!("{name}("),
+                        &format!("({name} "),
                         ")",
                         vec![representation.instantiate(arguments)],
                     ),
