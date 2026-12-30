@@ -1,0 +1,14 @@
+id = "V2-SRC-CALLS-indirect-order-temporaries"
+rule = "V2-SRC-CALLS-indirect-order-temporaries"
+profile = "interpreterV2"
+operation = "workspaceRun"
+description = "01 Application. Temporaries evaluate the callee and z first to retain C Z P A when the positional argument must precede labels. The omitted b and the parameter permutation give 8 + 1 - (6 + 3) = 0."
+
+[inputs]
+tree = "tree"
+project = "tree/project.vibon"
+hostWorld = "world.vibon"
+
+[expect]
+verdict = "accepted"
+targetRun = "target-run.vibon"

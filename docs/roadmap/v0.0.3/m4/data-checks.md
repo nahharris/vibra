@@ -68,10 +68,13 @@ separately from its enclosing application. A prefixed head retains its
 `try`, `await` or `return` operand. The build-time standard library review
 passed after updating the module bytes and digests.
 
-The uncached `SRC-CALLS-` selection passed all 49 cases, including the
+The uncached `SRC-CALLS-` selection passed the initial 49 cases, including the
 new positional-after-label rejection. The indirect order trace now writes
 `C P Z A` in that order. The callee writes C before the positional operand
-writes P. The two named operands write Z and A in source order. The host
+writes P. The two named operands write Z and A in source order.
+A second case saves the selected function and the value of `z` in
+temporaries, preserving the previous `C Z P A` trace. Both order cases
+passed together. The host
 expression tests include 100,000 nested applications. Full fixture
 migration, native comparisons and the other application forms remain open.
 
