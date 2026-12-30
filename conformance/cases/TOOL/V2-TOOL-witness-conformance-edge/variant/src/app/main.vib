@@ -1,12 +1,10 @@
 interface Display
   fn render
-    takes {value: Self}
-    returns text: Str
+    {value: Self} text: Str
   endfn
   impl I32
     fn render
-      takes {value: Self}
-      returns text: Str
+      {value: Self} text: Str
       do
         return "int"
     endfn
@@ -14,15 +12,14 @@ interface Display
 endinterface
 
 fn show(T)
-  takes {x: T}
+  {x: T} text: Str
   given {T: Display}
-  returns text: Str
   do
     return (Display.render x)
 endfn
 
 fn caller
-  returns text: Str
+  {} text: Str
   do
     return (show 1i32)
 endfn

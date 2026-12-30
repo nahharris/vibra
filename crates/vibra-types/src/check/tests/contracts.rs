@@ -7,7 +7,7 @@ use vibra_diagnostics::DiagnosticCode;
 use super::{at, faults, interpret_main, run, value};
 
 /// A function that counts down from `n`: its cost shows whether it ran.
-const SPIN: &str = "fn spin takes {n: I32} returns r: I32 do if (Equatable.equal n 0i32) \
+const SPIN: &str = "fn spin {n: I32} r: I32 do if (Equatable.equal n 0i32) \
                     do return 0i32 else return (spin (I32.sub n 1i32)) endif endfn\n";
 
 /// The reductions a run of `source` took.
@@ -31,7 +31,7 @@ const SPLIT: &str = "type SplitError case noParts endtype\n\
 #[test]
 fn requires_else_returns_the_consequence_when_false() {
     let source = format!(
-        "fn main returns r: {{I32 I32}} do return {{(code (split 10i32 2i32)) \
+        "fn main {{}} r: {{I32 I32}} do return {{(code (split 10i32 2i32)) \
          (code (split 10i32 0i32))}} endfn\n{SPLIT}"
     );
     assert_eq!(
@@ -48,7 +48,7 @@ fn requires_else_returns_the_consequence_when_false() {
 fn a_false_requires_skips_the_body() -> Result<(), String> {
     let program = |parts: &str| {
         format!(
-            "fn main returns r: I32 do return (f {parts}) endfn\n\
+            "fn main {{}} r: I32 do return (f {parts}) endfn\n\
              fn f takes {{parts: I32}} returns r: I32 requires (Ordered.greater parts 0i32) \
              else 0i32 do return (spin 1000i32) endfn\n{SPIN}"
         )
@@ -63,10 +63,10 @@ fn a_false_requires_skips_the_body() -> Result<(), String> {
 fn a_false_requires_skips_the_ensures() -> Result<(), String> {
     let program = |parts: &str| {
         format!(
-            "fn main returns r: I32 do return (f {parts}) endfn\n\
+            "fn main {{}} r: I32 do return (f {parts}) endfn\n\
              fn f takes {{parts: I32}} returns r: I32 requires (Ordered.greater parts 0i32) \
              else 0i32 ensures (Equatable.equal r 5i32) else (heavy r) do return 5i32 endfn\n\
-             fn heavy takes {{r: I32}} returns s: I32 do return r endfn\n"
+             fn heavy {{r: I32}} s: I32 do return r endfn\n"
         )
     };
     assert_eq!(run(&program("0i32")), Ok(value("i32", "0i32")));
@@ -76,7 +76,7 @@ fn a_false_requires_skips_the_ensures() -> Result<(), String> {
 
 #[test]
 fn guard_faults_are_reported_at_their_operand() {
-    let wrong = "fn f takes {c: Bool} returns r: I32 requires c else \"no\" do return 1i32 endfn\n";
+    let wrong = "fn f {c: Bool} r: I32 requires c else \"no\" do return 1i32 endfn\n";
     assert_eq!(
         faults(wrong),
         vec![(
@@ -84,7 +84,7 @@ fn guard_faults_are_reported_at_their_operand() {
             at(wrong, "\"no\"", 0)
         )]
     );
-    let not_bool = "fn f takes {c: Bool} returns r: I32 requires 1i32 else 0i32 do return 1i32 endfn\n";
+    let not_bool = "fn f {c: Bool} r: I32 requires 1i32 else 0i32 do return 1i32 endfn\n";
     assert_eq!(
         faults(not_bool),
         vec![(
@@ -92,7 +92,7 @@ fn guard_faults_are_reported_at_their_operand() {
             at(not_bool, "1i32", 0)
         )]
     );
-    let lookup = "fn f takes {x: (List I32)} returns r: I32 requires (check x) else 0i32 \
+    let lookup = "fn f {x: (List I32)} r: I32 requires (check x) else 0i32 \
         do return 1i32 endfn\n\
         fn check takes {x: (List I32)} returns b: Bool do match (x 0u64) \
         case (Option.some value = _) return true case (Option.none) return false endmatch endfn\n";
@@ -103,7 +103,7 @@ fn guard_faults_are_reported_at_their_operand() {
             at(lookup, "check(x)", 0)
         )]
     );
-    let recursive = "fn f takes {x: I32} returns r: I32 requires (even x) else 0i32 do return x endfn\n\
+    let recursive = "fn f {x: I32} r: I32 requires (even x) else 0i32 do return x endfn\n\
         fn even takes {x: I32} returns b: Bool do match x case 0i32 return true \
         case _ return (odd (I32.sub x 1i32)) endmatch endfn\n\
         fn odd takes {x: I32} returns b: Bool do match x case 0i32 return false \
@@ -115,8 +115,8 @@ fn guard_faults_are_reported_at_their_operand() {
             at(recursive, "even(x)", 0)
         )]
     );
-    let certified = "fn f takes {x: I32} returns r: I32 requires (positive x) else 0i32 do return x endfn\n\
-        fn positive takes {x: I32} returns r: Bool do return (Ordered.greater x 0i32) endfn\n";
+    let certified = "fn f {x: I32} r: I32 requires (positive x) else 0i32 do return x endfn\n\
+        fn positive {x: I32} r: Bool do return (Ordered.greater x 0i32) endfn\n";
     assert_eq!(faults(certified), Vec::new());
 }
 
@@ -127,7 +127,7 @@ const POSITIVE: &str = "type PositiveError case notPositive endtype\n\
 #[test]
 fn where_else_constructs_a_result() {
     let source = format!(
-        "fn main returns r: {{I32 I32}} do return {{(code (Positive 1i32)) (code (Positive 0i32))}} endfn\n\
+        "fn main {{}} r: {{I32 I32}} do return {{(code (Positive 1i32)) (code (Positive 0i32))}} endfn\n\
          fn code takes {{p: Result(Positive PositiveError)}} returns r: I32 do match p \
          case (Result.ok value = (Positive raw)) return raw \
          case (Result.err error = (PositiveError.notPositive)) return -1i32 endmatch endfn\n{POSITIVE}"
@@ -145,12 +145,12 @@ fn where_else_constructs_a_result() {
 #[test]
 fn where_else_types_and_constants() {
     let typed = format!(
-        "fn f takes {{x: I32}} returns r: (Result Positive PositiveError) do \
+        "fn f {{x: I32}} r: (Result Positive PositiveError) do \
          let p: (Result Positive PositiveError) be (Positive x) endlet return p endfn\n{POSITIVE}"
     );
     assert_eq!(faults(&typed), Vec::new());
     let plain = format!(
-        "fn f takes {{x: I32}} returns r: I32 do let p: Positive be (Positive x) endlet \
+        "fn f {{x: I32}} r: I32 do let p: Positive be (Positive x) endlet \
          return 0i32 endfn\n{POSITIVE}"
     );
     assert_eq!(
@@ -162,7 +162,7 @@ fn where_else_types_and_constants() {
         else (E.bad raw = 0i32) endtype\n\
         type Q of I32 where lambda takes {raw: I32} returns ok: Bool do return true endlambda \
         else (makeError 0i32) endtype\n\
-        fn makeError takes {raw: I32} returns e: E do return (E.bad raw = raw) endfn\n";
+        fn makeError {raw: I32} e: E do return (E.bad raw = raw) endfn\n";
     assert_eq!(
         faults(nonconstant),
         vec![(
@@ -171,7 +171,7 @@ fn where_else_types_and_constants() {
         )]
     );
     let named = "type E case bad endtype\ntype P of I32 where isPositive else (E.bad) endtype\n\
-        fn isPositive takes {raw: I32} returns ok: Bool do return (Ordered.greater raw 0i32) endfn\n";
+        fn isPositive {raw: I32} ok: Bool do return (Ordered.greater raw 0i32) endfn\n";
     assert_eq!(faults(named), Vec::new());
     let not_predicate = "type E case bad endtype\ntype P of I32 where (Ordered.greater 1i32 0i32) else (E.bad) endtype\n";
     assert_eq!(
@@ -181,7 +181,7 @@ fn where_else_types_and_constants() {
             at(not_predicate, "Ordered.greater(1i32 0i32)", 0)
         )]
     );
-    let variant = "type S case a case b where fn takes {s: S} returns ok: Bool do return true endfn endtype\n";
+    let variant = "type S case a case b where fn {s: S} ok: Bool do return true endfn endtype\n";
     let start = variant.find("where").unwrap_or_default();
     let end = variant.find(" endtype").unwrap_or_default();
     assert_eq!(
@@ -196,12 +196,12 @@ fn where_else_types_and_constants() {
 #[test]
 fn constant_constructions_are_evaluated() {
     let ok = format!(
-        "fn main returns r: I32 do let (Result.ok value = (Positive raw)) be (Positive 5i32) endlet \
+        "fn main {{}} r: I32 do let (Result.ok value = (Positive raw)) be (Positive 5i32) endlet \
          return raw endfn\n{POSITIVE}"
     );
     assert_eq!(run(&ok), Ok(value("i32", "5i32")));
     let err = format!(
-        "fn main returns r: I32 do let (Result.ok value = (Positive raw)) be (Positive 0i32) endlet \
+        "fn main {{}} r: I32 do let (Result.ok value = (Positive raw)) be (Positive 0i32) endlet \
          return raw endfn\n{POSITIVE}"
     );
     assert_eq!(
@@ -212,12 +212,12 @@ fn constant_constructions_are_evaluated() {
         )]
     );
     let matched = format!(
-        "fn main returns r: I32 do match (Positive 0i32) case (Result.ok value = (Positive raw)) \
+        "fn main {{}} r: I32 do match (Positive 0i32) case (Result.ok value = (Positive raw)) \
          return raw case (Result.err error = (PositiveError.notPositive)) return -1i32 endmatch endfn\n{POSITIVE}"
     );
     assert_eq!(run(&matched), Ok(value("i32", "-1i32")));
     let parameter = format!(
-        "fn f takes {{x: I32}} returns r: I32 do let (Result.ok value = (Positive raw)) be (Positive x) \
+        "fn f {{x: I32}} r: I32 do let (Result.ok value = (Positive raw)) be (Positive x) \
          endlet return raw endfn\n{POSITIVE}"
     );
     assert_eq!(
@@ -232,7 +232,7 @@ fn constant_constructions_are_evaluated() {
 #[test]
 fn a_constant_where_else_construction_is_no_constant_expression() {
     let source = format!(
-        "fn f labelled {{p: Result(Positive PositiveError) be Positive(1i32)}} returns r: I32 do return 0i32 endfn\n{POSITIVE}"
+        "fn f {{p: Result(Positive PositiveError) = Positive(1i32)}} r: I32 do return 0i32 endfn\n{POSITIVE}"
     );
     assert_eq!(
         faults(&source),
@@ -245,15 +245,15 @@ fn a_constant_where_else_construction_is_no_constant_expression() {
 
 #[test]
 fn bare_guards_are_unproved() {
-    let requires = "fn f takes {x: I32} returns r: I32 requires (Ordered.greater x 0i32) do return x endfn\n\
-        fn g takes {y: I32} returns r: I32 do return (f y) endfn\n";
+    let requires = "fn f {x: I32} r: I32 requires (Ordered.greater x 0i32) do return x endfn\n\
+        fn g {y: I32} r: I32 do return (f y) endfn\n";
     assert_eq!(
         faults(requires),
         vec![(DiagnosticCode::ContractUnproved, at(requires, "f(y)", 0))]
     );
-    let uncalled = "fn f takes {x: I32} returns r: I32 requires (Ordered.greater x 0i32) do return x endfn\n";
+    let uncalled = "fn f {x: I32} r: I32 requires (Ordered.greater x 0i32) do return x endfn\n";
     assert_eq!(faults(uncalled), Vec::new());
-    let ensures = "fn f takes {x: I32} returns r: I32 ensures (Ordered.greater r 0i32) do return x endfn\n";
+    let ensures = "fn f {x: I32} r: I32 ensures (Ordered.greater r 0i32) do return x endfn\n";
     assert_eq!(
         faults(ensures),
         vec![(
@@ -267,8 +267,8 @@ fn bare_guards_are_unproved() {
 fn a_folded_guard_still_evaluates_the_arguments() -> Result<(), String> {
     let program = |guard: &str| {
         format!(
-            "fn main returns r: I32 do return (f (spin 1000i32)) endfn\n\
-             fn f takes {{x: I32}} returns r: I32 {guard} do return x endfn\n{SPIN}"
+            "fn main {{}} r: I32 do return (f (spin 1000i32)) endfn\n\
+             fn f {{x: I32}} r: I32 {guard} do return x endfn\n{SPIN}"
         )
     };
     assert_eq!(
@@ -295,12 +295,12 @@ fn a_folded_guard_still_evaluates_the_arguments() -> Result<(), String> {
 /// `chain{depth}`, a certified predicate whose cost doubles with each level.
 fn chain(depth: usize) -> String {
     let mut source = String::from(
-        "fn c0 takes {x: I32} returns r: Bool do return (Ordered.less x 100i32) endfn\n",
+        "fn c0 {x: I32} r: Bool do return (Ordered.less x 100i32) endfn\n",
     );
     for level in 1..=depth {
         let below = level - 1;
         source.push_str(&format!(
-            "fn c{level} takes {{x: I32}} returns r: Bool do return (Bool.and c({below} x) c({below} x)) endfn\n"
+            "fn c{level} {{x: I32}} r: Bool do return (Bool.and c({below} x) c({below} x)) endfn\n"
         ));
     }
     source
@@ -310,8 +310,8 @@ fn chain(depth: usize) -> String {
 fn the_ensures_predicate_runs_once_on_the_candidate() -> Result<(), String> {
     let program = |guard: &str, body: &str| {
         format!(
-            "fn main returns r: I32 do return (f 4i32) endfn\n\
-             fn f takes {{x: I32}} returns r: I32 {guard} do {body} return x endfn\n{}",
+            "fn main {{}} r: I32 do return (f 4i32) endfn\n\
+             fn f {{x: I32}} r: I32 {guard} do {body} return x endfn\n{}",
             chain(6)
         )
     };
@@ -333,7 +333,7 @@ fn a_pattern_on_an_invariant_type_runs_no_predicate() -> Result<(), String> {
             format!("I32.add(unwrap(p) {sum})")
         });
         format!(
-            "fn main returns r: I32 do match (Heavy 7i32) case (Result.ok value = p) return {sum} \
+            "fn main {{}} r: I32 do match (Heavy 7i32) case (Result.ok value = p) return {sum} \
              case (Result.err error = _) return 0i32 endmatch endfn\n\
              fn unwrap takes {{p: Heavy}} returns raw: I32 do let (Heavy raw) be p endlet return raw endfn\n\
              type HeavyError case no endtype\n\

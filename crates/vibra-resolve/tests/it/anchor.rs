@@ -11,7 +11,7 @@ use vibra_syntax::{CstNode, SyntaxKind, parse_source};
 use crate::support::{assert_clean, resolve_modules};
 
 /// The interface every fixture implements.
-const FEED: &str = "interface Feed(S)\n  fn feed\n    takes {x: Self item: S}\n    returns r: U8\n  endfn\nendinterface\n\n";
+const FEED: &str = "interface Feed(S)\n  fn feed\n    {x: Self item: S} r: U8\n  endfn\nendinterface\n\n";
 
 /// A module whose type `Box` holds one `impl` per target of `targets`, each
 /// with the member `feed`.
@@ -19,7 +19,7 @@ fn module(targets: &[&str]) -> String {
     let mut text = format!("{FEED}type Box of U8\n");
     for target in targets {
         text.push_str(&format!(
-            "  impl {target}\n    fn feed takes {{x: Self item: U8}} returns r: U8 do return 1u8 endfn\n  endimpl\n"
+            "  impl {target}\n    fn feed {{x: Self item: U8}} r: U8 do return 1u8 endfn\n  endimpl\n"
         ));
     }
     text.push_str("endtype\n");

@@ -200,7 +200,7 @@ fn check_under_a_pin_with_no_approval_is_refused() {
         crate::support::LIBRARY,
         &[(
             "src/app/main.vib",
-            "fn f returns r: I32 do return 1i32 endfn\n",
+            "fn f {} r: I32 do return 1i32 endfn\n",
         )],
     );
     let (plain_code, plain) =

@@ -1,4 +1,4 @@
-fn main returns r: I32 do return 1i32 endfn
+fn main {} r: I32 do return 1i32 endfn
 
 type Printable2 of U8 endtype
 

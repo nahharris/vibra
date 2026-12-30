@@ -5,8 +5,7 @@ use @std.io.IoError
 use @std.io.StdoutText
 
 proc say
-  takes {out: StdoutText}
-  returns outcome: (Result Void IoError)
+  {out: StdoutText} outcome: (Result Void IoError)
   performs {StdoutText}
   do
     await (StdoutText.write out "x")

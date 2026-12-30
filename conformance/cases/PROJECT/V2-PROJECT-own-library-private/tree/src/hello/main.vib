@@ -5,8 +5,7 @@ use @std.process.ExitCode
 use @greeting.text.secret
 
 proc main
-  takes {out: StdoutText}
-  returns code: ExitCode
+  {out: StdoutText} code: ExitCode
   performs {StdoutText}
   do
     let _ be await (StdoutText.write out (secret)) endlet

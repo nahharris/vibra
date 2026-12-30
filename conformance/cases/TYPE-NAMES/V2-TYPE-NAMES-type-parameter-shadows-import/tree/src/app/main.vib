@@ -1,8 +1,7 @@
 use @std.fs.FsError
 
 fn keep(FsError)
-  takes {value: FsError}
-  returns same: FsError
+  {value: FsError} same: FsError
   do
     return value
 endfn

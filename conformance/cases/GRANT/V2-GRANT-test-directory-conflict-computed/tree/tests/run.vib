@@ -7,8 +7,7 @@ use @std.fs.RelativePath
 use @std.policy.ScopeError
 
 fn nested
-  takes {name: Str}
-  returns files: (Result (Dict RelativePath Str) ScopeError)
+  {name: Str} files: (Result (Dict RelativePath Str) ScopeError)
   do
     let parent be try (RelativePath [name]) endlet
     let child be try (RelativePath [name "b"]) endlet
@@ -16,7 +15,7 @@ fn nested
 endfn
 
 test "computed"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld}
   do
     match (nested "a")
@@ -29,7 +28,7 @@ test "computed"
 endtest
 
 test "empty path"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld}
   do
     let (Result.ok value = root) be (RelativePath []) endlet

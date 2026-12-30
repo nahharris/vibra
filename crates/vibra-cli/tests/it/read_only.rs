@@ -28,7 +28,7 @@ const LINES: &[&[&str]] = &[
         "edit",
         "insert",
         "@gate.tally",
-        "fn one returns r: I32 do return 1i32 endfn",
+        "fn one {} r: I32 do return 1i32 endfn",
     ],
     &["edit", "remove", "@gate.tally.describe"],
     &[

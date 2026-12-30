@@ -3,8 +3,7 @@ use @std.io.StdoutText
 use @std.process.ExitCode
 
 proc main
-  takes {io: {std: {out: StdoutText log: (Option StdoutText)}} tail: StdoutText}
-  returns code: ExitCode
+  {io: {std: {out: StdoutText log: (Option StdoutText)}} tail: StdoutText} code: ExitCode
   performs {StdoutText}
   do
     let _ be await (StdoutText.write io.std.out "out\n") endlet

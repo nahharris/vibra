@@ -1,5 +1,5 @@
-fn main returns r: U8 do return (pick (Shape.pair inner = (Option.none) other = 7u8)) endfn
-fn pick takes {s: Shape} returns r: U8 do
+fn main {} r: U8 do return (pick (Shape.pair inner = (Option.none) other = 7u8)) endfn
+fn pick {s: Shape} r: U8 do
   match s
     case (Shape.pair inner = (Option.some value = v))
       return (again v)
@@ -9,7 +9,7 @@ fn pick takes {s: Shape} returns r: U8 do
       return (again d)
   endmatch
 endfn
-fn again takes {n: U8} returns r: U8 do
+fn again {n: U8} r: U8 do
   let x be (again n) endlet
   return x
 endfn

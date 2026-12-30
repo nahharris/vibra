@@ -2,4 +2,4 @@ use @std.assert
 
 use @app.main
 
-test "builds" do let _ be (main.spin) endlet (assert.true true) endtest
+test "builds" {} do let _ be (main.spin) endlet (assert.true true) endtest

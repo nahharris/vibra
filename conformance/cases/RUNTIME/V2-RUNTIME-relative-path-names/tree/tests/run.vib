@@ -3,8 +3,7 @@ use @std.assert
 use @std.fs.RelativePath
 
 fn rejected
-  takes {names: (List Str)}
-  returns r: Bool
+  {names: (List Str)} r: Bool
   do
     match (RelativePath names)
       case (Result.err error = _)
@@ -15,14 +14,13 @@ fn rejected
 endfn
 
 fn accepted
-  takes {names: (List Str)}
-  returns r: Bool
+  {names: (List Str)} r: Bool
   do
     return (Bool.not (rejected names))
 endfn
 
 test "names"
-  do
+  {} do
     (assert.true (rejected [""]))
     (assert.true (rejected ["."]))
     (assert.true (rejected [".."]))

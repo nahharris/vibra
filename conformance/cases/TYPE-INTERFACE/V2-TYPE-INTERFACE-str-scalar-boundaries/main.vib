@@ -1,5 +1,5 @@
 fn main
-  returns r: {U64 (Option Str) (Option Str) Bytes (List Char) Str}
+  {} r: {U64 (Option Str) (Option Str) Bytes (List Char) Str}
   do
     let s be "a😀é" endlet
     let (Str scalars) be s endlet

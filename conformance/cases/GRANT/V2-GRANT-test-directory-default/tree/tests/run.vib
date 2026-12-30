@@ -7,7 +7,7 @@ use @std.fs.DirList
 use @std.fs.RelativePath
 
 test "empty"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld DirList}
   do
     let (Result.ok value = root) be (RelativePath []) endlet

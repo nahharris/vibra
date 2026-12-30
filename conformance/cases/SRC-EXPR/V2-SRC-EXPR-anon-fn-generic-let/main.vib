@@ -1,1 +1,1 @@
-fn main returns r: {I32 Str} do let id be lambda(T) takes {x: T} returns r: T do return x endlambda endlet return {(id 1i32) (id "x")} endfn
+fn main {} r: {I32 Str} do let id be lambda(T) {x: T} r: T do return x endlambda endlet return {(id 1i32) (id "x")} endfn

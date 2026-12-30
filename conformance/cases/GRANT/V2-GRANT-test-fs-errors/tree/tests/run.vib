@@ -13,7 +13,7 @@ use @std.fs.FsError
 use @std.fs.RelativePath
 
 test "errors"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld DirReadText DirList DirWriteBytes}
   do
     let (Result.ok value = deep) be (RelativePath ["d" "a.txt"]) endlet

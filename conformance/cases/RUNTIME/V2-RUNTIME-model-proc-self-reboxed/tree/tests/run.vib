@@ -1,14 +1,13 @@
 use @std.assert
 
 interface Source
-  proc take takes {source: Self} returns r: {U8 Self} endproc
+  proc take {source: Self} r: {U8 Self} endproc
 endinterface
 
 type Count of U8
   impl Source
     proc take
-      takes {source: Self}
-      returns r: {U8 Self}
+      {source: Self} r: {U8 Self}
       do
         let (Count n) be source endlet
         return {n (Count (U8.add n 1u8))}
@@ -17,7 +16,7 @@ type Count of U8
 endtype
 
 test "reboxed"
-  performs {Source}
+  {} performs {Source}
   do
     let first: Source be (Count 1u8) endlet
     let plan be (Source.take first) endlet

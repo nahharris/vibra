@@ -1,8 +1,7 @@
 use @std.policy
 
 fn name
-  takes {error: policy.ScopeError}
-  returns text: Str
+  {error: policy.ScopeError} text: Str
   do
     match error
       case (policy.ScopeError.invalidPolicy)

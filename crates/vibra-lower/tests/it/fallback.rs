@@ -50,8 +50,8 @@ fn fallback_releases_full_and_empty_projections_and_reads_outer_scope() {
 #[test]
 fn fallback_return_is_an_exit_candidate() {
     let guarded = SOURCE.replace(
-        "returns r: Str do",
-        r#"returns r: Str ensures false else "replacement" do"#,
+        "{} r: Str do",
+        r#"{} r: Str ensures false else "replacement" do"#,
     );
     agrees(&guarded, Value::Str("replacement".into()));
 }

@@ -1,7 +1,7 @@
 use @std.fs.RelativePath
 
 fn parent
-  returns found: RelativePath
+  {} found: RelativePath
   do
     let (Result.ok value = path) be (RelativePath [".."]) endlet
     return path

@@ -1,16 +1,14 @@
 use @std.core.ConversionError
 
 fn narrow(T)
-  takes {n: I32}
-  returns r: (Result T ConversionError)
+  {n: I32} r: (Result T ConversionError)
   given {T: (TryFrom I32 Error = ConversionError)}
   do
     return (TryFrom.convert n)
 endfn
 
 fn small
-  takes {n: (Result I8 ConversionError)}
-  returns r: I8
+  {n: (Result I8 ConversionError)} r: I8
   do
     match n
       case (Result.ok value = v)
@@ -23,7 +21,7 @@ fn small
 endfn
 
 fn main
-  returns r: {I8 I16 I8}
+  {} r: {I8 I16 I8}
   do
     let a: (Result I8 ConversionError) be (narrow 300i32) endlet
     let b: (Result I16 ConversionError) be (narrow 300i32) endlet

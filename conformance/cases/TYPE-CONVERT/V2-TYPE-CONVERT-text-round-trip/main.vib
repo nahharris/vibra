@@ -1,7 +1,7 @@
 use @std.core.ConversionError
 
 fn main
-  returns r: {(Result I8 ConversionError) (Result U64 ConversionError) (Result F64 ConversionError) (Result F32 ConversionError)}
+  {} r: {(Result I8 ConversionError) (Result U64 ConversionError) (Result F64 ConversionError) (Result F32 ConversionError)}
   do
     let a: Str be (From.convert -128i8) endlet
     let b: Str be (From.convert 18446744073709551615u64) endlet

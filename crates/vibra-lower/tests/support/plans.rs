@@ -259,7 +259,7 @@ impl Position {
 pub(super) const COMMON: &str = "
 fn probe returns r: Void do return void endfn
 fn isOne takes {n: U8} returns b: Bool do return (Equatable.equal n 1u8) endfn
-proc leaf takes {n: U8} returns r: U8 do let _ be (probe) endlet return n endproc";
+proc leaf {n: U8} r: U8 do let _ be (probe) endlet return n endproc";
 
 /// The numbers are those of `docs/spec/06-runtime.md`, "Audit trace",
 /// "Invocations", counted by hand.
@@ -297,7 +297,7 @@ pub(super) const POSITIONS: [Position; 20] = [
     },
     Position {
         name: "awaited in another procedure",
-        declarations: "proc outer takes {plan: (Intent U8)} returns r: U8
+        declarations: "proc outer {plan: (Intent U8)} r: U8
             do let _ be (probe) endlet let got be await plan endlet return got endproc",
         body: "let plan be leaf(3u8) endlet
             let first be await outer(plan) endlet
@@ -308,7 +308,7 @@ pub(super) const POSITIONS: [Position; 20] = [
     },
     Position {
         name: "built in a function",
-        declarations: "fn make takes {n: U8} returns plan: (Intent U8)
+        declarations: "fn make {n: U8} plan: (Intent U8)
             do return (leaf n) endfn",
         body: "let plan be make(3u8) endlet return [await plan await plan]",
         result: &[3, 3],
@@ -323,7 +323,7 @@ pub(super) const POSITIONS: [Position; 20] = [
     },
     Position {
         name: "awaited in tail position",
-        declarations: "proc outer takes {n: U8} returns r: U8 do
+        declarations: "proc outer {n: U8} r: U8 do
               let _ be (probe) endlet
               let plan be (leaf n) endlet
               return await plan
@@ -349,7 +349,7 @@ pub(super) const POSITIONS: [Position; 20] = [
     },
     Position {
         name: "awaited in the tail of a fallback",
-        declarations: "fn absent returns r: (Option U8) do return (Option.none) endfn
+        declarations: "fn absent {} r: (Option U8) do return (Option.none) endfn
             proc outer returns r: U8 do
               let _ be (probe) endlet
               let (Option.some value = n) be (absent) else return await (leaf 3u8) endlet
@@ -361,7 +361,7 @@ pub(super) const POSITIONS: [Position; 20] = [
     },
     Position {
         name: "awaited before a use of the value",
-        declarations: "proc outer takes {n: U8} returns r: (List U8) do
+        declarations: "proc outer {n: U8} r: (List U8) do
               let _ be (probe) endlet
               return [await (leaf n)]
             endproc",
@@ -371,7 +371,7 @@ pub(super) const POSITIONS: [Position; 20] = [
     },
     Position {
         name: "awaited under a pending exit guard",
-        declarations: "proc outer takes {n: U8} returns r: U8
+        declarations: "proc outer {n: U8} r: U8
             ensures (isOne r) else 9u8
             do let _ be (probe) endlet return await (leaf n) endproc",
         body: "return [await outer(1u8) await outer(3u8)]",
@@ -380,7 +380,7 @@ pub(super) const POSITIONS: [Position; 20] = [
     },
     Position {
         name: "guarded at each await",
-        declarations: "proc guarded takes {n: U8} returns r: U8
+        declarations: "proc guarded {n: U8} r: U8
             requires (isOne n) else 7u8
             do return await (leaf n) endproc",
         body: "let refused be guarded(0u8) endlet
@@ -394,7 +394,7 @@ pub(super) const POSITIONS: [Position; 20] = [
     },
     Position {
         name: "awaited as the subject of a pattern",
-        declarations: "proc maybe takes {n: U8} returns r: (Option U8)
+        declarations: "proc maybe {n: U8} r: (Option U8)
             do let _ be (probe) endlet return (Option.some value = n) endproc",
         body: "let plan be maybe(3u8) endlet
             let Option.some(value: first) be await plan else return [] endlet
@@ -449,7 +449,7 @@ pub(super) const POSITIONS: [Position; 20] = [
     },
     Position {
         name: "a plan of a plan",
-        declarations: "proc outer takes {n: U8} returns r: (Intent U8)
+        declarations: "proc outer {n: U8} r: (Intent U8)
             do let _ be (probe) endlet return (leaf n) endproc",
         body: "return [await await outer(3u8)]",
         result: &[3],

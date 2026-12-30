@@ -7,7 +7,7 @@ use @std.io
 use @std.io.StdinText
 
 test "reads all"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld StdinText}
   do
     let {stdinText = input} be await (TestWorld.streams world stdin = "hi") endlet

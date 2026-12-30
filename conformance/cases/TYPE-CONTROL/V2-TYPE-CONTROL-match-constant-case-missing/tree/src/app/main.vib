@@ -5,7 +5,7 @@ endtype
 
 let unit: Shape be (Shape.circle r = 1i32) endlet
 
-fn f takes {s: Shape} returns r: I32 do
+fn f {s: Shape} r: I32 do
   return match s
     case unit 1i32
     case (Shape.dot) 0i32

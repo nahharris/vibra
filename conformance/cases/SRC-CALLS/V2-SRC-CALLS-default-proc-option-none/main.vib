@@ -1,5 +1,5 @@
-fn main returns r: I32 do return (run) endfn
-fn run labelled {p: (Option (Proc {} I32)) be (Option.none)} returns r: I32 do
+fn main {} r: I32 do return (run) endfn
+fn run {p: (Option (Proc {} I32)) = (Option.none)} r: I32 do
   match p
     case (Option.some value = _)
       return 1i32

@@ -63,7 +63,7 @@ fn a_call_on_a_parameter_selects_the_member_of_the_row_of_its_type() {
     let source = format!(
         "{HOLDER}
 fn weight(T) takes {{t: T}} returns r: I32 given {{T: Holder}} do return (Holder.weigh t (Holder.first t)) endfn
-fn sample returns r: I32 do return (I32.add (weight (Box 4i32)) (weight (Flag (Bool.true)))) endfn"
+fn sample {} r: I32 do return (I32.add (weight (Box 4i32)) (weight (Flag (Bool.true)))) endfn"
     );
     let program = agrees(&source, Value::I32(15));
     assert_eq!(
@@ -103,7 +103,7 @@ fn a_selected_call_in_tail_position_is_a_tail_transfer() {
     let source = format!(
         "{HOLDER}
 fn weigh(T) takes {{t: T item: I32}} returns r: I32 given {{T: Holder(Item: I32)}} do return (Holder.weigh t item) endfn
-fn sample returns r: I32 do return (weigh (Box 1i32) 41i32) endfn"
+fn sample {} r: I32 do return (weigh (Box 1i32) 41i32) endfn"
     );
     let program = agrees(&source, Value::I32(42));
     let tail = program
@@ -138,7 +138,7 @@ type Bag(T) of T given {{T: Holder}}
   endimpl
 endtype
 fn total(S) takes {{s: S}} returns r: I32 given {{S: Sized}} do return (Sized.size s) endfn
-fn sample returns r: I32 do return (I32.add (total (Bag (Box 4i32))) (total (Bag (Flag (Bool.false))))) endfn"
+fn sample {} r: I32 do return (I32.add (total (Bag (Box 4i32))) (total (Bag (Flag (Bool.false))))) endfn"
     );
     let program = agrees(&source, Value::I32(25));
     let choices = selections(&program)
@@ -176,8 +176,8 @@ fn named<'p>(program: &'p Program, name: &str) -> &'p vibra_exec::Function {
 /// "Dict keys, equality, and order").
 #[test]
 fn a_structural_interface_selects_the_row_of_the_closed_type() {
-    let source = "fn least(T) takes {a: T b: T} returns r: Ordering given {T: Ordered} do return (Ordered.compare a b) endfn
-        fn sample returns r: Ordering do return (least 1u8 2u8) endfn";
+    let source = "fn least(T) {a: T b: T} r: Ordering given {T: Ordered} do return (Ordered.compare a b) endfn
+        fn sample {} r: Ordering do return (least 1u8 2u8) endfn";
     let program = agrees(source, ordering("less"));
     assert_eq!(selections(&program), [(0, Part::Member(0), 0)], "{program}");
     // Only the row of `U8` is held: no descriptor of another type exists.
@@ -189,7 +189,7 @@ fn a_structural_interface_selects_the_row_of_the_closed_type() {
 /// body is entered again at `U8` from the same function.
 #[test]
 fn an_inherited_default_of_ordered_selects_compare_at_each_receiver() {
-    let source = "fn sample returns r: Bool do
+    let source = "fn sample {} r: Bool do
           return (Bool.and (Ordered.greater 3i32 2i32) (Ordered.lessOrEqual 4u8 4u8))
         endfn";
     let program = agrees(
@@ -218,7 +218,7 @@ fn an_inherited_default_of_ordered_selects_compare_at_each_receiver() {
 /// that is not `equal` decides, and the last is a tail call.
 #[test]
 fn a_tuple_and_a_record_compare_by_their_components_rows() {
-    let source = "fn order(T) takes {a: T b: T} returns r: Ordering given {T: Ordered} do return (Ordered.compare a b) endfn
+    let source = "fn order(T) {a: T b: T} r: Ordering given {T: Ordered} do return (Ordered.compare a b) endfn
         fn same(T) takes {a: T b: T} returns r: Bool given {T: Equatable} do return (Equatable.equal a b) endfn
         fn isLess takes {o: Ordering} returns r: Bool do match o case (Ordering.less) return true case _ return false endmatch endfn
         fn isGreater takes {o: Ordering} returns r: Bool do match o case (Ordering.greater) return true case _ return false endmatch endfn
@@ -254,7 +254,7 @@ fn a_tuple_and_a_record_compare_by_their_components_rows() {
 /// atom singleton type a descriptor names.
 #[test]
 fn an_atom_equals_by_its_text() {
-    let source = "fn same(T) takes {a: T b: T} returns r: Bool given {T: Equatable} do return (Equatable.equal a b) endfn
+    let source = "fn same(T) {a: T b: T} r: Bool given {T: Equatable} do return (Equatable.equal a b) endfn
         fn sample returns r: Bool do
           let x: Atom be @red endlet
           let y: Atom be @blue endlet
@@ -296,7 +296,7 @@ fn an_atom_is_ordered_by_its_spelling() {
         ("@k.(1)", "@k.(2)", "less"),
     ] {
         let source = format!(
-            "fn least(T) takes {{a: T b: T}} returns r: Ordering given {{T: Ordered}} do return (Ordered.compare a b) endfn
+            "fn least(T) {{a: T b: T}} r: Ordering given {{T: Ordered}} do return (Ordered.compare a b) endfn
         fn sample returns r: Ordering do
           let x: Atom be {left} endlet
           let y: Atom be {right} endlet
@@ -309,7 +309,7 @@ fn an_atom_is_ordered_by_its_spelling() {
 }
 #[test]
 fn destination_dispatch_uses_both_closed_keys_at_each_activation() {
-    let source = "fn widen(T) takes {n: I16} returns r: T given {T: (From I16)} do return (From.convert n) endfn
+    let source = "fn widen(T) {n: I16} r: T given {T: (From I16)} do return (From.convert n) endfn
 fn sample returns r: I32 do
   let a: I32 be (widen 1i16) endlet
   let b: I64 be (widen 2i16) endlet
@@ -384,7 +384,7 @@ fn destination_dispatch_reaches_only_the_requested_parser() {
     let source = r#"use @std.core.ConversionError
 fn parse(T) takes {s: Str} returns r: (Result T ConversionError)
   given {T: (TryFrom Str Error = ConversionError)} do return (TryFrom.convert s) endfn
-fn sample returns r: (Result U8 ConversionError) do return (parse "-1") endfn"#;
+fn sample {} r: (Result U8 ConversionError) do return (parse "-1") endfn"#;
     let (_, program) = checked(source);
     let uses = vibra_lower::uses(&program);
     let symbols = uses
@@ -440,7 +440,7 @@ interface Read
 endinterface
 type Box of U8 impl Read endimpl endtype
 fn read(T) takes {x: T} returns r: U8 given {T: Read} do return (Read.get x) endfn
-fn sample returns r: U8 do if (Bool.false) do let c be (read (Box 1u8)) endlet return 2u8 else return 1u8 endif endfn";
+fn sample {} r: U8 do if (Bool.false) do let c be (read (Box 1u8)) endlet return 2u8 else return 1u8 endif endfn";
     assert_eq!(crate::refusal_in(source), form::OTHER_LITERAL);
 }
 
@@ -457,7 +457,7 @@ proc read(T) takes {x: T} returns r: U8 performs {Read} given {T: Read} do
   let a be await p endlet
   return (U8.add a await p)
 endproc
-proc sample returns r: U8 performs {Read} do return await (read (Box 1u8)) endproc";
+proc sample {} r: U8 performs {Read} do return await (read (Box 1u8)) endproc";
     let program = crate::support::lowered(&checked(source).1);
     for quota in [1, vibra_nexus::UNBOUNDED] {
         let run = crate::support::stepped(&program, quota);
@@ -477,7 +477,7 @@ fn rejected_members_do_not_hide_a_following_valid_definition() {
     for (members, expected) in [
         ("", "TypeMissingAbstractMember"),
         (
-            "fn read takes {x: Self} returns r: U8 do return 0u8 endfn fn extra takes {x: Self} returns r: U8 do return 1u8 endfn",
+            "fn read {x: Self} r: U8 do return 0u8 endfn fn extra {x: Self} r: U8 do return 1u8 endfn",
             "TypeDefaultOverride",
         ),
     ] {
@@ -488,7 +488,7 @@ interface Read
   fn extra takes {{x: Self}} returns r: U8 do return (Read.read x) endfn
 endinterface
 type Box of U8 impl Read {members} endimpl endtype
-fn sample returns r: U8 do return 1u8 endfn"
+fn sample {} r: U8 do return 1u8 endfn"
         );
         let diagnostics = crate::support::refused_by_checker(&source);
         assert!(diagnostics.contains(expected), "{diagnostics}");
@@ -508,7 +508,7 @@ interface Feed(S)
 endinterface
 type Box(T) of T impl (Feed T) endimpl endtype
 fn check(T S) takes {x: T item: S ok: Bool} returns r: I32 given {T: (Feed S)} do return (Feed.feed x item ok) endfn
-fn sample returns r: I32 do return (I32.add (check (Box 1u8) 2u8 (Bool.false)) (check (Box 1i32) 2i32 (Bool.true))) endfn";
+fn sample {} r: I32 do return (I32.add (check (Box 1u8) 2u8 (Bool.false)) (check (Box 1i32) 2i32 (Bool.true))) endfn";
     agrees(source, Value::I32(12));
 }
 

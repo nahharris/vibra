@@ -1,5 +1,5 @@
 fn main
-  returns r: {(Option Char) (Option Char) (Option Char) (Option Char) (Option Char) (Option Char)}
+  {} r: {(Option Char) (Option Char) (Option Char) (Option Char) (Option Char) (Option Char)}
   do
     return {
       (Char.fromU32 55295u32)

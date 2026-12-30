@@ -7,7 +7,7 @@ use @std.fs.RelativePath
 use @std.test.TestWorld
 
 test "reads"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld DirReadText}
   do
     let (Result.ok value = note) be (RelativePath ["n.txt"]) endlet

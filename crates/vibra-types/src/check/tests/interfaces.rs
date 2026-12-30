@@ -12,7 +12,7 @@ use crate::stdlib::load_stdlib;
 
 #[test]
 fn grouped_receivers_keep_conflict_order() {
-    let source = "interface Walk fn step takes {x: Self} returns r: U8 do return 0u8 endfn endinterface\n\
+    let source = "interface Walk fn step {x: Self} r: U8 do return 0u8 endfn endinterface\n\
         type Left of U8 impl Walk endimpl endtype\n\
         type Right of U8 impl Walk endimpl impl Walk endimpl impl Walk endimpl endtype\n";
     assert_eq!(
@@ -88,7 +88,7 @@ fn overlap_is_decided_without_implementations_elsewhere() {
             "use @app.main.{receiver}\n\
              interface Shout\n\
              fn shout takes {{value: Self}} returns text: Str endfn\n\
-             impl {applied} fn shout takes {{value: Self}} returns text: Str do return \"loud\" endfn endimpl\n\
+             impl {applied} fn shout {{value: Self}} text: Str do return \"loud\" endfn endimpl\n\
              endinterface\n\
              type Kelvin of I32\n\
              impl (From I8) fn convert takes {{value: I8}} returns converted: Self do return (Kelvin (From.convert value)) endfn endimpl\n\
@@ -162,11 +162,11 @@ fn every_integer_pair_converts_by_from_or_try_from() {
     for (from, to, total) in &pairs {
         if *total {
             source.push_str(&format!(
-                "fn c{from}{to} takes {{v: {from}}} returns r: {to} do return (From.convert v) endfn\n"
+                "fn c{from}{to} {{v: {from}}} r: {to} do return (From.convert v) endfn\n"
             ));
         } else {
             source.push_str(&format!(
-                "fn c{from}{to} takes {{v: {from}}} returns r: (Result {to} ConversionError) do return (TryFrom.convert v) endfn\n"
+                "fn c{from}{to} {{v: {from}}} r: (Result {to} ConversionError) do return (TryFrom.convert v) endfn\n"
             ));
         }
     }
@@ -184,7 +184,7 @@ fn no_partial_integer_pair_has_from() {
     let mut source = String::new();
     for (from, to, _) in &partial {
         source.push_str(&format!(
-            "fn c{from}{to} takes {{v: {from}}} returns r: {to} do return (From.convert v) endfn\n"
+            "fn c{from}{to} {{v: {from}}} r: {to} do return (From.convert v) endfn\n"
         ));
     }
     let found = faults(&source);
@@ -207,7 +207,7 @@ fn no_total_integer_pair_has_try_from() {
     assert_eq!(total.len(), 18);
     for (from, to, _) in &total {
         source.push_str(&format!(
-            "fn c{from}{to} takes {{v: {from}}} returns r: (Result {to} ConversionError) do return (TryFrom.convert v) endfn\n"
+            "fn c{from}{to} {{v: {from}}} r: (Result {to} ConversionError) do return (TryFrom.convert v) endfn\n"
         ));
     }
     let found = faults(&source);
@@ -225,9 +225,9 @@ fn every_integer_and_char_is_equatable_and_ordered() {
     let mut source = String::new();
     for name in INTEGERS.iter().map(|(name, _, _)| *name).chain(["Char"]) {
         source.push_str(&format!(
-            "fn e{name} takes {{a: {name} b: {name}}} returns r: Bool do return (Equatable.equal a b) endfn\n\
+            "fn e{name} {{a: {name} b: {name}}} r: Bool do return (Equatable.equal a b) endfn\n\
              fn o{name} takes {{a: {name} b: {name}}} returns r: Ordering do return (Ordered.compare a b) endfn\n\
-             fn l{name} takes {{a: {name} b: {name}}} returns r: Bool do return (Ordered.less a b) endfn\n"
+             fn l{name} {{a: {name} b: {name}}} r: Bool do return (Ordered.less a b) endfn\n"
         ));
     }
     let found = faults(&source);
@@ -256,7 +256,7 @@ fn an_implementation_is_bounded_only_as_its_enclosing_type() {
     assert_eq!(faults(source), Vec::new());
     // The bound an implementation needs is written on its type, and the
     // implementation passes the parameter through with that bound.
-    let source = "fn main returns r: U8 do \
+    let source = "fn main {} r: U8 do \
                   match (Equatable.equal (Box item = 1u8) (Box item = 1u8)) \
                   case (Bool.true) return 1u8 case (Bool.false) return 0u8 endmatch endfn\n\
                   type Box(T) of {item: T} given {T: Equatable} impl Equatable \
@@ -272,22 +272,22 @@ fn an_implementation_member_keeps_the_kind_of_its_contract_member() {
     // keeps each member's row, so a `proc` member is implemented by a
     // `proc` and a `fn` member by a `fn`; the other kind is `@type.mismatch`
     // at the member's name (`tests::rows` has the rows themselves).
-    let log = "interface Log proc append takes {log: Self entry: Str} returns r: U8 \
+    let log = "interface Log proc append {log: Self entry: Str} r: U8 \
                endproc endinterface\n";
     let pick =
-        "interface Pick fn pick takes {x: Self} returns r: U8 endfn endinterface\n";
+        "interface Pick fn pick {x: Self} r: U8 endfn endinterface\n";
     let source = format!(
         "{log}type Mem of U8 impl Log proc append takes {{log: Self entry: Str}} \
-         returns r: U8 do return 1u8 endproc endimpl endtype\n"
+         {{}} r: U8 do return 1u8 endproc endimpl endtype\n"
     );
     assert_eq!(faults(&source), [], "{source}");
     for source in [
         format!(
             "{log}type Mem of U8 impl Log fn append takes {{log: Self entry: Str}} \
-             returns r: U8 do return 1u8 endfn endimpl endtype\n"
+             {{}} r: U8 do return 1u8 endfn endimpl endtype\n"
         ),
         format!(
-            "{pick}type Box of U8 impl Pick proc pick takes {{x: Self}} returns r: U8 \
+            "{pick}type Box of U8 impl Pick proc pick {{x: Self}} r: U8 \
              do return 1u8 endproc endimpl endtype\n"
         ),
     ] {

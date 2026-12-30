@@ -4,20 +4,18 @@ use @std.fs.DirReadText
 type Key of {reader: DirReadText rank: I32}
   impl Equatable
     fn equal
-      takes {left: Self right: Self}
-      returns same: Bool
+      {left: Self right: Self} same: Bool
       do
         return (Equatable.equal left.rank right.rank)
     endfn
   endimpl
   impl Ordered
     fn compare
-      takes {left: Self right: Self}
-      returns order: Ordering
+      {left: Self right: Self} order: Ordering
       do
         return (Ordered.compare left.rank right.rank)
     endfn
   endimpl
 endtype
 // An anonymous record of an ordered brand and a `Str` is ordered structurally.
-fn size takes {entries: (Dict {key: Key name: Str} Str)} returns n: U64 do return 0u64 endfn
+fn size {entries: (Dict {key: Key name: Str} Str)} n: U64 do return 0u64 endfn

@@ -1,8 +1,7 @@
 type Rank of U8
   impl Ordered
     fn compare
-      takes {left: Self right: Self}
-      returns order: Ordering
+      {left: Self right: Self} order: Ordering
       do
         let (Rank a) be left endlet
         let (Rank b) be right endlet
@@ -12,7 +11,7 @@ type Rank of U8
 endtype
 
 fn main
-  returns r: {(Option I32) (Option I32) (Option I32) (Option I32) (Option I32)}
+  {} r: {(Option I32) (Option I32) (Option I32) (Option I32) (Option I32)}
   do
     let d: (Dict Rank I32) be [(Rank 4u8) = 40i32 (Rank 9u8) = 90i32 (Rank 1u8) = 10i32] endlet
     return {(d (Rank 9u8)) (d (Rank 1u8)) (d (Rank 5u8)) (d (Rank 0u8)) (d (Rank 10u8))}

@@ -1,7 +1,6 @@
 let inc: (Fn {I32} I32) be
   lambda
-    takes {value: I32}
-    returns next: I32
+    {value: I32} next: I32
     do
       return (I32.add value 1i32)
   endlambda

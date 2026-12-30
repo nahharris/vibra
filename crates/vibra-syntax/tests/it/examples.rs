@@ -56,7 +56,7 @@ fn every_vibra_example_of_the_source_chapter_parses_with_no_diagnostic() {
     assert_eq!(examples.len(), READINGS.len(), "one reading per example");
     for (index, (example, reading)) in examples.iter().zip(READINGS).enumerate() {
         let text = match reading {
-            Reading::Body => format!("fn example returns r: Void do\n{example}endfn\n"),
+            Reading::Body => format!("fn example {{}} r: Void do\n{example}endfn\n"),
             Reading::Module | Reading::Library => (*example).to_owned(),
         };
         let options = SourceOptions {

@@ -463,7 +463,7 @@ fn an_unresolved_import_leaves_the_effects_of_a_sound_body() {
     let text = "use @app.missing\n\n\
                 proc main returns r: I32 do\n  return await (log 2i32)\nendproc\n\n\
                 proc log takes {n: I32} returns r: I32 do return n endproc\n\n\
-                proc bad returns r: I32 do\n  return await (log nope)\nendproc\n";
+                proc bad {} r: I32 do\n  return await (log nope)\nendproc\n";
     let (_directory, capture) = captured("effects-unresolved", LIBRARY, text);
     let effects_at = |needle: &str| {
         let (subject, _) = at(text, needle, 3);
@@ -489,7 +489,7 @@ fn an_unresolved_import_leaves_the_effects_of_a_sound_body() {
 /// decided there. Outside it the enclosing body is the `proc` around it.
 #[test]
 fn inside_an_anonymous_fn_the_enclosing_body_is_the_fn() {
-    let text = "proc main returns r: I32 do\n  \
+    let text = "proc main {} r: I32 do\n  \
                 let twice be lambda takes {n: I32} returns m: I32 do return (I32.add n n) endlambda endlet\n  \
                 return (twice 1i32)\nendproc\n";
     let (_directory, capture) = captured("effects-anonymous-fn", LIBRARY, text);
@@ -593,7 +593,7 @@ fn authority_is_never_more_certain_than_the_visible_locals() {
         "{answer}"
     );
     assert!(answer.contains("\"bindings\":[{"), "{answer}");
-    let none = "fn one returns r: I32 do return 1i32 endfn\n";
+    let none = "fn one {} r: I32 do return 1i32 endfn\n";
     let (_none, capture) = captured("effects-authority-none", LIBRARY, none);
     let answer = context_and_effects(&capture, &at(none, "1i32", 0).0);
     let empty = "{\"status\":\"exact\",\"value\":[]}";

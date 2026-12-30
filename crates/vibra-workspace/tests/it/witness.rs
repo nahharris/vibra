@@ -660,7 +660,7 @@ fn vector_record() -> WitnessRecord {
             declaration:
                 "sha256:213e3a01ef10d7c10032616f8ab0da9a97fb729b9f98d723f4beb3158a25e2ad"
                     .to_owned(),
-            body: "proc main returns code: ExitCode do return (ExitCode 0u8) endproc"
+            body: "proc main {} code: ExitCode do return (ExitCode 0u8) endproc"
                 .to_owned(),
             uses: Vec::new(),
             choices: Vec::new(),
@@ -696,7 +696,7 @@ fn atk_witness_vector_framing() {
         "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @hello kind = @lib root = \"src/hello\"}] dependencies = [=]}",
         &[(
             "src/hello/main.vib",
-            "use @std.process.ExitCode\n\nproc main\n  returns code: ExitCode\n  do\n    return ExitCode(0u8)\nendproc\n",
+            "use @std.process.ExitCode\n\nproc main\n  {} code: ExitCode\n  do\n    return ExitCode(0u8)\nendproc\n",
         )],
     );
     let witnesses = witnesses_at(hello.path());
@@ -727,9 +727,9 @@ fn atk_witness_vector_framing() {
 /// token in the canonical text.
 #[test]
 fn atk_witness_ordinals_after_normalization() {
-    let library = "fn helper\n  returns r: I32\n  do\n    return 1i32\nendfn\n\nfn pick\n  takes {a: Atom b: I32}\n  returns r: Atom\n  do\n    return a\nendfn\n";
-    let written = "proc p performs {} returns r: Atom do return (pick @k.\"\\u{41}\" (helper)) endproc\n";
-    let formatted = "proc p\n  returns r: Atom\n  do\n    return (pick @k.\"A\" (helper))\nendproc\n";
+    let library = "fn helper\n  {} r: I32\n  do\n    return 1i32\nendfn\n\nfn pick\n  {a: Atom b: I32} r: Atom\n  do\n    return a\nendfn\n";
+    let written = "proc p performs {} {} r: Atom do return (pick @k.\"\\u{41}\" (helper)) endproc\n";
+    let formatted = "proc p\n  {} r: Atom\n  do\n    return (pick @k.\"A\" (helper))\nendproc\n";
     let at = |label: &str, text: &str| {
         let tree = project(
             label,
@@ -782,7 +782,7 @@ fn atk_witness_uses_per_token() {
         "witness-per-token",
         &[(
             "src/app/main.vib",
-            "fn g\n  returns n: I32\n  do\n    return 1i32\nendfn\n\nfn f\n  returns n: I32\n  do\n    return (I32.add (g) (g))\nendfn\n",
+            "fn g\n  {} n: I32\n  do\n    return 1i32\nendfn\n\nfn f\n  {} n: I32\n  do\n    return (I32.add (g) (g))\nendfn\n",
         )],
     );
     let witnesses = witnesses_at(tree.path());
@@ -975,7 +975,7 @@ fn atk_witness_deep_chain() {
         } else {
             format!("f{}()", at + 1)
         };
-        text.push_str(&format!("fn f{at} returns n: I32 do return {next} endfn\n"));
+        text.push_str(&format!("fn f{at} {{}} n: I32 do return {next} endfn\n"));
     }
     let tree = project("witness-chain", &[("src/app/main.vib", &text)]);
     let found = std::thread::Builder::new()
@@ -1012,7 +1012,7 @@ fn atk_witness_deep_chain() {
 /// witness of the body that names it.
 #[test]
 fn a_type_in_a_let_annotation_is_a_dependency() {
-    let body = "fn f\n  returns n: I32\n  do\n    let s: Score be (Score 1i32) endlet\n    return 1i32\nendfn\n";
+    let body = "fn f\n  {} n: I32\n  do\n    let s: Score be (Score 1i32) endlet\n    return 1i32\nendfn\n";
     let at = |label: &str, score: &str| {
         let tree = project(label, &[("src/app/main.vib", &format!("{score}\n{body}"))]);
         witnesses_at(tree.path())
@@ -1035,8 +1035,8 @@ fn a_type_in_a_let_annotation_is_a_dependency() {
 /// a declaration laid out on one line has the witness of its formatted form.
 #[test]
 fn unchanged_bindings_and_layout_keep_the_witness() {
-    let library = "fn a\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n\nfn b\n  returns n: I32\n  visibility @public\n  do\n    return 2i32\nendfn\n";
-    let caller = "fn f\n  returns n: I32\n  do\n    return (I32.sub (x) (y))\nendfn\n";
+    let library = "fn a\n  {} n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n\nfn b\n  {} n: I32\n  visibility @public\n  do\n    return 2i32\nendfn\n";
+    let caller = "fn f\n  {} n: I32\n  do\n    return (I32.sub (x) (y))\nendfn\n";
     let at = |label: &str, main: &str| {
         let tree = project(
             label,
@@ -1058,7 +1058,7 @@ fn unchanged_bindings_and_layout_keep_the_witness() {
     );
     let one_line = at(
         "witness-order-one-line",
-        "use @app.lib.a as x enduse use @app.lib.b as y enduse fn f returns n: I32 do return (I32.sub (x ) (y ) ) endfn\n",
+        "use @app.lib.a as x enduse use @app.lib.b as y enduse fn f {} n: I32 do return (I32.sub (x ) (y ) ) endfn\n",
     );
     assert_eq!(written, reordered);
     assert_eq!(written, one_line);

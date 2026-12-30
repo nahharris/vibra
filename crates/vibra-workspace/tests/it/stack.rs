@@ -44,7 +44,7 @@ const STAGES: &[&str] = &["capture", "resolve", "check", "test", "run", "fmt"];
 
 /// The module of `shape` with its form nested `n` levels deep.
 fn module(shape: &str, n: usize) -> String {
-    let entry = "use @std.process.ExitCode\n\nproc main returns code: ExitCode do let _ be x endlet return (ExitCode 0u8) endproc\n";
+    let entry = "use @std.process.ExitCode\n\nproc main {} code: ExitCode do let _ be x endlet return (ExitCode 0u8) endproc\n";
     let value = |ty: &str, init: String| {
         format!("{entry}\nlet x: {ty} visibility @public be {init} endlet\n")
     };
@@ -55,12 +55,12 @@ fn module(shape: &str, n: usize) -> String {
         ),
         "list" => value("I32", format!("{}1i32{}", "[".repeat(n), "]".repeat(n))),
         "call" => format!(
-            "fn id takes {{v: I32}} returns r: I32 do v endfn\n{}",
+            "fn id {{v: I32}} r: I32 do v endfn\n{}",
             value("I32", format!("{}1i32{}", "id(".repeat(n), ")".repeat(n)))
         ),
         // `f()()…`: each application encloses the form before it.
         "apply" => format!(
-            "fn f returns r: I32 do 1i32 endfn\n{}",
+            "fn f {{}} r: I32 do 1i32 endfn\n{}",
             value("I32", format!("f{}", "()".repeat(n)))
         ),
         "type" => value(
@@ -96,7 +96,7 @@ fn module(shape: &str, n: usize) -> String {
         ),
         "field" => value("I32", format!("y{}", ".a".repeat(n))),
         "prefix" => format!(
-            "fn f returns r: I32 do {}1i32 endfn\n{}",
+            "fn f {{}} r: I32 do {}1i32 endfn\n{}",
             "return ".repeat(n),
             value("I32", "f()".to_owned())
         ),

@@ -15,7 +15,7 @@ use @std.policy.GrantLimits
 use @std.policy.ScopeError
 
 test "refusals"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld DirWriteText}
   do
     (assert.equal (Result.err error = (ScopeError.invalidPath)) (RelativePath [".."]))

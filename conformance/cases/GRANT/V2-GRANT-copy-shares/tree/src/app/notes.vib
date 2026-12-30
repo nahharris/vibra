@@ -15,8 +15,7 @@ use @std.policy.GrantLimits
 use @std.policy.ScopeError
 
 fn newlines
-  takes {text: Str}
-  returns count: U64
+  {text: Str} count: U64
   do
     let (Option.some value = {first rest}) be (Iter.next text) else
       return 0u64
@@ -30,8 +29,7 @@ fn newlines
 endfn
 
 proc countLines
-  takes {reader: DirReadText path: RelativePath}
-  returns count: (Result U64 FsError)
+  {reader: DirReadText path: RelativePath} count: (Result U64 FsError)
   performs {DirReadText}
   visibility @public
   do
@@ -41,8 +39,7 @@ endproc
 
 // Reads one file through whatever `reader` holds.
 proc readNote
-  takes {reader: DirReadText at: RelativePath}
-  returns text: (Result Str FsError)
+  {reader: DirReadText at: RelativePath} text: (Result Str FsError)
   performs {DirReadText}
   visibility @public
   do
@@ -51,14 +48,13 @@ endproc
 
 // The chapter's three shapes: a required grant, an optional one, a bundle.
 proc report
-  takes {
+  {
     notes: DirReadText
     metrics: (Option StdoutText)
     logs: {reader: DirReadText writer: DirWriteText}
     at: RelativePath
     log: RelativePath
-  }
-  returns outcome: (Result Str FsError)
+  } outcome: (Result Str FsError)
   performs {DirReadText DirWriteText StdoutText}
   visibility @public
   do
@@ -75,8 +71,7 @@ endproc
 
 // Views any implementation as a `DirReadText`.
 fn view
-  takes {reader: DirReadText}
-  returns same: DirReadText
+  {reader: DirReadText} same: DirReadText
   visibility @public
   do
     return reader
@@ -87,26 +82,22 @@ type Memory of {text: Str}
   visibility @public
   impl DirReadText
     proc read
-      takes {grant: Self at: RelativePath}
-      returns outcome: (Result Str FsError)
+      {grant: Self at: RelativePath} outcome: (Result Str FsError)
       do
         return (Result.ok value = grant.text)
     endproc
     fn restrict
-      takes {grant: Self policy: FsPolicy}
-      returns narrowed: (Result Self ScopeError)
+      {grant: Self policy: FsPolicy} narrowed: (Result Self ScopeError)
       do
         return (Result.ok value = grant)
     endfn
     fn sub
-      takes {grant: Self prefix: RelativePath}
-      returns narrowed: (Result Self ScopeError)
+      {grant: Self prefix: RelativePath} narrowed: (Result Self ScopeError)
       do
         return (Result.ok value = grant)
     endfn
     fn limit
-      takes {grant: Self limits: GrantLimits}
-      returns narrowed: Self
+      {grant: Self limits: GrantLimits} narrowed: Self
       do
         return grant
     endfn
@@ -119,28 +110,24 @@ type Forward of {inner: DirReadText}
   visibility @public
   impl DirReadText
     proc read
-      takes {grant: Self at: RelativePath}
-      returns outcome: (Result Str FsError)
+      {grant: Self at: RelativePath} outcome: (Result Str FsError)
       do
         return await (DirReadText.read grant.inner at)
     endproc
     fn restrict
-      takes {grant: Self policy: FsPolicy}
-      returns narrowed: (Result Self ScopeError)
+      {grant: Self policy: FsPolicy} narrowed: (Result Self ScopeError)
       do
         let inner be try (DirReadText.restrict grant.inner policy) endlet
         return (Result.ok value = (Forward inner = inner))
     endfn
     fn sub
-      takes {grant: Self prefix: RelativePath}
-      returns narrowed: (Result Self ScopeError)
+      {grant: Self prefix: RelativePath} narrowed: (Result Self ScopeError)
       do
         let inner be try (DirReadText.sub grant.inner prefix) endlet
         return (Result.ok value = (Forward inner = inner))
     endfn
     fn limit
-      takes {grant: Self limits: GrantLimits}
-      returns narrowed: Self
+      {grant: Self limits: GrantLimits} narrowed: Self
       do
         return (Forward inner = (DirReadText.limit grant.inner limits))
     endfn

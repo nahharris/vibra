@@ -5,8 +5,7 @@ use @std.env.EnvReadVar
 use @std.process.ExitCode
 
 proc main
-  takes {vars: EnvReadVar}
-  returns code: ExitCode
+  {vars: EnvReadVar} code: ExitCode
   performs {EnvReadVar}
   do
     match await (EnvReadVar.read vars "PATH")

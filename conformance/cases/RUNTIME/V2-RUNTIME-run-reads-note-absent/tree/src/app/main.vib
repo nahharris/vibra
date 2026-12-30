@@ -9,8 +9,7 @@ use @std.fs.RelativePath
 use @std.process.ExitCode
 
 proc main
-  takes {args: EnvReadArgs notes: DirReadText}
-  returns code: ExitCode
+  {args: EnvReadArgs notes: DirReadText} code: ExitCode
   performs {DirReadText}
   do
     let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet

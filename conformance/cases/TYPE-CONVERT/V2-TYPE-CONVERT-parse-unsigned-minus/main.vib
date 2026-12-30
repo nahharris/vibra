@@ -1,7 +1,7 @@
 use @std.core.ConversionError
 
 fn main
-  returns r: (Result U8 ConversionError)
+  {} r: (Result U8 ConversionError)
   do
     let n: (Result U8 ConversionError) be (TryFrom.convert "-1") endlet
     return n

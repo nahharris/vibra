@@ -1,1 +1,1 @@
-fn g returns r: I32 do let _ be lambda(T) takes {x: T} returns r: T do return x endlambda endlet return 1i32 endfn
+fn g {} r: I32 do let _ be lambda(T) {x: T} r: T do return x endlambda endlet return 1i32 endfn

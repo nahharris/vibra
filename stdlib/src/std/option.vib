@@ -9,8 +9,7 @@ type Option(T)
   impl Iter
     type Item of T endtype
     fn next
-      takes {value: Self}
-      returns step: (Option {Item Self})
+      {value: Self} step: (Option {Item Self})
       do
         match value
           case (Option.some value = item)

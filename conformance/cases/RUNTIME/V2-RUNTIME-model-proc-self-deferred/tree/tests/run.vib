@@ -1,14 +1,13 @@
 use @std.assert
 
 interface Source
-  proc take takes {source: Self} returns r: {U8 Self} endproc
+  proc take {source: Self} r: {U8 Self} endproc
 endinterface
 
 type Count of U8
   impl Source
     proc take
-      takes {source: Self}
-      returns r: {U8 Self}
+      {source: Self} r: {U8 Self}
       do
         let (Count n) be source endlet
         return {n (Count (U8.add n 1u8))}
@@ -20,14 +19,13 @@ type Stored of {plan: (Intent {U8 Source} {Source})} endtype
 
 // Builds the plan and stores it: the reboxing waits for each await.
 fn prepare
-  takes {source: Source}
-  returns stored: Stored
+  {source: Source} stored: Stored
   do
     return (Stored plan = (Source.take source))
 endfn
 
 test "deferred"
-  performs {Source}
+  {} performs {Source}
   do
     let stored be (prepare (Count 1u8)) endlet
     let {a second} be await stored.plan endlet

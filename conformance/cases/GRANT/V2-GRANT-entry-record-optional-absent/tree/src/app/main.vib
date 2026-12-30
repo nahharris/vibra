@@ -5,8 +5,7 @@ use @std.io.StdoutText
 use @std.process.ExitCode
 
 proc main
-  takes {files: {notes: (Option DirReadText)} out: StdoutText}
-  returns code: ExitCode
+  {files: {notes: (Option DirReadText)} out: StdoutText} code: ExitCode
   performs {StdoutText}
   do
     let (Option.none) be files.notes else return (ExitCode 1u8) endlet

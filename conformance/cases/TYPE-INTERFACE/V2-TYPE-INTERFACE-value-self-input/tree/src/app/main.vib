@@ -1,5 +1,5 @@
 fn main
-  returns r: Bool
+  {} r: Bool
   do
     let e: Equatable be 1i32 endlet
     return (Equatable.equal e e)

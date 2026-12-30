@@ -1,8 +1,7 @@
 use @std.fs.DirReadText
 
 fn first
-  labelled {reader: (Option DirReadText) be (Option.none)}
-  returns found: Bool
+  {reader: (Option DirReadText) = (Option.none)} found: Bool
   do
     match reader
       case (Option.some value = _)

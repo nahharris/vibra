@@ -1,5 +1,5 @@
 proc spin
-  returns r: I32
+  {} r: I32
   visibility @public
   do
     let n be await (spin) endlet

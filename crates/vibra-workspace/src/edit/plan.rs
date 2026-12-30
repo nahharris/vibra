@@ -877,21 +877,21 @@ pub mod fixtures {
     /// `src/app/math.vib`: `double` at `3..9`, its body `return x + x` at
     /// `41..53`, and two calls of `double` in `quad` at `106..112` and
     /// `118..124`.
-    pub const MATH: &str = "fn double takes {x: U8} returns r: U8 do return x + x endfn\n\
-fn quad takes {x: U8} returns r: U8 do return (double x) + (double x) endfn\n";
+    pub const MATH: &str = "fn double {x: U8} r: U8 do return x + x endfn\n\
+fn quad {x: U8} r: U8 do return (double x) + (double x) endfn\n";
 
     /// `src/app/main.vib`: the import of `@app.math.double` at `4..20`.
     pub const MAIN: &str =
-        "use @app.math.double\nfn main returns r: I32 do return 0i32 endfn\n";
+        "use @app.math.double\nfn main {} r: I32 do return 0i32 endfn\n";
 
     /// `src/app/old.vib`, which the fixture `C` removes.
-    pub const OLD: &str = "fn old returns r: I32 do return 0i32 endfn\n";
+    pub const OLD: &str = "fn old {} r: I32 do return 0i32 endfn\n";
 
     /// The module the fixture `C` creates at `src/app/text.vib`.
-    pub const TEXT: &str = "fn shout returns r: I32 do return 1i32 endfn\n";
+    pub const TEXT: &str = "fn shout {} r: I32 do return 1i32 endfn\n";
 
     /// `src/app/io.vib`: the `performs {}` row of `log` at `24..35`.
-    pub const IO: &str = "proc log returns r: I32 performs {} do return 0i32 endproc\n";
+    pub const IO: &str = "proc log {} r: I32 performs {} do return 0i32 endproc\n";
 
     /// `project.vibon`: the `path` of the binding `store` of the target
     /// `gate`, `"data"`, at `197..203`.

@@ -35,7 +35,7 @@ fn a_repeated_test_name_is_a_redeclaration() {
 
 #[test]
 fn fields_cases_and_members_share_one_namespace() {
-    let text = "type U of {name: Str}\n  fn name takes {u: Self} returns s: Str do return u.name endfn\nendtype\n";
+    let text = "type U of {name: Str}\n  fn name {u: Self} s: Str do return u.name endfn\nendtype\n";
     assert_one(
         &resolve_main(text),
         C::NameMemberCollision,
@@ -60,7 +60,7 @@ fn fields_cases_and_members_share_one_namespace() {
 
 #[test]
 fn an_associated_type_and_a_member_of_one_interface_collide() {
-    let text = "interface Source\n  type item endtype\n  fn item takes {s: Self} returns r: U8\n  endfn\nendinterface\n";
+    let text = "interface Source\n  type item endtype\n  fn item {s: Self} r: U8\n  endfn\nendinterface\n";
     let resolution = resolve_main(text);
     assert!(
         codes(&resolution).contains(&C::NameMemberCollision),
@@ -71,7 +71,7 @@ fn an_associated_type_and_a_member_of_one_interface_collide() {
 
 #[test]
 fn an_impl_member_redeclaring_the_types_parameter() {
-    let text = "type Box(T) of {item: T}\n  impl Equatable\n    fn equal(T) takes {left: Self right: Self} returns same: Bool do return true endfn\n  endimpl\nendtype\n";
+    let text = "type Box(T) of {item: T}\n  impl Equatable\n    fn equal(T) {left: Self right: Self} same: Bool do return true endfn\n  endimpl\nendtype\n";
     assert_one(
         &resolve_main(text),
         C::NameGenericRedeclaration,
@@ -107,7 +107,7 @@ fn given_keys_name_the_headers_own_parameters_once() {
         span_of(repeated, "T", 3),
         &[span_of(repeated, "T", 2)],
     );
-    let inherited = "type Box(T) of {item: T}\n  fn f returns r: U8 given {T: Any} do return 1u8 endfn\nendtype\n";
+    let inherited = "type Box(T) of {item: T}\n  fn f {} r: U8 given {T: Any} do return 1u8 endfn\nendtype\n";
     assert_one(
         &resolve_main(inherited),
         C::NameUnknownSymbol,
@@ -146,7 +146,7 @@ fn prelude_names_are_reserved() {
         span_of(value, "true", 0),
         &[],
     );
-    let function = "fn false returns r: U8 do return 1u8 endfn\n";
+    let function = "fn false {} r: U8 do return 1u8 endfn\n";
     assert_one(
         &resolve_main(function),
         C::NameReservedValueSpelling,
@@ -188,7 +188,7 @@ fn a_reserved_declaration_still_binds() {
 
 #[test]
 fn casing_covers_members_fields_cases_parameters_and_aliases() {
-    let text = "use @app.model as Model enduse\n\ntype Shape(item)\n  case Circle {Radius: F64}\n  fn Area takes {s: Self} returns a: F64 do return 0.0f64 endfn\nendtype\n\nlet Limit: U8 be 1u8 endlet\n";
+    let text = "use @app.model as Model enduse\n\ntype Shape(item)\n  case Circle {Radius: F64}\n  fn Area {s: Self} a: F64 do return 0.0f64 endfn\nendtype\n\nlet Limit: U8 be 1u8 endlet\n";
     let resolution = crate::support::resolve_modules(&[
         ("@app.main", text),
         (

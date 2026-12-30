@@ -3,14 +3,13 @@ type Anchored of {right: U8 left: U8}
 endtype
 
 fn leftIsOne
-  takes {a: {left: U8 right: U8}}
-  returns ok: Bool
+  {a: {left: U8 right: U8}} ok: Bool
   do
     let {left = l right = _} be a endlet
     return (Equatable.equal l 1u8)
 endfn
 
-fn main returns r: U8 do
+fn main {} r: U8 do
   match (Anchored left = 1u8 right = 5u8)
     case (Result.ok value = _)
       match (Anchored left = 5u8 right = 1u8)

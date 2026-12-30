@@ -22,8 +22,8 @@ fn prepareWrite\n  takes {writer: DirWriteText at: RelativePath contents: Str}\n
 returns plan: (Intent (Result Void FsError) {DirWriteText})\n  do\n    \
 return (DirWriteText.write writer at contents)\nendfn\n";
 
-const BROKEN: &str = "proc broken returns r: I32 do\n  return await (log \"x\")\nendproc\n\n\
-proc log takes {n: I32} returns r: I32 do return n endproc\n";
+const BROKEN: &str = "proc broken {} r: I32 do\n  return await (log \"x\")\nendproc\n\n\
+proc log {n: I32} r: I32 do return n endproc\n";
 
 const ENTRY: &str = "use @std.env.EnvReadArgs\n\nuse @std.fs.DirReadText\n\n\
 use @std.fs.RelativePath\n\nuse @std.io.StdoutText\n\n\

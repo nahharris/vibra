@@ -1,10 +1,9 @@
 use @std.assert
 
 fn half
-  takes {}
-  returns r: (Option I32)
+  {} r: (Option I32)
   do
     return (Option.some value = 1i32)
 endfn
 
-test "tries" do let v be try (half) endlet endtest
+test "tries" {} do let v be try (half) endlet endtest

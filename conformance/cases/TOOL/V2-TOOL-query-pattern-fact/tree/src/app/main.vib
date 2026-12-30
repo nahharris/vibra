@@ -3,7 +3,7 @@ type Shape
   case empty
 endtype
 
-fn area takes {s: Shape} returns out: F64 do
+fn area {s: Shape} out: F64 do
   return match s
     case (Shape.circle radius = r) r
     case (Shape.empty) 0.0f64

@@ -1,7 +1,6 @@
 interface Display
   visibility @public
   fn render
-    takes {value: Self}
-    returns text: Str
+    {value: Self} text: Str
   endfn
 endinterface

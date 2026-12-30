@@ -68,7 +68,7 @@ fn a_types_identity_does_not_change_with_its_fields_and_changes_with_its_name() 
 
 #[test]
 fn members_are_anchored_under_their_owner() {
-    let text = "type Shape\n  case circle {radius: F64}\n  case empty\n  fn area\n    takes {shape: Self}\n    returns area: F64\n    do\n      return 0.0f64\n  endfn\nendtype\n\ninterface Source\n  type Item endtype\n  proc read\n    takes {source: Self}\n    returns item: Item\n  endproc\nendinterface\n\nlet limit: U8 be 1u8 endlet\n";
+    let text = "type Shape\n  case circle {radius: F64}\n  case empty\n  fn area\n    {shape: Self} area: F64\n    do\n      return 0.0f64\n  endfn\nendtype\n\ninterface Source\n  type Item endtype\n  proc read\n    {source: Self} item: Item\n  endproc\nendinterface\n\nlet limit: U8 be 1u8 endlet\n";
     let resolution = resolve_modules(&[("@app.model", text)]);
     let mut anchors = resolution
         .declarations()
@@ -138,8 +138,8 @@ fn a_test_is_anchored_by_its_name_value() {
 fn an_implementation_member_is_identified_through_its_block() {
     let source = |target: &str| {
         format!(
-            "interface Sized\n  fn size takes {{value: Self}} returns r: I32 endfn\nendinterface\n\
-             type A of I32\n  impl {target}\n    fn size takes {{value: Self}} returns r: I32 do return 1i32 endfn\n  endimpl\nendtype\n"
+            "interface Sized\n  fn size {{value: Self}} r: I32 endfn\nendinterface\n\
+             type A of I32\n  impl {target}\n    fn size {{value: Self}} r: I32 do return 1i32 endfn\n  endimpl\nendtype\n"
         )
     };
     let member = |text: &str| {

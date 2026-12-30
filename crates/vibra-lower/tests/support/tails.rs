@@ -91,7 +91,7 @@ pub(super) const TAIL_POSITIONS: [(&str, &str); 9] = [
 pub(super) fn positioned(body: &str, guard: &str, awaits: bool) -> String {
     written(
         &format!(
-            "{HELPERS} KIND hop takes {{n: I32 acc: I32}} returns r: I32 {guard} do {body} endKIND"
+            "{HELPERS} KIND hop {{n: I32 acc: I32}} r: I32 {guard} do {body} endKIND"
         )
         .replace("ROW", ""),
         awaits,
@@ -107,7 +107,7 @@ pub(super) const CALLEES: [(&str, &str); 16] = [
          KIND go takes {t: Table n: I32 acc: I32} returns r: I32 do
            return if Equatable.equal(n 0i32) then acc
              else RUN t.step(t I32.sub(n 1i32) I32.add(acc 1i32)) endif endKIND
-         KIND hop takes {n: I32 acc: I32} returns r: I32 do return RUN go(Table(step: go) n acc) endKIND",
+         KIND hop {n: I32 acc: I32} r: I32 do return RUN go(Table(step: go) n acc) endKIND",
     ),
     (
         "a function held in a list",
@@ -117,7 +117,7 @@ pub(super) const CALLEES: [(&str, &str); 16] = [
            let Option.some(value: step) be steps(1u64) else return 0i32 endlet
            return if Equatable.equal(n 0i32) then acc
              else RUN step(t I32.sub(n 1i32) I32.add(acc 1i32)) endif endKIND
-         KIND hop takes {n: I32 acc: I32} returns r: I32 do return RUN go(Table([go go]) n acc) endKIND",
+         KIND hop {n: I32 acc: I32} r: I32 do return RUN go(Table([go go]) n acc) endKIND",
     ),
     (
         "a function held in a dict",
@@ -127,7 +127,7 @@ pub(super) const CALLEES: [(&str, &str); 16] = [
            let Option.some(value: step) be steps(7i32) else return 0i32 endlet
            return if Equatable.equal(n 0i32) then acc
              else RUN step(t I32.sub(n 1i32) I32.add(acc 1i32)) endif endKIND
-         KIND hop takes {n: I32 acc: I32} returns r: I32 do return RUN go(Table([7i32: go]) n acc) endKIND",
+         KIND hop {n: I32 acc: I32} r: I32 do return RUN go(Table([7i32: go]) n acc) endKIND",
     ),
     (
         "a function held in a dict of texts",
@@ -152,11 +152,11 @@ pub(super) const CALLEES: [(&str, &str); 16] = [
          KIND walk(T) takes {items: T acc: I32} returns r: I32 given {T: Iter} do
            let Option.some(value: {_ rest}) be Iter.next(items) else return acc endlet
            return RUN walk(rest I32.add(acc 1i32)) endKIND
-         KIND hop takes {n: I32 acc: I32} returns r: I32 do return RUN walk(Countdown(n) acc) endKIND",
+         KIND hop {n: I32 acc: I32} r: I32 do return RUN walk(Countdown(n) acc) endKIND",
     ),
     (
         "a parameter",
-        "KIND relay takes {f: CALLABLE({I32 I32} I32) n: I32 acc: I32} returns r: I32 do
+        "KIND relay {f: CALLABLE({I32 I32} I32) n: I32 acc: I32} r: I32 do
            return RUN f(n acc) endKIND
          KIND hop takes {n: I32 acc: I32} returns r: I32 do
            return if Equatable.equal(n 0i32) then acc
@@ -164,7 +164,7 @@ pub(super) const CALLEES: [(&str, &str); 16] = [
     ),
     (
         "a captured function in an anonymous one",
-        "KIND hop takes {n: I32 acc: I32} returns r: I32 do
+        "KIND hop {n: I32 acc: I32} r: I32 do
            let next: CALLABLE({I32 I32} I32) be hop endlet
            let step be KIND takes {m: I32 a: I32} returns r: I32 do return RUN next(m a) endKIND endlet
            return if Equatable.equal(n 0i32) then acc
@@ -177,7 +177,7 @@ pub(super) const CALLEES: [(&str, &str); 16] = [
              return if Equatable.equal(n 0i32) then acc
                else RUN Spin.spin(value I32.sub(n 1i32) I32.add(acc 1i32)) endif endKIND
          endimpl endtype
-         KIND hop takes {n: I32 acc: I32} returns r: I32 ROW do return RUN Spin.spin(Loop(1i32) n acc) endKIND",
+         KIND hop {n: I32 acc: I32} r: I32 ROW do return RUN Spin.spin(Loop(1i32) n acc) endKIND",
     ),
     (
         "a member selected by a bound",
@@ -188,7 +188,7 @@ pub(super) const CALLEES: [(&str, &str); 16] = [
          KIND go(T) takes {value: T n: I32 acc: I32} returns r: I32 ROW given {T: Spin} do
            return if Equatable.equal(n 0i32) then acc
              else RUN Spin.spin(value I32.sub(n 1i32) I32.add(acc 1i32)) endif endKIND
-         KIND hop takes {n: I32 acc: I32} returns r: I32 ROW do return RUN go(Loop(1i32) n acc) endKIND",
+         KIND hop {n: I32 acc: I32} r: I32 ROW do return RUN go(Loop(1i32) n acc) endKIND",
     ),
     (
         "a default member",
@@ -198,7 +198,7 @@ pub(super) const CALLEES: [(&str, &str); 16] = [
                else RUN Spin.spin(value I32.sub(n 1i32) I32.add(acc 1i32)) endif endKIND
          endinterface
          type Loop of I32 impl Spin endimpl endtype
-         KIND hop takes {n: I32 acc: I32} returns r: I32 ROW do return RUN Spin.spin(Loop(1i32) n acc) endKIND",
+         KIND hop {n: I32 acc: I32} r: I32 ROW do return RUN Spin.spin(Loop(1i32) n acc) endKIND",
     ),
     (
         "a member of an interface value",
@@ -219,7 +219,7 @@ pub(super) const CALLEES: [(&str, &str); 16] = [
              return if Equatable.equal(n 0i32) then acc
                else RUN next(value I32.sub(n 1i32) I32.add(acc 1i32)) endif endKIND
          endimpl endtype
-         KIND hop takes {n: I32 acc: I32} returns r: I32 ROW do return RUN Spin.spin(Loop(1i32) n acc) endKIND",
+         KIND hop {n: I32 acc: I32} r: I32 ROW do return RUN Spin.spin(Loop(1i32) n acc) endKIND",
     ),
     (
         "a member of a bound as a value",
@@ -231,7 +231,7 @@ pub(super) const CALLEES: [(&str, &str); 16] = [
            let next: CALLABLE({T I32 I32} I32 SPUN) be Spin.spin endlet
            return if Equatable.equal(n 0i32) then acc
              else RUN next(value I32.sub(n 1i32) I32.add(acc 1i32)) endif endKIND
-         KIND hop takes {n: I32 acc: I32} returns r: I32 ROW do return RUN go(Loop(1i32) n acc) endKIND",
+         KIND hop {n: I32 acc: I32} r: I32 ROW do return RUN go(Loop(1i32) n acc) endKIND",
     ),
     (
         "a generic function as a value",
@@ -245,12 +245,12 @@ pub(super) const CALLEES: [(&str, &str); 16] = [
     ),
     (
         "a member under a proved bare ensures",
-        "KIND hop takes {n: I32 acc: I32} returns r: I32 ensures true do
+        "KIND hop {n: I32 acc: I32} r: I32 ensures true do
            return if Equatable.equal(n 0i32) then acc else NEXT endif endKIND",
     ),
     (
         "a callee under a requires with else",
-        "fn some takes {n: I32} returns b: Bool do return (Bool.not (Equatable.equal n 0i32)) endfn
+        "fn some {n: I32} b: Bool do return (Bool.not (Equatable.equal n 0i32)) endfn
          KIND hop takes {n: I32 acc: I32} returns r: I32 requires some(n) else acc do
            return NEXT endKIND",
     ),
@@ -317,7 +317,7 @@ pub(super) const OTHER_POSITIONS: [(&str, &str, &str); 7] = [
 /// The operand of `try`: the carrier is inspected after the call.
 pub(super) fn tried(awaits: bool) -> String {
     written(
-        "KIND step takes {n: I32 acc: I32} returns r: Option(I32) do
+        "KIND step {n: I32 acc: I32} r: Option(I32) do
            if Equatable.equal(n 0i32) then return Option.some(value: acc)
            else return Option.some(value: try RUN step(I32.sub(n 1i32) I32.add(acc 1i32))) endif
          endKIND
@@ -363,25 +363,25 @@ pub(super) const ENDINGS: [(&str, bool, &str); 4] = [
     (
         "passed on",
         false,
-        "KIND last takes {held: Walk loop: Loop} returns r: Loop ROW do
+        "KIND last {held: Walk loop: Loop} r: Loop ROW do
            return RUN Walk.count(held DEPTH 0i32) endKIND",
     ),
     (
         "reboxed",
         true,
-        "KIND last takes {held: Walk loop: Loop} returns r: Walk ROW do
+        "KIND last {held: Walk loop: Loop} r: Walk ROW do
            return RUN Walk.same(held DEPTH 0i32) endKIND",
     ),
     (
         "static, not widened",
         false,
-        "KIND last takes {held: Walk loop: Loop} returns r: Loop ROW do
+        "KIND last {held: Walk loop: Loop} r: Loop ROW do
            return RUN Walk.same(loop DEPTH 0i32) endKIND",
     ),
     (
         "widened",
         true,
-        "KIND last takes {held: Walk loop: Loop} returns r: Walk ROW do
+        "KIND last {held: Walk loop: Loop} r: Walk ROW do
            return RUN Walk.same(loop DEPTH 0i32) endKIND",
     ),
 ];

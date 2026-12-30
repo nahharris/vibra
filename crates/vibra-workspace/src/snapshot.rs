@@ -1404,7 +1404,7 @@ mod tests {
 
     const MONEY: &str = "{format = @project.v2 package = {name = \"money\" version = \"1.0.0\"} targets = [{name = @money kind = @lib root = \"src/money\"}] dependencies = [=]}";
 
-    const AMOUNT: &str = "fn cents\n  takes {value: I32}\n  returns result: I32\n  visibility @public\n  do\n    return value\nendfn\n";
+    const AMOUNT: &str = "fn cents\n  {value: I32} result: I32\n  visibility @public\n  do\n    return value\nendfn\n";
 
     /// The root `app` with one library target rooted at `root` and
     /// `dependencies`.

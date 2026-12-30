@@ -1,7 +1,6 @@
 type Present(T) of (Option T)
   where lambda
-    takes {o: (Option T)}
-    returns ok: Bool
+    {o: (Option T)} ok: Bool
     do
       return match o
         case (Option.some value = _) (Bool.true)
@@ -11,8 +10,7 @@ type Present(T) of (Option T)
 endtype
 
 fn count(T)
-  takes {o: (Option T)}
-  returns n: I32
+  {o: (Option T)} n: I32
   do
     match (Present o)
       case (Result.ok value = _)
@@ -22,7 +20,7 @@ fn count(T)
     endmatch
 endfn
 
-fn main returns r: I32 do
+fn main {} r: I32 do
   let none: (Option Atom) be (Option.none) endlet
   return (I32.add (I32.mul (count (Option.some value = @a)) 10i32) (count none))
 endfn

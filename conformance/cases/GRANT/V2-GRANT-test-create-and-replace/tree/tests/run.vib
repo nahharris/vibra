@@ -9,7 +9,7 @@ use @std.fs.DirWriteText
 use @std.fs.RelativePath
 
 test "replace"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld DirReadText DirWriteText}
   do
     let (Result.ok value = note) be (RelativePath ["n.txt"]) endlet

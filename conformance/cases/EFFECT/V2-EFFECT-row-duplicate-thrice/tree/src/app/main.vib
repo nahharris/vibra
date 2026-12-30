@@ -1,8 +1,7 @@
 use @std.io.StdoutText
 
 proc first
-  takes {out: StdoutText}
-  returns done: Bool
+  {out: StdoutText} done: Bool
   performs {StdoutText StdoutText StdoutText}
   visibility @public
   do

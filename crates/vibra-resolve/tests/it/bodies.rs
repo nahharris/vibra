@@ -78,7 +78,7 @@ fn no_reference_in(resolution: &Resolution, span: (usize, usize)) {
 #[test]
 fn a_binding_of_a_do_block_ends_with_it() {
     let text =
-        "fn f returns r: I32 do block let b be 1i32 endlet endblock return b endfn\n";
+        "fn f {} r: I32 do block let b be 1i32 endlet endblock return b endfn\n";
     assert_one(
         &resolve_main(text),
         C::NameUnknownSymbol,
@@ -89,7 +89,7 @@ fn a_binding_of_a_do_block_ends_with_it() {
 
 #[test]
 fn a_binding_of_an_arm_ends_with_it() {
-    let text = "fn f takes {o: (Option I32)} returns r: I32 do match o case (Option.some value = v) return v case (Option.none) return v endmatch endfn\n";
+    let text = "fn f {o: (Option I32)} r: I32 do match o case (Option.some value = v) return v case (Option.none) return v endmatch endfn\n";
     assert_one(
         &resolve_main(text),
         C::NameUnknownSymbol,
@@ -100,7 +100,7 @@ fn a_binding_of_an_arm_ends_with_it() {
 
 #[test]
 fn a_name_used_before_its_let_is_unknown() {
-    let text = "fn take takes {v: I32} returns r: I32 do return v endfn\nfn f returns r: I32 do let u be (take a) endlet let a be 1i32 endlet return a endfn\n";
+    let text = "fn take {v: I32} r: I32 do return v endfn\nfn f {} r: I32 do let u be (take a) endlet let a be 1i32 endlet return a endfn\n";
     assert_one(
         &resolve_main(text),
         C::NameUnknownSymbol,
@@ -111,20 +111,20 @@ fn a_name_used_before_its_let_is_unknown() {
 
 #[test]
 fn an_anonymous_callable_sees_the_locals_before_it_only() {
-    let later = "fn f returns r: I32 do let h be fn returns y: I32 do return g endfn endlet let g be 1i32 endlet return g endfn\n";
+    let later = "fn f {} r: I32 do let h be fn {} y: I32 do return g endfn endlet let g be 1i32 endlet return g endfn\n";
     assert_one(
         &resolve_main(later),
         C::NameUnknownSymbol,
         inside(later, "return g endfn", "g"),
         &[],
     );
-    let earlier = "fn f returns r: (Fn {I32} I32) do let g be 1i32 endlet return lambda takes {x: I32} returns y: I32 do return g endlambda endfn\n";
+    let earlier = "fn f {} r: (Fn {I32} I32) do let g be 1i32 endlet return lambda {x: I32} y: I32 do return g endlambda endfn\n";
     assert_clean(&resolve_main(earlier));
 }
 
 #[test]
 fn an_anonymous_callable_sees_an_enclosing_local() {
-    let text = "fn f returns r: (Fn {I32} I32) do let outer be 1i32 endlet return lambda takes {x: I32} returns y: I32 do return (I32.add x outer) endlambda endfn\n";
+    let text = "fn f {} r: (Fn {I32} I32) do let outer be 1i32 endlet return lambda {x: I32} y: I32 do return (I32.add x outer) endlambda endfn\n";
     let resolution = resolve_main(text);
     assert_clean(&resolution);
     assert!(has_reference(
@@ -136,13 +136,13 @@ fn an_anonymous_callable_sees_an_enclosing_local() {
 
 #[test]
 fn a_fallback_binds_in_its_own_scope_before_the_pattern_binds() {
-    let text = "fn f takes {o: (Option I32)} returns r: I32 do let (Option.some value = z) be o else block let z be 1i32 endlet return z endblock endlet return z endfn\n";
+    let text = "fn f {o: (Option I32)} r: I32 do let (Option.some value = z) be o else block let z be 1i32 endlet return z endblock endlet return z endfn\n";
     assert_clean(&resolve_main(text));
 }
 
 #[test]
 fn a_let_else_binder_is_not_visible_in_its_value() {
-    let text = "fn f takes {o: (Option I32)} returns r: I32 do let (Option.some value = x) be x else return 0i32 endlet return x endfn\n";
+    let text = "fn f {o: (Option I32)} r: I32 do let (Option.some value = x) be x else return 0i32 endlet return x endfn\n";
     assert_one(
         &resolve_main(text),
         C::NameUnknownSymbol,
@@ -229,7 +229,7 @@ let zero: I32 be 0i32 endlet
 /// names: a parameter, a `case` arm's binding, and an earlier `let`.
 #[test]
 fn each_visible_name_has_its_binders_span() {
-    let text = "fn f takes {x: (Option I32)} returns r: I32 do\n  \
+    let text = "fn f {x: (Option I32)} r: I32 do\n  \
                 let a be 1i32 endlet\n  \
                 return match x\n    case (Option.some value = n) n\n    \
                 case (Option.none) a\n  endmatch\nendfn\n";
@@ -267,7 +267,7 @@ fn each_visible_name_has_its_binders_span() {
 /// well in `ensures` and its `else` consequence.
 #[test]
 fn a_guard_sees_the_parameters_and_ensures_the_result() {
-    let text = "fn f takes {x: I32} returns r: I32 requires (Ordered.greater x 0i32) \
+    let text = "fn f {x: I32} r: I32 requires (Ordered.greater x 0i32) \
                 ensures (Ordered.greater r x) else r do return x endfn\n";
     let resolution = resolve_main(text);
     assert_clean(&resolution);
@@ -302,7 +302,7 @@ fn a_guard_sees_the_parameters_and_ensures_the_result() {
 
 #[test]
 fn a_later_let_of_the_same_name_is_a_redeclaration() {
-    let text = "fn f returns r: I32 do let a be 1i32 endlet let a be 2i32 endlet return a endfn\n";
+    let text = "fn f {} r: I32 do let a be 1i32 endlet let a be 2i32 endlet return a endfn\n";
     assert_one(
         &resolve_main(text),
         C::NameRedeclaration,
@@ -313,14 +313,14 @@ fn a_later_let_of_the_same_name_is_a_redeclaration() {
 
 #[test]
 fn a_binder_may_not_shadow_a_name_of_the_module_scope() {
-    let import = "use @std.core\nfn f returns r: I32 do let core be 1i32 endlet return core endfn\n";
+    let import = "use @std.core\nfn f {} r: I32 do let core be 1i32 endlet return core endfn\n";
     assert_one(
         &resolve_main(import),
         C::NameRedeclaration,
         inside(import, "let core", "core"),
         &[span_of(import, "core", 0)],
     );
-    let declared = "type Point of {x: I32} endtype\nfn f returns r: I32 do let Point be 1i32 endlet return Point endfn\n";
+    let declared = "type Point of {x: I32} endtype\nfn f {} r: I32 do let Point be 1i32 endlet return Point endfn\n";
     assert_one(
         &resolve_main(declared),
         C::NameRedeclaration,
@@ -331,7 +331,7 @@ fn a_binder_may_not_shadow_a_name_of_the_module_scope() {
 
 #[test]
 fn a_binder_may_not_shadow_a_type_parameter() {
-    let text = "fn f(T) takes {T: T} returns r: T do return T endfn\n";
+    let text = "fn f(T) {T: T} r: T do return T endfn\n";
     assert_one(
         &resolve_main(text),
         C::NameRedeclaration,
@@ -342,7 +342,7 @@ fn a_binder_may_not_shadow_a_type_parameter() {
 
 #[test]
 fn a_let_of_a_constant_module_value_is_a_constant_pattern() {
-    let text = "let limit: I32 be 1i32 endlet\nfn f returns r: I32 do let limit be 1i32 endlet return limit endfn\n";
+    let text = "let limit: I32 be 1i32 endlet\nfn f {} r: I32 do let limit be 1i32 endlet return limit endfn\n";
     let resolution = resolve_main(text);
     assert_clean(&resolution);
     let id = main_id("", K::Value, "limit");
@@ -360,13 +360,13 @@ fn a_let_of_a_constant_module_value_is_a_constant_pattern() {
 
 #[test]
 fn discards_repeat_and_bind_nothing() {
-    let text = "fn f takes {t: {I32 I32 I32} _: I32} returns r: I32 do let {_ _ c} be t endlet let _ be c endlet return c endfn\n";
+    let text = "fn f {t: {I32 I32 I32} _: I32} r: I32 do let {_ _ c} be t endlet let _ be c endlet return c endfn\n";
     assert_clean(&resolve_main(text));
 }
 
 #[test]
 fn a_constant_module_value_is_a_constant_pattern() {
-    let text = "let zero: I32 be 0i32 endlet\nfn f takes {x: I32} returns r: I32 do match x case zero return 1i32 case _ return 0i32 endmatch endfn\n";
+    let text = "let zero: I32 be 0i32 endlet\nfn f {x: I32} r: I32 do match x case zero return 1i32 case _ return 0i32 endmatch endfn\n";
     let resolution = resolve_main(text);
     assert_clean(&resolution);
     assert!(has_reference(
@@ -388,7 +388,7 @@ fn a_constant_module_value_is_a_constant_pattern() {
 /// is an anonymous `proc` is not constant.
 #[test]
 fn a_module_value_holding_a_function_is_constant() {
-    let anonymous = "let inc: (Fn {I32} I32) be lambda takes {x: I32} returns r: I32 do return x endlambda endlet\nfn f takes {g: (Fn {I32} I32)} returns r: I32 do match g case inc return 1i32 case _ return 0i32 endmatch endfn\n";
+    let anonymous = "let inc: (Fn {I32} I32) be lambda {x: I32} r: I32 do return x endlambda endlet\nfn f {g: (Fn {I32} I32)} r: I32 do match g case inc return 1i32 case _ return 0i32 endmatch endfn\n";
     let resolution = resolve_main(anonymous);
     assert_clean(&resolution);
     assert!(has_reference(
@@ -396,7 +396,7 @@ fn a_module_value_holding_a_function_is_constant() {
         inside(anonymous, "case inc", "inc"),
         &main_id("", K::Value, "inc"),
     ));
-    let named = "fn id takes {x: I32} returns r: I32 do return x endfn\nlet inc: (Fn {I32} I32) be id endlet\nfn f takes {g: (Fn {I32} I32)} returns r: I32 do match g case inc return 1i32 case _ return 0i32 endmatch endfn\n";
+    let named = "fn id {x: I32} r: I32 do return x endfn\nlet inc: (Fn {I32} I32) be id endlet\nfn f {g: (Fn {I32} I32)} r: I32 do match g case inc return 1i32 case _ return 0i32 endmatch endfn\n";
     let resolution = resolve_main(named);
     assert_clean(&resolution);
     assert!(has_reference(
@@ -404,7 +404,7 @@ fn a_module_value_holding_a_function_is_constant() {
         inside(named, "case inc", "inc"),
         &main_id("", K::Value, "inc"),
     ));
-    let procedure = "let one: (Proc {} I32) be procLambda returns r: I32 do return 1i32 endprocLambda endlet\nfn f takes {g: (Proc {} I32)} returns r: I32 do match g case one return 1i32 case _ return 0i32 endmatch endfn\n";
+    let procedure = "let one: (Proc {} I32) be procLambda {} r: I32 do return 1i32 endprocLambda endlet\nfn f {g: (Proc {} I32)} r: I32 do match g case one return 1i32 case _ return 0i32 endmatch endfn\n";
     assert_one(
         &resolve_main(procedure),
         C::NameRedeclaration,
@@ -415,7 +415,7 @@ fn a_module_value_holding_a_function_is_constant() {
 
 #[test]
 fn true_and_false_are_constant_patterns() {
-    let text = "fn f takes {b: Bool} returns r: I32 do match b case true return 1i32 case false return 0i32 endmatch endfn\n";
+    let text = "fn f {b: Bool} r: I32 do match b case true return 1i32 case false return 0i32 endmatch endfn\n";
     let resolution = resolve_main(text);
     assert_clean(&resolution);
     assert!(has_reference(
@@ -432,13 +432,13 @@ fn true_and_false_are_constant_patterns() {
 
 #[test]
 fn a_constant_reaches_through_names_and_constructions() {
-    let text = "type Point of {x: I32} endtype\nlet origin: Point be (Point x = zero) endlet\nlet zero: I32 be other endlet\nlet other: I32 be 0i32 endlet\nfn f takes {p: Point} returns r: I32 do match p case origin return 1i32 case _ return 0i32 endmatch endfn\n";
+    let text = "type Point of {x: I32} endtype\nlet origin: Point be (Point x = zero) endlet\nlet zero: I32 be other endlet\nlet other: I32 be 0i32 endlet\nfn f {p: Point} r: I32 do match p case origin return 1i32 case _ return 0i32 endmatch endfn\n";
     assert_clean(&resolve_main(text));
 }
 
 #[test]
 fn a_cycle_of_module_values_is_not_constant() {
-    let text = "let a: I32 be b endlet\nlet b: I32 be a endlet\nfn f takes {x: I32} returns r: I32 do match x case a return 1i32 case _ return 0i32 endmatch endfn\n";
+    let text = "let a: I32 be b endlet\nlet b: I32 be a endlet\nfn f {x: I32} r: I32 do match x case a return 1i32 case _ return 0i32 endmatch endfn\n";
     assert_one(
         &resolve_main(text),
         C::NameRedeclaration,
@@ -449,7 +449,7 @@ fn a_cycle_of_module_values_is_not_constant() {
 
 #[test]
 fn a_dotted_name_in_a_pattern_never_binds() {
-    let text = "fn f takes {o: Ordering} returns r: I32 do match o case (Ordering.less) return 1i32 case _ return 0i32 endmatch endfn\n";
+    let text = "fn f {o: Ordering} r: I32 do match o case (Ordering.less) return 1i32 case _ return 0i32 endmatch endfn\n";
     let resolution = resolve_main(text);
     assert_clean(&resolution);
     assert!(has_reference(
@@ -494,7 +494,7 @@ fn reserved(text: &str, binder: (usize, usize), spelling: &str) {
 fn a_prelude_spelling_is_reserved_at_every_binder_site_and_still_binds() {
     for name in prelude_spellings() {
         let takes = format!(
-            "fn f takes {{{name}: I32}} returns r: I32 do return {name} endfn\n"
+            "fn f {{{name}: I32}} r: I32 do return {name} endfn\n"
         );
         reserved(
             &takes,
@@ -502,7 +502,7 @@ fn a_prelude_spelling_is_reserved_at_every_binder_site_and_still_binds() {
             name,
         );
         let binding = format!(
-            "fn f returns r: I32 do let {name} be 1i32 endlet let ok be {name} endlet return ok endfn\n"
+            "fn f {{}} r: I32 do let {name} be 1i32 endlet let ok be {name} endlet return ok endfn\n"
         );
         reserved(
             &binding,
@@ -510,7 +510,7 @@ fn a_prelude_spelling_is_reserved_at_every_binder_site_and_still_binds() {
             name,
         );
         let fallback = format!(
-            "fn f takes {{o: Option(I32)}} returns r: I32 do let (Option.some value = {name}) be o else return 0i32 endlet return {name} endfn\n"
+            "fn f {{o: Option(I32)}} r: I32 do let (Option.some value = {name}) be o else return 0i32 endlet return {name} endfn\n"
         );
         reserved(
             &fallback,
@@ -518,7 +518,7 @@ fn a_prelude_spelling_is_reserved_at_every_binder_site_and_still_binds() {
             name,
         );
         let arm = format!(
-            "fn f takes {{o: Option(I32)}} returns r: I32 do match o case (Option.some value = {name}) return {name} case _ return 0i32 endmatch endfn\n"
+            "fn f {{o: Option(I32)}} r: I32 do match o case (Option.some value = {name}) return {name} case _ return 0i32 endmatch endfn\n"
         );
         reserved(
             &arm,
@@ -526,7 +526,7 @@ fn a_prelude_spelling_is_reserved_at_every_binder_site_and_still_binds() {
             name,
         );
         let anonymous = format!(
-            "fn f returns r: (Fn {{I32}} I32) do return lambda takes {{{name}: I32}} returns y: I32 do return {name} endlambda endfn\n"
+            "fn f {{}} r: (Fn {{I32}} I32) do return lambda {{{name}: I32}} y: I32 do return {name} endlambda endfn\n"
         );
         reserved(
             &anonymous,
@@ -534,7 +534,7 @@ fn a_prelude_spelling_is_reserved_at_every_binder_site_and_still_binds() {
             name,
         );
         let labelled = format!(
-            "fn f labelled {{{name}: I32 be 0i32}} returns r: I32 do return {name} endfn\n"
+            "fn f {{{name}: I32 = 0i32}} r: I32 do return {name} endfn\n"
         );
         reserved(
             &labelled,
@@ -542,7 +542,7 @@ fn a_prelude_spelling_is_reserved_at_every_binder_site_and_still_binds() {
             name,
         );
         let nested = format!(
-            "fn f takes {{p: {{I32 I32}}}} returns r: I32 do let {{a {name}}} be p endlet return a endfn\n"
+            "fn f takes {{p: {{I32 I32}}}} {{}} r: I32 do let {{a {name}}} be p endlet return a endfn\n"
         );
         reserved(
             &nested,
@@ -562,7 +562,7 @@ fn a_prelude_spelling_is_reserved_at_every_binder_site_and_still_binds() {
 fn true_and_false_are_reserved_where_a_binder_is_one_name() {
     for name in ["true", "false"] {
         let labelled = format!(
-            "fn f labelled {{{name}: I32 be 0i32}} returns r: I32 do return 0i32 endfn\n"
+            "fn f {{{name}: I32 = 0i32}} r: I32 do return 0i32 endfn\n"
         );
         reserved(
             &labelled,
@@ -580,7 +580,7 @@ fn true_and_false_are_reserved_where_a_binder_is_one_name() {
 
 #[test]
 fn ordinary_binders_and_discards_are_accepted() {
-    let text = "fn f takes {value: I32 _: I32} returns r: I32 do let first be 1i32 endlet let _ be 2i32 endlet let second be first endlet return second endfn\n";
+    let text = "fn f {value: I32 _: I32} r: I32 do let first be 1i32 endlet let _ be 2i32 endlet let second be first endlet return second endfn\n";
     assert_clean(&resolve_main(text));
 }
 
@@ -588,7 +588,7 @@ fn ordinary_binders_and_discards_are_accepted() {
 
 #[test]
 fn a_local_s_later_parts_are_field_reads() {
-    let text = "type User of {names: (List Str)} endtype\nfn f takes {user: User} returns r: U64 do return (List.length user.names) endfn\n";
+    let text = "type User of {names: (List Str)} endtype\nfn f {user: User} r: U64 do return (List.length user.names) endfn\n";
     let resolution = resolve_main(text);
     assert_clean(&resolution);
     assert!(has_reference(
@@ -601,7 +601,7 @@ fn a_local_s_later_parts_are_field_reads() {
 
 #[test]
 fn a_module_value_s_later_parts_are_field_reads() {
-    let text = "type Point of {x: I32} endtype\nlet origin: Point be (Point x = 0i32) endlet\nfn f returns r: I32 do return origin.x endfn\n";
+    let text = "type Point of {x: I32} endtype\nlet origin: Point be (Point x = 0i32) endlet\nfn f {} r: I32 do return origin.x endfn\n";
     let resolution = resolve_main(text);
     assert_clean(&resolution);
     assert!(has_reference(
@@ -613,8 +613,8 @@ fn a_module_value_s_later_parts_are_field_reads() {
 
 #[test]
 fn the_longest_entity_prefix_is_the_path() {
-    let model = "type User of {x: I32}\n  visibility @public\n  fn nameLength takes {u: Self} returns n: User visibility @public do return u endfn\nendtype\n";
-    let main = "use @app.model\nfn f takes {u: model.User} returns r: I32 do return model.User.nameLength(u).x endfn\n";
+    let model = "type User of {x: I32}\n  visibility @public\n  fn nameLength {u: Self} n: User visibility @public do return u endfn\nendtype\n";
+    let main = "use @app.model\nfn f {u: model.User} r: I32 do return model.User.nameLength(u).x endfn\n";
     let resolution = resolve_modules(&[("@app.model", model), ("@app.main", main)]);
     assert_clean(&resolution);
     let to = Anchor::new("hello", "0.1.0", "@app.model", "User", K::Fn, "nameLength")
@@ -630,7 +630,7 @@ fn the_longest_entity_prefix_is_the_path() {
 
 #[test]
 fn a_member_path_through_a_prelude_type_reaches_its_member() {
-    let text = "fn f returns r: (Option I32) do return (Option.none) endfn\n";
+    let text = "fn f {} r: (Option I32) do return (Option.none) endfn\n";
     let resolution = resolve_main(text);
     assert_clean(&resolution);
     assert!(has_reference(
@@ -642,7 +642,7 @@ fn a_member_path_through_a_prelude_type_reaches_its_member() {
 
 #[test]
 fn a_field_is_not_reached_through_its_type() {
-    let text = "type User of {name: Str} endtype\nfn f returns r: Str do return User.name endfn\n";
+    let text = "type User of {name: Str} endtype\nfn f {} r: Str do return User.name endfn\n";
     assert_one(
         &resolve_main(text),
         C::NameUnknownSymbol,
@@ -653,7 +653,7 @@ fn a_field_is_not_reached_through_its_type() {
 
 #[test]
 fn a_module_function_is_a_function_value() {
-    let text = "fn helper takes {x: I32} returns h: I32 do return x endfn\nfn f returns r: (Fn {I32} I32) do return helper endfn\n";
+    let text = "fn helper {x: I32} h: I32 do return x endfn\nfn f {} r: (Fn {I32} I32) do return helper endfn\n";
     let resolution = resolve_main(text);
     assert_clean(&resolution);
     assert!(has_reference(
@@ -667,7 +667,7 @@ fn a_module_function_is_a_function_value() {
 
 #[test]
 fn the_result_name_is_not_visible_in_requires() {
-    let text = "fn f takes {x: I32} returns r: I32 requires (Ordered.greater r x) do return x endfn\n";
+    let text = "fn f {x: I32} r: I32 requires (Ordered.greater r x) do return x endfn\n";
     assert_one(
         &resolve_main(text),
         C::NameUnknownSymbol,
@@ -678,7 +678,7 @@ fn the_result_name_is_not_visible_in_requires() {
 
 #[test]
 fn the_result_name_is_visible_in_ensures_and_its_consequence() {
-    let text = "fn f takes {x: I32} returns r: I32 requires (Ordered.greater x 0i32) ensures (Ordered.greater r x) else r do return x endfn\n";
+    let text = "fn f {x: I32} r: I32 requires (Ordered.greater x 0i32) ensures (Ordered.greater r x) else r do return x endfn\n";
     let resolution = resolve_main(text);
     assert_clean(&resolution);
     assert!(has_reference(
@@ -690,10 +690,10 @@ fn the_result_name_is_visible_in_ensures_and_its_consequence() {
 
 #[test]
 fn a_labelled_name_is_a_local_of_the_body_and_its_default_sees_no_parameter() {
-    let text = "let zero: I32 be 0i32 endlet\nfn f takes {x: I32} labelled {n: I32 be zero} returns r: I32 do return (I32.add x n) endfn\n";
+    let text = "let zero: I32 be 0i32 endlet\nfn f {x: I32 n: I32 = zero} r: I32 do return (I32.add x n) endfn\n";
     assert_clean(&resolve_main(text));
     let parameter =
-        "fn f takes {x: I32} labelled {n: I32 be x} returns r: I32 do return n endfn\n";
+        "fn f {x: I32 n: I32 = x} r: I32 do return n endfn\n";
     assert_one(
         &resolve_main(parameter),
         C::NameUnknownSymbol,
@@ -706,14 +706,14 @@ fn a_labelled_name_is_a_local_of_the_body_and_its_default_sees_no_parameter() {
 
 #[test]
 fn self_is_unknown_in_a_module_level_callable() {
-    let signature = "fn f takes {s: Self} returns r: I32 do return 0i32 endfn\n";
+    let signature = "fn f {s: Self} r: I32 do return 0i32 endfn\n";
     assert_one(
         &resolve_main(signature),
         C::NameUnknownSymbol,
         span_of(signature, "Self", 0),
         &[],
     );
-    let body = "fn f returns r: I32 do return (Self.make) endfn\n";
+    let body = "fn f {} r: I32 do return (Self.make) endfn\n";
     assert_one(
         &resolve_main(body),
         C::NameUnknownSymbol,
@@ -724,7 +724,7 @@ fn self_is_unknown_in_a_module_level_callable() {
 
 #[test]
 fn self_reaches_the_members_of_its_type() {
-    let text = "type Counter of I32\n  fn zero returns c: Self do return (Self.make) endfn\n  fn make returns c: Self do return (Counter 0i32) endfn\nendtype\n";
+    let text = "type Counter of I32\n  fn zero {} c: Self do return (Self.make) endfn\n  fn make {} c: Self do return (Counter 0i32) endfn\nendtype\n";
     let resolution = resolve_main(text);
     assert_clean(&resolution);
     assert!(has_reference(
@@ -736,7 +736,7 @@ fn self_reaches_the_members_of_its_type() {
 
 #[test]
 fn a_where_operand_is_resolved_in_the_type_scope() {
-    let text = "type Positive of I32\n  where Self.valid\n  fn valid takes {p: I32} returns ok: Bool do return (Ordered.greater p 0i32) endfn\nendtype\n";
+    let text = "type Positive of I32\n  where Self.valid\n  fn valid {p: I32} ok: Bool do return (Ordered.greater p 0i32) endfn\nendtype\n";
     let resolution = resolve_main(text);
     assert_clean(&resolution);
     assert!(has_reference(
@@ -766,7 +766,7 @@ fn a_test_body_is_one_scope() {
 
 #[test]
 fn a_module_value_initializer_sees_the_module_scope_only() {
-    let text = "fn seed returns s: I32 do return 1i32 endfn\nlet limit: I32 be (seed) endlet\n";
+    let text = "fn seed {} s: I32 do return 1i32 endfn\nlet limit: I32 be (seed) endlet\n";
     let resolution = resolve_main(text);
     assert_clean(&resolution);
     assert!(has_reference(
@@ -788,7 +788,7 @@ fn a_long_chain_of_module_values_is_decided_without_host_recursion() {
     }
     text.push_str(&format!("let v{LENGTH}: I32 be 1i32 endlet\n"));
     text.push_str(
-        "fn f takes {x: I32} returns r: I32 do match x case v1 return 1i32 case _ return 0i32 endmatch endfn\n",
+        "fn f {x: I32} r: I32 do match x case v1 return 1i32 case _ return 0i32 endmatch endfn\n",
     );
     let resolution = std::thread::Builder::new()
         .stack_size(256 * 1024)

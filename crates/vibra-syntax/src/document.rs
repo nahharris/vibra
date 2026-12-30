@@ -486,7 +486,7 @@ mod edit_tests {
 
     #[test]
     fn relex_preserves_the_full_parse_and_old_snapshot() {
-        let original = "fn leaf returns r: U64 do return 511u64 endfn\n";
+        let original = "fn leaf {} r: U64 do return 511u64 endfn\n";
         for (from, to, shared) in [
             ("511", "510", true),
             ("511", "123", true),

@@ -7,8 +7,7 @@ use @std.fs.FsPolicy
 use @std.fs.RelativePath
 
 fn rule
-  takes {p: RelativePath}
-  returns policy: FsPolicy
+  {p: RelativePath} policy: FsPolicy
   do
     return (FsPolicy.files prefix = p depth = (FileDepth.tree) actions = [(FileAction.read)])
 endfn

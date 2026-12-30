@@ -61,7 +61,7 @@ fn only_build_requests_the_native_service() {
     let tree = project("interpreter-dispatch");
     tree.write(
         "src/app/math.vib",
-        "fn answer returns n: I32 visibility @public do return 42i32 endfn\n",
+        "fn answer {} n: I32 visibility @public do return 42i32 endfn\n",
     );
     tree.write(
         "tests/math.vib",

@@ -1,6 +1,5 @@
 fn even
-  takes {n: I32}
-  returns r: Bool
+  {n: I32} r: Bool
   do
     match n
       case 0i32
@@ -11,8 +10,7 @@ fn even
 endfn
 
 fn odd
-  takes {n: I32}
-  returns r: Bool
+  {n: I32} r: Bool
   do
     match n
       case 0i32

@@ -1,19 +1,19 @@
 use @std.assert
 
-proc echo takes {x: (List U8)} returns r: (List U8) do
+proc echo {x: (List U8)} r: (List U8) do
   return x
 endproc
 
-fn prepare takes {f: (Proc {(List U8)} (List U8)) x: (List U8)} returns r: (Intent (List U8)) do
+fn prepare {f: (Proc {(List U8)} (List U8)) x: (List U8)} r: (Intent (List U8)) do
   return (f x)
 endfn
 
-fn save takes {x: (List U8)} returns r: (Fn {} (Intent (List U8))) do
+fn save {x: (List U8)} r: (Fn {} (Intent (List U8))) do
   let plan be (prepare echo x) endlet
-  return lambda returns r: (Intent (List U8)) do return plan endlambda
+  return lambda {} r: (Intent (List U8)) do return plan endlambda
 endfn
 
-test "stored" do
+test "stored" {} do
   let getPlan be (save [9u8]) endlet
   let plan be (getPlan) endlet
   let first be await plan endlet

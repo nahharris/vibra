@@ -1,2 +1,2 @@
 type Celsius of F64 endtype
-fn main returns r: Celsius do let f: (Fn {F64} Celsius) be lambda takes {v: F64} returns c: Celsius do return (Celsius v) endlambda endlet return (f 1.0f64) endfn
+fn main {} r: Celsius do let f: (Fn {F64} Celsius) be lambda {v: F64} c: Celsius do return (Celsius v) endlambda endlet return (f 1.0f64) endfn

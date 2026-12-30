@@ -1,6 +1,5 @@
 proc double
-  takes {n: I32}
-  returns twice: I32
+  {n: I32} twice: I32
   visibility @public
   do
     return (I32.add n n)

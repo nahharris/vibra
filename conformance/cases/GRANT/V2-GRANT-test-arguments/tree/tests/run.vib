@@ -5,7 +5,7 @@ use @std.test.TestWorld
 use @std.env.EnvReadArgs
 
 test "arguments"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld EnvReadArgs}
   do
     let {arguments = reader} be await (TestWorld.environment world arguments = ["a" "--" "-b"]) endlet

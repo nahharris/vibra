@@ -9,7 +9,7 @@ use @std.fs.DirWriteText
 use @std.fs.RelativePath
 
 test "sorted"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld DirList DirWriteText}
   do
     let (Result.ok value = last) be (RelativePath ["z.txt"]) endlet

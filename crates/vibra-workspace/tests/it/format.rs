@@ -8,9 +8,9 @@ use vibra_workspace::{Discovery, Expectations, WorkspaceCapture, plan_format};
 
 use crate::support::{LIBRARY, TempDir, link_directory};
 
-const MESSY: &str = "fn  id takes {x:I32} returns r:I32 do return x endfn";
+const MESSY: &str = "fn  id {x:I32} r:I32 do return x endfn";
 const CANONICAL: &str =
-    "fn id\n  takes {x: I32}\n  returns r: I32\n  do\n    return x\nendfn\n";
+    "fn id\n  {x: I32} r: I32\n  do\n    return x\nendfn\n";
 
 fn plan(root: &TempDir, path: &str) -> vibra_workspace::FormatPlan {
     let capture = WorkspaceCapture::capture(root.path(), Discovery::Exact);
@@ -60,7 +60,7 @@ fn a_file_that_is_not_utf8_plans_no_edit() {
     for (path, bytes) in [
         (
             "src/app/main.vib",
-            &b"fn f\xff returns r: I32 do return 1i32 endfn\n"[..],
+            &b"fn f\xff {} r: I32 do return 1i32 endfn\n"[..],
         ),
         ("data.vibon", &b"{name = \"\xff\"}\n"[..]),
     ] {

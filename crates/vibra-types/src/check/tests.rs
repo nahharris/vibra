@@ -199,7 +199,7 @@ fn at(source: &str, needle: &str, nth: usize) -> ByteSpan {
 
 #[test]
 fn the_standard_library_checks_clean() {
-    let result = check_source(SOURCE, "fn main returns r: U8 do return 7u8 endfn\n");
+    let result = check_source(SOURCE, "fn main {} r: U8 do return 7u8 endfn\n");
     assert!(
         !result.has_errors(),
         "{:#?}\nnotes: {:#?}",
@@ -222,7 +222,7 @@ fn the_standard_library_checks_clean() {
 
 #[test]
 fn ambiguous_literal_has_one_note() {
-    let source = "fn main returns r: I32 do let a be 1 endlet return a endfn\n";
+    let source = "fn main {} r: I32 do let a be 1 endlet return a endfn\n";
     let result = check_source(SOURCE, source);
     let diagnostics = result.diagnostics();
     assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
@@ -236,10 +236,10 @@ fn ambiguous_literal_has_one_note() {
 
 #[test]
 fn tail_calls_run_in_constant_depth() {
-    let source = "fn count takes {n: I32 acc: I32} returns r: I32 do \
+    let source = "fn count {n: I32 acc: I32} r: I32 do \
                   if (Equatable.equal n 0i32) do return acc \
                   else return (count (I32.sub n 1i32) (I32.add acc 1i32)) endif endfn\n\
-                  fn main returns r: I32 do return (count 100000i32 0i32) endfn\n";
+                  fn main {} r: I32 do return (count 100000i32 0i32) endfn\n";
     let outcome = interpret_main(source);
     assert!(outcome.is_ok(), "{outcome:?}");
     let Ok(outcome) = outcome else {
@@ -262,7 +262,7 @@ fn tail_calls_run_in_constant_depth() {
 /// each is lowered and none is skipped with a note.
 #[test]
 fn dict_and_list_members_check_clean() {
-    let result = check_source(SOURCE, "fn main returns r: U8 do return 7u8 endfn\n");
+    let result = check_source(SOURCE, "fn main {} r: U8 do return 7u8 endfn\n");
     assert!(!result.has_errors(), "{:#?}", result.diagnostics());
     let names = result
         .functions()
@@ -285,7 +285,7 @@ fn dict_and_list_members_check_clean() {
         );
     }
     assert_eq!(
-        run("fn main returns r: U64 do return (List.length [1i32 2i32]) endfn\n")
+        run("fn main {} r: U64 do return (List.length [1i32 2i32]) endfn\n")
             .as_deref(),
         Ok(value("u64", "2u64").as_str())
     );
@@ -314,15 +314,15 @@ fn lowered(source: &str, name: &str) -> String {
 #[test]
 fn products_lower_operands_in_written_order() {
     let source =
-        "fn main returns r: {a: I32 b: I32} do return {b = 2i32 a = 1i32} endfn\n";
+        "fn main {} r: {a: I32 b: I32} do return {b = 2i32 a = 1i32} endfn\n";
     let body = lowered(source, "main");
     assert!(body.contains("Record([(\"b\", "), "{body}");
     let source = "type P of {a: I32 b: I32} endtype\n\
-                  fn main returns r: P do return (P b = 2i32 a = 1i32) endfn\n";
+                  fn main {} r: P do return (P b = 2i32 a = 1i32) endfn\n";
     let body = lowered(source, "main");
     assert!(body.contains("Record([(\"b\", "), "{body}");
     let source = "type S case c {a: I32 b: I32} endtype\n\
-                  fn main returns r: S do return (S.c b = 2i32 a = 1i32) endfn\n";
+                  fn main {} r: S do return (S.c b = 2i32 a = 1i32) endfn\n";
     let body = lowered(source, "main");
     assert!(body.contains("fields: [(\"b\", "), "{body}");
 }
@@ -333,7 +333,7 @@ fn products_lower_operands_in_written_order() {
 fn constructor_labels_follow_the_shape() {
     let user = "type User of {name: Str id: U64} endtype\n";
     let source =
-        format!("{user}fn f returns r: User do return (User \"Ada\" 1u64) endfn\n");
+        format!("{user}fn f {{}} r: User do return (User \"Ada\" 1u64) endfn\n");
     assert_eq!(
         faults(&source),
         [(
@@ -342,7 +342,7 @@ fn constructor_labels_follow_the_shape() {
         )]
     );
     let source = "type Pair of {I32 Str} endtype\n\
-                  fn f returns r: Pair do return (Pair a = 1i32 b = \"x\") endfn\n";
+                  fn f {} r: Pair do return (Pair a = 1i32 b = \"x\") endfn\n";
     assert_eq!(
         faults(source),
         [
@@ -363,14 +363,14 @@ fn constructor_labels_follow_the_shape() {
 /// written type it is bound to.
 #[test]
 fn type_arguments_from_the_expected_type() {
-    let source = "fn main returns r: (Option I32) do return (none) endfn\n\
-                  fn none(T) returns r: (Option T) do return (Option.none) endfn\n";
+    let source = "fn main {} r: (Option I32) do return (none) endfn\n\
+                  fn none(T) {} r: (Option T) do return (Option.none) endfn\n";
     assert!(run(source).is_ok(), "{:?}", run(source));
-    let source = "fn main returns r: I32 do let f: (Fn {I32} I32) be id endlet return (f 4i32) endfn\n\
-                  fn id(T) takes {x: T} returns r: T do return x endfn\n";
+    let source = "fn main {} r: I32 do let f: (Fn {I32} I32) be id endlet return (f 4i32) endfn\n\
+                  fn id(T) {x: T} r: T do return x endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("i32", "4i32").as_str()));
-    let source = "fn id(T) takes {x: T} returns r: T do return x endfn\n\
-                  fn main returns r: I32 do let f be id endlet return 1i32 endfn\n";
+    let source = "fn id(T) {x: T} r: T do return x endfn\n\
+                  fn main {} r: I32 do let f be id endlet return 1i32 endfn\n";
     assert_eq!(
         faults(source),
         [(DiagnosticCode::TypeAmbiguousInference, at(source, "id", 1))]
@@ -382,7 +382,7 @@ fn type_arguments_from_the_expected_type() {
 #[test]
 fn private_representation_is_visible_in_its_module() {
     let source = "type Token of {id: U64} visibility @public representation @private endtype\n\
-                  fn main returns r: U64 do let t be (Token id = 3u64) endlet return t.id endfn\n";
+                  fn main {} r: U64 do let t be (Token id = 3u64) endlet return t.id endfn\n";
     assert_eq!(run(source).as_deref(), Ok(value("u64", "3u64").as_str()));
 }
 
@@ -414,13 +414,13 @@ fn finite_size_through_collections_and_callables() {
 fn callable_depth_counts_its_parameters() {
     let deepest = format!("{}I32{}", "List(".repeat(63), ")".repeat(63));
     let source =
-        format!("fn f takes {{x: {deepest}}} returns r: I32 do return 1i32 endfn\n");
+        format!("fn f {{x: {deepest}}} r: I32 do return 1i32 endfn\n");
     assert_eq!(
         faults(&source),
         [(DiagnosticCode::TypeDepthExceeded, at(&source, &deepest, 0))]
     );
     let source = format!(
-        "fn f returns r: I32 do let x: {deepest} be [] endlet return 1i32 endfn\n"
+        "fn f {{}} r: I32 do let x: {deepest} be [] endlet return 1i32 endfn\n"
     );
     assert_eq!(faults(&source), []);
 }
@@ -430,13 +430,13 @@ fn callable_depth_counts_its_parameters() {
 /// `after`.
 fn wrapping_chain(count: usize, after: &str) -> String {
     let mut source = format!(
-        "fn main returns r: U8 do let a be w{}(1i32) endlet {after} endfn\n",
+        "fn main {{}} r: U8 do let a be w{}(1i32) endlet {after} endfn\n",
         count - 1
     );
-    source.push_str("fn w0(T) takes {x: T} returns r: U8 do return 0u8 endfn\n");
+    source.push_str("fn w0(T) {x: T} r: U8 do return 0u8 endfn\n");
     for at in 1..count {
         source.push_str(&format!(
-            "fn w{at}(T) takes {{x: T}} returns r: U8 do return w({} [x]) endfn\n",
+            "fn w{at}(T) {{x: T}} r: U8 do return w({} [x]) endfn\n",
             at - 1
         ));
     }
@@ -462,7 +462,7 @@ fn instantiation_depth_is_bounded() {
         );
     }
     let source = format!(
-        "{}fn after returns r: U8 do return 1i32 endfn\n",
+        "{}fn after {{}} r: U8 do return 1i32 endfn\n",
         wrapping_chain(65, "return a")
     );
     assert_eq!(
@@ -482,7 +482,7 @@ fn instantiation_depth_is_bounded() {
 /// refuses one 64 deep at the call that gives it.
 #[test]
 fn recursion_keeps_the_depth_of_its_parameter() {
-    let recursion = "fn f(T) takes {x: T n: I32} returns r: I32 do \
+    let recursion = "fn f(T) {x: T n: I32} r: I32 do \
                      if (Equatable.equal n 0i32) do return n \
                      else return (f x (I32.sub n 1i32)) endif endfn\n";
     let deep = |levels: usize| {
@@ -493,12 +493,12 @@ fn recursion_keeps_the_depth_of_its_parameter() {
         )
     };
     let source = format!(
-        "fn main returns r: I32 do let v: {} be [] endlet return (f v 3i32) endfn\n{recursion}",
+        "fn main {{}} r: I32 do let v: {} be [] endlet return (f v 3i32) endfn\n{recursion}",
         deep(63)
     );
     assert_eq!(run(&source).as_deref(), Ok(value("i32", "0i32").as_str()));
     let source = format!(
-        "fn main returns r: I32 do let v: {} be [] endlet return (f v 3i32) endfn\n{recursion}",
+        "fn main {{}} r: I32 do let v: {} be [] endlet return (f v 3i32) endfn\n{recursion}",
         deep(64)
     );
     assert_eq!(
@@ -515,9 +515,9 @@ fn recursion_keeps_the_depth_of_its_parameter() {
 /// cycle, directly or through a bound's evidence, reports nothing more.
 #[test]
 fn an_expanding_cycle_is_not_also_too_deep() {
-    let source = "fn main returns r: U8 do return (f 1i32) endfn\n\
+    let source = "fn main {} r: U8 do return (f 1i32) endfn\n\
                   fn f(T) takes {x: T} returns r: U8 do return (g [x]) endfn\n\
-                  fn g(U) takes {y: U} returns r: U8 do return (f y) endfn\n";
+                  fn g(U) {y: U} r: U8 do return (f y) endfn\n";
     assert_eq!(
         faults(source),
         [(
@@ -525,7 +525,7 @@ fn an_expanding_cycle_is_not_also_too_deep() {
             at(source, "g([x])", 0)
         )]
     );
-    let source = "fn main returns r: Void do return (Walk.go (Seed 0u8) 1u8) endfn\n\
+    let source = "fn main {} r: Void do return (Walk.go (Seed 0u8) 1u8) endfn\n\
                   interface Walk fn go(T) takes {x: Self item: T} returns r: Void endfn endinterface\n\
                   fn step(W T) takes {w: W item: T} returns r: Void given {W: Walk} do return (Walk.go w item) endfn\n\
                   type Seed of U8\n  impl Walk\n    \
@@ -545,13 +545,13 @@ fn an_expanding_cycle_is_not_also_too_deep() {
 /// parameter bounds what the widened value may hold, at the widening.
 #[test]
 fn widening_instantiates_the_members_it_selects() {
-    let declarations = "interface Grow fn grow takes {x: Self} returns r: U8 endfn endinterface\n\
+    let declarations = "interface Grow fn grow {x: Self} r: U8 endfn endinterface\n\
                         type Box(T) of {item: T}\n  impl Grow\n    \
                         fn grow takes {x: Self} returns r: U8 do let y be [[x]] endlet return 0u8 endfn\n  \
                         endimpl\nendtype\n";
     let program = |levels: usize| {
         format!(
-            "fn main returns r: U8 do let v: {}I32{} be [] endlet \
+            "fn main {{}} r: U8 do let v: {}I32{} be [] endlet \
              let g: Grow be (Box item = v) endlet return (Grow.grow g) endfn\n{declarations}",
             "List(".repeat(levels - 1),
             ")".repeat(levels - 1)
@@ -583,11 +583,11 @@ fn deep(levels: usize) -> String {
 /// following form is still checked.
 #[test]
 fn a_default_member_instantiates_self() {
-    let declarations = "interface Grow fn grow takes {x: Self} returns r: U8 do let y be [[x]] endlet return 0u8 endfn endinterface\n\
+    let declarations = "interface Grow fn grow {x: Self} r: U8 do let y be [[x]] endlet return 0u8 endfn endinterface\n\
                         type Box(T) of {item: T}\n  impl Grow endimpl\nendtype\n";
     let program = |levels: usize, after: &str| {
         format!(
-            "fn main returns r: U8 do let v: {} be [] endlet \
+            "fn main {{}} r: U8 do let v: {} be [] endlet \
              let g: Grow be (Box item = v) endlet {after} endfn\n{declarations}",
             deep(levels)
         )
@@ -595,7 +595,7 @@ fn a_default_member_instantiates_self() {
     let source = program(61, "return Grow.grow(g)");
     assert_eq!(run(&source).as_deref(), Ok(value("u8", "0u8").as_str()));
     let source = format!(
-        "{}fn after returns r: U8 do return 1i32 endfn\n",
+        "{}fn after {{}} r: U8 do return 1i32 endfn\n",
         program(62, "return Grow.grow(g)")
     );
     assert_eq!(
@@ -610,7 +610,7 @@ fn a_default_member_instantiates_self() {
     );
     // A call that selects the implementation gives `Self` too.
     let source = format!(
-        "fn main returns r: U8 do let v: {} be [] endlet return (Grow.grow (Box item = v)) endfn\n{declarations}",
+        "fn main {{}} r: U8 do let v: {} be [] endlet return (Grow.grow (Box item = v)) endfn\n{declarations}",
         deep(62)
     );
     assert_eq!(
@@ -627,11 +627,11 @@ fn a_default_member_instantiates_self() {
 /// makes.
 #[test]
 fn a_default_member_instantiates_its_associated_types() {
-    let declarations = "interface Hold type Item endtype fn hold takes {x: Self} returns r: U8 do let y: (List (List Item)) be [] endlet return 0u8 endfn endinterface\n\
+    let declarations = "interface Hold type Item endtype fn hold {x: Self} r: U8 do let y: (List (List Item)) be [] endlet return 0u8 endfn endinterface\n\
                         type Box of U8\n  impl Hold type Item of ITEM endtype endimpl\nendtype\n";
     let program = |levels: usize| {
         format!(
-            "fn main returns r: U8 do return (Hold.hold (Box 0u8)) endfn\n{}",
+            "fn main {{}} r: U8 do return (Hold.hold (Box 0u8)) endfn\n{}",
             declarations.replace("ITEM", &deep(levels))
         )
     };
@@ -654,10 +654,10 @@ fn a_construction_instantiates_the_invariant() {
     let declarations = "type Flagged(T) of {flag: Bool item: T} \
                         where lambda takes {f: {flag: Bool item: T}} returns ok: Bool do return (keep (Wrap inner = f)) endlambda endtype\n\
                         type Wrap(U) of {inner: U} endtype\n\
-                        fn keep(K) takes {x: K} returns ok: Bool do return true endfn\n";
+                        fn keep(K) {x: K} ok: Bool do return true endfn\n";
     let program = |levels: usize| {
         format!(
-            "fn main returns r: U8 do let v: {} be [] endlet \
+            "fn main {{}} r: U8 do let v: {} be [] endlet \
              let w be (Flagged flag = (Bool.true) item = v) endlet return 0u8 endfn\n{declarations}",
             deep(levels)
         )
@@ -681,14 +681,14 @@ fn a_construction_instantiates_the_invariant() {
 /// function at `Self` bounds the receiver.
 #[test]
 fn an_abstract_default_instantiates_self() {
-    let declarations = "interface Pick fn pick takes {x: Self} labelled {f: (Fn {Self} U8) be wrap} returns r: U8 endfn endinterface\n\
+    let declarations = "interface Pick fn pick {x: Self f: (Fn {Self} U8) = wrap} r: U8 endfn endinterface\n\
                         fn wrap(T) takes {x: T} returns r: U8 do let y be [[x]] endlet return 0u8 endfn\n\
                         type Box(T) of {item: T}\n  impl Pick\n    \
                         fn pick takes {x: Self} labelled {f: (Fn {Self} U8) be wrap} returns r: U8 do return 0u8 endfn\n  \
                         endimpl\nendtype\n";
     let program = |levels: usize| {
         format!(
-            "fn main returns r: U8 do let v: {} be [] endlet return (Pick.pick (Box item = v)) endfn\n{declarations}",
+            "fn main {{}} r: U8 do let v: {} be [] endlet return (Pick.pick (Box item = v)) endfn\n{declarations}",
             deep(levels)
         )
     };
@@ -712,7 +712,7 @@ fn an_abstract_default_instantiates_self() {
 /// call and at a widening.
 #[test]
 fn guards_instantiate_self() {
-    let declarations = "interface Check fn check takes {x: Self} returns r: U8 requires (deep x) endfn endinterface\n\
+    let declarations = "interface Check fn check {x: Self} r: U8 requires (deep x) endfn endinterface\n\
                         fn deep(T) takes {x: T} returns ok: Bool do return (keep (Wrap inner = (Wrap inner = x))) endfn\n\
                         type Wrap(U) of {inner: U} endtype\n\
                         fn keep(K) takes {x: K} returns ok: Bool do return true endfn\n\
@@ -721,7 +721,7 @@ fn guards_instantiate_self() {
                         endimpl\nendtype\n";
     let call = |levels: usize| {
         format!(
-            "fn main returns r: U8 do let v: {} be [] endlet return (Check.check (Box item = v)) endfn\n{declarations}",
+            "fn main {{}} r: U8 do let v: {} be [] endlet return (Check.check (Box item = v)) endfn\n{declarations}",
             deep(levels)
         )
     };
@@ -736,7 +736,7 @@ fn guards_instantiate_self() {
     );
     let widening = |levels: usize| {
         format!(
-            "fn main returns r: U8 do let v: {} be [] endlet let c: Check be (Box item = v) endlet return 0u8 endfn\n{declarations}",
+            "fn main {{}} r: U8 do let v: {} be [] endlet let c: Check be (Box item = v) endlet return 0u8 endfn\n{declarations}",
             deep(levels)
         )
     };
@@ -755,14 +755,14 @@ fn guards_instantiate_self() {
 /// satisfies the bound and instantiates its members, at the written type.
 #[test]
 fn a_written_bound_instantiates_the_implementation() {
-    let declarations = "interface Grow fn grow takes {x: Self} returns r: U8 endfn endinterface\n\
+    let declarations = "interface Grow fn grow {x: Self} r: U8 endfn endinterface\n\
                         type Box(E) of {item: E}\n  impl Grow\n    \
                         fn grow takes {x: Self} returns r: U8 do let y be [[[x]]] endlet return 0u8 endfn\n  \
                         endimpl\nendtype\n\
                         type Holder(T) of {item: T} given {T: Grow} endtype\n";
     let program = |levels: usize| {
         format!(
-            "fn main returns r: U8 do let h: (List (Holder (Box {}))) be [] endlet return 0u8 endfn\n{declarations}",
+            "fn main {{}} r: U8 do let h: (List (Holder (Box {}))) be [] endlet return 0u8 endfn\n{declarations}",
             deep(levels)
         )
     };
@@ -785,7 +785,7 @@ fn a_written_bound_instantiates_the_implementation() {
 /// application, and each is a checked edge there.
 #[test]
 fn the_facts_hooks_see_every_choice() -> Result<(), String> {
-    let source = "interface Sized\n  fn size takes {value: Self} returns r: I32 endfn\nendinterface\ntype Small of I32\n  impl Sized\n    fn size takes {value: Self} returns r: I32 do return 1i32 endfn\n  endimpl\nendtype\ntype Flag of Bool\n  impl Sized\n    fn size takes {value: Self} returns r: I32 do return 2i32 endfn\n  endimpl\nendtype\ntype Pair(A B) of {a: A b: B} given {A: Sized B: Sized}\n  impl Sized\n    fn size takes {value: Self} returns r: I32 do return 3i32 endfn\n  endimpl\nendtype\nfn main returns r: I32 do return (Sized.size (Pair a = (Small 4i32) b = (Flag true))) endfn\n";
+    let source = "interface Sized\n  fn size {value: Self} r: I32 endfn\nendinterface\ntype Small of I32\n  impl Sized\n    fn size {value: Self} r: I32 do return 1i32 endfn\n  endimpl\nendtype\ntype Flag of Bool\n  impl Sized\n    fn size {value: Self} r: I32 do return 2i32 endfn\n  endimpl\nendtype\ntype Pair(A B) of {a: A b: B} given {A: Sized B: Sized}\n  impl Sized\n    fn size {value: Self} r: I32 do return 3i32 endfn\n  endimpl\nendtype\nfn main {} r: I32 do return (Sized.size (Pair a = (Small 4i32) b = (Flag true))) endfn\n";
     let (result, choices) =
         super::facts::observe::choices(|| check_source(SOURCE, source));
     assert!(

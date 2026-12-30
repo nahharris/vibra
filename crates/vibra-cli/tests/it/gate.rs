@@ -557,8 +557,8 @@ fn showing_exhausted_shared_limit() {
 /// `DirList.entries` without `DirList` in its row.
 #[test]
 fn rejection_operation_outside_a_ceiling() {
-    let old = "  returns names: Result(List(Str) FsError)\n  performs {DirList}\n";
-    let new = "  returns names: Result(List(Str) FsError)\n";
+    let old = "  {} names: Result(List(Str) FsError)\n  performs {DirList}\n";
+    let new = "  {} names: Result(List(Str) FsError)\n";
     let tree = variant("outside-ceiling", &[("src/gate/tally.vib", old, new)]);
     let (code, source, start, end) = one_error(tree.path());
     assert_eq!(code, "@effect.outsideCeiling");

@@ -11,16 +11,14 @@ type LogDir of DirWriteText
 endtype
 
 fn wrap
-  takes {writer: DirWriteText}
-  returns dir: LogDir
+  {writer: DirWriteText} dir: LogDir
   visibility @public
   do
     return (LogDir writer)
 endfn
 
 proc append
-  takes {dir: LogDir at: RelativePath text: Str}
-  returns outcome: (Result Void FsError)
+  {dir: LogDir at: RelativePath text: Str} outcome: (Result Void FsError)
   performs {DirWriteText}
   visibility @public
   do

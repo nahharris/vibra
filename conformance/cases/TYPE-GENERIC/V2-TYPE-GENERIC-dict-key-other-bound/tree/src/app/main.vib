@@ -1,6 +1,5 @@
 fn one(K V)
-  takes {key: K value: V}
-  returns n: I32
+  {key: K value: V} n: I32
   given {K: Equatable}
   do
     let single be [key = value] endlet

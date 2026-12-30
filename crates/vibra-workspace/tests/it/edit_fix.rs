@@ -265,7 +265,7 @@ fn the_assert_import_is_inserted_in_sorted_position() {
     let tree = case_tree(IMPORT);
     tree.write(
         "src/app/main.vib",
-        "fn one\n  returns r: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n",
+        "fn one\n  {} r: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n",
     );
     tree.write(
         "tests/smoke.vib",

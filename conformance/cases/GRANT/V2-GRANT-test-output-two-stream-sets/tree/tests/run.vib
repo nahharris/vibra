@@ -5,7 +5,7 @@ use @std.test.TestWorld
 use @std.io.StdoutText
 
 test "two sets"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld StdoutText}
   do
     let {stdoutText = first} be await (TestWorld.streams world) endlet

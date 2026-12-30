@@ -1,17 +1,15 @@
-fn main returns r: Void do return (Walk.go (Seed 0u8) 1u8) endfn
+fn main {} r: Void do return (Walk.go (Seed 0u8) 1u8) endfn
 
 interface Walk
   fn go(T)
-    takes {x: Self item: T}
-    returns r: Void
+    {x: Self item: T} r: Void
   endfn
 endinterface
 
 type Seed of U8
   impl Walk
     fn go(T)
-      takes {x: Self item: T}
-      returns r: Void
+      {x: Self item: T} r: Void
       do
         let w: Walk be x endlet
         return (Walk.go w [item])

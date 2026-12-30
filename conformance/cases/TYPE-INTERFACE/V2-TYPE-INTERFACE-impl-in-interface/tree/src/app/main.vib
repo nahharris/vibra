@@ -1,21 +1,18 @@
 use @app.temp.Celsius
 
 fn show
-  takes {c: Celsius}
-  returns text: Str
+  {c: Celsius} text: Str
   do
     return (Printable.render c)
 endfn
 
 interface Printable
   fn render
-    takes {value: Self}
-    returns text: Str
+    {value: Self} text: Str
   endfn
   impl Celsius
     fn render
-      takes {value: Self}
-      returns text: Str
+      {value: Self} text: Str
       do
         return "warm"
     endfn

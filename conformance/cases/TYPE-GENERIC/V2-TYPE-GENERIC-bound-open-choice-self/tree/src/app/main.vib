@@ -1,8 +1,7 @@
-fn main returns r: I32 do return 1i32 endfn
+fn main {} r: I32 do return 1i32 endfn
 
 fn needsU8(S)
-  takes {x: S}
-  returns r: Void
+  {x: S} r: Void
   given {S: (Source Item = U8)}
   do
     return void
@@ -11,12 +10,10 @@ endfn
 interface Source
   type Item endtype
   fn first
-    takes {value: Self}
-    returns item: Item
+    {value: Self} item: Item
   endfn
   fn check
-    takes {value: Self}
-    returns r: Void
+    {value: Self} r: Void
     do
       return (needsU8 value)
   endfn

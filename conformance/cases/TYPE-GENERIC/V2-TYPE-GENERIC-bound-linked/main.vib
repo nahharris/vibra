@@ -1,8 +1,7 @@
-fn main returns r: (Option I32) do return (largest [3i32 1i32 2i32]) endfn
+fn main {} r: (Option I32) do return (largest [3i32 1i32 2i32]) endfn
 
 fn largest(T I)
-  takes {items: I}
-  returns r: (Option T)
+  {items: I} r: (Option T)
   given {T: Ordered I: (Iter Item = T)}
   do
     match (Iter.next items)
@@ -14,8 +13,7 @@ fn largest(T I)
 endfn
 
 fn largestFrom(T I)
-  takes {best: T items: I}
-  returns r: T
+  {best: T items: I} r: T
   given {T: Ordered I: (Iter Item = T)}
   do
     match (Iter.next items)

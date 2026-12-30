@@ -21,12 +21,12 @@ effects = [@std.io.StdoutText] grants = [@notes.reader = {provider = @host.io.st
 resource = {kind = @processStream} after = []}]}] \
 dependencies = [\"money\" = {kind = @path path = \"money\"}]}";
 
-pub(crate) const MAIN: &str = "fn main returns r: I32 do\n  return 0i32\nendfn\n";
+pub(crate) const MAIN: &str = "fn main {} r: I32 do\n  return 0i32\nendfn\n";
 
 pub(crate) const MATH: &str = "use @money.cents as str enduse\n\n\
-fn double takes {x: I32} returns r: I32 do\n  return (I32.add x x)\nendfn\n";
+fn double {x: I32} r: I32 do\n  return (I32.add x x)\nendfn\n";
 
-pub(crate) const MODEL: &str = "interface Printable\n  fn render takes {value: Self} returns text: Str endfn\n\
+pub(crate) const MODEL: &str = "interface Printable\n  fn render {value: Self} text: Str endfn\n\
 endinterface\n\ntype User of {name: Str}\n  impl Printable\n    \
 fn render takes {value: Self} returns text: Str do\n      return value.name\n    \
 endfn\n  endimpl\nendtype\n";
@@ -37,7 +37,7 @@ pub(crate) const TESTS: &str =
 pub(crate) const MONEY: &str = "{format = @project.v2 package = {name = \"money\" version = \"0.1.0\"} \
 targets = [{name = @money kind = @lib root = \"src/money\"}] dependencies = [=]}";
 
-pub(crate) const CENTS: &str = "fn cents returns r: I32 do\n  return 100i32\nendfn\n";
+pub(crate) const CENTS: &str = "fn cents {} r: I32 do\n  return 100i32\nendfn\n";
 
 /// Tree `T` of the step's matrix, with `extra` files beside it.
 pub(crate) fn tree(label: &str, extra: &[(&str, &str)]) -> TempDir {
@@ -217,7 +217,7 @@ fn each_part_is_a_key_at_its_node() {
         &capture,
         "@app.math.double.returns",
         math,
-        span_of(MATH, "returns r: I32", None),
+        span_of(MATH, "{} r: I32", None),
         SlotKind::Section("returns"),
     );
     expect(
@@ -229,7 +229,7 @@ fn each_part_is_a_key_at_its_node() {
     );
     // An absent section: the empty span after the last written section
     // that precedes it, `returns`.
-    let after_returns = span_of(MATH, "returns r: I32", None).end();
+    let after_returns = span_of(MATH, "{} r: I32", None).end();
     expect(
         &capture,
         "@app.math.double.requires",
@@ -421,7 +421,7 @@ fn directories_and_modules_to_create_come_from_the_captured_layout() {
 
 /// The module of a written plan that left two bindings `str`.
 pub(crate) const TWO: &str = "use @money.cents as str enduse\n\n\
-fn str returns r: I32 do\n  return 1i32\nendfn\n";
+fn str {} r: I32 do\n  return 1i32\nendfn\n";
 
 /// Q42, Q48: candidates are built from syntax in source order; an integer
 /// below 2^64, whatever its suffix, after several candidates is the
@@ -484,7 +484,7 @@ fn the_ordinal_settles_a_candidate_set_from_syntax() {
 const SHOW: &str = "interface Show\n  type doc endtype\nendinterface\n";
 
 /// A module whose reader recovered a declaration named `do`.
-const RECOVERED: &str = "fn do returns r: I32 do\n  return 2i32\nendfn\n";
+const RECOVERED: &str = "fn do {} r: I32 do\n  return 2i32\nendfn\n";
 
 /// Q48: at a module a reserved word is a word, so it selects the recovered
 /// declaration; at a declaration a section and a recovered member of one

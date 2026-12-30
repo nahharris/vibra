@@ -2,6 +2,6 @@ use @std.fs
 
 use @std.fs.DirReadText
 
-proc copy returns r: I32 performs {DirReadText} do
+proc copy {} r: I32 performs {DirReadText} do
   return 0i32
 endproc

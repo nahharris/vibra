@@ -1,4 +1,4 @@
 interface P
   type Item endtype
-  fn render takes {value: Self} returns t: Str endfn
+  fn render {value: Self} t: Str endfn
 endinterface

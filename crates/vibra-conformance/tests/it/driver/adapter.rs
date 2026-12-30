@@ -45,7 +45,7 @@ impl Fixture {
         let binary = target(
             &project("", "[=]"),
             "use @std.process.ExitCode
-        proc main returns code: ExitCode do return (ExitCode 0u8) endproc",
+        proc main {} code: ExitCode do return (ExitCode 0u8) endproc",
         );
         let source =
             archive(ArchiveProfile::Harness).expect("NOT RUN: build harness first");

@@ -214,14 +214,14 @@ fn calling(name: &str, argument: &str, rest: &str) -> String {
 /// through a bound, which no name of the call spells.
 const SHOWN: &str = "interface Display\n  fn render\n    takes {value: Self}\n    \
      returns text: Str\n  endfn\n  impl I32\n    fn render\n      takes {value: Self}\n      \
-     returns text: Str\n      do\n        return \"i32\"\n    endfn\n  endimpl\n\
+     {} text: Str\n      do\n        return \"i32\"\n    endfn\n  endimpl\n\
      endinterface\n\nfn show(T)\n  takes {x: T}\n  given {T: Display}\n  \
      returns text: Str\n  do\n    return (Display.render x)\nendfn\n\n\
-     fn caller\n  returns text: Str\n  do\n    return (show 1i32)\nendfn\n";
+     fn caller\n  {} text: Str\n  do\n    return (show 1i32)\nendfn\n";
 
 /// Two functions, each of which reaches the other.
-const RECURSIVE: &str = "fn ping takes {n: I32} returns r: I32 do return (pong n) endfn\n\n\
-     fn pong takes {n: I32} returns r: I32 do return (ping n) endfn\n";
+const RECURSIVE: &str = "fn ping {n: I32} r: I32 do return (pong n) endfn\n\n\
+     fn pong {n: I32} r: I32 do return (ping n) endfn\n";
 
 /// The closure holds the entry, what it names in its module, and what those
 /// name in the library, each with both identities. The binding of a grant
@@ -418,7 +418,7 @@ fn a_recursive_group_is_listed_whole_under_one_witness() {
 #[test]
 fn an_unselected_neighbour_moves_the_identity_and_not_the_evidence() {
     let unused = |value: u8| {
-        format!("{SOURCE}\nfn unused returns value: U8 do return {value}u8 endfn\n")
+        format!("{SOURCE}\nfn unused {{}} value: U8 do return {value}u8 endfn\n")
     };
     let first = fixture(PROJECT, &unused(1));
     let second = fixture(PROJECT, &unused(2));
@@ -436,12 +436,12 @@ fn an_unselected_neighbour_moves_the_identity_and_not_the_evidence() {
         &project,
         &[
             (MAIN, SOURCE),
-            (helper, "fn one returns n: U8 do return 1u8 endfn\n"),
+            (helper, "fn one {} n: U8 do return 1u8 endfn\n"),
         ],
     );
     let before = build(&tree);
     // Its body does not check, and the check of `@app` does not cover it.
-    tree.write(helper, "fn one returns n: U8 do return \"text\" endfn\n");
+    tree.write(helper, "fn one {} n: U8 do return \"text\" endfn\n");
     let after = build(&tree);
     assert_ne!(before.0, after.0);
     assert_eq!(before.1, after.1);
@@ -453,7 +453,7 @@ fn an_unselected_neighbour_moves_the_identity_and_not_the_evidence() {
 fn the_closure_crosses_a_dependency() {
     const LIB: &str = r#"{format = @project.v2 package = {name = "pair" version = "0.1.0"} targets = [{name = @pair kind = @lib root = "src"}] dependencies = [=]}"#;
     const VALUE: &str =
-        "fn value returns n: U8 visibility @public do return 0u8 endfn\n";
+        "fn value {} n: U8 visibility @public do return 0u8 endfn\n";
     let project = PROJECT.replace(
         "dependencies = [=]",
         r#"dependencies = ["pair" = {kind = @path path = "deps/pair"}]"#,
@@ -463,7 +463,7 @@ fn the_closure_crosses_a_dependency() {
         calling(
             "used",
             "",
-            "fn used returns n: U8 do return (imported.value) endfn\n"
+            "fn used {} n: U8 do return (imported.value) endfn\n"
         )
     );
     let tree = TempDir::project(
@@ -473,7 +473,7 @@ fn the_closure_crosses_a_dependency() {
             (MAIN, &main),
             (
                 "deps/pair/src/imported.vib",
-                "use @pair.reached\nfn value returns n: U8 visibility @public do return reached.value() endfn\n",
+                "use @pair.reached\nfn value {} n: U8 visibility @public do return reached.value() endfn\n",
             ),
             ("deps/pair/src/reached.vib", VALUE),
             ("deps/pair/src/unimported.vib", VALUE),
@@ -545,7 +545,7 @@ fn the_approval_of_the_target_alone_is_stated() {
             (MAIN, SOURCE),
             (
                 "src/other/main.vib",
-                "use @std.process.ExitCode\nproc main takes {} returns code: ExitCode performs {} do return ExitCode(0u8) endproc\n",
+                "use @std.process.ExitCode\nproc main {} code: ExitCode performs {} do return ExitCode(0u8) endproc\n",
             ),
         ],
     );
@@ -580,7 +580,7 @@ fn the_approval_of_the_target_alone_is_stated() {
     // A new pinned file voids the approval, and the build still states it.
     tree.write(
         "tests/support.vib",
-        "fn value returns n: U8 visibility @public do return 0u8 endfn\n",
+        "fn value {} n: U8 visibility @public do return 0u8 endfn\n",
     );
     let (_, stale) = build(&tree);
     assert_eq!(stale.approval, stated(ApprovalStatus::Stale));

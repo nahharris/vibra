@@ -1,8 +1,7 @@
 use @app.model.Shown
 
 fn render(T)
-  takes {value: T}
-  returns code: U8
+  {value: T} code: U8
   given {T: Shown}
   do
     return (Shown.show value)

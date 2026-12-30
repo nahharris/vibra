@@ -301,7 +301,7 @@ fn floats_at_their_exceptional_values_through_every_row() {
     ];
     for (ty, expr, expected) in cases {
         agrees(
-            &format!("fn sample returns r: {ty} do return {expr} endfn"),
+            &format!("fn sample {{}} r: {ty} do return {expr} endfn"),
             expected,
         );
     }
@@ -313,19 +313,19 @@ fn floats_at_their_exceptional_values_through_every_row() {
 #[test]
 fn the_text_and_character_rows_lower_and_run() {
     agrees(
-        "fn sample returns r: Str do let text: Str be (From.convert 1.5f64) endlet return text endfn",
+        "fn sample {} r: Str do let text: Str be (From.convert 1.5f64) endlet return text endfn",
         Value::Str("1.5".to_owned()),
     );
     agrees(
-        "fn sample returns r: Str do let text: Str be (From.convert -128i8) endlet return text endfn",
+        "fn sample {} r: Str do let text: Str be (From.convert -128i8) endlet return text endfn",
         Value::Str("-128".to_owned()),
     );
     agrees(
-        "fn sample returns r: Char do return 'a' endfn",
+        "fn sample {} r: Char do return 'a' endfn",
         Value::Char('a'),
     );
     agrees(
-        "fn sample returns r: U32 do return (Char.toU32 '\\u{10FFFF}') endfn",
+        "fn sample {} r: U32 do return (Char.toU32 '\\u{10FFFF}') endfn",
         Value::U32(0x10_FFFF),
     );
 }
@@ -470,21 +470,21 @@ fn integers_at_their_limits_through_every_row() {
 
         let (expr, expected) = rows.remove(0);
         agrees(
-            &format!("fn sample returns r: {ty} do return {expr} endfn"),
+            &format!("fn sample {{}} r: {ty} do return {expr} endfn"),
             expected,
         );
         let mut source = String::new();
         let mut calls = Vec::new();
         let mut values = Vec::new();
         for (i, (expr, expected)) in rows.into_iter().enumerate() {
-            writeln!(source, "fn row{i} returns r: {ty} do return {expr} endfn")
+            writeln!(source, "fn row{i} {{}} r: {ty} do return {expr} endfn")
                 .unwrap();
             calls.push(format!("row{i}()"));
             values.push(expected);
         }
         write!(
             source,
-            "fn sample returns r: (List {ty}) do return [{}] endfn",
+            "fn sample {} r: (List {ty}) do return [{}] endfn",
             calls.join(" ")
         )
         .unwrap();
@@ -495,7 +495,7 @@ fn integers_at_their_limits_through_every_row() {
 #[test]
 fn divergence_only_continuing_arms_supply_a_value() {
     let program = agrees(
-        "fn spin returns r: Never do return (spin) endfn
+        "fn spin {} r: Never do return (spin) endfn
          fn sample returns r: U8 ensures false else 9u8 do
            let x be if false do (spin) else 3u8 endif endlet
            return x
@@ -526,7 +526,7 @@ fn divergence_only_continuing_arms_supply_a_value() {
 #[test]
 fn divergence_omits_the_guard_when_no_arm_returns_a_candidate() {
     let (_, checked) = checked(
-        "fn spin returns r: Never do return (spin) endfn
+        "fn spin {} r: Never do return (spin) endfn
          fn sample returns r: U8 ensures false else 9u8 do
            if true do (spin) else (spin) endif
          endfn",
@@ -551,7 +551,7 @@ fn divergence_omits_the_guard_when_no_arm_returns_a_candidate() {
 #[test]
 fn divergence_skips_the_never_arm_when_projecting_a_pattern() {
     agrees(
-        "fn spin returns r: Never do return (spin) endfn
+        "fn spin {} r: Never do return (spin) endfn
          fn sample returns r: U8 do
            let (Option.some value = x) be if false do (spin) else (Option.some value = 8u8) endif
            else return 0u8 endlet
@@ -563,11 +563,11 @@ fn divergence_skips_the_never_arm_when_projecting_a_pattern() {
 
 #[test]
 fn divergence_preflight_visits_a_cold_callee() {
-    let source = "fn spin returns r: Never do
+    let source = "fn spin {} r: Never do
            $REFUSED
            return (spin)
          endfn
-         fn sample returns r: U8 do if true do return 2u8 else (spin) endif endfn";
+         fn sample {} r: U8 do if true do return 2u8 else (spin) endif endfn";
     assert_eq!(super::refusal_in(source), form::OTHER_LITERAL);
 }
 
@@ -581,7 +581,7 @@ fn propagation_rejects_unknown_tags_and_missing_payloads() {
         ("Result(U8 U8)", "Result.err(error: 7u8)", 1),
     ] {
         let source = format!(
-            "fn sample returns r: {ty} do let x: {ty} be {constructor} endlet
+            "fn sample {{}} r: {ty} do let x: {ty} be {constructor} endlet
              let _ be try x endlet return x endfn"
         );
         let (_, checked) = checked(&source);
@@ -667,7 +667,7 @@ fn atom_constants_keep_the_checked_value_part() {
         (r#"@a."B""#, r#"a."B""#),
     ] {
         let source = format!(
-            "fn sample returns r: Atom do let x be {literal} endlet return x endfn"
+            "fn sample {{}} r: Atom do let x be {literal} endlet return x endfn"
         );
         let code = agrees(&source, Value::Atom(expected.into()));
         assert_eq!(
@@ -718,10 +718,10 @@ fn values_alone_and_nested() {
             ""
         };
         let source =
-            format!("{imports}\nfn sample returns r: {ty} do return {expr} endfn");
+            format!("{imports}\nfn sample {{}} r: {ty} do return {expr} endfn");
         agrees(&source, expected.clone());
-        let source = format!("{imports}\nfn hold takes {{x: {ty}}} returns r: (List {ty}) do return [x x] endfn
-            fn sample returns r: (List {ty}) do let x: {ty} be {expr} endlet return (hold x) endfn");
+        let source = format!("{imports}\nfn hold {{x: {ty}}} r: (List {ty}) do return [x x] endfn
+            fn sample {} r: (List {ty}) do let x: {ty} be {expr} endlet return (hold x) endfn");
         agrees(&source, Value::List(vec![expected.clone(), expected]));
         let negative = source.replace(
             "do return [x x]",
@@ -734,17 +734,17 @@ fn values_alone_and_nested() {
 #[test]
 fn an_if_checks_both_edges_but_runs_only_one() {
     agrees(
-        "fn sample returns r: Str do
+        "fn sample {} r: Str do
         if false do return \"wrong\" endif
         return if true do block let x be \"yes\" endlet x endblock else \"no\" endif endfn",
         Value::Str("yes".into()),
     );
     agrees(
-        "fn sample returns r: U8 do
+        "fn sample {} r: U8 do
         if false do return 1u8 else return 2u8 endif endfn",
         Value::U8(2),
     );
-    let source = "fn sample returns r: U8 do return if true do 1u8 else
+    let source = "fn sample {} r: U8 do return if true do 1u8 else
         block $REFUSED 3u8 endblock endif endfn";
     assert_eq!(super::refusal_in(source), form::OTHER_LITERAL);
 }
@@ -752,8 +752,8 @@ fn an_if_checks_both_edges_but_runs_only_one() {
 #[test]
 fn tail_transfer_has_constant_space() {
     let (_, checked) = checked(
-        "fn spin takes {x: U8} returns r: U8 do return (spin x) endfn
-        fn sample returns r: U8 do return (spin 1u8) endfn",
+        "fn spin {x: U8} r: U8 do return (spin x) endfn
+        fn sample {} r: U8 do return (spin 1u8) endfn",
     );
     let program = lower(&checked).unwrap();
     for function in &program.functions {
@@ -785,8 +785,8 @@ fn tail_transfer_has_constant_space() {
 #[test]
 fn a_packed_wrapper_pattern_in_a_callee_unpacks_the_text() {
     agrees(
-        "fn select takes {x: Str} returns r: U8 do return match x case (Str []) 0u8 case (Str ['a' _]) 1u8 case _ 2u8 endmatch endfn
-        fn sample returns r: U8 do return (U8.add (select \"ab\") (U8.add (select \"\") (select \"b\"))) endfn",
+        "fn select {x: Str} r: U8 do return match x case (Str []) 0u8 case (Str ['a' _]) 1u8 case _ 2u8 endmatch endfn
+        fn sample {} r: U8 do return (U8.add (select \"ab\") (U8.add (select \"\") (select \"b\"))) endfn",
         Value::U8(3),
     );
 }
@@ -807,7 +807,7 @@ type Tag case one {item: U8} endtype
 fn id takes {n: U8} returns r: U8 do return n endfn
 fn maybe takes {n: U8} returns r: (Option U8) do return (Option.some value = n) endfn
 fn absent returns r: (Option U8) do return (Option.none) endfn
-fn leaf returns r: U8 do return 19u8 endfn";
+fn leaf {} r: U8 do return 19u8 endfn";
 
 fn both(source: &str, expected: Value) -> Program {
     let positive = format!("{CORE}\n{source}");
@@ -846,7 +846,7 @@ fn forms_in_each_position() {
         both(
             &format!(
                 "let answer: U8 be (leaf) endlet
-                fn sample returns r: (List U8) do return [{argument}] endfn"
+                fn sample {} r: (List U8) do return [{argument}] endfn"
             ),
             Value::List(vec![Value::U8(19)]),
         );
@@ -854,7 +854,7 @@ fn forms_in_each_position() {
             let expr = inner.replace('N', "Inner").replace('$', "leaf()");
             let argument = outer.replace('N', "Outer").replace('$', &expr);
             both(
-                &format!("fn sample returns r: (List U8) do return [{argument}] endfn"),
+                &format!("fn sample {{}} r: (List U8) do return [{argument}] endfn"),
                 Value::List(vec![Value::U8(19)]),
             );
         }
@@ -889,7 +889,7 @@ fn call_positions_and_fallback() {
         ),
     ] {
         let program = both(
-            &format!("fn sample returns r: U8 do {body} endfn"),
+            &format!("fn sample {{}} r: U8 do {body} endfn"),
             Value::U8(expected),
         );
         let transfers = program.functions[0]
@@ -958,12 +958,12 @@ fn checked_boolean_literals_and_prelude_values() {
             compare(&mut ctx, &Value::bool(b));
         }
         agrees(
-            &format!("fn sample returns r: Bool do return {b} endfn"),
+            &format!("fn sample {{}} r: Bool do return {b} endfn"),
             Value::bool(b),
         );
     }
     agrees(
-        "fn sample returns r: (List Bool) do return [true false] endfn",
+        "fn sample {} r: (List Bool) do return [true false] endfn",
         Value::List(vec![Value::bool(true), Value::bool(false)]),
     );
 }
@@ -988,7 +988,7 @@ fn two_reads_enter_one_initializer() {
     let program = both(
         "let unused: U8 be 0u8 endlet
         let answer: U8 be (leaf) endlet
-        fn sample returns r: (List U8) do return [answer answer] endfn",
+        fn sample {} r: (List U8) do return [answer answer] endfn",
         Value::List(vec![Value::U8(19), Value::U8(19)]),
     );
     let [initializer] = program.globals.as_slice() else {
@@ -1084,7 +1084,7 @@ fn nested_case_tests_share_a_fallback() {
         ("Option.some(value: Option.none())", 3),
         ("Option.some(value: Option.some(value: 29u8))", 29),
     ] {
-        agrees(&format!("fn get returns r: (Option (Option U8)) do return {expr} endfn
+        agrees(&format!("fn get {{}} r: (Option (Option U8)) do return {expr} endfn
             fn sample returns r: U8 do
                 let (Option.some value = (Option.some value = n)) be (get) else return 3u8 endlet
                 return n endfn"), Value::U8(expected));
@@ -1095,7 +1095,7 @@ fn nested_case_tests_share_a_fallback() {
 fn static_contract_reaches_only_u8_equality() {
     use vibra_ir::Body;
     let (_, program) =
-        checked("fn sample returns r: Bool do return (Equatable.equal 0u8 0u8) endfn");
+        checked("fn sample {} r: Bool do return (Equatable.equal 0u8 0u8) endfn");
     let functions = program.module_set().functions();
     let index = |name| functions.iter().position(|f| f.name == name).unwrap();
     let reached = program.reachable();
@@ -1110,7 +1110,7 @@ fn static_contract_reaches_only_u8_equality() {
     for (right, expected) in [(0, true), (1, false)] {
         let lowered = agrees(
             &format!(
-                "fn sample returns r: Bool do return (Equatable.equal 0u8 {right}u8) endfn"
+                "fn sample {{}} r: Bool do return (Equatable.equal 0u8 {right}u8) endfn"
             ),
             Value::bool(expected),
         );
@@ -1152,13 +1152,13 @@ fn dynamic_contract_reaches_implementations_and_default() {
           fn get takes {x: Self} returns r: U8 do return 2u8 endfn
         endimpl endtype";
     for header in [
-        "fn readValue(T) takes {x: T} returns r: U8 given {T: Read}",
-        "fn readValue takes {x: Read} returns r: U8",
+        "fn readValue(T) {x: T} r: U8 given {T: Read}",
+        "fn readValue {x: Read} r: U8",
     ] {
         let (_, program) = checked(&format!(
             "{declarations}
             {header} do let _ be Read.extra(x) endlet return Read.get(x) endfn
-            fn sample returns r: U8 do return readValue(Box(1u8)) endfn"
+            fn sample {} r: U8 do return readValue(Box(1u8)) endfn"
         ));
         let reached = program.reachable();
         let set = program.module_set();
@@ -1181,7 +1181,7 @@ fn dynamic_contract_reaches_implementations_and_default() {
     }
     let source = format!(
         "{declarations}
-        fn sample returns r: U8 do return (Read.extra (Box 1u8)) endfn"
+        fn sample {} r: U8 do return (Read.extra (Box 1u8)) endfn"
     );
     let program = agrees(&source, Value::U8(0));
     assert_eq!(program.functions.len(), 2);
@@ -1193,29 +1193,29 @@ fn reductions_follow_only_the_selected_checked_nodes() {
     for (source, count) in [
         // Return, If, condition, selected literal.
         (
-            "fn sample returns r: U8 do return if (Bool.true) do 1u8 else 2u8 endif endfn",
+            "fn sample {} r: U8 do return if (Bool.true) do 1u8 else 2u8 endif endfn",
             4,
         ),
         // Two reads of the same global enter its initializer only once.
         (
-            "fn sample returns r: U8 do return if true do if true do 1u8 else 2u8 endif else 3u8 endif endfn",
+            "fn sample {} r: U8 do return if true do if true do 1u8 else 2u8 endif else 3u8 endif endfn",
             7,
         ),
         // Return, call, callee Return and Variable. The literal default is installed.
         (
-            "fn pick labelled {n: U8 be 7u8} returns r: U8 do return n endfn
-          fn sample returns r: U8 do return (pick) endfn",
+            "fn pick {n: U8 = 7u8} r: U8 do return n endfn
+          fn sample {} r: U8 do return (pick) endfn",
             4,
         ),
         // The explicit operand costs one more.
         (
-            "fn pick labelled {n: U8 be 7u8} returns r: U8 do return n endfn
-          fn sample returns r: U8 do return (pick n = 3u8) endfn",
+            "fn pick {n: U8 = 7u8} r: U8 do return n endfn
+          fn sample {} r: U8 do return (pick n = 3u8) endfn",
             5,
         ),
         // Let, literal, Return, WidenAtom and the variable it widens.
         (
-            "fn sample returns r: Atom do let x be @a endlet return x endfn",
+            "fn sample {} r: Atom do let x be @a endlet return x endfn",
             5,
         ),
     ] {
@@ -1242,18 +1242,18 @@ fn reductions_follow_only_the_selected_checked_nodes() {
 #[test]
 fn omitted_and_supplied_labelled_defaults() {
     agrees(
-        "fn pick labelled {n: U8 be 7u8} returns r: U8 do return n endfn
-         fn sample returns r: U8 do return (pick) endfn",
+        "fn pick {n: U8 = 7u8} r: U8 do return n endfn
+         fn sample {} r: U8 do return (pick) endfn",
         Value::U8(7),
     );
     agrees(
-        "fn pick labelled {n: U8 be 7u8} returns r: U8 do return n endfn
-         fn sample returns r: U8 do return (pick n = 3u8) endfn",
+        "fn pick {n: U8 = 7u8} r: U8 do return n endfn
+         fn sample {} r: U8 do return (pick n = 3u8) endfn",
         Value::U8(3),
     );
     agrees(
-        "fn pad takes {s: U8} labelled {width: U8 be 4u8} returns r: U8 do return width endfn
-         fn sample returns r: U8 do return (pad width = 2u8 1u8) endfn",
+        "fn pad {s: U8 width: U8 = 4u8} r: U8 do return width endfn
+         fn sample {} r: U8 do return (pad width = 2u8 1u8) endfn",
         Value::U8(2),
     );
 }
@@ -1263,7 +1263,7 @@ fn omitted_defaults_fill_in_canonical_label_order() {
     use vibra_exec::Inst;
     let source = "
 fn pick labelled {z: U8 be 1u8 a: U8 be 2u8} returns r: U8 do return a endfn
-fn sample returns r: U8 do return (pick) endfn";
+fn sample {} r: U8 do return (pick) endfn";
     let program = agrees(source, Value::U8(2));
     let scalars: Vec<u64> = program.functions[0]
         .blocks
@@ -1282,7 +1282,7 @@ fn a_supplied_label_does_not_emit_its_default() {
     use vibra_exec::Inst;
     let source = "
 fn pick labelled {n: U8 be 7u8} returns r: U8 do return n endfn
-fn sample returns r: U8 do return (pick n = 3u8) endfn";
+fn sample {} r: U8 do return (pick n = 3u8) endfn";
     let program = agrees(source, Value::U8(3));
     let scalars: Vec<u64> = program.functions[0]
         .blocks
@@ -1301,13 +1301,13 @@ fn a_supplied_label_skips_a_default_that_reads_a_module_value() {
     agrees(
         "let held: U8 be 9u8 endlet
          fn pick labelled {n: U8 be held} returns r: U8 do return n endfn
-         fn sample returns r: U8 do return (pick n = 3u8) endfn",
+         fn sample {} r: U8 do return (pick n = 3u8) endfn",
         Value::U8(3),
     );
     agrees(
         "let held: U8 be 9u8 endlet
          fn pick labelled {n: U8 be held} returns r: U8 do return n endfn
-         fn sample returns r: U8 do return (pick) endfn",
+         fn sample {} r: U8 do return (pick) endfn",
         Value::U8(9),
     );
 }
@@ -1315,8 +1315,8 @@ fn a_supplied_label_skips_a_default_that_reads_a_module_value() {
 #[test]
 fn exhausting_memory_while_materializing_a_default_releases_staged_values() {
     let (_, checked) = checked(
-        "fn pick labelled {s: Str be \"hello\"} returns r: Str do return s endfn
-         fn sample returns r: Str do return (pick) endfn",
+        "fn pick {s: Str = \"hello\"} r: Str do return s endfn
+         fn sample {} r: Str do return (pick) endfn",
     );
     let program = lower(&checked).unwrap();
     let code = Evaluator::new(&program).unwrap();
@@ -1345,8 +1345,8 @@ fn exhausting_memory_while_materializing_a_default_releases_staged_values() {
 #[test]
 fn an_omitted_list_default_is_the_checked_constant() {
     agrees(
-        "fn pick labelled {xs: (List U8) be []} returns r: (List U8) do return xs endfn
-         fn sample returns r: (List U8) do return (pick) endfn",
+        "fn pick {xs: (List U8) = []} r: (List U8) do return xs endfn
+         fn sample {} r: (List U8) do return (pick) endfn",
         Value::List(Vec::new()),
     );
 }
@@ -1354,29 +1354,29 @@ fn an_omitted_list_default_is_the_checked_constant() {
 #[test]
 fn empty_dictionary_default_is_an_empty_collection() {
     agrees(
-        "fn pick labelled {xs: (Dict U8 U8) be [=]} returns r: U8 do return 1u8 endfn
-         fn sample returns r: U8 do return (pick) endfn",
+        "fn pick {xs: (Dict U8 U8) = [=]} r: U8 do return 1u8 endfn
+         fn sample {} r: U8 do return (pick) endfn",
         Value::U8(1),
     );
 }
 
 #[test]
 fn an_omitted_default_of_a_refused_shape_is_refused() {
-    let source = "fn pick labelled {xs: Refused be (Refused 1u8 2u8)} returns r: U8 do return 1u8 endfn
-         fn sample returns r: U8 do return (pick) endfn";
+    let source = "fn pick {xs: Refused = (Refused 1u8 2u8)} r: U8 do return 1u8 endfn
+         fn sample {} r: U8 do return (pick) endfn";
     assert_eq!(super::refusal_in(source), form::OTHER_LITERAL);
 }
 
 #[test]
 fn refuses_unsupported_subforms() {
-    let source = "fn sample returns r: U8 do $REFUSED return 4u8 endfn";
+    let source = "fn sample {} r: U8 do $REFUSED return 4u8 endfn";
     let refused = super::refusal_in(&format!("{CORE}\n{source}"));
     assert_eq!(refused, form::OTHER_LITERAL, "{source}");
     // An `Ordered` call an atom can reach selects the atom's structural row.
     agrees(
         &format!(
-            "{CORE}\nfn generic(T) takes {{x: T}} returns r: Ordering given {{T: Ordered}} do return (Ordered.compare x x) endfn
-            fn sample returns r: Ordering do return (generic @a) endfn"
+            "{CORE}\nfn generic(T) {{x: T}} r: Ordering given {{T: Ordered}} do return (Ordered.compare x x) endfn
+            fn sample {} r: Ordering do return (generic @a) endfn"
         ),
         Value::Variant {
             case: "equal".into(),
@@ -1386,8 +1386,8 @@ fn refuses_unsupported_subforms() {
     // A `Char` consequence of an invariant is a constant of the slice now.
     agrees(
         &format!(
-            "{CORE}\ntype Good of U8 where lambda takes {{n: U8}} returns b: Bool do return (Bool.true) endlambda else 'a' endtype
-          fn sample returns r: (Result Good Char) do return (Good 1u8) endfn"
+            "{CORE}\ntype Good of U8 where lambda {{n: U8}} b: Bool do return (Bool.true) endlambda else 'a' endtype
+          fn sample {} r: (Result Good Char) do return (Good 1u8) endfn"
         ),
         Value::Variant {
             case: "ok".to_owned(),
@@ -1404,7 +1404,7 @@ fn refuses_unsupported_subforms() {
 fn a_widening_of_a_closed_type_is_the_operand_its_descriptor_and_the_build() {
     use vibra_exec::{Inst, ObjectKind};
     let program = agrees(
-        "fn sample returns r: Any do return 200u8 endfn",
+        "fn sample {} r: Any do return 200u8 endfn",
         Value::Interface {
             held_type: Type::U8,
             held: Box::new(Value::U8(200)),
@@ -1447,8 +1447,8 @@ fn a_widening_of_an_open_held_type_holds_the_instantiated_type() {
         held: Box::new(held),
     };
     let program = agrees(
-        "fn wrap(T) takes {x: T} returns r: Any do return x endfn
-         fn sample returns r: (List Any) do return [(wrap 1u8) (wrap void)] endfn",
+        "fn wrap(T) {x: T} r: Any do return x endfn
+         fn sample {} r: (List Any) do return [(wrap 1u8) (wrap void)] endfn",
         Value::List(vec![
             held(Type::U8, Value::U8(1)),
             held(Type::Void, Value::Void),
@@ -1478,8 +1478,8 @@ fn a_widening_of_an_open_held_type_holds_the_instantiated_type() {
     // A type built around the argument is interned when the program does
     // not hold it, and the value names it.
     agrees(
-        "fn pack(T) takes {x: T} returns r: Any do return [x] endfn
-         fn sample returns r: (List Any) do return [(pack 1u8) (pack 2u8)] endfn",
+        "fn pack(T) {x: T} r: Any do return [x] endfn
+         fn sample {} r: (List Any) do return [(pack 1u8) (pack 2u8)] endfn",
         Value::List(vec![
             held(
                 Type::List(Box::new(Type::U8)),

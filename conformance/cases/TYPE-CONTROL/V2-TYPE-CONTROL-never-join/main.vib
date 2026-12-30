@@ -1,8 +1,8 @@
-fn main returns r: U8 do return (choose false) endfn
+fn main {} r: U8 do return (choose false) endfn
 
-fn spin returns r: Never do return (spin) endfn
+fn spin {} r: Never do return (spin) endfn
 
-fn choose takes {stop: Bool} returns r: U8 ensures false else 9u8 do
+fn choose {stop: Bool} r: U8 ensures false else 9u8 do
   let x be if stop do (spin) else 3u8 endif endlet
   return x
 endfn

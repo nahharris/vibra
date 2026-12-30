@@ -7,8 +7,7 @@ use @std.fs.FsError
 use @std.fs.RelativePath
 
 proc read
-  takes {reader: DirReadText}
-  returns text: (Result Str FsError)
+  {reader: DirReadText} text: (Result Str FsError)
   performs {fs.DirReadText DirReadText}
   do
     let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet

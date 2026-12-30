@@ -11,7 +11,7 @@ use vibra_ir::CheckedProgram;
 use super::{at, faults_of, workspace};
 use crate::check::{CheckResult, CheckedTest};
 
-const MATH: &str = "fn add\n  takes {left: I32 right: I32}\n  returns sum: I32\n  \
+const MATH: &str = "fn add\n  {left: I32 right: I32} sum: I32\n  \
                     visibility @public\n  do\n    return (I32.add left right)\nendfn\n";
 
 /// Checks the library module `@app.math` with `app` and the test modules
@@ -110,7 +110,7 @@ fn a_test_reaching_an_anonymous_proc_through_the_library_runs() -> Result<(), St
     // A library function that builds an anonymous `proc` lowers, so the test
     // that reaches it runs beside the others.
     let app = format!(
-        "{MATH}\nfn viaClosure\n  takes {{}}\n  returns r: I32\n  visibility @public\n  \
+        "{MATH}\nfn viaClosure\n  {{}} r: I32\n  visibility @public\n  \
          do\n    let f be proc takes {{x: I32}} returns s: I32 \
          do return x endproc endlet\n    \
          return 1i32\nendfn\n"

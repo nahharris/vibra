@@ -162,7 +162,7 @@ fn a_cycle_of_three_is_reported_once_related_along_it() {
     );
     let main = "use @std.fs.DirReadText\n\nuse @std.process.ExitCode\n\n\
                 proc main takes {a: DirReadText b: DirReadText c: DirReadText} \
-                returns code: ExitCode do return (ExitCode 0u8) endproc\n";
+                {} code: ExitCode do return (ExitCode 0u8) endproc\n";
     let result = check(&document, main);
     let entry = |list: &str| {
         let span = at(&document, list);

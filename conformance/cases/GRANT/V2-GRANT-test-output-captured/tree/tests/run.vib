@@ -9,7 +9,7 @@ use @std.io.StdoutBytes
 use @std.io.StderrText
 
 test "output"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld StdoutText StdoutBytes StderrText}
   do
     let {stdoutText = out stdoutBytes = raw stderrText = err} be await (TestWorld.streams world) endlet

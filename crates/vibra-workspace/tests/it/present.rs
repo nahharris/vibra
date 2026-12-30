@@ -388,7 +388,7 @@ fn atk_approve_code_under_repair_shown() {
     tree.write("project.vibon", &project);
     tree.write(
         "src/gateLib/count.vib",
-        "fn one returns r: I32 do return 1i32 endfn\n",
+        "fn one {} r: I32 do return 1i32 endfn\n",
     );
     assert_eq!(
         presentation(tree.path()).code_under_repair,
@@ -438,7 +438,7 @@ fn atk_approve_refused_on_error() {
     let clean = gate_copy("present-error-clean");
     let tree = gate_copy("present-error");
     let main = tree.read("src/gate/main.vib");
-    let beside = format!("{main}\nfn wrong returns r: I32 do return \"text\" endfn\n");
+    let beside = format!("{main}\nfn wrong {{}} r: I32 do return \"text\" endfn\n");
     tree.write("src/gate/main.vib", &beside);
     assert_eq!(presented(tree.path()), presented(clean.path()));
     assert!(presented(tree.path()).is_ok());

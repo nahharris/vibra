@@ -3,24 +3,21 @@
 // `@tests` unit is rejected. A false assertion ends the running test.
 
 fn true
-  takes {condition: Bool}
-  returns done: Void
+  {condition: Bool} done: Void
   visibility @public
   external @compiler
   symbol "assert.true"
 endfn
 
 fn false
-  takes {condition: Bool}
-  returns done: Void
+  {condition: Bool} done: Void
   visibility @public
   external @compiler
   symbol "assert.false"
 endfn
 
 fn equal(T)
-  takes {expected: T actual: T}
-  returns done: Void
+  {expected: T actual: T} done: Void
   given {T: Encodable}
   visibility @public
   external @compiler

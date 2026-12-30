@@ -1,1 +1,1 @@
-fn f(T U) takes {t: T u: U} returns r: I32 given {U: Ordered T: Equatable} do return 1i32 endfn
+fn f(T U) {t: T u: U} r: I32 given {U: Ordered T: Equatable} do return 1i32 endfn

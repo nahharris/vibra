@@ -2,22 +2,19 @@
 use @money.cents as str enduse
 
 fn double
-  takes {n: I32}
-  returns twice: I32
+  {n: I32} twice: I32
   do
     return (I32.add n n)
 endfn
 
 fn quad
-  takes {n: I32}
-  returns q: I32
+  {n: I32} q: I32
   do
     return (double (double n))
 endfn
 
 fn half
-  takes {n: I32}
-  returns h: I32
+  {n: I32} h: I32
   requires (Ordered.greater n 0i32)
   do
     return n

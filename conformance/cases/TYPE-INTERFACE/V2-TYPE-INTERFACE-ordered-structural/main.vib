@@ -1,5 +1,5 @@
 fn main
-  returns r: {Bool Bool Bool {I32 Bool}}
+  {} r: {Bool Bool Bool {I32 Bool}}
   do
     return {
       (Ordered.less {1i32 9u8} {2i32 0u8})

@@ -7,7 +7,7 @@ use @std.io.StdoutText
 use @app.main
 
 test "exhausts"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld StdoutText}
   do
     let {stdoutText = out} be await (TestWorld.streams world) endlet

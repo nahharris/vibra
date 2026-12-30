@@ -1,7 +1,7 @@
 use @std.core.ConversionError
 
 fn main
-  returns r: {(Result I8 ConversionError) (Result I8 ConversionError) (Result I8 ConversionError) (Result I8 ConversionError)}
+  {} r: {(Result I8 ConversionError) (Result I8 ConversionError) (Result I8 ConversionError) (Result I8 ConversionError)}
   do
     let a: (Result I8 ConversionError) be (TryFrom.convert "-12") endlet
     let b: (Result I8 ConversionError) be (TryFrom.convert "300") endlet

@@ -729,7 +729,7 @@ fn every_fence_of_the_card_stands_alone() {
 #[test]
 fn a_source_without_a_final_line_break_keeps_its_fence_alone() {
     let lists = Lists::current().expect("the lists");
-    let body = "fn one\n  returns n: I32\n  do\n    return 1i32\nendfn";
+    let body = "fn one\n  {} n: I32\n  do\n    return 1i32\nendfn";
     for source in [body.to_owned(), format!("{body}\n")] {
         let shown = [Example {
             path: "one.vib",
@@ -781,7 +781,7 @@ fn the_card_says_where_await_is_valid() {
         &[
             (
                 "src/app/m.vib",
-                "proc work\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendproc\n",
+                "proc work\n  {} n: I32\n  visibility @public\n  do\n    return 1i32\nendproc\n",
             ),
             (
                 "tests/t.vib",

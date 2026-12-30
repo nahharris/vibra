@@ -3,7 +3,7 @@ use @std.assert
 use @std.test.TestWorld
 
 test "renamed"
-  takes {sandbox: TestWorld}
+  {sandbox: TestWorld}
   performs {TestWorld}
   do
     let _ be await (TestWorld.random sandbox) endlet

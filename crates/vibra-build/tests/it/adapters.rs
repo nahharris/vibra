@@ -40,7 +40,7 @@ const SOURCE: &str = "use @std.process.ExitCode
     endfn";
 
 fn main_of(body: &str) -> String {
-    format!("{SOURCE}\n    proc main returns code: ExitCode do {body} endproc")
+    format!("{SOURCE}\n    proc main {{}} code: ExitCode do {body} endproc")
 }
 
 /// Guide 40, acceptance: an unused adapter, a `take` of zero over a filter
@@ -79,7 +79,7 @@ fn native_adapters_pass_over_items_in_constant_space() {
     let bodies = [
         (
             "filter",
-            "Iter.filter(Naturals(0u64) fn takes {n: U64} returns r: Bool do
+            "Iter.filter(Naturals(0u64) fn {n: U64} r: Bool do
                return Equatable.equal(n COUNT) endfn)",
         ),
         ("skip", "Iter.skip(Naturals(0u64) COUNT)"),

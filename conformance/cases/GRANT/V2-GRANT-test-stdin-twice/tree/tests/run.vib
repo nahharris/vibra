@@ -5,7 +5,7 @@ use @std.test.TestWorld
 use @std.io.StdinText
 
 test "stdin"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld StdinText}
   do
     let {stdinText = input} be await (TestWorld.streams world stdin = "x\ny") endlet

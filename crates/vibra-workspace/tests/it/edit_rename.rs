@@ -860,8 +860,8 @@ fn the_binding_guard_reads_a_module_staging_lays_out_anew() {
     let tree = case_tree(INTERFACE);
     let written = tree.read("src/app/measure.vib");
     let reordered = written.replace(
-        "  returns n: I32\n  given {T: Shape}\n",
-        "  given {T: Shape}\n  returns n: I32\n",
+        "  {} n: I32\n  given {T: Shape}\n",
+        "  given {T: Shape}\n  {} n: I32\n",
     );
     assert_ne!(written, reordered);
     std::fs::write(tree.join("src/app/measure.vib"), reordered).expect("write");
@@ -1001,13 +1001,13 @@ fn a_choice_renamed_alone_no_longer_conforms() {
 /// The module of the review's rename that rebinds a name (RB-02): renaming
 /// `Thing` to `T` makes the second parameter of `keep` name its type
 /// parameter.
-const GUARD_BOX: &str = "type Thing of I32\n  visibility @public\nendtype\n\nfn keep(T)\n  takes {value: T other: Thing}\n  returns same: T\n  visibility @public\n  do\n    return value\nendfn\n\nfn make\n  returns thing: Thing\n  visibility @public\n  do\n    return (Thing 1i32)\nendfn\n";
+const GUARD_BOX: &str = "type Thing of I32\n  visibility @public\nendtype\n\nfn keep(T)\n  {value: T other: Thing} same: T\n  visibility @public\n  do\n    return value\nendfn\n\nfn make\n  {} thing: Thing\n  visibility @public\n  do\n    return (Thing 1i32)\nendfn\n";
 
 /// The other module of the guard's trees, with a body that holds nothing,
 /// a name error, a syntax error, or a type error.
 fn guard_tree(label: &str, body: Option<&str>) -> TempDir {
     let other = body.map(|body| {
-        format!("fn broken\n  returns n: I32\n  visibility @public\n  do\n    {body}\nendfn\n")
+        format!("fn broken\n  {{}} n: I32\n  visibility @public\n  do\n    {body}\nendfn\n")
     });
     let mut files = vec![("src/app/box.vib", GUARD_BOX)];
     if let Some(other) = &other {

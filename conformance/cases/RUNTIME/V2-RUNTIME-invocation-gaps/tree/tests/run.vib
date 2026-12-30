@@ -11,7 +11,7 @@ use @std.fs.FsPolicy
 use @std.fs.RelativePath
 
 test "gaps"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld DirReadText}
   do
     let _ be await (TestWorld.clocks world) endlet

@@ -45,9 +45,7 @@ use @std.random.RandomBytes
 interface TestWorld
   visibility @public
   proc directory
-    takes {world: Self}
-    labelled {files: (Dict RelativePath Str) be [=]}
-    returns grants: {
+    {world: Self files: (Dict RelativePath Str) = [=]} grants: {
       readBytes: DirReadBytes
       readText: DirReadText
       list: DirList
@@ -59,9 +57,7 @@ interface TestWorld
     symbol "testWorld.directory"
   endproc
   proc streams
-    takes {world: Self}
-    labelled {stdin: Str be ""}
-    returns grants: {
+    {world: Self stdin: Str = ""} grants: {
       stdinText: StdinText
       stdinBytes: StdinBytes
       stdoutText: StdoutText
@@ -73,27 +69,22 @@ interface TestWorld
     symbol "testWorld.streams"
   endproc
   proc environment
-    takes {world: Self}
-    labelled {variables: (Dict Str Str) be [=] arguments: (List Str) be []}
-    returns grants: {variables: EnvReadVar arguments: EnvReadArgs}
+    {world: Self variables: (Dict Str Str) = [=] arguments: (List Str) = []} grants: {variables: EnvReadVar arguments: EnvReadArgs}
     external @host
     symbol "testWorld.environment"
   endproc
   proc clocks
-    takes {world: Self}
-    returns grants: {wall: WallClock monotonic: MonotonicClock}
+    {world: Self} grants: {wall: WallClock monotonic: MonotonicClock}
     external @host
     symbol "testWorld.clocks"
   endproc
   proc random
-    takes {world: Self}
-    returns grant: RandomBytes
+    {world: Self} grant: RandomBytes
     external @host
     symbol "testWorld.random"
   endproc
   proc output
-    takes {world: Self}
-    returns written: {stdout: Bytes stderr: Bytes}
+    {world: Self} written: {stdout: Bytes stderr: Bytes}
     external @host
     symbol "testWorld.output"
   endproc

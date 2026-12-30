@@ -2,4 +2,4 @@ use @std.test.TestWorld
 
 use @std.process.ExitCode
 
-proc main takes {world: TestWorld} returns code: ExitCode do return (ExitCode 0u8) endproc
+proc main {world: TestWorld} code: ExitCode do return (ExitCode 0u8) endproc

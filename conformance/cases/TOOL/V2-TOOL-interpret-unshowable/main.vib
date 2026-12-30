@@ -1,5 +1,5 @@
-fn main returns r: Any do
+fn main {} r: Any do
   let held: {run: (Fn {} I32) label: I32} be {run = one label = 1i32} endlet
   return held
 endfn
-fn one returns r: I32 do return 1i32 endfn
+fn one {} r: I32 do return 1i32 endfn

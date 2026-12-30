@@ -1,4 +1,4 @@
-fn main returns r: I32 do
+fn main {} r: I32 do
   let s be (Sorted.single 3i32) endlet
   return (Sorted.first s 0i32)
 endfn
@@ -6,14 +6,12 @@ endfn
 type Sorted(T) of (List T)
   given {T: Ordered}
   fn single
-    takes {item: T}
-    returns sorted: (Sorted T)
+    {item: T} sorted: (Sorted T)
     do
       return (Sorted [item])
   endfn
   fn first
-    takes {sorted: Self fallback: T}
-    returns head: T
+    {sorted: Self fallback: T} head: T
     do
       let (Sorted items) be sorted endlet
       match (items 0u64)

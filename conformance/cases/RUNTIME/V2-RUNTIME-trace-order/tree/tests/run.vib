@@ -7,7 +7,7 @@ use @std.io.StdoutText
 use @std.io.StderrText
 
 test "order"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld StdoutText StderrText}
   do
     let {stdoutText = out stderrText = err} be await (TestWorld.streams world) endlet

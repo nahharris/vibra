@@ -5,7 +5,7 @@ use @std.test.TestWorld
 use @std.env.EnvReadVar
 
 test "shared"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld EnvReadVar}
   do
     let {variables = first} be await (TestWorld.environment world variables = ["K" = "1"]) endlet

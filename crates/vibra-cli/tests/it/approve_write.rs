@@ -129,7 +129,7 @@ fn type_error(tree: &TempDir) {
     let main = tree.read("src/gate/main.vib");
     tree.write(
         "src/gate/main.vib",
-        &format!("{main}\nfn wrong returns r: I32 do return \"text\" endfn\n"),
+        &format!("{main}\nfn wrong {{}} r: I32 do return \"text\" endfn\n"),
     );
 }
 
@@ -276,7 +276,7 @@ fn atk_approve_write_preview_agrees() {
     let text = tree.read(path);
     tree.write(
         path,
-        &format!("{text}\nfn wrong returns r: I32 do return \"text\" endfn\n"),
+        &format!("{text}\nfn wrong {{}} r: I32 do return \"text\" endfn\n"),
     );
     let before = contents(tree.path());
     let (preview_code, preview) = approve_in(tree.path(), &["@gate"]);
@@ -298,7 +298,7 @@ fn refused_on_error_in(tree: &TempDir, path: &str) {
     let text = tree.read(path);
     tree.write(
         path,
-        &format!("{text}\nfn wrong returns r: I32 do return \"text\" endfn\n"),
+        &format!("{text}\nfn wrong {{}} r: I32 do return \"text\" endfn\n"),
     );
     let before = contents(tree.path());
     let (code, document) = write(tree.path(), "@gate", &[]);

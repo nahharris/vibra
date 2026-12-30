@@ -5,8 +5,7 @@ use @std.fs.FsError
 use @std.fs.RelativePath
 
 fn newlines
-  takes {text: Str}
-  returns count: U64
+  {text: Str} count: U64
   do
     let (Option.some value = {first rest}) be (Iter.next text) else
       return 0u64
@@ -20,8 +19,7 @@ fn newlines
 endfn
 
 proc countLines
-  takes {reader: DirReadText path: RelativePath}
-  returns count: (Result U64 FsError)
+  {reader: DirReadText path: RelativePath} count: (Result U64 FsError)
   performs {DirReadText}
   visibility @public
   do

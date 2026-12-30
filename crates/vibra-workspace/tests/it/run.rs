@@ -26,7 +26,7 @@ fn entry(uses: &[&str], takes: &str, performs: &str, body: &str) -> String {
         text.push_str(&format!("use {path} enduse\n\n"));
     }
     text.push_str(&format!(
-        "proc main\n  takes {{{takes}}}\n  returns code: ExitCode\n  \
+        "proc main\n  {{{takes}}} code: ExitCode\n  \
          performs {{{performs}}}\n  do\n{body}endproc\n"
     ));
     text
@@ -139,7 +139,7 @@ fn v2_runtime_run_target_selection() {
             ("src/b/main.vib", text.as_str()),
             (
                 "src/c/lib.vib",
-                "fn one returns r: I32 do return 1i32 endfn\n",
+                "fn one {} r: I32 do return 1i32 endfn\n",
             ),
         ],
     );
@@ -539,7 +539,7 @@ fn prepared_target_names_the_project_span_and_runs_the_same_entry() {
     )
     .replace(
         "proc main",
-        "fn loop\n  takes {n: I32}\n  returns r: I32\n  do\n    \
+        "fn loop\n  {n: I32} r: I32\n  do\n    \
          return (I32.add 1i32 (loop n))\nendfn\n\nproc main",
     );
     let tree = TempDir::project("run", &document, &[("src/app/main.vib", &recursive)]);

@@ -3,8 +3,7 @@ use @std.io.StdoutText
 use @std.process.ExitCode
 
 proc main
-  takes {out: StdoutText}
-  returns code: ExitCode
+  {out: StdoutText} code: ExitCode
   performs {StdoutText}
   do
     let _ be await (StdoutText.write out "hello\n") endlet

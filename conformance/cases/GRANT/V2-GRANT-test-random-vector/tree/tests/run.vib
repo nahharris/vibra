@@ -5,7 +5,7 @@ use @std.test.TestWorld
 use @std.random.RandomBytes
 
 test "vector"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld RandomBytes}
   do
     let random be await (TestWorld.random world) endlet

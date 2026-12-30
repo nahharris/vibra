@@ -1,9 +1,8 @@
-fn main returns r: I32 do return 1i32 endfn
+fn main {} r: I32 do return 1i32 endfn
 
 interface I
   fn f
-    takes {v: Self}
-    returns r: Str
+    {v: Self} r: Str
     do
   endfn
 endinterface

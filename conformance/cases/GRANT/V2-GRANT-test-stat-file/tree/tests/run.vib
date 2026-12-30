@@ -13,7 +13,7 @@ use @std.fs.FsMetadata
 use @std.fs.RelativePath
 
 test "stat"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld DirStat}
   do
     let (Result.ok value = note) be (RelativePath ["n.txt"]) endlet

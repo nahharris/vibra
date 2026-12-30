@@ -9,7 +9,7 @@ use crate::support::{
     std_identity,
 };
 
-const MODEL: &str = "type User of {name: Str}\n  visibility @public\n  fn nameLength\n    takes {user: Self}\n    returns length: U64\n    visibility @public\n    do\n      return 0u64\n  endfn\nendtype\n\ntype Secret of U8 endtype\n";
+const MODEL: &str = "type User of {name: Str}\n  visibility @public\n  fn nameLength\n    {user: Self} length: U64\n    visibility @public\n    do\n      return 0u64\n  endfn\nendtype\n\ntype Secret of U8 endtype\n";
 
 #[test]
 fn module_declaration_and_alias_imports_resolve() {
@@ -154,11 +154,11 @@ fn a_private_declaration_through_a_module_import_is_reported_at_the_path() {
 
 /// A public type with a private and a public static member, and a public
 /// interface whose members write no `visibility`.
-const MEMBERS: &str = "type Counter of U8\n  visibility @public\n  fn hidden\n    returns r: U8\n    do\n      return 1u8\n  endfn\n  fn shown\n    returns r: U8\n    visibility @public\n    do\n      return (Counter.hidden)\n  endfn\nendtype\n\ninterface Shown\n  visibility @public\n  fn show\n    takes {value: Self}\n    returns r: U8\n  endfn\n  fn twice\n    takes {value: Self}\n    returns r: U8\n    do\n      return (Shown.show value)\n  endfn\nendinterface\n";
+const MEMBERS: &str = "type Counter of U8\n  visibility @public\n  fn hidden\n    {} r: U8\n    do\n      return 1u8\n  endfn\n  fn shown\n    {} r: U8\n    visibility @public\n    do\n      return (Counter.hidden)\n  endfn\nendtype\n\ninterface Shown\n  visibility @public\n  fn show\n    {value: Self} r: U8\n  endfn\n  fn twice\n    {value: Self} r: U8\n    do\n      return (Shown.show value)\n  endfn\nendinterface\n";
 
 #[test]
 fn a_private_static_member_from_another_module_is_reported_at_its_name() {
-    let main = "use @app.model.Counter\n\nfn f returns r: U8 do return Counter.hidden() endfn\n";
+    let main = "use @app.model.Counter\n\nfn f {} r: U8 do return Counter.hidden() endfn\n";
     let resolution = resolve_modules(&[("@app.main", main), ("@app.model", MEMBERS)]);
     let (start, end) = span_of(main, "hidden", 0);
     let hidden = span_of(MEMBERS, "hidden", 0);
@@ -173,7 +173,7 @@ fn a_private_static_member_from_another_module_is_reported_at_its_name() {
         )]
     );
     // Through a module import too, and as a function value.
-    let module = "use @app.model\n\nfn f returns r: Fn({} U8) do return model.Counter.hidden endfn\n";
+    let module = "use @app.model\n\nfn f {} r: Fn({} U8) do return model.Counter.hidden endfn\n";
     let resolution = resolve_modules(&[("@app.main", module), ("@app.model", MEMBERS)]);
     let (start, end) = span_of(module, "hidden", 0);
     assert_eq!(
@@ -190,7 +190,7 @@ fn a_private_static_member_from_another_module_is_reported_at_its_name() {
 
 #[test]
 fn public_and_interface_members_from_another_module_and_any_member_inside_it() {
-    let main = "use @app.model.Counter\n\nuse @app.model.Shown\n\nfn f returns r: U8 do return Counter.shown() endfn\n\nfn g(T) takes {value: T} returns r: U8 given {T: Shown} do return Shown.twice(value) endfn\n";
+    let main = "use @app.model.Counter\n\nuse @app.model.Shown\n\nfn f {} r: U8 do return Counter.shown() endfn\n\nfn g(T) {value: T} r: U8 given {T: Shown} do return Shown.twice(value) endfn\n";
     assert_clean(&resolve_modules(&[
         ("@app.main", main),
         ("@app.model", MEMBERS),
@@ -201,9 +201,9 @@ fn public_and_interface_members_from_another_module_and_any_member_inside_it() {
 
 #[test]
 fn a_member_of_a_private_type_is_reported_once_at_the_type() {
-    let model = "type Counter of U8\n  fn hidden\n    returns r: U8\n    do\n      return 1u8\n  endfn\nendtype\n";
+    let model = "type Counter of U8\n  fn hidden\n    {} r: U8\n    do\n      return 1u8\n  endfn\nendtype\n";
     let main =
-        "use @app.model\n\nfn f returns r: U8 do return model.Counter.hidden() endfn\n";
+        "use @app.model\n\nfn f {} r: U8 do return model.Counter.hidden() endfn\n";
     let resolution = resolve_modules(&[("@app.main", main), ("@app.model", model)]);
     assert_eq!(codes(&resolution), [C::NamePrivateAccess]);
     let (start, end) = span_of(main, "model.Counter", 0);
@@ -288,7 +288,7 @@ fn a_test_module_names_every_local_target() {
 /// no dependency binds is not visible.
 #[test]
 fn a_program_names_the_libraries_of_its_own_package() {
-    const LIB: &str = "fn one\n  returns result: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
+    const LIB: &str = "fn one\n  {} result: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
     let units = |main: &'static str, core: &'static str| {
         resolve_units(&[
             ("@app", UnitKind::Bin, None, &[("@app.main", main)]),

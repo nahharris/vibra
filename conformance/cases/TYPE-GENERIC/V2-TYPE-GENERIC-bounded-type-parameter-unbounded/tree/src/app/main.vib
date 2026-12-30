@@ -3,4 +3,4 @@ type Sorted(T) of (List T)
 endtype
 type Plain of I32 endtype
 
-fn f(T) takes {s: (Sorted T)} returns r: I32 do return 0i32 endfn
+fn f(T) {s: (Sorted T)} r: I32 do return 0i32 endfn

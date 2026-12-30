@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::support::{LIBRARY, TempDir, codes, envelope_in, run_in};
 
 /// `src/app/math.vib`: the library function the tests call.
-const MATH: &str = "fn add\n  takes {left: I32 right: I32}\n  returns sum: I32\n  \
+const MATH: &str = "fn add\n  {left: I32 right: I32} sum: I32\n  \
                     visibility @public\n  do\n    return (I32.add left right)\nendfn\n";
 
 /// The imports of every test module that calls `math.add`: 46 bytes, so its

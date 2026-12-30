@@ -11,8 +11,7 @@ use @std.io.StdoutText
 use @std.process.ExitCode
 
 proc main
-  takes {args: EnvReadArgs notes: DirReadText out: (Option StdoutText)}
-  returns code: ExitCode
+  {args: EnvReadArgs notes: DirReadText out: (Option StdoutText)} code: ExitCode
   performs {EnvReadArgs DirReadText StdoutText}
   do    let (Result.ok value = path) be (RelativePath ["raw.bin"]) endlet
     match await (DirReadText.read notes path)

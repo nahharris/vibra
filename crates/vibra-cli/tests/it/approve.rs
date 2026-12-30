@@ -223,7 +223,7 @@ fn approve_presents_beside_an_error_in_tests() {
     let tests = tree.read("tests/main.vib");
     tree.write(
         "tests/main.vib",
-        &format!("{tests}\nfn wrong returns r: I32 do return \"text\" endfn\n"),
+        &format!("{tests}\nfn wrong {{}} r: I32 do return \"text\" endfn\n"),
     );
     let (code, document) = approve_in(tree.path(), &["@gate"]);
     assert_eq!(code, 1, "{document}");
@@ -321,7 +321,7 @@ fn atk_approve_code_under_repair_shown() {
     tree.write("project.vibon", &project);
     tree.write(
         "src/gateLib/count.vib",
-        "fn one returns r: I32 do return 1i32 endfn\n",
+        "fn one {} r: I32 do return 1i32 endfn\n",
     );
     let (code, document) =
         envelope_in(tree.path(), &["--format", "json", "approve", "@gate"]);

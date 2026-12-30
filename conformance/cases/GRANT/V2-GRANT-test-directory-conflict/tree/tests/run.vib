@@ -7,7 +7,7 @@ use @std.fs.DirList
 use @std.fs.RelativePath
 
 test "conflict"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld DirList}
   do
     let (Result.ok value = a) be (RelativePath ["a"]) endlet
@@ -18,7 +18,7 @@ test "conflict"
 endtest
 
 test "after"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld DirList}
   do
     let (Result.ok value = a) be (RelativePath ["a"]) endlet

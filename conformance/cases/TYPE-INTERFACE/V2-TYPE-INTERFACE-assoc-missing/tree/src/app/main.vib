@@ -1,10 +1,9 @@
-fn main returns r: I32 do return 1i32 endfn
+fn main {} r: I32 do return 1i32 endfn
 
 type Once of (Option U8)
   impl Iter
     fn next
-      takes {value: Self}
-      returns step: (Option {U8 Self})
+      {value: Self} step: (Option {U8 Self})
       do
         return (Option.none)
     endfn

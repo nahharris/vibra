@@ -1,12 +1,11 @@
 fn helper
-  returns h: I32
+  {} h: I32
   do
     return 0i32
 endfn
 
 fn f
-  takes {x: I32}
-  returns r: I32
+  {x: I32} r: I32
   do
     match x
       case helper

@@ -1,7 +1,7 @@
 use @std.core.ConversionError
 
 fn main
-  returns r: (Result I8 ConversionError)
+  {} r: (Result I8 ConversionError)
   do
     let n: (Result I8 ConversionError) be (TryFrom.convert -128i32) endlet
     return n

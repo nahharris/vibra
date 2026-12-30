@@ -9,7 +9,7 @@ use @std.fs.DirWriteText
 use @std.fs.RelativePath
 
 test "writes"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld DirWriteText}
   do
     let (Result.ok value = note) be (RelativePath ["n.txt"]) endlet
@@ -18,7 +18,7 @@ test "writes"
 endtest
 
 test "lists"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld DirList}
   do
     let (Result.ok value = root) be (RelativePath []) endlet

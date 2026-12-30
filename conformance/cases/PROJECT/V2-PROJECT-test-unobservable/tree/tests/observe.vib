@@ -1,18 +1,16 @@
 use @std.assert
 
-test "closures" do
+test "closures" {} do
   let a: Any be
     lambda
-      takes {n: I32}
-      returns m: I32
+      {n: I32} m: I32
       do
         return n
     endlambda
   endlet
   let b: Any be
     lambda
-      takes {n: I32}
-      returns m: I32
+      {n: I32} m: I32
       do
         return n
     endlambda

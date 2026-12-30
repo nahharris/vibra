@@ -1,8 +1,7 @@
 use @std.assert
 
 fn check
-  takes {}
-  returns done: Void
+  {} done: Void
   do
     let f: (Fn {Bool} Void) be assert.true endlet
     return void

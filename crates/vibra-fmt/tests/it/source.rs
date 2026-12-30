@@ -63,8 +63,8 @@ fn a_recovered_document_is_returned_byte_for_byte() {
         "use @a\n???\nuse @b",
         "use @std.io endfn",
         "use  @a  as  where  enduse",
-        "fn f returns r: I32 do match x endfn",
-        "fn f   returns r: I32 endfn",
+        "fn f {} r: I32 do match x endfn",
+        "fn f   {} r: I32 endfn",
         "(defn main () void void)",
     ] {
         assert_eq!(format(input), input);
@@ -86,19 +86,19 @@ fn a_callable_is_laid_out_section_by_section() {
         );
         format(text)
     };
-    let canonical = "fn splitCents\n  takes {total: Cents parts: I32}\n  labelled {roundUp: Bool be false}\n  returns shares: (Result (List Cents) SplitError)\n  requires (Ordered.greaterOrEqual parts 1i32)\n    else (Result.err error = (SplitError.noParts))\n  do\n    return (Result.ok value = (divide total parts roundUp = roundUp))\nendfn\n";
+    let canonical = "fn splitCents\n  {total: Cents parts: I32 roundUp: Bool = false} shares: (Result (List Cents) SplitError)\n  requires (Ordered.greaterOrEqual parts 1i32)\n    else (Result.err error = (SplitError.noParts))\n  do\n    return (Result.ok value = (divide total parts roundUp = roundUp))\nendfn\n";
     assert_eq!(valid(canonical), canonical);
     assert_eq!(
         valid(
-            "fn next takes {value: I32} returns r: I32 do return (I32.add value 1i32) endfn"
+            "fn next {value: I32} r: I32 do return (I32.add value 1i32) endfn"
         ),
-        "fn next\n  takes {value: I32}\n  returns r: I32\n  do\n    return (I32.add value 1i32)\nendfn\n"
+        "fn next\n  {value: I32} r: I32\n  do\n    return (I32.add value 1i32)\nendfn\n"
     );
     assert_eq!(
         valid(
-            "let f: (Fn {I32} I32) be lambda takes {x: I32} returns r: I32 do return x endlambda endlet"
+            "let f: (Fn {I32} I32) be lambda {x: I32} r: I32 do return x endlambda endlet"
         ),
-        "let f: (Fn {I32} I32) be\n  lambda\n    takes {x: I32}\n    returns r: I32\n    do\n      return x\n  endlambda\nendlet\n"
+        "let f: (Fn {I32} I32) be\n  lambda\n    {x: I32} r: I32\n    do\n      return x\n  endlambda\nendlet\n"
     );
     assert_eq!(
         valid("test \"adds\" takes {world: World} do return void endtest"),
@@ -116,21 +116,21 @@ fn a_block_in_a_guard_stays_in_the_guard() {
         format(text)
     };
     assert_eq!(
-        valid("fn f returns r: Void requires block true endblock do return void endfn"),
-        "fn f\n  returns r: Void\n  requires block true endblock\n  do\n    return void\nendfn\n"
+        valid("fn f {} r: Void requires block true endblock do return void endfn"),
+        "fn f\n  {} r: Void\n  requires block true endblock\n  do\n    return void\nendfn\n"
     );
     assert_eq!(
         valid(
-            "fn f returns r: Void ensures ready else block false endblock do return void endfn"
+            "fn f {} r: Void ensures ready else block false endblock do return void endfn"
         ),
-        "fn f\n  returns r: Void\n  ensures ready else block false endblock\n  do\n    return void\nendfn\n"
+        "fn f\n  {} r: Void\n  ensures ready else block false endblock\n  do\n    return void\nendfn\n"
     );
     // A block that holds a `let` is multi-line: its opener line, its body
     // one step in, and `enddo` at the opener line's indentation.
     assert_eq!(
         valid(
-            "fn f returns r: Void requires block let a be (computeTheGuardValue first second third) endlet a endblock do return void endfn"
+            "fn f {} r: Void requires block let a be (computeTheGuardValue first second third) endlet a endblock do return void endfn"
         ),
-        "fn f\n  returns r: Void\n  requires block\n    let a be (computeTheGuardValue first second third) endlet\n    a\n  endblock\n  do\n    return void\nendfn\n"
+        "fn f\n  {} r: Void\n  requires block\n    let a be (computeTheGuardValue first second third) endlet\n    a\n  endblock\n  do\n    return void\nendfn\n"
     );
 }

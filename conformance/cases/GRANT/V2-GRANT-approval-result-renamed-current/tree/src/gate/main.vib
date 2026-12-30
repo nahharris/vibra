@@ -26,15 +26,14 @@ use @gatePure.metric
 use @gate.tally
 
 proc main
-  takes {
+  {
     args: EnvReadArgs
     vars: EnvReadVar
     notes: {list: DirList reader: DirReadText}
     logs: DirWriteText
     metrics: (Option DirWriteText)
     out: StdoutText
-  }
-  returns status: ExitCode
+  } status: ExitCode
   performs {EnvReadArgs DirList DirReadText DirWriteText StdoutText}
   visibility @public
   do
@@ -60,8 +59,7 @@ proc main
     let metricLine be await (report metrics summary) endlet
     let writeLog be
       procLambda
-        takes {text: Str}
-        returns outcome: (Result Void FsError)
+        {text: Str} outcome: (Result Void FsError)
         performs {DirWriteText}
         do
           let (Result.ok value = at) be (RelativePath ["gate.log"]) endlet
@@ -78,8 +76,7 @@ endproc
 // Writes the mean of `summary` to `gate.metric` in the metric directory, if
 // there is one, and returns the log's line about it.
 proc report
-  takes {metrics: (Option DirWriteText) summary: metric.Summary}
-  returns logged: Str
+  {metrics: (Option DirWriteText) summary: metric.Summary} logged: Str
   performs {DirWriteText}
   do
     let (Option.some value = directory) be metrics else return "metric: absent\n" endlet
@@ -95,8 +92,7 @@ endproc
 
 // The metric file's text: the mean number of lines per note.
 fn meanText
-  takes {summary: metric.Summary}
-  returns text: Str
+  {summary: metric.Summary} text: Str
   do
     let (Option.some value = mean) be (metric.meanLines summary) else
       return "no notes\n"

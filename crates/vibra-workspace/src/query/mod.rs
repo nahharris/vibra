@@ -489,7 +489,7 @@ mod tests {
             ),
             (
                 "src/app/main.vib",
-                "fn one returns r: I32 do return 1i32 endfn\n",
+                "fn one {} r: I32 do return 1i32 endfn\n",
             ),
         ])?;
         let capture = WorkspaceCapture::capture(tree.path(), Discovery::Exact);

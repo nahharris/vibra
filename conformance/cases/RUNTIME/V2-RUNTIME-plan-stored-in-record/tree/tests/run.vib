@@ -1,18 +1,18 @@
 use @std.assert
 
-proc wrap(T) takes {x: T} returns r: (List T) do
+proc wrap(T) {x: T} r: (List T) do
   return [x]
 endproc
 
-proc spin returns r: I32 do
+proc spin {} r: I32 do
   return await (spin)
 endproc
 
-fn prepare takes {x: (List U8)} returns r: {saved: (Intent (List (List U8))) unused: (Intent I32)} do
+fn prepare {x: (List U8)} r: {saved: (Intent (List (List U8))) unused: (Intent I32)} do
   return {unused = (spin) saved = (wrap x)}
 endfn
 
-test "stored" do
+test "stored" {} do
   let plan be (prepare [7u8]).saved endlet
   let first be await plan endlet
   let second be await plan endlet

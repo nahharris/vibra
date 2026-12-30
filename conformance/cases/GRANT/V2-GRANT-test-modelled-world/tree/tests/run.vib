@@ -41,46 +41,37 @@ use @std.fs.RelativePath
 type Model of TestWorld
   impl TestWorld
     proc directory
-      takes {world: Self}
-      labelled {files: (Dict RelativePath Str) be [=]}
-      returns grants: {readBytes: DirReadBytes readText: DirReadText list: DirList writeBytes: DirWriteBytes writeText: DirWriteText stat: DirStat}
+      {world: Self files: (Dict RelativePath Str) = [=]} grants: {readBytes: DirReadBytes readText: DirReadText list: DirList writeBytes: DirWriteBytes writeText: DirWriteText stat: DirStat}
       do
         let (Model inner) be world endlet
         return await (TestWorld.directory inner files = files)
     endproc
     proc streams
-      takes {world: Self}
-      labelled {stdin: Str be ""}
-      returns grants: {stdinText: StdinText stdinBytes: StdinBytes stdoutText: StdoutText stdoutBytes: StdoutBytes stderrText: StderrText stderrBytes: StderrBytes}
+      {world: Self stdin: Str = ""} grants: {stdinText: StdinText stdinBytes: StdinBytes stdoutText: StdoutText stdoutBytes: StdoutBytes stderrText: StderrText stderrBytes: StderrBytes}
       do
         let (Model inner) be world endlet
         return await (TestWorld.streams inner stdin = stdin)
     endproc
     proc environment
-      takes {world: Self}
-      labelled {variables: (Dict Str Str) be [=] arguments: (List Str) be []}
-      returns grants: {variables: EnvReadVar arguments: EnvReadArgs}
+      {world: Self variables: (Dict Str Str) = [=] arguments: (List Str) = []} grants: {variables: EnvReadVar arguments: EnvReadArgs}
       do
         let (Model inner) be world endlet
         return await (TestWorld.environment inner variables = variables arguments = (List.append arguments "modelled"))
     endproc
     proc clocks
-      takes {world: Self}
-      returns grants: {wall: WallClock monotonic: MonotonicClock}
+      {world: Self} grants: {wall: WallClock monotonic: MonotonicClock}
       do
         let (Model inner) be world endlet
         return await (TestWorld.clocks inner)
     endproc
     proc random
-      takes {world: Self}
-      returns grant: RandomBytes
+      {world: Self} grant: RandomBytes
       do
         let (Model inner) be world endlet
         return await (TestWorld.random inner)
     endproc
     proc output
-      takes {world: Self}
-      returns written: {stdout: Bytes stderr: Bytes}
+      {world: Self} written: {stdout: Bytes stderr: Bytes}
       do
         let (Model inner) be world endlet
         return await (TestWorld.output inner)
@@ -89,8 +80,7 @@ type Model of TestWorld
 endtype
 
 proc readArguments
-  takes {world: TestWorld}
-  returns read: (List Str)
+  {world: TestWorld} read: (List Str)
   performs {TestWorld EnvReadArgs}
   do
     let {arguments = reader} be await (TestWorld.environment world) endlet
@@ -99,7 +89,7 @@ proc readArguments
 endproc
 
 test "sealed"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld EnvReadArgs}
   do
     let sealed be await (readArguments world) endlet
@@ -107,7 +97,7 @@ test "sealed"
 endtest
 
 test "modelled"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld EnvReadArgs}
   do
     let modelled be await (readArguments (Model world)) endlet

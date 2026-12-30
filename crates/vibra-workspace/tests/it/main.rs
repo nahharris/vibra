@@ -72,7 +72,7 @@ mod layout {
 
     use crate::support::{LIBRARY, TempDir};
 
-    const TEXT: &str = "fn main returns r: I32 do return 1i32 endfn\n";
+    const TEXT: &str = "fn main {} r: I32 do return 1i32 endfn\n";
 
     fn captured(label: &str, files: &[(&str, &str)]) -> WorkspaceCapture {
         let tree = TempDir::project(label, LIBRARY, files);

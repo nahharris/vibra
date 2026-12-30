@@ -15,7 +15,7 @@ use crate::generics::{descriptors, interned, named, resolved};
 use crate::source::{agrees, compare};
 use crate::support::{LIMIT, Refusing, checked, lowered};
 
-const WRAP: &str = "fn wrap(T) takes {x: T} returns r: (List T) do return [x] endfn";
+const WRAP: &str = "fn wrap(T) {x: T} r: (List T) do return [x] endfn";
 
 fn list(items: Vec<Value>) -> Value {
     Value::List(items)
@@ -128,11 +128,11 @@ fn awaited(program: &Program, expected: &Value) -> u64 {
 /// position is an indirect tail transfer.
 #[test]
 fn a_module_function_as_a_value_is_called_through_its_wrapper() {
-    let source = "fn pair takes {x: U8} returns r: (List U8) do return [x x] endfn
+    let source = "fn pair {x: U8} r: (List U8) do return [x x] endfn
         fn apply takes {f: (Fn {U8} (List U8)) v: U8} returns r: (List U8) do
           return (f v)
         endfn
-        fn sample returns r: (List U8) do return (apply pair 7u8) endfn";
+        fn sample {} r: (List U8) do return (apply pair 7u8) endfn";
     let program = agrees(source, bytes(&[7, 7]));
     let (wrapper, captures) = value_of(&program, named(&program, "sample"));
     assert!(captures.is_empty(), "{program}");
@@ -180,12 +180,12 @@ fn a_module_function_as_a_value_is_called_through_its_wrapper() {
 /// at every type.
 #[test]
 fn a_function_value_of_a_generic_function_holds_the_descriptor_of_its_argument() {
-    let source = "fn id(T) takes {x: T} returns r: T do return x endfn
+    let source = "fn id(T) {x: T} r: T do return x endfn
         fn apply takes {f: (Fn {U8} U8) v: U8} returns r: U8 do return (f v) endfn
         fn applyText takes {f: (Fn {Str} Str) v: Str} returns r: Str do
           return (f v)
         endfn
-        fn text returns r: Str do return (applyText id \"warm\") endfn
+        fn text {} r: Str do return (applyText id \"warm\") endfn
         fn sample returns r: U8 do
           let _ be (text) endlet
           return (apply id 7u8)
@@ -382,7 +382,7 @@ fn a_plan_awaited_twice_instantiates_each_time() {
 /// the plan calls the value with the operands the plan kept.
 #[test]
 fn a_plan_over_a_procedure_value_calls_the_value_at_each_await() {
-    let source = "proc echo takes {n: U8} returns r: U8 do return n endproc
+    let source = "proc echo {n: U8} r: U8 do return n endproc
         proc twice takes {p: (Proc {U8} U8) n: U8} returns r: (List U8) do
           let plan be (p n) endlet
           let first be await plan endlet
@@ -442,10 +442,10 @@ fn a_plan_over_a_procedure_value_calls_the_value_at_each_await() {
 /// transfer borrows.
 #[test]
 fn the_callee_of_an_indirect_call_is_evaluated_once_before_its_operands() {
-    let source = "fn pair takes {x: U8} returns r: (List U8) do return [x x] endfn
+    let source = "fn pair {x: U8} r: (List U8) do return [x x] endfn
         fn pick returns f: (Fn {U8} (List U8)) do return pair endfn
         fn operand returns r: U8 do return 7u8 endfn
-        fn sample returns r: (List U8) do return ((pick) (operand)) endfn";
+        fn sample {} r: (List U8) do return ((pick) (operand)) endfn";
     let program = agrees(source, bytes(&[7, 7]));
     let sample = named(&program, "sample");
     let name = |id: FuncId| body(&program, id).name.clone();
@@ -485,7 +485,7 @@ fn the_callee_of_an_indirect_call_is_evaluated_once_before_its_operands() {
     );
 }
 
-const ID: &str = "fn id(T) takes {x: T} returns r: T do return x endfn";
+const ID: &str = "fn id(T) {x: T} r: T do return x endfn";
 
 /// Guide 25, work item 3 (step 24, Q2): an omitted default that names a
 /// generic function as a value is written in the terms of its callee and
@@ -581,7 +581,7 @@ fn a_default_that_is_an_anonymous_callable_captures_the_type_arguments_of_the_ca
 fn a_call_of_a_value_fills_only_omitted_labels() {
     let source = |call: &str| {
         format!(
-            "fn sample returns r: U8 do
+            "fn sample {{}} r: U8 do
               let f be fn takes {{x: U8}} labelled {{s: U8 be 1u8}} returns r: U8 do
                 return s
               endfn endlet
@@ -601,7 +601,7 @@ fn indirect_defaults_run_once_in_label_order_after_written_operands() {
         fn pick returns f: (Fn {U8 a: U8 b: U8 z: U8} (List U8)) do return gather endfn
         fn last returns r: U8 do return 9u8 endfn
         fn first returns r: U8 do return 1u8 endfn
-        fn sample returns r: (List U8) do return ((pick) z = (last) (first)) endfn";
+        fn sample {} r: (List U8) do return ((pick) z = (last) (first)) endfn";
     let program = agrees(source, bytes(&[1, 2, 3, 9]));
     for quota in [1, UNBOUNDED] {
         let ran = crate::support::stepped(&program, quota);
@@ -638,7 +638,7 @@ fn an_indirect_default_uses_the_selected_generic_descriptors() {
           let g: (Fn {{List(U) f: (Fn {{List(U)}} List(U))}} (List U)) be pick endlet
           return (g [x])
         endfn
-        fn sample returns r: (List U8) do return (outer 7u8) endfn"
+        fn sample {} r: (List U8) do return (outer 7u8) endfn"
         ),
         bytes(&[7]),
     );
@@ -646,7 +646,7 @@ fn an_indirect_default_uses_the_selected_generic_descriptors() {
 
 #[test]
 fn an_early_return_drops_the_held_callee_and_skips_later_arguments() {
-    let source = "fn stop returns r: (Option U8) do return (Option.none) endfn
+    let source = "fn stop {} r: (Option U8) do return (Option.none) endfn
         fn spin returns r: U8 do return (spin) endfn
         fn sample returns r: (Option U8) do
           let k be [3u8] endlet

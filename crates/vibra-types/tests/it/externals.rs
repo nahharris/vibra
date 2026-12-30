@@ -108,7 +108,7 @@ fn the_bound_symbols_are_the_manifest_s_lists() {
 #[test]
 fn an_unknown_symbol_is_reported_at_the_symbol() {
     let source = i32_with(
-        "  fn addRounded\n    takes {left: Self right: Self}\n    returns sum: Self\n    \
+        "  fn addRounded\n    {left: Self right: Self} sum: Self\n    \
          visibility @public\n    external @compiler\n    symbol \"i32.addRounded\"\n  endfn\n",
     );
     let found = check("@std.builtin", &source);
@@ -126,7 +126,7 @@ fn an_unknown_symbol_is_reported_at_the_symbol() {
 #[test]
 fn a_signature_mismatch_is_reported_at_the_declaration_with_the_expected_signature() {
     let source = i32_with(
-        "  fn addChecked\n    takes {left: Self right: Self}\n    returns sum: I32\n    \
+        "  fn addChecked\n    {left: Self right: Self} sum: I32\n    \
          visibility @public\n    external @compiler\n    symbol \"i32.addChecked\"\n  endfn\n",
     );
     let found = check("@std.builtin", &source);
@@ -170,7 +170,7 @@ fn an_owner_mismatch_is_reported_at_the_symbol_related_to_the_owner() {
 #[test]
 fn compiler_on_a_proc_is_a_signature_mismatch() {
     let source = i32_with(
-        "  proc add\n    takes {left: Self right: Self}\n    returns sum: Self\n    \
+        "  proc add\n    {left: Self right: Self} sum: Self\n    \
          visibility @public\n    external @compiler\n    symbol \"i32.add\"\n  endproc\n",
     );
     let found = check("@std.builtin", &source);
@@ -192,7 +192,7 @@ fn a_labelled_parameter_is_a_signature_mismatch() {
 
 #[test]
 fn an_unknown_host_symbol_is_reported_at_the_symbol() {
-    let source = "proc launch\n  takes {}\n  returns done: Void\n  visibility @public\n  \
+    let source = "proc launch\n  {} done: Void\n  visibility @public\n  \
                   external @host\n  symbol \"rocket.launch\"\nendproc\n";
     let found = check("@std.rocket", source);
     let [diagnostic] = found.as_slice() else {
@@ -208,9 +208,9 @@ fn the_loader_reports_a_signature_mismatch_as_a_defect() {
     let builtin = embedded_source("@std.builtin");
     let changed = replace_once(
         &builtin,
-        "returns sum: Result(Self ArithmeticError)\n    visibility @public\n    \
+        "{} sum: Result(Self ArithmeticError)\n    visibility @public\n    \
          external @compiler\n    symbol \"i32.addChecked\"\n",
-        "returns sum: I32\n    visibility @public\n    \
+        "{} sum: I32\n    visibility @public\n    \
          external @compiler\n    symbol \"i32.addChecked\"\n",
     );
     let error = load_with_module("@std.builtin", &changed);
@@ -260,7 +260,7 @@ fn the_loader_reports_an_external_fault_as_a_defect() {
 #[test]
 fn a_name_that_is_not_the_symbol_s_member_is_a_signature_mismatch() {
     let source = i32_with(
-        "  fn plus\n    takes {left: Self right: Self}\n    returns sum: Self\n    \
+        "  fn plus\n    {left: Self right: Self} sum: Self\n    \
          visibility @public\n    external @compiler\n    symbol \"i32.add\"\n  endfn\n",
     );
     let found = check("@std.builtin", &source);
@@ -324,8 +324,8 @@ fn fs_changed(from: &str, to: &str) -> String {
 #[test]
 fn atk_stdlib_host_signature_a_host_member_with_another_parameter_type_is_a_defect() {
     let notes = fs_changed(
-        "    takes {grant: Self at: RelativePath}\n    returns outcome: Result(Str FsError)\n",
-        "    takes {grant: Self at: Str}\n    returns outcome: Result(Str FsError)\n",
+        "    {grant: Self at: RelativePath} outcome: Result(Str FsError)\n",
+        "    {grant: Self at: Str} outcome: Result(Str FsError)\n",
     );
     assert!(notes.contains("@external.signatureMismatch"), "{notes}");
     assert!(notes.contains("fs.readText"), "{notes}");
@@ -334,13 +334,13 @@ fn atk_stdlib_host_signature_a_host_member_with_another_parameter_type_is_a_defe
 #[test]
 fn a_host_member_with_another_result_or_error_type_is_a_defect() {
     let notes = fs_changed(
-        "    returns outcome: Result(Str FsError)\n",
-        "    returns outcome: Result(Bytes FsError)\n",
+        "    {} outcome: Result(Str FsError)\n",
+        "    {} outcome: Result(Bytes FsError)\n",
     );
     assert!(notes.contains("@external.signatureMismatch"), "{notes}");
     let notes = fs_changed(
-        "    returns outcome: Result(Str FsError)\n",
-        "    returns outcome: Result(Str ScopeError)\n",
+        "    {} outcome: Result(Str FsError)\n",
+        "    {} outcome: Result(Str ScopeError)\n",
     );
     assert!(notes.contains("@external.signatureMismatch"), "{notes}");
 }
@@ -360,8 +360,8 @@ fn an_unknown_host_symbol_in_the_library_is_a_defect() {
 #[test]
 fn performs_on_a_host_bound_member_is_a_defect() {
     let notes = fs_changed(
-        "    returns outcome: Result(List(Str) FsError)\n    external @host\n",
-        "    returns outcome: Result(List(Str) FsError)\n    performs {DirList}\n    \
+        "    {} outcome: Result(List(Str) FsError)\n    external @host\n",
+        "    {} outcome: Result(List(Str) FsError)\n    performs {DirList}\n    \
          external @host\n",
     );
     assert!(notes.contains("@external.signatureMismatch"), "{notes}");
@@ -399,7 +399,7 @@ fn a_library_predicate_outside_the_fragment_is_a_defect() {
         &fs,
         "  where validNames else ScopeError.invalidPath()",
         "  where namesOk else ScopeError.invalidPath()",
-    ) + "\nfn namesOk\n  takes {names: List(Str)}\n  returns valid: Bool\n  do\n    \
+    ) + "\nfn namesOk\n  {names: List(Str)} valid: Bool\n  do\n    \
          return namesOk(names)\nendfn\n";
     let error = load_with_module("@std.fs", &changed);
     assert_eq!(

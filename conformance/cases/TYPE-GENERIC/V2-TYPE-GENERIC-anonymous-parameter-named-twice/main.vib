@@ -1,5 +1,5 @@
-fn main returns r: {(List Any) (List Any)} do
-  let hold be lambda(T) takes {x: T} returns r: Any do return x endlambda endlet
-  let both be lambda(T) takes {x: T} returns r: (List Any) do return [(hold x) (hold [x])] endlambda endlet
+fn main {} r: {(List Any) (List Any)} do
+  let hold be lambda(T) {x: T} r: Any do return x endlambda endlet
+  let both be lambda(T) {x: T} r: (List Any) do return [(hold x) (hold [x])] endlambda endlet
   return {(both 7u8) (both "a")}
 endfn

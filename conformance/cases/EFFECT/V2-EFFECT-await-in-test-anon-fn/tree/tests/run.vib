@@ -2,4 +2,4 @@ use @std.assert
 
 use @app.main
 
-test "anon" do let f be lambda returns r: I32 do return await (main.double 1i32) endlambda endlet (assert.equal 2i32 (f)) endtest
+test "anon" {} do let f be lambda {} r: I32 do return await (main.double 1i32) endlambda endlet (assert.equal 2i32 (f)) endtest

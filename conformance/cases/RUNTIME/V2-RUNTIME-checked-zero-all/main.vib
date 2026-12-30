@@ -1,7 +1,7 @@
 use @std.core.ArithmeticError
 
 fn main
-  returns r: {(Result I8 ArithmeticError)
+  {} r: {(Result I8 ArithmeticError)
               (Result I8 ArithmeticError)
               (Result I16 ArithmeticError)
               (Result I16 ArithmeticError)

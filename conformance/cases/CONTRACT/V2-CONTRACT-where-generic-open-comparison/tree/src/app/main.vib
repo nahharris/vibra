@@ -4,8 +4,7 @@ type Range(T) of {low: T high: T}
 endtype
 
 fn ordered(T)
-  takes {r: {low: T high: T}}
-  returns ok: Bool
+  {r: {low: T high: T}} ok: Bool
   given {T: Ordered}
   do
     return (Ordered.lessOrEqual r.low r.high)

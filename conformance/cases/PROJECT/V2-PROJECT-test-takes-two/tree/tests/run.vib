@@ -2,4 +2,4 @@ use @std.assert
 
 use @std.test.TestWorld
 
-test "two" takes {a: TestWorld b: TestWorld} do (assert.true true) endtest
+test "two" {a: TestWorld b: TestWorld} do (assert.true true) endtest

@@ -1,8 +1,7 @@
 use @app.model.Shape
 
 fn area
-  takes {shape: Shape}
-  returns a: I32
+  {shape: Shape} a: I32
   do
     return match shape
       case (Shape.circle radius = r)

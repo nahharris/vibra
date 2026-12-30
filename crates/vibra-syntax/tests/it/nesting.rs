@@ -51,13 +51,13 @@ fn a_declaration_encloses_nothing() {
     assert_eq!(deepest(&source("let x: I32 be 1i32 endlet")), 0);
     assert_eq!(
         deepest(&source(
-            "fn f takes {x: I32} returns r: I32 do return x endfn"
+            "fn f {x: I32} r: I32 do return x endfn"
         )),
         1
     );
     assert_eq!(
         deepest(&source(
-            "type Box of {value: I32}\n  fn get takes {self: Self} returns r: I32 do self.value endfn\nendtype"
+            "type Box of {value: I32}\n  fn get {self: Self} r: I32 do self.value endfn\nendtype"
         )),
         1
     );
@@ -96,7 +96,7 @@ fn an_expression_construct_and_a_let_statement_are_forms() {
     );
     assert_eq!(
         deepest(&source(
-            "let g: (Fn {I32} I32) be lambda takes {x: I32} returns r: I32 do x endlambda endlet"
+            "let g: (Fn {I32} I32) be lambda {x: I32} r: I32 do x endlambda endlet"
         )),
         2
     );
@@ -179,7 +179,7 @@ fn exactly_the_limit_passes_and_one_more_level_does_not() {
 fn the_examples_of_the_definition_count_as_written() {
     let examples = [
         ("let x: I32 be block [q] endblock endlet\n", "q", 2),
-        ("fn f returns r: I32 do return try await q endfn\n", "q", 3),
+        ("fn f {} r: I32 do return try await q endfn\n", "q", 3),
         ("let x: I32 be q.a.b endlet\n", "q", 2),
         ("let x: I32 be ((q)) endlet\n", "q", 2),
         (

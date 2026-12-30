@@ -1,1 +1,1 @@
-fn g returns r: I32 do let empty be lambda(T) returns r: (List T) do return [] endlambda endlet let _ be (empty) endlet return 1i32 endfn
+fn g {} r: I32 do let empty be lambda(T) {} r: (List T) do return [] endlambda endlet let _ be (empty) endlet return 1i32 endfn

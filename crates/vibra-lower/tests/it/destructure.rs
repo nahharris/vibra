@@ -108,7 +108,7 @@ fn a_nested_product_and_a_discarded_child_bind_only_the_named_cells() {
 
     let parameter = "
         fn pick takes {{{a b} c}: {{U8 U8} U8}} returns r: U8 do return b endfn
-        fn sample returns r: U8 do return (pick {{1u8 5u8} 9u8}) endfn";
+        fn sample {} r: U8 do return (pick {{1u8 5u8} 9u8}) endfn";
     binds(parameter, Value::U8(5));
 }
 
@@ -117,7 +117,7 @@ fn a_nested_product_and_a_discarded_child_bind_only_the_named_cells() {
 #[test]
 fn a_refutable_parameter_is_refused_and_a_packed_wrapper_unpacks() {
     let diagnostics = refused_by_checker(
-        "fn sample takes {(Option.some value = x): (Option U8)} returns r: U8 do
+        "fn sample {(Option.some value = x): (Option U8)} r: U8 do
           return x
         endfn",
     );

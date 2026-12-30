@@ -229,8 +229,8 @@ fn a_comment_inside_any_group_is_laid_out() {
             "let n: U8 be\n  match v\n    case (\n      Pair\n      a // first\n      b\n    )\n      a\n  endmatch\nendlet\n",
         ),
         (
-            "let f: F be lambda // anon\n returns r: I32 do return x endlambda endlet",
-            "let f: F be\n  lambda // anon\n    returns r: I32\n    do\n      return x\n  endlambda\nendlet\n",
+            "let f: F be lambda // anon\n {} r: I32 do return x endlambda endlet",
+            "let f: F be\n  lambda // anon\n    {} r: I32\n    do\n      return x\n  endlambda\nendlet\n",
         ),
         (
             "let n: I32 be 1i32 // one\nendlet",
@@ -258,7 +258,7 @@ fn only_a_document_with_a_diagnostic_is_returned_unchanged() {
         "let a: I32 be (f x // c\n y) endlet",
         "let a: I32 be (f x // c\n  y\n) endlet\n",
         "type A of {x: U8 // c\n  y: U8} endtype",
-        "fn f\n  returns r: // c\n  I32\n  do\n    return 1i32\nendfn",
+        "fn f\n  {} r: // c\n  I32\n  do\n    return 1i32\nendfn",
     ] {
         let output = format(text);
         assert_ne!(output, text, "{text:?} is laid out");
@@ -298,7 +298,7 @@ fn nested_anonymous_callables_and_types_are_formatted_on_a_small_stack() {
     const DEPTH: usize = 400;
     let callables = format!(
         "let f: F be {}x{} endlet",
-        "lambda returns r: I32 do return ".repeat(DEPTH),
+        "lambda {} r: I32 do return ".repeat(DEPTH),
         " endlambda".repeat(DEPTH)
     );
     let types = format!(
@@ -308,7 +308,7 @@ fn nested_anonymous_callables_and_types_are_formatted_on_a_small_stack() {
     );
     let guards = format!(
         "let f: F be {}x{} endlet",
-        "lambda returns r: I32 requires ".repeat(DEPTH),
+        "lambda {} r: I32 requires ".repeat(DEPTH),
         " do return x endlambda".repeat(DEPTH)
     );
     // The reader reads these on this stack too; the formatter must not

@@ -761,7 +761,7 @@ fn a_fix_after_a_trailing_comment_keeps_the_blank_line() {
         &[
             (
                 "src/app/ok.vib",
-                "fn one\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n",
+                "fn one\n  {} n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n",
             ),
             (
                 "tests/t.vib",
@@ -814,7 +814,7 @@ const PREVIEW_BOUND: usize = 200_000;
 
 /// The body of [`a_preview_is_refused_where_its_write_would_be`].
 fn preview_refused_where_its_write_is() {
-    let module = "fn one\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
+    let module = "fn one\n  {} n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
     let test = |letters: usize| {
         format!(
             "use @app.m\n\ntest \"t\"\n  do\n    let s be \"{}\" endlet\n    let k be (m.one) endlet\nendtest\n",

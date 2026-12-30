@@ -283,7 +283,7 @@ mod tests {
 
     const PROJECT: &str = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} \
         targets = [{name = @app kind = @lib root = \"src/app\"}] dependencies = [=]}";
-    const MAIN: &str = "fn one returns r: U8 do return 1u8 endfn\n";
+    const MAIN: &str = "fn one {} r: U8 do return 1u8 endfn\n";
 
     /// Runs `test` on the resolution of a small project and its claim
     /// inputs, with the library's.

@@ -40,7 +40,7 @@ pub(crate) const SOURCE: &str = concat!(
     "\n",
     "fn isCode\n",
     "  takes {code: ExitCode expected: U8}\n",
-    "  returns same: Bool\n",
+    "  {} same: Bool\n",
     "  do\n",
     "    let (ExitCode value) be code endlet\n",
     "    return (Equatable.equal value expected)\n",
@@ -48,7 +48,7 @@ pub(crate) const SOURCE: &str = concat!(
     "\n",
     "fn passed\n",
     "  takes {code: ExitCode}\n",
-    "  returns outcome: (Option ExitCode)\n",
+    "  {} outcome: (Option ExitCode)\n",
     "  requires (isCode code 0u8) else (Option.none)\n",
     "  do\n",
     "    return (Option.some value = code)\n",
@@ -56,7 +56,7 @@ pub(crate) const SOURCE: &str = concat!(
     "\n",
     "fn finished\n",
     "  takes {value: U8}\n",
-    "  returns code: ExitCode\n",
+    "  {} code: ExitCode\n",
     "  requires (Equatable.equal value 0u8)\n",
     "  ensures (isCode code 0u8) else (ExitCode 9u8)\n",
     "  do\n",
@@ -65,7 +65,7 @@ pub(crate) const SOURCE: &str = concat!(
     "\n",
     "proc readOnce\n",
     "  takes {notes: DirReadText at: RelativePath wanted: Bool}\n",
-    "  returns code: ExitCode\n",
+    "  {} code: ExitCode\n",
     "  requires wanted else (ExitCode 7u8)\n",
     "  performs {DirReadText}\n",
     "  do\n",
@@ -77,7 +77,7 @@ pub(crate) const SOURCE: &str = concat!(
     "\n",
     "proc main\n",
     "  takes {args: EnvReadArgs notes: DirReadText}\n",
-    "  returns code: ExitCode\n",
+    "  {} code: ExitCode\n",
     "  performs {DirReadText}\n",
     "  do\n",
     "    let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet\n",
@@ -412,7 +412,7 @@ fn atk_build_identity_moves_with_source() {
 
 #[test]
 fn unreachable_body_moves_sources_and_revision_but_not_registry() {
-    let source = format!("{SOURCE}\nfn unused returns value: U8 do return 1u8 endfn\n");
+    let source = format!("{SOURCE}\nfn unused {{}} value: U8 do return 1u8 endfn\n");
     let edited = source.replace("return 1u8", "return 2u8");
     let first = fixture(PROJECT, &source);
     assert_eq!(first.record, expected(&source, PROJECT, BOTH));
@@ -452,8 +452,8 @@ fn ceiling_and_grants_use_schema_order_and_unused_operations_have_no_symbol() {
 #[test]
 fn q24_each_library_hashes_its_captured_tree_only() {
     const LIB: &str = r#"{format = @project.v2 package = {name = "pair" version = "0.1.0"} targets = [{name = @zed kind = @lib root = "first"} {name = @alpha kind = @lib root = "second"}] dependencies = [=]}"#;
-    const ONE: &str = "fn number returns n: U8 do return 1u8 endfn\n";
-    const TWO: &str = "fn number returns n: U8 do return 2u8 endfn\n";
+    const ONE: &str = "fn number {} n: U8 do return 1u8 endfn\n";
+    const TWO: &str = "fn number {} n: U8 do return 2u8 endfn\n";
     let project = PROJECT.replace("dependencies = [=]", r#"dependencies = ["zed" = {kind = @path path = "deps/pair"} "alpha" = {kind = @path path = "deps/pair"}]"#);
     let tree = TempDir::project(
         "pair",
@@ -503,8 +503,8 @@ fn q24_each_library_hashes_its_captured_tree_only() {
 #[test]
 fn sources_follow_the_selected_binary_and_its_local_imports_only() {
     let project = PROJECT.replace("] dependencies =", r#" {name = @other kind = @bin root = "src/other" entry = @other.main.main effects = [] grants = [=]} {name = @helper kind = @lib root = "src/helper"}] dependencies ="#);
-    let main = "use @std.process.ExitCode\nuse @helper.result\nproc main takes {} returns code: ExitCode performs {} do return (ExitCode (result.value)) endproc\n";
-    let library = "fn value returns n: U8 visibility @public do return 0u8 endfn\n";
+    let main = "use @std.process.ExitCode\nuse @helper.result\nproc main {} code: ExitCode performs {} do return (ExitCode (result.value)) endproc\n";
+    let library = "fn value {} n: U8 visibility @public do return 0u8 endfn\n";
     let tree = TempDir::project(
         "selected",
         &project,
@@ -538,18 +538,18 @@ fn sources_follow_the_selected_binary_and_its_local_imports_only() {
 fn a_dependency_contributes_the_modules_an_import_reaches() {
     const LIB: &str = r#"{format = @project.v2 package = {name = "pair" version = "0.1.0"} targets = [{name = @pair kind = @lib root = "src"}] dependencies = [=]}"#;
     const REACHED: &str =
-        "fn value returns n: U8 visibility @public do return 0u8 endfn\n";
-    const IMPORTED: &str = "use @pair.reached\nfn value returns n: U8 visibility @public do return (reached.value) endfn\n";
+        "fn value {} n: U8 visibility @public do return 0u8 endfn\n";
+    const IMPORTED: &str = "use @pair.reached\nfn value {} n: U8 visibility @public do return (reached.value) endfn\n";
     // A type error: the check of the program covers no module it does not
     // import.
     const UNIMPORTED: &str =
-        "fn value returns n: U8 visibility @public do return \"text\" endfn\n";
+        "fn value {} n: U8 visibility @public do return \"text\" endfn\n";
     let project = PROJECT.replace(
         "dependencies = [=]",
         r#"dependencies = ["pair" = {kind = @path path = "deps/pair"}]"#,
     );
     let main = format!(
-        "use @pair.imported\n{SOURCE}\nfn used returns n: U8 do return (imported.value) endfn\n"
+        "use @pair.imported\n{SOURCE}\nfn used {{}} n: U8 do return (imported.value) endfn\n"
     );
     let tree = TempDir::project(
         "dependency-sources",

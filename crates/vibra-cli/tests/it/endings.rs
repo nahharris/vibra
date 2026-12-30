@@ -176,21 +176,21 @@ const THROUGH_OUTPUT: [&str; 2] = ["@command.diagnostics", "@command.trap"];
 // --- Trees -------------------------------------------------------------
 
 /// `@app.math`.
-const MATH: &str = "fn add\n  takes {left: I32 right: I32}\n  returns sum: I32\n  \
+const MATH: &str = "fn add\n  {left: I32 right: I32} sum: I32\n  \
                     visibility @public\n  do\n    return (I32.add left right)\nendfn\n";
 
 /// `@app.math` unformatted.
-const MATH_UNFORMATTED: &str = "fn  add\n  takes {left: I32 right: I32}\n  returns sum: I32\n  \
+const MATH_UNFORMATTED: &str = "fn  add\n  {left: I32 right: I32} sum: I32\n  \
                                 visibility @public\n  do\n    return (I32.add left right)\nendfn\n";
 
 /// `@app.deep`: one argument, a refutable `requires`, and a recursion that
 /// exhausts memory.
-const DEEP: &str = "fn double takes {n: I32} returns r: I32 do return (I32.add n n) endfn\n\
+const DEEP: &str = "fn double {n: I32} r: I32 do return (I32.add n n) endfn\n\
 fn half takes {n: I32} returns r: I32 requires (Ordered.greater n 0i32) do return n endfn\n\
-fn grow takes {n: I32} returns r: (List I32) do return (List.append (grow n) n) endfn\n";
+fn grow {n: I32} r: (List I32) do return (List.append (grow n) n) endfn\n";
 
 /// A module that does not check.
-const BAD: &str = "fn bad returns r: I32 do return true endfn\n";
+const BAD: &str = "fn bad {} r: I32 do return true endfn\n";
 
 /// The imports of a test module that calls `math.add`.
 const PREAMBLE: &str = "use @std.assert\n\nuse @app.math\n\n";
@@ -221,7 +221,7 @@ const OPEN: &str = "interface Holder(T)\n  given {T: Iter}\n  fn pick\n    \
                     do\n      let _ be (Iter.next source) endlet\n      \
                     return 1i32\n  endfn\nendinterface\n\n\
                     type Box of I32\n  impl (Holder (List I32))\n  endimpl\nendtype\n\n\
-                    fn open returns r: I32 do return (Holder.pick (Box 1i32) [1i32]) endfn\n";
+                    fn open {} r: I32 do return (Holder.pick (Box 1i32) [1i32]) endfn\n";
 
 /// A test module that needs the import `lint` adds.
 fn needs_import(name: &str) -> String {
@@ -537,7 +537,7 @@ fn ok_lines() -> Vec<(&'static str, Tree, Vec<String>)> {
                 "edit",
                 "insert",
                 "@app.math",
-                "\"fn one returns r: I32 do return 1i32 endfn\"",
+                "\"fn one {} r: I32 do return 1i32 endfn\"",
             ],
         ),
         (
@@ -1421,7 +1421,7 @@ fn q50(writer: Writer, outcome: Outcome) {
                         "edit",
                         "replace",
                         "@app.math.add.do",
-                        "\"return 1i32 endfn fn x returns r: I32 do return 2i32\"",
+                        "\"return 1i32 endfn fn x {} r: I32 do return 2i32\"",
                         "--write",
                     ]
                     .map(str::to_owned)
@@ -1704,7 +1704,7 @@ const PREVIEWS: &[&[&str]] = &[
         "edit",
         "insert",
         "@gate.tally",
-        "\"fn one returns r: I32 do return 1i32 endfn\"",
+        "\"fn one {} r: I32 do return 1i32 endfn\"",
     ],
     &["edit", "remove", "@gate.tally.describe"],
     &[

@@ -1,7 +1,7 @@
 use @money.amount.cents
 
 fn price
-  returns n: I32
+  {} n: I32
   do
     return (cents 5i32)
 endfn

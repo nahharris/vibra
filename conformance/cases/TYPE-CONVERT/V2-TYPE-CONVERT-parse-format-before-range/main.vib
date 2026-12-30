@@ -1,7 +1,7 @@
 use @std.core.ConversionError
 
 fn main
-  returns r: {(Result U64 ConversionError) (Result U64 ConversionError) (Result U64 ConversionError) (Result I64 ConversionError) (Result I64 ConversionError) (Result U8 ConversionError)}
+  {} r: {(Result U64 ConversionError) (Result U64 ConversionError) (Result U64 ConversionError) (Result I64 ConversionError) (Result I64 ConversionError) (Result U8 ConversionError)}
   do
     let a: (Result U64 ConversionError) be (TryFrom.convert "18446744073709551615") endlet
     let b: (Result U64 ConversionError) be (TryFrom.convert "18446744073709551616") endlet

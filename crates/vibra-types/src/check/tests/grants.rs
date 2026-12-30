@@ -20,7 +20,7 @@ fn test_faults(source: &str) -> Result<Vec<(DiagnosticCode, ByteSpan)>, String> 
     let result = workspace(
         &[(
             "@app.main",
-            "fn answer returns r: I32 do return 42i32 endfn\n",
+            "fn answer {} r: I32 do return 42i32 endfn\n",
         )],
         &[("@tests.grants", source)],
         &["@tests"],
@@ -190,7 +190,7 @@ fn a_dict_keyed_by_a_grant_is_an_invalid_key() {
     ] {
         let source = format!(
             "use @std.fs.DirReadText\n\n\
-             fn size takes {{entries: {written}}} returns n: U64 do return 0u64 endfn\n"
+             fn size {{entries: {written}}} n: U64 do return 0u64 endfn\n"
         );
         assert_eq!(
             faults(&source),
@@ -212,11 +212,11 @@ fn a_brand_over_a_grant_is_a_key_when_it_is_ordered() {
                   do return true endfn\n  endimpl\n  \
                   impl Ordered\n    fn compare takes {left: Self right: Self} returns order: \
                   Ordering do return (Ordering.equal) endfn\n  endimpl\nendtype\n\n\
-                  fn size takes {entries: (Dict Key Str)} returns n: U64 do return 0u64 endfn\n";
+                  fn size {entries: (Dict Key Str)} n: U64 do return 0u64 endfn\n";
     assert_eq!(faults(source), []);
     // The same type with no `Ordered` of its own is no key.
     let unordered = source.replace(
-        "  impl Ordered\n    fn compare takes {left: Self right: Self} returns order: \
+        "  impl Ordered\n    fn compare {left: Self right: Self} order: \
          Ordering do return Ordering.equal() endfn\n  endimpl\n",
         "",
     );
@@ -263,15 +263,15 @@ fn a_default_whose_type_holds_a_grant_is_not_constant() {
     for (ty, default) in cases {
         let sites = [
             format!(
-                "fn take labelled {{held: {ty} be {default}}} returns r: Void do return void endfn\n"
+                "fn take {{held: {ty} = {default}}} r: Void do return void endfn\n"
             ),
             format!(
-                "fn outer returns r: Void do let f be lambda labelled {{held: {ty} be {default}}} \
-                 returns s: Void do return void endlambda endlet return (f) endfn\n"
+                "fn outer {{}} r: Void do let f be lambda labelled {{held: {ty} be {default}}} \
+                 {{}} s: Void do return void endlambda endlet return (f) endfn\n"
             ),
             format!(
                 "interface Takes\n  fn take\n    takes {{value: Self}}\n    \
-                 labelled {{held: {ty} be {default}}}\n    returns r: Void\n  endfn\nendinterface\n"
+                 {{held: {ty} = {default}}} r: Void\n  endfn\nendinterface\n"
             ),
         ];
         for site in sites {
@@ -294,7 +294,7 @@ fn a_default_whose_type_holds_a_grant_is_not_constant() {
     }
     // A default that holds no grant is a constant.
     let source = format!(
-        "{imports}fn take labelled {{held: Option(Str) be Option.none()}} returns r: Void do return void endfn\n"
+        "{imports}fn take {{held: Option(Str) = Option.none()}} r: Void do return void endfn\n"
     );
     assert_eq!(faults(&source), Vec::new());
 }

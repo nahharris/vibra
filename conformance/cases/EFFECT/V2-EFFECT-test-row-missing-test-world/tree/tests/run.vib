@@ -5,7 +5,7 @@ use @std.test.TestWorld
 use @std.time.WallClock
 
 test "row"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {WallClock}
   do
     let {wall = wall} be await (TestWorld.clocks world) endlet

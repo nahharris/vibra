@@ -1,1 +1,1 @@
-fn bad returns r: I32 do return true endfn
+fn bad {} r: I32 do return true endfn

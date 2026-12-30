@@ -27,7 +27,7 @@ fn none() -> Value {
 fn gives(declarations: &str, ty: &str, expression: &str, expected: Value) -> Program {
     agrees(
         &format!(
-            "{declarations}\nfn sample returns r: {ty} do return {expression} endfn"
+            "{declarations}\nfn sample {{}} r: {ty} do return {expression} endfn"
         ),
         expected,
     )
@@ -65,9 +65,9 @@ fn an_index_is_a_position_below_the_length_or_absent() {
         }
     }
     for (declaration, ty) in [
-        ("fn empty returns r: (List U8) do return [] endfn", "U8"),
-        ("fn empty returns r: Str do return \"\" endfn", "Char"),
-        ("fn empty returns r: Bytes do return (Bytes []) endfn", "U8"),
+        ("fn empty {} r: (List U8) do return [] endfn", "U8"),
+        ("fn empty {} r: Str do return \"\" endfn", "Char"),
+        ("fn empty {} r: Bytes do return (Bytes []) endfn", "U8"),
     ] {
         for index in ["0u64", "18446744073709551615u64"] {
             let ty = format!("Option({ty})");
@@ -80,11 +80,11 @@ fn an_index_is_a_position_below_the_length_or_absent() {
 #[test]
 fn a_present_none_is_not_an_absence() {
     let ty = "Option(Option(U8))";
-    let list = "fn held returns r: (List (Option U8)) do return [(Option.none) (Option.some value = 1u8)] endfn";
+    let list = "fn held {} r: (List (Option U8)) do return [(Option.none) (Option.some value = 1u8)] endfn";
     gives(list, ty, "held()(0u64)", some(none()));
     gives(list, ty, "held()(1u64)", some(some(Value::U8(1))));
     gives(list, ty, "held()(2u64)", none());
-    let dict = "fn held returns r: (Dict U8 (Option U8)) do return [1u8 = (Option.none) 2u8 = (Option.some value = 3u8)] endfn";
+    let dict = "fn held {} r: (Dict U8 (Option U8)) do return [1u8 = (Option.none) 2u8 = (Option.some value = 3u8)] endfn";
     gives(dict, ty, "held()(1u8)", some(none()));
     gives(dict, ty, "held()(2u8)", some(some(Value::U8(3))));
     gives(dict, ty, "held()(3u8)", none());
@@ -113,7 +113,7 @@ fn every_key_of_a_dict_is_found_and_every_gap_is_absent() {
             pairs
         };
         let held =
-            format!("fn held returns r: (Dict I32 U8) do return [{pairs}] endfn");
+            format!("fn held {{}} r: (Dict I32 U8) do return [{pairs}] endfn");
         for key in 1..=11 {
             let expected = if keys.contains(&key) {
                 some(Value::U8(u8::try_from(key * 10).unwrap()))
@@ -156,10 +156,10 @@ fn a_dict_is_searched_by_the_comparison_of_its_key() {
 /// parameter, whose comparison is selected where the lookup runs.
 #[test]
 fn a_dict_of_structural_and_open_keys_is_searched() {
-    let atoms = "fn held returns r: (Dict Atom U8) do return [@c = 3u8 @a = 1u8 @b = 2u8] endfn";
+    let atoms = "fn held {} r: (Dict Atom U8) do return [@c = 3u8 @a = 1u8 @b = 2u8] endfn";
     gives(atoms, "Option(U8)", "held()(@b)", some(Value::U8(2)));
     gives(atoms, "Option(U8)", "held()(@d)", none());
-    let tuples = "fn held returns r: (Dict {U8 I16} U8) do return [{2u8 1i16} = 3u8 {1u8 9i16} = 1u8 {2u8 -1i16} = 2u8] endfn";
+    let tuples = "fn held {} r: (Dict {U8 I16} U8) do return [{2u8 1i16} = 3u8 {1u8 9i16} = 1u8 {2u8 -1i16} = 2u8] endfn";
     gives(
         tuples,
         "Option(U8)",
@@ -167,7 +167,7 @@ fn a_dict_of_structural_and_open_keys_is_searched() {
         some(Value::U8(2)),
     );
     gives(tuples, "Option(U8)", "held()({1u8 1i16})", none());
-    let open = "fn find(K V) takes {d: (Dict K V) key: K} returns r: (Option V) given {K: Ordered} do return (d key) endfn
+    let open = "fn find(K V) {d: (Dict K V) key: K} r: (Option V) given {K: Ordered} do return (d key) endfn
         fn named returns r: (List (Option U8)) do
           let x: Atom be @x endlet
           let y: Atom be @y endlet
@@ -202,8 +202,8 @@ fn the_collection_then_the_key_are_evaluated_once() {
         }
         calls
     };
-    let list = "fn items returns r: (List U8) do return [4u8 5u8] endfn
-        fn at returns r: U64 do return 1u64 endfn";
+    let list = "fn items {} r: (List U8) do return [4u8 5u8] endfn
+        fn at {} r: U64 do return 1u64 endfn";
     let program = gives(list, "Option(U8)", "items()(at())", some(Value::U8(5)));
     let calls = trace(&program);
     assert_eq!(calls.len(), 2, "{program}");
@@ -212,8 +212,8 @@ fn the_collection_then_the_key_are_evaluated_once() {
         "{calls:?}"
     );
 
-    let dict = "fn items returns r: (Dict U8 U8) do return [1u8 = 4u8 2u8 = 5u8] endfn
-        fn at returns r: U8 do return 2u8 endfn";
+    let dict = "fn items {} r: (Dict U8 U8) do return [1u8 = 4u8 2u8 = 5u8] endfn
+        fn at {} r: U8 do return 2u8 endfn";
     let program = gives(dict, "Option(U8)", "items()(at())", some(Value::U8(5)));
     let calls = trace(&program);
     assert_eq!(calls.len(), 3, "{program}");
@@ -228,8 +228,8 @@ fn the_collection_then_the_key_are_evaluated_once() {
 /// missing index reads nothing: its edge has neither a slice nor a cell read.
 #[test]
 fn one_search_serves_the_program_and_a_miss_reads_nothing() {
-    let dicts = "fn held returns r: (Dict U8 U8) do return [1u8 = 4u8 2u8 = 5u8] endfn
-        fn other returns r: (Dict I64 (Option U8)) do return [1i64 = ((held) 1u8)] endfn";
+    let dicts = "fn held {} r: (Dict U8 U8) do return [1u8 = 4u8 2u8 = 5u8] endfn
+        fn other {} r: (Dict I64 (Option U8)) do return [1i64 = ((held) 1u8)] endfn";
     let program = gives(
         dicts,
         "List(Option(U8))",
@@ -244,7 +244,7 @@ fn one_search_serves_the_program_and_a_miss_reads_nothing() {
     assert_eq!(searches, 1, "{program}");
 
     let program = gives(
-        "fn items returns r: (List U8) do return [4u8] endfn",
+        "fn items {} r: (List U8) do return [4u8] endfn",
         "Option(U8)",
         "items()(1u64)",
         none(),
@@ -287,7 +287,7 @@ fn one_search_serves_the_program_and_a_miss_reads_nothing() {
 /// The item found outlives the collection, which nothing else holds.
 #[test]
 fn a_found_item_outlives_its_collection() {
-    let source = "fn found returns r: Str do
+    let source = "fn found {} r: Str do
           match ([\"a\" (Str.concat \"b\" \"c\")] 1u64)
             case (Option.some value = text) return text
             case (Option.none) return \"absent\"

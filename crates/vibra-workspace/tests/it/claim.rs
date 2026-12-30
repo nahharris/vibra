@@ -907,7 +907,7 @@ mod fix_identity {
     fn source(block: &str) -> String {
         format!(
             "interface Source\n  type Item endtype\n  \
-             fn size takes {{value: Self}} returns n: I32 endfn\n{block}endinterface\n"
+             fn size {{value: Self}} n: I32 endfn\n{block}endinterface\n"
         )
     }
 
@@ -915,7 +915,7 @@ mod fix_identity {
     fn block(receiver: &str, item: &str) -> String {
         format!(
             "  impl {receiver}\n    type Item of {item} endtype\n    \
-             fn size takes {{value: Self}} returns n: I32 do return 1i32 endfn\n  endimpl\n"
+             fn size {{value: Self}} n: I32 do return 1i32 endfn\n  endimpl\n"
         )
     }
 

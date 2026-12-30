@@ -800,7 +800,7 @@ fn atk_edit_apply_empty_directory_no_collision() {
         return;
     };
     let beside = decode_operations_operand(
-        "[{kind: @insert subject: @app.deep text: \"fn other returns r: I32 do return 2i32 endfn\"}]",
+        "[{kind: @insert subject: @app.deep text: \"fn other {} r: I32 do return 2i32 endfn\"}]",
     )
     .expect("operations");
     let outcome = write(tree.path(), &beside);
@@ -834,7 +834,7 @@ fn atk_edit_apply_new_sibling_in_merged_listing() {
     let sibling = tree.join("src/app/other.vib");
     let _hook = hook::install(tree.path(), move |point| {
         if matches!(point, Point::Rendered) {
-            std::fs::write(&sibling, "fn other returns r: I32 do return 1i32 endfn\n")?;
+            std::fs::write(&sibling, "fn other {} r: I32 do return 1i32 endfn\n")?;
         }
         Ok(())
     });
@@ -1042,7 +1042,7 @@ fn dependency_undeclared() -> (TempDir, Vec<Operation>) {
     tree.write("project.vibon", &project);
     tree.write(
         "src/app/math.vib",
-        "fn one returns r: I32 do return 1i32 endfn\n",
+        "fn one {} r: I32 do return 1i32 endfn\n",
     );
     let operations = decode_operations_operand(
         "[{kind = @insert subject = @\"project.vibon\".dependencies text = \"\\\"money\\\" = {kind = @path path = \\\"money\\\"}\"}]",
@@ -1083,7 +1083,7 @@ fn atk_edit_apply_overlay_input_changed() {
     let cents = tree.join("money/src/money/cents.vib");
     let _hook = hook::install(tree.path(), move |point| {
         if matches!(point, Point::Rendered) {
-            std::fs::write(&cents, "fn cents returns r: I32 do return 1i32 endfn\n")?;
+            std::fs::write(&cents, "fn cents {} r: I32 do return 1i32 endfn\n")?;
         }
         Ok(())
     });
@@ -1638,7 +1638,7 @@ fn atk_edit_apply_installed_object_checked() {
         if matches!(point, Point::Identity(_)) {
             let result = std::fs::write(
                 &other,
-                "fn exchanged returns r: I32 do return 3i32 endfn\n",
+                "fn exchanged {} r: I32 do return 3i32 endfn\n",
             )
             .and_then(|()| std::fs::rename(&other, &destination));
             *seen.lock().unwrap_or_else(PoisonError::into_inner) = Some(result);
@@ -2082,7 +2082,7 @@ fn atk_fix_edit_destination_rewritten_is_the_limit() {
         let tree = case_tree(P);
         let math = tree.join("src/app/math.vib");
         let outcome = write_changed_at(&tree, at, move || {
-            std::fs::write(&math, "fn other returns r: I32 do return 7i32 endfn\n")
+            std::fs::write(&math, "fn other {} r: I32 do return 7i32 endfn\n")
         });
         let Applied::Applied(written) = &outcome.applied else {
             panic!("{at}: {:?}", outcome.applied);

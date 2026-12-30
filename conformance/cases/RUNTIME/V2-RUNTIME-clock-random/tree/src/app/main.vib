@@ -7,8 +7,7 @@ use @std.time.MonotonicClock
 use @std.time.WallClock
 
 proc main
-  takes {mono: MonotonicClock random: RandomBytes wall: WallClock}
-  returns code: ExitCode
+  {mono: MonotonicClock random: RandomBytes wall: WallClock} code: ExitCode
   performs {MonotonicClock RandomBytes WallClock}
   do
     let _ be await (MonotonicClock.read mono) endlet

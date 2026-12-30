@@ -206,7 +206,7 @@ const GROUP: &str = r#"
 interface Display
   fn render takes {value: Self} returns text: Str endfn
   impl I32
-    fn render takes {value: Self} returns text: Str do return "i32" endfn
+    fn render {value: Self} text: Str do return "i32" endfn
   endimpl
 endinterface
 
@@ -305,7 +305,7 @@ fn dependency_row(path: &Path) -> String {
 pub(super) fn dependency(profile: &Profile, root: &Path) {
     const LIB: &str = r#"{format = @project.v2 package = {name = "pair" version = "0.1.0"} targets = [{name = @pair kind = @lib root = "src"}] dependencies = [=]}"#;
     const VALUE: &str =
-        "fn value returns n: U8 visibility @public do return 0u8 endfn\n";
+        "fn value {} n: U8 visibility @public do return 0u8 endfn\n";
     let project = PROJECT.replace(
         "dependencies = [=]",
         r#"dependencies = ["pair" = {kind = @path path = "deps/pair"}]"#,
@@ -320,7 +320,7 @@ pub(super) fn dependency(profile: &Profile, root: &Path) {
         fs::write(lib.join("project.vibon"), LIB).unwrap();
         fs::write(lib.join("src/unimported.vib"), unused).unwrap();
         fs::write(lib.join("src/imported.vib"),
-            "use @pair.reached\nfn value returns n: U8 visibility @public do return reached.value() endfn\n").unwrap();
+            "use @pair.reached\nfn value {} n: U8 visibility @public do return reached.value() endfn\n").unwrap();
         fs::write(lib.join("src/reached.vib"), value).unwrap();
         let built = build(profile, root, name, &project, &source);
         let record = manifest::read(&built.file).unwrap();

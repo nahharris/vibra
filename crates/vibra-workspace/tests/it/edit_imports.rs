@@ -392,7 +392,7 @@ fn the_required_import_of_a_test_module_is_kept() {
         ),
         (
             MAIN,
-            "use @std.assert\n\nfn one\n  returns r: I32\n  do\n    return 1i32\nendfn\n",
+            "use @std.assert\n\nfn one\n  {} r: I32\n  do\n    return 1i32\nendfn\n",
         ),
     ] {
         tree.write(path, text);
@@ -402,7 +402,7 @@ fn the_required_import_of_a_test_module_is_kept() {
     };
     assert_eq!(
         staged(&proposal, MAIN),
-        "fn one\n  returns r: I32\n  do\n    return 1i32\nendfn\n"
+        "fn one\n  {} r: I32\n  do\n    return 1i32\nendfn\n"
     );
 }
 
@@ -435,7 +435,7 @@ fn an_import_used_only_as_a_constant_pattern_is_kept() {
         ),
         (
             MAIN,
-            "use @std.str\n\nuse @app.limits.zero\n\nfn f\n  takes {x: I32}\n  returns r: I32\n  do\n    match x case zero return 1i32 case _ return 0i32 endmatch\nendfn\n",
+            "use @std.str\n\nuse @app.limits.zero\n\nfn f\n  {x: I32} r: I32\n  do\n    match x case zero return 1i32 case _ return 0i32 endmatch\nendfn\n",
         ),
     ] {
         tree.write(path, text);
@@ -450,7 +450,7 @@ fn an_import_used_only_as_a_constant_pattern_is_kept() {
     );
     assert_eq!(
         staged(&proposal, MAIN),
-        "use @app.limits.zero\n\nfn f\n  takes {x: I32}\n  returns r: I32\n  do\n    match x case zero return 1i32 case _ return 0i32 endmatch\nendfn\n"
+        "use @app.limits.zero\n\nfn f\n  {x: I32} r: I32\n  do\n    match x case zero return 1i32 case _ return 0i32 endmatch\nendfn\n"
     );
 }
 
@@ -468,7 +468,7 @@ fn a_binder_spelled_as_an_import_is_no_use_of_it() {
         ),
         (
             MAIN,
-            "use @std.str\n\nfn same\n  takes {str: Str}\n  returns copy: Str\n  do\n    let model be str endlet\n    return model\nendfn\n",
+            "use @std.str\n\nfn same\n  {str: Str} copy: Str\n  do\n    let model be str endlet\n    return model\nendfn\n",
         ),
     ] {
         tree.write(path, text);
@@ -497,7 +497,7 @@ fn a_binder_spelled_as_an_import_is_no_use_of_it() {
     assert!(proposal.plan.resulting_diagnostics.is_empty());
     assert_eq!(
         staged(&proposal, MAIN),
-        "fn same\n  takes {str: Str}\n  returns copy: Str\n  do\n    let model be str endlet\n    return model\nendfn\n"
+        "fn same\n  {str: Str} copy: Str\n  do\n    let model be str endlet\n    return model\nendfn\n"
     );
 }
 
@@ -656,7 +656,7 @@ fn an_insert_of_a_use_or_a_change_of_an_import_overlaps_the_block() {
     }
     let insert = Operation::Insert {
         subject: atom("@app.main"),
-        text: "fn two returns r: I32 do return 2i32 endfn".to_owned(),
+        text: "fn two {} r: I32 do return 2i32 endfn".to_owned(),
     };
     let body = Operation::Replace {
         subject: atom("@app.main.origin.do"),

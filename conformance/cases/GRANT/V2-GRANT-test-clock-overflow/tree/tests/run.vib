@@ -7,7 +7,7 @@ use @std.time.MonotonicClock
 use @std.time.TimeError
 
 test "overflow"
-  takes {world: TestWorld}
+  {world: TestWorld}
   performs {TestWorld MonotonicClock}
   do
     let {monotonic = clock} be await (TestWorld.clocks world) endlet
