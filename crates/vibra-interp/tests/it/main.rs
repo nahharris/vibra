@@ -320,7 +320,7 @@ pub fn closure(
             captures: types,
             defaults: Vec::new(),
             body,
-            entry_guard: None,
+            entry_guard: Vec::new(),
             exit_guard: None,
         }),
         captures: nodes,

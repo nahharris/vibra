@@ -65,7 +65,7 @@ fn main_proc() -> String {
 fn a_checked_entry_hands_admission_its_row_and_ceiling() {
     let source = format!(
         "{EXIT}use @std.io.StdoutText\n\n\
-         proc main {} code: ExitCode performs {{StdoutText}} do return (ExitCode 0u8) endproc\n"
+         proc main {{}} code: ExitCode performs {{StdoutText}} do return (ExitCode 0u8) endproc\n"
     );
     let document = project("@app.main.main", "[@std.io.StdoutText]", false);
     let result = check(&document, &[("src/app/main.vib", &source)], None);
@@ -124,7 +124,7 @@ fn project_file_diagnostics_come_first_in_span_order() {
     // its own: the project file's two come first, ordered by span.
     let source = format!(
         "{EXIT}proc main {{}} code: ExitCode do return (ExitCode 0u8) endproc\n\n\
-         fn broken {} r: I32 do return true endfn\n"
+         fn broken {{}} r: I32 do return true endfn\n"
     );
     let document = project(
         "@app.main.nope",
@@ -159,7 +159,7 @@ fn project_file_diagnostics_come_first_in_span_order() {
 fn each_interface_outside_the_ceiling_is_reported_once() {
     let source = format!(
         "{EXIT}use @std.io.StdoutText\n\nuse @std.io.StderrText\n\n\
-         proc main {} code: ExitCode performs {{StdoutText StderrText}} do return (ExitCode 0u8) endproc\n"
+         proc main {{}} code: ExitCode performs {{StdoutText StderrText}} do return (ExitCode 0u8) endproc\n"
     );
     let document = project("@app.main.main", "[]", false);
     let result = check(&document, &[("src/app/main.vib", &source)], None);
@@ -229,9 +229,8 @@ fn a_recipe_for_a_leafless_entry_is_an_extra_key() {
 
 #[test]
 fn a_named_target_checks_its_own_entry_only() {
-    let broken = format!(
-        "{EXIT}fn main {{}} code: ExitCode do return (ExitCode 0u8) endfn\n"
-    );
+    let broken =
+        format!("{EXIT}fn main {{}} code: ExitCode do return (ExitCode 0u8) endfn\n");
     let document = project("@app.main.main", "[]", true);
     let tool_main = main_proc();
     let files_ok = [

@@ -128,14 +128,14 @@ pub(crate) fn probe_files(name: &str, n: usize) -> Vec<(String, String)> {
                 let _ = writeln!(main, "type A{k} of A{} endtype", k + 1);
                 let _ = writeln!(
                     main,
-                    "fn m{k} {} r: A{k} visibility @public do return A({k} m({})) endfn",
+                    "fn m{k} {{}} r: A{k} visibility @public do return A({k} m({})) endfn",
                     k + 1
                 );
             }
             let _ = writeln!(main, "type A{n} of I32 endtype");
             let _ = writeln!(
                 main,
-                "fn m{n} {} r: A{n} visibility @public do return A({n} 1i32) endfn"
+                "fn m{n} {{}} r: A{n} visibility @public do return A({n} 1i32) endfn"
             );
             test.push_str(
                 "test \"compares\" {} do (assert.equal (main.m1) (main.m1)) endtest\n",
@@ -148,15 +148,17 @@ pub(crate) fn probe_files(name: &str, n: usize) -> Vec<(String, String)> {
             for k in 1..n {
                 let _ = writeln!(
                     main,
-                    "fn f{k} {} r: I32 ensures (Ordered.greater r 0i32) visibility @public do return f({}) endfn",
+                    "fn f{k} {{}} r: I32 ensures (Ordered.greater r 0i32) visibility @public do return f({}) endfn",
                     k + 1
                 );
             }
             let _ = writeln!(
                 main,
-                "fn f{n} {} r: I32 ensures (Ordered.greater r 0i32) do return 1i32 endfn"
+                "fn f{n} {{}} r: I32 ensures (Ordered.greater r 0i32) do return 1i32 endfn"
             );
-            test.push_str("test \"calls\" {} do (assert.equal (main.f1) 1i32) endtest\n");
+            test.push_str(
+                "test \"calls\" {} do (assert.equal (main.f1) 1i32) endtest\n",
+            );
         }
         // `p1` awaits `p2`, …: the witness chain of effect inference.
         "procChain" => {
@@ -164,14 +166,12 @@ pub(crate) fn probe_files(name: &str, n: usize) -> Vec<(String, String)> {
             for k in 1..n {
                 let _ = writeln!(
                     main,
-                    "proc p{k} {} r: I32 visibility @public do return await p({}) endproc",
+                    "proc p{k} {{}} r: I32 visibility @public do return await p({}) endproc",
                     k + 1
                 );
             }
             let _ = writeln!(main, "proc p{n} {{}} r: I32 do return 1i32 endproc");
-            test.push_str(
-                "test \"awaits\" {} do let _ = await (main.p1) endtest\n",
-            );
+            test.push_str("test \"awaits\" {} do let _ = await (main.p1) endtest\n");
         }
         // `v1` is `v2`, …: the initializer order of module values.
         "moduleLetChain" => {
@@ -209,14 +209,14 @@ pub(crate) fn probe_files(name: &str, n: usize) -> Vec<(String, String)> {
         // One body of `n` sequential `let`s, each naming the one before.
         "sequentialLets" => {
             main.push_str(&entry("f()"));
-            main.push_str(
-                "fn f {} r: I32 visibility @public do\n  let a0 = 1i32\n",
-            );
+            main.push_str("fn f {} r: I32 visibility @public do\n  let a0 = 1i32\n");
             for k in 1..n {
                 let _ = writeln!(main, "  let a{k} = a{}", k - 1);
             }
             let _ = writeln!(main, "  return a{}\nendfn", n - 1);
-            test.push_str("test \"binds\" {} do (assert.equal (main.f) 1i32) endtest\n");
+            test.push_str(
+                "test \"binds\" {} do (assert.equal (main.f) 1i32) endtest\n",
+            );
         }
         // One list literal of `n` elements.
         "wideList" => {
@@ -234,9 +234,7 @@ pub(crate) fn probe_files(name: &str, n: usize) -> Vec<(String, String)> {
         // of the one before, so past the limit this is the limit.
         "ifChain" => {
             main.push_str(&entry("f(3i32)"));
-            main.push_str(
-                "fn f {v: I32} r: I32 visibility @public do return ",
-            );
+            main.push_str("fn f {v: I32} r: I32 visibility @public do return ");
             for k in 0..n {
                 let _ = write!(main, "if Equatable.equal(v {k}i32) then {k}i32 else ");
             }
@@ -252,7 +250,9 @@ pub(crate) fn probe_files(name: &str, n: usize) -> Vec<(String, String)> {
         // One `match` of `n` arms and a default.
         "matchArms" => {
             main.push_str(&entry("f(3i32)"));
-            main.push_str("fn f {v: I32} r: I32 visibility @public do return match v\n");
+            main.push_str(
+                "fn f {v: I32} r: I32 visibility @public do return match v\n",
+            );
             for k in 0..n {
                 let _ = writeln!(main, "  case {k}i32 {k}i32");
             }

@@ -638,7 +638,7 @@ fn an_indirect_default_uses_the_selected_generic_descriptors() {
           let g: (Fn {{List(U) f: (Fn {{List(U)}} List(U))}} (List U)) be pick endlet
           return (g [x])
         endfn
-        fn sample {} r: (List U8) do return (outer 7u8) endfn"
+        fn sample {{}} r: (List U8) do return (outer 7u8) endfn"
         ),
         bytes(&[7]),
     );

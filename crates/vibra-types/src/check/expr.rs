@@ -25,12 +25,12 @@ use vibra_ir::{
     Expr as IrExpr, FnType, Library, MatchArm, Node, Pattern as IrPattern,
     SourceOrigin, Type, Value,
 };
+use vibra_syntax::CstNode;
 use vibra_syntax::source::{
     Argument, Body, Callable, CallableKind, Expr, ExprForm, Ident, If, Let as LetView,
     Match, MatchArm as ArmView, Pattern, PatternForm, Postfix, Primary, Statement,
     Suffix, TypeExpr,
 };
-use vibra_syntax::CstNode;
 
 use super::callables::{NotConstant, callable_form, fold, mark_tail, substitute};
 use super::contract::{CheckedGuard, ClosureContract, Guards, Site, constant_operands};
@@ -1047,7 +1047,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
         labelled: &[Ident<'a>],
         views: &GuardViews<'a>,
     ) -> Option<Guards> {
-        if views.requires.is_none() && views.ensures.is_none() {
+        if views.requires.is_empty() && views.ensures.is_none() {
             return Some(Guards::default());
         }
         let mark = self.diagnostics.len();
@@ -2653,7 +2653,11 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 consequence: guard.consequence.clone()?,
             })
         };
-        let entry_guard = state.checked.entry.as_ref().and_then(with_else);
+        let entry_guard = state
+            .checked
+            .preconditions()
+            .filter_map(with_else)
+            .collect();
         let exit_guard = state.checked.exit.as_ref().and_then(|(slot, guard)| {
             Some(ExitGuard {
                 candidate: *slot,
@@ -2666,6 +2670,7 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                 let nodes = guards
                     .entry
                     .iter_mut()
+                    .chain(guards.following.iter_mut())
                     .chain(guards.exit.iter_mut().map(|(_, guard)| guard));
                 for guard in nodes {
                     substitute(&mut guard.predicate, instance);
@@ -4637,19 +4642,36 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             }
         } else if state.stage == 3 {
             state.stage = 2;
-            let Some(arm) = state.arms.get(state.next.saturating_sub(1)).cloned() else {return Step::Done(Out::error())};
+            let Some(arm) = state.arms.get(state.next.saturating_sub(1)).cloned()
+            else {
+                return Step::Done(Out::error());
+            };
             let at = arm.guard().map_or(span, |g| expr_span(&g));
-            let predicate = match (out.ty,self.program.bool_type.clone()) {
-                (Some(Type::Never),_) => {
-                    self.report(DiagnosticCode::TypeUnreachableCode,at,"this arm predicate never completes");
+            let predicate = match (out.ty, self.program.bool_type.clone()) {
+                (Some(Type::Never), _) => {
+                    self.report(
+                        DiagnosticCode::TypeUnreachableCode,
+                        at,
+                        "this arm predicate never completes",
+                    );
                     None
                 }
-                (Some(actual),Some(expected))=>self.conform(&expected,&actual,out.node,at,DiagnosticCode::TypeMismatch),
-                _=>None,
+                (Some(actual), Some(expected)) => self.conform(
+                    &expected,
+                    &actual,
+                    out.node,
+                    at,
+                    DiagnosticCode::TypeMismatch,
+                ),
+                _ => None,
             };
-            if let Some(node) = &predicate {self.arm_guards.push(node.clone());} else {state.failed=true;}
+            if let Some(node) = &predicate {
+                self.arm_guards.push(node.clone());
+            } else {
+                state.failed = true;
+            }
             state.conditions.push(predicate);
-            return self.match_body(state,arm);
+            return self.match_body(state, arm);
         } else {
             // An arm's body arrived.
             self.locals.truncate(state.mark);
@@ -4697,10 +4719,13 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             state.pending_pattern = pattern;
             if let Some(guard) = arm.guard() {
                 state.stage = 3;
-                return Step::Child(Task::Match(state),Task::Expr(guard,Ctx::Value(self.program.bool_type.clone())));
+                return Step::Child(
+                    Task::Match(state),
+                    Task::Expr(guard, Ctx::Value(self.program.bool_type.clone())),
+                );
             }
             state.conditions.push(None);
-            return self.match_body(state,arm);
+            return self.match_body(state, arm);
         }
         if let Some(subject) = state.subject.clone()
             && !state.patterns_failed
@@ -4716,7 +4741,14 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
                     .collect::<Option<Vec<_>>>();
                 arms.and_then(|arms| {
                     let subject_ty = state.subject.as_ref()?;
-                    self.lower_match(subject,subject_ty,arms,state.conditions,value_type,span)
+                    self.lower_match(
+                        subject,
+                        subject_ty,
+                        arms,
+                        state.conditions,
+                        value_type,
+                        span,
+                    )
                 })
             }
             _ => None,
@@ -4728,49 +4760,124 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
     /// have the shapes `covers`, reporting each unreachable arm, the first
     /// uncovered shape, or a question too large to decide. Whether nothing
     /// was reported.
-    fn match_body(&mut self,mut state: Box<MatchState<'a>>,arm: ArmView<'a>) -> Step<'a> {
-            let Some(body) = arm.body() else {
-                state.failed = true;
-                return self.step_match(state, Some(Out::error()));
-            };
-            let ctx = match &state.ctx {
-                Ctx::Stmt => Ctx::Stmt,
-                Ctx::Value(Some(expected)) => Ctx::Value(Some(expected.clone())),
-                Ctx::Value(None) => Ctx::Value(state.join.clone()),
-            };
-            let child =
-                Task::Body(Box::new(self.body_state(body, BodyMode::Branch(ctx))));
-            Step::Child(Task::Match(state), child)
+    fn match_body(
+        &mut self,
+        mut state: Box<MatchState<'a>>,
+        arm: ArmView<'a>,
+    ) -> Step<'a> {
+        let Some(body) = arm.body() else {
+            state.failed = true;
+            return self.step_match(state, Some(Out::error()));
+        };
+        let ctx = match &state.ctx {
+            Ctx::Stmt => Ctx::Stmt,
+            Ctx::Value(Some(expected)) => Ctx::Value(Some(expected.clone())),
+            Ctx::Value(None) => Ctx::Value(state.join.clone()),
+        };
+        let child = Task::Body(Box::new(self.body_state(body, BodyMode::Branch(ctx))));
+        Step::Child(Task::Match(state), child)
     }
 
     // Save the subject once. Each guarded arm probes the pattern before
     // evaluating the predicate. On success, rebind the same immutable value
     // for the body. The suffix appears exactly once, even with many guards.
-    fn lower_match(&mut self, subject: Node, subject_ty: &Type, arms: Vec<MatchArm>, conditions: Vec<Option<Node>>, value_type:Type, span:ByteSpan) -> Option<Node> {
+    fn lower_match(
+        &mut self,
+        subject: Node,
+        subject_ty: &Type,
+        arms: Vec<MatchArm>,
+        conditions: Vec<Option<Node>>,
+        value_type: Type,
+        span: ByteSpan,
+    ) -> Option<Node> {
         if conditions.iter().all(Option::is_none) {
-            return Some(self.node(IrExpr::Match {subject:Box::new(subject),arms,value_type},span));
+            return Some(self.node(
+                IrExpr::Match {
+                    subject: Box::new(subject),
+                    arms,
+                    value_type,
+                },
+                span,
+            ));
         }
         let slot = self.new_slot(Some(subject_ty));
         let boolean = self.program.bool_type.clone()?;
-        let read = || Box::new(self.node(IrExpr::Variable {slot,value_type:subject_ty.clone()},span));
-        let choose = |arms| self.node(IrExpr::Match {subject:read(),arms,value_type:value_type.clone()},span);
+        let read = || {
+            Box::new(self.node(
+                IrExpr::Variable {
+                    slot,
+                    value_type: subject_ty.clone(),
+                },
+                span,
+            ))
+        };
+        let choose = |arms| {
+            self.node(
+                IrExpr::Match {
+                    subject: read(),
+                    arms,
+                    value_type: value_type.clone(),
+                },
+                span,
+            )
+        };
         let mut tail = Vec::new();
-        for (arm,guard) in arms.into_iter().zip(conditions).rev() {
-            let Some(predicate) = guard else {tail.push(arm);continue;};
+        for (arm, guard) in arms.into_iter().zip(conditions).rev() {
+            let Some(predicate) = guard else {
+                tail.push(arm);
+                continue;
+            };
             tail.reverse();
             let fallback = choose(std::mem::take(&mut tail));
-            let miss = self.node(IrExpr::Construct {value_type:boolean.clone(),construction:Construction::Case {case:"false".into(),fields:Vec::new()}},span);
-            let condition = self.node(IrExpr::Match {
-                subject:read(), value_type:boolean.clone(),
-                arms:vec![MatchArm{pattern:arm.pattern.clone(),body:predicate},MatchArm{pattern:IrPattern::Discard,body:miss}],
-            },span);
-            let branch = self.node(IrExpr::If {
-                condition:Box::new(condition),then_branch:Box::new(choose(vec![arm])),else_branch:Some(Box::new(fallback)),
-            },span);
-            tail.push(MatchArm {pattern:IrPattern::Discard,body:branch});
+            let miss = self.node(
+                IrExpr::Construct {
+                    value_type: boolean.clone(),
+                    construction: Construction::Case {
+                        case: "false".into(),
+                        fields: Vec::new(),
+                    },
+                },
+                span,
+            );
+            let condition = self.node(
+                IrExpr::Match {
+                    subject: read(),
+                    value_type: boolean.clone(),
+                    arms: vec![
+                        MatchArm {
+                            pattern: arm.pattern.clone(),
+                            body: predicate,
+                        },
+                        MatchArm {
+                            pattern: IrPattern::Discard,
+                            body: miss,
+                        },
+                    ],
+                },
+                span,
+            );
+            let branch = self.node(
+                IrExpr::If {
+                    condition: Box::new(condition),
+                    then_branch: Box::new(choose(vec![arm])),
+                    else_branch: Some(Box::new(fallback)),
+                },
+                span,
+            );
+            tail.push(MatchArm {
+                pattern: IrPattern::Discard,
+                body: branch,
+            });
         }
         tail.reverse();
-        Some(self.node(IrExpr::Let {slot:Some(slot),value:Box::new(subject),body:Box::new(choose(tail))},span))
+        Some(self.node(
+            IrExpr::Let {
+                slot: Some(slot),
+                value: Box::new(subject),
+                body: Box::new(choose(tail)),
+            },
+            span,
+        ))
     }
 
     fn match_coverage(
@@ -4784,8 +4891,11 @@ impl<'p, 'a> BodyChecker<'p, 'a> {
             .iter()
             .map(|(cover, _)| Rc::clone(cover))
             .collect::<Vec<_>>();
-        let coverage = match Coverage::new(self.program).match_coverage(&rows, &conditions.iter().map(Option::is_some).collect::<Vec<_>>(), subject)
-        {
+        let coverage = match Coverage::new(self.program).match_coverage(
+            &rows,
+            &conditions.iter().map(Option::is_some).collect::<Vec<_>>(),
+            subject,
+        ) {
             Ok(coverage) => coverage,
             Err(LimitReached) => {
                 self.too_large(span, "this `match`");

@@ -1,0 +1,4 @@
+fn main {} r: I32 do
+  let c = lambda {x: I32} s: I32 requires true requires (Ordered.greater x 0i32) do return x endlambda
+  return (c 0i32)
+endfn

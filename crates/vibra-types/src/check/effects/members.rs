@@ -337,7 +337,7 @@ pub(crate) fn host_function(
         signature: record,
         defaults,
         body: FunctionBody::Host(binding),
-        entry_guard: None,
+        entry_guard: Vec::new(),
         exit_guard: None,
         slot_count,
         origin,

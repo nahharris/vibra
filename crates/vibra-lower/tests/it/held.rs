@@ -84,7 +84,7 @@ endfn"
 fn a_result_without_self_stays_a_tail_transfer() {
     let source = format!(
         "{STEP}
-fn sample {} r: U16 do let a: Step be 1u8 endlet return (measure a) endfn"
+fn sample {{}} r: U16 do let a: Step be 1u8 endlet return (measure a) endfn"
     );
     let program = agrees(&source, Value::U16(8));
     let measure = named(&program, "measure");
@@ -115,7 +115,7 @@ fn sample {} r: U16 do let a: Step be 1u8 endlet return (measure a) endfn"
 fn a_reboxed_call_in_tail_position_is_no_tail_call() {
     let source = format!(
         "{STEP}
-fn sample {} r: U16 do let a: Step be 1u16 endlet return (measure (twice a)) endfn"
+fn sample {{}} r: U16 do let a: Step be 1u16 endlet return (measure (twice a)) endfn"
     );
     let program = agrees(&source, Value::U16(201));
     let twice = named(&program, "twice");

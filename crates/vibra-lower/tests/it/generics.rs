@@ -438,8 +438,7 @@ fn the_values_of_earlier_steps_pass_through_a_generic_call() {
 /// operand, then the default the callee declares.
 #[test]
 fn a_generic_call_with_a_default_passes_the_descriptor_first() {
-    let source =
-        "fn pick(T) {x: T n: U8 = 3u8} r: (List T) do
+    let source = "fn pick(T) {x: T n: U8 = 3u8} r: (List T) do
           if (Equatable.equal n 3u8) do return [x] else return [] endif
         endfn
         fn sample {} r: (List Str) do return (pick \"a\") endfn";
@@ -516,7 +515,7 @@ fn a_field_read_of_a_parameter_reads_the_slot_after_the_descriptors() {
         // Only the function the root reaches is lowered.
         let source = format!(
             "{READS}
-            fn sample {} r: {ty} do return {name}{arguments} endfn"
+            fn sample {{}} r: {ty} do return {name}{arguments} endfn"
         );
         let program = agrees(&source, expected);
         let function = named(&program, name);

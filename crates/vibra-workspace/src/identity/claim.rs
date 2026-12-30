@@ -1227,7 +1227,7 @@ fn callable_parts(
             (label.text().to_owned(), expression_text(canonical, default))
         })
         .collect();
-    if let Some(requires) = callable.requires() {
+    for requires in callable.preconditions() {
         parts.guards.push(guard(
             canonical,
             "@requires",

@@ -1,6 +1,6 @@
 interface Bag
   do type Item
-  fn items {value: Self n: I32} r: (List Item) requires (Ordered.greater n 0i32) else [] do return [] endfn
+  fn items {value: Self n: I32} r: (List Item) requires (Ordered.greater n 0i32) else [] endrequires do return [] endfn
 endinterface
 type A = I32
   do impl Bag do type Item = U8 endimpl

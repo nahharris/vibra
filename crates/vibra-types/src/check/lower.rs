@@ -930,7 +930,7 @@ fn contract_guards<'a>(
             member.name().is_some_and(|name| name.text() == data.name)
         })?;
     let views = GuardViews::of(&contract);
-    if views.requires.is_none() && views.ensures.is_none() {
+    if views.requires.is_empty() && views.ensures.is_none() {
         return None;
     }
     let signature = data.signature.as_ref()?;
@@ -1660,7 +1660,7 @@ struct Assembled {
     /// The qualified name and index of every function of a declaration.
     functions: Vec<(String, usize)>,
     /// The predicate of each bare `requires`, by function index.
-    bare_requires: BTreeMap<usize, Node>,
+    bare_requires: BTreeMap<usize, Vec<Node>>,
     /// The function index of each lowered test, by test index.
     tests: BTreeMap<usize, usize>,
 }
@@ -1845,15 +1845,22 @@ fn assemble(
             {
                 Some(checked) => {
                     let fold = folds.get(&index).copied().unwrap_or_default();
-                    if let Some(guard) = &checked.guards.entry
-                        && guard.consequence.is_none()
-                    {
-                        bare_requires.insert(at, guard.predicate.clone());
+                    let predicates: Vec<_> = checked
+                        .guards
+                        .preconditions()
+                        .filter(|guard| guard.consequence.is_none())
+                        .map(|guard| guard.predicate.clone())
+                        .collect();
+                    if !predicates.is_empty() {
+                        bare_requires.insert(at, predicates);
                     }
-                    let entry_guard = match &checked.guards.entry {
-                        Some(guard) => lower_guard(program, guard, fold.entry)?,
-                        None => None,
-                    };
+                    let mut entry_guard = Vec::new();
+                    for (index, guard) in checked.guards.preconditions().enumerate() {
+                        let fold = if index == 0 { fold.entry } else { None };
+                        if let Some(g) = lower_guard(program, guard, fold)? {
+                            entry_guard.push(g);
+                        }
+                    }
                     let exit_guard = match &checked.guards.exit {
                         Some((candidate, guard)) => {
                             lower_guard(program, guard, fold.exit)?.map(|guard| {
@@ -1929,7 +1936,7 @@ fn assemble(
             )?,
             defaults: Vec::new(),
             body: FunctionBody::Expr(Box::new(body)),
-            entry_guard: None,
+            entry_guard: Vec::new(),
             exit_guard: None,
             slot_count,
             origin: origin(program, data.module, data.view.construct().span()),
@@ -2122,7 +2129,7 @@ fn stub(
         signature: record,
         defaults: Vec::new(),
         body: FunctionBody::Expr(Box::new(body)),
-        entry_guard: None,
+        entry_guard: Vec::new(),
         exit_guard: None,
         slot_count: signature.slot_count(),
         origin,

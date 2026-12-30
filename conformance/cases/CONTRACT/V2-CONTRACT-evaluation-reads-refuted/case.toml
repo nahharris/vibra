@@ -16,5 +16,5 @@ types = "types.vibon"
 code = "@contract.refuted"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 97, end = 102 }
-related = [{ source = "src/app/main.vib", span = { start = 157, end = 161 } }]
+span = { start = 98, end = 104 }
+related = [{ source = "src/app/main.vib", span = { start = 160, end = 164 } }]

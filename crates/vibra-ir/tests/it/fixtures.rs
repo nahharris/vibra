@@ -235,7 +235,7 @@ pub(crate) fn function(
         signature,
         defaults: Vec::new(),
         body: FunctionBody::Expr(Box::new(body)),
-        entry_guard: None,
+        entry_guard: Vec::new(),
         exit_guard: None,
         slot_count,
         origin: origin(),

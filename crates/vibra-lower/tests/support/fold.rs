@@ -51,7 +51,7 @@ pub(crate) fn fold(items: &[i32], registry_body: bool, fail: bool) -> CheckedPro
             captures: vec![],
             defaults: vec![],
             body,
-            entry_guard: None,
+            entry_guard: Vec::new(),
             exit_guard: None,
         }),
         captures: vec![],

@@ -613,9 +613,7 @@ fn returning(ty: &str) -> CheckedProgram {
         "F64" => "1.5f64",
         other => panic!("no value of {other}"),
     };
-    program(&format!(
-        "fn main {{}} r: {ty} do return {value} endfn\n"
-    ))
+    program(&format!("fn main {{}} r: {ty} do return {value} endfn\n"))
 }
 
 /// What a root written by hand, whose one step is `end`, is observed as at
@@ -3543,7 +3541,7 @@ fn a_widening_after_a_call_keeps_the_call_out_of_tail_position() {
             "fn main {{}} r: {result} do return (first) endfn\n\
              fn first returns r: U8 do return (second) endfn\n\
              fn second returns r: U8 do return (third) endfn\n\
-             fn third {} r: U8 do return 7u8 endfn\n"
+             fn third {{}} r: U8 do return 7u8 endfn\n"
         ))
     };
     let counted = |program: &CheckedProgram, checkpoints: u64| {

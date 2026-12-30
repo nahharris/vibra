@@ -15,6 +15,6 @@ verdict = "unknown"
 code = "@contract.unproved"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 103, end = 107 }
+span = { start = 104, end = 109 }
 related = [{ source = "src/app/main.vib", span = { start = 3, end = 4 } }]
 notes = ["branch on the same predicate", "pass a value of a type whose invariant states it", "give the guard an `else`"]

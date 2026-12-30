@@ -1899,9 +1899,10 @@ impl Recorder {
                             walk.push(Slot::Type(bound, header));
                         }
                     }
-                    for guard in [callable.requires(), callable.ensures()]
+                    for guard in callable
+                        .preconditions()
                         .into_iter()
-                        .flatten()
+                        .chain(callable.ensures())
                     {
                         walk.extend(guard.predicate().map(|predicate| {
                             Slot::Expr(predicate, NodeContext::ContractPredicate)
@@ -2486,7 +2487,8 @@ fn push_children<'a>(walk: &mut Vec<Slot<'a>>, expr: &Expr<'a>, context: NodeCon
                     arm.body().map(|body| Slot::Body(body, NodeContext::Branch)),
                 );
                 walk.extend(
-                    arm.guard().map(|guard| Slot::Expr(guard, NodeContext::Branch)),
+                    arm.guard()
+                        .map(|guard| Slot::Expr(guard, NodeContext::Branch)),
                 );
                 walk.extend(
                     arm.pattern()
