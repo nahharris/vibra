@@ -120,7 +120,7 @@
           }
         },
         "provider": { "type": "string", "pattern": "^@." },
-        "resource": { "type": "string", "pattern": "^\\{kind: @" },
+        "resource": { "type": "string", "pattern": "^\\{kind = @" },
         "source": {
           "oneOf": [{ "type": "null" }, { "type": "string", "pattern": "^@." }]
         },

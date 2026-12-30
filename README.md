@@ -58,22 +58,20 @@ The project in [examples/hello](examples/hello) is a library with one
 module and one test module. `src/hello/greeting.vib`:
 
 ```vibra
-type Greeting
-  case world
-  case named {name: Str}
+type Greeting = enum {world: {} named: {name: Str}}
   visibility @public
 endtype
 
-fn message
-  takes {greeting: Greeting}
-  returns text: Str
+fn message {greeting: Greeting} text: Str
   visibility @public
   do
     return match greeting
-      case Greeting.world()
+      case (Greeting.world) do
         "Hello, world!"
-      case Greeting.named(name: name)
-        Str.concat("Hello, " Str.concat(name "!"))
+      endcase
+      case (Greeting.named name = name) do
+        (Str.concat "Hello, " (Str.concat name "!"))
+      endcase
     endmatch
 endfn
 ```
@@ -81,7 +79,7 @@ endfn
 `Greeting` is a type with two cases, and `message` is a function: it takes
 a greeting, returns text, and performs nothing. The `match` covers both
 cases; leaving one out is an error the checker reports before anything runs.
-Every form ends with its own closer, such as `endtype`, `endmatch`, and
+Forms with clauses or bodies have their own closers, such as `endtype`, `endmatch`, and
 `endfn`.
 
 `tests/greeting.vib` imports the module and checks two results:
@@ -91,14 +89,18 @@ use @std.assert
 
 use @hello.greeting
 
-test "greets the world"
+test "greets the world" {}
   do
-    assert.equal("Hello, world!" greeting.message(greeting.Greeting.world()))
+    (assert.equal "Hello, world!" (greeting.message (greeting.Greeting.world)))
 endtest
 
-test "greets by name"
+test "greets by name" {}
   do
-    assert.equal("Hello, Ada!" greeting.message(greeting.Greeting.named(name: "Ada")))
+    (
+      assert.equal
+      "Hello, Ada!"
+      (greeting.message (greeting.Greeting.named name = "Ada"))
+    )
 endtest
 ```
 
@@ -106,10 +108,10 @@ endtest
 
 ```vibon
 {
-  format: @project.v2
-  package: {name: "hello" version: "0.1.0"}
-  targets: [{name: @hello kind: @lib root: "src/hello"}]
-  dependencies: [:]
+  format = @project.v2
+  package = {name = "hello" version = "0.1.0"}
+  targets = [{name = @hello kind = @lib root = "src/hello"}]
+  dependencies = [=]
 }
 ```
 
