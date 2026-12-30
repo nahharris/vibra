@@ -814,9 +814,9 @@ mod tests {
             "../../vibra-conformance/tests/fixtures/build/first/program.build.vibon"
         ),
         executable_digest: "sha256:c4eb738fc8fbb6120ed9e3e539dde0bfef83ed892ae22c5fad2da161fc050412",
-        manifest_digest: "sha256:faf78a52b86056e08b1870f7baa6e6a9680117a2959cb0a01995d3647bc30149",
-        canonical_digest: "sha256:4d3aa360e3900946e12e8b310f9807799179e6881fdcb9b5cbfd039786932bfc",
-        semantic_identity: "sha256:122878e9e68e6c8d16916c51155843a820efbb2e59991fb23dd3d2810a7ab5b3",
+        manifest_digest: "sha256:e8f760f939655518c0f296d657868adf52489f53af608ce6094c37e36bb818b7",
+        canonical_digest: "sha256:d1125806b3512de04ea46f60c3f01b6fd902cfef3f6071c9560fb9ac2282da01",
+        semantic_identity: "sha256:32f17e8333255b92534bc951ef9008a253458dcf39292366463bbd92523d9ddf",
     };
 
     /// A later generation of the same target and triple, with no approval.
@@ -828,9 +828,9 @@ mod tests {
             "../../vibra-conformance/tests/fixtures/build/second/program.build.vibon"
         ),
         executable_digest: "sha256:8c894994dbdcfdaa1ecb01e12b4306f4ec28f337a8b14ef089ea5cbad99aed51",
-        manifest_digest: "sha256:eb57edf8205b0d73d67d7eb66e5ac1ebcbe566cabbde9c1c125dc8b6e762c689",
-        canonical_digest: "sha256:943c5e86cbf689a96c4ed4a8fc4ce08ce59fcb08c41dd21e25ea01c7678b629d",
-        semantic_identity: "sha256:b4c9e40ce506e244819fea94a3014a26beb6678fe1483cdcd7abc32faa82ac72",
+        manifest_digest: "sha256:9d5e327461449c915d8b00f64a518b92d2f26d61833066a9fa79afdf05699581",
+        canonical_digest: "sha256:559b6e4f770d80551d6ae065ac58a6b0d2554bd2e962da63d4046fb8cf8ee718",
+        semantic_identity: "sha256:7544cf7b5f5af363fd0967b5718b6b6ddea9bccf38d8d9103dcd526d914dad99",
     };
 
     const TARGET: &str = "@hello";

@@ -59,7 +59,7 @@ fn every_record_validates() {
             "category": "declaration",
             "status": "exact",
             "permittedForms": [
-                "labelled", "returns", "given", "requires", "ensures", "visibility",
+                "generic", "where", "requires", "ensures", "visibility",
                 "doc", "do"
             ],
             "permittedLabels": null

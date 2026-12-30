@@ -94,7 +94,7 @@ fn arguments_then_capture_then_selection_then_check_then_driver() {
     assert!(!codes(&capture).is_empty());
 
     tree.write("project.vibon", &format!("{BINARY}\n"));
-    tree.write(MAIN, &ENTRY.replace("ExitCode(0u8)", "missing"));
+    tree.write(MAIN, &ENTRY.replace("(ExitCode 0u8)", "missing"));
     invalid(&tree, &["@absent", "--target", UNSUPPORTED]);
 
     let line = ["@app", "--target", UNSUPPORTED];

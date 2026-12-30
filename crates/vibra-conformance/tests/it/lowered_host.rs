@@ -28,15 +28,14 @@ use @std.process.ExitCode
 /// through the optional leaf.
 const READS: &str = "
 proc main
-  takes {args: EnvReadArgs notes: DirReadText extra: (Option DirReadText)}
-  returns code: ExitCode
+  {args: EnvReadArgs notes: DirReadText extra: (Option DirReadText)} code: ExitCode
   performs {DirReadText}
   do
-    let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet
-    let plan be (DirReadText.read notes at) endlet
-    let (Result.ok value = _) be await plan else return (ExitCode 1u8) endlet
-    let (Result.ok value = _) be await plan else return (ExitCode 2u8) endlet
-    let (Option.some value = held) be extra else return (ExitCode 3u8) endlet
+    let (Result.ok value = at) = (RelativePath [\"a.txt\"])
+    let plan = (DirReadText.read notes at)
+    let (Result.ok value = _) = await plan else return (ExitCode 1u8)
+    let (Result.ok value = _) = await plan else return (ExitCode 2u8)
+    let (Option.some value = held) = extra else return (ExitCode 3u8)
     let (Result.err error = (FsError.notFound)) be await (DirReadText.read held at) else
       return (ExitCode 0u8)
     endlet
@@ -161,11 +160,10 @@ fn a_reply_matches_the_patterns_of_the_checked_error_type() {
             &project(EFFECTS, &directories(&["notes"], "")),
             &format!(
                 "{USES}
-                proc main takes {{args: EnvReadArgs notes: DirReadText}}
-                  returns code: ExitCode performs {{DirReadText}}
+                proc main {{args: EnvReadArgs notes: DirReadText}} code: ExitCode performs {{DirReadText}}
                   do
-                    let (Result.ok value = at) be (RelativePath [\"{name}\"]) endlet
-                    let got be await (DirReadText.read notes at) endlet
+                    let (Result.ok value = at) = (RelativePath [\"{name}\"])
+                    let got = await (DirReadText.read notes at)
                     let (Result.err error = (FsError.denied)) be got else
                       let (Result.err error = (FsError.notFound)) be got else
                         return (ExitCode 0u8)

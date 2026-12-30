@@ -97,12 +97,12 @@ const P_LINE: [&str; 5] = [
     "edit",
     "replace",
     "@app.math.double.do",
-    "\"return I32.mul(n 2i32)\"",
+    "\"return (I32.mul n 2i32)\"",
     "--write",
 ];
 
 /// The `edit plan` line of two documents in two directories.
-const TWO: &str = "[{kind = @replace subject = @app.math.double.do text = \"return I32.mul(n 2i32)\"} {kind = @replace subject = @money.cents.cents.do text = \"return 200i32\"}]";
+const TWO: &str = "[{kind = @replace subject = @app.math.double.do text = \"return (I32.mul n 2i32)\"} {kind = @replace subject = @money.cents.cents.do text = \"return 200i32\"}]";
 
 /// The revision a following `check` names.
 fn checked_revision(directory: &Path) -> Value {
@@ -1072,7 +1072,7 @@ fn atk_fmt_write_project_file_voids() {
 fn syntax_only_unformatted() -> (TempDir, String) {
     let tree = case_tree(GATE);
     let identity = approval_of(tree.path());
-    tree.write("notes.vibon", "{a:   1}\n");
+    tree.write("notes.vibon", "{a =   1}\n");
     (tree, identity)
 }
 
@@ -1098,7 +1098,7 @@ fn atk_fmt_write_standalone_vibon() {
         written.document["payload"]["voids"],
         Value::Array(Vec::new())
     );
-    assert_eq!(tree.read("notes.vibon"), "{a: 1}\n");
+    assert_eq!(tree.read("notes.vibon"), "{a = 1}\n");
     assert_eq!(checked_revision(tree.path()), before);
     let check = json(tree.path(), &["check"]);
     assert_eq!(check.document["approvals"][0]["state"], "@current");
@@ -1115,7 +1115,7 @@ fn atk_coordination_fmt_syntax_only_holds_unheld_invalid() {
         "approvals/app.vibon",
         "nested/notes.vibon",
     ] {
-        tree.write(path, "{a:   1}\n");
+        tree.write(path, "{a =   1}\n");
     }
     tree.write("nested/project.vibon", "{format =   @project.v2}\n");
     for path in [
@@ -1129,7 +1129,7 @@ fn atk_coordination_fmt_syntax_only_holds_unheld_invalid() {
             refused.document["result"], "@command.invalidInput",
             "{path}"
         );
-        assert_eq!(tree.read(path), "{a:   1}\n", "{path}");
+        assert_eq!(tree.read(path), "{a =   1}\n", "{path}");
     }
 }
 
@@ -1139,7 +1139,7 @@ fn atk_coordination_fmt_syntax_only_holds_unheld_invalid() {
 #[test]
 fn atk_fmt_write_standalone_stale_pin_refused() {
     let (tree, identity) = syntax_only_unformatted();
-    tree.write("notes.vibon", "{a:   2}\n");
+    tree.write("notes.vibon", "{a =   2}\n");
     let main = tree.read("tests/main.vib");
     tree.write("tests/main.vib", &format!("{main}// changed by hand\n"));
     let refused = json(
@@ -1154,7 +1154,7 @@ fn atk_fmt_write_standalone_stale_pin_refused() {
     );
     assert_eq!(refused.code, 1, "{}", refused.document);
     assert_eq!(codes(&refused.document), ["@project.staleApproval"]);
-    assert_eq!(tree.read("notes.vibon"), "{a:   2}\n");
+    assert_eq!(tree.read("notes.vibon"), "{a =   2}\n");
     let written = json(tree.path(), &["fmt", "notes.vibon", "--write"]);
     assert_eq!(written.code, 0, "{}", written.document);
 }
@@ -1240,7 +1240,7 @@ fn fmt_syntax_only_holds(coordinated: bool) {
             tree.write(COORDINATION, "");
             tree.write(&format!("gate-pure/{COORDINATION}"), "");
         }
-        tree.write(path, "{a:   1}\n");
+        tree.write(path, "{a =   1}\n");
         let own = std::fs::canonicalize(tree.join(package)).expect("canonical");
         let written = std::sync::Arc::new(std::sync::Mutex::new(None));
         let record = std::sync::Arc::clone(&written);
@@ -1253,7 +1253,7 @@ fn fmt_syntax_only_holds(coordinated: bool) {
                 // first starts the writer.
                 Point::Acquired { mode: Mode::Shared } => {
                     let round = rounds.fetch_add(1, ordering) + 1;
-                    std::fs::write(&file, format!("{{a:   {round}}}\n"))?;
+                    std::fs::write(&file, format!("{{a =   {round}}}\n"))?;
                     if round > 1 {
                         return Ok(());
                     }
@@ -1270,7 +1270,7 @@ fn fmt_syntax_only_holds(coordinated: bool) {
                 // Each release does too, once the writer answered.
                 Point::Released if record.lock().expect("written").is_some() => {
                     let round = rounds.load(ordering);
-                    std::fs::write(&file, format!("{{b:   {round}}}\n"))?;
+                    std::fs::write(&file, format!("{{b =   {round}}}\n"))?;
                 }
                 _ => {}
             }
@@ -1471,7 +1471,7 @@ fn atk_fix_edit_preview_decides_the_revision() {
     assert_eq!(answered["payload"]["applied"], false);
     assert_eq!(answered["payload"]["resultingRevision"], Value::Null);
 
-    tree.write("loose.vibon", "{a:   1}\n");
+    tree.write("loose.vibon", "{a =   1}\n");
     let answered = twins(
         tree.path(),
         &["fmt", "loose.vibon", "--expect-revision", &zero()],
@@ -1479,7 +1479,7 @@ fn atk_fix_edit_preview_decides_the_revision() {
     assert_eq!(answered["code"], 1, "{answered}");
     assert_eq!(answered["diagnostics"][0]["code"], "@tool.stalePlan");
     assert_eq!(answered["payload"]["written"], false);
-    assert_eq!(tree.read("loose.vibon"), "{a:   1}\n");
+    assert_eq!(tree.read("loose.vibon"), "{a =   1}\n");
 }
 
 /// `ATK-fix-edit-approve-preview-decides` (RE-06): `approve` previews under
@@ -1545,7 +1545,7 @@ fn atk_fix_edit_preview_creates_nothing() {
 #[test]
 fn atk_fix_edit_pin_before_the_plan() {
     let (tree, pin) = stale_gate();
-    let nested = "[{kind: @replace subject: @tests.helpers.label text: \"fn label {} text: Str do return \\\"a\\\" endfn\"} {kind: @replace subject: @tests.helpers.label.do text: \"return \\\"b\\\"\"}]";
+    let nested = "[{kind = @replace subject = @tests.helpers.label text = \"fn label {} text: Str do return \\\"a\\\" endfn\"} {kind = @replace subject = @tests.helpers.label.do text = \"return \\\"b\\\"\"}]";
     for arguments in [
         vec![
             "edit",
@@ -1621,7 +1621,7 @@ fn assert_refused(line: &Line, code: &str) {
 fn atk_fix_edit_refused_with_no_document() {
     let tree = case_tree(P);
     let before = contents(tree.path(), true);
-    let same = "\"return I32.add(n n)\"";
+    let same = "\"return (I32.add n n)\"";
     let unchanged = json(
         tree.path(),
         &["edit", "replace", "@app.math.double.do", same],
@@ -1728,7 +1728,7 @@ fn atk_fix_edit_fmt_refused_canonical() {
 #[test]
 fn atk_fix_edit_fmt_preview_stale_pin() {
     let (tree, pin) = stale_gate();
-    tree.write("loose.vibon", "{a:   1}\n");
+    tree.write("loose.vibon", "{a =   1}\n");
     let answered = twins(
         tree.path(),
         &["fmt", "loose.vibon", "--expect-approval", &pin],
@@ -1740,7 +1740,7 @@ fn atk_fix_edit_fmt_preview_stale_pin() {
         "tests/helpers.vib",
         "{answered}"
     );
-    assert_eq!(tree.read("loose.vibon"), "{a:   1}\n");
+    assert_eq!(tree.read("loose.vibon"), "{a =   1}\n");
 }
 
 /// `ATK-fix-edit-stale-pin-renders-everywhere` (RE-05, the audit): every
@@ -1751,7 +1751,7 @@ fn atk_fix_edit_fmt_preview_stale_pin() {
 #[test]
 fn atk_fix_edit_stale_pin_renders_everywhere() {
     let (tree, pin) = stale_gate();
-    tree.write("loose.vibon", "{a:   1}\n");
+    tree.write("loose.vibon", "{a =   1}\n");
     let plan = "[{kind = @replace subject = @gate.main.meanText.do text = \"return \\\"none\\n\\\"\"}]";
     let lines: [(&[&str], bool); 11] = [
         (&["check"], false),
@@ -1933,8 +1933,8 @@ fn refused_both_ways(
 fn atk_fix_edit_fmt_follows_no_link() {
     let tree = case_tree(P);
     tree.write("notes/target.vibon", "{a =   1  b = [1   2]}\n");
-    tree.write("notes/other.vibon", "{a:   1}\n");
-    tree.write("real/j.vibon", "{a:   1}\n");
+    tree.write("notes/other.vibon", "{a =   1}\n");
+    tree.write("real/j.vibon", "{a =   1}\n");
     let math = tree.read("src/app/math.vib");
     tree.write("src/app/math.vib", &math.replace("fn double", "fn  double"));
     let tests = tree.read("tests/math.vib");
@@ -1989,7 +1989,7 @@ fn atk_fix_edit_fmt_follows_no_link() {
     assert_eq!(written.code, 0, "{}", written.document);
     assert_eq!(written.document["payload"]["path"], "notes/other.vibon");
     assert_eq!(written.document["payload"]["written"], true);
-    assert_eq!(tree.read("notes/other.vibon"), "{a: 1}\n");
+    assert_eq!(tree.read("notes/other.vibon"), "{a = 1}\n");
 }
 
 /// `ATK-fix-edit-fmt-closed-directories` (RE-13): the directories closed to
@@ -2003,15 +2003,15 @@ fn atk_fix_edit_fmt_closed_directories_are_the_roots() {
         "notes/approvals/x.vibon",
         "notes/other/x.vibon",
     ] {
-        tree.write(path, "{a:   1}\n");
+        tree.write(path, "{a =   1}\n");
         let written = json(tree.path(), &["fmt", path, "--write"]);
         assert_eq!(written.code, 0, "{path}: {}", written.document);
         assert_eq!(written.document["payload"]["written"], true, "{path}");
-        assert_eq!(tree.read(path), "{a: 1}\n", "{path}");
+        assert_eq!(tree.read(path), "{a = 1}\n", "{path}");
     }
     let gate = case_tree(GATE);
     for path in ["dep/loose.vibon", "approvals/x.vibon"] {
-        gate.write(path, "{a:   1}\n");
+        gate.write(path, "{a =   1}\n");
         let before = state(gate.path());
         let refused = json(gate.path(), &["fmt", path, "--write"]);
         assert_eq!(refused.code, 2, "{path}: {}", refused.document);
@@ -2246,7 +2246,7 @@ fn atk_fix_edit_fmt_link_refused_as_an_edit_is() {
 #[test]
 fn atk_fix_edit_cross_fmt_link_stale_pin() {
     let (tree, pin) = stale_gate();
-    tree.write("notes/target.vibon", "{a:   1}\n");
+    tree.write("notes/target.vibon", "{a =   1}\n");
     crate::workspace_support::link_file(
         &tree.join("notes/target.vibon"),
         &tree.join("notes/link.vibon"),
@@ -2260,7 +2260,7 @@ fn atk_fix_edit_cross_fmt_link_stale_pin() {
     let unpinned = twins(tree.path(), &["fmt", "notes/link.vibon"]);
     assert_eq!(unpinned["code"], 3, "{unpinned}");
     assert_eq!(unpinned["diagnostics"][0]["code"], "@module.ioError");
-    assert_eq!(tree.read("notes/target.vibon"), "{a:   1}\n");
+    assert_eq!(tree.read("notes/target.vibon"), "{a =   1}\n");
 }
 
 /// `ATK-fix-edit-cross-two-sections-stale-revision` (cross row): the plan of
@@ -2318,11 +2318,11 @@ fn atk_fix_edit_cross_absent_module_stale_pin() {
 fn atk_fix_edit_fmt_closed_directories_preview() {
     let tree = case_tree(GATE);
     for path in ["dep/loose.vibon", "approvals/x.vibon"] {
-        tree.write(path, "{a:   1}\n");
+        tree.write(path, "{a =   1}\n");
         let answered = twins(tree.path(), &["fmt", path]);
         assert_eq!(answered["code"], 2, "{path}: {answered}");
         assert_eq!(answered["result"], "@command.invalidInput");
-        assert_eq!(tree.read(path), "{a:   1}\n");
+        assert_eq!(tree.read(path), "{a =   1}\n");
     }
 }
 
@@ -2355,7 +2355,7 @@ fn state_with(tree: &TempDir, path: &str, text: &str) -> Vec<(String, Vec<u8>)> 
 #[test]
 fn atk_edit_apply_path_dependency_under_dep() {
     let tree = case_tree(UNDER_DEP);
-    tree.write("dep/loose.vibon", "{a:   1}\n");
+    tree.write("dep/loose.vibon", "{a =   1}\n");
     let module = tree.read(DEP_MODULE);
     let replaced = module.replacen("return 100i32", "return 200i32", 1);
     assert_ne!(replaced, module);
@@ -2394,7 +2394,7 @@ fn atk_fmt_write_path_dependency_under_dep() {
     let canonical = tree.read(DEP_MODULE);
     let loosen = |text: &str| {
         text.replacen(
-            "fn cents\n  {} r: I32\n",
+            "fn cents {} r: I32\n",
             "fn cents {} r: I32\n",
             1,
         )
@@ -2402,7 +2402,7 @@ fn atk_fmt_write_path_dependency_under_dep() {
     let loose = loosen(&canonical);
     assert_ne!(loose, canonical);
     tree.write(DEP_MODULE, &loose);
-    tree.write("dep/loose.vibon", "{a:   1}\n");
+    tree.write("dep/loose.vibon", "{a =   1}\n");
     let expected = state_with(&tree, DEP_MODULE, &canonical);
     let written = json(tree.path(), &["fmt", DEP_MODULE, "--write"]);
     assert_eq!(written.code, 0, "{}", written.document);
@@ -2439,12 +2439,12 @@ fn atk_fmt_write_path_dependency_under_dep() {
 fn atk_fmt_write_path_dependency_under_dep_syntax_only() {
     let tree = case_tree(UNDER_DEP);
     for path in ["dep/money/notes.vibon", "dep/money/approvals/x.vibon"] {
-        tree.write(path, "{a:   1}\n");
+        tree.write(path, "{a =   1}\n");
         let preview = json(tree.path(), &["fmt", path]);
         assert_eq!(preview.code, 0, "{path}: {}", preview.document);
         assert_eq!(preview.document["payload"]["changed"], true, "{path}");
-        assert_eq!(tree.read(path), "{a:   1}\n", "{path}");
-        let expected = state_with(&tree, path, "{a: 1}\n");
+        assert_eq!(tree.read(path), "{a =   1}\n", "{path}");
+        let expected = state_with(&tree, path, "{a = 1}\n");
         let written = json(tree.path(), &["fmt", path, "--write"]);
         assert_eq!(written.code, 0, "{path}: {}", written.document);
         assert_eq!(written.document["payload"]["written"], true, "{path}");
@@ -2470,13 +2470,13 @@ fn atk_fmt_write_under_dep_closed() {
         "dep/loose/notes.vibon",
     ];
     for path in closed {
-        tree.write(path, "{a:   1}\n");
+        tree.write(path, "{a =   1}\n");
     }
     for path in closed {
         let answered = twins(tree.path(), &["fmt", path]);
         assert_eq!(answered["code"], 2, "{path}: {answered}");
         assert_eq!(answered["result"], "@command.invalidInput", "{path}");
-        assert_eq!(tree.read(path), "{a:   1}\n", "{path}");
+        assert_eq!(tree.read(path), "{a =   1}\n", "{path}");
     }
     refused_both_ways(
         &tree,

@@ -111,7 +111,7 @@ fn malformed_selections_are_refused_before_opening_a_generation() {
         ("@buildSelection.v1", "@buildSelection.v2"),
         ("target = @hello", "target = @hello target = @hello"),
         ("target = @hello", "extra = @hello target = @hello"),
-        ("manifestDigest:", "unknown:"),
+        ("manifestDigest =", "unknown ="),
         ("sha256:", "sha512:"),
         (name, "../g00000000000000000000000000000001"),
         (name, "g0000000000000000000000000000000A"),

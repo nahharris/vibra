@@ -8,7 +8,7 @@ use crate::support::{LIBRARY, TempDir, envelope_in, run_in};
 
 const MESSY: &str = "fn  id {x:I32} r:I32 do return x endfn";
 const CANONICAL: &str =
-    "fn id\n  {x: I32} r: I32\n  do\n    return x\nendfn\n";
+    "fn id {x: I32} r: I32\n  do\n    return x\nendfn\n";
 
 fn messy_project(label: &str) -> TempDir {
     TempDir::project(label, LIBRARY, &[("src/app/main.vib", MESSY)])
@@ -84,7 +84,7 @@ fn fmt_write_is_refused_by_a_semantic_error() {
     assert_eq!(code, 1);
     assert_eq!(document["result"], "@command.diagnostics");
     assert_eq!(document["status"], "refuted");
-    let planned = "fn f\n  {} r: I32\n  do\n    return \"a\"\nendfn\n";
+    let planned = "fn f {} r: I32\n  do\n    return \"a\"\nendfn\n";
     assert_eq!(
         document["payload"],
         json!({"path": "src/app/main.vib", "changed": true, "written": false,

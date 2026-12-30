@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::support::{LIBRARY, TempDir, codes, envelope_in, run_in};
 
 /// `src/app/math.vib`: the library function the tests call.
-const MATH: &str = "fn add\n  {left: I32 right: I32} sum: I32\n  \
+const MATH: &str = "fn add {left: I32 right: I32} sum: I32\n  \
                     visibility @public\n  do\n    return (I32.add left right)\nendfn\n";
 
 /// The imports of every test module that calls `math.add`: 46 bytes, so its
@@ -24,11 +24,11 @@ const ADDS_WRONG: &str =
 /// A test whose declaration closure reaches a form this checker does not
 /// support: `pick`'s contract call on `T`, whose bound leaves `Item` open.
 /// The call `Iter.next(source)` is 128 bytes into the text.
-const UNAVAILABLE: &str = "interface Holder(T)\n  given {T: Iter}\n  fn pick\n    \
-                           takes {holder: Self source: T}\n    returns found: I32\n    \
-                           do\n      let _ be (Iter.next source) endlet\n      \
+const UNAVAILABLE: &str = "interface Holder generic {T} where T: Iter do\n  fn pick\n    \
+                           {holder: Self source: T} found: I32\n    \
+                           do\n      let _ = (Iter.next source)\n      \
                            return 1i32\n  endfn\nendinterface\n\n\
-                           type Box of I32\n  impl (Holder (List I32))\n  endimpl\nendtype\n\n\
+                           type Box = I32 do\n  impl (Holder (List I32)) do\n  endimpl\nendtype\n\n\
                            test \"open\" {} do (assert.equal 1i32 (Holder.pick (Box 1i32) [1i32])) \
                            endtest\n";
 
@@ -126,8 +126,8 @@ fn test_failure() {
     assert_eq!(item["status"], "refuted");
     assert_eq!(item["trap"], Value::Null);
     assert_eq!(item["diagnostics"], json!([]));
-    // The call `assert.equal(4i32 math.add(1i32 2i32))` is bytes 61..99, on
-    // line 5 from column 16 to column 54.
+    // The call `(assert.equal 4i32 math.add(1i32 2i32))` is bytes 50..90, on
+    // line 5 from column 19 to column 59.
     assert_eq!(
         item["failure"],
         json!({
@@ -136,9 +136,9 @@ fn test_failure() {
             "expected": "4i32",
             "actual": "3i32",
             "primarySpan": {
-                "sourceId": "tests/math.vib", "start": 61, "end": 99,
-                "startPosition": {"line": 5, "column": 16},
-                "endPosition": {"line": 5, "column": 54}
+                "sourceId": "tests/math.vib", "start": 50, "end": 90,
+                "startPosition": {"line": 5, "column": 19},
+                "endPosition": {"line": 5, "column": 59}
             },
             "observationError": null
         })
@@ -149,8 +149,8 @@ fn test_failure() {
 /// Its imports take 24 bytes, so the test is line 3 from byte 24.
 const OBSERVE: &str = "use @std.assert\n\n\
                        test \"closures\" {} do \
-                       let a: Any be lambda takes {n: I32} returns m: I32 do return n endlambda endlet \
-                       let b: Any be lambda takes {n: I32} returns m: I32 do return n endlambda endlet \
+                       let a: Any = lambda {n: I32} m: I32 do return n endlambda \
+                       let b: Any = lambda {n: I32} m: I32 do return n endlambda \
                        (assert.equal a b) endtest\n";
 
 #[test]
@@ -161,12 +161,12 @@ fn test_observation_error() {
     assert_eq!(document["result"], "@command.testFailed");
     assert_eq!(document["status"], "refuted");
     assert_eq!(counts(&document), (1, 0, 1));
-    // The call `assert.equal(a b)` is bytes 187..204, on line 3 from column
-    // 164 to column 181. Its operands are observed at `Any`, encoded `@any`.
+    // The call `(assert.equal a b)` is bytes 155..173, on line 3 from column
+    // 139 to column 157. Its operands are observed at `Any`, encoded `@any`.
     assert_eq!(codes(&document), ["@tool.unsupportedValue"]);
     let span = &document["diagnostics"][0]["primarySpan"];
     assert_eq!(span["sourceId"], "tests/observe.vib");
-    assert_eq!((&span["start"], &span["end"]), (&json!(187), &json!(204)));
+    assert_eq!((&span["start"], &span["end"]), (&json!(155), &json!(173)));
     let item = &document["payload"]["tests"][0];
     assert_eq!(item["name"], "@tests.observe.\"closures\"");
     assert_eq!(item["result"], "@test.assertionFailed");
@@ -181,9 +181,9 @@ fn test_observation_error() {
             "expected": null,
             "actual": null,
             "primarySpan": {
-                "sourceId": "tests/observe.vib", "start": 187, "end": 204,
-                "startPosition": {"line": 3, "column": 164},
-                "endPosition": {"line": 3, "column": 181}
+                "sourceId": "tests/observe.vib", "start": 155, "end": 173,
+                "startPosition": {"line": 3, "column": 139},
+                "endPosition": {"line": 3, "column": 157}
             },
             "observationError": {
                 "code": "@tool.unsupportedValue",
@@ -212,7 +212,7 @@ fn test_selector() {
 
 #[test]
 fn test_selector_escaped_name() {
-    let escaped = "test \"a \\\"b\\\"\" do (assert.true true) endtest\n";
+    let escaped = "test \"a \\\"b\\\"\" {} do (assert.true true) endtest\n";
     let root = project(
         "test-escaped",
         &[("tests/math.vib", &math_tests(&[ADDS, escaped]))],
@@ -309,13 +309,13 @@ fn test_selector_atom_not_tests_invalid() {
 /// `tests/main.vib` whose source writes atoms with a string part and with a
 /// value part, in patterns and in arguments.
 const ATOM_PARTS: &str = "use @std.assert\n\n\
-                          fn pick takes {key: Atom} returns r: I32 do match key \
-                          case @key.\"a b\" return 1i32 case @key.(2) return 2i32 \
-                          case _ return 0i32 endmatch endfn\n\n\
+                          fn pick {key: Atom} r: I32 do match key \
+                          case @key.\"a b\" do return 1i32 endcase case @key.(2) do return 2i32 endcase \
+                          case _ do return 0i32 endcase endmatch endfn\n\n\
                           test \"parts\" {} do \
                           (assert.equal 3i32 (I32.add (pick @key.\"a b\") (pick @key.(2)))) \
                           endtest\n\n\
-                          test \"other\" {} do (assert.equal 0i32 pick(@key.\"a\".(2))) endtest\n";
+                          test \"other\" {} do (assert.equal 0i32 (pick @key.\"a\".(2))) endtest\n";
 
 /// 01 "Atoms" through the JSON output: `check`, and `test` with a selector,
 /// over a tree whose source writes atoms with a string part and a value
@@ -389,7 +389,7 @@ fn test_parse_error_first() {
         spans,
         [
             (json!("tests/math.vib"), json!(0), json!(4)),
-            (json!("tests/math.vib"), json!(12), json!(17)),
+            (json!("tests/math.vib"), json!(15), json!(20)),
         ]
     );
     assert_eq!(counts(&document), (0, 0, 0));
@@ -398,7 +398,7 @@ fn test_parse_error_first() {
 
 #[test]
 fn test_selector_parses_one_module() {
-    let one = "use @std.assert\n\ntest \"one\" {} do assert.true(true) endtest\n";
+    let one = "use @std.assert\n\ntest \"one\" {} do (assert.true true) endtest\n";
     let root = project(
         "test-one-module",
         &[("tests/a.vib", one), ("tests/b.vib", "test \"x\" {} do endfn")],
@@ -420,7 +420,7 @@ fn test_selector_parses_one_module() {
 #[test]
 fn test_invalid_selection() {
     let tests = "use @std.assert\n\n\
-                 test \"bad\" {} do let x: I32 be \"a\" endlet endtest\n\n\
+                 test \"bad\" {} do let x: I32 = \"a\" endtest\n\n\
                  test \"good\" {} do (assert.true true) endtest\n";
     let root = project("test-invalid", &[("tests/math.vib", tests)]);
     let (code, document) = test(&root, &[]);
@@ -431,9 +431,9 @@ fn test_invalid_selection() {
     assert_eq!(codes(&document), ["@type.mismatch"]);
     assert_eq!(
         document["diagnostics"][0]["primarySpan"],
-        json!({"sourceId": "tests/math.vib", "start": 52, "end": 55,
-            "startPosition": {"line": 3, "column": 29},
-            "endPosition": {"line": 3, "column": 32}})
+        json!({"sourceId": "tests/math.vib", "start": 47, "end": 50,
+            "startPosition": {"line": 3, "column": 31},
+            "endPosition": {"line": 3, "column": 34}})
     );
     assert_eq!(counts(&document), (2, 0, 2));
     for item in document["payload"]["tests"].as_array().expect("tests") {
@@ -453,11 +453,11 @@ fn test_unavailable_item() {
     assert_eq!(code, 4, "{document}");
     assert_eq!(document["result"], "@command.unavailable");
     assert_eq!(document["status"], "unsupported");
-    // `Iter.next(source)` in `pick`, bytes 174..191.
+    // `Iter.next(source)` in `pick`, bytes 149..167.
     assert_eq!(codes(&document), ["@tool.unavailable"]);
     let span = &document["diagnostics"][0]["primarySpan"];
     assert_eq!(span["sourceId"], "tests/math.vib");
-    assert_eq!((&span["start"], &span["end"]), (&json!(174), &json!(191)));
+    assert_eq!((&span["start"], &span["end"]), (&json!(149), &json!(167)));
     assert_eq!(counts(&document), (2, 1, 1));
     let items = &document["payload"]["tests"];
     assert_eq!(items[0]["name"], "@tests.math.\"open\"");
@@ -483,7 +483,7 @@ fn test_module_as_value_invalid() {
     assert_eq!(codes(&document), ["@name.wrongEntityKind"]);
     let span = &document["diagnostics"][0]["primarySpan"];
     assert_eq!(span["sourceId"], "tests/math.vib");
-    assert_eq!((&span["start"], &span["end"]), (&json!(72), &json!(76)));
+    assert_eq!((&span["start"], &span["end"]), (&json!(60), &json!(64)));
     assert_eq!(
         results(&document),
         [json!("@test.invalid"), json!("@test.invalid")]
@@ -510,7 +510,7 @@ fn test_precedence_unavailable_over_failed() {
 fn test_memory_exhausted() {
     // `grow` doubles its list until the published budget is exhausted.
     let tests = "use @std.assert\n\n\
-                 fn grow\n  takes {items: (List I32)}\n  returns count: U64\n  do\n    \
+                 fn grow\n  {items: (List I32)} count: U64\n  do\n    \
                  return (grow (List.concat items items))\nendfn\n\n\
                  test \"a exhausts\" {} do (assert.equal 0u64 (grow [1i32])) endtest\n\n\
                  test \"b passes\" {} do (assert.true true) endtest\n";
@@ -590,7 +590,7 @@ fn test_human_report() {
         lines.iter().any(|line| line.contains("assert.equal")
             && line.contains("4i32")
             && line.contains("3i32")
-            && line.contains("tests/math.vib:5:16")),
+            && line.contains("tests/math.vib:5:19")),
         "{}",
         outcome.stdout
     );
@@ -621,10 +621,10 @@ fn test_without_a_project_is_not_found() {
 /// bytes 293 to 348, on line 13.
 const CONFLICTING: &str = "use @std.assert\n\nuse @std.test.TestWorld\n\n\
     use @std.fs.RelativePath\n\n\
-    test \"conflict\"\n  takes {world: TestWorld}\n  performs {TestWorld}\n  do\n    \
-    let (Result.ok value = a) be (RelativePath [\"a\"]) endlet\n    \
-    let (Result.ok value = b) be (RelativePath [\"a\" \"b\"]) endlet\n    \
-    let _ be await (TestWorld.directory world files = [a = \"1\" b = \"2\"]) endlet\nendtest\n";
+    test \"conflict\"\n  {world: TestWorld}\n  performs {TestWorld}\n  do\n    \
+    let (Result.ok value = a) = (RelativePath [\"a\"])\n    \
+    let (Result.ok value = b) = (RelativePath [\"a\" \"b\"])\n    \
+    let _ = await (TestWorld.directory world files = [a = \"1\" b = \"2\"])\nendtest\n";
 
 /// 04 "Test worlds and grants" and 05 "Tests and selection": a conflicting
 /// fixture ends its test `@test.invalid` with `@test.conflictingFixture` at
@@ -658,7 +658,7 @@ fn test_conflicting_fixture() {
     assert_eq!(span["sourceId"], "tests/world.vib");
     assert_eq!(
         (span["start"].as_u64(), span["end"].as_u64()),
-        (Some(293), Some(348))
+        (Some(255), Some(314))
     );
     assert_eq!(span["startPosition"]["line"], 13);
 }
@@ -666,9 +666,9 @@ fn test_conflicting_fixture() {
 /// `io.readAllText`, whose host calls are awaited inside `@std.io`.
 const READ_ALL: &str = "use @std.assert\n\nuse @std.test.TestWorld\n\n\
                         use @std.io\n\nuse @std.io.StdinText\n\n\
-                        test \"reads all\"\n  takes {world: TestWorld}\n  \
+                        test \"reads all\"\n  {world: TestWorld}\n  \
                         performs {TestWorld StdinText}\n  do\n    \
-                        let {stdinText = input} be await (TestWorld.streams world stdin = \"hi\") endlet\n    \
+                        let {stdinText = input} = await (TestWorld.streams world stdin = \"hi\")\n    \
                         (assert.equal (Result.ok value = \"hi\") await (io.readAllText input))\nendtest\n";
 
 /// 06 "Audit trace": an event's origin is the `await` that ran the host
@@ -696,10 +696,10 @@ fn test_trace_origin_in_a_library_module() {
             event["origin"],
             json!({
                 "sourceId": "@std.io",
-                "start": 3565,
-                "end": 3601,
-                "startPosition": {"line": 146, "column": 22},
-                "endPosition": {"line": 146, "column": 58},
+                "start": 3325,
+                "end": 3362,
+                "startPosition": {"line": 131, "column": 21},
+                "endPosition": {"line": 131, "column": 58},
             })
         );
     }
@@ -753,10 +753,10 @@ fn gate_program(label: &str, edits: &[(&str, &str, &str)]) -> TempDir {
 /// texts of the two operands, the call's span, and no observation error.
 #[test]
 fn test_gate_structured_failure() {
-    let call = "assert.equal(3u8 code)";
+    let call = "(assert.equal 3u8 code)";
     let gate = gate_program(
         "test-gate-failure",
-        &[("tests/main.vib", "assert.equal(2u8 code)", call)],
+        &[("tests/main.vib", "(assert.equal 2u8 code)", call)],
     );
     let (code, document) = test(&gate, &[USAGE]);
     assert_eq!(code, 1, "{document}");
@@ -807,10 +807,10 @@ fn test_gate_selector_runs_one_item() {
 /// `tests/files.vib`: one test writing two files through its test world.
 const TWO_WRITES: &str = "use @std.assert\n\nuse @std.test.TestWorld\n\n\
     use @std.fs.DirWriteText\n\nuse @std.fs.RelativePath\n\n\
-    test \"writes two\"\n  takes {world: TestWorld}\n  performs {TestWorld DirWriteText}\n  do\n    \
-    let (Result.ok value = a) be (RelativePath [\"a.txt\"]) endlet\n    \
-    let (Result.ok value = b) be (RelativePath [\"b.txt\"]) endlet\n    \
-    let {writeText = writer} be await (TestWorld.directory world) endlet\n    \
+    test \"writes two\"\n  {world: TestWorld}\n  performs {TestWorld DirWriteText}\n  do\n    \
+    let (Result.ok value = a) = (RelativePath [\"a.txt\"])\n    \
+    let (Result.ok value = b) = (RelativePath [\"b.txt\"])\n    \
+    let {writeText = writer} = await (TestWorld.directory world)\n    \
     (assert.equal (Result.ok value = void) await (DirWriteText.write writer a \"one\"))\n    \
     (assert.equal (Result.ok value = void) await (DirWriteText.write writer b \"two\"))\nendtest\n";
 

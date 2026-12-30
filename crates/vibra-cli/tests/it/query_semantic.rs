@@ -8,14 +8,14 @@ use serde_json::{Value, json};
 use crate::support::{LIBRARY, TempDir, envelope_in};
 
 const MAIN: &str = "fn double {n: I32} r: I32 do\n  return (I32.add n n)\nendfn\n\n\
-                    fn main returns r: I32 do\n  let a be 1i32 endlet\n  // the answer\n  \
+                    fn main {} r: I32 do\n  let a = 1i32\n  // the answer\n  \
                     return (double 21i32)\nendfn\n";
 
 const BROKEN: &str = "fn bad {} r: I32 do\n  return (double \"x\")\nendfn\n\n\
                       fn double {n: I32} r: I32 do return n endfn\n";
 
 const SHAPES: &str = "type Shape\n  case circle {radius: F64}\n  case empty\nendtype\n\n\
-                      fn area takes {s: Shape} returns out: F64 do\n  return match s\n    \
+                      fn area {s: Shape} out: F64 do\n  return match s\n    \
                       case (Shape.circle radius = r) r\n    case (Shape.empty) 0.0f64\n  \
                       endmatch\nendfn\n";
 

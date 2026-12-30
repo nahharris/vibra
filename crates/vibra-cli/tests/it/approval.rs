@@ -970,7 +970,7 @@ fn atk_run_pin_admits_snapshot() {
     edit(
         &copy,
         "project.vibon",
-        "names: [\"gate.log\"]",
+        "names = [\"gate.log\"]",
         "names: [\"gate.vib\"]",
     );
     edit(
@@ -1354,8 +1354,8 @@ fn atk_fix_identity_failed_capture_expected_revision() {
         edit(
             &tree,
             "tests/main.vib",
-            "assert.equal(2u8 code)",
-            "assert.equal(2u8    code)",
+            "(assert.equal 2u8 code)",
+            "(assert.equal 2u8    code)",
         );
         let before = tree.read("tests/main.vib");
         let partial = project_and_toolchain_only(&tree);
@@ -1380,7 +1380,7 @@ fn atk_fix_identity_failed_capture_expected_revision() {
         assert_eq!(written["workspaceRevision"], Value::Null, "{fault}");
         assert!(
             tree.read("tests/main.vib")
-                .contains("assert.equal(2u8 code)"),
+                .contains("(assert.equal 2u8 code)"),
             "{fault}"
         );
     }
@@ -1565,8 +1565,8 @@ fn atk_fix_identity_fmt_incomplete() {
         edit(
             tree,
             "tests/main.vib",
-            "assert.equal(2u8 code)",
-            "assert.equal(2u8    code)",
+            "(assert.equal 2u8 code)",
+            "(assert.equal 2u8    code)",
         );
     };
     let base = tree_a("ri05-base");

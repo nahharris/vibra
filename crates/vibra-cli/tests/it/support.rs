@@ -102,4 +102,4 @@ pub(crate) use crate::workspace_support::{LIBRARY, TempDir};
 pub(crate) const BINARY: &str = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main effects = [] grants = [=]}] dependencies = [=]}";
 
 /// The entry of [`BINARY`]: it returns success.
-pub(crate) const ENTRY: &str = "use @std.process.ExitCode\n\nproc main {} code: ExitCode do return ExitCode(0u8) endproc\n";
+pub(crate) const ENTRY: &str = "use @std.process.ExitCode\n\nproc main {} code: ExitCode do return (ExitCode 0u8) endproc\n";

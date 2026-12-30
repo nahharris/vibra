@@ -437,7 +437,7 @@ fn wrappers_require_one_cell_and_the_checked_representation() {
         .expect("encoded");
     assert!(document.contains("path = @app.main.Good "), "{document}");
     let fallible = program("type Good of U8 where lambda {n: U8} b: Bool do return (Bool.true) endlambda else 0u8 endtype
-        fn main {} r: Good do let (Result.ok value = good) be (Good 1u8) endlet return good endfn");
+        fn main {} r: Good do let (Result.ok value = good) = (Good 1u8) return good endfn");
     let document = Rendering::of_entry(&fallible)
         .expect("a fallible invariant is converted")
         .document(&one, &[])
@@ -3255,7 +3255,7 @@ fn hidden_values_fail_observation_on_both_executors() {
 fn a_dynamic_held_type_requires_the_observation_diagnostic_alone() {
     let corpus = scratch(
         "V2-RUNTIME-interpret-dynamic-sealed",
-        "fn main {} r: Any do return (hide one) endfn\nfn hide(T) {x: T} r: Any do return [x] endfn\nfn one {} r: I32 do return 1i32 endfn\n",
+        "fn main {} r: Any do return (hide one) endfn\nfn hide {x: T} r: Any generic {T} do return [x] endfn\nfn one {} r: I32 do return 1i32 endfn\n",
         "verdict = \"accepted\"\n[[expect.diagnostics]]\ncode = \"@tool.unsupportedValue\"\nlevel = \"@error\"\nsource = \"main.vib\"\nspan = { start = 0, end = 48 }\n",
         None,
     );
@@ -3539,8 +3539,8 @@ fn a_widening_after_a_call_keeps_the_call_out_of_tail_position() {
     let chain = |result: &str| {
         self::program(&format!(
             "fn main {{}} r: {result} do return (first) endfn\n\
-             fn first returns r: U8 do return (second) endfn\n\
-             fn second returns r: U8 do return (third) endfn\n\
+             fn first {{}} r: U8 do return (second) endfn\n\
+             fn second {{}} r: U8 do return (third) endfn\n\
              fn third {{}} r: U8 do return 7u8 endfn\n"
         ))
     };

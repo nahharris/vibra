@@ -293,7 +293,7 @@ fn two_tests_of_one_module_make_one_edit() {
     let tree = case_tree(ONE);
     tree.write(
         "tests/smoke.vib",
-        "test \"starts\"\n  do\nendtest\n\ntest \"stops\"\n  do\nendtest\n",
+        "test \"starts\" {}\n  do\nendtest\n\ntest \"stops\" {}\n  do\nendtest\n",
     );
     let checked = check(tree.path());
     assert_eq!(codes(&checked), ["@module.missingRequiredImport"]);
@@ -507,7 +507,7 @@ fn padded(length: usize) -> TempDir {
     tree.write(
         "tests/smoke.vib",
         &format!(
-            "test \"starts\"\n  do\n    // {}\nendtest\n",
+            "test \"starts\" {{}}\n  do\n    // {}\nendtest\n",
             "x".repeat(length)
         ),
     );
@@ -761,11 +761,11 @@ fn a_fix_after_a_trailing_comment_keeps_the_blank_line() {
         &[
             (
                 "src/app/ok.vib",
-                "fn one\n  {} n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n",
+                "fn one {} n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n",
             ),
             (
                 "tests/t.vib",
-                "use @app.ok // tail\n\ntest \"t\"\n  do\n    let k = (ok.one)\nendtest\n",
+                "use @app.ok // tail\n\ntest \"t\" {}\n  do\n    let k = (ok.one)\nendtest\n",
             ),
         ],
     );
@@ -778,7 +778,7 @@ fn a_fix_after_a_trailing_comment_keeps_the_blank_line() {
     assert_eq!(written["payload"]["accepted"], true, "{written}");
     assert_eq!(
         directory.read("tests/t.vib"),
-        "use @app.ok // tail\n\nuse @std.assert\n\ntest \"t\"\n  do\n    let k = (ok.one)\nendtest\n"
+        "use @app.ok // tail\n\nuse @std.assert\n\ntest \"t\" {}\n  do\n    let k = (ok.one)\nendtest\n"
     );
     let formatted = line(
         directory.path(),
@@ -814,10 +814,10 @@ const PREVIEW_BOUND: usize = 200_000;
 
 /// The body of [`a_preview_is_refused_where_its_write_would_be`].
 fn preview_refused_where_its_write_is() {
-    let module = "fn one\n  {} n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
+    let module = "fn one {} n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
     let test = |letters: usize| {
         format!(
-            "use @app.m\n\ntest \"t\"\n  do\n    let s = \"{}\"\n    let k = (m.one)\nendtest\n",
+            "use @app.m\n\ntest \"t\" {{}}\n  do\n    let s = \"{}\"\n    let k = (m.one)\nendtest\n",
             "a".repeat(letters)
         )
     };

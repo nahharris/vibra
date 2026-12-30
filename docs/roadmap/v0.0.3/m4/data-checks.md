@@ -250,6 +250,27 @@ and `V2-TYPE-INTERFACE-constant-key`. The workspace test targets compiled
 with `cargo check --offline --workspace --tests`. Query and native
 qualification are separate from that compilation check.
 
+## Local consumer checks on 2026-12-30
+
+The migrated edit and query fixtures cover alias renames, enum insertions,
+source positions and approval invalidation. The first combined run through
+`ConformanceRunner::without_cache` passed 1,931 of 1,948 cases. Six tooling
+snapshots disagreed in that run and passed in isolation with both copies
+of the same runner. Recheck them together before closing the gate. Eleven
+public builds require Windows SDK 10.0.26100.0. The local SDK is 10.0.22621.0.
+
+The eight manual Vibra blocks and project manifest formed a local
+`hello` project. `vibra check` and `vibra test` passed, including the greeting
+assertion. All 99 schema integration tests passed. The 82 CLI checks for
+check, edit operations, index and structural queries, reference and test
+commands passed together. The remaining CLI and conformance integration
+suites still have failures in the migration.
+
+The fixed build manifests include the workspace revision computed from
+the canonical toolchain and synthetic inputs. The chapter 04 example
+matches the first manifest. All 17 manifest and selection conformance
+reader tests and 16 `vibra-build` manifest unit tests passed locally.
+
 ## Remaining checks
 
 Revisit fixtures with embedded source, edits, origin maps, approvals and

@@ -90,8 +90,8 @@ fn canonical(text: &str) -> String {
 /// The canonical text of the list `name: [...]` inside `canonical`.
 fn field_list<'t>(canonical: &'t str, name: &str) -> &'t str {
     let start = canonical
-        .find(&format!(" {name}: ["))
-        .or_else(|| canonical.find(&format!("{{{name}: [")))
+        .find(&format!(" {name} = ["))
+        .or_else(|| canonical.find(&format!("{{{name} = [")))
         .unwrap_or_else(|| panic!("the field `{name}`"));
     let rest = &canonical[start..];
     let open = rest.find('[').expect("a list");
@@ -147,7 +147,7 @@ fn the_grammar_is_the_tables_of_the_reader() {
         assert_eq!(canonical.matches(&record).count(), 1, "{opener}");
     }
     assert_eq!(
-        canonical.matches("{opener: ").count(),
+        canonical.matches("{opener = ").count(),
         keyword::CONSTRUCTS.len()
     );
     let sections = field_list(&canonical, "sections");
@@ -341,7 +341,7 @@ fn the_diagnostics_are_the_registry_in_order() {
         )
     );
     assert_eq!(
-        canonical.matches("{code: ").count(),
+        canonical.matches("{code = ").count(),
         DiagnosticCode::ALL.len()
     );
 }
@@ -610,7 +610,7 @@ fn the_safe_capabilities_and_edit_fix_are_the_registry_s() {
     assert_eq!(safe.len(), 2, "{safe:?}");
     for code in &safe {
         let record = canonical
-            .split("{code: ")
+            .split("{code = ")
             .find(|record| record.starts_with(&format!("{code} ")))
             .unwrap_or_else(|| panic!("{code} has its record"));
         assert!(
@@ -629,7 +629,7 @@ fn the_safe_capabilities_and_edit_fix_are_the_registry_s() {
                 .split("{command = ")
                 .find(|record| record.starts_with("\"edit fix\" "))
                 .expect("the record of `edit fix`");
-            record.contains("supported: true")
+            record.contains("supported = true")
         },
         "{commands}"
     );

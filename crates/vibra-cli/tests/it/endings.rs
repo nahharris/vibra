@@ -176,7 +176,7 @@ const THROUGH_OUTPUT: [&str; 2] = ["@command.diagnostics", "@command.trap"];
 // --- Trees -------------------------------------------------------------
 
 /// `@app.math`.
-const MATH: &str = "fn add\n  {left: I32 right: I32} sum: I32\n  \
+const MATH: &str = "fn add {left: I32 right: I32} sum: I32\n  \
                     visibility @public\n  do\n    return (I32.add left right)\nendfn\n";
 
 /// `@app.math` unformatted.
@@ -186,7 +186,7 @@ const MATH_UNFORMATTED: &str = "fn  add\n  {left: I32 right: I32} sum: I32\n  \
 /// `@app.deep`: one argument, a refutable `requires`, and a recursion that
 /// exhausts memory.
 const DEEP: &str = "fn double {n: I32} r: I32 do return (I32.add n n) endfn\n\
-fn half takes {n: I32} returns r: I32 requires (Ordered.greater n 0i32) do return n endfn\n\
+fn half {n: I32} r: I32 requires (Ordered.greater n 0i32) do return n endfn\n\
 fn grow {n: I32} r: (List I32) do return (List.append (grow n) n) endfn\n";
 
 /// A module that does not check.
@@ -207,26 +207,26 @@ const ADDS_WRONG: &str =
 
 /// A test whose closure reaches a form the checker does not support
 /// (`test_command`'s `UNAVAILABLE`).
-const OPEN_TEST: &str = "interface Holder(T)\n  given {T: Iter}\n  fn pick\n    \
-                         takes {holder: Self source: T}\n    returns found: I32\n    \
-                         do\n      let _ be (Iter.next source) endlet\n      \
+const OPEN_TEST: &str = "interface Holder generic {T} where T: Iter do\n  fn pick\n    \
+                         {holder: Self source: T} found: I32\n    \
+                         do\n      let _ = (Iter.next source)\n      \
                          return 1i32\n  endfn\nendinterface\n\n\
-                         type Box of I32\n  impl (Holder (List I32))\n  endimpl\nendtype\n\n\
+                         type Box = I32 do\n  impl (Holder (List I32)) do\n  endimpl\nendtype\n\n\
                          test \"open\" {} do (assert.equal 1i32 (Holder.pick (Box 1i32) [1i32])) \
                          endtest\n";
 
 /// The same form in a function.
-const OPEN: &str = "interface Holder(T)\n  given {T: Iter}\n  fn pick\n    \
-                    takes {holder: Self source: T}\n    returns found: I32\n    \
-                    do\n      let _ be (Iter.next source) endlet\n      \
+const OPEN: &str = "interface Holder generic {T} where T: Iter do\n  fn pick\n    \
+                    {holder: Self source: T} found: I32\n    \
+                    do\n      let _ = (Iter.next source)\n      \
                     return 1i32\n  endfn\nendinterface\n\n\
-                    type Box of I32\n  impl (Holder (List I32))\n  endimpl\nendtype\n\n\
+                    type Box = I32 do\n  impl (Holder (List I32)) do\n  endimpl\nendtype\n\n\
                     fn open {} r: I32 do return (Holder.pick (Box 1i32) [1i32]) endfn\n";
 
 /// A test module that needs the import `lint` adds.
 fn needs_import(name: &str) -> String {
     format!(
-        "use @app.math\n\ntest \"{name}\" {{}} do assert.equal(3i32 math.add(1i32 2i32)) endtest\n"
+        "use @app.math\n\ntest \"{name}\" {{}} do (assert.equal 3i32 math.add(1i32 2i32)) endtest\n"
     )
 }
 
@@ -348,7 +348,7 @@ impl Tree {
                 BINARY,
                 &[(
                     "src/app/main.vib",
-                    &ENTRY.replace("ExitCode(0u8)", "ExitCode(1u8)"),
+                    &ENTRY.replace("(ExitCode 0u8)", "ExitCode(1u8)"),
                 )],
             ),
             Self::BinBroken => TempDir::project(
@@ -527,7 +527,7 @@ fn ok_lines() -> Vec<(&'static str, Tree, Vec<String>)> {
                 "edit",
                 "replace",
                 "@app.math.add.do",
-                "\"return I32.add(right left)\"",
+                "\"return (I32.add right left)\"",
             ],
         ),
         (
@@ -551,7 +551,7 @@ fn ok_lines() -> Vec<(&'static str, Tree, Vec<String>)> {
             vec![
                 "edit",
                 "plan",
-                "[{kind = @replace subject = @app.math.add.do text = \"return I32.add(right left)\"}]",
+                "[{kind = @replace subject = @app.math.add.do text = \"return (I32.add right left)\"}]",
             ],
         ),
         (
@@ -765,7 +765,7 @@ fn atk_schema_every_ending_edit_over_unavailable_check() {
             "edit",
             "replace",
             "@app.math.add.do",
-            "\"return I32.add(right left)\"",
+            "\"return (I32.add right left)\"",
         ],
     );
     assert_result(
@@ -1258,8 +1258,8 @@ fn write_line(writer: Writer) -> (Tree, Vec<&'static str>) {
             vec![
                 "edit",
                 "plan",
-                "[{kind = @replace subject = @app.math.add.do text = \"return I32.add(right left)\"} \
-                 {kind = @replace subject = @app.deep.double.do text = \"return I32.mul(n 2i32)\"}]",
+                "[{kind = @replace subject = @app.math.add.do text = \"return (I32.add right left)\"} \
+                 {kind = @replace subject = @app.deep.double.do text = \"return (I32.mul n 2i32)\"}]",
                 "--write",
             ],
         ),
@@ -1318,7 +1318,7 @@ fn denied_line(writer: Writer, tree: &TempDir) -> Vec<String> {
         Writer::Lint => {
             // A test that needs the import `lint` adds.
             let changed = format!(
-                "{}\ntest \"assert\" {{}} do assert.equal(1i32 1i32) endtest\n",
+                "{}\ntest \"assert\" {{}} do (assert.equal 1i32 1i32) endtest\n",
                 tree.read("tests/helpers.vib")
             );
             renewed("tests/helpers.vib", &changed);

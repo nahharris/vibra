@@ -961,7 +961,7 @@ fn is_written(ty: HostType) -> bool {
         &format!(
             "use @std.fs.RelativePath
             use @std.process.ExitCode
-            proc main returns code: ExitCode
+            proc main {{}} code: ExitCode
               do {value} return (ExitCode 0u8) endproc"
         ),
     );
@@ -1581,11 +1581,11 @@ fn products_with_invariants_and_stored_plans_are_supported() {
             &project("", "[=]"),
             &format!(
                 "use @std.process.ExitCode
-                fn holds takes {{raw: {{low: U8 high: U8}}}} returns ok: Bool
+                fn holds {{raw: {{low: U8 high: U8}}}} ok: Bool
                   do return (Bool.true) endfn
-                proc work returns r: U8 do return 1u8 endproc
+                proc work {{}} r: U8 do return 1u8 endproc
                 {declarations}
-                proc main returns code: ExitCode
+                proc main {{}} code: ExitCode
                   do {body} return (ExitCode 0u8) endproc"
             ),
         );
@@ -1597,7 +1597,7 @@ fn products_with_invariants_and_stored_plans_are_supported() {
     for body in [
         "let _ = {1u8 \"a\"}",
         "let _ = {}",
-        "let _ = {b: 1u8 a: {2u8 3u8}}",
+        "let _ = {b = 1u8 a: {2u8 3u8}}",
         "let _ = Range(high: 2u8 low: 1u8)",
         // A plan alone is in the slice.
         "let _ = work()",
@@ -1755,8 +1755,7 @@ fn a_host_operation_is_supported_exactly_when_a_program_can_perform_it() {
                 use @std.fs.RelativePath
                 use @std.io.{effects}
                 use @std.process.ExitCode
-                proc main takes {{notes: DirReadBytes stream: {effects}}}
-                  returns code: ExitCode performs {{DirReadBytes {effects}}}
+                proc main {{notes: DirReadBytes stream: {effects}}} code: ExitCode performs {{DirReadBytes {effects}}}
                   do
                     let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet
                     {body}
