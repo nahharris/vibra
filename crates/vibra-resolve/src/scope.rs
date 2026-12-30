@@ -301,6 +301,9 @@ impl<'a> Walker<'_, 'a, '_> {
                     if let Some(pattern) = arm.pattern() {
                         self.pattern(scope, pattern, &mut Vec::new());
                     }
+                    if let Some(guard) = arm.guard() {
+                        self.expr(scope, guard);
+                    }
                     if let Some(body) = arm.body() {
                         self.statements(scope, body);
                     }

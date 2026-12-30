@@ -1,10 +1,10 @@
 fn main {} r: U8 do return (pick (Duo 5u8 (Option.none))) endfn
 fn pick {d: Duo} r: U8 do
   match d
-    case (Duo _ (Option.some value = b))
-      return (again b)
-    case (Duo a _)
-      return a
+    case (Duo _ (Option.some value = b)) do
+      return (again b) endcase
+    case (Duo a _) do
+      return a endcase
   endmatch
 endfn
 fn again {n: U8} r: U8 do

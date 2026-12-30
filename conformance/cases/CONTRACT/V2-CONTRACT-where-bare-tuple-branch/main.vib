@@ -8,8 +8,8 @@ type Pair of {U8 U8} where ordered endtype
 fn ordered {p: {U8 U8}} ok: Bool do
   let {a b} = p
   match (Ordered.compare a b)
-    case (Ordering.greater) return (Bool.false)
-    case _ return (Bool.true)
+    case (Ordering.greater) do return (Bool.false) endcase
+    case _ do return (Bool.true) endcase
   endmatch
 endfn
 

@@ -102,12 +102,12 @@ test "suffix"
     let (Result.ok value = exeTxt) = (RelativePath ["a.txt.exe"])
     let dir = await (TestWorld.directory world files = [aTxt = "1" dotTxt = "2" upperTxt = "3" exeTxt = "4"])
     match (DirReadText.restrict dir.readText (textOnly here))
-      case (Result.ok value = narrowed)
+      case (Result.ok value = narrowed) do
         (assert.equal (Result.ok value = "1") await (DirReadText.read narrowed aTxt))
         (assert.equal (Result.ok value = "2") await (DirReadText.read narrowed dotTxt))
         (assert.equal (Result.err error = (FsError.denied)) await (DirReadText.read narrowed upperTxt))
-        (assert.equal (Result.err error = (FsError.denied)) await (DirReadText.read narrowed exeTxt))
-      case (Result.err error = _)
-        (assert.true false)
+        (assert.equal (Result.err error = (FsError.denied)) await (DirReadText.read narrowed exeTxt)) endcase
+      case (Result.err error = _) do
+        (assert.true false) endcase
     endmatch
 endtest

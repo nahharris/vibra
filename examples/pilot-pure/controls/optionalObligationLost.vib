@@ -2,10 +2,10 @@ fn mapOptional(A B)
   {item: (Option A) f: (Fn {A} B)} mapped: (Option B)
   do
     return match item
-      case (Option.some value = value)
-        (Option.some value = (f value))
-      case (Option.none)
-        (Option.none)
+      case (Option.some value = value) do
+        (Option.some value = (f value)) endcase
+      case (Option.none) do
+        (Option.none) endcase
     endmatch
 endfn
 

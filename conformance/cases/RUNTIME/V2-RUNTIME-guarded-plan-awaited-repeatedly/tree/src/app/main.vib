@@ -1,7 +1,7 @@
 fn positive
   {n: I32} b: Bool
   do
-    return match (Ordered.compare n 0i32) case (Ordering.greater) (Bool.true) case _ (Bool.false) endmatch
+    return match (Ordered.compare n 0i32) case (Ordering.greater) do (Bool.true) endcase case _ do (Bool.false) endcase endmatch
 endfn
 
 proc step

@@ -105,9 +105,9 @@ test "suffix"
       names = (NameTest.suffix value = "")
     )
     match (DirReadText.restrict dir.readText policy)
-      case (Result.ok value = _)
-        (assert.true false)
-      case (Result.err error = refusal)
-        (assert.equal (ScopeError.invalidPolicy) refusal)
+      case (Result.ok value = _) do
+        (assert.true false) endcase
+      case (Result.err error = refusal) do
+        (assert.equal (ScopeError.invalidPolicy) refusal) endcase
     endmatch
 endtest

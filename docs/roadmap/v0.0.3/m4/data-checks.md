@@ -171,6 +171,15 @@ The wider syntax test run still had failures in editor positions, slots,
 nesting, declarations, reserved words and grammar checks. This result
 covers only the named selections.
 
+## Guarded case arms
+
+The 30 expression tests and the guarded case checker test passed, including
+a recursive predicate rejection. After correcting primary and related spans,
+40 `TYPE-CONTROL-match-` cases passed. The other 222 selected cases passed
+in the preceding combined run. This checks interpreter behavior. Native
+lowering of the temporary subject slot and repeated binder use remains to
+be qualified.
+
 ## Remaining checks
 
 Revisit fixtures with embedded source, edits, origin maps, approvals and

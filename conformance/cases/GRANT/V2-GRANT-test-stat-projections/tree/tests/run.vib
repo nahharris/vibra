@@ -18,11 +18,11 @@ test "stat"
     let (Result.ok value = missing) = (RelativePath ["m.txt"])
     let {stat = statter} = await (TestWorld.directory world files = [note = "hello"])
     match await (DirStat.stat statter note)
-      case (Result.ok value = info)
+      case (Result.ok value = info) do
         (assert.equal 5u64 info.size)
-        (assert.equal (FsKind.file) info.kind)
-      case (Result.err error = _)
-        (assert.true false)
+        (assert.equal (FsKind.file) info.kind) endcase
+      case (Result.err error = _) do
+        (assert.true false) endcase
     endmatch
     (assert.equal
       (Result.err error = (FsError.notFound))

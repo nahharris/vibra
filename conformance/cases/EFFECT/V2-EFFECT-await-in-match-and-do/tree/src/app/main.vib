@@ -1,4 +1,4 @@
 proc double {n: I32} twice: I32 do
   return (I32.add n n)
 endproc
-proc run {n: I32 go: Bool} r: I32 do let m = block let x = await (double n) (I32.add x 1i32) endblock match go case true return await (double m) case false return m endmatch endproc
+proc run {n: I32 go: Bool} r: I32 do let m = block let x = await (double n) (I32.add x 1i32) endblock match go case true do return await (double m) endcase case false do return m endcase endmatch endproc

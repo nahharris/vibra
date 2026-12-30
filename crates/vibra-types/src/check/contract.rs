@@ -102,6 +102,7 @@ pub(crate) struct CheckedInvariant {
     pub(crate) operand: Node,
     /// The guards of each anonymous callable in the operand.
     pub(crate) closures: Vec<ClosureContract>,
+    pub(crate) arm_guards: Vec<Node>,
 }
 
 /// A place where a bare guard states an obligation, or where a constant
@@ -660,6 +661,15 @@ type Certified = BTreeMap<usize, (bool, bool)>;
 fn guards(context: &mut Context<'_, '_>, facts: &Facts) -> Certified {
     let mut certified = BTreeMap::new();
     let inputs = context.inputs;
+    let predicates = inputs.functions.iter().map(|(i,c)| (Owner::Function(*i), &c.arm_guards))
+        .chain(inputs.values.iter().map(|(i,c)| (Owner::Value(*i), &c.arm_guards)))
+        .chain(inputs.tests.iter().map(|(i,c)| (Owner::Test(*i), &c.arm_guards)))
+        .chain(inputs.invariants.iter().map(|(i,c)| (Owner::Type(*i), &c.arm_guards)));
+    for (owner, nodes) in predicates {
+        if !nodes.is_empty() && let Some((module,_)) = context.owner(owner) {
+            context.certify(facts,module,&nodes.iter().collect::<Vec<_>>());
+        }
+    }
     for (index, checked) in inputs.functions {
         let Some(module) = inputs.program.functions.get(*index).map(|data| data.module)
         else {

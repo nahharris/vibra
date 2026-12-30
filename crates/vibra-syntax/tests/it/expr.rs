@@ -1,8 +1,8 @@
 //! Expressions, statements, patterns, and the module value `let`.
 
 use vibra_diagnostics::DiagnosticCode::{
-    self, NameReservedDeclaration, NameReservedLabel, SyntaxDuplicateSection,
-    SyntaxInvalidForm, SyntaxInvalidSection, SyntaxMisplacedBinding,
+    self, NameReservedDeclaration, NameReservedLabel,
+    SyntaxInvalidForm, SyntaxMisplacedBinding,
     SyntaxUnmatchedDelimiter,
 };
 use vibra_syntax::source::{
@@ -345,9 +345,9 @@ fn if_expression() {
 }
 
 #[test]
-fn match_arms_end_at_the_next_case() {
+fn match_arms_end_at_their_own_closer() {
     let document = accepted(
-        "let n: U64 = match value\n  case (Option.some value = text)\n    (Str.length text)\n  case (Option.none)\n    0u64\nendmatch",
+        "let n: U64 = match value\n  case (Option.some value = text) do\n    (Str.length text)\n  endcase\n  case (Option.none) do\n    0u64\n  endcase\nendmatch",
     );
     let value = values(&document)[0].value().unwrap();
     let Some(Primary::Match(view)) = postfix(&value).primary() else {
@@ -617,11 +617,11 @@ fn a_reserved_opener_or_closer_as_a_label_is_one_reserved_label() {
                 "fn f {",
             ),
             (
-                "let x: U8 = match v case (P W = q) 0u8 endmatch",
+                "let x: U8 = match v case (P W = q) do 0u8 endcase endmatch",
                 "let x: U8 = match v case (P ",
             ),
             (
-                "let x: U8 = match v case {W = q} 0u8 endmatch",
+                "let x: U8 = match v case {W = q} do 0u8 endcase endmatch",
                 "let x: U8 = match v case {",
             ),
         ] {
@@ -667,7 +667,7 @@ fn a_reserved_opener_or_closer_as_a_label_is_one_reserved_label() {
 fn match_text(patterns: &[&str]) -> String {
     let arms: String = patterns
         .iter()
-        .map(|pattern| format!("  case {pattern}\n    0u8\n"))
+        .map(|pattern| format!("  case {pattern} do\n    0u8\n  endcase\n"))
         .collect();
     format!("let n: U8 = match v\n{arms}endmatch")
 }
@@ -903,7 +903,7 @@ fn deep_expression_nesting_is_shaped_without_recursion() {
         ("(f ", ")"),
         ("{", "}"),
         ("[", "]"),
-        ("match v case _ ", " endmatch"),
+        ("match v case _ do ", " endcase endmatch"),
     ] {
         let text = format!(
             "let a: I32 = {}x{}",
@@ -920,9 +920,22 @@ fn deep_expression_nesting_is_shaped_without_recursion() {
     assert!(document.diagnostics().is_empty());
     walk(values(&document)[0].value());
     let text = format!(
-        "let a: I32 = match v case {}x{} 0i32 endmatch",
+        "let a: I32 = match v case {}x{} do 0i32 endcase endmatch",
         "[".repeat(DEPTH),
         "]".repeat(DEPTH)
     );
     assert!(source(&text).diagnostics().is_empty());
+}
+
+#[test]
+fn guarded_cases_keep_when_contextual_and_require_arm_delimiters() {
+    let src = "let x: U8 = match v case when when when do 1u8 endcase case _ do 0u8 endcase endmatch";
+    let doc = accepted(src);
+    let x = values(&doc)[0].value().unwrap();
+    let Some(Primary::Match(view)) = postfix(&x).primary() else { panic!("expected match") };
+    assert!(view.arms()[0].guard().is_some());
+    assert!(view.arms()[1].guard().is_none());
+    for invalid in ["when when when", "endcase", "do"] {
+        assert!(!diagnostics(&src.replacen(invalid, "", 1)).is_empty());
+    }
 }

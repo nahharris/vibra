@@ -2,7 +2,7 @@
   format = @testRun.v2
   result = @command.diagnostics
   tests = [
-    {name = @tests.math."first" result = @test.invalid auditTrace = {format = @auditTrace.v2 revision = "sha256:43356678c4f89054a3b0bc70ff51a18b035581b65956d56aa56562954ac58e2f" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
-    {name = @tests.math."second" result = @test.invalid auditTrace = {format = @auditTrace.v2 revision = "sha256:43356678c4f89054a3b0bc70ff51a18b035581b65956d56aa56562954ac58e2f" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
+    {name = @tests.math."first" result = @test.invalid auditTrace = {format = @auditTrace.v2 revision = "sha256:f7349ff8d7c187254d1b2f3785e07ce5e3ce51a385df5d71e80ea164f0f49bf2" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
+    {name = @tests.math."second" result = @test.invalid auditTrace = {format = @auditTrace.v2 revision = "sha256:f7349ff8d7c187254d1b2f3785e07ce5e3ce51a385df5d71e80ea164f0f49bf2" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
   ]
 }

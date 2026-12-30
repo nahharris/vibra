@@ -2,7 +2,7 @@
   format = @testRun.v2
   result = @command.ok
   tests = [
-    {name = @tests.same."ints" result = @test.passed auditTrace = {format = @auditTrace.v2 revision = "sha256:aebd9636ab03b8d752d37d0945987a5099112c34bf3e171de25b9a7cc0d1adf9" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
-    {name = @tests.same."texts" result = @test.passed auditTrace = {format = @auditTrace.v2 revision = "sha256:aebd9636ab03b8d752d37d0945987a5099112c34bf3e171de25b9a7cc0d1adf9" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
+    {name = @tests.same."ints" result = @test.passed auditTrace = {format = @auditTrace.v2 revision = "sha256:b4aa060ea49b83b24137a7c96cf00322dcf5fbdcdf3d6ed1742ed6d4c2e32b1c" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
+    {name = @tests.same."texts" result = @test.passed auditTrace = {format = @auditTrace.v2 revision = "sha256:b4aa060ea49b83b24137a7c96cf00322dcf5fbdcdf3d6ed1742ed6d4c2e32b1c" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
   ]
 }

@@ -1,7 +1,9 @@
 let n: U64 =
   match value
-    case (Option.some value = text)
+    case (Option.some value = text) do
       (Str.length text)
-    case (Option.none)
+    endcase
+    case (Option.none) do
       0u64
+    endcase
   endmatch

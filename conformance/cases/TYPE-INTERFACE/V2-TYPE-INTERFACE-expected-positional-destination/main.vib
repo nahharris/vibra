@@ -26,7 +26,7 @@ fn main
   do
     let made: {Box U8} = (Make.make)
     match made
-      case {_ n}
-        return n
+      case {_ n} do
+        return n endcase
     endmatch
 endfn

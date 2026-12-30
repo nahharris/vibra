@@ -2,7 +2,7 @@ let nothing: Void = void
 
 fn f {p: Void} r: I32 do
   return match p
-    case nothing 1i32
-    case _ 0i32
+    case nothing do 1i32 endcase
+    case _ do 0i32 endcase
   endmatch
 endfn

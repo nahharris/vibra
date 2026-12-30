@@ -3,8 +3,8 @@ type Present(T) of (Option T)
     {o: (Option T)} ok: Bool
     do
       return match o
-        case (Option.some value = _) (Bool.true)
-        case (Option.none) (Bool.false)
+        case (Option.some value = _) do (Bool.true) endcase
+        case (Option.none) do (Bool.false) endcase
       endmatch
   endlambda else @absent
 endtype
@@ -13,10 +13,10 @@ fn count(T)
   {o: (Option T)} n: I32
   do
     match (Present o)
-      case (Result.ok value = _)
-        return 1i32
-      case (Result.err error = _)
-        return 0i32
+      case (Result.ok value = _) do
+        return 1i32 endcase
+      case (Result.err error = _) do
+        return 0i32 endcase
     endmatch
 endfn
 

@@ -46,10 +46,10 @@ interface Iter
     {value: Self initial: Acc step: (Fn {Acc Item} Acc)} folded: Acc
     do
       match (Iter.next value)
-        case (Option.some value = {item rest})
-          return (Iter.fold rest (step initial item) step)
-        case (Option.none)
-          return initial
+        case (Option.some value = {item rest}) do
+          return (Iter.fold rest (step initial item) step) endcase
+        case (Option.none) do
+          return initial endcase
       endmatch
   endfn
 endinterface
@@ -63,25 +63,25 @@ fn compareLexicographic(T I)
   visibility @public
   do
     match (Iter.next left)
-      case (Option.none)
+      case (Option.none) do
         match (Iter.next right)
-          case (Option.none)
-            return (Ordering.equal)
-          case (Option.some value = _)
-            return (Ordering.less)
-        endmatch
-      case (Option.some value = {leftItem leftRest})
+          case (Option.none) do
+            return (Ordering.equal) endcase
+          case (Option.some value = _) do
+            return (Ordering.less) endcase
+        endmatch endcase
+      case (Option.some value = {leftItem leftRest}) do
         match (Iter.next right)
-          case (Option.none)
-            return (Ordering.greater)
-          case (Option.some value = {rightItem rightRest})
+          case (Option.none) do
+            return (Ordering.greater) endcase
+          case (Option.some value = {rightItem rightRest}) do
             match (Ordered.compare leftItem rightItem)
-              case (Ordering.equal)
-                return (compareLexicographic leftRest rightRest)
-              case order
-                return order
-            endmatch
-        endmatch
+              case (Ordering.equal) do
+                return (compareLexicographic leftRest rightRest) endcase
+              case order do
+                return order endcase
+            endmatch endcase
+        endmatch endcase
     endmatch
 endfn
 

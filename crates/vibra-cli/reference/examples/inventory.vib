@@ -66,14 +66,14 @@ fn describe
   visibility @public
   do
     return match stock
-      case (Stock.empty)
-        "none"
-      case (Stock.low remaining = reorderLevel)
-        "reorder now"
-      case (Stock.low remaining = remaining)
-        (Str.concat "only " (From.convert remaining))
-      case (Stock.plenty)
-        "plenty"
+      case (Stock.empty) do
+        "none" endcase
+      case (Stock.low remaining = reorderLevel) do
+        "reorder now" endcase
+      case (Stock.low remaining = remaining) do
+        (Str.concat "only " (From.convert remaining)) endcase
+      case (Stock.plenty) do
+        "plenty" endcase
     endmatch
 endfn
 

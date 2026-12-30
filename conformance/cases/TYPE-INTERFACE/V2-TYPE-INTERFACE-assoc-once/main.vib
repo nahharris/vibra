@@ -7,10 +7,10 @@ type Once of (Option U8)
       {value: Self} step: (Option {Item Self})
       do
         match value
-          case (Once (Option.some value = item))
-            return (Option.some value = {item (Once (Option.none))})
-          case (Once (Option.none))
-            return (Option.none)
+          case (Once (Option.some value = item)) do
+            return (Option.some value = {item (Once (Option.none))}) endcase
+          case (Once (Option.none)) do
+            return (Option.none) endcase
         endmatch
     endfn
   endimpl

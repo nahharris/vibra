@@ -4,5 +4,5 @@
   stdout = {kind = @bytes values = []}
   stderr = {kind = @bytes values = []}
   startup = []
-  auditTrace = {format = @auditTrace.v2 revision = "sha256:347ad0a4efc60f1bb63bdbd7a6bd6788399d87fcede932e92d23923e1dbc1386" target = @hello drivers = [] policies = [=] redaction = @none events = []}
+  auditTrace = {format = @auditTrace.v2 revision = "sha256:a04ffadcd7cf0eadd046e468785b543a39cc9afbc93c27911611d81b576cdad8" target = @hello drivers = [] policies = [=] redaction = @none events = []}
 }

@@ -1,1 +1,1 @@
-fn f {o: Ordering} r: I32 do return match o case _ 0i32 case (Ordering.less) 1i32 endmatch endfn
+fn f {o: Ordering} r: I32 do return match o case _ do 0i32 endcase case (Ordering.less) do 1i32 endcase endmatch endfn

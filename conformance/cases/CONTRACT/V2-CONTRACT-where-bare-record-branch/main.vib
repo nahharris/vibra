@@ -7,8 +7,8 @@ type Range of {low: U8 high: U8} where ordered endtype
 
 fn ordered {r: {high: U8 low: U8}} ok: Bool do
   match (Ordered.compare r.low r.high)
-    case (Ordering.greater) return (Bool.false)
-    case _ return (Bool.true)
+    case (Ordering.greater) do return (Bool.false) endcase
+    case _ do return (Bool.true) endcase
   endmatch
 endfn
 

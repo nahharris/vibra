@@ -16,9 +16,9 @@ proc main
     let before = await (DirReadText.read reader path)
     let _ = await (DirWriteText.write writer path "x")
     match before
-      case (Result.err error = (FsError.notFound))
-        return (ExitCode 0u8)
-      case _
-        return (ExitCode 1u8)
+      case (Result.err error = (FsError.notFound)) do
+        return (ExitCode 0u8) endcase
+      case _ do
+        return (ExitCode 1u8) endcase
     endmatch
 endproc

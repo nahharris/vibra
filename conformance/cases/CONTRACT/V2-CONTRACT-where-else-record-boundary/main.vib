@@ -11,14 +11,14 @@ endfn
 
 fn main {} r: U8 do
   match (Anchored left = 1u8 right = 5u8)
-    case (Result.ok value = _)
+    case (Result.ok value = _) do
       match (Anchored left = 5u8 right = 1u8)
-        case (Result.ok value = _)
-          return 1u8
-        case (Result.err error = _)
-          return 7u8
-      endmatch
-    case (Result.err error = _)
-      return 0u8
+        case (Result.ok value = _) do
+          return 1u8 endcase
+        case (Result.err error = _) do
+          return 7u8 endcase
+      endmatch endcase
+    case (Result.err error = _) do
+      return 0u8 endcase
   endmatch
 endfn

@@ -2,9 +2,9 @@ fn f
   {b: Bool} r: I32
   do
     match b
-      case true
-        return 1i32
-      case false
-        return 0i32
+      case true do
+        return 1i32 endcase
+      case false do
+        return 0i32 endcase
     endmatch
 endfn

@@ -42,75 +42,75 @@ interface Ordered
     {left: Self right: Self} holds: Bool
     do
       match (Ordered.compare left right)
-        case (Ordering.less)
-          return true
-        case _
-          return false
+        case (Ordering.less) do
+          return true endcase
+        case _ do
+          return false endcase
       endmatch
   endfn
   fn lessOrEqual
     {left: Self right: Self} holds: Bool
     do
       match (Ordered.compare left right)
-        case (Ordering.greater)
-          return false
-        case _
-          return true
+        case (Ordering.greater) do
+          return false endcase
+        case _ do
+          return true endcase
       endmatch
   endfn
   fn greater
     {left: Self right: Self} holds: Bool
     do
       match (Ordered.compare left right)
-        case (Ordering.greater)
-          return true
-        case _
-          return false
+        case (Ordering.greater) do
+          return true endcase
+        case _ do
+          return false endcase
       endmatch
   endfn
   fn greaterOrEqual
     {left: Self right: Self} holds: Bool
     do
       match (Ordered.compare left right)
-        case (Ordering.less)
-          return false
-        case _
-          return true
+        case (Ordering.less) do
+          return false endcase
+        case _ do
+          return true endcase
       endmatch
   endfn
   fn min
     {left: Self right: Self} least: Self
     do
       match (Ordered.compare left right)
-        case (Ordering.greater)
-          return right
-        case _
-          return left
+        case (Ordering.greater) do
+          return right endcase
+        case _ do
+          return left endcase
       endmatch
   endfn
   fn max
     {left: Self right: Self} greatest: Self
     do
       match (Ordered.compare left right)
-        case (Ordering.less)
-          return right
-        case _
-          return left
+        case (Ordering.less) do
+          return right endcase
+        case _ do
+          return left endcase
       endmatch
   endfn
   fn inRange
     {value: Self low: Self high: Self} holds: Bool
     do
       match (Ordered.compare value low)
-        case (Ordering.less)
-          return false
-        case _
+        case (Ordering.less) do
+          return false endcase
+        case _ do
           match (Ordered.compare value high)
-            case (Ordering.greater)
-              return false
-            case _
-              return true
-          endmatch
+            case (Ordering.greater) do
+              return false endcase
+            case _ do
+              return true endcase
+          endmatch endcase
       endmatch
   endfn
 endinterface

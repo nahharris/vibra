@@ -1,0 +1,13 @@
+id = "V2-TYPE-CONTROL-match-guarded"
+rule = "V2-TYPE-CONTROL-match-guarded"
+profile = "interpreterV2"
+operation = "interpret"
+description = "02-type-system.md#coverage: Pattern bindings are visible to a guard and a false guard falls through."
+
+[inputs]
+source = "main.vib"
+entry = '@app.main.main'
+
+[expect]
+verdict = "accepted"
+result = "result.vibon"

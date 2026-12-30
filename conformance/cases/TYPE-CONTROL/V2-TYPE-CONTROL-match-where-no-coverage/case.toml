@@ -15,5 +15,5 @@ verdict = "refuted"
 code = "@pattern.nonExhaustive"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 188, end = 258 }
+span = { start = 221, end = 315 }
 notes = ["Bit(_)"]

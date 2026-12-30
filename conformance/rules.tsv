@@ -275,6 +275,8 @@ V2-TYPE-CONTROL-if-elseif-not-bool	active	02-type-system.md#joins
 V2-TYPE-CONTROL-never-branch-skipped	active	02-type-system.md#joins
 V2-TYPE-CONTROL-never-join	active	02-type-system.md#return-and-never
 V2-TYPE-CONTROL-match-bool	active	02-type-system.md#coverage
+V2-TYPE-CONTROL-match-guarded-partial	active	02-type-system.md#coverage
+V2-TYPE-CONTROL-match-guarded	active	02-type-system.md#coverage
 V2-TYPE-CONTROL-match-non-exhaustive	active	02-type-system.md#coverage
 V2-TYPE-CONTROL-match-unreachable	active	02-type-system.md#coverage
 V2-TYPE-CONTROL-do-value	active	01-source-language.md#if-match-do

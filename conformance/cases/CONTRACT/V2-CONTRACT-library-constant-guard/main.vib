@@ -4,7 +4,7 @@ type Positive of I32
 endtype
 fn main {} r: U8 do
   match (Positive 0i32)
-    case (Result.err error = {(Bytes [n]) "é"}) return n
-    case _ return 0u8
+    case (Result.err error = {(Bytes [n]) "é"}) do return n endcase
+    case _ do return 0u8 endcase
   endmatch
 endfn

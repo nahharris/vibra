@@ -1,2 +1,2 @@
 fn main {} r: I32 do return (second [1i32 2i32]) endfn
-fn second {items: (List I32)} r: I32 do match items case [a b] return b case _ return 0i32 endmatch endfn
+fn second {items: (List I32)} r: I32 do match items case [a b] do return b endcase case _ do return 0i32 endcase endmatch endfn

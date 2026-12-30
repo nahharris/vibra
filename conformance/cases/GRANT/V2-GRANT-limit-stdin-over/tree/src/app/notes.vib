@@ -21,10 +21,10 @@ fn newlines
       return 0u64
     endlet
     match first
-      case '\n'
-        return (U64.add 1u64 (newlines rest))
-      case _
-        return (newlines rest)
+      case '\n' do
+        return (U64.add 1u64 (newlines rest)) endcase
+      case _ do
+        return (newlines rest) endcase
     endmatch
 endfn
 
@@ -60,10 +60,10 @@ proc report
   do
     let text = try await (DirReadText.read notes at)
     match metrics
-      case (Option.some value = sender)
-        let _ = await (StdoutText.write sender text)
-      case (Option.none)
-        let _ = text
+      case (Option.some value = sender) do
+        let _ = await (StdoutText.write sender text) endcase
+      case (Option.none) do
+        let _ = text endcase
     endmatch
     let _ = try await (DirWriteText.write logs.writer log text)
     return await (DirReadText.read logs.reader log)

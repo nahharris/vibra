@@ -5,9 +5,9 @@ endtype
 fn main {} r: I32 do
   let (Index d) = (Index [1i32 = 2i32])
   match (d 1i32)
-    case (Option.some value = v)
-      return v
-    case (Option.none)
-      return 0i32
+    case (Option.some value = v) do
+      return v endcase
+    case (Option.none) do
+      return 0i32 endcase
   endmatch
 endfn

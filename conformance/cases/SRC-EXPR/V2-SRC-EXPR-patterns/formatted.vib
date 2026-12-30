@@ -1,27 +1,39 @@
 let n: U8 =
   match v
-    case _
+    case _ do
       0u8
-    case 0i32
+    endcase
+    case 0i32 do
       0u8
-    case "a"
+    endcase
+    case "a" do
       0u8
-    case 'x'
+    endcase
+    case 'x' do
       0u8
-    case @ok
+    endcase
+    case @ok do
       0u8
-    case (Lookup.found value = v)
+    endcase
+    case (Lookup.found value = v) do
       0u8
-    case (User name = n)
+    endcase
+    case (User name = n) do
       0u8
-    case (Celsius c)
+    endcase
+    case (Celsius c) do
       0u8
-    case (Pair a b)
+    endcase
+    case (Pair a b) do
       0u8
-    case {p q}
+    endcase
+    case {p q} do
       0u8
-    case {name = p}
+    endcase
+    case {name = p} do
       0u8
-    case [p q]
+    endcase
+    case [p q] do
       0u8
+    endcase
   endmatch

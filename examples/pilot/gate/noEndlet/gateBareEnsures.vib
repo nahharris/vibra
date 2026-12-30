@@ -8,10 +8,10 @@ fn positiveOk
   {outcome: (Result I32 GateError)} ok: Bool
   do
     return match outcome
-      case (Result.ok value = amount)
-        (Ordered.greater amount 0i32)
-      case (Result.err error = _)
-        true
+      case (Result.ok value = amount) do
+        (Ordered.greater amount 0i32) endcase
+      case (Result.err error = _) do
+        true endcase
     endmatch
 endfn
 

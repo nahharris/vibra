@@ -2,7 +2,7 @@ fn g {} r: I32 do return 1i32 endfn
 
 fn f {p: I32} r: I32 do
   return match p
-    case g 1i32
-    case _ 0i32
+    case g do 1i32 endcase
+    case _ do 0i32 endcase
   endmatch
 endfn

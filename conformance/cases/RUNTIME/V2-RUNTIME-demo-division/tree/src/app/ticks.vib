@@ -13,9 +13,9 @@ fn count
   visibility @public
   do
     match (U64.remChecked 1000000u64 remaining)
-      case (Result.err error = (ArithmeticError.divisionByZero))
-        return "done\n"
-      case _
-        return (round.run round (U64.sub remaining 1u64))
+      case (Result.err error = (ArithmeticError.divisionByZero)) do
+        return "done\n" endcase
+      case _ do
+        return (round.run round (U64.sub remaining 1u64)) endcase
     endmatch
 endfn

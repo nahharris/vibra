@@ -13,12 +13,12 @@ type Chain of {next: (List Chain)}
       {left: Self right: Self} r: Bool
       do
         match {left.next right.next}
-          case {[] []}
-            return true
-          case {[a] [b]}
-            return (Equatable.equal a b)
-          case _
-            return false
+          case {[] []} do
+            return true endcase
+          case {[a] [b]} do
+            return (Equatable.equal a b) endcase
+          case _ do
+            return false endcase
         endmatch
     endfn
   endimpl

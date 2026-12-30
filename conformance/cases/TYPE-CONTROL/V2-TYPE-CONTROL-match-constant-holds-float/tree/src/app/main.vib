@@ -2,7 +2,7 @@ let pair: {I32 F64} = {1i32 0.5f64}
 
 fn f {p: {I32 F64}} r: I32 do
   return match p
-    case pair 1i32
-    case _ 0i32
+    case pair do 1i32 endcase
+    case _ do 0i32 endcase
   endmatch
 endfn

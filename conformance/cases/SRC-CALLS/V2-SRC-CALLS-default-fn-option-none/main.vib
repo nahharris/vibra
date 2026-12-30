@@ -2,9 +2,9 @@ fn main {} r: {I32 I32} do return {(apply 1i32) (apply 1i32 f = (Option.some val
 fn inc {x: I32} r: I32 do return (I32.add x 1i32) endfn
 fn apply {v: I32 f: (Option (Fn {I32} I32)) = (Option.none)} r: I32 do
   match f
-    case (Option.some value = g)
-      return (g v)
-    case (Option.none)
-      return v
+    case (Option.some value = g) do
+      return (g v) endcase
+    case (Option.none) do
+      return v endcase
   endmatch
 endfn

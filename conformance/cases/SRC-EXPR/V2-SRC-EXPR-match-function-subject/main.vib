@@ -1,7 +1,7 @@
 fn increment {n: I32} r: I32 do return (I32.add n 1i32) endfn
 fn main {} r: {I32 I32} do
   let step = 10i32
-  let named = match increment case f block (f (f 1i32)) endblock endmatch
-  let written = match lambda {n: I32} r: I32 do return (I32.add n step) endlambda case f block (f (f 1i32)) endblock endmatch
+  let named = match increment case f do block (f (f 1i32)) endblock endcase endmatch
+  let written = match lambda {n: I32} r: I32 do return (I32.add n step) endlambda case f do block (f (f 1i32)) endblock endcase endmatch
   return {named written}
 endfn

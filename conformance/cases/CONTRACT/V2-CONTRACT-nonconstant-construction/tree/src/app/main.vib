@@ -2,4 +2,4 @@ fn f {x: I32} r: I32 do let (Result.ok value = p) = (Positive x) return (unwrap 
 type PositiveError case notPositive endtype
 type Positive of I32 where lambda {raw: I32} ok: Bool do return (Ordered.greater raw 0i32) endlambda else (PositiveError.notPositive) endtype
 fn unwrap {p: Positive} raw: I32 do let (Positive raw) = p return raw endfn
-fn code {p: (Result Positive PositiveError)} r: I32 do match p case (Result.ok value = q) return (unwrap q) case (Result.err error = (PositiveError.notPositive)) return -1i32 endmatch endfn
+fn code {p: (Result Positive PositiveError)} r: I32 do match p case (Result.ok value = q) do return (unwrap q) endcase case (Result.err error = (PositiveError.notPositive)) do return -1i32 endcase endmatch endfn

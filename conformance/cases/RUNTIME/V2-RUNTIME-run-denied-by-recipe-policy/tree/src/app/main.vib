@@ -15,9 +15,9 @@ proc main
   performs {EnvReadArgs DirReadText StdoutText}
   do    let (Result.ok value = path) = (RelativePath ["raw.bin"])
     match await (DirReadText.read notes path)
-      case (Result.err error = (FsError.denied))
-        return (ExitCode 4u8)
-      case _
-        return (ExitCode 0u8)
+      case (Result.err error = (FsError.denied)) do
+        return (ExitCode 4u8) endcase
+      case _ do
+        return (ExitCode 0u8) endcase
     endmatch
 endproc

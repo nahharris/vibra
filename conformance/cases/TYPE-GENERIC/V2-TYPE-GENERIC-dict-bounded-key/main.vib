@@ -25,10 +25,10 @@ fn lookup(K V)
   given {K: Ordered}
   do
     match (dict key)
-      case (Option.some value = v)
-        return v
-      case (Option.none)
-        return fallback
+      case (Option.some value = v) do
+        return v endcase
+      case (Option.none) do
+        return fallback endcase
     endmatch
 endfn
 

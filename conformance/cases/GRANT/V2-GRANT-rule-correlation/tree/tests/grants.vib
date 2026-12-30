@@ -106,10 +106,10 @@ test "correlated"
       (FsPolicy.files prefix = inDir depth = (FileDepth.tree) actions = [(FileAction.create)] names = (NameTest.anyName))
       (FsPolicy.files prefix = outDir depth = (FileDepth.tree) actions = [(FileAction.replace)] names = (NameTest.anyName))
     ])    match (DirWriteText.restrict dir.writeText policy)
-      case (Result.ok value = narrowed)
-        (assert.equal (Result.err error = (FsError.denied)) await (DirWriteText.write narrowed outNew "x"))
-      case (Result.err error = _)
-        (assert.true false)
+      case (Result.ok value = narrowed) do
+        (assert.equal (Result.err error = (FsError.denied)) await (DirWriteText.write narrowed outNew "x")) endcase
+      case (Result.err error = _) do
+        (assert.true false) endcase
     endmatch
     (assert.equal (Result.err error = (FsError.notFound)) await (DirReadText.read dir.readText outNew))
 endtest

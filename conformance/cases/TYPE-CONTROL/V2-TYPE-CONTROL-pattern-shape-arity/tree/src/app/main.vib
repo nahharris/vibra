@@ -1,2 +1,2 @@
 type Pair of {I32 Str} endtype
-fn f {p: Pair} r: I32 do match p case (Pair a) return a endmatch endfn
+fn f {p: Pair} r: I32 do match p case (Pair a) do return a endcase endmatch endfn

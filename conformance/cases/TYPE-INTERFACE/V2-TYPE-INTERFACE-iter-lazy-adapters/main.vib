@@ -10,10 +10,10 @@ fn multipleOfFour
   {n: U64} r: Bool
   do
     match (U64.remChecked n 4u64)
-      case (Result.ok value = 0u64)
-        return true
-      case _
-        return false
+      case (Result.ok value = 0u64) do
+        return true endcase
+      case _ do
+        return false endcase
     endmatch
 endfn
 type Naturals of U64

@@ -6,8 +6,8 @@ fn ok {x: Pick} r: Bool
   requires false else false
   do
     match x
-      case (Pick.pick value = _) return true
-      case (Pick.empty) return false
+      case (Pick.pick value = _) do return true endcase
+      case (Pick.empty) do return false endcase
     endmatch
 endfn
 fn need {x: Pick} r: Void
@@ -17,7 +17,7 @@ endfn
 fn run {x: Pick} r: Void
   do
     match x
-      case (Pick.pick value = _) return (need x)
-      case (Pick.empty) return void
+      case (Pick.pick value = _) do return (need x) endcase
+      case (Pick.empty) do return void endcase
     endmatch
 endfn

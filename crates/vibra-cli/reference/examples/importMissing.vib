@@ -3,9 +3,9 @@ fn root
   {} path: Bool
   do
     return match (RelativePath [])
-      case (Result.ok value = _)
-        true
-      case (Result.err error = _)
-        false
+      case (Result.ok value = _) do
+        true endcase
+      case (Result.err error = _) do
+        false endcase
     endmatch
 endfn

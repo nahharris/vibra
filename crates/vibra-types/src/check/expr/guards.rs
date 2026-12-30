@@ -712,6 +712,7 @@ impl<'a> BodyChecker<'_, 'a> {
             None => None,
         };
         let closures = std::mem::take(&mut self.closures);
+        let arm_guards = std::mem::take(&mut self.arm_guards);
         // A `where … else` whose consequence is not a constant has no
         // checked invariant.
         found.checked = match (predicate, consequence, node) {
@@ -721,6 +722,7 @@ impl<'a> BodyChecker<'_, 'a> {
                 span,
                 operand,
                 closures,
+                arm_guards,
             }),
             (Some(predicate), Some(Some(constant)), Some(operand)) => {
                 Some(CheckedInvariant {
@@ -729,6 +731,7 @@ impl<'a> BodyChecker<'_, 'a> {
                     span,
                     operand,
                     closures,
+                arm_guards,
                 })
             }
             _ => None,

@@ -2,7 +2,7 @@ let table: (Dict Str I32) = ["a" = 1i32]
 
 fn f {p: (Dict Str I32)} r: I32 do
   return match p
-    case table 1i32
-    case _ 0i32
+    case table do 1i32 endcase
+    case _ do 0i32 endcase
   endmatch
 endfn

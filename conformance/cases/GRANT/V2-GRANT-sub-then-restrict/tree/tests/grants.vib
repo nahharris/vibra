@@ -99,14 +99,14 @@ test "then"
     let (Result.ok value = sTxt) = (RelativePath ["s.txt"])
     let dir = await (TestWorld.directory world files = [aTxt = "A" bBin = "B" subTxt = "S"])
     match (DirReadText.sub dir.readText subDir)
-      case (Result.ok value = below)
+      case (Result.ok value = below) do
         match (DirReadText.restrict below (textOnly here))
-          case (Result.ok value = text)
-            (assert.equal (Result.ok value = "S") await (DirReadText.read text sTxt))
-          case (Result.err error = _)
-            (assert.true false)
-        endmatch
-      case (Result.err error = _)
-        (assert.true false)
+          case (Result.ok value = text) do
+            (assert.equal (Result.ok value = "S") await (DirReadText.read text sTxt)) endcase
+          case (Result.err error = _) do
+            (assert.true false) endcase
+        endmatch endcase
+      case (Result.err error = _) do
+        (assert.true false) endcase
     endmatch
 endtest

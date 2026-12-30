@@ -102,14 +102,14 @@ test "projection"
     let (Result.ok value = tTxt) = (RelativePath ["t.txt"])
     let dir = await (TestWorld.directory world files = [aTxt = "A" deepTxt = "T"])
     match (DirReadText.sub dir.readText subDir)
-      case (Result.ok value = below)
+      case (Result.ok value = below) do
         match (DirReadText.sub below innerDir)
-          case (Result.ok value = deeper)
-            (assert.equal (Result.ok value = "T") await (DirReadText.read deeper tTxt))
-          case (Result.err error = _)
-            (assert.true false)
-        endmatch
-      case (Result.err error = _)
-        (assert.true false)
+          case (Result.ok value = deeper) do
+            (assert.equal (Result.ok value = "T") await (DirReadText.read deeper tTxt)) endcase
+          case (Result.err error = _) do
+            (assert.true false) endcase
+        endmatch endcase
+      case (Result.err error = _) do
+        (assert.true false) endcase
     endmatch
 endtest

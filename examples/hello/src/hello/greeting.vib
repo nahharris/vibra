@@ -9,9 +9,9 @@ fn message
   visibility @public
   do
     return match greeting
-      case (Greeting.world)
-        "Hello, world!"
-      case (Greeting.named name = name)
-        (Str.concat "Hello, " (Str.concat name "!"))
+      case (Greeting.world) do
+        "Hello, world!" endcase
+      case (Greeting.named name = name) do
+        (Str.concat "Hello, " (Str.concat name "!")) endcase
     endmatch
 endfn

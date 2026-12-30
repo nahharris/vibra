@@ -1,1 +1,1 @@
-let n: U8 = match u case (Lookup.found value = where) 0u8 endmatch
+let n: U8 = match u case (Lookup.found value = where) do 0u8 endcase endmatch
