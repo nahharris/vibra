@@ -1,4 +1,4 @@
-use @std.iter.compareLexicographic enduse
+use @std.iter.compareLexicographic
 
 type Plain of U8 endtype
 

@@ -1,8 +1,8 @@
 // A second program of the package, approved on its own.
 
-use @std.io.StdoutText enduse
+use @std.io.StdoutText
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
 proc main
   takes {out: StdoutText}

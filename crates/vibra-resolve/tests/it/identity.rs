@@ -119,7 +119,7 @@ fn members_are_anchored_under_their_owner() {
 fn a_test_is_anchored_by_its_name_value() {
     let resolution = resolve_modules(&[(
         "@tests.math",
-        "use @std.assert enduse\n\ntest \"adds \\\"two\\\"\" do\n  void\nendtest\n",
+        "use @std.assert\n\ntest \"adds \\\"two\\\"\" do\n  void\nendtest\n",
     )]);
     let test = resolution
         .declarations()

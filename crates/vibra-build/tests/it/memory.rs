@@ -27,7 +27,7 @@ fn recursion(tree: &Tree, profile: ArchiveProfile, finite: bool) -> Option<PathB
         "let value be try descend(n) endlet"
     };
     let source = format!(
-        "use @std.process.ExitCode enduse
+        "use @std.process.ExitCode
         fn descend takes {{n: I32}} returns r: Result(I32 I32) do
           {step}
           return Result.ok(value = I32.add(value 1i32))
@@ -106,7 +106,7 @@ fn finite_recursion_recovers_with_more_memory_natively() {
 #[test]
 fn an_allocating_loop_keeps_live_and_peak_storage_constant_natively() {
     let tree = Tree::new("memory-loop");
-    let source = "use @std.process.ExitCode enduse
+    let source = "use @std.process.ExitCode
         fn loop takes {n: I32} returns r: Bool do
           if Equatable.equal(n 0i32) then return true endif
           let pair be [n n] endlet

@@ -443,7 +443,7 @@ fn repairing_a_body_states_the_witnesses_that_reach_it() {
 }
 
 /// The test module of the missing-import row, after its imports.
-const STARTS: &str = "use @std.test.TestWorld enduse\n\n\
+const STARTS: &str = "use @std.test.TestWorld\n\n\
                       test \"starts\" takes {w: TestWorld} performs {TestWorld} do endtest\n";
 
 /// Row 5, the missing required import: `@module.missingRequiredImport` is a
@@ -464,7 +464,7 @@ fn a_missing_required_import_leaves_the_tests_identities() {
     let broken = tree("missing-import", STARTS);
     let repaired = tree(
         "missing-import-repaired",
-        &format!("use @std.assert enduse\n\n{STARTS}"),
+        &format!("use @std.assert\n\n{STARTS}"),
     );
     let expected = repaired.both("@tests.smoke", "", "starts");
     assert!(expected.0.is_ok() && expected.1.is_ok(), "{expected:?}");

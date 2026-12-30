@@ -760,7 +760,7 @@ mod tests {
         let bytes = text("grant: Self at: RelativePath", "Result(Bytes FsError)");
         assert_eq!(codes(check("@std.fs", &bytes)), mismatch);
         let error = text("grant: Self at: RelativePath", "Result(Str ScopeError)");
-        let error = format!("use @std.policy.ScopeError enduse\n\n{error}");
+        let error = format!("use @std.policy.ScopeError\n\n{error}");
         assert_eq!(codes(check("@std.fs", &error)), mismatch);
         let extra = text(
             "grant: Self at: RelativePath max: U64",
@@ -791,7 +791,7 @@ mod tests {
             "grant: Self limits: GrantLimits",
             "Self",
         );
-        let limit = format!("use @std.policy.GrantLimits enduse\n\n{limit}");
+        let limit = format!("use @std.policy.GrantLimits\n\n{limit}");
         assert_eq!(check("@std.io", &limit), Vec::new());
         let sub = narrowing(
             "DirList",
@@ -800,7 +800,7 @@ mod tests {
             "grant: Self prefix: RelativePath",
             "Result(Self ScopeError)",
         );
-        let sub = format!("use @std.policy.ScopeError enduse\n\n{sub}");
+        let sub = format!("use @std.policy.ScopeError\n\n{sub}");
         assert_eq!(check("@std.fs", &sub), Vec::new());
     }
 
@@ -841,7 +841,7 @@ mod tests {
             "Result(Self ScopeError)",
         );
         let source = format!(
-            "use @std.policy.GrantLimits enduse\n\nuse @std.policy.ScopeError enduse\n\n{source}"
+            "use @std.policy.GrantLimits\n\nuse @std.policy.ScopeError\n\n{source}"
         );
         assert_eq!(
             codes(check("@std.io", &source)),
@@ -853,7 +853,7 @@ mod tests {
     /// row with the labelled section `labelled` and the result `returns`.
     fn environment(labelled: &str, returns: &str) -> String {
         format!(
-            "use @std.env.EnvReadVar enduse\n\nuse @std.env.EnvReadArgs enduse\n\n\
+            "use @std.env.EnvReadVar\n\nuse @std.env.EnvReadArgs\n\n\
              interface TestWorld\n  visibility @public\n  proc environment\n    \
              takes {{world: Self}}\n    labelled {{{labelled}}}\n    \
              returns grants: {returns}\n    external @host\n    \

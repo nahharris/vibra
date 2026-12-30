@@ -1,6 +1,6 @@
-use @std.assert enduse
+use @std.assert
 
-use @gatePure.lines enduse
+use @gatePure.lines
 
 test "empty text has no lines"
   do

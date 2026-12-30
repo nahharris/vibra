@@ -1,4 +1,4 @@
-use @gatePure.errors.GateError enduse
+use @gatePure.errors.GateError
 
 fn noteName
   takes {file: Str}

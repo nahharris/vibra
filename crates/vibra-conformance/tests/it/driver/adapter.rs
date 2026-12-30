@@ -44,7 +44,7 @@ impl Fixture {
             .expect("NOT RUN: SDK version required");
         let binary = target(
             &project("", "[=]"),
-            "use @std.process.ExitCode enduse
+            "use @std.process.ExitCode
         proc main returns code: ExitCode do return ExitCode(0u8) endproc",
         );
         let source =

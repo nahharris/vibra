@@ -12,10 +12,8 @@ const MATH: &str = "type Cents of U64\n  visibility @public\nendtype\n";
 
 #[test]
 fn a_string_part_names_no_entity() {
-    let words = resolve_modules(&[
-        ("@app.main", "use @app.math enduse\n"),
-        ("@app.math", MATH),
-    ]);
+    let words =
+        resolve_modules(&[("@app.main", "use @app.math\n"), ("@app.math", MATH)]);
     assert_clean(&words);
     for (main, locator) in [
         ("use @app.\"math\" enduse\n", "@app.\"math\""),

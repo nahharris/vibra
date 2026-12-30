@@ -1,6 +1,6 @@
-use @std.io.StdoutText enduse
+use @std.io.StdoutText
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
 proc main
   takes {io: {std: {out: StdoutText log: Option(StdoutText)}} tail: StdoutText}

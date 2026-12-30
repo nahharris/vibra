@@ -359,8 +359,8 @@ fn entry_failure_skips_body_and_exit() {
 
 #[test]
 fn invariant_checks_the_raw_path() {
-    let imports = "use @std.fs.RelativePath enduse
-                   use @std.policy.ScopeError enduse";
+    let imports = "use @std.fs.RelativePath
+                   use @std.policy.ScopeError";
     for (name, valid) in [("a.txt", true), ("..", false)] {
         let source = format!(
             r#"{imports}

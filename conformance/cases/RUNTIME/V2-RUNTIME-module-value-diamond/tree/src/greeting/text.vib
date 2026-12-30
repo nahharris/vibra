@@ -1,6 +1,6 @@
-use @greeting.left enduse
+use @greeting.left
 
-use @greeting.right enduse
+use @greeting.right
 
 fn hello
   returns text: Str

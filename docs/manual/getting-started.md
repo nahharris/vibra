@@ -138,6 +138,6 @@ both cases.
 
 From the project directory, preview canonical formatting with `vibra fmt src/hello/greeting.vib`. Add `--write` to apply it. Try changing one expected greeting in a copy of the project, then run `vibra --format json test` to see how a failure reports expected and actual values. Restore the expectation and run the tests before moving on.
 
-A module lives in one `.vib` file and gets its name from its path. The hello test imports the module with `use @hello.greeting enduse` and calls `greeting.message(...)`. A source file starts with imports or declarations. The project manifest is VIBON data in a separate `.vibon` file.
+A module lives in one `.vib` file and gets its name from its path. The hello test imports the module with `use @hello.greeting` and calls `greeting.message(...)`. A source file starts with imports or declarations. The project manifest is VIBON data in a separate `.vibon` file.
 
 Continue with [values and control flow](language.md) or [projects and testing](projects.md).

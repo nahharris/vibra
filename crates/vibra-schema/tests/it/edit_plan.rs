@@ -26,7 +26,7 @@ const EDIT_SCHEMA_ID: &str = "urn:vibra:schema:v2:edit";
 const MATH: &str = "fn double takes {x: U8} returns r: U8 do return x + x endfn\n\
 fn quad takes {x: U8} returns r: U8 do return double(x) + double(x) endfn\n";
 const MAIN: &str =
-    "use @app.math.double enduse\nfn main returns r: I32 do return 0i32 endfn\n";
+    "use @app.math.double\nfn main returns r: I32 do return 0i32 endfn\n";
 const TEXT: &str = "fn shout returns r: I32 do return 1i32 endfn\n";
 const IO: &str = "proc log returns r: I32 performs {} do return 0i32 endproc\n";
 const PROJECT: &str = "{format = @project.v2 package = {name = \"gate\" version = \"0.1.0\"} \

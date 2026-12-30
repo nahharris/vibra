@@ -1,4 +1,4 @@
-use @app.display.Display enduse
+use @app.display.Display
 
 type Pair of {left: I32 right: I32}
   visibility @public

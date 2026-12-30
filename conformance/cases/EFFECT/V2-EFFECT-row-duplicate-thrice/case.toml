@@ -15,12 +15,12 @@ verdict = "refuted"
 code = "@effect.duplicateRoot"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 112, end = 122 }
-related = [{ source = "src/app/main.vib", span = { start = 101, end = 111 } }]
+span = { start = 105, end = 115 }
+related = [{ source = "src/app/main.vib", span = { start = 94, end = 104 } }]
 
 [[expect.diagnostics]]
 code = "@effect.duplicateRoot"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 123, end = 133 }
-related = [{ source = "src/app/main.vib", span = { start = 101, end = 111 } }]
+span = { start = 116, end = 126 }
+related = [{ source = "src/app/main.vib", span = { start = 94, end = 104 } }]

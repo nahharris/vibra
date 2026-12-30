@@ -109,7 +109,7 @@ pub(crate) fn module(shape: &str, n: usize) -> (String, i64) {
         _ => panic!("no shape {shape}"),
     };
     let entry = format!(
-        "use @std.process.ExitCode enduse\n\nproc main returns code: ExitCode do\n  if Equatable.equal(f() {expected}i32) then return ExitCode({EXIT}u8) endif\n  return ExitCode(1u8)\nendproc\n\n"
+        "use @std.process.ExitCode\n\nproc main returns code: ExitCode do\n  if Equatable.equal(f() {expected}i32) then return ExitCode({EXIT}u8) endif\n  return ExitCode(1u8)\nendproc\n\n"
     );
     (format!("{entry}{text}"), expected)
 }
@@ -123,7 +123,7 @@ fn project(shape: &str, n: usize) -> TempDir {
     directory.write(
         "tests/main.vib",
         &format!(
-            "use @std.assert enduse\n\nuse @app.main enduse\n\ntest \"f\" do assert.equal(main.f() {expected}i32) endtest\n"
+            "use @std.assert\n\nuse @app.main\n\ntest \"f\" do assert.equal(main.f() {expected}i32) endtest\n"
         ),
     );
     directory

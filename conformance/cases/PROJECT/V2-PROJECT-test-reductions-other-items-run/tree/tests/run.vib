@@ -1,4 +1,4 @@
-use @std.assert enduse
+use @std.assert
 
 // A procedure that awaits itself in tail position without end.
 proc spin takes {n: U64} returns done: Void do

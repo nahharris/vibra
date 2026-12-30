@@ -193,7 +193,7 @@ fn str_to_utf8() {
 
 #[test]
 fn str_from_utf8() {
-    let source = "use @std.core.ConversionError enduse\n\
+    let source = "use @std.core.ConversionError\n\
                   fn main returns r: {Result(Str ConversionError) Result(Str ConversionError) \
                   Result(Str ConversionError)} do \
                   return {Str.fromUtf8(Bytes([195u8 169u8])) Str.fromUtf8(Bytes([237u8 160u8 128u8])) \

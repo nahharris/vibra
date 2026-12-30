@@ -1,4 +1,4 @@
-use @units.scale enduse
+use @units.scale
 
 fn cents
   takes {value: I32}

@@ -17,11 +17,11 @@ use crate::targets::{self, directories, leaves, project, target, with_cases};
 const EFFECTS: &str = "@std.env.EnvReadArgs @std.fs.DirReadText";
 
 const USES: &str = "
-use @std.env.EnvReadArgs enduse
-use @std.fs.DirReadText enduse
-use @std.fs.FsError enduse
-use @std.fs.RelativePath enduse
-use @std.process.ExitCode enduse
+use @std.env.EnvReadArgs
+use @std.fs.DirReadText
+use @std.fs.FsError
+use @std.fs.RelativePath
+use @std.process.ExitCode
 ";
 
 /// Awaits one plan of a read through the required leaf twice, then reads

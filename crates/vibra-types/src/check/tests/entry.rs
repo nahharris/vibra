@@ -19,9 +19,9 @@ use crate::check::{
 const PROJECT: &str = "project.vibon";
 
 /// The imports of the fixtures that take grants.
-const IMPORTS: &str = "use @std.env.EnvReadArgs enduse\n\nuse @std.fs.DirReadText enduse\n\n\
-                       use @std.fs.DirWriteText enduse\n\nuse @std.io.StdoutText enduse\n\n\
-                       use @std.process.ExitCode enduse\n\n";
+const IMPORTS: &str = "use @std.env.EnvReadArgs\n\nuse @std.fs.DirReadText\n\n\
+                       use @std.fs.DirWriteText\n\nuse @std.io.StdoutText\n\n\
+                       use @std.process.ExitCode\n\n";
 
 /// The input of a binary unit `@app` whose one module `@app.main` holds
 /// `source`.
@@ -168,7 +168,7 @@ fn a_reference_names_a_declaration_of_the_module_never_an_import() -> Result<(),
 {
     // `ExitCode` is imported into `@app.main`; the reference
     // `@app.main.ExitCode` reaches no declaration of the module.
-    let source = "use @std.process.ExitCode enduse\n\n\
+    let source = "use @std.process.ExitCode\n\n\
                   proc main returns code: ExitCode do return ExitCode(0u8) endproc\n";
     let result = check(source, "@app.main.ExitCode", &["@app.main.ExitCode"])?;
     assert_eq!(
@@ -198,7 +198,7 @@ fn a_reference_names_a_declaration_of_the_module_never_an_import() -> Result<(),
 fn naming_an_entry_changes_nothing_the_check_reports_of_the_source()
 -> Result<(), String> {
     // The entry is private; naming it is no import and no access.
-    let source = "use @std.process.ExitCode enduse\n\n\
+    let source = "use @std.process.ExitCode\n\n\
                   proc start returns code: ExitCode do return ExitCode(0u8) endproc\n";
     let with_target = check(source, "@app.main.start", &[])?;
     let without = check_workspace(&input(source)?, &["@app".to_owned()]);
@@ -213,7 +213,7 @@ fn naming_an_entry_changes_nothing_the_check_reports_of_the_source()
 
 #[test]
 fn members_cases_and_fields_have_their_own_kind() -> Result<(), String> {
-    let source = "use @std.process.ExitCode enduse\n\n\
+    let source = "use @std.process.ExitCode\n\n\
                   interface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\nendinterface\n\n\
                   interface Shown\n  fn show takes {value: Self} returns text: Str endfn\nendinterface\n\n\
                   type Mode\n  case quiet\n  case loud\nendtype\n\n\
@@ -274,7 +274,7 @@ fn members_cases_and_fields_have_their_own_kind() -> Result<(), String> {
 
 #[test]
 fn a_repeat_is_related_to_the_first_in_the_project_file() -> Result<(), String> {
-    let source = "use @std.process.ExitCode enduse\n\n\
+    let source = "use @std.process.ExitCode\n\n\
                   proc main returns code: ExitCode do return ExitCode(0u8) endproc\n";
     let result = check(
         source,
@@ -339,14 +339,14 @@ fn a_repeat_is_related_to_the_first_in_the_project_file() -> Result<(), String> 
 fn a_header_with_its_own_fault_is_reported_once() -> Result<(), String> {
     // The parameter's type names nothing: resolution reports it, and the
     // entry adds nothing.
-    let source = "use @std.process.ExitCode enduse\n\n\
+    let source = "use @std.process.ExitCode\n\n\
                   proc main takes {x: Missing} returns code: ExitCode do return ExitCode(0u8) endproc\n";
     let result = check(source, "@app.main.main", &[])?;
     assert!(result.has_errors());
     assert!(codes(&result).is_empty());
     // A row that names a type is the row's fault, at the row; the entry
     // adds nothing.
-    let source = "use @std.process.ExitCode enduse\n\ntype Plain of U8 endtype\n\n\
+    let source = "use @std.process.ExitCode\n\ntype Plain of U8 endtype\n\n\
                   proc main returns code: ExitCode performs {Plain} do return ExitCode(0u8) endproc\n";
     let result = check(source, "@app.main.main", &[])?;
     assert_eq!(

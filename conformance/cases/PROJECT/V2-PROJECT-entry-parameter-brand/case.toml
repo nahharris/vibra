@@ -16,4 +16,4 @@ code = "@project.invalidEntrySignature"
 level = "@error"
 source = "project.vibon"
 span = { start = 128, end = 142 }
-related = [{ source = "src/app/main.vib", span = { start = 169, end = 173 } }]
+related = [{ source = "src/app/main.vib", span = { start = 141, end = 145 } }]

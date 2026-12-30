@@ -41,9 +41,9 @@ The module `src/hello/greeting.vib` is `@hello.greeting`. A file
 `tests/greeting.vib` can import its public declarations.
 
 ```vibra
-use @std.assert enduse
+use @std.assert
 
-use @hello.greeting enduse
+use @hello.greeting
 
 test "greets the world"
   do

@@ -13,7 +13,7 @@ const MATH: &str = "fn add\n  takes {left: I32 right: I32}\n  returns sum: I32\n
 
 /// The imports of every test module that calls `math.add`: 46 bytes, so its
 /// first test starts at byte 46, on line 5.
-const PREAMBLE: &str = "use @std.assert enduse\n\nuse @app.math enduse\n\n";
+const PREAMBLE: &str = "use @std.assert\n\nuse @app.math\n\n";
 
 const ADDS: &str = "test \"adds\" do assert.equal(3i32 math.add(1i32 2i32)) endtest\n";
 
@@ -146,7 +146,7 @@ fn test_failure() {
 
 /// `tests/observe.vib`: `assert.equal` on two `Any` values holding closures.
 /// Its imports take 24 bytes, so the test is line 3 from byte 24.
-const OBSERVE: &str = "use @std.assert enduse\n\n\
+const OBSERVE: &str = "use @std.assert\n\n\
                        test \"closures\" do \
                        let a: Any be fn takes {n: I32} returns m: I32 do return n endfn endlet \
                        let b: Any be fn takes {n: I32} returns m: I32 do return n endfn endlet \
@@ -255,7 +255,7 @@ fn test_selector_malformed() {
 }
 
 /// `tests/main.vib` of the selector rows: two tests, `counts` first.
-const MAIN_TESTS: &str = "use @std.assert enduse\n\n\
+const MAIN_TESTS: &str = "use @std.assert\n\n\
                           test \"counts\" do assert.true(true) endtest\n\n\
                           test \"other\" do assert.true(false) endtest\n";
 
@@ -307,7 +307,7 @@ fn test_selector_atom_not_tests_invalid() {
 
 /// `tests/main.vib` whose source writes atoms with a string part and with a
 /// value part, in patterns and in arguments.
-const ATOM_PARTS: &str = "use @std.assert enduse\n\n\
+const ATOM_PARTS: &str = "use @std.assert\n\n\
                           fn pick takes {key: Atom} returns r: I32 do match key \
                           case @key.\"a b\" return 1i32 case @key.(2) return 2i32 \
                           case _ return 0i32 endmatch endfn\n\n\
@@ -397,7 +397,7 @@ fn test_parse_error_first() {
 
 #[test]
 fn test_selector_parses_one_module() {
-    let one = "use @std.assert enduse\n\ntest \"one\" do assert.true(true) endtest\n";
+    let one = "use @std.assert\n\ntest \"one\" do assert.true(true) endtest\n";
     let root = project(
         "test-one-module",
         &[("tests/a.vib", one), ("tests/b.vib", "test \"x\" do endfn")],
@@ -418,7 +418,7 @@ fn test_selector_parses_one_module() {
 
 #[test]
 fn test_invalid_selection() {
-    let tests = "use @std.assert enduse\n\n\
+    let tests = "use @std.assert\n\n\
                  test \"bad\" do let x: I32 be \"a\" endlet endtest\n\n\
                  test \"good\" do assert.true(true) endtest\n";
     let root = project("test-invalid", &[("tests/math.vib", tests)]);
@@ -508,7 +508,7 @@ fn test_precedence_unavailable_over_failed() {
 #[test]
 fn test_memory_exhausted() {
     // `grow` doubles its list until the published budget is exhausted.
-    let tests = "use @std.assert enduse\n\n\
+    let tests = "use @std.assert\n\n\
                  fn grow\n  takes {items: List(I32)}\n  returns count: U64\n  do\n    \
                  return grow(List.concat(items items))\nendfn\n\n\
                  test \"a exhausts\" do assert.equal(0u64 grow([1i32])) endtest\n\n\
@@ -552,9 +552,9 @@ fn test_empty_suite() {
 
 #[test]
 fn test_order() {
-    let b = "use @std.assert enduse\n\ntest \"second\" do assert.true(true) endtest\n\n\
+    let b = "use @std.assert\n\ntest \"second\" do assert.true(true) endtest\n\n\
              test \"first\" do assert.true(true) endtest\n";
-    let a = "use @std.assert enduse\n\ntest \"z\" do assert.true(true) endtest\n\n\
+    let a = "use @std.assert\n\ntest \"z\" do assert.true(true) endtest\n\n\
              test \"y\" do assert.true(true) endtest\n";
     let root = project("test-order", &[("tests/b.vib", b), ("tests/a.vib", a)]);
     let (code, document) = test(&root, &[]);
@@ -618,8 +618,8 @@ fn test_without_a_project_is_not_found() {
 /// `tests/world.vib`: a test whose `TestWorld.directory` fixture holds `["a"]`
 /// as a file and as the parent of `["a" "b"]`. The `await` of the call is
 /// bytes 293 to 348, on line 13.
-const CONFLICTING: &str = "use @std.assert enduse\n\nuse @std.test.TestWorld enduse\n\n\
-    use @std.fs.RelativePath enduse\n\n\
+const CONFLICTING: &str = "use @std.assert\n\nuse @std.test.TestWorld\n\n\
+    use @std.fs.RelativePath\n\n\
     test \"conflict\"\n  takes {world: TestWorld}\n  performs {TestWorld}\n  do\n    \
     let Result.ok(value = a) be RelativePath([\"a\"]) endlet\n    \
     let Result.ok(value = b) be RelativePath([\"a\" \"b\"]) endlet\n    \
@@ -663,8 +663,8 @@ fn test_conflicting_fixture() {
 }
 /// `tests/stdin.vib`: one test reading its stdin to the end through
 /// `io.readAllText`, whose host calls are awaited inside `@std.io`.
-const READ_ALL: &str = "use @std.assert enduse\n\nuse @std.test.TestWorld enduse\n\n\
-                        use @std.io enduse\n\nuse @std.io.StdinText enduse\n\n\
+const READ_ALL: &str = "use @std.assert\n\nuse @std.test.TestWorld\n\n\
+                        use @std.io\n\nuse @std.io.StdinText\n\n\
                         test \"reads all\"\n  takes {world: TestWorld}\n  \
                         performs {TestWorld StdinText}\n  do\n    \
                         let {stdinText = input} be await TestWorld.streams(world stdin = \"hi\") endlet\n    \
@@ -804,8 +804,8 @@ fn test_gate_selector_runs_one_item() {
 }
 
 /// `tests/files.vib`: one test writing two files through its test world.
-const TWO_WRITES: &str = "use @std.assert enduse\n\nuse @std.test.TestWorld enduse\n\n\
-    use @std.fs.DirWriteText enduse\n\nuse @std.fs.RelativePath enduse\n\n\
+const TWO_WRITES: &str = "use @std.assert\n\nuse @std.test.TestWorld\n\n\
+    use @std.fs.DirWriteText\n\nuse @std.fs.RelativePath\n\n\
     test \"writes two\"\n  takes {world: TestWorld}\n  performs {TestWorld DirWriteText}\n  do\n    \
     let Result.ok(value = a) be RelativePath([\"a.txt\"]) endlet\n    \
     let Result.ok(value = b) be RelativePath([\"b.txt\"]) endlet\n    \

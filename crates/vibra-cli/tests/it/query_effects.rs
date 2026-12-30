@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use crate::support::{LIBRARY, TempDir, VIBRA, envelope_in, single_document};
 
-const CHAIN: &str = "use @std.fs.DirWriteText enduse\n\nuse @std.fs.FsError enduse\n\n\
+const CHAIN: &str = "use @std.fs.DirWriteText\n\nuse @std.fs.FsError\n\n\
 proc emit\n  takes {line: Str sink: Proc({Str} Result(Void FsError) {DirWriteText})}\n  \
 returns outcome: Result(Void FsError)\n  performs {DirWriteText}\n  do\n    \
 return await sink(line)\nendproc\n\n\
@@ -25,9 +25,9 @@ return DirWriteText.write(writer at contents)\nendfn\n";
 const BROKEN: &str = "proc broken returns r: I32 do\n  return await log(\"x\")\nendproc\n\n\
 proc log takes {n: I32} returns r: I32 do return n endproc\n";
 
-const ENTRY: &str = "use @std.env.EnvReadArgs enduse\n\nuse @std.fs.DirReadText enduse\n\n\
-use @std.fs.RelativePath enduse\n\nuse @std.io.StdoutText enduse\n\n\
-use @std.process.ExitCode enduse\n\n\
+const ENTRY: &str = "use @std.env.EnvReadArgs\n\nuse @std.fs.DirReadText\n\n\
+use @std.fs.RelativePath\n\nuse @std.io.StdoutText\n\n\
+use @std.process.ExitCode\n\n\
 proc main\n  takes {args: EnvReadArgs notes: {reader: DirReadText} out: StdoutText}\n  \
 returns code: ExitCode\n  performs {EnvReadArgs DirReadText StdoutText}\n  do\n    \
 let Result.ok(value = path) be RelativePath([\"a.txt\"]) endlet\n    \
@@ -39,7 +39,7 @@ const BIN: &str = "{format = @project.v2 package = {name = \"hello\" version = \
 targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main \
 effects = [@std.env.EnvReadArgs @std.fs.DirReadText @std.io.StdoutText] \
 grants = [@args = {provider = @host.env.args resource = {kind = @processArguments} after = []} \
-@notes.reader: {provider = @host.fs.directory resource = {kind = @argumentPath index = 0u64 \
+@notes.reader = {provider = @host.fs.directory resource = {kind = @argumentPath index = 0u64 \
 source = @args} policy = {format = @scopePolicy.v1 family = @filesystem expression = \
 {kind = @fileRule root = @notes.reader prefix = [] depth = @tree actions = [@read] \
 names = {kind = @suffix value = \".txt\"}}} after = [@args]} \

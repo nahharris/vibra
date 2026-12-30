@@ -410,7 +410,7 @@ fn the_values_of_earlier_steps_pass_through_a_generic_call() {
         ),
     ] {
         let imports = if ty == "ExitCode" {
-            "use @std.process.ExitCode enduse"
+            "use @std.process.ExitCode"
         } else {
             ""
         };

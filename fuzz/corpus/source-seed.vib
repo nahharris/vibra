@@ -1,4 +1,4 @@
-use @std.io enduse
+use @std.io
 
 type Cents of I64 endtype
 

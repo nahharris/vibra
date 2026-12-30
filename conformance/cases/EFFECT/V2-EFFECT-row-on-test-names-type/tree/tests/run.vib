@@ -1,6 +1,6 @@
-use @std.assert enduse
+use @std.assert
 
-use @app.main enduse
+use @app.main
 
 type Missing of I32 endtype
 

@@ -1,1 +1,1 @@
-use @app.model.User.nameLength enduse
+use @app.model.User.nameLength

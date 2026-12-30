@@ -630,14 +630,14 @@ fn rejection_cyclic_binding() {
 /// record of the fields of a grant's projection and passes it as `logs`.
 #[test]
 fn no_grant_from_data() {
-    let test = "use @std.assert enduse\n\n\
-        use @std.test.TestWorld enduse\n\n\
-        use @std.env.EnvReadArgs enduse\n\n\
-        use @std.fs.DirList enduse\n\n\
-        use @std.fs.DirReadText enduse\n\n\
-        use @std.fs.DirWriteText enduse\n\n\
-        use @std.io.StdoutText enduse\n\n\
-        use @gate.main enduse\n\n\
+    let test = "use @std.assert\n\n\
+        use @std.test.TestWorld\n\n\
+        use @std.env.EnvReadArgs\n\n\
+        use @std.fs.DirList\n\n\
+        use @std.fs.DirReadText\n\n\
+        use @std.fs.DirWriteText\n\n\
+        use @std.io.StdoutText\n\n\
+        use @gate.main\n\n\
         test \"a record shaped like a grant\"\n  \
         takes {world: TestWorld}\n  \
         performs {TestWorld EnvReadArgs DirList DirReadText DirWriteText StdoutText}\n  \
@@ -662,9 +662,9 @@ fn no_grant_from_data() {
 /// name.
 #[test]
 fn no_grant_from_a_row() {
-    let test = "use @std.assert enduse\n\n\
-        use @std.fs.DirReadText enduse\n\n\
-        use @std.fs.RelativePath enduse\n\n\
+    let test = "use @std.assert\n\n\
+        use @std.fs.DirReadText\n\n\
+        use @std.fs.RelativePath\n\n\
         test \"a row alone\"\n  \
         performs {DirReadText}\n  \
         do\n    \

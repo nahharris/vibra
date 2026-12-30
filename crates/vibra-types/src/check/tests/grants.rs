@@ -11,8 +11,8 @@ use vibra_diagnostics::{ByteSpan, DiagnosticCode};
 use super::{at, faults, faults_of, workspace};
 
 /// The imports every fixture of this file uses.
-const IMPORTS: &str = "use @std.assert enduse\n\nuse @std.test.TestWorld enduse\n\n\
-                       use @std.fs.DirReadText enduse\n\nuse @std.fs.DirList enduse\n\n";
+const IMPORTS: &str = "use @std.assert\n\nuse @std.test.TestWorld\n\n\
+                       use @std.fs.DirReadText\n\nuse @std.fs.DirList\n\n";
 
 /// The code and span of every diagnostic of the test module
 /// `@tests.grants` holding `source`, beside a one-function library module.
@@ -152,7 +152,7 @@ fn a_result_of_a_grant_read_is_encodable() -> Result<(), String> {
     // The typed result of an operation holds no grant: "ordinary typed
     // results" (03, Capability values).
     let source = format!(
-        "{IMPORTS}use @std.fs.RelativePath enduse\n\n\
+        "{IMPORTS}use @std.fs.RelativePath\n\n\
          test \"read\"\n  takes {{world: TestWorld}}\n  performs {{TestWorld DirReadText}}\n  \
          do\n    let Result.ok(value = path) be RelativePath([\"a.txt\"]) endlet\n    \
          let {{readText = reader}} be await TestWorld.directory(world files = [path = \"A\"]) \
@@ -189,7 +189,7 @@ fn a_dict_keyed_by_a_grant_is_an_invalid_key() {
         ("Option(DirReadText)", "Dict(Option(DirReadText) Str)"),
     ] {
         let source = format!(
-            "use @std.fs.DirReadText enduse\n\n\
+            "use @std.fs.DirReadText\n\n\
              fn size takes {{entries: {written}}} returns n: U64 do return 0u64 endfn\n"
         );
         assert_eq!(
@@ -206,7 +206,7 @@ fn a_dict_keyed_by_a_grant_is_an_invalid_key() {
 #[test]
 fn a_brand_over_a_grant_is_a_key_when_it_is_ordered() {
     // The bound decides: the type implements `Ordered`, so it is a key.
-    let source = "use @std.fs.DirReadText enduse\n\n\
+    let source = "use @std.fs.DirReadText\n\n\
                   type Key of DirReadText\n  \
                   impl Equatable\n    fn equal takes {left: Self right: Self} returns same: Bool \
                   do return true endfn\n  endimpl\n  \
@@ -232,7 +232,7 @@ fn a_brand_over_a_grant_is_a_key_when_it_is_ordered() {
 
 #[test]
 fn a_relative_path_stays_a_dict_key() {
-    let source = "use @std.fs.RelativePath enduse\n\n\
+    let source = "use @std.fs.RelativePath\n\n\
                   fn size takes {entries: Dict(RelativePath Str)} returns n: U64 \
                   do return 0u64 endfn\n";
     assert_eq!(faults(source), []);
@@ -247,8 +247,7 @@ fn a_relative_path_stays_a_dict_key() {
 /// a constant (`@runtime.invalidCheckedProgram`).
 #[test]
 fn a_default_whose_type_holds_a_grant_is_not_constant() {
-    let imports =
-        "use @std.fs.DirReadText enduse\n\nuse @std.fs.DirWriteText enduse\n\n";
+    let imports = "use @std.fs.DirReadText\n\nuse @std.fs.DirWriteText\n\n";
     let brand = "type LogDir of DirWriteText\n  visibility @public\n  representation @private\nendtype\n";
     let cases = [
         ("Option(DirReadText)", "Option.none()"),

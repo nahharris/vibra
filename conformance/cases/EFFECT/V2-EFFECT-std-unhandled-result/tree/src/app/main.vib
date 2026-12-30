@@ -1,8 +1,8 @@
-use @std.fs.FsError enduse
+use @std.fs.FsError
 
-use @std.io.IoError enduse
+use @std.io.IoError
 
-use @std.io.StdoutText enduse
+use @std.io.StdoutText
 
 proc say
   takes {out: StdoutText}

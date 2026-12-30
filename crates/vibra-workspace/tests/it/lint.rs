@@ -29,7 +29,7 @@ const FORMAT_NOT_A_MODULE: &str = "V2-TOOL-edit-format-not-a-module";
 const MAIN: &str = "src/app/main.vib";
 
 /// The canonical print of the module `main.vib` of the `format` cases.
-const CANONICAL: &str = "use @app.model enduse\n\nfn origin\n  returns cents: model.Cents\n  do\n    return model.Cents(0i32)\nendfn\n\nfn twice\n  takes {n: I32}\n  returns r: I32\n  do\n    return n\nendfn\n";
+const CANONICAL: &str = "use @app.model\n\nfn origin\n  returns cents: model.Cents\n  do\n    return model.Cents(0i32)\nendfn\n\nfn twice\n  takes {n: I32}\n  returns r: I32\n  do\n    return n\nendfn\n";
 
 fn capture(tree: &TempDir) -> WorkspaceCapture {
     WorkspaceCapture::capture(tree.path(), Discovery::Exact)
@@ -201,7 +201,7 @@ fn the_plan_is_written_through_the_commit() {
     assert_ne!(listing(tree.path()), before);
     assert!(
         tree.read("tests/smoke.vib")
-            .starts_with("use @std.assert enduse\n")
+            .starts_with("use @std.assert\n")
     );
     let (lint, planned) = plan_lint(&capture(&tree), None);
     assert!(planned.is_none(), "{planned:?}");

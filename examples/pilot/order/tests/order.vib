@@ -1,6 +1,6 @@
-use @std.assert enduse
+use @std.assert
 
-use @pilot.order enduse
+use @pilot.order
 
 test "ordered bounds choose the upper"
   do

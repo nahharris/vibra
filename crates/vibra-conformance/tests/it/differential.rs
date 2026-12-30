@@ -488,7 +488,7 @@ const SAMPLE_TARGET_RUN: &str = "\
   startup = [{binding = @args status = @released} {binding = @notes status = @released}]
   auditTrace = {
     format = @auditTrace.v2
-    revision = \"sha256:7a3f07ae1c69da30845f743ca8c13c014681ef26e8bc6726eee9c86add736f0e\"
+    revision = \"sha256:0ec58a70a317818ebe51301b8e8cc53f37f8d4ad860e55caaed37c2215560406\"
     target = @app
     drivers = [{provider = @hostWorld.v2 version = \"0.0.2\"}]
     policies = [
@@ -1270,7 +1270,7 @@ fn one_comparison_agrees_between_runner_and_differential_compare() {
     ]
     drivers = [{{version = \"0.0.2\" provider = @hostWorld.v2}}]
     target = @app
-    revision = \"sha256:7a3f07ae1c69da30845f743ca8c13c014681ef26e8bc6726eee9c86add736f0e\"
+    revision = \"sha256:0ec58a70a317818ebe51301b8e8cc53f37f8d4ad860e55caaed37c2215560406\"
     format = @auditTrace.v2
   }}
   startup = [{{status = @released binding = @args}} {{status = @released binding = @notes}}]
@@ -2221,7 +2221,7 @@ fn a_refused_form_is_a_refusal_of_the_run() {
     let mut target = crate::targets::target(
         &crate::targets::project("", "[=]"),
         &format!(
-            "use @std.process.ExitCode enduse
+            "use @std.process.ExitCode
             proc main returns code: ExitCode do {} return ExitCode(0u8) endproc{}",
             crate::targets::REFUSED,
             crate::targets::REFUSED_TYPE

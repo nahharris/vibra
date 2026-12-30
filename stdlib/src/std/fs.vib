@@ -6,11 +6,11 @@
 // so an `impl` supplies them. `RelativePath`'s predicate is the total
 // compiler row `fs.validNames`.
 
-use @std.policy.GrantLimits enduse
+use @std.policy.GrantLimits
 
-use @std.policy.ScopeError enduse
+use @std.policy.ScopeError
 
-use @std.iter.compareLexicographic enduse
+use @std.iter.compareLexicographic
 
 type FsError
   case notFound

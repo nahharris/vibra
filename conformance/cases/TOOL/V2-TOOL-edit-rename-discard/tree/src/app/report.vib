@@ -1,6 +1,6 @@
 // `double` in a comment stays as it is written.
 
-use @app.math enduse
+use @app.math
 
 fn eight
   returns r: I32

@@ -1,5 +1,5 @@
-use @std.assert enduse
+use @std.assert
 
-use @app.main enduse
+use @app.main
 
 test "guarded" do assert.equal(0i32 await main.half(0i32)) assert.equal(4i32 await main.half(3i32)) endtest

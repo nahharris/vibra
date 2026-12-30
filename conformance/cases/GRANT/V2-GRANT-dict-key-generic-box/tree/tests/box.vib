@@ -1,8 +1,8 @@
-use @std.assert enduse
+use @std.assert
 
-use @std.test.TestWorld enduse
+use @std.test.TestWorld
 
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
 // A generic box ordered for every argument: its own implementations decide,
 // whatever the argument holds.

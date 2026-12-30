@@ -306,7 +306,7 @@ fn two_tests_of_one_module_make_one_edit() {
         .expect("edits");
     assert_eq!(edits.len(), 1, "{document}");
     let replacement = edits[0]["replacement"].as_str().expect("a replacement");
-    assert_eq!(replacement.matches("use @std.assert enduse").count(), 1);
+    assert_eq!(replacement.matches("use @std.assert").count(), 1);
     assert_eq!(resulting(&document), Vec::<String>::new());
 }
 
@@ -451,7 +451,7 @@ fn atk_lint_write() {
     assert_eq!(payload["resultingRevision"], after["workspaceRevision"]);
     assert!(
         tree.read("tests/smoke.vib")
-            .starts_with("use @std.assert enduse\n")
+            .starts_with("use @std.assert\n")
     );
     let (code, again) = lint(tree.path(), &[]);
     assert_eq!(code, 0, "{again}");
@@ -604,7 +604,7 @@ fn oversized_refused() {
     assert_eq!(document["payload"]["applied"], true);
     assert!(
         tree.read("tests/smoke.vib")
-            .starts_with("use @std.assert enduse\n")
+            .starts_with("use @std.assert\n")
     );
     drop(tree);
 
@@ -765,7 +765,7 @@ fn a_fix_after_a_trailing_comment_keeps_the_blank_line() {
             ),
             (
                 "tests/t.vib",
-                "use @app.ok enduse // tail\n\ntest \"t\"\n  do\n    let k be ok.one() endlet\nendtest\n",
+                "use @app.ok // tail\n\ntest \"t\"\n  do\n    let k be ok.one() endlet\nendtest\n",
             ),
         ],
     );
@@ -778,7 +778,7 @@ fn a_fix_after_a_trailing_comment_keeps_the_blank_line() {
     assert_eq!(written["payload"]["accepted"], true, "{written}");
     assert_eq!(
         directory.read("tests/t.vib"),
-        "use @app.ok enduse // tail\n\nuse @std.assert enduse\n\ntest \"t\"\n  do\n    let k be ok.one() endlet\nendtest\n"
+        "use @app.ok // tail\n\nuse @std.assert\n\ntest \"t\"\n  do\n    let k be ok.one() endlet\nendtest\n"
     );
     let formatted = line(
         directory.path(),
@@ -817,7 +817,7 @@ fn preview_refused_where_its_write_is() {
     let module = "fn one\n  returns n: I32\n  visibility @public\n  do\n    return 1i32\nendfn\n";
     let test = |letters: usize| {
         format!(
-            "use @app.m enduse\n\ntest \"t\"\n  do\n    let s be \"{}\" endlet\n    let k be m.one() endlet\nendtest\n",
+            "use @app.m\n\ntest \"t\"\n  do\n    let s be \"{}\" endlet\n    let k be m.one() endlet\nendtest\n",
             "a".repeat(letters)
         )
     };

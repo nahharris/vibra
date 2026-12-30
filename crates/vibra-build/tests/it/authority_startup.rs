@@ -279,10 +279,10 @@ fn the_real_clocks_and_random_keep_their_properties() {
         ArchiveProfile::System,
         "@std.time.MonotonicClock @std.random.RandomBytes @std.time.WallClock",
         &leaves.concat(),
-        "use @std.process.ExitCode enduse
-        use @std.random.RandomBytes enduse
-        use @std.time.MonotonicClock enduse
-        use @std.time.WallClock enduse
+        "use @std.process.ExitCode
+        use @std.random.RandomBytes
+        use @std.time.MonotonicClock
+        use @std.time.WallClock
         fn before takes {left: U64 right: U64} returns less: Bool do
           return match Ordered.compare(left right)
             case Ordering.less() Bool.true()
@@ -394,9 +394,9 @@ fn controlled(executable: &Path, driver: &str, world: &str) -> Controlled {
 
 /// A program that writes `first`, `second` and `third`, each with an await of
 /// its own. It returns 5 when the outcome of the second is unknown.
-const WRITES: &str = "use @std.io.IoError enduse
-use @std.io.StdoutText enduse
-use @std.process.ExitCode enduse
+const WRITES: &str = "use @std.io.IoError
+use @std.io.StdoutText
+use @std.process.ExitCode
 proc main takes {out: StdoutText} returns code: ExitCode performs {StdoutText}
   do
     let Result.ok(value = _) be await StdoutText.write(out \"first\")
@@ -511,10 +511,10 @@ fn reads_paths(
         "@std.env.EnvReadArgs @std.io.StdoutText",
         &leaves.concat(),
         &format!(
-            "use @std.env.EnvReadArgs enduse
-            use @std.fs.DirReadText enduse
-            use @std.io.StdoutText enduse
-            use @std.process.ExitCode enduse
+            "use @std.env.EnvReadArgs
+            use @std.fs.DirReadText
+            use @std.io.StdoutText
+            use @std.process.ExitCode
             proc main
               takes {{args: EnvReadArgs first: DirReadText io: StdoutText last: {last}}}
               returns code: ExitCode performs {{StdoutText}}
@@ -661,9 +661,9 @@ fn a_random_source_never_supplies_a_missing_stream() {
                 recipe("first", provider),
             ];
             let source = format!(
-                    "use @std.io.{interface} enduse
-                    use @std.process.ExitCode enduse
-                    use @std.random.RandomBytes enduse
+                    "use @std.io.{interface}
+                    use @std.process.ExitCode
+                    use @std.random.RandomBytes
                     proc main takes {{entropy: RandomBytes first: {first}}}
                       returns code: ExitCode performs {{RandomBytes}}
                       do

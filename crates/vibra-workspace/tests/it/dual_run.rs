@@ -607,7 +607,7 @@ pub(crate) fn copy_project(
     );
     project(
         "@std.env.EnvReadArgs @std.fs.DirReadText @std.fs.DirWriteText @std.io.StdoutText",
-        &format!("{args} {dest} @out: {STDOUT} {source}"),
+        &format!("{args} {dest} @out = {STDOUT} {source}"),
     )
 }
 
@@ -649,19 +649,19 @@ endfn
 /// 10 more.
 pub(crate) fn copy_program() -> String {
     format!(
-        "use @std.env.EnvReadArgs enduse
+        "use @std.env.EnvReadArgs
 
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.fs.DirWriteText enduse
+use @std.fs.DirWriteText
 
-use @std.fs.FsError enduse
+use @std.fs.FsError
 
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
-use @std.io.StdoutText enduse
+use @std.io.StdoutText
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
 {READ_CODE}
 proc deliver
@@ -876,7 +876,7 @@ fn dual_replace_then_read() {
     let document = project(
         "@std.fs.DirReadText @std.fs.DirWriteText @std.io.StdoutText",
         &format!(
-            "@out: {STDOUT} {} {}",
+            "@out = {STDOUT} {} {}",
             file_rule("@reader", out, "", "@read", ANY_NAME, "after: []"),
             file_rule(
                 "@writer",

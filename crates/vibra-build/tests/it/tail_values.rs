@@ -30,9 +30,9 @@ const ACROSS: &[(&str, &str)] = &[
     ),
     (
         "main",
-        "use @app.relay.Table enduse
-    use @app.relay.odd enduse
-    use @std.process.ExitCode enduse
+        "use @app.relay.Table
+    use @app.relay.odd
+    use @std.process.ExitCode
     fn even takes {t: Table n: I32 acc: I32} returns r: I32 do
       if Equatable.equal(n 0i32) then return acc
       else return t.odd(t I32.sub(n 1i32) I32.add(acc 1i32)) endif endfn
@@ -46,7 +46,7 @@ const ACROSS: &[(&str, &str)] = &[
 /// A closure that calls itself through its parameter.
 const CLOSURE: &[(&str, &str)] = &[(
     "main",
-    "use @std.process.ExitCode enduse
+    "use @std.process.ExitCode
     type Loop of {run: Fn({Loop I32 I32} I32)} endtype
     proc main returns code: ExitCode do
       let step be fn takes {l: Loop n: I32 acc: I32} returns r: I32 do
@@ -62,7 +62,7 @@ const CLOSURE: &[(&str, &str)] = &[(
 /// captures `k` and tail-calls it, and the closure tail-calls `hop`.
 const OWNED: &[(&str, &str)] = &[(
     "main",
-    "use @std.process.ExitCode enduse
+    "use @std.process.ExitCode
     fn hop takes {n: I32 acc: I32 k: I32} returns r: I32 do
       if Equatable.equal(n 0i32) then return acc
       else
@@ -91,9 +91,9 @@ const GENERIC: &[(&str, &str)] = &[
     ),
     (
         "main",
-        "use @app.relay.Spin enduse
-    use @app.relay.spin enduse
-    use @std.process.ExitCode enduse
+        "use @app.relay.Spin
+    use @app.relay.spin
+    use @std.process.ExitCode
     proc main returns code: ExitCode do
       let s: Spin(Str) be Spin(run = spin) endlet
       if Equatable.equal(spin(s DEPTH 0i32 \"a\") DEPTH)
@@ -114,9 +114,9 @@ const PENDING: &[(&str, &str)] = &[
     ),
     (
         "main",
-        "use @app.relay.Table enduse
-    use @app.relay.odd enduse
-    use @std.process.ExitCode enduse
+        "use @app.relay.Table
+    use @app.relay.odd
+    use @std.process.ExitCode
     fn even takes {t: Table n: I32 acc: I32} returns r: I32 do
       if Equatable.equal(n 0i32) then return acc
       else return I32.add(t.odd(t I32.sub(n 1i32) acc) 1i32) endif endfn

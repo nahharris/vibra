@@ -1,6 +1,6 @@
-use @app.display.Display enduse
+use @app.display.Display
 
-use @app.model.Pair enduse
+use @app.model.Pair
 
 fn show
   takes {x: Pair}

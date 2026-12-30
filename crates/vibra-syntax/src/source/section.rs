@@ -91,9 +91,21 @@ impl<'a> Construct<'a> {
             .map_or(self.node.span(), CstNode::span)
     }
 
-    /// The closer leaf, or `None` when the closer is missing.
+    fn positional_import(&self) -> bool {
+        self.keyword() == "use"
+            && self
+                .node
+                .children()
+                .last()
+                .is_some_and(|node| node.kind() == SyntaxKind::Atom)
+    }
+
+    /// The written closer, absent for positional imports and during recovery.
     #[must_use]
     pub fn closer(&self) -> Option<&'a CstNode> {
+        if self.positional_import() {
+            return None;
+        }
         self.node
             .children()
             .last()
@@ -105,6 +117,9 @@ impl<'a> Construct<'a> {
     #[must_use]
     pub fn contents(&self) -> &'a [CstNode] {
         let children = self.node.children();
+        if self.positional_import() {
+            return &children[1..];
+        }
         children
             .get(1..children.len().saturating_sub(1))
             .unwrap_or_default()

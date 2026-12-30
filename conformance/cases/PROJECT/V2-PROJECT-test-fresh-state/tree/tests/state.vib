@@ -1,4 +1,4 @@
-use @std.assert enduse
+use @std.assert
 
 let base: I32 be I32.add(1i32 2i32) endlet
 

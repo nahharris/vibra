@@ -4,9 +4,9 @@
 // intrinsics; its order is the lexicographic walk of `compareLexicographic`,
 // and `trim` is ordinary Vibra over the scalars.
 
-use @std.core.ConversionError enduse
+use @std.core.ConversionError
 
-use @std.iter.compareLexicographic enduse
+use @std.iter.compareLexicographic
 
 type Str of List(Char)
   role @str

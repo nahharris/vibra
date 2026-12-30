@@ -21,7 +21,7 @@ const PROJECT: &str = "{format = @project.v2 package = {name = \"hello\" version
     effects = [@std.io.StdoutText] grants = [@out = {provider = @host.io.stdout \
     resource = {kind = @processStream} after = []}]}] dependencies = [=]}";
 
-const MAIN: &str = "use @std.io.StdoutText enduse\n\nuse @std.process.ExitCode enduse\n\n\
+const MAIN: &str = "use @std.io.StdoutText\n\nuse @std.process.ExitCode\n\n\
     proc main\n  takes {out: StdoutText}\n  returns code: ExitCode\n  \
     performs {StdoutText}\n  do\n    \
     let _ be await StdoutText.write(out \"hello\\n\") endlet\n    \

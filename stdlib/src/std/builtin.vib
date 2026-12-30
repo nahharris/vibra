@@ -4,9 +4,9 @@
 // never imported; its public declarations are reached through the prelude.
 // `Dict`, whose representation is private, is declared here with its role.
 
-use @std.core.ArithmeticError enduse
+use @std.core.ArithmeticError
 
-use @std.core.ConversionError enduse
+use @std.core.ConversionError
 
 type Void of Intrinsic(@void)
   visibility @public

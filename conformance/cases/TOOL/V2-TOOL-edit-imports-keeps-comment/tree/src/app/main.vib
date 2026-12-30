@@ -1,7 +1,7 @@
-use @std.str enduse
+use @std.str
 
 // The money of the app.
-use @app.model enduse
+use @app.model
 
 fn origin
   returns cents: model.Cents

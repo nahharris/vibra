@@ -122,8 +122,8 @@ const ACROSS: &[(&str, &str)] = &[
     ),
     (
         "core",
-        "use @app.relay.Table enduse
-    use @app.relay.odd enduse
+        "use @app.relay.Table
+    use @app.relay.odd
     fn even takes {t: Table n: I32 acc: I32} returns r: I32 do
       if Equatable.equal(n 0i32) then return acc
       else return t.odd(t I32.sub(n 1i32) I32.add(acc 1i32)) endif endfn
@@ -174,8 +174,8 @@ const GENERIC: &[(&str, &str)] = &[
     ),
     (
         "core",
-        "use @app.relay.Spin enduse
-    use @app.relay.spin enduse
+        "use @app.relay.Spin
+    use @app.relay.spin
     fn sample returns r: I32 do
       let s: Spin(Str) be Spin(run = spin) endlet
       return spin(s DEPTH 0i32 \"a\")

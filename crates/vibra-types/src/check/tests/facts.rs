@@ -798,8 +798,7 @@ fn each_slot_gives_its_context() -> Result<(), String> {
 /// reference in an import".
 #[test]
 fn an_import_path_is_an_entity_reference() -> Result<(), String> {
-    let source =
-        "use @std.io enduse\nfn main returns r: Atom do return @std.io endfn\n";
+    let source = "use @std.io\nfn main returns r: Atom do return @std.io endfn\n";
     let result = check_source(SOURCE, source);
     assert_eq!(
         node(&result, source, "@std.io", 0)?.role,
@@ -1351,7 +1350,7 @@ fn a_decided_error_leaves_every_body_as_the_repaired_text() -> Result<(), String
         )
     };
     const TEST: &str = "test \"starts\"\n  do\nendtest\n";
-    let imported = format!("use @std.assert enduse\n\n{TEST}");
+    let imported = format!("use @std.assert\n\n{TEST}");
     let (repeated, single) = (row("{Log Log}"), row("{Log}"));
     let cases = [
         (
@@ -1425,7 +1424,7 @@ const BROKEN: [(&str, &str); 5] = [
         "an unknown name",
         "fn bad returns r: I32 do\n  return nope\nendfn\n",
     ),
-    ("a missing import", "use @app.missing.Thing enduse\n"),
+    ("a missing import", "use @app.missing.Thing\n"),
     (
         "a redeclaration",
         "fn bad returns r: I32 do return 1i32 endfn\n\nfn bad returns r: I32 do return 2i32 endfn\n",
@@ -1665,8 +1664,8 @@ fn a_choice_in_a_test_is_an_edge_from_the_test() -> Result<(), String> {
                return value.name\n    endfn\n  endimpl\nendtype\n\n\
                fn viaStatic takes {u: User} returns text: Str do\n  \
                return Shown.render(u)\nendfn\n";
-    let tests = "use @std.assert enduse\n\nuse @app.main.Shown enduse\n\n\
-                 use @app.main.User enduse\n\n\
+    let tests = "use @std.assert\n\nuse @app.main.Shown\n\n\
+                 use @app.main.User\n\n\
                  test \"renders\" do\n  \
                  assert.true(Equatable.equal(Shown.render(User(name = \"a\")) \"a\"))\nendtest\n";
     let result = super::workspace(

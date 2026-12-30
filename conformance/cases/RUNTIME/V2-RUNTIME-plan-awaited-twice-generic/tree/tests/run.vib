@@ -1,4 +1,4 @@
-use @std.assert enduse
+use @std.assert
 
 fn wrap(T) takes {x: T} returns r: List(T) do return [x] endfn
 

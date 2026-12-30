@@ -1,4 +1,4 @@
-use @std.assert enduse
+use @std.assert
 
 test "one nan" do
   let wide be F64.div(0.0f64 0.0f64) endlet

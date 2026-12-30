@@ -17,7 +17,7 @@ use crate::support::{LIBRARY, TempDir};
 
 /// `save` awaits `emit`, which awaits its callback: the chain of the row
 /// `{DirWriteText}` has a hop through `emit` and one through `sink`.
-const CHAIN: &str = "use @std.fs.DirWriteText enduse\n\nuse @std.fs.FsError enduse\n\n\
+const CHAIN: &str = "use @std.fs.DirWriteText\n\nuse @std.fs.FsError\n\n\
 proc emit\n  takes {line: Str sink: Proc({Str} Result(Void FsError) {DirWriteText})}\n  \
 returns outcome: Result(Void FsError)\n  performs {DirWriteText}\n  do\n    \
 return await sink(line)\nendproc\n\n\
@@ -26,9 +26,9 @@ returns outcome: Result(Void FsError)\n  performs {DirWriteText}\n  do\n    \
 return await emit(\"note\" sink)\nendproc\n";
 
 /// The entry of a binary target with a policy on `@notes.reader`.
-const ENTRY: &str = "use @std.env.EnvReadArgs enduse\n\nuse @std.fs.DirReadText enduse\n\n\
-use @std.fs.RelativePath enduse\n\nuse @std.io.StdoutText enduse\n\n\
-use @std.process.ExitCode enduse\n\n\
+const ENTRY: &str = "use @std.env.EnvReadArgs\n\nuse @std.fs.DirReadText\n\n\
+use @std.fs.RelativePath\n\nuse @std.io.StdoutText\n\n\
+use @std.process.ExitCode\n\n\
 proc main\n  takes {args: EnvReadArgs notes: {reader: DirReadText} out: StdoutText}\n  \
 returns code: ExitCode\n  performs {EnvReadArgs DirReadText StdoutText}\n  do\n    \
 let Result.ok(value = path) be RelativePath([\"a.txt\"]) endlet\n    \
@@ -41,7 +41,7 @@ const BIN: &str = "{format = @project.v2 package = {name = \"hello\" version = \
 targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main \
 effects = [@std.env.EnvReadArgs @std.fs.DirReadText @std.io.StdoutText] \
 grants = [@args = {provider = @host.env.args resource = {kind = @processArguments} after = []} \
-@notes.reader: {provider = @host.fs.directory resource = {kind = @argumentPath index = 0u64 \
+@notes.reader = {provider = @host.fs.directory resource = {kind = @argumentPath index = 0u64 \
 source = @args} policy = {format = @scopePolicy.v1 family = @filesystem expression = \
 {kind = @fileRule root = @notes.reader prefix = [] depth = @tree actions = [@read] \
 names = {kind = @suffix value = \".txt\"}}} after = [@args]} \
@@ -460,7 +460,7 @@ fn every_subject_kind_has_the_five_fields() {
 /// resolution error lies in, every field of the member is unavailable.
 #[test]
 fn an_unresolved_import_leaves_the_effects_of_a_sound_body() {
-    let text = "use @app.missing enduse\n\n\
+    let text = "use @app.missing\n\n\
                 proc main returns r: I32 do\n  return await log(2i32)\nendproc\n\n\
                 proc log takes {n: I32} returns r: I32 do return n endproc\n\n\
                 proc bad returns r: I32 do\n  return await log(nope)\nendproc\n";
@@ -537,7 +537,7 @@ fn field_json(status: &str, value: Json) -> Json {
 }
 
 /// The probe of RQ-04 (step 27 review): a procedure that takes one grant.
-const EMIT: &str = "use @std.io.StdoutText enduse\n\nuse @std.io.IoError enduse\n\n\
+const EMIT: &str = "use @std.io.StdoutText\n\nuse @std.io.IoError\n\n\
 proc emit\n  takes {out: StdoutText}\n  returns outcome: Result(Void IoError)\n  \
 performs {StdoutText}\n  do\n    return await StdoutText.write(out \"x\")\nendproc\n";
 

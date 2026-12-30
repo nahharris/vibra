@@ -622,7 +622,7 @@ fn the_last_statement_of_a_fn_or_a_proc_body_is_a_statement() {
 #[test]
 fn the_last_statement_of_a_test_body_is_a_statement() -> Result<(), String> {
     let source = format!(
-        "use @std.assert enduse\n{COUNT}test \"last\" do assert.true(true) count() endtest\n\
+        "use @std.assert\n{COUNT}test \"last\" do assert.true(true) count() endtest\n\
          test \"inner\" do count() assert.true(true) endtest\n"
     );
     let result = workspace(

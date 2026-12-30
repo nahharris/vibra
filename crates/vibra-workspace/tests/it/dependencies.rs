@@ -50,7 +50,7 @@ fn package(name: &str, libraries: &[&str], dependencies: &str) -> String {
 
 const AMOUNT: &str = "fn cents\n  takes {value: I32}\n  returns result: I32\n  visibility @public\n  do\n    return value\nendfn\n\nfn secret\n  takes {value: I32}\n  returns result: I32\n  do\n    return value\nendfn\n";
 
-const USES_MONEY: &str = "use @money.amount enduse\n\nfn total\n  takes {value: I32}\n  returns result: I32\n  do\n    return amount.cents(value)\nendfn\n";
+const USES_MONEY: &str = "use @money.amount\n\nfn total\n  takes {value: I32}\n  returns result: I32\n  do\n    return amount.cents(value)\nendfn\n";
 
 /// A path dependency `"money"` on `lib/money`, with `main` as the root's
 /// module and `extra` beside them.
@@ -157,7 +157,7 @@ fn a_dependency_s_declarations_carry_its_package() {
 /// `V2-PROJECT-path-dependency-from-test`.
 #[test]
 fn a_test_module_imports_a_dependency() {
-    let test = "use @std.assert enduse\n\nuse @money.amount enduse\n\ntest \"keeps cents\" do assert.equal(5i32 amount.cents(5i32)) endtest\n";
+    let test = "use @std.assert\n\nuse @money.amount\n\ntest \"keeps cents\" do assert.equal(5i32 amount.cents(5i32)) endtest\n";
     let tree = money_tree("dep-test", USES_MONEY, &[("tests/money.vib", test)]);
     let snapshot = capture(tree.path()).expect("captured");
     let run = run_tests(
@@ -179,7 +179,7 @@ fn a_test_module_imports_a_dependency() {
 /// module.
 #[test]
 fn a_dependency_s_private_declarations_stay_private() {
-    let by_import = "use @money.amount.secret enduse\n";
+    let by_import = "use @money.amount.secret\n";
     let tree = money_tree("dep-private", by_import, &[]);
     assert_eq!(
         errors(&check(tree.path())),
@@ -324,7 +324,7 @@ fn the_key_selects_one_of_several_libraries() {
         "dep-two-libs",
         &app("\"amounts\" = {kind = @path path = \"lib/money\"}"),
         &[
-            ("src/app/main.vib", "use @amounts.total enduse\n"),
+            ("src/app/main.vib", "use @amounts.total\n"),
             ("lib/money/project.vibon", &money),
             ("lib/money/src/money/amount.vib", AMOUNT),
             ("lib/money/src/amounts/total.vib", AMOUNT),
@@ -338,10 +338,10 @@ fn the_key_selects_one_of_several_libraries() {
 /// it has in the whole snapshot.
 #[test]
 fn a_dependency_imports_its_own_modules() {
-    let inner = "use @money.amount enduse\n\nfn twice\n  takes {value: I32}\n  returns result: I32\n  visibility @public\n  do\n    return amount.cents(value)\nendfn\n";
+    let inner = "use @money.amount\n\nfn twice\n  takes {value: I32}\n  returns result: I32\n  visibility @public\n  do\n    return amount.cents(value)\nendfn\n";
     let tree = money_tree(
         "dep-self-import",
-        "use @money.twice enduse\n",
+        "use @money.twice\n",
         &[("lib/money/src/money/twice.vib", inner)],
     );
     let result = check(tree.path());
@@ -357,7 +357,7 @@ fn transitive(label: &str, main: &str) -> TempDir {
         "\"units\" = {kind = @path path = \"lib/units\"}",
     );
     let units = package("units", &["units"], "");
-    let amount = "use @units.scale enduse\n\nfn cents\n  takes {value: I32}\n  returns result: I32\n  visibility @public\n  do\n    return scale.one(value)\nendfn\n";
+    let amount = "use @units.scale\n\nfn cents\n  takes {value: I32}\n  returns result: I32\n  visibility @public\n  do\n    return scale.one(value)\nendfn\n";
     let scale = "fn one\n  takes {value: I32}\n  returns result: I32\n  visibility @public\n  do\n    return value\nendfn\n";
     TempDir::project(
         label,
@@ -378,8 +378,7 @@ fn transitive(label: &str, main: &str) -> TempDir {
 fn a_transitive_dependency_is_loaded_and_not_visible() {
     let result = check(transitive("dep-transitive", USES_MONEY).path());
     assert!(!result.has_errors(), "{:?}", result.diagnostics());
-    let result =
-        check(transitive("dep-not-visible", "use @units.scale enduse\n").path());
+    let result = check(transitive("dep-not-visible", "use @units.scale\n").path());
     assert_eq!(
         errors(&result),
         [(DiagnosticCode::ModuleUnknownPath, Some("src/app/main.vib"))]
@@ -407,14 +406,11 @@ fn a_diamond_has_one_shared_unit() {
             "\"a\" = {kind = @path path = \"lib/a\"} \"b\" = {kind = @path path = \"lib/b\"}",
         ),
         &[
-            (
-                "src/app/main.vib",
-                "use @a.x enduse\n\nuse @b.x as y enduse\n",
-            ),
+            ("src/app/main.vib", "use @a.x\n\nuse @b.x as y enduse\n"),
             ("lib/a/project.vibon", &a),
-            ("lib/a/src/a/x.vib", "use @units.u enduse\n"),
+            ("lib/a/src/a/x.vib", "use @units.u\n"),
             ("lib/b/project.vibon", &b),
-            ("lib/b/src/b/x.vib", "use @units.u enduse\n"),
+            ("lib/b/src/b/x.vib", "use @units.u\n"),
             ("lib/units/project.vibon", &units),
             ("lib/units/src/units/u.vib", ""),
         ],
@@ -709,7 +705,7 @@ fn a_dependency_is_fingerprinted_in_the_snapshot() {
 #[test]
 fn a_root_may_be_a_dependency_s_operation_interface() {
     let log = "interface Log\n  visibility @public\n  proc append\n    takes {log: Self entry: Str}\n    returns done: Void\n  endproc\nendinterface\n";
-    let main = "use @money.log.Log enduse\n\nproc note(L) takes {sink: L} returns done: Void given {L: Log} performs {Log} do\n  return await Log.append(sink \"x\")\nendproc\n";
+    let main = "use @money.log.Log\n\nproc note(L) takes {sink: L} returns done: Void given {L: Log} performs {Log} do\n  return await Log.append(sink \"x\")\nendproc\n";
     let tree = money_tree(
         "dep-operation",
         main,
@@ -764,7 +760,7 @@ fn a_chain_of_a_thousand_packages_loads_on_a_small_stack() {
 #[test]
 fn checking_a_program_reports_a_fault_of_its_own_library() {
     let document = "{format = @project.v2 package = {name = \"hello\" version = \"0.1.0\"} targets = [{name = @greeting kind = @lib root = \"src/greeting\"} {name = @hello kind = @bin root = \"src/hello\" entry = @hello.main.main effects = [@std.io.StdoutText] grants = [@out = {provider = @host.io.stdout resource = {kind = @processStream} after = []}]}] dependencies = [=]}";
-    let main = "use @std.io.StdoutText enduse\n\nuse @std.process.ExitCode enduse\n\nuse @greeting.text enduse\n\nproc main\n  takes {out: StdoutText}\n  returns code: ExitCode\n  performs {StdoutText}\n  do\n    let _ be await StdoutText.write(out text.hello()) endlet\n    return ExitCode(0u8)\nendproc\n";
+    let main = "use @std.io.StdoutText\n\nuse @std.process.ExitCode\n\nuse @greeting.text\n\nproc main\n  takes {out: StdoutText}\n  returns code: ExitCode\n  performs {StdoutText}\n  do\n    let _ be await StdoutText.write(out text.hello()) endlet\n    return ExitCode(0u8)\nendproc\n";
     let faulty = "fn hello\n  returns text: Str\n  visibility @public\n  do\n    return 1i32\nendfn\n";
     let tree = TempDir::project(
         "own-library-fault",

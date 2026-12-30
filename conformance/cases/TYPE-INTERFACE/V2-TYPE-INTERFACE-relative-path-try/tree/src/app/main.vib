@@ -1,6 +1,6 @@
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
-use @std.policy.ScopeError enduse
+use @std.policy.ScopeError
 
 fn named
   takes {names: List(Str)}

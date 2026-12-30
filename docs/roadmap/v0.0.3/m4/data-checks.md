@@ -47,6 +47,19 @@ on case IDs containing `PROJECT-` (138 passing) and on `SRC-READER-data-`,
 `TOOL-eval-arg-dict` (16 passing). This exercised the standard dispatcher.
 No native differential or hosted qualification is claimed.
 
+## Import cutover
+
+Plain imports end at the locator. Adding an alias inserts `enduse` and
+removing the alias removes the closer. The focused integration tests
+covered syntax (47), formatting (9), resolution (22), host (1) and
+workspace (66). The uncached selector above also included `SRC-DECL-use-`,
+`SRC-DECL-as-outside-use`, `SRC-READER-closer-wrong`,
+`SRC-READER-comments-kept`, `SRC-READER-crlf`,
+`SRC-READER-recovery-then-valid` and `TOOL-edit-imports-`. Of 179 cases,
+177 passed on the first run. The missing-assert fix and path dependency
+import edit still pinned the previous source bytes. After recalculating
+their document hashes and full-file span, both passed on rerun.
+
 ## Remaining checks
 
 Revisit fixtures with embedded source, edits, origin maps, approvals and

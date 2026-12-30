@@ -916,7 +916,7 @@ fn helper\n  returns n: I32\n  visibility @public\n  do\n    return Source.first
 fn caller\n  returns n: I32\n  visibility @public\n  do\n    return helper()\nendfn\n";
 
 /// The test module of RB-07: it calls `caller` and holds a name error.
-const RB07_TEST: &str = "use @std.assert enduse\n\nuse @app.m enduse\n\ntest \"t\"\n  do\n    assert.equal(m.caller() missing())\nendtest\n";
+const RB07_TEST: &str = "use @std.assert\n\nuse @app.m\n\ntest \"t\"\n  do\n    assert.equal(m.caller() missing())\nendtest\n";
 
 /// A module of `@app` whose header holds a name error.
 const HEADER_NAME_ERROR: &str =

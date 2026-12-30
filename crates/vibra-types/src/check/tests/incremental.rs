@@ -38,7 +38,7 @@ const APP: &str = "let limit: I32 be 10i32 endlet\n\n\
     return I32.add(leaf(limit) I32.add(show(Small(1i32)) show(Large(2i32))))\nendfn\n";
 
 /// A test module over [`APP`].
-const TESTS: &str = "use @std.assert enduse\n\nuse @app.main enduse\n\n\
+const TESTS: &str = "use @std.assert\n\nuse @app.main\n\n\
     test \"leaf\" do assert.equal(512i32 main.leaf(1i32)) endtest\n\n\
     test \"twig\" do assert.equal(223i32 main.twig(1i32)) endtest\n";
 
@@ -427,7 +427,7 @@ fn a_test_and_the_function_it_calls_are_bodies() -> Result<(), String> {
 
 #[test]
 fn a_module_beside_the_one_edited_is_not_parsed_or_checked() -> Result<(), String> {
-    let user = "use @app.main enduse\n\n\
+    let user = "use @app.main\n\n\
         fn more takes {x: I32} returns r: I32 do return main.leaf(I32.add(x 3i32)) endfn\n";
     let step = |main: &str, user: &str| {
         graph(&[("@app.main", main), ("@app.user", user)], &[])
@@ -530,7 +530,7 @@ fn sessions_nest_and_end() -> Result<(), String> {
 fn a_target_is_resolved_against_the_program_of_each_check() -> Result<(), String> {
     let program = |code: &str| {
         format!(
-            "use @std.process.ExitCode enduse\n\n\
+            "use @std.process.ExitCode\n\n\
              fn pick takes {{x: U64}} returns r: U64 do return {code} endfn\n\n\
              proc main\n  returns code: ExitCode\n  visibility @public\n  do\n    \
              if Equatable.equal(pick(0u64) 7u64) then\n      return ExitCode(0u8)\n    \

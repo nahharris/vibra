@@ -1,4 +1,4 @@
-use @app.temp.Celsius enduse
+use @app.temp.Celsius
 
 fn show
   takes {c: Celsius}

@@ -1,4 +1,4 @@
-use @app.model.Pair enduse
+use @app.model.Pair
 
 interface Display
   visibility @public

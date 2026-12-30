@@ -18,7 +18,7 @@ fn format(text: &str) -> String {
 
 #[test]
 fn a_use_is_one_line_with_one_trailing_newline() {
-    assert_eq!(format("use @std.io enduse"), "use @std.io enduse\n");
+    assert_eq!(format("use @std.io"), "use @std.io\n");
     assert_eq!(
         format("use   @billing.cents\n  as   money\nenduse"),
         "use @billing.cents as money enduse\n"
@@ -28,44 +28,39 @@ fn a_use_is_one_line_with_one_trailing_newline() {
 #[test]
 fn top_level_forms_are_separated_by_one_blank_line() {
     assert_eq!(
-        format("use @a enduse use @b enduse\n\n\n\nuse @c enduse\n"),
-        "use @a enduse\n\nuse @b enduse\n\nuse @c enduse\n"
+        format("use @a use @b\n\n\n\nuse @c\n"),
+        "use @a\n\nuse @b\n\nuse @c\n"
     );
 }
 
 #[test]
 fn comments_stay_on_their_line_or_before_the_next_form() {
     assert_eq!(
-        format(
-            "// head\nuse @std.io enduse // trail\n\n\n// own line\nuse @std.fs enduse"
-        ),
-        "// head\nuse @std.io enduse // trail\n\n// own line\nuse @std.fs enduse\n"
+        format("// head\nuse @std.io // trail\n\n\n// own line\nuse @std.fs"),
+        "// head\nuse @std.io // trail\n\n// own line\nuse @std.fs\n"
     );
     assert_eq!(
-        format("// one\n\n\n// two\nuse @a enduse\n// last   "),
-        "// one\n\n// two\nuse @a enduse\n\n// last\n"
+        format("// one\n\n\n// two\nuse @a\n// last   "),
+        "// one\n\n// two\nuse @a\n\n// last\n"
     );
 }
 
 #[test]
 fn crlf_line_endings_become_lf() {
-    assert_eq!(format("use @std.io enduse\r\n"), "use @std.io enduse\n");
-    assert_eq!(
-        format("use @a enduse\r\n\r\n\r\nuse @b enduse\r\n"),
-        "use @a enduse\n\nuse @b enduse\n"
-    );
+    assert_eq!(format("use @std.io\r\n"), "use @std.io\n");
+    assert_eq!(format("use @a\r\n\r\n\r\nuse @b\r\n"), "use @a\n\nuse @b\n");
 }
 
 #[test]
 fn the_formatter_moves_no_top_level_form() {
-    let late = "type A of U8 endtype\n\nuse @std.io enduse";
+    let late = "type A of U8 endtype\n\nuse @std.io";
     assert_eq!(format(late), late);
 }
 
 #[test]
 fn a_recovered_document_is_returned_byte_for_byte() {
     for input in [
-        "use @a enduse\n???\nuse @b enduse",
+        "use @a\n???\nuse @b",
         "use @std.io endfn",
         "use  @a  as  where  enduse",
         "fn f returns r: I32 do match x endfn",

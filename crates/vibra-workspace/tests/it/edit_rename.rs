@@ -296,10 +296,7 @@ fn a_type_rename_changes_the_nominal_identity_of_its_members() {
             && model.contains("Person.greet(value)")
     );
     let greeting = staged(&proposal, "src/app/greeting.vib");
-    assert!(
-        greeting.contains("use @app.model.Person enduse"),
-        "{greeting}"
-    );
+    assert!(greeting.contains("use @app.model.Person"), "{greeting}");
     assert!(
         greeting.contains("takes {user: Person}")
             && greeting.contains("Person.greet(user)")

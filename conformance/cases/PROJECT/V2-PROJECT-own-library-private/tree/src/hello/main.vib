@@ -1,8 +1,8 @@
-use @std.io.StdoutText enduse
+use @std.io.StdoutText
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
-use @greeting.text.secret enduse
+use @greeting.text.secret
 
 proc main
   takes {out: StdoutText}

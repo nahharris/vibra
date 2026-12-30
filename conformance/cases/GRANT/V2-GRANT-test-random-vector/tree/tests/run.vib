@@ -1,8 +1,8 @@
-use @std.assert enduse
+use @std.assert
 
-use @std.test.TestWorld enduse
+use @std.test.TestWorld
 
-use @std.random.RandomBytes enduse
+use @std.random.RandomBytes
 
 test "vector"
   takes {world: TestWorld}

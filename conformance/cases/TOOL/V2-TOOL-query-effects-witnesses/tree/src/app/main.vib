@@ -1,6 +1,6 @@
-use @std.fs.DirWriteText enduse
+use @std.fs.DirWriteText
 
-use @std.fs.FsError enduse
+use @std.fs.FsError
 
 proc emit
   takes {line: Str sink: Proc({Str} Result(Void FsError) {DirWriteText})}

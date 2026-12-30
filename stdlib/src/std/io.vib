@@ -6,7 +6,7 @@
 // them. A stream read asks for a count, and the empty value is the end of
 // input.
 
-use @std.policy.GrantLimits enduse
+use @std.policy.GrantLimits
 
 type IoError
   case invalidText

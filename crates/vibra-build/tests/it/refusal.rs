@@ -64,10 +64,10 @@ fn diagnosed(error: &BuildError, triple: &str, code: DiagnosticCode) -> String {
 
 /// A closure whose default is a constant only constructed IR has.
 fn refused() -> Vec<(PreparedTarget, &'static str)> {
-    let uses = "use @std.env.EnvReadArgs enduse
-        use @std.fs.DirReadText enduse
-        use @std.fs.RelativePath enduse
-        use @std.process.ExitCode enduse";
+    let uses = "use @std.env.EnvReadArgs
+        use @std.fs.DirReadText
+        use @std.fs.RelativePath
+        use @std.process.ExitCode";
     let effects = "@std.env.EnvReadArgs @std.fs.DirReadText";
     let grants = directories(&["notes"], "");
     let mut refused = target(
@@ -109,11 +109,11 @@ fn unavailable_points_to_the_literal_or_call_in_the_source() {
     let (form, name) = ("Refused(1u8 2u8)", form::OTHER_LITERAL);
     let grants = directories(&["notes"], "").replace("after: []}", "after = []} @clock = {provider = @host.time.monotonic resource = {kind = @systemClock} after = []}");
     let source = format!(
-        r#"use @std.env.EnvReadArgs enduse
-        use @std.fs.DirReadText enduse
-        use @std.fs.RelativePath enduse
-        use @std.process.ExitCode enduse
-        use @std.time.MonotonicClock enduse
+        r#"use @std.env.EnvReadArgs
+        use @std.fs.DirReadText
+        use @std.fs.RelativePath
+        use @std.process.ExitCode
+        use @std.time.MonotonicClock
         proc main takes {{args: EnvReadArgs notes: DirReadText clock: MonotonicClock}}
           returns code: ExitCode performs {{DirReadText MonotonicClock}}
           do
@@ -169,8 +169,8 @@ fn file_failure_creating_the_work_directory() {
             "@std.io.StdoutText",
             "[@out = {provider = @host.io.stdout resource = {kind = @processStream} after = []}]",
         ),
-        r#"use @std.process.ExitCode enduse
-           use @std.io.StdoutText enduse
+        r#"use @std.process.ExitCode
+           use @std.io.StdoutText
            proc main takes {out: StdoutText} returns code: ExitCode performs {StdoutText}
              do let _ be await StdoutText.write(out "é") endlet return ExitCode(0u8) endproc"#,
     );

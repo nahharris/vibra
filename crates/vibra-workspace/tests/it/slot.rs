@@ -17,7 +17,7 @@ use crate::support::TempDir;
 /// `@path` dependency.
 pub(crate) const PROJECT: &str = "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} \
 targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main \
-effects = [@std.io.StdoutText] grants = [@notes.reader: {provider = @host.io.stdout \
+effects = [@std.io.StdoutText] grants = [@notes.reader = {provider = @host.io.stdout \
 resource = {kind = @processStream} after = []}]}] \
 dependencies = [\"money\" = {kind = @path path = \"money\"}]}";
 
@@ -32,7 +32,7 @@ fn render takes {value: Self} returns text: Str do\n      return value.name\n   
 endfn\n  endimpl\nendtype\n";
 
 pub(crate) const TESTS: &str =
-    "use @std.assert enduse\n\ntest \"doubles\" do assert.true(true) endtest\n";
+    "use @std.assert\n\ntest \"doubles\" do assert.true(true) endtest\n";
 
 pub(crate) const MONEY: &str = "{format = @project.v2 package = {name = \"money\" version = \"0.1.0\"} \
 targets = [{name = @money kind = @lib root = \"src/money\"}] dependencies = [=]}";
@@ -309,7 +309,7 @@ fn each_part_is_a_key_at_its_node() {
         &capture,
         "@\"project.vibon\".targets.(@app).grants.(@notes.reader)",
         "project.vibon",
-        span_of(PROJECT, "{provider = @host", Some("after: []}")),
+        span_of(PROJECT, "{provider = @host", Some("after = []}")),
         SlotKind::DataValue,
     );
     expect(

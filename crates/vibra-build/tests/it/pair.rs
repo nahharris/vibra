@@ -22,7 +22,7 @@ use crate::linked::{ended, run, stage_probe};
 const PROJECT: &str = r#"{format = @project.v2 package = {name = "hello" version = "0.1.0"} targets = [{name = @app kind = @bin root = "src/app" entry = @app.main.main effects = [] grants = [=]}] dependencies = [=]}
 "#;
 
-const MAIN: &str = "use @std.process.ExitCode enduse\n\n\
+const MAIN: &str = "use @std.process.ExitCode\n\n\
     proc main returns code: ExitCode performs {} do\n    \
     let _ be Equatable.equal(7u8 7u8) endlet\n    \
     return ExitCode(7u8)\nendproc\n";

@@ -1,6 +1,6 @@
-use @std.assert enduse
+use @std.assert
 
-use @pilot.gate enduse
+use @pilot.gate
 
 test "a disabled gate refuses"
   do

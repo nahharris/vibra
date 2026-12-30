@@ -1,4 +1,4 @@
-use @std.assert enduse
+use @std.assert
 
 proc echo takes {x: List(U8)} returns r: List(U8) do
   return x

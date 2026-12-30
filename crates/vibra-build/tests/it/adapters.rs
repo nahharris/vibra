@@ -12,7 +12,7 @@ use crate::linked::{native, run};
 use crate::tail_values::counters;
 use crate::targets::{project, target_of};
 
-const SOURCE: &str = "use @std.process.ExitCode enduse
+const SOURCE: &str = "use @std.process.ExitCode
     type Naturals of U64
       impl Iter
         type Item of U64 endtype

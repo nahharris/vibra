@@ -21,16 +21,16 @@ span = { start = 224, end = 780 }
 code = "@contract.unusedEffect"
 level = "@warning"
 source = "src/app/main.vib"
-span = { start = 248, end = 259 }
+span = { start = 220, end = 231 }
 
 [[expect.diagnostics]]
 code = "@contract.unusedEffect"
 level = "@warning"
 source = "src/app/main.vib"
-span = { start = 260, end = 271 }
+span = { start = 232, end = 243 }
 
 [[expect.diagnostics]]
 code = "@contract.unusedEffect"
 level = "@warning"
 source = "src/app/main.vib"
-span = { start = 272, end = 282 }
+span = { start = 244, end = 254 }

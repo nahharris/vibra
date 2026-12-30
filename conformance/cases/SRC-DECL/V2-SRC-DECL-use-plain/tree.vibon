@@ -9,8 +9,6 @@
           {kind = @reservedWord text = "use"}
           {kind = @whitespace text = " "}
           {kind = @atom text = "@std.io"}
-          {kind = @whitespace text = " "}
-          {kind = @reservedWord text = "enduse"}
         ]
       }
     ]

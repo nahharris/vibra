@@ -303,7 +303,9 @@ fn host_of(kind: SlotKind) -> Option<Host> {
             ": {} be {} endlet",
             &[SyntaxKind::ModuleLet],
         )),
-        SlotKind::Locator => Some(Host::source("use ", " enduse", &[SyntaxKind::Use])),
+        SlotKind::Locator => {
+            Some(Host::source("use ", " as slot enduse", &[SyntaxKind::Use]))
+        }
         SlotKind::DataItems { record } => Some(Host {
             before: if record { "{" } else { "[" }.to_owned(),
             after: if record { "}" } else { "]" },
@@ -1079,6 +1081,18 @@ fn node_path(root: &CstNode, span: ByteSpan) -> Option<Vec<usize>> {
     }
 }
 
+/// An absent alias belongs at the end of the positional import.
+fn owns_section_place(node: &CstNode, place: ByteSpan) -> bool {
+    holds_place(node.span(), place)
+        || (node.kind() == SyntaxKind::Use
+            && place.is_empty()
+            && place.start() == node.span().end()
+            && node
+                .children()
+                .last()
+                .is_some_and(|last| last.kind() == SyntaxKind::Atom))
+}
+
 /// Where the absent section `keyword` is written at the offset `at` of the
 /// tree `root` of `text`: in the innermost construct that holds the place
 /// ([`holds_place`]) and whose place of that section it is
@@ -1105,7 +1119,7 @@ fn section_place(
         }
         let Some((index, child)) =
             node.children().iter().enumerate().find(|(_, child)| {
-                !child.kind().is_leaf() && holds_place(child.span(), place)
+                !child.kind().is_leaf() && owns_section_place(child, place)
             })
         else {
             break;
@@ -1404,10 +1418,26 @@ pub fn compose(
                             span.start()
                         ))
                     })?;
+                let mut items = fragment_items(fragment, index);
+                if kind == SyntaxKind::Use && keyword == "as" {
+                    let closer = fragment
+                        .host
+                        .root()
+                        .and_then(|root| {
+                            root.leaves()
+                                .into_iter()
+                                .find(|leaf| leaf.text(fragment.text()) == "enduse")
+                        })
+                        .ok_or_else(|| {
+                            ComposeError("alias host is missing enduse".to_owned())
+                        })?;
+                    items.push(Item::Separator("\n"));
+                    items.push(Item::Node(closer, fragment.text()));
+                }
                 absent
                     .entry((path, at))
                     .or_default()
-                    .push((rank(keyword), fragment_items(fragment, index)));
+                    .push((rank(keyword), items));
             }
             Change::Replace { span, fragment } => {
                 let (path, first, end) = run_at(root, span).ok_or_else(|| {
@@ -1437,6 +1467,17 @@ pub fn compose(
                     })?;
                     let (first, end) = with_comments(root, &path, first, end, text);
                     (path, first, end)
+                };
+                let end = match node_at(root, &path) {
+                    Some(parent)
+                        if parent.kind() == SyntaxKind::Use
+                            && parent.children()[first..end]
+                                .iter()
+                                .any(|n| opens_section(n, text) == Some("as")) =>
+                    {
+                        parent.children().len()
+                    }
+                    _ => end,
                 };
                 plans
                     .entry(path)
@@ -2096,7 +2137,7 @@ pub fn enclosing(document: &Document, span: ByteSpan) -> Option<Enclosing> {
         let next = node.children().iter().find(|child| {
             !child.kind().is_leaf()
                 && child.span() != span
-                && holds_place(child.span(), span)
+                && owns_section_place(child, span)
         });
         match next {
             Some(child) => {

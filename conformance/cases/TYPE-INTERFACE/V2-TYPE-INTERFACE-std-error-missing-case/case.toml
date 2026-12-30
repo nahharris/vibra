@@ -15,4 +15,4 @@ verdict = "refuted"
 code = "@pattern.nonExhaustive"
 level = "@error"
 source = "src/app/main.vib"
-span = { start = 87, end = 589 }
+span = { start = 80, end = 582 }

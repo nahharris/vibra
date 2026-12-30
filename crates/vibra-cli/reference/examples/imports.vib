@@ -1,6 +1,6 @@
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
-use @std.policy.ScopeError enduse
+use @std.policy.ScopeError
 
 // Every name outside the prelude is imported, by its full path.
 fn notes

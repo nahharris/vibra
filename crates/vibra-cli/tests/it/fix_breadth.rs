@@ -46,11 +46,11 @@ const MISTAKE: &str = "fn other\n  returns n: I32\n  visibility @public\n  do\n 
 
 /// A module whose row names one interface twice: `@effect.duplicateRoot`,
 /// with its safe fix.
-const DUPLICATE: &str = "use @std.fs.DirReadText enduse\n\nuse @std.fs.FsError enduse\n\nuse @std.fs.RelativePath enduse\n\nproc read\n  takes {reader: DirReadText}\n  returns text: Result(Str FsError)\n  performs {DirReadText DirReadText}\n  do\n    let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet\n    return await DirReadText.read(reader at)\nendproc\n";
+const DUPLICATE: &str = "use @std.fs.DirReadText\n\nuse @std.fs.FsError\n\nuse @std.fs.RelativePath\n\nproc read\n  takes {reader: DirReadText}\n  returns text: Result(Str FsError)\n  performs {DirReadText DirReadText}\n  do\n    let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet\n    return await DirReadText.read(reader at)\nendproc\n";
 
 /// A module that reads the private representation of a type of `@std.iter`:
 /// `@name.inaccessibleRepresentation`, related to the type's name there.
-const PRIVATE: &str = "use @std.iter.MappedIter enduse\n\nfn f\n  takes {m: MappedIter(I32 I32)}\n  returns r: I32\n  visibility @public\n  do\n    let MappedIter(source = s f = g) be m endlet\n    return 1i32\nendfn\n";
+const PRIVATE: &str = "use @std.iter.MappedIter\n\nfn f\n  takes {m: MappedIter(I32 I32)}\n  returns r: I32\n  visibility @public\n  do\n    let MappedIter(source = s f = g) be m endlet\n    return 1i32\nendfn\n";
 
 /// Asserts that `document` answers a plan whose result has `expected`, the
 /// diagnostics `check` renders for that result, and no trap.
@@ -240,7 +240,7 @@ fn v2_tool_fix_rename_guard_shapes() {
                 ),
                 (
                     "tests/t.vib",
-                    "use @std.assert enduse\n\nuse @app.m.one enduse\n\nfn two\n  returns n: I32\n  do\n    return 2i32\nendfn\n\ntest \"t\"\n  do\n    assert.equal(I32.add(one() 1i32) two())\nendtest\n",
+                    "use @std.assert\n\nuse @app.m.one\n\nfn two\n  returns n: I32\n  do\n    return 2i32\nendfn\n\ntest \"t\"\n  do\n    assert.equal(I32.add(one() 1i32) two())\nendtest\n",
                 ),
             ],
             "@app.m.one",
@@ -301,7 +301,7 @@ fn v2_tool_fix_rename_aliases() {
     let expected = [
         (
             "V2-TOOL-fix-rename-alias-and-bare",
-            "use @app.model.Person enduse\n\nuse @app.model.Person as U enduse\n\nfn one\n  takes {u: Person}\n  returns v: U\n  visibility @public\n  do\n    return u\nendfn\n",
+            "use @app.model.Person\n\nuse @app.model.Person as U enduse\n\nfn one\n  takes {u: Person}\n  returns v: U\n  visibility @public\n  do\n    return u\nendfn\n",
         ),
         (
             "V2-TOOL-fix-rename-alias-alone",
@@ -313,7 +313,7 @@ fn v2_tool_fix_rename_aliases() {
         ),
         (
             "V2-TOOL-fix-rename-alias-and-path",
-            "use @app.model enduse\n\nuse @app.model.Person as U enduse\n\nfn one\n  takes {u: U}\n  returns v: model.Person\n  visibility @public\n  do\n    return u\nendfn\n",
+            "use @app.model\n\nuse @app.model.Person as U enduse\n\nfn one\n  takes {u: U}\n  returns v: model.Person\n  visibility @public\n  do\n    return u\nendfn\n",
         ),
     ];
     for (case, text) in expected {
@@ -436,7 +436,7 @@ fn atk_fix_breadth_missing_import_lint() {
             ("src/app/m.vib", ONE),
             (
                 "tests/t.vib",
-                "use @app.m enduse\n\ntest \"t\"\n  do\n    assert.equal(1i32 m.one())\nendtest\n",
+                "use @app.m\n\ntest \"t\"\n  do\n    assert.equal(1i32 m.one())\nendtest\n",
             ),
         ],
     );
@@ -445,13 +445,13 @@ fn atk_fix_breadth_missing_import_lint() {
     assert_eq!(document["result"], "@command.ok");
     assert_eq!(
         tree.read("tests/t.vib"),
-        "use @app.m enduse\n\nuse @std.assert enduse\n\ntest \"t\"\n  do\n    assert.equal(1i32 m.one())\nendtest\n"
+        "use @app.m\n\nuse @std.assert\n\ntest \"t\"\n  do\n    assert.equal(1i32 m.one())\nendtest\n"
     );
     assert_eq!(checked(&tree), (0, Vec::new()));
 }
 
 /// The test module of the review's `edit imports` probe.
-const IMPORTS_TEST: &str = "use @std.assert enduse\n\nuse @app.ok enduse\n\ntest \"only here\"\n  do\n    let k be ok.one() endlet\nendtest\n";
+const IMPORTS_TEST: &str = "use @std.assert\n\nuse @app.ok\n\ntest \"only here\"\n  do\n    let k be ok.one() endlet\nendtest\n";
 
 /// `V2-TOOL-fix-imports-beside-errors` (RB-04): the plan of `edit imports
 /// tests/t.vib` is the same in a clean tree and beside a name error, a type
@@ -460,7 +460,7 @@ const IMPORTS_TEST: &str = "use @std.assert enduse\n\nuse @app.ok enduse\n\ntest
 /// write leaves that block.
 #[test]
 fn v2_tool_fix_imports_beside_errors() {
-    let sorted = "use @app.ok enduse\n\nuse @std.assert enduse\n\ntest \"only here\"\n  do\n    let k be ok.one() endlet\nendtest\n";
+    let sorted = "use @app.ok\n\nuse @std.assert\n\ntest \"only here\"\n  do\n    let k be ok.one() endlet\nendtest\n";
     let mut plans = Vec::new();
     for (label, other) in ELSEWHERE {
         let tree = beside(
@@ -493,7 +493,7 @@ fn v2_tool_fix_imports_beside_errors() {
 /// leaves the tree unchanged.
 #[test]
 fn atk_fix_breadth_missing_import_assert_bound() {
-    let test = "use @app.ok enduse\n\nfn assert\n  returns n: I32\n  do\n    return ok.one()\nendfn\n\ntest \"t\"\n  do\n    let k be assert() endlet\nendtest\n";
+    let test = "use @app.ok\n\nfn assert\n  returns n: I32\n  do\n    return ok.one()\nendfn\n\ntest \"t\"\n  do\n    let k be assert() endlet\nendtest\n";
     let tree = TempDir::project(
         "rb12-bound",
         LIBRARY,
@@ -534,7 +534,7 @@ const UTIL_N: &str =
 /// A module that calls `n.one` of `@util`, named `name`.
 fn caller(name: &str) -> String {
     format!(
-        "use @util.n enduse\n\nfn {name}\n  returns r: I32\n  visibility @public\n  do\n    return n.one()\nendfn\n"
+        "use @util.n\n\nfn {name}\n  returns r: I32\n  visibility @public\n  do\n    return n.one()\nendfn\n"
     )
 }
 
@@ -624,7 +624,7 @@ fn v2_tool_fix_rename_path_dependency_voids() {
             ("src/app/m.vib", &caller("two")),
             (
                 "src/hello/main.vib",
-                "use @std.process.ExitCode enduse\n\nproc main returns code: ExitCode do return ExitCode(0u8) endproc\n",
+                "use @std.process.ExitCode\n\nproc main returns code: ExitCode do return ExitCode(0u8) endproc\n",
             ),
         ],
     );
@@ -661,7 +661,7 @@ fn canonical_project(entry: &str, effects: &str) -> String {
 const ONE_LINE_PROJECT: &str = "{format = @project.v2 package = {name = \"t\" version = \"0.1.0\"} targets = [{name = @app kind = @bin root = \"src/app\" entry = @app.main.main effects = [] grants = [=]}] dependencies = [=]}";
 
 /// The review's entry module.
-const ENTRY: &str = "use @std.process.ExitCode enduse\n\nproc main\n  returns code: ExitCode\n  visibility @public\n  do\n    return ExitCode(0u8)\nendproc\n";
+const ENTRY: &str = "use @std.process.ExitCode\n\nproc main\n  returns code: ExitCode\n  visibility @public\n  do\n    return ExitCode(0u8)\nendproc\n";
 
 /// The paths of the documents of the plan of `document`.
 fn planned_paths(document: &Value) -> Vec<String> {
@@ -785,7 +785,7 @@ fn v2_tool_fix_rename_entry_voids() {
 
 /// The entry module of a target whose ceiling names a local operation
 /// interface `Log`.
-const LOGGING: &str = "use @std.process.ExitCode enduse\n\ninterface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\nendinterface\n\ntype Memory of {lines: List(Str)}\n  impl Log\n    proc append takes {log: Self entry: Str} returns done: Void do return void endproc\n  endimpl\nendtype\n\nlet memory: Memory be Memory(lines = []) endlet\nproc main returns code: ExitCode performs {Log} do\n  await Log.append(memory \"start\")\n  return ExitCode(0u8)\nendproc\n";
+const LOGGING: &str = "use @std.process.ExitCode\n\ninterface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\nendinterface\n\ntype Memory of {lines: List(Str)}\n  impl Log\n    proc append takes {log: Self entry: Str} returns done: Void do return void endproc\n  endimpl\nendtype\n\nlet memory: Memory be Memory(lines = []) endlet\nproc main returns code: ExitCode performs {Log} do\n  await Log.append(memory \"start\")\n  return ExitCode(0u8)\nendproc\n";
 
 /// `V2-TOOL-fix-rename-effects-entry` (RB-18): an entry of a target's
 /// `effects` list resolves to the operation interface it names, so the
@@ -813,10 +813,10 @@ fn v2_tool_fix_rename_effects_entry() {
 
 /// A module of the review's `edit plan` probe whose imports are out of order
 /// and one unused.
-const UNSORTED: &str = "use @std.fs.DirList enduse\n\nuse @app.ok enduse\n\nfn two\n  returns n: I32\n  visibility @public\n  do\n    return ok.one()\nendfn\n";
+const UNSORTED: &str = "use @std.fs.DirList\n\nuse @app.ok\n\nfn two\n  returns n: I32\n  visibility @public\n  do\n    return ok.one()\nendfn\n";
 
 /// A module of that probe whose imports need no change.
-const SORTED: &str = "use @app.ok enduse\n\nfn two\n  returns n: I32\n  visibility @public\n  do\n    return ok.one()\nendfn\n";
+const SORTED: &str = "use @app.ok\n\nfn two\n  returns n: I32\n  visibility @public\n  do\n    return ok.one()\nendfn\n";
 
 /// The review's three-module tree of the `edit plan` probe.
 fn slots_tree(label: &str) -> TempDir {
@@ -846,7 +846,7 @@ fn pair(first: &str, second: &str) -> String {
 fn v2_tool_fix_imports_insert_composed() {
     let four = "fn four\n  returns n: I32\n  do\n    return 4i32\nendfn\n";
     let organized = format!(
-        "use @app.ok enduse\n\nfn two\n  returns n: I32\n  visibility @public\n  do\n    return ok.one()\nendfn\n\n{four}"
+        "use @app.ok\n\nfn two\n  returns n: I32\n  visibility @public\n  do\n    return ok.one()\nendfn\n\n{four}"
     );
     for (module, path) in [("@app.m", "src/app/m.vib"), ("@app.s", "src/app/s.vib")] {
         let insert = format!(
@@ -885,7 +885,7 @@ fn v2_tool_fix_imports_insert_use_invalid() {
         ("@app.s", "src/app/s.vib", SORTED),
     ] {
         let insert = format!(
-            "{{kind = @insert subject = {module} text = \"use @std.fs.FsError enduse\"}}"
+            "{{kind = @insert subject = {module} text = \"use @std.fs.FsError\"}}"
         );
         let imports = format!("{{kind = @imports path = \"{path}\"}}");
         for (order, plan) in [

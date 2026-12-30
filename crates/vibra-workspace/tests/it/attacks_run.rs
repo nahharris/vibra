@@ -534,7 +534,7 @@ endproc
         let document = project(
             "@std.fs.DirReadText @std.fs.DirWriteText @std.io.StdoutText",
             &format!(
-                "{} {} @out: {STDOUT} {}",
+                "{} {} @out = {STDOUT} {}",
                 file_rule("@ctlRead", ctl, "", "@read", ANY_NAME, "after: []"),
                 file_rule("@ctlWrite", ctl, "", "@create", ANY_NAME, "after: []"),
                 file_rule(
@@ -678,7 +678,7 @@ endproc
         let document = project(
             "@std.fs.DirReadText @std.io.StdoutText",
             &format!(
-                "@out: {STDOUT} {}",
+                "@out = {STDOUT} {}",
                 file_rule(
                     "@source",
                     "{kind = @fixedPath path = \"in\"}",

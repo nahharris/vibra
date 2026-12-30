@@ -1,4 +1,4 @@
-use @std.assert enduse
+use @std.assert
 
 // Asserts through `assert.equal`, generic over any `Encodable` type.
 fn same(T)

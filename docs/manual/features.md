@@ -6,6 +6,9 @@ pattern fields and call labels use `=` for values. Write `[=]` for an empty
 dictionary. See [data decoding](../../crates/vibra-syntax/tests/it/data.rs),
 [formatting](../../crates/vibra-fmt/tests/it/data.rs) and
 [project loading](../../crates/vibra-workspace/tests/it/project.rs).
+Plain imports end at the atom. Only an alias needs `enduse`, as in
+`use @std.io as io enduse`. The [import tests](../../crates/vibra-syntax/tests/it/source.rs)
+cover adjacent declarations and delimiter errors.
 Other examples below describe the last integrated CLI. A new spelling is
 supported only once its reader, checker, tools and conformance cases land together.
 

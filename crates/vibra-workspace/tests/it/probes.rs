@@ -12,7 +12,7 @@ use std::fmt::Write as _;
 /// The entry of every probe's binary target, which reads `value`.
 fn entry(value: &str) -> String {
     format!(
-        "use @std.process.ExitCode enduse\n\nproc main returns code: ExitCode do let _ be {value} endlet return ExitCode(0u8) endproc\n"
+        "use @std.process.ExitCode\n\nproc main returns code: ExitCode do let _ be {value} endlet return ExitCode(0u8) endproc\n"
     )
 }
 
@@ -116,7 +116,7 @@ pub(crate) fn chain(name: &str, n: usize) -> (String, usize) {
 pub(crate) fn probe_files(name: &str, n: usize) -> Vec<(String, String)> {
     let mut directory = Files(Vec::new());
     let mut main = String::new();
-    let mut test = String::from("use @std.assert enduse\n\nuse @app.main enduse\n\n");
+    let mut test = String::from("use @std.assert\n\nuse @app.main\n\n");
     let mut dependencies = String::new();
     match name {
         // `type A1 of A2`, …, `type An of I32`, a maker for each, and a test
@@ -188,13 +188,13 @@ pub(crate) fn probe_files(name: &str, n: usize) -> Vec<(String, String)> {
         }
         // Module `m1` imports `m2`, …, each value naming the next.
         "importChain" => {
-            main.push_str("use @app.m1 enduse\n\n");
+            main.push_str("use @app.m1\n\n");
             main.push_str(&entry("m1.v"));
             for k in 1..n {
                 directory.write(
                     &format!("src/app/m{k}.vib"),
                     &format!(
-                        "use @app.m{next} enduse\n\nlet v: I32 visibility @public be m{next}.v endlet\n",
+                        "use @app.m{next}\n\nlet v: I32 visibility @public be m{next}.v endlet\n",
                         next = k + 1
                     ),
                 );
@@ -262,7 +262,7 @@ pub(crate) fn probe_files(name: &str, n: usize) -> Vec<(String, String)> {
         // Package `p1` depends on `p2`, …, each beneath the workspace root.
         "dependencyChain" => {
             dependencies.push_str("\"p1\" = {kind = @path path = \"deps/p1\"}");
-            main.push_str("use @p1.m enduse\n\n");
+            main.push_str("use @p1.m\n\n");
             main.push_str(&entry("m.v"));
             main.push_str("let x: I32 visibility @public be m.v endlet\n");
             for k in 1..=n {
@@ -283,7 +283,7 @@ pub(crate) fn probe_files(name: &str, n: usize) -> Vec<(String, String)> {
                 );
                 let module = if k < n {
                     format!(
-                        "use @p{}.m enduse\n\nlet v: I32 visibility @public be m.v endlet\n",
+                        "use @p{}.m\n\nlet v: I32 visibility @public be m.v endlet\n",
                         k + 1
                     )
                 } else {

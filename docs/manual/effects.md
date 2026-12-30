@@ -17,11 +17,11 @@ The same read operation can run immediately or be returned as a plan.
 `later` leaves execution to the caller.
 
 ```vibra
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.fs.FsError enduse
+use @std.fs.FsError
 
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
 proc joined
   takes {reader: DirReadText first: RelativePath second: RelativePath}

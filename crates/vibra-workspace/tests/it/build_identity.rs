@@ -30,13 +30,13 @@ pub(crate) const PROJECT: &str = concat!(
 /// The one module of the fixed tree, byte for byte, a line to a literal: its
 /// entry reads one file twice through one plan and performs nothing else.
 pub(crate) const SOURCE: &str = concat!(
-    "use @std.env.EnvReadArgs enduse\n",
+    "use @std.env.EnvReadArgs\n",
     "\n",
-    "use @std.fs.DirReadText enduse\n",
+    "use @std.fs.DirReadText\n",
     "\n",
-    "use @std.fs.RelativePath enduse\n",
+    "use @std.fs.RelativePath\n",
     "\n",
-    "use @std.process.ExitCode enduse\n",
+    "use @std.process.ExitCode\n",
     "\n",
     "fn isCode\n",
     "  takes {code: ExitCode expected: U8}\n",
@@ -141,7 +141,7 @@ pub(crate) fn hash(bytes: &[u8]) -> String {
 // form. The two seeds use chapter 02's declaration framing, independently
 // of the checked entry. The toolchain and revision use chapter 05.
 fn expected(source: &str, project: &str, symbols: &str) -> String {
-    let toolchain = r#"{format = @toolchain.v2 version = "0.0.3" grammar = "sourceV2" checker = "staticV2" stdlib = "sha256:2d889f161507c96df825a62b37385cb1e4791aa628778a77454880941a8588aa" drivers = "systemV2" policy = "scopePolicyV1" registry = {major = 2u32 minor = 0u32}}"#;
+    let toolchain = r#"{format = @toolchain.v2 version = "0.0.3" grammar = "sourceV2" checker = "staticV2" stdlib = "sha256:e7b2195fc4d67b1eb59f75bbf1c3fbf6a270b8e7754f90604db398ea857d94e4" drivers = "systemV2" policy = "scopePolicyV1" registry = {major = 2u32 minor = 0u32}}"#;
     let revision = framed(
         "vibraWorkspaceRevisionV2",
         Some(3),
@@ -213,7 +213,7 @@ fn atk_build_identity_platform_independent() {
     let built = fixture(PROJECT, SOURCE);
     assert_eq!(
         built.semantic_identity,
-        "sha256:ad045dd3b2b6198b1957c752603ecc471ba6f44dc9982daad91e5eed46798d27"
+        "sha256:26ea6d8aa0d5854cfc9096bf3efc84dd7141351215533b0fbb071d8f5e46f4f2"
     );
 }
 
@@ -503,7 +503,7 @@ fn q24_each_library_hashes_its_captured_tree_only() {
 #[test]
 fn sources_follow_the_selected_binary_and_its_local_imports_only() {
     let project = PROJECT.replace("] dependencies =", r#" {name = @other kind = @bin root = "src/other" entry = @other.main.main effects = [] grants = [=]} {name = @helper kind = @lib root = "src/helper"}] dependencies ="#);
-    let main = "use @std.process.ExitCode enduse\nuse @helper.result enduse\nproc main takes {} returns code: ExitCode performs {} do return ExitCode(result.value()) endproc\n";
+    let main = "use @std.process.ExitCode\nuse @helper.result\nproc main takes {} returns code: ExitCode performs {} do return ExitCode(result.value()) endproc\n";
     let library = "fn value returns n: U8 visibility @public do return 0u8 endfn\n";
     let tree = TempDir::project(
         "selected",
@@ -539,7 +539,7 @@ fn a_dependency_contributes_the_modules_an_import_reaches() {
     const LIB: &str = r#"{format = @project.v2 package = {name = "pair" version = "0.1.0"} targets = [{name = @pair kind = @lib root = "src"}] dependencies = [=]}"#;
     const REACHED: &str =
         "fn value returns n: U8 visibility @public do return 0u8 endfn\n";
-    const IMPORTED: &str = "use @pair.reached enduse\nfn value returns n: U8 visibility @public do return reached.value() endfn\n";
+    const IMPORTED: &str = "use @pair.reached\nfn value returns n: U8 visibility @public do return reached.value() endfn\n";
     // A type error: the check of the program covers no module it does not
     // import.
     const UNIMPORTED: &str =
@@ -549,7 +549,7 @@ fn a_dependency_contributes_the_modules_an_import_reaches() {
         r#"dependencies = ["pair" = {kind = @path path = "deps/pair"}]"#,
     );
     let main = format!(
-        "use @pair.imported enduse\n{SOURCE}\nfn used returns n: U8 do return imported.value() endfn\n"
+        "use @pair.imported\n{SOURCE}\nfn used returns n: U8 do return imported.value() endfn\n"
     );
     let tree = TempDir::project(
         "dependency-sources",

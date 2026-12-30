@@ -16,18 +16,18 @@ code = "@grant.invalidBinding"
 level = "@error"
 source = "project.vibon"
 span = { start = 165, end = 434 }
-related = [{ source = "src/app/main.vib", span = { start = 116, end = 120 } }]
+related = [{ source = "src/app/main.vib", span = { start = 95, end = 99 } }]
 
 [[expect.diagnostics]]
 code = "@grant.invalidBinding"
 level = "@error"
 source = "project.vibon"
 span = { start = 165, end = 434 }
-related = [{ source = "src/app/main.vib", span = { start = 116, end = 120 } }]
+related = [{ source = "src/app/main.vib", span = { start = 95, end = 99 } }]
 
 [[expect.diagnostics]]
 code = "@grant.invalidBinding"
 level = "@error"
 source = "project.vibon"
 span = { start = 165, end = 434 }
-related = [{ source = "src/app/main.vib", span = { start = 116, end = 120 } }]
+related = [{ source = "src/app/main.vib", span = { start = 95, end = 99 } }]

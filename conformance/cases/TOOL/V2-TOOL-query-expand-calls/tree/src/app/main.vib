@@ -1,4 +1,4 @@
-use @app.math enduse
+use @app.math
 
 fn twice takes {x: I32} returns r: I32 do
   return math.double(math.double(x))

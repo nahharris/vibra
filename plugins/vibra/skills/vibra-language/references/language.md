@@ -5,8 +5,8 @@ must be a camelCase identifier. The [example](../examples/word-stats/project.vib
 uses `wordStats` in the `word-stats` directory. Each target root maps
 file paths to modules. For example,
 `src/stats/count.vib` defines `@stats.count`. Its callers import that
-module with `use @stats.count enduse` and call `count.summarize(text)`.
-To import a single type use a path such as `use @std.fs.RelativePath enduse`.
+module with `use @stats.count` and call `count.summarize(text)`.
+To import a single type use a path such as `use @std.fs.RelativePath`.
 Imports must be acyclic. Expose a declaration outside its module with
 `visibility @public`.
 

@@ -15,7 +15,7 @@ fn the_input_carries_the_package_every_unit_with_its_bytes_and_the_library() {
                 "src/app/model.vib",
                 "type User of U8\n  visibility @public\nendtype\n",
             ),
-            ("tests/model.vib", "use @app.model.User enduse\n"),
+            ("tests/model.vib", "use @app.model.User\n"),
         ],
     );
     let snapshot = capture(project.path()).expect("captured");
@@ -60,7 +60,7 @@ fn the_input_carries_the_package_every_unit_with_its_bytes_and_the_library() {
                 vec![(
                     "@tests.model".to_owned(),
                     "tests/model.vib".to_owned(),
-                    b"use @app.model.User enduse\n".to_vec()
+                    b"use @app.model.User\n".to_vec()
                 )]
             ),
         ]

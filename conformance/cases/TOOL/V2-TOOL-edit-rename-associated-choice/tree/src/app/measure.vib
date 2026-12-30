@@ -1,6 +1,6 @@
-use @app.source.Source enduse
+use @app.source.Source
 
-use @app.square.Square enduse
+use @app.square.Square
 
 fn firstOf(T)
   takes {value: T}

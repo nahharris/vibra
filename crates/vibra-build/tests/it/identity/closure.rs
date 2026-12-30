@@ -311,7 +311,7 @@ pub(super) fn dependency(profile: &Profile, root: &Path) {
         r#"dependencies = ["pair" = {kind = @path path = "deps/pair"}]"#,
     );
     let source = format!(
-        "use @pair.imported enduse\n{}",
+        "use @pair.imported\n{}",
         MAIN.replace("ExitCode(0u8)", "ExitCode(imported.value())")
     );
     let sample = |name: &str, value: &str, unused: &str| {
@@ -320,7 +320,7 @@ pub(super) fn dependency(profile: &Profile, root: &Path) {
         fs::write(lib.join("project.vibon"), LIB).unwrap();
         fs::write(lib.join("src/unimported.vib"), unused).unwrap();
         fs::write(lib.join("src/imported.vib"),
-            "use @pair.reached enduse\nfn value returns n: U8 visibility @public do return reached.value() endfn\n").unwrap();
+            "use @pair.reached\nfn value returns n: U8 visibility @public do return reached.value() endfn\n").unwrap();
         fs::write(lib.join("src/reached.vib"), value).unwrap();
         let built = build(profile, root, name, &project, &source);
         let record = manifest::read(&built.file).unwrap();

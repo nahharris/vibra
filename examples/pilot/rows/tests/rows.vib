@@ -1,6 +1,6 @@
-use @std.assert enduse
+use @std.assert
 
-use @pilot.rows enduse
+use @pilot.rows
 
 test "a later row of a key wins and the entries are in key order"
   do

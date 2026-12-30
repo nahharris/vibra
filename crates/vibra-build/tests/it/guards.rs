@@ -17,7 +17,7 @@ use crate::targets::{project, target_of};
 /// Each result holds a list, so a candidate the exit check replaces is
 /// storage the run releases. The digest weighs each call's consequence (7 for
 /// the entry check, 9 for the exit check) by a power of ten.
-const GUARDS: &str = "use @std.process.ExitCode enduse
+const GUARDS: &str = "use @std.process.ExitCode
     type Out of {v: I32 pad: List(U8)} endtype
     fn allowed takes {n: U8} returns b: Bool do return Equatable.equal(n 1u8) endfn
     fn denied returns r: Out do return Out(v = 7i32 pad = [7u8]) endfn
@@ -101,7 +101,7 @@ fn native_guards_return_each_declared_consequence() {
 /// use fails the entry check (7) or, past it, the exit check (9), weighted by
 /// a power of ten; a proved guard (`proved`) adds nothing and its operand
 /// `double` still runs.
-const CONVERTED: &str = "use @std.process.ExitCode enduse
+const CONVERTED: &str = "use @std.process.ExitCode
     type Out of {v: I32 pad: List(U8)} endtype
     fn allowed takes {n: U8} returns b: Bool do return Equatable.equal(n 1u8) endfn
     fn denied returns r: Out do return Out(v = 7i32 pad = [7u8]) endfn

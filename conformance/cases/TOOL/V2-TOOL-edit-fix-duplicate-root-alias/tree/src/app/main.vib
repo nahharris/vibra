@@ -1,10 +1,10 @@
-use @std.fs enduse
+use @std.fs
 
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.fs.FsError enduse
+use @std.fs.FsError
 
-use @std.fs.RelativePath enduse
+use @std.fs.RelativePath
 
 proc read
   takes {reader: DirReadText}

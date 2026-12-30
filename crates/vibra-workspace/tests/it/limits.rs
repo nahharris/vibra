@@ -29,7 +29,7 @@ const FAILS: &str = "test \"fails\" do assert.equal(1i32 2i32) endtest\n";
 
 /// The test module `tests/run.vib`: the assert import, `SPIN`, and `tests`.
 fn module(tests: &[&str]) -> String {
-    let mut text = format!("use @std.assert enduse\n\n{SPIN}");
+    let mut text = format!("use @std.assert\n\n{SPIN}");
     for test in tests {
         text.push('\n');
         text.push_str(test);
@@ -84,9 +84,9 @@ fn count(source: &str) -> u64 {
 fn writer(count: u64, bytes: usize) -> String {
     let text = "x".repeat(bytes);
     format!(
-        "use @std.assert enduse\n\nuse @std.test.TestWorld enduse\n\n\
-         use @std.fs.DirReadText enduse\n\nuse @std.fs.DirWriteText enduse\n\n\
-         use @std.fs.RelativePath enduse\n\n\
+        "use @std.assert\n\nuse @std.test.TestWorld\n\n\
+         use @std.fs.DirReadText\n\nuse @std.fs.DirWriteText\n\n\
+         use @std.fs.RelativePath\n\n\
          proc writeAll\n  takes {{writer: DirWriteText remaining: U64}}\n  \
          returns done: Void\n  performs {{DirWriteText}}\n  do\n    \
          let Result.ok(value = next) be U64.subChecked(remaining 1u64) else\n      \
@@ -206,8 +206,7 @@ fn each_world_operation_is_charged_per_call_and_per_byte() {
 /// A test that takes a world, imports `uses`, performs `TestWorld` and
 /// `performs`, and runs `body`.
 fn world_test(uses: &[&str], performs: &str, body: &str) -> String {
-    let mut text =
-        String::from("use @std.assert enduse\n\nuse @std.test.TestWorld enduse\n\n");
+    let mut text = String::from("use @std.assert\n\nuse @std.test.TestWorld\n\n");
     for path in uses {
         text.push_str(&format!("use {path} enduse\n\n"));
     }

@@ -1,6 +1,6 @@
-use @std.assert enduse
+use @std.assert
 
-use @pilot.positive enduse
+use @pilot.positive
 
 test "a positive raw value is made"
   do

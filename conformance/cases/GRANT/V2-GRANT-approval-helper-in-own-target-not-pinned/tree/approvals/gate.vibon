@@ -2,7 +2,7 @@
   format = @approval.v2
   target = @gate
   entry = "sha256:9e05d52fa282bea74d0b45fbe673e577902b492b53604239b7afa085b517c979"
-  claim = "sha256:b70777b9e58935e06bd95715d9bf474151bc5fa340aa074b96bdb60ca1be2cd1"
+  claim = "sha256:9b7a64d9e542a8fb9385524623b92e0c8a190249d9f6f42da3dcdfd6a30e36ef"
   bindings = [
     {leaf = @args recipe = "sha256:6c9b772f5c276cbdcd2b000183d2e2c1253005bbad2a46a0dd7c2912e1d951cd"}
     {leaf = @logs recipe = "sha256:77cb293259c90fd06caa88a0e59c1e10ce721dbf130c04f12b5604beca334205"}
@@ -13,15 +13,15 @@
     {leaf = @vars recipe = "sha256:a733a6155fe42ddd0ceeb380a332915879aa94fbdf5a5801e9640ba35b8d53b5"}
   ]
   files = [
-    {sourceId = "gate-pure/project.vibon" digest = "sha256:6fcf306fd8715edbd130a47ddf4cd45ab8af91da1977fbcde13717b2f30eac51"}
-    {sourceId = "gate-pure/src/gatePure/errors.vib" digest = "sha256:ee1952b5755a3bba7de817c66663d0e4b439ecadce65996028e4aead8fd3261e"}
+    {sourceId = "gate-pure/project.vibon" digest = "sha256:a06069018806efd996024a82b24e8a285ed61441e845de1a980a931f3cf59d35"}
+    {sourceId = "gate-pure/src/gatePure/errors.vib" digest = "sha256:4f3afb56f51ca5fe738bf19142dbb20d58e0cb6a0e3cba38705afc851a83b044"}
     {sourceId = "gate-pure/src/gatePure/lines.vib" digest = "sha256:5abf6f983432bd5213008740bffef6a1870148d92528ddd2a96ed5b5dfaa2e84"}
-    {sourceId = "gate-pure/src/gatePure/metric.vib" digest = "sha256:ce998d6a0e875a41e715d9cb03f854cf3aa0d58de7fee93b61b136ec9a7d9cbf"}
-    {sourceId = "gate-pure/src/gatePure/paths.vib" digest = "sha256:212603b61ca3d02142e8eac4765893b34c60a2818b7bdf8559b2e227278572be"}
+    {sourceId = "gate-pure/src/gatePure/metric.vib" digest = "sha256:64404a89cb643c63208e885b9887a378648b85d4a98e6f863e29677f41fca0d4"}
+    {sourceId = "gate-pure/src/gatePure/paths.vib" digest = "sha256:464b2006fe7aa89412772ea963047557f0d75af1b54f9f4a9411e55e4bf255df"}
     {sourceId = "project.vibon" digest = "sha256:95118f97a9b85b1aa400b01df1d97413841706fde49b3af024875320ca9851dc"}
     {sourceId = "tests/helpers.vib" digest = "sha256:547bd48f4acae742443eb8a26a735ad8526c246f222fbbc55e0f76f15f5b88b6"}
-    {sourceId = "tests/main.vib" digest = "sha256:a4cf120d5ed6ac775293ac0e28e7032febd808f8f9bbac296419060441fa9a91"}
+    {sourceId = "tests/main.vib" digest = "sha256:903d65c3c48dd844eb8184305d9515ad84a3aa1128f27880d1be31a787f8b103"}
   ]
   selection = [@tests.main."the summary counts each note and the total"]
-  toolchain = "sha256:8d451557a4ef96e7a489e5c734b92b04c3d68c5845f3fbf5b1e0ebddf62dbb05"
+  toolchain = "sha256:8b0474cef6fc6b9af315b7e9239ae1813b946e3445df38ec084f3ad53057f275"
 }

@@ -148,7 +148,7 @@ fn an_owner_mismatch_is_reported_at_the_symbol_related_to_the_owner() {
                   takes {left: Self right: Self}\n    \
                   returns sum: Result(Self ArithmeticError)\n    visibility @public\n    \
                   external @compiler\n    symbol \"i32.addChecked\"\n  endfn\nendtype\n";
-    let source = format!("use @std.core.ArithmeticError enduse\n\n{source}");
+    let source = format!("use @std.core.ArithmeticError\n\n{source}");
     let found = check("@std.builtin", &source);
     let [diagnostic] = found.as_slice() else {
         assert_one(&found);

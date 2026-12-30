@@ -84,7 +84,7 @@ fn the_typed_division_variant_differs_only_in_the_test_of_its_loop() {
     let (compares, divides) = (text(demo, TICKS), text(variant, TICKS));
     assert_eq!(compares.matches(COMPARES).count(), 1);
     assert_eq!(
-        divides.replace("use @std.core.ArithmeticError enduse\n\n", ""),
+        divides.replace("use @std.core.ArithmeticError\n\n", ""),
         compares.replace(COMPARES, DIVIDES)
     );
     let [demo, variant] = [demo, variant].map(|case| {

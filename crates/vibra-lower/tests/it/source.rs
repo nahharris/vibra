@@ -713,7 +713,7 @@ fn values_alone_and_nested() {
         ),
     ] {
         let imports = if ty == "ExitCode" {
-            "use @std.process.ExitCode enduse"
+            "use @std.process.ExitCode"
         } else {
             ""
         };

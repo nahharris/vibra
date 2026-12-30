@@ -89,8 +89,7 @@ fn in_a_lets_initializer_only_the_earlier_lets_are_visible() {
 /// reference in an import".
 #[test]
 fn an_import_path_is_an_entity_reference_and_an_atom_an_atom_value() {
-    let text =
-        "use @std.io enduse\n\nfn main returns a: Atom do\n  return @std.io\nendfn\n";
+    let text = "use @std.io\n\nfn main returns a: Atom do\n  return @std.io\nendfn\n";
     let (_directory, capture) =
         library("semantic-role-slot", &[("src/app/main.vib", text)]);
     for (nth, role) in [(0, "@entityReference"), (1, "@atomValue")] {
@@ -206,7 +205,7 @@ fn a_module_that_fails_to_resolve_leaves_a_sound_one_exact() {
         "semantic-unresolved",
         &[
             ("src/app/main.vib", sound),
-            ("src/app/other.vib", "use @app.nothing enduse\n"),
+            ("src/app/other.vib", "use @app.nothing\n"),
         ],
     );
     let payload = rendered(
@@ -556,7 +555,7 @@ const KINDS: &str = "interface Sized\n  type Unit endtype\n  \
 
 /// The test beside [`KINDS`].
 const KIND_TEST: &str =
-    "use @std.assert enduse\n\ntest \"renders\" do\n  assert.true(true)\nendtest\n";
+    "use @std.assert\n\ntest \"renders\" do\n  assert.true(true)\nendtest\n";
 
 /// The `declaration` field of the `signature` member of `subject`.
 fn declaration_field(capture: &WorkspaceCapture, subject: &str) -> String {
@@ -622,7 +621,7 @@ fn every_kind_keeps_its_signature_record_beside_an_error() {
             "type-error",
             "fn bad returns r: I32 do\n  return \"x\"\nendfn\n",
         ),
-        ("unresolved", "use @app.missing.Thing enduse\n"),
+        ("unresolved", "use @app.missing.Thing\n"),
     ] {
         let (_directory, capture) = library(
             &format!("signature-kinds-{label}"),
@@ -793,7 +792,7 @@ dependencies = [\"money\" = {kind = @path path = \"money\"}]}";
 targets = [{name = @money kind = @lib root = \"src/money\"}] dependencies = [=]}";
     let cents = "fn cents takes {n: I32} returns r: I32\n  visibility @public\n  do\n  \
 return I32.add(n 100i32)\nendfn\n";
-    let main = "use @money.cents enduse\n\nfn total returns r: I32 do\n  \
+    let main = "use @money.cents\n\nfn total returns r: I32 do\n  \
 return cents.cents(1i32)\nendfn\n";
     let directory = TempDir::project(
         "semantic-dependency",
@@ -944,7 +943,7 @@ fn the_facts_beside_an_error_are_at_one_node() {
         "semantic-one-node-beside-error",
         &[
             ("src/app/main.vib", SOUND),
-            ("src/app/other.vib", "use @app.nothing enduse\n"),
+            ("src/app/other.vib", "use @app.nothing\n"),
             ("src/app/bad.vib", UNRESOLVED),
         ],
     );

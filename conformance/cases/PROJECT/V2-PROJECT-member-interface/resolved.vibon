@@ -41,12 +41,12 @@
         name = "render"
       }
       access = @private
-      span = {sourceId = "src/app/main.vib" start = 29u64 end = 138u64}
+      span = {sourceId = "src/app/main.vib" start = 22u64 end = 131u64}
     }
   ]
   imports = [
     {
-      span = {sourceId = "src/app/main.vib" start = 0u64 end = 27u64}
+      span = {sourceId = "src/app/main.vib" start = 0u64 end = 20u64}
       path = @app.model.Shown
       name = "Shown"
       to = "sha256:073d3172c0fd6e8cbad32a3a8475627329a1b69e2771516e1e339782161ecd01"
@@ -54,15 +54,15 @@
   ]
   references = [
     {
-      span = {sourceId = "src/app/main.vib" start = 77u64 end = 79u64}
+      span = {sourceId = "src/app/main.vib" start = 70u64 end = 72u64}
       to = "sha256:597d3621e0ce7e478ae1b684ec088f17daf226c81c82a7bb37ffb24faf90182b"
     }
     {
-      span = {sourceId = "src/app/main.vib" start = 92u64 end = 97u64}
+      span = {sourceId = "src/app/main.vib" start = 85u64 end = 90u64}
       to = "sha256:073d3172c0fd6e8cbad32a3a8475627329a1b69e2771516e1e339782161ecd01"
     }
     {
-      span = {sourceId = "src/app/main.vib" start = 115u64 end = 125u64}
+      span = {sourceId = "src/app/main.vib" start = 108u64 end = 118u64}
       to = "sha256:a243a8455e8800f0a07b64e3c440eb1e2a4db5e8d60f79d3a708a91a4825aeb5"
     }
     {

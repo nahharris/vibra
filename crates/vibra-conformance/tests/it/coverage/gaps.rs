@@ -959,8 +959,8 @@ fn is_written(ty: HostType) -> bool {
     let target = target(
         &project("", "[=]"),
         &format!(
-            "use @std.fs.RelativePath enduse
-            use @std.process.ExitCode enduse
+            "use @std.fs.RelativePath
+            use @std.process.ExitCode
             proc main returns code: ExitCode
               do {value} return ExitCode(0u8) endproc"
         ),
@@ -1580,7 +1580,7 @@ fn products_with_invariants_and_stored_plans_are_supported() {
         let target = target(
             &project("", "[=]"),
             &format!(
-                "use @std.process.ExitCode enduse
+                "use @std.process.ExitCode
                 fn holds takes {{raw: {{low: U8 high: U8}}}} returns ok: Bool
                   do return Bool.true() endfn
                 proc work returns r: U8 do return 1u8 endproc
@@ -1751,10 +1751,10 @@ fn a_host_operation_is_supported_exactly_when_a_program_can_perform_it() {
                 ),
             ),
             &format!(
-                "use @std.fs.DirReadBytes enduse
-                use @std.fs.RelativePath enduse
-                use @std.io.{effects} enduse
-                use @std.process.ExitCode enduse
+                "use @std.fs.DirReadBytes
+                use @std.fs.RelativePath
+                use @std.io.{effects}
+                use @std.process.ExitCode
                 proc main takes {{notes: DirReadBytes stream: {effects}}}
                   returns code: ExitCode performs {{DirReadBytes {effects}}}
                   do

@@ -12,7 +12,7 @@ use crate::support::{BINARY, ENTRY, TempDir, VIBRA, single_document};
 
 const MATH: &str =
     "fn answer returns n: I32 visibility @public do return 42i32 endfn\n";
-const TEST: &str = "use @std.assert enduse\n\nuse @app.math enduse\n\n\
+const TEST: &str = "use @std.assert\n\nuse @app.math\n\n\
     test \"answer\" do assert.equal(42i32 math.answer()) endtest\n";
 
 fn observe(cli: &Path, project: &TempDir, arguments: &[&str]) -> Value {

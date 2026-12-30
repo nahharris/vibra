@@ -1,8 +1,8 @@
-use @std.fs.DirReadText enduse
+use @std.fs.DirReadText
 
-use @std.io.StdoutText enduse
+use @std.io.StdoutText
 
-use @std.process.ExitCode enduse
+use @std.process.ExitCode
 
 proc main
   takes {files: {notes: Option(DirReadText)} out: StdoutText}

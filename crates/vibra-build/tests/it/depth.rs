@@ -25,7 +25,7 @@ const DEPTHS: [u32; 2] = [10_000, 100_000];
 /// `sum` adds after its call, so each call keeps its activation.
 const SUM: &[(&str, &str)] = &[(
     "main",
-    "use @std.process.ExitCode enduse
+    "use @std.process.ExitCode
     fn sum takes {n: I32} returns r: I32 do
       if Equatable.equal(n 0i32) then return 0i32
       else return I32.add(1i32 sum(I32.sub(n 1i32))) endif endfn
@@ -39,7 +39,7 @@ const SUM: &[(&str, &str)] = &[(
 /// to it. The module value stays until the end of the run.
 const CHAIN: &[(&str, &str)] = &[(
     "main",
-    "use @std.process.ExitCode enduse
+    "use @std.process.ExitCode
     type Chain case end case link {rest: List(Chain)} endtype
     let kept: Chain be Chain.link(rest = [Chain.end()]) endlet
     fn grow takes {n: I32 rest: Chain} returns r: Chain do

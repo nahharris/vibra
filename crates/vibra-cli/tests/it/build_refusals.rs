@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use crate::support::{BINARY, LIBRARY, TempDir, codes, envelope_in, run_in};
 
 const MAIN: &str = "src/app/main.vib";
-const ENTRY: &str = "use @std.process.ExitCode enduse\n\n\
+const ENTRY: &str = "use @std.process.ExitCode\n\n\
     proc main returns code: ExitCode performs {} do return ExitCode(0u8) endproc\n";
 const OTHER: &str = "{name = @other kind = @bin root = \"src/other\" \
     entry = @other.main.main effects = [] grants = [=]}";

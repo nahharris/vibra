@@ -66,7 +66,7 @@ const PROJECT: &str = include_str!(
     "../../../../conformance/cases/RUNTIME/V2-RUNTIME-slice-reads-twice/tree/project.vibon"
 );
 const REVISION: &str =
-    "sha256:7a3f07ae1c69da30845f743ca8c13c014681ef26e8bc6726eee9c86add736f0e";
+    "sha256:0ec58a70a317818ebe51301b8e8cc53f37f8d4ad860e55caaed37c2215560406";
 
 fn origin() -> SourceOrigin {
     let start = PROJECT.find("@app").unwrap();

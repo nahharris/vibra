@@ -1,4 +1,4 @@
-use @std.assert enduse
+use @std.assert
 
 test "second" do assert.true(true) endtest
 

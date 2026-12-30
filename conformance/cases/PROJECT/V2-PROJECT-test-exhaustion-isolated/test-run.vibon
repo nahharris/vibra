@@ -2,7 +2,7 @@
   format = @testRun.v2
   result = @command.operationalFailure
   tests = [
-    {name = @tests.memory."a exhausts" result = @test.exhausted auditTrace = {format = @auditTrace.v2 revision = "sha256:004628661ef056d91eab2f6449d2b796c027de834bc2a29290234344d14c8903" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
-    {name = @tests.memory."b passes" result = @test.passed auditTrace = {format = @auditTrace.v2 revision = "sha256:004628661ef056d91eab2f6449d2b796c027de834bc2a29290234344d14c8903" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
+    {name = @tests.memory."a exhausts" result = @test.exhausted auditTrace = {format = @auditTrace.v2 revision = "sha256:78011891fbee001f4058aa3f3b277ecc3385069eddf37548f8cc6655f871fa5e" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
+    {name = @tests.memory."b passes" result = @test.passed auditTrace = {format = @auditTrace.v2 revision = "sha256:78011891fbee001f4058aa3f3b277ecc3385069eddf37548f8cc6655f871fa5e" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
   ]
 }

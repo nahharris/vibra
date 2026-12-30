@@ -1,4 +1,4 @@
-use @std.core.ConversionError enduse
+use @std.core.ConversionError
 
 fn main
   returns r: Result(U64 ConversionError)

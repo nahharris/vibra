@@ -50,7 +50,7 @@ fn count takes {xs: List(I32)} returns r: U64 do return List.length(xs) endfn\n\
 fn table takes {d: Dict(Str I32)} returns r: Dict(Str I32) do return d endfn\n";
 
 /// A module that imports an operation interface of `@std.io`.
-const IO: &str = "use @std.io.StdoutText enduse\n\
+const IO: &str = "use @std.io.StdoutText\n\
 fn quiet returns r: I32 do return 7i32 endfn\n";
 
 /// The project with `@app.math`, `@app.model`, and `@app.io`.
