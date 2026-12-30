@@ -7,7 +7,7 @@
       result = @test.passed
       auditTrace = {
         format = @auditTrace.v2
-        revision = "sha256:6a6fb9daf5139f169cd51c9adc426dc227828133d60bfee8c97d8ef43a1ad4b8"
+        revision = "sha256:00f2693629f96e0e69021ca64e8be00237a14dcaf0a34b37d342f7f6a548c9f4"
         drivers = [{provider = @hostWorld.v2 version = "0.0.2"}]
         policies = [
           "sha256:0a52db2b7d064345ad2edaef1d104733fe5c6ac632bfb45b603e807958f20953" = {

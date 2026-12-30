@@ -49,7 +49,7 @@ fn rooted(body: &str) -> PreparedTarget {
 /// own lowering.
 #[test]
 fn the_object_of_a_root_holds_its_record_where_a_target_holds_a_launch_record() {
-    let prepared = rooted("return ExitCode(7u8)");
+    let prepared = rooted("return (ExitCode 7u8)");
     let object = build_root_object(&prepared.program, EXPRESSION, WINDOWS).unwrap();
     let again = build_root_object(&prepared.program, EXPRESSION, WINDOWS).unwrap();
     assert!(
@@ -102,7 +102,7 @@ fn a_program_that_is_no_root_has_no_root_object() {
         assert!(matches!(error, BuildError::Lower(_)), "{name}: {error}");
     }
     let error = build_root_object(
-        &rooted("return ExitCode(0u8)").program,
+        &rooted("return (ExitCode 0u8)").program,
         EXPRESSION,
         "no-such-triple",
     )
@@ -115,7 +115,7 @@ fn a_program_that_is_no_root_has_no_root_object() {
         crate::unsupported::options(crate::unsupported::foreign().triple());
     options.work_dir = tree.path("work");
     options.output = tree.path("root.exe");
-    let prepared = rooted("return ExitCode(0u8)");
+    let prepared = rooted("return (ExitCode 0u8)");
     let error = build_root(&prepared.program, EXPRESSION, "root", &options)
         .expect_err("this host links nothing for the triple");
     assert!(matches!(error, BuildError::Unsupported { .. }), "{error}");
@@ -171,7 +171,7 @@ fn frame(stdout: &str) -> Frame {
 #[test]
 fn a_linked_root_is_refused_by_the_system_archive_and_run_by_the_harness() {
     let tree = Tree::new("root");
-    let returns = rooted("return ExitCode(7u8)");
+    let returns = rooted("return (ExitCode 7u8)");
 
     let Some((_, options)) = native(&tree.path("system"), ArchiveProfile::System)
     else {

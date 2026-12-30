@@ -25,8 +25,7 @@ use @gatePure.metric
 
 use @gate.tally
 
-proc main
-  {
+proc main {
     args: EnvReadArgs
     vars: EnvReadVar
     notes: {list: DirList reader: DirReadText}
@@ -57,8 +56,7 @@ proc main
     let _ = await (StdoutText.write out (Str.concat shown total))
     let metricLine = await (report metrics summary)
     let writeLog =
-      procLambda
-        {text: Str} outcome: (Result Void FsError)
+      procLambda {text: Str} outcome: (Result Void FsError)
         performs {DirWriteText}
         do
           let (Result.ok value = at) = (RelativePath ["gate.log"])
@@ -73,24 +71,26 @@ endproc
 
 // Writes the mean of `summary` to `gate.metric` in the metric directory, if
 // there is one, and returns the log's line about it.
-proc report
-  {metrics: (Option DirWriteText) summary: metric.Summary} logged: Str
+proc report {metrics: (Option DirWriteText) summary: metric.Summary} logged: Str
   performs {DirWriteText}
   do
-    let (Option.some value = directory) = metrics otherwise return "metric: absent\n" endlet
+    let (Option.some value = directory) = metrics otherwise
+      return "metric: absent\n"
+    endlet
     let (Result.ok value = at) = (RelativePath ["gate.metric"])
     let outcome = await (DirWriteText.write directory at (meanText summary))
     match outcome
       case (Result.ok value = _) do
-        return "metric: gate.metric\n" endcase
+        return "metric: gate.metric\n"
+      endcase
       case (Result.err error = error) do
-        return (tally.line "" "metric" (tally.describe error)) endcase
+        return (tally.line "" "metric" (tally.describe error))
+      endcase
     endmatch
 endproc
 
 // The metric file's text: the mean number of lines per note.
-fn meanText
-  {summary: metric.Summary} text: Str
+fn meanText {summary: metric.Summary} text: Str
   do
     let (Option.some value = mean) = (metric.meanLines summary) otherwise
       return "no notes\n"

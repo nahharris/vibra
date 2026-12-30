@@ -3,16 +3,20 @@
 // takes, where `Option.none()` leaves a bound as it was. The module imports
 // nothing, so every operation module can import it.
 
-type ScopeError
-  = enum {invalidPolicy: {}
+type ScopeError = enum {
+  invalidPolicy: {}
   unsupportedVersion: {}
   policyTooComplex: {}
   foreignRoot: {}
-  invalidPath: {}}
+  invalidPath: {}
+}
   visibility @public
 endtype
 
-type GrantLimits
-  = {invocations: (Option U64) inputBytes: (Option U64) outputBytes: (Option U64)}
+type GrantLimits = {
+  invocations: (Option U64)
+  inputBytes: (Option U64)
+  outputBytes: (Option U64)
+}
   visibility @public
 endtype

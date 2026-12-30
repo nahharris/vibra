@@ -21,20 +21,20 @@ const WORLD: &[u8] = b"{format = @hostWorld.v2}";
 fn recursion(tree: &Tree, profile: ArchiveProfile, finite: bool) -> Option<PathBuf> {
     let (_, options) = native(&tree.path(""), profile)?;
     let step = if finite {
-        "if Equatable.equal(n 0i32) then return Result.ok(value: 0i32) endif
-         let value be try descend(I32.sub(n 1i32)) endlet"
+        "if (Equatable.equal n 0i32) do return (Result.ok value = 0i32) endif
+         let value = try (descend (I32.sub n 1i32))"
     } else {
-        "let value = try descend(n)"
+        "let value = try (descend n)"
     };
     let source = format!(
         "use @std.process.ExitCode
-        fn descend takes {{n: I32}} returns r: (Result I32 I32) do
+        fn descend {{n: I32}} r: (Result I32 I32) do
           {step}
           return (Result.ok value = (I32.add value 1i32))
         endfn
-        proc main returns code: ExitCode do
-          let (Result.ok value = answer) be (descend 1000i32)
-            else return (ExitCode 7u8) endlet
+        proc main {{}} code: ExitCode do
+          let (Result.ok value = answer) = (descend 1000i32)
+            otherwise return (ExitCode 7u8) endlet
           if (Equatable.equal answer 1000i32) do return (ExitCode 0u8)
           else return (ExitCode 1u8) endif
         endproc"
@@ -107,13 +107,13 @@ fn finite_recursion_recovers_with_more_memory_natively() {
 fn an_allocating_loop_keeps_live_and_peak_storage_constant_natively() {
     let tree = Tree::new("memory-loop");
     let source = "use @std.process.ExitCode
-        fn loop takes {n: I32} returns r: Bool do
+        fn loop {n: I32} r: Bool do
           if (Equatable.equal n 0i32) do return true endif
-          let pair be [n n] endlet
+          let pair = [n n]
           if (Equatable.equal (List.length pair) 2u64)
           do return (loop (I32.sub n 1i32)) else return false endif
         endfn
-        proc main returns code: ExitCode do
+        proc main {} code: ExitCode do
           if (loop DEPTH) do return (ExitCode 0u8) else return (ExitCode 1u8) endif
         endproc";
     let mut sizes = Vec::new();

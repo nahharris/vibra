@@ -1,5 +1,4 @@
-type PositiveError
-  = enum {nonPositive: {}}
+type PositiveError = enum {nonPositive: {}}
   visibility @public
 endtype
 
@@ -8,23 +7,20 @@ type Positive = I32
   visibility @public
 endtype
 
-fn isPositive
-  {value: I32} ok: Bool
+fn isPositive {value: I32} ok: Bool
   visibility @public
   do
     return (Ordered.greater value 0i32)
 endfn
 
-fn makePositive
-  {raw: I32} made: (Result Positive PositiveError)
+fn makePositive {raw: I32} made: (Result Positive PositiveError)
   visibility @public
   do
     if (isPositive raw) do return (Result.ok value = (Positive raw)) endif
     return (Result.err error = (PositiveError.nonPositive))
 endfn
 
-fn readPositive
-  {(Positive inner): Positive} value: I32
+fn readPositive {(Positive inner): Positive} value: I32
   ensures (isPositive value)
   visibility @public
   do

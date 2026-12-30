@@ -87,7 +87,7 @@ fn atk_fix_breadth_render_std_related() {
             "edit",
             "replace",
             "@app.m.other.do",
-            "\"return I32.first(5i32)\"",
+            "\"return (I32.first 5i32)\"",
         ],
     );
     let (written_code, written) = json_line(
@@ -96,7 +96,7 @@ fn atk_fix_breadth_render_std_related() {
             "edit",
             "replace",
             "@app.m.other.do",
-            "\"return I32.first(5i32)\"",
+            "\"return (I32.first 5i32)\"",
             "--write",
         ],
     );
@@ -240,7 +240,7 @@ fn v2_tool_fix_rename_guard_shapes() {
                 ),
                 (
                     "tests/t.vib",
-                    "use @std.assert\n\nuse @app.m.one\n\nfn two {} n: I32\n  do\n    return 2i32\nendfn\n\ntest \"t\" {}\n  do\n    assert.equal((I32.add one() 1i32) two())\nendtest\n",
+                    "use @std.assert\n\nuse @app.m.one\n\nfn two {} n: I32\n  do\n    return 2i32\nendfn\n\ntest \"t\" {}\n  do\n    (assert.equal (I32.add (one) 1i32) (two))\nendtest\n",
                 ),
             ],
             "@app.m.one",
@@ -328,7 +328,7 @@ fn v2_tool_fix_rename_aliases() {
         assert_eq!(tree.read("src/app/a.vib"), text, "{case}");
         assert_eq!(
             tree.read("src/app/model.vib"),
-            "type Person of I32\n  visibility @public\nendtype\n",
+            "type Person = I32\n  visibility @public\nendtype\n",
             "{case}"
         );
         assert_eq!(checked(&tree), (0, Vec::new()), "{case}");
@@ -351,15 +351,11 @@ const ELSEWHERE: [(&str, Option<&str>); 4] = [
     ),
     (
         "type-error",
-        Some(
-            "fn bad {} n: I32\n  visibility @public\n  do\n    return \"x\"\nendfn\n",
-        ),
+        Some("fn bad {} n: I32\n  visibility @public\n  do\n    return \"x\"\nendfn\n"),
     ),
     (
         "syntax-error",
-        Some(
-            "fn bad {} n: I32\n  visibility @public\n  do\n    return (1i32\nendfn\n",
-        ),
+        Some("fn bad {} n: I32\n  visibility @public\n  do\n    return (1i32\nendfn\n"),
     ),
 ];
 
@@ -507,7 +503,7 @@ fn atk_fix_breadth_missing_import_assert_bound() {
             &diagnostics,
             "@module.missingRequiredImport",
             "tests/t.vib",
-            (84, 87)
+            (70, 73)
         )
         .len(),
         1,
@@ -534,7 +530,7 @@ const UTIL_N: &str =
 /// A module that calls `n.one` of `@util`, named `name`.
 fn caller(name: &str) -> String {
     format!(
-        "use @util.n\n\nfn {name}\n  {{}} r: I32\n  visibility @public\n  do\n    return n.one()\nendfn\n"
+        "use @util.n\n\nfn {name} {{}} r: I32\n  visibility @public\n  do\n    return (n.one)\nendfn\n"
     )
 }
 
@@ -565,7 +561,7 @@ fn v2_tool_fix_rename_path_dependency() {
     );
     assert_eq!(
         tree.read("src/app/m.vib"),
-        app.replace("n.one()", "n.uno()")
+        app.replace("(n.one)", "(n.uno)")
     );
     assert_eq!(checked(&tree), (0, Vec::new()));
 }
@@ -600,11 +596,11 @@ fn v2_tool_fix_rename_path_dependency_chain() {
     );
     assert_eq!(
         tree.read("more/src/more/k.vib"),
-        more.replace("n.one()", "n.uno()")
+        more.replace("(n.one)", "(n.uno)")
     );
     assert_eq!(
         tree.read("src/app/m.vib"),
-        app.replace("n.one()", "n.uno()")
+        app.replace("(n.one)", "(n.uno)")
     );
     assert_eq!(checked(&tree), (0, Vec::new()));
 }
@@ -785,7 +781,7 @@ fn v2_tool_fix_rename_entry_voids() {
 
 /// The entry module of a target whose ceiling names a local operation
 /// interface `Log`.
-const LOGGING: &str = "use @std.process.ExitCode\n\ninterface Log\n  proc append {log: Self entry: Str} done: Void\nendinterface\n\ntype Memory of {lines: (List Str)}\n  impl Log do\n    proc append {log: Self entry: Str} done: Void do return void endproc\n  endimpl\nendtype\n\nlet memory: Memory = (Memory lines = [])\nproc main {} code: ExitCode performs {Log} do\n  await (Log.append memory \"start\")\n  return (ExitCode 0u8)\nendproc\n";
+const LOGGING: &str = "use @std.process.ExitCode\n\ninterface Log do\n  proc append {log: Self entry: Str} done: Void\nendinterface\n\ntype Memory = {lines: (List Str)} do\n  impl Log do\n    proc append {log: Self entry: Str} done: Void do return void endproc\n  endimpl\nendtype\n\nlet memory: Memory = (Memory lines = [])\nproc main {} code: ExitCode performs {Log} do\n  await (Log.append memory \"start\")\n  return (ExitCode 0u8)\nendproc\n";
 
 /// `V2-TOOL-fix-rename-effects-entry` (RB-18): an entry of a target's
 /// `effects` list resolves to the operation interface it names, so the
@@ -813,10 +809,10 @@ fn v2_tool_fix_rename_effects_entry() {
 
 /// A module of the review's `edit plan` probe whose imports are out of order
 /// and one unused.
-const UNSORTED: &str = "use @std.fs.DirList\n\nuse @app.ok\n\nfn two {} n: I32\n  visibility @public\n  do\n    return ok.one()\nendfn\n";
+const UNSORTED: &str = "use @std.fs.DirList\n\nuse @app.ok\n\nfn two {} n: I32\n  visibility @public\n  do\n    return (ok.one)\nendfn\n";
 
 /// A module of that probe whose imports need no change.
-const SORTED: &str = "use @app.ok\n\nfn two {} n: I32\n  visibility @public\n  do\n    return ok.one()\nendfn\n";
+const SORTED: &str = "use @app.ok\n\nfn two {} n: I32\n  visibility @public\n  do\n    return (ok.one)\nendfn\n";
 
 /// The review's three-module tree of the `edit plan` probe.
 fn slots_tree(label: &str) -> TempDir {
@@ -846,11 +842,11 @@ fn pair(first: &str, second: &str) -> String {
 fn v2_tool_fix_imports_insert_composed() {
     let four = "fn four {} n: I32\n  do\n    return 4i32\nendfn\n";
     let organized = format!(
-        "use @app.ok\n\nfn two {{}} n: I32\n  visibility @public\n  do\n    return ok.one()\nendfn\n\n{four}"
+        "use @app.ok\n\nfn two {{}} n: I32\n  visibility @public\n  do\n    return (ok.one)\nendfn\n\n{four}"
     );
     for (module, path) in [("@app.m", "src/app/m.vib"), ("@app.s", "src/app/s.vib")] {
         let insert = format!(
-            "{{kind: @insert subject: {module} text: \"fn four {{}} n: I32 do return 4i32 endfn\"}}"
+            "{{kind = @insert subject = {module} text = \"fn four {{}} n: I32 do return 4i32 endfn\"}}"
         );
         let imports = format!("{{kind = @imports path = \"{path}\"}}");
         for (order, plan) in [
@@ -867,7 +863,7 @@ fn v2_tool_fix_imports_insert_composed() {
     }
     let tree = slots_tree("rb20-replace");
     let plan = pair(
-        "{kind: @insert subject: @app.m text: \"fn four {} n: I32 do return 4i32 endfn\"}",
+        "{kind = @insert subject = @app.m text = \"fn four {} n: I32 do return 4i32 endfn\"}",
         "{kind = @replace subject = @app.m.two.do text = \"return 2i32\"}",
     );
     let (code, document) = json_line(&tree, &["edit", "plan", &plan]);

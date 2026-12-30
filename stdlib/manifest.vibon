@@ -54,7 +54,7 @@
     }
     {
       path = @std.policy
-      digest = "sha256:e717fa73520dfbda22bc592e1e9b78a925f0f50592f58a830007c51df501fec9"
+      digest = "sha256:031fa1147bf967d90df3500234efdb7cafd707e7019fa89e53a26d6ff123583c"
       languageRoles = []
     }
     {

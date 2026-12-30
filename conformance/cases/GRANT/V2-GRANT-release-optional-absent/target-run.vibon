@@ -58,7 +58,7 @@
   ]
   auditTrace = {
     format = @auditTrace.v2
-    revision = "sha256:104b34abc0783265e53d4303594d7582d41cbda773672858d210b7ab41cea181"
+    revision = "sha256:4837c433d883a99bc7ac3f8173003c988022cb3a7651790fa3996d0feb696630"
     target = @gate
     drivers = [{provider = @hostWorld.v2 version = "0.0.2"}]
     policies = [
@@ -365,7 +365,7 @@
         phase = @entry
         op = "env.readArgs"
         driver = {provider = @hostWorld.v2 version = "0.0.2"}
-        origin = {sourceId = "src/gate/main.vib" start = 839u64 end = 868u64}
+        origin = {sourceId = "src/gate/main.vib" start = 837u64 end = 866u64}
         grant = {
           issuedBy = {kind = @binding leaf = @args}
           policy = ""
@@ -415,7 +415,7 @@
         phase = @entry
         op = "fs.readEntries"
         driver = {provider = @hostWorld.v2 version = "0.0.2"}
-        origin = {sourceId = "src/gate/tally.vib" start = 870u64 end = 903u64}
+        origin = {sourceId = "src/gate/tally.vib" start = 868u64 end = 901u64}
         grant = {
           issuedBy = {kind = @binding leaf = @notes.list}
           policy = "sha256:22412d01fe25a2df919d74e4ed43354592eb8a4485195a700c04afe35c23d7ed"
@@ -476,7 +476,7 @@
         phase = @entry
         op = "fs.readText"
         driver = {provider = @hostWorld.v2 version = "0.0.2"}
-        origin = {sourceId = "src/gate/tally.vib" start = 1837u64 end = 1871u64}
+        origin = {sourceId = "src/gate/tally.vib" start = 1850u64 end = 1884u64}
         grant = {
           issuedBy = {kind = @binding leaf = @notes.reader}
           policy = "sha256:7504006b19f32eec6a8f15c3798c06ce9603ed98698264e7978a4f44c482f0a3"
@@ -532,7 +532,7 @@
         phase = @entry
         op = "fs.readText"
         driver = {provider = @hostWorld.v2 version = "0.0.2"}
-        origin = {sourceId = "src/gate/tally.vib" start = 1837u64 end = 1871u64}
+        origin = {sourceId = "src/gate/tally.vib" start = 1850u64 end = 1884u64}
         grant = {
           issuedBy = {kind = @binding leaf = @notes.reader}
           policy = "sha256:7504006b19f32eec6a8f15c3798c06ce9603ed98698264e7978a4f44c482f0a3"
@@ -588,7 +588,7 @@
         phase = @entry
         op = "io.stdoutText"
         driver = {provider = @hostWorld.v2 version = "0.0.2"}
-        origin = {sourceId = "src/gate/main.vib" start = 1654u64 end = 1707u64}
+        origin = {sourceId = "src/gate/main.vib" start = 1652u64 end = 1705u64}
         grant = {
           issuedBy = {kind = @binding leaf = @out}
           policy = ""
@@ -628,7 +628,7 @@
         phase = @entry
         op = "fs.writeText"
         driver = {provider = @hostWorld.v2 version = "0.0.2"}
-        origin = {sourceId = "src/gate/main.vib" start = 1974u64 end = 2013u64}
+        origin = {sourceId = "src/gate/main.vib" start = 1964u64 end = 2003u64}
         grant = {
           issuedBy = {kind = @binding leaf = @logs}
           policy = "sha256:9034ad0f3ece5029cfc3ec8bfa3f20ee4ce3e6cb31a5129624a2d954768595ea"

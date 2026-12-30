@@ -7,7 +7,7 @@
   startup = [{binding = @args status = @released} {binding = @log.reader status = @released} {binding = @log.writer status = @released} {binding = @mirror status = @refused}]
   auditTrace = {
     format = @auditTrace.v2
-    revision = "sha256:1f80d2687f3fef3f4373c8eb650c89e740100982c6bf1341be4bf89e82d06a0b"
+    revision = "sha256:ed628c2c1a0d82b1d1a75f21e18056433a6d294452bc6d292908c0cf6c441116"
     target = @app
     drivers = [{provider = @hostWorld.v2 version = "0.0.2"}]
     policies = [

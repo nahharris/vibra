@@ -1,27 +1,26 @@
-type Packet
-  = enum {empty: {}
-  item: {points: (List I32) code: I32}}
+type Packet = enum {empty: {} item: {points: (List I32) code: I32}}
   visibility @public
 endtype
 
 let stopCode: I32 = 99i32
 
-fn packetScore
-  {packet: Packet} score: (Option I32)
+fn packetScore {packet: Packet} score: (Option I32)
   visibility @public
   do
     return match packet
       case (Packet.empty) do
-        (Option.none) endcase
+        (Option.none)
+      endcase
       case (Packet.item points = _ code = stopCode) do
-        (Option.none) endcase
+        (Option.none)
+      endcase
       case (Packet.item points = points code = code) do
-        (scoreOf points code) endcase
+        (scoreOf points code)
+      endcase
     endmatch
 endfn
 
-fn scoreOf
-  {points: (List I32) code: I32} score: (Option I32)
+fn scoreOf {points: (List I32) code: I32} score: (Option I32)
   do
     let [first second] = points otherwise return (Option.none) endlet
     return (Option.some value = (I32.add (I32.add first second) code))

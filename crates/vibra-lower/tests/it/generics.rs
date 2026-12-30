@@ -91,10 +91,10 @@ pub(super) fn interned(program: &Program) -> u64 {
 /// descriptor of the type it is called at and passes it first.
 #[test]
 fn a_generic_identity_takes_the_descriptor_of_its_type_argument_first() {
-    let source = "fn id(T) {x: T} r: T do return x endfn
+    let source = "fn id {x: T} r: T generic {T} do return x endfn
         fn text {} r: Str do return (id \"warm\") endfn
-        fn sample returns r: (List U8) do
-          let _ be (text) endlet
+        fn sample {} r: (List U8) do
+          let _ = (text)
           return [(id 7u8)]
         endfn";
     let program = agrees(source, Value::List(vec![Value::U8(7)]));
@@ -124,8 +124,8 @@ fn str_type(program: &Program) -> Type {
         .unwrap_or_else(|| panic!("no `Str` in\n{program}"))
 }
 
-const NEST: &str = "fn wrap(T) {x: T} r: (List T) do return [x] endfn
-    fn nest(T) {x: T} r: (List (List T)) do return (wrap (wrap x)) endfn";
+const NEST: &str = "fn wrap {x: T} r: (List T) generic {T} do return [x] endfn
+    fn nest {x: T} r: (List (List T)) generic {T} do return (wrap (wrap x)) endfn";
 
 /// Guide 24, the first and second acceptance lines: a nested generic
 /// container. A type argument that is the caller's own is the descriptor the
@@ -136,8 +136,8 @@ fn a_type_built_around_a_type_argument_is_instantiated_over_the_frame() {
     let nested = |value: u8| Value::List(vec![Value::List(vec![Value::U8(value)])]);
     let source = format!(
         "{NEST}
-        fn sample returns r: (List (List U8)) do
-          let _ be (nest 1u8) endlet
+        fn sample {{}} r: (List (List U8)) do
+          let _ = (nest 1u8)
           return (nest 7u8)
         endfn"
     );
@@ -170,8 +170,8 @@ fn a_type_built_around_a_type_argument_is_instantiated_over_the_frame() {
     // instantiation answers its index: nothing is interned.
     let held = format!(
         "{NEST}
-        fn sample returns r: (List (List U8)) do
-          let _ be (wrap [1u8]) endlet
+        fn sample {{}} r: (List (List U8)) do
+          let _ = (wrap [1u8])
           return (nest 7u8)
         endfn"
     );
@@ -192,7 +192,7 @@ fn a_type_built_around_a_type_argument_is_instantiated_over_the_frame() {
 #[test]
 fn a_tail_loop_that_swaps_its_type_arguments_runs_in_a_constant_frame() {
     let (_, checked) = checked(
-        "fn spin(T U) {x: T y: U} r: U8 do return (spin y x) endfn
+        "fn spin {x: T y: U} r: U8 generic {T U} do return (spin y x) endfn
         fn sample {} r: U8 do return (spin 1u8 \"a\") endfn",
     );
     let program = lower(&checked).unwrap();
@@ -237,18 +237,18 @@ fn a_tail_loop_that_swaps_its_type_arguments_runs_in_a_constant_frame() {
 
 const NAMED: &str = "
 interface Named
-  fn name takes {x: Self} returns r: Str do return (label x) endfn
+  do fn name {x: Self} r: Str do return (label x) endfn
 endinterface
 interface Tagged
-  fn tag takes {x: Self} returns r: Str endfn
+  do fn tag {x: Self} r: Str
 endinterface
-fn label(T) {x: T} r: Str do return \"named\" endfn
-type Box of U8
-  impl Named endimpl
+fn label {x: T} r: Str generic {T} do return \"named\" endfn
+type Box = U8
+  do impl Named
 endtype
-type Holder(T) of T
-  impl Tagged
-    fn tag takes {x: Self} returns r: Str do return (label x) endfn
+type Holder = T generic {T}
+  do impl Tagged
+    do fn tag {x: Self} r: Str do return (label x) endfn
   endimpl
 endtype";
 
@@ -259,7 +259,7 @@ endtype";
 fn a_member_takes_the_descriptors_of_its_activation() {
     let source = format!(
         "{NAMED}
-        fn sample returns r: (List Str) do
+        fn sample {{}} r: (List Str) do
           return [(Named.name (Box 1u8)) (Tagged.tag (Holder 2u8))]
         endfn"
     );
@@ -318,11 +318,11 @@ fn a_member_takes_the_descriptors_of_its_activation() {
 #[test]
 fn a_plan_over_a_generic_procedure_captures_the_descriptors_first() {
     let source = "
-        proc echo(T) takes {n: T} returns r: T do return n endproc
-        proc sample returns r: (List U8) do
-          let plan be (echo 3u8) endlet
-          let first be await plan endlet
-          let second be await plan endlet
+        proc echo {n: T} r: T generic {T} do return n endproc
+        proc sample {} r: (List U8) do
+          let plan = (echo 3u8)
+          let first = await plan
+          let second = await plan
           return [first second]
         endproc";
     let program = lowered(&checked(source).1);
@@ -353,9 +353,9 @@ fn a_plan_over_a_generic_procedure_captures_the_descriptors_first() {
 #[test]
 fn the_predicate_of_a_generic_invariant_takes_the_arguments_of_the_type() {
     let source = "
-        fn any(T) takes {x: T} returns r: Bool do return (Bool.true) endfn
-        type Kept(T) of T where any else @app.core.refused endtype
-        fn sample returns r: (Result (Kept U8) @app.core.refused) do
+        fn any {x: T} r: Bool generic {T} do return (Bool.true) endfn
+        type Kept = T generic {T} invariant any else @app.core.refused endinvariant endtype
+        fn sample {} r: (Result (Kept U8) @app.core.refused) do
           return (Kept 7u8)
         endfn";
     let (_, checked) = checked(source);
@@ -385,26 +385,26 @@ fn the_values_of_earlier_steps_pass_through_a_generic_call() {
         fields: vec![("value".into(), Value::U8(value))],
     };
     for (ty, expr, expected) in [
-        ("Bool", "Bool.true()", Value::bool(true)),
+        ("Bool", "(Bool.true)", Value::bool(true)),
         ("U8", "255u8", Value::U8(255)),
         ("Void", "void", Value::Void),
         ("Str", "\"héllo\"", Value::Str("héllo".into())),
         (
             "ExitCode",
-            "ExitCode(37u8)",
+            "(ExitCode 37u8)",
             Value::Wrapper(Box::new(Value::U8(37))),
         ),
-        ("Option(U8)", "Option.some(value: 7u8)", some(7)),
+        ("(Option U8)", "(Option.some value = 7u8)", some(7)),
         (
-            "Option(U8)",
-            "Option.none()",
+            "(Option U8)",
+            "(Option.none)",
             Value::Variant {
                 case: "none".into(),
                 fields: vec![],
             },
         ),
         (
-            "List(Str)",
+            "(List Str)",
             "[\"a\" \"b\"]",
             Value::List(vec![Value::Str("a".into()), Value::Str("b".into())]),
         ),
@@ -416,13 +416,13 @@ fn the_values_of_earlier_steps_pass_through_a_generic_call() {
         };
         let source = format!(
             "{imports}
-            fn id(T) takes {{x: T}} returns r: T do return x endfn
-            fn hold(T) takes {{x: T}} returns r: (List T) do return [(id x) x] endfn
-            fn twice(T) takes {{x: T}} returns r: (List (List T)) do
+            fn id {{x: T}} r: T generic {{T}} do return x endfn
+            fn hold {{x: T}} r: (List T) generic {{T}} do return [(id x) x] endfn
+            fn twice {{x: T}} r: (List (List T)) generic {{T}} do
               return (hold (hold x))
             endfn
-            fn sample returns r: (List (List {ty})) do
-              let x: {ty} be {expr} endlet
+            fn sample {{}} r: (List (List {ty})) do
+              let x: {ty} = {expr}
               return (twice (id x))
             endfn"
         );
@@ -438,7 +438,7 @@ fn the_values_of_earlier_steps_pass_through_a_generic_call() {
 /// operand, then the default the callee declares.
 #[test]
 fn a_generic_call_with_a_default_passes_the_descriptor_first() {
-    let source = "fn pick(T) {x: T n: U8 = 3u8} r: (List T) do
+    let source = "fn pick {x: T n: U8 = 3u8} r: (List T) generic {T} do
           if (Equatable.equal n 3u8) do return [x] else return [] endif
         endfn
         fn sample {} r: (List Str) do return (pick \"a\") endfn";
@@ -490,32 +490,33 @@ fn receivers(function: &Function) -> Vec<(Slot, u32)> {
 /// in a declared one.
 #[test]
 fn a_field_read_of_a_parameter_reads_the_slot_after_the_descriptors() {
-    const READS: &str = "type Box(T) of {label: Str item: T} endtype
-        fn item(T) takes {box: (Box T)} returns r: T do return box.item endfn
-        fn second(T U) takes {first: T pair: {a: U b: T}} returns r: U do
+    const READS: &str = "type Box = {label: Str item: T} generic {T} endtype
+        fn item {box: (Box T)} r: T generic {T} do return box.item endfn
+        fn second {first: T pair: {a: U b: T}} r: U generic {T U} do
           return pair.a
         endfn
-        fn last(T U) takes {first: T pair: {a: U b: T}} returns r: T do
+        fn last {first: T pair: {a: U b: T}} r: T generic {T U} do
           return pair.b
         endfn";
     let text = |value: &str| Value::Str(value.to_owned());
     let item = ("item", 2, (Slot(1), 1));
-    let pair = "(\"x\" {a: 9u8 b: \"y\"})";
+    let pair = "(\"x\" {a = 9u8 b = \"y\"})";
     for (ty, arguments, expected, (name, params, receiver)) in [
         (
             "Str",
-            "(Box(label: \"a\" item: \"warm\"))",
+            "((Box label = \"a\" item = \"warm\"))",
             text("warm"),
             item,
         ),
-        ("U8", "(Box(label: \"b\" item: 7u8))", Value::U8(7), item),
+        ("U8", "((Box label = \"b\" item = 7u8))", Value::U8(7), item),
         ("U8", pair, Value::U8(9), ("second", 4, (Slot(3), 0))),
         ("Str", pair, text("y"), ("last", 4, (Slot(3), 1))),
     ] {
         // Only the function the root reaches is lowered.
+        let arguments = &arguments[1..arguments.len() - 1];
         let source = format!(
             "{READS}
-            fn sample {{}} r: {ty} do return {name}{arguments} endfn"
+            fn sample {{}} r: {ty} do return ({name} {arguments}) endfn"
         );
         let program = agrees(&source, expected);
         let function = named(&program, name);

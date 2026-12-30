@@ -41,20 +41,18 @@ Vibra, in the embedded module `@std.builtin`, each as a `type` whose body is
 any other type:
 
 ```vibra
-type List(T) of Intrinsic(@list)
+type List = (Intrinsic @list) generic {T}
   visibility @public
-  fn length
-    takes {items: Self}
-    returns count: U64
+  do fn length
+    {items: Self} count: U64
     visibility @public
     external @compiler
     symbol "list.length"
   endfn
   impl Iter
-    type Item of T endtype
+    do type Item = T
     fn next
-      takes {value: Self}
-      returns step: Option({T Self})
+      {value: Self} step: (Option {T Self})
       external @compiler
       symbol "list.next"
     endfn
@@ -243,24 +241,20 @@ converts to `Fn({R} Bool)` under
 operand's guards and calls state their obligations for the type.
 
 ```vibra
-type Percent of U8
-  where fn
-    takes {value: U8}
-    returns valid: Bool
+type Percent = U8
+  invariant lambda {value: U8} valid: Bool
     do
-      return Ordered.lessOrEqual(value 100u8)
-  endfn
+      return (Ordered.lessOrEqual value 100u8)
+  endlambda
 endtype
 
-type Port of U16
-  where isUserPort
+type Port = U16
+  invariant isUserPort
 endtype
 
-fn isUserPort
-  takes {value: U16}
-  returns valid: Bool
+fn isUserPort {value: U16} valid: Bool
   do
-    return Ordered.greaterOrEqual(value 1024u16)
+    return (Ordered.greaterOrEqual value 1024u16)
 endfn
 ```
 
@@ -371,19 +365,15 @@ The standard library declares two comparison interfaces in the prelude:
 interface Equatable
   role @equatable
   visibility @public
-  fn equal
-    takes {left: Self right: Self}
-    returns same: Bool
-  endfn
+  do fn equal
+    {left: Self right: Self} same: Bool
 endinterface
 
 interface Ordered
   role @ordered
   visibility @public
-  fn compare
-    takes {left: Self right: Self}
-    returns order: Ordering
-  endfn
+  do fn compare
+    {left: Self right: Self} order: Ordering
 endinterface
 ```
 
@@ -559,12 +549,11 @@ for any other name, an inherited parameter included, is
 `@name.redeclaration` at the later entry, related to the earlier.
 
 ```vibra
-fn first(T)
-  takes {items: List(T)}
-  returns head: Option(T)
+fn first {items: (List T)} head: (Option T)
+  generic {T}
   visibility @public
   do
-    return items(0u64)
+    return (items 0u64)
 endfn
 ```
 
@@ -602,26 +591,26 @@ type position: bare, applied to positional arguments, or applied with the
 labels of [Associated types](#associated-types).
 
 ```vibra
-fn largest(T)
-  takes {items: List(T)}
-  returns largest: Option(T)
-  given {T: Ordered}
+fn largest {items: (List T)} largest: (Option T)
+  generic {T}
+  where T: Ordered
   visibility @public
   do
-    return Iter.fold(
+    return (
+      Iter.fold
       items
-      Option.none()
-      fn
-        takes {best: Option(T) item: T}
-        returns next: Option(T)
+      (Option.none)
+      lambda {best: (Option T) item: T} next: (Option T)
         do
           match best
-            case Option.none()
-              return Option.some(value: item)
-            case Option.some(value: current)
-              return Option.some(value: Ordered.max(current item))
+            case (Option.none) do
+              return (Option.some value = item)
+            endcase
+            case (Option.some value = current) do
+              return (Option.some value = (Ordered.max current item))
+            endcase
           endmatch
-      endfn
+      endlambda
     )
 endfn
 ```
@@ -881,21 +870,23 @@ interface `Iter` of [Iteration](#iteration) declares the associated type
 `Item`; `Once` below implements it:
 
 ```vibra
-type Once of Option(U8)
-  impl Iter
-    type Item of U8 endtype
-    fn next
-      takes {value: Self}
-      returns step: Option({Item Self})
+type Once = (Option U8)
+  do
+    impl Iter
       do
-        match value
-          case Once(Option.some(value: item))
-            return Option.some(value: {item Once(Option.none())})
-          case Once(Option.none())
-            return Option.none()
-        endmatch
-    endfn
-  endimpl
+        type Item = U8
+        fn next {value: Self} step: (Option {Item Self})
+          do
+            match value
+              case (Once (Option.some value = item)) do
+                return (Option.some value = {item (Once (Option.none))})
+              endcase
+              case (Once (Option.none)) do
+                return (Option.none)
+              endcase
+            endmatch
+        endfn
+    endimpl
 endtype
 ```
 
@@ -1099,11 +1090,9 @@ recursive `proc` over `Iter.next`.
 interface Iter
   role @iter
   visibility @public
-  type Item endtype
+  do type Item
   fn next
-    takes {value: Self}
-    returns step: Option({Item Self})
-  endfn
+    {value: Self} step: (Option {Item Self})
 endinterface
 ```
 
@@ -1129,27 +1118,28 @@ its callback or count, with a nested `impl Iter` that chooses `Item` and
 supplies `next` by calling `Iter.next` on the stored source:
 
 ```vibra
-type FilteredIter(T) of {source: Iter(Item: T) keep: Fn({T} Bool)}
+type FilteredIter = {source: (Iter Item = T) keep: (Fn {T} Bool)}
+  generic {T}
   visibility @public
   representation @private
-  impl Iter
-    type Item of T endtype
-    fn next
-      takes {value: Self}
-      returns step: Option({Item Self})
+  do
+    impl Iter
       do
-        let FilteredIter(source: inner keep: keep) be value endlet
-        let Option.some(value: {item rest}) be Iter.next(inner) else
-          return Option.none()
-        endlet
-        let remainder be FilteredIter(source: rest keep: keep) endlet
-        if keep(item) then
-          return Option.some(value: {item remainder})
-        else
-          return Iter.next(remainder)
-        endif
-    endfn
-  endimpl
+        type Item = T
+        fn next {value: Self} step: (Option {Item Self})
+          do
+            let (FilteredIter source = inner keep = keep) = value
+            let (Option.some value = {item rest}) = (Iter.next inner) otherwise
+              return (Option.none)
+            endlet
+            let remainder = (FilteredIter source = rest keep = keep)
+            if (keep item) do
+              return (Option.some value = {item remainder})
+            else
+              return (Iter.next remainder)
+            endif
+        endfn
+    endimpl
 endtype
 ```
 
@@ -1302,8 +1292,8 @@ enclosing carrier, so a destination-dispatched operand needs no extra
 annotation:
 
 ```vibra
-let port: U16 be try TryFrom.convert(text) endlet
-let other be if quick then 80u16 else try TryFrom.convert(text) endif endlet
+let port: U16 = try (TryFrom.convert text)
+let other = if quick do 80u16 else try (TryFrom.convert text) endif
 ```
 
 A `try` with no expected type checks its operand with none.
@@ -1556,21 +1546,19 @@ declares two interfaces, generic over the source and implemented on the
 destination:
 
 ```vibra
-interface From(Source)
+interface From
+  generic {Source}
   visibility @public
-  fn convert
-    takes {value: Source}
-    returns converted: Self
-  endfn
+  do
+    fn convert {value: Source} converted: Self
 endinterface
 
-interface TryFrom(Source)
+interface TryFrom
+  generic {Source}
   visibility @public
-  type Error endtype
-  fn convert
-    takes {value: Source}
-    returns converted: Result(Self Error)
-  endfn
+  do
+    type Error
+    fn convert {value: Source} converted: (Result Self Error)
 endinterface
 ```
 

@@ -2,22 +2,19 @@ type Row = {key: Str amount: I32}
   visibility @public
 endtype
 
-fn indexRows
-  {rows: (List Row)} index: (Dict Str I32)
+fn indexRows {rows: (List Row)} index: (Dict Str I32)
   visibility @public
   do
     return (From.convert (Iter.collect (Iter.map rows pairOf)))
 endfn
 
-fn pairOf
-  {row: Row} pair: {Str I32}
+fn pairOf {row: Row} pair: {Str I32}
   do
     let (Row key = key amount = amount) = row
     return {key amount}
 endfn
 
-fn latest
-  {rows: (List Row) key: Str} amount: (Option I32)
+fn latest {rows: (List Row) key: Str} amount: (Option I32)
   visibility @public
   do
     return ((indexRows rows) key)

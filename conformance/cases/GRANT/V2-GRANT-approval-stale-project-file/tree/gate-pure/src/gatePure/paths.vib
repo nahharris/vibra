@@ -1,7 +1,6 @@
 use @gatePure.errors.GateError
 
-fn noteName
-  {file: Str} name: (Result Str GateError)
+fn noteName {file: Str} name: (Result Str GateError)
   visibility @public
   do
     let length = (Str.length file)
@@ -23,8 +22,7 @@ fn noteName
     return (Result.ok value = stem)
 endfn
 
-fn logName
-  {name: Str} file: Str
+fn logName {name: Str} file: Str
   visibility @public
   do
     return (Str.concat name ".log")

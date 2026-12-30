@@ -386,8 +386,14 @@ Members default to private. Cases and fields have the type's access.
 
 ```vibra
 type Celsius = F64
-type User = {name: Str id: UserId} visibility @public endtype
-type Lookup = enum {found: {value: T} missing: {}} generic {T} endtype
+
+type User = {name: Str id: UserId}
+  visibility @public
+endtype
+
+type Lookup = enum {found: {value: T} missing: {}}
+  generic {T}
+endtype
 ```
 
 ### `interface`
@@ -422,17 +428,19 @@ interface, where its operand names the type. The parent supplies the other
 half of the pair.
 
 ```vibra
-type User = {name: Str id: UserId} do
-  fn nameLength {user: Self} length: U64
-    do
-      return (Str.length user.name)
-  endfn
-  impl Printable do
-    fn render {value: Self} text: Str
+type User = {name: Str id: UserId}
+  do
+    fn nameLength {user: Self} length: U64
       do
-        return value.name
+        return (Str.length user.name)
     endfn
-  endimpl
+    impl Printable
+      do
+        fn render {value: Self} text: Str
+          do
+            return value.name
+        endfn
+    endimpl
 endtype
 ```
 
@@ -484,7 +492,8 @@ is an obligation the checker MUST discharge statically, and a guard with
 fn validate {known: Bool enabled: Bool = true} status: Str
   requires known else "unknown" endrequires
   requires enabled else "disabled" endrequires
-  do return "ok"
+  do
+    return "ok"
 endfn
 ```
 

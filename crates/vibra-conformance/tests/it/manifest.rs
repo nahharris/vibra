@@ -836,13 +836,13 @@ fn the_target_run_observation_is_compared_without_failure_messages() {
     };
     edit(
         "V2-RUNTIME-run-required-refused",
-        "message: \"the directory /missing is absent\"",
-        "message: \"another text for a person\"",
+        "message = \"the directory /missing is absent\"",
+        "message = \"another text for a person\"",
     );
     for (id, status) in statuses() {
         assert_eq!(status, CaseStatus::Passed, "{id}");
     }
-    edit("V2-RUNTIME-run-hello", "values: [104u8", "values: [105u8");
+    edit("V2-RUNTIME-run-hello", "values = [104u8", "values = [105u8");
     let statuses = statuses();
     assert!(
         statuses

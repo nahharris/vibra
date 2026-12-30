@@ -15,7 +15,7 @@ use crate::generics::{descriptors, interned, named, resolved};
 use crate::source::{agrees, compare};
 use crate::support::{LIMIT, Refusing, checked, lowered};
 
-const WRAP: &str = "fn wrap(T) {x: T} r: (List T) do return [x] endfn";
+const WRAP: &str = "fn wrap {x: T} r: (List T) generic {T} do return [x] endfn";
 
 fn list(items: Vec<Value>) -> Value {
     Value::List(items)
@@ -129,7 +129,7 @@ fn awaited(program: &Program, expected: &Value) -> u64 {
 #[test]
 fn a_module_function_as_a_value_is_called_through_its_wrapper() {
     let source = "fn pair {x: U8} r: (List U8) do return [x x] endfn
-        fn apply takes {f: (Fn {U8} (List U8)) v: U8} returns r: (List U8) do
+        fn apply {f: (Fn {U8} (List U8)) v: U8} r: (List U8) do
           return (f v)
         endfn
         fn sample {} r: (List U8) do return (apply pair 7u8) endfn";
@@ -180,14 +180,14 @@ fn a_module_function_as_a_value_is_called_through_its_wrapper() {
 /// at every type.
 #[test]
 fn a_function_value_of_a_generic_function_holds_the_descriptor_of_its_argument() {
-    let source = "fn id(T) {x: T} r: T do return x endfn
-        fn apply takes {f: (Fn {U8} U8) v: U8} returns r: U8 do return (f v) endfn
-        fn applyText takes {f: (Fn {Str} Str) v: Str} returns r: Str do
+    let source = "fn id {x: T} r: T generic {T} do return x endfn
+        fn apply {f: (Fn {U8} U8) v: U8} r: U8 do return (f v) endfn
+        fn applyText {f: (Fn {Str} Str) v: Str} r: Str do
           return (f v)
         endfn
         fn text {} r: Str do return (applyText id \"warm\") endfn
-        fn sample returns r: U8 do
-          let _ be (text) endlet
+        fn sample {} r: U8 do
+          let _ = (text)
           return (apply id 7u8)
         endfn";
     let program = agrees(source, Value::U8(7));
@@ -246,11 +246,11 @@ fn a_function_value_of_a_generic_function_holds_the_descriptor_of_its_argument()
 fn a_closure_that_outlives_its_generic_creator_instantiates_with_its_argument() {
     let source = format!(
         "{WRAP}
-        fn make(T) takes {{x: T}} returns f: (Fn {{}} (List (List T))) do
-          return lambda returns r: (List (List T)) do return (wrap (wrap x)) endlambda
+        fn make {{x: T}} f: (Fn {{}} (List (List T))) generic {{T}} do
+          return lambda {{}} r: (List (List T)) do return (wrap (wrap x)) endlambda
         endfn
-        fn sample returns r: (List (List U8)) do
-          let f be (make 7u8) endlet
+        fn sample {{}} r: (List (List U8)) do
+          let f = (make 7u8)
           return (f)
         endfn"
     );
@@ -308,14 +308,14 @@ fn a_closure_that_outlives_its_generic_creator_instantiates_with_its_argument() 
 fn a_closure_of_a_closure_keeps_the_descriptor_of_the_first_creator() {
     let source = format!(
         "{WRAP}
-        fn make(T) takes {{x: T}} returns f: (Fn {{}} (Fn {{}} (List (List T)))) do
-          return lambda returns g: (Fn {{}} (List (List T))) do
-            return lambda returns r: (List (List T)) do return (wrap (wrap x)) endlambda
+        fn make {{x: T}} f: (Fn {{}} (Fn {{}} (List (List T)))) generic {{T}} do
+          return lambda {{}} g: (Fn {{}} (List (List T))) do
+            return lambda {{}} r: (List (List T)) do return (wrap (wrap x)) endlambda
           endlambda
         endfn
-        fn sample returns r: (List (List U8)) do
-          let f be (make 7u8) endlet
-          let g be (f) endlet
+        fn sample {{}} r: (List (List U8)) do
+          let f = (make 7u8)
+          let g = (f)
           return (g)
         endfn"
     );
@@ -346,13 +346,13 @@ fn a_closure_of_a_closure_keeps_the_descriptor_of_the_first_creator() {
 fn a_plan_awaited_twice_instantiates_each_time() {
     let source = format!(
         "{WRAP}
-        proc build(T) takes {{x: T}} returns r: (List (List T)) do
+        proc build {{x: T}} r: (List (List T)) generic {{T}} do
           return (wrap (wrap x))
         endproc
-        proc sample returns r: (List (List (List U8))) do
-          let plan be (build 7u8) endlet
-          let first be await plan endlet
-          let second be await plan endlet
+        proc sample {{}} r: (List (List (List U8))) do
+          let plan = (build 7u8)
+          let first = await plan
+          let second = await plan
           return [first second]
         endproc"
     );
@@ -383,19 +383,19 @@ fn a_plan_awaited_twice_instantiates_each_time() {
 #[test]
 fn a_plan_over_a_procedure_value_calls_the_value_at_each_await() {
     let source = "proc echo {n: U8} r: U8 do return n endproc
-        proc twice takes {p: (Proc {U8} U8) n: U8} returns r: (List U8) do
-          let plan be (p n) endlet
-          let first be await plan endlet
-          let second be await plan endlet
+        proc twice {p: (Proc {U8} U8) n: U8} r: (List U8) do
+          let plan = (p n)
+          let first = await plan
+          let second = await plan
           return [first second]
         endproc
-        proc sample returns r: (List (List U8)) do
-          let k be 4u8 endlet
-          let named be await (twice echo 3u8) endlet
-          let anonymous be await (twice
-            procLambda takes {n: U8} returns r: U8 do return k endprocLambda
+        proc sample {} r: (List (List U8)) do
+          let k = 4u8
+          let named = await (twice echo 3u8)
+          let anonymous = await (twice
+            procLambda {n: U8} r: U8 do return k endprocLambda
             9u8
-          ) endlet
+          )
           return [named anonymous]
         endproc";
     let program = lowered(&checked(source).1);
@@ -443,8 +443,8 @@ fn a_plan_over_a_procedure_value_calls_the_value_at_each_await() {
 #[test]
 fn the_callee_of_an_indirect_call_is_evaluated_once_before_its_operands() {
     let source = "fn pair {x: U8} r: (List U8) do return [x x] endfn
-        fn pick returns f: (Fn {U8} (List U8)) do return pair endfn
-        fn operand returns r: U8 do return 7u8 endfn
+        fn pick {} f: (Fn {U8} (List U8)) do return pair endfn
+        fn operand {} r: U8 do return 7u8 endfn
         fn sample {} r: (List U8) do return ((pick) (operand)) endfn";
     let program = agrees(source, bytes(&[7, 7]));
     let sample = named(&program, "sample");
@@ -485,7 +485,7 @@ fn the_callee_of_an_indirect_call_is_evaluated_once_before_its_operands() {
     );
 }
 
-const ID: &str = "fn id(T) {x: T} r: T do return x endfn";
+const ID: &str = "fn id {x: T} r: T generic {T} do return x endfn";
 
 /// Guide 25, work item 3 (step 24, Q2): an omitted default that names a
 /// generic function as a value is written in the terms of its callee and
@@ -498,12 +498,12 @@ fn a_default_that_names_a_generic_function_is_lowered_at_the_type_arguments_of_t
  {
     let source = format!(
         "{ID}
-        fn pick(T) takes {{v: T}} labelled {{f: (Fn {{T}} T) be id}} returns r: T do
+        fn pick {{v: T f: (Fn {{T}} T) = id}} r: T generic {{T}} do
           return (f v)
         endfn
-        fn outer(U) takes {{v: U}} returns r: (List U) do return (pick [v]) endfn
-        fn sample returns r: (List U8) do
-          let _ be (pick 1u8) endlet
+        fn outer {{v: U}} r: (List U) generic {{U}} do return (pick [v]) endfn
+        fn sample {{}} r: (List U8) do
+          let _ = (pick 1u8)
           return (outer 7u8)
         endfn"
     );
@@ -543,18 +543,16 @@ fn a_default_that_names_a_generic_function_is_lowered_at_the_type_arguments_of_t
 fn a_default_that_is_an_anonymous_callable_captures_the_type_arguments_of_the_call() {
     let source = format!(
         "{WRAP}
-        fn pick(T) takes {{v: T}}
-          labelled {{f: (Fn {{T}} List(T)) be fn takes {{x: T}} returns r: List(T) do
-            return wrap(x)
-          endfn}}
-          returns r: (List T) do
+        fn pick {{v: T f: (Fn {{T}} (List T)) = lambda {{x: T}} r: (List T) do
+            return (wrap x)
+          endlambda}} r: (List T) generic {{T}} do
           return (f v)
         endfn
-        fn outer(U) takes {{v: U}} returns r: (List (List U)) do
+        fn outer {{v: U}} r: (List (List U)) generic {{U}} do
           return (pick [v])
         endfn
-        fn sample returns r: (List (List U8)) do
-          let _ be (pick 1u8) endlet
+        fn sample {{}} r: (List (List U8)) do
+          let _ = (pick 1u8)
           return (outer 7u8)
         endfn"
     );
@@ -582,26 +580,25 @@ fn a_call_of_a_value_fills_only_omitted_labels() {
     let source = |call: &str| {
         format!(
             "fn sample {{}} r: U8 do
-              let f be fn takes {{x: U8}} labelled {{s: U8 be 1u8}} returns r: U8 do
+              let f = lambda {{x: U8 s: U8 = 1u8}} r: U8 do
                 return s
-              endfn endlet
+              endlambda
               return {call}
             endfn"
         )
     };
-    agrees(&source("f(2u8 s: 3u8)"), Value::U8(3));
-    agrees(&source("f(2u8)"), Value::U8(1));
+    agrees(&source("(f 2u8 s = 3u8)"), Value::U8(3));
+    agrees(&source("(f 2u8)"), Value::U8(1));
 }
 
 #[test]
 fn indirect_defaults_run_once_in_label_order_after_written_operands() {
     let source =
-        "fn gather takes {x: U8} labelled {z: U8 be 7u8 a: U8 be 2u8 b: U8 be 3u8}
-          returns r: (List U8) do return [x a b z] endfn
-        fn pick returns f: (Fn {U8 a: U8 b: U8 z: U8} (List U8)) do return gather endfn
-        fn last returns r: U8 do return 9u8 endfn
-        fn first returns r: U8 do return 1u8 endfn
-        fn sample {} r: (List U8) do return ((pick) z = (last) (first)) endfn";
+        "fn gather {x: U8 z: U8 = 7u8 a: U8 = 2u8 b: U8 = 3u8} r: (List U8) do return [x a b z] endfn
+        fn pick {} f: (Fn {U8 a: U8 b: U8 z: U8} (List U8)) do return gather endfn
+        fn last {} r: U8 do return 9u8 endfn
+        fn first {} r: U8 do return 1u8 endfn
+        fn sample {} r: (List U8) do return ((pick) (first) z = (last)) endfn";
     let program = agrees(source, bytes(&[1, 2, 3, 9]));
     for quota in [1, UNBOUNDED] {
         let ran = crate::support::stepped(&program, quota);
@@ -615,8 +612,8 @@ fn indirect_defaults_run_once_in_label_order_after_written_operands() {
             [
                 "sample",
                 "pick",
-                "last",
                 "first",
+                "last",
                 "pick default a",
                 "pick default b",
                 "gather as a value",
@@ -631,11 +628,11 @@ fn an_indirect_default_uses_the_selected_generic_descriptors() {
     agrees(
         &format!(
             "{ID}
-        fn pick(T) takes {{x: T}} labelled {{f: (Fn {{T}} T) be id}} returns r: T do
+        fn pick {{x: T f: (Fn {{T}} T) = id}} r: T generic {{T}} do
           return (f x)
         endfn
-        fn outer(U) takes {{x: U}} returns r: (List U) do
-          let g: (Fn {{List(U) f: (Fn {{List(U)}} List(U))}} (List U)) be pick endlet
+        fn outer {{x: U}} r: (List U) generic {{U}} do
+          let g: (Fn {{(List U) f: (Fn {{(List U)}} (List U))}} (List U)) = pick
           return (g [x])
         endfn
         fn sample {{}} r: (List U8) do return (outer 7u8) endfn"
@@ -647,14 +644,14 @@ fn an_indirect_default_uses_the_selected_generic_descriptors() {
 #[test]
 fn an_early_return_drops_the_held_callee_and_skips_later_arguments() {
     let source = "fn stop {} r: (Option U8) do return (Option.none) endfn
-        fn spin returns r: U8 do return (spin) endfn
-        fn sample returns r: (Option U8) do
-          let k be [3u8] endlet
-          let f be lambda takes {x: U8 y: U8} labelled {z: U8 be 4u8} returns r: (Option U8) do
-            let _ be k endlet
+        fn spin {} r: U8 do return (spin) endfn
+        fn sample {} r: (Option U8) do
+          let k = [3u8]
+          let f = lambda {x: U8 y: U8 z: U8 = 4u8} r: (Option U8) do
+            let _ = k
             return (Option.some value = x)
-          endlambda endlet
-          return (f z = 9u8 try (stop) (spin))
+          endlambda
+          return (f try (stop) (spin) z = 9u8)
         endfn";
     agrees(
         source,

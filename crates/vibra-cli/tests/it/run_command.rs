@@ -115,7 +115,7 @@ const ECHO: &str = "use @std.env.EnvReadArgs\n\nuse @std.io.StdoutText\n\n\
     return (Str.concat (Str.concat text item) \"\\n\")\n      endlambda\n    )\nendfn\n\n\
     proc main\n  {args: EnvReadArgs out: StdoutText} code: ExitCode\n  \
     performs {EnvReadArgs StdoutText}\n  do\n    \
-    let (Result.ok value = items) be await (EnvReadArgs.read args) else\n      \
+    let (Result.ok value = items) = await (EnvReadArgs.read args) otherwise\n      \
     return (ExitCode 1u8)\n    endlet\n    \
     let _ = await (StdoutText.write out (lines items))\n    \
     return (ExitCode 0u8)\nendproc\n";
@@ -473,7 +473,7 @@ const READ_FOUR: &str = "use @std.io.StdinText\n\nuse @std.io.StdoutText\n\n\
     use @std.process.ExitCode\n\n\
     proc main\n  {input: StdinText out: StdoutText} code: ExitCode\n  \
     performs {StdinText StdoutText}\n  do\n    \
-    let (Result.ok value = text) be await (StdinText.read input 4u64) else\n      \
+    let (Result.ok value = text) = await (StdinText.read input 4u64) otherwise\n      \
     return (ExitCode 1u8)\n    endlet\n    \
     let _ = await (StdoutText.write out text)\n    \
     return (ExitCode 0u8)\nendproc\n";

@@ -981,7 +981,7 @@ impl<'t> Level<'t> {
                 self.push_diagnostic(
                     DiagnosticCode::SyntaxInvalidSection,
                     span,
-                    "a `let` admits only `be`, and a module value `visibility` and `doc`",
+                    "only module bindings accept `visibility` and `doc` clauses",
                 );
                 out.push(Slot::Ready(error_node(region)));
             }
@@ -1171,15 +1171,15 @@ const fn construct_role(role: Role) -> Option<(SyntaxKind, &'static str)> {
         ),
         Role::ModuleLet => (
             SyntaxKind::ModuleLet,
-            "a module value is `let name: Type`, its `visibility` and `doc`, `be` and one expression, and `endlet`",
+            "a module value is `let name: Type = expression`, followed by `endlet` only when visibility or documentation clauses are present",
         ),
         Role::Let => (
             SyntaxKind::Let,
-            "a `let` is `let pattern [: Type] = expression [else body]`",
+            "a `let` is `let pattern [: Type] = expression [otherwise body endlet]`",
         ),
         Role::If => (
             SyntaxKind::If,
-            "an `if` is `if condition do body {elseif condition do body} [else body] endif`",
+            "an `if` is `if condition do body {elseif condition do body} [otherwise body endlet] endif`",
         ),
         Role::Match => (
             SyntaxKind::Match,

@@ -1,5 +1,4 @@
-type RangeError
-  = enum {invalid: {}}
+type RangeError = enum {invalid: {}}
   visibility @public
 endtype
 
@@ -8,45 +7,44 @@ type Range = {low: I32 high: I32}
   visibility @public
 endtype
 
-fn orderedRange
-  {bounds: {low: I32 high: I32}} ok: Bool
+fn orderedRange {bounds: {low: I32 high: I32}} ok: Bool
   do
     return (Ordered.lessOrEqual bounds.low bounds.high)
 endfn
 
 let reversed: (Result Range RangeError) = (Range low = 5i32 high = 2i32)
 
-fn makeRange
-  {low: I32 high: I32} made: (Result Range RangeError)
+fn makeRange {low: I32 high: I32} made: (Result Range RangeError)
   visibility @public
   do
     return (Range low = low high = high)
 endfn
 
-fn span
-  {range: Range} width: I32
+fn span {range: Range} width: I32
   visibility @public
   do
     let (Range low = low high = high) = range
     return (I32.sub high low)
 endfn
 
-fn spanOr
-  {low: I32 high: I32 fallback: I32} width: I32
+fn spanOr {low: I32 high: I32 fallback: I32} width: I32
   visibility @public
   do
-    let (Result.ok value = range) = (makeRange low high) otherwise return fallback endlet
+    let (Result.ok value = range) = (makeRange low high) otherwise
+      return fallback
+    endlet
     return (span range)
 endfn
 
-fn reversedSpanOr
-  {fallback: I32} width: I32
+fn reversedSpanOr {fallback: I32} width: I32
   visibility @public
   do
     return match reversed
       case (Result.ok value = range) do
-        (span range) endcase
+        (span range)
+      endcase
       case (Result.err error = _) do
-        fallback endcase
+        fallback
+      endcase
     endmatch
 endfn

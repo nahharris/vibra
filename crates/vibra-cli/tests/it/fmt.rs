@@ -7,8 +7,7 @@ use serde_json::json;
 use crate::support::{LIBRARY, TempDir, envelope_in, run_in};
 
 const MESSY: &str = "fn  id {x:I32} r:I32 do return x endfn";
-const CANONICAL: &str =
-    "fn id {x: I32} r: I32\n  do\n    return x\nendfn\n";
+const CANONICAL: &str = "fn id {x: I32} r: I32\n  do\n    return x\nendfn\n";
 
 fn messy_project(label: &str) -> TempDir {
     TempDir::project(label, LIBRARY, &[("src/app/main.vib", MESSY)])
@@ -94,11 +93,11 @@ fn fmt_write_is_refused_by_a_semantic_error() {
     assert_eq!(diagnostic["code"], "@type.mismatch");
     // The span is in the planned text: `"a"` on line 4.
     assert_eq!(diagnostic["primarySpan"]["sourceId"], "src/app/main.vib");
-    assert_eq!(diagnostic["primarySpan"]["start"], 38);
-    assert_eq!(diagnostic["primarySpan"]["end"], 41);
+    assert_eq!(diagnostic["primarySpan"]["start"], 31);
+    assert_eq!(diagnostic["primarySpan"]["end"], 34);
     assert_eq!(
         diagnostic["primarySpan"]["startPosition"],
-        json!({"line": 4, "column": 12})
+        json!({"line": 3, "column": 12})
     );
     assert_eq!(root.read("src/app/main.vib"), source);
 }

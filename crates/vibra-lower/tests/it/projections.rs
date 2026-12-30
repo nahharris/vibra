@@ -40,15 +40,15 @@ fn reads(source: &str, expected: Value) -> Program {
 #[test]
 fn a_declared_field_is_the_cell_of_its_declaration() {
     let source = "
-        type User of {name: Str id: U8} endtype
-        fn sample returns r: Str do
+        type User = {name: Str id: U8}
+        fn sample {} r: Str do
           return (User id = 1u8 name = \"Ada\").name
         endfn";
     let program = reads(source, Value::Str("Ada".to_owned()));
     assert_eq!(indices(&program), [0]);
     let id = "
-        type User of {name: Str id: U8} endtype
-        fn sample returns r: U8 do
+        type User = {name: Str id: U8}
+        fn sample {} r: U8 do
           return (User id = 1u8 name = \"Ada\").id
         endfn";
     assert_eq!(indices(&reads(id, Value::U8(1))), [1]);
@@ -59,13 +59,13 @@ fn a_declared_field_is_the_cell_of_its_declaration() {
 #[test]
 fn a_structural_field_is_the_cell_of_its_canonical_name() {
     let source = "
-        fn sample returns r: Str do
+        fn sample {} r: Str do
           return {b = \"x\" a = 1u8}.b
         endfn";
     let program = reads(source, Value::Str("x".to_owned()));
     assert_eq!(indices(&program), [1]);
     let first = "
-        fn sample returns r: U8 do
+        fn sample {} r: U8 do
           return {b = \"x\" a = 1u8}.a
         endfn";
     assert_eq!(indices(&reads(first, Value::U8(1))), [0]);
@@ -76,23 +76,23 @@ fn a_structural_field_is_the_cell_of_its_canonical_name() {
 #[test]
 fn a_field_is_read_from_a_call_a_binding_and_a_nested_record() {
     let call = "
-        type User of {name: Str} endtype
+        type User = {name: Str}
         fn make {} r: User do return (User name = \"Ada\") endfn
         fn sample {} r: Str do return (make).name endfn";
     reads(call, Value::Str("Ada".to_owned()));
 
     let bound = "
-        type User of {name: Str} endtype
-        fn sample returns r: Str do
-          let user be (User name = \"Ada\") endlet
+        type User = {name: Str}
+        fn sample {} r: Str do
+          let user = (User name = \"Ada\")
           return user.name
         endfn";
     reads(bound, Value::Str("Ada".to_owned()));
 
     let nested = "
-        type Inner of {city: Str} endtype
-        type Outer of {inner: Inner} endtype
-        fn sample returns r: Str do
+        type Inner = {city: Str}
+        type Outer = {inner: Inner}
+        fn sample {} r: Str do
           return (Outer inner = (Inner city = \"York\")).inner.city
         endfn";
     let program = reads(nested, Value::Str("York".to_owned()));
@@ -104,19 +104,19 @@ fn a_field_is_read_from_a_call_a_binding_and_a_nested_record() {
 #[test]
 fn a_projected_value_outlives_its_container_and_aliases_twice() {
     let temporary = "
-        type User of {name: Str} endtype
-        fn take takes {s: Str} returns r: Str do return s endfn
-        fn sample returns r: Str do
+        type User = {name: Str}
+        fn take {s: Str} r: Str do return s endfn
+        fn sample {} r: Str do
           return (take (User name = \"held\").name)
         endfn";
     reads(temporary, Value::Str("held".to_owned()));
 
     let twice = "
-        type User of {name: Str} endtype
-        fn sample returns r: Str do
-          let user be (User name = \"Ada\") endlet
-          let first be user.name endlet
-          let second be user.name endlet
+        type User = {name: Str}
+        fn sample {} r: Str do
+          let user = (User name = \"Ada\")
+          let first = user.name
+          let second = user.name
           return first
         endfn";
     let program = reads(twice, Value::Str("Ada".to_owned()));
@@ -129,16 +129,16 @@ fn a_projected_value_outlives_its_container_and_aliases_twice() {
 #[test]
 fn a_projected_scalar_is_used_where_its_class_is_required() {
     let branch = "
-        type Flag of {on: Bool} endtype
-        fn sample returns r: U8 do
+        type Flag = {on: Bool}
+        fn sample {} r: U8 do
           return if (Flag on = (Bool.true)).on do 1u8 else 0u8 endif
         endfn";
     reads(branch, Value::U8(1));
 
     let passed = "
-        type Count of {n: U8} endtype
-        fn take takes {n: U8} returns r: U8 do return n endfn
-        fn sample returns r: U8 do
+        type Count = {n: U8}
+        fn take {n: U8} r: U8 do return n endfn
+        fn sample {} r: U8 do
           return (take (Count n = 7u8).n)
         endfn";
     reads(passed, Value::U8(7));
@@ -148,8 +148,8 @@ fn a_projected_scalar_is_used_where_its_class_is_required() {
 #[test]
 fn a_generic_record_projects_the_instantiated_field() {
     let source = "
-        type Box(T) of {item: T} endtype
-        fn sample returns r: Str do
+        type Box = {item: T} generic {T} endtype
+        fn sample {} r: Str do
           return (Box item = \"kept\").item
         endfn";
     reads(source, Value::Str("kept".to_owned()));
@@ -164,8 +164,8 @@ fn field_reads_are_in_the_slice_and_the_residue_stays_refused() {
     assert!(form::REFUSED.contains(&form::OTHER_PATTERN));
 
     let missing = "
-        type User of {name: Str} endtype
-        fn sample returns r: Str do
+        type User = {name: Str}
+        fn sample {} r: Str do
           return (User name = \"Ada\").id
         endfn";
     let diagnostics = refused_by_checker(missing);
@@ -176,7 +176,7 @@ fn field_reads_are_in_the_slice_and_the_residue_stays_refused() {
     );
 
     let converted = "
-        fn sample returns r: U8 do
+        fn sample {} r: U8 do
           $REFUSED
           return 1u8
         endfn";
@@ -187,7 +187,7 @@ fn field_reads_are_in_the_slice_and_the_residue_stays_refused() {
 #[test]
 fn the_receiver_of_a_field_read_is_evaluated_once() {
     let source = "
-        type User of {name: Str} endtype
+        type User = {name: Str}
         fn mark {} r: User do return (User name = \"once\") endfn
         fn sample {} r: Str do return (mark).name endfn";
     let program = reads(source, Value::Str("once".to_owned()));

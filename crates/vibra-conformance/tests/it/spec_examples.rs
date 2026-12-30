@@ -115,9 +115,8 @@ const FORM: DiagnosticCode = DiagnosticCode::SyntaxInvalidForm;
 /// `vibra` and `vibon` fence reads with no diagnostic and is already in the
 /// canonical format.
 const READINGS: &[Row] = &[
-    // An anonymous `fn`, an expression: as a top-level form it has no name,
-    // and its `takes` and `returns` sections stand where the name belongs.
-    row(SOURCE, 6, Reading::Rejected(&[FORM, FORM])),
+    // A local lambda binding lacks the type required at module scope.
+    row(SOURCE, 6, Reading::Rejected(&[FORM])),
     // The `addChecked` excerpt of `@std.builtin`.
     row(SOURCE, 7, Reading::StandardLibrary),
     // Construction expressions, one run of tokens that opens no form.
@@ -295,7 +294,7 @@ fn every_fenced_block_of_the_specification_is_read() {
 #[test]
 fn the_scanner_tracks_tilde_fences_and_matching_delimiters() {
     let markdown =
-        "# Example\n~~~vibon\n{text: \"value\"}\n```\n~~~\n\n```vibra\nuse @a\n```\n";
+        "# Example\n~~~vibon\n{text = \"value\"}\n```\n~~~\n\n```vibra\nuse @a\n```\n";
     let found = fences(markdown);
     assert_eq!(found.len(), 2);
     assert_eq!(found[0].info, "vibon");

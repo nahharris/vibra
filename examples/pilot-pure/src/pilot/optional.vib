@@ -1,31 +1,31 @@
-fn mapOptional
-  {item: (Option A) f: (Fn {A} B)} mapped: (Option B) generic {A B}
+fn mapOptional {item: (Option A) f: (Fn {A} B)} mapped: (Option B)
+  generic {A B}
   visibility @public
   do
     return match item
       case (Option.some value = value) do
-        (Option.some value = (f value)) endcase
+        (Option.some value = (f value))
+      endcase
       case (Option.none) do
-        (Option.none) endcase
+        (Option.none)
+      endcase
     endmatch
 endfn
 
-fn clampPositive
-  {value: I32} clamped: I32
+fn clampPositive {value: I32} clamped: I32
   requires (Ordered.greater value 0i32) else 0i32 endrequires
   visibility @public
   do
     return value
 endfn
 
-fn adjust
-  {item: (Option I32) offset: I32} adjusted: (Option I32)
+fn adjust {item: (Option I32) offset: I32} adjusted: (Option I32)
   visibility @public
   do
-    return (mapOptional
+    return (
+      mapOptional
       item
-      lambda
-        {value: I32} next: I32
+      lambda {value: I32} next: I32
         do
           return (I32.add (clampPositive value) offset)
       endlambda

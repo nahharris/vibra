@@ -140,12 +140,10 @@ fn a_discharge_stopped_by_its_limit_names_compile_time_reductions() {
     for level in 1..=30 {
         let below = level - 1;
         chain.push_str(&format!(
-            "fn f{level} {{x: I32}} r: Bool do return (Bool.and f({below} x) f({below} x)) endfn\n"
+            "fn f{level} {{x: I32}} r: Bool do return (Bool.and (f{below} x) (f{below} x)) endfn\n"
         ));
     }
-    chain.push_str(
-        "fn heavy {n: I32} r: I32 requires (f30 n) do return n endfn\n",
-    );
+    chain.push_str("fn heavy {n: I32} r: I32 requires (f30 n) do return n endfn\n");
     let tree = TempDir::project(
         "eval-cli-discharge",
         LIBRARY,
@@ -157,11 +155,11 @@ fn a_discharge_stopped_by_its_limit_names_compile_time_reductions() {
     assert_eq!(document["status"], "unknown");
     assert_eq!(codes(&document), ["@tool.limitExceeded"]);
     let start =
-        chain.find("requires f30(n)").expect("the predicate") + "requires ".len();
+        chain.find("requires (f30 n)").expect("the predicate") + "requires ".len();
     let span = &document["diagnostics"][0]["primarySpan"];
     assert_eq!(span["sourceId"], "src/app/heavy.vib");
     assert_eq!(span["start"], start);
-    assert_eq!(span["end"], start + "f30(n)".len());
+    assert_eq!(span["end"], start + "(f30 n)".len());
     assert_eq!(
         document["limits"]["reached"],
         json!(["compileTimeReductions"])
@@ -193,10 +191,7 @@ fn a_workspace_that_does_not_check_is_diagnostics() {
         LIBRARY,
         &[
             ("src/app/math.vib", MATH),
-            (
-                "src/app/bad.vib",
-                "fn bad {} r: I32 do return true endfn\n",
-            ),
+            ("src/app/bad.vib", "fn bad {} r: I32 do return true endfn\n"),
         ],
     );
     let (code, document) = eval(&tree, "@app.math.double", &[&int(1)]);
@@ -230,12 +225,11 @@ fn the_human_report_writes_the_value() {
 /// `g19` once; `Slow17`, whose invariant calls `g17`; and `one17`,
 /// `three17`, and `four17`, which take one, three, and four of it.
 fn slow_module() -> String {
-    let mut text = String::from(
-        "fn g0 {n: I32} r: Bool do return (Ordered.less 0i32 n) endfn\n",
-    );
+    let mut text =
+        String::from("fn g0 {n: I32} r: Bool do return (Ordered.less 0i32 n) endfn\n");
     for level in 1..20 {
         text.push_str(&format!(
-            "fn g{level} {{n: I32}} r: Bool do return (Bool.and g({previous} n) g({previous} n)) endfn\n",
+            "fn g{level} {{n: I32}} r: Bool do return (Bool.and (g{previous} n) (g{previous} n)) endfn\n",
             previous = level - 1
         ));
     }
@@ -313,8 +307,8 @@ fn every_argument_and_the_call_draw_on_one_budget() {
 
 /// The module `@app.temp` of Q23's round trip: `Celsius` wraps an `F64`,
 /// and `toF` reads it by its pattern and converts it to Fahrenheit.
-const TEMP: &str = "type Celsius of F64 endtype\n\
-fn toF {c: Celsius} f: F64 do match c case (Celsius raw) return (F64.add (F64.mul raw 1.8f64) 32.0f64) endmatch endfn\n";
+const TEMP: &str = "type Celsius = F64\n\
+fn toF {c: Celsius} f: F64 do match c case (Celsius raw) do return (F64.add (F64.mul raw 1.8f64) 32.0f64) endcase endmatch endfn\n";
 
 /// The step 38 guide's row "eval and query round trip" (Q23: "the two
 /// commands an agent runs"): `query @app.temp.toF --include signature`

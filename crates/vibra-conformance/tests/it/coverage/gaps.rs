@@ -720,7 +720,7 @@ fn build_commands() -> BTreeMap<String, bool> {
         .split("\n    Line {\n")
         .skip(1)
         .filter_map(|line| line.split_once("\n    },").map(|(line, _)| line))
-        .filter(|line| line.contains("name = \"--target\""))
+        .filter(|line| line.contains("name: \"--target\""))
         .map(|line| {
             let words = line
                 .split_once("words: &[")
@@ -946,10 +946,10 @@ fn performed() -> BTreeSet<&'static str> {
 fn is_written(ty: HostType) -> bool {
     let value = match ty {
         HostType::Str => "let _ = \"a\"",
-        HostType::Bytes => "let _ = Bytes([65u8])",
+        HostType::Bytes => "let _ = (Bytes [65u8])",
         HostType::U64 => "let _ = 10u64",
         HostType::RelativePath => {
-            "let Result.ok(value: _) = RelativePath([\"a.txt\"])"
+            "let (Result.ok value = _) = (RelativePath [\"a.txt\"])"
         }
         other => panic!(
             "no way to write a value of `{}` is stated here",
@@ -1593,34 +1593,33 @@ fn products_with_invariants_and_stored_plans_are_supported() {
             .map(|_| ())
             .map_err(|error| error.to_string())
     };
-    let plain = "type Range of {low: U8 high: U8} endtype";
+    let plain = "type Range = {low: U8 high: U8}";
     for body in [
         "let _ = {1u8 \"a\"}",
         "let _ = {}",
-        "let _ = {b = 1u8 a: {2u8 3u8}}",
-        "let _ = Range(high: 2u8 low: 1u8)",
+        "let _ = {b = 1u8 a = {2u8 3u8}}",
+        "let _ = (Range high = 2u8 low = 1u8)",
         // A plan alone is in the slice.
-        "let _ = work()",
+        "let _ = (work)",
     ] {
         assert_eq!(lowered(plain, body), Ok(()), "{body}");
     }
-    for invariant in ["where holds", "where holds else 7u8"] {
-        let declared =
-            format!("type Range of {{low: U8 high: U8}} {invariant} endtype");
+    for invariant in ["invariant holds", "invariant holds else 7u8 endinvariant"] {
+        let declared = format!("type Range = {{low: U8 high: U8}} {invariant} endtype");
         assert_eq!(
-            lowered(&declared, "let _ = Range(high: 2u8 low: 1u8)"),
+            lowered(&declared, "let _ = (Range high = 2u8 low = 1u8)"),
             Ok(()),
             "{invariant}"
         );
     }
-    let held = "type Held of {plan: (Intent U8)} endtype
-        type Job of (Intent U8) endtype";
+    let held = "type Held = {plan: (Intent U8)}
+        type Job = (Intent U8)";
     for body in [
-        "let _ = {plan: work()}",
-        "let _ = {1u8 work()}",
-        "let _ = Held(plan: work())",
-        "let _ = {job: Job(work())}",
-        "let _ = {jobs: [work()]}",
+        "let _ = {plan = (work)}",
+        "let _ = {1u8 (work)}",
+        "let _ = (Held plan = (work))",
+        "let _ = {job = (Job (work))}",
+        "let _ = {jobs = [(work)]}",
     ] {
         assert_eq!(lowered(held, body), Ok(()), "{body}");
     }
@@ -1757,7 +1756,7 @@ fn a_host_operation_is_supported_exactly_when_a_program_can_perform_it() {
                 use @std.process.ExitCode
                 proc main {{notes: DirReadBytes stream: {effects}}} code: ExitCode performs {{DirReadBytes {effects}}}
                   do
-                    let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet
+                    let (Result.ok value = at) = (RelativePath [\"a.txt\"])
                     {body}
                     return (ExitCode 0u8)
                   endproc"
@@ -1770,10 +1769,10 @@ fn a_host_operation_is_supported_exactly_when_a_program_can_perform_it() {
     let write = lowered(
         "StdoutBytes",
         "@host.io.stdout",
-        "let Result.ok(value: text) be await DirReadBytes.read(notes at) else
-           return ExitCode(1u8)
+        "let (Result.ok value = text) = await (DirReadBytes.read notes at) otherwise
+           return (ExitCode 1u8)
          endlet
-         let _ be await StdoutBytes.write(stream text) endlet",
+         let _ = await (StdoutBytes.write stream text)",
     );
     assert_eq!(write, Ok(()));
     assert!(truth.performed.contains("io.stdoutBytes"));
@@ -1781,7 +1780,7 @@ fn a_host_operation_is_supported_exactly_when_a_program_can_perform_it() {
     let read = lowered(
         "StdinBytes",
         "@host.io.stdin",
-        "let _ = await StdinBytes.read(stream 10u64)",
+        "let _ = await (StdinBytes.read stream 10u64)",
     );
     assert_eq!(read, Ok(()));
     for operation in ["io.stdinBytes", "io.stdinText", "random.generateBytes"] {
@@ -1904,8 +1903,8 @@ fn every_gap_has_an_owner() {
     for (owner, message) in [
         ("", "the gap of form `Expr::Literal` has no owner"),
         (
-            "v0.0.3-m4",
-            "form `Expr::Literal`: the owner `v0.0.3-m4` is no milestone of v0.0.3",
+            "v0.0.3-m5",
+            "form `Expr::Literal`: the owner `v0.0.3-m5` is no milestone of v0.0.3",
         ),
     ] {
         let mut row = fields(&text, kind, name);

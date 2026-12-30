@@ -249,17 +249,17 @@ impl Position {
     pub(super) fn source(&self) -> String {
         format!(
             "{COMMON}\n{}
-            proc sample returns r: (List U8) visibility @public
-              do let _ be (probe) endlet {} endproc",
+            proc sample {{}} r: (List U8) visibility @public
+              do let _ = (probe) {} endproc",
             self.declarations, self.body
         )
     }
 }
 
 pub(super) const COMMON: &str = "
-fn probe returns r: Void do return void endfn
-fn isOne takes {n: U8} returns b: Bool do return (Equatable.equal n 1u8) endfn
-proc leaf {n: U8} r: U8 do let _ be (probe) endlet return n endproc";
+fn probe {} r: Void do return void endfn
+fn isOne {n: U8} b: Bool do return (Equatable.equal n 1u8) endfn
+proc leaf {n: U8} r: U8 do let _ = (probe) return n endproc";
 
 /// The numbers are those of `docs/spec/06-runtime.md`, "Audit trace",
 /// "Invocations", counted by hand.
@@ -267,16 +267,16 @@ pub(super) const POSITIONS: [Position; 20] = [
     Position {
         name: "awaited once",
         declarations: "",
-        body: "let plan = leaf(3u8) let got = await plan return [got]",
+        body: "let plan = (leaf 3u8) let got = await plan return [got]",
         result: &[3],
         invocations: &[(2, 1)],
     },
     Position {
         name: "awaited twice",
         declarations: "",
-        body: "let plan be leaf(3u8) endlet
-            let first be await plan endlet
-            let second be await plan endlet
+        body: "let plan = (leaf 3u8)
+            let first = await plan
+            let second = await plan
             return [first second]",
         result: &[3, 3],
         invocations: &[(2, 1), (3, 1)],
@@ -284,24 +284,24 @@ pub(super) const POSITIONS: [Position; 20] = [
     Position {
         name: "awaited where it is built",
         declarations: "",
-        body: "return [await leaf(3u8) await leaf(4u8)]",
+        body: "return [await (leaf 3u8) await (leaf 4u8)]",
         result: &[3, 4],
         invocations: &[(2, 1), (3, 1)],
     },
     Position {
         name: "never awaited",
         declarations: "",
-        body: "let plan = leaf(3u8) let _ = leaf(4u8) return [5u8]",
+        body: "let plan = (leaf 3u8) let _ = (leaf 4u8) return [5u8]",
         result: &[5],
         invocations: &[],
     },
     Position {
         name: "awaited in another procedure",
         declarations: "proc outer {plan: (Intent U8)} r: U8
-            do let _ be (probe) endlet let got be await plan endlet return got endproc",
-        body: "let plan be leaf(3u8) endlet
-            let first be await outer(plan) endlet
-            let second be await plan endlet
+            do let _ = (probe) let got = await plan return got endproc",
+        body: "let plan = (leaf 3u8)
+            let first = await (outer plan)
+            let second = await plan
             return [first second]",
         result: &[3, 3],
         invocations: &[(2, 1), (3, 2), (4, 1)],
@@ -310,7 +310,7 @@ pub(super) const POSITIONS: [Position; 20] = [
         name: "built in a function",
         declarations: "fn make {n: U8} plan: (Intent U8)
             do return (leaf n) endfn",
-        body: "let plan = make(3u8) return [await plan await plan]",
+        body: "let plan = (make 3u8) return [await plan await plan]",
         result: &[3, 3],
         invocations: &[(2, 1), (3, 1)],
     },
@@ -324,69 +324,69 @@ pub(super) const POSITIONS: [Position; 20] = [
     Position {
         name: "awaited in tail position",
         declarations: "proc outer {n: U8} r: U8 do
-              let _ be (probe) endlet
-              let plan be (leaf n) endlet
+              let _ = (probe)
+              let plan = (leaf n)
               return await plan
             endproc",
-        body: "let first = await outer(3u8) return [first await leaf(4u8)]",
+        body: "let first = await (outer 3u8) return [first await (leaf 4u8)]",
         result: &[3, 4],
         invocations: &[(2, 1), (3, 2), (4, 1)],
     },
     Position {
         name: "awaited at the end of a returned block",
-        declarations: "type Box of U8 endtype
-            proc outer takes {n: U8} returns r: U8 do
-              let _ be (probe) endlet
+        declarations: "type Box = U8
+            proc outer {n: U8} r: U8 do
+              let _ = (probe)
               return block
-                let (Box m) be (Box n) endlet
-                let plan be (leaf m) endlet
+                let (Box m) = (Box n)
+                let plan = (leaf m)
                 await plan
               endblock
             endproc",
-        body: "return [await outer(3u8) await leaf(4u8)]",
+        body: "return [await (outer 3u8) await (leaf 4u8)]",
         result: &[3, 4],
         invocations: &[(2, 1), (3, 2), (4, 1)],
     },
     Position {
         name: "awaited in the tail of a fallback",
         declarations: "fn absent {} r: (Option U8) do return (Option.none) endfn
-            proc outer returns r: U8 do
-              let _ be (probe) endlet
-              let (Option.some value = n) be (absent) else return await (leaf 3u8) endlet
+            proc outer {} r: U8 do
+              let _ = (probe)
+              let (Option.some value = n) = (absent) otherwise return await (leaf 3u8) endlet
               return n
             endproc",
-        body: "return [await outer() await leaf(4u8)]",
+        body: "return [await (outer) await (leaf 4u8)]",
         result: &[3, 4],
         invocations: &[(2, 1), (3, 2), (4, 1)],
     },
     Position {
         name: "awaited before a use of the value",
         declarations: "proc outer {n: U8} r: (List U8) do
-              let _ be (probe) endlet
+              let _ = (probe)
               return [await (leaf n)]
             endproc",
-        body: "return await outer(3u8)",
+        body: "return await (outer 3u8)",
         result: &[3],
         invocations: &[(2, 1), (3, 2)],
     },
     Position {
         name: "awaited under a pending exit guard",
         declarations: "proc outer {n: U8} r: U8
-            ensures (isOne r) else 9u8
-            do let _ be (probe) endlet return await (leaf n) endproc",
-        body: "return [await outer(1u8) await outer(3u8)]",
+            ensures (isOne r) else 9u8 endensures
+            do let _ = (probe) return await (leaf n) endproc",
+        body: "return [await (outer 1u8) await (outer 3u8)]",
         result: &[1, 9],
         invocations: &[(2, 1), (3, 2), (4, 1), (5, 4)],
     },
     Position {
         name: "guarded at each await",
         declarations: "proc guarded {n: U8} r: U8
-            requires (isOne n) else 7u8
+            requires (isOne n) else 7u8 endrequires
             do return await (leaf n) endproc",
-        body: "let refused be guarded(0u8) endlet
-            let allowed be guarded(1u8) endlet
-            let first be await refused endlet
-            let second be await allowed endlet
+        body: "let refused = (guarded 0u8)
+            let allowed = (guarded 1u8)
+            let first = await refused
+            let second = await allowed
             return [first second]",
         result: &[7, 1],
         // The refused invocation, 2, runs no body, and 3 is the allowed one.
@@ -395,54 +395,52 @@ pub(super) const POSITIONS: [Position; 20] = [
     Position {
         name: "awaited as the subject of a pattern",
         declarations: "proc maybe {n: U8} r: (Option U8)
-            do let _ be (probe) endlet return (Option.some value = n) endproc",
-        body: "let plan be maybe(3u8) endlet
-            let Option.some(value: first) be await plan else return [] endlet
-            let Option.some(value: second) be await maybe(4u8) else return [] endlet
+            do let _ = (probe) return (Option.some value = n) endproc",
+        body: "let plan = (maybe 3u8)
+            let (Option.some value = first) = await plan otherwise return [] endlet
+            let (Option.some value = second) = await (maybe 4u8) otherwise return [] endlet
             return [first second]",
         result: &[3, 4],
         invocations: &[(2, 1), (3, 1)],
     },
     Position {
         name: "built over labelled arguments",
-        declarations: "proc pick takes {n: U8} labelled {z: U8 be 0u8 a: U8 be 0u8}
-            returns r: (List U8)
-            do let _ be (probe) endlet return [n z a] endproc",
-        body: "return await pick(3u8 z: 4u8 a: 5u8)",
+        declarations: "proc pick {n: U8 z: U8 = 0u8 a: U8 = 0u8} r: (List U8)
+            do let _ = (probe) return [n z a] endproc",
+        body: "return await (pick 3u8 z = 4u8 a = 5u8)",
         result: &[3, 4, 5],
         invocations: &[(2, 1)],
     },
     Position {
         name: "built over omitted labelled defaults",
-        declarations: "proc pick takes {n: U8} labelled {z: U8 be 9u8 a: U8 be 8u8}
-            returns r: (List U8)
-            do let _ be (probe) endlet return [n z a] endproc",
-        body: "return await pick(3u8)",
+        declarations: "proc pick {n: U8 z: U8 = 9u8 a: U8 = 8u8} r: (List U8)
+            do let _ = (probe) return [n z a] endproc",
+        body: "return await (pick 3u8)",
         result: &[3, 9, 8],
         invocations: &[(2, 1)],
     },
     Position {
         name: "held in a case",
         declarations: "",
-        body: "let held be Option.some(value: leaf(3u8)) endlet
-            let Option.some(value: plan) be held else return [] endlet
+        body: "let held = (Option.some value = (leaf 3u8))
+            let (Option.some value = plan) = held otherwise return [] endlet
             return [await plan await plan]",
         result: &[3, 3],
         invocations: &[(2, 1), (3, 1)],
     },
     Position {
         name: "held in a wrapper",
-        declarations: "type Later of (Intent U8) endtype",
-        body: "let Later(plan) be Later(leaf(3u8)) endlet
-            return [await plan await leaf(4u8)]",
+        declarations: "type Later = (Intent U8)",
+        body: "let (Later plan) = (Later (leaf 3u8))
+            return [await plan await (leaf 4u8)]",
         result: &[3, 4],
         invocations: &[(2, 1), (3, 1)],
     },
     Position {
         name: "held in a list and never awaited",
         declarations: "",
-        body: "let plan be leaf(3u8) endlet
-            let _ be [plan leaf(4u8)] endlet
+        body: "let plan = (leaf 3u8)
+            let _ = [plan (leaf 4u8)]
             return [await plan]",
         result: &[3],
         invocations: &[(2, 1)],
@@ -450,8 +448,8 @@ pub(super) const POSITIONS: [Position; 20] = [
     Position {
         name: "a plan of a plan",
         declarations: "proc outer {n: U8} r: (Intent U8)
-            do let _ be (probe) endlet return (leaf n) endproc",
-        body: "return [await await outer(3u8)]",
+            do let _ = (probe) return (leaf n) endproc",
+        body: "return [await await (outer 3u8)]",
         result: &[3],
         invocations: &[(2, 1), (3, 1)],
     },
@@ -466,22 +464,22 @@ pub(super) fn deep() -> String {
     const BITS: usize = 17;
     let spin = |bit: &dyn Fn(usize) -> String| {
         let bits = (0..BITS).rev().map(bit).collect::<Vec<_>>();
-        format!("return await spin({})", bits.join(" "))
+        format!("return await (spin {})", bits.join(" "))
     };
     // The lowest bit that is one becomes zero, and every bit below it one.
     let body = (0..BITS)
         .rev()
         .fold("return 5u8".to_owned(), |above, lowest| {
             let next = spin(&|bit| match bit.cmp(&lowest) {
-                std::cmp::Ordering::Less => "Bit.one()".to_owned(),
-                std::cmp::Ordering::Equal => "Bit.zero()".to_owned(),
+                std::cmp::Ordering::Less => "(Bit.one)".to_owned(),
+                std::cmp::Ordering::Equal => "(Bit.zero)".to_owned(),
                 std::cmp::Ordering::Greater => format!("b{bit}"),
             });
-            format!("let Bit.one() = b{lowest} otherwise {above} endlet {next}")
+            format!("let (Bit.one) = b{lowest} otherwise {above} endlet {next}")
         });
     let first = spin(&|bit| {
         let one = ((DEEP - 1) >> bit) & 1 == 1;
-        if one { "Bit.one()" } else { "Bit.zero()" }.to_owned()
+        if one { "(Bit.one)" } else { "(Bit.zero)" }.to_owned()
     });
     let parameters = (0..BITS)
         .rev()
@@ -490,13 +488,13 @@ pub(super) fn deep() -> String {
         .join(" ");
     format!(
         "{COMMON}
-        type Bit case zero case one endtype
-        proc spin takes {{{parameters}}} returns r: U8 do
-          let _ be (probe) endlet
+        type Bit = enum {{zero: {{}} one: {{}}}}
+        proc spin {{{parameters}}} r: U8 do
+          let _ = (probe)
           {body}
         endproc
-        proc sample returns r: U8 visibility @public do
-          let _ be (probe) endlet
+        proc sample {{}} r: U8 visibility @public do
+          let _ = (probe)
           {first}
         endproc"
     )

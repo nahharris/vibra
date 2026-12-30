@@ -1311,15 +1311,15 @@ fn a_long_primitive_charges_its_work() {
 /// whose consequence is 9. A refused invocation gives 7: if the `ensures` ran on
 /// it, it would be 9.
 fn guarded_main(source: &str, statements: &str) -> String {
-    let exit = "  requires wanted else ExitCode(7u8)\n";
+    let exit = "  requires wanted else (ExitCode 7u8) endrequires\n";
     assert!(source.contains(exit));
     let source = source.replace(
         exit,
-        &format!("{exit}  ensures isCode(code 1u8) else ExitCode(9u8)\n"),
+        &format!("{exit}  ensures (isCode code 1u8) else (ExitCode 9u8) endensures\n"),
     );
     let start = source.find("proc main").expect("a main");
     let body = source[start..]
-        .find("    let Result.ok(value: at)")
+        .find("    let (Result.ok value = at)")
         .expect("a body");
     format!(
         "{}{}
@@ -1358,7 +1358,7 @@ endfn
 /// Every event names the origin of the `await` in `readOnce`.
 #[test]
 fn each_await_of_a_guarded_plan_answers_its_guards() {
-    const READ: &str = "await DirReadText.read(notes at)";
+    const READ: &str = "await (DirReadText.read notes at)";
     let id = READS_TWICE;
     let cases = corpus_of("invocation-guards", id, "matched");
     let path = cases.join("RUNTIME").join(id).join("tree").join(MAIN);
@@ -1371,13 +1371,13 @@ fn each_await_of_a_guarded_plan_answers_its_guards() {
     for (label, statements, submissions, parents) in [
         (
             "refused-twice",
-            "    let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
+            "    let (Result.ok value = at) = (RelativePath [\"a.txt\"])
     let refused = (readOnce notes at false)
     let copy = refused
     let first = await refused
     let second = await copy
     let third = await (readOnce notes at true)
-    return verdict(first second third 7u8)
+    return (verdict first second third 7u8)
 endproc
 ",
             vec![(HostOp::FsReadText, 6)],
@@ -1385,12 +1385,12 @@ endproc
         ),
         (
             "passing-twice",
-            "    let Result.ok(value: at) be RelativePath([\"a.txt\"]) endlet
+            "    let (Result.ok value = at) = (RelativePath [\"a.txt\"])
     let plan = (readOnce notes at true)
     let first = await (readOnce notes at false)
     let second = await plan
     let third = await plan
-    return verdict(first second third 9u8)
+    return (verdict first second third 9u8)
 endproc
 ",
             vec![(HostOp::FsReadText, 5), (HostOp::FsReadText, 7)],

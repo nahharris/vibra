@@ -1,31 +1,34 @@
-type GateError
-  = enum {disabled: {}
-  nonPositive: {}}
+type GateError = enum {disabled: {} nonPositive: {}}
   visibility @public
 endtype
 
-fn positiveOk
-  {outcome: (Result I32 GateError)} ok: Bool
+fn positiveOk {outcome: (Result I32 GateError)} ok: Bool
   do
     return match outcome
       case (Result.ok value = amount) do
-        (Ordered.greater amount 0i32) endcase
+        (Ordered.greater amount 0i32)
+      endcase
       case (Result.err error = _) do
-        true endcase
+        true
+      endcase
     endmatch
 endfn
 
-fn gateAmount
-  {enabled: Bool amount: I32} outcome: (Result I32 GateError)
+fn gateAmount {enabled: Bool amount: I32} outcome: (Result I32 GateError)
   requires enabled else (Result.err error = (GateError.disabled)) endrequires
-  ensures (positiveOk outcome) else (Result.err error = (GateError.nonPositive)) endensures
+  ensures (positiveOk outcome)
+    else (Result.err error = (GateError.nonPositive))
+  endensures
   visibility @public
   do
     return (Result.ok value = amount)
 endfn
 
-fn viaGate
-  {gate: (Fn {Bool I32} (Result I32 GateError)) enabled: Bool amount: I32} outcome: (Result I32 GateError)
+fn viaGate {
+    gate: (Fn {Bool I32} (Result I32 GateError))
+    enabled: Bool
+    amount: I32
+  } outcome: (Result I32 GateError)
   visibility @public
   do
     return (gate enabled amount)

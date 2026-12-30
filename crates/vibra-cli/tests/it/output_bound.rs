@@ -280,8 +280,8 @@ fn fits_measures_without_writing() {
 fn a_formatted_module_past_the_bound_is_exhausted() {
     let module = format!(
         "let x: I32 = {}1i32{}\n",
-        "do ".repeat(3_000),
-        " enddo".repeat(3_000)
+        "block ".repeat(100_000),
+        " endblock".repeat(100_000)
     );
     let tree = crate::support::TempDir::project(
         "output-bound-fmt",

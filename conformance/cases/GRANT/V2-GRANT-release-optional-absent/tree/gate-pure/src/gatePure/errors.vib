@@ -1,20 +1,19 @@
-type GateError
-  = enum {noNotes: {}
-  notANote: {name: Str}
-  emptyName: {}}
+type GateError = enum {noNotes: {} notANote: {name: Str} emptyName: {}}
   visibility @public
 endtype
 
-fn describe
-  {error: GateError} text: Str
+fn describe {error: GateError} text: Str
   visibility @public
   do
     return match error
       case (GateError.noNotes) do
-        "no notes" endcase
+        "no notes"
+      endcase
       case (GateError.notANote name = name) do
-        (Str.concat "not a note: " name) endcase
+        (Str.concat "not a note: " name)
+      endcase
       case (GateError.emptyName) do
-        "a note has an empty name" endcase
+        "a note has an empty name"
+      endcase
     endmatch
 endfn

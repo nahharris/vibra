@@ -14,9 +14,9 @@ const MAIN: &str = "fn double {n: I32} r: I32 do\n  return (I32.add n n)\nendfn\
 const BROKEN: &str = "fn bad {} r: I32 do\n  return (double \"x\")\nendfn\n\n\
                       fn double {n: I32} r: I32 do return n endfn\n";
 
-const SHAPES: &str = "type Shape\n  case circle {radius: F64}\n  case empty\nendtype\n\n\
+const SHAPES: &str = "type Shape = enum {circle: {radius: F64} empty: {}}\n\n\
                       fn area {s: Shape} out: F64 do\n  return match s\n    \
-                      case (Shape.circle radius = r) r\n    case (Shape.empty) 0.0f64\n  \
+                      case (Shape.circle radius = r) do r endcase\n    case (Shape.empty) do 0.0f64 endcase\n  \
                       endmatch\nendfn\n";
 
 const PLANS: &str = "proc log {n: I32} r: I32 do\n  return n\nendproc\n\n\
@@ -25,8 +25,8 @@ const PLANS: &str = "proc log {n: I32} r: I32 do\n  return n\nendproc\n\n\
 const GUARDS: &str = "fn f {x: I32} r: I32 requires (Ordered.greater x 0i32) do \
                       return x endfn\nfn g {y: I32} r: I32 do return (f y) endfn\n";
 
-const MODEL: &str = "type Celsius of I32\n  visibility @public\n  representation @private\nendtype\n\n\
-                     fn first(T) {xs: (List T)} n: U64 do\n  return (List.length xs)\nendfn\n";
+const MODEL: &str = "type Celsius = I32\n  visibility @public\n  representation @private\nendtype\n\n\
+                     fn first {xs: (List T)} n: U64 generic {T} do\n  return (List.length xs)\nendfn\n";
 
 const ALL: &str = "context,source,signature,type,visibility,diagnostics";
 
@@ -62,11 +62,11 @@ fn every_envelope_validates() {
         let directory = library(&format!("cli-semantic-{broken}"), broken);
         let mut subjects = vec![
             position("main.vib", MAIN, "21i32", 0),
-            position("main.vib", MAIN, "double(21i32)", 6),
+            position("main.vib", MAIN, "(double 21i32)", 0),
             position("main.vib", MAIN, "answer", 0),
-            position("main.vib", MAIN, "a be", 0),
-            position("shapes.vib", SHAPES, "circle(radius", 6),
-            position("plans.vib", PLANS, "log(2i32)", 3),
+            position("main.vib", MAIN, "a =", 0),
+            position("shapes.vib", SHAPES, "(Shape.circle radius", 0),
+            position("plans.vib", PLANS, "(log 2i32)", 0),
             position("model.vib", MODEL, "xs)\nendfn", 0),
             "@app.main.double".to_owned(),
             "@app.main.double.do".to_owned(),
@@ -76,10 +76,10 @@ fn every_envelope_validates() {
             "@app.main".to_owned(),
         ];
         if broken {
-            subjects.push(position("broken.vib", BROKEN, "double(\"x\")", 6));
+            subjects.push(position("broken.vib", BROKEN, "(double \"x\")", 0));
             subjects.push("@app.broken.bad".to_owned());
         } else {
-            subjects.push(position("guards.vib", GUARDS, "f(y)", 1));
+            subjects.push(position("guards.vib", GUARDS, "(f y)", 0));
         }
         for subject in subjects {
             let (code, document) = envelope_in(
@@ -123,7 +123,7 @@ fn every_envelope_validates() {
 #[test]
 fn one_node_holds_three_statuses() {
     let directory = library("cli-semantic-mixed", true);
-    let subject = position("broken.vib", BROKEN, "double(\"x\")", 6);
+    let subject = position("broken.vib", BROKEN, "(double \"x\")", 0);
     let (code, document) = envelope_in(
         directory.path(),
         &["--format", "json", "query", &subject, "--include", ALL],

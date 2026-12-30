@@ -226,8 +226,7 @@ fn the_leaves_have_the_entrys_order_and_the_plan_that_of_startup() {
         "use @std.env.EnvReadArgs
         use @std.fs.DirReadText
         use @std.process.ExitCode
-        proc main takes {extra: DirReadText notes: DirReadText args: EnvReadArgs}
-          returns code: ExitCode
+        proc main {extra: DirReadText notes: DirReadText args: EnvReadArgs} code: ExitCode
           do return (ExitCode 0u8) endproc",
     );
     let admitted = for_this_host(&object(&prepared)).admit().unwrap();
@@ -260,10 +259,9 @@ fn reading(takes: &str, effects: &str, grants: &str, read: &str) -> PreparedTarg
             use @std.fs.DirReadText
             use @std.fs.RelativePath
             use @std.process.ExitCode
-            proc main takes {{{takes}notes: DirReadText}}
-              returns code: ExitCode performs {{DirReadText}}
+            proc main {{{takes}notes: DirReadText}} code: ExitCode performs {{DirReadText}}
               do
-                let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet
+                let (Result.ok value = at) = (RelativePath [\"a.txt\"])
                 {read}
                 return (ExitCode 0u8)
               endproc"
@@ -292,7 +290,7 @@ resource = {kind = @fixedPath path = "data"}
 policy = {format = @scopePolicy.v1 family = @filesystem expression =
 {kind = @fileRule root = @notes prefix = [] depth = @tree actions = [@read]
 names = {kind = @suffix value = ".txt"}}} after = []}]"#;
-    let read = "let _ = await DirReadText.read(notes at)";
+    let read = "let _ = await (DirReadText.read notes at)";
     for (read, expected) in [(read, &["fs.readText"][..]), ("", &[])] {
         let fixed = reading("", "@std.fs.DirReadText", fixed_path, read);
         assert!(lowered(&fixed).host_symbols().iter().eq(expected));

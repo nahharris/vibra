@@ -825,7 +825,9 @@ span record of its project entry).
     {
       name = @hello
       kind = @bin
-      modules = [{path = @hello.main sourceId = "src/hello/main.vib" bytesHex = "70726f63"}]
+      modules = [
+        {path = @hello.main sourceId = "src/hello/main.vib" bytesHex = "70726f63"}
+      ]
     }
     {name = @tests kind = @tests modules = []}
   ]

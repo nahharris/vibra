@@ -301,21 +301,12 @@ fn tests_take_only_the_world() {
     for file in files(&gate().join("tests")) {
         let text =
             fs::read_to_string(gate().join("tests").join(&file)).expect("a test");
-        let mut lines = text.lines();
-        while let Some(line) = lines.next() {
-            if !line.starts_with("test ") {
-                continue;
-            }
+        for line in text.lines().filter(|line| line.starts_with("test ")) {
             seen += 1;
-            for header in lines.by_ref() {
-                let header = header.trim();
-                if header == "do" {
-                    break;
-                }
-                if header.starts_with("takes") {
-                    assert_eq!(header, "{world: TestWorld}", "{file}: {line}");
-                }
-            }
+            assert!(
+                line.ends_with("{}") || line.ends_with("{world: TestWorld}"),
+                "{file}: {line}"
+            );
         }
     }
     assert!(seen > 0, "the release program has tests");
@@ -360,8 +351,8 @@ fn showing_the_callback_cannot_read() {
     assert_eq!(code, "@effect.outsideCeiling");
     assert_eq!(source, "src/gate/main.vib");
     let text = tree.read("src/gate/main.vib");
-    let (callback, _) = range_of(&text, "      proc\n        takes {text: Str}", 0);
-    let (_, closed) = range_of(&text, "      endproc", callback as usize);
+    let (callback, _) = range_of(&text, "      procLambda {text: Str}", 0);
+    let (_, closed) = range_of(&text, "      endprocLambda", callback as usize);
     assert!(
         callback <= start && end <= closed,
         "in the callback: {start}..{end}"
@@ -375,15 +366,15 @@ fn showing_the_callback_cannot_read() {
 /// The exit evidence: "a callback whose row exceeds its parameter's row".
 #[test]
 fn showing_the_callback_row() {
-    let old = "        performs {DirWriteText}\n        do\n          let Result.ok(value: at) = RelativePath([\"gate.log\"])";
-    let new = "        performs {DirWriteText DirReadText}\n        do\n          let Result.ok(value: at) = RelativePath([\"gate.log\"])";
+    let old = "        performs {DirWriteText}\n        do\n          let (Result.ok value = at) = (RelativePath [\"gate.log\"])";
+    let new = "        performs {DirWriteText DirReadText}\n        do\n          let (Result.ok value = at) = (RelativePath [\"gate.log\"])";
     let tree = variant("callback-row", &[("src/gate/main.vib", old, new)]);
     let (code, source, start, end) = one_error(tree.path());
     assert_eq!(code, "@type.argumentMismatch");
     assert_eq!(source, "src/gate/main.vib");
     let text = tree.read("src/gate/main.vib");
     let (call, _) =
-        range_of(&text, "tally.record(found summary metricLine writeLog)", 0);
+        range_of(&text, "(tally.record found summary metricLine writeLog)", 0);
     assert_eq!((start, end), range_of(&text, "writeLog", call as usize));
 }
 
@@ -467,7 +458,7 @@ fn showing_required_fails_startup() {
     assert_eq!(startup["failure"]["code"], "@grant.requiredUnavailable");
     let project =
         fs::read_to_string(gate().join("project.vibon")).expect("the project");
-    let (start, end) = value_of(&project, "@notes.list:");
+    let (start, end) = value_of(&project, "@notes.list =");
     let origin = &startup["failure"]["origin"];
     assert_eq!(origin["sourceId"], "project.vibon");
     assert_eq!(
@@ -557,8 +548,9 @@ fn showing_exhausted_shared_limit() {
 /// `DirList.entries` without `DirList` in its row.
 #[test]
 fn rejection_operation_outside_a_ceiling() {
-    let old = "  {} names: Result(List(Str) FsError)\n  performs {DirList}\n";
-    let new = "  {} names: Result(List(Str) FsError)\n";
+    let old =
+        "{list: DirList} names: (Result (List Str) FsError)\n  performs {DirList}\n";
+    let new = "{list: DirList} names: (Result (List Str) FsError)\n";
     let tree = variant("outside-ceiling", &[("src/gate/tally.vib", old, new)]);
     let (code, source, start, end) = one_error(tree.path());
     assert_eq!(code, "@effect.outsideCeiling");
@@ -566,7 +558,7 @@ fn rejection_operation_outside_a_ceiling() {
     let text = tree.read("src/gate/tally.vib");
     assert_eq!(
         (start, end),
-        range_of(&text, "await DirList.entries(list here)", 0)
+        range_of(&text, "await (DirList.entries list here)", 0)
     );
 }
 
@@ -582,7 +574,7 @@ fn rejection_entry_row_outside_the_admission_ceiling() {
     assert_eq!(source, "project.vibon");
     assert_eq!(
         (start, end),
-        value_of(&tree.read("project.vibon"), "effects:")
+        value_of(&tree.read("project.vibon"), "effects =")
     );
 }
 
@@ -591,8 +583,8 @@ fn rejection_entry_row_outside_the_admission_ceiling() {
 fn rejection_missing_binding() {
     let project =
         fs::read_to_string(gate().join("project.vibon")).expect("the project");
-    let (start, end) = value_of(&project, "@logs:");
-    let (key, _) = range_of(&project, "        @logs:", 0);
+    let (start, end) = value_of(&project, "@logs =");
+    let (key, _) = range_of(&project, "        @logs =", 0);
     let recipe = &project[key as usize..end as usize + 1];
     assert!(start > key);
     let tree = variant("missing-binding", &[("project.vibon", recipe, "")]);
@@ -601,7 +593,7 @@ fn rejection_missing_binding() {
     assert_eq!(source, "project.vibon");
     assert_eq!(
         (start, end),
-        value_of(&tree.read("project.vibon"), "grants:")
+        value_of(&tree.read("project.vibon"), "grants =")
     );
 }
 
@@ -653,7 +645,7 @@ fn no_grant_from_data() {
     let (code, source, start, end) = one_error(tree.path());
     assert_eq!(code, "@type.argumentMismatch");
     assert_eq!(source, "tests/forged.vib");
-    let (argument, _) = range_of(test, "forged Option.none()", 0);
+    let (argument, _) = range_of(test, "forged (Option.none)", 0);
     assert_eq!((start, end), (argument, argument + 6));
 }
 
@@ -665,7 +657,7 @@ fn no_grant_from_a_row() {
     let test = "use @std.assert\n\n\
         use @std.fs.DirReadText\n\n\
         use @std.fs.RelativePath\n\n\
-        test \"a row alone\"\n  \
+        test \"a row alone\" {}\n  \
         performs {DirReadText}\n  \
         do\n    \
         let (Result.ok value = at) = (RelativePath [\"a.txt\"])\n    \

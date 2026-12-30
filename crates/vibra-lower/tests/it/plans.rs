@@ -74,11 +74,11 @@ fn each_position_steps_to_its_value_and_invocations() {
 #[test]
 fn built_once_awaited_twice() {
     let source = "
-        proc echo takes {n: U8} returns r: U8 do return n endproc
-        proc sample returns r: (List U8) do
-          let plan be (echo 3u8) endlet
-          let first be await plan endlet
-          let second be await plan endlet
+        proc echo {n: U8} r: U8 do return n endproc
+        proc sample {} r: (List U8) do
+          let plan = (echo 3u8)
+          let first = await plan
+          let second = await plan
           return [first second]
         endproc";
     let program = lower_source(source);
@@ -159,11 +159,11 @@ fn built_once_awaited_twice() {
 fn construction_emits_no_transfer() {
     let program = lower_source(&format!(
         "{COMMON}
-        proc sample returns r: U8 do
-          let first be (leaf 1u8) endlet
-          let second be (leaf 2u8) endlet
-          let third be (leaf 3u8) endlet
-          let _ be await third endlet
+        proc sample {{}} r: U8 do
+          let first = (leaf 1u8)
+          let second = (leaf 2u8)
+          let third = (leaf 3u8)
+          let _ = await third
           return await first
         endproc"
     ));
@@ -199,8 +199,8 @@ fn construction_emits_no_transfer() {
 #[test]
 fn a_guard_runs_at_each_await() {
     let declarations = "proc guarded {n: U8} r: U8
-        requires (isOne n) else 7u8
-        do let _ be (probe) endlet return n endproc";
+        requires (isOne n) else 7u8 endrequires
+        do let _ = (probe) return n endproc";
     for (body, result, entered) in [
         (
             "let first = await refused let second = await allowed",
@@ -220,17 +220,14 @@ fn a_guard_runs_at_each_await() {
             "guarded:2 isOne:2 probe:2 guarded:3 isOne:3 probe:3",
         ),
         // Building two plans evaluates nothing.
-        (
-            "let first = 1u8 let second = 1u8",
-            [1, 1],
-            "",
-        ),
+        ("let first = 1u8 let second = 1u8", [1, 1], ""),
     ] {
         let program = lower_source(&format!(
-            "{COMMON}\n{declarations}
-            proc sample returns r: (List U8) do
-              let refused be (guarded 0u8) endlet
-              let allowed be (guarded 1u8) endlet
+            "{COMMON}
+{declarations}
+            proc sample {{}} r: (List U8) do
+              let refused = (guarded 0u8)
+              let allowed = (guarded 1u8)
               {body}
               return [first second]
             endproc"
@@ -275,7 +272,7 @@ fn a_tail_await_is_a_tail_call() {
 #[test]
 fn tail_awaits_run_in_constant_space() {
     let program = lower_source(&deep());
-    let bare = lower_source(&deep().replace("let _ = probe()\n", "\n"));
+    let bare = lower_source(&deep().replace("let _ = (probe)\n", "\n"));
     let expected = std::iter::once((1, None))
         .chain((1..=DEEP).map(|parent| (parent + 1, Some(parent))))
         .collect::<Vec<_>>();
@@ -339,7 +336,8 @@ fn a_pending_exit_guard_prevents_the_tail_transfer() {
     ));
 
     // Without the guard the same body ends in the transfer.
-    let program = lower_source(&source.replace("ensures isOne(r) else 9u8", ""));
+    let program =
+        lower_source(&source.replace("ensures (isOne r) else 9u8 endensures", ""));
     assert_eq!(transfers(named(&program, "outer")), "CR");
 }
 
@@ -349,17 +347,17 @@ fn a_pending_exit_guard_prevents_the_tail_transfer() {
 fn a_stored_plan_keeps_its_callee_and_operand() {
     let program = lower_source(
         "
-        proc echo takes {x: U8} returns r: U8 do return x endproc
-        fn choose returns f: (Proc {U8} U8) do return echo endfn
-        fn operand returns r: U8 do return 7u8 endfn
-        type Held of {plan: (Intent U8)} endtype
-        fn prepare returns r: Held do
+        proc echo {x: U8} r: U8 do return x endproc
+        fn choose {} f: (Proc {U8} U8) do return echo endfn
+        fn operand {} r: U8 do return 7u8 endfn
+        type Held = {plan: (Intent U8)}
+        fn prepare {} r: Held do
           return (Held plan = ((choose) (operand)))
         endfn
-        proc sample returns r: (List U8) do
-          let plan be (prepare).plan endlet
-          let first be await plan endlet
-          let second be await plan endlet
+        proc sample {} r: (List U8) do
+          let plan = (prepare).plan
+          let first = await plan
+          let second = await plan
           return [first second]
         endproc",
     );
@@ -393,8 +391,8 @@ fn a_stored_plan_keeps_its_callee_and_operand() {
 fn an_entry_that_is_a_procedure() {
     for (guards, result) in [
         ("", 3),
-        ("requires isOne(0u8) else 7u8", 7),
-        ("ensures isOne(r) else 9u8", 9),
+        ("requires (isOne 0u8) else 7u8 endrequires", 7),
+        ("ensures (isOne r) else 9u8 endensures", 9),
     ] {
         let program = lower_source(&format!(
             "{COMMON} proc sample {{}} r: U8 {guards} do return 3u8 endproc"
@@ -423,16 +421,16 @@ fn an_entry_that_is_a_procedure() {
 fn propagation_inspects_an_await_before_running_the_next_plan() {
     let code = lower_source(
         "
-        proc first takes {pass: Bool} returns r: (Option U8) do
+        proc first {pass: Bool} r: (Option U8) do
           if pass do return (Option.some value = 3u8) else return (Option.none) endif
         endproc
-        proc later returns r: U8 do return 5u8 endproc
-        proc attempt takes {pass: Bool} returns r: (Option (List U8)) do
+        proc later {} r: U8 do return 5u8 endproc
+        proc attempt {pass: Bool} r: (Option (List U8)) do
           return (Option.some value = [1u8 try await (first pass) await (later)])
         endproc
-        proc sample returns r: (List U8) do
-          let (Option.none) be await (attempt false) else return [] endlet
-          let (Option.some value = xs) be await (attempt true) else return [] endlet
+        proc sample {} r: (List U8) do
+          let (Option.none) = await (attempt false) otherwise return [] endlet
+          let (Option.some value = xs) = await (attempt true) otherwise return [] endlet
           return xs
         endproc",
     );
@@ -453,10 +451,10 @@ fn propagation_inspects_an_await_before_running_the_next_plan() {
 fn divergence_selects_only_the_live_procedure() {
     let code = lower_source(
         "fn loopForever {} r: Never do return (loopForever) endfn
-         proc spin returns r: Never do return (loopForever) endproc
-         proc selected returns r: U8 do return 7u8 endproc
-         proc sample returns r: (List U8) do
-           let x be if false do await (spin) else await (selected) endif endlet
+         proc spin {} r: Never do return (loopForever) endproc
+         proc selected {} r: U8 do return 7u8 endproc
+         proc sample {} r: (List U8) do
+           let x = if false do await (spin) else await (selected) endif
            return [x]
          endproc",
     );
@@ -490,10 +488,10 @@ fn fallback_awaits_one_subject_and_only_the_selected_procedure() {
             "proc subject {{pass: Bool}} r: (Option U8) do
                if pass do return (Option.some value = 7u8) else return (Option.none) endif
              endproc
-             proc success takes {{n: U8}} returns r: U8 do return n endproc
-             proc failure returns r: U8 do return 3u8 endproc
-             proc sample returns r: (List U8) do
-               let (Option.some value = n) be await (subject {pass}) else
+             proc success {{n: U8}} r: U8 do return n endproc
+             proc failure {{}} r: U8 do return 3u8 endproc
+             proc sample {{}} r: (List U8) do
+               let (Option.some value = n) = await (subject {pass}) otherwise
                  return [await (failure)]
                endlet
                return [await (success n)]

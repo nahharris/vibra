@@ -69,26 +69,26 @@ pub(super) fn guarded(program: &Program) -> &Function {
 }
 
 const ENTRY: &str = "
-    fn allowed takes {n: U8} returns b: Bool do return (Equatable.equal n 1u8) endfn
-    fn denied returns r: U8 do return 7u8 endfn
-    fn body returns r: U8 do return 2u8 endfn
-    fn guarded takes {n: U8} returns r: U8
-      requires (allowed n) else (denied)
+    fn allowed {n: U8} b: Bool do return (Equatable.equal n 1u8) endfn
+    fn denied {} r: U8 do return 7u8 endfn
+    fn body {} r: U8 do return 2u8 endfn
+    fn guarded {n: U8} r: U8
+      requires (allowed n) else (denied) endrequires
       do return (body) endfn";
 
 #[test]
 fn propagation_checks_the_failure_candidate_once_before_replacing_it() {
     let source = "
-        fn absent returns r: (Option U8) do return (Option.none) endfn
-        fn later returns r: U8 do return 1u8 endfn
-        fn accept takes {candidate: (Option (List U8))} returns b: Bool do
+        fn absent {} r: (Option U8) do return (Option.none) endfn
+        fn later {} r: U8 do return 1u8 endfn
+        fn accept {candidate: (Option (List U8))} b: Bool do
           return false
         endfn
-        fn replace returns r: (Option (List U8)) do
+        fn replace {} r: (Option (List U8)) do
           return (Option.some value = [9u8])
         endfn
-        fn sample returns r: (Option (List U8))
-          ensures (accept r) else (replace)
+        fn sample {} r: (Option (List U8))
+          ensures (accept r) else (replace) endensures
           do return (Option.some value = [3u8 try (absent) (later)]) endfn";
     let program = agrees(
         source,
@@ -145,7 +145,7 @@ fn atk_native_guard_no_trap() {
 
 #[test]
 fn atk_native_bare_guard_no_code() {
-    let clause = "requires Equatable.equal(n 1u8)";
+    let clause = "requires (Equatable.equal n 1u8)";
     let source = format!(
         "fn guarded {{n: U8}} r: U8 {clause} do return n endfn
         fn sample {{}} r: U8 do return (guarded 1u8) endfn"
@@ -160,10 +160,10 @@ fn atk_native_bare_guard_no_code() {
 
 #[test]
 fn bare_guard_at_plan_construction() {
-    let clause = "requires Equatable.equal(n 1u8)";
+    let clause = "requires (Equatable.equal n 1u8)";
     let source = format!(
         "proc work {{n: U8}} r: U8 {clause} do return n endproc
-        fn sample {{}} r: U8 do let plan be (work 1u8) endlet return 2u8 endfn"
+        fn sample {{}} r: U8 do let plan = (work 1u8) return 2u8 endfn"
     );
     let (_, guarded) = checked(&source);
     let (_, plain) = checked(&source.replace(clause, ""));
@@ -189,10 +189,10 @@ fn bare_guard_at_plan_construction() {
 /// is awaited or not, and they end alike.
 #[test]
 fn bare_guard_of_a_procedure_adds_no_code() {
-    let clause = "requires Equatable.equal(n 1u8)";
+    let clause = "requires (Equatable.equal n 1u8)";
     let built = format!(
         "proc work {{n: U8}} r: U8 {clause} do return n endproc
-        fn sample {{}} r: U8 do let plan be (work 1u8) endlet return 2u8 endfn"
+        fn sample {{}} r: U8 do let plan = (work 1u8) return 2u8 endfn"
     );
     let mut guarded = agrees(&built, Value::U8(2));
     let mut plain = agrees(&built.replace(clause, ""), Value::U8(2));
@@ -203,8 +203,8 @@ fn bare_guard_of_a_procedure_adds_no_code() {
 
     let awaited = format!(
         "proc work {{n: U8}} r: U8 {clause} do return n endproc
-        proc sample returns r: U8
-          do let plan be (work 1u8) endlet let _ be await plan endlet
+        proc sample {{}} r: U8
+          do let plan = (work 1u8) let _ = await plan
           return await plan endproc"
     );
     let mut guarded = lowered(&checked(&awaited).1);
@@ -221,15 +221,15 @@ fn bare_guard_of_a_procedure_adds_no_code() {
     assert_eq!(guarded, plain);
 
     // The same clause with a consequence is code, so the comparison can fail.
-    let kept = awaited.replace(clause, &format!("{clause} else 7u8"));
+    let kept = awaited.replace(clause, &format!("{clause} else 7u8 endrequires"));
     let mut kept = lowered(&checked(&kept).1);
     kept.origins.clear();
     assert_ne!(kept, plain);
 }
 
 const EXIT: &str = "
-    fn accepted takes {n: U8} returns b: Bool do return (Equatable.equal n 1u8) endfn
-    fn replace takes {n: U8} returns r: U8 do return 9u8 endfn
+    fn accepted {n: U8} b: Bool do return (Equatable.equal n 1u8) endfn
+    fn replace {n: U8} r: U8 do return 9u8 endfn
     fn body {n: U8} r: U8 do return n endfn";
 
 fn exit_edges(program: &Program, returns: usize) {
@@ -285,8 +285,8 @@ fn atk_native_exit_guard_once() {
     for (n, result) in [(1, 1), (2, 9)] {
         let source = format!(
             "{EXIT}
-            fn guarded takes {{n: U8}} returns r: U8
-              ensures (accepted r) else (replace r)
+            fn guarded {{n: U8}} r: U8
+              ensures (accepted r) else (replace r) endensures
               do return (body n) endfn
             fn sample {{}} r: U8 do return (guarded {n}u8) endfn"
         );
@@ -303,13 +303,13 @@ fn atk_native_exit_guard_once() {
 
 #[test]
 fn both_body_returns_use_one_exit() {
-    for (arg, result) in [("Option.none()", 9), ("Option.some(value: 1u8)", 1)] {
+    for (arg, result) in [("(Option.none)", 9), ("(Option.some value = 1u8)", 1)] {
         let source = format!(
             "{EXIT}
-            fn guarded takes {{x: Option(U8)}} returns r: U8
-              ensures (accepted r) else (replace r)
+            fn guarded {{x: (Option U8)}} r: U8
+              ensures (accepted r) else (replace r) endensures
               do
-                let (Option.some value = n) be x else return 2u8 endlet
+                let (Option.some value = n) = x otherwise return 2u8 endlet
                 return (body n)
             endfn
             fn sample {{}} r: U8 do return (guarded {arg}) endfn"
@@ -329,9 +329,9 @@ fn entry_failure_skips_body_and_exit() {
     for (arg, result) in [("false", 7), ("true", 9)] {
         let source = format!(
             "{EXIT}
-            fn guarded takes {{allowed: Bool}} returns r: U8
-              requires allowed else 7u8
-              ensures (accepted r) else (replace r)
+            fn guarded {{allowed: Bool}} r: U8
+              requires allowed else 7u8 endrequires
+              ensures (accepted r) else (replace r) endensures
               do return (body 2u8) endfn
             fn sample {{}} r: U8 do return (guarded {arg}) endfn"
         );
@@ -364,9 +364,9 @@ fn invariant_checks_the_raw_path() {
     for (name, valid) in [("a.txt", true), ("..", false)] {
         let source = format!(
             r#"{imports}
-            fn make takes {{names: List(Str)}} returns r: (Result RelativePath ScopeError)
+            fn make {{names: (List Str)}} r: (Result RelativePath ScopeError)
               do return (RelativePath names) endfn
-            fn sample returns r: (Result RelativePath ScopeError)
+            fn sample {{}} r: (Result RelativePath ScopeError)
               do return (make ["{name}"]) endfn"#
         );
         let expected = if valid {
@@ -449,8 +449,8 @@ fn invariant_checks_the_raw_path() {
     agrees(
         &format!(
             r#"{imports}
-        fn sample returns r: U8 do
-          let (Result.ok value = _) be (RelativePath ["a.txt"]) endlet
+        fn sample {{}} r: U8 do
+          let (Result.ok value = _) = (RelativePath ["a.txt"])
           return 1u8
         endfn"#
         ),
@@ -460,7 +460,7 @@ fn invariant_checks_the_raw_path() {
 
 #[test]
 fn wrapper_with_constant_consequence() {
-    agrees("type Good of U8 where lambda {n: U8} b: Bool do return (Bool.true) endlambda else 0u8 endtype
+    agrees("type Good = U8 invariant lambda {n: U8} b: Bool do return (Bool.true) endlambda else 0u8 endinvariant endtype
           fn sample {} r: (Result Good U8) do return (Good 1u8) endfn",
         Value::Variant { case: "ok".into(), fields: vec![("value".into(), Value::Wrapper(Box::new(Value::U8(1))))] });
 }
@@ -472,8 +472,8 @@ fn nested_entry_guards_stop_at_first_failure() {
         ("true", "false", 4),
         ("true", "true", 5),
     ] {
-        let source = format!("fn inner {{permit: Bool}} r: U8 requires permit else 4u8 do return 5u8 endfn
-            fn guarded takes {{permit: Bool next: Bool}} returns r: U8 requires permit else 3u8 do return (inner next) endfn
+        let source = format!("fn inner {{permit: Bool}} r: U8 requires permit else 4u8 endrequires do return 5u8 endfn
+            fn guarded {{permit: Bool next: Bool}} r: U8 requires permit else 3u8 endrequires do return (inner next) endfn
             fn sample {{}} r: U8 do return (guarded {first} {second}) endfn");
         let program = agrees(&source, Value::U8(value));
         guarded(&program);
@@ -499,9 +499,9 @@ fn nested_entry_guards_stop_at_first_failure() {
 #[test]
 fn fallible_record_exposes_only_the_declared_error() {
     let program = agrees(
-        "type Entry of {z: Str a: U8} where allowed else [4u8 3u8] endtype
-        fn allowed takes {raw: {a: U8 z: Str}} returns b: Bool do return (Bool.false) endfn
-        fn sample returns r: (Result Entry (List U8)) do
+        "type Entry = {z: Str a: U8} invariant allowed else [4u8 3u8] endinvariant endtype
+        fn allowed {raw: {a: U8 z: Str}} b: Bool do return (Bool.false) endfn
+        fn sample {} r: (Result Entry (List U8)) do
           return (Entry a = 1u8 z = \"private\") endfn",
         Value::Variant {
             case: "err".into(),
@@ -517,9 +517,9 @@ fn fallible_record_exposes_only_the_declared_error() {
 #[test]
 fn nested_consequence_preserves_order() {
     agrees(
-        "type Problem of (List U8) endtype
-        type Good of U8 where accepted else (Problem [4u8 3u8]) endtype
-        fn accepted takes {n: U8} returns b: Bool do return (Equatable.equal n 1u8) endfn
+        "type Problem = (List U8)
+        type Good = U8 invariant accepted else (Problem [4u8 3u8]) endinvariant endtype
+        fn accepted {n: U8} b: Bool do return (Equatable.equal n 1u8) endfn
         fn sample {} r: (Result Good Problem) do return (Good 2u8) endfn",
         Value::Variant {
             case: "err".into(),
@@ -533,8 +533,8 @@ fn nested_consequence_preserves_order() {
 
 #[test]
 fn bare_invariant_leaves_only_the_wrapper() {
-    let source = "type Good of U8 where accepted endtype
-        fn accepted takes {n: U8} returns b: Bool do return (Equatable.equal n 1u8) endfn
+    let source = "type Good = U8 invariant accepted endtype
+        fn accepted {n: U8} b: Bool do return (Equatable.equal n 1u8) endfn
         fn sample {} r: Good do return (Good 1u8) endfn";
     let value = Value::Wrapper(Box::new(Value::U8(1)));
     let mut bare = agrees(source, value.clone());
@@ -612,7 +612,7 @@ pub(super) fn call_origins(program: &Program, callee: &str) -> Vec<(String, Byte
 /// `sample`, at an origin whose text is the consequence written inside the
 /// bytes `within` of `source`.
 pub(super) fn consequences_at(program: &Program, source: &str, within: ByteSpan) {
-    for (callee, text) in [("denied", "denied()"), ("replace", "replace()")] {
+    for (callee, text) in [("denied", "(denied)"), ("replace", "(replace)")] {
         let origins = call_origins(program, &format!("app.core.{callee}"));
         assert!(!origins.is_empty(), "{program}");
         for (caller, span) in origins {
@@ -634,12 +634,12 @@ pub(super) fn between(source: &str, from: &str, to: &str) -> ByteSpan {
 /// returns a list, so a candidate the exit guard replaces is storage the run
 /// must release.
 pub(super) const CALLABLE: &str = "
-    fn allowed takes {n: U8} returns b: Bool do return (Equatable.equal n 1u8) endfn
-    fn denied returns r: (List U8) do return [7u8] endfn
-    fn never takes {r: (List U8)} returns b: Bool do return (Bool.false) endfn
-    fn replace returns r: (List U8) do return [9u8] endfn
-    fn body takes {n: U8} returns r: (List U8) do return [n 2u8] endfn
-    fn other takes {n: U8} returns r: (List U8) do return [n 3u8] endfn
+    fn allowed {n: U8} b: Bool do return (Equatable.equal n 1u8) endfn
+    fn denied {} r: (List U8) do return [7u8] endfn
+    fn never {r: (List U8)} b: Bool do return (Bool.false) endfn
+    fn replace {} r: (List U8) do return [9u8] endfn
+    fn body {n: U8} r: (List U8) do return [n 2u8] endfn
+    fn other {n: U8} r: (List U8) do return [n 3u8] endfn
     fn apply {f: (Fn {U8} (List U8)) n: U8} r: (List U8) do return (f n) endfn";
 
 pub(super) const WATCHED: [&str; 6] =
@@ -657,26 +657,30 @@ pub(super) fn list(values: &[u8]) -> Value {
 /// Called by its `let` name and through a function value alike.
 #[test]
 fn anonymous_entry_failure_skips_the_body_and_a_failing_exit() {
-    let closure = "fn {x: U8} s: (List U8)
-          requires (allowed x) else (denied)
-          ensures (never s) else (replace)
-          do return (body x) endfn";
-    for call in ["c(ARG)", "apply(c ARG)"] {
+    let closure = "lambda {x: U8} s: (List U8)
+          requires (allowed x) else (denied) endrequires
+          ensures (never s) else (replace) endensures
+          do return (body x) endlambda";
+    for call in ["(c ARG)", "(apply c ARG)"] {
         for (arg, result, expected) in [
             (0, [7], &["allowed", "denied"][..]),
             (1, [9], &["allowed", "body", "never", "replace"][..]),
         ] {
             let source = format!(
                 "{CALLABLE}
-                fn sample returns r: (List U8) do
-                  let c be {closure} endlet
+                fn sample {{}} r: (List U8) do
+                  let c = {closure}
                   return {}
                 endfn",
                 call.replace("ARG", &format!("{arg}u8"))
             );
             let program = agrees(&source, list(&result));
             watched(&program, &WATCHED, expected);
-            consequences_at(&program, &source, between(&source, "let c be", "endlet"));
+            consequences_at(
+                &program,
+                &source,
+                between(&source, "let c =", "endlambda"),
+            );
         }
     }
 }
@@ -685,32 +689,30 @@ fn anonymous_entry_failure_skips_the_body_and_a_failing_exit() {
 /// default member `area` both inherit, under the same declared guards.
 const SIZED: &str = "
     interface Sized
-      fn size
-        takes {value: Self n: U8}
-        returns r: (List U8)
-        requires (allowed n) else (denied)
-        ensures (never r) else (replace)
+      do fn size
+        {value: Self n: U8} r: (List U8)
+        requires (allowed n) else (denied) endrequires
+        ensures (never r) else (replace) endensures
       endfn
       fn area
-        takes {value: Self n: U8}
-        returns r: (List U8)
-        requires (allowed n) else (denied)
-        ensures (never r) else (replace)
+        {value: Self n: U8} r: (List U8)
+        requires (allowed n) else (denied) endrequires
+        ensures (never r) else (replace) endensures
         do
           return (body n)
       endfn
     endinterface
-    type A of U8
-      impl Sized
-        fn size takes {value: Self m: U8} returns s: (List U8) do return (other m) endfn
+    type A = U8
+      do impl Sized
+        do fn size {value: Self m: U8} s: (List U8) do return (other m) endfn
       endimpl
     endtype
-    type B of U8
-      impl Sized
-        fn size takes {value: Self k: U8} returns t: (List U8) do return (other k) endfn
+    type B = U8
+      do impl Sized
+        do fn size {value: Self k: U8} t: (List U8) do return (other k) endfn
       endimpl
     endtype
-    fn measure(T) takes {t: T k: U8} returns r: (List U8) given {T: Sized} do
+    fn measure {t: T k: U8} r: (List U8) generic {T} where T: Sized do
       return (Sized.MEMBER t k)
     endfn";
 
@@ -726,9 +728,9 @@ fn member_guards_run_once_in_supplied_and_inherited_bodies() {
     for (member, own) in [("size", "other"), ("area", "body")] {
         for receiver in ["A", "B"] {
             for call in [
-                "Sized.MEMBER(RECV(1u8) ARG)",
-                "Sized.MEMBER(held ARG)",
-                "measure(RECV(1u8) ARG)",
+                "(Sized.MEMBER (RECV 1u8) ARG)",
+                "(Sized.MEMBER held ARG)",
+                "(measure (RECV 1u8) ARG)",
             ] {
                 for (arg, result, expected) in [
                     (0, [7], vec!["allowed", "denied"]),
@@ -738,9 +740,10 @@ fn member_guards_run_once_in_supplied_and_inherited_bodies() {
                         .replace("RECV", receiver)
                         .replace("ARG", &format!("{arg}u8"));
                     let source = format!(
-                        "{CALLABLE}\n{SIZED}
-                        fn sample returns r: (List U8) do
-                          let held: Sized be ({receiver} 1u8) endlet
+                        "{CALLABLE}
+{SIZED}
+                        fn sample {{}} r: (List U8) do
+                          let held: Sized = ({receiver} 1u8)
                           return {call}
                         endfn"
                     )
@@ -761,11 +764,14 @@ fn member_guards_run_once_in_supplied_and_inherited_bodies() {
 #[test]
 fn a_bare_member_requires_leaves_no_code_in_either_implementation() {
     let bare = SIZED
-        .replace("requires allowed(n) else denied()", "requires allowed(n)")
-        .replace("ensures never(r) else replace()\n", "")
         .replace(
-            "return Sized.MEMBER(t k)",
-            "if allowed(k) then return Sized.MEMBER(t k) else return denied() endif",
+            "requires (allowed n) else (denied) endrequires",
+            "requires (allowed n)",
+        )
+        .replace("ensures (never r) else (replace) endensures\n", "")
+        .replace(
+            "return (Sized.MEMBER t k)",
+            "if (allowed k) do return (Sized.MEMBER t k) else return (denied) endif",
         );
     for (member, own) in [("size", 3), ("area", 2)] {
         for receiver in ["A", "B"] {

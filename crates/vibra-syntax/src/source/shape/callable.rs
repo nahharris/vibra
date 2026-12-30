@@ -118,16 +118,16 @@ impl Form {
                 place: Place::Anonymous,
                 ..
             }) => {
-                "an anonymous callable is `lambda` or `procLambda`, optional type parameters, a signature `{parameters} result: Type`, its guards, and `do` and a body"
+                "an anonymous callable is `lambda` or `procLambda`, a signature `{parameters} result: Type`, optional `generic {T}`, its guards, and `do` and a body"
             }
             Self::Callable(CallableRole {
                 kind: CallableKind::Fn,
                 ..
             }) => {
-                "a `fn` is `fn name`, optional type parameters, a signature `{parameters} result: Type`, its sections, and `do` and a body"
+                "a `fn` is `fn name`, a signature `{parameters} result: Type`, optional `generic {T}`, its sections, and `do` and a body"
             }
             Self::Callable(_) => {
-                "a `proc` is `proc name`, optional type parameters, a signature `{parameters} result: Type`, its sections, and `do` and a body"
+                "a `proc` is `proc name`, a signature `{parameters} result: Type`, optional `generic {T}`, its sections, and `do` and a body"
             }
             Self::Test => {
                 "a test is `test \"name\"`, a vector with zero or one parameter, an optional `performs`, and `do` and a body"
@@ -606,7 +606,7 @@ impl<'t> Level<'t> {
             (
                 SyntaxKind::Given,
                 TypeRole::Given,
-                "a `given` section is one brace of `Parameter: Bound` entries",
+                "a bound is `where Parameter: Bound`",
             )
         } else {
             (

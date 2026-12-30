@@ -1,0 +1,13 @@
+id = "V2-SRC-DECL-constant-selector"
+rule = "V2-SRC-DECL-constant-selector"
+profile = "readerV2"
+operation = "reader"
+description = "01-source-language.md#grammar: associated constants, applied selectors and dictionary entries"
+
+[inputs]
+source = "input.vib"
+
+[expect]
+verdict = "accepted"
+tree = "tree.vibon"
+formatted = "formatted.vib"

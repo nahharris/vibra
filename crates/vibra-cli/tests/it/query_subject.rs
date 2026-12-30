@@ -167,8 +167,7 @@ fn an_answer_validates_and_names_its_revision() {
 /// module refers to `double`, so its `references` are an empty list.
 #[test]
 fn the_options_come_from_the_closed_table() {
-    let module =
-        "fn double {x: I32} r: I32 do\n  return (I32.add x x)\nendfn\n";
+    let module = "fn double {x: I32} r: I32 do\n  return (I32.add x x)\nendfn\n";
     let directory = TempDir::project(
         "cli-query-options",
         LIBRARY,
@@ -300,8 +299,8 @@ fn a_fault_or_a_limit_answers_before_the_subject() {
     let depth = 1_025;
     let module = format!(
         "let x: I32 = {}1i32{}\n",
-        "do ".repeat(depth),
-        " enddo".repeat(depth)
+        "block ".repeat(depth),
+        " endblock".repeat(depth)
     );
     let deep = TempDir::project(
         "cli-query-nesting",

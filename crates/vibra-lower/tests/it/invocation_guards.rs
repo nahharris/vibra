@@ -17,22 +17,22 @@ use crate::support::{Visit, checked, lowered, stepped};
 /// must not run again there. Every result is a list, so a consequence and a
 /// replaced candidate are storage the run must release.
 const GUARDED: &str = "
-    fn probe returns r: Void do return void endfn
-    fn allowed takes {n: U8} returns b: Bool do return (Equatable.equal n 1u8) endfn
-    fn denied returns r: (List U8) do return [7u8] endfn
-    fn never takes {r: (List U8)} returns b: Bool do return (Bool.false) endfn
-    fn replace returns r: (List U8) do return [9u8] endfn
-    fn body takes {n: U8} returns r: (List U8) do return [n 2u8] endfn
-    fn head takes {xs: (List U8)} returns r: U8 do
-      return match xs case [x] x case [x _] x case _ 0u8 endmatch
+    fn probe {} r: Void do return void endfn
+    fn allowed {n: U8} b: Bool do return (Equatable.equal n 1u8) endfn
+    fn denied {} r: (List U8) do return [7u8] endfn
+    fn never {r: (List U8)} b: Bool do return (Bool.false) endfn
+    fn replace {} r: (List U8) do return [9u8] endfn
+    fn body {n: U8} r: (List U8) do return [n 2u8] endfn
+    fn head {xs: (List U8)} r: U8 do
+      return match xs case [x] do x endcase case [x _] do x endcase case _ do 0u8 endcase endmatch
     endfn
-    proc step takes {n: U8} returns r: U8 do return n endproc
-    proc guarded takes {n: U8} returns r: (List U8)
-      requires (allowed n) else (denied)
-      ensures (never r) else (replace)
+    proc step {n: U8} r: U8 do return n endproc
+    proc guarded {n: U8} r: (List U8)
+      requires (allowed n) else (denied) endrequires
+      ensures (never r) else (replace) endensures
       do
-        let _ be (probe) endlet
-        let got be await (step n) endlet
+        let _ = (probe)
+        let got = await (step n)
         return (body got)
     endproc";
 
@@ -50,7 +50,7 @@ fn visits(run: &[Visit]) -> String {
 fn source(statements: &str) -> String {
     format!(
         "{GUARDED}
-        proc sample returns r: (List U8) do
+        proc sample {{}} r: (List U8) do
           {statements}
         endproc"
     )
@@ -76,12 +76,12 @@ fn plans(program: &Program) -> usize {
 #[test]
 fn a_saved_plan_refused_twice_is_two_invocations_and_no_body() {
     let source = source(
-        "let refused be guarded(0u8) endlet
-         let copy be refused endlet
-         let first be await refused endlet
-         let second be await copy endlet
-         let third be await guarded(1u8) endlet
-         return [head(first) head(second) head(third)]",
+        "let refused = (guarded 0u8)
+         let copy = refused
+         let first = await refused
+         let second = await copy
+         let third = await (guarded 1u8)
+         return [(head first) (head second) (head third)]",
     );
     let program = lowered(&checked(&source).1);
     consequences_at(
@@ -112,10 +112,10 @@ fn a_saved_plan_refused_twice_is_two_invocations_and_no_body() {
 #[test]
 fn a_saved_plan_that_passes_twice_runs_its_body_and_exit_guard_once_each() {
     let source = source(
-        "let passing be guarded(1u8) endlet
-         let first be await passing endlet
-         let second be await passing endlet
-         return [head(first) head(second)]",
+        "let passing = (guarded 1u8)
+         let first = await passing
+         let second = await passing
+         return [(head first) (head second)]",
     );
     let program = lowered(&checked(&source).1);
     for quota in [1, UNBOUNDED] {
@@ -137,24 +137,24 @@ fn a_saved_plan_that_passes_twice_runs_its_body_and_exit_guard_once_each() {
 /// awaits only the last gives it ordinal 2.
 #[test]
 fn building_and_copying_a_guarded_plan_runs_no_precondition() {
-    let held = "type Held of {plan: (Intent (List U8))} endtype";
+    let held = "type Held = {plan: (Intent (List U8))}";
     for (statements, result, expected) in [
         (
-            "let refused be guarded(0u8) endlet
-             let passing be guarded(1u8) endlet
-             let both be [refused passing] endlet
-             let copy be passing endlet
-             let kept be Held(plan: copy) endlet
+            "let refused = (guarded 0u8)
+             let passing = (guarded 1u8)
+             let both = [refused passing]
+             let copy = passing
+             let kept = (Held plan = copy)
              return [5u8]",
             vec![5],
             "sample:1",
         ),
         (
-            "let refused be guarded(0u8) endlet
-             let kept be Held(plan: guarded(1u8)) endlet
-             let copy be refused endlet
-             let got be await kept.plan endlet
-             return [head(got)]",
+            "let refused = (guarded 0u8)
+             let kept = (Held plan = (guarded 1u8))
+             let copy = refused
+             let got = await kept.plan
+             return [(head got)]",
             vec![9],
             "sample:1 guarded:2<1 allowed:2<1 probe:2<1 step:3<2 body:2<1 \
              never:2<1 replace:2<1 head:1",

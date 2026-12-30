@@ -75,7 +75,9 @@ pub(crate) fn recipe(leaf: &str, provider: Provider) -> String {
         Provider::Random => "kind = @systemRandom",
     };
     let provider = provider.atom();
-    format!("@{leaf}: {{provider: {provider} resource: {{{resource}}} after: []}}\n")
+    format!(
+        "@{leaf} = {{provider = {provider} resource = {{{resource}}} after = []}}\n"
+    )
 }
 
 /// A program whose leaves are acquired in the order `@args`, `@dir` (argument
@@ -92,15 +94,12 @@ fn of_provider(tree: &Tree, row: &ProviderRow, optional: bool) -> Option<PathBuf
     ]);
     let path = interface.owner().path();
     paths.insert(format!("@{}", path.trim_start_matches('@')));
-    let imports: String = paths
-        .iter()
-        .map(|path| format!("use {path} enduse\n"))
-        .collect();
+    let imports: String = paths.iter().map(|path| format!("use {path}\n")).collect();
     let name = interface.name();
     let (first, check) = if optional {
         (
-            format!("Option({name})"),
-            "let Option.some(value: _) = first otherwise return ExitCode(5u8) endlet",
+            format!("(Option {name})"),
+            "let (Option.some value = _) = first otherwise return (ExitCode 5u8) endlet",
         )
     } else {
         (name.to_owned(), "")
@@ -120,14 +119,13 @@ fn of_provider(tree: &Tree, row: &ProviderRow, optional: bool) -> Option<PathBuf
         &format!(
             "{imports}
             proc main
-              takes {{args: EnvReadArgs dir: DirReadText first: {first}
-                last: DirReadText out: Option(StdoutText)}}
-              returns code: ExitCode performs {{StdoutText}}
+              {{args: EnvReadArgs dir: DirReadText first: {first}
+                last: DirReadText out: (Option StdoutText)}} code: ExitCode performs {{StdoutText}}
               do
                 {check}
-                let (Option.some value = stream) be out else return (ExitCode 6u8) endlet
-                let (Result.ok value = _) be await (StdoutText.write stream \"entered\")
-                  else return (ExitCode 7u8) endlet
+                let (Option.some value = stream) = out otherwise return (ExitCode 6u8) endlet
+                let (Result.ok value = _) = await (StdoutText.write stream \"entered\")
+                  otherwise return (ExitCode 7u8) endlet
                 return (ExitCode 0u8)
               endproc"
         ),
@@ -283,33 +281,31 @@ fn the_real_clocks_and_random_keep_their_properties() {
         use @std.random.RandomBytes
         use @std.time.MonotonicClock
         use @std.time.WallClock
-        fn before takes {left: U64 right: U64} returns less: Bool do
+        fn before {left: U64 right: U64} less: Bool do
           return match (Ordered.compare left right)
-            case (Ordering.less) (Bool.true)
-            case _ (Bool.false) endmatch endfn
-        proc ticks takes {mono: MonotonicClock left: I32 last: U64}
-          returns code: ExitCode performs {MonotonicClock}
+            case (Ordering.less) do (Bool.true) endcase
+            case _ do (Bool.false) endcase endmatch endfn
+        proc ticks {mono: MonotonicClock left: I32 last: U64} code: ExitCode performs {MonotonicClock}
           do
-            let (Result.ok value = now) be await (MonotonicClock.read mono)
-              else return (ExitCode 2u8) endlet
+            let (Result.ok value = now) = await (MonotonicClock.read mono)
+              otherwise return (ExitCode 2u8) endlet
             if (before now last) do return (ExitCode 3u8) endif
             if (Equatable.equal left 0i32) do return (ExitCode 0u8) endif
             return await (ticks mono (I32.sub left 1i32) now)
           endproc
         proc main
-          takes {mono: MonotonicClock random: RandomBytes wall: WallClock}
-          returns code: ExitCode performs {MonotonicClock RandomBytes WallClock}
+          {mono: MonotonicClock random: RandomBytes wall: WallClock} code: ExitCode performs {MonotonicClock RandomBytes WallClock}
           do
-            let (Result.ok value = _) be await (WallClock.read wall)
-              else return (ExitCode 4u8) endlet
-            let (Result.ok value = none) be await (RandomBytes.generate random 0u64)
-              else return (ExitCode 5u8) endlet
+            let (Result.ok value = _) = await (WallClock.read wall)
+              otherwise return (ExitCode 4u8) endlet
+            let (Result.ok value = none) = await (RandomBytes.generate random 0u64)
+              otherwise return (ExitCode 5u8) endlet
             if (Bool.not (Equatable.equal (Bytes.length none) 0u64))
             do return (ExitCode 6u8) endif
-            let (Result.ok value = one) be await (RandomBytes.generate random 32u64)
-              else return (ExitCode 7u8) endlet
-            let (Result.ok value = two) be await (RandomBytes.generate random 32u64)
-              else return (ExitCode 8u8) endlet
+            let (Result.ok value = one) = await (RandomBytes.generate random 32u64)
+              otherwise return (ExitCode 7u8) endlet
+            let (Result.ok value = two) = await (RandomBytes.generate random 32u64)
+              otherwise return (ExitCode 8u8) endlet
             if (Bool.not (Equatable.equal (Bytes.length one) 32u64))
             do return (ExitCode 9u8) endif
             if (Bool.not (Equatable.equal (Bytes.length two) 32u64))
@@ -370,7 +366,7 @@ fn controlled(executable: &Path, driver: &str, world: &str) -> Controlled {
         let mut ran = run(executable, &[quota, &control], world.as_bytes());
         let line = ran.stderr.pop().expect("the line of the driver");
         let line = line
-            .strip_prefix("driver = [")
+            .strip_prefix("driver: [")
             .and_then(|line| line.strip_suffix(']'))
             .unwrap_or_else(|| panic!("{line}: {ran:?}"));
         let counters = ran.stderr.pop().expect("the line of the counters");
@@ -397,19 +393,19 @@ fn controlled(executable: &Path, driver: &str, world: &str) -> Controlled {
 const WRITES: &str = "use @std.io.IoError
 use @std.io.StdoutText
 use @std.process.ExitCode
-proc main takes {out: StdoutText} returns code: ExitCode performs {StdoutText}
+proc main {out: StdoutText} code: ExitCode performs {StdoutText}
   do
-    let (Result.ok value = _) be await (StdoutText.write out \"first\")
-      else return (ExitCode 2u8) endlet
-    let outcome be await (StdoutText.write out \"second\") endlet
-    let (Result.ok value = _) be outcome else
-      let (Result.err error = (IoError.outcomeUnknown)) be outcome else
+    let (Result.ok value = _) = await (StdoutText.write out \"first\")
+      otherwise return (ExitCode 2u8) endlet
+    let outcome = await (StdoutText.write out \"second\")
+    let (Result.ok value = _) = outcome otherwise
+      let (Result.err error = (IoError.outcomeUnknown)) = outcome otherwise
         return (ExitCode 3u8)
       endlet
       return (ExitCode 5u8)
     endlet
-    let (Result.ok value = _) be await (StdoutText.write out \"third\")
-      else return (ExitCode 4u8) endlet
+    let (Result.ok value = _) = await (StdoutText.write out \"third\")
+      otherwise return (ExitCode 4u8) endlet
     return (ExitCode 0u8)
   endproc";
 
@@ -472,7 +468,7 @@ fn a_reply_of_the_wrong_kind_is_the_defect_trap_at_its_await() {
     let [start, end] =
         [origin.start, origin.end].map(|offset| usize::try_from(offset).unwrap());
     assert!(
-        WRITES[start..end].contains("StdoutText.write(out \"second\")"),
+        WRITES[start..end].contains("(StdoutText.write out \"second\")"),
         "{}",
         &WRITES[start..end]
     );
@@ -516,11 +512,10 @@ fn reads_paths(
             use @std.io.StdoutText
             use @std.process.ExitCode
             proc main
-              takes {{args: EnvReadArgs first: DirReadText io: StdoutText last: {last}}}
-              returns code: ExitCode performs {{StdoutText}}
+              {{args: EnvReadArgs first: DirReadText io: StdoutText last: {last}}} code: ExitCode performs {{StdoutText}}
               do
-                let (Result.ok value = _) be await (StdoutText.write io \"entered\")
-                  else return (ExitCode 7u8) endlet
+                let (Result.ok value = _) = await (StdoutText.write io \"entered\")
+                  otherwise return (ExitCode 7u8) endlet
                 return (ExitCode 0u8)
               endproc"
         ),
@@ -546,7 +541,7 @@ fn an_acquisition_that_fails_releases_the_others_in_reverse() {
         (
             "failed",
             "limits = {invocations = 1u64}",
-            "Option(DirReadText)",
+            "(Option DirReadText)",
             DiagnosticCode::GrantAcquisitionFailed,
             "@failed",
             &[][..],
@@ -650,8 +645,8 @@ fn a_random_source_never_supplies_a_missing_stream() {
             let interface = provider.row().grant_types[0].name();
             let (first, check) = if optional {
                 (
-                    format!("Option({interface})"),
-                    "let Option.some(value: _) = first otherwise return ExitCode(5u8) endlet",
+                    format!("(Option {interface})"),
+                    "let (Option.some value = _) = first otherwise return (ExitCode 5u8) endlet",
                 )
             } else {
                 (interface.to_owned(), "")
@@ -664,11 +659,10 @@ fn a_random_source_never_supplies_a_missing_stream() {
                     "use @std.io.{interface}
                     use @std.process.ExitCode
                     use @std.random.RandomBytes
-                    proc main takes {{entropy: RandomBytes first: {first}}}
-                      returns code: ExitCode performs {{RandomBytes}}
+                    proc main {{entropy: RandomBytes first: {first}}} code: ExitCode performs {{RandomBytes}}
                       do
-                        let (Result.ok value = bytes) be await (RandomBytes.generate entropy 1u64)
-                          else return (ExitCode 7u8) endlet
+                        let (Result.ok value = bytes) = await (RandomBytes.generate entropy 1u64)
+                          otherwise return (ExitCode 7u8) endlet
                         if (Bool.not (Equatable.equal (Bytes.length bytes) 1u64))
                           do return (ExitCode 8u8) endif
                         {check}
@@ -770,7 +764,7 @@ fn a_random_source_never_supplies_a_missing_stream() {
                     let ready = calls
                         .find_map(|line| opened(line, "\"/dev/random\""))
                         .unwrap_or_else(|| panic!("no readiness check: {log}"));
-                    let closed_ready = format!("close({ready})");
+                    let closed_ready = format!("(close {ready})");
                     assert!(
                         calls.any(|line| line.starts_with(&closed_ready)
                             && line.ends_with("= 0")),
@@ -779,7 +773,7 @@ fn a_random_source_never_supplies_a_missing_stream() {
                     let fd = calls
                         .find_map(|line| opened(line, "\"/dev/urandom\""))
                         .unwrap_or_else(|| panic!("no fallback open: {log}"));
-                    let closed_source = format!("close({fd})");
+                    let closed_source = format!("(close {fd})");
                     assert!(
                         !calls.any(|line| line.starts_with(&closed_source)),
                         "{log}"

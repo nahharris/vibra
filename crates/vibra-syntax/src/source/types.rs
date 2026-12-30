@@ -405,7 +405,7 @@ fn build(
                     LabelKind::GivenKey => Diagnostic::new(
                         DiagnosticCode::SyntaxInvalidForm,
                         span,
-                        "a `given` key names a type parameter",
+                        "a `where` key names a type parameter",
                     ),
                 });
             }
@@ -519,7 +519,7 @@ fn accept(
             if labelled == entries.len() {
                 Ok((SyntaxKind::Brace, Vec::new(), LabelKind::GivenKey))
             } else {
-                Err("a `given` entry is `Parameter: Bound`")
+                Err("a `where` entry is `Parameter: Bound`")
             }
         }
         Role::Arguments if group == SyntaxKind::Paren => fits(

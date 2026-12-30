@@ -2,7 +2,7 @@
   format = @testRun.v2
   result = @command.operationalFailure
   tests = [
-    {name = @tests.run."a fails" result = @test.assertionFailed failure = {kind = @assertion assertion = "assert.equal" expected = "1i32" actual = "2i32" primarySpan = {sourceId = "tests/run.vib" start = 183u64 end = 207u64}} auditTrace = {format = @auditTrace.v2 revision = "sha256:ab14b933636f1c1d2cf55f0b37a2967a249eaa79e5d546ecdbc0d661272c00b7" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
-    {name = @tests.run."b spins" result = @test.exhausted auditTrace = {format = @auditTrace.v2 revision = "sha256:ab14b933636f1c1d2cf55f0b37a2967a249eaa79e5d546ecdbc0d661272c00b7" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
+    {name = @tests.run."a fails" result = @test.assertionFailed failure = {kind = @assertion assertion = "assert.equal" expected = "1i32" actual = "2i32" primarySpan = {sourceId = "tests/run.vib" start = 183u64 end = 207u64}} auditTrace = {format = @auditTrace.v2 revision = "sha256:3cbf82294c0036904b0904998dffd55d695ac3e4024b7a04bece3828c7bb0ec4" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
+    {name = @tests.run."b spins" result = @test.exhausted auditTrace = {format = @auditTrace.v2 revision = "sha256:3cbf82294c0036904b0904998dffd55d695ac3e4024b7a04bece3828c7bb0ec4" drivers = [{provider = @hostWorld.v2 version = "0.0.2"}] policies = [=] redaction = @none events = []}}
   ]
 }

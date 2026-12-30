@@ -3,7 +3,7 @@
 //! `docs/spec/01-source-language.md`, "Grammar", "Bodies and statements",
 //! and "Module values". A body is a sequence of statements, each a local
 //! `let` or an expression. The module value `let name: Type … be expr
-//! endlet` and the local `let pattern [: Type] be expr [else body] endlet`
+//! endlet` and the local `let pattern [: Type] be expr [otherwise body endlet] endlet`
 //! are two views over the one `let` construct, read in the grammar of where
 //! it is written.
 
@@ -85,7 +85,7 @@ fn value<'a>(node: &'a CstNode, text: &'a str) -> Option<Expr<'a>> {
     read_expr(&items, &mut at, text)
 }
 
-/// `let pattern [: Type] be expr [else body] endlet`.
+/// `let pattern [: Type] be expr [otherwise body endlet] endlet`.
 #[derive(Clone, Copy, Debug)]
 pub struct Let<'a> {
     node: &'a CstNode,

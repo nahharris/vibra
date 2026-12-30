@@ -215,7 +215,7 @@ fn atk_edit_rename_apply_one_module() {
     assert!(
         directory
             .read("src/app/math.vib")
-            .contains("return twice(twice(n))")
+            .contains("return (twice (twice n))")
     );
 }
 

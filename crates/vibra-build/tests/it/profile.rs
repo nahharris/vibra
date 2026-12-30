@@ -835,13 +835,12 @@ fn a_link_out_of_the_granted_directory_is_denied() {
         use @std.fs.FsError
         use @std.fs.RelativePath
         use @std.process.ExitCode
-        proc main takes {args: EnvReadArgs notes: DirReadText}
-          returns code: ExitCode performs {DirReadText}
+        proc main {args: EnvReadArgs notes: DirReadText} code: ExitCode performs {DirReadText}
           do
-            let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet
-            let outcome be await (DirReadText.read notes at) endlet
-            let (Result.ok value = _) be outcome else
-              let (Result.err error = (FsError.denied)) be outcome else
+            let (Result.ok value = at) = (RelativePath [\"a.txt\"])
+            let outcome = await (DirReadText.read notes at)
+            let (Result.ok value = _) = outcome otherwise
+              let (Result.err error = (FsError.denied)) = outcome otherwise
                 return (ExitCode 4u8)
               endlet
               return (ExitCode 3u8)

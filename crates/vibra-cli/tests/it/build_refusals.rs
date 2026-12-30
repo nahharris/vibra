@@ -11,8 +11,7 @@ const ENTRY: &str = "use @std.process.ExitCode\n\n\
 const OTHER: &str = "{name = @other kind = @bin root = \"src/other\" \
     entry = @other.main.main effects = [] grants = [=]}";
 const LIB: &str = "{name = @other kind = @lib root = \"src/other\"}";
-const FUNCTION: &str =
-    "fn value {} n: U8 visibility @public do return 0u8 endfn\n";
+const FUNCTION: &str = "fn value {} n: U8 visibility @public do return 0u8 endfn\n";
 const UNSUPPORTED: &str = "unlisted-vibra-platform";
 
 fn build(tree: &TempDir, arguments: &[&str]) -> (i32, Value) {
@@ -106,8 +105,8 @@ fn arguments_then_capture_then_selection_then_check_then_driver() {
     assert_eq!(codes(&checked), ["@name.unknownSymbol"]);
     let span = &checked["diagnostics"][0]["primarySpan"];
     assert_eq!(span["sourceId"], MAIN);
-    assert_eq!(span["start"], 89);
-    assert_eq!(span["end"], 96);
+    assert_eq!(span["start"], 77);
+    assert_eq!(span["end"], 84);
 
     let (_, reference) = envelope_in(tree.path(), &["--format", "json", "check"]);
     assert!(checked["workspaceRevision"].is_string());
@@ -126,7 +125,7 @@ fn arguments_then_capture_then_selection_then_check_then_driver() {
     assert_eq!(span["start"], 0);
     assert_eq!(span["end"], 0);
     let revision =
-        "sha256:f7cad10c9fad51cf7417c9fbafaaa15579a1271ca5fdb42a11794918af5b885c";
+        "sha256:b647ae455ea4bd2fb49398211d0f139a240f281f857c5c08b819ad616d6ff2ba";
     assert_eq!(refused["workspaceRevision"], revision);
     let human = run_in(tree.path(), &["build", "--target", UNSUPPORTED]);
     assert_eq!(human.code, 3);
