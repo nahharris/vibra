@@ -21,17 +21,17 @@ fn samples
 endfn
 
 fn transform
-  takes {x: I32 f: Fn({I32} I32)}
+  takes {x: I32 f: (Fn {I32} I32)}
   returns result: I32
   do
     return (f x)
 endfn
 
 fn firstAdjusted
-  takes {items: List(I32)}
+  takes {items: (List I32)}
   returns result: I32
   do
-    let Option.some(value = head) be (items 0u64) else return 0i32 endlet
+    let (Option.some value = head) be (items 0u64) else return 0i32 endlet
     return (transform
       head
       fn
@@ -51,7 +51,7 @@ fn label
 endfn
 
 fn prepare
-  returns plan: Intent(Void {})
+  returns plan: (Intent Void {})
   do
     let idle be
       proc
@@ -65,7 +65,7 @@ endfn
 
 proc readSize
   takes {source: Reader enabled: Bool}
-  returns outcome: Result(U64 IoError)
+  returns outcome: (Result U64 IoError)
   performs {Reader}
   do
     if enabled then
@@ -76,7 +76,7 @@ proc readSize
 endproc
 
 fn applyNext
-  takes {next: Fn({} I32) step: Fn({I32} I32)}
+  takes {next: (Fn {} I32) step: (Fn {I32} I32)}
   returns result: I32
   do
     let f be next endlet
@@ -85,7 +85,7 @@ endfn
 
 fn pick
   takes {up: Bool}
-  returns op: Fn({I32 I32} I32)
+  returns op: (Fn {I32 I32} I32)
   do
     return if up then I32.add else I32.sub endif
 endfn
@@ -99,14 +99,14 @@ endfn
 
 // Today the successful pattern needs an explicit test of the guard.
 fn adjustPositive
-  takes {item: Option(I32)}
+  takes {item: (Option I32)}
   returns result: I32
   do
     match item
-      case Option.some(value = n)
+      case (Option.some value = n)
         if (Ordered.greater n 0i32) then return (adjust n) endif
         return 0i32
-      case Option.none()
+      case (Option.none)
         return 0i32
     endmatch
 endfn
@@ -120,8 +120,8 @@ fn larger(T)
 endfn
 
 proc visit
-  takes {input: Str write: Proc({Str} Result(Void IoError) {StdoutText})}
-  returns outcome: Result(Void IoError)
+  takes {input: Str write: (Proc {Str} (Result Void IoError) {StdoutText})}
+  returns outcome: (Result Void IoError)
   performs {StdoutText}
   do
     return await (write input)
@@ -129,13 +129,13 @@ endproc
 
 proc run
   takes {out: StdoutText input: Str}
-  returns outcome: Result(Void IoError)
+  returns outcome: (Result Void IoError)
   performs {StdoutText}
   do
     let write be
       proc
         takes {text: Str}
-        returns sent: Result(Void IoError)
+        returns sent: (Result Void IoError)
         performs {StdoutText}
         do
           return await (StdoutText.write out text)
@@ -166,11 +166,11 @@ fn measure
   returns result: I32
   do
     match shape
-      case Shape.circle(radius = r)
+      case (Shape.circle radius = r)
         return r
-      case Shape.rectangle(x = w y = h)
+      case (Shape.rectangle x = w y = h)
         return (I32.mul w h)
-      case Shape.empty()
+      case (Shape.empty)
         return 0i32
     endmatch
 endfn
@@ -185,23 +185,23 @@ fn readResponse
   returns result: I32
   do
     match response
-      case Response.hit(value = n)
+      case (Response.hit value = n)
         return n
-      case Response.miss()
+      case (Response.miss)
         return 0i32
     endmatch
 endfn
 
 proc unwrap
-  takes {e: Intent(Option(Option(I32)) {})}
-  returns result: Option(I32)
+  takes {e: (Intent (Option (Option I32)) {})}
+  returns result: (Option I32)
   do
     return try await e
 endproc
 
 proc nested
-  takes {value: Option(Option(I32))}
-  returns result: Option(Option(I32))
+  takes {value: (Option (Option I32))}
+  returns result: (Option (Option I32))
   do
     return value
 endproc
@@ -238,7 +238,7 @@ type Octet of U8
       takes {packet: Self}
       returns result: Item
       do
-        let Octet(value) be packet endlet
+        let (Octet value) be packet endlet
         return value
     endfn
   endimpl
@@ -311,7 +311,7 @@ fn boundary
 endfn
 
 fn hooksTest
-  takes {hooks: {run: Fn({I32} I32)}}
+  takes {hooks: {run: (Fn {I32} I32)}}
   returns result: I32
   do
     return (hooks.run 5i32)
@@ -330,7 +330,7 @@ fn recordTest
   takes {shape: Shape}
   returns result: I32
   do
-    match shape case Shape.rectangle(x = w) return w case _ return 0i32 endmatch
+    match shape case (Shape.rectangle x = w) return w case _ return 0i32 endmatch
 endfn
 
 type Score of I32 endtype
@@ -339,17 +339,17 @@ type Pair(T) of {left: T right: T} endtype
 
 fn scores
   takes {x: I32 y: I32}
-  returns result: Pair(Score)
+  returns result: (Pair Score)
   do
     return (Pair left = (Score x) right = (Score y))
 endfn
 
 fn readFirst(T I)
   takes {items: I}
-  returns value: Option(T)
-  given {I: Iter(Item: T)}
+  returns value: (Option T)
+  given {I: (Iter Item = T)}
   do
-    let Option.some(value = {item _}) be (Iter.next items) else
+    let (Option.some value = {item _}) be (Iter.next items) else
       return (Option.none)
     endlet
     return (Option.some value = item)
@@ -364,7 +364,7 @@ interface Encoding(Unit)
 endinterface
 
 type Wire of U32
-  impl Encoding(U8)
+  impl (Encoding U8)
     fn width
       takes {wire: Self sample: U8}
       returns bits: U64
@@ -372,7 +372,7 @@ type Wire of U32
         return 8u64
     endfn
   endimpl
-  impl Encoding(U16)
+  impl (Encoding U16)
     fn width
       takes {wire: Self sample: U16}
       returns bits: U64
@@ -388,14 +388,14 @@ test "type assignments"
     (assert.equal 8u64 (Encoding.width wire 0u8))
     (assert.equal 16u64 (Encoding.width wire 0u16))
     let pair be (scores 7i32 9i32) endlet
-    let Score(n) be pair.left endlet
+    let (Score n) be pair.left endlet
     (assert.equal 7i32 n)
-    let it: Iter(Item: U8) be [2u8] endlet
+    let it: (Iter Item = U8) be [2u8] endlet
     let first be
       match (Iter.next it)
-        case Option.some(value = {value _})
+        case (Option.some value = {value _})
           value
-        case Option.none()
+        case (Option.none)
           0u8
       endmatch
     endlet
@@ -406,14 +406,14 @@ endtest
 test "data and boundaries"
   do
     let when be 1i32 endlet
-    let options: {ids: List(I32) sizes: Dict(Str I32) rest: Dict(Str I32)} be
+    let options: {ids: (List I32) sizes: (Dict Str I32) rest: (Dict Str I32)} be
       {ids = [3i32 8i32] sizes = ["s" = 4i32 "m" = 9i32] rest = [=]}
     endlet
     (assert.equal (Option.some value = 9i32) (options.sizes "m"))
     (assert.equal (Option.none) (options.rest "m"))
-    let convert: Fn({I32 scale: I32} I32) be adjust endlet
+    let convert: (Fn {I32 scale: I32} I32) be adjust endlet
     (assert.equal 30i32 (convert 8i32 scale = 5i32))
-    let Celsius(x) be (Celsius when) endlet
+    let (Celsius x) be (Celsius when) endlet
     (assert.equal 1i32 x)
     (assert.equal
       5i32

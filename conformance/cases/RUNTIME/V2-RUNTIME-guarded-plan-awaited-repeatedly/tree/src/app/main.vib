@@ -2,7 +2,7 @@ fn positive
   takes {n: I32}
   returns b: Bool
   do
-    return match (Ordered.compare n 0i32) case Ordering.greater() (Bool.true) case _ (Bool.false) endmatch
+    return match (Ordered.compare n 0i32) case (Ordering.greater) (Bool.true) case _ (Bool.false) endmatch
 endfn
 
 proc step

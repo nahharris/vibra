@@ -7,7 +7,7 @@ fn same(T)
   returns done: Void
   given {T: Encodable}
   do
-    let check: Fn({T T} Void) be assert.equal endlet
+    let check: (Fn {T T} Void) be assert.equal endlet
     (check expected actual)
     return void
 endfn

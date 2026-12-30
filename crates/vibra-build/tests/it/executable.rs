@@ -395,7 +395,7 @@ fn spinning(tree: &Tree, profile: ArchiveProfile, transfers: u32) -> Option<Path
             format!(
                 "proc hop{hop} takes {{notes: DirReadText at: RelativePath}}
                   returns code: ExitCode performs {{DirReadText}}
-                  do return await hop{next}(notes at) endproc\n"
+                  do return await hop({next} notes at) endproc\n"
             )
         })
         .collect();
@@ -416,21 +416,21 @@ fn spinning(tree: &Tree, profile: ArchiveProfile, transfers: u32) -> Option<Path
             proc hop0 takes {{notes: DirReadText at: RelativePath}}
               returns code: ExitCode performs {{DirReadText}}
               do
-                let outcome be await DirReadText.read(notes at) endlet
-                let Result.ok(value = _) be outcome else
-                  let Result.err(error = FsError.limitExceeded()) be outcome else
-                    return ExitCode(6u8)
+                let outcome be await (DirReadText.read notes at) endlet
+                let (Result.ok value = _) be outcome else
+                  let (Result.err error = (FsError.limitExceeded)) be outcome else
+                    return (ExitCode 6u8)
                   endlet
-                  return ExitCode(5u8)
+                  return (ExitCode 5u8)
                 endlet
-                return await hop1(notes at)
+                return await (hop1 notes at)
               endproc
             {hops}
             proc main takes {{args: EnvReadArgs notes: DirReadText}}
               returns code: ExitCode performs {{DirReadText}}
               do
-                let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet
-                return await hop0(notes at)
+                let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet
+                return await (hop0 notes at)
               endproc"
         ),
     );

@@ -1,5 +1,5 @@
 fn main
-  returns r: {List(U64) List(U64) List(U64)}
+  returns r: {(List U64) (List U64) (List U64)}
   do
     let xs be [1u64 2u64] endlet
     return {

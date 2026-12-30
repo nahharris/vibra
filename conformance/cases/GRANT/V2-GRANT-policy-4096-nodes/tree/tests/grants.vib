@@ -94,8 +94,8 @@ fn outputAtMost
 endfn
 // `count` copies of the name "a".
 fn names
-  takes {gathered: List(Str) count: U64}
-  returns all: List(Str)
+  takes {gathered: (List Str) count: U64}
+  returns all: (List Str)
   do
     if (Equatable.equal count 0u64) then
       return gathered
@@ -107,7 +107,7 @@ endfn
 // `grant` restricted to reading every file below a prefix of `count` names.
 fn restrictWide
   takes {grant: DirReadText count: U64}
-  returns narrowed: Result(DirReadText ScopeError)
+  returns narrowed: (Result DirReadText ScopeError)
   do
     let prefix be try (RelativePath (names [] count)) endlet
     return (DirReadText.restrict grant (anyFile prefix))
@@ -116,23 +116,23 @@ test "size"
   takes {world: TestWorld}
   performs {TestWorld}
   do
-    let Result.ok(value = here) be (RelativePath []) endlet
-    let Result.ok(value = aTxt) be (RelativePath ["a.txt"]) endlet
-    let Result.ok(value = bBin) be (RelativePath ["b.bin"]) endlet
-    let Result.ok(value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
-    let Result.ok(value = subDir) be (RelativePath ["sub"]) endlet
-    let Result.ok(value = sTxt) be (RelativePath ["s.txt"]) endlet
+    let (Result.ok value = here) be (RelativePath []) endlet
+    let (Result.ok value = aTxt) be (RelativePath ["a.txt"]) endlet
+    let (Result.ok value = bBin) be (RelativePath ["b.bin"]) endlet
+    let (Result.ok value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
+    let (Result.ok value = subDir) be (RelativePath ["sub"]) endlet
+    let (Result.ok value = sTxt) be (RelativePath ["s.txt"]) endlet
     let dir be await (TestWorld.directory world files = [aTxt = "A" bBin = "B" subTxt = "S"]) endlet
     match (restrictWide dir.readText 4089u64)
-      case Result.ok(value = _)
+      case (Result.ok value = _)
         (assert.true true)
-      case Result.err(error = _)
+      case (Result.err error = _)
         (assert.true false)
     endmatch
     match (restrictWide dir.readText 4090u64)
-      case Result.ok(value = _)
+      case (Result.ok value = _)
         (assert.true false)
-      case Result.err(error = refusal)
+      case (Result.err error = refusal)
         (assert.equal (ScopeError.policyTooComplex) refusal)
     endmatch
 endtest

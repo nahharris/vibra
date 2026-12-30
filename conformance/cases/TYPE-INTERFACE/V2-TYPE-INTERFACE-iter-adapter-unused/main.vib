@@ -1,5 +1,5 @@
 fn main
-  returns r: List(U64)
+  returns r: (List U64)
   do
     let nothing be (Iter.filter (Naturals 0u64) never) endlet
     let _ be (Iter.skip nothing 1u64) endlet
@@ -26,9 +26,9 @@ type Naturals of U64
     type Item of U64 endtype
     fn next
       takes {value: Self}
-      returns step: Option({Item Self})
+      returns step: (Option {Item Self})
       do
-        let Naturals(n) be value endlet
+        let (Naturals n) be value endlet
         return (Option.some value = {n (Naturals (U64.add n 1u64))})
     endfn
   endimpl

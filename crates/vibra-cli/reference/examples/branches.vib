@@ -11,11 +11,11 @@ fn sign
   returns name: Str
   do
     return match (Ordered.compare value 0i32)
-      case Ordering.less()
+      case (Ordering.less)
         "negative"
-      case Ordering.equal()
+      case (Ordering.equal)
         "zero"
-      case Ordering.greater()
+      case (Ordering.greater)
         "positive"
     endmatch
 endfn

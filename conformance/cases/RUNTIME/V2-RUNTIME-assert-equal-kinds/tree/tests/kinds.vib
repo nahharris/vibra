@@ -26,7 +26,7 @@ endfn
 
 fn parsed
   takes {good: Bool}
-  returns r: Result(I32 Shape)
+  returns r: (Result I32 Shape)
   do
     if good then return (Result.ok value = (n 1i32)) endif
     return (Result.err error = (Shape.empty))

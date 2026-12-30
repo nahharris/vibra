@@ -27,11 +27,11 @@ const SUM: &[(&str, &str)] = &[(
     "main",
     "use @std.process.ExitCode
     fn sum takes {n: I32} returns r: I32 do
-      if Equatable.equal(n 0i32) then return 0i32
-      else return I32.add(1i32 sum(I32.sub(n 1i32))) endif endfn
+      if (Equatable.equal n 0i32) then return 0i32
+      else return (I32.add 1i32 (sum (I32.sub n 1i32))) endif endfn
     proc main returns code: ExitCode do
-      if Equatable.equal(sum(DEPTH) DEPTH)
-      then return ExitCode(0u8) else return ExitCode(1u8) endif
+      if (Equatable.equal (sum DEPTH) DEPTH)
+      then return (ExitCode 0u8) else return (ExitCode 1u8) endif
     endproc",
 )];
 
@@ -40,19 +40,19 @@ const SUM: &[(&str, &str)] = &[(
 const CHAIN: &[(&str, &str)] = &[(
     "main",
     "use @std.process.ExitCode
-    type Chain case end case link {rest: List(Chain)} endtype
-    let kept: Chain be Chain.link(rest = [Chain.end()]) endlet
+    type Chain case end case link {rest: (List Chain)} endtype
+    let kept: Chain be (Chain.link rest = [(Chain.end)]) endlet
     fn grow takes {n: I32 rest: Chain} returns r: Chain do
-      if Equatable.equal(n 0i32) then return rest
-      else return grow(I32.sub(n 1i32) Chain.link(rest = [rest])) endif endfn
+      if (Equatable.equal n 0i32) then return rest
+      else return (grow (I32.sub n 1i32) (Chain.link rest = [rest])) endif endfn
     fn linked takes {chain: Chain} returns r: Bool do
       return match chain
-        case Chain.link(rest = _) Bool.true()
-        case Chain.end() Bool.false() endmatch endfn
+        case (Chain.link rest = _) (Bool.true)
+        case (Chain.end) (Bool.false) endmatch endfn
     proc main returns code: ExitCode do
-      if Bool.not(linked(kept)) then return ExitCode(1u8) endif
-      if linked(grow(DEPTH Chain.end()))
-      then return ExitCode(0u8) else return ExitCode(2u8) endif
+      if (Bool.not (linked kept)) then return (ExitCode 1u8) endif
+      if (linked (grow DEPTH (Chain.end)))
+      then return (ExitCode 0u8) else return (ExitCode 2u8) endif
     endproc",
 )];
 

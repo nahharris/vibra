@@ -1,4 +1,4 @@
-type User of {names: List(Str)} endtype
+type User of {names: (List Str)} endtype
 
 fn f
   takes {user: User}

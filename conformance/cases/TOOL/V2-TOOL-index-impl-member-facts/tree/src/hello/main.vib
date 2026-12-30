@@ -5,7 +5,7 @@ interface Log
   endproc
 endinterface
 
-type Memory of {lines: List(Str)}
+type Memory of {lines: (List Str)}
   impl Log
     proc append
       takes {log: Self entry: Str}

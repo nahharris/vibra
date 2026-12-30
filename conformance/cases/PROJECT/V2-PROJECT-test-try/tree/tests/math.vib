@@ -2,7 +2,7 @@ use @std.assert
 
 fn half
   takes {}
-  returns r: Option(I32)
+  returns r: (Option I32)
   do
     return (Option.some value = 1i32)
 endfn

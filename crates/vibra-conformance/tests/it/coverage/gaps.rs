@@ -962,7 +962,7 @@ fn is_written(ty: HostType) -> bool {
             "use @std.fs.RelativePath
             use @std.process.ExitCode
             proc main returns code: ExitCode
-              do {value} return ExitCode(0u8) endproc"
+              do {value} return (ExitCode 0u8) endproc"
         ),
     );
     match lower_with_leaves(&target.program, &leaves(&target)) {
@@ -1582,11 +1582,11 @@ fn products_with_invariants_and_stored_plans_are_supported() {
             &format!(
                 "use @std.process.ExitCode
                 fn holds takes {{raw: {{low: U8 high: U8}}}} returns ok: Bool
-                  do return Bool.true() endfn
+                  do return (Bool.true) endfn
                 proc work returns r: U8 do return 1u8 endproc
                 {declarations}
                 proc main returns code: ExitCode
-                  do {body} return ExitCode(0u8) endproc"
+                  do {body} return (ExitCode 0u8) endproc"
             ),
         );
         lower_with_leaves(&target.program, &leaves(&target))
@@ -1613,8 +1613,8 @@ fn products_with_invariants_and_stored_plans_are_supported() {
             "{invariant}"
         );
     }
-    let held = "type Held of {plan: Intent(U8)} endtype
-        type Job of Intent(U8) endtype";
+    let held = "type Held of {plan: (Intent U8)} endtype
+        type Job of (Intent U8) endtype";
     for body in [
         "let _ be {plan: work()} endlet",
         "let _ be {1u8 work()} endlet",
@@ -1758,9 +1758,9 @@ fn a_host_operation_is_supported_exactly_when_a_program_can_perform_it() {
                 proc main takes {{notes: DirReadBytes stream: {effects}}}
                   returns code: ExitCode performs {{DirReadBytes {effects}}}
                   do
-                    let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet
+                    let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet
                     {body}
-                    return ExitCode(0u8)
+                    return (ExitCode 0u8)
                   endproc"
             ),
         );

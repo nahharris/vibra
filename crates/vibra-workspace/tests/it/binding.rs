@@ -26,10 +26,10 @@ const MAIN: &str = "use @std.env.EnvReadArgs\n\n\
                     use @std.io.StdoutText\n\n\
                     use @std.process.ExitCode\n\n\
                     proc main\n  \
-                    takes {args: EnvReadArgs notes: DirReadText out: Option(StdoutText)}\n  \
+                    takes {args: EnvReadArgs notes: DirReadText out: (Option StdoutText)}\n  \
                     returns code: ExitCode\n  \
                     performs {EnvReadArgs DirReadText StdoutText}\n  \
-                    do\n    return ExitCode(0u8)\nendproc\n";
+                    do\n    return (ExitCode 0u8)\nendproc\n";
 
 fn check(document: &str, main: &str) -> WorkspaceCheck {
     let tree = TempDir::project("binding", document, &[("src/hello/main.vib", main)]);
@@ -162,7 +162,7 @@ fn a_cycle_of_three_is_reported_once_related_along_it() {
     );
     let main = "use @std.fs.DirReadText\n\nuse @std.process.ExitCode\n\n\
                 proc main takes {a: DirReadText b: DirReadText c: DirReadText} \
-                returns code: ExitCode do return ExitCode(0u8) endproc\n";
+                returns code: ExitCode do return (ExitCode 0u8) endproc\n";
     let result = check(&document, main);
     let entry = |list: &str| {
         let span = at(&document, list);

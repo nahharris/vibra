@@ -95,7 +95,7 @@ endfn
 // `grant` restricted by `policy`, `count` times in a row.
 fn chain
   takes {grant: DirReadText policy: FsPolicy count: U64}
-  returns narrowed: Result(DirReadText ScopeError)
+  returns narrowed: (Result DirReadText ScopeError)
   do
     if (Equatable.equal count 0u64) then
       return (Result.ok value = grant)
@@ -108,23 +108,23 @@ test "depth"
   takes {world: TestWorld}
   performs {TestWorld}
   do
-    let Result.ok(value = here) be (RelativePath []) endlet
-    let Result.ok(value = aTxt) be (RelativePath ["a.txt"]) endlet
-    let Result.ok(value = bBin) be (RelativePath ["b.bin"]) endlet
-    let Result.ok(value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
-    let Result.ok(value = subDir) be (RelativePath ["sub"]) endlet
-    let Result.ok(value = sTxt) be (RelativePath ["s.txt"]) endlet
+    let (Result.ok value = here) be (RelativePath []) endlet
+    let (Result.ok value = aTxt) be (RelativePath ["a.txt"]) endlet
+    let (Result.ok value = bBin) be (RelativePath ["b.bin"]) endlet
+    let (Result.ok value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
+    let (Result.ok value = subDir) be (RelativePath ["sub"]) endlet
+    let (Result.ok value = sTxt) be (RelativePath ["s.txt"]) endlet
     let dir be await (TestWorld.directory world files = [aTxt = "A" bBin = "B" subTxt = "S"]) endlet
     match (chain dir.readText (textOnly here) 61u64)
-      case Result.ok(value = _)
+      case (Result.ok value = _)
         (assert.true true)
-      case Result.err(error = _)
+      case (Result.err error = _)
         (assert.true false)
     endmatch
     match (chain dir.readText (textOnly here) 62u64)
-      case Result.ok(value = _)
+      case (Result.ok value = _)
         (assert.true false)
-      case Result.err(error = refusal)
+      case (Result.err error = refusal)
         (assert.equal (ScopeError.policyTooComplex) refusal)
     endmatch
 endtest

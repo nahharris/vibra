@@ -13,7 +13,7 @@ interface Shown
   fn show takes {value: Self} returns text: Str endfn
 endinterface
 
-type Memory of {lines: List(Str)}
+type Memory of {lines: (List Str)}
   proc flush takes {self: Self} returns d: Void do return await (note self) endproc
   impl Log
     proc append takes {log: Self entry: Str} returns done: Void do

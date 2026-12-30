@@ -13,6 +13,6 @@ type ScopeError
 endtype
 
 type GrantLimits
-  of {invocations: Option(U64) inputBytes: Option(U64) outputBytes: Option(U64)}
+  of {invocations: (Option U64) inputBytes: (Option U64) outputBytes: (Option U64)}
   visibility @public
 endtype

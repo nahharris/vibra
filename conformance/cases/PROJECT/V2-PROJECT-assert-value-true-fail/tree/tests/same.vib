@@ -1,7 +1,7 @@
 use @std.assert
 
 fn same takes {ok: Bool} returns done: Void do
-    let check: Fn({Bool} Void) be assert.true endlet
+    let check: (Fn {Bool} Void) be assert.true endlet
     (check ok)
     return void
 endfn

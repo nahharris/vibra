@@ -8,7 +8,7 @@ use @std.fs.RelativePath
 
 proc readNote
   takes {reader: DirReadText first: RelativePath second: RelativePath}
-  returns outcome: Result(Str FsError)
+  returns outcome: (Result Str FsError)
   performs {DirReadText}
   do
     return await (DirReadText.read reader first)
@@ -16,7 +16,7 @@ endproc
 
 proc copyNote
   takes {reader: DirReadText writer: DirWriteText path: RelativePath}
-  returns outcome: Result(Str FsError)
+  returns outcome: (Result Str FsError)
   performs {DirReadText DirWriteText}
   do
     return await (DirReadText.read reader path)

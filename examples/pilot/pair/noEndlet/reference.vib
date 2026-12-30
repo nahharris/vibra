@@ -1,7 +1,7 @@
 fn normalizePair
   takes {{low = low high = high}: {low: I32 high: I32}}
   labelled {includeDelta: Bool be true}
-  returns pair: {first: I32 second: I32 delta: Option(I32)}
+  returns pair: {first: I32 second: I32 delta: (Option I32)}
   visibility @public
   do
     let {first second} be (ordered low high)

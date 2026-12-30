@@ -8,7 +8,7 @@ use @std.fs.RelativePath
 
 // `text` doubled `times` times.
 fn doubled takes {text: Str times: U64} returns grown: Str do
-  let Result.ok(value = next) be (U64.subChecked times 1u64) else
+  let (Result.ok value = next) be (U64.subChecked times 1u64) else
     return text
   endlet
   return (doubled (Str.concat text text) next)
@@ -20,7 +20,7 @@ proc writeAll
   returns done: Void
   performs {DirWriteText}
   do
-    let Result.ok(value = next) be (U64.subChecked remaining 1u64) else
+    let (Result.ok value = next) be (U64.subChecked remaining 1u64) else
       return void
     endlet
     let _ be await (DirWriteText.write writer at text) endlet
@@ -31,7 +31,7 @@ test "writes a mebibyte 200 times"
   takes {world: TestWorld}
   performs {TestWorld DirWriteText}
   do
-    let Result.ok(value = at) be (RelativePath ["big.txt"]) endlet
+    let (Result.ok value = at) be (RelativePath ["big.txt"]) endlet
     let {writeText = writer} be await (TestWorld.directory world) endlet
     await (writeAll writer at (doubled "x" 20u64) 200u64)
 endtest

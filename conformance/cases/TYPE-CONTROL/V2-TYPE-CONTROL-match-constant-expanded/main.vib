@@ -6,7 +6,7 @@ endtype
 let origin: {I32 I32} be {0i32 0i32} endlet
 let corner: {x: I32 y: Bool} be {x = 1i32 y = (Bool.true)} endlet
 let unit: Shape be (Shape.circle r = 1i32) endlet
-let pair: List(I32) be [1i32 2i32] endlet
+let pair: (List I32) be [1i32 2i32] endlet
 
 fn main returns r: I32 do
   let a be match {0i32 0i32} case origin 1i32 case _ 0i32 endmatch endlet

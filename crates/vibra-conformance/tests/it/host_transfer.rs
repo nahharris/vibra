@@ -39,10 +39,10 @@ fn checked(name: &'static str) -> (CheckedProgram, Scenario) {
 
 proc probe
   takes {{notes: DirReadText}}
-  returns text: Result(Str FsError)
+  returns text: (Result Str FsError)
   performs {{DirReadText}}
   do
-    let Result.ok(value = at) be RelativePath(["{name}"]) endlet
+    let (Result.ok value = at) be (RelativePath ["{name}"]) endlet
     return {AWAIT}
 endproc
 "#,

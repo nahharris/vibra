@@ -23,7 +23,7 @@ endfn
 
 fn orderedChoice
   takes {low: I32 high: I32}
-  returns choice: Result(I32 OrderError)
+  returns choice: (Result I32 OrderError)
   visibility @public
   do
     return (Result.ok value = (chooseUpper low high))

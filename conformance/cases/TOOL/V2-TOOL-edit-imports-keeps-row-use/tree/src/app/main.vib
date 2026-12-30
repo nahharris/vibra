@@ -17,7 +17,7 @@ fn byte
   takes {exit: process.ExitCode}
   returns raw: U8
   do
-    let ExitCode(value) be exit endlet
+    let (ExitCode value) be exit endlet
     return value
 endfn
 

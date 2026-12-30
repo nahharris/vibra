@@ -12,7 +12,7 @@ test "writes"
   takes {world: TestWorld}
   performs {TestWorld DirWriteText}
   do
-    let Result.ok(value = note) be (RelativePath ["n.txt"]) endlet
+    let (Result.ok value = note) be (RelativePath ["n.txt"]) endlet
     let {writeText = writer} be await (TestWorld.directory world) endlet
     (assert.equal (Result.ok value = void) await (DirWriteText.write writer note "x"))
 endtest
@@ -21,7 +21,7 @@ test "lists"
   takes {world: TestWorld}
   performs {TestWorld DirList}
   do
-    let Result.ok(value = root) be (RelativePath []) endlet
+    let (Result.ok value = root) be (RelativePath []) endlet
     let {list = lister} be await (TestWorld.directory world) endlet
     (assert.equal (Result.ok value = []) await (DirList.entries lister root))
 endtest

@@ -15,7 +15,7 @@ fn orderedRange
     return (Ordered.lessOrEqual bounds.low bounds.high)
 endfn
 
-let reversed: Result(Range RangeError) be (Range low = 5i32 high = 2i32)
+let reversed: (Result Range RangeError) be (Range low = 5i32 high = 2i32)
 
 fn makeRange
   takes {low: I32 high: I32}

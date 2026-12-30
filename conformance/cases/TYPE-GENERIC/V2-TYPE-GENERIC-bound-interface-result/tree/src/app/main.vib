@@ -7,4 +7,4 @@ interface Feed(S)
 endinterface
 
 type Plain of U8 endtype
-fn f returns r: Option(Feed(Plain)) do return (Option.none) endfn
+fn f returns r: (Option (Feed Plain)) do return (Option.none) endfn

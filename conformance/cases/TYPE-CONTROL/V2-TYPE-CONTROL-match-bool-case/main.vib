@@ -1,8 +1,8 @@
 fn main returns r: U8 do
   match (flag)
-    case Bool.true()
+    case (Bool.true)
       return (again 1u8)
-    case Bool.false()
+    case (Bool.false)
       return 2u8
   endmatch
 endfn

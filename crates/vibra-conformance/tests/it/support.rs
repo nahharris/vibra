@@ -209,7 +209,7 @@ pub(crate) fn unavailable_root(base: &Path) -> PathBuf {
     write(
         base,
         &format!("{directory}/main.vib"),
-        "fn main returns r: List(Never) do return [] endfn\n",
+        "fn main returns r: (List Never) do return [] endfn\n",
     );
     write(
         base,

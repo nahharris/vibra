@@ -332,11 +332,11 @@ fn sources_below(directory: &Path, found: &mut Vec<PathBuf>) {
 /// The `impl` targets `fragment` is checked against beside the corpus: a
 /// comment inside a target, odd layout, and an escaped atom part.
 const TARGETS: [&str; 5] = [
-    "type T of U8\n  impl Feed(// c\n U8)\n  endimpl\nendtype\n",
-    "type T of U8\n  impl Feed( U8 )\n  endimpl\nendtype\n",
-    "type T of U8\n  impl Feed(@\"\\u{41}\")\n  endimpl\nendtype\n",
-    "type T of U8\n  impl Feed(@\"a  b\")\n  endimpl\n  impl Feed(@\"a b\")\n  endimpl\nendtype\n",
-    "type T of U8\n  impl From( {a : I32  b : U8} )\n  endimpl\nendtype\n",
+    "type T of U8\n  impl (Feed // c\n U8)\n  endimpl\nendtype\n",
+    "type T of U8\n  impl (Feed U8 )\n  endimpl\nendtype\n",
+    "type T of U8\n  impl (Feed @\"\\u{41}\")\n  endimpl\nendtype\n",
+    "type T of U8\n  impl (Feed @\"a  b\")\n  endimpl\n  impl (Feed @\"a b\")\n  endimpl\nendtype\n",
+    "type T of U8\n  impl (From {a : I32  b : U8} )\n  endimpl\nendtype\n",
 ];
 
 /// The canonical text of a type-expression node equals the one rule over the

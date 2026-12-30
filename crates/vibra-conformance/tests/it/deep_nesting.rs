@@ -29,7 +29,7 @@ fn documents(depth: usize) -> [(bool, String); 3] {
         (
             true,
             format!(
-                "let x: List(I32) be {}1i32{} endlet",
+                "let x: (List I32) be {}1i32{} endlet",
                 "[".repeat(depth),
                 "]".repeat(depth)
             ),

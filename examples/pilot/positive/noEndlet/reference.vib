@@ -18,7 +18,7 @@ endfn
 
 fn makePositive
   takes {raw: I32}
-  returns made: Result(Positive PositiveError)
+  returns made: (Result Positive PositiveError)
   visibility @public
   do
     if (isPositive raw) then return (Result.ok value = (Positive raw)) endif
@@ -26,7 +26,7 @@ fn makePositive
 endfn
 
 fn readPositive
-  takes {Positive(inner): Positive}
+  takes {(Positive inner): Positive}
   returns value: I32
   ensures (isPositive value)
   visibility @public

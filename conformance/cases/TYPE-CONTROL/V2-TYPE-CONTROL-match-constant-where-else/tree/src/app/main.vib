@@ -4,9 +4,9 @@ type Pos of I32
   where positive else @negative
 endtype
 
-let three: Result(Pos @negative) be (Pos 3i32) endlet
+let three: (Result Pos @negative) be (Pos 3i32) endlet
 
-fn f takes {x: Result(Pos @negative)} returns r: I32 do
+fn f takes {x: (Result Pos @negative)} returns r: I32 do
   return match x
     case three 1i32
     case _ 0i32

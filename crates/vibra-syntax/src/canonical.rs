@@ -73,7 +73,5 @@ pub fn canonical_tokens(text: &str, nodes: &[&CstNode]) -> String {
 /// [`canonical_tokens`] names an `impl` block whose target it is.
 #[must_use]
 pub fn type_expr_nodes<'a>(target: &TypeExpr<'a>) -> Vec<&'a CstNode> {
-    let mut nodes = vec![target.head()];
-    nodes.extend(target.applied());
-    nodes
+    vec![target.applied().unwrap_or(target.head())]
 }

@@ -96,13 +96,13 @@ test "output"
   takes {world: TestWorld}
   performs {TestWorld DirReadText DirWriteText}
   do
-    let Result.ok(value = here) be (RelativePath []) endlet
-    let Result.ok(value = aTxt) be (RelativePath ["a.txt"]) endlet
-    let Result.ok(value = bBin) be (RelativePath ["b.bin"]) endlet
-    let Result.ok(value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
-    let Result.ok(value = subDir) be (RelativePath ["sub"]) endlet
-    let Result.ok(value = sTxt) be (RelativePath ["s.txt"]) endlet
-    let Result.ok(value = newTxt) be (RelativePath ["new.txt"]) endlet
+    let (Result.ok value = here) be (RelativePath []) endlet
+    let (Result.ok value = aTxt) be (RelativePath ["a.txt"]) endlet
+    let (Result.ok value = bBin) be (RelativePath ["b.bin"]) endlet
+    let (Result.ok value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
+    let (Result.ok value = subDir) be (RelativePath ["sub"]) endlet
+    let (Result.ok value = sTxt) be (RelativePath ["s.txt"]) endlet
+    let (Result.ok value = newTxt) be (RelativePath ["new.txt"]) endlet
     let dir be await (TestWorld.directory world files = [aTxt = "A" bBin = "B" subTxt = "S"]) endlet
     let w be (DirWriteText.limit dir.writeText (outputAtMost 2u64)) endlet
     (assert.equal (Result.err error = (FsError.limitExceeded)) await (DirWriteText.write w newTxt "abc"))

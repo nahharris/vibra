@@ -31,7 +31,7 @@ endtest
 
 test "no rows make an empty index"
   do
-    let empty: List({Str I32}) be [] endlet
+    let empty: (List {Str I32}) be [] endlet
     (assert.equal empty (Dict.entries (rows.indexRows [])))
 endtest
 

@@ -12,7 +12,7 @@ test "roots"
   takes {world: TestWorld}
   performs {TestWorld DirList WallClock}
   do
-    let Result.ok(value = root) be (RelativePath []) endlet
+    let (Result.ok value = root) be (RelativePath []) endlet
     let {list = lister} be await (TestWorld.directory world) endlet
     let {wall = wall} be await (TestWorld.clocks world) endlet
     (assert.equal (Result.ok value = []) await (DirList.entries lister root))

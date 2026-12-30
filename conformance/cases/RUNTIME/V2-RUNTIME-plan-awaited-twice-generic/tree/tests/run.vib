@@ -1,8 +1,8 @@
 use @std.assert
 
-fn wrap(T) takes {x: T} returns r: List(T) do return [x] endfn
+fn wrap(T) takes {x: T} returns r: (List T) do return [x] endfn
 
-proc build(T) takes {x: T} returns r: List(List(T)) do
+proc build(T) takes {x: T} returns r: (List (List T)) do
   return (wrap (wrap x))
 endproc
 

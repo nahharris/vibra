@@ -12,7 +12,7 @@ use super::{at, faults_of, workspace};
 use crate::check::{CheckResult, CheckedTest};
 
 const MATH: &str = "fn add\n  takes {left: I32 right: I32}\n  returns sum: I32\n  \
-                    visibility @public\n  do\n    return I32.add(left right)\nendfn\n";
+                    visibility @public\n  do\n    return (I32.add left right)\nendfn\n";
 
 /// Checks the library module `@app.math` with `app` and the test modules
 /// `tests`, each a module path and its source, covering `units`.
@@ -44,9 +44,9 @@ fn run(result: &CheckResult, name: &str) -> Result<TestExecution, String> {
 #[test]
 fn a_test_lowers_to_a_function_the_interpreter_runs() -> Result<(), String> {
     let tests = "use @std.assert\n\nuse @app.math\n\n\
-                 test \"adds\" do assert.equal(3i32 math.add(1i32 2i32)) endtest\n\n\
-                 test \"fails\" do\n  assert.equal(4i32 math.add(1i32 2i32))\n  \
-                 assert.true(false)\nendtest\n";
+                 test \"adds\" do (assert.equal 3i32 (math.add 1i32 2i32)) endtest\n\n\
+                 test \"fails\" do\n  (assert.equal 4i32 (math.add 1i32 2i32))\n  \
+                 (assert.true false)\nendtest\n";
     let result = check(MATH, &[("@tests.math", tests)], &["@tests"])?;
     assert!(!result.has_errors(), "{:#?}", result.diagnostics());
     let names = result
@@ -116,8 +116,8 @@ fn a_test_reaching_an_anonymous_proc_through_the_library_runs() -> Result<(), St
          return 1i32\nendfn\n"
     );
     let tests = "use @std.assert\n\nuse @app.math\n\n\
-                 test \"closure\" do assert.equal(1i32 math.viaClosure()) endtest\n\n\
-                 test \"plain\" do assert.equal(3i32 math.add(1i32 2i32)) endtest\n";
+                 test \"closure\" do (assert.equal 1i32 (math.viaClosure)) endtest\n\n\
+                 test \"plain\" do (assert.equal 3i32 (math.add 1i32 2i32)) endtest\n";
     let result = check(&app, &[("@tests.math", tests)], &["@tests"])?;
     assert_eq!(faults_of(&result), []);
     let [closure, plain] = result.tests() else {
@@ -134,7 +134,7 @@ fn a_test_takes_one_test_world_under_any_name() -> Result<(), String> {
     let tests = "use @std.assert\n\n\
                  use @std.test.TestWorld\n\n\
                  test \"world\" takes {sandbox: TestWorld} do endtest\n\n\
-                 test \"plain\" do assert.true(true) endtest\n";
+                 test \"plain\" do (assert.true true) endtest\n";
     let result = check(MATH, &[("@tests.math", tests)], &["@tests"])?;
     assert_eq!(faults_of(&result), []);
     let names = result
@@ -152,7 +152,7 @@ fn a_test_that_takes_another_type_is_an_invalid_form_at_the_section()
     let tests = "use @std.assert\n\n\
                  type World of I32 endtype\n\n\
                  test \"world\" takes {world: World} do endtest\n\n\
-                 test \"plain\" do assert.true(true) endtest\n";
+                 test \"plain\" do (assert.true true) endtest\n";
     let result = check(MATH, &[("@tests.math", tests)], &["@tests"])?;
     assert_eq!(
         faults_of(&result),
@@ -174,7 +174,7 @@ fn a_test_row_that_names_a_type_is_an_invalid_reference() -> Result<(), String> 
     let tests = "use @std.assert\n\n\
                  type Missing of I32 endtype\n\n\
                  test \"effects\" performs {Missing} do endtest\n\n\
-                 test \"plain\" do assert.true(true) endtest\n";
+                 test \"plain\" do (assert.true true) endtest\n";
     let result = check(MATH, &[("@tests.math", tests)], &["@tests"])?;
     assert_eq!(
         faults_of(&result),

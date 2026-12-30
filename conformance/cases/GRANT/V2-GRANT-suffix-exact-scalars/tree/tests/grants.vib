@@ -96,23 +96,23 @@ test "suffix"
   takes {world: TestWorld}
   performs {TestWorld DirReadText}
   do
-    let Result.ok(value = here) be (RelativePath []) endlet
-    let Result.ok(value = aTxt) be (RelativePath ["a.txt"]) endlet
-    let Result.ok(value = bBin) be (RelativePath ["b.bin"]) endlet
-    let Result.ok(value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
-    let Result.ok(value = subDir) be (RelativePath ["sub"]) endlet
-    let Result.ok(value = sTxt) be (RelativePath ["s.txt"]) endlet
-    let Result.ok(value = dotTxt) be (RelativePath [".txt"]) endlet
-    let Result.ok(value = upperTxt) be (RelativePath ["a.TXT"]) endlet
-    let Result.ok(value = exeTxt) be (RelativePath ["a.txt.exe"]) endlet
+    let (Result.ok value = here) be (RelativePath []) endlet
+    let (Result.ok value = aTxt) be (RelativePath ["a.txt"]) endlet
+    let (Result.ok value = bBin) be (RelativePath ["b.bin"]) endlet
+    let (Result.ok value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
+    let (Result.ok value = subDir) be (RelativePath ["sub"]) endlet
+    let (Result.ok value = sTxt) be (RelativePath ["s.txt"]) endlet
+    let (Result.ok value = dotTxt) be (RelativePath [".txt"]) endlet
+    let (Result.ok value = upperTxt) be (RelativePath ["a.TXT"]) endlet
+    let (Result.ok value = exeTxt) be (RelativePath ["a.txt.exe"]) endlet
     let dir be await (TestWorld.directory world files = [aTxt = "1" dotTxt = "2" upperTxt = "3" exeTxt = "4"]) endlet
     match (DirReadText.restrict dir.readText (textOnly here))
-      case Result.ok(value = narrowed)
+      case (Result.ok value = narrowed)
         (assert.equal (Result.ok value = "1") await (DirReadText.read narrowed aTxt))
         (assert.equal (Result.ok value = "2") await (DirReadText.read narrowed dotTxt))
         (assert.equal (Result.err error = (FsError.denied)) await (DirReadText.read narrowed upperTxt))
         (assert.equal (Result.err error = (FsError.denied)) await (DirReadText.read narrowed exeTxt))
-      case Result.err(error = _)
+      case (Result.err error = _)
         (assert.true false)
     endmatch
 endtest

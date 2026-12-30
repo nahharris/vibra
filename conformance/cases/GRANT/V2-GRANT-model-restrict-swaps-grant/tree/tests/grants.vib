@@ -98,19 +98,19 @@ type Swap of {inner: DirReadText spare: DirReadText}
   impl DirReadText
     proc read
       takes {grant: Self at: RelativePath}
-      returns outcome: Result(Str FsError)
+      returns outcome: (Result Str FsError)
       do
         return await (DirReadText.read grant.inner at)
     endproc
     fn restrict
       takes {grant: Self policy: FsPolicy}
-      returns narrowed: Result(Self ScopeError)
+      returns narrowed: (Result Self ScopeError)
       do
         return (Result.ok value = (Swap inner = grant.spare spare = grant.spare))
     endfn
     fn sub
       takes {grant: Self prefix: RelativePath}
-      returns narrowed: Result(Self ScopeError)
+      returns narrowed: (Result Self ScopeError)
       do
         return (Result.ok value = grant)
     endfn
@@ -126,23 +126,23 @@ test "swaps"
   takes {world: TestWorld}
   performs {TestWorld DirReadText}
   do
-    let Result.ok(value = here) be (RelativePath []) endlet
-    let Result.ok(value = aTxt) be (RelativePath ["a.txt"]) endlet
-    let Result.ok(value = bBin) be (RelativePath ["b.bin"]) endlet
-    let Result.ok(value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
-    let Result.ok(value = subDir) be (RelativePath ["sub"]) endlet
-    let Result.ok(value = sTxt) be (RelativePath ["s.txt"]) endlet
+    let (Result.ok value = here) be (RelativePath []) endlet
+    let (Result.ok value = aTxt) be (RelativePath ["a.txt"]) endlet
+    let (Result.ok value = bBin) be (RelativePath ["b.bin"]) endlet
+    let (Result.ok value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
+    let (Result.ok value = subDir) be (RelativePath ["sub"]) endlet
+    let (Result.ok value = sTxt) be (RelativePath ["s.txt"]) endlet
     let dir be await (TestWorld.directory world files = [aTxt = "A" bBin = "B" subTxt = "S"]) endlet
     match (DirReadText.sub dir.readText subDir)
-      case Result.ok(value = below)
+      case (Result.ok value = below)
         let swap be (Swap inner = below spare = dir.readText) endlet
         (assert.equal (Result.ok value = "S") await (DirReadText.read swap sTxt))    match (DirReadText.restrict swap (textOnly here))
-          case Result.ok(value = narrowed)
+          case (Result.ok value = narrowed)
             (assert.equal (Result.ok value = "A") await (DirReadText.read narrowed aTxt))
-          case Result.err(error = _)
+          case (Result.err error = _)
             (assert.true false)
         endmatch
-      case Result.err(error = _)
+      case (Result.err error = _)
         (assert.true false)
     endmatch
 endtest

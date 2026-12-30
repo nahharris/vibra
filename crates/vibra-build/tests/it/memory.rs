@@ -28,15 +28,15 @@ fn recursion(tree: &Tree, profile: ArchiveProfile, finite: bool) -> Option<PathB
     };
     let source = format!(
         "use @std.process.ExitCode
-        fn descend takes {{n: I32}} returns r: Result(I32 I32) do
+        fn descend takes {{n: I32}} returns r: (Result I32 I32) do
           {step}
-          return Result.ok(value = I32.add(value 1i32))
+          return (Result.ok value = (I32.add value 1i32))
         endfn
         proc main returns code: ExitCode do
-          let Result.ok(value = answer) be descend(1000i32)
-            else return ExitCode(7u8) endlet
-          if Equatable.equal(answer 1000i32) then return ExitCode(0u8)
-          else return ExitCode(1u8) endif
+          let (Result.ok value = answer) be (descend 1000i32)
+            else return (ExitCode 7u8) endlet
+          if (Equatable.equal answer 1000i32) then return (ExitCode 0u8)
+          else return (ExitCode 1u8) endif
         endproc"
     );
     let prepared = target_of(&project("", "[=]"), &[("main", &source)]);
@@ -108,13 +108,13 @@ fn an_allocating_loop_keeps_live_and_peak_storage_constant_natively() {
     let tree = Tree::new("memory-loop");
     let source = "use @std.process.ExitCode
         fn loop takes {n: I32} returns r: Bool do
-          if Equatable.equal(n 0i32) then return true endif
+          if (Equatable.equal n 0i32) then return true endif
           let pair be [n n] endlet
-          if Equatable.equal(List.length(pair) 2u64)
-          then return loop(I32.sub(n 1i32)) else return false endif
+          if (Equatable.equal (List.length pair) 2u64)
+          then return (loop (I32.sub n 1i32)) else return false endif
         endfn
         proc main returns code: ExitCode do
-          if loop(DEPTH) then return ExitCode(0u8) else return ExitCode(1u8) endif
+          if (loop DEPTH) then return (ExitCode 0u8) else return (ExitCode 1u8) endif
         endproc";
     let mut sizes = Vec::new();
     for depth in [10_000, 100_000] {

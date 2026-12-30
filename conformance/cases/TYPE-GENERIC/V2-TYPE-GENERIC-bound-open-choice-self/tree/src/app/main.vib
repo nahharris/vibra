@@ -3,7 +3,7 @@ fn main returns r: I32 do return 1i32 endfn
 fn needsU8(S)
   takes {x: S}
   returns r: Void
-  given {S: Source(Item: U8)}
+  given {S: (Source Item = U8)}
   do
     return void
 endfn

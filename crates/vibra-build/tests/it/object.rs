@@ -228,7 +228,7 @@ fn the_leaves_have_the_entrys_order_and_the_plan_that_of_startup() {
         use @std.process.ExitCode
         proc main takes {extra: DirReadText notes: DirReadText args: EnvReadArgs}
           returns code: ExitCode
-          do return ExitCode(0u8) endproc",
+          do return (ExitCode 0u8) endproc",
     );
     let admitted = for_this_host(&object(&prepared)).admit().unwrap();
     let declared = admitted
@@ -263,9 +263,9 @@ fn reading(takes: &str, effects: &str, grants: &str, read: &str) -> PreparedTarg
             proc main takes {{{takes}notes: DirReadText}}
               returns code: ExitCode performs {{DirReadText}}
               do
-                let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet
+                let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet
                 {read}
-                return ExitCode(0u8)
+                return (ExitCode 0u8)
               endproc"
         ),
     )

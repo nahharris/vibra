@@ -20,18 +20,18 @@ const TESTS: &str = "use @std.assert\n\nuse @app.main\n\ntest \"t\" do assert.eq
 /// evaluation.
 fn reductions() -> String {
     let mut source = String::from(
-        "type Big of I32 where fn takes {raw: I32} returns ok: Bool do return f30(raw) endfn endtype\n\
-         fn f0 takes {x: I32} returns r: Bool do return Ordered.greater(x 0i32) endfn\n",
+        "type Big of I32 where fn takes {raw: I32} returns ok: Bool do return (f30 raw) endfn endtype\n\
+         fn f0 takes {x: I32} returns r: Bool do return (Ordered.greater x 0i32) endfn\n",
     );
     for level in 1..=30 {
         let below = level - 1;
         let _ = writeln!(
             source,
-            "fn f{level} takes {{x: I32}} returns r: Bool do return Bool.and(f{below}(x) f{below}(x)) endfn"
+            "fn f{level} takes {{x: I32}} returns r: Bool do return (Bool.and f({below} x) f({below} x)) endfn"
         );
     }
     source.push_str(
-        "fn big returns r: I32 do let b be Big(1i32) endlet return 0i32 endfn\n",
+        "fn big returns r: I32 do let b be (Big 1i32) endlet return 0i32 endfn\n",
     );
     source
 }
@@ -50,7 +50,7 @@ fn derivations() -> String {
     body.push_str("return leReq(a0 a79)");
     body.push_str(&" endif".repeat(79));
     format!(
-        "fn leReq takes {{a: I32 b: I32}} returns r: I32\n  requires Ordered.lessOrEqual(a b)\n  do return a\nendfn\n\
+        "fn leReq takes {{a: I32 b: I32}} returns r: I32\n  requires (Ordered.lessOrEqual a b)\n  do return a\nendfn\n\
          fn f takes {{{parameters}}} returns r: I32\n  do\n    {body}\n    return 0i32\nendfn\n"
     )
 }
@@ -125,8 +125,8 @@ fn run_names_the_compile_time_reduction_limit() {
 /// A procedure that awaits itself in tail position without end, and a test
 /// that awaits it: past the 100,000,000 reductions of one test item.
 const SPINS: &str = "proc spin takes {n: U64} returns done: Void do\n  \
-                     return await spin(U64.add(n 1u64))\nendproc\n\n\
-                     test \"spins\" do\n  await spin(0u64)\nendtest\n";
+                     return await (spin (U64.add n 1u64))\nendproc\n\n\
+                     test \"spins\" do\n  await (spin 0u64)\nendtest\n";
 
 /// The envelope of `vibra --format json test` over the test module
 /// `tests/run.vib` holding the assert import and `body`.
@@ -151,16 +151,16 @@ fn test_items(label: &str, body: &str) -> Value {
 /// item reaches its work limit and its envelope passes the output bound.
 const WALL: &str = "use @std.test.TestWorld\n\nuse @std.time.WallClock\n\n\
                     test \"wall\" takes {world: TestWorld} performs {TestWorld WallClock} do\n  \
-                    let {wall = w} be await TestWorld.clocks(world) endlet\n  \
-                    await wallOuter(w 450u64)\nendtest\n\n\
+                    let {wall = w} be await (TestWorld.clocks world) endlet\n  \
+                    await (wallOuter w 450u64)\nendtest\n\n\
                     proc wallInner takes {g: WallClock k: U64} returns done: Void performs {WallClock} do\n  \
-                    if Equatable.equal(k 0u64) then return void endif\n  \
-                    let _ be await WallClock.read(g) endlet\n  \
-                    return await wallInner(g U64.sub(k 1u64))\nendproc\n\n\
+                    if (Equatable.equal k 0u64) then return void endif\n  \
+                    let _ be await (WallClock.read g) endlet\n  \
+                    return await (wallInner g (U64.sub k 1u64))\nendproc\n\n\
                     proc wallOuter takes {g: WallClock j: U64} returns done: Void performs {WallClock} do\n  \
-                    if Equatable.equal(j 0u64) then return void endif\n  \
-                    await wallInner(g 450u64)\n  \
-                    return await wallOuter(g U64.sub(j 1u64))\nendproc\n";
+                    if (Equatable.equal j 0u64) then return void endif\n  \
+                    await (wallInner g 450u64)\n  \
+                    return await (wallOuter g (U64.sub j 1u64))\nendproc\n";
 
 /// RQ-03: the envelope that replaces one past the output bound keeps every
 /// limit the run reached, `testReductions` before `outputBytes` in the order

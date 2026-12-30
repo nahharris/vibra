@@ -1,6 +1,6 @@
 proc copyNote
   takes {reader: DirReadText writer: DirWriteText path: RelativePath}
-  returns outcome: Result(Void FsError)
+  returns outcome: (Result Void FsError)
   performs {DirReadText DirWriteText}
   do
     let text be try await (DirReadText.read reader path) endlet

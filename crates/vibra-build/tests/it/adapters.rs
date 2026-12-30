@@ -16,27 +16,27 @@ const SOURCE: &str = "use @std.process.ExitCode
     type Naturals of U64
       impl Iter
         type Item of U64 endtype
-        fn next takes {value: Self} returns step: Option({Item Self}) do
-          let Naturals(n) be value endlet
-          return Option.some(value = {n Naturals(U64.add(n 1u64))})
+        fn next takes {value: Self} returns step: (Option {Item Self}) do
+          let (Naturals n) be value endlet
+          return (Option.some value = {n (Naturals (U64.add n 1u64))})
         endfn
       endimpl
     endtype
-    fn grow takes {xs: List(U64) n: U64} returns r: List(U64) do
-      if Equatable.equal(n 0u64) then return xs
-      else return grow(List.concat(xs xs) U64.sub(n 1u64)) endif
+    fn grow takes {xs: (List U64) n: U64} returns r: (List U64) do
+      if (Equatable.equal n 0u64) then return xs
+      else return (grow (List.concat xs xs) (U64.sub n 1u64)) endif
     endfn
-    fn digest takes {xs: List(U64)} returns r: U64 do
-      return Iter.fold(
+    fn digest takes {xs: (List U64)} returns r: U64 do
+      return (Iter.fold
         xs
         0u64
         fn takes {seen: U64 n: U64} returns r: U64 do
-          return U64.add(U64.mul(seen 100u64) n)
+          return (U64.add (U64.mul seen 100u64) n)
         endfn
       )
     endfn
     fn ends takes {ok: Bool} returns code: ExitCode do
-      if ok then return ExitCode(0u8) else return ExitCode(1u8) endif
+      if ok then return (ExitCode 0u8) else return (ExitCode 1u8) endif
     endfn";
 
 fn main_of(body: &str) -> String {

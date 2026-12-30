@@ -26,10 +26,10 @@ test "each"
   takes {world: TestWorld}
   performs {TestWorld DirReadBytes DirReadText DirList DirWriteBytes DirWriteText DirStat}
   do
-    let Result.ok(value = note) be (RelativePath ["n.txt"]) endlet
-    let Result.ok(value = raw) be (RelativePath ["b.bin"]) endlet
-    let Result.ok(value = text) be (RelativePath ["t.txt"]) endlet
-    let Result.ok(value = root) be (RelativePath []) endlet
+    let (Result.ok value = note) be (RelativePath ["n.txt"]) endlet
+    let (Result.ok value = raw) be (RelativePath ["b.bin"]) endlet
+    let (Result.ok value = text) be (RelativePath ["t.txt"]) endlet
+    let (Result.ok value = root) be (RelativePath []) endlet
     let {
       list = lister
       readBytes = bytesReader

@@ -18,19 +18,19 @@ type Model of U8
   impl DirReadText
     proc read
       takes {grant: Self at: RelativePath}
-      returns outcome: Result(Str FsError)
+      returns outcome: (Result Str FsError)
       do
         return (Result.err error = (FsError.notFound))
     endproc
     fn restrict
       takes {grant: Self policy: FsPolicy}
-      returns narrowed: Result(Self ScopeError)
+      returns narrowed: (Result Self ScopeError)
       do
         return (Result.ok value = grant)
     endfn
     fn sub
       takes {grant: Self prefix: RelativePath}
-      returns narrowed: Result(Self ScopeError)
+      returns narrowed: (Result Self ScopeError)
       do
         return (Result.ok value = grant)
     endfn
@@ -44,8 +44,8 @@ type Model of U8
 endtype
 
 type Plans of {
-  grant: Intent(Result(Str FsError) {DirReadText})
-  model: Intent(Result(Str FsError) {DirReadText})
+  grant: (Intent (Result Str FsError) {DirReadText})
+  model: (Intent (Result Str FsError) {DirReadText})
 }
 endtype
 
@@ -62,10 +62,10 @@ proc main
   returns code: ExitCode
   performs {DirReadText}
   do
-    let Result.ok(value = at) be (RelativePath ["a.txt"]) endlet
+    let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet
     let model: DirReadText be (Model 1u8) endlet
     let plans be (prepare notes model at) endlet
-    let Result.err(error = _) be await plans.model else
+    let (Result.err error = _) be await plans.model else
       return (ExitCode 2u8)
     endlet
     return (ExitCode 0u8)

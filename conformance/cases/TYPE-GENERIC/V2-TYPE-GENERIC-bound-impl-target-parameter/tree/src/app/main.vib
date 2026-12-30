@@ -8,7 +8,7 @@ endinterface
 
 type Plain of U8 endtype
 type Box(T) of U8
-  impl Feed(T)
+  impl (Feed T)
     fn feed takes {x: Self item: T} returns r: U8 do return 1u8 endfn
   endimpl
 endtype

@@ -878,7 +878,7 @@ pub mod fixtures {
     /// `41..53`, and two calls of `double` in `quad` at `106..112` and
     /// `118..124`.
     pub const MATH: &str = "fn double takes {x: U8} returns r: U8 do return x + x endfn\n\
-fn quad takes {x: U8} returns r: U8 do return double(x) + double(x) endfn\n";
+fn quad takes {x: U8} returns r: U8 do return (double x) + (double x) endfn\n";
 
     /// `src/app/main.vib`: the import of `@app.math.double` at `4..20`.
     pub const MAIN: &str =

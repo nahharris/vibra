@@ -13,7 +13,7 @@ endinterface
 
 type Box of I32
   visibility @public
-  impl Holder(List(I32))
+  impl (Holder (List I32))
   endimpl
 endtype
 

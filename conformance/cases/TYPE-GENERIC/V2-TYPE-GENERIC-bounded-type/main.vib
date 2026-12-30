@@ -3,11 +3,11 @@ fn main returns r: I32 do
   return (Sorted.first s 0i32)
 endfn
 
-type Sorted(T) of List(T)
+type Sorted(T) of (List T)
   given {T: Ordered}
   fn single
     takes {item: T}
-    returns sorted: Sorted(T)
+    returns sorted: (Sorted T)
     do
       return (Sorted [item])
   endfn
@@ -15,11 +15,11 @@ type Sorted(T) of List(T)
     takes {sorted: Self fallback: T}
     returns head: T
     do
-      let Sorted(items) be sorted endlet
+      let (Sorted items) be sorted endlet
       match (items 0u64)
-        case Option.some(value = v)
+        case (Option.some value = v)
           return (Ordered.max v fallback)
-        case Option.none()
+        case (Option.none)
           return fallback
       endmatch
   endfn

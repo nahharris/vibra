@@ -270,7 +270,7 @@ fn the_assert_import_is_inserted_in_sorted_position() {
     tree.write(
         "tests/smoke.vib",
         "use @app.main\n\nuse @std.test.TestWorld\n\n\
-         test \"starts\"\n  takes {world: TestWorld}\n  do\n    let _ be main.one() endlet\nendtest\n",
+         test \"starts\"\n  takes {world: TestWorld}\n  do\n    let _ be (main.one) endlet\nendtest\n",
     );
     let answer = plan(&capture(&tree), &[fix("@tests.smoke")]).expect("an answer");
     let Planned::Plan(proposal) = answer else {

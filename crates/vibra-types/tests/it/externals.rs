@@ -41,7 +41,7 @@ fn text(source: &str, span: ByteSpan) -> &str {
 }
 
 fn i32_with(member: &str) -> String {
-    format!("type I32 of Intrinsic(@i32)\n  visibility @public\n{member}endtype\n")
+    format!("type I32 of (Intrinsic @i32)\n  visibility @public\n{member}endtype\n")
 }
 
 #[test]
@@ -144,9 +144,9 @@ fn a_signature_mismatch_is_reported_at_the_declaration_with_the_expected_signatu
 
 #[test]
 fn an_owner_mismatch_is_reported_at_the_symbol_related_to_the_owner() {
-    let source = "type I64 of Intrinsic(@i64)\n  visibility @public\n  fn addChecked\n    \
+    let source = "type I64 of (Intrinsic @i64)\n  visibility @public\n  fn addChecked\n    \
                   takes {left: Self right: Self}\n    \
-                  returns sum: Result(Self ArithmeticError)\n    visibility @public\n    \
+                  returns sum: (Result Self ArithmeticError)\n    visibility @public\n    \
                   external @compiler\n    symbol \"i32.addChecked\"\n  endfn\nendtype\n";
     let source = format!("use @std.core.ArithmeticError\n\n{source}");
     let found = check("@std.builtin", &source);

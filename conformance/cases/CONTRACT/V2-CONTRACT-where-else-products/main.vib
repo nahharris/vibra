@@ -10,24 +10,24 @@ fn ordered takes {raw: {U8 Bool}} returns ok: Bool do
     case {_ b} return b
   endmatch
 endfn
-fn rangeCode takes {r: Result(Range U8)} returns n: U8 do
+fn rangeCode takes {r: (Result Range U8)} returns n: U8 do
   match r
-    case Result.ok(value = Range(z = n)) return n
-    case Result.err(error = e) return e
+    case (Result.ok value = (Range z = n)) return n
+    case (Result.err error = e) return e
   endmatch
 endfn
-fn pairCode takes {r: Result(Pair U8)} returns n: U8 do
+fn pairCode takes {r: (Result Pair U8)} returns n: U8 do
   match r
-    case Result.ok(value = Pair(n _)) return n
-    case Result.err(error = e) return e
+    case (Result.ok value = (Pair n _)) return n
+    case (Result.err error = e) return e
   endmatch
 endfn
 type Enabled of Bool where enabled else 8u8 endtype
 fn enabled takes {b: Bool} returns ok: Bool do return b endfn
-fn flagCode takes {r: Result(Enabled U8)} returns n: U8 do
+fn flagCode takes {r: (Result Enabled U8)} returns n: U8 do
   match r
-    case Result.ok(value = _) return 3u8
-    case Result.err(error = e) return e
+    case (Result.ok value = _) return 3u8
+    case (Result.err error = e) return e
   endmatch
 endfn
 fn main returns r: {U8 U8 U8 U8 U8 U8} do

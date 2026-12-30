@@ -20,10 +20,10 @@ endfn
 
 proc append
   takes {dir: LogDir at: RelativePath text: Str}
-  returns outcome: Result(Void FsError)
+  returns outcome: (Result Void FsError)
   performs {DirWriteText}
   visibility @public
   do
-    let LogDir(writer) be dir endlet
+    let (LogDir writer) be dir endlet
     return await (DirWriteText.write writer at text)
 endproc

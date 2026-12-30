@@ -1,5 +1,5 @@
 type Offset of I32
-  impl From(I16)
+  impl (From I16)
     fn convert
       takes {value: I16}
       returns converted: Self
@@ -13,7 +13,7 @@ endtype
 fn widen(T)
   takes {n: I16}
   returns r: T
-  given {T: From(I16)}
+  given {T: (From I16)}
   do
     return (From.convert n)
 endfn
@@ -24,7 +24,7 @@ fn main
     let a: Offset be (widen 1i16) endlet
     let b: I32 be (widen 2i16) endlet
     let c: Offset be (widen 3i16) endlet
-    let Offset(x) be a endlet
-    let Offset(y) be c endlet
+    let (Offset x) be a endlet
+    let (Offset y) be c endlet
     return {x b y}
 endfn

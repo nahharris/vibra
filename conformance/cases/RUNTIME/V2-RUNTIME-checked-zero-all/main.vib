@@ -1,22 +1,22 @@
 use @std.core.ArithmeticError
 
 fn main
-  returns r: {Result(I8 ArithmeticError)
-              Result(I8 ArithmeticError)
-              Result(I16 ArithmeticError)
-              Result(I16 ArithmeticError)
-              Result(I32 ArithmeticError)
-              Result(I32 ArithmeticError)
-              Result(I64 ArithmeticError)
-              Result(I64 ArithmeticError)
-              Result(U8 ArithmeticError)
-              Result(U8 ArithmeticError)
-              Result(U16 ArithmeticError)
-              Result(U16 ArithmeticError)
-              Result(U32 ArithmeticError)
-              Result(U32 ArithmeticError)
-              Result(U64 ArithmeticError)
-              Result(U64 ArithmeticError)}
+  returns r: {(Result I8 ArithmeticError)
+              (Result I8 ArithmeticError)
+              (Result I16 ArithmeticError)
+              (Result I16 ArithmeticError)
+              (Result I32 ArithmeticError)
+              (Result I32 ArithmeticError)
+              (Result I64 ArithmeticError)
+              (Result I64 ArithmeticError)
+              (Result U8 ArithmeticError)
+              (Result U8 ArithmeticError)
+              (Result U16 ArithmeticError)
+              (Result U16 ArithmeticError)
+              (Result U32 ArithmeticError)
+              (Result U32 ArithmeticError)
+              (Result U64 ArithmeticError)
+              (Result U64 ArithmeticError)}
   do
     return {(I8.divChecked 1i8 0i8)
             (I8.remChecked 1i8 0i8)

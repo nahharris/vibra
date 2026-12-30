@@ -13,4 +13,4 @@ interface Shown
   fn show takes {value: Self} returns text: Str endfn
 endinterface
 interface Store(T) proc put takes {s: Self value: T} returns d: Void endproc endinterface
-proc p takes {a: Store(Str) b: Store(I32)} returns d: Void performs {Store} do return void endproc
+proc p takes {a: (Store Str) b: (Store I32)} returns d: Void performs {Store} do return void endproc

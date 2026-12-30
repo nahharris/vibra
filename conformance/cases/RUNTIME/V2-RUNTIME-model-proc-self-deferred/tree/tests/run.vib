@@ -10,13 +10,13 @@ type Count of U8
       takes {source: Self}
       returns r: {U8 Self}
       do
-        let Count(n) be source endlet
+        let (Count n) be source endlet
         return {n (Count (U8.add n 1u8))}
     endproc
   endimpl
 endtype
 
-type Stored of {plan: Intent({U8 Source} {Source})} endtype
+type Stored of {plan: (Intent {U8 Source} {Source})} endtype
 
 // Builds the plan and stores it: the reboxing waits for each await.
 fn prepare

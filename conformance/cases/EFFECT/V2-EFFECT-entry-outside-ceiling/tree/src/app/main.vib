@@ -4,7 +4,7 @@ interface Log
   proc append takes {log: Self entry: Str} returns done: Void endproc
 endinterface
 
-type Memory of {lines: List(Str)}
+type Memory of {lines: (List Str)}
   impl Log
     proc append takes {log: Self entry: Str} returns done: Void do return void endproc
   endimpl

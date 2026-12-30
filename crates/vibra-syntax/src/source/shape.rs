@@ -665,6 +665,13 @@ impl<'t> Level<'t> {
                 }
                 return true;
             }
+            SyntaxKind::Paren => {
+                self.trivia(out);
+                if let Some(group) = self.bump() {
+                    out.push(Slot::Visit(group, Role::PatternArguments));
+                }
+                return true;
+            }
             SyntaxKind::Brace | SyntaxKind::Bracket => {
                 self.trivia(out);
                 if let Some(group) = self.bump() {
@@ -708,15 +715,6 @@ impl<'t> Level<'t> {
             self.push_next(&mut parts);
         }
         out.push(Slot::Wrap(SyntaxKind::Path, parts, at));
-        let applied = self
-            .peek_sig()
-            .is_some_and(|item| !item.keyword && item.node.kind() == SyntaxKind::Paren);
-        if applied {
-            self.trivia(out);
-            if let Some(paren) = self.bump() {
-                out.push(Slot::Visit(paren, Role::PatternArguments));
-            }
-        }
     }
 
     /// The end of the type expression at the next significant item: a
@@ -728,7 +726,7 @@ impl<'t> Level<'t> {
             return None;
         }
         match item.node.kind() {
-            SyntaxKind::Atom | SyntaxKind::Brace => Some(first + 1),
+            SyntaxKind::Atom | SyntaxKind::Brace | SyntaxKind::Paren => Some(first + 1),
             SyntaxKind::Identifier => {
                 let mut last = first;
                 while let Some(dot) = self.sig_from(last + 1) {
@@ -745,13 +743,6 @@ impl<'t> Level<'t> {
                         break;
                     }
                     last = name;
-                }
-                if let Some(paren) = self.sig_from(last + 1)
-                    && self.item(paren).is_some_and(|item| {
-                        !item.keyword && item.node.kind() == SyntaxKind::Paren
-                    })
-                {
-                    last = paren;
                 }
                 Some(last + 1)
             }
@@ -1241,6 +1232,17 @@ fn visit(
         Role::Arguments => level.argument_entries(&mut slots),
         Role::Product => level.product_entries(&mut slots),
         Role::Collection => level.collection_entries(&mut slots),
+        Role::PatternArguments => {
+            if level
+                .peek_sig()
+                .is_some_and(|item| item.node.kind() == SyntaxKind::Identifier)
+            {
+                level.path(&mut slots);
+                level.pattern_entries(&mut slots, true);
+            } else {
+                level.malformed = true;
+            }
+        }
         Role::PatternList => level.pattern_entries(&mut slots, false),
         Role::Params => level.param_entries(&mut slots),
         Role::Labelled => level.labelled_entries(&mut slots),

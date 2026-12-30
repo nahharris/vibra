@@ -48,7 +48,7 @@ use @std.time.TimeError
 
 proc readStdinText
   takes {grant: StdinText}
-  returns outcome: Result(Str IoError)
+  returns outcome: (Result Str IoError)
   performs {StdinText}
   do
     return await (StdinText.read grant 4096u64)
@@ -56,7 +56,7 @@ endproc
 
 proc readStdinBytes
   takes {grant: StdinBytes}
-  returns outcome: Result(Bytes IoError)
+  returns outcome: (Result Bytes IoError)
   performs {StdinBytes}
   do
     return await (StdinBytes.read grant 4096u64)
@@ -64,7 +64,7 @@ endproc
 
 proc writeStdoutText
   takes {grant: StdoutText value: Str}
-  returns outcome: Result(Void IoError)
+  returns outcome: (Result Void IoError)
   performs {StdoutText}
   do
     return await (StdoutText.write grant value)
@@ -72,7 +72,7 @@ endproc
 
 proc writeStdoutBytes
   takes {grant: StdoutBytes value: Bytes}
-  returns outcome: Result(Void IoError)
+  returns outcome: (Result Void IoError)
   performs {StdoutBytes}
   do
     return await (StdoutBytes.write grant value)
@@ -80,7 +80,7 @@ endproc
 
 proc writeStderrText
   takes {grant: StderrText value: Str}
-  returns outcome: Result(Void IoError)
+  returns outcome: (Result Void IoError)
   performs {StderrText}
   do
     return await (StderrText.write grant value)
@@ -88,7 +88,7 @@ endproc
 
 proc writeStderrBytes
   takes {grant: StderrBytes value: Bytes}
-  returns outcome: Result(Void IoError)
+  returns outcome: (Result Void IoError)
   performs {StderrBytes}
   do
     return await (StderrBytes.write grant value)
@@ -96,7 +96,7 @@ endproc
 
 proc readFileBytes
   takes {grant: DirReadBytes at: RelativePath}
-  returns outcome: Result(Bytes FsError)
+  returns outcome: (Result Bytes FsError)
   performs {DirReadBytes}
   do
     return await (DirReadBytes.read grant at)
@@ -104,7 +104,7 @@ endproc
 
 proc readFileText
   takes {grant: DirReadText at: RelativePath}
-  returns outcome: Result(Str FsError)
+  returns outcome: (Result Str FsError)
   performs {DirReadText}
   do
     return await (DirReadText.read grant at)
@@ -112,7 +112,7 @@ endproc
 
 proc listEntries
   takes {grant: DirList at: RelativePath}
-  returns outcome: Result(List(Str) FsError)
+  returns outcome: (Result (List Str) FsError)
   performs {DirList}
   do
     return await (DirList.entries grant at)
@@ -120,7 +120,7 @@ endproc
 
 proc writeFileBytes
   takes {grant: DirWriteBytes at: RelativePath contents: Bytes}
-  returns outcome: Result(Void FsError)
+  returns outcome: (Result Void FsError)
   performs {DirWriteBytes}
   do
     return await (DirWriteBytes.write grant at contents)
@@ -128,7 +128,7 @@ endproc
 
 proc writeFileText
   takes {grant: DirWriteText at: RelativePath contents: Str}
-  returns outcome: Result(Void FsError)
+  returns outcome: (Result Void FsError)
   performs {DirWriteText}
   do
     return await (DirWriteText.write grant at contents)
@@ -136,7 +136,7 @@ endproc
 
 proc statEntry
   takes {grant: DirStat at: RelativePath}
-  returns outcome: Result(FsMetadata FsError)
+  returns outcome: (Result FsMetadata FsError)
   performs {DirStat}
   do
     return await (DirStat.stat grant at)
@@ -144,7 +144,7 @@ endproc
 
 proc readVariable
   takes {grant: EnvReadVar name: Str}
-  returns outcome: Result(Str EnvError)
+  returns outcome: (Result Str EnvError)
   performs {EnvReadVar}
   do
     return await (EnvReadVar.read grant name)
@@ -152,7 +152,7 @@ endproc
 
 proc readArguments
   takes {grant: EnvReadArgs}
-  returns outcome: Result(List(Str) EnvError)
+  returns outcome: (Result (List Str) EnvError)
   performs {EnvReadArgs}
   do
     return await (EnvReadArgs.read grant)
@@ -160,7 +160,7 @@ endproc
 
 proc readWall
   takes {grant: WallClock}
-  returns outcome: Result(I64 TimeError)
+  returns outcome: (Result I64 TimeError)
   performs {WallClock}
   do
     return await (WallClock.read grant)
@@ -168,7 +168,7 @@ endproc
 
 proc readMonotonic
   takes {grant: MonotonicClock}
-  returns outcome: Result(U64 TimeError)
+  returns outcome: (Result U64 TimeError)
   performs {MonotonicClock}
   do
     return await (MonotonicClock.read grant)
@@ -176,7 +176,7 @@ endproc
 
 proc generateBytes
   takes {grant: RandomBytes count: U64}
-  returns outcome: Result(Bytes RandomError)
+  returns outcome: (Result Bytes RandomError)
   performs {RandomBytes}
   do
     return await (RandomBytes.generate grant count)

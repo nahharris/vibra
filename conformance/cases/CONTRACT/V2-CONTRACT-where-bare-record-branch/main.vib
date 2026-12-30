@@ -1,5 +1,5 @@
 fn main returns r: U8 do
-  let Range(low = low high = _) be (make 1u8 2u8) endlet
+  let (Range low = low high = _) be (make 1u8 2u8) endlet
   return low
 endfn
 
@@ -7,7 +7,7 @@ type Range of {low: U8 high: U8} where ordered endtype
 
 fn ordered takes {r: {high: U8 low: U8}} returns ok: Bool do
   match (Ordered.compare r.low r.high)
-    case Ordering.greater() return (Bool.false)
+    case (Ordering.greater) return (Bool.false)
     case _ return (Bool.true)
   endmatch
 endfn

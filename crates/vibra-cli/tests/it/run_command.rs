@@ -109,16 +109,16 @@ fn assert_invalid_input(code: i32, document: &Value) {
 /// An entry that writes each of its arguments followed by a line feed.
 const ECHO: &str = "use @std.env.EnvReadArgs\n\nuse @std.io.StdoutText\n\n\
     use @std.process.ExitCode\n\n\
-    fn lines\n  takes {items: List(Str)}\n  returns text: Str\n  do\n    \
-    return Iter.fold(\n      items\n      \"\"\n      fn\n        \
+    fn lines\n  takes {items: (List Str)}\n  returns text: Str\n  do\n    \
+    return (Iter.fold\n      items\n      \"\"\n      fn\n        \
     takes {text: Str item: Str}\n        returns joined: Str\n        do\n          \
-    return Str.concat(Str.concat(text item) \"\\n\")\n      endfn\n    )\nendfn\n\n\
+    return (Str.concat (Str.concat text item) \"\\n\")\n      endfn\n    )\nendfn\n\n\
     proc main\n  takes {args: EnvReadArgs out: StdoutText}\n  returns code: ExitCode\n  \
     performs {EnvReadArgs StdoutText}\n  do\n    \
-    let Result.ok(value = items) be await EnvReadArgs.read(args) else\n      \
-    return ExitCode(1u8)\n    endlet\n    \
-    let _ be await StdoutText.write(out lines(items)) endlet\n    \
-    return ExitCode(0u8)\nendproc\n";
+    let (Result.ok value = items) be await (EnvReadArgs.read args) else\n      \
+    return (ExitCode 1u8)\n    endlet\n    \
+    let _ be await (StdoutText.write out (lines items)) endlet\n    \
+    return (ExitCode 0u8)\nendproc\n";
 
 /// The binary target `name` rooted at `src/{name}` running [`ECHO`].
 fn echo_target(name: &str) -> String {
@@ -473,10 +473,10 @@ const READ_FOUR: &str = "use @std.io.StdinText\n\nuse @std.io.StdoutText\n\n\
     use @std.process.ExitCode\n\n\
     proc main\n  takes {input: StdinText out: StdoutText}\n  returns code: ExitCode\n  \
     performs {StdinText StdoutText}\n  do\n    \
-    let Result.ok(value = text) be await StdinText.read(input 4u64) else\n      \
-    return ExitCode(1u8)\n    endlet\n    \
-    let _ be await StdoutText.write(out text) endlet\n    \
-    return ExitCode(0u8)\nendproc\n";
+    let (Result.ok value = text) be await (StdinText.read input 4u64) else\n      \
+    return (ExitCode 1u8)\n    endlet\n    \
+    let _ be await (StdoutText.write out text) endlet\n    \
+    return (ExitCode 0u8)\nendproc\n";
 
 /// 06 "Standard input": when the grant is released, a standard input that
 /// is a regular file is positioned just after the bytes delivered to the
@@ -524,8 +524,8 @@ const BYTE_255_PROJECT: &str = "{format = @project.v2 package = {name = \"bytes\
 const BYTE_255: &str = "use @std.io.StdoutBytes\n\nuse @std.process.ExitCode\n\n\
     proc main\n  takes {out: StdoutBytes}\n  returns code: ExitCode\n  \
     performs {StdoutBytes}\n  do\n    \
-    let _ be await StdoutBytes.write(out Bytes([255u8])) endlet\n    \
-    return ExitCode(0u8)\nendproc\n";
+    let _ be await (StdoutBytes.write out (Bytes [255u8])) endlet\n    \
+    return (ExitCode 0u8)\nendproc\n";
 
 #[test]
 fn invalid_utf8_output_json() {

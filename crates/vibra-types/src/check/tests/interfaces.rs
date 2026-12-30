@@ -69,14 +69,14 @@ type Faults = Vec<(DiagnosticCode, ByteSpan)>;
 fn overlap_is_decided_without_implementations_elsewhere() {
     let disjoint = "type Celsius of I32\n\
                     visibility @public\n\
-                    impl From(I8) fn convert takes {value: I8} returns converted: Self do return Celsius(From.convert(value)) endfn endimpl\n\
-                    impl From(I16) fn convert takes {value: I16} returns converted: Self do return Celsius(From.convert(value)) endfn endimpl\n\
+                    impl (From I8) fn convert takes {value: I8} returns converted: Self do return (Celsius (From.convert value)) endfn endimpl\n\
+                    impl (From I16) fn convert takes {value: I16} returns converted: Self do return (Celsius (From.convert value)) endfn endimpl\n\
                     endtype\n";
     let overlapping = "type Tag(T)\n\
                        case only\n\
                        visibility @public\n\
-                       impl From(T) fn convert takes {value: T} returns converted: Self do return Tag.only() endfn endimpl\n\
-                       impl From(I8) fn convert takes {value: I8} returns converted: Self do return Tag.only() endfn endimpl\n\
+                       impl (From T) fn convert takes {value: T} returns converted: Self do return (Tag.only) endfn endimpl\n\
+                       impl (From I8) fn convert takes {value: I8} returns converted: Self do return (Tag.only) endfn endimpl\n\
                        endtype\n";
     for (main, receiver, applied) in [
         (disjoint, "Celsius", "Celsius"),
@@ -91,8 +91,8 @@ fn overlap_is_decided_without_implementations_elsewhere() {
              impl {applied} fn shout takes {{value: Self}} returns text: Str do return \"loud\" endfn endimpl\n\
              endinterface\n\
              type Kelvin of I32\n\
-             impl From(I8) fn convert takes {{value: I8}} returns converted: Self do return Kelvin(From.convert(value)) endfn endimpl\n\
-             impl From({applied}) fn convert takes {{value: {applied}}} returns converted: Self do return Kelvin(0i32) endfn endimpl\n\
+             impl (From I8) fn convert takes {{value: I8}} returns converted: Self do return (Kelvin (From.convert value)) endfn endimpl\n\
+             impl (From {applied}) fn convert takes {{value: {applied}}} returns converted: Self do return (Kelvin 0i32) endfn endimpl\n\
              endtype\n"
         );
         let (alone, _) = verdicts(main, &[]);
@@ -162,11 +162,11 @@ fn every_integer_pair_converts_by_from_or_try_from() {
     for (from, to, total) in &pairs {
         if *total {
             source.push_str(&format!(
-                "fn c{from}{to} takes {{v: {from}}} returns r: {to} do return From.convert(v) endfn\n"
+                "fn c{from}{to} takes {{v: {from}}} returns r: {to} do return (From.convert v) endfn\n"
             ));
         } else {
             source.push_str(&format!(
-                "fn c{from}{to} takes {{v: {from}}} returns r: Result({to} ConversionError) do return TryFrom.convert(v) endfn\n"
+                "fn c{from}{to} takes {{v: {from}}} returns r: (Result {to} ConversionError) do return (TryFrom.convert v) endfn\n"
             ));
         }
     }
@@ -184,7 +184,7 @@ fn no_partial_integer_pair_has_from() {
     let mut source = String::new();
     for (from, to, _) in &partial {
         source.push_str(&format!(
-            "fn c{from}{to} takes {{v: {from}}} returns r: {to} do return From.convert(v) endfn\n"
+            "fn c{from}{to} takes {{v: {from}}} returns r: {to} do return (From.convert v) endfn\n"
         ));
     }
     let found = faults(&source);
@@ -207,7 +207,7 @@ fn no_total_integer_pair_has_try_from() {
     assert_eq!(total.len(), 18);
     for (from, to, _) in &total {
         source.push_str(&format!(
-            "fn c{from}{to} takes {{v: {from}}} returns r: Result({to} ConversionError) do return TryFrom.convert(v) endfn\n"
+            "fn c{from}{to} takes {{v: {from}}} returns r: (Result {to} ConversionError) do return (TryFrom.convert v) endfn\n"
         ));
     }
     let found = faults(&source);
@@ -225,9 +225,9 @@ fn every_integer_and_char_is_equatable_and_ordered() {
     let mut source = String::new();
     for name in INTEGERS.iter().map(|(name, _, _)| *name).chain(["Char"]) {
         source.push_str(&format!(
-            "fn e{name} takes {{a: {name} b: {name}}} returns r: Bool do return Equatable.equal(a b) endfn\n\
-             fn o{name} takes {{a: {name} b: {name}}} returns r: Ordering do return Ordered.compare(a b) endfn\n\
-             fn l{name} takes {{a: {name} b: {name}}} returns r: Bool do return Ordered.less(a b) endfn\n"
+            "fn e{name} takes {{a: {name} b: {name}}} returns r: Bool do return (Equatable.equal a b) endfn\n\
+             fn o{name} takes {{a: {name} b: {name}}} returns r: Ordering do return (Ordered.compare a b) endfn\n\
+             fn l{name} takes {{a: {name} b: {name}}} returns r: Bool do return (Ordered.less a b) endfn\n"
         ));
     }
     let found = faults(&source);
@@ -240,7 +240,7 @@ fn an_implementation_is_bounded_only_as_its_enclosing_type() {
     // inside its implementation, so a member it lacks is refuted there.
     let source = "type Box(T) of {item: T} impl Equatable \
                   fn equal takes {left: Self right: Self} returns r: Bool \
-                  do return Equatable.equal(left.item right.item) endfn endimpl endtype\n";
+                  do return (Equatable.equal left.item right.item) endfn endimpl endtype\n";
     assert_eq!(
         faults(source),
         vec![(
@@ -250,18 +250,18 @@ fn an_implementation_is_bounded_only_as_its_enclosing_type() {
     );
     let source = "type Box(T) of {item: T} impl Equatable \
                   fn equal takes {left: Self right: Self} returns r: Bool \
-                  do return Bool.true() endfn endimpl endtype\n\
-                  fn f returns r: Bool do return Equatable.equal(Box(item = 1u8) Box(item = 2u8)) \
+                  do return (Bool.true) endfn endimpl endtype\n\
+                  fn f returns r: Bool do return (Equatable.equal (Box item = 1u8) (Box item = 2u8)) \
                   endfn\n";
     assert_eq!(faults(source), Vec::new());
     // The bound an implementation needs is written on its type, and the
     // implementation passes the parameter through with that bound.
     let source = "fn main returns r: U8 do \
-                  match Equatable.equal(Box(item = 1u8) Box(item = 1u8)) \
-                  case Bool.true() return 1u8 case Bool.false() return 0u8 endmatch endfn\n\
+                  match (Equatable.equal (Box item = 1u8) (Box item = 1u8)) \
+                  case (Bool.true) return 1u8 case (Bool.false) return 0u8 endmatch endfn\n\
                   type Box(T) of {item: T} given {T: Equatable} impl Equatable \
                   fn equal takes {left: Self right: Self} returns r: Bool \
-                  do return Equatable.equal(left.item right.item) endfn endimpl endtype\n";
+                  do return (Equatable.equal left.item right.item) endfn endimpl endtype\n";
     assert_eq!(faults(source), Vec::new());
     assert_eq!(run(source).as_deref(), Ok(value("u8", "1u8").as_str()));
 }

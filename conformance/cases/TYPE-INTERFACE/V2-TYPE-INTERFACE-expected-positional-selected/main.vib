@@ -6,7 +6,7 @@ interface Read(T)
 endinterface
 
 type Box of U8
-  impl Read(U8)
+  impl (Read U8)
     fn read
       takes {x: Self}
       returns r: U8
@@ -14,7 +14,7 @@ type Box of U8
         return 8u8
     endfn
   endimpl
-  impl Read(U16)
+  impl (Read U16)
     fn read
       takes {x: Self}
       returns r: U16
@@ -24,7 +24,7 @@ type Box of U8
   endimpl
 endtype
 
-fn get(S T) takes {s: S} returns r: T given {S: Read(T)} do return (Read.read s) endfn
+fn get(S T) takes {s: S} returns r: T given {S: (Read T)} do return (Read.read s) endfn
 
 fn main returns r: {U8 U16} do
   let a: U8 be (get (Box 0u8)) endlet

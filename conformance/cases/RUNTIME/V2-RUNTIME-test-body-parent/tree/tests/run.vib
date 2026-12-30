@@ -8,7 +8,7 @@ use @std.time.TimeError
 
 proc readWall
   takes {wall: WallClock}
-  returns at: Result(I64 TimeError)
+  returns at: (Result I64 TimeError)
   performs {WallClock}
   do
     return await (WallClock.read wall)

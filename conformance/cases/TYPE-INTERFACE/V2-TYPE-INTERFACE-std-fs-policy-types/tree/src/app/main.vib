@@ -14,7 +14,7 @@ use @std.policy.ScopeError
 
 fn readTextFiles
   takes {notes: DirReadText}
-  returns reader: Result(DirReadText ScopeError)
+  returns reader: (Result DirReadText ScopeError)
   do
     let textOnly be (FsPolicy.files
       prefix = try (RelativePath [])

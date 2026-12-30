@@ -1,4 +1,4 @@
-fn main returns r: List(Any) do
+fn main returns r: (List Any) do
   let hidden: Any be (work) endlet
   return [hidden]
 endfn

@@ -27,5 +27,5 @@ test "list" do
 endtest
 
 test "dict" do
-  let _: Dict(Str Void) be ["y" = (assert.equal 1i32 2i32) "x" = (assert.equal 3i32 4i32)] endlet
+  let _: (Dict Str Void) be ["y" = (assert.equal 1i32 2i32) "x" = (assert.equal 3i32 4i32)] endlet
 endtest

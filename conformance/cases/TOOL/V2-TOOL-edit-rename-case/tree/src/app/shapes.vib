@@ -10,9 +10,9 @@ fn size
   visibility @public
   do
     return match shape
-      case Shape.circle(radius = r)
+      case (Shape.circle radius = r)
         r
-      case Shape.square(side = s)
+      case (Shape.square side = s)
         s
     endmatch
 endfn

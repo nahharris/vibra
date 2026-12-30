@@ -42,9 +42,9 @@ fn reading(read: &str) -> PreparedTarget {
             proc main takes {{args: EnvReadArgs notes: DirReadText}}
               returns code: ExitCode performs {{DirReadText}}
               do
-                let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet
+                let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet
                 {read}
-                return ExitCode(0u8)
+                return (ExitCode 0u8)
               endproc"
         ),
     )
@@ -244,7 +244,7 @@ fn a_test_world_member_needs_a_test_root_but_sub_lowers() {
         "use @std.assert
         use @std.test.TestWorld
         test \"sample\" takes {world: TestWorld} performs {TestWorld}
-          do let _ be await TestWorld.clocks(world) endlet endtest",
+          do let _ be await (TestWorld.clocks world) endlet endtest",
     );
     assert_eq!(
         lower_with_leaves(&test, &["@world"]).map_err(crate::reason),
@@ -272,13 +272,13 @@ fn constants_cannot_smuggle_a_model_through_a_wrapper() {
             use @std.policy.ScopeError
             type Model of U8 {} endtype
             type Envelope of DirReadText endtype
-            fn fetch takes {{v: DirReadText}} returns r: Envelope do return Envelope(v) endfn
+            fn fetch takes {{v: DirReadText}} returns r: Envelope do return (Envelope v) endfn
             proc main takes {{args: EnvReadArgs notes: DirReadText}} returns code: ExitCode performs {{DirReadText}}
               do
-                let Envelope(held) be fetch(notes) endlet
-                let Result.ok(value = at) be RelativePath(["a.txt"]) endlet
-                let Result.ok(value = _) be await DirReadText.read(held at) else return ExitCode(7u8) endlet
-                return ExitCode(0u8)
+                let (Envelope held) be (fetch notes) endlet
+                let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet
+                let (Result.ok value = _) be await (DirReadText.read held at) else return (ExitCode 7u8) endlet
+                return (ExitCode 0u8)
               endproc"#,
             crate::targets::MODEL_IMPL
         ),
@@ -355,9 +355,9 @@ fn a_call_a_model_could_receive_tests_its_receiver() {
             proc main takes {{args: EnvReadArgs notes: DirReadText}}
               returns code: ExitCode performs {{DirReadText}}
               do
-                let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet
-                let _ be await DirReadText.read(notes at) endlet
-                return ExitCode(0u8)
+                let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet
+                let _ be await (DirReadText.read notes at) endlet
+                return (ExitCode 0u8)
               endproc"
         )
     };
@@ -379,7 +379,7 @@ fn a_call_a_model_could_receive_tests_its_receiver() {
         &source(crate::targets::MODEL_IMPL)
             .replace(
                 "return ExitCode(0u8)",
-                "let held: DirReadText be Model(1u8) endlet return ExitCode(0u8)",
+                "let held: DirReadText be (Model 1u8) endlet return ExitCode(0u8)",
             )
             .replacen(
                 USES,
@@ -415,13 +415,13 @@ fn a_held_plan_keeps_a_grant_on_the_sealed_edge_only() {
         proc main takes {{args: EnvReadArgs notes: DirReadText}}
           returns code: ExitCode performs {{DirReadText}}
           do
-            let Result.ok(value = at) be RelativePath([\"a.txt\"]) endlet
-            let plan be DirReadText.read(notes at) endlet
+            let (Result.ok value = at) be (RelativePath [\"a.txt\"]) endlet
+            let plan be (DirReadText.read notes at) endlet
             let _ be await plan endlet
             let _ be await plan endlet
             // A model is widened, so the call could receive one.
-            let held: DirReadText be Model(1u8) endlet
-            return ExitCode(0u8)
+            let held: DirReadText be (Model 1u8) endlet
+            return (ExitCode 0u8)
           endproc",
         crate::targets::MODEL_IMPL
     );
@@ -491,7 +491,7 @@ fn entry(parameters: &str, effects: &str, grants: &str) -> PreparedTarget {
         &format!(
             "{USES}
             proc main {takes} returns code: ExitCode
-              do return ExitCode(0u8) endproc"
+              do return (ExitCode 0u8) endproc"
         ),
     )
 }
@@ -591,7 +591,7 @@ fn an_entry_parameter_that_is_no_grant_shape_has_no_program() {
         &format!(
             "{USES}
             proc main takes {{n: U8}} returns code: ExitCode
-              do return ExitCode(0u8) endproc"
+              do return (ExitCode 0u8) endproc"
         ),
     )
     .unwrap_err();

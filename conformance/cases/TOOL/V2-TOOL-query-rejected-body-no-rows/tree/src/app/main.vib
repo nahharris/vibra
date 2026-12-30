@@ -6,7 +6,7 @@ use @std.fs.RelativePath
 
 proc broken
   takes {writer: DirWriteText at: RelativePath}
-  returns outcome: Result(Void FsError)
+  returns outcome: (Result Void FsError)
   performs {DirWriteText}
   do
     let _ be await (DirWriteText.write writer at "x") endlet

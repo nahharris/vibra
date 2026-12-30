@@ -19,7 +19,7 @@ interface RandomBytes
   visibility @public
   proc generate
     takes {grant: Self count: U64}
-    returns outcome: Result(Bytes RandomError)
+    returns outcome: (Result Bytes RandomError)
     external @host
     symbol "random.generateBytes"
   endproc

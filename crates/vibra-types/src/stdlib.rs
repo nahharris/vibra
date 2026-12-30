@@ -955,7 +955,7 @@ fn builtin_faults(parsed: &[Parsed<'_>], names: &LibraryNames) -> Vec<Fault> {
         let found = names.declaration(BUILTIN_MODULE, name);
         if expected.is_none() || found != expected.as_ref() {
             faults.push(Fault::bare(format!(
-                "`{name}` is not a type of `{BUILTIN_MODULE}` whose body is `Intrinsic({tag})`"
+                "`{name}` is not a type of `{BUILTIN_MODULE}` whose body is `(Intrinsic {tag})`"
             )));
         }
     }

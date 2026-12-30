@@ -6,7 +6,7 @@ use @std.io.StdoutText
 
 proc say
   takes {out: StdoutText}
-  returns outcome: Result(Void FsError)
+  returns outcome: (Result Void FsError)
   performs {StdoutText}
   do
     let _ be try await (StdoutText.write out "x") endlet

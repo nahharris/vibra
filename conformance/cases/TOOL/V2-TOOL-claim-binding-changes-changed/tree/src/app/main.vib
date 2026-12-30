@@ -7,7 +7,7 @@ use @std.io.StdoutText
 use @std.process.ExitCode
 
 proc main
-  takes {args: EnvReadArgs notes: DirReadText out: Option(StdoutText)}
+  takes {args: EnvReadArgs notes: DirReadText out: (Option StdoutText)}
   returns code: ExitCode
   performs {EnvReadArgs DirReadText StdoutText}
   do

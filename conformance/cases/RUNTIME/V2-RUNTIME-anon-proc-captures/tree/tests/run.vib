@@ -1,6 +1,6 @@
 use @std.assert
 
-fn adder takes {k: I32} returns f: Proc({I32} I32) do
+fn adder takes {k: I32} returns f: (Proc {I32} I32) do
   return proc takes {n: I32} returns r: I32 do return (I32.add n k) endproc
 endfn
 

@@ -494,12 +494,12 @@ proc main
   returns code: ExitCode
   performs {{DirWriteText}}
   do
-    let Result.ok(value = path) be RelativePath([\"OUT\" \"n.txt\"]) endlet
-    match await DirWriteText.write(dest path \"x\")
-      case Result.err(error = error)
-        return ExitCode(U8.add(10u8 readCode(error)))
+    let (Result.ok value = path) be (RelativePath [\"OUT\" \"n.txt\"]) endlet
+    match await (DirWriteText.write dest path \"x\")
+      case (Result.err error = error)
+        return (ExitCode (U8.add 10u8 (readCode error)))
       case _
-        return ExitCode(0u8)
+        return (ExitCode 0u8)
     endmatch
 endproc
 ",
@@ -554,15 +554,15 @@ proc wait
   returns seen: Bool
   performs {{DirReadText}}
   do
-    match await DirReadText.read(ctlRead go)
-      case Result.ok(value = _)
+    match await (DirReadText.read ctlRead go)
+      case (Result.ok value = _)
         return true
       case _
         match left
           case 0u32
             return false
           case _
-            return await wait(ctlRead go U32.sub(left 1u32))
+            return await (wait ctlRead go (U32.sub left 1u32))
         endmatch
     endmatch
 endproc
@@ -572,22 +572,22 @@ proc main
   returns code: ExitCode
   performs {{DirReadText DirWriteText StdoutText}}
   do
-    let Result.ok(value = ready) be RelativePath([\"ready\"]) endlet
-    let Result.ok(value = go) be RelativePath([\"go\"]) endlet
-    let Result.ok(value = path) be RelativePath([\"a.txt\"]) endlet
-    let Result.ok(value = _) be await DirWriteText.write(ctlWrite ready \"1\") else
-      return ExitCode(4u8)
+    let (Result.ok value = ready) be (RelativePath [\"ready\"]) endlet
+    let (Result.ok value = go) be (RelativePath [\"go\"]) endlet
+    let (Result.ok value = path) be (RelativePath [\"a.txt\"]) endlet
+    let (Result.ok value = _) be await (DirWriteText.write ctlWrite ready \"1\") else
+      return (ExitCode 4u8)
     endlet
-    match await wait(ctlRead go 20000u32)
+    match await (wait ctlRead go 20000u32)
       case false
-        return ExitCode(3u8)
+        return (ExitCode 3u8)
       case _
-        match await DirReadText.read(source path)
-          case Result.ok(value = text)
-            let _ be await StdoutText.write(out text) endlet
-            return ExitCode(0u8)
-          case Result.err(error = error)
-            return ExitCode(readCode(error))
+        match await (DirReadText.read source path)
+          case (Result.ok value = text)
+            let _ be await (StdoutText.write out text) endlet
+            return (ExitCode 0u8)
+          case (Result.err error = error)
+            return (ExitCode (readCode error))
         endmatch
     endmatch
 endproc
@@ -699,23 +699,23 @@ endproc
       case 0u32
         return seen
       case _
-        let mark be match await DirReadText.read(source path)
-          case Result.ok(value = \"inside\")
+        let mark be match await (DirReadText.read source path)
+          case (Result.ok value = \"inside\")
             \"i\"
-          case Result.ok(value = _)
+          case (Result.ok value = _)
             \"x\"
-          case Result.err(error = FsError.denied())
+          case (Result.err error = (FsError.denied))
             \"d\"
-          case Result.err(error = FsError.notFound())
+          case (Result.err error = (FsError.notFound))
             \"n\"
-          case Result.err(error = FsError.notADirectory())
+          case (Result.err error = (FsError.notADirectory))
             \"t\"
-          case Result.err(error = FsError.invalidPath())
+          case (Result.err error = (FsError.invalidPath))
             \"p\"
           case _
             \"e\"
         endmatch endlet
-        return await reads(source path U32.sub(left 1u32) Str.concat(seen mark))
+        return await (reads source path (U32.sub left 1u32) (Str.concat seen mark))
     endmatch
 endproc
 
@@ -724,10 +724,10 @@ proc main
   returns code: ExitCode
   performs {{DirReadText StdoutText}}
   do
-    let Result.ok(value = path) be RelativePath([\"sub\" \"a.txt\"]) endlet
-    let marks be await reads(source path 1000u32 \"\") endlet
-    let _ be await StdoutText.write(out marks) endlet
-    return ExitCode(0u8)
+    let (Result.ok value = path) be (RelativePath [\"sub\" \"a.txt\"]) endlet
+    let marks be await (reads source path 1000u32 \"\") endlet
+    let _ be await (StdoutText.write out marks) endlet
+    return (ExitCode 0u8)
 endproc
 ",
             uses(&[

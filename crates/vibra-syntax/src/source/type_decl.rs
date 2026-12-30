@@ -860,9 +860,12 @@ impl<'a> TypeDecl<'a> {
         })?;
         let rest = items.get(at + 1..).unwrap_or_default();
         let mut significant = rest.iter().filter(|child| !is_trivia(child));
-        if let (Some(head), Some(paren)) = (significant.next(), significant.next())
-            && head.kind() == SyntaxKind::Identifier
-            && head.text(self.text) == "Intrinsic"
+        if let Some(paren) = significant.next()
+            && paren.kind() == SyntaxKind::Paren
+            && contents(paren)
+                .iter()
+                .find(|n| !is_trivia(n))
+                .is_some_and(|n| n.text(self.text) == "Intrinsic")
         {
             return contents(paren)
                 .iter()

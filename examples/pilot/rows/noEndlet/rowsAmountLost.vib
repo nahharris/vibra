@@ -3,8 +3,8 @@ type Row of {key: Str amount: I32}
 endtype
 
 fn indexRows
-  takes {rows: List(Row)}
-  returns index: Dict(Str I32)
+  takes {rows: (List Row)}
+  returns index: (Dict Str I32)
   visibility @public
   do
     return (From.convert (Iter.collect (Iter.map rows pairOf)))
@@ -14,13 +14,13 @@ fn pairOf
   takes {row: Row}
   returns pair: {Str I32}
   do
-    let Row(key = key amount = amount) be row
+    let (Row key = key amount = amount) be row
     return {key 0i32}
 endfn
 
 fn latest
-  takes {rows: List(Row) key: Str}
-  returns amount: Option(I32)
+  takes {rows: (List Row) key: Str}
+  returns amount: (Option I32)
   visibility @public
   do
     return ((indexRows rows) key)

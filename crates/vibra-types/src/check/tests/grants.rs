@@ -35,7 +35,7 @@ fn with_grants(declarations: &str, body: &str) -> String {
     format!(
         "{IMPORTS}{declarations}test \"grants\"\n  takes {{world: TestWorld}}\n  \
          performs {{TestWorld}}\n  do\n    \
-         let {{readText = reader list = lister}} be await TestWorld.directory(world) \
+         let {{readText = reader list = lister}} be await (TestWorld.directory world) \
          endlet\n    {body}\nendtest\n"
     )
 }
@@ -113,7 +113,7 @@ fn a_declared_type_that_holds_a_grant_is_not_encodable() -> Result<(), String> {
     // its argument.
     let declarations = "type Brand of DirReadText endtype\n\n\
                         type Pair of {reader: DirReadText count: I32} endtype\n\n\
-                        type Chain\n  case end\n  case link {held: DirList next: List(Chain)}\nendtype\n\n\
+                        type Chain\n  case end\n  case link {held: DirList next: (List Chain)}\nendtype\n\n\
                         type Box(T) of {item: T} endtype\n\n";
     for (call, left, right) in [
         (
@@ -154,9 +154,9 @@ fn a_result_of_a_grant_read_is_encodable() -> Result<(), String> {
     let source = format!(
         "{IMPORTS}use @std.fs.RelativePath\n\n\
          test \"read\"\n  takes {{world: TestWorld}}\n  performs {{TestWorld DirReadText}}\n  \
-         do\n    let Result.ok(value = path) be RelativePath([\"a.txt\"]) endlet\n    \
-         let {{readText = reader}} be await TestWorld.directory(world files = [path = \"A\"]) \
-         endlet\n    assert.equal(Result.ok(value = \"A\") await DirReadText.read(reader path))\n\
+         do\n    let (Result.ok value = path) be (RelativePath [\"a.txt\"]) endlet\n    \
+         let {{readText = reader}} be await (TestWorld.directory world files = [path = \"A\"]) \
+         endlet\n    (assert.equal (Result.ok value = \"A\") await (DirReadText.read reader path))\n\
          endtest\n"
     );
     assert_eq!(test_faults(&source)?, []);
@@ -168,7 +168,7 @@ fn a_type_that_holds_no_grant_is_encodable() -> Result<(), String> {
     // A generic type applied to an ordinary type, and a recursive type with
     // no grant: the walk ends and finds none.
     let declarations = "type Box(T) of {item: T} endtype\n\n\
-                        type Chain\n  case end\n  case link {count: I32 next: List(Chain)}\nendtype\n\n";
+                        type Chain\n  case end\n  case link {count: I32 next: (List Chain)}\nendtype\n\n";
     let source = with_grants(
         declarations,
         "assert.equal(Box(item: 1i32) Box(item: 1i32))\n    \
@@ -211,8 +211,8 @@ fn a_brand_over_a_grant_is_a_key_when_it_is_ordered() {
                   impl Equatable\n    fn equal takes {left: Self right: Self} returns same: Bool \
                   do return true endfn\n  endimpl\n  \
                   impl Ordered\n    fn compare takes {left: Self right: Self} returns order: \
-                  Ordering do return Ordering.equal() endfn\n  endimpl\nendtype\n\n\
-                  fn size takes {entries: Dict(Key Str)} returns n: U64 do return 0u64 endfn\n";
+                  Ordering do return (Ordering.equal) endfn\n  endimpl\nendtype\n\n\
+                  fn size takes {entries: (Dict Key Str)} returns n: U64 do return 0u64 endfn\n";
     assert_eq!(faults(source), []);
     // The same type with no `Ordered` of its own is no key.
     let unordered = source.replace(
@@ -233,7 +233,7 @@ fn a_brand_over_a_grant_is_a_key_when_it_is_ordered() {
 #[test]
 fn a_relative_path_stays_a_dict_key() {
     let source = "use @std.fs.RelativePath\n\n\
-                  fn size takes {entries: Dict(RelativePath Str)} returns n: U64 \
+                  fn size takes {entries: (Dict RelativePath Str)} returns n: U64 \
                   do return 0u64 endfn\n";
     assert_eq!(faults(source), []);
 }
@@ -267,7 +267,7 @@ fn a_default_whose_type_holds_a_grant_is_not_constant() {
             ),
             format!(
                 "fn outer returns r: Void do let f be fn labelled {{held: {ty} be {default}}} \
-                 returns s: Void do return void endfn endlet return f() endfn\n"
+                 returns s: Void do return void endfn endlet return (f) endfn\n"
             ),
             format!(
                 "interface Takes\n  fn take\n    takes {{value: Self}}\n    \

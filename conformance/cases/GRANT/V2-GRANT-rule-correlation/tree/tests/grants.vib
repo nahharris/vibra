@@ -96,24 +96,24 @@ test "correlated"
   takes {world: TestWorld}
   performs {TestWorld DirReadText DirWriteText}
   do
-    let Result.ok(value = here) be (RelativePath []) endlet
-    let Result.ok(value = aTxt) be (RelativePath ["a.txt"]) endlet
-    let Result.ok(value = bBin) be (RelativePath ["b.bin"]) endlet
-    let Result.ok(value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
-    let Result.ok(value = subDir) be (RelativePath ["sub"]) endlet
-    let Result.ok(value = sTxt) be (RelativePath ["s.txt"]) endlet
-    let Result.ok(value = inDir) be (RelativePath ["in"]) endlet
-    let Result.ok(value = outDir) be (RelativePath ["out"]) endlet
-    let Result.ok(value = outOld) be (RelativePath ["out" "old.txt"]) endlet
-    let Result.ok(value = outNew) be (RelativePath ["out" "new.txt"]) endlet
+    let (Result.ok value = here) be (RelativePath []) endlet
+    let (Result.ok value = aTxt) be (RelativePath ["a.txt"]) endlet
+    let (Result.ok value = bBin) be (RelativePath ["b.bin"]) endlet
+    let (Result.ok value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
+    let (Result.ok value = subDir) be (RelativePath ["sub"]) endlet
+    let (Result.ok value = sTxt) be (RelativePath ["s.txt"]) endlet
+    let (Result.ok value = inDir) be (RelativePath ["in"]) endlet
+    let (Result.ok value = outDir) be (RelativePath ["out"]) endlet
+    let (Result.ok value = outOld) be (RelativePath ["out" "old.txt"]) endlet
+    let (Result.ok value = outNew) be (RelativePath ["out" "new.txt"]) endlet
     let dir be await (TestWorld.directory world files = [aTxt = "A" outOld = "O"]) endlet
     let policy be (FsPolicy.anyOf items = [
       (FsPolicy.files prefix = inDir depth = (FileDepth.tree) actions = [(FileAction.create)] names = (NameTest.anyName))
       (FsPolicy.files prefix = outDir depth = (FileDepth.tree) actions = [(FileAction.replace)] names = (NameTest.anyName))
     ]) endlet    match (DirWriteText.restrict dir.writeText policy)
-      case Result.ok(value = narrowed)
+      case (Result.ok value = narrowed)
         (assert.equal (Result.err error = (FsError.denied)) await (DirWriteText.write narrowed outNew "x"))
-      case Result.err(error = _)
+      case (Result.err error = _)
         (assert.true false)
     endmatch
     (assert.equal (Result.err error = (FsError.notFound)) await (DirReadText.read dir.readText outNew))

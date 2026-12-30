@@ -175,9 +175,9 @@ fn the_reference_keeps_the_rounds_of_the_demo_flat() {
             let core = format!(
                 "use @app.ticks
                 fn onward takes {{round: ticks.Round remaining: U64}} returns text: Str
-                  do return ticks.count(round remaining) endfn
+                  do return (ticks.count round remaining) endfn
                 fn sample returns text: Str
-                  do return ticks.count(ticks.Round(run = onward) {rounds}u64) endfn"
+                  do return (ticks.count (ticks.Round run = onward) {rounds}u64) endfn"
             );
             let (_capture, entry) =
                 checked_modules(&[("ticks", &ticks), ("core", &core)]);

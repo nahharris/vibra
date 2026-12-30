@@ -1536,8 +1536,8 @@ fn bytes_and_str_pack_before_emission() {
             &format!("use @std.process.ExitCode
                 use @std.io.{interface}
                 proc main takes {{out: {interface}}} returns code: ExitCode performs {{{interface}}}
-                  do let _ be await {interface}.write(out {payload}) endlet
-                     return ExitCode(0u8)
+                  do let _ be await ({interface}.write out {payload}) endlet
+                     return (ExitCode 0u8)
                 endproc"),
         );
         let mut count = 0;
@@ -1557,18 +1557,18 @@ fn packed_patterns_atom_and_tuple_keys_and_package_wrappers_lower() {
         ("let Bytes(xs) be Bytes([]) endlet", None, 1),
         // Two atom keys are compared by the structural order of atoms.
         (
-            "let d: Dict(Atom U8) be [@y = 1u8 @x = 2u8] endlet",
+            "let d: (Dict Atom U8) be [@y = 1u8 @x = 2u8] endlet",
             None,
             2,
         ),
         (
             // The sole pair cannot invoke either comparator.
-            "let d: Dict({I32 I32} U8) be [{1i32 2i32} = 1u8] endlet",
+            "let d: (Dict {I32 I32} U8) be [{1i32 2i32} = 1u8] endlet",
             None,
             1,
         ),
         (
-            "let d: Dict(I32 U8) be [2i32 = 1u8 1i32 = 2u8] endlet",
+            "let d: (Dict I32 U8) be [2i32 = 1u8 1i32 = 2u8] endlet",
             None,
             4,
         ),
@@ -1578,8 +1578,8 @@ fn packed_patterns_atom_and_tuple_keys_and_package_wrappers_lower() {
             &targets::project("", "[=]"),
             &format!(
                 "use @std.process.ExitCode
-             type Packet of List(U8) endtype
-             proc main returns code: ExitCode do {body} return ExitCode(0u8) endproc"
+             type Packet of (List U8) endtype
+             proc main returns code: ExitCode do {body} return (ExitCode 0u8) endproc"
             ),
         );
         let mut count = 0;

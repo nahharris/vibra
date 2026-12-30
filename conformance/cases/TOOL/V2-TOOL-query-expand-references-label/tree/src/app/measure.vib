@@ -5,7 +5,7 @@ use @app.square.Square
 fn firstOf(T)
   takes {value: T}
   returns n: I32
-  given {T: Source(Item: I32)}
+  given {T: (Source Item = I32)}
   visibility @public
   do
     return (Source.first value)

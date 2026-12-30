@@ -2,7 +2,7 @@ use @std.assert
 
 // Counts `n` down to zero, one await per step.
 proc down takes {n: U64} returns zero: U64 do
-  let Result.ok(value = next) be (U64.subChecked n 1u64) else
+  let (Result.ok value = next) be (U64.subChecked n 1u64) else
     return n
   endlet
   return await (down next)

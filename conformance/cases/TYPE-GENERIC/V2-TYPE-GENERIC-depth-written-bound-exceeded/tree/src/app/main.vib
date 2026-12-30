@@ -1,6 +1,6 @@
 fn main returns r: U8 do
-  let h: List(Holder(Box(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(List(I32))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) be [] endlet
-  let k: List(Holder(Box(I32))) be [] endlet
+  let h: (List (Holder (Box (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List (List I32))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) be [] endlet
+  let k: (List (Holder (Box I32))) be [] endlet
   return 0u8
 endfn
 interface Grow

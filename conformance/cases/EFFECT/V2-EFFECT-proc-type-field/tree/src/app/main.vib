@@ -13,7 +13,7 @@ interface Shown
   fn show takes {value: Self} returns text: Str endfn
 endinterface
 
-type Memory of {lines: List(Str)}
+type Memory of {lines: (List Str)}
   impl Log
     proc append takes {log: Self entry: Str} returns done: Void do
       return void
@@ -27,5 +27,5 @@ endtype
 proc note takes {m: Memory} returns done: Void performs {Log} do
   return await (Log.append m "x")
 endproc
-type Hooks of {onLine: Proc({Str} Void {Log})} endtype
+type Hooks of {onLine: (Proc {Str} Void {Log})} endtype
 proc fire takes {hooks: Hooks} returns d: Void performs {Log} do return await (hooks.onLine "x") endproc

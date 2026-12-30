@@ -1,4 +1,4 @@
-let inc: Fn({I32} I32) be
+let inc: (Fn {I32} I32) be
   fn
     takes {value: I32}
     returns next: I32

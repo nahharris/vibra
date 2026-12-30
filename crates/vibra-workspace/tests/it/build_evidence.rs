@@ -216,12 +216,12 @@ const SHOWN: &str = "interface Display\n  fn render\n    takes {value: Self}\n  
      returns text: Str\n  endfn\n  impl I32\n    fn render\n      takes {value: Self}\n      \
      returns text: Str\n      do\n        return \"i32\"\n    endfn\n  endimpl\n\
      endinterface\n\nfn show(T)\n  takes {x: T}\n  given {T: Display}\n  \
-     returns text: Str\n  do\n    return Display.render(x)\nendfn\n\n\
-     fn caller\n  returns text: Str\n  do\n    return show(1i32)\nendfn\n";
+     returns text: Str\n  do\n    return (Display.render x)\nendfn\n\n\
+     fn caller\n  returns text: Str\n  do\n    return (show 1i32)\nendfn\n";
 
 /// Two functions, each of which reaches the other.
-const RECURSIVE: &str = "fn ping takes {n: I32} returns r: I32 do return pong(n) endfn\n\n\
-     fn pong takes {n: I32} returns r: I32 do return ping(n) endfn\n";
+const RECURSIVE: &str = "fn ping takes {n: I32} returns r: I32 do return (pong n) endfn\n\n\
+     fn pong takes {n: I32} returns r: I32 do return (ping n) endfn\n";
 
 /// The closure holds the entry, what it names in its module, and what those
 /// name in the library, each with both identities. The binding of a grant
@@ -463,7 +463,7 @@ fn the_closure_crosses_a_dependency() {
         calling(
             "used",
             "",
-            "fn used returns n: U8 do return imported.value() endfn\n"
+            "fn used returns n: U8 do return (imported.value) endfn\n"
         )
     );
     let tree = TempDir::project(

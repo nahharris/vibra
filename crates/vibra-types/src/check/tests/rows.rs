@@ -24,7 +24,7 @@ const INTERFACES: &str = "interface Log\n  proc append\n    takes {log: Self ent
                           endinterface\n";
 
 /// A type that implements `Log`.
-const MEMORY: &str = "type Memory of {lines: List(Str)}\n  impl Log\n    proc append \
+const MEMORY: &str = "type Memory of {lines: (List Str)}\n  impl Log\n    proc append \
                       takes {log: Self entry: Str} returns done: Void do return void \
                       endproc\n  endimpl\nendtype\n";
 
@@ -164,7 +164,7 @@ fn a_fn_member_of_an_operation_interface_is_pure() -> Result<(), String> {
     let source = with_interfaces(
         "interface Both proc go takes {b: Self} returns d: Void endproc \
          fn name takes {b: Self} returns n: Str endfn endinterface\n\
-         fn label(T) takes {b: T} returns n: Str given {T: Both} do return Both.name(b) endfn\n",
+         fn label(T) takes {b: T} returns n: Str given {T: Both} do return (Both.name b) endfn\n",
     );
     let set = accepted(&source)?;
     assert!(matches!(
@@ -183,7 +183,7 @@ fn a_fn_member_of_an_operation_interface_is_pure() -> Result<(), String> {
 fn a_proc_row_resolves_and_is_its_ceiling() -> Result<(), String> {
     let source = with_interfaces(&format!(
         "{MEMORY}proc p takes {{m: Memory}} returns d: Void performs {{Log}} do \
-         let _ be Log.append(m \"x\") endlet return void endproc\n"
+         let _ be (Log.append m \"x\") endlet return void endproc\n"
     ));
     // The body builds a plan and performs nothing.
     let set = accepted_unused(&source, &[entry(&source, "{Log}", "Log")])?;
@@ -433,14 +433,14 @@ fn applying_a_contract_proc_member_builds_a_plan_with_its_row() -> Result<(), St
     for (binders, takes, given) in receivers {
         let built = with_interfaces(&format!(
             "{MEMORY}fn build{binders} takes {{{takes}}} returns unit: Void{given} do \
-             let _ be Log.append(m \"x\") endlet return void endfn\n"
+             let _ be (Log.append m \"x\") endlet return void endfn\n"
         ));
         accepted(&built)?;
         // Its type is `Intent(Void {Log})` with the member's complete row,
         // which the mismatch at a `Void` result names.
         let returned = with_interfaces(&format!(
             "{MEMORY}fn build{binders} takes {{{takes}}} returns unit: Void{given} do \
-             return Log.append(m \"x\") endfn\n"
+             return (Log.append m \"x\") endfn\n"
         ));
         let result = check_source(SOURCE, &returned);
         let found = result
@@ -464,7 +464,7 @@ fn applying_a_contract_proc_member_builds_a_plan_with_its_row() -> Result<(), St
 fn a_default_proc_member_has_its_owner_row() -> Result<(), String> {
     let source = "interface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\n  \
                   proc appendTwice takes {log: Self entry: Str} returns done: Void do \
-                  let _ be Log.append(log entry) endlet return void endproc\nendinterface\n";
+                  let _ be (Log.append log entry) endlet return void endproc\nendinterface\n";
     let set = accepted(source)?;
     assert_eq!(
         roots(member_type(&set, "Log", "appendTwice").as_ref()),
@@ -487,7 +487,7 @@ fn every_application_of_a_generic_operation_interface_is_one_root() -> Result<()
 {
     let source = "interface Store(T) proc put takes {s: Self value: T} returns d: Void endproc \
                   endinterface\n\
-                  proc p takes {a: Store(Str) b: Store(I32)} returns d: Void performs {Store} do \
+                  proc p takes {a: (Store Str) b: (Store I32)} returns d: Void performs {Store} do \
                   return void endproc\n";
     let set = accepted_unused(source, &[entry(source, "{Store}", "Store")])?;
     assert_eq!(
@@ -625,16 +625,16 @@ fn a_model_of_an_operation_interface_supplies_its_bound_members() -> Result<(), 
     let source = "use @std.fs.DirReadText\n\nuse @std.fs.FsError\n\n\
                   use @std.fs.FsPolicy\n\nuse @std.fs.RelativePath\n\n\
                   use @std.policy.GrantLimits\n\nuse @std.policy.ScopeError\n\n\
-                  type Memory of {files: List(Str)}\n  impl DirReadText\n    \
+                  type Memory of {files: (List Str)}\n  impl DirReadText\n    \
                   proc read takes {grant: Self at: RelativePath} \
-                  returns outcome: Result(Str FsError) do \
-                  return Result.err(error = FsError.notFound()) endproc\n    \
+                  returns outcome: (Result Str FsError) do \
+                  return (Result.err error = (FsError.notFound)) endproc\n    \
                   fn restrict takes {grant: Self policy: FsPolicy} \
-                  returns narrowed: Result(Self ScopeError) do \
-                  return Result.ok(value = grant) endfn\n    \
+                  returns narrowed: (Result Self ScopeError) do \
+                  return (Result.ok value = grant) endfn\n    \
                   fn sub takes {grant: Self prefix: RelativePath} \
-                  returns narrowed: Result(Self ScopeError) do \
-                  return Result.ok(value = grant) endfn\n    \
+                  returns narrowed: (Result Self ScopeError) do \
+                  return (Result.ok value = grant) endfn\n    \
                   fn limit takes {grant: Self limits: GrantLimits} returns narrowed: Self \
                   do return grant endfn\n  endimpl\nendtype\n";
     let result = modules(&[("@app.main", source)])?;

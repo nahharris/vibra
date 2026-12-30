@@ -44,8 +44,8 @@ fn deferred_folds_are_explicit_and_never_pass() {
 #[test]
 fn feedback_preserves_bare_guard_refutation_and_slot_checks() {
     for code in [
-        "fn f takes {x: I32} returns r: I32 ensures Ordered.greater(r 0i32) do return 0i32 endfn",
-        "fn f takes {x: I32} returns r: I32 requires Ordered.greater(x 0i32) else 0i32 do return x endfn",
+        "fn f takes {x: I32} returns r: I32 ensures (Ordered.greater r 0i32) do return 0i32 endfn",
+        "fn f takes {x: I32} returns r: I32 requires (Ordered.greater x 0i32) else 0i32 do return x endfn",
     ] {
         let root =
             TempDir::project("feedback-full", LIBRARY, &[("src/app/main.vib", code)]);
@@ -161,7 +161,7 @@ fn check_test_takes_another_type() {
 fn check_bin_target_passed() {
     // An entry that takes no grant needs no recipe, so its target checks.
     let entry = "use @std.process.ExitCode\n\n\
-                 proc main returns code: ExitCode do return ExitCode(0u8) endproc\n";
+                 proc main returns code: ExitCode do return (ExitCode 0u8) endproc\n";
     let root = TempDir::project(
         "check-bin-passed",
         BINARY_AND_LIBRARY,
@@ -178,7 +178,7 @@ fn check_bin_target_missing_recipe() {
     // The entry takes a grant leaf and `grants` has no recipe for it: the
     // target is refuted at its `grants` field, related to the parameter.
     let entry = "use @std.io.StdoutText\n\nuse @std.process.ExitCode\n\n\
-                 proc main takes {out: StdoutText} returns code: ExitCode do return ExitCode(0u8) endproc\n";
+                 proc main takes {out: StdoutText} returns code: ExitCode do return (ExitCode 0u8) endproc\n";
     let root = TempDir::project(
         "check-bin",
         BINARY_AND_LIBRARY,
@@ -240,7 +240,7 @@ fn check_revision_stable() {
     assert_ne!(first["workspaceRevision"], third["workspaceRevision"]);
 }
 
-const POS: &str = "fn pos takes {x: I32} returns r: I32 requires Ordered.greater(x 0i32) do return x endfn\n";
+const POS: &str = "fn pos takes {x: I32} returns r: I32 requires (Ordered.greater x 0i32) do return x endfn\n";
 
 /// The status, kind, and rules of each obligation the payload carries.
 fn obligations(document: &Value) -> Vec<(String, String, Vec<String>)> {
@@ -264,7 +264,7 @@ fn obligations(document: &Value) -> Vec<(String, String, Vec<String>)> {
 
 #[test]
 fn check_sends_the_obligations_and_an_unestablished_one_is_unknown() {
-    let passed = format!("{POS}fn main returns r: I32 do return pos(5i32) endfn\n");
+    let passed = format!("{POS}fn main returns r: I32 do return (pos 5i32) endfn\n");
     let root = TempDir::project(
         "check-obligation-passed",
         LIBRARY,
@@ -282,7 +282,7 @@ fn check_sends_the_obligations_and_an_unestablished_one_is_unknown() {
         )]
     );
     let unproved =
-        format!("{POS}fn f takes {{y: I32}} returns r: I32 do return pos(y) endfn\n");
+        format!("{POS}fn f takes {{y: I32}} returns r: I32 do return (pos y) endfn\n");
     let root = TempDir::project(
         "check-obligation-unknown",
         LIBRARY,

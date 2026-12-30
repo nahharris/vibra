@@ -6,7 +6,7 @@ endfn
 
 fn one(K V)
   takes {key: K value: V}
-  returns single: Dict(K V)
+  returns single: (Dict K V)
   given {K: Ordered}
   do
     let single be [key = value] endlet
@@ -14,30 +14,30 @@ fn one(K V)
 endfn
 
 fn build(K V)
-  takes {pairs: List({K V})}
+  takes {pairs: (List {K V})}
 
-  returns built: Dict(K V)
+  returns built: (Dict K V)
   given {K: Ordered}
   do
-    let converted: Dict(K V) be (From.convert pairs) endlet
+    let converted: (Dict K V) be (From.convert pairs) endlet
     return converted
 endfn
 
 fn lookup(K V)
-  takes {dict: Dict(K V) key: K fallback: V}
+  takes {dict: (Dict K V) key: K fallback: V}
   returns found: V
   given {K: Ordered}
   do
     match (dict key)
-      case Option.some(value = v)
+      case (Option.some value = v)
         return v
-      case Option.none()
+      case (Option.none)
         return fallback
     endmatch
 endfn
 
 fn total(K)
-  takes {dict: Dict(K I32)}
+  takes {dict: (Dict K I32)}
   returns sum: I32
   given {K: Ordered}
   do

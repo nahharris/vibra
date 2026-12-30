@@ -17,9 +17,9 @@ const LONELY: &str = "
 interface Lonely
   fn get takes {x: Self} labelled {n: U8 be 1u8} returns r: U8 endfn
   proc later takes {x: Self} returns r: U8 endproc
-  fn twice takes {x: Self} returns r: U8 do return U8.add(Lonely.get(x) through(x)) endfn
+  fn twice takes {x: Self} returns r: U8 do return (U8.add (Lonely.get x) (through x)) endfn
 endinterface
-fn through(T) takes {x: T} returns r: U8 given {T: Lonely} do return Lonely.get(x n = 2u8) endfn
+fn through(T) takes {x: T} returns r: U8 given {T: Lonely} do return (Lonely.get x n = 2u8) endfn
 ";
 
 /// `program` runs to `7` and selects nothing: an interface nothing implements
@@ -50,8 +50,8 @@ fn a_call_of_an_interface_nothing_implements_lowers_and_never_runs() {
     ] {
         let program = seven(&format!(
             "fn sample returns r: U8 do
-  let x: Option(Lonely) be Option.none() endlet
-  return match x case Option.some(value = v) {call} case Option.none() 7u8 endmatch
+  let x: (Option Lonely) be (Option.none) endlet
+  return match x case (Option.some value = v) {call} case (Option.none) 7u8 endmatch
 endfn"
         ));
         let traps = program
@@ -66,11 +66,11 @@ endfn"
     // A member that is a procedure, and one in a callable that is not called.
     seven(
         "fn sample returns r: U8 do
-  let x: List(Lonely) be [] endlet
-  let f be fn takes {v: Lonely} returns r: U8 do return Lonely.get(v) endfn endlet
-  let Option.some(value = v) be x(0u64) else return 7u8 endlet
-  let _ be Lonely.later(v) endlet
-  return f(v)
+  let x: (List Lonely) be [] endlet
+  let f be fn takes {v: Lonely} returns r: U8 do return (Lonely.get v) endfn endlet
+  let (Option.some value = v) be (x 0u64) else return 7u8 endlet
+  let _ be (Lonely.later v) endlet
+  return (f v)
 endfn",
     );
 }
@@ -80,12 +80,12 @@ endfn",
 fn a_dict_constant_is_the_list_of_its_pairs_in_key_order() {
     let program = agrees(
         "
-fn pick labelled {xs: Dict(U8 Str) be [2u8 = \"b\" 1u8 = \"a\" 2u8 = \"c\"]} returns r: Dict(U8 Str) do return xs endfn
+fn pick labelled {xs: (Dict U8 Str) be [2u8 = \"b\" 1u8 = \"a\" 2u8 = \"c\"]} returns r: (Dict U8 Str) do return xs endfn
 fn sample returns r: Str do
-  let xs be pick() endlet
-  let Option.some(value = a) be xs(1u8) else return \"\" endlet
-  let Option.some(value = c) be xs(2u8) else return \"\" endlet
-  return Str.concat(a c)
+  let xs be (pick) endlet
+  let (Option.some value = a) be (xs 1u8) else return \"\" endlet
+  let (Option.some value = c) be (xs 2u8) else return \"\" endlet
+  return (Str.concat a c)
 endfn",
         Value::Str("ac".into()),
     );
@@ -105,7 +105,7 @@ fn a_match_on_a_function_binds_it() {
         agrees(
             &format!(
                 "fn k returns r: U8 do return 7u8 endfn
-fn sample returns r: U8 do return match {subject} case f f() endmatch endfn"
+fn sample returns r: U8 do return match {subject} case (f f) endmatch endfn"
             ),
             Value::U8(7),
         );
@@ -118,15 +118,15 @@ const SHOWN: &str = "
 interface Shown
   fn show takes {x: Self} returns r: U8 endfn
 endinterface
-type Box(T) of List(T)
+type Box(T) of (List T)
   impl Shown
     fn show takes {x: Self} returns r: U8 do return 7u8 endfn
   endimpl
 endtype
-fn bounded(T) takes {x: T} returns r: T given {T: Iter(Item: List(U8))} do return x endfn
+fn bounded(T) takes {x: T} returns r: T given {T: (Iter Item = (List U8))} do return x endfn
 fn sample returns r: U8 do
-  let x: Option(Shown) be Option.none() endlet
-  return match x case Option.some(value = v) Shown.show(v) case Option.none() 7u8 endmatch
+  let x: (Option Shown) be (Option.none) endlet
+  return match x case (Option.some value = v) (Shown.show v) case (Option.none) 7u8 endmatch
 endfn";
 
 /// `program`, of [`SHOWN`], whose implementation has a second binder `U` that
@@ -202,30 +202,30 @@ fn a_binder_inside_a_choice_refuses_the_contract_call() {
 fn a_closure_reads_its_captures_and_its_parameters_on_each_call() {
     agrees(
         "
-fn choose takes {left: Str right: Str} returns f: Fn({Bool Str} Str) do
+fn choose takes {left: Str right: Str} returns f: (Fn {Bool Str} Str) do
   return fn takes {first: Bool last: Str} returns r: Str do
-    return Str.concat(if first then left else right endif last)
+    return (Str.concat if first then left else right endif last)
   endfn
 endfn
 fn sample returns r: Str do
-  let f be choose(\"a\" \"b\") endlet
-  return Str.concat(f(Bool.true() \"1\") f(Bool.false() \"2\"))
+  let f be (choose \"a\" \"b\") endlet
+  return (Str.concat (f (Bool.true) \"1\") (f (Bool.false) \"2\"))
 endfn",
         Value::Str("a1b2".into()),
     );
     agrees(
         "
-fn nest takes {n: U8} returns f: Fn({U8} Fn({U8} U8)) do
-  return fn takes {m: U8} returns g: Fn({U8} U8) do
+fn nest takes {n: U8} returns f: (Fn {U8} (Fn {U8} U8)) do
+  return fn takes {m: U8} returns g: (Fn {U8} U8) do
     return fn takes {k: U8} returns r: U8 do
-      return U8.sub(U8.sub(n m) k)
+      return (U8.sub (U8.sub n m) k)
     endfn
   endfn
 endfn
 fn sample returns r: U8 do
-  let f be nest(20u8) endlet
-  let g be f(3u8) endlet
-  return U8.add(g(1u8) g(2u8))
+  let f be (nest 20u8) endlet
+  let g be (f 3u8) endlet
+  return (U8.add (g 1u8) (g 2u8))
 endfn",
         Value::U8(31),
     );

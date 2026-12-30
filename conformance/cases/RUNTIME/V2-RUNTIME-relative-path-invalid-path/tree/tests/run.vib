@@ -5,15 +5,15 @@ use @std.fs.RelativePath
 use @std.policy.ScopeError
 
 fn outcome
-  takes {names: List(Str)}
+  takes {names: (List Str)}
   returns found: Str
   do
     match (RelativePath names)
-      case Result.err(error = ScopeError.invalidPath())
+      case (Result.err error = (ScopeError.invalidPath))
         return "invalidPath"
-      case Result.err(error = _)
+      case (Result.err error = _)
         return "another error"
-      case Result.ok(value = _)
+      case (Result.ok value = _)
         return "ok"
     endmatch
 endfn

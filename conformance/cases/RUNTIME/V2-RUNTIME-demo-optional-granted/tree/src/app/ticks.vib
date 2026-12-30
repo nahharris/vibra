@@ -2,7 +2,7 @@
 // callback, which another module defines and which ends in a tail call of
 // `count`.
 
-type Round of {run: Fn({Round U64} Str)}
+type Round of {run: (Fn {Round U64} Str)}
   visibility @public
 endtype
 

@@ -5,12 +5,12 @@ use @std.fs.DirWriteText
 use @std.process.ExitCode
 
 proc main
-  takes {metrics: Option(DirWriteText) vars: EnvReadVar}
+  takes {metrics: (Option DirWriteText) vars: EnvReadVar}
   returns code: ExitCode
   performs {DirWriteText EnvReadVar}
   do
     match metrics
-      case Option.none()
+      case (Option.none)
         return (ExitCode 0u8)
       case _
         return (ExitCode 1u8)

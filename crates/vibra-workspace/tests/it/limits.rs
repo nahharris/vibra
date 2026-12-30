@@ -19,13 +19,13 @@ const MAIN: &str = "fn answer returns r: I32 do return 42i32 endfn\n";
 
 /// A procedure that awaits itself in tail position without end.
 const SPIN: &str = "proc spin takes {n: U64} returns done: Void do\n  \
-                    return await spin(U64.add(n 1u64))\nendproc\n";
+                    return await (spin (U64.add n 1u64))\nendproc\n";
 
-const SPINS: &str = "test \"spins\" do\n  await spin(0u64)\nendtest\n";
+const SPINS: &str = "test \"spins\" do\n  await (spin 0u64)\nendtest\n";
 
-const PASSES: &str = "test \"passes\" do assert.true(true) endtest\n";
+const PASSES: &str = "test \"passes\" do (assert.true true) endtest\n";
 
-const FAILS: &str = "test \"fails\" do assert.equal(1i32 2i32) endtest\n";
+const FAILS: &str = "test \"fails\" do (assert.equal 1i32 2i32) endtest\n";
 
 /// The test module `tests/run.vib`: the assert import, `SPIN`, and `tests`.
 fn module(tests: &[&str]) -> String {
@@ -89,20 +89,20 @@ fn writer(count: u64, bytes: usize) -> String {
          use @std.fs.RelativePath\n\n\
          proc writeAll\n  takes {{writer: DirWriteText remaining: U64}}\n  \
          returns done: Void\n  performs {{DirWriteText}}\n  do\n    \
-         let Result.ok(value = next) be U64.subChecked(remaining 1u64) else\n      \
+         let (Result.ok value = next) be (U64.subChecked remaining 1u64) else\n      \
          return void\n    endlet\n    \
-         let Result.ok(value = at) be \
-         RelativePath([Str.concat(From.convert(remaining) \".txt\")]) else\n      \
+         let (Result.ok value = at) be \
+         (RelativePath [(Str.concat (From.convert remaining) \".txt\")]) else\n      \
          return void\n    endlet\n    \
-         let _ be await DirWriteText.write(writer at \"{text}\") endlet\n    \
-         return await writeAll(writer next)\nendproc\n\n\
+         let _ be await (DirWriteText.write writer at \"{text}\") endlet\n    \
+         return await (writeAll writer next)\nendproc\n\n\
          test \"writes\"\n  takes {{world: TestWorld}}\n  \
          performs {{TestWorld DirReadText DirWriteText}}\n  do\n    \
          let {{readText = reader writeText = writer}} be \
-         await TestWorld.directory(world) endlet\n    \
-         await writeAll(writer {count}u64)\n    \
-         let Result.ok(value = first) be RelativePath([\"1.txt\"]) endlet\n    \
-         assert.equal(Result.ok(value = \"{text}\") await DirReadText.read(reader first))\n\
+         await (TestWorld.directory world) endlet\n    \
+         await (writeAll writer {count}u64)\n    \
+         let (Result.ok value = first) be (RelativePath [\"1.txt\"]) endlet\n    \
+         (assert.equal (Result.ok value = \"{text}\") await (DirReadText.read reader first))\n\
          endtest\n"
     )
 }
@@ -366,9 +366,9 @@ fn the_observation_records_the_exhausted_item() {
 /// `an_exhausted_item_names_its_limit`).
 #[test]
 fn memory_then_work_are_reached_in_the_order_the_items_ran() {
-    let grows = "fn grow\n  takes {items: List(I32)}\n  returns count: U64\n  do\n    \
-                 return grow(List.concat(items items))\nendfn\n\n\
-                 test \"grows\" do assert.equal(0u64 grow([1i32])) endtest\n";
+    let grows = "fn grow\n  takes {items: (List I32)}\n  returns count: U64\n  do\n    \
+                 return (grow (List.concat items items))\nendfn\n\n\
+                 test \"grows\" do (assert.equal 0u64 (grow [1i32])) endtest\n";
     let run = run(&module(&[grows, SPINS]), 1_000_000);
     assert_eq!(
         outcomes(&run),

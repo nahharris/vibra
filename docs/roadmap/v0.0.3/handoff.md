@@ -23,8 +23,7 @@ diagnostics and independent positive and negative vectors. Use the target gramma
 local until its consumers agree. No release qualification is claimed.
 
 The [local checks](m4/data-checks.md) cover the value delimiters, plain
-imports and runtime prefix calls. Steps 01–03 remain open. Finish type
-applications, constructor patterns and selectors before treating the call
+imports, runtime calls, type applications and constructor patterns. Steps 01–03 remain open. Finish selectors and anonymous enum constructors before treating the call
 cutover as complete. Recompute affected tool and native observations from
 the final syntax, including dependencies, spans and revision pins.
 

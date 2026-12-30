@@ -211,12 +211,12 @@ interface Display
 endinterface
 
 fn show(T) takes {x: T} given {T: Display} returns text: Str
-  do return Display.render(x)
+  do return (Display.render x)
 endfn
 
-fn caller returns text: Str do return show(1i32) endfn
-fn ping takes {n: I32} returns r: I32 do return pong(n) endfn
-fn pong takes {n: I32} returns r: I32 do return ping(n) endfn
+fn caller returns text: Str do return (show 1i32) endfn
+fn ping takes {n: I32} returns r: I32 do return (pong n) endfn
+fn pong takes {n: I32} returns r: I32 do return (ping n) endfn
 fn unused returns value: U8 do return 1u8 endfn
 "#;
 

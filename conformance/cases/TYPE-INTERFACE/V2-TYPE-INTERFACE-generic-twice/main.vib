@@ -7,7 +7,7 @@ fn main
 endfn
 
 type Celsius of I32
-  impl From(I16)
+  impl (From I16)
     fn convert
       takes {value: I16}
       returns converted: Self
@@ -15,7 +15,7 @@ type Celsius of I32
         return (Celsius (From.convert value))
     endfn
   endimpl
-  impl From(I8)
+  impl (From I8)
     fn convert
       takes {value: I8}
       returns converted: Self

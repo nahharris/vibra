@@ -18,19 +18,19 @@ type Model of U8
   impl DirReadText
     proc read
       takes {grant: Self at: RelativePath}
-      returns outcome: Result(Str FsError)
+      returns outcome: (Result Str FsError)
       do
         return (Result.err error = (FsError.notFound))
     endproc
     fn restrict
       takes {grant: Self policy: FsPolicy}
-      returns narrowed: Result(Self ScopeError)
+      returns narrowed: (Result Self ScopeError)
       do
         return (Result.ok value = grant)
     endfn
     fn sub
       takes {grant: Self prefix: RelativePath}
-      returns narrowed: Result(Self ScopeError)
+      returns narrowed: (Result Self ScopeError)
       do
         return (Result.ok value = grant)
     endfn
@@ -48,7 +48,7 @@ proc readVia
   returns found: Bool
   performs {DirReadText}
   do
-    let Result.ok(value = _) be await (DirReadText.read dir at) else
+    let (Result.ok value = _) be await (DirReadText.read dir at) else
       return (Bool.false)
     endlet
     return (Bool.true)
@@ -59,7 +59,7 @@ proc main
   returns code: ExitCode
   performs {DirReadText}
   do
-    let Result.ok(value = at) be (RelativePath ["a.txt"]) endlet
+    let (Result.ok value = at) be (RelativePath ["a.txt"]) endlet
     let model: DirReadText be (Model 1u8) endlet
     let fromGrant be await (readVia notes at) endlet
     let fromModel be await (readVia model at) endlet

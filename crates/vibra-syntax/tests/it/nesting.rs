@@ -65,10 +65,10 @@ fn a_declaration_encloses_nothing() {
 
 #[test]
 fn a_type_and_a_pattern_nest_in_their_brackets() {
-    assert_eq!(deepest(&source("let x: List(List(I32)) be [] endlet")), 2);
+    assert_eq!(deepest(&source("let x: (List (List I32)) be [] endlet")), 2);
     assert_eq!(
         deepest(&source(
-            "let n: I32 be match v case Option.some(Option.some(x)) 1i32 case _ 0i32 endmatch endlet"
+            "let n: I32 be match v case (Option.some (Option.some x)) 1i32 case _ 0i32 endmatch endlet"
         )),
         3
     );
@@ -94,7 +94,7 @@ fn an_expression_construct_and_a_let_statement_are_forms() {
     );
     assert_eq!(
         deepest(&source(
-            "let g: Fn({I32} I32) be fn takes {x: I32} returns r: I32 do x endfn endlet"
+            "let g: (Fn {I32} I32) be fn takes {x: I32} returns r: I32 do x endfn endlet"
         )),
         2
     );
@@ -102,7 +102,7 @@ fn an_expression_construct_and_a_let_statement_are_forms() {
 
 #[test]
 fn applications_field_reads_and_prefix_words_enclose_what_they_apply_to() {
-    let text = "let x: I32 be f(a)(b) endlet";
+    let text = "let x: I32 be ((f a) b) endlet";
     let document = source(text);
     assert_eq!(deepest(&document), 2);
     // `f` and `a` are nested two levels, `b` one.
@@ -112,7 +112,7 @@ fn applications_field_reads_and_prefix_words_enclose_what_they_apply_to() {
     // application.
     assert_eq!(
         deepest(&source(
-            "let x: I32 be do return try await f() enddo endlet"
+            "let x: I32 be do return try await (f) enddo endlet"
         )),
         5
     );
@@ -120,7 +120,7 @@ fn applications_field_reads_and_prefix_words_enclose_what_they_apply_to() {
 
 #[test]
 fn the_first_token_over_the_limit_is_found_in_source_order() {
-    let text = "let x: List(List(I32)) be [[1i32] [[2i32]] [[[3i32]]]] endlet";
+    let text = "let x: (List (List I32)) be [[1i32] [[2i32]] [[[3i32]]]] endlet";
     let document = source(text);
     assert_eq!(deepest(&document), 4);
     assert_eq!(nesting(&document, 2).first_over, Some(at(text, "2i32")));
@@ -179,7 +179,7 @@ fn the_examples_of_the_definition_count_as_written() {
         ("let x: I32 be do [q] enddo endlet\n", "q", 2),
         ("fn f returns r: I32 do return try await q endfn\n", "q", 3),
         ("let x: I32 be q.a.b endlet\n", "q", 2),
-        ("let x: I32 be q()() endlet\n", "q", 2),
+        ("let x: I32 be ((q)) endlet\n", "q", 2),
         (
             "let x: I32 be if c then 1i32 else if d then 2i32 else 3i32 endif endif endlet\n",
             // Past a limit of 1 the first token is `d`, not the second `if`,

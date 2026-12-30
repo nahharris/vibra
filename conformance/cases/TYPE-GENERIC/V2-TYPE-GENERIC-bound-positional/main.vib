@@ -8,13 +8,13 @@ endfn
 fn widen(T)
   takes {n: I16}
   returns r: T
-  given {T: From(I16)}
+  given {T: (From I16)}
   do
     return (From.convert n)
 endfn
 
 type Celsius of I32
-  impl From(I16)
+  impl (From I16)
     fn convert
       takes {value: I16}
       returns converted: Self

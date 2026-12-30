@@ -24,8 +24,8 @@ const PROJECT: &str = "{format = @project.v2 package = {name = \"hello\" version
 const MAIN: &str = "use @std.io.StdoutText\n\nuse @std.process.ExitCode\n\n\
     proc main\n  takes {out: StdoutText}\n  returns code: ExitCode\n  \
     performs {StdoutText}\n  do\n    \
-    let _ be await StdoutText.write(out \"hello\\n\") endlet\n    \
-    return ExitCode(0u8)\nendproc\n";
+    let _ be await (StdoutText.write out \"hello\\n\") endlet\n    \
+    return (ExitCode 0u8)\nendproc\n";
 
 const AWAIT: &str = "await StdoutText.write(out \"hello\\n\")";
 

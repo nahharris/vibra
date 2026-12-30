@@ -1,6 +1,6 @@
 fn shifted
-  takes {items: List(U64)}
-  returns r: Iter(Item: U64)
+  takes {items: (List U64)}
+  returns r: (Iter Item = U64)
   do
     let more be (List.append items 0u64) endlet
     return (Iter.map
@@ -15,9 +15,9 @@ fn shifted
 endfn
 
 fn main
-  returns r: {List(U64) List(U64)}
+  returns r: {(List U64) (List U64)}
   do
     let held be (shifted [10u64 20u64]) endlet
-    let Option.some(value = {_ rest}) be (Iter.next held) else return {[] []} endlet
+    let (Option.some value = {_ rest}) be (Iter.next held) else return {[] []} endlet
     return {(Iter.collect rest) (Iter.collect held)}
 endfn

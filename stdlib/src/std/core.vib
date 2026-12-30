@@ -45,7 +45,7 @@ interface Ordered
     returns holds: Bool
     do
       match (Ordered.compare left right)
-        case Ordering.less()
+        case (Ordering.less)
           return true
         case _
           return false
@@ -56,7 +56,7 @@ interface Ordered
     returns holds: Bool
     do
       match (Ordered.compare left right)
-        case Ordering.greater()
+        case (Ordering.greater)
           return false
         case _
           return true
@@ -67,7 +67,7 @@ interface Ordered
     returns holds: Bool
     do
       match (Ordered.compare left right)
-        case Ordering.greater()
+        case (Ordering.greater)
           return true
         case _
           return false
@@ -78,7 +78,7 @@ interface Ordered
     returns holds: Bool
     do
       match (Ordered.compare left right)
-        case Ordering.less()
+        case (Ordering.less)
           return false
         case _
           return true
@@ -89,7 +89,7 @@ interface Ordered
     returns least: Self
     do
       match (Ordered.compare left right)
-        case Ordering.greater()
+        case (Ordering.greater)
           return right
         case _
           return left
@@ -100,7 +100,7 @@ interface Ordered
     returns greatest: Self
     do
       match (Ordered.compare left right)
-        case Ordering.less()
+        case (Ordering.less)
           return right
         case _
           return left
@@ -111,11 +111,11 @@ interface Ordered
     returns holds: Bool
     do
       match (Ordered.compare value low)
-        case Ordering.less()
+        case (Ordering.less)
           return false
         case _
           match (Ordered.compare value high)
-            case Ordering.greater()
+            case (Ordering.greater)
               return false
             case _
               return true
@@ -145,6 +145,6 @@ interface TryFrom(Source)
   type Error endtype
   fn convert
     takes {value: Source}
-    returns converted: Result(Self Error)
+    returns converted: (Result Self Error)
   endfn
 endinterface

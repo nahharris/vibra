@@ -7,4 +7,4 @@ interface Feed(S)
 endinterface
 
 type Plain of U8 endtype
-fn f takes {v: Feed(Plain)} returns r: U8 do return 1u8 endfn
+fn f takes {v: (Feed Plain)} returns r: U8 do return 1u8 endfn

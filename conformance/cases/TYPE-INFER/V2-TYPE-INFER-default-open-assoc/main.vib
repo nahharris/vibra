@@ -1,6 +1,6 @@
 interface Bag
   type Item endtype
-  fn count takes {value: Self} labelled {items: List(Item) be []} returns r: I32 do return 3i32 endfn
+  fn count takes {value: Self} labelled {items: (List Item) be []} returns r: I32 do return 3i32 endfn
 endinterface
 type A of I32
   impl Bag type Item of U8 endtype endimpl

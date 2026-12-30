@@ -3,7 +3,7 @@ fn countLines
   returns count: U64
   visibility @public
   do
-    let Str(scalars) be text endlet
+    let (Str scalars) be text endlet
     let {breaks open} be (Iter.fold scalars {0u64 false} step) endlet
     if open then return (U64.add breaks 1u64) endif
     return breaks

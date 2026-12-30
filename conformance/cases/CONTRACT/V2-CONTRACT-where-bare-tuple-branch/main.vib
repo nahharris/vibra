@@ -1,5 +1,5 @@
 fn main returns r: U8 do
-  let Pair(_ b) be (make 1u8 2u8) endlet
+  let (Pair _ b) be (make 1u8 2u8) endlet
   return b
 endfn
 
@@ -8,7 +8,7 @@ type Pair of {U8 U8} where ordered endtype
 fn ordered takes {p: {U8 U8}} returns ok: Bool do
   let {a b} be p endlet
   match (Ordered.compare a b)
-    case Ordering.greater() return (Bool.false)
+    case (Ordering.greater) return (Bool.false)
     case _ return (Bool.true)
   endmatch
 endfn

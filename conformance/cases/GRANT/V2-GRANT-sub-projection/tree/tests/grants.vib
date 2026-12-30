@@ -96,25 +96,25 @@ test "projection"
   takes {world: TestWorld}
   performs {TestWorld DirReadText}
   do
-    let Result.ok(value = here) be (RelativePath []) endlet
-    let Result.ok(value = aTxt) be (RelativePath ["a.txt"]) endlet
-    let Result.ok(value = bBin) be (RelativePath ["b.bin"]) endlet
-    let Result.ok(value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
-    let Result.ok(value = subDir) be (RelativePath ["sub"]) endlet
-    let Result.ok(value = sTxt) be (RelativePath ["s.txt"]) endlet
-    let Result.ok(value = innerDir) be (RelativePath ["inner"]) endlet
-    let Result.ok(value = deepTxt) be (RelativePath ["sub" "inner" "t.txt"]) endlet
-    let Result.ok(value = tTxt) be (RelativePath ["t.txt"]) endlet
+    let (Result.ok value = here) be (RelativePath []) endlet
+    let (Result.ok value = aTxt) be (RelativePath ["a.txt"]) endlet
+    let (Result.ok value = bBin) be (RelativePath ["b.bin"]) endlet
+    let (Result.ok value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
+    let (Result.ok value = subDir) be (RelativePath ["sub"]) endlet
+    let (Result.ok value = sTxt) be (RelativePath ["s.txt"]) endlet
+    let (Result.ok value = innerDir) be (RelativePath ["inner"]) endlet
+    let (Result.ok value = deepTxt) be (RelativePath ["sub" "inner" "t.txt"]) endlet
+    let (Result.ok value = tTxt) be (RelativePath ["t.txt"]) endlet
     let dir be await (TestWorld.directory world files = [aTxt = "A" deepTxt = "T"]) endlet
     match (DirReadText.sub dir.readText subDir)
-      case Result.ok(value = below)
+      case (Result.ok value = below)
         match (DirReadText.sub below innerDir)
-          case Result.ok(value = deeper)
+          case (Result.ok value = deeper)
             (assert.equal (Result.ok value = "T") await (DirReadText.read deeper tTxt))
-          case Result.err(error = _)
+          case (Result.err error = _)
             (assert.true false)
         endmatch
-      case Result.err(error = _)
+      case (Result.err error = _)
         (assert.true false)
     endmatch
 endtest

@@ -44,7 +44,7 @@ const STAGES: &[&str] = &["capture", "resolve", "check", "test", "run", "fmt"];
 
 /// The module of `shape` with its form nested `n` levels deep.
 fn module(shape: &str, n: usize) -> String {
-    let entry = "use @std.process.ExitCode\n\nproc main returns code: ExitCode do let _ be x endlet return ExitCode(0u8) endproc\n";
+    let entry = "use @std.process.ExitCode\n\nproc main returns code: ExitCode do let _ be x endlet return (ExitCode 0u8) endproc\n";
     let value = |ty: &str, init: String| {
         format!("{entry}\nlet x: {ty} visibility @public be {init} endlet\n")
     };

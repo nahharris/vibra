@@ -11,11 +11,11 @@ use serde_json::{Value, json};
 use crate::support::{LIBRARY, TempDir, codes, envelope_in, run_in, single_document};
 
 const MODEL: &str = "interface Log\n  proc append takes {log: Self entry: Str} returns done: Void endproc\nendinterface\n\n\
-type Memory of {lines: List(Str)}\n  impl Log\n    proc append takes {log: Self entry: Str} returns done: Void do\n      return void\n    endproc\n  endimpl\nendtype\n\n\
-fn safe\n  takes {x: I32}\n  returns r: Result(I32 Str)\n  requires Ordered.greater(x 0i32)\n  do\n    return Result.ok(value = I32.add(x 1i32))\nendfn\n\n\
-proc note takes {m: Memory} returns done: Void performs {Log} do\n  return await Log.append(m \"x\")\nendproc\n";
+type Memory of {lines: (List Str)}\n  impl Log\n    proc append takes {log: Self entry: Str} returns done: Void do\n      return void\n    endproc\n  endimpl\nendtype\n\n\
+fn safe\n  takes {x: I32}\n  returns r: (Result I32 Str)\n  requires (Ordered.greater x 0i32)\n  do\n    return (Result.ok value = (I32.add x 1i32))\nendfn\n\n\
+proc note takes {m: Memory} returns done: Void performs {Log} do\n  return await (Log.append m \"x\")\nendproc\n";
 
-const BROKEN: &str = "fn bad returns r: I32 do\n  return I32.add(\"x\" 1i32)\nendfn\n";
+const BROKEN: &str = "fn bad returns r: I32 do\n  return (I32.add \"x\" 1i32)\nendfn\n";
 
 /// "JSON validates": with and without `--expand declarations`, the
 /// envelope of `@workspace --include index` exits 0 and validates
@@ -140,8 +140,8 @@ fn an_index_past_the_bound_is_the_exhausted_envelope() {
 /// `evidence/review-breadth.md`: an interface whose member `helper` applies
 /// through the contract, and `caller`, which calls `helper`.
 const SOUND: &str = "interface Source\n  visibility @public\n  fn first\n    takes {value: Self}\n    returns item: I32\n  endfn\n  impl I32\n    fn first\n      takes {value: Self}\n      returns item: I32\n      do\n        return value\n    endfn\n  endimpl\nendinterface\n\n\
-fn helper\n  returns n: I32\n  visibility @public\n  do\n    return Source.first(7i32)\nendfn\n\n\
-fn caller\n  returns n: I32\n  visibility @public\n  do\n    return helper()\nendfn\n";
+fn helper\n  returns n: I32\n  visibility @public\n  do\n    return (Source.first 7i32)\nendfn\n\n\
+fn caller\n  returns n: I32\n  visibility @public\n  do\n    return (helper)\nendfn\n";
 
 /// The module of the RB-08 and RB-19 probes that the reader rejects.
 const UNPARSED: &str = "fn bad\n  returns n: I32\n  do\n    return (1i32\nendfn\n";
@@ -337,8 +337,8 @@ const LEAF_UNPARSED: &str =
 /// and an edit pinned to the approval is refused.
 #[test]
 fn an_entry_whose_closure_does_not_parse_has_no_claim() {
-    let main_direct = "use @std.process.ExitCode\n\nuse @app.bad\n\nproc main returns code: ExitCode do let k be bad.f() endlet return ExitCode(0u8) endproc\n";
-    let main_through = "use @std.process.ExitCode\n\nuse @app.mid\n\nproc main returns code: ExitCode do let k be mid.g() endlet return ExitCode(0u8) endproc\n";
+    let main_direct = "use @std.process.ExitCode\n\nuse @app.bad\n\nproc main returns code: ExitCode do let k be (bad.f) endlet return (ExitCode 0u8) endproc\n";
+    let main_through = "use @std.process.ExitCode\n\nuse @app.mid\n\nproc main returns code: ExitCode do let k be (mid.g) endlet return (ExitCode 0u8) endproc\n";
     let mid = "use @app.bad\n\nfn g\n  returns n: I32\n  visibility @public\n  do\n    return bad.f()\nendfn\n";
     let approvals = |document: &serde_json::Value| {
         document["approvals"]

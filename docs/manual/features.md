@@ -16,7 +16,11 @@ pass the function itself. In `((pick false) 2i32 n = 8i32)` the inner
 call chooses a function. The outer call passes one positional argument
 and overrides the default for `n`. See the [indirect call case](../../conformance/cases/SRC-CALLS/V2-SRC-CALLS-indirect-default/main.vib)
 and the [expression tests](../../crates/vibra-syntax/tests/it/expr.rs).
-Type applications and constructor patterns are still being migrated.
+Apply types and match constructors in the same direction. For example,
+`(List (Option U8))` is a list of optional bytes, and `(Option.some value = x)`
+matches a present value. Associated type choices use `=` in `(Iter Item = U8)`.
+The [type tests](../../crates/vibra-syntax/tests/it/types.rs) cover type
+operands and ordering. Declaration headers and arm bodies remain in progress.
 
 Other examples below describe the last integrated CLI. A new spelling is
 supported only once its reader, checker, tools and conformance cases land together.

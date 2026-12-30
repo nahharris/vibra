@@ -6,7 +6,7 @@ use @std.fs.RelativePath
 
 fn prepareWrite
   takes {writer: DirWriteText at: RelativePath contents: Str}
-  returns plan: Intent(Result(Void FsError) {DirWriteText})
+  returns plan: (Intent (Result Void FsError) {DirWriteText})
   do
     return (DirWriteText.write writer at contents)
 endfn

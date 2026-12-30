@@ -96,25 +96,25 @@ test "file"
   takes {world: TestWorld}
   performs {TestWorld DirReadText DirList}
   do
-    let Result.ok(value = here) be (RelativePath []) endlet
-    let Result.ok(value = aTxt) be (RelativePath ["a.txt"]) endlet
-    let Result.ok(value = bBin) be (RelativePath ["b.bin"]) endlet
-    let Result.ok(value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
-    let Result.ok(value = subDir) be (RelativePath ["sub"]) endlet
-    let Result.ok(value = sTxt) be (RelativePath ["s.txt"]) endlet
-    let Result.ok(value = x) be (RelativePath ["x"]) endlet
+    let (Result.ok value = here) be (RelativePath []) endlet
+    let (Result.ok value = aTxt) be (RelativePath ["a.txt"]) endlet
+    let (Result.ok value = bBin) be (RelativePath ["b.bin"]) endlet
+    let (Result.ok value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
+    let (Result.ok value = subDir) be (RelativePath ["sub"]) endlet
+    let (Result.ok value = sTxt) be (RelativePath ["s.txt"]) endlet
+    let (Result.ok value = x) be (RelativePath ["x"]) endlet
     let dir be await (TestWorld.directory world files = [aTxt = "A"]) endlet
     match (DirReadText.sub dir.readText aTxt)
-      case Result.ok(value = below)
+      case (Result.ok value = below)
         (assert.equal (Result.err error = (FsError.notADirectory)) await (DirReadText.read below x))
         (assert.equal (Result.err error = (FsError.denied)) await (DirReadText.read below here))
-      case Result.err(error = _)
+      case (Result.err error = _)
         (assert.true false)
     endmatch
     match (DirList.sub dir.list aTxt)
-      case Result.ok(value = listed)
+      case (Result.ok value = listed)
         (assert.equal (Result.err error = (FsError.notADirectory)) await (DirList.entries listed here))
-      case Result.err(error = _)
+      case (Result.err error = _)
         (assert.true false)
     endmatch
 endtest

@@ -785,7 +785,7 @@ fn the_card_says_where_await_is_valid() {
             ),
             (
                 "tests/t.vib",
-                "use @std.assert\n\nuse @app.m\n\ntest \"t\"\n  do\n    let k be await m.work() endlet\n    assert.equal(k 1i32)\nendtest\n",
+                "use @std.assert\n\nuse @app.m\n\ntest \"t\"\n  do\n    let k be await (m.work) endlet\n    (assert.equal k 1i32)\nendtest\n",
             ),
         ],
     );

@@ -181,20 +181,20 @@ fn program_arguments() {
         proc main takes {args: EnvReadArgs out: StdoutText}
           returns code: ExitCode performs {EnvReadArgs StdoutText}
           do
-            let outcome be await EnvReadArgs.read(args) endlet
-            let Result.ok(value = words) be outcome else
-              let Result.err(error = EnvError.notUnicode()) be outcome else
-                return ExitCode(6u8)
+            let outcome be await (EnvReadArgs.read args) endlet
+            let (Result.ok value = words) be outcome else
+              let (Result.err error = (EnvError.notUnicode)) be outcome else
+                return (ExitCode 6u8)
               endlet
-              return ExitCode(5u8)
+              return (ExitCode 5u8)
             endlet
-            let text be Iter.fold(words \"\" fn
+            let text be (Iter.fold words \"\" fn
               takes {all: Str one: Str} returns next: Str
-              do return Str.concat(all Str.concat(\"<\" Str.concat(one \">\"))) endfn)
+              do return (Str.concat all (Str.concat \"<\" (Str.concat one \">\"))) endfn)
             endlet
-            let Result.ok(value = _) be await StdoutText.write(out text)
-              else return ExitCode(7u8) endlet
-            return ExitCode(0u8)
+            let (Result.ok value = _) be await (StdoutText.write out text)
+              else return (ExitCode 7u8) endlet
+            return (ExitCode 0u8)
           endproc",
     );
     let given = ["first", "", "two words", "日本 é", "\"quoted\" \\", "*", ""];
@@ -221,7 +221,7 @@ fn program_arguments() {
         use @std.process.ExitCode
         proc main takes {args: EnvReadArgs dir: DirReadText}
           returns code: ExitCode
-          do return ExitCode(0u8) endproc",
+          do return (ExitCode 0u8) endproc",
     );
     let held = tree.path("held").into_os_string();
     std::fs::create_dir(&held).unwrap();
@@ -261,20 +261,20 @@ fn streams() {
         proc main takes {input: StdinBytes out: StdoutBytes err: StderrBytes}
           returns code: ExitCode performs {StdinBytes StdoutBytes StderrBytes}
           do
-            let bytes be Bytes([10u8 13u8 10u8 0u8 26u8 255u8]) endlet
-            let Result.ok(value = some) be await StdinBytes.read(input 5u64)
-              else return ExitCode(1u8) endlet
-            let Result.ok(value = _) be await StdoutBytes.write(out some)
-              else return ExitCode(2u8) endlet
-            let Result.ok(value = _) be await StdoutBytes.write(out bytes)
-              else return ExitCode(3u8) endlet
-            let Result.ok(value = rest) be await io.readAllBytes(input)
-              else return ExitCode(4u8) endlet
-            let Result.ok(value = _) be await StderrBytes.write(err rest)
-              else return ExitCode(5u8) endlet
-            let Result.ok(value = _) be await StderrBytes.write(err bytes)
-              else return ExitCode(6u8) endlet
-            return ExitCode(0u8)
+            let bytes be (Bytes [10u8 13u8 10u8 0u8 26u8 255u8]) endlet
+            let (Result.ok value = some) be await (StdinBytes.read input 5u64)
+              else return (ExitCode 1u8) endlet
+            let (Result.ok value = _) be await (StdoutBytes.write out some)
+              else return (ExitCode 2u8) endlet
+            let (Result.ok value = _) be await (StdoutBytes.write out bytes)
+              else return (ExitCode 3u8) endlet
+            let (Result.ok value = rest) be await (io.readAllBytes input)
+              else return (ExitCode 4u8) endlet
+            let (Result.ok value = _) be await (StderrBytes.write err rest)
+              else return (ExitCode 5u8) endlet
+            let (Result.ok value = _) be await (StderrBytes.write err bytes)
+              else return (ExitCode 6u8) endlet
+            return (ExitCode 0u8)
           endproc",
     );
     // More than one read of the library, and more than a pipe holds.
@@ -309,11 +309,11 @@ fn status() {
         proc main takes {input: StdinBytes}
           returns code: ExitCode performs {StdinBytes}
           do
-            let Result.ok(value = read) be await StdinBytes.read(input 1u64)
-              else return ExitCode(2u8) endlet
-            let Option.some(value = code) be read(0u64)
-              else return ExitCode(3u8) endlet
-            return ExitCode(code)
+            let (Result.ok value = read) be await (StdinBytes.read input 1u64)
+              else return (ExitCode 2u8) endlet
+            let (Option.some value = code) be (read 0u64)
+              else return (ExitCode 3u8) endlet
+            return (ExitCode code)
           endproc",
     );
     for code in [0, 1, 104, 255] {
@@ -403,12 +403,12 @@ fn closed_pipe(started: &[Started]) {
         proc main takes {out: StdoutText err: StderrText}
           returns code: ExitCode performs {StdoutText StderrText}
           do
-            let Result.err(error = IoError.closed()) be
-              await StdoutText.write(out \"lost\")
-              else return ExitCode(2u8) endlet
-            let Result.ok(value = _) be await StderrText.write(err \"after\")
-              else return ExitCode(8u8) endlet
-            return ExitCode(7u8)
+            let (Result.err error = (IoError.closed)) be
+              await (StdoutText.write out \"lost\")
+              else return (ExitCode 2u8) endlet
+            let (Result.ok value = _) be await (StderrText.write err \"after\")
+              else return (ExitCode 8u8) endlet
+            return (ExitCode 7u8)
           endproc",
     );
     // A process that ends with a line for a person, which nobody reads: the
@@ -423,7 +423,7 @@ fn closed_pipe(started: &[Started]) {
         use @std.process.ExitCode
         proc main takes {args: EnvReadArgs dir: DirReadText}
           returns code: ExitCode
-          do return ExitCode(0u8) endproc",
+          do return (ExitCode 0u8) endproc",
     );
     for started in started {
         let none: &[&str] = &[];

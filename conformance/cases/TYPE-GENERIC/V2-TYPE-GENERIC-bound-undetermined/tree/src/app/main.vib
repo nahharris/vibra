@@ -6,20 +6,20 @@ fn main
 endfn
 
 fn make(T S)
-  takes {sources: List(S)}
+  takes {sources: (List S)}
   returns r: T
-  given {T: From(S)}
+  given {T: (From S)}
   do
     match (Iter.next sources)
-      case Option.some(value = {first _})
+      case (Option.some value = {first _})
         return (From.convert first)
-      case Option.none()
+      case (Option.none)
         return (make sources)
     endmatch
 endfn
 
 type Celsius of I32
-  impl From(I32)
+  impl (From I32)
     fn convert
       takes {value: I32}
       returns converted: Self

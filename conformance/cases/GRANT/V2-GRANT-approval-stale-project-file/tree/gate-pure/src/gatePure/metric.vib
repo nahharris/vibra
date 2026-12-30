@@ -3,7 +3,7 @@ type Summary of {notes: U64 lines: U64 longest: U64}
 endtype
 
 fn summarize
-  takes {counts: List(U64)}
+  takes {counts: (List U64)}
   returns summary: Summary
   visibility @public
   do
@@ -14,7 +14,7 @@ fn add
   takes {summary: Summary count: U64}
   returns next: Summary
   do
-    let Summary(notes = notes lines = lines longest = longest) be summary endlet
+    let (Summary notes = notes lines = lines longest = longest) be summary endlet
     let widest be (larger count longest) endlet
     return (Summary
       notes = (U64.add notes 1u64)
@@ -37,16 +37,16 @@ fn perNote
   requires (Ordered.greater notes 0u64)
   visibility @public
   do
-    let Result.ok(value = mean) be (U64.divChecked lines notes) else return 0u64 endlet
+    let (Result.ok value = mean) be (U64.divChecked lines notes) else return 0u64 endlet
     return mean
 endfn
 
 fn meanLines
   takes {summary: Summary}
-  returns mean: Option(U64)
+  returns mean: (Option U64)
   visibility @public
   do
-    let Summary(notes = notes lines = lines longest = _) be summary endlet
+    let (Summary notes = notes lines = lines longest = _) be summary endlet
     if (Ordered.greater notes 0u64) then
       return (Option.some value = (perNote lines notes))
     endif
@@ -58,7 +58,7 @@ fn render
   returns text: Str
   visibility @public
   do
-    let Summary(notes = notes lines = lines longest = _) be summary endlet
+    let (Summary notes = notes lines = lines longest = _) be summary endlet
     let counted be (Str.concat (From.convert notes) " notes, ") endlet
     return (Str.concat counted (Str.concat (From.convert lines) " lines"))
 endfn

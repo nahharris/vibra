@@ -20,4 +20,4 @@ type Celsius of I32
     endfn
   endimpl
 endtype
-fn show(T) given {T: Printable} takes {x: T} returns s: Str do let f: Fn({T} Str) be Printable.render endlet return (f x) endfn
+fn show(T) given {T: Printable} takes {x: T} returns s: Str do let f: (Fn {T} Str) be Printable.render endlet return (f x) endfn

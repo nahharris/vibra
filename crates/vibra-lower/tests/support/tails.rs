@@ -32,9 +32,9 @@ const SPIN: &str = "interface Spin
     endinterface";
 
 const HELPERS: &str = "
-fn pred takes {n: I32} returns r: Option(I32) do
-  if Equatable.equal(n 0i32) then return Option.none()
-  else return Option.some(value = I32.sub(n 1i32)) endif endfn
+fn pred takes {n: I32} returns r: (Option I32) do
+  if (Equatable.equal n 0i32) then return (Option.none)
+  else return (Option.some value = (I32.sub n 1i32)) endif endfn
 KIND sample returns r: I32 ROW do return HOP(DEPTH 0i32) endKIND
 ";
 
@@ -103,7 +103,7 @@ pub(super) fn positioned(body: &str, guard: &str, awaits: bool) -> String {
 pub(super) const CALLEES: [(&str, &str); 16] = [
     (
         "a function held in a field",
-        "type Table of {step: CALLABLE({Table I32 I32} I32)} endtype
+        "type Table of {step: (CALLABLE {Table I32 I32} I32)} endtype
          KIND go takes {t: Table n: I32 acc: I32} returns r: I32 do
            return if Equatable.equal(n 0i32) then acc
              else RUN t.step(t I32.sub(n 1i32) I32.add(acc 1i32)) endif endKIND
@@ -111,7 +111,7 @@ pub(super) const CALLEES: [(&str, &str); 16] = [
     ),
     (
         "a function held in a list",
-        "type Table of List(CALLABLE({Table I32 I32} I32)) endtype
+        "type Table of (List (CALLABLE {Table I32 I32} I32)) endtype
          KIND go takes {t: Table n: I32 acc: I32} returns r: I32 do
            let Table(steps) be t endlet
            let Option.some(value: step) be steps(1u64) else return 0i32 endlet
@@ -121,7 +121,7 @@ pub(super) const CALLEES: [(&str, &str); 16] = [
     ),
     (
         "a function held in a dict",
-        "type Table of Dict(I32 CALLABLE({Table I32 I32} I32)) endtype
+        "type Table of (Dict I32 (CALLABLE {Table I32 I32} I32)) endtype
          KIND go takes {t: Table n: I32 acc: I32} returns r: I32 do
            let Table(steps) be t endlet
            let Option.some(value: step) be steps(7i32) else return 0i32 endlet
@@ -131,7 +131,7 @@ pub(super) const CALLEES: [(&str, &str); 16] = [
     ),
     (
         "a function held in a dict of texts",
-        "type Table of Dict(Str CALLABLE({Table I32 I32} I32)) endtype
+        "type Table of (Dict Str (CALLABLE {Table I32 I32} I32)) endtype
          KIND go takes {t: Table n: I32 acc: I32} returns r: I32 do
            let Table(steps) be t endlet
            let Option.some(value: step) be steps(\"b\") else return 0i32 endlet
@@ -144,10 +144,10 @@ pub(super) const CALLEES: [(&str, &str); 16] = [
         "a walk over Iter.next",
         "type Countdown of I32 impl Iter
            type Item of I32 endtype
-           fn next takes {value: Self} returns step: Option({Item Self}) do
-             let Countdown(n) be value endlet
-             return if Equatable.equal(n 0i32) then Option.none()
-               else Option.some(value = {n Countdown(I32.sub(n 1i32))}) endif endfn
+           fn next takes {value: Self} returns step: (Option {Item Self}) do
+             let (Countdown n) be value endlet
+             return if (Equatable.equal n 0i32) then (Option.none)
+               else (Option.some value = {n (Countdown (I32.sub n 1i32))}) endif endfn
          endimpl endtype
          KIND walk(T) takes {items: T acc: I32} returns r: I32 given {T: Iter} do
            let Option.some(value: {_ rest}) be Iter.next(items) else return acc endlet
@@ -235,7 +235,7 @@ pub(super) const CALLEES: [(&str, &str); 16] = [
     ),
     (
         "a generic function as a value",
-        "type Table(T) of {step: CALLABLE({Table(T) T I32 I32} I32)} endtype
+        "type Table(T) of {step: (CALLABLE {(Table T) T I32 I32} I32)} endtype
          KIND go(T) takes {t: Table(T) x: T n: I32 acc: I32} returns r: I32 do
            let _ be [x] endlet
            return if Equatable.equal(n 0i32) then acc
@@ -250,7 +250,7 @@ pub(super) const CALLEES: [(&str, &str); 16] = [
     ),
     (
         "a callee under a requires with else",
-        "fn some takes {n: I32} returns b: Bool do return Bool.not(Equatable.equal(n 0i32)) endfn
+        "fn some takes {n: I32} returns b: Bool do return (Bool.not (Equatable.equal n 0i32)) endfn
          KIND hop takes {n: I32 acc: I32} returns r: I32 requires some(n) else acc do
            return NEXT endKIND",
     ),
@@ -339,7 +339,7 @@ pub(super) fn after(last: &str, awaits: bool) -> String {
            KIND same takes {value: Self n: I32 acc: I32} returns r: Self endKIND
          endinterface
          type Loop of I32 impl Walk
-           fn size takes {value: Self} returns r: I32 do let Loop(x) be value endlet return x endfn
+           fn size takes {value: Self} returns r: I32 do let (Loop x) be value endlet return x endfn
            KIND count takes {value: Self n: I32 acc: I32} returns r: Loop do
              return if Equatable.equal(n 0i32) then Loop(acc)
                else RUN Walk.count(value I32.sub(n 1i32) I32.add(acc 1i32)) endif endKIND

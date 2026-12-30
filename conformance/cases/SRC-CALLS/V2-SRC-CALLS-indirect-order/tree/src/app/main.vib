@@ -5,7 +5,7 @@ fn combine takes {x: U8} labelled {z: U8 be 0u8 a: U8 be 0u8 b: U8 be 1u8} retur
   return (U8.sub (U8.add z b) (U8.add x a))
 endfn
 
-proc pick takes {out: StdoutText} returns f: Fn({U8 a: U8 b: U8 z: U8} U8) performs {StdoutText} do
+proc pick takes {out: StdoutText} returns f: (Fn {U8 a: U8 b: U8 z: U8} U8) performs {StdoutText} do
   let _ be await (StdoutText.write out "C") endlet
   return combine
 endproc
@@ -15,7 +15,7 @@ proc mark takes {out: StdoutText text: Str n: U8} returns r: U8 performs {Stdout
   return n
 endproc
 
-fn chosen takes {f: Fn({U8 a: U8 b: U8 z: U8} U8)} returns r: Fn({U8 a: U8 b: U8 z: U8} U8) do
+fn chosen takes {f: (Fn {U8 a: U8 b: U8 z: U8} U8)} returns r: (Fn {U8 a: U8 b: U8 z: U8} U8) do
   return f
 endfn
 

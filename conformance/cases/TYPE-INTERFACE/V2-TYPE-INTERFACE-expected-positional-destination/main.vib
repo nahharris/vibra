@@ -5,14 +5,14 @@ interface Make(T)
 endinterface
 
 type Box of U8
-  impl Make(U8)
+  impl (Make U8)
     fn make
       returns r: {Self U8}
       do
         return {(Box 1u8) 8u8}
     endfn
   endimpl
-  impl Make(U16)
+  impl (Make U16)
     fn make
       returns r: {Self U16}
       do

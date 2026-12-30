@@ -9,6 +9,6 @@ fn pos takes {x: I32} returns r: I32
 endfn
 fn f takes {p: Positive} returns r: I32
   do
-    let Positive(raw) be p endlet
+    let (Positive raw) be p endlet
     return (pos raw)
 endfn

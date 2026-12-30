@@ -1,4 +1,4 @@
-type Sorted(T) of List(T)
+type Sorted(T) of (List T)
   given {T: Ordered}
 endtype
 type Plain of I32 endtype

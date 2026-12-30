@@ -18,14 +18,14 @@ endfn
 
 fn makePositive
   takes {raw: I32}
-  returns made: Result(Positive PositiveError)
+  returns made: (Result Positive PositiveError)
   visibility @public
   do
     return (Result.ok value = (Positive raw))
 endfn
 
 fn readPositive
-  takes {Positive(inner): Positive}
+  takes {(Positive inner): Positive}
   returns value: I32
   ensures (isPositive value)
   visibility @public

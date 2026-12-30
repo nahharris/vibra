@@ -12,7 +12,7 @@ use vibra_schema::{
 use crate::support::{LIBRARY, TempDir, codes, envelope, envelope_in, run_in};
 
 /// The canonical text of `src/app/math.vib`.
-const MATH: &str = "fn double\n  takes {n: I32}\n  returns twice: I32\n  do\n    return I32.add(n n)\nendfn\n\nfn quad\n  takes {n: I32}\n  returns q: I32\n  do\n    return double(double(n))\nendfn\n";
+const MATH: &str = "fn double\n  takes {n: I32}\n  returns twice: I32\n  do\n    return (I32.add n n)\nendfn\n\nfn quad\n  takes {n: I32}\n  returns q: I32\n  do\n    return (double (double n))\nendfn\n";
 
 /// The canonical text of `src/app/model.vib`.
 const MODEL: &str = "type Single\n  case only\nendtype\n";

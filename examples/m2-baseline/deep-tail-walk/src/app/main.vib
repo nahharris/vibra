@@ -21,7 +21,7 @@ interface Priced
     returns r: Bool
     do
       match (Ordered.compare (Priced.cents value) limit)
-        case Ordering.greater()
+        case (Ordering.greater)
           return true
         case _
           return false
@@ -33,7 +33,7 @@ fn walk
   takes {line: Part rounds: U64}
   returns r: U64
   do
-    let Result.ok(value = left) be (U64.subChecked rounds 1u64) else
+    let (Result.ok value = left) be (U64.subChecked rounds 1u64) else
       return line.count
     endlet
     return (walk

@@ -8,7 +8,7 @@ use @std.core.ConversionError
 
 use @std.iter.compareLexicographic
 
-type Str of List(Char)
+type Str of (List Char)
   role @str
   visibility @public
   fn length
@@ -27,7 +27,7 @@ type Str of List(Char)
   endfn
   fn slice
     takes {value: Self start: U64 end: U64}
-    returns part: Option(Self)
+    returns part: (Option Self)
     visibility @public
     external @compiler
     symbol "str.slice"
@@ -41,7 +41,7 @@ type Str of List(Char)
   endfn
   fn fromUtf8
     takes {encoded: Bytes}
-    returns decoded: Result(Self ConversionError)
+    returns decoded: (Result Self ConversionError)
     visibility @public
     external @compiler
     symbol "str.fromUtf8"
@@ -51,10 +51,10 @@ type Str of List(Char)
     returns trimmed: Self
     visibility @public
     do
-      let Str(scalars) be value endlet
+      let (Str scalars) be value endlet
       let rest be (withoutLeadingWhitespace scalars) endlet
       let {_ end} be (Iter.fold rest {0u64 0u64} throughLastNonWhitespace) endlet
-      let Option.some(value = kept) be (List.slice rest 0u64 end) else
+      let (Option.some value = kept) be (List.slice rest 0u64 end) else
         return (Str [])
       endlet
       return (Str kept)
@@ -79,16 +79,16 @@ type Str of List(Char)
     type Item of Char endtype
     fn next
       takes {value: Self}
-      returns step: Option({Item Self})
+      returns step: (Option {Item Self})
       do
-        let Str(scalars) be value endlet
-        let Option.some(value = {first rest}) be (Iter.next scalars) else
+        let (Str scalars) be value endlet
+        let (Option.some value = {first rest}) be (Iter.next scalars) else
           return (Option.none)
         endlet
         return (Option.some value = {first (Str rest)})
     endfn
   endimpl
-  impl From(I8)
+  impl (From I8)
     fn convert
       takes {value: I8}
       returns converted: Self
@@ -96,7 +96,7 @@ type Str of List(Char)
       symbol "i8.toStr"
     endfn
   endimpl
-  impl From(I16)
+  impl (From I16)
     fn convert
       takes {value: I16}
       returns converted: Self
@@ -104,7 +104,7 @@ type Str of List(Char)
       symbol "i16.toStr"
     endfn
   endimpl
-  impl From(I32)
+  impl (From I32)
     fn convert
       takes {value: I32}
       returns converted: Self
@@ -112,7 +112,7 @@ type Str of List(Char)
       symbol "i32.toStr"
     endfn
   endimpl
-  impl From(I64)
+  impl (From I64)
     fn convert
       takes {value: I64}
       returns converted: Self
@@ -120,7 +120,7 @@ type Str of List(Char)
       symbol "i64.toStr"
     endfn
   endimpl
-  impl From(U8)
+  impl (From U8)
     fn convert
       takes {value: U8}
       returns converted: Self
@@ -128,7 +128,7 @@ type Str of List(Char)
       symbol "u8.toStr"
     endfn
   endimpl
-  impl From(U16)
+  impl (From U16)
     fn convert
       takes {value: U16}
       returns converted: Self
@@ -136,7 +136,7 @@ type Str of List(Char)
       symbol "u16.toStr"
     endfn
   endimpl
-  impl From(U32)
+  impl (From U32)
     fn convert
       takes {value: U32}
       returns converted: Self
@@ -144,7 +144,7 @@ type Str of List(Char)
       symbol "u32.toStr"
     endfn
   endimpl
-  impl From(U64)
+  impl (From U64)
     fn convert
       takes {value: U64}
       returns converted: Self
@@ -152,7 +152,7 @@ type Str of List(Char)
       symbol "u64.toStr"
     endfn
   endimpl
-  impl From(F32)
+  impl (From F32)
     fn convert
       takes {value: F32}
       returns converted: Self
@@ -160,7 +160,7 @@ type Str of List(Char)
       symbol "f32.toStr"
     endfn
   endimpl
-  impl From(F64)
+  impl (From F64)
     fn convert
       takes {value: F64}
       returns converted: Self
@@ -172,10 +172,10 @@ endtype
 
 // The scalars after the longest prefix of ASCII whitespace.
 fn withoutLeadingWhitespace
-  takes {scalars: List(Char)}
-  returns rest: List(Char)
+  takes {scalars: (List Char)}
+  returns rest: (List Char)
   do
-    let Option.some(value = {first rest}) be (Iter.next scalars) else
+    let (Option.some value = {first rest}) be (Iter.next scalars) else
       return scalars
     endlet
     if (Char.isAsciiWhitespace first) then

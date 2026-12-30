@@ -6,14 +6,14 @@ use @std.fs.RelativePath
 
 fn prepareWrite
   takes {writer: DirWriteText at: RelativePath contents: Str}
-  returns plan: Intent(Result(Void FsError) {DirWriteText})
+  returns plan: (Intent (Result Void FsError) {DirWriteText})
   do
     return (DirWriteText.write writer at contents)
 endfn
 
 proc writeTwice
   takes {writer: DirWriteText at: RelativePath contents: Str}
-  returns outcome: Result(Void FsError)
+  returns outcome: (Result Void FsError)
   performs {DirWriteText}
   do
     let plan be (prepareWrite writer at contents) endlet

@@ -45,7 +45,7 @@ fn a_reverse_written_record_parameter_and_local_pattern_agree() {
           return x
         endfn
         fn sample returns r: U8 do
-          return fromParam({b = 9u8 a = 3u8})
+          return (fromParam {b = 9u8 a = 3u8})
         endfn";
     let local = "
         fn fromLocal takes {p: {a: U8 b: U8}} returns r: U8 do
@@ -53,7 +53,7 @@ fn a_reverse_written_record_parameter_and_local_pattern_agree() {
           return x
         endfn
         fn sample returns r: U8 do
-          return fromLocal({b = 9u8 a = 3u8})
+          return (fromLocal {b = 9u8 a = 3u8})
         endfn";
     let from_param = binds(parameter, Value::U8(3));
     let from_local = binds(local, Value::U8(3));
@@ -64,11 +64,11 @@ fn a_reverse_written_record_parameter_and_local_pattern_agree() {
 
     let declared = "
         type Pair of {a: U8 b: U8} endtype
-        fn fromParam takes {Pair(b = y a = x): Pair} returns r: U8 do
+        fn fromParam takes {(Pair b = y a = x): Pair} returns r: U8 do
           return x
         endfn
         fn sample returns r: U8 do
-          return fromParam(Pair(a = 3u8 b = 9u8))
+          return (fromParam (Pair a = 3u8 b = 9u8))
         endfn";
     let from_declared = binds(declared, Value::U8(3));
     // Declaration order: `a` is cell 0, `b` is cell 1.
@@ -82,7 +82,7 @@ fn dropping_the_parent_leaves_the_selected_child_live() {
     let source = "
         type User of {name: Str id: U8} endtype
         fn sample returns r: Str do
-          let User(name = n id = _) be User(name = \"Ada\" id = 1u8) endlet
+          let (User name = n id = _) be (User name = \"Ada\" id = 1u8) endlet
           return n
         endfn";
     binds(source, Value::Str("Ada".to_owned()));
@@ -108,7 +108,7 @@ fn a_nested_product_and_a_discarded_child_bind_only_the_named_cells() {
 
     let parameter = "
         fn pick takes {{{a b} c}: {{U8 U8} U8}} returns r: U8 do return b endfn
-        fn sample returns r: U8 do return pick({{1u8 5u8} 9u8}) endfn";
+        fn sample returns r: U8 do return (pick {{1u8 5u8} 9u8}) endfn";
     binds(parameter, Value::U8(5));
 }
 
@@ -117,7 +117,7 @@ fn a_nested_product_and_a_discarded_child_bind_only_the_named_cells() {
 #[test]
 fn a_refutable_parameter_is_refused_and_a_packed_wrapper_unpacks() {
     let diagnostics = refused_by_checker(
-        "fn sample takes {Option.some(value = x): Option(U8)} returns r: U8 do
+        "fn sample takes {(Option.some value = x): (Option U8)} returns r: U8 do
           return x
         endfn",
     );
@@ -133,7 +133,7 @@ fn a_refutable_parameter_is_refused_and_a_packed_wrapper_unpacks() {
 
     let packed = "
         fn sample returns r: Char do
-          let Str([_ second _]) be \"h\u{e9}\u{1f600}\" else return 'x' endlet
+          let (Str [_ second _]) be \"h\u{e9}\u{1f600}\" else return 'x' endlet
           return second
         endfn";
     binds(packed, Value::Char('\u{e9}'));
@@ -145,7 +145,7 @@ fn the_initializer_of_a_destructuring_let_is_evaluated_once() {
     let source = "
         fn make returns r: {U8 U8} do return {2u8 8u8} endfn
         fn sample returns r: U8 do
-          let {a b} be make() endlet
+          let {a b} be (make) endlet
           return b
         endfn";
     let program = binds(source, Value::U8(8));

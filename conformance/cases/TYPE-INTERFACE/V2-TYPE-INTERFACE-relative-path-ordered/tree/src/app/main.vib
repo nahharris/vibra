@@ -1,7 +1,7 @@
 use @std.fs.RelativePath
 
 fn count
-  takes {files: Dict(RelativePath Str)}
+  takes {files: (Dict RelativePath Str)}
   returns n: Void
   do
     return void

@@ -4,6 +4,6 @@ fn twice takes {x: I32} returns r: I32 do
   return (math.double (math.double x))
 endfn
 
-fn pass returns f: Fn({I32} I32) do
+fn pass returns f: (Fn {I32} I32) do
   return math.double
 endfn

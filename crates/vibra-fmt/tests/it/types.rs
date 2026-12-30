@@ -96,16 +96,16 @@ fn type_expressions_are_spaced_canonically() {
         "type Box(T U) of {a: T b: U} endtype\n"
     );
     assert_eq!(
-        format("type T of TryFrom( Str  Error :ParseError ) endtype"),
-        "type T of TryFrom(Str Error: ParseError) endtype\n"
+        format("type T of (TryFrom Str  Error  =ParseError ) endtype"),
+        "type T of (TryFrom Str Error = ParseError) endtype\n"
     );
     assert_eq!(
-        format("type H of Fn( {I32   verbose: Bool}   Bool ) endtype"),
-        "type H of Fn({I32 verbose: Bool} Bool) endtype\n"
+        format("type H of (Fn {I32   verbose: Bool}   Bool ) endtype"),
+        "type H of (Fn {I32 verbose: Bool} Bool) endtype\n"
     );
     assert_eq!(
-        format("type J of Proc({Str} Void { DirWrite  io.Stdout }) endtype"),
-        "type J of Proc({Str} Void {DirWrite io.Stdout}) endtype\n"
+        format("type J of (Proc {Str} Void { DirWrite  io.Stdout }) endtype"),
+        "type J of (Proc {Str} Void {DirWrite io.Stdout}) endtype\n"
     );
     assert_eq!(format("type U of { } endtype"), "type U of {} endtype\n");
 }
@@ -130,9 +130,9 @@ fn a_type_that_does_not_fit_has_one_part_per_line() {
 fn impl_blocks_and_associated_types_are_members() {
     assert_eq!(
         format(
-            "type Once of Option(U8)\n  impl Iter\n    type Item of U8 endtype\n  endimpl\nendtype"
+            "type Once of (Option U8)\n  impl Iter\n    type Item of U8 endtype\n  endimpl\nendtype"
         ),
-        "type Once of Option(U8)\n  impl Iter\n    type Item of U8 endtype\n  endimpl\nendtype\n"
+        "type Once of (Option U8)\n  impl Iter\n    type Item of U8 endtype\n  endimpl\nendtype\n"
     );
     assert_eq!(
         format("interface Iter\n  type Item endtype\nendinterface"),
@@ -175,15 +175,15 @@ fn a_comment_inside_a_type_expression_breaks_its_bracket_form() {
         "type A\n  of {\n    // first\n    x: U8\n    // last\n  }\nendtype\n"
     );
     assert_eq!(
-        format("type A of List( // element\n U8) endtype"),
-        "type A\n  of List( // element\n    U8\n  )\nendtype\n"
+        format("type A of (List // element\n U8) endtype"),
+        "type A\n  of (\n    List // element\n    U8\n  )\nendtype\n"
     );
 }
 
 #[test]
 fn a_standard_library_type_is_formatted_too() {
     let text =
-        "type I32   of Intrinsic( @i32 )\n  role @ordered visibility @public\nendtype";
+        "type I32   of (Intrinsic @i32 )\n  role @ordered visibility @public\nendtype";
     let document = parse_source_with(
         None,
         text.as_bytes(),
@@ -195,7 +195,7 @@ fn a_standard_library_type_is_formatted_too() {
     assert_eq!(
         format_document(&document).as_deref(),
         Some(
-            "type I32 of Intrinsic(@i32)\n  role @ordered\n  visibility @public\nendtype\n"
+            "type I32 of (Intrinsic @i32)\n  role @ordered\n  visibility @public\nendtype\n"
         )
     );
 }
@@ -220,10 +220,10 @@ fn deep_type_nesting_is_laid_out_without_recursion() {
     const DEPTH: usize = 2000;
     let text = format!(
         "type A of {}U8{} endtype",
-        "List(".repeat(DEPTH),
+        "(List ".repeat(DEPTH),
         ")".repeat(DEPTH)
     );
     let output = format_document(&parse_source(None, text.as_bytes())).unwrap();
-    assert!(output.starts_with("type A\n  of List(\n    List(\n"));
+    assert!(output.starts_with("type A\n  of (\n    List\n    (\n"));
     assert!(output.ends_with("\n  )\nendtype\n"));
 }

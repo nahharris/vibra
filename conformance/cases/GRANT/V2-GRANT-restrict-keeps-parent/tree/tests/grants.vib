@@ -96,22 +96,22 @@ test "parent"
   takes {world: TestWorld}
   performs {TestWorld DirReadText}
   do
-    let Result.ok(value = here) be (RelativePath []) endlet
-    let Result.ok(value = aTxt) be (RelativePath ["a.txt"]) endlet
-    let Result.ok(value = bBin) be (RelativePath ["b.bin"]) endlet
-    let Result.ok(value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
-    let Result.ok(value = subDir) be (RelativePath ["sub"]) endlet
-    let Result.ok(value = sTxt) be (RelativePath ["s.txt"]) endlet
+    let (Result.ok value = here) be (RelativePath []) endlet
+    let (Result.ok value = aTxt) be (RelativePath ["a.txt"]) endlet
+    let (Result.ok value = bBin) be (RelativePath ["b.bin"]) endlet
+    let (Result.ok value = subTxt) be (RelativePath ["sub" "s.txt"]) endlet
+    let (Result.ok value = subDir) be (RelativePath ["sub"]) endlet
+    let (Result.ok value = sTxt) be (RelativePath ["s.txt"]) endlet
     let dir be await (TestWorld.directory world files = [aTxt = "A" bBin = "B" subTxt = "S"]) endlet
     match (DirReadText.restrict dir.readText (textOnly here))
-      case Result.ok(value = text)
+      case (Result.ok value = text)
         match (DirReadText.restrict text (anyFile here))
-          case Result.ok(value = wide)
+          case (Result.ok value = wide)
             (assert.equal (Result.err error = (FsError.denied)) await (DirReadText.read wide bBin))
-          case Result.err(error = _)
+          case (Result.err error = _)
             (assert.true false)
         endmatch
-      case Result.err(error = _)
+      case (Result.err error = _)
         (assert.true false)
     endmatch
 endtest

@@ -147,7 +147,7 @@ fn writer(f: &Fixture, body: &str) -> Option<Command> {
           returns code: ExitCode performs {{DirWriteText}}
           do
             {body}
-            return ExitCode(0u8)
+            return (ExitCode 0u8)
           endproc"
         ),
     )
@@ -236,18 +236,18 @@ fn smoke_host_directory_shared_limit() {
         proc main takes {args: EnvReadArgs dir: DirReadText}
           returns code: ExitCode performs {DirReadText}
           do
-            let Result.ok(value = full) be RelativePath(["sub" "note.txt"]) endlet
-            let Result.ok(value = prefix) be RelativePath(["sub"]) endlet
-            let Result.ok(value = name) be RelativePath(["note.txt"]) endlet
-            let Result.ok(value = child) be DirReadText.sub(dir prefix)
-              else return ExitCode(4u8) endlet
-            let Result.ok(value = _) be await DirReadText.read(dir full)
-              else return ExitCode(5u8) endlet
-            let Result.ok(value = _) be await DirReadText.read(child name)
-              else return ExitCode(6u8) endlet
-            let Result.err(error = FsError.limitExceeded()) be await DirReadText.read(dir full)
-              else return ExitCode(7u8) endlet
-            return ExitCode(0u8)
+            let (Result.ok value = full) be (RelativePath ["sub" "note.txt"]) endlet
+            let (Result.ok value = prefix) be (RelativePath ["sub"]) endlet
+            let (Result.ok value = name) be (RelativePath ["note.txt"]) endlet
+            let (Result.ok value = child) be (DirReadText.sub dir prefix)
+              else return (ExitCode 4u8) endlet
+            let (Result.ok value = _) be await (DirReadText.read dir full)
+              else return (ExitCode 5u8) endlet
+            let (Result.ok value = _) be await (DirReadText.read child name)
+              else return (ExitCode 6u8) endlet
+            let (Result.err error = (FsError.limitExceeded)) be await (DirReadText.read dir full)
+              else return (ExitCode 7u8) endlet
+            return (ExitCode 0u8)
           endproc"#) else {return};
     f.run(&mut command);
 }
@@ -276,17 +276,17 @@ fn smoke_host_directory_substitution() {
         proc main takes {args: EnvReadArgs dir: DirReadText input: StdinText out: StdoutText}
           returns code: ExitCode performs {DirReadText StdinText StdoutText}
           do
-            let Result.ok(value = at) be RelativePath(["sub" "note.txt"]) endlet
-            let Result.ok(value = text) be await DirReadText.read(dir at)
-              else return ExitCode(1u8) endlet
-            let Result.ok(value = _) be await StdoutText.write(out text)
-              else return ExitCode(2u8) endlet
-            let Result.ok(value = signal) be await StdinText.read(input 4u64)
-              else return ExitCode(3u8) endlet
-            if Bool.not(Equatable.equal(signal "next")) then return ExitCode(4u8) endif
-            let Result.err(error = FsError.denied()) be await DirReadText.read(dir at)
-              else return ExitCode(5u8) endlet
-            return ExitCode(0u8)
+            let (Result.ok value = at) be (RelativePath ["sub" "note.txt"]) endlet
+            let (Result.ok value = text) be await (DirReadText.read dir at)
+              else return (ExitCode 1u8) endlet
+            let (Result.ok value = _) be await (StdoutText.write out text)
+              else return (ExitCode 2u8) endlet
+            let (Result.ok value = signal) be await (StdinText.read input 4u64)
+              else return (ExitCode 3u8) endlet
+            if (Bool.not (Equatable.equal signal "next")) then return (ExitCode 4u8) endif
+            let (Result.err error = (FsError.denied)) be await (DirReadText.read dir at)
+              else return (ExitCode 5u8) endlet
+            return (ExitCode 0u8)
           endproc"#) else {return};
 
     let mut child = Running(

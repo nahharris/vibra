@@ -4,8 +4,8 @@ type Money of I32
       takes {left: Self right: Self}
       returns same: Bool
       do
-        let Money(a) be left endlet
-        let Money(b) be right endlet
+        let (Money a) be left endlet
+        let (Money b) be right endlet
         return (Equatable.equal a b)
     endfn
   endimpl
@@ -14,8 +14,8 @@ type Money of I32
       takes {left: Self right: Self}
       returns order: Ordering
       do
-        let Money(a) be left endlet
-        let Money(b) be right endlet
+        let (Money a) be left endlet
+        let (Money b) be right endlet
         return (Ordered.compare a b)
     endfn
   endimpl
